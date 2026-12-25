@@ -12,6 +12,7 @@ import {
 import type { EntryKind } from '@nexgile/agent-ontology'
 import { bytesOfDraft, unreadableBecause, valueOfFile, type FileProblem, type PackageFiles } from '@nexgile/agent-spec/files'
 import { filePath, partOfPath, type PartName, type Validity } from '@nexgile/agent-spec/schema'
+import type { SignedApproval } from './approvals.ts'
 
 export const MAP_FILE = '.nexgile-map.json'
 const FORMAT = 'nexgile.agents-map/v1'
@@ -39,7 +40,10 @@ export interface MapOnDisk {
   /** The digest of each file as this program wrote it, by the key of its entry. */
   written: Record<string, string>
   said: Record<string, Said>
+  /** The signatures under approvals, by the key of the entry. */
+  approvals: Record<string, SignedApproval>
 }
+export const EMPTY_DISK: MapOnDisk = { map: EMPTY_MAP, written: {}, said: {}, approvals: {} }
 
 /** Git on Windows gives files other ends of lines than they were written with. Nobody has touched them for that. */
 const unixLines = (bytes: Uint8Array): Uint8Array => bytes.filter((byte, at) => !(byte === 13 && bytes[at + 1] === 10))
@@ -52,23 +56,24 @@ export function sameFile(a: Uint8Array, b: Uint8Array): boolean {
 
 /** The text of `.nexgile-map.json`, or null when it is none of ours. */
 export function readMapFile(text: string | undefined): MapOnDisk | null {
-  if (text === undefined) return { map: EMPTY_MAP, written: {}, said: {} }
+  if (text === undefined) return EMPTY_DISK
   try {
-    const { format, entries, removed, written, said } = JSON.parse(text) as Record<string, unknown>
+    const { format, entries, removed, written, said, approvals = {} } = JSON.parse(text) as Record<string, unknown>
     const named = (kind: unknown, id: unknown) => typeof kind === 'string' && Object.hasOwn(PARTS, kind) && typeof id === 'string'
     const isGroup = (value: unknown) => typeof value === 'object' && value !== null && !Array.isArray(value)
-    if (format !== FORMAT || !isGroup(written) || !isGroup(said) || !Array.isArray(entries) || !Array.isArray(removed)) return null
+    if (format !== FORMAT || !isGroup(written) || !isGroup(said) || !isGroup(approvals) || !Array.isArray(entries) || !Array.isArray(removed)) return null
     if (!entries.every((entry) => named(entry?.kind, entry?.content?.id)) || !removed.every((entry) => named(entry?.kind, entry?.id))) return null
-    return { map: { entries, removed } as BusinessMap, written: written as Record<string, string>, said: said as Record<string, Said> }
+    return { map: { entries, removed } as BusinessMap, written: written as Record<string, string>, said: said as Record<string, Said>, approvals: approvals as MapOnDisk['approvals'] }
   } catch {
     return null
   }
 }
 
 /** In a fixed order and one field on a line, so that Git shows what changed and two people can join their work. */
-export function mapFileText({ map, written, said }: MapOnDisk): string {
+export function mapFileText({ map, written, said, approvals }: MapOnDisk): string {
   const byKey = <T>(items: T[], key: (item: T) => string): T[] => [...items].sort((a, b) => (key(a) < key(b) ? -1 : 1))
-  return `${JSON.stringify({ format: FORMAT, said, written: Object.fromEntries(byKey(Object.entries(written), ([key]) => key)), entries: byKey(map.entries, keyOf), removed: byKey(map.removed, ({ kind, id }) => `${kind}/${id}`) }, null, 1)}\n`
+  const inOrder = <T>(group: Record<string, T>): Record<string, T> => Object.fromEntries(byKey(Object.entries(group), ([key]) => key))
+  return `${JSON.stringify({ format: FORMAT, said: inOrder(said), written: inOrder(written), ...(Object.keys(approvals).length > 0 ? { approvals: inOrder(approvals) } : {}), entries: byKey(map.entries, keyOf), removed: byKey(map.removed, ({ kind, id }) => `${kind}/${id}`) }, null, 1)}\n`
 }
 
 type Joined = { ok: true; disk: MapOnDisk } | { ok: false; problems: FileProblem[] }
@@ -107,7 +112,10 @@ export async function joinFiles(files: PackageFiles, known: MapOnDisk, at: strin
     const gone = removeEntry(map, kind, content.id, BY_HAND, at)
     if (gone.ok) map = gone.map
   }
-  return { ok: true, disk: { map, written, said: known.said } }
+  // a signature belongs to one approval. It goes when the approval is gone, and not when the entry is outdated: that can be taken back
+  const isApproved = new Set(map.entries.filter((entry) => entry.approved).map(keyOf))
+  const approvals = Object.fromEntries(Object.entries(known.approvals).filter(([key]) => isApproved.has(key)))
+  return { ok: true, disk: { map, written, said: known.said, approvals } }
 }
 
 /** What keeps an entry out of the map. Fields that are missing do not: a draft may lack them. */

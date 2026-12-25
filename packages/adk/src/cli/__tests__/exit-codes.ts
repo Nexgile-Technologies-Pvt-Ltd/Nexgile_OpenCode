@@ -18,6 +18,8 @@ export interface ExitCase {
   runtime?: Mode
   /** The variables of the shell. `database` gives the address of a database that lets nobody in. */
   env?(database: string): Record<string, string>
+  /** What a person types into the terminal, one after the other; null is Ctrl+C. Without it, there is no terminal. */
+  typed?: Array<string | null>
   /** What the person reads, on either output. */
   reads: string | RegExp
 }
@@ -71,6 +73,14 @@ function withService(folder: string): void {
   put(folder, 'letters.json', JSON.stringify({ openapi: '3.0.3', info: { title: 'Letters', version: '1' }, paths: { '/letters/{id}': { get: { summary: 'Reads one letter', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], responses: { 200: answer } } } } }))
 }
 
+const APPROVED = 'refund/ontology/objects/invoice.yaml'
+async function toApprove(folder: string): Promise<void> {
+  await signable(folder)
+  const text = readFileSync(join(folder, APPROVED), 'utf8')
+  put(folder, APPROVED, text.replace(/^state: approved$/m, 'state: draft').replace(/^approved:\n(?: .*\n)+/m, ''))
+}
+const MIA = ['--by', 'person:mia@acme.test', '--key-file', 'signing.pem']
+
 export const EXIT_CASES: ExitCase[] = [
   { command: 'init', exit: 0, says: 'an empty folder', args: ['init', 'mine'], reads: 'mine/agent-package.yaml' },
   { command: 'init', exit: 1, says: 'a file that is there', args: ['init'], make: (folder) => writeFileSync(join(folder, 'models.yaml'), 'x'), reads: 'models.yaml is there already' },
@@ -93,6 +103,14 @@ export const EXIT_CASES: ExitCase[] = [
   { command: 'map types', exit: 0, says: 'the example package', args: ['map', 'types', 'refund', '--typescript', 'map.ts'], make: (folder) => refund(join(folder, 'refund')), reads: /^map\.ts\n/ },
   { command: 'map types', exit: 1, says: 'a file of somebody else', args: ['map', 'types', 'refund', '--typescript', 'map.ts'], make: (folder) => (refund(join(folder, 'refund')), put(folder, 'map.ts', 'export {}\n')), reads: 'map.ts is there, and this command has not written it.' },
   { command: 'map types', exit: 2, says: 'no place', args: ['map', 'types'], make: refund, reads: 'Say where the types go' },
+  { command: 'map check', exit: 1, says: 'whatever is asked', args: ['map', 'check'], make: refund, reads: 'Checking the map against real data is not there yet: it comes with issue #1391.' },
+  { command: 'map approve', exit: 0, says: 'one entry', args: ['map', 'approve', 'refund', '--entry', 'object/invoice', ...MIA], typed: ['invoice'], make: toApprove, reads: /^refund\/ontology\/objects\/invoice\.yaml\n1 approved\.\n/ },
+  { command: 'map approve', exit: 1, says: 'a public key in place of the private one', args: ['map', 'approve', 'refund', '--entry', 'object/invoice', '--by', 'person:mia@acme.test'], typed: ['signing.pem.pub'], make: toApprove, reads: 'signing.pem.pub: This is no private Ed25519 key.' },
+  { command: 'map approve', exit: 2, says: 'no terminal', args: ['map', 'approve', 'refund', ...MIA], make: toApprove, reads: 'Only a person approves, so this command needs a terminal' },
+  { command: 'map approve', exit: 130, says: 'Ctrl+C', args: ['map', 'approve', 'refund', '--entry', 'object/invoice', ...MIA], typed: [null], make: toApprove, reads: /^Stopped\.\n$/ },
+  { command: 'map approvals', exit: 0, says: 'a map without an approval', args: ['map', 'approvals', 'mine', '--public-key', 'signing.pem.pub'], make: async (folder) => (await keys(folder), cpSync(join(FIXTURES, 'smallest'), join(folder, 'mine'), { recursive: true })), reads: '0 approvals are signed.' },
+  { command: 'map approvals', exit: 1, says: 'approvals that nobody has signed', args: ['map', 'approvals', 'refund', '--public-key', 'signing.pem.pub'], make: signable, reads: /^refund\/ontology\/objects\/invoice\.yaml not_(signed|approved) approved: /m },
+  { command: 'map approvals', exit: 2, says: 'no key', args: ['map', 'approvals', 'refund'], make: signable, reads: 'Give at least one key that you trust' },
   { command: 'keygen', exit: 0, says: 'a new pair', args: ['keygen', 'keys/mine.pem'], reads: /^keys\/mine\.pem\nkeys\/mine\.pem\.pub\n/ },
   { command: 'keygen', exit: 1, says: 'a key that is there', args: ['keygen', 'signing.pem'], make: keys, reads: 'signing.pem is there already. A key is never replaced' },
   { command: 'keygen', exit: 2, says: 'no place', args: ['keygen'], reads: 'Say where the private key goes' },

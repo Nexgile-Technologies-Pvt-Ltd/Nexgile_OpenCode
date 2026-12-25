@@ -2,13 +2,22 @@
 /** `nexgile-agents`: runs in Node.js 22 and later, and in Bun. */
 import { createInterface } from 'node:readline/promises'
 import type { Surroundings } from './command.ts'
+import { CommandError, EXIT } from './exit.ts'
 import { run } from './run.ts'
 
 /** Asks on the error output, so that a pipe gets the answer of the command alone. */
 async function ask(question: string): Promise<string> {
   const reader = createInterface({ input: process.stdin, output: process.stderr })
   try {
-    return await reader.question(question)
+    // in the middle of a question the terminal gives Ctrl+C and Ctrl+D to the reader alone, and the question would wait for ever
+    const stopped = new Promise<never>((_, reject) => {
+      for (const event of ['SIGINT', 'close'] as const) reader.once(event, () => reject(new CommandError(EXIT.stopped, 'stopped', 'Stopped.')))
+    })
+    return await Promise.race([reader.question(question), stopped])
+  } catch (err) {
+    // the message begins on a line of its own
+    process.stderr.write('\n')
+    throw err
   } finally {
     reader.close()
   }

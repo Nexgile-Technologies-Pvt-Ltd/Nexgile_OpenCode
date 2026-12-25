@@ -7,8 +7,11 @@ export interface Surroundings {
   /** The folder in which somebody stands. */
   cwd: string
   env: Record<string, string | undefined>
-  /** Asks the person. Null without a terminal, and with `--yes`: then nothing waits for an answer that never comes. */
-  ask: ((question: string) => Promise<string>) | null
+  /**
+   * Asks the person, after it has shown these lines. Null without a terminal, and with `--yes` or `--json`: then nothing waits for an answer
+   * that never comes.
+   */
+  ask: ((question: string, before?: readonly string[]) => Promise<string>) | null
   windows: boolean
 }
 

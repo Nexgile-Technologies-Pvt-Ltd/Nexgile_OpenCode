@@ -6,6 +6,7 @@ import { buildCli, type TestCli } from './cli.ts'
 import { EXIT_CASES } from './exit-codes.ts'
 import { startRefusing, type Listening } from './database-double.ts'
 import { KEY, startDouble } from './runtime-double.ts'
+import { typeInto } from './terminal.ts'
 
 let cli: TestCli
 let database: Listening
@@ -23,7 +24,18 @@ test('every exit code of every command has a case, and no case is left over', ()
   expect([...new Set(EXIT_CASES.map(({ command, exit }) => `${command} ${exit}`))].sort()).toEqual(said.sort())
 })
 
-describe.each(EXIT_CASES.map((one, at) => [`${one.command} ends with ${one.exit}: ${one.says}`, { ...one, at }] as const))('%s', (_, { args, exit, make, runtime, env, reads, at }) => {
+describe.each(EXIT_CASES.map((one, at) => [`${one.command} ends with ${one.exit}: ${one.says}`, { ...one, at }] as const))('%s', (_, { args, exit, make, runtime, env, typed, reads, at }) => {
+  if (typed) {
+    test('for a person who types', async () => {
+      const cwd = join(cli.folder, `case ${at}`)
+      mkdirSync(cwd)
+      await make?.(cwd)
+      const ended = await typeInto(cwd, args, typed)
+      expect(ended).toMatchObject({ exit })
+      expect(ended.out + ended.error).toMatch(reads)
+    })
+    return
+  }
   test('for a person, and with --json', async () => {
     const folder = join(cli.folder, `case ${at}`)
     const double = runtime && (await startDouble(runtime))

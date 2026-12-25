@@ -216,7 +216,7 @@ export const mapDraft: Command = {
       files.set(pathOf(entry.kind, entry.content.id), bytes)
       written[key] = await digestOf(bytes)
     }
-    const disk = { map: { ...drafted.disk.map, entries }, written, said: Object.keys(said).length > 0 ? { ...folder.disk.said, [source.name]: said } : folder.disk.said }
+    const disk = { ...drafted.disk, map: { ...drafted.disk.map, entries }, written, said: Object.keys(said).length > 0 ? { ...folder.disk.said, [source.name]: said } : folder.disk.said }
     const changed = await folder.write(files, disk)
 
     const open: Array<OpenPoint & { entry: string }> = entries.filter((entry) => machine.has(keyOf(entry))).flatMap((entry) => (entry.open ?? []).map((point) => ({ ...point, entry: keyOf(entry) }))).sort(byRisk)

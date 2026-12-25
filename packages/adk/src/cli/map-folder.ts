@@ -1,6 +1,7 @@
 /** The business map of a package in a folder, for the `map` commands. */
 import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
+import { valueOfFile } from '@nexgile/agent-spec/files'
 import { joinFiles, MAP_FILE, mapFileText, readMapFile, sameFile, type MapOnDisk } from '../map/state.ts'
 import type { Surroundings } from './command.ts'
 import { CommandError, EXIT, fileError, wrongUse } from './exit.ts'
@@ -45,4 +46,15 @@ export async function readMapFolder(word: string | undefined, around: Surroundin
       },
     },
   }
+}
+
+/** The name in agent-package.yaml, or the one of its folder: a draft of a package can have none. */
+export function nameOf({ files, folder }: MapFolder): string {
+  const manifest = valueOfFile('agent-package.yaml', files.get('agent-package.yaml')!) as { name?: unknown } | undefined
+  return typeof manifest?.name === 'string' ? manifest.name : basename(folder)
+}
+
+/** The day of the person at this machine: year, month and day. */
+export function today(now = new Date()): string {
+  return [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-')
 }

@@ -33,6 +33,9 @@ nexgile-agents verify my-agent/.nexgile/my-agent-0.1.0.release.tar.gz --public-k
 | `build [folder]` | Checks the package and packs it into one archive, with the same bytes on every system. Prints the path of the archive, and the digest on the error output | `--out <file>`: a place of your choice, but not in the package itself |
 | `diff <before> [after]` | Says what the change of a package means, the riskier parts first. Each side is a folder or an archive of `build` or `sign`; without `[after]`, the current folder | `--refuse-riskier`: end with 1 when a change is riskier, or when nobody can say whether it is |
 | `map draft [folder]` | Drafts entries of the [business map](business-map.md) from a service or a database, as files of the package. See [below](#draft-the-business-map) | `--from-openapi <file>`: the description of a service<br>`--from-sql <variable>`: the variable with the address of a database<br>`--from-document <file>`: not there yet<br>`--choose <pattern>`: what to draft, once or several times; without it, the command lists what there is<br>`--connection <name>`: for a service, as in `connections.yaml`<br>`--name <name>`: what the drafts call the source<br>`--owner <owner>` and `--from-day <day>`: who is responsible for the drafts, and from which day they hold<br>`--example-values`: for a database, also read different values of columns that look like a list of choices<br>`--keep-mine`: turn down what the source says differently from you |
+| `map check [folder]` | Not there yet: it will ask a database or a service of tests whether every entry of the map holds there. It comes with [#1391](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1391) | |
+| `map approve [folder]` | Shows entries of the map that wait, one at a time, and asks a person to approve each with their key. Only in a terminal. See [below](#approve-without-studio) | `--entry <entry>`: only this one, such as `object/invoice`, or the path of its file; it can be there several times<br>`--by <person>`: who you are<br>`--key-file <file>`: your private key<br>`--note <text>`: a sentence about your decision |
+| `map approvals [folder]` | Checks that every approval of the map is signed by somebody whom you trust. See [below](#approve-without-studio) | `--public-key <file>`: the key of somebody who may approve, once or several times |
 | `map types [folder]` | Writes the approved entries of the business map as types for your code. See [below](#types-for-your-code) | `--typescript <file>`: where the TypeScript types go<br>`--python <file>`: where the Python classes go<br>`--drafts`: also what nobody has approved yet, with `Draft` in its name |
 | `keygen <file>` | Makes a pair of keys: the private one in `<file>`, for you alone, and the public one in `<file>.pub`. It never replaces a key | |
 | `sign [folder]` | Checks the package, signs it and packs it into one [release](release.md). Prints the path of the release | `--released-by <person>`: who releases it, needed<br>`--key-file <file>`: the private key; without it, the variable `NEXGILE_SIGNING_KEY`<br>`--report <file>`: the report of the tests<br>`--out <file>`: a place of your choice |
@@ -60,6 +63,8 @@ nexgile-agents map draft shop --from-sql ORDERS_DATABASE_URL --choose 'sales.*' 
 
 Every draft is a file below `ontology/` with `state: draft`, and no agent uses it. What nobody could know stands on top of the file as comments, the riskiest first: write the answer into the file and delete the comment. `check` names every field that is still missing.
 
+The whole way, from a database to code that uses its types, is in [From a database to typed code](map-to-code.md).
+
 Run it again whenever the service or the database changes:
 
 - **A draft that nobody has touched** is written again. Without news, no file changes.
@@ -71,6 +76,30 @@ What the command has to remember for this is in `.nexgile-map.json` beside `agen
 **The address of a database** is a secret, so the command takes only the name of the variable that holds it, and prints it nowhere. It reads PostgreSQL and SQL Server, only in transactions that change nothing, with a limit of 10 seconds for each query; use an account that can only read all the same. What is read, and how the links are found, is in [The business map](business-map.md#drafts-from-a-database). This command asks no model. For an encrypted connection to PostgreSQL, end the address with `?sslmode=require`; SQL Server is always asked for one. When the certificate comes from your company, set `NODE_EXTRA_CA_CERTS` to its PEM file.
 
 A description of a service is read from a file, never from the network: [Drafts from OpenAPI](drafts-from-openapi.md).
+
+## Approve without Studio
+
+An entry of the business map becomes true for agents, and a type for your code, only when a person has approved it. With Studio, its owner does that [there](map-review.md). Without Studio:
+
+```sh
+nexgile-agents keygen ~/keys/mia.pem        # once for each person
+nexgile-agents map approve shop --by person:mia@acme.test --key-file ~/keys/mia.pem
+nexgile-agents map approve shop --entry object/invoice --note 'As agreed with the accountants'
+```
+
+It shows one entry after the other: where it comes from, with the sentence of the document when there is one, what is still open, what has changed since the last approval, and the whole content. To approve it, you type its id; Enter leaves it as it is. After Ctrl+C, what you had approved before stays.
+
+- **Only a person approves.** Without a terminal the command ends with code 2, and so it does with `--yes` and `--json`. It takes the key only from a file, never from `NEXGILE_SIGNING_KEY`, so the key of your build server approves nothing. Whoever has your key can still approve in your name: keep it where only you can read it.
+- **An approval holds for exactly one content.** It has its digest. After any change of the entry, by hand or by a program, the file is a draft again, whatever it says. Only the time and the way in which its source was read are no part of it. When somebody changes the file while you are reading, nothing is approved.
+- **An entry with an error** cannot be approved; `check` says what is wrong. What belongs to a person (`owner: person:…`) can be approved only by that person. What belongs to a role, by somebody who says that they have it: nothing on your machine can check that. It stands in the signed text.
+
+The approval stands in the file of the entry, and its signature in `.nexgile-map.json`. Anybody can type an approval into a file, so let your build ask for the signatures:
+
+```sh
+nexgile-agents map approvals shop --public-key keys/mia.pem.pub --public-key keys/tom.pem.pub
+```
+
+It names every approved entry with the person, the role, the time and the key, and ends with 1 when an approval has no signature of one of these keys. The signature covers the name of the package, the entry, its content, the person, the role, the time and the note. The Runtime does not look at it: it trusts who has [signed the release](release.md).
 
 ## Types for your code
 
@@ -98,7 +127,7 @@ In Python, a check of the types says that the module has no `Invoice`, and a pro
 
 **Names.** Two ids can lead to the same name, such as `a-1` and `a1`, or a read and an action that are both called `refund`. Then both get a longer one (`A_1_Object`, `Refund_ReadInput`), so that a name in your code never means another entry than the day before.
 
-The files belong to this command: do not edit them, and put them into Git. Run the command in your build too, and let the build fail when `git diff --exit-code` finds a change. It never writes over a file that it has not made, and a file that is right already is not touched.
+The files belong to this command: do not edit them, and put them into Git. Run the command in your build too, and let the build fail when `git diff --exit-code` finds a change. It never writes over a file that it has not made, and a file that is right already is not touched. [From a database to typed code](map-to-code.md) shows the whole way.
 
 ## Keys
 

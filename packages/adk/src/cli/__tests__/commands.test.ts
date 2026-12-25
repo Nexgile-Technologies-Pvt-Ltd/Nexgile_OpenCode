@@ -34,12 +34,12 @@ describe('the help', () => {
       for (const { name } of COMMANDS) expect(out).toContain(`\n  ${name} `)
     }
     await Promise.all(
-      COMMANDS.map(async ({ name, examples }) => {
+      COMMANDS.map(async ({ name, examples, exits }) => {
         const [long, short, word] = await Promise.all([call(...name.split(' '), '--help'), call(...name.split(' '), 'something', '-h'), call('help', ...name.split(' '))])
         expect([long.exit, short.exit, word.exit]).toEqual([0, 0, 0])
         expect(short.out).toBe(long.out)
         expect(word.out).toBe(long.out)
-        for (const part of [`Use: nexgile-agents ${name}`, '--json', 'Exit codes:\n  0  ', 'Example', examples[0]!.line]) expect(long.out).toContain(part)
+        for (const part of [`Use: nexgile-agents ${name}`, '--json', `Exit codes:\n  ${Object.keys(exits)[0]!}  `, 'Example', examples[0]!.line]) expect(long.out).toContain(part)
         // it fits into a terminal of a common width
         expect(Math.max(...long.out.split('\n').map((line) => line.length))).toBeLessThanOrEqual(160)
       }),

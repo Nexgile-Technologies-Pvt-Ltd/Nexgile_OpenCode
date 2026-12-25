@@ -5,7 +5,7 @@ import { entryOfName, mapTypes as typesOf, OWN_NAMES, pathOf, pathOfKey, pythonO
 import type { Command, Result, Surroundings } from '../command.ts'
 import { CommandError, EXIT, fileError, wrongUse } from '../exit.ts'
 import { shown } from '../folder.ts'
-import { readMapFolder, type MapFolder } from '../map-folder.ts'
+import { nameOf, readMapFolder, today, type MapFolder } from '../map-folder.ts'
 import { writeWhole } from '../whole-file.ts'
 import { assertBeside } from './build.ts'
 
@@ -76,15 +76,13 @@ export const mapTypes: Command = {
     const wanted = LANGUAGES.flatMap((language) => (options[language.option] === undefined ? [] : [{ ...language, out: resolve(around.cwd, options[language.option]!) }]))
     if (wanted.length === 0) throw wrongUse('Say where the types go: --typescript <file>, --python <file>, or both.')
     if (new Set(wanted.map(({ out }) => out)).size < wanted.length) throw wrongUse('Each language needs a file of its own.')
-    const now = new Date()
-    const read = await readMapFolder(words[0], around, now.toISOString())
+    const read = await readMapFolder(words[0], around, new Date().toISOString())
     if (!read.ok) return { exit: EXIT.problem, json: {}, findings: read.findings }
     const { folder } = read
     for (const { out } of wanted) assertBeside(folder.folder, out, around)
 
     const drafts = switches.has('drafts')
-    const day = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-')
-    const types = typesOf(folder.disk.map, { drafts, day })
+    const types = typesOf(folder.disk.map, { drafts, day: today() })
     const broken = types.left.filter(({ key, why }) => why === 'not_readable' && folder.disk.map.entries.some((entry) => keyOf(entry) === key && entry.state !== 'draft' && entry.state !== 'tested'))
     if (broken.length > 0) return { exit: EXIT.problem, json: {}, findings: broken.map(({ key, says }) => ({ file: folder.show(pathOfKey(key)), code: 'wrong_value', severity: 'error', place: '', message: says })) }
 
@@ -110,10 +108,4 @@ export const mapTypes: Command = {
       ],
     }
   },
-}
-
-/** The name in agent-package.yaml, or the one of its folder: a draft of a package has types too. */
-function nameOf({ files, folder }: MapFolder): string {
-  const text = new TextDecoder().decode(files.get('agent-package.yaml'))
-  return /^name: *["']?([a-z0-9-]+)/m.exec(text)?.[1] ?? folder.split(sep).at(-1)!
 }

@@ -107,7 +107,7 @@ Drafts from both databases are the same for the same tables. `bun run test:sqlse
 
 On platform-api's own schema (438 tables, all 1,371 foreign keys taken away, made-up rows), 1,338 links were found again (97.6 %) in 10 seconds without a model.
 
-To have the drafts as files of a package, use [`nexgile-agents map draft`](command-line.md#draft-the-business-map). It reads in the same way and gives the same drafts, but asks no model and does not go on in the middle: when the connection breaks, nothing is written.
+[From a database to typed code](map-to-code.md) is a guide of ten minutes. To have the drafts as files of a package, use [`nexgile-agents map draft`](command-line.md#draft-the-business-map). It reads in the same way and gives the same drafts, but asks no model and does not go on in the middle: when the connection breaks, nothing is written.
 
 ## Drafts from a service
 
