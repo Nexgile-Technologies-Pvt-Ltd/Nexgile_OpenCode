@@ -66,6 +66,26 @@ What a sign stands for lies encrypted in the Runtime's database (`hidden_values`
 never in the database. When the key of the case is destroyed to delete its personal data, the hidden values are deleted in
 the same moment: the signs in the record mean nothing any more, and no later value gets one of them.
 
+## What a workflow does with it
+
+The steps of a workflow hold the signs, and so do the record, the rows of the steps and what the engine keeps. What *decides* in a
+workflow knows the true value, for the length of one durable step (`packages/agent-runtime/src/interpreter/hidden.ts`):
+
+| In the workflow | What happens |
+| --- | --- |
+| `when` of a step or of a branch, `until` of a loop | Is asked about the true value. Only yes or no comes out |
+| A step `rule` with a table or `expressions` | Decides about the true value. The record and the output hold the sign, also where the rule wrote the value in other letters |
+| `key` of a step `wait` | The event is heard when it brings the true value. The table `event_waits` keeps only a digest of the key |
+| `with`, `output`, the words of a question, a rule with `decided_by` | Hold the sign. People see the sign too |
+| `with` of an `action` or of a `code` step | The business system and the function get the true value (above) |
+
+- A key or a token stays a sign, also for a condition and a rule.
+- A condition that meets no hidden value costs no step more. One that does is a durable step of its own, about 4 milliseconds.
+- What comes out can say something about the value: a rule that answers "German account" tells a model that asks nothing more
+  than this. Write no rule that gives parts of a value that nobody may see, such as its last four digits.
+- An agent that asks a rule itself still cannot ask about a hidden value: a model that may ask as often as it likes could find
+  out the value ([agent-step.md](agent-step.md)).
+
 ## What an agent step does with it
 
 Every call of a model in an agent step goes through `to_model`, in the same durable step as the call and right before it

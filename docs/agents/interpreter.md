@@ -2,13 +2,13 @@
 
 A workflow of an [agent package](package-format.md#workflows) is a file with steps. The interpreter is the one program that does them, with the same meaning on a laptop, in a test and in production. This page says what happens to a step in each case, for those who write workflows, those who run them and those who change the code.
 
-The code is in `packages/agent-runtime/src/interpreter`. It runs on the [durable engine](engine.md) under the name `workflow@1`. What it writes into PostgreSQL is in `packages/agent-runtime/src/runs`.
+The code is in `packages/agent-runtime/src/interpreter`. It runs on the [durable engine](engine.md) under the name `workflow@2`. What it writes into PostgreSQL is in `packages/agent-runtime/src/runs`.
 
 ## The order of the steps
 
 - Without `after`, a step waits for the step above it in the same list. With `after`, it waits for exactly the steps that it names; `after: []` waits for none. So steps that do not wait for each other run side by side.
 - A step begins when all steps that it waits for are over: done, skipped, or failed with an `on_failure` that goes on.
-- `when` is asked at that moment. When it is false, the step is skipped, which counts as over. The steps after it begin, and can ask with `is_missing(steps.<id>.output)`.
+- `when` is asked at that moment, about the true value also where the area [hides it](content-checks.md#what-a-workflow-does-with-it). When it is false, the step is skipped, which counts as over. The steps after it begin, and can ask with `is_missing(steps.<id>.output)`.
 - **What runs side by side never cuts off its neighbour.** When a step fails or an `end` is reached, the steps beside it come to their own end, and what comes after them does not begin. So the result does not depend on which of two was faster.
 - When several of them stop the list, the one that counts is: the time of the run is over, before a failure, before going back to read again, before an `end`; among the same kind, the one that stands first in the file.
 
@@ -109,7 +109,7 @@ import { MemoryWorkflows } from '@nexgile/agent-runtime/testing'
 - A release that cannot be read at the moment is read again for about a minute, then the run fails. One that is not there or does not fit fails at once (`cannot_run`).
 - Runs begin in one place, [starts.md](starts.md). In a test: write the row of the run in the state `queued` first, with `deadline_at`, then `engine.start({ runId, program: PROGRAM, input })`, with a `RunStart` as the input.
 - `MemoryWorkflows` plays a workflow with everything in memory and a clock that jumps, for tests of packages and of this folder.
-- A change that gives an open run other steps, another order of waits or another meaning of a result needs `workflow@2` beside `workflow@1`. A step more, with a key of its own, does not.
+- A change that gives an open run other steps, another order of waits or another meaning of a result needs a new name for new runs, with the old program beside it. A step more, with a key of its own, does not. So there is `workflow@1` beside `workflow@2`: a run that began under it asks its conditions about the sign of a hidden value, because it may have gone on by that already.
 
 | Tests | What they show |
 | --- | --- |

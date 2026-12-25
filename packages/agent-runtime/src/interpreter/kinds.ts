@@ -12,6 +12,7 @@ import { formProblem } from '../people/form.ts'
 import { untilContinued } from '../stops/index.ts'
 import { budgetsOver, sharedBudgets } from './budgets.ts'
 import { lengthOf } from './checked.ts'
+import { knownValues } from './hidden.ts'
 import { stopThatCounts } from './next.ts'
 import { StepProblem } from './problems.ts'
 import { eventSignal, goOnSignal, runSignal } from './services.ts'
@@ -291,10 +292,12 @@ async function rule(run: WorkflowRun, work: Work<RuleStep>): Promise<Done> {
     await mayDecide()
     const { value, rests } = input as Extract<typeof input, { value: unknown }>
     const { scope: { runId: id, caseId }, startedAt } = run.start
-    const result = evaluateRule(checked, value, { id, caseId, startedAt, timeZone: run.checked.workflow.time_zone })
+    const known = await knownValues(run.services.content, run.scope, value)
+    const result = evaluateRule(checked, known.value, { id, caseId, startedAt, timeZone: run.checked.workflow.time_zone })
     if (!result.ok) throw new StepProblem(result.code, result.message)
-    await ruleDecided(run, work, { by, row: result.row ?? null, person: null, input: value, output: result.output })
-    return run.writeDone(work, result.output, rests)
+    const output = known.hide(result.output)
+    await ruleDecided(run, work, { by, row: result.row ?? null, person: null, input: value, output })
+    return run.writeDone(work, output, rests)
   })
   return done === null ? OVERDUE : { kind: 'done', ...done.value }
 }
@@ -384,8 +387,9 @@ async function waitForEvent(run: WorkflowRun, work: Work<WaitStep>, event: strin
   const key: Read<Json> = 'value' in read && (read.value === null || read.value === '') ? { problem: new StepProblem('empty_key', 'The key of the event is empty, so nobody could say which event belongs to this case.') } : read
   const longestMs = lengthOf(step.deadline!)
   const expect = async () => {
-    const { value } = key as { value: Json }
-    await services.events.expect({ scope, step: name.key, event, key: typeof value === 'string' ? value : JSON.stringify(value), until: later(services.clock.now(), longestMs) })
+    const { value: said } = key as { value: Json }
+    const { value } = await knownValues(services.content, scope, said)
+    await services.events.expect({ scope, step: name.key, event, key: typeof value === 'string' ? value : JSON.stringify(value), isHidden: value !== said, until: later(services.clock.now(), longestMs) })
     await services.journal.stepWaits(scope, name)
     return { retries: ctx.retries }
   }
@@ -428,7 +432,7 @@ async function choose(run: WorkflowRun, work: Work<ChooseStep>): Promise<Done> {
   let conditions: readonly string[] = []
   let taken: { id: string; steps: readonly Step[] } | { problem: StepProblem } | null = step.otherwise ? { id: 'otherwise', steps: step.otherwise.steps } : null
   for (const [index, branch] of step.branches.entries()) {
-    const when = run.condition(step, frame, 'branches', index, 'when')
+    const when = await run.condition(`${work.name.key}@branch-${index + 1}`, step, frame, 'branches', index, 'when')
     if ('problem' in when) taken = when
     else {
       conditions = together(conditions, when.rests)
@@ -522,7 +526,7 @@ async function repeat(run: WorkflowRun, work: Work<RepeatStep>): Promise<Done> {
     const end = await run.stretch(inside)
     if (end.kind !== 'finished') return withInside(run, work, end, null)
     work.why = together(passedIn(step.steps, inside), run.restsOfAll(step, inside))
-    const until = run.condition(step, inside, 'until')
+    const until = await run.condition(`${name.key}/${round}@is-over`, step, inside, 'until')
     if ('problem' in until) return run.fails(`${name.key}/${round}@until`, until.problem)
     const went = together(until.rests, passedIn(step.steps, inside))
     if (!until.value) {

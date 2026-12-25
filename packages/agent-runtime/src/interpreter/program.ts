@@ -11,16 +11,18 @@ import { finish, WorkflowRun, writeNote } from './workflow-run.ts'
  * result gets the next number, and the old program stays beside it as long as runs use it. One more step, or a step with another name, is no
  * such change (docs/agents/engine.md).
  */
-export const PROGRAM = 'workflow@1'
+export const PROGRAM = 'workflow@2'
+/** Decides about the sign of a value that the area hides, and not about the value. Its runs may have gone on by that already. */
+const ON_SIGNS = 'workflow@1'
 
-/** Names the program to the engine. Do it before the engine begins to work. */
+/** Names the programs to the engine. Do it before the engine begins to work. */
 export function registerInterpreter(engine: Pick<DurableEngine, 'register'>, services: InterpreterServices): void {
-  engine.register(PROGRAM, async (ctx, input) => (await runWorkflow(ctx, input as unknown as RunStart, services)) as unknown as Json)
+  for (const name of [PROGRAM, ON_SIGNS]) engine.register(name, async (ctx, input) => (await runWorkflow(ctx, input as unknown as RunStart, services, name === ON_SIGNS)) as unknown as Json)
 }
 
 const WRITING = { timeoutMs: 60_000, attempts: 10, backoffMs: 1_000, retryOn: 'any_error' } as const
 
-export async function runWorkflow(ctx: DurableContext, start: RunStart, services: InterpreterServices) {
+export async function runWorkflow(ctx: DurableContext, start: RunStart, services: InterpreterServices, decidesOnSigns = false) {
   const { scope } = start
   await ctx.step(
     '@begin',
@@ -43,7 +45,7 @@ export async function runWorkflow(ctx: DurableContext, start: RunStart, services
     )
   }
   try {
-    return await new WorkflowRun(ctx, start, await open(ctx, start, services), services).all()
+    return await new WorkflowRun(ctx, start, await open(ctx, start, services), services, decidesOnSigns).all()
   } catch (error) {
     // A step that failed has written the end of the run already. Of a canceled run nothing can be written in here: `cancelRun` does it
     if (RunCanceled.is(error) || (StepFailed.is(error) && error.step !== '@check')) throw error

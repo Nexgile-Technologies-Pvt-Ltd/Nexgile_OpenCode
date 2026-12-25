@@ -9,7 +9,7 @@
  * `book@end`, `book@failed`. No id of a package holds an `@`, and the parts of an agent step have names of their own after a `/`. When a run
  * goes back and does a step once more, that is a step of its own: `book/back-1`.
  */
-import { evaluate, evaluateCondition, evaluateTemplate, evaluateValue, writeInto } from '@nexgile/agent-spec/expr'
+import { evaluate, evaluateCondition, evaluateTemplate, evaluateValue, type ExprValues, writeInto } from '@nexgile/agent-spec/expr'
 import type { DataSchema, Step } from '@nexgile/agent-spec/schema'
 import { type ContentNote, saysSomething } from '../agent-step/content-step.ts'
 import { pause } from '../clock/index.ts'
@@ -19,6 +19,7 @@ import {
 import { besideTheStep } from '../engine/step-at-work.ts'
 import { untilContinued } from '../stops/index.ts'
 import { type CheckedWorkflow, hasStop, type Part } from './checked.ts'
+import { holdsSigns, knownValues } from './hidden.ts'
 import { doStep } from './kinds.ts'
 import { nextSteps, type Standing, stopThatCounts } from './next.ts'
 import { StepProblem } from './problems.ts'
@@ -51,6 +52,8 @@ export class WorkflowRun {
     readonly start: RunStart,
     readonly checked: CheckedWorkflow,
     readonly services: InterpreterServices,
+    /** A run that began before conditions knew what the area hides: it goes on as it has decided so far. */
+    private readonly decidesOnSigns = false,
   ) {
     this.actor = { kind: 'workflow', id: start.workflow }
     // no step of this run has such a name
@@ -176,9 +179,11 @@ export class WorkflowRun {
   private tookOf(step: Step, frame: Frame): string | null {
     if (isLoop(step) || ['choose', 'parallel', 'read'].includes(step.kind) || 'failed' in (frame.steps[step.id] ?? {})) return null
     const values = this.values(frame)
-    return JSON.stringify(this.checked.ownParts(step).map(({ form, checked }) => {
+    return JSON.stringify(this.checked.ownParts(step).map(part => {
+      const { form, checked } = part
       const result = form === 'expression' ? evaluate(checked as Part<'expression'>['checked'], values) : form === 'template' ? evaluateTemplate(checked as Part<'template'>['checked'], values) : evaluateValue(checked as Part<'value'>['checked'], values)
-      return result.ok ? [result.value] : null
+      // a condition about a sign says nothing about the value, and another value has another sign
+      return result.ok ? [result.value, form === 'expression' && this.signsFor(part, frame)] : null
     }))
   }
 
@@ -274,7 +279,7 @@ export class WorkflowRun {
     this.begun.set(place, times + 1)
     const key = times === 0 ? place : `${place}/back-${times}`
     const name: StepName = { key, id: step.id, kind: step.kind, retries: this.ctx.retries }
-    const when = step.when === undefined ? ({ value: true, rests: [] } as const) : this.condition(step, around, 'when')
+    const when = step.when === undefined ? ({ value: true, rests: [] } as const) : await this.condition(`${key}@when`, step, around, 'when')
     const work: Work = { step, name, costUsd: '0', frame: 'value' in when && when.rests.length > 0 ? { ...around, because: together(around.because, when.rests) } : around }
     try {
       const done = 'problem' in when ? await this.refuse(work, when.problem) : when.value ? await doStep(this, work) : await this.skip(work)
@@ -557,10 +562,29 @@ export class WorkflowRun {
     return result.ok ? { value: result.value, rests: this.restsOf(part, frame), type: result.type.kind } : { problem: notReadable(path, result.problem.message) }
   }
 
-  condition(step: Step, frame: Frame, ...path: Array<string | number>): Read<boolean> {
+  /** What this part of the file takes from the run, when the area hides something of it. Null: it hides nothing. */
+  private signsFor(part: Pick<Part, 'steps' | 'item' | 'input'>, { steps, item }: Frame): JsonObject | null {
+    const taken = { ...(part.input && { input: this.start.input }), ...(part.item && { item }), steps: Object.fromEntries(part.steps.flatMap(id => (steps[id] ? [[id, steps[id]]] : []))) }
+    return [taken.input, taken.item, ...Object.values(taken.steps)].some(holdsSigns) ? (taken as unknown as JsonObject) : null
+  }
+
+  /** What the area hides is known to a condition, and only yes or no comes out of it. `key` names the durable step in which that happens. */
+  async condition(key: string, step: Step, frame: Frame, ...path: Array<string | number>): Promise<Read<boolean>> {
     const part = this.checked.partOf('expression', step, ...path)!
-    const result = evaluateCondition(part.checked, this.values(frame))
-    return result.ok ? { value: result.value, rests: this.restsOf(part, frame) } : { problem: notReadable(path, result.problem.message) }
+    const all = this.values(frame)
+    // the words of a problem hold no value (`expr/values.ts`)
+    const decide = (values: ExprValues): { is: boolean } | { message: string } => {
+      const result = evaluateCondition(part.checked, values)
+      return result.ok ? { is: result.value } : { message: result.problem.message }
+    }
+    const signs = this.decidesOnSigns ? null : this.signsFor(part, frame)
+    const decided = signs === null
+      ? decide(all)
+      : await this.durable(key, async () => {
+          const { value } = await knownValues(this.services.content, this.scope, signs)
+          return decide({ ...all, ...value })
+        })
+    return 'is' in decided ? { value: decided.is, rests: this.restsOf(part, frame) } : { problem: notReadable(path, decided.message) }
   }
 
   text(step: Step, frame: Frame, ...path: Array<string | number>): Read<string> {

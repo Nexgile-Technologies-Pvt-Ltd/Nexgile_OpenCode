@@ -178,7 +178,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listOpenInnerRuns: { call: (tx, ids) => store.listOpenInnerRuns(tx, ids.runId), answer: [] },
   // event-waits.ts
   putEventWait: { call: (tx, ids) => store.putEventWait(tx, { runId: ids.runId, step: 'wait', event: 'paid', key: 'R-1', until: at, at }), answer: 'refused' },
-  listEventWaits: { call: (tx) => store.listEventWaits(tx, 'paid', 'R-1'), answer: [] },
+  listEventWaits: { call: (tx) => store.listEventWaits(tx, 'paid', ['R-1']), answer: [] },
   deleteEventWaits: { call: (tx, ids) => store.deleteEventWaits(tx, ids.runId), answer: undefined },
   // events.ts
   holdRunRecord: { call: (tx, ids) => store.holdRunRecord(tx, ids.runId), answer: false },

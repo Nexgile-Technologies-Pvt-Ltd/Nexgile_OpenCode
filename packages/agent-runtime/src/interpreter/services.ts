@@ -149,7 +149,7 @@ export interface InnerRuns {
 /** Runs that wait for an event from outside. */
 export interface EventWaits {
   /** From now on, the event with this key goes to the run as the signal `eventSignal(step)`. The same step twice is once. */
-  expect(wait: { scope: RunScope; step: string; event: string; key: string; until: Date }): Promise<void>
+  expect(wait: { scope: RunScope; step: string; event: string; key: string; /** The key holds a value that the area hides, so nobody may read it where it is kept. */ isHidden: boolean; until: Date }): Promise<void>
   /** The step waits no longer. */
   forget(wait: { scope: RunScope; step: string }): Promise<void>
 }

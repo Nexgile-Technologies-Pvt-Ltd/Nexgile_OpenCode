@@ -77,7 +77,7 @@ test('two that end the same step at once: one is written, and both are given it'
 test('after the end of the run nothing begins, waits or ends any more, and it is not canceled', async () => {
   await begin()
   await stepBegins('open')
-  await w.waits.expect({ scope, step: 'open', event: 'paid', key: 'R-8', until: w.clock.now() })
+  await w.waits.expect({ scope, step: 'open', event: 'paid', key: 'R-8', isHidden: false, until: w.clock.now() })
   await w.journal.runEnds(scope, runEnding({ result: 'failed', problem: { code: 'refused', message: 'No.', details: { step: 'open' } } }))
   const before = await types()
   for (const late of [() => stepBegins('late'), () => w.journal.stepWaits(scope, name('open')), () => w.journal.stepEnds(scope, ending('open')), () => begin()]) await expect(late()).rejects.toBeInstanceOf(RunIsOver)
@@ -171,7 +171,7 @@ test('an event goes to every step that waits, also when the engine has forgotten
     },
   }
   const waits = new StoredEventWaits({ store: w.t.store, engine, clock: w.clock })
-  const wait = { scope, event: 'paid', key: 'R-7', until: new Date(w.clock.now().getTime() + 1_000) }
+  const wait = { scope, event: 'paid', key: 'R-7', isHidden: false, until: new Date(w.clock.now().getTime() + 1_000) }
   for (const step of ['forgotten', 'over', 'one', 'two', 'one']) await waits.expect({ ...wait, step })
   const event = { areaId: 'finance', event: 'paid', key: 'R-7', value: null, eventId: 'e-1' }
   expect(await waits.tell(event)).toBe(2)

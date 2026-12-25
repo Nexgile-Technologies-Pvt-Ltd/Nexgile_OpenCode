@@ -42,7 +42,7 @@ A run that did nothing but wait for a minute leaves the memory, unless its deadl
 
 ## Versions
 
-A run keeps the name of its program, such as `workflow@1`. The part after `@` is the version of the program's steps:
+A run keeps the name of its program, such as `workflow@2`. The part after `@` is the version of the program's steps:
 
 - A change that gives an open run other steps, another order of waits or another meaning of a result gets a new name. The old program stays registered as long as open runs use it. `openRuns()` names them.
 - A step more, or a step with another name, in a new program does not disturb runs of the old one, because steps are found by their name (`key`) and not by their number.

@@ -45,16 +45,18 @@ export interface Outside {
   models: ModelClient
   functions: Functions['call']
   content: ContentChecks['check']
+  reveal: ContentChecks['reveal']
 }
 
 const nothingFound: ContentChecks['check'] = async ({ value }) => ({ verdict: 'pass', value: value as never, found: [], marks: [], raisesApproval: false, gaps: [] })
+const nothingHidden: ContentChecks['reveal'] = async ({ value }) => ({ value: value as never, revealed: [], unknown: [] })
 
 export class RunsWorld {
   readonly clock = new JumpingClock()
   readonly record: StoredRunRecord
   readonly journal: StoredJournal
   readonly packages = new Map<string, { pkg: AgentPackage; releaseId: string }>()
-  outside: Outside = { gateway: new MemoryGateway({}), models: new ScriptedModel([]), functions: async () => ({ kind: 'done', output: 1 }), content: nothingFound }
+  outside: Outside = { gateway: new MemoryGateway({}), models: new ScriptedModel([]), functions: async () => ({ kind: 'done', output: 1 }), content: nothingFound, reveal: nothingHidden }
   engine!: PostgresEngine
   services!: InterpreterServices
   waits!: StoredEventWaits
@@ -120,7 +122,7 @@ export class RunsWorld {
       models: { highestCost: (...args) => this.outside.models.highestCost(...args), call: (...args) => this.outside.models.call(...args) },
       gateway: { act: (...args) => this.outside.gateway.act(...args) },
       functions: { call: (...args) => this.outside.functions(...args) },
-      content: { check: (...args) => this.outside.content(...args), reveal: async ({ value }) => ({ value: value as never, revealed: [], unknown: [] }) },
+      content: { check: (...args) => this.outside.content(...args), reveal: (...args) => this.outside.reveal(...args) },
     }
     this.keeper = new StopKeeper({ store, record, engine, clock, cancel: run => cancelRun({ ...this.services, engine }, run), log: { warn: (event, details) => void this.warnings.push(`${event} ${JSON.stringify(details)}`) } })
     registerInterpreter(engine, this.services)
@@ -133,7 +135,12 @@ export class RunsWorld {
     await this.startProgram()
   }
 
-  async start(pkg: AgentPackage, input: JsonObject = {}, { workflow = 'flow', startedAt = this.clock.now(), runId = Bun.randomUUIDv7() }: { workflow?: string; startedAt?: Date; runId?: string } = {}): Promise<string> {
+  /** `isLookedAt`: the content checks go over the input before it is kept, as at a trigger. `program`: another one than new runs get. */
+  async start(
+    pkg: AgentPackage,
+    input: JsonObject = {},
+    { workflow = 'flow', startedAt = this.clock.now(), runId = Bun.randomUUIDv7(), isLookedAt = false, program = PROGRAM }: { workflow?: string; startedAt?: Date; runId?: string; isLookedAt?: boolean; program?: string } = {},
+  ): Promise<string> {
     const { store } = this.t
     let digest = [...this.packages].find(([, known]) => known.pkg === pkg)?.[0]
     if (!digest) {
@@ -142,18 +149,18 @@ export class RunsWorld {
       this.packages.set(digest, { pkg, releaseId: await addTestRelease(store, 'finance', version) })
     }
     const { releaseId } = this.packages.get(digest)!
-    const caseId = await store.inArea('finance', async tx => {
-      const taken = await takeCase(tx, { package: 'refunds', workflow, key: `case of ${runId}`, caseId: Bun.randomUUIDv7(), runId, until: new Date(startedAt.getTime() + 86_400_000), at: startedAt })
+    const { caseId } = await store.inArea('finance', tx => takeCase(tx, { package: 'refunds', workflow, key: `case of ${runId}`, caseId: Bun.randomUUIDv7(), runId, until: new Date(startedAt.getTime() + 86_400_000), at: startedAt }))
+    if (isLookedAt) input = (await this.outside.content({ areaId: 'finance', caseId, place: 'input', value: input })).value as JsonObject
+    await store.inArea('finance', async tx => {
       await addRun(tx, {
-        id: runId, caseId: taken.caseId, releaseId, package: 'refunds', workflow, state: 'queued', startedBy: { kind: 'person', id: 'mia' }, input: { inline: input }, at: startedAt,
+        id: runId, caseId, releaseId, package: 'refunds', workflow, state: 'queued', startedBy: { kind: 'person', id: 'mia' }, input: { inline: input }, at: startedAt,
         ...(pkg.workflows[workflow] && { deadlineAt: new Date(startedAt.getTime() + checkedWorkflow(pkg, workflow).deadlineMs) }),
       })
-      return taken.caseId
     })
     const start: RunStart = {
       scope: { areaId: 'finance', runId, caseId, releaseDigest: digest }, workflow, startedBy: { kind: 'person', id: 'mia' }, forPerson: null, input, content: null, startedAt: startedAt.toISOString(), level: 1, parentRunId: null,
     }
-    await this.engine.start({ runId, program: PROGRAM, input: start as unknown as Json })
+    await this.engine.start({ runId, program, input: start as unknown as Json })
     return runId
   }
 

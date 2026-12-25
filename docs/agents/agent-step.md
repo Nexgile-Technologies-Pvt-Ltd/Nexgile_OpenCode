@@ -25,7 +25,7 @@ The model gets exactly the tools of the list `tools`, under the id of their file
 
 - A call of a tool that is not in the list is refused, and the attempt is in the record.
 - An input of the wrong shape is refused and never converted: `"12"` is not `12`. The model hears what is wrong and may write it again.
-- A rule cannot decide about a value that is [hidden from the model](content-checks.md). The model is told so. Let a step of the workflow ask such a rule.
+- A rule cannot decide about a value that is [hidden from the model](content-checks.md). The model is told so. Let a [step of the workflow](content-checks.md#what-a-workflow-does-with-it) ask such a rule: there it decides about the true value.
 - An answer with several calls starts all of them or none. When they do not fit into `max_tool_calls` any more, none is started.
 - The result of a tool has at most 40,000 characters. A longer one is cut with a note, and the whole text is kept as an observation.
 

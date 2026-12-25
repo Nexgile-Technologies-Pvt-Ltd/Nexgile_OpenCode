@@ -16,15 +16,15 @@ export interface EventFromOutside {
 }
 
 const MOST_KEY = 500
-/** A key that is too long for an index is compared by its digest. */
-const keyOf = (key: string): string => (key.length <= MOST_KEY ? key : `sha256:${sha256(key)}`)
+/** A key that is too long for an index, or that nobody may read here, is compared by its digest. */
+const digestOf = (key: string): string => `sha256:${sha256(key)}`
 
 export class StoredEventWaits implements EventWaits {
   constructor(private readonly options: { store: Store; engine: Pick<DurableEngine, 'signal'>; clock: Pick<Clock, 'now'> }) {}
 
-  async expect({ scope: { areaId, runId }, step, event, key, until }: { scope: RunScope; step: string; event: string; key: string; until: Date }): Promise<void> {
+  async expect({ scope: { areaId, runId }, step, event, key, isHidden, until }: Parameters<EventWaits['expect']>[0]): Promise<void> {
     const { store, clock } = this.options
-    await store.inArea(areaId, tx => putEventWait(tx, { runId, step, event, key: keyOf(key), until, at: clock.now() }), 'events.expect')
+    await store.inArea(areaId, tx => putEventWait(tx, { runId, step, event, key: isHidden || key.length > MOST_KEY ? digestOf(key) : key, until, at: clock.now() }), 'events.expect')
   }
 
   async forget({ scope: { areaId, runId }, step }: { scope: RunScope; step: string }): Promise<void> {
@@ -37,7 +37,7 @@ export class StoredEventWaits implements EventWaits {
    */
   async tell({ areaId, event, key, value, eventId }: EventFromOutside): Promise<number> {
     const { store, engine } = this.options
-    const waits = await store.inArea(areaId, tx => listEventWaits(tx, event, keyOf(key)), 'events.tell')
+    const waits = await store.inArea(areaId, tx => listEventWaits(tx, event, [...(key.length <= MOST_KEY ? [key] : []), digestOf(key)]), 'events.tell')
     let heard = 0
     for (const { runId, step } of waits) {
       const said = await engine.signal({ runId, name: eventSignal(step), signalId: `event:${eventId}:${step}`, value }).catch(error => {

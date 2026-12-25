@@ -17,9 +17,9 @@ export async function putEventWait(tx: AreaTx, wait: EventWaitRow & { at: Date }
     on conflict (area_id, run_id, step) do update set event = excluded.event, key = excluded.key, until = excluded.until`
 }
 
-/** Who waits for this event. */
-export async function listEventWaits(tx: AreaTx, event: string, key: string): Promise<EventWaitRow[]> {
-  return all(await sqlOf(tx)<EventWaitRow>`select run_id as "runId", step, event, key, until from event_waits where area_id = ${tx.area} and event = ${event} and key = ${key} order by created_at, run_id, step`)
+/** Who waits for this event, with one of these spellings of its key. */
+export async function listEventWaits(tx: AreaTx, event: string, keys: readonly string[]): Promise<EventWaitRow[]> {
+  return all(await sqlOf(tx)<EventWaitRow>`select run_id as "runId", step, event, key, until from event_waits where area_id = ${tx.area} and event = ${event} and key in (select jsonb_array_elements_text(${JSON.stringify(keys)}::text::jsonb)) order by created_at, run_id, step`)
 }
 
 /** Nobody waits any more: one step of a run, or all of them. */
