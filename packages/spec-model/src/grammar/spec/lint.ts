@@ -11,6 +11,7 @@ import { SPEC_BUGFIX_MAX_CRITERIA, SPEC_QUICK_MAX_REQUIREMENTS } from "./constan
 import { specCriteria, specOwnCriterionId } from "./criteria.ts"
 import { lintEars } from "./ears.ts"
 import { criterionLanguage, mixedLanguageMessage, mixedLanguages } from "../../ears-languages.ts"
+import { isHoldItemTitle } from "../../hold-behavior.ts"
 import { specDependencyCycles, specLeafDependencies } from "./graph.ts"
 import { lintPbt } from "./pbt/lint.ts"
 import { nodeTestFolder, nodeTestFolderFix, specIdList, specVerifyCommand } from "./tasks.ts"
@@ -359,7 +360,8 @@ function lintTasks(
 			task.files.length || !(usesFiles || open("files")) ? undefined : "_Files:_",
 			task.verify.length || !(usesVerify || open("verify")) ? undefined : "_Verify:_",
 		].filter((part): part is string => !!part)
-		if (missing.length) {
+		// A task that holds today's behaviour is written without them (IMP-2): it is about the rules, not about a criterion.
+		if (missing.length && !isHoldItemTitle(task.title)) {
 			// A meta line without its closing underscore reads as a detail line: the
 			// key is there to the eye, so say what keeps it from counting.
 			// Every such line, so one fix mends them all rather than one per round.

@@ -259,6 +259,12 @@ const cut = (text: string, max: number) => (Array.from(text).length > max ? `${A
 const code = (text: string) => `\`${oneLine(text).replaceAll('`', "'")}\``;
 const list = (words: readonly string[]) => (words.length < 2 ? (words[0] ?? '') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`);
 
+/**
+ * Whether a line of `tasks.md` is an item made here, by its title: `holdItem`'s and `holdOddityItem`'s. It holds what the
+ * code does today, so it names no criterion of the spec.
+ */
+export const isHoldItemTitle = (title: string): boolean => /^(?:Write tests of|Write down) how .+ behaves today: |^Hold \S+ with a test: /.test(title);
+
 /** How a test names the rule: its id, or the first words of a rule without one. */
 export const nameOfRule = (rule: Pick<HeldRule, 'ref' | 'text'>): string => rule.ref ?? cut(oneLine(rule.text), NAME_CHARS);
 
@@ -305,7 +311,7 @@ export function holdItem({ module, spec, rules }: HoldItemOf): HoldItemText {
     out.push('', `### ${oneLine(nameOfRule(rule)).replace(/([\\*_[\]<>`#])/g, '\\$1')}`, '', `> ${cut(oneLine(rule.text), RULE_CHARS)}`, '');
     out.push(rule.isChanged ? '- The spec changes this rule.' : '- The spec does not change this rule: it has to stay as it is.');
     for (const p of rule.places.slice(0, PLACES)) out.push(`- Code: ${placeOf(p)}`);
-    if (rule.places.length > PLACES) out.push(`- And ${rule.places.length - PLACES} more places.`);
+    if (rule.places.length > PLACES) out.push(`- And ${rule.places.length - PLACES} more ${rule.places.length - PLACES === 1 ? 'place' : 'places'}.`);
     if (rule.places.length === 0) out.push('- No code is named for this rule. Find it first, and name it as the source of the rule.');
     const values = valuesOf(rule);
     out.push(values.length > 0 ? `- Values to test: ${values.join('; ')}` : '- The rule names no limit. Look for limits in the code, and test both sides of each.');

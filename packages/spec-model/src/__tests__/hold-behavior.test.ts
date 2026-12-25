@@ -195,6 +195,16 @@ describe('holdItem', () => {
     ]);
   });
 
+  test('of many places five are named, and the rest are counted', () => {
+    const text = (count: number) => {
+      const places = Array.from({ length: count }, (_, i) => ({ repository: 'acme/shop', path: 'src/order.ts', from: i + 1, to: i + 1, routine: null }));
+      return holdItem({ module: 'src', spec: 'Orders', rules: [{ ref: 'REQ-SHOP-003', text: 'An order gets 5 percent off.', isChanged: true, places, testCase: null }] }).purpose.split('\n').filter((l) => /^- (Code|And)/.test(l));
+    };
+    expect(text(5)).toHaveLength(5);
+    expect(text(6).at(-1)).toBe('- And 1 more place.');
+    expect(text(8).at(-1)).toBe('- And 3 more places.');
+  });
+
   test('a rule that is held by hand names its test case', () => {
     const { title, purpose, acceptance } = holdItem({ module: 'batch', spec: 'x', rules: [rule({ testCase: 'TC-7' })] });
     expect(title).toBe('Write down how batch behaves today: REQ-SHOP-003');

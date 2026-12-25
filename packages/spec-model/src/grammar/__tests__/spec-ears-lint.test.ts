@@ -6,6 +6,7 @@
  * one that does not.
  */
 import { describe, expect, it } from "bun:test"
+import { holdItem, holdOddityItem, type HeldRule } from "../../hold-behavior.ts"
 import { lintEars, lintSpec, parseSpec, type SpecCriterionKind, type SpecFiles } from "../index.ts"
 
 const codes = (text: string, kind: SpecCriterionKind = "acceptance") => lintEars(text, kind).map((f) => f.code)
@@ -267,6 +268,17 @@ describe("SPEC checks", () => {
 				tasks: TASKS_HEADER + leaf("1", ["_Requirements: 1.1_"]) + leaf("2", ["_Requirements: 1.2_", "_Depends: 1_"]),
 			}),
 		).toEqual([])
+	})
+
+	// OSS test (#1111): "Hold today's behaviour" wrote three tasks, and each stood there with a warning
+	it("SPEC106: the tasks that hold today's behaviour name no criterion, a task of a person that begins like them does", () => {
+		const item = (rules: HeldRule[]) => holdItem({ module: "src/orders", spec: "Orders", rules }).title
+		const rule: HeldRule = { ref: "REQ-SHOP-003", text: "An order of 100 EUR or more gets 5 percent off.", isChanged: true, places: [], testCase: null }
+		const holds = [item([rule]), item([{ ...rule, testCase: "TC-1" }]), holdOddityItem({ key: "ODD-4", what: "The total is rounded twice.", reason: null, places: [] }).title]
+		const task = (id: number, title: string, meta = "") => `- [ ] ${id}. ${title}\n${meta}`
+		const others = task(4, "Raise the limit", "  - _Requirements: 1.1, 1.2_\n  - _Files: a_\n  - _Verify: bun test_\n")
+		expect(codesOf({ requirements: REQ, tasks: TASKS_HEADER + holds.map((title, i) => task(i + 1, title, "  - _Item: SHOP-1_\n")).join("") + others })).toEqual([])
+		expect(codesOf({ tasks: TASKS_HEADER + task(1, "Write tests of the discount") + task(2, "Hold the release") })).toEqual(["SPEC106", "SPEC106"])
 	})
 
 	// #366 QA: "_Files: src/**" with no closing underscore made every leaf

@@ -96,7 +96,7 @@ const sentence = (text: string) => (/[.!?…]$/.test(text) ? text : `${text}.`)
 
 function lineOf({ point, places, project, isFixedHere }: OddityOfItem): string {
   const where = places.slice(0, PLACES).map((p) => `\`${flat(placeWords(p)).replaceAll('`', "'")}\``)
-  const more = places.length > PLACES ? `, and ${places.length - PLACES} more places` : ''
+  const more = places.length > PLACES ? `, and ${places.length - PLACES} more ${places.length - PLACES === 1 ? 'place' : 'places'}` : ''
   const words = isFixedHere ? 'Fixed by this item' : { keep: 'Kept on purpose', fix: 'To be fixed, and only where the item says so', unknown: 'Not decided yet, so leave it as it is' }[point.verdict ?? 'unknown']
   return [
     `- ${words}: ${openPointKey(point.number)}${project ? ` of the project ${flat(project)}` : ''}, ${sentence(flat(point.title))}`,
