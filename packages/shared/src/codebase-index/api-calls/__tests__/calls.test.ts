@@ -651,6 +651,46 @@ describe('a constant, a small function and a gateway (#1313)', () => {
   }, 20_000)
 })
 
+describe('an address that calls on a client put together', () => {
+  test.each([
+    ['a.ts', "return REST('/orders')\n  .path(id, 'lines', line)\n  .query({ all })\n  .put(body)\n  .then(() => this.refresh())", ['PUT /orders/{orderId}/lines/{line} address? :1']],
+    ['a.ts', "return REST('/orders').path(id).get().then(o => o.lines)", ['GET /orders/{orderId} address? :1']],
+    ['a.ts', "confirm({\n  header: `Really cancel ${name}?`,\n  submitMethod: () =>\n    REST('/orders')\n      .path(order.id)\n      .delete()\n      .then(done),\n})", ['DELETE /orders/{orderId} address? :4']],
+    // what the client is asked for as a whole, and nothing of its parts: there is a `PUT /orders/…` and no `PUT /orders`
+    ['a.ts', "REST('/orders').path('search').get()", ['GET /orders/search address? :1']],
+    ['A.java', 'Order o = client.target(base).path("orders").path(id).request().get(Order.class);', ['GET /orders/{orderId} address? :1']],
+    ['A.java', 'HttpUrl url = HttpUrl.parse(base).newBuilder().addPathSegment("orders").addPathSegment(id).addPathSegment("lines").build();\nhttp.newCall(new Request.Builder().url(url).get().build());', ['GET /orders/{orderId}/lines address? :2']],
+    ['A.cs', 'var o = await baseUrl.AppendPathSegments("orders", id, "lines").GetJsonAsync<Lines>();', ['GET /orders/{orderId}/lines address? :1']],
+    ['A.java', 'Order o = target.path("orders").path(id).request().get(Order.class);', ['GET /orders/{orderId} address? :1']],
+    ['urls.py', 'patterns = [path("orders/", views.orders), path("orders/<id>/", views.order)]', []],
+    ['a.ts', "const labels = pathBuilder('/colours').path(id).get()", []],
+  ])('%s: %s', async (path, text, want) => {
+    expect(await callsIn(path, text)).toEqual(want)
+  })
+
+  const CLIENT = 'import retrofit2.http.*;\ninterface ShopService {\n  @GET("orders/{id}")\n  Call<Order> order(@Path("id") String id);\n\n  @Headers({"Accept: application/json"})\n  @GET("orders/{id}/lines")\n  Call<List<Line>> lines(\n      @Path("id") String id);\n\n  @GET("orders/{id}/{line}/lines")\n  Call<Line> line(@Path("id") String id, @Path("line") int line);\n}'
+
+  test('an interface with its routes in notes: each call is the method under the note, and a longer address is another route', async () => {
+    const { calls } = await inFiles({ 'src/ShopService.java': CLIENT })
+    expect(calls.map(c => `${label(ORDERS, c.route)} ${c.routine}:${c.line}`)).toEqual(['GET /orders/{orderId} order:3', 'GET /orders/{orderId}/lines lines:7'])
+  })
+
+  test('a method of the same name on an interface that asks for another address is no call', async () => {
+    const caller = (type: string) => `import shop.client.${type};\nclass Report {\n  Report(${type} client) { this.client = client; }\n  Order one(String id) { return client.getOrder(id).execute().body(); }\n}`
+    const other = 'import retrofit2.http.*;\npublic interface GitService {\n  @GET("api/v4/projects/{project}/orders/{id}")\n  Call<Order> getOrder(@Path("id") String id);\n}'
+    const own = 'import retrofit2.http.*;\npublic interface ShopClient {\n  @GET("orders/{id}")\n  Call<Order> getOrder(@Path("id") String id);\n}'
+    const files = { 'src/GitService.java': other, 'src/ShopClient.java': own }
+    expect(await callsIn('src/Report.java', caller('GitService'), files)).toEqual([])
+    expect(await callsIn('src/Report.java', caller('ShopClient'), files)).toEqual(['GET /orders/{orderId} generated? :4'])
+  })
+
+  test('a link in an answer is no call, and a class\'s arrow function is the caller', async () => {
+    expect(await callsIn('A.groovy', 'def start(id) {\n  return [ref: "/orders/" + id]\n}')).toEqual([])
+    const { calls } = await inFiles({ 'a.ts': "export class Orders {\n  constructor() {}\n\n  public getOrder = async (id: string): Promise<Order> => {\n    return REST('/orders').path(id).get()\n  }\n}" })
+    expect(calls.map(c => c.routine)).toEqual(['getOrder'])
+  })
+})
+
 describe('which route an address names', () => {
   test('the route with the most words of the address; a value never hides one', async () => {
     const at = (url: string) => callsIn('a.ts', `await fetch('${url}')`)

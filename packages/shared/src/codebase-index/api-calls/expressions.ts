@@ -48,6 +48,8 @@ const PASS_THROUGH = /(?:^|\.)(?:URI|URL|Uri|URIRef|parse|create|of|String|str|u
 const KEEPS = /\.(?:toString|trim|trimEnd|trimStart|rstrip|lstrip|strip|stripTrailing|TrimEnd|TrimStart|Trim|ToString|replace|replaceAll|replaceFirst|Replace|removeSuffix|removePrefix|orEmpty|intern|unwrap|as_str|clone|to_string|to_owned|toURL|toURI|toASCIIString|value|get|orElse|unwrap_or|expect|chomp|freeze|build|toUriString|toUri|encode)$/
 const FORMATS = /(?:^|\.)(?:format|Format|sprintf|Sprintf|vsprintf|printf|interpolate|MessageFormat\.format|formatted|expand|expandUriTemplate)$/
 const FORMATS_ITSELF = /^\.(?:format|formatted|expand|buildAndExpand)$/
+/** Calls that add to an address, a part for each value: `UriComponentsBuilder.path`, OkHttp's `addPathSegment`, Flurl's `AppendPathSegments`. */
+const ADDS_PARTS = /^\.(?:path|pathSegments?|appendPath|[aA]ppendPathSegments?|addPathSegments?)$/
 /** Calls that read a setting by its key. */
 const READS_SETTING = /(?:^|\.)(?:getenv|env|Getenv|LookupEnv|GetEnvironmentVariable|getProperty|getRequiredProperty|GetValue|GetSection|getOrThrow|get|getString|GetString|getOptional|fetch|config|setting|get_config|get_setting|required?|var|value|string|str|conf|lookup|property)$/
 /** What such a call is made on; without one of these words `get("x")` is any map's. */
@@ -76,11 +78,19 @@ export function closing(tokens: readonly Token[], i: number, max = tokens.length
   return end
 }
 
+interface Value {
+  pieces: Piece[]
+  /** The first token after it. */
+  next: number
+  /** The address that calls on a client put together, up to the call that sends it: `REST('/orders').path(id, 'lines').get()`. */
+  sent?: { pieces: Piece[]; next: number }
+}
+
 export class Expressions {
   constructor(private readonly tokens: readonly Token[], private readonly syntax: Syntax) {}
 
-  /** The value that starts at `i`: `next` is the first token after it. `pieces` is empty when it is none. */
-  value(i: number, depth = 0): { pieces: Piece[]; next: number } {
+  /** The value that starts at `i`. `pieces` is empty when it is none. */
+  value(i: number, depth = 0): Value {
     const first = this.term(i, depth)
     let { next } = first
     let pieces = first.pieces
@@ -115,7 +125,7 @@ export class Expressions {
       }
       break
     }
-    return this.chosen(next, depth) ?? { pieces, next }
+    return this.chosen(next, depth) ?? (next === first.next ? first : { pieces, next })
   }
 
   /**
@@ -153,7 +163,7 @@ export class Expressions {
     return { args, next }
   }
 
-  private term(i: number, depth: number): { pieces: Piece[]; next: number } {
+  private term(i: number, depth: number): Value {
     const t = this.tokens[i]
     if (!t || depth > 6) return { pieces: [], next: i }
     if (t.kind === 'text') return this.after(this.partsAsPieces(t.parts, depth), i + 1, depth)
@@ -168,7 +178,7 @@ export class Expressions {
     return this.named(t.text, i + 1, depth)
   }
 
-  private named(name: string, i: number, depth: number): { pieces: Piece[]; next: number } {
+  private named(name: string, i: number, depth: number): Value {
     const env = ENVIRONMENT.exec(name)
     let at = i
     // get<string>('ORDERS_URL')
@@ -190,6 +200,10 @@ export class Expressions {
         const isOnBase = /(?:^|\.)(?:URL|urljoin)$/.test(name) && args.length > 1
         return this.after(isOnBase ? [...args[1]!, { text: '/' }, ...args[0]!] : name.includes('.') ? args[0]! : [{ name, isCall: true, given: args[0]!, args }], next, depth)
       }
+      // `target.path("orders").path(id)`, `baseUrl.AppendPathSegments("orders", id)`; Django's `urls.path("orders/", view)` goes on with nothing
+      const [, start, adds] = /^(.+)(\.\w+)$/.exec(name) ?? []
+      const goesOn = this.tokens[next]?.kind === 'name' && (this.tokens[next] as { text: string }).text.startsWith('.')
+      if (start && ADDS_PARTS.test(adds!) && args.length > 0 && (goesOn || adds !== '.path')) return this.after([{ name: start }, ...parts(args)], next, depth, true)
       if (FILE_JOIN.test(name) && !startsAtAddress(args[0] ?? [])) return this.after([null], next, depth)
       if (/(?:^|\.)(?:urljoin|joinPaths|path\.join|posixpath\.join|urlJoin|JoinPath|join|Combine|(?:[cC]ombine|[jJ]oin)(?:Ur[il]|URL)s?|(?:[uU]r[il]|URL)Combine)$/.test(name) && args.length > 1) return this.after(args.flatMap((a, n) => (n === 0 ? a : [{ text: '/' }, ...a])), next, depth)
       return this.after([args.length > 0 ? { name, isCall: true, args } : { name, isCall: true }], next, depth)
@@ -204,13 +218,16 @@ export class Expressions {
   }
 
   /** What is called on a value: `.trim()` keeps it, `.format(…)` fills it in, anything else makes it unknown. */
-  private after(pieces: Piece[], i: number, depth: number): { pieces: Piece[]; next: number } {
+  private after(pieces: Piece[], i: number, depth: number, isBuilt = false): Value {
     let next = i
     let now = pieces
+    let sent: Value['sent']
     for (;;) {
       const t = this.tokens[next]
-      if (t?.kind !== 'name' || !t.text.startsWith('.')) return { pieces: now, next }
+      if (t?.kind !== 'name' || !t.text.startsWith('.')) return { pieces: now, next, ...(sent ? { sent } : {}) }
       if (!isSign(this.tokens[next + 1], '(')) {
+        // `.GetJsonAsync<Order>()`, `.data`
+        if (isBuilt) sent ??= { pieces: now, next }
         now = [null]
         next++
         continue
@@ -219,12 +236,20 @@ export class Expressions {
         const { args, next: to } = this.args(next + 1, depth)
         now = filled(now, args)
         next = to
-      } else if (/^\.(?:concat|append|appendPath|path|pathSegment|resolve|addPathSegments?)$/.test(t.text)) {
+      } else if (ADDS_PARTS.test(t.text)) {
+        const { args, next: to } = this.args(next + 1, depth)
+        now = [...(isBuilt ? now : startOf(now)), ...parts(args.length > 0 ? args : [[null]])]
+        isBuilt = true
+        next = to
+      } else if (/^\.(?:concat|append|resolve)$/.test(t.text)) {
         const { args, next: to } = this.args(next + 1, depth)
         now = [...now, ...(/^\.(?:concat|append)$/.test(t.text) ? [] : [{ text: '/' }]), ...(args[0] ?? [null])]
         next = to
       } else {
-        if (!KEEPS.test(t.text)) now = [null]
+        // `.get()` of a client sends the request; what comes back is no address
+        const isKept = KEEPS.test(t.text) && !(isBuilt && t.text === '.get')
+        if (isBuilt && !isKept) sent ??= { pieces: now, next }
+        if (!isKept) now = [null]
         next = closing(this.tokens, next + 1)
       }
     }
@@ -247,6 +272,15 @@ export class Expressions {
       return pieces.length > 0 && next >= tokens.length ? pieces : [null]
     }).flat()
   }
+}
+
+const parts = (args: readonly Piece[][]): Piece[] => args.flatMap((a): Piece[] => [{ text: '/' }, ...a])
+
+/** What parts are added to: in `REST('/orders').path(id)` what the client is given, whatever it makes of it. */
+function startOf(pieces: Piece[]): Piece[] {
+  const [only] = pieces
+  const given = pieces.length === 1 && only && 'name' in only ? only.args?.[0] : undefined
+  return given?.some(p => p !== null && ('text' in p || 'key' in p)) ? given : pieces
 }
 
 function filled(pieces: readonly Piece[], values: readonly Piece[][]): Piece[] {

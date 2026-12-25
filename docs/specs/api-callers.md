@@ -19,6 +19,7 @@ to your Git host:
 | The address in the code | `` fetch(`/orders/${id}`) ``, `requests.get("/orders/" + id)`, an `<a>` to a download, a `<form method="post" action="/orders">` |
 | The address on a command line | `curl -X DELETE $BASE/orders/42`, with or without quotes, in a script, a Dockerfile or a Makefile |
 | An address that a setting completes | `client.get(ordersUrl + "/" + id)`, with `orders.url` in `application.yml` or `ORDERS_URL` in `.env`, Docker or Kubernetes files. It names the setting and its line, never its value. The server, the start and the end of the address can each be a setting of its own, joined with `+`, by a function, with `uri.append(…)` or chosen with `a ? b : c` |
+| An address that calls on a client put together | `REST('/orders').path(id, 'lines').get()`, `target.path("orders").path(id).request().get()`, `url.AppendPathSegments("orders", id)` |
 | A method of a generated client | `ordersApi.getOrder(id)`, after the `operationId` of the route. The same when the code hands the method on: `useApi(ordersApi.getOrder, { id })` |
 
 - Where an `if` gives the address one of two values before the request, each of them is a call at the line of the request, with its method.
@@ -37,6 +38,8 @@ to your Git host:
   `/items/newest` is no call of `/items/{id}`.
 - An address that differs from the route only in capitals (`/catalogBrands` for `/catalogbrands`) is **perhaps this route**: some servers
   take both, others do not.
+- An interface with its routes in notes (Retrofit, Feign, Refit: `@GET("orders/{id}")`) is a caller, with the method under the note. A call of a
+  method of the same name on another such interface, whose note has another address, is none.
 - An address that a function of the program puts together (`itemsUrl(base, page)`) is read with what the function is called with, and listed
   where the request is sent.
 - A gateway that hands a route on (`MapForwarder`, `AddRoute`) is a caller of it. A rule for whatever follows (`/api/{*any}`, `/api/**`) is

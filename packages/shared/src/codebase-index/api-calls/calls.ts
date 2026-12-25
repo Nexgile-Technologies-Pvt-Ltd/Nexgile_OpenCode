@@ -65,7 +65,7 @@ const NO_CALL =
 /** What says who may call a server's own routes. */
 const GUARDS = /(?:^|\.)(?:ant|request|mvc|regex|path|security)Matchers?$/i
 /** Members that hold an address of a page, not of an API. */
-const PAGE_KEY = /^(?:to|path|pathname|route|href|pathMatch|redirect\w*|src|matcher|pattern|from|source|destination|component|navigate|link|action|formAction|children|title|label|text|message|description|summary|name|id)$/i
+const PAGE_KEY = /^(?:to|path|pathname|route|href|pathMatch|redirect\w*|src|matcher|pattern|from|source|destination|component|navigate|link|action|formAction|children|title|label|text|message|description|summary|name|id|ref|self|location)$/i
 const ADDRESS_KEY = /ur[il]|endpoint|address|api|resource|template|(?:^|_)path$|Path$|PATH$/i
 /** Members that hold the path of a file or a folder: `mountPath` of a container, `outputPath` of a build, `wf_file_path`, `srcDirPath`. */
 const FILE_KEY = /^(?:mount|sub|host|file|dir|directory|folder|root|work|working|class|output|input|build|dist|bin|log|data)_?path$|_(?:mount|file|dir|directory|folder|bin|lib)_?paths?$/i
@@ -92,7 +92,7 @@ const JOINS = /^(?:(?:path|url|posixpath|paths?|strings|fmt|String|urlparse|(?:u
 const SERVER = /^(?:app|router|routes?|server|srv|fastify|hapi|r|mux|e|g|group|grp|bp|blueprint|web|engine|webApp|application|api_router|apiRouter|endpoints|builder)$|(?:Router?|Routes|Blueprint|Server)$/
 const ROUTE_NOTES = /(?:Mapping|^Path|^Route|^Http(?:Get|Post|Put|Patch|Delete|Head)|^(?:Get|Post|Put|Patch|Delete|All|Controller|RestController|Request|WebServlet|ApplicationPath|get|post|put|patch|delete|route)|\.(?:route|get|post|put|patch|delete|api_route))$/
 /** Files of a client that is written as an interface with its routes in notes: Feign, Retrofit, Refit, MicroProfile, Spring's own. */
-const DECLARED_CLIENT = /@FeignClient\b|@HttpExchange\b|@(?:Get|Post|Put|Patch|Delete)Exchange\b|@RegisterRestClient\b|\bretrofit2\b|\busing Refit\b|\bRestEase\b|io\.micronaut\.http\.client\.annotation|@RequestLine\b/
+export const DECLARED_CLIENT = /@FeignClient\b|@HttpExchange\b|@(?:Get|Post|Put|Patch|Delete)Exchange\b|@RegisterRestClient\b|\bretrofit2\b|\busing Refit\b|\bRestEase\b|io\.micronaut\.http\.client\.annotation|@RequestLine\b/
 const CLIENT_NOTES = /Mapping$|Exchange$|^(?:RequestLine|Path|GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|HTTP|Get|Post|Put|Patch|Delete|Head)$/
 const BASE_NAME = /^_?(?:base_?(?:ur[il]|address|path)?|ur[il]|root_?ur[il]|prefix_?url|host|endpoint|\w*(?:ur[il]|endpoint|host|base|address))$/i
 
@@ -544,6 +544,8 @@ export class SourceFile {
     const client = DECLARED_CLIENT.test(this.text)
     const isTest = isTestPath(this.path)
     const hits: Array<{ call: FoundCall; definitions: Definition[]; within: Definition | null }> = []
+    /** Texts that were read as parts of an address: `/orders` of `REST('/orders').path(id)` is not called itself. */
+    const partsRead = new Set<number>()
     const offered = new Set<number>()
     const guarded = new Set<string>()
     /** Addresses that were found as a whole: `join(base,\n  "/orders")` is not found once more by its second line. */
@@ -559,7 +561,7 @@ export class SourceFile {
     const byValue = new Map(this.definitions.map(d => [d.value, d]))
     for (let i = type; i < this.tokens.length; i++) {
       const t = this.tokens[i]!
-      if ((t.kind !== 'text' && t.kind !== 'name') || (places && !places.has(i))) continue
+      if ((t.kind !== 'text' && t.kind !== 'name') || (places && !places.has(i)) || partsRead.has(i)) continue
       // `mountPath: /config` without quotes: the last part of a path, and no constant called `config`
       const before = this.tokens[i - 1]
       if (t.kind === 'name' && isSign(before, '/') && before!.end === t.at) continue
@@ -569,11 +571,13 @@ export class SourceFile {
       if (alone) {
         const address = addressOf(prefix)
         const matched = address ? routes.match(address, alone) : []
-        for (const m of matched) hits.push({ call: { route: m.route, file: this.path, line: this.lines.at(t.at), routine: null, how: 'address', isSure: matched.length === 1 && m.isWhole && (m.isOwn || this.isNamed(routes)), through: null, isTest }, definitions: [], within: null })
+        for (const m of matched) hits.push({ call: { route: m.route, file: this.path, line: this.lines.at(t.at), routine: this.declaredAfter(i + 1), how: 'address', isSure: matched.length === 1 && m.isWhole && (m.isOwn || this.isNamed(routes)), through: null, isTest }, definitions: [], within: null })
         continue
       }
-      const { pieces, next } = this.expressions.value(i)
+      const value = this.expressions.value(i)
+      const { pieces, next } = value.sent ?? value
       if (pieces.length === 0) continue
+      if (value.sent) this.textsBetween(i, next).forEach(at => partsRead.add(at))
       const end = Math.max(next, i + 1)
       const hasText = pieces.some(p => p !== null && 'text' in p && p.text.includes('/'))
       const around = hasText || this.isGiven(i, end) ? this.around(i, end) : null
@@ -606,7 +610,7 @@ export class SourceFile {
               const within = byValue.get(i) ?? covers.find(c => c.route === route)?.within ?? null
               covers.push({ route, line, end: this.tokens[end - 1]!.end, within })
               hits.push({
-                call: { route, file: this.path, line, routine: null, how, isSure, through, isTest },
+                call: { route, file: this.path, line, routine: client && around.note !== null ? this.declaredAfter(around.to) : null, how, isSure, through, isTest },
                 definitions: got.definitions,
                 within,
               })
@@ -694,6 +698,34 @@ export class SourceFile {
     return out
   }
 
+  /** The texts that are values of the calls between two places, and not of a call within one of them. */
+  private textsBetween(from: number, to: number): number[] {
+    const out: number[] = []
+    let depth = 0
+    for (let i = from; i < to; i++) {
+      const t = this.tokens[i]!
+      if (t.kind === 'text' && depth === 1) out.push(i)
+      else if (t.kind === 'sign' && /^[([{]$/.test(t.text)) depth++
+      else if (t.kind === 'sign' && /^[)\]}]$/.test(t.text)) depth--
+    }
+    return out
+  }
+
+  /** The method that a note is written for: `getOrder` of `@GET("orders/{id}") @Headers(…) Call<Order> getOrder(@Path("id") String id);`. */
+  private declaredAfter(i: number): string | null {
+    const { tokens } = this
+    for (let j = i; j < tokens.length && j - i < 80; j++) {
+      const t = tokens[j]!
+      const isOpen = isSign(tokens[j + 1], '(')
+      if (t.kind === 'name' && !t.text.startsWith('@') && isOpen) return lastPart(t.text)
+      if (t.kind === 'sign' && /^[;{}]$/.test(t.text)) return null
+      // the note itself, and those that follow it
+      if (t.kind === 'name' && isOpen) j = closing(tokens, j + 1) - 1
+      else if (isSign(t, '[') || isSign(t, '(')) j = closing(tokens, j) - 1
+    }
+    return null
+  }
+
   /** Whether the value is an argument, or given to a name: the places where a name alone can be an address. */
   private isGiven(i: number, end: number): boolean {
     const before = this.tokens[i - 1]
@@ -718,6 +750,15 @@ export class SourceFile {
     let from = i
     let to = end
     let depth = 0
+    /** `.uri("/orders/{id}").retrieve()`, `.timeout(…).GET()` */
+    const goOn = (): void => {
+      while (tokens[to]?.kind === 'name' && (tokens[to] as { text: string }).text.startsWith('.')) {
+        calls.push((tokens[to] as { text: string }).text)
+        to = isSign(tokens[to + 1], '(') ? closing(tokens, to + 1) : to + 1
+      }
+    }
+    // `confirm({ submit: () => REST('/orders').path(id).put() })`: what is called on the address itself comes first
+    goOn()
     if (before?.kind === 'name' && WITHOUT_BRACKETS.has(this.language) && !this.endsBefore(i)) calls.push(before.text)
     if (key !== null && /^form_?action$|^action$/i.test(key) && this.isInPostedForm(i)) calls.push('form.post')
     for (let j = i - 1; j >= 0 && i - j < 400; j--) {
@@ -770,11 +811,7 @@ export class SourceFile {
       const command = tokens.slice(from, i).findLast(t => t.kind === 'name' && /^(?:curl|wget|http|https|RestMethod|WebRequest|echo|printf)$/.test(t.text))
       if (command?.kind === 'name') calls.push(command.text)
     }
-    // .uri("/orders/{id}").retrieve(), .timeout(…).GET()
-    while (tokens[to]?.kind === 'name' && (tokens[to] as { text: string }).text.startsWith('.')) {
-      calls.push((tokens[to] as { text: string }).text)
-      to = isSign(tokens[to + 1], '(') ? closing(tokens, to + 1) : to + 1
-    }
+    goOn()
     return { calls, key, note, object, from, to }
   }
 
@@ -1114,9 +1151,14 @@ export class SourceFile {
     }
     if (/^(?:TypeScript|JavaScript|Vue|Svelte)/.test(this.language)) {
       routines.push(...methodsOverSeveralLines(lines))
+      // `public getOrder = async (id: string): Promise<Order> => {` in a class
+      for (const [i, l] of lines.entries()) {
+        const name = l.length < 400 ? /^\s+(?:(?:public|private|protected|static|readonly|override)\s+)*([A-Za-z_$][\w$]*)\s*(?::[^=]*)?=\s*(?:async\s+)?\([^()]*\)[^=]*=>\s*\{?\s*$/.exec(l) : null
+        if (name) routines.push({ name: name[1]!, line: i + 1 })
+      }
       routines.sort((a, b) => a.line - b.line)
     }
-    for (const c of calls) c.routine = routines.findLast(s => s.line <= c.line)?.name ?? null
+    for (const c of calls) c.routine ??= routines.findLast(s => s.line <= c.line)?.name ?? null
   }
 }
 

@@ -8,7 +8,7 @@
 import { fileTypeOf } from '../file-types.ts'
 import { fileExtension } from '../symbols.ts'
 import { isTestPath } from '../worth-documenting.ts'
-import { fileWord, importsOf, isGeneratedClient, isProcedureCode, Lines, operationKey, SourceFile, type FileFacts, type FoundCall, type RepositoryNames } from './calls.ts'
+import { DECLARED_CLIENT, fileWord, importsOf, isGeneratedClient, isProcedureCode, Lines, operationKey, SourceFile, type FileFacts, type FoundCall, type RepositoryNames } from './calls.ts'
 import { definitionKey, expressionsOf, resolve, type Definition } from './expressions.ts'
 import { addressOf, Routes, type ApiDescription } from './routes.ts'
 import { Settings, settingsFormat, settingsOf, sharedFolders, type Setting } from './settings.ts'
@@ -91,6 +91,15 @@ interface GeneratedOperation {
   families: Set<string>
 }
 export type GeneratedClient = 'own' | 'other' | 'shared' | 'known'
+
+/** The address in the note above a method of a client that is written as an interface: `@GET("orders/{id}")`, `[Get("/orders/{id}")]`. */
+const DECLARED_ADDRESS = /[@[](?:RequestLine|Http)?(?:Get|Post|Put|Patch|Delete|Head|GET|POST|PUT|PATCH|DELETE|HEAD|Request)?(?:Mapping|Exchange)?\(\s*(?:(?:value|path|url)\s*=\s*)?"(?:[A-Z]+ )?([^"\n]*)"/g
+/** Whether such an address is the route's, or can be: what stands in front of it has no value (`api/projects/{id}/orders/{id}` has one). */
+const canBeOf = (written: string, route: string): boolean => {
+  const has = templateKey(`/${written.replace(/^\//, '')}`)
+  const wants = templateKey(route)
+  return has.endsWith(wants) && !has.slice(0, has.length - wants.length).includes('{}')
+}
 
 /** A class as its variable is usually named: `RecordsApi`, `recordsApi`, `_records_api`, `this.recordsApi`. */
 const classKey = (name: string): string => name.slice(name.lastIndexOf('.') + 1).toLowerCase().replace(/[^a-z\d]/g, '')
@@ -187,6 +196,25 @@ export async function findApiCalls(source: ApiCallSource, api: ApiDescription, f
     addresses.set(route, known)
     return known
   }
+  /** Interfaces of clients whose method has an operation's name, by that name: those with the route's address, and those with another one. */
+  const declared = new Map<string, { own: Set<string>; other: Set<string> }>()
+  const noteDeclared = (path: string, text: string): void => {
+    if (operations.size === 0 || !DECLARED_CLIENT.test(text)) return
+    const classes = [...text.matchAll(CLASS)].map(m => ({ at: m.index, name: m[1]! }))
+    for (const m of text.matchAll(/\b([A-Za-z]\w{3,100})\s*\(/g)) {
+      const name = operationKey(m[1]!)
+      const route = operations.get(name)
+      const of = classes.findLast(c => c.at < m.index)?.name
+      if (route === undefined || of === undefined) continue
+      const before = text.slice(Math.max(0, m.index - 500), m.index)
+      const written = [...before.matchAll(DECLARED_ADDRESS)].at(-1)
+      // the note of the method in front of this one
+      if (!written || /;\s*\n/.test(before.slice(written.index + written[0].length))) continue
+      const known = declared.get(`${familyOf(path)}:${name}`) ?? { own: new Set<string>(), other: new Set<string>() }
+      declared.set(`${familyOf(path)}:${name}`, known)
+      ;(canBeOf(written[1]!, api.routes[route]!.path) ? known.own : known.other).add(of)
+    }
+  }
   const noteOperations = (path: string, text: string): void => {
     const isProcedures = isProcedureCode(path, text)
     const classes = isProcedures ? [] : classesIn(text)
@@ -224,9 +252,14 @@ export async function findApiCalls(source: ApiCallSource, api: ApiDescription, f
    * classes have a method of this name; `known`, only this route's client has it. null: no generated client of the
    * file's language has such a method, so only the call itself can say whose it is.
    */
-  const clientOf = (operation: string, owner: string, path: string): GeneratedClient | null => {
+  const clientOf = (operation: string, owner: string, path: string, text: string): GeneratedClient | null => {
     const known = generated.get(operation)
-    if (!known || !known.families.has(familyOf(path))) return null
+    if (!known || !known.families.has(familyOf(path))) {
+      // the file names an interface whose method of this name asks for another address, and none that asks for the route's
+      const written = declared.get(`${familyOf(path)}:${operation}`)
+      const isNamed = (name: string) => new RegExp(`\\b${name}\\b`).test(text)
+      return written && [...written.other].some(isNamed) && ![...written.own].some(isNamed) ? 'other' : null
+    }
     const name = classKey(owner)
     if (name !== '' && known.own.has(name)) return 'own'
     if (name !== '' && known.other.has(name)) return 'other'
@@ -254,6 +287,7 @@ export async function findApiCalls(source: ApiCallSource, api: ApiDescription, f
     }
     code.push(path)
     if (hasRoute?.test(text) || hasOperation?.test(text)) candidates.add(path)
+    noteDeclared(path, text)
     if (isProcedureCode(path, text) || (hasRoute?.test(text) && isGeneratedClient(path, text))) noteOperations(path, text)
     if (defined < MAX_DEFINITIONS && !PACKED.test(path) && (READS_ENVIRONMENT.test(text) || text.includes('://') || /["'`]\//.test(text))) {
       for (const d of definitionsIn(path, text)) {
@@ -295,7 +329,7 @@ export async function findApiCalls(source: ApiCallSource, api: ApiDescription, f
     const { calls: direct, used } = file.calls(routes, isTestPath(path) ? namesInTests : names, words => hasRoute?.test(words) === true || named?.test(words) === true)
     for (const u of used) usedConstants.add(u)
     const lines = new Set(direct.map(({ call: c }) => `${c.route}:${c.line}`))
-    const calls = [...direct, ...file.clientCalls(operations, { clientOf: (key, owner) => clientOf(key, owner, path), isProcedure: key => procedures.has(key) }, routes).filter(c => !lines.has(`${c.route}:${c.line}`)).map(call => ({ call, constant: null }))]
+    const calls = [...direct, ...file.clientCalls(operations, { clientOf: (key, owner) => clientOf(key, owner, path, text), isProcedure: key => procedures.has(key) }, routes).filter(c => !lines.has(`${c.route}:${c.line}`)).map(call => ({ call, constant: null }))]
     for (const { call: c } of calls) if (c.through?.file) usedSettings.add(`${c.through.file}:${c.through.line}`)
     // the generated client's own files have every route: who calls the client is what counts
     if (isGeneratedClient(path, text)) continue

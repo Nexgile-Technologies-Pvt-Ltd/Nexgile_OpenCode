@@ -57,10 +57,12 @@ const HEADINGS: Readonly<Record<ApiLogColumn, readonly string[]>> = {
   calls: ['calls', 'count', 'requests', 'requestcount', 'numberofcalls', 'hits', 'total', 'totalcalls', 'number', 'messagecount', 'c'],
   lastSeen: ['lastseen', 'lastcall', 'lastcalled', 'lastrequest', 'lastused', 'last', 'latest', 'maxtime', 'maxtimestamp', 'lasttime', 'timestamp', 'time', 'date', 'day'],
 }
+/** `/orders/{id}`, `GET /orders/4711`. */
+const ROUTE_VALUE = /^(?:[A-Za-z]{3,7}\s+)?\/\S*$/
 const signless = (name: string) => name.normalize('NFKD').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '')
 
-/** The columns that a person chose, in the file's own spelling, or what the headings say. Throws for one that the file does not have. */
-export function logColumns(table: Pick<LogTable, 'columns'>, given: ApiLogColumns): ApiLogColumns {
+/** The columns that a person chose, in the file's own spelling, or what the headings say, for the route also the values. Throws for one that the file does not have. */
+export function logColumns(table: Pick<LogTable, 'columns' | 'rows'>, given: ApiLogColumns): ApiLogColumns {
   const out: ApiLogColumns = {}
   const taken = new Set<string>()
   if (Object.values(given).some((name) => name !== undefined)) {
@@ -82,6 +84,11 @@ export function logColumns(table: Pick<LogTable, 'columns'>, given: ApiLogColumn
     if (at === undefined) continue
     taken.add(table.columns[at]!)
     out[column] = table.columns[at]!
+  }
+  // `Called path`, `Aufgerufene Adresse`: the one column whose values are addresses
+  if (out.route === undefined) {
+    const paths = table.columns.filter((name, at) => !taken.has(name) && table.rows.length > 0 && table.rows.every((row) => ROUTE_VALUE.test(row.cells[at]!.trim())))
+    if (paths.length === 1) out.route = paths[0]!
   }
   return out
 }

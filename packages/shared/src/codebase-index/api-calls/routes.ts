@@ -229,6 +229,8 @@ export class Routes {
       if (odd > 0 && open > 0 && same < odd + open) continue
       const front = this.front(segments.slice(0, before), address)
       if (front === null) continue
+      // `/orders/{id}/{line}/state` is not `/orders/{id}/state`: its `orders` stands in front of the place where the route has it
+      if (open > 0 && wanted.some((want, i) => want !== null && segments[before + i] === null && segments.slice(0, before).some(s => s?.toLowerCase() === want.toLowerCase()))) continue
       // more words in common first; a route that is longer says more; what does not quite fit says less
       const score = same * 100 + wanted.length * 10 - open * 45 - odd * 30 - bent * 20 + (front.isOwn ? 5 : 0)
       const isAll = wanted.length === p.segments.length

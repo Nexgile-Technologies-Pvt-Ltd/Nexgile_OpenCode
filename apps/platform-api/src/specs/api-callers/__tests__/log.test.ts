@@ -53,6 +53,13 @@ describe('the columns of a log', () => {
     expect(readLogRows(table, columns, orders, {}).counts).toMatchObject({ rows: 3, matched: 3, leftOut: 0, callers: 2 })
   })
 
+  test('a heading that nobody knows is the route\'s when it is the one column of addresses', () => {
+    const columns = (text: string) => logColumns(readLogFile(csv(...text.split('\n'))), {})
+    expect(columns('Called path;Application;Last call\n/orders/1;Shop;2026-12-01\nGET /orders/2;Till;2026-12-02').route).toBe('Called path')
+    expect(columns('Called path;Application;Last call\n/orders/1;Shop;2026-12-01\nunknown;Till;2026-12-02').route).toBeUndefined()
+    expect(columns('Called;Came from;Application\n/orders/1;/cart;Shop').route).toBeUndefined()
+  })
+
   test('chosen ones count by their headings, whatever the case; one that is not there, or is chosen twice, is named', () => {
     const table = readLogFile(csv('What,Who,When', 'x,y,z'))
     expect(logColumns(table, { route: 'what', caller: 'WHO', lastSeen: ' When' })).toEqual({ route: 'What', caller: 'Who', lastSeen: 'When' })
