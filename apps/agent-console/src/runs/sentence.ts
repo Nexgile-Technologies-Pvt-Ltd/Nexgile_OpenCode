@@ -2,7 +2,7 @@
  * One sentence for each event of a run, made by code and never by a model. A sentence says what happened, to what and by whom. The values
  * of the case stand beside it (`facts`), so that a person without the right to them reads the same sentences.
  */
-import type { ContentFinding, RunEvent } from '@nexgile/agent-runtime/contracts'
+import type { ContentFinding, Json, RunEvent } from '@nexgile/agent-runtime/contracts'
 import { goesBack } from './run-index.ts'
 import type { RunEventView } from './types.ts'
 import { nameIn } from './types.ts'
@@ -87,6 +87,11 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor'>, asked: A
       const row = words.quoted(event.row)
       return say('plain', note ? sentence('runs.story.ruleNote', { rule, row, note }) : sentence('runs.story.ruleRow', { rule, row }), ...values)
     }
+    case 'sources.compared': {
+      const texts = { decided: 'runs.story.sourcesDecided', not_known: 'runs.story.sourcesNotKnown', conflict: 'runs.story.sourcesConflict', not_compared: 'runs.story.sourcesNotCompared' } as const
+      const text = event.result === 'decided' && event.person !== null ? sentence('runs.story.sourcesByPerson', { who: words.person(event.person) }) : sentence(texts[event.result])
+      return say(event.result === 'conflict' ? 'waiting' : event.result === 'not_known' ? 'bad' : 'plain', text, ...sourceFacts(event, words))
+    }
     case 'model.called': {
       const model = event.model ? event.model.model : words.t('runs.story.modelRole', { role: words.quoted(event.role) })
       return event.failure === null ? say('plain', sentence('runs.story.modelAnswered', { model })) : say('bad', sentence('runs.story.modelFailed', { model, code: event.failure }))
@@ -104,7 +109,7 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor'>, asked: A
       const request = asked.action(event.requestKey)
       const tool = toolOf(event.requestKey)
       const { receipt } = event
-      const more = [...(request ? askedFacts(request, words) : []), fact('runs.fact.output', event.output), fact('runs.fact.notes', event.v === 2 && event.notes.length > 0 ? event.notes : null), fact('runs.fact.seen', event.saw), fact('runs.fact.approvedBy', event.allowedBy.length > 0 ? event.allowedBy : null)]
+      const more = [...(request ? askedFacts(request, words) : []), fact('runs.fact.output', event.output), fact('runs.fact.notes', event.v !== 1 && event.notes.length > 0 ? event.notes : null), fact('runs.fact.seen', event.saw), fact('runs.fact.approvedBy', event.allowedBy.length > 0 ? event.allowedBy : null)]
       if (isRead(event.requestKey)) return say('plain', sentence('runs.story.readDone', { tool }), ...more)
       if (actor.kind === 'person' && isSeen(event.requestKey)) return say('good', sentence('runs.story.actionDoneSeen', { who: words.person(actor.id), tool, receipt }), ...more)
       if (request && request.undoes !== null) {
@@ -182,6 +187,23 @@ function missing(event: never): never {
 }
 
 const bound = (words: Words) => ({ fact: words.fact.bind(words), facts: words.facts.bind(words), sentence: words.sentence.bind(words) })
+
+/** What was decided and by which sources, what another one says, and what was found and not used. */
+function sourceFacts({ fields, sources, notUsed }: EventOf<'sources.compared'>, words: Words): Array<Fact | null> {
+  const titleOf = (key: string) => words.quoted(sources.find((one) => one.key === key)?.title ?? key)
+  const day = (at: string) => words.times.day(`${at.slice(0, 10)}T12:00:00Z`)
+  const named = (label: 'runs.fact.decided' | 'runs.fact.sources' | 'runs.fact.otherSources' | 'runs.fact.notUsed', values: Array<{ name: string; value: string }>): Fact | null => (values.length === 0 ? null : { label: words.t(label), values })
+  const valueOf = (value: Json) => words.fact('runs.fact.decided', value)?.values.map((one) => one.value).join(', ') ?? words.t('runs.none')
+  return [
+    named('runs.fact.decided', fields.filter(({ said }) => said.some(({ stands }) => stands === 'holds')).map(({ field, value }) => ({ name: field, value: valueOf(value) }))),
+    named('runs.fact.otherSources', fields.flatMap(({ field, said }) => said.filter(({ stands }) => stands !== 'holds').map(({ source, value, stands }) => ({ name: field, value: words.t(`runs.source.${stands as 'wider' | 'other_is_right' | 'open'}`, { source: titleOf(source), value: valueOf(value) }) })))),
+    named('runs.fact.sources', sources.map(({ title, owner, changedAt, until }) => ({
+      name: title,
+      value: [words.t('runs.source.owner', { owner: words.role(owner) }), changedAt === null ? '' : words.t('runs.source.changed', { day: day(changedAt) }), until === null ? '' : words.t('runs.source.until', { day: day(until) })].filter((part) => part !== '').join(' · '),
+    }))),
+    named('runs.fact.notUsed', notUsed.map(({ title, why }) => ({ name: title, value: words.t(`runs.leftOut.${why}`) }))),
+  ]
+}
 
 const askedFacts = (event: EventOf<'action.asked'>, words: Words): Fact[] =>
   words.facts(words.fact('runs.fact.input', event.input), event.forPerson === null ? null : words.fact('runs.fact.forPerson', words.person(event.forPerson)))

@@ -738,6 +738,27 @@
       },
       "private": "AAGnWhX1m/oyrCdVL4+0MWExQ5V05rIN9ignar+cfDjfiPJEj92uxU94ov4lRwwSZ6xoaxAHt7PicsUmAzblInLmx2GIYXM+woWshuPROL4ePc5BED+Qj6ihGMY7AQpM9fMRxrZ048KtDeOQh23PAnqf0BF/zTBQbJTcW/bqXTR5U35GHnfRcE8jdoIV/T19QuLZ7a+9y891vT0+kdCCsqIa2TgNHnecD+zWfU9i2iVIeWPxFC0uOqCyfyQpCtz6is4Yg75XhgBsh5MQ0p2K96mGWZsmNeCokYQ7ZoQ8WrBV8d9H/YI8oUx2KeZMTdHNNxccprqBLOXX1izAJaLmMfIpVHOaCWZ1YzU1I048duVWSxzn4o8Y0TO4y0RyUgqrDHjme+IRlArO0WIy/GxjLhr98IPXktzBGjMO5fWuZ4MFXIu7//hOpA3D3OE7t0Z7XBgdE+cAzanduqjQtkUZtVGqYmx0JIj+idb5cGCqxfcrscCcY0ZZLI8QXcFYzyQ4Hama2Ut5fA==",
       "digest": "4404abe2eb421ce7d3b812115f30017693f2fab06d9a1d47e7309451c4941a84"
+    },
+    {
+      "number": 30,
+      "key": "example-30",
+      "at": "2026-12-04T10:00:30.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "sources.compared",
+      "v": 1,
+      "previousDigest": "4404abe2eb421ce7d3b812115f30017693f2fab06d9a1d47e7309451c4941a84",
+      "details": {
+        "type": "sources.compared",
+        "v": 1,
+        "step": "decide",
+        "result": "decided",
+        "person": "person-4"
+      },
+      "private": "AAH12IJNNavAIid5z/nB+EQDIm/3og+NFqI+JEczErGtQd8NU0kS5dP3yTQ9kaAGhiA6nxkTnUE6h0tyJekRz5ua6fO8+B0WaRqiS5jCORcbq+EQjDf5Gamsa2QYNQNGPkKEvQaX1dEx+vH58iMpAGoHSiYL3Ik2DK7xJgZ4VufLz8EL2wcHo3rQ8EClMQXSk2i3cwUFaZNRjvPTkMukFGfTYf+RVxj+5gEA9yemJ5vLtEMWFIh+pOGJvOoLjyVRbaKXR9suna5AUBASCPuc6zP1iXBYU3P+ZJp6CTfhx/YmROyT5PMIPv3LxQjwVaAhXoXoug/Wo0tw+A/ZDfQPdNzAfdZAw5V0gIrHLiocLCQFtdnRWh7usp0I0CsPHVs1FOS/EMx43uMqff6mJmXINn/bSqpNMhPOU8HpMOyA+mIE088TaS60cQuZIzoD5SmD6d7UtwKFHuMnWV8he7KkALt2y7KBNIb1XHVgfJYWWGIJ2ozaJrJDdcZnmozZWBqwK3NcrAp2H38RtSGa+X1qohaMfSItAM3PEjUkpCOVvOdDQAiet5ZTSa1f714fMYFjMvlrpP8e5ymPcWQD/e+t9+Wyd1Zj2wh9Fsqx+pFyTVHFmHX2aMkse+wWV6EFOdniVDiak+UPspSjnZYa0VgIW/PIwh4pqJGuj9fap1A1o+qrpthWuNiwx9ifdZUrYydIy6OFPYiz7mCOZTpQWn1Kc6akKJhMvKagZmXXzKLMbfFS01owAQ76cewi9jIzPGEDjSj1DqyvMTN6/DPH41ybAE6i+6sNJbTX+0C0+Qi52Emp0dIRdJAWae49WW76xp6Y7SzZVcsXA653MGprJL6QwVvjv7waE6cXfEJg4xMplaSuAJEYzJyKmzFWswImKBuE0nFMK14GRU7Zx1RffbV1mNBteLhKEtUrL1y6xY2bguBiPs+87bbT6bjereYHj985DvMYUkdtY7TWg5qYIIse8g2yvTPr/HQEQR1p0gCN9Uz4lngRrKxBZDXbDBJ8wcxKlGGM6U/zjDPajlQ7ni+ecmXWg60LkZhaMs6uzGgOLabwuFsCb+Q=",
+      "digest": "367b131665a60fd5ec7d07faab0a15c82b52ba95874e112ef4de5df3a0e22104"
     }
   ]
 }

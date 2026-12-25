@@ -147,6 +147,11 @@ export interface QuestionRequest {
   form: JsonObject
   /** What the schema cannot say about a field, by its name. */
   details?: Record<string, QuestionFieldDetails>
+  /**
+   * A digest of what is asked, when other runs can have the very same question: the first answer counts for each one of the area that is open
+   * then. Who asks says it only when the form, the words and the people are the same too.
+   */
+  same?: string
   people: AskedPeople
 }
 

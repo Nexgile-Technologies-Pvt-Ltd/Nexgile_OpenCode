@@ -1,6 +1,6 @@
 import type { ApprovalDecision } from './approvals.ts'
 import type { ContentFinding, ContentGap, ContentMark, ContentPlace } from './content.ts'
-import type { SourceDocument } from './documents.ts'
+import type { LeftOut, SourceDocument } from './documents.ts'
 import type { Decimal, Json, JsonObject, Time } from './json.ts'
 import type { ModelName, ModelUsage } from './model.ts'
 import type { Problem, ToolRef } from './scope.ts'
@@ -18,6 +18,7 @@ export type RunEvent =
   | StepRetried
   | HelperAsked
   | RuleDecided
+  | SourcesCompared
   | ModelCalled
   | ActionAsked
   | ActionDone
@@ -130,6 +131,45 @@ interface RuleDecided {
   person: string | null
   input: JsonObject
   output: JsonObject
+}
+
+/**
+ * An agent decides by what approved sources say (KDL-5). Each one was read alone, and here is what it says about each field, with what was
+ * found and may not be used. It is written each time when it is clear, also before the owners of two sources are asked.
+ */
+interface SourcesCompared {
+  type: 'sources.compared'
+  v: 1
+  step: string
+  /** `not_known`: nobody approved says it, or none of two is right. `conflict`: people are asked. `not_compared`: the answer has only free texts, and nobody can say whether they agree. */
+  result: 'decided' | 'not_known' | 'conflict' | 'not_compared'
+  /** Who has said which of two sources is right, when somebody was asked in this step. */
+  person: string | null
+  sources: Array<{
+    key: string
+    version: string
+    title: string
+    /** Null for a rule of the business map. */
+    address: string | null
+    changedAt: Time | null
+    owner: string
+    until: string | null
+    holdsFor: Record<string, string[]>
+  }>
+  fields: Array<{
+    field: string
+    /** What was decided, or null. */
+    value: Json
+    said: Array<{
+      /** `key` of the source. */
+      source: string
+      value: Json
+      quote: string
+      /** `wider`: another source holds more closely for this case. `other_is_right`: a person has said so. `open`: nobody has decided it. */
+      stands: 'holds' | 'wider' | 'other_is_right' | 'open'
+    }>
+  }>
+  notUsed: Array<Pick<SourceDocument, 'title' | 'address' | 'version' | 'changedAt'> & { why: LeftOut }>
 }
 
 interface ModelCalled {
@@ -373,6 +413,7 @@ export const RUN_EVENTS = {
   'step.retried': [1],
   'helper.asked': [1],
   'rule.decided': [1],
+  'sources.compared': [1],
   'model.called': [1],
   'action.asked': [1],
   'action.done': [1, 2, 3],

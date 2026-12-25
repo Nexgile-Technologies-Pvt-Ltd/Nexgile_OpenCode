@@ -15,6 +15,18 @@ export const EXAMPLES: readonly RunEvent[] = [
   { type: 'helper.asked', v: 1, step: 'check-order/clerk/1', helper: 'clerk', input: { customer: 'Ada Example', note: 'Has asked twice.' }, handsOver: ['customer'] },
   { type: 'rule.decided', v: 1, step: 'decide', rule: 'refund-allowed', by: 'table', row: 'over-250', person: null, input: { customer: 'Ada Example', amount: '300.00' }, output: { allowed: true, letter: 'Dear Ada Example' } },
   {
+    type: 'sources.compared', v: 1, step: 'decide', result: 'decided', person: 'person-4',
+    sources: [
+      { key: 'handbook:file/library/1', version: '3.0', title: 'Returns of Ada Example', address: 'https://acme.test/returns', changedAt: '2027-01-02T08:00:00Z', owner: 'finance-lead', until: '2027-12-31', holdsFor: { country: ['DE'] } },
+      { key: 'rule:return-days', version: '7f3a', title: 'How long an order can come back', address: null, changedAt: null, owner: 'sales-lead', until: null, holdsFor: {} },
+    ],
+    fields: [{
+      field: 'days', value: 14,
+      said: [{ source: 'handbook:file/library/1', value: 14, quote: 'Ada Example has 14 days', stands: 'holds' }, { source: 'rule:return-days', value: 30, quote: '"days": 30', stands: 'wider' }],
+    }],
+    notUsed: [{ title: 'Old returns of Ada Example', address: 'https://acme.test/old', version: '1.0', changedAt: null, why: 'not_approved' }],
+  },
+  {
     type: 'model.called',
     v: 1,
     step: 'check-order#1',

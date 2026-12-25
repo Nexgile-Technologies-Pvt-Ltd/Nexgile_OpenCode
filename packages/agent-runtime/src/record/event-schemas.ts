@@ -115,6 +115,18 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       output: personal(jsonObject),
     }),
   },
+  'sources.compared': {
+    1: z.strictObject({
+      type: z.literal('sources.compared'),
+      v: v1,
+      step: name,
+      result: z.enum(['decided', 'not_known', 'conflict', 'not_compared']),
+      person: name.nullable(),
+      sources: personal(z.array(z.strictObject({ key: name, version: name, title: words, address: words.nullable(), changedAt: time.nullable(), owner: name, until: z.iso.date().nullable(), holdsFor: z.record(name, z.array(name).max(100)) })).max(1_000)),
+      fields: personal(z.array(z.strictObject({ field: name, value: json, said: z.array(z.strictObject({ source: name, value: json, quote: words, stands: z.enum(['holds', 'wider', 'other_is_right', 'open']) })).max(1_000) })).max(1_000)),
+      notUsed: personal(z.array(z.strictObject({ title: words, address: words, version: name, changedAt: time.nullable(), why: z.enum(LEFT_OUT) })).max(1_000)),
+    }),
+  },
   'model.called': {
     1: z.strictObject({
       type: z.literal('model.called'),
