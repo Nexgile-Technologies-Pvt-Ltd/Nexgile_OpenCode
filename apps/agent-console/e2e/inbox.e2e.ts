@@ -554,10 +554,12 @@ test('5,000 open entries: the first page comes quickly, and the later ones page 
   await expect(h1(page)).toHaveText('Book the refund')
 })
 
-test('who has nothing to do with it is told nothing; a tool that waits for its owner is named; the dark theme has enough contrast', async ({ browser, bench }) => {
+test('who has nothing to do with it is told nothing; a tool and a source that wait for their owner are named; the dark theme has enough contrast', async ({ browser, bench }) => {
   const role = newRole()
   const { id } = await bench.tell('ask', { role })
   await bench.tell('changedTool', { id: `pay-${role}`, owner: role })
+  // two sources of one entry
+  for (const source of ['orders', 'bills']) await bench.tell('changedSource', { id: `bill-${role}`, owner: role, source })
   const context = await browser.newContext({ locale: 'en-GB', colorScheme: 'dark' })
   const { page } = await open(bench, context, newRole(), id, 'Nora', [])
   await expect(page.getByText('This does not exist, or you may not see it.')).toBeVisible()
@@ -566,6 +568,9 @@ test('who has nothing to do with it is told nothing; a tool that waits for its o
   await expectAccessible(owner)
   await owner.getByRole('link', { name: '1 changed tool waits for you' }).click()
   await expect(h1(owner)).toHaveText('Changed tools')
+  await owner.goBack()
+  await owner.getByRole('link', { name: '1 entry of the business map waits for you: its source has changed' }).click()
+  await expect(h1(owner)).toHaveText('Changed sources')
   await owner.goto(place(bench, id))
   await expect(yes(owner)).toBeVisible()
   await expectAccessible(owner)

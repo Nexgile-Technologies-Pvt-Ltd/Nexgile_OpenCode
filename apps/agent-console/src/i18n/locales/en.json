@@ -150,6 +150,8 @@
   "inbox.list.question": "Question",
   "inbox.list.saidYes": "You said yes, and a second person is asked",
   "inbox.list.show": "Show",
+  "inbox.list.sources_one": "{{count}} entry of the business map waits for you: its source has changed",
+  "inbox.list.sources_other": "{{count}} entries of the business map wait for you: their sources have changed",
   "inbox.list.standIn": "The stand-in is asked too",
   "inbox.list.tools_one": "{{count}} changed tool waits for you",
   "inbox.list.tools_other": "{{count}} changed tools wait for you",

@@ -150,6 +150,8 @@
   "inbox.list.question": "Frage",
   "inbox.list.saidYes": "Sie haben zugestimmt, eine zweite Person wird gefragt",
   "inbox.list.show": "Zeigen",
+  "inbox.list.sources_one": "{{count}} Eintrag der Geschäftskarte wartet auf Sie: Seine Quelle hat sich geändert",
+  "inbox.list.sources_other": "{{count}} Einträge der Geschäftskarte warten auf Sie: Ihre Quellen haben sich geändert",
   "inbox.list.standIn": "Die Vertretung ist auch gefragt",
   "inbox.list.tools_one": "{{count}} geändertes Werkzeug wartet auf Sie",
   "inbox.list.tools_other": "{{count}} geänderte Werkzeuge warten auf Sie",

@@ -156,11 +156,14 @@ function Line({ entry, isGone, to, children }: { entry: Entry; isGone: boolean; 
   )
 }
 
-/** What waits for a person beside approvals and questions: results that nobody knows, and tools that somebody has to look at again. */
+/** What waits for a person beside approvals and questions: results that nobody knows, and tools and sources that their owner has to look at again. */
 function Others({ place, unknown }: { place: Pick<InboxPlace, 'area'>; unknown: number }) {
   const { t } = useTexts()
   const changes = useAnswer('tools.list_changes', { params: { area: place.area.id } }).data?.changes.filter(({ mayConfirm }) => mayConfirm) ?? []
-  if (unknown + changes.length === 0) return null
+  const sources = useAnswer('sources.list_changes', { params: { area: place.area.id } }).data?.changes.filter(({ mayConfirm }) => mayConfirm) ?? []
+  // an entry with two changed sources stands there twice, and is one page for its owner
+  const entries = new Set(sources.map(({ package: name, entry }) => `${name}/${entry.kind}/${entry.id}`)).size
+  if (unknown + changes.length + entries === 0) return null
   return (
     <ul className="mb-4 space-y-2">
       {unknown > 0 && (
@@ -177,6 +180,15 @@ function Others({ place, unknown }: { place: Pick<InboxPlace, 'area'>; unknown: 
           <Notice>
             <Link to={areaPath(place.area.id, 'tools')} className="font-medium underline underline-offset-2">
               {t('inbox.list.tools', { count: changes.length })}
+            </Link>
+          </Notice>
+        </li>
+      )}
+      {entries > 0 && (
+        <li>
+          <Notice>
+            <Link to={areaPath(place.area.id, 'sources')} className="font-medium underline underline-offset-2">
+              {t('inbox.list.sources', { count: entries })}
             </Link>
           </Notice>
         </li>
