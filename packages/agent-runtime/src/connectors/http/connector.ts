@@ -9,7 +9,7 @@ import { checkExpression, evaluateCondition, typeOfData } from '@nexgile/agent-s
 import { fitData, type DataSchema } from '@nexgile/agent-spec/schema'
 import type { Json, JsonObject, ToolCall, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
 import type { Fetch } from '../../http/index.ts'
-import { withoutSecrets } from '../../secrets/local.ts'
+import { withoutSecrets } from '../../secrets/without.ts'
 import { checkWay, cleaned, readable, usableSecret } from '../access.ts'
 import { Deadline, within } from '../deadline.ts'
 import { CallFailure, networkFailure, outcomeOf } from '../failure.ts'
@@ -135,7 +135,7 @@ export function createHttpConnector({ connectionOf, fetch = globalThis.fetch, no
         const at = now()
         tell('sent')
         const response = await follow(fetch, { ...request, headers }, { way, signal, system })
-        const failure = await failureIn(response, system, at)
+        const failure = await failureIn(response, system, at, secrets)
         if (failure === null) return await take(response, at)
         if (failure.kind === 'refused') tell('refused')
         if (failure.waitMs !== null) gate.pause(failure.waitMs)

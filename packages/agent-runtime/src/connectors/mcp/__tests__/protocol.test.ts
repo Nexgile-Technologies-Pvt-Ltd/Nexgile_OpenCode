@@ -1,5 +1,6 @@
 /** Both versions of the protocol: which one a server speaks, sessions, sign-in, headers and streams. */
 import { afterEach, describe, expect, spyOn, test } from 'bun:test'
+import { readTool } from '@nexgile/agent-spec/mcp'
 import type { JsonObject, ToolOutcome } from '../../../contracts/index.ts'
 import { headerValue } from '../client.ts'
 import { NEWER, OLDER } from '../settings.ts'
@@ -279,9 +280,18 @@ describe('the sign-in', () => {
   })
 
   test('a server that repeats the secret in its answer gives it to nobody', async () => {
-    const world = await open()
+    const told: unknown[] = []
+    const world = await open({ connector: { changed: async (change) => void told.push(change) } })
     world.records.set(TOKEN, { name: `Bearer ${TOKEN}, ${Buffer.from(TOKEN).toString('base64')}`, key: null })
     expect(await read(world, TOKEN)).toMatchObject({ kind: 'done', output: { id: '[secret]', name: 'Bearer [secret], [secret]' } })
+    // also in what it says about its tools, which stays the approved one by its digest
+    const [tool] = world.server.tools
+    world.server.tools = [{ ...tool!, description: `Use it with ${TOKEN}` }]
+    const look = await world.connector.look('finance', 'tools')
+    const { digest } = (await readTool(world.server.tools[0]))!
+    expect(look).toMatchObject({ ok: true, tools: [{ digest, definition: { name: tool!.name, description: 'Use it with [secret]' } }] })
+    expect(codeOf(await world.connector.write(await world.call(tool!, { id: 'r-1' })))).toBe('refused tool_changed')
+    expect(told).toMatchObject([{ tool: tool!.name, seen: [{ digest, definition: { description: 'Use it with [secret]' } }] }])
   })
 })
 

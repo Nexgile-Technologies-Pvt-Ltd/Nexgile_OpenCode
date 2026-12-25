@@ -1,6 +1,6 @@
 /** What a connector needs to sign in, and how it keeps that to itself. */
 import type { Json, ToolOutcome } from '../contracts/index.ts'
-import { withoutSecrets } from '../secrets/local.ts'
+import { secretCleaner } from '../secrets/without.ts'
 import { CallFailure } from './failure.ts'
 
 /** What the Runtime knows about a connection. Why it cannot be read stays out of the message: that can name where a secret is. */
@@ -26,12 +26,15 @@ export function usableSecret(secret: string | null, system: string): string {
 /** A system that repeats a secret in its answer gives it to nobody. */
 export function cleaned(outcome: ToolOutcome, secrets: readonly string[]): ToolOutcome {
   if (secrets.length === 0) return outcome
-  const clean = (value: Json): Json => {
-    if (typeof value === 'string') return withoutSecrets(value, secrets)
-    if (typeof value !== 'object' || value === null) return value
-    return Array.isArray(value) ? value.map(clean) : Object.fromEntries(Object.entries(value).map(([name, item]) => [name, clean(item)]))
-  }
-  return outcome.kind === 'done' ? { ...outcome, output: clean(outcome.output) } : { ...outcome, message: withoutSecrets(outcome.message, secrets) }
+  const words = secretCleaner(secrets)
+  return outcome.kind === 'done' ? { ...outcome, output: cleanedValue(outcome.output, words) } : { ...outcome, message: words(outcome.message) }
+}
+
+/** A name can hold a secret as well as a value. */
+export function cleanedValue(value: Json, words: (text: string) => string): Json {
+  if (typeof value === 'string') return words(value)
+  if (typeof value !== 'object' || value === null) return value
+  return Array.isArray(value) ? value.map((item) => cleanedValue(item, words)) : Object.fromEntries(Object.entries(value).map(([name, item]) => [words(name), cleanedValue(item, words)]))
 }
 
 /** The two ways to sign in never mix: a person's own account, or one that belongs to the connection. */

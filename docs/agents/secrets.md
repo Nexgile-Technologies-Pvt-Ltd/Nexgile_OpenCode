@@ -5,7 +5,7 @@ A connection to a business system needs a password, a token or a key. This page 
 These rules do not depend on a model:
 
 - Only the connector that makes a call gets the secret, for this one call. It is never in a prompt, an event, the output of a step, an error, a log or a trace.
-- A package names a connection and never a secret. Texts of a business system that repeat the secret lose it before anything keeps them.
+- A package names a connection and never a secret. Texts of a business system that repeat the secret lose it before anything keeps them, also when it stands there as in an address, in JSON, in a web page, in base64 or in hexadecimal digits.
 - The settings name the place of a secret. A value in the settings is refused.
 
 ## Where a secret can lie
@@ -89,5 +89,7 @@ The call does not leave, and the operators of the area get an entry that says wh
 - `runtime.keptSecrets` takes the values that administrators give, and shows who gave them.
 - `runtime.secrets.read(areaId, name)` is the only way to a secret of an area in the program. `look` does the same and tells nobody.
 - `localSecrets` reads what the installation itself needs, such as the key of a model: `{ env: NAME }` or `{ file: /path }`.
+- `withoutSecrets(text, secrets)` takes secrets out of a text that came from outside. Call it before a text is cut: nobody finds half of a secret.
+- `apps/agent-runtime/security/secrets.integration.ts` lets ten runs fail in ten ways, and then searches for the secrets in everything that the Runtime wrote or sent. A new place where the Runtime writes something belongs into its list.
 - `packages/agent-runtime/src/testing/key-services.ts` holds a made-up Vault, AWS Secrets Manager and Azure Key Vault that answer as their documentation says.
 - Tests: `bun test ./packages/agent-runtime/src/secrets` and `bun run test:platform agent-runtime/src/secrets`.

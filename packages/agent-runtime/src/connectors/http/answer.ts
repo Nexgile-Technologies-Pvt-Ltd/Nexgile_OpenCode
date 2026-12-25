@@ -1,6 +1,7 @@
 /** From what a system answered over HTTP to what is known about the call. */
 import type { Json } from '../../contracts/index.ts'
 import { retryAfterOf } from '../../models/failures.ts'
+import { withoutSecrets } from '../../secrets/without.ts'
 import { CallFailure } from '../failure.ts'
 import { readJson, textOf } from '../json.ts'
 
@@ -10,10 +11,10 @@ const MOST_FAILURE_BYTES = 100_000
 const MOST_WORDS = 300
 
 /** What stands in the way of using this answer, or null when the system says that it did it. */
-export async function failureIn(response: Response, system: string, now: Date): Promise<CallFailure | null> {
+export async function failureIn(response: Response, system: string, now: Date, secrets: readonly string[]): Promise<CallFailure | null> {
   const { status, headers } = response
   if (status >= 200 && status < 300) return null
-  const words = await wordsOf(response, system)
+  const words = await wordsOf(response, system, secrets)
   const http = `(HTTP ${status})`
   const refused = (code: string, message: string, mayPass = false, waitMs: number | null = null) => new CallFailure('refused', code, message + words, mayPass, waitMs)
   if (status < 400) {
@@ -59,7 +60,7 @@ export async function valueIn(response: Response, system: string): Promise<Answe
 }
 
 /** What the system says about its refusal, for a person. The gateway looks at it as at everything that comes from outside. */
-async function wordsOf(response: Response, system: string): Promise<string> {
+async function wordsOf(response: Response, system: string, secrets: readonly string[]): Promise<string> {
   let text = ''
   try {
     for await (const part of textOf(response.body, { maxBytes: MOST_FAILURE_BYTES, system })) text += part
@@ -67,7 +68,8 @@ async function wordsOf(response: Response, system: string): Promise<string> {
     // what is known stands in the first line of the answer already
     return ''
   }
-  const said = saidIn(readJson(text)).replaceAll(/[\s\p{Cc}]+/gu, ' ').trim()
+  // before anything is cut: half of a secret is found by nobody any more
+  const said = withoutSecrets(saidIn(readJson(text)), secrets).replaceAll(/[\s\p{Cc}]+/gu, ' ').trim()
   return said === '' ? '' : ` It says: "${said.length > MOST_WORDS ? `${said.slice(0, MOST_WORDS).toWellFormed()}…` : said}"`
 }
 

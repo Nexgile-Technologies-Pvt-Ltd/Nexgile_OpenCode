@@ -10,8 +10,8 @@ import type { ReadTool } from '@nexgile/agent-spec/mcp'
 import { KeySentAsSchema, ToolCallSchema } from '@nexgile/agent-spec/schema'
 import type { JsonObject, ToolCall, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
 import type { Fetch } from '../../http/index.ts'
-import { withoutSecrets } from '../../secrets/local.ts'
-import { checkWay, cleaned, readable } from '../access.ts'
+import { secretCleaner, withoutSecrets } from '../../secrets/without.ts'
+import { checkWay, cleaned, cleanedValue, readable } from '../access.ts'
 import { Deadline } from '../deadline.ts'
 import { CallFailure, outcomeOf } from '../failure.ts'
 import { fitted, outputSchemaOf } from '../output.ts'
@@ -83,6 +83,13 @@ interface Server {
   seen: Map<string, { tool: ReadTool; at: number }>
 }
 
+/** What a server says about its tools is kept for people to read. The digest stays that of what it sent; without one, nothing of it is kept. */
+function withoutSecretIn(tools: ReadTool[], secret: string | null): ReadTool[] {
+  if (secret === null) return tools
+  const words = secretCleaner([secret])
+  return tools.map((tool) => (tool.digest === null ? tool : { ...tool, definition: cleanedValue({ ...tool.definition }, words) as unknown as ReadTool['definition'] }))
+}
+
 export function createMcpConnector({ connectionOf, confirmed, changed, fetch = globalThis.fetch, now = () => new Date() }: McpConnectorOptions): McpConnector {
   const servers = new Map<string, Server>()
 
@@ -119,7 +126,7 @@ export function createMcpConnector({ connectionOf, confirmed, changed, fetch = g
   }
 
   /** The tool as it was approved, or a refusal. */
-  async function approved({ client, seen, system }: Server, { areaId, connection }: Pick<ToolCall, 'areaId' | 'connection'>, { tool: name, digest }: Operation, signal: AbortSignal, { isNew }: { isNew: boolean }): Promise<ReadTool> {
+  async function approved({ client, seen, system, secret }: Server, { areaId, connection }: Pick<ToolCall, 'areaId' | 'connection'>, { tool: name, digest }: Operation, signal: AbortSignal, { isNew }: { isNew: boolean }): Promise<ReadTool> {
     // another package can pin another version of the same tool
     const key = JSON.stringify([name, digest])
     const last = seen.get(key)
@@ -129,7 +136,7 @@ export function createMcpConnector({ connectionOf, confirmed, changed, fetch = g
     const found = (await client.list(signal, { until: name })).filter(({ definition }) => definition.name === name)
     const { tool, refusal } = await chosen(found, name, digest, system, async () => (confirmed ? readable(connection, confirmed({ areaId, connection, tool: name, digest })) : []))
     if (refusal) {
-      await changed?.({ areaId, connection, tool: name, seen: found }).catch(() => {})
+      await changed?.({ areaId, connection, tool: name, seen: withoutSecretIn(found, secret) }).catch(() => {})
       throw refusal
     }
     seen.set(key, { tool, at })
@@ -204,7 +211,7 @@ export function createMcpConnector({ connectionOf, confirmed, changed, fetch = g
         const server = await deadline.within(serverOf(areaId, connection, null))
         ;({ secret } = server)
         const at = now()
-        return { ok: true, at: at.toISOString(), tools: await server.client.list(deadline.signal) }
+        return { ok: true, at: at.toISOString(), tools: withoutSecretIn(await server.client.list(deadline.signal), secret) }
       } catch (error) {
         const outcome = error instanceof CallFailure ? outcomeOf(error, 'read') : deadline.outcomeOf(error, `The server "${connection}"`, { hasLeft: true, call: 'read' })
         if (!outcome || outcome.kind === 'done') throw error

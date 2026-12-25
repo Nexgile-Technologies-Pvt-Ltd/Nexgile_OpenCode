@@ -86,7 +86,9 @@ describe('the sign-in of a connection', () => {
 
   test('is told to nobody, in whatever form the system repeats it', async () => {
     const secret = 'p@ss/word+1'
-    const server = await wire(({ headers }) => answer(200, JSON.stringify({ all: headers, more: [`key=${encodeURIComponent(secret)}`, headers.authorization?.split(' ')[1] ?? ''] })))
+    /** All that came in, in one piece. */
+    const debug = (headers: object) => Buffer.from(JSON.stringify(headers)).toString('base64')
+    const server = await wire(({ headers }) => answer(200, JSON.stringify({ all: headers, more: [`key=${encodeURIComponent(secret)}`, headers.authorization?.split(' ')[1] ?? '', debug(headers)], [`${headers.authorization}`]: 1 })))
     const tokens = await wire(() => answer(200, '{"access_token":"made-up-token-1","token_type":"Bearer"}'))
     // the name before the password moves every sign of the coded text
     for (const user of ['clerk', 'clerks', 'the clerk']) {
@@ -94,6 +96,7 @@ describe('the sign-in of a connection', () => {
         const outcome = await connected({ url: server.url, sign_in }, secret).connector.read(callOf(GET))
         expect(outcome.kind).toBe('done')
         const told = JSON.stringify(outcome)
+        for (const [, coded = ''] of told.matchAll(/([A-Za-z0-9+/]{20,})/g)) expect(Buffer.from(coded, 'base64').toString('latin1')).not.toMatch(/word|token-1/)
         for (const form of [secret, encodeURIComponent(secret), basic(`${user}:${secret}`).slice(6), 'made-up-token-1']) expect(told).not.toContain(form)
       }
     }

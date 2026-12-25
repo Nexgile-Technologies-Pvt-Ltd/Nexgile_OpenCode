@@ -7,7 +7,7 @@
 import { createHash } from 'node:crypto'
 import { ConnectionLost, SqlFailed } from '@nexgile/agent-ontology/from-sql'
 import type { JsonObject, ToolCall, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
-import { withoutSecrets } from '../../secrets/local.ts'
+import { withoutSecrets } from '../../secrets/without.ts'
 import { outputSchemaOf } from '../output.ts'
 import { MAX_READ_MS, type AccountReport, type RawAnswer, type Session } from './driver.ts'
 import { SqlFailure } from './failure.ts'

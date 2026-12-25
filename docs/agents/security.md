@@ -61,6 +61,7 @@ Before you say yes to a package, look at its limits and ask one question: **coul
 | Somebody has the secret of an event, or an access key, and sends events that look right (E1) | Give each sender its own secret. Change it when somebody leaves. Limits hold for these runs too |
 | An event that comes again after more than 30 days counts as a new one (E2) | Say in the package for how long the same case stays one case |
 | A password stands in an ordinary sentence, such as "the code is 4711". Nobody can know that it is one (S1) | Tell people not to write passwords into cases |
+| A business system repeats the secret that it was called with in a form that no system uses, such as backwards (S1) | Give each system a secret of its own, which opens nothing else |
 | Whoever may change the settings of the server can send an access to another address (S2) | Treat the settings like the keys of the house, with two people for each change |
 | Names, addresses and dates of birth go to the vendor of the model (S3) | Choose a vendor with a contract for this, or a model in your own network. The [settings of the area](content-checks.md#what-an-area-chooses) say what is hidden before |
 | An administrator of the database reads the names in the cases (S4) | Encrypt the disks. Give this login to few people |

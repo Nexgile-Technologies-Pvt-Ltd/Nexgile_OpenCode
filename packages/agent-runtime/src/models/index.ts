@@ -3,5 +3,6 @@ export { createModelClient, type ModelClientParts, type ModelNotice } from './cl
 export { tellOperators } from './operators.ts'
 export { listedModel } from './price-list.ts'
 export { costOf, highestCostOf, type ModelPrices, type TokenRates } from './prices.ts'
-export { localSecrets, SecretMissing, withoutSecrets, type SecretSource } from '../secrets/local.ts'
+export { localSecrets, SecretMissing, type SecretSource } from '../secrets/local.ts'
+export { withoutSecrets } from '../secrets/without.ts'
 export { dollarsFor, modelSettings, problemsOf, readModelSettings, type KeyPlace, type ModelSettings, type SettingsProblem, type SettingsReading } from './settings.ts'

@@ -138,6 +138,8 @@ describe('what the system says about a no', () => {
     expect(await said('{"errors":[{"message":"first"},{"message":"second"}]}')).toBe('It says: "first"')
     expect(await said('{"error":"closed"}', 500)).toBe('It says: "closed"')
     expect(await said(`{"message":"The key ${secret} may not do this."}`)).toBe('It says: "The key [secret] may not do this."')
+    // where a long one is cut, no half of it is left
+    for (let before = 270; before < 300; before++) expect(await said(JSON.stringify({ message: `${'x'.repeat(before)} ${secret} is not known.` }))).not.toContain('made')
     expect(await said(JSON.stringify({ message: '👍'.repeat(1000) }))).toBe(`It says: "${'👍'.repeat(150)}…"`)
     for (const nothing of ['<html>no</html>', '{}', '[]', '"text"', 'null', '{"error":{"code":7}}', `{"message":"${'x'.repeat(200_000)}"}`]) expect(await said(nothing)).toBe('')
   })
