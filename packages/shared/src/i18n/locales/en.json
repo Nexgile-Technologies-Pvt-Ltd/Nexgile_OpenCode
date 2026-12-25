@@ -32226,6 +32226,8 @@
   "web.orgs.switcher.settings": "Settings",
   "web.orgs.switcher.signedInAs": "Signed in as",
   "web.orgs.switcher.startPersonal": "Start a personal space",
+  "web.pasteCut_one": "Only {{max}} characters fit here. The last character of what you pasted was left out.",
+  "web.pasteCut_other": "Only {{max}} characters fit here. The last {{cut}} characters of what you pasted were left out.",
   "web.privacy.crashReports.description": "When something breaks, the web app can send a report to Nexgile's error tracker: what failed and on which page, without names, email addresses, organisation names or anything you typed. Reports stay off until you turn them on, and the choice is kept in this browser only.",
   "web.privacy.crashReports.enable": "Send error reports from this browser",
   "web.privacy.crashReports.notKept": "This browser didn't let the choice be saved, so it holds until you close this page.",

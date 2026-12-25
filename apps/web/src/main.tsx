@@ -12,6 +12,8 @@ import { initReactI18next } from 'react-i18next'
 import LanguageDetector from 'i18next-browser-languagedetector'
 import { crashBeforeSend } from '@/host/crash-filter'
 import { appStringsOptions } from './app-strings'
+import { installCutPasteNotice } from './cut-paste'
+import { formatNumber } from './format'
 import { installHtmlLang } from './html-lang'
 import { missingFeatures } from './browser-support/check'
 import { browserBreadcrumb, continuedAnyway, showsUnsupportedPage } from './browser-support/gate'
@@ -43,8 +45,10 @@ installCspReporter({ crash: webCrashReporter })
 const root = document.getElementById('root')!
 const cleanupViewport = installViewportRoot(root)
 const cleanupDialogs = installDialogDismissal()
+const cleanupCutPaste = installCutPasteNotice((cut, max) => i18n.t('web.pasteCut', { count: cut, cut: formatNumber(cut), max: formatNumber(max) }))
 if (import.meta.hot) import.meta.hot.dispose(cleanupViewport)
 if (import.meta.hot) import.meta.hot.dispose(cleanupDialogs)
+if (import.meta.hot) import.meta.hot.dispose(cleanupCutPaste)
 
 if (showsUnsupportedPage(missing, continuedAnyway())) webCrashReporter.addBreadcrumb(browserBreadcrumb('browser_unsupported', missing, navigator.userAgent))
 const continueAnyway = () => webCrashReporter.addBreadcrumb(browserBreadcrumb('browser_continue_anyway', missing, navigator.userAgent))
