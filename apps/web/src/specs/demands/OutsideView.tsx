@@ -61,7 +61,7 @@ export function OutsideRow({ item, orgSlug, projectKey, ticked, onTick }: { item
         <p className="flex min-w-0 flex-wrap items-center gap-2">
           <span className="shrink-0 rounded bg-foreground/[0.06] px-1.5 py-0.5">{t(SCOPE_TYPE_KEYS[item.type])}</span>
           <ShellLink href={outsideHref(orgSlug, projectKey, item)} className="min-w-0 font-medium wrap-anywhere underline-offset-2 hover:underline" data-outside-open="">
-            {item.type === 'work_item' && <span className="mr-1.5 font-mono">{item.ref}</span>}
+            {item.type === 'work_item' && <><span className="mr-0.5 font-mono">{item.ref}</span>{' '}</>}
             <span dir="auto" {...nameProps(item.title, 300)} />
           </ShellLink>
         </p>

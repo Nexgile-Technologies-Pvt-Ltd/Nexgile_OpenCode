@@ -129,7 +129,7 @@ function OpenSection({ client, orgId, projectId, listId, section, mayEdit, deman
           <ul className="flex min-w-0 flex-col gap-2">
             {missed.slice(0, 50).map((p, i) => (
               <li key={`${i}:${p.number ?? ''}`} className="flex min-w-0 flex-col items-start gap-1 rounded-md border border-border px-2 py-1.5 text-label-sm" data-missed-place={p.number ?? ''}>
-                <span className="min-w-0 max-w-full whitespace-pre-wrap wrap-anywhere" dir="auto">{p.number !== null && <span className="mr-2 font-mono font-semibold">{p.number}</span>}{p.text}</span>
+                <span className="min-w-0 max-w-full whitespace-pre-wrap wrap-anywhere" dir="auto">{p.number !== null && <><span className="mr-1 font-mono font-semibold">{p.number}</span>{' '}</>}{p.text}</span>
                 {mayEdit && Array.from(p.text).length <= DEMAND_LIMITS.textChars && (
                   <SecondaryButton
                     className="h-7 px-2 text-label-sm"

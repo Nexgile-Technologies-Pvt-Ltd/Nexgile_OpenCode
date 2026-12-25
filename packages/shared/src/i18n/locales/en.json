@@ -13507,6 +13507,7 @@
   "specs.demands.rows.more": "Show more",
   "specs.demands.rows.noMatch": "No demand fits these filters.",
   "specs.demands.rows.none": "No demand yet. Read the sections, then accept what was found.",
+  "specs.demands.rows.noneByHand": "No demand yet. This list was made without a file: add its demands by hand.",
   "specs.demands.rows.noneDeclined": "Nobody declined a demand.",
   "specs.demands.rows.noneDropped": "No demand is gone from the source.",
   "specs.demands.rows.noneWaiting": "Nothing waits for a decision.",

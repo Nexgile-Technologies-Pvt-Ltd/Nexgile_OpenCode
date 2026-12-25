@@ -194,6 +194,11 @@ describe('the side panel', () => {
     expect([...markup.matchAll(/data-demand-state="([a-z_]+)"/g)].map((m) => m[1])).toEqual(['met', 'partly_met'])
     expect([...markup.matchAll(/data-demand-group="([^"]+)"/g)].map((m) => m[1])).toEqual(['1.1', '1.2'])
   })
+  test('a control of a regulation has the state Nexgile works out, not the answer nobody types for it', async () => {
+    const markup = await show(null, documentDemand({ anchorText: A, state: 'open', control: 'covered_proved' }))
+    expect(markup).toContain('data-control-state="covered_proved"')
+    expect(markup).not.toContain('data-demand-state')
+  })
   test('a source that only named people can open: its place and its kind, without a link', async () => {
     const { store } = watched({ now: [], limited: [{ anchor: '1.2', anchorText: B, kind: 'contract' }, { anchor: '1.2', anchorText: B, kind: 'regulation' }] })
     store.setText(places(text([1, A], [2, B])))

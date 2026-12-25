@@ -144,6 +144,8 @@ async function applyChanges(tx: OrgTx, actor: SpecsChangeActor, list: ListRow, f
 }
 
 /** A demand a person adds: with a section, its words are looked for there; without one, it was said elsewhere. */
+const demandTaken = () => new ApiError('name_taken', 'The list has this demand already.', { details: { reason: 'demand_taken' } })
+
 export async function createDemand(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, listId: string, body: CreateDemandBody): Promise<string> {
   const list = await requireOwnList(tx, projectId, listId)
   const max = DEMAND_LIMITS.perList
@@ -162,6 +164,12 @@ export async function createDemand(tx: OrgTx, ctx: SpecsContext, actor: SpecsCha
   const number = found ? found.number : body.number
   const text = found ? found.text : body.text
   const { numberKey, textKey } = keysOf(number, text)
+  // one that stands in no section is compared with the whole list: the index `demands_section_key_idx` knows sections only
+  const [same] = section
+    ? []
+    : await tx.named('specs.demands.same_words')<{ id: string }>`
+        select id from demands where org_id = ${tx.orgId} and list_id = ${listId} and number_key = ${numberKey} and text_key = ${textKey} and status in ('found', 'listed') limit 1`
+  if (same) throw demandTaken()
   // a later version is compared as a whole first, with what a person adds to it
   const status = section && list.edition > 1 && list.comparedAt === null ? 'found' : 'listed'
   const position = section && found ? section.position * POSITIONS_PER_SECTION + Math.min(found.line, POSITIONS_PER_SECTION - 1) : ADDED_POSITION
@@ -170,7 +178,7 @@ export async function createDemand(tx: OrgTx, ctx: SpecsContext, actor: SpecsCha
     values (${id}, ${tx.orgId}, ${listId}, ${section?.id ?? null}, ${list.edition}, ${position}, ${number}, ${numberKey}, ${body.title}, ${text}, ${textKey}, ${body.kind},
       array(select jsonb_array_elements_text((${{ path: found?.headingPath.slice(-20) ?? [] }}::jsonb) -> 'path')), ${source?.fileId ?? null}, ${source?.fileVersion ?? null}, ${found?.row ?? null}, ${status}, 'person', ${actor.userId}, ${status === 'listed' ? actor.userId : null}, ${status === 'listed' ? at : null}, ${at}, ${at})
     on conflict do nothing returning id`
-  if (!row) throw new ApiError('name_taken', 'The section has this demand already.', { details: { reason: 'demand_taken' } })
+  if (!row) throw demandTaken()
   await recordSpecsEvent(tx, ctx, { projectId, objectType: 'demand', objectId: id, ...eventActor(actor), meta: actor.meta, verb: 'specs.demand.created', data: { project_id: projectId, list_id: listId } })
   await touchProject(tx, projectId, at)
   return id

@@ -11,7 +11,7 @@ import { DEMAND_SKILL_SOURCE } from '../ask-agent'
 import { clauseFaults, clauseFormOf, firstFault } from '../clause'
 import { answerBody, followed } from '../DemandDialog'
 import {
-  CHANGE_KEYS, changeBatches, columnName, DELIVERY_FILTERS, DELIVERY_KEYS, demandQuery, demandsHref, demandsProblem, fileNameOf, FILL_KEYS, fillBody, fillFault, fillFormOf, hasFilters, isOverdue, KIND_KEYS, LIST_KIND_KEYS, MARK_KEYS, needsReason, nextOf, NO_FILTERS, NOTE_KEYS, OUTSIDE_VIEWS, outsideHref, ownersFor, PENDING_KEYS, placeOf, placeSearch, REASON_KEYS, saysMore, SCOPE_TYPE_KEYS, SEARCH_CHARS, sectionsShown, skippedBy, STATE_KEYS, stateKey, statesOf, todayOf, undoBatches, unnamedPlaces, whyEmpty, withoutReason, writtenOver,
+  CHANGE_KEYS, changeBatches, columnName, DELIVERY_FILTERS, DELIVERY_KEYS, demandQuery, demandsHref, demandsProblem, emptyRowsKey, fileNameOf, FILL_KEYS, fillBody, fillFault, fillFormOf, hasFilters, isOverdue, KIND_KEYS, LIST_KIND_KEYS, MARK_KEYS, needsReason, nextOf, NO_FILTERS, NOTE_KEYS, OUTSIDE_VIEWS, outsideHref, ownersFor, PENDING_KEYS, placeOf, placeSearch, REASON_KEYS, saysMore, SCOPE_TYPE_KEYS, SEARCH_CHARS, sectionsShown, skippedBy, STATE_KEYS, stateKey, statesOf, todayOf, undoBatches, unnamedPlaces, whyEmpty, withoutReason, writtenOver,
   type DemandFilters,
 } from '../model'
 import { demandName } from '../parts'
@@ -24,6 +24,13 @@ describe('words', () => {
     expect(Object.keys(STATE_KEYS)).toEqual([...DEMAND_STATES])
     expect([Object.keys(KIND_KEYS), Object.keys(LIST_KIND_KEYS), Object.keys(FILL_KEYS)]).toEqual([[...DEMAND_KINDS], [...DEMAND_LIST_KINDS], [...DEMAND_FILL_FIELDS]])
     expect([Object.keys(DELIVERY_KEYS), Object.keys(MARK_KEYS), Object.keys(SCOPE_TYPE_KEYS)]).toEqual([[...CLAUSE_DELIVERIES], [...CONTRACT_SCOPE_MARKS], [...CONTRACT_SCOPE_TYPES]])
+  })
+  test('a list made without a file is not told to read its sections', () => {
+    const none = { isFiltered: false, hasFiles: false }
+    expect(en(emptyRowsKey('demands', { ...none, hasFiles: true }))).toContain('Read the sections')
+    expect(en(emptyRowsKey('demands', none))).toContain('by hand')
+    expect(en(emptyRowsKey('waiting', none))).toBe(en('specs.demands.rows.noneWaiting'))
+    expect(en(emptyRowsKey('demands', { ...none, isFiltered: true }))).toBe(en('specs.demands.rows.noMatch'))
   })
   test('the agent is given the built-in skill of demands', () => expect(DEMAND_SKILL_SOURCE).toBe(DEMAND_LIST_SOURCE))
   test('a demand without a number is called by how it begins', () => {

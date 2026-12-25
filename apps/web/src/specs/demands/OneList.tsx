@@ -33,7 +33,7 @@ import { ExportDialog } from './ExportDialog'
 import { AddDemandDialog, ChangeListDialog, DeleteListDialog, NewEditionDialog } from './ListDialogs'
 import { ListBadges, ListProgress } from './ListOverview'
 import { ListPeopleDialog, PeopleNames, type ListPerson } from './ListPeople'
-import { changeBatches, controlQuery, demandQuery, demandsProblem, hasFilters, isControlView, nextOf, ownersFor, placeOf, placeSearch, skippedBy, withoutReason, undoBatches, unread, viewsOf, type BulkChange, type DemandFilters, type DemandsProblem, type ListView, type RowsView } from './model'
+import { changeBatches, controlQuery, demandQuery, demandsProblem, emptyRowsKey, hasFilters, isControlView, nextOf, ownersFor, placeOf, placeSearch, skippedBy, withoutReason, undoBatches, unread, viewsOf, type BulkChange, type DemandFilters, type DemandsProblem, type ListView, type RowsView } from './model'
 import type { DemandsClient } from './parts'
 import { SectionsView } from './SectionsView'
 import { WaitingRow } from './WaitingRow'
@@ -100,12 +100,6 @@ const VIEW_KEYS: Readonly<Record<ListView, string>> = {
   sections: 'specs.demands.view.sections',
   declined: 'specs.demands.view.declined',
   dropped: 'specs.demands.view.dropped',
-}
-const EMPTY_KEYS: Readonly<Record<RowsView, string>> = {
-  demands: 'specs.demands.rows.none',
-  waiting: 'specs.demands.rows.noneWaiting',
-  declined: 'specs.demands.rows.noneDeclined',
-  dropped: 'specs.demands.rows.noneDropped',
 }
 
 export interface OneListProps {
@@ -446,7 +440,7 @@ export function OneList({ org, at, client, list, me, mayEdit, mayManage, mayLimi
           {rows.status === 'loading' && <SkeletonRows rows={4} label={t('specs.demands.loading')} />}
           {rows.status === 'error' && <SpecsProblemNotice problem={listProblem} onRetry={() => void rowsList.load()} />}
           {rows.status === 'ready' && rows.items.length === 0 && (
-            <p role="status" className="text-label-sm text-foreground/70" data-demand-rows-none="">{t(hasFilters(filters) ? 'specs.demands.rows.noMatch' : EMPTY_KEYS[rowsView])}</p>
+            <p role="status" className="text-label-sm text-foreground/70" data-demand-rows-none="">{t(emptyRowsKey(rowsView, { isFiltered: hasFilters(filters), hasFiles: list.files.length > 0 }))}</p>
           )}
           {rows.items.length > 0 && (
             <>

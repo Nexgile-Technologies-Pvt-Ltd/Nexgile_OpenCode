@@ -9,6 +9,7 @@ import { useTranslation } from 'react-i18next'
 import type { DemandListKind } from '@nexgile/platform-client'
 import { platform } from '../../shell/platform'
 import { ShellLink } from '../components/parts'
+import { ControlBadge } from '../controls/parts'
 import type { SpecDocumentContext } from '../editor/registries'
 import { projectOfPath } from '../paths'
 import { groupName, type SourceGroup, type StoredAtPlace } from '../sources/model'
@@ -75,7 +76,7 @@ export function DemandGroups({ groups, label, project, onPlace }: DemandGroupsPr
             {group.sources.map((d) => {
               const words = (
                 <>
-                  {d.number !== null && <span className="mr-1.5 font-mono font-semibold">{d.number}</span>}
+                  {d.number !== null && <><span className="mr-0.5 font-mono font-semibold">{d.number}</span>{' '}</>}
                   {d.text}
                 </>
               )
@@ -87,7 +88,7 @@ export function DemandGroups({ groups, label, project, onPlace }: DemandGroupsPr
                     <span className="line-clamp-4 min-w-0 wrap-anywhere" dir="auto">{words}</span>
                   )}
                   <span className="flex min-w-0 flex-wrap items-center gap-2">
-                    <StateBadge state={d.state} />
+                    {d.control === null ? <StateBadge state={d.state} /> : <ControlBadge state={d.control} />}
                     <span className="min-w-0 wrap-anywhere text-foreground/70" dir="auto">{d.listName}</span>
                   </span>
                 </li>

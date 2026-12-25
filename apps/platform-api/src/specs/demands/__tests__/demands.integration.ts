@@ -346,8 +346,14 @@ describe('answers', () => {
     expect({ status: taken.status, error: taken.body.error }).toMatchObject({ status: 409, error: { code: 'name_taken', details: { reason: 'demand_taken' } } })
     const said = Demand.parse((await add({ text: 'Asked in the talk on Monday: a demo in German.', number: 'Q1', kind: 'should' })).body)
     expect(said).toMatchObject({ status: 'listed', source: 'person', sectionId: null, number: 'Q1', state: 'open' })
+    // the same again is no second demand, also twice at once; another number or other words are
+    expect((await add({ text: 'Asked in the talk on  Monday: a demo in German.', number: 'Q1' })).body.error).toMatchObject({ code: 'name_taken', details: { reason: 'demand_taken' } })
+    const listed = (await demands(at)).find((d) => d.text === 'Orders shall be kept for ten years.')!
+    expect((await add({ text: listed.text, number: listed.number })).status).toBe(409)
+    const inAHurry = await Promise.all([1, 2].map(() => add({ text: 'Asked in the talk on Monday: a demo in German.', number: 'Q2' })))
+    expect(inAHurry.map((r) => r.status).sort()).toEqual([201, 409])
     // it stands after the demands of the source
-    expect((await demands(at)).at(-1)!.id).toBe(said.id)
+    expect((await demands(at)).at(-2)!.id).toBe(said.id)
     expect((await add({ text: '' })).status).toBe(400)
     expect((await add({ text: 'x'.repeat(DEMAND_LIMITS.textChars + 1) })).status).toBe(400)
   })

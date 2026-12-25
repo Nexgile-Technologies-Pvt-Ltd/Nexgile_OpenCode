@@ -165,8 +165,8 @@ export function DemandRow({ demand: d, orgSlug, projectKey, href, isControl, tic
           {d.note && d.state === 'open' && <span className="text-label-sm font-medium" data-demand-note={d.note}>{t(NOTE_KEYS[d.note])}</span>}
         </div>
         <ShellLink href={href} className="min-w-0 text-label-sm underline-offset-2 hover:underline" data-demand-open="">
-          {d.number !== null && <span className="mr-2 font-mono font-semibold" dir="auto">{d.number}</span>}
-          {d.title !== null && <span className="mr-2 font-semibold wrap-anywhere" dir="auto">{d.title}</span>}
+          {d.number !== null && <><span className="mr-1 font-mono font-semibold" dir="auto">{d.number}</span>{' '}</>}
+          {d.title !== null && <><span className="mr-1 font-semibold wrap-anywhere" dir="auto">{d.title}</span>{' '}</>}
           <span className="line-clamp-3 whitespace-pre-line wrap-anywhere" dir="auto">{d.text}</span>
         </ShellLink>
         <ClauseLine demand={d} />

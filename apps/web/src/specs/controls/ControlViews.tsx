@@ -105,7 +105,7 @@ export function ControlFilterBar({ filters, people, me, onFilters }: { filters: 
 export function ControlName({ control: c }: { control: { number: string | null; title: string | null; text: string } }) {
   return (
     <>
-      {c.number !== null && <span className="me-2 font-mono font-semibold" dir="auto">{c.number}</span>}
+      {c.number !== null && <><span className="me-1 font-mono font-semibold" dir="auto">{c.number}</span>{' '}</>}
       <span className={`wrap-anywhere ${c.title === null ? 'line-clamp-3' : 'font-semibold'}`} dir="auto">{c.title ?? c.text}</span>
     </>
   )

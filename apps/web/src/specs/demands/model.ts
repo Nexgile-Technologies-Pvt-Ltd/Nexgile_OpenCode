@@ -288,6 +288,16 @@ export const demandsHref = (orgSlug: string, key: string, place: Parameters<type
 
 export const hasFilters = (f: DemandFilters): boolean => Object.values(f).some((v) => (typeof v === 'string' ? v.trim() !== '' : v !== null))
 
+const EMPTY_KEYS: Readonly<Record<RowsView, string>> = {
+  demands: 'specs.demands.rows.none',
+  waiting: 'specs.demands.rows.noneWaiting',
+  declined: 'specs.demands.rows.noneDeclined',
+  dropped: 'specs.demands.rows.noneDropped',
+}
+/** What a view without rows says. A list made without a file has no sections to read: its demands are added by hand. */
+export const emptyRowsKey = (view: RowsView, list: { isFiltered: boolean; hasFiles: boolean }): string =>
+  list.isFiltered ? 'specs.demands.rows.noMatch' : view === 'demands' && !list.hasFiles ? 'specs.demands.rows.noneByHand' : EMPTY_KEYS[view]
+
 /** The demands of a view, as the API is asked for them. */
 export function demandQuery(view: RowsView, f: DemandFilters, cursor?: string | null): Partial<DemandQuery> {
   const q = f.q.trim()
