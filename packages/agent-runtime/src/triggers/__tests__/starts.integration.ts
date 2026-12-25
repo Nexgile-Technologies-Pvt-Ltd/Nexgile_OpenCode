@@ -6,7 +6,7 @@ import { deletePersonalData } from '../../record/index.ts'
 import type { JsonObject } from '../../contracts/index.ts'
 import { getCase, listTriggers, sha256 } from '../../store/index.ts'
 import type { StartResult } from '../index.ts'
-import { StartsWorld, type TestArea, workflow } from './world.ts'
+import { KEYS, SHOP, StartsWorld, type TestArea, workflow } from './world.ts'
 
 const DAY_MS = 86_400_000
 const MIA = { by: { kind: 'person', id: 'mia' } } as const
@@ -317,6 +317,8 @@ describe('the key of the case', () => {
     await area.activate()
     expect(reasonOf(await area.start({ order: '4111 1111 1111 1111' }))).toBe('case_key_hidden')
     expect([await area.runs(), await rowsOf('hidden_values')]).toEqual([0, 0])
+    // the end of a long key is cut off, and its digest would prove the number
+    expect(reasonOf(await area.start({ order: `${'x'.repeat(500)} 4111 1111 1111 1111` }))).toBe('case_key_hidden')
     // An email address goes through, unless the area hides it
     expect((await area.run(await area.started({ order: 'ada@acme.test' }))).caseKey).toBe('ada@acme.test')
     area.policy = { ...DEFAULT_CONTENT_POLICY, places: { ...DEFAULT_CONTENT_POLICY.places, input: { ...DEFAULT_CONTENT_POLICY.places.input, email: 'hide' } } }
@@ -375,6 +377,60 @@ describe('an Idempotency-Key', () => {
     // without anything hidden it stays as it was
     await area.started({ order: 'A-18' }, { idempotencyKey: 'request 3' })
     expect((await digests()).at(-1)).toBe(sha256(JSON.stringify({ order: 'A-18' })))
+  })
+
+  describe('that holds what the area hides', () => {
+    const NAME = 'payout DE89 3704 0044 0532 0130 00 for 2026-12'
+    const names = async () => ((await world.sql`select key from trigger_events where area_id = ${area.id} order by received_at, id`) as Array<{ key: string }>).map(({ key }) => key)
+    /** As whoever has a copy of the database and tries all accounts. */
+    const provesIt = async (...guesses: string[]) => {
+      const all = JSON.stringify(await world.sql`select * from trigger_events where area_id = ${area.id}`)
+      return [...guesses, ...guesses.map(sha256), ...guesses.map((one) => sha256(JSON.stringify(one)))].filter((one) => all.includes(one))
+    }
+    const newKey = new Uint8Array(32).fill(9)
+
+    test('is kept as a digest that nobody can try out, and is the same request again, also after a new key of the Runtime', async () => {
+      await area.activate(workflow({ key: '${run.id}' }))
+      const input = { order: 'A-17' }
+      const runId = await area.started(input, { idempotencyKey: NAME })
+      expect(await names()).toEqual([expect.stringMatching(/^hidden:[0-9a-f]{64}$/)])
+      expect(await provesIt(NAME, `key-1 ${NAME}`, 'DE89')).toEqual([])
+      const again = { kind: 'started', runId, isNew: false } as const
+      expect(await area.start(input, { idempotencyKey: NAME })).toEqual(again)
+      expect(reasonOf(await area.start({ order: 'A-18' }, { idempotencyKey: NAME }))).toBe('other_input')
+      const rotated = area.newProgram({ keys: { current: 'new', keys: new Map([['new', newKey], ...KEYS.keys]) } })
+      expect(await area.start(input, { idempotencyKey: NAME }, rotated)).toEqual(again)
+      expect(await names()).toHaveLength(1)
+      // another name is another request, for another caller too
+      expect(reasonOf(await area.start(input, { idempotencyKey: NAME.replace('00 for', '01 for') }))).toBe('started a new run')
+      expect(reasonOf(await area.start(input, { idempotencyKey: NAME, by: { kind: 'api', id: 'key-2' } }))).toBe('started a new run')
+      // one of these is no account, because its check digits are wrong
+      expect((await names()).map((name) => name.slice(0, 7))).toEqual(['hidden:', 'key-1 p', 'hidden:'])
+    })
+
+    test('and came before the update, is the same request; one without anything hidden stays as it was', async () => {
+      await area.activate(workflow({ key: '${run.id}' }))
+      const [old, order] = [await area.started({ order: 'A-17' }, { idempotencyKey: NAME }), await area.started({ order: 'A-17' }, { idempotencyKey: 'order 17' })]
+      await world.sql`update trigger_events set key = ${`key-1 ${NAME}`} where area_id = ${area.id} and run_id = ${old}`
+      expect(await names()).toEqual([`key-1 ${NAME}`, 'key-1 order 17'])
+      expect(await area.start({ order: 'A-17' }, { idempotencyKey: NAME })).toEqual({ kind: 'started', runId: old, isNew: false })
+      expect(await area.start({ order: 'A-17' }, { idempotencyKey: 'order 17' })).toEqual({ kind: 'started', runId: order, isNew: false })
+      expect(await names()).toHaveLength(2)
+    })
+
+    test('is found also behind 500 characters, in a second name for a case that is there, and in the id of an event; an email address only where the area hides it', async () => {
+      await area.activate(workflow({ triggers: '- { id: by-api, kind: api }\n  - { id: shop, kind: event, proof: signature }' }))
+      const runId = await area.started({ order: 'A-17' }, { idempotencyKey: `${'x'.repeat(600)} ${NAME}` })
+      expect(await area.start({ order: 'A-17' }, { idempotencyKey: `again ${NAME}` })).toEqual({ kind: 'started', runId, isNew: false })
+      const event = { areaId: area.id, trigger: SHOP, id: `mail of bo@acme.test about 4111 1111 1111 1111`, accessKey: null, input: { order: 'A-17' } }
+      expect(await area.program.starts.startByEvent(event)).toEqual({ kind: 'started', runId, isNew: false })
+      expect(await area.program.starts.startByEvent({ ...event, id: 'mail of bo@acme.test' })).toEqual({ kind: 'started', runId, isNew: false })
+      expect(await names()).toEqual([...Array.from({ length: 3 }, () => expect.stringMatching(/^hidden:[0-9a-f]{64}$/)), 'mail of bo@acme.test'])
+      area.policy = { ...DEFAULT_CONTENT_POLICY, places: { ...DEFAULT_CONTENT_POLICY.places, input: { ...DEFAULT_CONTENT_POLICY.places.input, email: 'ask' } } }
+      expect(await area.program.starts.startByEvent({ ...event, id: 'letter of bo@acme.test' })).toEqual({ kind: 'started', runId, isNew: false })
+      expect((await names()).at(-1)).toMatch(/^hidden:/)
+      expect(await rowsOf('hidden_values')).toBe(0)
+    })
   })
 })
 

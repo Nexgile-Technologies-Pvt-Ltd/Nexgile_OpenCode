@@ -30,7 +30,9 @@ approvals of the gateway hold also when nothing is found here.
 What comes in is looked at **before the first row is written**: the input of a run by whoever starts it (`triggers/starts.ts`), the
 answer of a person by the inbox (`people/questions.ts`), and an event for a step that waits by the way in for events
 (`interpreter/told-event.ts`). So a value that the area hides lies in no table as it came: `hidden_values` has it, encrypted. Of an
-event, only the fields are kept that the step names in its `output`. With `refuse`, a person hears it beside the field and can
+event, only the fields are kept that the step names in its `output`. The key of a case has no sign, because lists show it and it has to say
+which case it is: when the area would hide something in it, the start is [refused](starts.md#a-person-or-a-program-over-the-api), and so is a call of
+[another kit's agent](open-door.md#cases). With `refuse`, a person hears it beside the field and can
 answer in another way; a start is refused; and a step that an event was for ends with `content_refused`.
 
 Digits of other scripts, full-width digits, characters that nobody sees, `&nbsp;` and the backslashes of Markdown do not
@@ -80,7 +82,9 @@ tries them all. So where an input holds a sign, its digest is made once more wit
 | --- | --- |
 | Of the input of an action | `action_attempts`, and the note that waits for an approval |
 | Of what a start or an event brought | `trigger_events` |
+| Of the name of a start or an event, such as an `Idempotency-Key`, in which the area would hide something | `trigger_events` |
 | Of the key that a step `wait` listens to | `event_waits` |
+| Of the number of an event for a step `wait` | the tables of the engine |
 | Of the call of an outside agent, in the key of its request | `action_attempts`, the record, approvals |
 
 After a new key first in `encryptionKeys`, the ones made with the old key are still known as long as that stays behind it. One

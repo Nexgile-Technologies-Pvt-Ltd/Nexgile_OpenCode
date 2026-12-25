@@ -56,11 +56,13 @@ export class StoredEventWaits implements EventWaits {
     // how the sender spells the key does not matter, as for the key of a case
     const key = spelled(given)
     const waits = await store.inArea(areaId, tx => listEventWaits(tx, event, [...(key.length <= MOST_KEY ? [key] : []), digestOf(key), ...this.hidden(areaId, event, key)]), 'events.tell')
+    // the number holds a digest of the key, and stays in the tables of the engine
+    const [signal] = this.sealer.digests(eventId, ['signal', areaId])
     let heard = 0
     for (const { runId, caseId, step, takes } of waits) {
       // The signal stays in the tables of the engine as long as the run
       const kept = takes === null ? value : await lookAtEvent(content, { areaId, caseId }, takes, value)
-      const said = await engine.signal({ runId, name: eventSignal(step), signalId: `event:${eventId}:${step}`, value: kept }).catch(error => {
+      const said = await engine.signal({ runId, name: eventSignal(step), signalId: `event:${signal}:${step}`, value: kept }).catch(error => {
         // Its row is there and the engine has forgotten it. The others still hear the event
         if (error instanceof UnknownRun) return 'run_over' as const
         throw error

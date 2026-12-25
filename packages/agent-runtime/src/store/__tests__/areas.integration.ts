@@ -333,7 +333,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listDueSchedules: { call: (tx) => store.listDueSchedules(tx, new Date('2030-01-01')), answer: [] },
   moveSchedule: { call: (tx) => store.moveSchedule(tx, 'daily', { from: at, lastAt: at, nextAt: null }), answer: false },
   keepTriggerEvent: { call: (tx) => store.keepTriggerEvent(tx, { id: 'new', triggerId: 'form', key: 'k', digest: null, at }), answer: 'refused' },
-  getTriggerEvent: { call: (tx) => store.getTriggerEvent(tx, 'form', 'k'), answer: null },
+  getTriggerEvent: { call: (tx) => store.getTriggerEvent(tx, 'form', ['k']), answer: null },
   endTriggerEvent: { call: (tx) => store.endTriggerEvent(tx, 'event-of-sales', { runId: 'x', at }), answer: false },
   deleteOldTriggerEvents: { call: (tx) => store.deleteOldTriggerEvents(tx, new Date('2030-01-01')), answer: 0 },
   // starts.ts
@@ -758,7 +758,7 @@ describe('no function reaches a row of another area', () => {
       expect(await store.listReleases(tx)).toHaveLength(2)
       expect(await store.listRunsDeletedBy(tx, 7)).toHaveLength(1)
       expect(await store.listCleanUps(tx)).toHaveLength(1)
-      expect(await store.getTriggerEvent(tx, 'form', 'k')).toEqual({ id: 'event-of-sales', digest: null, runId: ids.runId })
+      expect(await store.getTriggerEvent(tx, 'form', ['k'])).toEqual({ id: 'event-of-sales', digest: null, runId: ids.runId })
       expect(await store.findTriggers(tx, { id: 'form' })).toMatchObject([{ id: 'form', releaseId: ids.releaseId }])
       expect(await store.listLines(tx)).toMatchObject([{ triggerId: 'form', waiting: 1 }])
       expect(await store.makerOfStart(tx, ids.runId)).toBe('p')

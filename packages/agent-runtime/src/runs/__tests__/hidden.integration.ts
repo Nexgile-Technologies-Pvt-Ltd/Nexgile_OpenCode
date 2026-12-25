@@ -68,9 +68,11 @@ test('it decides about the true value, hears its event by the true key, and no t
   // the list of the runs does not show the digest as if it were the key
   expect(await w.t.store.inArea('finance', (tx) => listWaitsFor(tx, [runId]))).toMatchObject([{ about: 'event', name: 'paid', key: null }])
   expect(await placesWith(IBAN)).toEqual([])
-  const event = { areaId: 'finance', event: 'paid', key: IBAN, value: { amount: '1.00' }, eventId: 'e-1' }
+  const event = { areaId: 'finance', event: 'paid', key: IBAN, value: { amount: '1.00' }, eventId: 'digest-of-the-key-and-more' }
   expect(await w.waits.tell({ ...event, key: IBAN.toLowerCase() })).toBe(0)
   expect(await w.waits.tell(event)).toBe(1)
+  // whoever tries accounts would know its number again
+  expect(await placesWith(event.eventId)).toEqual([])
   expect((await w.over(runId)).result).toBe('done')
   expect(await w.states(runId)).toEqual({ is: 'done', here: 'done', money: 'done', last: 'done' })
   expect(asked).toEqual([{ invoiceId: 'A' }, { invoiceId: 'B' }])

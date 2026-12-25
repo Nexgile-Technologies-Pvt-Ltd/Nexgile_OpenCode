@@ -63,7 +63,7 @@ It needs the role `operator` or `builder` in the area. For a person who is signe
 
 The answer is `{ "runId", "isNew" }`: 201 when the run is new, 200 when the case had it already. Whoever made an access key counts as the one who started what the key starts, so they cannot approve it.
 
-**`Idempotency-Key`** is a name that the caller gives to a request, up to 255 characters. Send the request again with the same name when no answer came: it gives the same run for 30 days, whatever the key of the case is. The same name with another input is refused. Two access keys can use the same names.
+**`Idempotency-Key`** is a name that the caller gives to a request, up to 255 characters. Send the request again with the same name when no answer came: it gives the same run for 30 days, whatever the key of the case is. The same name with another input is refused. Two access keys can use the same names. When the area would hide something in the name, such as an account, only a digest of it is kept ([content checks](content-checks.md#signs)). It works as before.
 
 | `error.reason` | Status | What to do |
 | --- | --- | --- |

@@ -11,6 +11,7 @@ import { type ContentNote, saysSomething } from '../content-checks/note.ts'
 import type { Json, JsonObject } from '../contracts/index.ts'
 import { CannotRun, type RunStart } from '../interpreter/index.ts'
 import { spelled } from '../ledger/key.ts'
+import { keyedDigests } from '../ledger/keyed-digest.ts'
 import { type SameInput, sameInput } from '../ledger/same-input.ts'
 import {
   addRun, addStart, addTrouble, type AreaTx, endTriggerEvent, findCase, findTriggers, forgetHiddenValues, getTriggerEvent, keepTriggerEvent, type Kept, letGoOfCase, type ReadyTrigger, releaseForNewRun, sha256, type StarterKind, takeCase,
@@ -47,8 +48,17 @@ interface Asked {
   leavesOut?: true
   /** `StartRequest.isTrial` */
   isTrial?: true
-  /** The sender's name for it, and the plain digest of the input, which has to be the same the next time. */
-  name: { key: string; digest: string | null } | null
+  name: Name | null
+}
+
+/** The sender's name for a start. */
+interface Name {
+  /** As it stands in the database: as it came, or when the area hides something in it, made with a key of the Runtime. The current key first. */
+  kept: [string, string, ...string[]]
+  /** What to look at for something hidden. Null: the Runtime made the name itself. */
+  text: string | null
+  /** The plain digest of the input, which has to be the same the next time. */
+  digest: string | null
 }
 
 /** A trigger with its release, opened. */
@@ -64,9 +74,11 @@ export class Starts {
   openAnswers = 0
 
   private readonly same: SameInput
+  private readonly nameDigests: ReturnType<typeof keyedDigests>
 
   constructor(private readonly options: StartsOptions) {
     this.same = sameInput(options.keys)
+    this.nameDigests = keyedDigests(options.keys, 'names of starts: digest')
   }
 
   /** For a person who presses a button and for a program that calls the API. */
@@ -79,7 +91,7 @@ export class Starts {
       ...(by.kind === 'person' ? { kind: 'manual', forPerson: inTheirName ? by.id : null } : { kind: 'api', accessKey: by.id }),
       // Two callers may use the same names, and do not mean the same
       ...(isTrial && { isTrial }),
-      name: idempotencyKey === undefined ? null : { key: shortened(`${by.id} ${idempotencyKey}`), digest: digestOf(input) },
+      name: idempotencyKey === undefined ? null : this.nameOf(`${by.id} ${idempotencyKey}`, idempotencyKey, digestOf(input)),
     }
     return this.untilDone(asked)
   }
@@ -88,13 +100,13 @@ export class Starts {
   async startByEvent({ areaId, trigger, id, accessKey, input }: EventStart): Promise<StartResult> {
     const sender = accessKey === null ? '' : `${accessKey} `
     // The same event again counts by its id alone: a sender may write the time of the new attempt into it
-    const name = id === null ? null : { key: shortened(`${sender}${id}`), digest: null }
+    const name = id === null ? null : this.nameOf(`${sender}${id}`, id)
     return this.untilDone({ areaId, find: { id: trigger }, kind: 'event', by: { kind: 'event', id: trigger }, forPerson: null, accessKey, input, leavesOut: true, name })
   }
 
   /** For the clock. The planned time is the name of the start, so several programs can come with the same one. */
   async startBySchedule({ areaId, trigger, plannedAt }: ScheduleStart): Promise<StartResult> {
-    return this.untilDone({ areaId, find: { id: trigger }, kind: 'schedule', by: { kind: 'schedule', id: trigger }, ...NOBODY, input: null, plannedAt, name: { key: plannedAt.toISOString(), digest: null } })
+    return this.untilDone({ areaId, find: { id: trigger }, kind: 'schedule', by: { kind: 'schedule', id: trigger }, ...NOBODY, input: null, plannedAt, name: this.nameOf(plannedAt.toISOString()) })
   }
 
   /** For the form of a page: what the workflow of this start wants to know, as its active release says. Whether a person may use this start, `start` says. */
@@ -113,6 +125,11 @@ export class Starts {
   /** An event that is not even an input. The operators of the area see it with the other refusals. */
   refuseEvent({ areaId, trigger }: Pick<EventStart, 'areaId' | 'trigger'>, reason: StartRefusal, message: string): Promise<StartRefused> {
     return this.refuse({ areaId, by: { kind: 'event', id: trigger } }, trigger, reason, message)
+  }
+
+  private nameOf(name: string, text: string | null = null, digest: string | null = null): Name {
+    const [first, ...others] = this.nameDigests(sha256(name)).map((one) => `hidden:${one.digest}`)
+    return { kept: [shortened(name), first!, ...others], text, digest }
   }
 
   private async untilDone(asked: Asked): Promise<StartResult> {
@@ -167,7 +184,7 @@ export class Starts {
     const place = { package: row.package, workflow: row.workflow, key: shortened(text) }
 
     const { event, there } = await store.inArea(areaId, async (tx) => {
-      const event = asked.name && (await getTriggerEvent(tx, row.id, asked.name.key))
+      const event = asked.name && (await getTriggerEvent(tx, row.id, asked.name.kept))
       // The run before goes on when it is open, with a case of its own
       if (asked.isTrial && !event) await letGoOfCase(tx, { ...place, at })
       return { event, there: await findCase(tx, { ...place, at }) }
@@ -177,7 +194,7 @@ export class Starts {
 
     // The signs of what the area hides belong to the case, so its id has to be known before
     const caseId = there?.caseId ?? Bun.randomUUIDv7()
-    const checked = there?.isHeld ? null : await this.checkContent(asked, row, start, { caseId, input, key: place.key })
+    const checked = there?.isHeld ? null : await this.checkContent(asked, row, start, { caseId, input, key: text })
     // Of a case that did not come into being, nothing stays
     const forget = async (): Promise<void> => {
       if (!there && checked?.hides) await store.inArea(areaId, (tx) => forgetHiddenValues(tx, caseId), 'starts.forget')
@@ -188,14 +205,15 @@ export class Starts {
     }
     const kept = checked && (await store.keep(areaId, `runs/${runId}`, checked.input))
     const waits = hasLimit(row)
+    const hidesName = asked.name?.text ? await this.options.hidesInName(areaId, asked.name.text) : false
     const result = await store.inArea(areaId, async (tx): Promise<StartResult> => {
       const release = await releaseForNewRun(tx, row.package)
       if (release.kind === 'none' || release.release.id !== row.releaseId || release.release.state !== row.releaseState) throw new Again()
       const eventId = Bun.randomUUIDv7()
       if (asked.name) {
-        const { key, digest } = asked.name
+        const { kept: names, digest } = asked.name
         // when the case is there already, nobody has looked whether the input holds something that the area hides
-        const known = await keepTriggerEvent(tx, { id: eventId, triggerId: row.id, key, digest: digest && this.same.write(digest, checked?.hides !== false), at })
+        const known = await keepTriggerEvent(tx, { id: eventId, triggerId: row.id, key: names[hidesName ? 1 : 0], digest: digest && this.same.write(digest, checked?.hides !== false), at })
         if (known) return this.sameAgain(asked, known)
       }
       const taken = await takeCase(tx, { ...place, caseId, runId, until: new Date(at.getTime() + start.keepMs), at })
@@ -239,7 +257,7 @@ export class Starts {
     if ('id' in find) {
       if (all[0]) return this.read(asked, all[0])
       // The run of this very event is there all the same, when it came the first time while there was such a release
-      const event = asked.name && (await store.inArea(areaId, (tx) => getTriggerEvent(tx, find.id, asked.name!.key), 'starts.look'))
+      const event = asked.name && (await store.inArea(areaId, (tx) => getTriggerEvent(tx, find.id, asked.name!.kept), 'starts.look'))
       if (event) return this.sameAgain(asked, event)
       // A schedule goes with its release. Whoever sends an event does not know that
       return kind === 'schedule' ? refused('no_such_workflow', GONE) : this.refuse(asked, find.id, 'no_such_workflow', GONE)

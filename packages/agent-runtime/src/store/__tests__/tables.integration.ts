@@ -149,7 +149,7 @@ describe('schedules and events', () => {
       ),
     )
     expect([first, new Set(runs)]).toEqual([1, new Set([runId])])
-    expect(await inFinance((tx) => store.getTriggerEvent(tx, 'form', 'invoice 1'))).toMatchObject({ digest: 'd', runId })
+    expect(await inFinance((tx) => store.getTriggerEvent(tx, 'form', ['invoice 1']))).toMatchObject({ digest: 'd', runId })
     expect(await inFinance((tx) => store.deleteOldTriggerEvents(tx, at(1)))).toBe(0)
     expect(await inFinance((tx) => store.deleteOldTriggerEvents(tx, at(2)))).toBe(1)
   })

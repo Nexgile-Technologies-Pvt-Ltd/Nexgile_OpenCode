@@ -3,7 +3,7 @@
  * other way round, so that the port answers as long as something still works.
  */
 import type { Clock, ModelClient } from '@nexgile/agent-runtime/contracts'
-import { createContentChecks, DEFAULT_CONTENT_POLICY, storedHiddenValues } from '@nexgile/agent-runtime/content-checks'
+import { type ContentPolicy, createContentChecks, DEFAULT_CONTENT_POLICY, hidesInNames, storedHiddenValues } from '@nexgile/agent-runtime/content-checks'
 import { pause, systemClock } from '@nexgile/agent-runtime/clock'
 import { migrateEngine } from '@nexgile/agent-runtime/engine'
 import { Identities } from '@nexgile/agent-runtime/identity'
@@ -231,7 +231,9 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const record = new StoredRunRecord({ store, clock, keys: settings.encryptionKeys })
     const engine = createEngine({ settings, objects, log, clock, onRetry: (retry) => recordRetry({ store, record, clock }, retry) })
     const policies = new Map(settings.areas.map(({ id, content }) => [id, content]))
-    const content = createContentChecks({ values: storedHiddenValues({ store, keys: settings.encryptionKeys }), policyOf: (area) => policies.get(area) ?? DEFAULT_CONTENT_POLICY })
+    const policyOf = (area: string): ContentPolicy => policies.get(area) ?? DEFAULT_CONTENT_POLICY
+    const content = createContentChecks({ values: storedHiddenValues({ store, keys: settings.encryptionKeys }), policyOf })
+    const hidesInName = hidesInNames(policyOf)
     const { part: inbox, approvals, questions } = createInbox({ settings, store, record, engine, content, log, clock })
     const stops = new StoredStops({ store, record, clock })
     const releases = createReleases({ settings, store, clock }, closing.signal)
@@ -261,7 +263,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     // the open door for agents of other kits (ADK-7): they act through the same gateway
     const { door, part: doorPart } = createDoor({ settings, store, record, gateway, approvals, releases, clock, log })
     await lookAtEventSecrets(settings, secretsOf, log)
-    const { part: startKeeper, starts, eventDoor } = createStarts({ settings, store, releases, content, engine, workflows, stops, secretsOf, clock, log, ...(tape ? { onNew: (run) => tape.started(run) } : {}) })
+    const { part: startKeeper, starts, eventDoor } = createStarts({ settings, store, releases, content, hidesInName, engine, workflows, stops, secretsOf, clock, log, ...(tape ? { onNew: (run) => tape.started(run) } : {}) })
     const { part: triesPart, tries } = createTries({ settings, store, keys: settings.encryptionKeys, record, engine, content, approvals, questions, workflows, systems: trySystems, clock, log }, options.tryTimes)
     const tests = createStudioTests({ settings, env, log, fileOf: (release, signal) => studio!.fileForOrder(release, signal) })
     const studio: StudioLink | null = createStudio({

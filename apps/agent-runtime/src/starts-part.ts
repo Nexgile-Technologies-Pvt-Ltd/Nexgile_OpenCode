@@ -1,4 +1,5 @@
 /** How runs begin in the program (RTM-7), and the part that brings each of them to the engine. */
+import type { HidesInName } from '@nexgile/agent-runtime/content-checks'
 import type { Clock, ContentChecks } from '@nexgile/agent-runtime/contracts'
 import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
 import type { Store } from '@nexgile/agent-runtime/store'
@@ -13,6 +14,7 @@ export interface StartsBase {
   store: Store
   releases: StartsOptions['releases']
   content: ContentChecks
+  hidesInName: HidesInName
   engine: PostgresEngine
   workflows: Pick<Workflows, 'cancel'>
   stops: SchedulesOptions['stops']
@@ -22,7 +24,7 @@ export interface StartsBase {
   onNew?: StartsOptions['onNew']
 }
 
-export function createStarts({ settings, store, releases, content, engine, workflows, stops, secretsOf, clock, log, onNew }: StartsBase): { part: Part; starts: Starts; eventDoor: EventDoor } {
+export function createStarts({ settings, store, releases, content, hidesInName, engine, workflows, stops, secretsOf, clock, log, onNew }: StartsBase): { part: Part; starts: Starts; eventDoor: EventDoor } {
   const keeper = new StartKeeper({ store, engine, clock, log, cancel: (run) => workflows.cancel(run), startSchedules: (areaId) => schedules.startDue(areaId), openAnswers: () => starts.openAnswers })
   const stopped = new AbortController()
   let loop = Promise.resolve()
@@ -30,6 +32,7 @@ export function createStarts({ settings, store, releases, content, engine, workf
     store,
     releases,
     content,
+    hidesInName,
     keys: settings.encryptionKeys,
     clock,
     // While the program stops, the engine takes nothing. The next program finds what was written down

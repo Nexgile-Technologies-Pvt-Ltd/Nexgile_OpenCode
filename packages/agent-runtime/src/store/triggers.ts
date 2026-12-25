@@ -107,12 +107,15 @@ export async function keepTriggerEvent(tx: AreaTx, event: { id: string; triggerI
   const made = await sqlOf(tx)`
     insert into trigger_events (area_id, id, trigger_id, key, body_digest, received_at) values (${tx.area}, ${event.id}, ${event.triggerId}, ${event.key}, ${event.digest}, ${event.at})
     on conflict (area_id, trigger_id, key) do nothing returning id`
-  return made.length > 0 ? null : getTriggerEvent(tx, event.triggerId, event.key)
+  return made.length > 0 ? null : getTriggerEvent(tx, event.triggerId, [event.key])
 }
 
-export async function getTriggerEvent(tx: AreaTx, triggerId: string, key: string): Promise<TriggerEventRow | null> {
+/** What came with a name, in each way in which it may stand there (`triggers/starts.ts`). The first one when there are several. */
+export async function getTriggerEvent(tx: AreaTx, triggerId: string, names: readonly string[]): Promise<TriggerEventRow | null> {
   return one(await sqlOf(tx)<TriggerEventRow>`
-    select id, body_digest as digest, run_id as "runId" from trigger_events where area_id = ${tx.area} and trigger_id = ${triggerId} and key = ${key} and run_id is not null`)
+    select id, body_digest as digest, run_id as "runId" from trigger_events
+      where area_id = ${tx.area} and trigger_id = ${triggerId} and key = any(array(select jsonb_array_elements_text(${JSON.stringify(names)}::text::jsonb))) and run_id is not null
+      order by received_at, id limit 1`)
 }
 
 export async function endTriggerEvent(tx: AreaTx, eventId: string, { runId, at }: { runId: string; at: Date }): Promise<boolean> {

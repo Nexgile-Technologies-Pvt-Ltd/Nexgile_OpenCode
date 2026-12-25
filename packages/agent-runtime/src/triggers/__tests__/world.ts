@@ -1,8 +1,9 @@
 /** Starts with the real store, releases and content checks on a PostgreSQL of this machine. The engine only notes what it gets, and the test moves the clock. */
 import { SQL } from 'bun'
-import { createContentChecks, DEFAULT_CONTENT_POLICY, storedHiddenValues, type ContentPolicy } from '../../content-checks/index.ts'
+import { createContentChecks, DEFAULT_CONTENT_POLICY, hidesInNames, storedHiddenValues, type ContentPolicy } from '../../content-checks/index.ts'
 import type { DurableEngine } from '../../contracts/index.ts'
 import type { RunStart } from '../../interpreter/index.ts'
+import type { RuntimeKeys } from '../../record/index.ts'
 import { StoredReleases } from '../../releases/index.ts'
 import { type TestKey, testKey, testRelease } from '../../releases/testing/index.ts'
 import { StoredStops } from '../../stops/index.ts'
@@ -14,7 +15,7 @@ import { packageOf, workflow } from '../testing/index.ts'
 
 export { workflow } from '../testing/index.ts'
 
-const KEYS = { current: 'test', keys: new Map([['test', new Uint8Array(32).fill(7)]]) }
+export const KEYS = { current: 'test', keys: new Map([['test', new Uint8Array(32).fill(7)]]) }
 
 /** One installed program over the database of the world. Several have it together, as in an installation with two of them. */
 export interface TestProgram {
@@ -91,7 +92,7 @@ export class TestArea {
   }
 
   /** `isNewProcess`: it has read no release yet. `isTest`: it is that of a developer. */
-  newProgram({ isNewProcess = false, isTest = false, onNew }: { isNewProcess?: boolean; isTest?: boolean; onNew?: StartsOptions['onNew'] } = {}): TestProgram {
+  newProgram({ isNewProcess = false, isTest = false, onNew, keys = KEYS }: { isNewProcess?: boolean; isTest?: boolean; onNew?: StartsOptions['onNew']; keys?: RuntimeKeys } = {}): TestProgram {
     const { store } = this.world.t
     const { clock } = this
     const releases = isNewProcess ? this.newReleases() : this.releases
@@ -118,7 +119,7 @@ export class TestArea {
       openAnswers: () => program.openAnswers,
     })
     const content = createContentChecks({ values: storedHiddenValues({ store, keys: KEYS }), policyOf: () => this.policy })
-    const starts = new Starts({ store, releases, content, keys: KEYS, clock, onReady: (start) => keeper.give(start), onWaits: () => keeper.wake(), isTest, onNew })
+    const starts = new Starts({ store, releases, content, hidesInName: hidesInNames(() => this.policy), keys, clock, onReady: (start) => keeper.give(start), onWaits: () => keeper.wake(), isTest, onNew })
     const schedules = new Schedules({ store, clock, starts, stops: new StoredStops({ store, clock, record: { appendIn: () => Promise.reject(new Error('Nothing is written down here')) } }), log })
     const eventDoor = new EventDoor({ store, clock, starts, secretsOf: (_, trigger) => this.secrets.get(trigger) ?? [] })
     return Object.assign(program, { keeper, starts, eventDoor })
