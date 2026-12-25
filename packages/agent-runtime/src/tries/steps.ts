@@ -2,8 +2,9 @@
 import type { AgentPackage, ObjectData, Step } from '@nexgile/agent-spec/schema'
 import { walkSteps } from '@nexgile/agent-spec/schema'
 import { TRY_LIMITS as L, type TryAsk, type TryStep, type TryTool, type TryValue } from '@nexgile/agent-spec/studio-link'
-import type { Approval, ApprovalState, Json, KeptEvent, Question } from '../contracts/index.ts'
+import type { Approval, ApprovalState, Decimal, Json, KeptEvent, Question } from '../contracts/index.ts'
 import { whoOf } from '../people/index.ts'
+import { sum } from '../models/decimal.ts'
 import type { StoredRunRecord } from '../record/index.ts'
 import { innerRunId } from '../runs/index.ts'
 import { type AreaTx, getRun, type Kept, listSteps, type RunRow, type StepRow, type Store } from '../store/index.ts'
@@ -59,8 +60,8 @@ export class TrySteps {
     this.defined = found
   }
 
-  /** The run, and the steps that are not any more as they were given last, in the order in which they began. */
-  async news(): Promise<{ run: RunRow; steps: TryStep[] }> {
+  /** The run, what it cost with all runs that its steps have started, and the steps that are not any more as they were given last, in the order in which they began. */
+  async news(): Promise<{ run: RunRow; costUsd: Decimal; steps: TryStep[] }> {
     const { store, record } = this.options
     const { areaId, runId, prefix = '' } = this.of
     // the rows first: what the record says after them comes again with the next look
@@ -77,6 +78,7 @@ export class TrySteps {
     const last = new Map<string, StepRow>()
     for (const row of rows) if ((last.get(row.key)?.attempt ?? 0) < row.attempt) last.set(row.key, row)
     const steps: TryStep[] = []
+    const costs = [run.costUsd]
     for (const row of last.values()) {
       const sign = JSON.stringify([row.attempt, row.state, row.output, row.error, row.costUsd, row.endedAt])
       if (touched.has(row.key) || this.given.get(row.key) !== sign) {
@@ -85,13 +87,15 @@ export class TrySteps {
       }
       if (row.kind !== 'workflow') continue
       const step = this.defined.get(row.step)
-      const inside = innerRunId(runId, row.key)
-      if (step?.kind !== 'workflow' || (!this.inner.has(row.key) && !(await store.inArea(areaId, (tx) => getRun(tx, inside), 'tries.inner')))) continue
+      const innerId = innerRunId(runId, row.key)
+      if (step?.kind !== 'workflow' || (!this.inner.has(row.key) && !(await store.inArea(areaId, (tx) => getRun(tx, innerId), 'tries.inner')))) continue
       let one = this.inner.get(row.key)
-      if (!one) this.inner.set(row.key, (one = new TrySteps(this.options, this.pkg, { areaId, runId: inside, workflow: step.workflow, prefix: `${prefix}${row.key}${INSIDE}` })))
-      steps.push(...(await one.news()).steps)
+      if (!one) this.inner.set(row.key, (one = new TrySteps(this.options, this.pkg, { areaId, runId: innerId, workflow: step.workflow, prefix: `${prefix}${row.key}${INSIDE}` })))
+      const inside = await one.news()
+      steps.push(...inside.steps)
+      costs.push(inside.costUsd)
     }
-    return { run, steps }
+    return { run, costUsd: sum(costs), steps }
   }
 
   /** The run and the step behind a key as `news` gives it. Null: it is none of this try. */

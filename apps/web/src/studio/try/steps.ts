@@ -1,70 +1,29 @@
 /** What the page says about a step of a try, from its key and the package (STU-10). */
 import type { PackageModel } from '@nexgile/agent-spec/files'
-import { walkSteps, type ObjectData, type Step } from '@nexgile/agent-spec/schema'
+import type { ObjectData, Step } from '@nexgile/agent-spec/schema'
 import type { TryAsk, TryStep, TryTool } from '@nexgile/agent-spec/studio-link'
 import { fieldPlaces } from '@nexgile/agent-spec/make-tests'
 import type { StudioTryStart } from '@nexgile/platform-client'
 import type { Field } from '../tests/values'
+import { standingsIn, type Standing } from './standing'
 import { inputOfStep } from './start'
 
-/**
- * `look/2/1`: the step "look", in the second round and there for the first item. `pay>look`: that of the workflow that the step "pay"
- * started. `assess/clerk/1`: the first call of the helper "clerk" by the agent of the step "assess".
- */
-export interface StepName {
+export interface StepName extends Pick<Standing, 'places' | 'again' | 'depth'> {
   title: string
-  /** Which item or round it is, the outer one first. Empty outside of loops. */
-  places: readonly number[]
-  /** How often the run came back to it. */
-  again: number
-  /** How far it stands inside of others. 0: a step of the workflow itself. */
-  depth: number
   /** Null for a helper, and when the package does not have it any more. */
   step: Step | null
 }
 
-const INSIDE = '>'
-const AGAIN = /(?<=.)\/back-(\d+)$/
-const NUMBER = /^\d+$/
-
-interface Standing {
-  step: Step
-  depth: number
-}
-
 /** The names of all steps of a package. `start` is what was tried. */
 export function namesOf(model: PackageModel, start: StudioTryStart): (step: Pick<TryStep, 'key' | 'id'>) => StepName {
-  const steps = new Map<string, ReadonlyMap<string, Standing>>()
-  const stepsIn = (id: string): ReadonlyMap<string, Standing> => {
-    const known = steps.get(id)
-    if (known) return known
-    const found = new Map<string, Standing>()
-    // the path of one inside of another: ['steps', 0, 'branches', 1, 'steps', 0]
-    if (Object.hasOwn(model.workflows, id)) walkSteps(model.workflows[id]!, (step, path) => void found.set(step.id, { step, depth: path.filter((part) => part === 'steps').length - 1 }))
-    steps.set(id, found)
-    return found
-  }
+  const standingOf = standingsIn(model, start)
   const agentTitle = (id: string): string => (Object.hasOwn(model.agents, id) ? model.agents[id]!.title : id)
   const names = new Map<string, StepName>()
   const name = ({ key, id }: Pick<TryStep, 'key' | 'id'>): StepName => {
-    const again = Number(AGAIN.exec(key)?.[1] ?? 0)
-    let workflow = start.kind === 'workflow' ? start.id : null
-    let depth = 0
-    const runs = key.replace(AGAIN, '').split(INSIDE)
-    for (const outer of runs.slice(0, -1)) {
-      const standing = workflow === null ? undefined : stepsIn(workflow).get(outer.split('/')[0]!)
-      depth += (standing?.depth ?? 0) + 1
-      workflow = standing?.step.kind === 'workflow' ? standing.step.workflow : null
-    }
-    const parts = runs.at(-1)!.split('/')
-    let end = parts.length
-    while (end > 1 && NUMBER.test(parts[end - 1]!)) end--
-    const places = parts.slice(end).map(Number)
-    const standing = workflow === null ? undefined : stepsIn(workflow).get(parts[0]!)
+    const { places, again, depth, step, askedBy } = standingOf(key)
     // a helper of an agent stands below its step. An agent that is tried alone is the step "agent"
-    if (end > 1) return { title: agentTitle(id), places, again, depth: depth + (standing?.depth ?? 0) + 1, step: null }
-    if (start.kind === 'agent') return { title: agentTitle(start.id), places, again, depth, step: null }
-    return { title: standing?.step.title ?? id, places, again, depth: depth + (standing?.depth ?? 0), step: standing?.step ?? null }
+    if (askedBy !== null) return { title: agentTitle(id), places, again, depth, step: null }
+    return { title: start.kind === 'agent' ? agentTitle(start.id) : (step?.title ?? id), places, again, depth, step }
   }
   return (one) => {
     const known = names.get(one.key)

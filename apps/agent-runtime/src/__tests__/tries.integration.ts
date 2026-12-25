@@ -420,6 +420,28 @@ describe('several tries', () => {
     expect(studio.asked.at(-1)!.areas.find(({ id }) => id === 'finance')!.models).toBeUndefined()
   }, 60_000)
 
+  test('a try costs what all runs in it cost, also those that others in it have started, while it runs and at its end', async () => {
+    const letters = [1, 2, 3].map((number) => ({ letterId: `letter-${number}`, customerId: 'cus-1001', letter: 'Money back, please.' }))
+    vendors.plan(...letters.map((): VendorPlan => ({ kind: 'text', text: [JSON.stringify({ invoiceId: 'none', amount: '0.00', reason: 'other' })] })))
+    const text = example().get('workflows/letters-of-a-day.yaml')!
+    const steps = text.indexOf('\nsteps:')
+    const again = `${text.slice(0, steps).replace('id: letters-of-a-day', 'id: week')}
+steps:
+  - { id: day, title: A day, kind: workflow, workflow: letters-of-a-day, with: { day: "\${input.day}", letters: "\${input.letters}" } }
+  - { id: rest, title: Rest, kind: wait, for: 2d }
+deadline: 14d
+`
+    const id = order({ start: { workflow: 'week' }, input: { day: '2026-12-01', letters } }, draft((files) => files.set('workflows/week.yaml', again)))
+    await waits(id, 'rest')
+    const costOf = (key: string) => step(id, key)!.costUsd
+    const read = [1, 2, 3].map((number) => `day>one-letter/${number}>read-letter`)
+    expect(read.map((key) => Number(costOf(key)) > 0)).toEqual([true, true, true])
+    // 1,000 tokens in and 25 out for each letter, at 1.00 and 5.00 US dollars for a million
+    expect(TryProgress.parse(studio.progress.get(id)!.at(-1)).costUsd).toBe('0.003375')
+    expect(await say(id, { do: 'go_on', step: 'rest' })).toBeNull()
+    expect(await resultOf(id)).toMatchObject({ state: 'done', costUsd: '0.003375' })
+  }, 60_000)
+
   test('a try goes on from a step of an earlier one, with another input for it: what came before is taken over and not done again', async () => {
     const invoiceId = await newInvoice(business)
     const first = await untilWhy({ input: { invoiceId, amount: '20.00' } })

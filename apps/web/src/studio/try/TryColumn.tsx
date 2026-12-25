@@ -1,5 +1,5 @@
 /** One try as it runs (STU-10): how far it is, each step, and what came of it. In a comparison there are up to four of them side by side. */
-import { useCallback, useId, useState, useSyncExternalStore } from 'react'
+import { useCallback, useId, useMemo, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { PackageModel } from '@nexgile/agent-spec/files'
 import { SecondaryButton, SECONDARY_BUTTON_CLASS } from '../../pages/page-parts'
@@ -9,6 +9,7 @@ import type { StudioClient } from '../home-store'
 import { canBeTest } from './as-test'
 import { Refused, Shown } from './parts'
 import type { TryPlace } from './place'
+import { inPlace, standingsIn } from './standing'
 import { stepToBeginAt } from './start'
 import { StepCard } from './StepCard'
 import { needsSomebody, tookMs, type StepName } from './steps'
@@ -40,11 +41,14 @@ function modelOf(seen: SeenTry): { role: string | null; name: string | null } {
 
 export function TryColumn({ client, params, store, model, nameOf, mayEdit, isOneOfSeveral, hrefOf, onMove, onMakeTest }: TryColumnProps) {
   const { t } = useTranslation()
-  const id = useId()
+  const headingId = useId()
   const { seen, error } = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
   const [busy, setBusy] = useState(false)
   const [refused, setRefused] = useState<unknown>(null)
   const tryId = store.tryId
+  const [kind, id] = [seen?.try.start.kind ?? 'workflow', seen?.try.start.id ?? '']
+  const standingOf = useMemo(() => standingsIn(model, { kind, id }), [model, kind, id])
+  const steps = useMemo(() => inPlace(seen?.steps ?? [], standingOf), [seen?.steps, standingOf])
   const say = useCallback<Say>(async (what) => {
     const { number } = await client.call('studio.tries.say', { params: { ...params, tryId }, body: { what } })
     store.now()
@@ -63,7 +67,7 @@ export function TryColumn({ client, params, store, model, nameOf, mayEdit, isOne
   }
   if (!seen) return <div className="min-w-0" data-try-column={tryId}>{error === null ? <p role="status" className="text-secondary">{t('studio.try.page.reading')}</p> : <Refused error={error} />}</div>
 
-  const { try: one, steps, said, result, failure } = seen
+  const { try: one, said, result, failure } = seen
   const isRunning = one.state === 'waiting' || one.state === 'running'
   const onSay = mayEdit && one.state === 'running' ? say : null
   /** A new try can begin at a step that the package still has. */
@@ -74,9 +78,9 @@ export function TryColumn({ client, params, store, model, nameOf, mayEdit, isOne
   const heading = isOneOfSeveral ? (role === null ? t('studio.try.models.asPackage') : name ? t('studio.try.models.one', { role, model: name }) : role) : t('studio.try.page.steps')
   const failedStep = result?.problem?.step ? steps.find(({ key }) => key === result.problem!.step) : undefined
   return (
-    <section aria-labelledby={id} className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-background p-3 text-label" data-try-column={one.id} data-try-state={one.state} data-try-role={role ?? ''}>
+    <section aria-labelledby={headingId} className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-background p-3 text-label" data-try-column={one.id} data-try-state={one.state} data-try-role={role ?? ''}>
       <header className="flex min-w-0 flex-col gap-2">
-        <h2 id={id} dir="auto" className="font-semibold wrap-anywhere">{heading}</h2>
+        <h2 id={headingId} dir="auto" className="font-semibold wrap-anywhere">{heading}</h2>
         <dl className="grid min-w-0 grid-cols-3 gap-2">
           <div className="min-w-0"><dt className="text-label-sm text-secondary">{t('studio.try.page.state')}</dt><dd className={`font-medium ${one.state === 'failed' || one.state === 'overdue' || one.state === 'not_run' ? 'text-destructive' : ''}`} data-try-is="">{t(TRY_STATES[one.state])}</dd></div>
           <div className="min-w-0"><dt className="text-label-sm text-secondary">{t('studio.try.page.time')}</dt><dd data-try-time="">{took === null ? '–' : tookWords(t, took)}</dd></div>

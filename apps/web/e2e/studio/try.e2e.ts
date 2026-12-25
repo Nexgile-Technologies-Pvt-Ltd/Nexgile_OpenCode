@@ -4,7 +4,8 @@
  *
  * - From the form to the result: each step as it comes, "go on now" for a wait of two days, an approval marked as a test, the cost, and a
  *   test case made of it.
- * - A question of the package, a no with its reason, and another start from a step with another input.
+ * - A question of the package, a no with its reason, and another start from a step with another input. Several letters at the
+ *   same time.
  * - Up to four models side by side. Stopped from the page. An input of 5 MB. A newer version while it runs.
  * - No Runtime, one that is too old or away, one that refuses; two people with one try; a viewer; another organisation.
  * - Somebody without a Runtime, in the test Runtime of ours: the real program, a scripted model and a made-up finance system.
@@ -236,6 +237,30 @@ test('a question, a no with its reason, and again from a step with another input
   await page.locator('[data-try-again]').click()
   await expect(field(page, 'letter')).toHaveValue(LETTER)
   await expect(page.getByRole('heading', { name: en('studio.try.start.again') })).toBeFocused()
+})
+
+test('letters that are worked on at the same time: each with its own steps below it', async ({ page, org }) => {
+  const project = await makeProject(page.request, org, 'Letters of a day', runnableExample('refund'))
+  const runtime = await TryRuntime.connect(page.request, org, 'Berlin')
+  const letters = [1, 2, 3].map((number) => ({ letterId: `letter-${number}`, customerId: 'cus-1', letter: LETTER }))
+  const [one] = await startTry(page.request, org, project, runtime, { start: { kind: 'workflow', id: 'letters-of-a-day' }, input: { day: '2026-12-01', letters } })
+  await runtime.take()
+  await page.goto(triesPath(org, project, { open: one!.id }))
+  const at = (key: string, state: 'running' | 'done' = 'running') => ({ key, state, kind: key.includes('>') ? 'agent' as const : key === 'letters' ? 'each' as const : 'workflow' as const, ...(state === 'done' && { endedAt: '2026-12-25T10:00:02.500Z' }) })
+  const shown = () => page.locator('[data-try-step]').evaluateAll((all) => all.map((step) => step.getAttribute('data-try-step')))
+  await runtime.tell(one!.id, { steps: [at('letters'), at('one-letter/1'), at('one-letter/2')], costUsd: '0' })
+  await expect.poll(shown).toEqual(['letters', 'one-letter/1', 'one-letter/2'])
+  // the third begins, and only then the first two go on: the second is faster
+  await runtime.tell(one!.id, { steps: [at('one-letter/3'), at('one-letter/2>read-letter', 'done'), at('one-letter/1>read-letter'), at('one-letter/2>decide'), at('one-letter/3>read-letter')], costUsd: '0.0031' })
+  const all = ['letters', 'one-letter/1', 'one-letter/1>read-letter', 'one-letter/2', 'one-letter/2>read-letter', 'one-letter/2>decide', 'one-letter/3', 'one-letter/3>read-letter']
+  await expect.poll(shown).toEqual(all)
+  await expect(page.locator('[data-try-cost]')).toHaveText('$0.0031')
+  await page.reload()
+  await expect.poll(shown).toEqual(all)
+  await shot(page, 'letters')
+  await runtime.end(one!.id, result({ output: null, costUsd: '0.0062' }))
+  await expect(page.locator('[data-try-result="done"]')).toBeVisible()
+  await expect(page.locator('[data-try-cost]')).toHaveText('$0.0062')
 })
 
 test('up to four models side by side, each with its time and its cost', async ({ page, org }) => {

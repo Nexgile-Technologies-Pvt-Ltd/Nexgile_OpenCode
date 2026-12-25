@@ -11,7 +11,7 @@ import { type AgentPackage, checkData, type DataProblem, fitData, type ObjectDat
 import { type StudioLinkOrder, TRY_LIMITS, type TryProgress, type TryResult, TrySaid, type TryStep } from '@nexgile/agent-spec/studio-link'
 import { saysSomething } from '../content-checks/note.ts'
 import { pause } from '../clock/index.ts'
-import type { Approvals, Clock, ContentChecks, DurableEngine, Json, JsonObject, Problem, Questions } from '../contracts/index.ts'
+import type { Approvals, Clock, ContentChecks, Decimal, DurableEngine, Json, JsonObject, Problem, Questions } from '../contracts/index.ts'
 import { type CancelRequest, checkedWorkflow, eventSignal, goOnSignal, lookAtEvent, PROGRAM, type RunStart } from '../interpreter/index.ts'
 import { type AnswerProblem, TESTERS } from '../people/index.ts'
 import { CaseIsOpen, type DeletionOptions, deletePersonalData } from '../record/index.ts'
@@ -108,10 +108,10 @@ export class Tries {
       if (ended.aborted) throw new OrderLeft('Another program goes on with this try.')
       const heard = []
       for (const { number, what } of said.take()) heard.push({ number, problem: await this.hear(begun, steps, testers, number, what) })
-      const { run, steps: news } = await steps.news()
+      const { run, costUsd, steps: news } = await steps.news()
       const isNew = news.length > 0 || heard.length > 0
-      if (isNew) for (const part of partsOf(news)) await tell({ steps: part, said: heard.splice(0), costUsd: run.costUsd })
-      if (OVER.has(run.state)) return this.resultOf(areaId, run)
+      if (isNew) for (const part of partsOf(news)) await tell({ steps: part, said: heard.splice(0), costUsd })
+      if (OVER.has(run.state)) return this.resultOf(areaId, run, costUsd)
       if (clock.now().getTime() - run.createdAt.getTime() > longestMs) {
         await this.cancel(begun, 'Nobody ended this try within a day.')
         continue
@@ -121,13 +121,13 @@ export class Tries {
     }
   }
 
-  private async resultOf(areaId: string, run: RunRow): Promise<TryResult> {
+  private async resultOf(areaId: string, run: RunRow, costUsd: Decimal): Promise<TryResult> {
     const { error, output } = run
     return {
       state: run.state as TryResult['state'],
       output: output === undefined ? null : shown((await this.options.store.load(areaId, output)) as Json, TRY_LIMITS.valueBytes),
       problem: error && { code: error.code.slice(0, 100), message: error.message.slice(0, TRY_LIMITS.text), step: error.step === undefined || error.step.startsWith('@') ? null : error.step },
-      costUsd: run.costUsd, startedAt: run.createdAt.toISOString(), endedAt: run.endedAt!.toISOString(),
+      costUsd, startedAt: run.createdAt.toISOString(), endedAt: run.endedAt!.toISOString(),
     }
   }
 
