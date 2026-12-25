@@ -30,6 +30,10 @@ export interface TestProgram {
   warnings: string[]
   /** The engine takes nothing while this is true. */
   isAway: boolean
+  /** What the engine waits for before it takes a run. */
+  hold: Promise<void> | null
+  /** So many callers wait for an answer. */
+  openAnswers: number
 }
 
 /** The start of `returns` by an event, and what its sender signs with. */
@@ -95,10 +99,11 @@ export class TestArea {
     const elsewhere: RunStart[] = []
     const canceled: string[] = []
     const warnings: string[] = []
-    const program: Pick<TestProgram, 'given' | 'elsewhere' | 'canceled' | 'warnings' | 'isAway'> = { given, elsewhere, canceled, warnings, isAway: false }
+    const program: Pick<TestProgram, 'given' | 'elsewhere' | 'canceled' | 'warnings' | 'isAway' | 'hold' | 'openAnswers'> = { given, elsewhere, canceled, warnings, isAway: false, hold: null, openAnswers: 0 }
     const engine: Pick<DurableEngine, 'start' | 'cancel'> = {
       start: async ({ input }) => {
         if (program.isAway) throw new Error('The engine is away')
+        await program.hold
         const start = input as unknown as RunStart
         ;(start.scope.areaId === this.id ? given : elsewhere).push(start)
         return 'started'
@@ -110,6 +115,7 @@ export class TestArea {
       store, engine, clock, log,
       cancel: ({ runId, reason }) => this.inArea((tx) => moveRun(tx, runId, { from: ['queued'], to: 'canceled', at: clock.now(), error: { code: 'canceled', message: reason } })),
       startSchedules: (areaId) => schedules.startDue(areaId),
+      openAnswers: () => program.openAnswers,
     })
     const content = createContentChecks({ values: storedHiddenValues({ store, keys: KEYS }), policyOf: () => this.policy })
     const starts = new Starts({ store, releases, content, clock, onReady: (start) => keeper.give(start), onWaits: () => keeper.wake() })

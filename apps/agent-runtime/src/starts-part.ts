@@ -22,7 +22,7 @@ export interface StartsBase {
 }
 
 export function createStarts({ settings, store, releases, content, engine, workflows, stops, secretsOf, clock, log }: StartsBase): { part: Part; starts: Starts; eventDoor: EventDoor } {
-  const keeper = new StartKeeper({ store, engine, clock, log, cancel: (run) => workflows.cancel(run), startSchedules: (areaId) => schedules.startDue(areaId) })
+  const keeper = new StartKeeper({ store, engine, clock, log, cancel: (run) => workflows.cancel(run), startSchedules: (areaId) => schedules.startDue(areaId), openAnswers: () => starts.openAnswers })
   const stopped = new AbortController()
   let loop = Promise.resolve()
   const starts = new Starts({

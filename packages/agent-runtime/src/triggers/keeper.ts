@@ -20,6 +20,12 @@ const LEFT_BEHIND_MS = 5_000
 const PAGE = 100
 /** Runs that are given to the engine at the same time. Each needs a connection. */
 const AT_ONCE = 8
+/** Runs that wait in memory for the engine. What comes above it waits in the database, for the next round. */
+const MOST_READY = 200
+/** Whoever sends a start waits for its answer, and nobody waits for the first step. With more open answers than this, runs begin later... */
+const MOST_ANSWERS = 4
+/** ...but never by more than this, so that runs go on under any load. */
+const LONGEST_REST_MS = 1_000
 
 export interface StartKeeperOptions {
   store: Store
@@ -30,6 +36,8 @@ export interface StartKeeperOptions {
   log: { warn(event: string, details: Record<string, string | number | null>): void }
   /** Starts what the schedules of an area have for now. */
   startSchedules(areaId: string): Promise<void>
+  /** How many starts are asked for at this moment and have no answer yet. */
+  openAnswers?(): number
   pauseMs?: number
 }
 
@@ -44,6 +52,8 @@ export class StartKeeper {
   private woken = new AbortController()
   private isWoken = false
   private readonly ready: RunStart[] = []
+  /** The runs of `ready`, and those that are being given: a round leaves them alone. */
+  private readonly mine = new Set<string>()
   private readonly atWork = new Set<Promise<void>>()
 
   constructor(private readonly options: StartKeeperOptions) {}
@@ -74,7 +84,9 @@ export class StartKeeper {
 
   /** Gives a run to the engine as soon as there is a place. Its rows are written, so nothing is lost when this fails. */
   give(start: RunStart): void {
+    if (this.ready.length >= MOST_READY) return
     this.ready.push(start)
+    this.mine.add(start.scope.runId)
     while (this.atWork.size < AT_ONCE && this.ready.length > 0) {
       const work = this.giveAll().finally(() => this.atWork.delete(work))
       this.atWork.add(work)
@@ -135,7 +147,7 @@ export class StartKeeper {
     let given = 0
     for (;;) {
       const found = await store.inArea(areaId, (tx) => listStartsToGive(tx, { before, limit: PAGE }), 'starts.to_give')
-      const done = await this.giveRows(areaId, found, signal)
+      const done = await this.giveRows(areaId, found.filter(({ runId }) => !this.mine.has(runId)), signal)
       given += done
       if (found.length < PAGE || done === 0 || signal?.aborted) return given
     }
@@ -165,12 +177,22 @@ export class StartKeeper {
   }
 
   private async giveAll(): Promise<void> {
-    for (let start = this.ready.shift(); start; start = this.ready.shift()) await this.giveOne(start)
+    for (let start = this.ready.shift(); start; start = this.ready.shift()) {
+      await this.giveOne(start)
+      this.mine.delete(start.scope.runId)
+    }
+  }
+
+  private async answersFirst(): Promise<void> {
+    const { openAnswers = () => 0 } = this.options
+    // By the clock of the machine: this is about its load, and not about the time of the runs
+    for (const end = performance.now() + LONGEST_REST_MS; openAnswers() > MOST_ANSWERS && performance.now() < end; ) await new Promise((resolve) => setTimeout(resolve, 10))
   }
 
   private async giveOne(start: RunStart): Promise<boolean> {
     const { store, engine, clock, log } = this.options
     const { areaId, runId } = start.scope
+    await this.answersFirst()
     try {
       await engine.start({ runId, program: PROGRAM, input: start as unknown as Json })
       const row = await store.inArea(areaId, async (tx) => {

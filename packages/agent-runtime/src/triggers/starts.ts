@@ -53,6 +53,9 @@ interface Opened {
 }
 
 export class Starts {
+  /** How many callers wait for their answer now. */
+  openAnswers = 0
+
   constructor(private readonly options: StartsOptions) {}
 
   /** For a person who presses a button and for a program that calls the API. */
@@ -86,13 +89,18 @@ export class Starts {
   }
 
   private async untilDone(asked: Asked): Promise<StartResult> {
-    for (let tries = 1; ; tries++) {
-      try {
-        return await this.tryStart(asked)
-      } catch (error) {
-        if (!(error instanceof Again)) throw error
-        if (tries === MOST_TRIES) return refused('busy', 'The releases of this workflow change right now. Try again in a moment.')
+    this.openAnswers++
+    try {
+      for (let tries = 1; ; tries++) {
+        try {
+          return await this.tryStart(asked)
+        } catch (error) {
+          if (!(error instanceof Again)) throw error
+          if (tries === MOST_TRIES) return refused('busy', 'The releases of this workflow change right now. Try again in a moment.')
+        }
       }
+    } finally {
+      this.openAnswers--
     }
   }
 

@@ -38,6 +38,10 @@ export function ownDatabase(env: Record<string, string | undefined> = process.en
 export interface InstallationOptions {
   programs?: number
   company?: Partial<Behaviour>
+  /** The files of its package. Without them, those of the folder `package`. */
+  files?: Map<string, Uint8Array>
+  /** A start that takes signed events, such as `orders.returns.from-shop`. The sender signs with `eventSecret`. */
+  event?: string
   /** The settings `database.connections` of each program. */
   connections?: number
   /** Which processors each program may use, for `taskset`: `['0', '1']`. Only on Linux. */
@@ -90,11 +94,12 @@ export class Installation {
     readonly store: Store,
     readonly companyUrl: string,
     readonly databaseName: string,
+    readonly eventSecret: string,
     private readonly startOne: () => Promise<void>,
   ) {}
 
   static async open(options: InstallationOptions = {}): Promise<Installation> {
-    const { programs = 1, company = {}, connections = 10, processors = [], log = () => {} } = options
+    const { programs = 1, company = {}, files = loadFiles(), event, connections = 10, processors = [], log = () => {} } = options
     const admin = ownDatabase()
     const folder = mkdtempSync(join(tmpdir(), 'agents-load-'))
     const undo: Array<() => Promise<unknown> | unknown> = [() => rmSync(folder, { recursive: true, force: true })]
@@ -125,6 +130,7 @@ export class Installation {
         LOAD_DATABASE_OWNER: ownerUrl,
         LOAD_KEY: Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64'),
         LOAD_SYSTEM: crypto.randomUUID(),
+        LOAD_EVENTS: crypto.randomUUID(),
       }
 
       const made: { of?: Installation } = {}
@@ -135,7 +141,7 @@ export class Installation {
         const port = await freePort()
         address ||= `http://127.0.0.1:${port}`
         const file = join(folder, `runtime-${at + 1}.yaml`)
-        writeFileSync(file, settingsOf({ address, port, companyUrl, connections }))
+        writeFileSync(file, settingsOf({ address, port, companyUrl, connections, event }))
         const logFile = join(folder, `runtime-${at + 1}.log`)
         const out = openSync(logFile, 'w')
         const pin = processors[at] === undefined || process.platform !== 'linux' ? [] : ['taskset', '-c', processors[at]]
@@ -154,13 +160,13 @@ export class Installation {
       // the tables are made by the first program, so the store is opened after it
       const opening = { store: null as Store | null }
       const lazy = new Proxy({} as Store, { get: (_, of) => Reflect.get(opening.store!, of) as unknown })
-      const installation = (made.of = new Installation(folder, owner, lazy, companyUrl, name, startOne))
+      const installation = (made.of = new Installation(folder, owner, lazy, companyUrl, name, env.LOAD_EVENTS, startOne))
       installation.after.push(...undo)
       await startOne()
       opening.store = await openStore({ url: ownerUrl, objects: new FolderObjects(join(folder, 'objects')), allowOwner: true, connections: 2 } as Parameters<typeof openStore>[0])
       installation.after.unshift(() => opening.store!.close())
       await installation.people(address)
-      await installation.release(await testRelease(key, { files: loadFiles() }))
+      await installation.release(await testRelease(key, { files }), files)
       while (installation.programs.length < programs) await startOne()
       return installation
     } catch (err) {
@@ -202,10 +208,10 @@ export class Installation {
     this.headers = { operator, lead, program: { authorization: `Bearer ${key}` } }
   }
 
-  private async release(archive: Uint8Array): Promise<void> {
+  private async release(archive: Uint8Array, files: ReadonlyMap<string, Uint8Array>): Promise<void> {
     const installed = await this.call('operator', 'POST', '/releases', archive)
     if (installed.status !== 201) throw new Error(`The release was not installed: ${JSON.stringify(installed.body)}`)
-    const read = readPackage(loadFiles())
+    const read = readPackage(files)
     if (!read.ok) throw new Error('The package of the load test has mistakes.')
     await openConnections(this.store, AREA, read.package.model)
     const active = await this.call('operator', 'POST', `/releases/${(installed.body as { release: { id: string } }).release.id}/activate`, { reason: 'The load test.' })
@@ -239,7 +245,7 @@ export class Installation {
   }
 }
 
-function settingsOf({ address, port, companyUrl, connections }: { address: string; port: number; companyUrl: string; connections: number }): string {
+function settingsOf({ address, port, companyUrl, connections, event }: { address: string; port: number; companyUrl: string; connections: number; event?: string }): string {
   return `address: ${address}
 listen: 127.0.0.1:${port}
 database:
@@ -271,7 +277,7 @@ areas:
     connections:
       ledger: { kind: http, settings: { url: "${companyUrl}/ledger", sign_in: bearer }, secret: { env: LOAD_SYSTEM } }
       archive: { kind: http, settings: { url: "${companyUrl}/archive", sign_in: bearer }, secret: { env: LOAD_SYSTEM } }
-    roles:
+${event === undefined ? '' : `    events:\n      ${event}: { secret: { env: LOAD_EVENTS } }\n`}    roles:
       administrator: { people: [otto@acme.test] }
 `
 }

@@ -142,6 +142,12 @@ With `limit`, a start lets in at most `at_once` runs that are open at the same t
 - A run that is canceled in the line never begins.
 - The deadline of the workflow counts from the moment the start was accepted, so a run can end as `overdue` in the line.
 
+## Many at once
+
+Whoever starts a run gets the answer before the work begins. While more than four callers wait for theirs, new runs begin later, by a second at most. What does not fit into the memory of the program waits in the database.
+
+Measured on 25 December 2026 with 10,000 signed events in one minute, a workflow of one step, and one program with its 10 connections, on a machine with 4 processors that also held PostgreSQL and the sender: every event was answered with 202, half of them within 0.25 seconds, 95 of 100 within 0.72 and the slowest after 0.93. There were 10,000 runs, and the last one was over 92 seconds after the first event. `bun infra/load/agents/events.ts` measures it again.
+
 ## In the log
 
 `starts.schedule_late` names a schedule that comes more than a minute after its time, and `starts.schedule_failed` one that could not be started just now and is tried again. `starts.run_not_given` names a run that the engine did not take, and `starts.round_failed` or `starts.area_failed` says that the database was away. The program tries again every second. Nothing is lost in between.
