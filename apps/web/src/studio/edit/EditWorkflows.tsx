@@ -17,7 +17,7 @@ import { platform } from '../../shell/platform'
 import { guardLeaving, navigateShell, useShellSearch } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
-import { titlesOf, type Context } from '../canvas/facts'
+import { contextOf } from '../canvas/facts'
 import { Findings } from '../canvas/Findings'
 import { InCode } from '../canvas/in-code'
 import { nameOfStep, pictureOf, workflowsOf, type PictureStep } from '../canvas/picture'
@@ -77,7 +77,7 @@ export default function EditWorkflows({ project, version, files: saved, findings
   const hrefOfLine = useCallback((file: string, line?: number) => studioProjectPath(org.slug, project.id, 'code', { file, line: line === undefined ? null : String(line) }), [org.slug, project.id])
 
   const picture = useMemo(() => pictureOf(path, lookAt(files, path)?.value, findings), [files, path, findings])
-  const context = useMemo<Context>(() => ({ t, model, titles: titlesOf(picture) }), [t, model, picture])
+  const context = useMemo(() => contextOf(t, model, picture, files), [t, model, picture, files])
   const thing = thingOfName(wantedThing)
   const [panel, setPanel] = useState<Panel | null>(null)
   /** Where the person came from, the last one at the end. */
@@ -205,6 +205,9 @@ export default function EditWorkflows({ project, version, files: saved, findings
       setTrail([])
       wanted.current = { heading: true }
       go({ workflow: id, thing: { part, id } })
+    } else if (part === 'actions' && making?.use && !thing) {
+      // The step asks the four questions about its new action, so the person stays there
+      wanted.current = { heading: true }
     } else openThing({ part, id: part === 'manifest' ? '' : id }, thing)
   }
   const removeThing = (gone: Thing) => remove({ do: 'removeThing', part: gone.part, id: gone.id }, titleOfThing(files, gone), () => {

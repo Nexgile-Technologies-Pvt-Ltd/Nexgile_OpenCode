@@ -3,13 +3,15 @@ import { forwardRef, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowDown, ArrowUp, CopyPlus, MoveRight, Trash2 } from 'lucide-react'
 import { lookAt } from '@nexgile/agent-spec/files'
-import type { PartName } from '@nexgile/agent-spec/schema'
+import { partOfPath, type PartName } from '@nexgile/agent-spec/schema'
 import { kindAbout, kindWord, type Context } from '../canvas/facts'
 import { ShowInCode } from '../canvas/in-code'
 import type { Picture, PictureStep } from '../canvas/picture'
 import { iconOf } from '../canvas/shapes'
 import { StepFindings, StepInWords } from '../canvas/StepDetails'
 import { FOCUS } from '../changes/parts'
+import { AllowIt } from './AllowIt'
+import { ASKED_OF_STEP, FourQuestions } from './FourQuestions'
 import { Panel, PANEL_BUTTON } from './panel'
 import { oneUpOrDown, stepAt } from './places'
 import { ThingForm } from './ThingForm'
@@ -33,7 +35,7 @@ export interface StepPanelProps {
 }
 
 /** Whoever chose the kind of a step does not choose it again: another kind has other fields. */
-const isHidden = (at: number) => (path: readonly (string | number)[]) => path.length === at + 1 && path.at(-1) === 'kind'
+const isHidden = (at: number, isAction: boolean) => (path: readonly (string | number)[]) => path.length === at + 1 && (path.at(-1) === 'kind' || (isAction && ASKED_OF_STEP.includes(String(path.at(-1)))))
 
 export const StepPanel = forwardRef<HTMLHeadingElement, StepPanelProps>(function StepPanel({ editing, context, picture, step, path, onClose, onMove, onMoveTo, onCopy, onRemove, onOpenThing, onNewThing, onRenamed }, heading) {
   const { t } = useTranslation()
@@ -42,6 +44,8 @@ export const StepPanel = forwardRef<HTMLHeadingElement, StepPanelProps>(function
   const { isLocked, files } = editing
   const line = useMemo(() => lookAt(files, path)?.linesOf(step.path)?.from, [files, path, step.path])
   const [up, down] = [oneUpOrDown(picture, step, -1), oneUpOrDown(picture, step, 1)]
+  const used = step.known === 'action' ? step.value.action : step.known === 'read' ? step.value.read : null
+  const tool = typeof used === 'string' ? used : null
   const does = [
     { name: 'up', Icon: ArrowUp, act: () => onMove(-1), disabled: !up }, { name: 'down', Icon: ArrowDown, act: () => onMove(1), disabled: !down },
     { name: 'moveTo', Icon: MoveRight, act: onMoveTo, disabled: false }, { name: 'copy', Icon: CopyPlus, act: onCopy, disabled: false }, { name: 'remove', Icon: Trash2, act: onRemove, disabled: false },
@@ -57,8 +61,10 @@ export const StepPanel = forwardRef<HTMLHeadingElement, StepPanelProps>(function
           </button>
         ))}
       </div>
-      <StepFindings step={step} />
-      <ThingForm editing={editing} file={path} path={step.path} step={stepAt(picture, step)} title={title} isHidden={isHidden(step.path.length)} onOpen={onOpenThing} onNew={onNewThing} onRenamed={onRenamed} />
+      <StepFindings step={step} isFolded />
+      {tool !== null && <AllowIt editing={editing} who={{ part: 'workflows', id: partOfPath(path)?.id ?? '' }} tools={[tool]} />}
+      {step.known === 'action' && <FourQuestions editing={editing} context={context} step={step} at={stepAt(picture, step)} path={path} onOpenThing={onOpenThing} onNewThing={onNewThing} />}
+      <ThingForm editing={editing} file={path} path={step.path} step={stepAt(picture, step)} title={title} isHidden={isHidden(step.path.length, step.known === 'action')} onOpen={onOpenThing} onNew={onNewThing} onRenamed={onRenamed} />
       {line !== undefined && <div className="border-t border-border pt-3"><ShowInCode file={path} line={line} /></div>}
       <details className="min-w-0" data-in-words="">
         <summary className={`w-fit cursor-pointer rounded-sm text-label-sm font-medium ${FOCUS}`}>{t('studio.edit.step.inWords')}</summary>

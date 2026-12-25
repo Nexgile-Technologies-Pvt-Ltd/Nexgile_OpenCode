@@ -1,0 +1,23 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`the list has the values that fit first, by the step that gives them, and each with its type 1`] = `
+[
+  "[Result of “Read the letter”] \${steps.read-letter.output.amount}: amount (an amount in EUR)",
+  "[Result of “Look at the invoice”] \${steps.invoice.output.amount}: amount (an amount in EUR)",
+  "[Values of another kind] \${steps.read-letter.output.reason}: reason (a text) – Result of “Read the letter”",
+  "[Values of another kind] \${steps.invoice.output.invoiceId}: invoiceId (a text) – Result of “Look at the invoice”",
+  "[Values of another kind] \${steps.invoice.output.customerId}: customerId (a text, may be missing) – Result of “Look at the invoice”",
+  "[Values of another kind] \${steps.invoice.output.status}: status (a text) – Result of “Look at the invoice”",
+  "[Values of another kind] \${steps.decide.output.allowed}: allowed (yes or no) – Result of “decide”",
+  "[Values of another kind] \${steps.decide.output.reason}: reason (a text) – Result of “decide”",
+  "[Values of another kind] \${input.invoiceId}: invoiceId (a text) – What the workflow gets",
+  "[Values of another kind] \${input.letter}: letter (a text) – What the workflow gets",
+  "[Values of another kind] \${run.id}: id (a text) – About this run",
+  "[Values of another kind] \${run.caseId}: caseId (a text) – About this run",
+  "[Values of another kind] \${run.startedAt}: startedAt (a moment) – About this run",
+  "[Values of another kind] \${steps.read-letter.output}: everything (a group of values) – Result of “Read the letter”",
+  "[Values of another kind] \${steps.invoice.output}: everything (a group of values) – Result of “Look at the invoice”",
+  "[Values of another kind] \${steps.decide.output}: everything (a group of values) – Result of “decide”",
+  "[Values of another kind] \${input}: everything (a group of values) – What the workflow gets",
+]
+`;

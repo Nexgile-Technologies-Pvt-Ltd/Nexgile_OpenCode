@@ -7,7 +7,7 @@ import type { PackageFiles } from '../../files/index.ts'
 import { valueOfFile } from '../../files/index.ts'
 import { jsonSchemaOf, type JsonSchema } from '../../hints/json-schema.ts'
 import { PACKAGE_PARTS, partOfPath, readPart, type Json, type PartName, type StepPath } from '../../schema/index.ts'
-import { formAt, namedAt, newEntry, referencesFor, textOfValue, valueInWay, valueOfText, waysOfEntry, type FormField } from '../index.ts'
+import { formAt, isComplete, namedAt, newEntry, referencesFor, textOfValue, valueInWay, valueOfText, waysOfEntry, type FormField } from '../index.ts'
 
 const EXAMPLES = (['refund', 'everything', 'credit', 'complaints'] as const).map(good)
 const refund = EXAMPLES[0]!
@@ -262,13 +262,21 @@ describe('what goes into a step', () => {
   })
   test('is chosen from what is known there, those that fit first', () => {
     const own = new Map(refund).set('workflows/x.yaml', bytes('id: x\ninput: { type: object, properties: { amount: { type: boolean }, sum: { type: string, format: decimal, currency: EUR } } }\nsteps:\n  - { id: book, title: Book, kind: action, action: book-refund, with: { amount: "" } }\n'))
-    expect(referencesFor(own, 'workflows/x.yaml', ['steps', 0, 'with', 'amount']).map(({ name, fits }) => [name, fits])).toEqual([['input.sum', true], ['input.amount', false], ['input', false], ['run.id', false], ['run.caseId', false], ['run.startedAt', false]])
+    expect(referencesFor(own, 'workflows/x.yaml', ['steps', 0, 'with', 'amount']).map(({ name, fits }) => [name, fits])).toEqual([['input.sum', true], ['input.amount', false], ['run.id', false], ['run.caseId', false], ['run.startedAt', false], ['input', false]])
 
     const at = (field: string) => referencesFor(refund, FLOW, ['steps', 3, 'branches', 0, 'steps', 0, 'with', field])
     expect(at('amount').slice(0, 2).map(({ text, fits, step }) => [text, fits, step])).toEqual([['${steps.read-letter.output.amount}', true, 'read-letter'], ['${steps.invoice.output.amount}', true, 'invoice']])
     expect(at('invoiceId').slice(0, 2).map(({ name }) => name)).toEqual(['steps.invoice.output.invoiceId', 'input.invoiceId'])
     expect(at('invoiceId')[1]).toEqual({ name: 'input.invoiceId', text: '${input.invoiceId}', type: { kind: 'text' }, isOptional: false, fits: true })
     expect(at('amount').find(({ name }) => name === 'steps.decide.output.allowed')).toMatchObject({ fits: false, type: { kind: 'boolean' } })
+    // Where the format says what an expression has to give: an amount, a moment, a list. In a condition everything can have a part
+    const fitting = (files: PackageFiles, file: string, path: StepPath) => referencesFor(files, file, path).filter(({ fits }) => fits).map(({ name }) => name)
+    expect(fitting(refund, ACTION, ['limit', 'sum_of'])).toEqual(['input.amount'])
+    expect(fitting(refund, ACTION, ['approval', 'when'])).toEqual(referencesFor(refund, ACTION, ['approval', 'when']).map(({ name }) => name))
+    expect(fitting(refund, FLOW, ['steps', 3, 'branches', 0, 'steps', 1, 'message'])).not.toContain('input')
+    const wait = edit(refund, { do: 'addStep', workflow: 'refund', where: { after: 'invoice' }, step: { title: 'Wait', kind: 'wait', until: '' } })
+    if (!wait.ok) throw new Error()
+    expect(fitting(wait.files, FLOW, ['steps', 2, 'until'])).toEqual(['run.startedAt'])
     // Nothing that comes later, and nothing of the step itself
     expect(at('amount').some(({ step }) => step === 'book' || step === 'booked')).toBe(false)
     expect(at('amount').filter(({ fits }) => fits).length).toBe(at('amount').findIndex(({ fits }) => !fits))
@@ -349,4 +357,38 @@ describe('files that are not whole', () => {
       }
     }
   }, 60_000)
+})
+
+describe('whether a question is answered', () => {
+  const at = (path: StepPath, value?: Json) => {
+    const done = edit(refund, { do: 'setField', file: ACTION, path, ...(value !== undefined && { value }) })
+    if (!done.ok) throw new Error(done.problem.message)
+    const field = form(done.files, ACTION).input
+    return isComplete((field.kind === 'group' ? field.fields : []).find(({ name }) => name === path[0])!)
+  }
+  test('everything in the examples is an answer', () => {
+    for (const files of EXAMPLES) {
+      for (const file of files.keys()) {
+        if (partOfPath(file)?.part === 'actions') expect([file, isComplete(form(files, file))]).toEqual([file, true])
+      }
+    }
+  })
+  test.each<[string, StepPath, Json | undefined, boolean]>([
+    ['nothing', ['limit'], undefined, false],
+    ['the form of a limit without its numbers', ['limit'], { count_of: 'actions' }, false],
+    ['a limit without its time', ['limit'], { count_of: 'actions', max: 3, for: 'agent' }, false],
+    ['a whole limit', ['limit'], { count_of: 'actions', max: 3, for: 'agent', per: 'day' }, true],
+    ['no limit without a reason', ['limit'], { max: 'none' }, false],
+    ['no limit with an empty reason', ['limit'], { max: 'none', reason: '' }, false],
+    ['no limit with a reason', ['limit'], { max: 'none', reason: 'It only writes a note.' }, true],
+    ['no limit in a list', ['limit'], [], false],
+    ['a list with one that is open', ['limit'], [{ max: 'none', reason: 'a' }, { count_of: 'actions' }], false],
+    ['a person who is not named', ['approval'], { by: '' }, false],
+    ['nobody, and why', ['approval'], { when: 'never', reason: 'It only writes a note.' }, true],
+    ['a word', ['effect'], 'final', true],
+    ['null, which says that there is none', ['undo'], null, true],
+    ['the name of something that is not there', ['connection'], 'elsewhere', false],
+    // The check says that it is wrong. An answer it is
+    ['a value that is wrong', ['approval'], { by: 'role:finance-lead', when: 'tomorrow', deadline: 'soon', stand_in: 'x' }, true],
+  ])('%s', (_, path, value, isAnswer) => expect(at(path, value)).toBe(isAnswer))
 })

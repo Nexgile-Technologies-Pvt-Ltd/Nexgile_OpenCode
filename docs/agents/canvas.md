@@ -35,10 +35,22 @@ changes the lines that it is about, and comments, the order and fields that this
   decision is filled in for the person.
 - **What a step uses**, such as its action, opens beside it with the arrow behind the choice, and so do the business system and the object
   behind the action. **All parts** lists everything that the project has, and makes more of it.
+- **A new action** asks four questions: what it may change, how much it may do, who has to say yes before, and what happens when it fails. Each
+  one is open until a person has answered it, and no answer is filled in. The step can be saved before; the check has a finding for each
+  open question that a release cannot do without. The first three answers belong to the action, so they hold for every step that uses it, and
+  the page says when there are others.
+- **A value of the run**, such as the amount that an earlier step gives, is chosen from the list below a field. Each value stands there with its
+  type and the step that gives it, those that fit first. In a sentence and in a condition it is put behind the words that are there. The text
+  `${steps.invoice.output.amount}` can be written by hand too.
+- **Allow it** stands at a step, or at an agent, when no policy allows what it uses. It writes a policy without a condition behind the others.
+  A policy that forbids it always is not changed: a person has to do that.
 - **A new step** comes with the "+" at its place, or with **Add a step**. In a picture below 60% there is no room for the "+".
 - **Move up, Move down, Move to…, Copy, Delete** are at the top of the form. A step that would use a result before it is there does not move,
   and the page names what it uses. Whoever deletes something that others use sees who, and is asked.
 - **Another name in the files** is changed everywhere: in expressions, in the tests and in the policies.
+- **A step from another project** comes with what it uses there and this project does not have: its action, the object, the business system (its
+  name and kind, never its account). The page says what came, and what has the same name here but says something else. Entries of the business
+  map come as drafts, because nobody has approved them for this project.
 - **Undo and redo** take back the own changes one by one. A place that somebody else has changed since stays as it is.
 
 Each finished change is saved by itself as a version of the project, with a sentence that says what it was. Beside undo stands whether
@@ -83,7 +95,8 @@ order of the file, and each one says the condition under which it is done.
 | `PictureView.tsx`, `ListView.tsx`, `StepDetails.tsx` | The two forms and the page of a step |
 | `../edit/EditWorkflows.tsx` | The page for who may change the workflow. The changes are commands of `@nexgile/agent-spec/edit` |
 | `../edit/edit-store.ts` | Undo, redo, and a save after each change, on top of the store of the [code editor](code-editor.md) |
-| `../form/FieldForm.tsx` | The form of any place of a file, from `@nexgile/agent-spec/forms`. `labels.ts` has the words for its fields |
+| `../edit/FourQuestions.tsx`, `../edit/AllowIt.tsx` | What a step of the kind action is asked, and the policy that a step or an agent needs |
+| `../form/FieldForm.tsx` | The form of any place of a file, from `@nexgile/agent-spec/forms`. `labels.ts` has the words for its fields, `ValueChoice.tsx` the list of values |
 | `../project/check.ts` | What is wrong with the files, for every view of a project |
 
 200 steps are arranged in about 25 ms. `apps/web/e2e/studio/canvas.e2e.ts` prints how long 1, 10, 50 and 200 steps take until they are on the

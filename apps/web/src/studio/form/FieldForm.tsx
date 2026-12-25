@@ -14,6 +14,7 @@ import { FOCUS } from '../changes/parts'
 import { AnyInput, ChoiceInput, CONTROL, NumberInput, TextInput, type ControlProps } from './inputs'
 import { partWord } from '../edit/things'
 import { choiceWord, fieldWord, wayWord } from './labels'
+import { ValueChoice } from './ValueChoice'
 
 export interface FormContext {
   files: PackageFiles
@@ -28,8 +29,8 @@ export interface FormContext {
   onNew?(part: PartName, use: (id: string) => void): void
   /** The first sentence of the check about exactly this field. */
   problemAt?(path: StepPath): string | null
-  /** More for a field that takes an expression or a reference, such as a list to choose from. */
-  chooser?(field: FormField, onChoose: (text: string) => void): ReactNode
+  /** The titles of the steps of this workflow, by their ids: a value to choose is called by the step that gives it. */
+  titles?: ReadonlyMap<string, string>
   /** Fields that the page shows in its own way. */
   isHidden?(path: StepPath): boolean
 }
@@ -47,6 +48,10 @@ const useKeyOf = () => {
 }
 const isFields = (value: unknown): value is Record<string, Json> => typeof value === 'object' && value !== null && !Array.isArray(value)
 const isEmpty = (value: unknown) => value === undefined || value === null || value === ''
+
+/** Expressions that say yes or no. The others give a value. */
+const DECIDES: ReadonlySet<string> = new Set(['when', 'until', 'expect', 'expr'])
+const NO_TITLES: ReadonlyMap<string, string> = new Map()
 
 const LABEL = 'text-label-sm font-medium text-secondary'
 const SMALL = `grid size-7 shrink-0 place-items-center rounded-md text-secondary hover:bg-fill-hover hover:text-foreground disabled:opacity-40 ${FOCUS}`
@@ -96,12 +101,14 @@ export interface FieldFormProps extends FormContext {
   /** These fields come first, in this order. The others follow in the order of the format. */
   first?: readonly string[]
   last?: readonly string[]
+  /** Fields that nobody has to press "+" for. */
+  opened?: readonly string[]
 }
 
-export function FieldForm({ field, title, first, last, ...context }: FieldFormProps) {
+export function FieldForm({ field, title, first, last, opened, ...context }: FieldFormProps) {
   return (
     <Context.Provider value={{ ...context, depth: field.path.length }}>
-      <Input field={field} first={first} last={last} label={title} isRoot />
+      <Input field={field} first={first} last={last} opened={opened} label={title} isRoot />
     </Context.Provider>
   )
 }
@@ -116,8 +123,10 @@ function Row({ field, group, isOpened = false }: { field: FormField; group?: For
   const id = useId()
   const [isAsked, setIsAsked] = useState(false)
   const label = labelOf(field, group)
-  const problem = form.problemAt?.(field.path) ?? null
-  const describedBy = [field.about && `${id}-about`, problem && `${id}-problem`].filter(Boolean).join(' ') || undefined
+  const isMissing = field.isRequired && field.value === undefined
+  // The word "Missing" says it already
+  const problem = isMissing ? null : (form.problemAt?.(field.path) ?? null)
+  const describedBy = [isMissing && `${id}-missing`, field.about && `${id}-about`, problem && `${id}-problem`].filter(Boolean).join(' ') || undefined
   const canTake = !field.isRequired && !field.isMark && field.value !== undefined
   const isGroup = ['group', 'named', 'list', 'steps'].includes(field.input.kind) && field.ways.length === 0
   return (
@@ -126,7 +135,7 @@ function Row({ field, group, isOpened = false }: { field: FormField; group?: For
         {isGroup
           ? <span id={`${id}-label`} dir="auto" className={`${LABEL} min-w-0 wrap-anywhere`}>{label}</span>
           : <label id={`${id}-label`} htmlFor={id} dir="auto" className={`${LABEL} min-w-0 wrap-anywhere`}>{label}</label>}
-        {field.isRequired && field.value === undefined && <span className="rounded border border-border px-1 text-[0.6875rem] text-secondary">{t('studio.form.isMissing')}</span>}
+        {isMissing && <span id={`${id}-missing`} className="rounded border border-border px-1 text-[0.6875rem] text-secondary">{t('studio.form.isMissing')}</span>}
         {field.about && (
           <button type="button" aria-expanded={isAsked} aria-label={t('studio.form.about', { name: label })} title={t('studio.form.about', { name: label })} onClick={() => setIsAsked(!isAsked)} className={SMALL} data-about="">
             <CircleHelp aria-hidden="true" className="size-3.5" />
@@ -151,15 +160,16 @@ interface InputProps extends Omit<ControlProps, 'id'> {
   id?: string
   first?: readonly string[]
   last?: readonly string[]
+  opened?: readonly string[]
   isRoot?: boolean
 }
 
 /** The control of a field. Where it can have several forms, the person says first which one. */
-function Input({ field, label, id = '', first, last, isRoot, describedBy, isWrong }: InputProps) {
+function Input({ field, label, id = '', first, last, opened, isRoot, describedBy, isWrong }: InputProps) {
   const { t } = useTranslation()
   const { files, file, disabled, onSet } = useForm()
   const { ways, way, path, value } = field
-  if (ways.length === 0 || isRoot) return <Value field={field} label={label} id={id} first={first} last={last} describedBy={describedBy} isWrong={isWrong} />
+  if (ways.length === 0 || isRoot) return <Value field={field} label={label} id={id} first={first} last={last} opened={opened} describedBy={describedBy} isWrong={isWrong} />
   const ids = ways.map((one) => one.id)
   // A word such as "stop" says everything already
   const isWord = field.input.kind === 'open' || value === null || (field.input.kind === 'choice' && typeof ways.find((one) => one.id === way)?.blank !== 'object')
@@ -177,19 +187,19 @@ function Input({ field, label, id = '', first, last, isRoot, describedBy, isWron
   )
 }
 
-function Value({ field, label, id, first, last, describedBy, isWrong, isInWay }: Omit<InputProps, 'id' | 'isRoot'> & { id: string; isInWay?: boolean }) {
+function Value({ field, label, id, first, last, opened, describedBy, isWrong, isInWay }: Omit<InputProps, 'id' | 'isRoot'> & { id: string; isInWay?: boolean }) {
   const { t } = useTranslation()
-  const { part, disabled, onSet, chooser } = useForm()
+  const { part, files, file, disabled, onSet, titles = NO_TITLES } = useForm()
   const { input, value, path, takes } = field
   // Below the choice of a form, and in a file that is one text, no label stands beside the control
   const control = { id, label: isInWay || path.length === 0 ? label : undefined, describedBy, isWrong, disabled }
   /** An empty field is no field, except where the form of the group rests on it. */
   const set = (next: Json | undefined) => onSet(path, next === '' || next === undefined ? (field.isMark || isInWay ? '' : undefined) : next, label)
   const isReference = takes !== undefined && typeof value === 'string' && value.includes('${')
-  const choose = takes && chooser && !disabled ? chooser(field, (text) => onSet(path, text, label)) : null
-  const asText = (form: Parameters<typeof TextInput>[0]['form'], most?: number) => <TextInput {...control} form={form} most={most} isLong={path.length === 0} value={typeof value === 'string' ? value : isEmpty(value) ? '' : textOfValue(value)} onCommit={set} />
+  const choose = takes && !disabled && <ValueChoice files={files} file={file} field={field} label={label} titles={titles} onChoose={(text) => onSet(path, text, label)} />
+  const asText = (form: Parameters<typeof TextInput>[0]['form'], most?: number) => <TextInput {...control} form={form} example={form === 'expression' && !DECIDES.has(String(path.at(-1))) ? '${input.amount}' : undefined} most={most} isLong={path.length === 0} value={typeof value === 'string' ? value : isEmpty(value) ? '' : textOfValue(value)} onCommit={set} />
   switch (input.kind) {
-    case 'group': return <Fields field={field} fields={input.fields} first={first} last={last} />
+    case 'group': return <Fields field={field} fields={input.fields} first={first} last={last} opened={opened} />
     case 'named': return <Named field={field} input={input} label={label} />
     case 'list': return <List field={field} input={input} label={label} />
     case 'steps': return <p className="text-label-sm text-secondary" data-steps={input.count}>{input.count === 0 ? t('studio.form.noSteps') : t('studio.form.steps', { count: input.count })}</p>
@@ -254,7 +264,7 @@ function Name({ field: { value, isRequired }, input, onCommit, ...control }: Con
 
 // --- Several fields --------------------------------------------------------------------------------------------------------------------
 
-function Fields({ field, fields, first = [], last = [] }: { field: FormField; fields: readonly FormField[]; first?: readonly string[]; last?: readonly string[] }) {
+function Fields({ field, fields, first = [], last = [], opened: atOnce = [] }: { field: FormField; fields: readonly FormField[]; first?: readonly string[]; last?: readonly string[]; opened?: readonly string[] }) {
   const { t } = useTranslation()
   const { disabled, isHidden } = useForm()
   const keyOf = useKeyOf()
@@ -267,9 +277,9 @@ function Fields({ field, fields, first = [], last = [] }: { field: FormField; fi
     return early >= 0 ? early - first.length : late >= 0 ? late + 1 : 0
   }
   // The word that makes the group what it is was chosen above it, or there is no other one
-  const isSettled = ({ input, value, isMark }: FormField) => input.kind === 'choice' && input.options.length === 1 && (isMark || value === input.options[0])
+  const isSettled = ({ input, value, isMark, ways }: FormField) => ways.length === 0 && input.kind === 'choice' && input.options.length === 1 && (isMark || value === input.options[0])
   const all = fields.filter((one) => !isHidden?.(one.path) && !isSettled(one)).sort((a, b) => place(a) - place(b))
-  const isShown = (one: FormField) => one.value !== undefined || (one.isRequired && !one.isIdle) || (opened.has(keyOf(one.path)) && !one.isIdle)
+  const isShown = (one: FormField) => one.value !== undefined || (atOnce.includes(String(one.name)) && !one.isIdle) || (one.isRequired && !one.isIdle) || (opened.has(keyOf(one.path)) && !one.isIdle)
   const more = all.filter((one) => !isShown(one) && !one.isIdle)
   return (
     <div ref={root} className="flex min-w-0 flex-col gap-3">

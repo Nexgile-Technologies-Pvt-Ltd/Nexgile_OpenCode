@@ -18,6 +18,7 @@ import { writeFile } from '../files/write.ts'
 import { PACKAGE_PARTS, filePath, partOfPath, type PartName } from '../schema/package.ts'
 import type { Json } from '../schema/values.ts'
 import type { StepKind, StepPath } from '../schema/workflows.ts'
+import { allow, type Who } from './allow.ts'
 import { bring, type Clip, type Pasted } from './clip.ts'
 import { setField } from './fields.ts'
 import { wholeText, type Change } from './history.ts'
@@ -26,6 +27,7 @@ import { isFields, type Fields, type StepAt } from './raw.ts'
 import { addStep, copyStep, find, moveStep, putCopy, removeStep, renameStep, type Where } from './steps.ts'
 import { addThing, removeThing, renameThing, type NewValues } from './things.ts'
 
+export { rightOf, type Right, type Who } from './allow.ts'
 export { CLIP_FORMAT, clipOf, readClip, stepsInClip, type Clip, type Pasted } from './clip.ts'
 export { redo, turned, undo, type Change, type Undone } from './history.ts'
 export type { EditCode, EditProblem, PlaceOfUse } from './problem.ts'
@@ -59,6 +61,8 @@ export type Command =
   | { do: 'addThing'; part: PartName; id: string; value: Json }
   | { do: 'renameThing'; part: PartName; id: string; to: string }
   | { do: 'removeThing'; part: PartName; id: string; anyway?: boolean }
+  /** A policy for one action or read of an agent or a workflow, where no policy is about it yet (`rightOf`). */
+  | { do: 'allow'; who: Who; id: string }
 
 export type Edited =
   | {
@@ -107,6 +111,7 @@ function valuesAfter(files: PackageFiles, command: Command): After {
     case 'renameThing': return { values: renameThing(files, command.part, command.id, command.to) }
     case 'removeThing': return { values: removeThing(files, command.part, command.id, command.anyway === true) }
     case 'setField': return fieldSet(files, command)
+    case 'allow': return { values: allow(files, command.who, command.id) }
     default: return stepsChanged(files, command)
   }
 }

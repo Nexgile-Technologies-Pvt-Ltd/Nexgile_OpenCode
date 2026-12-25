@@ -11,7 +11,7 @@ import { lookAt, type PackageFiles, type PackageModel } from '@nexgile/agent-spe
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { formatPercent, lowerCase } from '../../format'
 import { arrange } from './arrange'
-import { searchText, titlesOf, type Context } from './facts'
+import { contextOf, searchText } from './facts'
 import { Findings } from './Findings'
 import { ListView } from './ListView'
 import { nameOfStep, pictureOf, type Finding, type Picture, type PictureStep, type StepMarks } from './picture'
@@ -97,7 +97,7 @@ export const WorkflowCanvas = forwardRef<CanvasHandle, WorkflowCanvasProps>(func
   const content = useMemo(() => lookAt(files, path)?.value, [files, path])
   const given = editing?.picture
   const picture = useMemo(() => given ?? pictureOf(path, content, findings), [given, path, content, findings])
-  const context = useMemo<Context>(() => ({ t, model, titles: titlesOf(picture) }), [t, model, picture])
+  const context = useMemo(() => contextOf(t, model, picture, files), [t, model, picture, files])
 
   const [chosen, setChosen] = useState(chosenForm)
   const hasRoom = useEnoughRoom()

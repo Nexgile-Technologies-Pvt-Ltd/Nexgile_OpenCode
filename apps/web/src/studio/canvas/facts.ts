@@ -1,7 +1,7 @@
 /** What a card, an entry of the list and the side page say about a step, in words. */
 import type { TFunction } from 'i18next'
-import type { PackageModel } from '@nexgile/agent-spec/files'
-import type { Action, StepKind } from '@nexgile/agent-spec/schema'
+import { lookAt, type PackageFiles, type PackageModel } from '@nexgile/agent-spec/files'
+import { ApprovalSchema, filePath, LimitSchema, type Action, type PartName, type StepKind } from '@nexgile/agent-spec/schema'
 import { approvalWords, conditionWords, durationWords, expressionWords, fixedCondition, limitWords, roleWords, scheduleWords, templateWords } from '../words'
 import { isError, isFields, textOf, type Fields, type Picture, type PictureLane, type PictureStep } from './picture'
 import { factsOf, type FactName } from './size'
@@ -11,6 +11,19 @@ export interface Context {
   t: TFunction
   model: PackageModel
   titles: ReadonlyMap<string, string>
+  /** What stands in the file of a thing that is not finished yet and so not in the model. Null: there is no such file. */
+  begun?(part: PartName, id: string): Fields | null
+}
+
+/** The context of a picture of these files. */
+export function contextOf(t: TFunction, model: PackageModel, picture: Picture, files: PackageFiles): Context {
+  return {
+    t, model, titles: titlesOf(picture),
+    begun(part, id) {
+      const value = lookAt(files, filePath(part, id))?.value
+      return isFields(value) ? value : null
+    },
+  }
 }
 
 export const titlesOf = (picture: Picture): ReadonlyMap<string, string> => new Map(picture.steps.filter(({ id, title }) => id && title).map(({ id, title }) => [id, title]))
@@ -31,15 +44,16 @@ export const kindAbout = (t: TFunction, { known }: PictureStep): string => (know
 export const kindWord = (t: TFunction, { known, kind }: PictureStep): string => (known ? t(KIND_WORDS[known]) : t('studio.canvas.kind.unknown', { kind }))
 
 /** The title of what a step uses, or its id when it is not there. */
-function usedTitle(entries: Readonly<Record<string, { title: string }>>, id: string): string {
-  return (Object.hasOwn(entries, id) ? entries[id]!.title : '') || id
+function usedTitle({ model, begun }: Context, part: 'agents' | 'reads' | 'rules' | 'actions' | 'objects' | 'workflows', id: string): string {
+  const entries: Readonly<Record<string, { title: string }>> = model[part]
+  return (Object.hasOwn(entries, id) ? entries[id]!.title : textOf(begun?.(part, id)?.title)) || id
 }
 export function actionOf({ model }: Pick<Context, 'model'>, { known, value }: PictureStep) {
   const id = textOf(value.action)
   return known === 'action' && Object.hasOwn(model.actions, id) ? model.actions[id]! : null
 }
 
-function whatWords(context: Context, step: PictureStep): string {
+export function whatWords(context: Context, step: PictureStep): string {
   const { t, model, titles } = context
   const { value } = step
   const field = (name: string) => textOf(value[name])
@@ -47,13 +61,13 @@ function whatWords(context: Context, step: PictureStep): string {
   const given = (name: string) => field(name) || '…'
   switch (step.known) {
     case null: return t('studio.canvas.what.unknown', { kind: step.kind })
-    case 'agent': return usedTitle(model.agents, given('agent'))
-    case 'read': return usedTitle(model.reads, given('read'))
-    case 'rule': return usedTitle(model.rules, given('rule'))
+    case 'agent': return usedTitle(context, 'agents', given('agent'))
+    case 'read': return usedTitle(context, 'reads', given('read'))
+    case 'rule': return usedTitle(context, 'rules', given('rule'))
     case 'action': {
       const action = actionOf(context, step)
-      if (!action) return t('studio.canvas.what.actionMissing', { id: given('action') })
-      return t('studio.canvas.what.action', { object: usedTitle(model.objects, action.object), system: action.connection })
+      if (!action) return context.begun?.('actions', given('action')) ? t('studio.canvas.what.actionUnfinished', { title: usedTitle(context, 'actions', given('action')) }) : t('studio.canvas.what.actionMissing', { id: given('action') })
+      return t('studio.canvas.what.action', { object: usedTitle(context, 'objects', action.object), system: action.connection })
     }
     case 'ask': {
       const [who, standIn, time] = [roleWords(given('to')), roleWords(field('stand_in')), durationWords(t, given('deadline'))]
@@ -69,7 +83,7 @@ function whatWords(context: Context, step: PictureStep): string {
       if (!field('event')) return '…'
       return t('studio.canvas.what.waitEvent', { event: given('event'), time: durationWords(t, given('deadline')) })
     case 'code': return t('studio.canvas.what.code', { name: given('function'), system: given('connection') })
-    case 'workflow': return usedTitle(model.workflows, given('workflow'))
+    case 'workflow': return usedTitle(context, 'workflows', given('workflow'))
     case 'end': return value.state === 'failed' ? t('studio.canvas.what.endFailed', { result: given('result') }) : t('studio.canvas.what.end', { result: given('result') })
   }
 }
@@ -86,12 +100,13 @@ export function factWords(context: Context, step: PictureStep, name: FactName): 
   switch (name) {
     case 'what': return whatWords(context, step)
     case 'limit': {
-      const action = actionOf(context, step)
-      return action ? limitWords(t, action.limit).join(' ') : t('studio.canvas.unknownLimit')
+      // An answer is on the card as soon as it is given, although the action still needs others
+      const limit = actionOf(context, step)?.limit ?? LimitSchema.safeParse(context.begun?.('actions', textOf(step.value.action))?.limit).data
+      return limit ? limitWords(t, limit).join(' ') : t('studio.canvas.unknownLimit')
     }
     case 'approval': {
-      const action = actionOf(context, step)
-      return action ? approvalWords(t, action.approval)[0]! : t('studio.canvas.unknownApproval')
+      const approval = actionOf(context, step)?.approval ?? ApprovalSchema.safeParse(context.begun?.('actions', textOf(step.value.action))?.approval).data
+      return approval ? approvalWords(t, approval)[0]! : t('studio.canvas.unknownApproval')
     }
     case 'when': return whenWords(context, step.when!)
     case 'circle': return t('studio.canvas.circle', { steps: step.circle!.join(', ') })
@@ -174,7 +189,7 @@ export function rowsOf(context: Context, step: PictureStep): Row[] {
       { label: t('studio.canvas.row.limit'), text: limitWords(t, action.limit) },
       { label: t('studio.canvas.row.approval'), text: approvalWords(t, action.approval) },
     )
-    if (action.undo) rows.push({ label: t('studio.canvas.row.undo'), text: usedTitle(model.actions, action.undo) })
+    if (action.undo) rows.push({ label: t('studio.canvas.row.undo'), text: usedTitle(context, 'actions', action.undo) })
   }
   const agent = step.known === 'agent' && Object.hasOwn(model.agents, textOf(value.agent)) ? model.agents[textOf(value.agent)]! : null
   if (agent) {
@@ -183,7 +198,7 @@ export function rowsOf(context: Context, step: PictureStep): Row[] {
       { label: t('studio.canvas.row.mode'), text: agent.mode === 'act' ? t('studio.canvas.mode.act') : t('studio.canvas.mode.read') },
       { label: t('studio.canvas.row.tools'), text: agent.tools.length > 0 ? agent.tools : t('studio.canvas.noTools') },
     )
-    if (agent.team) rows.push({ label: t('studio.canvas.row.helpers'), text: agent.team.helpers.map((helper) => usedTitle(model.agents, helper.agent)) })
+    if (agent.team) rows.push({ label: t('studio.canvas.row.helpers'), text: agent.team.helpers.map((helper) => usedTitle(context, 'agents', helper.agent)) })
   }
   say('question', t('studio.canvas.row.question'), templateWords(t, textOf(value.question), titles))
   if (Array.isArray(value.form)) say('form', t('studio.canvas.row.form'), value.form.filter(isFields).map(({ label, required }) => (required === true ? t('studio.canvas.required', { label: textOf(label) }) : textOf(label))))

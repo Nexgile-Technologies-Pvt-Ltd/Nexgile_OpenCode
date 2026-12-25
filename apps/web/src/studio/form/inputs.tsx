@@ -31,6 +31,8 @@ export interface TextInputProps extends ControlProps {
   most?: number
   /** Several lines, whatever the text is: the whole text of a policy. */
   isLong?: boolean
+  /** What such a text looks like at this place, where the usual one would mislead. */
+  example?: string
   /** Not empty and different from before, or '' for a field that was emptied. False: the text is not taken, and stays in the field. */
   onCommit(text: string): boolean | void
 }
@@ -39,7 +41,7 @@ export interface TextInputProps extends ControlProps {
  * A text while somebody writes it. It is handed over when the person leaves the field, or with Enter in one line and Ctrl+Enter in several.
  * Escape takes back what was written since. When somebody else changes the field meanwhile, the words of this person stay in it.
  */
-export function TextInput({ id, value, form, most, isLong: isWhole = false, label, describedBy, isWrong, disabled, onCommit }: TextInputProps) {
+export function TextInput({ id, value, form, example = EXAMPLES[form], most, isLong: isWhole = false, label, describedBy, isWrong, disabled, onCommit }: TextInputProps) {
   const [draft, setDraft] = useState<string | null>(null)
   const area = useRef<HTMLTextAreaElement>(null)
   const isLong = isWhole || LONG.has(form)
@@ -69,7 +71,7 @@ export function TextInput({ id, value, form, most, isLong: isWhole = false, labe
     }
   }
   const shared = {
-    id: id || undefined, 'aria-label': label, value: shown, disabled, onKeyDown, onBlur: commit, spellCheck: AS_CODE.has(form) ? false : undefined, autoComplete: 'off', dir: AS_CODE.has(form) ? 'ltr' : 'auto', placeholder: EXAMPLES[form],
+    id: id || undefined, 'aria-label': label, value: shown, disabled, onKeyDown, onBlur: commit, spellCheck: AS_CODE.has(form) ? false : undefined, autoComplete: 'off', dir: AS_CODE.has(form) ? 'ltr' : 'auto', placeholder: example,
     'aria-describedby': describedBy, 'aria-invalid': isWrong || undefined, 'data-written': draft !== null && draft !== value ? '' : undefined, maxLength: most,
     onChange: (event: { target: { value: string } }) => setDraft(event.target.value),
   } as const

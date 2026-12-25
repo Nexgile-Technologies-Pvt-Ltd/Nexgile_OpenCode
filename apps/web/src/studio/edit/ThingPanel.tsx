@@ -7,7 +7,9 @@ import { ShellLink } from '../../shell/ShellLink'
 import { ShowInCode } from '../canvas/in-code'
 import { FindingLine } from '../canvas/Findings'
 import { isError } from '../canvas/picture'
+import { Repairs } from '../canvas/StepDetails'
 import { TextInput } from '../form/inputs'
+import { AllowIt, toolsOfAgent } from './AllowIt'
 import { Panel, PANEL_BUTTON, PANEL_LABEL } from './panel'
 import { ThingForm } from './ThingForm'
 import { partWord, placeOfThing, titleOfThing, valueOfThing, type Thing } from './things'
@@ -64,12 +66,8 @@ export const ThingPanel = forwardRef<HTMLHeadingElement, ThingPanelProps>(functi
           {!isEntry && <ShowInCode file={file} line={1} />}
         </div>
       )}
-      {own.length > 0 && (
-        <div className="flex min-w-0 flex-col gap-2 rounded-md border border-destructive p-3" data-thing-findings={own.length}>
-          <h4 className="text-label-sm font-medium text-destructive">{t('studio.canvas.toRepair')}</h4>
-          <ul role="list" className="flex min-w-0 flex-col gap-2">{own.map((finding, index) => <li key={index} className="min-w-0"><FindingLine finding={finding} leadsToCode /></li>)}</ul>
-        </div>
-      )}
+      {own.length > 0 && <Repairs count={own.length} data-thing-findings={own.length}>{own.map((finding, index) => <li key={index} className="min-w-0"><FindingLine finding={finding} leadsToCode /></li>)}</Repairs>}
+      {thing.part === 'agents' && <AllowIt editing={editing} who={{ part: 'agents', id: thing.id }} tools={toolsOfAgent(files, thing.id)} />}
       {mapHref && (
         <p className="text-label-sm text-secondary" data-approval="">
           {t('studio.edit.thing.approval')} <ShellLink href={mapHref} className="text-accent underline underline-offset-2" data-to-map="">{t('studio.edit.thing.toMap')}</ShellLink>

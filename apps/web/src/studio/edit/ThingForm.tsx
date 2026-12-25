@@ -3,12 +3,15 @@ import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { formAt } from '@nexgile/agent-spec/forms'
 import type { StepAt } from '@nexgile/agent-spec/edit'
+import { lookAt } from '@nexgile/agent-spec/files'
 import { partOfPath, type Json, type PartName, type StepPath } from '@nexgile/agent-spec/schema'
-import { isError } from '../canvas/picture'
+import { titlesOf } from '../canvas/facts'
+import { isError, pictureOf } from '../canvas/picture'
 import { FieldForm, type FieldFormProps } from '../form/FieldForm'
+import { ABOUT_RIGHTS } from './AllowIt'
 import type { Editing } from './use-editing'
 
-export interface ThingFormProps extends Pick<FieldFormProps, 'first' | 'last' | 'isHidden'> {
+export interface ThingFormProps extends Pick<FieldFormProps, 'first' | 'last' | 'opened' | 'isHidden'> {
   editing: Editing
   file: string
   path: StepPath
@@ -23,7 +26,7 @@ export interface ThingFormProps extends Pick<FieldFormProps, 'first' | 'last' | 
 }
 
 const NEXT_TO_LAST = ['description'] as const
-export function ThingForm({ editing, file, path, step, title, onOpen, onNew, onRenamed, first = ['title'], last = NEXT_TO_LAST, isHidden }: ThingFormProps) {
+export function ThingForm({ editing, file, path, step, title, onOpen, onNew, onRenamed, first = ['title'], last = NEXT_TO_LAST, opened, isHidden }: ThingFormProps) {
   const { t } = useTranslation()
   const { files, findings, run, isLocked } = editing
   const { part } = partOfPath(file)!
@@ -33,19 +36,23 @@ export function ThingForm({ editing, file, path, step, title, onOpen, onNew, onR
   const field = useMemo(() => formAt(files, file, path), [files, file, place])
   const problems = useMemo(() => {
     const found = new Map<string, string>()
-    for (const finding of findings) if (finding.file === file && isError(finding) && !found.has(finding.path.join('.'))) found.set(finding.path.join('.'), finding.message)
+    for (const finding of findings) if (finding.file === file && isError(finding) && !ABOUT_RIGHTS.has(finding.code) && !found.has(finding.path.join('.'))) found.set(finding.path.join('.'), finding.message)
     return found
   }, [findings, file])
+  const titles = useMemo(() => (part === 'workflows' ? titlesOf(pictureOf(file, lookAt(files, file)?.value)) : undefined), [part, files, file])
   if (!field) return <p className="text-label-sm text-secondary" data-not-readable="">{t('studio.canvas.notReadable', { file })}</p>
   const onSet = (at: StepPath, value: Json | undefined, label: string) => {
     const own = at.slice(path.length)
-    const done = run({ do: 'setField', file, ...(step === undefined ? { path: at } : { step, path: own }), ...(value !== undefined && { value }) }, t(value === undefined ? 'studio.edit.did.taken' : 'studio.edit.did.changed', { field: label, title }))
+    const set = { do: 'setField', file, ...(step === undefined ? { path: at } : { step, path: own }), ...(value !== undefined && { value }) } as const
+    // Nothing takes a final action back, so that is no second question
+    const follows = part === 'actions' && own.join('.') === 'effect' && value === 'final' ? [{ do: 'setField' as const, file, path: ['undo'], value: null }] : []
+    const done = run([set, ...follows], t(value === undefined ? 'studio.edit.did.taken' : 'studio.edit.did.changed', { field: label, title }))
     if (done && own.length === 1 && own[0] === (part === 'skills' ? 'name' : 'id') && typeof value === 'string') onRenamed(value)
     return done !== null
   }
   return (
     <FieldForm
-      field={field} title={title} files={files} file={file} part={part} disabled={isLocked} first={first} last={[...last, 'id']} onSet={onSet} onOpen={onOpen} onNew={onNew} isHidden={isHidden}
+      field={field} title={title} files={files} file={file} part={part} titles={titles} disabled={isLocked} first={first} last={[...last, 'id']} opened={opened} onSet={onSet} onOpen={onOpen} onNew={onNew} isHidden={isHidden}
       problemAt={(at) => (at.length > path.length ? (problems.get(at.join('.')) ?? null) : null)}
     />
   )

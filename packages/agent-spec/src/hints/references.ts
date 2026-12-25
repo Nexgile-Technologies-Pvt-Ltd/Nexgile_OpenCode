@@ -21,6 +21,8 @@ export interface Around {
   references: Referred[]
   /** What this place takes: nothing for a sentence, or when the package does not say it. */
   into: DataSchema | null
+  /** The kinds of values that this place can be alone. Null: any, such as in a condition, where a value is one part of it. */
+  kinds: ReadonlyArray<ExprType['kind']> | null
 }
 
 /** Deeper fields can be written by hand, and a list of thousands helps nobody. */
@@ -94,10 +96,16 @@ export function around(here: Here, path: ProblemPath): Around | null {
   const place = placeFor(here, path)
   if (!place) {
     // A condition in a cell of a decision table
-    if (here.part === 'rules' && path.at(-1) === 'expr') return { form: 'expression', references: referencesOf({ input: typeOfData(objectOf((here.file as { input?: unknown }).input)), hasNoRun: true }), into: null }
+    if (here.part === 'rules' && path.at(-1) === 'expr') return { form: 'expression', references: referencesOf({ input: typeOfData(objectOf((here.file as { input?: unknown }).input)), hasNoRun: true }), into: null, kinds: null }
     return null
   }
-  return { form: place.form, references: referencesOf(place.types), into: dataFor(place, path) }
+  return { form: place.form, references: referencesOf(place.types), into: dataFor(place, path), kinds: kindsFor(place) }
+}
+
+function kindsFor(place: Place): Around['kinds'] {
+  if (place.form === 'value' || place.result.length === 0 || place.result.includes('boolean')) return null
+  // A text can hold an amount, but nobody knows whether this one does
+  return place.path.at(-1) === 'sum_of' ? place.result.filter((kind) => kind !== 'text') : place.result
 }
 
 export const fits = ({ type }: Referred, into: DataSchema): boolean => whyNotInto(type, into) === null

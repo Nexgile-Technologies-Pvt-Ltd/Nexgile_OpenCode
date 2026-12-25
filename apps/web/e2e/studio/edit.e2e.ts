@@ -5,6 +5,7 @@
  *   different in the file.
  * - The same with the keyboard alone.
  * - Undo and redo, a double click on "Add", what others use, and what cannot be done: a clear sentence and no broken file.
+ * - A new action asks its four questions, a value of an earlier step is chosen from a list, and a step goes to another project.
  * - The forms of a step, of an action and of the workflow in the light and in the dark theme, and on a phone (320 px).
  * - A viewer sees the picture as before.
  */
@@ -14,7 +15,7 @@ import { expect, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
-import { example, makeProject, projectPath } from './support/projects.ts'
+import { example, makeProject, projectPath, workflow } from './support/projects.ts'
 import { closeStudio, expectNoSidewaysScroll, openStudio, type StudioOrg } from './support/studio.ts'
 
 test.beforeEach(async ({ page, org }) => {
@@ -212,7 +213,7 @@ test('what a step uses opens beside it, a new name goes everywhere, and what oth
   const project = await makeProject(page.request, org, 'Refund a customer', example('refund'))
   const first = await filesOf(page, org, project)
   await page.goto(projectPath(org, project, { workflow: 'refund', step: 'book' }))
-  await field(form(page, 'book'), 'action').locator('[data-open-thing]').click()
+  await form(page, 'book').locator('[data-open-action="book-refund"]').click()
   const action = page.locator('[data-thing="actions/book-refund"]')
   await expect(action.getByRole('heading', { level: 3 })).toBeFocused()
   await expectAccessible(page)
@@ -338,4 +339,147 @@ test('on a phone the list has the same functions, and a viewer changes nothing',
   } finally {
     await context.close()
   }
+})
+
+test('a new action asks its four questions, fills in nothing, and a policy allows it with one press', async ({ page, org }) => {
+  const project = await makeProject(page.request, org, 'Refund a customer', example('refund'))
+  await page.goto(projectPath(org, project, { workflow: 'refund', step: 'book' }))
+  // One that is finished has its answers in words, and each can be opened again
+  const questions = form(page).locator('[data-questions]')
+  await expect(questions).toHaveAttribute('data-questions', '0')
+  const question = (name: string) => questions.locator(`[data-question="${name}"]`)
+  await expect(question('limit')).toContainText('At most EUR 5,000.00 a day')
+  await expect(question('approval')).toContainText('finance-lead has to say yes')
+  await expect(questions.locator('select')).toHaveCount(0)
+  await question('limit').locator('[data-change-answer]').click()
+  await expect(field(question('limit'), 'limit').locator('select').first()).toHaveValue('sum_of')
+
+  await page.locator('[data-insert="after:invoice"]').click()
+  await page.locator('[data-new-step]').getByText(en('studio.canvas.kind.action'), { exact: true }).click()
+  await page.locator('[data-new-step-title]').fill('Write a note')
+  await page.keyboard.press('Enter')
+  await expect(form(page, 'write-a-note')).toBeVisible()
+  await expect(questions).toHaveAttribute('data-questions', '4')
+  await expect(questions.getByText(en('studio.edit.questions.actionFirst'))).toHaveCount(2)
+  // The new action is made from here, and the person stays with the step
+  await field(question('what'), 'action').locator('select').selectOption({ label: en('studio.form.new') })
+  await page.locator('[data-new-thing-title]').fill('Write a note')
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(form(page).getByRole('heading', { level: 3 })).toBeFocused()
+  await expect(questions).toHaveAttribute('data-questions', '4')
+  await expectAccessible(page)
+  await shot(page, 'open')
+  await isSaved(page)
+  const ACTION = 'ontology/actions/write-a-note.yaml'
+  const open = await filesOf(page, org, project)
+  // Not one of the four answers is there, so nobody can overlook one that somebody else chose
+  expect(open.files.get(ACTION)).not.toMatch(/^(object|connection|effect|undo|limit|approval):/m)
+  expect(different(example('refund').find(({ path }) => path === FLOW)!.content, open.files.get(FLOW)!).join('\n')).not.toContain('on_failure')
+
+  await expect(form(page).locator('[data-not-allowed="write-a-note"]')).toBeVisible()
+  await form(page).locator('[data-allow-it]').click()
+  await expect(form(page).locator('[data-not-allowed]')).toHaveCount(0)
+  await isSaved(page)
+  const allowed = await filesOf(page, org, project)
+  expect(different(open.files.get('policies/refund.cedar')!, allowed.files.get('policies/refund.cedar')!)).toEqual(['+ // "Refund a customer" may use "Write a note".', '+ permit (', '+ principal == Workflow::"refund",', '+ action == Action::"write-a-note",', '+ resource', '+ );', '+ '])
+
+  const choose = async (name: string, path: string, value: string) => field(question(name), path).locator('select').first().selectOption(value)
+  await choose('what', 'object', 'invoice')
+  await choose('what', 'connection', 'ledgerly')
+  await choose('what', 'effect', 'final')
+  // Nothing takes a final action back, so nobody is asked by what
+  await expect(field(question('what'), 'undo').getByText(en('studio.form.isMissing'))).toHaveCount(0)
+  await expect(question('what')).toHaveAttribute('data-answered', 'yes')
+  await choose('limit', 'limit', 'actions')
+  await expect(question('limit')).toHaveAttribute('data-answered', 'no')
+  await field(question('limit'), 'limit.max').getByRole('textbox').fill('20')
+  await page.keyboard.press('Enter')
+  await choose('limit', 'limit.per', 'day')
+  await choose('limit', 'limit.for', 'workflow')
+  await expect(question('limit')).toHaveAttribute('data-answered', 'yes')
+  await choose('approval', 'approval', 'never')
+  await field(question('approval'), 'approval.reason').getByRole('textbox').fill('A note changes no money.')
+  // Enter begins a new line in a reason, so it is taken over when the person leaves the field
+  await page.keyboard.press('Tab')
+  await expect(question('approval')).toHaveAttribute('data-answered', 'yes')
+  await choose('failure', 'on_failure', 'stop')
+  await expect(questions).toHaveAttribute('data-questions', '0')
+  await expect(field(question('failure'), 'on_failure').locator('select').first()).toHaveValue('stop')
+  // The card says it too
+  await expect(step(page, 'write-a-note')).toContainText('20')
+  await shot(page, 'answered')
+  await isSaved(page)
+  const { files } = await filesOf(page, org, project)
+  for (const line of [/^object: invoice$/m, /^connection: ledgerly$/m, /^effect: final$/m, /^undo: null$/m]) expect(files.get(ACTION)).toMatch(line)
+  // The action still has to say how the system is called: one press away
+  await expect(questions.locator('[data-action-needs-more]')).toBeVisible()
+  await questions.locator('[data-open-action]').click()
+  await expect(page.locator('[data-thing="actions/write-a-note"]').getByRole('heading', { level: 3 })).toBeFocused()
+})
+
+test('a value of an earlier step is chosen from a list with its type', async ({ page, org }) => {
+  const project = await makeProject(page.request, org, 'Refund a customer', example('refund'))
+  await page.goto(projectPath(org, project, { workflow: 'refund', step: 'book' }))
+  const amount = field(form(page, 'book'), 'with.amount')
+  const choice = amount.locator('[data-value-choice]')
+  await expect(choice).toHaveValue('${steps.read-letter.output.amount}')
+  await expect(choice.locator('optgroup').first()).toHaveJSProperty('label', en('studio.form.value.step', { title: 'Read the letter' }))
+  const label = await choice.locator('option[value="${steps.invoice.output.amount}"]').textContent()
+  expect(label).toBe(en('studio.form.value.one', { name: 'amount', type: en('studio.form.type.moneyIn', { currency: 'EUR' }) }))
+  // What does not fit stands at the end, and what comes later is not there
+  await expect(choice.locator('optgroup').last()).toHaveJSProperty('label', en('studio.form.value.others'))
+  await expect(choice.locator('optgroup').last().locator('option[value="${steps.invoice.output.status}"]')).toHaveCount(1)
+  await expect(choice.locator('option[value*="steps.book"], option[value*="steps.booked"]')).toHaveCount(0)
+  await choice.selectOption('${steps.invoice.output.amount}')
+  await expect(amount.getByRole('textbox')).toHaveValue('${steps.invoice.output.amount}')
+  await isSaved(page)
+  const { files } = await filesOf(page, org, project)
+  expect(different(example('refund').find(({ path }) => path === FLOW)!.content, files.get(FLOW)!)).toEqual(['- amount: ${steps.read-letter.output.amount}', '+ amount: ${steps.invoice.output.amount}'])
+  // In a sentence the words stay, and the value comes behind them
+  await page.goto(projectPath(org, project, { workflow: 'refund', step: 'booked' }))
+  const message = field(form(page, 'booked'), 'message')
+  await message.locator('[data-value-choice]').selectOption('${steps.book.output.refundId}')
+  await expect(message.getByRole('textbox')).toHaveValue('You get ${steps.read-letter.output.amount} euros back. ${steps.book.output.refundId}')
+  await isSaved(page)
+})
+
+test('a step is pasted into another project, with what is missing there', async ({ page, org, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  const from = await makeProject(page.request, org, 'Refund a customer', example('refund'))
+  const to = await makeProject(page.request, org, 'Answer letters', [
+    { path: 'agent-package.yaml', content: 'format: nexgile.agents/v1\nname: answer-letters\nversion: 0.1.0\ntitle: Answer letters\n' },
+    { path: 'connections.yaml', content: '# The systems of the shop\nconnections:\n  mail: { kind: http, title: The mailbox, access: itself }\n' },
+    workflow('answer', 'Answer a letter', { input: { type: 'object', properties: { invoiceId: { type: 'string' } }, required: ['invoiceId'] }, steps: [{ id: 'invoice', title: 'Done', kind: 'end', result: 'done' }] }),
+  ])
+  await page.goto(projectPath(org, from, { workflow: 'refund' }))
+  await step(page, 'invoice').focus()
+  await page.keyboard.press('Control+c')
+  await page.goto(projectPath(org, to, { workflow: 'answer' }))
+  await step(page, 'invoice').focus()
+  await page.keyboard.press('Control+v')
+  // The name is taken here, so it gets another one
+  await expect(form(page, 'invoice-2').getByRole('heading', { level: 3 })).toBeFocused()
+  const came = page.locator('[data-pasted]')
+  await expect(came).toContainText('Read an invoice')
+  await expect(came).toContainText('Ledgerly, the finance system')
+  await expectAccessible(page)
+  await shot(page, 'pasted')
+  await isSaved(page)
+  const { files, version } = await filesOf(page, org, to)
+  expect(version).toBe(2)
+  // The system came along by its name, beside the one that is here, and nobody has approved the entry for this project
+  expect(files.get('connections.yaml')!.startsWith('# The systems of the shop\nconnections:\n  mail: { kind: http, title: The mailbox, access: itself }\n  ledgerly:')).toBe(true)
+  expect(files.get('ontology/reads/get-invoice.yaml')).toContain('state: draft')
+  // Nor does a policy allow it here
+  await expect(form(page).locator('[data-not-allowed="get-invoice"]')).toBeVisible()
+  await page.locator('[data-undo]').click()
+  await expect(step(page, 'invoice-2')).toHaveCount(0)
+  await isSaved(page)
+  expect([...(await filesOf(page, org, to)).files.keys()].sort()).toEqual(['agent-package.yaml', 'connections.yaml', 'workflows/answer.yaml'])
+  // Any other text on the clipboard is no step
+  await page.evaluate(() => navigator.clipboard.writeText('Dear customer'))
+  await step(page, 'invoice').focus()
+  await page.keyboard.press('Control+v')
+  await expect(page.locator('[data-step]')).toHaveCount(1)
 })

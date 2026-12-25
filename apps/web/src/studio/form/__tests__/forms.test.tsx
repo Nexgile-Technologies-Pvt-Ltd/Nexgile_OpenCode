@@ -2,6 +2,7 @@
 import { expect, spyOn, test } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
+import { edit } from '@nexgile/agent-spec/edit'
 import { formAt } from '@nexgile/agent-spec/forms'
 import { partOfPath } from '@nexgile/agent-spec/schema'
 import { lookAt } from '@nexgile/agent-spec/files'
@@ -42,4 +43,34 @@ test.each(['refund', 'credit', 'everything'] as const)('the forms of "%s"', (nam
   } finally {
     watch.mockRestore()
   }
+})
+
+/** A form of the refund example, with these sentences of the check. */
+const htmlOf = (file: string, path: (string | number)[], problems: Record<string, string> = {}, files = example('refund')) =>
+  renderToStaticMarkup(<I18nextProvider i18n={i18n}><FieldForm field={formAt(files, file, path)!} title={file} files={files} file={file} part={partOfPath(file)!.part} disabled={false} onSet={() => {}} problemAt={(at) => problems[at.join('.')] ?? null} /></I18nextProvider>)
+const FLOW = 'workflows/refund.yaml'
+const changed = (path: (string | number)[], value: string) => {
+  const done = edit(example('refund'), { do: 'setField', file: FLOW, step: 'invoice', path, value })
+  if (!done.ok) throw new Error(done.problem.message)
+  return done.files
+}
+
+test('a field whose form is one word stays on the page, so that another one can be chosen', () => {
+  const html = htmlOf(FLOW, ['steps', 1], {}, changed(['on_failure'], 'stop'))
+  expect(/data-field="on_failure".*?<option value="(\w+)" selected/.exec(html)?.[1]).toBe('stop')
+  // The kind of a step in a list of kinds is another thing: the one word that its group rests on is not asked for again
+  expect(htmlOf('ontology/actions/book-refund.yaml', ['approval'], {})).toContain('data-field="by"')
+})
+
+test('what is missing is said once, and every other sentence of the check stands at its field', () => {
+  const NAME = 'steps.1.read'
+  const wrong = htmlOf(FLOW, ['steps', 1], { [NAME]: 'There is no read with this name.' })
+  expect(wrong).toContain('There is no read with this name.')
+  const gone = edit(example('refund'), { do: 'setField', file: FLOW, step: 'invoice', path: ['read'] })
+  if (!gone.ok) throw new Error(gone.problem.message)
+  const missing = htmlOf(FLOW, ['steps', 1], { [NAME]: 'The field "read" is missing.' }, gone.files)
+  expect(missing).not.toContain('The field')
+  // Whoever hears the page hears "Missing" with the field
+  const [, described] = /data-field="read".*?<select[^>]* aria-describedby="([^"]*)"/.exec(missing)!
+  expect(described!.split(' ').some((id) => missing.includes(`<span id="${id}"`) && new RegExp(`<span id="${id}"[^>]*>${i18n.t('studio.form.isMissing')}<`).test(missing))).toBe(true)
 })

@@ -54,19 +54,35 @@ function InFile({ files, file, at, hasLink = true }: { files: PackageFiles; file
 
 const WHOLE_FILE: PictureStep['path'] = []
 
-/** What has to be repaired at a step, and what a person should look at. */
-export function StepFindings({ step }: { step: PictureStep }) {
+/** What a new step or thing still misses can be a long list. Beside a form, which says it at each field, it is folded. */
+export function Repairs({ count, children, ...rest }: { count: number; children: ReactNode; [data: `data-${string}`]: string | number }) {
   const { t } = useTranslation()
+  return (
+    <details open={count <= 2} className="min-w-0 rounded-md border border-destructive p-3" {...rest}>
+      <summary className="w-fit cursor-pointer rounded-sm text-label-sm font-medium text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">{t('studio.canvas.toRepairCount', { count })}</summary>
+      <ul role="list" className="mt-2 flex min-w-0 flex-col gap-2">{children}</ul>
+    </details>
+  )
+}
+
+/** What has to be repaired at a step, and what a person should look at. */
+export function StepFindings({ step, isFolded = false }: { step: PictureStep; isFolded?: boolean }) {
+  const { t } = useTranslation()
+  const errors = step.findings.filter(isError)
+  const repairs = (
+    <>
+      {step.circle && <li className="wrap-anywhere">{t('studio.canvas.circle', { steps: step.circle.join(', ') })}</li>}
+      {errors.map((finding, index) => <li key={index} className="min-w-0"><FindingLine finding={finding} leadsToCode /></li>)}
+    </>
+  )
   const warnings = step.findings.filter((finding) => !isError(finding))
   return (
     <>
-      {isWrong(step) && (
+      {isWrong(step) && isFolded && <Repairs count={errors.length + (step.circle ? 1 : 0)} data-step-findings="">{repairs}</Repairs>}
+      {isWrong(step) && !isFolded && (
         <div className="flex min-w-0 flex-col gap-2 rounded-md border border-destructive p-3" data-step-findings="">
           <h4 className="flex items-center gap-1.5 text-label-sm font-medium text-destructive"><TriangleAlert aria-hidden="true" className="size-4 shrink-0" />{t('studio.canvas.toRepair')}</h4>
-          <ul role="list" className="flex min-w-0 flex-col gap-2">
-            {step.circle && <li className="wrap-anywhere">{t('studio.canvas.circle', { steps: step.circle.join(', ') })}</li>}
-            {step.findings.filter(isError).map((finding, index) => <li key={index} className="min-w-0"><FindingLine finding={finding} leadsToCode /></li>)}
-          </ul>
+          <ul role="list" className="flex min-w-0 flex-col gap-2">{repairs}</ul>
         </div>
       )}
       {warnings.length > 0 && (
