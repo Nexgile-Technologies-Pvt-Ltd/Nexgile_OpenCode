@@ -2,28 +2,28 @@
  * STU-12 with the real program: `apps/agent-runtime` runs in processes of its own, behind the proxy of a made-up company that opens TLS, and
  * speaks with platform-api over a real port. Its runs go through the real engine and gateway, to a made-up finance system.
  *
- * It works a day with Studio, and a day without. Everything that arrives here from it is kept and searched for what must not leave the
- * company. Run by `bun run test:platform studio/runtimes/__tests__/real` with TEST_DATABASE_URL; it needs openssl.
+ * It works a day with Studio, and a day without, on releases that people of Studio asked for, approved and signed (STU-8). Its settings have
+ * nothing of Studio but the public half of the key that signs there. Everything that arrives here from it is kept and searched for what must
+ * not leave the company. Run by `bun run test:platform studio/runtimes/__tests__/real` with TEST_DATABASE_URL; it needs openssl.
  */
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
 import { copyFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { refundFiles, testRelease } from '@nexgile/agent-runtime/releases/testing'
-import { openStore, sha256, type Store } from '@nexgile/agent-runtime/store'
-import { verifyRelease } from '@nexgile/agent-spec/release'
-import type { StudioLinkRelease } from '@nexgile/agent-spec/studio-link'
-import { StudioRuntime, StudioRuntimeMade, StudioRuntimeNumbers } from '@nexgile/platform-client'
+import { refundFiles } from '@nexgile/agent-runtime/releases/testing'
+import { openStore, type Store } from '@nexgile/agent-runtime/store'
+import { StudioRelease, StudioRuntime, StudioRuntimeMade, StudioRuntimeNumbers } from '@nexgile/platform-client'
 import { hasOpenssl, openCompany, type Company } from '../../../../../../packages/agent-runtime/src/testing/company-network.ts'
 import { DEV_LEDGERLY, startFakeBusiness } from '../../../../../../infra/dev/fake-business.ts'
 import { addPerson, call, type TestCaller } from '../../../../../agent-runtime/src/__tests__/callers.ts'
-import { createInstallation, RELEASE_KEY, type TestInstallation } from '../../../../../agent-runtime/src/__tests__/test-program.ts'
+import { createInstallation, type TestInstallation } from '../../../../../agent-runtime/src/__tests__/test-program.ts'
 import { until } from '../../../../../agent-runtime/src/__tests__/test-runs.ts'
 import { objectsOf } from '../../../../../agent-runtime/src/objects-part.ts'
 import type { Program } from '../../../../../agent-runtime/src/program.ts'
-import { orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
+import type { OrgsWorld, Person, TwoOrgContext, WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { createCapturingLogger } from '../../../observability/logger.ts'
+import { releasesWorld, type ReleasesWorld } from '../../releases/__tests__/releases-world.ts'
+import { RELEASES } from '../../releases/list.ts'
 import { StudioLinkService } from '../link-service.ts'
-import { releasesChanged } from '../releases.ts'
 
 setDefaultTimeout(180_000)
 
@@ -115,19 +115,16 @@ deadline: 20d
 const POLICY = 'permit (\n  principal == Workflow::"refund",\n  action == Action::"book-refund",\n  resource\n);\n'
 const TEST = 'id: small\ntitle: A small refund\nworkflow: refund\ninput: { invoiceId: INV-1, amount: "10.00", letter: Broken. }\nanswers:\n  - { step: ask, by: role:finance-lead, value: { note: Yes. } }\nmust: true\nexpect: { result: booked }\n'
 
-async function release(version: string): Promise<{ archive: Uint8Array; listed: StudioLinkRelease }> {
-  const files = new Map([...refundFiles()].filter(([path]) => /^(agent-package|connections|ontology|policies)/.test(path)))
-  const text = (path: string) => new TextDecoder().decode(files.get(path))
-  for (const path of files.keys()) if (path.startsWith('ontology/')) files.set(path, new TextEncoder().encode(text(path).replace('from: 2027-01-01', 'from: 2026-01-01')))
-  for (const [path, content] of [['workflows/refund.yaml', WORKFLOW], ['tests/small.yaml', TEST], ['policies/refund.cedar', POLICY]] as const) files.set(path, new TextEncoder().encode(content))
+/** The files of the project, as an editor has written them. */
+function packageFiles(): Array<{ path: string; content: string }> {
+  const files = new Map([...refundFiles()].filter(([path]) => /^(agent-package|connections|ontology|policies)/.test(path)).map(([path, bytes]) => [path, new TextDecoder().decode(bytes)]))
+  for (const [path, text] of files) if (path.startsWith('ontology/')) files.set(path, text.replace('from: 2027-01-01', 'from: 2026-01-01'))
+  for (const [path, content] of [['workflows/refund.yaml', WORKFLOW], ['tests/small.yaml', TEST], ['policies/refund.cedar', POLICY]] as const) files.set(path, content)
   // as the made-up finance system wants it
   const [action, look] = ['ontology/actions/book-refund.yaml', 'ontology/reads/get-refund.yaml']
-  files.set(action, new TextEncoder().encode(text(action).replace('  required: [invoiceId, amount]', '    currency: { type: string, enum: [EUR] }\n  required: [invoiceId, amount, currency]').replaceAll('refundId', 'id').replace("== 'booked'", "== 'paid'")))
-  files.set(look, new TextEncoder().encode(text(look).replace('path: /refunds', 'path: "/invoices/{invoiceId}"').replace('[none, booked]', '[open, paid, cancelled]')))
-  const archive = await testRelease(RELEASE_KEY, { files, version })
-  const read = await verifyRelease(archive, { keys: [RELEASE_KEY.trust] })
-  if (!read.ok) throw new Error(read.message)
-  return { archive, listed: { package: read.statement.name, version, digest: read.statement.digest, file: { digest: sha256(archive), bytes: archive.length }, state: 'published' } }
+  files.set(action, files.get(action)!.replace('  required: [invoiceId, amount]', '    currency: { type: string, enum: [EUR] }\n  required: [invoiceId, amount, currency]').replaceAll('refundId', 'id').replace("== 'booked'", "== 'paid'"))
+  files.set(look, files.get(look)!.replace('path: /refunds', 'path: "/invoices/{invoiceId}"').replace('[none, booked]', '[open, paid, cancelled]'))
+  return [...files].map(([path, content]) => ({ path, content }))
 }
 
 // ── Studio ───────────────────────────────────────────────────────────────────
@@ -140,7 +137,9 @@ let company: Company
 let server: ReturnType<typeof Bun.serve> | null = null
 /** Every request that arrived, with all that was in it. */
 const arrived: Array<{ path: string; text: string }> = []
-let releases: Array<{ archive: Uint8Array; listed: StudioLinkRelease }> = []
+let r: ReleasesWorld
+/** The project of the releases. */
+let project = ''
 
 function openStudio(): void {
   server = Bun.serve({
@@ -160,9 +159,16 @@ async function closeStudio(): Promise<void> {
   server = null
   company.leadTo(1)
 }
-async function publish(next: typeof releases): Promise<void> {
-  releases = next
-  await w.t.db.withOrg(c.orgA.id, (tx) => releasesChanged(tx))
+/** A new number of the package: an editor asks for it, a second person approves it, and an owner signs it. Or it is only for tests. */
+async function release(version: string, forTests = false): Promise<StudioRelease> {
+  const { A } = c.members
+  const [editor, admin, owner] = [await r.fresh(A.editor), await r.fresh(A.admin), await r.fresh(A.owner)]
+  await r.number(project, version, editor)
+  if (forTests) return await r.sign(project, (await r.ask(project, { forTests }, owner)).id, owner)
+  await r.addReport(project, {}, editor)
+  const { id } = await r.ask(project, {}, editor)
+  await r.approve(project, id, admin)
+  return await r.sign(project, id, owner)
 }
 const page = async (rest = '', who: Person = c.members.A.viewer) => {
   const { status, body } = await w.call(who, 'GET', `/api/v1/orgs/${c.orgA.id}/studio/runtimes${rest}`)
@@ -248,17 +254,19 @@ let settings = ''
 beforeAll(async () => {
   if (!hasOpenssl) return
   company = (await openCompany({ names: [HOST], login: LOGIN }))!
-  w = await orgsWorld()
+  r = await releasesWorld('real')
+  ;({ w, c } = r.m)
   let moved = 0
   Object.defineProperty(w.clock, 'now', { get: () => Date.now() + moved, set: (at: number) => { moved = Math.round(at - Date.now()) } })
-  c = await twoOrgs(w, 'real')
   link = new StudioLinkService({
     db: w.t.db, auditSink: w.deps.auditSink, logger: createCapturingLogger({ env: 'test', version: 'test' }).logger, now: () => w.clock.now, enabled: () => true,
-    releases: { list: async (tx) => (tx.orgId === c.orgA.id ? releases.map(({ listed }) => listed) : []), file: async (_tx, digest) => releases.find(({ listed }) => listed.digest === digest)?.archive ?? null },
+    releases: RELEASES,
     encryptForOrg: (tx, ctx, plain) => w.deps.keys.encryptForOrg(tx, ctx, plain), decryptForOrg: (tx, ctx, value) => w.deps.keys.decryptForOrg(tx, ctx, value),
   })
   app = w.app({ deps: { studioLink: link } })
   openStudio()
+  project = await r.approved(packageFiles())
+  const { key } = await r.haveKey()
 
   business = await startFakeBusiness({ port: 0 })
   signInService = Bun.serve({
@@ -275,6 +283,8 @@ beforeAll(async () => {
   writeFileSync(settingsFile, settings)
   writeFileSync(clockFile, '0')
   copyFileSync(join(company.dir, 'ca.pem'), join(t.folder, 'company-ca.pem'))
+  // what the operator copied from the page of Studio
+  writeFileSync(join(t.folder, 'release-key.pem'), key!.publicKey)
   // nothing of this machine's own environment, whose proxy would be another way out
   Object.assign(t.env, { PROXY_LOGIN: LOGIN, LEDGERLY_KEY: DEV_LEDGERLY.apiKeys.clerk })
   environment = { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '', ...(process.env.SystemRoot && { SystemRoot: process.env.SystemRoot }), ...t.env, MOVED_CLOCK: clockFile }
@@ -305,15 +315,14 @@ test.skipIf(!hasOpenssl)('a day with Studio and a day without: all runs, approva
 
   // ── a release of Studio is installed and activated by people of the Runtime
   const week = { endsAt: new Date(w.clock.now + 8 * DAY) }
-  const operator = await addPerson(first.program, 'Olga Personenname', { finance: ['operator', 'auditor'] }, week)
+  const operator = await addPerson(first.program, 'Olga Personenname', { finance: ['operator', 'auditor'], sandbox: ['operator'] }, week)
   const lead = await addPerson(first.program, 'Lena Personenname', { finance: ['finance-lead'] }, week)
   const administrator = await addPerson(first.program, 'Adele Personenname', { finance: ['administrator'] }, week)
   let there = first
   const ask = async (who: TestCaller, method: string, path: string, body?: unknown) => await call(there.program, who, method, `/api/v1/areas/finance${path}`, body)
-  const [one, two] = [await release('1.0.0'), await release('1.1.0')]
-  await publish([one])
+  const one = await release('1.0.0')
   await until('the Runtime has the list', async () => (await ask(operator, 'GET', '/studio/releases')).body.releases.length === 1)
-  const installed = await ask(operator, 'POST', `/studio/releases/${one.listed.digest}/install`)
+  const installed = await ask(operator, 'POST', `/studio/releases/${one.digest}/install`)
   expect([installed.status, installed.body.error]).toEqual([201, undefined])
   const identity = await ask(administrator, 'PUT', '/identities/workflow/refund/refund', { sponsor: lead.id, until: new Date(w.clock.now + 90 * DAY).toISOString().slice(0, 10), connections: { ledgerly: 'ledgerly' } })
   expect([identity.status, identity.body.error]).toEqual([200, undefined])
@@ -378,13 +387,15 @@ test.skipIf(!hasOpenssl)('a day with Studio and a day without: all runs, approva
   await untilShown('the first day is told', async () => (await numbers()).days[0]?.started === 4)
   expect((await numbers()).days).toEqual([{ day, ...zero, started: 4, done: 2, failed: 1 }])
   await untilShown('the page says what is active', async () => (await shown()).areas[0]!.active.length === 1)
-  expect((await shown()).areas[0]).toMatchObject({ open: 1, active: [{ package: 'refund', version: '1.0.0', digest: one.listed.digest }] })
+  expect((await shown()).areas[0]).toMatchObject({ open: 1, active: [{ package: 'refund', version: '1.0.0', digest: one.digest }] })
 
   // ── a day without Studio, on which it also takes the release back and brings out another one
   await closeStudio()
   await until('the Runtime notices', () => first.log.some(({ event }) => event === 'studio_away'))
-  releases = [{ ...one, listed: { ...one.listed, state: 'taken_back' } }, two]
   pass(DAY)
+  await release('1.1.0')
+  const back = await r.call(await r.fresh(c.members.A.owner), 'POST', project, `/releases/${one.id}/take-back`, { words: 'It books twice.' })
+  expect([back.status, StudioRelease.parse(back.body).state]).toEqual([200, 'taken_back'])
   const second = await startRuntime()
   there = second
   expect(await (await fetch(`${second.program.url}/health/ready`)).json()).toMatchObject({ ready: true })
@@ -424,6 +435,14 @@ test.skipIf(!hasOpenssl)('a day with Studio and a day without: all runs, approva
   expect((await start('inv-1010', '2.00')).status).toBeGreaterThanOrEqual(400)
   expect((await shown()).health!.troubles).toContainEqual({ code: 'release.taken_back', count: 1 })
 
+  // ── one that is only for tests: the area for tests takes it, and the one for real work does not
+  const draft = await release('1.2.0', true)
+  const inArea = async (area: string) => await call(second.program, operator, 'POST', `/api/v1/areas/${area}/studio/releases/${draft.digest}/install`)
+  await until('the Runtime has the list', async () => (await ask(operator, 'GET', '/studio/releases')).body.releases.length === 3)
+  const real = await inArea('finance')
+  expect([real.status, real.body.error]).toMatchObject([400, { reason: 'test_report_missing' }])
+  expect((await inArea('sandbox')).status).toBe(201)
+
   // ── what left the company
   expect([...new Set(company.asked.map(({ host, allowed }) => `${host} ${allowed}`))]).toEqual([`${HOST}:443 true`])
   const all = arrived.map(({ text }) => text).join('\n')
@@ -446,13 +465,15 @@ test.skipIf(!hasOpenssl)('a clock that is ten minutes wrong, a key that was take
   await untilShown('the clock is ahead', async () => (await shown()).clockBehindMs !== null)
   expect(Math.round((await shown()).clockBehindMs! / MINUTE)).toBe(-10)
   expect((await shown()).state).toBe('connected')
-  expect(await status()).toMatchObject({ code: 0, out: expect.stringContaining('The clock of this server is 10 minutes ahead of the clock of Studio. Put it right.') })
+  // it knows so with the answer of Studio, which can take 25 seconds when there is nothing new
+  await until('the Runtime says so', async () => (await status()).out.includes('The clock of this server is 10 minutes ahead of the clock of Studio. Put it right.'), 40_000)
+  expect((await status()).code).toBe(0)
   setApart(-10 * MINUTE)
   // the question that is open ends with every new list
-  await publish([await release('2.0.0')])
+  await release('2.0.0')
   await untilShown('the clock is behind', async () => Math.round((await shown()).clockBehindMs! / MINUTE) === 10)
   setApart(0)
-  await publish([await release('2.0.1')])
+  await release('2.0.1')
   await untilShown('the clock is right', async () => (await shown()).clockBehindMs === null)
   // here it stands with the answer, which can take 25 seconds
   await until('the Runtime says so too', async () => !(await status()).out.includes('clock'), 40_000)
