@@ -19,9 +19,11 @@ export type WaitDecision =
   | { kind: 'deadline' }
   /** This worker does not hold the run any more, and decides nothing about it. */
   | { kind: 'elsewhere' }
-export interface Attempt {
+export type Attempt = {
   attempt: number
   failures: number
+  /** How often it found something away. That is no failure. */
+  away: number
 }
 export interface Retry {
   stepKey: string
@@ -68,12 +70,12 @@ export class EngineTables {
    */
   beginStep(runId: string, stepKey: string, workerId: string, holder: string): Promise<Attempt | null> {
     return this.patiently(async () => {
-      const [row] = await this.rows<{ attempt: number; failures: number }>(
+      const [row] = await this.rows<Attempt>(
         `insert into ${ENGINE_SCHEMA}.steps as s (run_id, step_key, attempt, worker_id)
          select $1, $2, 1, $3 from ${LIBRARY_SCHEMA}.workflow_status where workflow_uuid = $1 and owner_xid = $4
          on conflict (run_id, step_key) do update
            set attempt = s.attempt + 1, worker_id = $3, started_at = now(), ended_at = null, done = false
-         returning attempt, failures`,
+         returning attempt, failures, away`,
         [runId, stepKey, workerId, holder],
       )
       return row ?? null
@@ -85,13 +87,13 @@ export class EngineTables {
     return (await this.patiently(() => this.rows(`select 1 from ${LIBRARY_SCHEMA}.workflow_status where workflow_uuid = $1 and owner_xid = $2`, [runId, holder]))).length > 0
   }
 
-  /** `final`: there is no other attempt. */
-  async endStep(runId: string, stepKey: string, attempt: number, result: { error: string | null; final: boolean }): Promise<void> {
+  /** `final`: there is no other attempt. `isAway`: it found something away, and does not count as a failure. */
+  async endStep(runId: string, stepKey: string, attempt: number, { error, final, isAway = false }: { error: string | null; final: boolean; isAway?: boolean }): Promise<void> {
     await this.patiently(() =>
       this.pool.query(
-        `update ${ENGINE_SCHEMA}.steps set ended_at = now(), done = $4, error = $5, failures = failures + $6
+        `update ${ENGINE_SCHEMA}.steps set ended_at = now(), done = $4, error = $5, failures = failures + $6, away = away + $7
          where run_id = $1 and step_key = $2 and attempt = $3 and ended_at is null`,
-        [runId, stepKey, attempt, result.final, result.error === null ? null : withoutNull(result.error).slice(0, 2000), result.error === null ? 0 : 1],
+        [runId, stepKey, attempt, final, error === null ? null : withoutNull(error).slice(0, 2000), error === null || isAway ? 0 : 1, isAway ? 1 : 0],
       ),
     )
   }

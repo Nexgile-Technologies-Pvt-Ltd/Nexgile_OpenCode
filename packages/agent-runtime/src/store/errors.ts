@@ -46,6 +46,12 @@ const AWAY = new Set<StoreProblem>(['busy', 'unreachable', 'too_slow', 'full'])
 /** Whether the same question can have an answer in a moment: the database is away, has no room, or changes over to its other machine. */
 export const isAway = (err: unknown): err is StoreError => err instanceof StoreError && AWAY.has(err.code)
 
+/**
+ * It is away, and not only slow with this one question: that one can be too large for ever. Whoever has time waits until it is back, because
+ * nobody has to change anything in the question.
+ */
+export const isDown = (err: unknown): err is StoreError => isAway(err) && err.code !== 'too_slow'
+
 /** `err` as a StoreError. Errors that are not the database's pass through unchanged. `work` names the transaction. */
 export function storeError(err: unknown, work: string): unknown {
   if (err instanceof StoreError) return err

@@ -11,6 +11,7 @@ The interface is `DurableEngine` in `packages/agent-runtime/src/contracts/engine
 | The process stops in the middle of a step | Another process, or the same one after its start, does **this step** again. A step that ended is never done again |
 | The process stops while the run waits | The run waits on. A deadline that passed meanwhile counts at once |
 | The database is away, has no connection left, has a full disk, or became a read-only copy | Steps that are at work end, and their results are written once it lets the engine write again. Nothing fails because of it. The same holds for the object store |
+| A step cannot do its work now, because something that it needs is away: the object store, a key service, the database for a question of its own | The attempt does not count. The step tries again after half a second, then 1, 2, 4 and so on up to 30 seconds, for as long as it takes. A cancel ends that, and an operator sees the run with `step_fails` |
 | Two processes hold the same run, because one was taken for dead | Only one of them can write. The other one begins no step any more, and stops |
 | A signal comes twice, too early, or after the run ended | It counts once (by its id), waits for the run, or is answered with `run_over` |
 | The clock of the machine jumps | `ctx.now()` never goes back within a run. Waits look at the clock again every second |
@@ -71,7 +72,7 @@ Over HTTP, for one area each: `GET /api/v1/areas/{area}/runs/in-trouble`, and `P
 | --- | --- | --- |
 | `program_missing` | No worker has the program of this run | Start the version of the Runtime that has it |
 | `no_worker` | Nobody holds the run | Nothing for 10 seconds. After that: start a worker |
-| `step_fails` | A step failed at least once and is tried again | Read `error` |
+| `step_fails` | A step failed at least once, or what it needs is away, and it is tried again | Read `error` |
 | `step_is_slow` | A step is at work for more than 10 minutes | Look at the system that it calls |
 
 The Runtime as a program ([runtime.md](runtime.md)) opens the engine after the database, names it at `/health/ready`, and hands its runs over at the stop. What the engine notices is in the log, with ids, codes and times, and never a value of a run:
@@ -90,7 +91,7 @@ Two schemas in the [Runtime's database](database.md), beside the tables of the a
 
 | Schema | Holds | How long rows stay |
 | --- | --- | --- |
-| `agent_engine` (`migrations/0005_engine.sql`, `0010_retries_recorded.sql`, `0046_aside.sql`) | `workers`; for each run its `steps` with their attempts, `waits`, `signals`, `cancels` and `retries` | `workers`: until the worker is gone. The others: until `forget(runId)` |
+| `agent_engine` (`migrations/0005_engine.sql`, `0010_retries_recorded.sql`, `0046_aside.sql`, `0052_steps_that_wait.sql`) | `workers`; for each run its `steps` with their attempts, `waits`, `signals`, `cancels` and `retries` | `workers`: until the worker is gone. The others: until `forget(runId)` |
 | `agent_engine_dbos` (made by `migrateEngine`) | The library's own tables: each run with its input, the result of each step, its output | Until `forget(runId)` |
 
 - Results and signals up to 64 KB stand in these tables, larger ones in the object store under `_engine/<run>/<sha256>`. So the tables hold what the run read and wrote, also personal data. Whoever deletes a run calls `forget(runId)`.

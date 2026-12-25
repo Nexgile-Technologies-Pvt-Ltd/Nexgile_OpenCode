@@ -6,6 +6,8 @@ import {
   type Json,
   NothingHappened,
   notJson,
+  NotNow,
+  notNowPauseMs,
   RunCanceled,
   type RunState,
   StepFailed,
@@ -379,15 +381,20 @@ export class MemoryEngine implements DurableEngine {
     pass.working++
     try {
       await stopHere('before')
+      let [failures, awayInARow] = [0, 0]
       for (let attempt = 1; ; attempt++) {
         pass.canceled.signal.throwIfAborted()
         const result = await this.attempt(pass, key, attempt, work, options.timeoutMs)
         await stopHere('during')
         const at = this.clock.now().getTime()
         if (result.kind === 'value') keep({ kind: 'value', value: result.value, at })
-        else if (result.again === 'never' || attempt >= options.attempts || !worthAnother(options.retryOn, result.again)) keep({ kind: 'failed', code: result.code, reason: result.reason, attempts: attempt, at })
+        else if (result.again === 'not_now' && options.retryOn !== 'never') {
+          await this.pause(pass, new Date(at + notNowPauseMs(++awayInARow)))
+          continue
+        } else if (result.again === 'never' || ++failures >= options.attempts || !worthAnother(options.retryOn, result.again)) keep({ kind: 'failed', code: result.code, reason: result.reason, attempts: Math.max(1, failures), at })
         else {
-          await this.pause(pass, new Date(at + options.backoffMs * 2 ** (attempt - 1)))
+          awayInARow = 0
+          await this.pause(pass, new Date(at + options.backoffMs * 2 ** (failures - 1)))
           continue
         }
         await stopHere('after')
@@ -418,7 +425,7 @@ export class MemoryEngine implements DurableEngine {
     attempt: number,
     work: (attempt: number, signal: AbortSignal) => Promise<Json>,
     timeoutMs: number,
-  ): Promise<{ kind: 'value'; value: Json } | { kind: 'failed'; code: StepFailure; reason: string; again: 'never' | 'nothing_happened' | 'may_have_happened' }> {
+  ): Promise<{ kind: 'value'; value: Json } | { kind: 'failed'; code: StepFailure; reason: string; again: 'never' | 'not_now' | 'nothing_happened' | 'may_have_happened' }> {
     const name = `${pass.run.runId}/${key}`
     this.begun.push(name)
     const controller = new AbortController()
@@ -448,7 +455,7 @@ export class MemoryEngine implements DurableEngine {
         return { kind: 'value', value: first.value }
       }
       const { error } = first as { error: unknown }
-      return { kind: 'failed', code: 'error', reason: messageOf(error), again: NothingHappened.is(error) ? 'nothing_happened' : 'may_have_happened' }
+      return { kind: 'failed', code: 'error', reason: messageOf(error), again: NotNow.is(error) ? 'not_now' : NothingHappened.is(error) ? 'nothing_happened' : 'may_have_happened' }
     } catch (canceled) {
       late = true
       controller.abort(canceled)
@@ -459,7 +466,7 @@ export class MemoryEngine implements DurableEngine {
   }
 }
 
-const worthAnother = (retryOn: StepOptions['retryOn'], again: 'nothing_happened' | 'may_have_happened'): boolean => retryOn === 'any_error' || (retryOn === 'before_effect' && again === 'nothing_happened')
+const worthAnother = (retryOn: StepOptions['retryOn'], again: 'not_now' | 'nothing_happened' | 'may_have_happened'): boolean => retryOn === 'any_error' || (retryOn === 'before_effect' && again === 'nothing_happened')
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 

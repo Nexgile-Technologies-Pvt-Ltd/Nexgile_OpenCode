@@ -1,5 +1,5 @@
 import { expect } from 'bun:test'
-import { type Clock, type DurableContext, type DurableEngine, type Json, NothingHappened, RunCanceled, type RunState, StepFailed, type StepOptions } from '../contracts/index.ts'
+import { type Clock, type DurableContext, type DurableEngine, type Json, NothingHappened, NotNow, RunCanceled, type RunState, StepFailed, type StepOptions } from '../contracts/index.ts'
 import { type Case, gate, rejection, runCases, until } from './cases.ts'
 import type { Program } from './memory-engine.ts'
 
@@ -246,6 +246,60 @@ export const engineCases: ReadonlyArray<Case<MakeEngine>> = [
           always: ['always', 'error', 'cut off 3', 3],
         })
         expect(tries).toEqual({ never: 1, proven: 3, 'not proven': 2, any: 2, always: 3 })
+      })
+    },
+  },
+  {
+    name: 'what is away for now is no failed attempt, whatever is allowed: the step waits until it is back, also after a stop, and errors count as before',
+    async run(make) {
+      const away = (at: number, until: number, then: () => Error | null) => (at <= until ? new NotNow('the store is away') : then())
+      const seen: Record<string, Json> = {}
+      const tries: Record<string, number> = {}
+      const main: Program = async ctx => {
+        const attempt = async (key: string, options: Pick<StepOptions, 'attempts' | 'retryOn'>, fail: (time: number) => Error | null) => {
+          const work = async () => {
+            const error = fail((tries[key] = (tries[key] ?? 0) + 1))
+            if (error) throw error
+            return 'done'
+          }
+          seen[key] = await ctx.step(key, work, { timeoutMs: 600_000, backoffMs: 0, ...options }).catch(error => (StepFailed.is(error) ? [error.reason, error.attempts] : String(error)))
+        }
+        await ctx.all([
+          () => attempt('proven', { attempts: 1, retryOn: 'before_effect' }, at => away(at, 3, () => null)),
+          () => attempt('any', { attempts: 1, retryOn: 'any_error' }, at => away(at, 3, () => null)),
+          () => attempt('between', { attempts: 3, retryOn: 'any_error' }, at => (at === 2 || at === 4 ? new NotNow('the store is away') : at < 5 ? new Error('cut off') : null)),
+          () => attempt('and then', { attempts: 2, retryOn: 'before_effect' }, at => away(at, 2, () => new NothingHappened('refused'))),
+          () => attempt('never', { attempts: 5, retryOn: 'never' }, at => away(at, 1, () => null)),
+        ], { atOnce: 5 })
+        return null
+      }
+      await scene(make, { main }, async (rig, { start, ended, see }) => {
+        await start()
+        await see('they were tried', async () => (await rig.pass(rig.tick), (tries.proven ?? 0) >= 2))
+        await rig.crash()
+        await see('all steps have ended', async () => (await rig.pass(rig.tick), Object.keys(seen).length === 5))
+        await ended('done')
+        expect(seen).toEqual({ proven: 'done', any: 'done', between: 'done', 'and then': ['refused', 2], never: ['the store is away', 1] })
+        expect(tries).toEqual({ proven: 4, any: 4, between: 5, 'and then': 4, never: 1 })
+      })
+    },
+  },
+  {
+    name: 'a run that waits for what is away can be canceled',
+    async run(make) {
+      let tries = 0
+      const main: Program = async ctx => {
+        await ctx.step('away', async () => (tries++, Promise.reject(new NotNow('the store is away'))), { timeoutMs: 600_000, attempts: 1, backoffMs: 0, retryOn: 'any_error' })
+        return null
+      }
+      await scene(make, { main }, async (rig, { start, ended, see }) => {
+        await start()
+        await see('it was tried', () => tries > 0)
+        await rig.engine.cancel('run-1', 'enough')
+        await ended('canceled')
+        const before = tries
+        await rig.pass(5 * rig.tick)
+        expect(tries).toBe(before)
       })
     },
   },

@@ -3,7 +3,8 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { DBOS, DBOSWorkflowConflictError } from '@dbos-inc/dbos-sdk'
 import { requireOwnerXid } from '@dbos-inc/dbos-sdk/internal/context'
 import { pause } from '../clock/index.ts'
-import { notJson, NothingHappened, RunCanceled, StepFailed, type DurableContext, type Json, type StepFailure, type StepOptions } from '../contracts/index.ts'
+import { notJson, NothingHappened, NotNow, notNowPauseMs, RunCanceled, StepFailed, type DurableContext, type Json, type StepFailure, type StepOptions } from '../contracts/index.ts'
+import { isDown } from '../store/index.ts'
 import type { AtWork } from './at-work.ts'
 import type { History, Kept } from './history.ts'
 import type { Patiently } from './outage.ts'
@@ -43,7 +44,8 @@ const branches = new AsyncLocalStorage<Branch>()
 const LONGEST_BACKOFF_MS = 3_600_000
 const never = <T>(): Promise<T> => new Promise<T>(() => {})
 
-type Tried = { ok: true; value: Json } | { ok: false; code: StepFailure; message: string; nothingHappened: boolean }
+/** `isAway`: what it needs is away for now. With `nothingHappened`, that is no failure. */
+type Tried = { ok: true; value: Json } | { ok: false; code: StepFailure; message: string; nothingHappened: boolean; isAway?: boolean }
 
 /** The run only waits, and no program holds it any more: this execution is over without an end of the run. */
 export class LeftTheMemory extends Error {
@@ -313,6 +315,7 @@ export class Execution implements DurableContext {
     const { tables, settings } = this.tools
     const canceled = this.cancelSignal()
     const holder = requireOwnerXid(this.runId)
+    let awayInARow = 0
     for (;;) {
       canceled.throwIfAborted()
       // Between two attempts, the next worker can go on as well
@@ -323,8 +326,8 @@ export class Execution implements DurableContext {
       // A worker that stood still for so long that the others took its runs must not begin what they have done. It can stand still here too
       const isOld = performance.now() - asked >= settings.deadAfterMs
       if (begun === null || (isOld && !(await tables.holds(this.runId, holder)))) throw new DBOSWorkflowConflictError(this.runId)
-      const { attempt, failures } = begun
-      const interruptions = attempt - 1 - failures
+      const { attempt, failures, away } = begun
+      const interruptions = attempt - 1 - failures - away
       if (interruptions >= settings.maxInterruptions) {
         const reason = `The process stopped ${interruptions} times in the middle of this step`
         await tables.endStep(this.runId, key, attempt, { error: reason, final: true })
@@ -342,12 +345,15 @@ export class Execution implements DurableContext {
         }
       }
       const worthIt = tried.code !== 'not_json' && (options.retryOn === 'any_error' || (options.retryOn === 'before_effect' && tried.nothingHappened))
-      const final = !worthIt || failures + 1 >= options.attempts
-      await tables.endStep(this.runId, key, attempt, { error: tried.message, final })
+      const isAway = worthIt && tried.isAway === true
+      const final = !worthIt || (!isAway && failures + 1 >= options.attempts)
+      await tables.endStep(this.runId, key, attempt, { error: tried.message, final, isAway })
       if (final) return this.failure(tried.code, tried.message, failures + 1)
       // A close does not wait for the pause: whoever goes on with the run makes the next attempt
       end()
-      const wait = Math.min(options.backoffMs * 2 ** failures, LONGEST_BACKOFF_MS)
+      awayInARow = isAway ? awayInARow + 1 : 0
+      // many runs wait for the same: they do not all come back at the same moment
+      const wait = isAway ? notNowPauseMs(awayInARow) * (0.5 + Math.random() / 2) : Math.min(options.backoffMs * 2 ** failures, LONGEST_BACKOFF_MS)
       await asStep({ runId: this.runId, key }, () => pause(settings.clock, wait, canceled))
     }
   }
@@ -375,7 +381,8 @@ export class Execution implements DurableContext {
           const problem = notJson(value)
           return problem === null ? { ok: true, value } : { ok: false, code: 'not_json', message: `Its result cannot be kept: ${problem}`, nothingHappened: false }
         },
-        (err: unknown): Tried => ({ ok: false, code: 'error', message: errorText(err), nothingHappened: NothingHappened.is(err) }),
+        // an error of the store proves nothing by itself: work that may have changed something throws `NotNow` when it knows
+        (err: unknown): Tried => ({ ok: false, code: 'error', message: errorText(err), nothingHappened: NothingHappened.is(err) || NotNow.is(err), isAway: NotNow.is(err) || isDown(err) }),
       )
     const first = await Promise.race([working, over])
     clearTimeout(timer)

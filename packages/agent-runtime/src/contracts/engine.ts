@@ -88,14 +88,14 @@ export interface DurableContext {
 export interface StepOptions {
   /** After this time, `signal` is aborted and the attempt has failed with the code `timeout`. */
   timeoutMs: number
-  /** How often it is tried at most, the first time counted: 1 and more. */
+  /** How often it is tried at most, the first time counted: 1 and more. An attempt that ended with `NotNow` does not count. */
   attempts: number
   /** The wait before the second attempt; it doubles before each one after it. */
   backoffMs: number
   /**
    * Which errors are worth another attempt. `never`: none. `before_effect`: only `NothingHappened`, which the work throws when it can prove
    * that nothing was changed outside. `any_error`: every error and a timeout, for work that only reads. A result that is not JSON is never
-   * tried again.
+   * tried again. `NotNow` is tried again whenever it is not `never`.
    */
   retryOn: 'never' | 'before_effect' | 'any_error'
 }
@@ -165,6 +165,21 @@ export class NothingHappened extends Error {
     return named(error, 'NothingHappened')
   }
 }
+
+/**
+ * The work of a step throws it when something that it needs is away for now, such as the object store or a key service, and it can prove that
+ * nothing was changed outside. That is no failed attempt: the engine tries again, with longer and longer pauses, until it is back or the run is
+ * canceled. Whoever throws it has to know that it will pass: for an error that stays, the run would wait for ever.
+ */
+export class NotNow extends Error {
+  override readonly name = 'NotNow'
+  static is(error: unknown): error is NotNow {
+    return named(error, 'NotNow')
+  }
+}
+
+/** The pause after so many attempts in a row that ended with `NotNow`. */
+export const notNowPauseMs = (times: number): number => Math.min(500 * 2 ** (times - 1), 30_000)
 
 export type StepFailure = 'error' | 'timeout' | 'not_json'
 

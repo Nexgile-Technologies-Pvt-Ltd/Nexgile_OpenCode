@@ -6,7 +6,7 @@ export type RunTrouble =
   | 'program_missing'
   /** Nobody holds the run. Another worker takes it soon; when this stays, no worker is there. */
   | 'no_worker'
-  /** A step failed and is tried again. */
+  /** A step failed, or what it needs is away, and it is tried again. */
   | 'step_fails'
   /** A step is at work for longer than the time that was asked for. */
   | 'step_is_slow'
@@ -52,7 +52,7 @@ export async function readOpenRuns(tables: EngineTables, options: { limit: numbe
               case when s.status = 'PENDING' and s.executor_id <> '${PUT_ASIDE}' then s.executor_id end as worker_id,
               exists (select 1 from ${ENGINE_SCHEMA}.workers w where s.attributes->>'program' = any(w.programs)) as program_known,
               s.status = 'PENDING' and (s.executor_id = '${PUT_ASIDE}' or exists (select 1 from ${ENGINE_SCHEMA}.workers w where w.worker_id = s.executor_id)) as held,
-              (select json_agg(json_build_object('step', t.step_key, 'attempt', t.attempt, 'failures', t.failures, 'since', t.started_at, 'error', t.error,
+              (select json_agg(json_build_object('step', t.step_key, 'attempt', t.attempt, 'failures', t.failures + t.away, 'since', t.started_at, 'error', t.error,
                                                  'slow', t.ended_at is null and t.started_at < now() - make_interval(secs => $1)) order by t.started_at)
                  from ${ENGINE_SCHEMA}.steps t where t.run_id = s.workflow_uuid and not t.done) as steps,
               (select json_agg(json_build_object('signal', w.signal_name, 'until', w.until, 'since', w.opened_at) order by w.opened_at)

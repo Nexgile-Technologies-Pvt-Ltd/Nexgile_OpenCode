@@ -1,7 +1,7 @@
 /** What the engine does beside the sentences of `engineTests`: what is dropped, what an operator sees, and what another process does to a run. */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import type { Json, StepOptions } from '../../contracts/index.ts'
-import { PROGRAM_ROLE } from '../../store/index.ts'
+import { type Json, NothingHappened, NotNow, type StepOptions } from '../../contracts/index.ts'
+import { PROGRAM_ROLE, StoreError } from '../../store/index.ts'
 import { createTestStore } from '../../store/testing/index.ts'
 import { migrateEngine, stepAtWork, type EngineNotice, type OpenRun, type PostgresEngine } from '../index.ts'
 import { createWorld, until, type World } from './world.ts'
@@ -12,6 +12,8 @@ let engine: PostgresEngine
 const notices: EngineNotice[] = []
 let gate = Promise.withResolvers<void>()
 let broken = true
+/** How the next attempts of `needs@1` end. After them it works. */
+let ends: Error[] = []
 const done: string[] = []
 const did = <T extends Json>(name: string, value: T) => async () => {
   done.push(name)
@@ -83,6 +85,13 @@ beforeAll(async () => {
       done.push(`${ctx.runId} tries`)
       throw new Error('not yet')
     }, { ...ONCE, attempts: 3, backoffMs: 400, retryOn: 'any_error' }),
+  )
+  engine.register('needs@1', async (ctx, retryOn) =>
+    ctx.step('need', async () => {
+      const end = ends.shift()
+      if (end) throw end
+      return 'there'
+    }, { ...ONCE, attempts: 2, retryOn: retryOn as StepOptions['retryOn'] }),
   )
   engine.register('odd@1', async () => new Date(0) as unknown as Json)
   await engine.open()
@@ -180,6 +189,42 @@ describe('a run that another worker took while this one stood still', () => {
     expect(await over('t-late')).toMatchObject({ status: 'failed', step: 'try' })
     expect(tries('t-late')).toBe(3)
   }, 20_000)
+})
+
+describe('what a step needs is away', () => {
+  const rowOf = async (runId: string) => ({ ...(await world.sql`select attempt, failures, away from agent_engine.steps where run_id = ${runId}`)[0] }) as { attempt: number; failures: number; away: number }
+  const begin = async (runId: string, retryOn: StepOptions['retryOn'], plan: Error[]) => {
+    ends = plan
+    await engine.start({ runId, program: 'needs@1', input: retryOn })
+  }
+  afterAll(async () => void (await Promise.all(['n-1', 'n-2', 'n-3', 'n-4'].map((runId) => engine.forget(runId)))))
+  const gone = () => new StoreError('unreachable', 'The object store cannot be reached.')
+
+  test('an operator sees what it waits for. It counts neither as a failure nor as a stop of the process, also for the next worker', async () => {
+    await begin('n-1', 'before_effect', [new NotNow('the store is away'), new NothingHappened('refused')])
+    await until(async () => (await rowOf('n-1')).away === 1)
+    expect((await engine.openRuns({ onlyTrouble: true })).find(({ runId }) => runId === 'n-1')).toMatchObject({ trouble: 'step_fails', steps: [{ step: 'need', attempt: 1, failures: 1, error: 'the store is away' }] })
+    // as after a night without the store, and more often than a process may stop in the middle of a step. Then another worker has to go on
+    await world.sql`update agent_engine.steps set attempt = 900, away = 900 where run_id = 'n-1'`
+    await world.sql`update agent_engine_dbos.workflow_status set executor_id = 'gone', owner_xid = null where workflow_uuid = 'n-1'`
+    expect(await over('n-1')).toEqual({ status: 'done', output: 'there' })
+    expect(await rowOf('n-1')).toEqual({ attempt: 902, failures: 1, away: 900 })
+  }, 20_000)
+
+  test('an error of our own store is enough when the step may always be tried again. Else it proves nothing', async () => {
+    await begin('n-2', 'any_error', [gone(), gone(), new Error('cut off')])
+    expect(await over('n-2')).toEqual({ status: 'done', output: 'there' })
+    expect(await rowOf('n-2')).toEqual({ attempt: 4, failures: 1, away: 2 })
+    await begin('n-3', 'before_effect', [gone()])
+    expect(await over('n-3')).toMatchObject({ status: 'failed', message: expect.stringContaining('cannot be reached') })
+  })
+
+  test('one statement that takes too long is a failure: it can be too large for ever', async () => {
+    const slow = () => new StoreError('too_slow', 'The statement was canceled.')
+    await begin('n-4', 'any_error', [slow(), slow()])
+    expect(await over('n-4')).toMatchObject({ status: 'failed', step: 'need' })
+    expect(await rowOf('n-4')).toEqual({ attempt: 2, failures: 2, away: 0 })
+  })
 })
 
 describe('values', () => {
