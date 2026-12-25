@@ -116,6 +116,8 @@ export const SecurityFinding = SecurityFindingSummary.extend({
   mayMakeWorkItem: z.boolean(),
   /** Whether the caller's role lets them change the finding and its people (Commenter or above); a Viewer reads it. */
   mayChange: z.boolean(),
+  /** Whether anybody on its list has such a role; false: the finding stays as it is until one of them gets it. */
+  someoneMayChange: z.boolean(),
 })
 export type SecurityFinding = z.infer<typeof SecurityFinding>
 
@@ -125,9 +127,15 @@ export const SecurityFindingsPage = Page(SecurityFindingSummary).extend({
 })
 export type SecurityFindingsPage = z.infer<typeof SecurityFindingsPage>
 
+export const SecurityContact = SecurityPerson.extend({
+  /** Whether their role lets them change a finding and its people (Commenter or above); a Viewer only reads what is reported. */
+  mayChangeFindings: z.boolean(),
+})
+export type SecurityContact = z.infer<typeof SecurityContact>
+
 export const SecurityContacts = z.strictObject({
   /** The people new findings go to. */
-  people: z.array(SecurityPerson).max(1_000),
+  people: z.array(SecurityContact).max(1_000),
   /** `owners`: nobody is named, so the project's Owners are the contacts. */
   source: z.enum(['named', 'owners']),
   /** Whether the caller may change them (the project's Owners). */

@@ -452,7 +452,7 @@ describe('who is on the list', () => {
     expect((await findings(P.editor, p)).items.map((f) => f.id)).toEqual([id])
     // a Viewer on the list reads, and changes nothing
     expect((await people(P.editor, 'PUT', P.viewer)).status).toBe(200)
-    expect(await read(P.viewer, id)).toMatchObject({ mayChange: false, mayMakeWorkItem: false })
+    expect(await read(P.viewer, id)).toMatchObject({ mayChange: false, mayMakeWorkItem: false, someoneMayChange: true })
     expect((await people(P.viewer, 'PUT', P.commenter)).status).toBe(403)
     expect((await call(P.viewer, 'PATCH', `${org()}/security-findings/${id}`, { version: 1, state: 'fixed' })).status).toBe(403)
     // taken off: at once, on every way in
@@ -517,6 +517,23 @@ describe('security contacts', () => {
     expect(set.body).toMatchObject({ source: 'named', people: [{ userId: P.editor.userId }] })
     expect((await named(p, [P.editor])).status).toBe(200)
     expect(await audited('specs.security_contacts.changed', p.id)).toMatchObject([{ details: { projectId: p.id, added: [P.editor.userId], removed: [] } }])
+  })
+
+  test('a contact who may only read is told apart, and a finding on whose list nobody may change it says so', async () => {
+    const p = await aProject()
+    const contacts = async () => (await call(P.owner, 'GET', `${org()}/spec-projects/${p.id}/security-contacts`)).body.people.map((x: { userId: string; mayChangeFindings: boolean }) => [x.userId, x.mayChangeFindings])
+    expect(await contacts()).toEqual([[P.owner.userId, true]])
+    // an Editor of the project whose role in the organisation is Viewer reads there too
+    await w.t.admin`update spec_project_members set role = 'editor' where project_id = ${p.id} and user_id = ${P.viewer.userId}`
+    await named(p, [P.viewer])
+    expect(await contacts()).toEqual([[P.viewer.userId, false]])
+    await report(p, {}, P.owner)
+    const id = (await findings(P.viewer, p)).items[0]!.id
+    expect(await read(P.viewer, id)).toMatchObject({ mayChange: false, someoneMayChange: false })
+    await named(p, [P.viewer, P.commenter])
+    expect(new Map(await contacts())).toEqual(new Map([[P.viewer.userId, false], [P.commenter.userId, true]]))
+    // named later: they are not on the list of the older finding
+    expect(await read(P.viewer, id)).toMatchObject({ someoneMayChange: false })
   })
 
   test('new findings go to the contacts named; the Owner who is none finds no trace of them', async () => {

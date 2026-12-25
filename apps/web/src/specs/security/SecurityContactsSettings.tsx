@@ -1,7 +1,8 @@
 /**
  * Security contacts, a tab of a project's settings (IMP-10): the people the agent's security findings go to. Everyone
  * who can see the project reads who they are; an Owner of the project or of the organisation adds and removes them (at
- * most 20). While nobody is named, the project's Owners are the contacts. Each change saves at once.
+ * most 20). While nobody is named, the project's Owners are the contacts. A contact whose role only reads is marked, and
+ * a list on which nobody may work on a finding says so. Each change saves at once.
  */
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -32,18 +33,23 @@ export function ContactsView({ contacts, people, busy, problem, said, onAdd, onR
   const named = contacts.source === 'named'
   // the Owners who are contacts because nobody is named may be named too
   const exclude = useMemo(() => new Set(named ? contacts.people.map(p => p.userId) : []), [contacts.people, named])
+  const nobodyMayChange = contacts.people.length > 0 && !contacts.people.some(p => p.mayChangeFindings)
   const full = named && contacts.people.length >= SECURITY_FINDING_LIMITS.contacts
   return (
     <div className="flex min-w-0 flex-col gap-5" data-security-contacts={contacts.source}>
       <section aria-labelledby="security-contacts-list" className={`${PROJECT_SETTINGS_SECTION} flex flex-col gap-3`}>
         <h3 id="security-contacts-list" className="text-label font-semibold">{t('specs.security.contacts.listTitle')}</h3>
         {!named && <p className="text-label-sm" data-security-contacts-owners="">{t('specs.security.contacts.owners')}</p>}
+        {nobodyMayChange && <p className="rounded-md border border-info/50 bg-info/10 px-3 py-2 text-label-sm" data-security-contacts-nobody="">{t('specs.security.contacts.nobodyMayChange')}</p>}
         <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border bg-raised">
           {contacts.people.map(person => {
             const name = person.displayName ?? unnamed
             return (
               <li key={person.userId} className="flex min-w-0 flex-wrap items-center justify-between gap-2 px-3 py-2 text-label-sm" data-security-contact={person.userId}>
-                <span className="min-w-0 font-medium wrap-anywhere" {...nameProps(name, 80)} />
+                <span className="flex min-w-0 flex-col">
+                  <span className="min-w-0 font-medium wrap-anywhere" {...nameProps(name, 80)} />
+                  {!person.mayChangeFindings && <span className="text-foreground/70" data-security-contact-reads={person.userId}>{t('specs.security.contacts.readsOnly')}</span>}
+                </span>
                 {named && contacts.mayChange && (
                   <SecondaryButton onClick={() => onRemove({ userId: person.userId, name })} disabled={busy} aria-label={t('specs.security.contacts.removeOf', { name })} data-security-contact-remove={person.userId}>{t('common.remove')}</SecondaryButton>
                 )}

@@ -107,7 +107,11 @@ async function contactsJson(tx: OrgTx, projectId: string, userId: string): Promi
   const project = await findLiveProject(tx, projectId)
   if (!project) throw new ApiError('not_found')
   const { people, source } = await contactsOf(tx, projectId)
-  return { people, source, mayChange: mayChangeContacts(await effectiveAccess(tx, { userId }, project)) }
+  return {
+    people: people.map((p) => ({ userId: p.userId, displayName: p.displayName, mayChangeFindings: p.mayChange })),
+    source,
+    mayChange: mayChangeContacts(await effectiveAccess(tx, { userId }, project)),
+  }
 }
 
 /** Replace the project's named contacts (an empty list: its Owners again). Each must have a role on the project. */
@@ -169,6 +173,7 @@ async function findingJson(tx: OrgTx, findingId: string, userId: string): Promis
     updatedAt: row.updatedAt.toISOString(),
     mayMakeWorkItem: actions.includes('workItem.write'),
     mayChange: actions.includes('document.comment'),
+    someoneMayChange: people.some((p) => p.mayChange),
   }
 }
 

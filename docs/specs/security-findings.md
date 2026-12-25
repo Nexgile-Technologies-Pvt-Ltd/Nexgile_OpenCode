@@ -18,6 +18,9 @@ there are findings.
 - A contact named today sees what is reported from now on. Somebody on the list of an older finding can add them to it.
 - A person who is no longer a contact at once stops seeing the findings they had as one. What somebody shared with them
   by name they keep, until they are taken off that finding.
+- A contact needs the Commenter role or above to work on a finding: a Viewer reads it, and changes nothing. The tab marks
+  such a contact, and says so when no contact may change anything, because a finding would then stay open. Somebody whose
+  organisation role is Viewer only reads in every project, whatever their role on it.
 - When nobody named has a role on the project any more, the Owners are the contacts again, and the organisation's Owners
   when the project has none.
 
@@ -25,7 +28,8 @@ there are findings.
 
 The people on **its own list**, while they have a role on the project. The list starts with the security contacts at the
 time of the report. Anyone on it with the Commenter role or above adds another person of the project or takes one off
-(at most 50 people); a Viewer on the list reads. Access ends with the person's next request. The last person cannot be
+(at most 50 people); a Viewer on the list reads, and the page tells them who may change it, or that nobody on the list may
+and which role to ask for. Access ends with the person's next request. The last person cannot be
 taken off, and when nobody on a list has access any more, the contacts of now do, so no finding is lost.
 
 For everyone else on the project, an Admin of the organisation too, there is no trace: no entry in the navigation, an

@@ -4,7 +4,8 @@
  *
  * - What somebody could do with the weakness (Markdown), its places in the code, how often the agent reported it and for
  *   whom, how bad it is and where it stands. Commenters and above on the list change the last two; each change sends the
- *   version the page read, and one that came too late shows the finding as it is now.
+ *   version the page read, and one that came too late shows the finding as it is now. A Viewer reads who changes them,
+ *   or that nobody on the list may.
  * - Its people: anyone on the list with the Commenter role or above adds a person of the project or takes one off. The
  *   last one stays; taking oneself off asks first, because it closes the page.
  * - **Make work item** (Editors and above) with words the whole project may read (`MakeWorkItemDialog`).
@@ -126,6 +127,7 @@ export function FindingView({ orgSlug, projectKey, finding, me, people, now, bus
               </>
             )}
           </div>
+          {!finding.mayChange && <p className="text-label-sm text-foreground/70" data-finding-reads={finding.someoneMayChange ? 'others' : 'nobody'}>{t(finding.someoneMayChange ? 'specs.security.page.readsOnly' : 'specs.security.page.nobodyMayChange')}</p>}
           <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-label-sm">
             <dt className="text-foreground/70">{t('specs.security.field.kind')}</dt>
             <dd>{t(KIND_KEYS[finding.kind])}</dd>

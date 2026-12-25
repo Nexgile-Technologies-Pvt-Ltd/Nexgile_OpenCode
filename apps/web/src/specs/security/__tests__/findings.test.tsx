@@ -37,6 +37,7 @@ const finding = (overrides: Partial<SecurityFinding> = {}): SecurityFinding => (
   updatedAt: T0,
   mayMakeWorkItem: true,
   mayChange: true,
+  someoneMayChange: true,
   ...overrides,
 })
 const list = (items: SecurityFindingSummary[], overrides: Partial<PagedListSnapshot<SecurityFindingSummary>> = {}): PagedListSnapshot<SecurityFindingSummary> => ({ items, status: 'ready', error: null, hasMore: false, loadingMore: false, ...overrides })
@@ -148,6 +149,15 @@ describe('a finding', () => {
     expect(viewer).not.toMatch(/<(button|select|input|textarea)/)
     expect(viewer).toContain('data-finding-state="open"')
     expect(viewer).toContain('data-finding-severity="high"')
+    expect(viewer).toContain('data-finding-reads="others"')
+    expect(textOf(viewer)).toContain(en('specs.security.page.readsOnly'))
+    expect(changer).not.toContain('data-finding-reads')
+  })
+
+  test('a Viewer on a list on which nobody may change it reads which role to ask for', () => {
+    const viewer = showFinding(finding({ mayChange: false, mayMakeWorkItem: false, someoneMayChange: false }))
+    expect(viewer).toContain('data-finding-reads="nobody"')
+    expect(textOf(viewer)).toContain(en('specs.security.page.nobodyMayChange'))
   })
 
   test('the last person cannot be taken off; a full list offers no one more', () => {
@@ -174,7 +184,7 @@ describe('a finding', () => {
 })
 
 describe('the security contacts', () => {
-  const contacts = (overrides: Partial<SecurityContacts> = {}): SecurityContacts => ({ people: [{ userId: ME, displayName: 'Olivia Owner' }], source: 'named', mayChange: true, ...overrides })
+  const contacts = (overrides: Partial<SecurityContacts> = {}): SecurityContacts => ({ people: [{ userId: ME, displayName: 'Olivia Owner', mayChangeFindings: true }], source: 'named', mayChange: true, ...overrides })
   const show = (c: SecurityContacts) => render(<ContactsView contacts={c} people={{ status: 'loading' }} busy={false} problem={null} said="" onAdd={async () => true} onRemove={noop} />)
 
   test('named: an Owner adds and removes; everyone else reads who they are and who may change them', () => {
@@ -193,6 +203,17 @@ describe('the security contacts', () => {
     expect(markup).toContain('data-person-input')
   })
 
+  test('a contact who may only read is marked; when none may change a finding, the page says that it would stay open', () => {
+    const reader = { userId: OTHER, displayName: 'Victor Viewer', mayChangeFindings: false }
+    const both = show(contacts({ people: [...contacts().people, reader] }))
+    expect(both).toContain(`data-security-contact-reads="${OTHER}"`)
+    expect(both).not.toContain(`data-security-contact-reads="${ME}"`)
+    expect(both).not.toContain('data-security-contacts-nobody')
+    const alone = show(contacts({ people: [reader] }))
+    expect(alone).toContain('data-security-contacts-nobody')
+    expect(textOf(alone)).toContain(en('specs.security.contacts.nobodyMayChange'))
+  })
+
   test('whoever may change them reads first what somebody loses who is no contact any more', () => {
     expect(textOf(show(contacts({ source: 'owners' })))).toContain('the Owners are no longer contacts and no longer see the findings they had as one')
     expect(textOf(show(contacts()))).toContain('A person you remove no longer sees the findings they had as a contact')
@@ -201,7 +222,7 @@ describe('the security contacts', () => {
   })
 
   test('at the limit: no box to name another, and why', () => {
-    const people = Array.from({ length: SECURITY_FINDING_LIMITS.contacts }, (_, i) => ({ userId: `00000000-0000-4000-8000-${(i + 0x100).toString(16).padStart(12, '0')}`, displayName: `P${i}` }))
+    const people = Array.from({ length: SECURITY_FINDING_LIMITS.contacts }, (_, i) => ({ userId: `00000000-0000-4000-8000-${(i + 0x100).toString(16).padStart(12, '0')}`, displayName: `P${i}`, mayChangeFindings: true }))
     expect(show(contacts({ people }))).not.toContain('data-person-input')
     expect(textOf(show(contacts({ people })))).toContain('at most 20')
   })

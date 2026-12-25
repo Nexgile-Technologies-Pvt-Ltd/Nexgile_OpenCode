@@ -3,10 +3,10 @@
  * the reads for a person that go through it. `findings.ts` has the changes and the routes, and the rule in words.
  */
 import type { OrgTx } from '@nexgile/db'
-import { SECURITY_FINDING_LIMITS, type SecurityFindingEvidence, type SecurityFindingKind, type SecurityFindingSeverity, type SecurityFindingState } from '@nexgile/platform-client'
+import { SECURITY_FINDING_LIMITS, type OrgRole, type SecurityFindingEvidence, type SecurityFindingKind, type SecurityFindingSeverity, type SecurityFindingState } from '@nexgile/platform-client'
 import { defaultResourceGrants, memberIdOf, type ResourceGrantRegistry, type ResourceGrantResolver } from '../authz/authorize.ts'
 import { ApiError } from '../http/errors.ts'
-import { effectiveAccess, findLiveProject, specsResolver } from './authz.ts'
+import { combineRoles, effectiveAccess, findLiveProject, specsActionsOf, specsResolver, type SpecsRole } from './authz.ts'
 import { uuidArray } from './work-items/rules.ts'
 
 const L = SECURITY_FINDING_LIMITS
@@ -18,8 +18,13 @@ export interface Person {
   displayName: string | null
 }
 
+export interface Contact extends Person {
+  /** Their role lets them change a finding and its people (Commenter or above). */
+  mayChange: boolean
+}
+
 export interface ContactSet {
-  people: Person[]
+  people: Contact[]
   /** `named`: a project Owner named them; `owners`: nobody named is there, so the Owners are the contacts. */
   source: 'named' | 'owners'
 }
@@ -27,10 +32,24 @@ export interface ContactSet {
 /** SQL: the membership `m` (with its project membership `pm`) has a role on the project `p`, as `combineRoles` says. */
 const hasRole = (tx: OrgTx) => tx.fragment`(m.role in ('owner', 'admin') or p.visibility = 'organisation' or pm.role is not null)`
 
+/** What decides the role of the membership `m` on the project `p`, for `mayChangeAs`. */
+interface RoleRow {
+  orgRole: OrgRole
+  projectRole: SpecsRole | null
+  visibility: 'private' | 'organisation'
+}
+const roleColumns = (tx: OrgTx) => tx.fragment`m.role as "orgRole", pm.role as "projectRole", p.visibility`
+
+/** Whether somebody with these roles changes a finding on whose list they are: what `mayChange` of a finding says of its reader. */
+function mayChangeAs(r: RoleRow): boolean {
+  const role = combineRoles(r.orgRole, r.projectRole, r.visibility)
+  return role !== null && specsActionsOf(role, r.orgRole).includes('document.comment')
+}
+
 /** The people new findings of the project go to now, oldest account first; empty only in an organisation without an Owner. */
 export async function contactsOf(tx: OrgTx, projectId: string): Promise<ContactSet> {
-  const rows = await tx.named('specs.findings.contacts')<Person & { named: boolean; projectOwner: boolean }>`
-    select m.user_id as "userId", u.display_name as "displayName", (sc.user_id is not null) as named, coalesce(pm.role = 'owner', false) as "projectOwner"
+  const rows = await tx.named('specs.findings.contacts')<Person & RoleRow & { named: boolean; projectOwner: boolean }>`
+    select m.user_id as "userId", u.display_name as "displayName", ${roleColumns(tx)}, (sc.user_id is not null) as named, coalesce(pm.role = 'owner', false) as "projectOwner"
     from memberships m
     join users u on u.id = m.user_id
     join spec_projects p on p.id = ${projectId} and p.org_id = m.org_id
@@ -38,7 +57,7 @@ export async function contactsOf(tx: OrgTx, projectId: string): Promise<ContactS
     left join spec_security_contacts sc on sc.org_id = m.org_id and sc.project_id = p.id and sc.user_id = m.user_id
     where m.org_id = ${tx.orgId} and (sc.user_id is not null or pm.role = 'owner' or m.role = 'owner') and ${hasRole(tx)}
     order by m.user_id`
-  const person = (r: Person): Person => ({ userId: r.userId, displayName: r.displayName })
+  const person = (r: Person & RoleRow): Contact => ({ userId: r.userId, displayName: r.displayName, mayChange: mayChangeAs(r) })
   const named = rows.filter((r) => r.named)
   if (named.length > 0) return { people: named.map(person), source: 'named' }
   const owners = rows.filter((r) => r.projectOwner)
@@ -152,8 +171,8 @@ export function registerFindingResolver(registry: ResourceGrantRegistry = defaul
 
 /** The people who see the finding now, in the order they came onto its list; its contacts when nobody on it can. */
 export async function peopleOf(tx: OrgTx, row: Pick<FindingRow, 'id' | 'createdAt'>, contacts: ContactSet) {
-  const rows = await tx.named('specs.findings.people')<Person & { via: 'contact' | 'added'; addedAt: Date }>`
-    select fp.user_id as "userId", u.display_name as "displayName", fp.via, fp.created_at as "addedAt"
+  const rows = await tx.named('specs.findings.people')<Person & RoleRow & { via: 'contact' | 'added'; addedAt: Date }>`
+    select fp.user_id as "userId", u.display_name as "displayName", ${roleColumns(tx)}, fp.via, fp.created_at as "addedAt"
     from restricted_finding_people fp
     join restricted_findings f on f.id = fp.finding_id and f.org_id = fp.org_id
     join spec_projects p on p.id = f.project_id and p.org_id = f.org_id
@@ -163,7 +182,7 @@ export async function peopleOf(tx: OrgTx, row: Pick<FindingRow, 'id' | 'createdA
     where fp.org_id = ${tx.orgId} and fp.finding_id = ${row.id} and ${counts(tx, contacts)} and ${hasRole(tx)}
     order by fp.created_at, fp.user_id
     limit ${L.people}`
-  return rows.length > 0 ? rows : contacts.people.slice(0, L.people).map((c) => ({ ...c, via: 'contact' as const, addedAt: row.createdAt }))
+  return rows.length > 0 ? rows.map((r) => ({ userId: r.userId, displayName: r.displayName, mayChange: mayChangeAs(r), via: r.via, addedAt: r.addedAt })) : contacts.people.slice(0, L.people).map((c) => ({ ...c, via: 'contact' as const, addedAt: row.createdAt }))
 }
 
 /** True when the web app shows `userId` the project's security findings: a contact, or a person on a finding's list. */
