@@ -17285,6 +17285,7 @@
   "specs.knowledge.scans.write": "Type the text",
   "specs.knowledge.search.byMeaning": "Found by its meaning",
   "specs.knowledge.search.label": "Search the knowledge files",
+  "specs.knowledge.search.named": "Files with these words in their name",
   "specs.knowledge.search.none": "Nothing matches “{{query}}”. Try other words, or fewer of them.",
   "specs.knowledge.search.notChecked": "Files of {{sources}} match too, but are not shown: the source did not answer just now, so we could not check whether you may still open them. Search again in a moment.",
   "specs.knowledge.search.orgFile": "Organisation file",

@@ -57,7 +57,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type DragEven
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, FilePlus2, Files, FolderOpen, NotebookPen, UploadCloud } from 'lucide-react'
 import { ListCount, ListEmpty } from '../../settings/components/SettingsList'
-import { Id, isChatKind, isKnowledgeRecordingType, KNOWLEDGE_COPY_FILES_MAX, KNOWLEDGE_DESCRIPTION_MAX_CHARS, KNOWLEDGE_FILES_PER_REQUEST, KNOWLEDGE_IMAGE_MAX_BYTES, KNOWLEDGE_NOTE_MAX_BYTES, knowledgeNameProblem, knowledgePasswordAsked, type KnowledgeCopiesBody, type KnowledgeCopy, type KnowledgeFile, type KnowledgeFileReaders, type KnowledgeFileRef, type KnowledgeFolder, type KnowledgeHit, type KnowledgeLabelList, type KnowledgeLanguage, type KnowledgeMarkWithdrawnBody, type KnowledgeOwnerBody, type KnowledgeValidityBody, type KnowledgeStateBody, type KnowledgeTrustLevel, type KnowledgeVersion, PERSONAL_DATA_REASON_MAX_CHARS, PERSONAL_DATA_REASON_MIN_CHARS, type PersonalDataCount, type PlatformClient } from '@nexgile/platform-client'
+import { Id, isChatKind, isKnowledgeRecordingType, KNOWLEDGE_COPY_FILES_MAX, KNOWLEDGE_DESCRIPTION_MAX_CHARS, KNOWLEDGE_FILES_PER_REQUEST, KNOWLEDGE_NAME_MAX_CHARS, KNOWLEDGE_IMAGE_MAX_BYTES, KNOWLEDGE_NOTE_MAX_BYTES, knowledgeNameProblem, knowledgePasswordAsked, type KnowledgeCopiesBody, type KnowledgeCopy, type KnowledgeFile, type KnowledgeFileReaders, type KnowledgeFileRef, type KnowledgeFolder, type KnowledgeHit, type KnowledgeLabelList, type KnowledgeLanguage, type KnowledgeMarkWithdrawnBody, type KnowledgeOwnerBody, type KnowledgeValidityBody, type KnowledgeStateBody, type KnowledgeTrustLevel, type KnowledgeVersion, PERSONAL_DATA_REASON_MAX_CHARS, PERSONAL_DATA_REASON_MIN_CHARS, type PersonalDataCount, type PlatformClient } from '@nexgile/platform-client'
 import { DangerButton, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { formatLanguageName, formatList } from '../../format'
 import { formatShortDateTime } from '../../settings/format'
@@ -565,7 +565,7 @@ export function FileRow(p: FileRowProps) {
 /** TRC-6: where the text of a file is read; null while its kill switch is off. */
 type TextHref = (fileId: string, place?: KnowledgePlace) => string | null
 
-function HitName({ hit, href }: { hit: KnowledgeHit; href: string | null }) {
+function HitName({ hit, href }: { hit: { name: string }; href: string | null }) {
   if (!href) return <span className="break-all font-medium">{hit.name}</span>
   return (
     <ShellLink href={href} className="break-all font-medium underline underline-offset-2" data-knowledge-hit-open="">
@@ -617,6 +617,30 @@ export function SearchHits({ hits, query, hrefOf }: { hits: readonly KnowledgeHi
   )
 }
 
+/** A question that can stand in a file's name: `Budget 2026`, `"Tariffs 2026.xlsx"`; the empty string when it is too long for one. */
+export function askedName(query: string): string {
+  const name = query.trim().replace(/^["“„]+|["”“]+$/g, '').trim()
+  return name.length > KNOWLEDGE_NAME_MAX_CHARS ? '' : name
+}
+
+/** The files whose name has the words of the question. The search itself reads what is in the files, not what they are called. */
+export function NamedFiles({ files, hrefOf }: { files: ReadonlyArray<{ id: string; name: string }>; hrefOf?: TextHref | null }) {
+  const { t } = useTranslation()
+  if (files.length === 0) return null
+  return (
+    <section className="flex flex-col gap-1 text-label-sm" aria-label={t('specs.knowledge.search.named')} data-knowledge-named="">
+      <p className="text-foreground/70">{t('specs.knowledge.search.named')}</p>
+      <ul className="flex flex-col gap-1">
+        {files.map((f) => (
+          <li key={f.id} data-knowledge-named-file={f.id}>
+            <HitName hit={f} href={hrefOf?.(f.id) ?? null} />
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
 /** DSI-6: the 422 is about the reason a person gave, not about the note. */
 const reasonHasPersonalData = (error: unknown) => detailString(error, 'field') === 'reason'
 
@@ -647,7 +671,7 @@ export interface KnowledgePanelProps {
 }
 
 type ListState = { status: 'loading' } | { status: 'error'; problem: SpecsProblem } | { status: 'ready'; files: KnowledgeFile[]; nextCursor: string | null; loadingMore: boolean }
-type SearchState = { status: 'idle' } | { status: 'searching'; query: string } | { status: 'done'; query: string; hits: KnowledgeHit[]; notChecked: readonly string[] } | { status: 'error'; query: string; problem: SpecsProblem }
+type SearchState = { status: 'idle' } | { status: 'searching'; query: string } | { status: 'done'; query: string; hits: KnowledgeHit[]; named: Awaited<ReturnType<FindFiles>>; notChecked: readonly string[] } | { status: 'error'; query: string; problem: SpecsProblem }
 
 /** KB-2: how often the organisation's page reads its folders and files again (a project's follows its event stream). */
 export const KNOWLEDGE_REFRESH_MS = 30_000
@@ -1616,8 +1640,13 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
     if (!q || projectId === null) return
     setSearch({ status: 'searching', query: q })
     try {
-      const answer = await client.call('specs.knowledge.search', { params: { orgId, projectId }, query: { q } })
-      setSearch({ status: 'done', query: q, hits: answer.hits, notChecked: answer.notChecked ?? [] })
+      const name = askedName(q)
+      const [answer, named] = await Promise.all([
+        client.call('specs.knowledge.search', { params: { orgId, projectId }, query: { q } }),
+        // the passages are the answer: without the names it is still one
+        name ? findFiles(name).catch(() => []) : [],
+      ])
+      setSearch({ status: 'done', query: q, hits: answer.hits, named, notChecked: answer.notChecked ?? [] })
       setAnnouncement(t('specs.knowledge.search.results', { count: answer.hits.length }))
     } catch (error) {
       setSearch({ status: 'error', query: q, problem: knowledgeProblem(error) })
@@ -1698,6 +1727,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
             </PrimaryButton>
           </form>
           {search.status === 'searching' && <p role="status" className="text-label-sm text-foreground/70">{t('specs.knowledge.search.searching')}</p>}
+          {search.status === 'done' && <NamedFiles files={search.named} hrefOf={hrefOf} />}
           {search.status === 'done' && <SearchHits hits={search.hits} query={search.query} hrefOf={hrefOf} />}
           {search.status === 'done' && <NotChecked sources={search.notChecked} />}
           {search.status === 'error' && <SpecsProblemNotice problem={search.problem} />}

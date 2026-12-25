@@ -18,7 +18,7 @@ import { DEV_FRAMES_ORIGIN } from '../../../host/frames'
 import { ProjectFrame } from '../../components/ProjectFrame'
 import { en, project, render, textOf } from '../../__tests__/fixtures'
 import { orgSettingsRegistry } from '../../../settings/pages/index'
-import { DescriptionForm, FileRow, LeftOutFiles, NotChecked, PICK_KEYS, SearchHits, StatusBadge, type FileRowProps } from '../KnowledgePanel'
+import { askedName, DescriptionForm, FileRow, LeftOutFiles, NamedFiles, NotChecked, PICK_KEYS, SearchHits, StatusBadge, type FileRowProps } from '../KnowledgePanel'
 import { addedByWords, arrivals, canManageKnowledge, isImageFile, KNOWLEDGE_ACCEPT, knowledgeContentTypeOf, knowledgeDownloadPath, knowledgeProblem, originalHref, passageWords, readAgain, reasonWords, sizeWords, statusWords, stillWorking } from '../model'
 import { noteFileName } from '../KnowledgeNotePage'
 import { eventsProjectOf } from '../../editor/registries'
@@ -477,6 +477,17 @@ describe('the parts of the page', () => {
     expect(textOf(html)).toContain('Organisation file')
     expect(html).not.toContain('<script>')
     expect(textOf(render(<SearchHits hits={[]} query="nothing" />))).toContain('Nothing matches “nothing”')
+  })
+
+  test('a question that is the name of a file finds the file', () => {
+    expect(askedName(' Budget 2026 ')).toBe('Budget 2026')
+    expect(askedName('"Tariffs 2026.xlsx"')).toBe('Tariffs 2026.xlsx')
+    expect(askedName('x'.repeat(256))).toBe('')
+    expect(render(<NamedFiles files={[]} />)).toBe('')
+    const html = render(<NamedFiles files={[{ id: 'f1', name: 'Budget 2026.xlsx' }, { id: 'f2', name: '<b>.txt' }]} hrefOf={(id) => `/text/${id}`} />)
+    expect(textOf(html)).toContain('Files with these words in their name')
+    expect(html).toContain('href="/text/f1"')
+    expect(html).toContain('&lt;b&gt;.txt')
   })
 
   test('a hit shows the words of its passage, without the marks of Markdown; a plain text file is shown as it is', () => {

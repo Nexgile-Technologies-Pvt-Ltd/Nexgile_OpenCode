@@ -105,6 +105,12 @@ test('a DOCX and a note become Ready and searchable; versions download; a secret
   await expect(first.locator('[data-knowledge-hit-path]')).toContainText('Link expiry')
   await expect(first.locator('[data-knowledge-hit-snippet]')).toContainText(/magnetic lantern policy/i)
 
+  // A file is found by its name too, though no passage of it has the words
+  await search(page, 'requirements-3')
+  await expect(page.locator('[data-knowledge-named-file]')).toHaveText(['requirements-3mb.docx'])
+  await search(page, 'magnetic lantern policy')
+  await expect(page.locator('[data-knowledge-named]')).toHaveCount(0)
+
   // Its versions, and the download link: a 302 to a 5-minute link of the stored copy
   const docx = row(page, 'requirements-3mb.docx')
   await docx.locator('[data-knowledge-versions-toggle]').click()

@@ -1243,6 +1243,9 @@ for the words of your question and for passages that mean the same, and answers 
 2. Passages with a code from the question, such as `ERR-4711` or an invoice number.
 3. The others: a passage high in both lists comes before one that is high in only one of them.
 
+On the Knowledge page, files whose name has what you typed, such as `Tariffs 2026`, stand above the list as **Files with these words in
+their name**, up to eight of the project and eight of the organisation.
+
 At most two passages of a file are listed. Of a long passage you see the place that holds the most words of your question. One that no word of your question led to says **Found by its meaning**. It can be
 about something else: a question the files do not answer may still find the passage nearest to it. Only passages you may read
 are looked at, by words and by meaning.
