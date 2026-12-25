@@ -1,12 +1,8 @@
-import { RELEASE_LIMITS, readPublicKey, verifyRelease, type TrustedKey } from '@nexgile/agent-spec/release'
-import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
+import { readPublicKey, verifyRelease, type TrustedKey } from '@nexgile/agent-spec/release'
 import type { Command } from '../command.ts'
 import { CommandError, EXIT, wrongUse } from '../exit.ts'
 import { findingsOf } from '../findings.ts'
-import { readNamed } from '../named-file.ts'
-
-/** A release cannot have more bytes: the package, the report and the statement as they are, and the heads between the files. */
-export const MOST_RELEASE_BYTES = PACKAGE_LIMITS.packageBytes + RELEASE_LIMITS.reportBytes + RELEASE_LIMITS.statementBytes + (PACKAGE_LIMITS.files + 4) * 2048
+import { MOST_RELEASE_BYTES, readNamed } from '../named-file.ts'
 
 export const verify: Command = {
   name: 'verify',

@@ -1,9 +1,14 @@
 /** Files that somebody names on the command line: archives and keys. */
 import { readFileSync, statSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { RELEASE_LIMITS } from '@nexgile/agent-spec/release'
+import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import type { Surroundings } from './command.ts'
 import { CommandError, EXIT, fileError } from './exit.ts'
 import { shown } from './folder.ts'
+
+/** A release cannot have more bytes: the package, the report and the statement as they are, and the heads between the files. */
+export const MOST_RELEASE_BYTES = PACKAGE_LIMITS.packageBytes + RELEASE_LIMITS.reportBytes + RELEASE_LIMITS.statementBytes + (PACKAGE_LIMITS.files + 4) * 2048
 
 export interface NamedFile {
   bytes: Uint8Array

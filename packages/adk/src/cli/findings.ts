@@ -1,5 +1,5 @@
 /** What is wrong with a package, said as a compiler says it, so that an editor makes a link of each line. */
-import { placeIn, readPackage, type FileProblem, type PackageFiles } from '@nexgile/agent-spec/files'
+import { placeIn, readPackage, type FileProblem, type OpenPackage, type PackageFiles } from '@nexgile/agent-spec/files'
 import { checkExpressions } from '@nexgile/agent-spec/places'
 import { pathText, type AgentPackage } from '@nexgile/agent-spec/schema'
 import { compareText } from './text.ts'
@@ -30,9 +30,11 @@ export function countFindings(findings: readonly Finding[]): string {
   return [...count('error', 'error'), ...count('warning', 'warning')].join(', ') || 'no findings'
 }
 
-/** A package that was read and checked. `package` is there when no finding is an error. */
+/** A package that was read and checked. `package` and `open` are there when no finding is an error. */
 export interface Checked {
   package: AgentPackage | null
+  /** The same with its files, as `describeChanges` takes it. */
+  open: OpenPackage | null
   findings: Finding[]
 }
 
@@ -47,5 +49,6 @@ export function checkFiles(files: PackageFiles, show: (file: string) => string, 
     for (const problem of checkExpressions(read.package.model)) findings.push(...findingsOf([{ ...problem, code: 'wrong_value', ...placeIn(files, { ...problem, code: 'wrong_value' }) }], show, problem.severity))
   }
   findings.sort((a, b) => compareText(a.file, b.file) || (a.line ?? 0) - (b.line ?? 0) || (a.column ?? 0) - (b.column ?? 0))
-  return { package: read.ok && findings.every(({ severity }) => severity === 'warning') ? read.package.model : null, findings }
+  const good = read.ok && findings.every(({ severity }) => severity === 'warning') ? read.package : null
+  return { package: good?.model ?? null, open: good, findings }
 }

@@ -31,6 +31,7 @@ nexgile-agents verify my-agent/.nexgile/my-agent-0.1.0.release.tar.gz --public-k
 | `init [folder]` | Writes a small package. It never changes a file that is there | `--name <name>`: another name than that of the folder |
 | `check [folder]` | Names every mistake of a package | |
 | `build [folder]` | Checks the package and packs it into one archive, with the same bytes on every system. Prints the path of the archive, and the digest on the error output | `--out <file>`: a place of your choice, but not in the package itself |
+| `diff <before> [after]` | Says what the change of a package means, the riskier parts first. Each side is a folder or an archive of `build` or `sign`; without `[after]`, the current folder | `--refuse-riskier`: end with 1 when a change is riskier, or when nobody can say whether it is |
 | `keygen <file>` | Makes a pair of keys: the private one in `<file>`, for you alone, and the public one in `<file>.pub`. It never replaces a key | |
 | `sign [folder]` | Checks the package, signs it and packs it into one [release](release.md). Prints the path of the release | `--released-by <person>`: who releases it, needed<br>`--key-file <file>`: the private key; without it, the variable `NEXGILE_SIGNING_KEY`<br>`--report <file>`: the report of the tests<br>`--out <file>`: a place of your choice |
 | `verify <file>` | Says who has signed a release, and that nothing was changed since, or why it is refused | `--public-key <file>`: somebody whom you trust, once or several times<br>`--require-report`: refuse a release without a report of the tests |
@@ -59,6 +60,16 @@ my-agent/workflows/sort-letter.yaml:19:11 wrong_value steps[0].kind: The kind of
 ```
 
 That is the file from where you stand, the line and the column, the code, the place in the file, and what to write. `check` prints them on the standard output; every other command prints them on the error output, because there they are why it did not work. A warning has the word `warning` before its code, and does not stop anything.
+
+## Differences
+
+`diff` reads the meaning and not the text. A comment, the order of fields and a default that is written out are no change; it names such files at the end.
+
+```
+after/ontology/actions/book-refund.yaml:22:8 riskier action.limit changed in book-refund: max "5000.00" -> "8000.00"
+```
+
+`riskier` lets the package do more, or fewer people and checks look at it. `safer` is the opposite, and `neutral` neither. `unclear` guards an action, and nobody can say from the file whether it is more or less, such as another currency. `--json` has the two values whole.
 
 ## Exit codes
 

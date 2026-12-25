@@ -24,6 +24,9 @@ const table = (rows: ReadonlyArray<readonly [string, string]>): string => {
   return rows.map(([left, right]) => `  ${left.padEnd(width)}  ${right}`).join('\n')
 }
 
+/** One text is one line. What came from a file or a Runtime can hold signs that move the cursor or turn the direction of writing: they are written out. */
+export const visible = (text: string): string => text.replaceAll(/[\p{Cc}\u200e\u200f\u2028-\u202e\u2066-\u2069]/gu, (sign) => (sign === '\n' ? '\\n' : `\\u${sign.charCodeAt(0).toString(16).padStart(4, '0')}`))
+
 function helpForAll(): string {
   return `${NAME} describes, checks, signs and installs agent packages.
 
@@ -98,7 +101,7 @@ function readCall(command: Command, args: string[]): Call {
 /** Runs one command line. It never throws. */
 export async function run(args: string[], around: Surroundings, streams: Streams): Promise<ExitCode> {
   const json = args.includes('--json')
-  const lines = (texts: readonly string[] | undefined): string => (texts ?? []).map((text) => `${text}\n`).join('')
+  const lines = (texts: readonly string[] | undefined): string => (texts ?? []).map((text) => `${visible(text)}\n`).join('')
   try {
     const [name = '', ...rest] = args
     if (['--help', '-h', 'help'].includes(name) && (rest.length === 0 || name !== 'help')) {
@@ -127,7 +130,7 @@ export async function run(args: string[], around: Surroundings, streams: Streams
     // anything else than a CommandError is a mistake of ours. Its text may hold a value that nobody should see in a log of a build server
     const known = err instanceof CommandError ? err : new CommandError(EXIT.problem, 'own_mistake', `This is a mistake of ${NAME} and not yours. Set NEXGILE_DEBUG=1 to see where it is, and tell us.`)
     if (json) streams.out(`${JSON.stringify({ ok: false, error: { code: known.code, message: known.message } }, null, 2)}\n`)
-    else streams.error(`${known.message}\n`)
+    else streams.error(`${visible(known.message)}\n`)
     if (known !== err && around.env.NEXGILE_DEBUG) streams.error(`${err instanceof Error ? err.stack : String(err)}\n`)
     return known.exit
   }

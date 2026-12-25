@@ -115,6 +115,14 @@ describe('init', () => {
 })
 
 describe('check', () => {
+  test('signs that move the cursor or turn the writing are written out, and never reach the terminal', async () => {
+    refund(join(cwd, 'p'))
+    writeFileSync(join(cwd, 'p', 'models.yaml'), 'models:\n  "a\\e[2J\\u202e\\nb": { size: 3 }\n')
+    const { out, error } = await call('check', 'p')
+    expect(out + error).not.toMatch(/[\u001b\u202e]/)
+    expect(out.split('\n')[0]).toStartWith('p/models.yaml:2:22 wrong_value models.a\\u001b[2J\\u202e\\nb: ')
+  })
+
   test('says where, as a compiler says it, from the folder in which somebody stands', async () => {
     broken(join(cwd, 'my package'))
     writeFileSync(join(cwd, 'my package', 'notes.txt'), 'x')

@@ -24,6 +24,13 @@ export const broken = (folder: string): void => {
   writeFileSync(join(folder, 'models.yaml'), 'models:\n  main: { size: 3 }\n')
 }
 
+/** Puts another text in the place of one that has to be there. */
+export function edit(path: string, from: string, to: string): void {
+  const text = readFileSync(path, 'utf8')
+  if (!text.includes(from)) throw new Error(`${path} has no ${from}`)
+  writeFileSync(path, text.replace(from, () => to))
+}
+
 const put = (folder: string, name: string, content: string | Uint8Array) => writeFileSync(join(folder, name), content)
 async function keys(folder: string): Promise<void> {
   for (const name of ['signing.pem', 'other.pem']) {
@@ -46,6 +53,12 @@ async function released(folder: string): Promise<void> {
 }
 const filesIn = (folder: string): Map<string, Uint8Array> => readFolder(folder, { cwd: folder, env: {}, ask: null, windows: false }).files
 
+function higherLimit(folder: string): void {
+  refund(join(folder, 'before'))
+  refund(join(folder, 'after'))
+  edit(join(folder, 'after/ontology/actions/book-refund.yaml'), '5000.00', '8000.00')
+}
+
 export const EXIT_CASES: ExitCase[] = [
   { command: 'init', exit: 0, says: 'an empty folder', args: ['init', 'mine'], reads: 'mine/agent-package.yaml' },
   { command: 'init', exit: 1, says: 'a file that is there', args: ['init'], make: (folder) => writeFileSync(join(folder, 'models.yaml'), 'x'), reads: 'models.yaml is there already' },
@@ -56,6 +69,9 @@ export const EXIT_CASES: ExitCase[] = [
   { command: 'build', exit: 0, says: 'the example package', args: ['build'], make: refund, reads: '.nexgile/refund-1.0.0.tar.gz' },
   { command: 'build', exit: 1, says: 'a mistake', args: ['build'], make: broken, reads: 'models.main.size' },
   { command: 'build', exit: 2, says: 'an archive in the package itself', args: ['build', '--out', 'refund.tar.gz'], make: refund, reads: 'would become a part of the package' },
+  { command: 'diff', exit: 0, says: 'a higher limit', args: ['diff', 'before', 'after'], make: higherLimit, reads: 'after/ontology/actions/book-refund.yaml:22:8 riskier action.limit changed in book-refund: max "5000.00" -> "8000.00"' },
+  { command: 'diff', exit: 1, says: 'a higher limit that somebody has to look at', args: ['diff', 'before', 'after', '--refuse-riskier'], make: higherLimit, reads: 'A person has to look at this' },
+  { command: 'diff', exit: 2, says: 'nothing to compare with', args: ['diff', 'nowhere', 'after'], make: higherLimit, reads: 'There is no folder nowhere.' },
   { command: 'keygen', exit: 0, says: 'a new pair', args: ['keygen', 'keys/mine.pem'], reads: /^keys\/mine\.pem\nkeys\/mine\.pem\.pub\n/ },
   { command: 'keygen', exit: 1, says: 'a key that is there', args: ['keygen', 'signing.pem'], make: keys, reads: 'signing.pem is there already. A key is never replaced' },
   { command: 'keygen', exit: 2, says: 'no place', args: ['keygen'], reads: 'Say where the private key goes' },
