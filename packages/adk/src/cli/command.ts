@@ -12,6 +12,8 @@ export interface Surroundings {
    * that never comes.
    */
   ask: ((question: string, before?: readonly string[]) => Promise<string>) | null
+  /** Says at once how far a long work is. The rest of the answer comes at the end. Not there with `--json`. */
+  tell?(line: string): void
   windows: boolean
 }
 

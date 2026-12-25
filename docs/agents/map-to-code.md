@@ -130,4 +130,4 @@ git diff --exit-code
 
 It fails when a file has a mistake, when an approval is not signed by Mia, and when somebody forgot to write the types again.
 
-More: [every option of these commands](command-line.md#draft-the-business-map), [what the drafts are made from](business-map.md#drafts-from-a-database), and [the same from a service](drafts-from-openapi.md).
+More: [every option of these commands](command-line.md#draft-the-business-map), [what the drafts are made from](business-map.md#drafts-from-a-database), and the same [from a service](drafts-from-openapi.md) and [from written procedures](drafts-from-documents.md).

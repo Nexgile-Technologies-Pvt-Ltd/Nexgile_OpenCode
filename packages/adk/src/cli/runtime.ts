@@ -1,10 +1,8 @@
 /** The commands that ask a Runtime: with an access key, through the company's proxy, and with the certificates that this machine trusts. */
-import { request as httpRequest, type ClientRequest, type IncomingMessage } from 'node:http'
-import { Agent, request as httpsRequest } from 'node:https'
-import { getCACertificates, type ConnectionOptions } from 'node:tls'
-import { whyNoAnswer } from '../why-no-answer.ts'
+import type { ClientRequest, IncomingMessage } from 'node:http'
 import type { Call, Option, Surroundings } from './command.ts'
 import { CommandError, EXIT, wrongUse } from './exit.ts'
+import { addressOf, noAnswer, NoAnswer, sender } from './http.ts'
 import { readNamed } from './named-file.ts'
 import { VERSION } from './version.ts'
 
@@ -20,35 +18,9 @@ export const RUNTIME_EXITS = {
 const KEY = /^nxr_[A-Za-z0-9_-]{43}$/
 /** Nothing came for so long. */
 const QUIET_MS = 30_000
+const EXAMPLE = { address: 'https://tools.example.com/agents', key: 'the access key', how: 'give the access key with --access-key-file or NEXGILE_ACCESS_KEY', what: 'a Runtime' }
 /** More than any answer of the Runtime has. */
 const MOST_BYTES = 64 * 1024 * 1024
-
-const isThisMachine = (host: string): boolean => host === 'localhost' || host === '[::1]' || /^127(?:\.\d{1,3}){3}$/.test(host)
-
-/** The address as it was given, without its last `/`. No message repeats one that is wrong: it may have a password in it. */
-function addressOf(text: string, from: string): URL {
-  const url = URL.canParse(text) ? new URL(text) : null
-  if (!url || !/^https?:$/.test(url.protocol)) throw wrongUse(`${from} is no address. Write it as https://tools.example.com/agents.`)
-  if (url.username || url.password || url.search || url.hash) throw wrongUse(`${from} has more than an address in it. Write it as https://tools.example.com/agents, and give the access key with --access-key-file or NEXGILE_ACCESS_KEY.`)
-  if (url.protocol === 'http:' && !isThisMachine(url.hostname)) throw wrongUse(`${from} begins with http://, and others in the network could read the access key. Use https://. Only a Runtime on this machine may do without.`)
-  url.pathname = url.pathname.replace(/\/+$/, '')
-  return url
-}
-
-/** Why no answer came, in words. Neither the address of the proxy nor its login is in them. */
-function noAnswer(err: unknown, at: string, env: Surroundings['env']): CommandError {
-  const { code = 'unknown error', statusCode } = err as NodeJS.ErrnoException & { statusCode?: number }
-  const why = code === 'ERR_PROXY_TUNNEL' ? `the proxy refused the connection${statusCode === undefined ? '' : ` with the status ${statusCode}`}` : whyNoAnswer(code)
-  // Node.js before 22.21 does not know the option, and says nothing about it
-  const [major = 0, minor = 0] = process.versions.node.split('.').map(Number)
-  const isBlind = (env.HTTPS_PROXY || env.https_proxy) && (major < 22 || (major === 22 && minor < 21) || (major === 24 && minor < 5) || major === 23)
-  return new CommandError(EXIT.notReachable, 'not_reachable', `Cannot reach the Runtime at ${at}: ${why} (${code}).${isBlind ? ` A proxy is set, and Node.js ${process.versions.node} does not use it. Node.js 22.21 and later does.` : ''}`)
-}
-
-function certificates(): ConnectionOptions['ca'] {
-  // also those of the system, where a company puts its own. Node.js alone takes only its own list and NODE_EXTRA_CA_CERTS
-  return typeof getCACertificates === 'function' ? [...getCACertificates('default'), ...getCACertificates('system')] : undefined
-}
 
 export interface Send {
   method?: 'GET' | 'POST' | 'DELETE'
@@ -73,16 +45,14 @@ export async function connect({ options }: Call, around: Surroundings): Promise<
   const { env } = around
   const given = options.runtime ?? env.NEXGILE_RUNTIME
   if (!given) throw wrongUse('Say which Runtime: --runtime https://tools.example.com/agents, or the variable NEXGILE_RUNTIME.')
-  const base = addressOf(given, options.runtime === undefined ? 'NEXGILE_RUNTIME' : '--runtime')
+  const base = addressOf(given, options.runtime === undefined ? 'NEXGILE_RUNTIME' : '--runtime', EXAMPLE)
   const file = options['access-key-file']
   if (file === undefined && !env.NEXGILE_ACCESS_KEY) throw wrongUse('Give the access key: --access-key-file <file>, or its text in the variable NEXGILE_ACCESS_KEY. An administrator of the area makes one.')
   const key = (file === undefined ? env.NEXGILE_ACCESS_KEY! : new TextDecoder().decode(readNamed(file, around, 'the file of an access key', 10_000).bytes)).trim()
   if (!KEY.test(key)) throw new CommandError(EXIT.problem, 'wrong_key', `${file === undefined ? 'NEXGILE_ACCESS_KEY' : file} has no access key in it. One begins with nxr_ and has 47 characters.`)
 
   const address = base.href.replace(/\/$/, '')
-  const isSecure = base.protocol === 'https:'
-  // a key for this machine never goes to a proxy
-  const secure = isSecure ? { agent: new Agent({ keepAlive: true, ca: certificates(), ...(isThisMachine(base.hostname) ? {} : { proxyEnv: env }) } as ConstructorParameters<typeof Agent>[0]) } : {}
+  const open = sender(base, env)
 
   const send = (path: string, { method = 'GET', body }: Send): Promise<{ status: number; body: Buffer; to: string | undefined }> =>
     new Promise((resolve, reject) => {
@@ -104,8 +74,8 @@ export async function connect({ options }: Call, around: Surroundings): Promise<
         response.on('error', reject)
         response.on('end', () => resolve({ status: response.statusCode!, body: Buffer.concat(parts), to: response.headers.location }))
       }
-      const request: ClientRequest = (isSecure ? httpsRequest : httpRequest)(`${address}${path}`, { method, headers, timeout: QUIET_MS, ...secure }, answered)
-      request.on('timeout', () => request.destroy(Object.assign(new Error('no answer'), { code: 'ETIMEDOUT' })))
+      const request: ClientRequest = open(path, { method, headers, timeout: QUIET_MS }, answered)
+      request.on('timeout', () => request.destroy(new NoAnswer()))
       request.on('error', reject)
       request.end(bytes)
     })
@@ -113,7 +83,7 @@ export async function connect({ options }: Call, around: Surroundings): Promise<
   const notTheRuntime = (why: string) => new CommandError(EXIT.notReachable, 'no_runtime', `What answers at ${address} is no Runtime: ${why}. Is the address right, with its path?`)
   /** The answer as JSON, or null when it is none. */
   const ask = async (path: string, what: Send): Promise<{ status: number; json: any }> => {
-    const { status, body, to } = await send(path, what).catch((err: unknown) => Promise.reject(noAnswer(err, address, env)))
+    const { status, body, to } = await send(path, what).catch((err: unknown) => Promise.reject(noAnswer(err, `the Runtime at ${address}`, env)))
     if (status >= 300 && status < 400) throw notTheRuntime(`it sends us to another address${to && URL.canParse(to) ? ` (${new URL(to).origin})` : ''}`)
     if (status === 204) return { status, json: null }
     try {

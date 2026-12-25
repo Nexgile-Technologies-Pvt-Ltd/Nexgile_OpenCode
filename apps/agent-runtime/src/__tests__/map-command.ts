@@ -9,6 +9,8 @@ import { main } from '../main.ts'
 export interface MapCommand {
   /** The folder of a package that `init` has written. */
   folder: string
+  /** The built file, for a test that starts it at a terminal. */
+  program: string
   call(args: string[], env: Record<string, string>): Promise<{ exit: number; out: string; error: string }>
   /** Every file of the package with its content, also what stands beside the map. */
   files(): Record<string, string>
@@ -29,6 +31,7 @@ export async function buildMapCommand(): Promise<MapCommand> {
   expect((await call(['init', folder], {})).exit).toBe(0)
   return {
     folder,
+    program,
     call,
     files: () => Object.fromEntries(readdirSync(folder, { recursive: true, withFileTypes: true }).filter((one) => one.isFile()).map((one) => join(one.parentPath, one.name)).sort().map((path) => [path.slice(folder.length + 1), readFileSync(path, 'utf8')])),
     remove: () => rmSync(root, { recursive: true, force: true }),
@@ -36,7 +39,7 @@ export async function buildMapCommand(): Promise<MapCommand> {
 }
 
 /** Every entry as text, without the moment when it was read. */
-const entriesOf = ({ entries }: BusinessMap): string[] => entries.map(({ kind, content, open }) => JSON.stringify([kind, content, open ?? []], (key, value: unknown) => (key === 'read_at' ? undefined : value))).sort()
+export const entriesOf = ({ entries }: BusinessMap): string[] => entries.map(({ kind, content, open }) => JSON.stringify([kind, content, open ?? []], (key, value: unknown) => (key === 'read_at' ? undefined : value))).sort()
 
 /** The same database gives the same drafts, whichever program and driver reads it. Gives their number. */
 export async function expectSameDrafts(command: MapCommand, url: string): Promise<number> {

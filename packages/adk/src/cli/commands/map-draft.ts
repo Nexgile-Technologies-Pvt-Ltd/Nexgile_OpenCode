@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { basename, resolve } from 'node:path'
+import { ENTRY_KINDS } from '@nexgile/agent-ontology'
 import { byRisk, contentText, keyOf, mergeDrafts, type EntryContent, type MapEntry, type MergeReport, type OpenPoint } from '@nexgile/agent-ontology/entry'
 import { draftFromOpenApi, operationsIn, type LeftOut } from '@nexgile/agent-ontology/from-openapi'
 import { ConnectionLost, draftFromDatabase, placeDrafts, placeOf, SqlFailed, WrongAddress } from '@nexgile/agent-ontology/from-sql'
@@ -10,22 +11,12 @@ import type { Call, Command, Result, Surroundings } from '../command.ts'
 import { CommandError, EXIT, fileError, wrongUse } from '../exit.ts'
 import { shown } from '../folder.ts'
 import { readMapFolder } from '../map-folder.ts'
+import { BY, count, FROM_WHEN, nameOf, SHOWN, WHO_OWNS, type Listed, type Source } from '../map-source.ts'
+import { MODEL_OPTIONS } from '../model.ts'
+import { fromDocuments } from '../documents.ts'
 import { difference } from '../text.ts'
 
-const BY = { kind: 'program', name: 'nexgile-agents map draft' } as const
-/** So many lines of one kind are shown. `--json` has all of them. */
-const SHOWN = 20
 const MOST_WORDS = 80
-
-const count = (n: number, word: string): string => `${n.toLocaleString('en-US')} ${word}${n === 1 ? '' : 's'}`
-
-/** What a source gave: a map with its drafts, or the list from which a person chooses. */
-type Drafted = { list: Array<{ place: string; says: string }>; word: string } | { disk: MapOnDisk; reports: MergeReport[]; leftOut: LeftOut[]; questions: string[]; notes: string[] }
-interface Source {
-  /** What it is called in the sources of the entries. */
-  name: string
-  draft(disk: MapOnDisk, said: Said, choose: readonly string[], at: string): Promise<Drafted>
-}
 
 /** `sales.*`, `GET *`: a star stands for any letters. A pattern that fits nothing is a mistake. */
 function chosen<T>(list: readonly T[], patterns: readonly string[], placeIn: (item: T) => string): T[] {
@@ -45,7 +36,7 @@ function fromOpenApi(file: string, { options }: Call, around: Surroundings): Sou
   const name = nameOf(options.name ?? basename(file).replace(/\.(?:json|ya?ml)$/i, ''))
   return {
     name,
-    async draft(disk, said, choose, readAt) {
+    async draft({ disk }, said, choose, readAt) {
       let text: string
       try {
         text = readFileSync(path, 'utf8')
@@ -55,7 +46,7 @@ function fromOpenApi(file: string, { options }: Call, around: Surroundings): Sou
       }
       const list = operationsIn(text)
       if (!list.ok) throw new CommandError(EXIT.problem, 'wrong_source', `${shown(path, around.cwd)}: ${list.message}`)
-      if (choose.length === 0) return { word: 'operation', list: list.operations.map(({ place, title, becomes, deprecated }) => ({ place, says: `${deprecated ? 'goes away' : (becomes ?? 'not used')}, ${title}` })) }
+      if (choose.length === 0) return listed('operation', list.operations.map(({ place, title, becomes, deprecated }) => ({ place, says: `${deprecated ? 'goes away' : (becomes ?? 'not used')}, ${title}` })))
       const { connection } = options
       if (connection === undefined) throw wrongUse('Say through which connection the service is called: --connection <name>, as in connections.yaml.')
       const problem = idProblem(connection)
@@ -72,6 +63,8 @@ function fromOpenApi(file: string, { options }: Call, around: Surroundings): Sou
   }
 }
 
+const listed = (word: string, list: Listed['list']): Listed => ({ list, next: `${count(list.length, word)}. Nothing was written. Choose some with --choose${list[0] ? `, such as --choose '${list[0].place}', or --choose '*' for all` : ''}.` })
+
 const ADDRESSES = 'postgres://name:password@host/database or sqlserver://name:password@host/database'
 
 function fromSql(variable: string, { options, switches }: Call, { env }: Surroundings): Source {
@@ -83,7 +76,7 @@ function fromSql(variable: string, { options, switches }: Call, { env }: Surroun
   const name = nameOf(options.name ?? (databaseIn(url) || 'database'))
   return {
     name,
-    async draft(disk, said, choose, at) {
+    async draft({ disk }, said, choose, at) {
       let opened
       try {
         opened = await openDatabase(url, name)
@@ -96,16 +89,16 @@ function fromSql(variable: string, { options, switches }: Call, { env }: Surroun
         const { name: account, tooMuch } = await reader.account()
         const rights = tooMuch.length === 0 ? [] : [`The account "${account}" may do more than read. Nothing was changed, but an account that can only read is safer: ${tooMuch.join(' ')}`]
         const list = await reader.list()
-        if (choose.length === 0) return { word: 'table', list: list.map((one) => ({ place: placeOf(one), says: `${one.kind === 'view' ? 'view, ' : ''}${count(one.columns, 'column')}${one.rows.count === null ? '' : `, about ${count(one.rows.count, 'row')}`}${one.readable ? '' : ', no right to read it'}` })) }
+        if (choose.length === 0) return listed('table', list.map((one) => ({ place: placeOf(one), says: `${one.kind === 'view' ? 'view, ' : ''}${count(one.columns, 'column')}${one.rows.count === null ? '' : `, about ${count(one.rows.count, 'row')}`}${one.readable ? '' : ', no right to read it'}` })))
         const drafts = await draftFromDatabase({ reader, tables: chosen(list, choose, placeOf), exampleValues: switches.has('example-values') })
         const placed = await placeDrafts(disk.map, reader, drafts, BY, at, said)
         const outside = [...new Set(drafts.outside.map(({ to }) => to))]
         return {
           disk: { ...disk, map: placed.map }, reports: [placed.objects, placed.links],
-          leftOut: drafts.leftOut.map(({ table, why, message }) => ({ place: table, title: table, code: why, text: message ?? why.replaceAll('_', ' ') })) as unknown as LeftOut[],
+          leftOut: drafts.leftOut.map(({ table, why, message }) => ({ place: table, title: table, code: why, text: message ?? why.replaceAll('_', ' ') })),
           questions: [
-            ...(said.owner === undefined ? ['Who is responsible for what the map says about this database? Give --owner role:… or --owner person:….'] : []),
-            ...(said.valid === undefined ? ['From which day do these entries hold? Give --from-day, such as --from-day 2027-01-01.'] : []),
+            ...(said.owner === undefined ? [WHO_OWNS('this database')] : []),
+            ...(said.valid === undefined ? [FROM_WHEN] : []),
             ...placed.questions.map(({ text }) => text),
           ],
           notes: [...rights, ...(outside.length > 0 ? [`The database also links to tables that you did not choose: ${outside.slice(0, SHOWN).join(', ')}${outside.length > SHOWN ? ', …' : ''}.`] : [])],
@@ -131,11 +124,6 @@ function databaseIn(url: string): string {
   }
 }
 
-function nameOf(text: string): string {
-  if (text.trim() === '' || text.length > PACKAGE_LIMITS.title || /[\p{Cc}\p{Cf}]/u.test(text)) throw wrongUse(`--name is one line of at most ${PACKAGE_LIMITS.title} characters.`)
-  return text
-}
-
 function saidIn({ options }: Call): Said {
   const { owner, 'from-day': day } = options
   if (owner !== undefined && !OwnerSchema.safeParse(owner).success) throw wrongUse('--owner is a role or a person, such as role:finance-head or person:mia@acme.test.')
@@ -155,50 +143,53 @@ const first = (title: string, all: readonly string[]): string[] => (all.length =
 
 export const mapDraft: Command = {
   name: 'map draft',
-  summary: 'Draft objects, links, reads and actions from a service or a database',
+  summary: 'Draft the business map from a service, a database or written procedures',
   words: '[folder]',
   options: {
     'from-openapi': { value: '<file>', says: 'The description of a service: OpenAPI 3.0 or 3.1, as JSON or YAML.' },
     'from-sql': { value: '<variable>', says: 'The name of the variable with the address of a database: PostgreSQL or SQL Server.' },
-    'from-document': { value: '<file>', says: 'A written procedure. This part is not there yet.' },
+    'from-document': { value: '<file>', many: true, says: 'The text of a written procedure, .txt or .md. A model reads it. Several together are compared with each other.' },
     choose: { value: '<pattern>', many: true, says: 'What to draft: "POST /refunds", "GET *", sales.orders, "sales.*". Without it, what there is is listed.' },
     connection: { value: '<name>', says: 'For a service: the connection through which it is called, as in connections.yaml.' },
     name: { value: '<name>', says: 'What the drafts call this source. Without it, the name of the file or of the database.' },
     owner: { value: '<owner>', says: 'Who is responsible for the drafts, such as role:finance-head. It is remembered for this source.' },
     'from-day': { value: '<day>', says: 'From which day they hold, such as 2027-01-01. It is remembered too.' },
     'example-values': { says: 'For a database: also read different values of columns that look like a list of choices.' },
+    ...MODEL_OPTIONS,
     'keep-mine': { says: 'Turn down what the source says differently from you. It comes back only when the source changes.' },
   },
   more: 'Each draft is a file below ontology/ with the state "draft" and its open questions as comments on top. An agent uses no draft. Run\nagain, it changes only drafts that nobody has touched; what is found for the others is shown as a proposal. What it has to remember is\nin .nexgile-map.json: keep that file in Git.',
   examples: [
     { line: "nexgile-agents map draft --from-openapi ledgerly.json --choose '*' --connection ledgerly --owner role:finance-head", says: 'Drafts everything that the service can do.' },
     { line: "nexgile-agents map draft --from-sql ORDERS_DATABASE_URL --choose 'sales.*'", says: 'Drafts the tables of one schema, and the links between them.' },
+    { line: 'nexgile-agents map draft --from-document refunds.txt --model claude-haiku-5-5 --model-service https://api.anthropic.com/v1 --model-key ANTHROPIC_API_KEY', says: 'Says how much a model would read, asks you, and drafts the rules of a procedure.' },
   ],
-  exits: { 0: 'The drafts are written, or nothing was new, or the list is printed.', 1: 'The source or a file of the package has a problem. Nothing was written.', 2: 'Wrong use, or a file, a folder or a variable that is not there.', 3: 'The database does not let this account in.', 4: 'The database cannot be reached.' },
+  exits: { 0: 'The drafts are written, or nothing was new, or the list is printed.', 1: 'The source or a file of the package has a problem. Nothing was written.', 2: 'Wrong use, or a file, a folder or a variable that is not there.', 3: 'The database does not let this account in, or the service of the model does not know the key.', 4: 'The database or the model cannot be reached, or cannot answer now.' },
   async run(call, around): Promise<Result> {
     const { options, lists, switches, words } = call
-    if (options['from-document'] !== undefined) throw new CommandError(EXIT.problem, 'not_there_yet', 'Drafts from a document are not there yet: they come with issue #1390.')
-    const given = (['from-openapi', 'from-sql'] as const).filter((name) => options[name] !== undefined)
-    if (given.length !== 1) throw wrongUse('Give one source: --from-openapi <file> or --from-sql <variable>.')
+    const { 'from-openapi': service, 'from-sql': variable } = options
+    const documents = lists['from-document']
+    if ([service, variable, documents].filter((given) => given !== undefined).length !== 1) throw wrongUse('Give one source: --from-openapi <file>, --from-sql <variable> or --from-document <file>.')
+    if (documents === undefined && Object.keys(MODEL_OPTIONS).some((name) => options[name] !== undefined)) throw wrongUse('--model is for documents. A service and a database are read without a model.')
     const mine = saidIn(call)
-    const source = given[0] === 'from-openapi' ? fromOpenApi(options['from-openapi']!, call, around) : fromSql(options['from-sql']!, call, around)
+    const source = service !== undefined ? fromOpenApi(service, call, around) : variable !== undefined ? fromSql(variable, call, around) : fromDocuments(documents!, call, around)
     const at = new Date().toISOString()
     const read = await readMapFolder(words[0], around, at)
     if (!read.ok) return { exit: EXIT.problem, json: {}, findings: read.findings }
     const { folder } = read
     const said = { ...folder.disk.said[source.name], ...mine }
 
-    const drafted = await source.draft(folder.disk, said, lists.choose ?? [], at)
+    const drafted = await source.draft(folder, said, lists.choose ?? [], at)
     if ('list' in drafted) {
-      const { list, word } = drafted
-      return { exit: EXIT.ok, json: { list }, lines: list.map(({ place, says }) => `${place}  ${says}`), notes: [`${count(list.length, word)}. Nothing was written. Choose some with --choose${list[0] ? `, such as --choose '${list[0].place}', or --choose '*' for all` : ''}.`] }
+      const { list, next } = drafted
+      return { exit: EXIT.ok, json: { list }, lines: list.map(({ place, says }) => `${place}  ${says}`), notes: [next] }
     }
 
-    const { reports, leftOut, questions, notes } = drafted
+    const { reports, leftOut, questions, notes, found = [], json: more = {} } = drafted
     const sum = (field: 'added' | 'updated' | 'proposed' | 'unchanged' | 'stayRemoved') => reports.flatMap((report) => report[field])
     const [added, updated, unchanged, stayRemoved] = [sum('added'), sum('updated'), sum('unchanged'), sum('stayRemoved')]
     const entries = switches.has('keep-mine') ? drafted.disk.map.entries.map(({ proposals: _, ...entry }): MapEntry => entry) : drafted.disk.map.entries
-    for (const kind of ['object', 'link', 'read', 'action'] as const) {
+    for (const kind of ENTRY_KINDS) {
       const all = entries.filter((entry) => entry.kind === kind).length
       if (all > PACKAGE_LIMITS.entries) throw tooMany(`${all.toLocaleString('en-US')} entries of the kind "${kind}"`, PACKAGE_LIMITS.entries)
     }
@@ -223,9 +214,10 @@ export const mapDraft: Command = {
     const waiting = entries.filter(({ proposals }) => proposals?.length)
     return {
       exit: EXIT.ok,
-      json: { written: changed, added, updated, unchanged, proposed: waiting.map((entry) => ({ entry: keyOf(entry), proposals: entry.proposals })), stay_removed: stayRemoved, open, questions, left_out: leftOut },
+      json: { written: changed, added, updated, unchanged, proposed: waiting.map((entry) => ({ entry: keyOf(entry), proposals: entry.proposals })), stay_removed: stayRemoved, open, questions, left_out: leftOut, ...more },
       lines: changed.map(folder.show),
       notes: [
+        ...found,
         `${count(added.length, 'new draft')}, ${updated.length} changed, ${unchanged.length} as before${stayRemoved.length > 0 ? `, ${stayRemoved.length} that you took out before` : ''}.`,
         ...notes,
         ...first('Left out:', leftOut.map(({ place, text }) => `${place}: ${text}`)),

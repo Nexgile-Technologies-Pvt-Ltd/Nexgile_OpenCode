@@ -33,5 +33,5 @@ export async function atTerminal(command: string[], options: { cwd: string; env?
   const exit = await program.exited
   program.terminal?.close()
   if (left.length > 0) throw new Error(`${left.length} answers were not asked for:\n${said}`)
-  return { exit, said: said.replaceAll(MOVES, '').replaceAll('\r\n', '\n') }
+  return { exit, said: said.replaceAll(MOVES, '').replaceAll(/\r+\n/g, '\n') }
 }

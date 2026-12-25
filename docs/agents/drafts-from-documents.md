@@ -11,7 +11,7 @@ bun run apps/agent-runtime/src/main.ts draft-map --document refunds.txt --docume
 bun run apps/agent-runtime/src/main.ts draft-map --document refunds.txt --models models.yaml --area finance --out map.json
 ```
 
-`--models` is the file with the customer's own models ([models.md](models.md)), and `--area` is the area in it whose model `main` reads. The words of the documents go to that model and to nobody else. When `map.json` is there, the drafts join it, and what a person wrote stays. When the connection breaks, the same command goes on from `map.json.reading`, and no answer is paid for twice. In code:
+`--models` is the file with the customer's own models ([models.md](models.md)), and `--area` is the area in it whose model `main` reads. The words of the documents go to that model and to nobody else. When `map.json` is there, the drafts join it, and what a person wrote stays. When the connection breaks, the same command goes on from `map.json.reading`, and no answer is paid for twice. To have the drafts as files of a package, use [`nexgile-agents map draft --from-document`](command-line.md#draft-the-business-map): it makes the same drafts, with a model that you name on the command line. In code:
 
 ```ts
 import { draftFromDocuments, estimateDocuments, placeDocumentDrafts } from '@nexgile/agent-ontology/from-documents'
@@ -82,7 +82,6 @@ Gaps are found by code, which tries each rule at its limits, just below and just
 - **Pictures** and drawn flow charts are not read, and nothing says that they are there.
 - Words such as "usually", "up to" and "from … on" are known in English and German. In another language the numbers are still looked up, but fewer unclear sentences are noticed.
 - A comparison of many rules is made in pieces, so two sentences that are far apart in very long documents meet only by their words. "No contradiction" never means that there is none.
-- `nexgile-agents map draft` does not take documents yet.
 
 ## Measured
 

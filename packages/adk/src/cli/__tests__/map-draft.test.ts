@@ -163,7 +163,7 @@ test('more than a package can hold: nothing is written', async () => {
 test('wrong use is said in one sentence, and an address is never repeated', async () => {
   const map = (args: string[], env: Record<string, string> = {}) => cli.call(['map', 'draft', 'shop', ...args], { cwd, env })
   const cases: Array<[string[], Record<string, string>, string]> = [
-    [[], {}, 'Give one source: --from-openapi <file> or --from-sql <variable>.'],
+    [[], {}, 'Give one source: --from-openapi <file>, --from-sql <variable> or --from-document <file>.'],
     [['--from-openapi', 'a.json', '--from-sql', 'ORDERS'], {}, 'Give one source'],
     [['--from-openapi', 'nowhere.json'], {}, 'There is no file nowhere.json.'],
     [['--from-openapi', 'https://ledgerly.test/openapi.json'], {}, 'Nothing is loaded from the network here.'],
