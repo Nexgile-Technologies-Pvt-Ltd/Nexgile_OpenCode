@@ -49,6 +49,7 @@ What the agent does without the door is not seen at all. An agent that also has 
 ## Set it up
 
 1. **Describe the agent in a package.** The file of the agent names its tools, and a workflow has a step for it. The cases of the agent are cases of this workflow. `packages/agent-runtime/examples/refund-clerk` is an example. The package needs [tests](test-sets.md) like every other, and they can try the actions alone. Sign, install and activate it like every [release](releases.md).
+   The agent sees each tool under the id of its file, and [with the kind in front](agent-step.md#tools) when a read and an action have the same id (`read-refund`, `action-refund`) or the id begins with a digit. Keep the description of a tool under 1,000 characters when the agent uses a model of Azure or OpenAI's API for chats: they refuse a request with more than 1,024. The Runtime can only help its own agents there.
 2. **Give the agent its identity.** An administrator names the person who answers for it, an end date and the account for each connection: `PUT /api/v1/areas/<area>/identities/agent/<package>/<agent>`, or the page of the [identities](identities.md).
 3. **Make its key.** An administrator makes an [access key](runtime.md#access-keys) on the page [People and keys](console.md#people-and-keys), with the role **Agent of another kit**, and chooses the agent and the workflow. The same with `POST /api/v1/areas/<area>/access-keys`:
 

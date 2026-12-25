@@ -10,6 +10,7 @@
 import { createHash } from 'node:crypto'
 import { parseExpression } from '@nexgile/agent-spec/expr'
 import { jsonSchemaOf, whyNotInUse, type Action, type AgentPackage, type Read } from '@nexgile/agent-spec/schema'
+import { toolNames } from '../agent-step/index.ts'
 import type { ActionGateway, ActionResult, ApprovalState, Clock, Json, JsonObject, RunScope, ToolRef } from '../contracts/index.ts'
 import { canonicalJson, spelled } from '../ledger/key.ts'
 
@@ -287,9 +288,10 @@ function toolsIn(agent: OutsideAgent, { pkg, today }: DoorRelease): DoorTool[] {
     if (!entry || whyNotInUse(entry, today) !== null) continue
     named.push({ ref: { kind, id }, entry })
   }
-  const ids = named.map(({ ref }) => ref.id)
+  // the same names as for an agent of the Runtime: the vendors of models take them
+  const names = toolNames(named.map(({ ref }) => `${ref.kind}:${ref.id}`))
   return named.map(({ ref, entry }) => ({
-    name: ids.filter((id) => id === ref.id).length > 1 ? `${ref.kind}.${ref.id}` : ref.id,
+    name: names.get(`${ref.kind}:${ref.id}`)!,
     ref,
     title: entry.title,
     description: entry.description ?? entry.title,

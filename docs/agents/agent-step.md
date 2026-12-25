@@ -16,7 +16,7 @@ Everything that a person, a document or a business system wrote is marked as dat
 
 ## Tools
 
-The model gets exactly the tools of the list `tools`, under the id of their files: `read:get-invoice` is the tool `get-invoice`. When two of them have the same id, the kind stands in front: `read-refund` and `action-refund`. Instructions may use either form. When they write `read:get-invoice`, the model is told which tool that is.
+The model gets exactly the tools of the list `tools`, under the id of their files: `read:get-invoice` is the tool `get-invoice`. When two of them have the same id, the kind stands in front: `read-refund` and `action-refund`. The same holds for an id that begins with a digit, because Google takes no such name: `read:3-way-match` is the tool `read-3-way-match`. Instructions may use either form. When they write `read:get-invoice`, the model is told which tool that is.
 
 | Kind | What happens |
 | --- | --- |

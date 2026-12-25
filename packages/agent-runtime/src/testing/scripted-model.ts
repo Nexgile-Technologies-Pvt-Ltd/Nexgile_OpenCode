@@ -4,6 +4,7 @@ import { normalizeContext } from '@earendil-works/pi-ai/utils/transcript'
 import type { Decimal, JsonObject, ModelAnswer, ModelClient, ModelFailure, ModelName, ModelRequest, ModelUsage } from '../contracts/index.ts'
 import { perMillion, sum } from '../models/decimal.ts'
 import { fromPi, toPi } from '../models/messages.ts'
+import { mustBeTaken } from './vendor-rules.ts'
 
 export type ScriptedAnswer =
   /** A text, and nothing more to do. */
@@ -31,7 +32,7 @@ const NAME: ModelName = { connection: 'made-up', model: 'scripted-1', version: '
  * the tokens are counted from the texts, and a cancel ends an answer in the middle.
  *
  * Which answer comes next is read from the messages and not counted: after a restart the same request gets the same answer. When the script
- * is over, `call` rejects, so that a test does not go on with something nobody wrote.
+ * is over, `call` rejects, so that a test does not go on with something nobody wrote. It also rejects a request that a real vendor would refuse.
  */
 export class ScriptedModel implements ModelClient {
   /** Every request, in its order. */
@@ -55,6 +56,7 @@ export class ScriptedModel implements ModelClient {
   async call(request: ModelRequest, signal?: AbortSignal): Promise<ModelAnswer> {
     signal?.throwIfAborted()
     this.requests.push(structuredClone(request))
+    mustBeTaken(request)
     const place = request.messages.filter(({ role }) => role === 'assistant').length
     const next = typeof this.script === 'function' ? this.script : this.script[place]
     if (next === undefined) throw new Error(`The script of the made-up model has no answer ${place + 1}`)

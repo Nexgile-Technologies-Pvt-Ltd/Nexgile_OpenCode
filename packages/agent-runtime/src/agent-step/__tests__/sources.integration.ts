@@ -9,6 +9,7 @@ import type { Json, ModelAnswer, ModelClient, ModelRequest } from '../../contrac
 import { type Company, company } from '../../knowledge/__tests__/company.ts'
 import { InboxClockwork } from '../../people/index.ts'
 import { listSourceAnswers } from '../../store/index.ts'
+import { mustBeTaken } from '../../testing/vendor-rules.ts'
 import { type Deciding, Decisions } from './deciding.ts'
 import { calls, says } from './support.ts'
 
@@ -36,7 +37,9 @@ class Model implements ModelClient {
   async highestCost() {
     return { kind: 'cost' as const, usd: '0.001' }
   }
-  async call({ tools, messages }: ModelRequest): Promise<ModelAnswer> {
+  async call(request: ModelRequest): Promise<ModelAnswer> {
+    mustBeTaken(request)
+    const { tools, messages } = request
     const last = messages.at(-1) as { text: string }
     if (tools.length === 0) {
       this.read.push(last.text)
@@ -182,6 +185,7 @@ class Another implements ModelClient {
   constructor(private readonly says: Json) {}
   highestCost = () => this.helper.highestCost()
   async call(request: ModelRequest): Promise<ModelAnswer> {
+    mustBeTaken(request)
     const { tools, messages } = request
     if (tools.some(({ name }) => name === 'find-rules') || (messages[0] as { text: string }).text.includes('source="document')) return this.helper.call(request)
     const next = tools[(messages.length - 1) / 2]

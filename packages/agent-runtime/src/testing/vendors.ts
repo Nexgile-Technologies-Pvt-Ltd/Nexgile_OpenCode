@@ -6,6 +6,7 @@
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { crc32 } from 'node:zlib'
+import { vendorRefuses } from './vendor-rules.ts'
 
 export type VendorShape = 'chat' | 'responses' | 'anthropic' | 'bedrock' | 'vertex'
 
@@ -48,6 +49,8 @@ export interface MadeUpVendors {
   /** `http://127.0.0.1:<port>`. */
   address: string
   seen: SeenRequest[]
+  /** Why the real vendors would not have taken requests that came here. Each of them was answered with 400, whatever the plan was. */
+  refused: string[]
   /** The bytes of an endless answer that somebody has read, or that wait in between. */
   endlessBytes: number
   /** The answers to the next requests, in their order. A function looks at the request first: for requests that come side by side. */
@@ -63,6 +66,7 @@ export const MADE_UP_VERSION = 'made-up-1-20260930'
 export async function startVendors(tls?: { key: string; cert: string }): Promise<MadeUpVendors> {
   const plans: Array<VendorPlan | ((request: SeenRequest) => VendorPlan)> = []
   const seen: SeenRequest[] = []
+  const refused: string[] = []
   const answer = (request: http.IncomingMessage, response: http.ServerResponse): void => {
     const pieces: Buffer[] = []
     request.on('data', piece => pieces.push(piece as Buffer))
@@ -79,6 +83,11 @@ export async function startVendors(tls?: { key: string; cert: string }): Promise
       seen.push(asked)
       const next = plans.shift() ?? { kind: 'text' }
       const plan = typeof next === 'function' ? next(asked) : next
+      const [fault, ...more] = vendorRefuses(shapeOf(path), asked.body, { isAzure: request.headers['api-key'] !== undefined })
+      if (fault !== undefined) {
+        refused.push(fault, ...more)
+        return void write(shapeOf(path), refusalOf(shapeOf(path), fault), response)
+      }
       if (plan.kind === 'endless') return void writeEndless(response, vendors)
       void write(shapeOf(path), plan, response)
     })
@@ -89,11 +98,13 @@ export async function startVendors(tls?: { key: string; cert: string }): Promise
   const vendors: MadeUpVendors = {
     address: `${tls ? 'https' : 'http'}://127.0.0.1:${port}`,
     seen,
+    refused,
     endlessBytes: 0,
     plan: (...next) => void plans.push(...next),
     reset: () => {
       plans.length = 0
       seen.length = 0
+      refused.length = 0
       vendors.endlessBytes = 0
     },
     close: async () => {
@@ -162,6 +173,11 @@ async function write(shape: VendorShape, plan: Exclude<VendorPlan, { kind: 'endl
     return
   }
   response.end()
+}
+
+function refusalOf(shape: VendorShape, message: string): Extract<VendorPlan, { kind: 'error' }> {
+  const code = { chat: 'invalid_request_error', responses: 'invalid_request_error', anthropic: 'invalid_request_error', bedrock: 'ValidationException', vertex: 'INVALID_ARGUMENT' }[shape]
+  return { kind: 'error', status: 400, code, message }
 }
 
 const contentType = (shape: VendorShape): string => (shape === 'bedrock' ? 'application/vnd.amazon.eventstream' : 'text/event-stream')

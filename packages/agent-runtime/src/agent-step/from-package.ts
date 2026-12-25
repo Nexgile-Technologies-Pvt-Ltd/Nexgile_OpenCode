@@ -176,7 +176,7 @@ function mentions(text: string, written: string): boolean {
 
 /**
  * The name by which the model calls each tool. Providers take no ":" in it, so it is the id of the file, with the kind in front
- * of it when two tools of the agent have the same id.
+ * of it when two tools of the agent have the same id, and when the id begins with a digit: Google wants a letter there.
  */
 export function toolNames(refs: readonly string[]): Map<string, string> {
   const uses = new Map<string, number>()
@@ -190,7 +190,7 @@ export function toolNames(refs: readonly string[]): Map<string, string> {
     names.set(ref, name)
   }
   // First those that keep their own id: nobody else may take it.
-  for (const ref of refs) if (uses.get(toolOf(ref).id) === 1) take(ref, toolOf(ref).id)
+  for (const ref of refs) if (uses.get(toolOf(ref).id) === 1 && !/^[0-9]/.test(toolOf(ref).id)) take(ref, toolOf(ref).id)
   for (const ref of refs) if (!names.has(ref)) take(ref, `${toolOf(ref).kind}-${toolOf(ref).id}`)
   return names
 }

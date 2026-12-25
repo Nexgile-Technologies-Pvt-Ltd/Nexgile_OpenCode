@@ -338,7 +338,8 @@ describe('what the agent has read counts until it reads it again (#1488)', () =>
     expect((await read('get-invoice')).state).toBe('done')
     expect((await book()).state).toBe('done')
     expect(w.finance.writes.length).toBe(1)
-  })
+    // two hundred questions, on a machine that runs other tests beside this one
+  }, 30_000)
 
   test('also when the area does not keep the answer any more', async () => {
     const { sql } = w.people

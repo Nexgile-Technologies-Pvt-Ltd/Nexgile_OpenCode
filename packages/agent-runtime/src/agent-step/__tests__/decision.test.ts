@@ -7,6 +7,7 @@ import type { ObjectData } from '@nexgile/agent-spec/schema'
 import { jsonSchemaOf } from '@nexgile/agent-spec/schema'
 import { type ActionResult, type Json, type JsonObject, type ModelAnswer, type ModelClient, type ModelRequest, questionSignal, type RunEvent, type SourceDocument } from '../../contracts/index.ts'
 import { MemorySourceAnswers } from '../../testing/memory-sources.ts'
+import { mustBeTaken } from '../../testing/vendor-rules.ts'
 import { type AgentStepRequest, type AgentStepResult, runAgentStep, type StepTool } from '../index.ts'
 import { calls, KeptRecord, nothingKept, PlayedGateway, PlayedQuestions, PlayedStops, ProcessStopped, readInvoice, says, services, stepRequest, TestContext } from './support.ts'
 
@@ -45,6 +46,7 @@ class DecidingModel implements ModelClient {
   }
   async call(request: ModelRequest): Promise<ModelAnswer> {
     this.requests.push(structuredClone(request))
+    mustBeTaken(request)
     if (isReader(request)) {
       const said = this.read(request)
       return typeof said === 'object' && said !== null && 'kind' in said ? (said as unknown as ModelAnswer) : says(JSON.stringify(said))

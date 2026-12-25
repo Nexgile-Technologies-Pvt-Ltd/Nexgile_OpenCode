@@ -26,6 +26,7 @@ import { createContentChecks, DEFAULT_CONTENT_POLICY, MemoryHiddenValues } from 
 import { MemoryRules } from '../../testing/memory-rules.ts'
 import { MemorySourceAnswers } from '../../testing/memory-sources.ts'
 import { MemoryBudgets, MemoryRights } from '../../testing/memory-teams.ts'
+import { mustBeTaken } from '../../testing/vendor-rules.ts'
 import { type AgentStepRequest, type AgentStepResult, type AgentStepServices, runAgentStep, type StepTool } from '../index.ts'
 
 /** The process stopped. Nothing in memory is left. */
@@ -175,6 +176,7 @@ export class PlayedModel implements ModelClient {
 
   async call(request: ModelRequest, signal: AbortSignal = new AbortController().signal): Promise<ModelAnswer> {
     this.requests.push(structuredClone(request))
+    mustBeTaken(request)
     const place = request.messages.filter((message) => message.role === 'assistant').length
     const played = this.script[Math.min(place, this.script.length - 1)]!
     return typeof played === 'function' ? played(request, signal) : structuredClone(played)

@@ -231,7 +231,7 @@ for (const kind of Object.keys(CLIENTS)) {
       const { w, url } = served()
       w.pkg.actions['delete-invoice'] = { ...w.pkg.actions['book-refund']!, id: 'delete-invoice' }
       const client = await speaker(kind, url, 'case-1')
-      for (const name of ['delete-invoice', 'pay-salary', 'read.get-invoice', '']) {
+      for (const name of ['delete-invoice', 'pay-salary', 'read-get-invoice', 'read.get-invoice', '']) {
         const said = await client.call(name, { invoiceId: 'inv-1' }).then((result) => (result.isError ? 'refused' : 'done'), () => 'refused')
         expect([name, said]).toEqual([name, 'refused'])
       }

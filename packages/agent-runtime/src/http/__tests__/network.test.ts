@@ -142,7 +142,7 @@ describe('openNetwork', () => {
     const before = tls.getCACertificates('default')
     try {
       const { fetch } = await open({ certificates: ['ca'] }, { ca: readFileSync(join(dir, 'ca.pem'), 'utf8') })
-      const call = async (init?: object) => (await fetch(`${vendors.address}/v1/chat/completions`, { method: 'POST', body: '{}', ...init })).ok
+      const call = async (init?: object) => (await fetch(`${vendors.address}/v1/chat/completions`, { method: 'POST', body: '{"messages":[{"role":"user","content":"Hi"}]}', ...init })).ok
       expect(await call()).toBe(true)
       expect(await call({ tls: {} })).toBe(true)
       await expect(call({ tls: { ca: tls.rootCertificates[0] } })).rejects.toThrow()

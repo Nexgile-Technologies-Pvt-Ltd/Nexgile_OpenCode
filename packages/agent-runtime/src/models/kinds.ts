@@ -166,7 +166,7 @@ export async function vendorCall(
       return {
         model,
         stream: (context, more) => bedrockConverseStreamApi().streamSimple(model, context, more),
-        options: { ...withoutFetch, env, ...(bearer !== undefined && { apiKey: bearer }) },
+        options: { ...withoutFetch, env, ...(bearer !== undefined && { apiKey: bearer }), onPayload: payload => ({ ...(payload as object), messages: takingTurns((payload as { messages?: BedrockMessage[] }).messages ?? []) }) },
         factsOf: bedrockFacts,
         secrets,
       }
@@ -194,6 +194,22 @@ export async function vendorCall(
       }
     }
   }
+}
+
+interface BedrockMessage {
+  role: string
+  content: unknown[]
+}
+
+/** Bedrock wants the two sides to take turns. Pi's adapter sends the results of tools and what the person writes after them as two messages. */
+function takingTurns(messages: readonly BedrockMessage[]): BedrockMessage[] {
+  const turns: BedrockMessage[] = []
+  for (const message of messages) {
+    const last = turns.at(-1)
+    if (last?.role === message.role) turns[turns.length - 1] = { ...last, content: [...last.content, ...message.content] }
+    else turns.push(message)
+  }
+  return turns
 }
 
 function addressOf(connection: ConnectionSettings): string {

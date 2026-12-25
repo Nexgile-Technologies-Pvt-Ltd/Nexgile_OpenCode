@@ -80,10 +80,10 @@ describe('what an outside agent sees', () => {
     const w = world()
     w.pkg.reads['book-refund'] = { ...w.pkg.reads['get-invoice']!, id: 'book-refund', title: 'Read a refund' }
     w.pkg.agents['refund-clerk']!.tools.push('read:book-refund')
-    expect((await w.door.tools(CLERK)).map(({ name, ref }) => `${name} = ${ref.kind}:${ref.id}`)).toEqual(['get-invoice = read:get-invoice', 'action.book-refund = action:book-refund', 'read.book-refund = read:book-refund'])
+    expect((await w.door.tools(CLERK)).map(({ name, ref }) => `${name} = ${ref.kind}:${ref.id}`)).toEqual(['get-invoice = read:get-invoice', 'action-book-refund = action:book-refund', 'read-book-refund = read:book-refund'])
     // each name goes to its own entry, and the bare id is no name any more
-    await w.door.call(CLERK, { tool: 'read.book-refund', input: { invoiceId: 'inv-1' }, caseId: 'c' })
-    await w.door.call(CLERK, { tool: 'action.book-refund', input: refund('inv-1', '10.00'), caseId: 'c' })
+    await w.door.call(CLERK, { tool: 'read-book-refund', input: { invoiceId: 'inv-1' }, caseId: 'c' })
+    await w.door.call(CLERK, { tool: 'action-book-refund', input: refund('inv-1', '10.00'), caseId: 'c' })
     expect(w.gateway.requests.map(({ tool }) => tool)).toEqual([{ kind: 'read', id: 'book-refund' }, { kind: 'action', id: 'book-refund' }])
     expect(await w.door.call(CLERK, { tool: 'book-refund', input: refund('inv-2', '10.00'), caseId: 'c' })).toMatchObject({ state: 'refused', code: 'not_named' })
     expect(w.gateway.requests.length).toBe(2)

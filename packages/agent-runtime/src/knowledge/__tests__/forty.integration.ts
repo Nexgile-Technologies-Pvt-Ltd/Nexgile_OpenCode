@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { calls, says } from '../../agent-step/__tests__/support.ts'
 import { closeDocuments } from '../../connectors/sharepoint/__tests__/world.ts'
 import type { ModelAnswer, ModelClient, ModelRequest } from '../../contracts/index.ts'
+import { mustBeTaken } from '../../testing/vendor-rules.ts'
 import { type Company, company } from './company.ts'
 import { measure, openHandbook, type Outcome, rowsOf } from './forty/measure.ts'
 import { type Asked, HANDBOOK, QUESTIONS } from './forty/questions.ts'
@@ -35,7 +36,9 @@ class Model implements ModelClient {
   async highestCost() {
     return { kind: 'cost' as const, usd: '0.001' }
   }
-  async call({ tools, messages }: ModelRequest): Promise<ModelAnswer> {
+  async call(request: ModelRequest): Promise<ModelAnswer> {
+    mustBeTaken(request)
+    const { tools, messages } = request
     const { question, field, said, guess } = this.asked
     const last = messages.at(-1) as { text: string }
     if (tools.length === 0) {

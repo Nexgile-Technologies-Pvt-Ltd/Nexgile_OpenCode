@@ -113,6 +113,12 @@ describe('the names of the tools', () => {
     expect(Math.max(...names.map((name) => name.length))).toBe(64)
   })
 
+  test('begin with a letter, also when the id does not: Google takes no other name', () => {
+    expect([...toolNames(['read:3-way-match', 'action:7-days', 'rule:limit', 'rule:read-3-way-match', 'agent:4-eyes'])]).toEqual([
+      ['rule:limit', 'limit'], ['rule:read-3-way-match', 'read-3-way-match'], ['read:3-way-match', 'read-3-way-match-2'], ['action:7-days', 'action-7-days'], ['agent:4-eyes', 'agent-4-eyes'],
+    ])
+  })
+
   test('are explained only where the texts of the agent use the other form', () => {
     const names = (instructions: string) => requestFor(input(changed({ instructions, tools: ['read:get-invoice', 'read:get-refund'] }))).agent.writtenNames
     expect(names('Look at the invoice.')).toEqual([])

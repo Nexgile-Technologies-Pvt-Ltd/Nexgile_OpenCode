@@ -107,6 +107,20 @@ Every request that was sent is in the record with its model, also the ones that 
 
 An entry for the operators is one row in the table `troubles` for each connection and model. When the same happens again, the row counts it. An operator takes note of it; when it happens after that, it is new again. [runtime.md](runtime.md#what-an-operator-has-to-repair) has the routes.
 
+## What a vendor would refuse
+
+A vendor refuses a request for good when a part of it breaks its rules, and what a model wrote goes back to it with the next request. So the Runtime puts these parts right before it sends them. The saved messages of the step keep what the model wrote.
+
+| What | What the vendor gets |
+| --- | --- |
+| A name of a tool that is none, such as `multi_tool_use.parallel` | The same name with `_` for each sign that is not allowed, at most 64 characters |
+| A call of a tool by the model of an agent that has none | No call, and our answer to it as a message |
+| An empty answer | Nothing. The two messages around it become one |
+| The same id for two calls | An id of its own for the second one, in the call and in its result |
+| An id from the model of another vendor that is longer than 40 characters | A short one |
+| A description of a tool with more than 1,024 characters, for Azure and OpenAI's API for chats | The first part, and the rest in the instructions |
+| Results of tools and a message after them, for Bedrock | One message |
+
 ## Keys stay inside
 
 Messages of vendors sometimes repeat the key. The Runtime takes the keys of the connection, the login of the proxy and the parts of a Google key out of each message, also in the forms that they have in an address, in JSON and in Base64. A test sends every kind of failure with the keys in it and searches all outputs.
@@ -127,4 +141,5 @@ import { networkSettings, openNetwork } from '@nexgile/agent-runtime/http'
 - In the program, `runtime.models` is the client and `runtime.network.fetch` the way to the outside (`apps/agent-runtime/src/models-part.ts`). Use this `fetch` for every call that leaves the program.
 - `createModelClient(parts)` gives the `ModelClient` of the contracts. Vendors are reached only through Pi's adapters (`@earendil-works/pi-ai`).
 - `packages/agent-runtime/src/testing/vendors.ts` starts made-up vendors on this machine: all five kinds, with each failure. Use it for a test that needs a real connection, and `ScriptedModel` for all others.
+- Both refuse a request that a real vendor would refuse. `packages/agent-runtime/src/testing/vendor-rules.ts` has the rules as the vendors publish them, with the pages. When a vendor refuses something that they let pass, add the rule there first. For a model that you write yourself in a test, call `mustBeTaken(request)`.
 - Tests: `bun test ./packages/agent-runtime/src/models ./packages/agent-runtime/src/http`.
