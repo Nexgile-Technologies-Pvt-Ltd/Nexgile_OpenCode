@@ -244,10 +244,20 @@ export class Execution implements DurableContext {
     if (found) return found
     if (this.tools.closing.aborted) return never()
     let made: Kept | undefined
+    const make = async (): Promise<Kept> => {
+      try {
+        return (made ??= await body())
+      } catch (err) {
+        if (!this.tools.closing.aborted) throw err
+        // While the process ends, nobody waits for a database that is away. That is no end of a step, and the library would write it down as one
+        written()
+        return never()
+      }
+    }
     try {
       // The library waits by itself while the database is away. It gives up when a database is there and does not let it write: then once more,
       // with the result that there is already
-      return await this.tools.patiently(() => DBOS.runStep(async () => (made ??= await body()), { name }))
+      return await this.tools.patiently(() => DBOS.runStep(make, { name }))
     } catch (err) {
       // Only the library throws here, or our own tables: what a step throws is a kept result. The library stops an execution that
       // may not write any more. The run was canceled, or another worker has it: only the database knows which
@@ -382,7 +392,7 @@ export class Execution implements DurableContext {
           await tables.endStep(this.runId, key, attempt, { error: null, final: true })
           return { ...this.keptAt(), ...kept }
         } catch (err) {
-          if (this.tools.closing.aborted) return never()
+          if (this.tools.closing.aborted) throw err
           tried = { ok: false, code: 'error', message: `Its result could not be kept: ${errorText(err)}`, nothingHappened: false }
         }
       }

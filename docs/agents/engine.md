@@ -25,7 +25,7 @@ So an action in a business system can be asked for twice: once before the stop a
 Every process that opens the engine is a worker. Workers share the runs without a leader:
 
 - A worker counts up its beat in the table `workers` every 2 seconds. One whose beat stands still for 10 seconds is gone, and another one takes its runs. Beats are compared, not times, so a wrong clock makes nobody dead. The beat has a connection of its own among those of the worker, and waits for nothing else that the worker does: one that has just taken over 20,000 runs is as punctual as one without work.
-- A worker that is asked to end (`close({ graceMs })`) begins no step, lets those at work end within `graceMs`, and gives its runs to the others at once.
+- A worker that is asked to end (`close({ graceMs })`) begins no step, lets those at work end within `graceMs`, and gives its runs to the others at once. It does not wait for a database that is away then: what it could not write is no failure, and the next worker begins that step again.
 - A single worker takes its old runs back after a restart, once its old beat stood still for 10 seconds.
 - A step during which the process stopped 50 times fails, because it may be the step that stops the process.
 - A worker that hangs and wakes up can still be in the middle of a step while another one does the same step. What the first one brings is dropped. It begins no other step of this run: before each attempt it asks the database whether it still holds the run, in the statement that notes the attempt. One moment stays: it has asked, and hangs before the first line of the step's work. Then it does this one step when it wakes up, although the other one is through with it.

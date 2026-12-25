@@ -8,9 +8,10 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { startTcpProxy } from '@nexgile/db/src/testing.ts'
 import { withCredentials } from '@nexgile/db/src/url.ts'
 import { systemClock } from '../../clock/index.ts'
-import type { Clock } from '../../contracts/index.ts'
+import { type Clock, NotNow } from '../../contracts/index.ts'
 import { PROGRAM_ROLE } from '../../store/index.ts'
 import type { EngineNotice, PostgresEngine } from '../index.ts'
+import { EngineTables } from '../tables.ts'
 import { ranAgain, STEP, trialProgram, trialResult } from './trial.ts'
 import { createWorld, until, type World } from './world.ts'
 
@@ -171,6 +172,87 @@ test('a worker that is asked to end gives its runs to the others at once, and in
   await b.end()
   expect(await look(runs)).toMatchObject({ results: [trialResult(6)], interrupted: 0, ranAgain: [] })
 }, 40_000)
+
+test('a worker is asked to end while the database is away: what it could not write is no failure of a step, and the next one goes on', async () => {
+  const direct = new URL(world.url)
+  const proxy = startTcpProxy({ host: direct.hostname, port: Number(direct.port || 5432) })
+  const throughProxy = new URL(world.url)
+  throughProxy.host = `127.0.0.1:${proxy.port}`
+  const engine = world.engine({ databaseUrl: throughProxy.href, workerId: 'cut-a', deadAfterMs: 2_000 })
+  engine.register('trial@1', here('cut-a'))
+  await engine.open()
+  // some have a step at work, and some wait for an answer
+  const runs = ids('cut', 10)
+  for (const [i, runId] of runs.entries()) await engine.start({ runId, program: 'trial@1', input: { rounds: 3, stepMs: i % 2 === 0 ? 300 : 20 } })
+  await until(async () => (await world.sql`select 1 from trial_steps where run_id like 'cut-%' limit 20`).length === 20)
+  proxy.down()
+  await Bun.sleep(400)
+  const closing = engine.close({ graceMs: 10_000 })
+  // each question to the database has failed once more, and the library of the engine can write again before the worker is gone
+  await Bun.sleep(1_500)
+  proxy.up()
+  await closing
+  const next = world.worker({ workerId: 'cut-b' })
+  await next.open
+  const over = async () => { const { PENDING = 0, ENQUEUED = 0 } = await world.counts(); return PENDING + ENQUEUED === 0 }
+  await until(over, { withinMs: 30_000, what: () => world.counts() })
+  await next.end()
+  proxy.stop()
+  expect(await world.sql`select run_id, step_key, error from agent_engine.steps where run_id like 'cut-%' and error is not null`).toHaveLength(0)
+  expect(await ended(runs)).toBe(true)
+  expect(await look(runs)).toMatchObject({ results: [trialResult(3)], ranAgain: [] })
+}, 60_000)
+
+test('what its own tables answer while the engine closes is no result, neither of a step nor of a wait', async () => {
+  const { endStep, decideWait } = EngineTables.prototype
+  let isLost = false
+  const lost = () => Promise.reject(new Error('Connection terminated unexpectedly'))
+  EngineTables.prototype.endStep = function (...input) {
+    return isLost ? lost() : endStep.apply(this, input)
+  }
+  EngineTables.prototype.decideWait = function (...input) {
+    return isLost ? lost() : decideWait.apply(this, input)
+  }
+  let works = 0
+  const open = async (workerId: string): Promise<PostgresEngine> => {
+    const engine = world.engine({ workerId })
+    engine.register('works@1', (ctx) =>
+      ctx.step('work', async () => {
+        const first = ++works === 1
+        await Bun.sleep(400)
+        // its key service is away too
+        if (first) throw new NotNow('not now')
+        return 'done'
+      }, STEP),
+    )
+    engine.register('waits@1', async (ctx) => (await ctx.waitFor('go', {})).kind)
+    await engine.open()
+    return engine
+  }
+  try {
+    const engine = await open('close-a')
+    await engine.start({ runId: 'close-works', program: 'works@1', input: null })
+    await engine.start({ runId: 'close-waits', program: 'waits@1', input: null })
+    await until(async () => works === 1 && (await world.sql`select 1 from agent_engine.waits where run_id = 'close-waits'`).length === 1)
+    const closed = engine.close({ graceMs: 5_000 })
+    isLost = true
+    // it looks at the wait once more, because its signal comes
+    await world.sql`insert into agent_engine.signals (run_id, signal_id, name, value) values ('close-waits', 's1', 'go', '{"v":1}')`
+    const from = performance.now()
+    await closed
+    const tookMs = performance.now() - from
+    isLost = false
+    const next = await open('close-b')
+    expect(await until(() => next.result('close-works'))).toEqual({ status: 'done', output: 'done' })
+    expect(await until(() => next.result('close-waits'))).toEqual({ status: 'done', output: 'signal' })
+    expect(works).toBe(2)
+    await next.close()
+    // nor does the end of an engine wait for a step that will not end there any more
+    expect(tookMs).toBeLessThan(4_000)
+  } finally {
+    Object.assign(EngineTables.prototype, { endStep, decideWait })
+  }
+}, 30_000)
 
 test('a new version starts while 100 runs are open: all of them end with the steps of their version', async () => {
   const [old, fresh] = [ids('old', 100), ids('new', 10)]
