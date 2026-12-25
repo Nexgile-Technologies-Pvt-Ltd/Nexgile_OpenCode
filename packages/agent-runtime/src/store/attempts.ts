@@ -351,7 +351,7 @@ export async function listAttempts(tx: AreaTx, which: AttemptList, limit?: numbe
   const most = limit === undefined && (which.list === 'open' || which.list === 'run') ? null : pageSize(limit, 1000, 100)
   if (which.list === 'run') {
     const ofRun = await sql<Raw>`
-      select *, input::text as input, output::text as output, error::text as error, proof::text as proof, contradiction::text as contradiction, note::text as note
+      select ${columns(tx)}
       from action_attempts where area_id = ${tx.area} and run_id = ${which.runId} order by claimed_at, id limit ${most}`
     return ofRun.map(toAttempt)
   }
