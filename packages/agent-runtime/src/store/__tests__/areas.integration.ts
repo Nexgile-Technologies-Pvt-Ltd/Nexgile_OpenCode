@@ -11,6 +11,7 @@ import { join } from 'node:path'
 import * as store from '../index.ts'
 import type { AreaTx } from '../index.ts'
 import { sqlOf } from '../internal.ts'
+import { addHistory } from '../testing/history.ts'
 import { addTestRelease, addTestRun, createTestStore, type TestStore } from '../testing/index.ts'
 
 const FOLDER = join(import.meta.dir, '..')
@@ -902,3 +903,58 @@ describe('no query is made from a text', () => {
     expect(found).toEqual([{ id: 'nasty', package: nasty, workflow: nasty, key: nasty, runId: nasty, isTry: false, keyUntil: at, createdAt: at }, []])
   })
 })
+
+/**
+ * The functions that may read very many rows of an area, and why it does not matter. Every other one costs the same after 20,000 runs as in a
+ * new area: each step of a run, each action and each page calls some of them (#1479).
+ */
+const READS_MANY: Record<string, string> = {
+  readAreaStanding: 'counts what is open, once for each look of the monitoring',
+  readStudioArea: 'counts the open runs, once for each message to Studio',
+  countStoppedRuns: 'counts the open runs that a new stop meets',
+  countOpenWork: 'an operator checks what came back from a backup',
+  listRunsOfEngine: 'as countOpenWork, page by page',
+  listNamedObjects: 'as countOpenWork',
+  countByKey: 'an administrator asks whether an old key is still needed',
+  listInbox: 'puts everything that is open for a person in its order',
+  countInbox: 'as listInbox',
+  listAgentActions: 'the page of one agent, over the actions of the last days',
+  countDoorUse: 'the page of the outside agents',
+  listReleases: 'counts the open runs of each release, for the page of the releases',
+  countOpenRunsOfWorkflows: 'as listReleases',
+  deleteRelease: 'an administrator deletes a release, which no run may have',
+  deleteOldNotices: 'cleaning up, once an hour',
+  takeOldRuns: 'cleaning up: of the runs that are old enough to go, none may in this history, so it looks at each',
+  listLostRuns: 'the check of the whole record',
+  listRunsOfList: 'gives all runs of a list, which here are 20,000',
+}
+
+test('no function reads a whole table after 20,000 runs, but for those that are named with their reason', async () => {
+  await addHistory(owner, { area: 'finance', release: await addTestRelease(t.store, 'finance', '20.0.0'), runs: 20_000 })
+  const soFar = async () => {
+    const rows = (await owner`
+      select relname as name, seq_tup_read::float8 as n from pg_stat_user_tables union all select relname || ' by ' || indexrelname, idx_tup_read::float8 from pg_stat_user_indexes`) as Array<{ name: string; n: number }>
+    return new Map(rows.map(({ name, n }) => [name, n]))
+  }
+  class Undo extends Error {}
+  const many: Record<string, string[]> = {}
+  for (const [name, { call }] of Object.entries(ATTEMPTS)) {
+    const before = await soFar()
+    await t.store
+      .inArea('finance', async (tx) => {
+        await call(tx, ids)
+        // this connection hands in its numbers with the end of the transaction, and not some time later
+        await sqlOf(tx)`select pg_stat_force_next_flush()`
+        throw new Undo()
+      })
+      // one that is refused, because a row that it names is in the other area, has read nothing
+      .catch((err: unknown) => {
+        if (!(err instanceof Undo || err instanceof store.StoreError)) throw err
+      })
+    const read = [...(await soFar())].filter(([table, n]) => n - (before.get(table) ?? 0) > 500).map(([table]) => table)
+    if (read.length > 0) many[name] = read
+  }
+  expect(Object.fromEntries(Object.entries(many).filter(([name]) => !(name in READS_MANY)))).toEqual({})
+  // and none is named that does not need it any more
+  expect(Object.keys(READS_MANY).filter((name) => !(name in many))).toEqual([])
+}, 120_000)

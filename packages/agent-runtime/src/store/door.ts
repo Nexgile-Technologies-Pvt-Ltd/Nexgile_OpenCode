@@ -107,7 +107,9 @@ export async function doorRunOfCase(tx: AreaTx, grant: DoorGrant, key: string): 
 
 /** The key of the case is free again: the next call with it begins a new run of the same case. */
 export async function letGoOfDoorCase(tx: AreaTx, runId: string, at: Date): Promise<void> {
-  await sqlOf(tx)`update cases set key_until = ${at} where area_id = ${tx.area} and run_id = ${runId} and key_until > ${at}`
+  await sqlOf(tx)`
+    update cases c set key_until = ${at} from runs r
+    where r.area_id = ${tx.area} and r.id = ${runId} and c.area_id = r.area_id and c.id = r.case_id and c.run_id = r.id and c.key_until > ${at}`
 }
 
 /**

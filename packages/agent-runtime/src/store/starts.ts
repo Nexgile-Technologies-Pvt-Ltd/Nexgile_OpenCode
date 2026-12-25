@@ -114,7 +114,7 @@ export async function listStartsToGive(tx: AreaTx, which: { runIds: readonly str
     select s.run_id as "runId", r.case_id as "caseId", r.workflow, l.digest as "releaseDigest", r.started_by_kind as kind, r.started_by as starter, s.for_person as "forPerson", s.content::text as content,
       r.created_at as "createdAt", r.input::text as input, r.input_digest, r.input_size
     from starts s join runs r on r.area_id = s.area_id and r.id = s.run_id join releases l on l.area_id = r.area_id and l.id = r.release_id
-    where s.area_id = ${tx.area} and s.begun_at is not null and s.given_at is null and (${before}::timestamptz is null or s.begun_at <= ${before}) and (${runIds}::text is null or s.run_id in (select jsonb_array_elements_text(${runIds ?? '[]'}::text::jsonb)))
+    where s.area_id = ${tx.area} and s.begun_at is not null and s.given_at is null and (${before}::timestamptz is null or s.begun_at <= ${before}) and (${runIds}::text is null or s.run_id = any(array(select jsonb_array_elements_text(${runIds ?? '[]'}::text::jsonb))))
     order by s.begun_at, s.run_id limit ${limit}`
   return rows.map(({ kind, starter, content, input, input_digest: digest, input_size: size, ...row }) => ({
     ...row, startedBy: { kind, id: starter }, content: content === null ? null : (JSON.parse(content) as Json), input: fromColumns(`runs/${row.runId}`, input, digest, size)!,
@@ -123,7 +123,8 @@ export async function listStartsToGive(tx: AreaTx, which: { runIds: readonly str
 
 /** The engine has these runs, or they are over. */
 export async function markStartsGiven(tx: AreaTx, runIds: readonly string[], at: Date): Promise<void> {
-  await sqlOf(tx)`update starts set given_at = ${at} where area_id = ${tx.area} and given_at is null and run_id in (select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb))`
+  // as a list: for a query in the "in", PostgreSQL thinks of a hundred rows, and reads the whole table for one
+  await sqlOf(tx)`update starts set given_at = ${at} where area_id = ${tx.area} and given_at is null and run_id = any(array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb)))`
 }
 
 /** Who made the access key with which a run was started, or null. */

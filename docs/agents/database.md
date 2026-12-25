@@ -187,7 +187,7 @@ On 25 December 2026, on a virtual machine with 4 processors, PostgreSQL 16.16 on
 
 - A new table or column is a new file in `packages/agent-runtime/migrations`. An applied file never changes. It only adds: no column goes away, gets another type or has to be filled by a program that does not know it, and an index on a table that is there is made `concurrently` ([migration-rules.ts](../../packages/db/src/migration-rules.ts)). A new table has `area_id` first in its key, row-level security with the policy `one_area`, and grants for `nexgile_agents` in the same file. `schema.integration.ts` says what is missing.
 - A column with a value of a case is emptied by `forget_case`, and with the record of its run. `deletion.integration.ts` writes into every column that it does not know as harmless, and says which one was forgotten.
-- A new function of the store gets a line in `areas.integration.ts`, where it is called with the ids of another area.
+- A new function of the store gets a line in `areas.integration.ts`, where it is called with the ids of another area. The last test of that file calls it again in an area with 20,000 runs, and fails when it reads a whole table. What helps: a list in `= any(array(…))` in place of a query in an `in`, two queries with `union all` in place of an `or`, and an index. A function that has to read many rows, because it counts them or an operator asks once, is named in `READS_MANY` with the reason.
 - `createTestStore` of `@nexgile/agent-runtime/store/testing` makes a database for one test file with the areas `finance` and `sales`.
 
 ```sh

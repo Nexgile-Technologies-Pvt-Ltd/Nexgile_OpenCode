@@ -74,7 +74,7 @@ describe.skipIf(!ENABLED)(`cases that are open while the version or the database
     JSON.stringify({
       approvals: await world.owner`select state, count(*)::int as count from approvals group by state`,
       runs: await world.owner`select state, count(*)::int as count from runs group by state`,
-      troubles: await world.owner`select kind, count(*)::int as count, min(message) as message from troubles group by kind`,
+      troubles: await world.owner`select code, count(*)::int as count, min(message) as message from troubles group by code`,
     })
   const waitFor = (count: number) =>
     until(`${count} approvals`, async () => (await waiting()).length === count, 2 * MINUTE).catch(async (error: Error) => {
