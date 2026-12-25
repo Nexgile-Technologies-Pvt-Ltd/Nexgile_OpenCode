@@ -1,0 +1,165 @@
+/**
+ * From the texts that a database writes to JSON, without losing a digit: exact numbers stay texts, times get a zone, and what JSON cannot
+ * hold (NaN, infinity, a day before the year 1, a file) is left out with a note and never becomes something else.
+ */
+import type { Json } from '../../contracts/index.ts'
+
+export type SimpleKind = 'text' | 'integer' | 'decimal' | 'float' | 'boolean' | 'date' | 'time' | 'moment' | 'local_moment' | 'json' | 'binary'
+export type ColumnKind = SimpleKind | { list: SimpleKind }
+
+/** Why a value is left out. */
+export type Lost = 'file' | 'no_number' | 'no_day' | 'unreadable'
+export type Read = { value: Json } | { lost: Lost }
+
+export interface Zone {
+  /** The zone of times without one. */
+  name: string
+  /** Called for a time that the clock shows twice or never. */
+  onUnclear?: () => void
+}
+
+const INTEGER = /^-?\d+$/
+const DECIMAL = /^(-?)(\d+)(?:\.(\d+))?$/
+const DAY = /^(\d{4})-(\d\d)-(\d\d)$/
+const MOMENT = /^(\d{4}-\d\d-\d\d)[ T](\d\d:\d\d:\d\d(?:\.\d{1,9})?)(Z|[+-]\d\d(?::?\d\d(?::\d\d)?)?)?$/
+
+export function toJson(text: string, kind: ColumnKind, zone: Zone): Read {
+  if (typeof kind === 'object') return list(text, kind.list, zone)
+  switch (kind) {
+    case 'text': return { value: text }
+    case 'boolean': return { value: text === 't' || text === 'true' || text === '1' }
+    case 'integer': return { value: wholeOrText(text) }
+    case 'decimal': return DECIMAL.test(text) ? { value: shortened(text) } : { lost: 'no_number' }
+    case 'float': return float(text)
+    case 'date': return DAY.test(text) && !text.startsWith('0000') ? { value: text } : { lost: 'no_day' }
+    case 'time': return { value: text }
+    case 'moment':
+    case 'local_moment': return moment(text, zone)
+    case 'json': return { value: exactJson(text) }
+    case 'binary': return { lost: 'file' }
+  }
+}
+
+/** A whole number is a number as long as JSON holds each digit of it. */
+const wholeOrText = (text: string): number | string => (Number.isSafeInteger(Number(text)) ? Number(text) : text)
+
+/** Digits behind the sixth that are only zeros say nothing: `1.50000000` is `1.500000`. An amount of a package has at most six. */
+const shortened = (text: string): string => text.replace(/(\.\d{6})0+$/, '$1')
+
+function float(text: string): Read {
+  const number = Number(text)
+  if (text.trim() === '' || !Number.isFinite(number)) return { lost: 'no_number' }
+  // the shortest text that is this number again, without an exponent as long as it can be read
+  return { value: Math.abs(number) >= 1e21 || (number !== 0 && Math.abs(number) < 1e-6) ? plain(String(number)) : String(number) }
+}
+
+/** `1.5e-7` as `0.00000015`. */
+function plain(text: string): string {
+  const [, sign = '', whole = '', fraction = '', exponent = '0'] = /^(-?)(\d+)(?:\.(\d+))?e([+-]\d+)$/.exec(text) ?? []
+  if (whole === '') return text
+  const shift = Number(exponent)
+  if (Math.abs(shift) > 40) return text
+  const digits = whole + fraction
+  const point = whole.length + shift
+  if (point <= 0) return `${sign}0.${'0'.repeat(-point)}${digits}`
+  return point >= digits.length ? `${sign}${digits}${'0'.repeat(point - digits.length)}` : `${sign}${digits.slice(0, point)}.${digits.slice(point)}`
+}
+
+function moment(text: string, zone: Zone): Read {
+  const match = MOMENT.exec(text)
+  if (!match || match[1]!.startsWith('0000')) return { lost: 'no_day' }
+  const [, day, time, offset] = match as unknown as [string, string, string, string?]
+  const fraction = /\.\d+$/.exec(time)?.[0] ?? ''
+  const local = Date.parse(`${day}T${time.slice(0, 8)}Z`)
+  if (Number.isNaN(local)) return { lost: 'no_day' }
+  const at = offset === undefined ? local - offsetOfLocal(local, zone) : local - offsetMs(offset)
+  const utc = new Date(at)
+  if (utc.getUTCFullYear() < 1 || utc.getUTCFullYear() > 9999) return { lost: 'no_day' }
+  return { value: `${utc.toISOString().slice(0, 19)}${fraction}Z` }
+}
+
+function offsetMs(offset: string): number {
+  if (offset === 'Z') return 0
+  const [hours = 0, minutes = 0, seconds = 0] = offset.slice(1).replace(/^(\d\d)(\d\d)/, '$1:$2').split(':').map(Number)
+  return (offset.startsWith('-') ? -1 : 1) * (hours * 3600 + minutes * 60 + seconds) * 1000
+}
+
+const formats = new Map<string, Intl.DateTimeFormat>()
+
+/** How far the clock of a zone is before UTC at this moment. */
+function offsetAt(at: number, zone: string): number {
+  if (zone === 'UTC') return 0
+  let format = formats.get(zone)
+  if (!format) {
+    format = new Intl.DateTimeFormat('en-US', { timeZone: zone, calendar: 'gregory', numberingSystem: 'latn', hourCycle: 'h23', era: 'short', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' })
+    formats.set(zone, format)
+  }
+  const parts = Object.fromEntries(format.formatToParts(at).map(({ type, value }) => [type, value]))
+  const shown = new Date(0)
+  shown.setUTCFullYear(parts.era === 'BC' ? 1 - Number(parts.year) : Number(parts.year), Number(parts.month) - 1, Number(parts.day))
+  shown.setUTCHours(Number(parts.hour), Number(parts.minute), Number(parts.second))
+  return shown.getTime() - Math.floor(at / 1000) * 1000
+}
+
+const DAY_MS = 86_400_000
+
+/** For a time that a clock shows, how far it is before UTC. In the hour that comes twice it is the first one. */
+function offsetOfLocal(local: number, { name, onUnclear }: Zone): number {
+  const [before, after] = [offsetAt(local - DAY_MS, name), offsetAt(local + DAY_MS, name)]
+  if (before === after) return before
+  const [first, second] = [before, after].map((offset) => offsetAt(local - offset, name) === offset)
+  if (first === second) onUnclear?.()
+  return first || !second ? before : after
+}
+
+/** JSON with each number as it was written: a whole number that JSON holds exactly stays one, every other number is a text. */
+export function exactJson(text: string): Json {
+  return JSON.parse(text, ((_key: string, value: unknown, context?: { source?: string }) => {
+    if (typeof value !== 'number') return value
+    const source = context?.source ?? String(value)
+    if (INTEGER.test(source)) return wholeOrText(source)
+    if (DECIMAL.test(source)) return shortened(source)
+    const read = float(source)
+    return 'value' in read ? read.value : source
+  }) as (key: string, value: unknown) => unknown) as Json
+}
+
+/** A list as PostgreSQL writes it: `{a,"b c",NULL,{d}}`. */
+function list(text: string, kind: SimpleKind, zone: Zone): Read {
+  // the bounds, when they do not begin at 1: [0:2]={…}
+  let at = text.startsWith('[') ? text.indexOf('=') + 1 : 0
+  const parse = (): Json[] | Lost => {
+    const items: Json[] = []
+    at++
+    while (at < text.length && text[at] !== '}') {
+      if (text[at] === ',') at++
+      if (text[at] === '{') {
+        const inner = parse()
+        if (!Array.isArray(inner)) return inner
+        items.push(inner)
+        continue
+      }
+      let item = ''
+      const isQuoted = text[at] === '"'
+      if (isQuoted) {
+        for (at++; at < text.length && text[at] !== '"'; at++) {
+          if (text[at] === '\\') at++
+          item += text[at] ?? ''
+        }
+        at++
+      } else for (; at < text.length && text[at] !== ',' && text[at] !== '}'; at++) item += text[at]
+      if (!isQuoted && item === 'NULL') {
+        items.push(null)
+        continue
+      }
+      const read = toJson(item, kind, zone)
+      if ('lost' in read) return read.lost
+      items.push(read.value)
+    }
+    at++
+    return items
+  }
+  if (text[at] !== '{') return { lost: 'unreadable' }
+  const items = parse()
+  return Array.isArray(items) ? { value: items } : { lost: items }
+}

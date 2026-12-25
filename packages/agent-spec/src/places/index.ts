@@ -299,10 +299,11 @@ export function placesOfAction(action: Action, known: Known): Place[] {
   if (approval.when !== 'always' && approval.when !== 'never') places.push({ form: 'expression', path: ['approval', 'when'], text: approval.when, types, result: CONDITION })
   if (check.with) places.push({ form: 'value', path: ['check', 'with'], value: check.with, types, ...(read && { into: read.input }) })
   places.push({ form: 'expression', path: ['check', 'expect'], text: check.expect, types: { input, output: read ? typeOfData(read.output) : UNKNOWN }, result: CONDITION })
-  if ('method' in call) places.push(...placesOfHttp(call, types, action.output))
+  const inCall = { ...types, hasNoRun: true }
+  if ('method' in call) places.push(...placesOfHttp(call, inCall, action.output))
   if ('change' in call) {
-    if (call.record !== undefined) places.push({ form: 'template', path: ['call', 'record'], text: call.record, types, result: ONE_VALUE })
-    places.push({ form: 'value', path: ['call', 'values'], value: call.values, types })
+    if (call.record !== undefined) places.push({ form: 'template', path: ['call', 'record'], text: call.record, types: inCall, result: ONE_VALUE })
+    places.push({ form: 'value', path: ['call', 'values'], value: call.values, types: inCall })
   }
   return places
 }
@@ -317,7 +318,7 @@ function placesOfHttp(call: Extract<Action['call'] | Read['call'], { method: str
 
 export function placesOfRead(read: Read): Place[] {
   const { call } = read
-  const types: ExprTypes = { input: typeOfData(read.input) }
+  const types: ExprTypes = { input: typeOfData(read.input), hasNoRun: true }
   if ('method' in call) return placesOfHttp(call, types, read.output)
   if ('search' in call) return [{ form: 'template', path: ['call', 'search'], text: call.search, types, result: ONE_VALUE }]
   if (!('columns' in call)) return []

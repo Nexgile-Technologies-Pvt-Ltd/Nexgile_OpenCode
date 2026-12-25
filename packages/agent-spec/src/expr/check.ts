@@ -230,7 +230,7 @@ class Checker {
       return null
     }
     switch (reference.root) {
-      case 'run': return { type: reference.field === 'startedAt' ? TIME : TEXT, optional: [] }
+      case 'run': return this.types.hasNoRun ? unknown('What the run is called is not known in the call of a business system. Only the input is.') : { type: reference.field === 'startedAt' ? TIME : TEXT, optional: [] }
       case 'index': return this.types.item ? { type: WHOLE, optional: [] } : unknown('"${index}" is only known inside "each".')
       case 'item': return this.types.item ? this.inside({ type: this.types.item }, '${item', reference.path, at) : unknown('"${item}" is only known inside "each".')
       case 'input': return this.types.input ? this.inside({ type: this.types.input }, '${input', reference.path, at) : unknown('There is no input here, because no input schema is written.')

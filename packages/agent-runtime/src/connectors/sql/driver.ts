@@ -1,0 +1,65 @@
+/** What PostgreSQL and SQL Server have in common for a read. */
+import type { ColumnKind } from './values.ts'
+
+/** One comparison of a column. */
+export type Condition =
+  | { column: string; is: 'equals' | 'not_equals' | 'less' | 'at_most' | 'more' | 'at_least' | 'begins_with'; value: Scalar }
+  | { column: string; is: 'one_of'; values: Scalar[] }
+  | { column: string; is: 'is_empty' | 'is_not_empty' }
+export type Scalar = string | number | boolean
+
+/** What a read asks for, with every value beside the text and never in it. */
+export type Question =
+  | { kind: 'table'; table: string[]; columns: Array<readonly [field: string, column: string]>; where: Condition[]; order: Array<{ column: string; down: boolean }> }
+  | { kind: 'query'; parts: ReadonlyArray<string | { parameter: string }>; values: ReadonlyMap<string, Scalar | Scalar[] | null> }
+
+export interface ReadRequest {
+  question: Question
+  /** The most rows of the answer. */
+  limit: number
+  /** The person in whose name it is read, for the rules of the database about rows. */
+  person: { id: string; hasRowRules: boolean } | null
+  /** The database ends the read after this time. */
+  timeoutMs: number
+}
+
+export interface Column {
+  name: string
+  kind: ColumnKind
+}
+
+export interface RawAnswer {
+  columns: Column[]
+  /** Each value as the text that the database writes. */
+  rows: Array<Array<string | null>>
+  /** There were more rows than the limit. */
+  more: boolean
+  /** How far a copy is behind, in seconds. `unknown`: it is behind and cannot tell how far. Null: the database does not say that it is a copy. */
+  behindSeconds: number | 'unknown' | null
+}
+
+/** One connection to a database. It does one read at a time. */
+export interface Session {
+  /** Rejects with a `SqlFailure`. When `signal` ends it, the database ends the read too. */
+  read(request: ReadRequest, signal: AbortSignal): Promise<RawAnswer>
+  /** What the account may do, and what the database is. */
+  inspect(signal: AbortSignal): Promise<AccountReport>
+  /** Ends the connection at once, also in the middle of a read. */
+  destroy(): void
+  /** False when the connection cannot be used for another read. */
+  readonly usable: boolean
+}
+
+export interface AccountReport {
+  /** For example `PostgreSQL 16.4`. */
+  version: string
+  /** Why the account must not be used, or null. */
+  refusal: string | null
+  /** What an administrator should know: more rights than needed, no encryption. */
+  warnings: string[]
+}
+
+/** More than this is no answer for an agent, and would fill the memory of the program. */
+export const MAX_ANSWER_BYTES = 4 * 1024 * 1024
+/** The longest time that a database works on one read. */
+export const MAX_READ_MS = 5_000

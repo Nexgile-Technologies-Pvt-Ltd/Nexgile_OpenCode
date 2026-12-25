@@ -1,0 +1,109 @@
+/** Connections that are used again, with doubles that count. */
+import { describe, expect, test } from 'bun:test'
+import type { Session } from '../driver.ts'
+import { SessionPool } from '../pool.ts'
+
+class Double implements Session {
+  usable = true
+  destroyed = 0
+  read = () => Promise.reject(new Error('not used'))
+  inspect = () => Promise.reject(new Error('not used'))
+  destroy(): void {
+    this.destroyed++
+    this.usable = false
+  }
+}
+
+const never = new AbortController().signal
+
+function poolOf(atOnce: number, open?: () => Promise<Session>) {
+  const opened: Double[] = []
+  const pool = new SessionPool(atOnce, open ?? (async () => {
+    const session = new Double()
+    opened.push(session)
+    return session
+  }))
+  return { pool, opened }
+}
+
+describe('the pool of connections', () => {
+  test('never uses more at the same time, serves in the order of the questions, and uses them again', async () => {
+    const { pool, opened } = poolOf(2)
+    let running = 0
+    let most = 0
+    const order: number[] = []
+    await Promise.all(Array.from({ length: 20 }, (_, index) => pool.use(never, async () => {
+      order.push(index)
+      most = Math.max(most, ++running)
+      await Bun.sleep(1)
+      running--
+    })))
+    expect({ most, opened: opened.length }).toEqual({ most: 2, opened: 2 })
+    expect(order).toEqual(order.toSorted((a, b) => a - b))
+  })
+
+  test('no connection is with two readers', async () => {
+    const { pool } = poolOf(3)
+    const busy = new Set<Session>()
+    await Promise.all(Array.from({ length: 60 }, () => pool.use(never, async (session) => {
+      expect(busy.has(session)).toBe(false)
+      busy.add(session)
+      await Bun.sleep(Math.random() * 2)
+      busy.delete(session)
+    })))
+  })
+
+  test('one that did not end well is thrown away, and the next reader gets a new one', async () => {
+    const { pool, opened } = poolOf(1)
+    await pool.use(never, async (session) => { (session as Double).usable = false })
+    expect(opened[0]!.destroyed).toBe(1)
+    await pool.use(never, async (session) => expect(session).toBe(opened[1]!))
+    expect(opened.map(({ destroyed }) => destroyed)).toEqual([1, 0])
+    // one that broke while nobody used it
+    opened[1]!.usable = false
+    await pool.use(never, async (session) => expect(session).toBe(opened[2]!))
+  })
+
+  test('a mistake of the work or of the opening frees the place', async () => {
+    const { pool } = poolOf(1)
+    expect(pool.use(never, () => Promise.reject(new Error('work')))).rejects.toThrow('work')
+    expect(await pool.use(never, async () => 'next')).toBe('next')
+    let count = 0
+    const broken = poolOf(1, () => (count++ === 0 ? Promise.reject(new Error('opening')) : Promise.resolve(new Double()))).pool
+    expect(broken.use(never, async () => 'a')).rejects.toThrow('opening')
+    expect(await broken.use(never, async () => 'b')).toBe('b')
+  })
+
+  test('a reader that waits too long leaves the line, and nobody after it loses its place', async () => {
+    const { pool } = poolOf(1)
+    const release = Promise.withResolvers<void>()
+    const first = pool.use(never, () => release.promise)
+    const controller = new AbortController()
+    const second = pool.use(controller.signal, async () => 'second')
+    const third = pool.use(never, async () => 'third')
+    controller.abort(new Error('too long'))
+    expect(second).rejects.toThrow('too long')
+    release.resolve()
+    await first
+    expect(await third).toBe('third')
+    expect(await pool.use(never, async () => 'fourth')).toBe('fourth')
+  })
+
+  test('closing ends what nobody uses at once, and the rest after its read', async () => {
+    const { pool, opened } = poolOf(2)
+    await Promise.all([pool.use(never, () => Bun.sleep(1)), pool.use(never, () => Bun.sleep(1))])
+    const release = Promise.withResolvers<void>()
+    const started = Promise.withResolvers<void>()
+    const running = pool.use(never, () => {
+      started.resolve()
+      return release.promise
+    })
+    await started.promise
+    pool.close()
+    expect(opened.map(({ destroyed }) => destroyed).toSorted()).toEqual([0, 1])
+    release.resolve()
+    await running
+    expect(opened.map(({ destroyed }) => destroyed)).toEqual([1, 1])
+    expect(pool.use(never, async () => 'late')).rejects.toMatchObject({ kind: 'not_sent', code: 'closed' })
+  })
+})

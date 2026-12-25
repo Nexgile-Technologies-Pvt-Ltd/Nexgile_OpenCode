@@ -1,0 +1,187 @@
+/**
+ * The connector for databases (KDL-1): reads from PostgreSQL and SQL Server, live, and changes nothing.
+ *
+ * What is read stands in the package: a table with its columns and conditions, or a query that a person wrote. Of a model come only values,
+ * and they reach the database beside the text. (docs/agents/databases.md)
+ */
+import { createHash } from 'node:crypto'
+import type { JsonObject, ToolCall, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
+import { withoutSecrets } from '../../models/secrets.ts'
+import { MAX_READ_MS, type AccountReport, type RawAnswer, type Session } from './driver.ts'
+import { SqlFailure } from './failure.ts'
+import { openPostgres } from './postgres.ts'
+import { SessionPool } from './pool.ts'
+import { behindInWords, operationOf, questionOf, secondsInWords, type Operation } from './question.ts'
+import { outputSchemaOf, shapeRows } from './rows.ts'
+import { SqlSettingsSchema, settingsProblem, type SqlSettings } from './settings.ts'
+
+export interface SqlConnection {
+  /** `SqlSettingsSchema`. */
+  settings: JsonObject
+  password: string
+}
+
+export interface SqlConnectorOptions {
+  /**
+   * The settings and the password of a connection of an area, or null when there is none. It is asked at each read, so a changed password
+   * or address works at once.
+   */
+  connectionOf(areaId: string, connection: string): Promise<SqlConnection | null>
+  now?: () => Date
+}
+
+export interface SqlConnector extends ToolConnector {
+  /** What the account of a connection may do. For the page of an administrator. */
+  inspect(areaId: string, connection: string): Promise<{ ok: true; report: AccountReport } | { ok: false; code: string; message: string }>
+  /** Ends all connections. Reads that run end first. */
+  close(): void
+}
+
+/** The first try and two more. */
+const TRIES = 3
+const WAIT_MS = 150
+const DEFAULT_AT_ONCE = 5
+
+class OverError extends Error {
+  constructor(readonly code: 'timeout' | 'canceled') {
+    super(code)
+  }
+}
+
+export function createSqlConnector({ connectionOf, now = () => new Date() }: SqlConnectorOptions): SqlConnector {
+  const pools = new Map<string, { digest: string; pool: SessionPool }>()
+
+  async function poolOf(areaId: string, name: string): Promise<{ pool: SessionPool; settings: SqlSettings; password: string }> {
+    const connection = await connectionOf(areaId, name)
+    if (!connection) throw new SqlFailure('not_sent', 'no_connection', `The area has no connection "${name}".`)
+    const problem = settingsProblem(connection.settings)
+    if (problem !== null) throw new SqlFailure('not_sent', 'bad_connection', `The settings of the connection "${name}" are not right. ${problem}`)
+    const settings = SqlSettingsSchema.parse(connection.settings)
+    const { password } = connection
+    const key = JSON.stringify([areaId, name])
+    const digest = createHash('sha256').update(JSON.stringify([settings, password])).digest('hex')
+    const before = pools.get(key)
+    if (before?.digest === digest) return { pool: before.pool, settings, password }
+    const pool = new SessionPool(settings.at_once ?? DEFAULT_AT_ONCE, (signal) => openChecked(settings, password, signal))
+    pools.set(key, { digest, pool })
+    before?.pool.close()
+    return { pool, settings, password }
+  }
+
+  async function read(call: ToolCall, signal?: AbortSignal): Promise<ToolOutcome> {
+    const operation = operationOf(call.operation)
+    const schema = outputSchemaOf(call.outputSchema)
+    const over = new AbortController()
+    const end = Date.now() + call.timeoutMs
+    const timer = setTimeout(() => over.abort(new OverError('timeout')), call.timeoutMs)
+    const cancel = () => over.abort(new OverError('canceled'))
+    if (signal?.aborted) cancel()
+    signal?.addEventListener('abort', cancel, { once: true })
+    let password = ''
+    /** Whether a read has left for the database. */
+    let hasLeft = false
+    try {
+      over.signal.throwIfAborted()
+      const { question, person, limit } = questionOf(operation, call)
+      const found = await untilOver(poolOf(call.areaId, call.connection), over.signal)
+      password = found.password
+      for (let attempt = 1; ; attempt++) {
+        const at = now()
+        try {
+          const answer = await found.pool.use(over.signal, (session) => {
+            hasLeft = true
+            return session.read({ question, person, limit, timeoutMs: Math.max(1, Math.min(MAX_READ_MS, end - Date.now())) }, over.signal)
+          })
+          const { output, notes } = shapeRows(answer, schema, { name: found.settings.time_zone ?? 'UTC', isGiven: found.settings.time_zone !== undefined })
+          return { kind: 'done', output, at: at.toISOString(), version: null, more: answer.more, notes: [...notesAbout(operation, answer), ...notes] }
+        } catch (error) {
+          if (!(error instanceof SqlFailure && error.mayPass) || attempt === TRIES) throw error
+          await pause(WAIT_MS * attempt ** 2, over.signal)
+        }
+      }
+    } catch (error) {
+      if (error instanceof SqlFailure) return { kind: error.kind, code: error.code, message: withoutSecrets(error.message, [password]) }
+      if (!(error instanceof OverError)) throw error
+      if (error.code === 'canceled') return { kind: 'not_known', code: 'canceled', message: 'The read was canceled.' }
+      const message = `The database did not answer within ${call.timeoutMs >= 1000 ? `${Math.round(call.timeoutMs / 1000)} seconds` : `${call.timeoutMs} milliseconds`}.`
+      return hasLeft ? { kind: 'not_known', code: 'timeout', message } : { kind: 'not_sent', code: 'timeout', message }
+    } finally {
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', cancel)
+    }
+  }
+
+  return {
+    kind: 'sql',
+    read,
+    write(call) {
+      operationOf(call.operation)
+      return Promise.resolve({ kind: 'refused', code: 'read_only', message: 'A database is only read. Changes go through the system that owns the data.' })
+    },
+    async inspect(areaId, name) {
+      const signal = AbortSignal.timeout(10_000)
+      try {
+        const { settings, password } = await poolOf(areaId, name)
+        const session = await open(settings, password, signal)
+        try {
+          const report = await session.inspect(signal)
+          return { ok: true, report: settings.tls === 'off' ? { ...report, warnings: [...report.warnings, 'The connection is not encrypted ("tls: off"). This is only for a database on the same machine.'] } : report }
+        } finally {
+          session.destroy()
+        }
+      } catch (error) {
+        if (error instanceof SqlFailure) return { ok: false, code: error.code, message: error.message }
+        if (signal.aborted) return { ok: false, code: 'timeout', message: 'The database did not answer within 10 seconds.' }
+        throw error
+      }
+    },
+    close() {
+      for (const { pool } of pools.values()) pool.close()
+      pools.clear()
+    },
+  }
+}
+
+const open = (settings: SqlSettings, password: string, signal: AbortSignal): Promise<Session> => openPostgres(settings, password, signal)
+
+/** A connection whose account is no danger: for one that may do everything, no rule of the database holds. */
+async function openChecked(settings: SqlSettings, password: string, signal: AbortSignal): Promise<Session> {
+  const session = await open(settings, password, signal)
+  try {
+    const { refusal } = await session.inspect(signal)
+    if (refusal !== null) throw new SqlFailure('refused', 'too_many_rights', refusal)
+    return session
+  } catch (error) {
+    session.destroy()
+    throw error
+  }
+}
+
+/** What a reader has to know about where the rows come from. */
+export function notesAbout(operation: Operation, { behindSeconds, more }: Pick<RawAnswer, 'behindSeconds' | 'more'>): string[] {
+  const notes: string[] = []
+  // what the database measures now is better than what the package says in general
+  if (typeof behindSeconds === 'number') notes.push(behindSeconds > 0 ? `The database is a copy and can be ${secondsInWords(behindSeconds)} behind.` : 'The database is a copy and is not behind.')
+  else {
+    if (behindSeconds === 'unknown') notes.push('The database is a copy and cannot tell how far it is behind.')
+    if (operation.behind !== undefined) notes.push(`The database is a copy, and what stands in it can be ${behindInWords(operation.behind)} old.`)
+  }
+  if (more && 'columns' in operation && !operation.order) notes.push(`There are more rows than the ${operation.limit} that are asked for. The read names no order, so these are any of them.`)
+  return notes
+}
+
+async function untilOver<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+  const over = Promise.withResolvers<never>()
+  const stop = () => over.reject(signal.reason as Error)
+  signal.addEventListener('abort', stop, { once: true })
+  try {
+    return await Promise.race([work, over.promise])
+  } finally {
+    signal.removeEventListener('abort', stop)
+  }
+}
+
+const pause = (ms: number, signal: AbortSignal): Promise<void> => {
+  let timer: ReturnType<typeof setTimeout>
+  return untilOver(new Promise<void>((resolve) => { timer = setTimeout(resolve, ms) }), signal).finally(() => clearTimeout(timer))
+}

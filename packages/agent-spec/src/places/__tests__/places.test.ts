@@ -304,6 +304,9 @@ describe('actions and reads', () => {
     expect(placesOfRead(table).map(({ path }) => path.join('.'))).toEqual(['call.where.0.value'])
     const http = ReadSchema.parse({ ...reads['one-order'], call: { method: 'POST', path: '/orders/{orderId}/search', query: { q: '${input.nothing}' }, body: { a: ['${input.orderId}', '${input.other}'] } } })
     expect(errors(placesOfRead(http))).toEqual(['unknown_field at call.query.q', 'unknown_field at call.body.a.1'])
+    // a connector fills in a call, and it knows nothing of the run
+    const withRun = ReadSchema.parse({ ...reads['one-order'], call: { method: 'GET', path: '/orders', query: { run: '${run.id}', number: '${input.orderId}' } } })
+    expect(errors(placesOfRead(withRun))).toEqual(['unknown_reference at call.query.run'])
   })
 })
 

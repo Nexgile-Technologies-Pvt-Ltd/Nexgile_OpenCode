@@ -1,0 +1,313 @@
+/**
+ * Reads from PostgreSQL. The database protects itself first: the transaction is read-only and is always taken back, the statement has a
+ * time limit, and the text of a read is opened as a cursor, which PostgreSQL allows for a query alone.
+ */
+import pg from 'pg'
+import { MAX_ANSWER_BYTES, type AccountReport, type Column, type Condition, type Question, type RawAnswer, type ReadRequest, type Scalar, type Session } from './driver.ts'
+import { SqlFailure } from './failure.ts'
+import { personSettingOf, type SqlSettings } from './settings.ts'
+import type { ColumnKind, SimpleKind } from './values.ts'
+
+const quoted = (name: string): string => `"${name.replaceAll('"', '""')}"`
+
+/** What the database shall write, whatever its own settings are. */
+const FORMS: Record<string, string> = { TimeZone: 'UTC', DateStyle: 'ISO, YMD', IntervalStyle: 'iso_8601', bytea_output: 'hex', extra_float_digits: '1', lc_monetary: 'C' }
+/** A session that waits between two statements longer than this has lost its program. */
+const IDLE_MS = 15_000
+const BATCH_ROWS = 200
+/** How many seconds a copy is behind: it has not written everything yet, or gets nothing any more. A copy that wrote no change since its start does not know it. */
+const BEHIND = `case when not pg_is_in_recovery() then null
+  when pg_last_wal_receive_lsn() is not distinct from pg_last_wal_replay_lsn() and exists (select from pg_stat_wal_receiver) then '0'
+  else coalesce(extract(epoch from clock_timestamp() - pg_last_xact_replay_timestamp())::int::text, 'unknown') end`
+/** For the helper that ends a read at the server. */
+const CANCEL_MS = 2_000
+
+/**
+ * Whether a rule about rows holds for one of the tables of the read. A view reads its tables with the rights of its owner, for whom the rules
+ * often do not hold, unless it has `security_invoker`; then only a view that uses the person itself is as good as a rule.
+ */
+const ROW_RULES = `
+  with recursive used as (
+    select c.oid, c.relkind, coalesce(c.reloptions::text ~* 'security_invoker=(true|on|yes|1)', false) as is_invoker
+    from pg_locks l join pg_class c on c.oid = l.relation
+    where l.pid = pg_backend_pid() and l.locktype = 'relation' and l.database = (select oid from pg_database where datname = current_database())
+  ), inside(outer_oid, oid) as (
+    select r.ev_class, d.refobjid from pg_rewrite r join pg_depend d on d.classid = 'pg_rewrite'::regclass and d.objid = r.oid and d.refclassid = 'pg_class'::regclass
+    where d.refobjid <> r.ev_class
+  ), hidden(oid) as (
+    select i.oid from used u join inside i on i.outer_oid = u.oid where u.relkind = 'v' and not u.is_invoker
+    union
+    select i.oid from hidden h join inside i on i.outer_oid = h.oid
+  )
+  select exists (select from used u where (row_security_active(u.oid) and u.oid not in (select oid from hidden))
+    or (u.relkind = 'v' and position($1 in pg_get_viewdef(u.oid)) > 0))`
+
+const SIGNS = { equals: '=', less: '<', at_most: '<=', more: '>', at_least: '>=' } as const
+
+/** The SQL of a question. Every value stands in `values`, as a text whose type the database takes from the column beside it. */
+export function postgresText(question: Question, limit: number): { text: string; values: Array<string | null> } {
+  const values: Array<string | null> = []
+  const place = (value: string | null): string => `$${values.push(value)}`
+  if (question.kind === 'query') {
+    const places = new Map<string, string>()
+    const text = question.parts.map((part) => {
+      if (typeof part === 'string') return part
+      const { parameter } = part
+      if (!places.has(parameter)) {
+        const value = question.values.get(parameter) ?? null
+        places.set(parameter, place(Array.isArray(value) ? listText(value) : value === null ? null : String(value)))
+      }
+      return places.get(parameter)!
+    })
+    return { text: text.join(''), values }
+  }
+  const { table, columns, where, order } = question
+  const conditions = where.map((condition: Condition): string => {
+    const column = quoted(condition.column)
+    switch (condition.is) {
+      case 'is_empty': return `(${column} is null or ${column}::text = '')`
+      case 'is_not_empty': return `(${column} is not null and ${column}::text <> '')`
+      case 'one_of': return `${column} = any(${place(listText(condition.values))})`
+      case 'not_equals': return `${column} is distinct from ${place(String(condition.value))}`
+      case 'begins_with': return `${column}::text like ${place(`${String(condition.value).replace(/[\\%_]/g, '\\$&')}%`)}`
+      default: return `${column} ${SIGNS[condition.is]} ${place(String(condition.value))}`
+    }
+  })
+  const text = [
+    `select ${columns.map(([field, column]) => `${quoted(column)} as ${quoted(field)}`).join(', ')}`,
+    `from ${table.map(quoted).join('.')}`,
+    ...(conditions.length > 0 ? [`where ${conditions.join(' and ')}`] : []),
+    // an empty value stands at the end in both directions
+    ...(order.length > 0 ? [`order by ${order.map(({ column, down }) => `${quoted(column)} ${down ? 'desc' : 'asc'} nulls last`).join(', ')}`] : []),
+    `limit ${limit + 1}`,
+  ]
+  return { text: text.join(' '), values }
+}
+
+/** A list as one value: `{"a","b"}`. */
+const listText = (items: readonly Scalar[]): string => `{${items.map((item) => `"${String(item).replace(/["\\]/g, '\\$&')}"`).join(',')}}`
+
+/** The types of PostgreSQL by their number, which is the same in every database. Everything else is a text, as the database writes it. */
+const KINDS: Record<number, SimpleKind> = {
+  16: 'boolean', 17: 'binary', 20: 'integer', 21: 'integer', 23: 'integer', 26: 'integer', 114: 'json', 700: 'float', 701: 'float', 1042: 'text', 1082: 'date', 1083: 'time', 1114: 'local_moment', 1184: 'moment', 1700: 'decimal', 3802: 'json',
+}
+const LISTS: Record<number, SimpleKind> = {
+  199: 'json', 1000: 'boolean', 1001: 'binary', 1005: 'integer', 1007: 'integer', 1009: 'text', 1014: 'text', 1015: 'text', 1016: 'integer', 1021: 'float', 1022: 'float', 1115: 'local_moment', 1182: 'date', 1183: 'time', 1185: 'moment', 1231: 'decimal', 2951: 'text', 3807: 'json',
+}
+const kindOf = (type: number): ColumnKind => (LISTS[type] ? { list: LISTS[type] } : (KINDS[type] ?? 'text'))
+/** `character(5)`: the spaces at its end are no part of the value. */
+const PADDED = 1042
+
+/** The longest time until a database has let the account in. */
+const CONNECT_MS = 5_000
+/** Every value as the text that the database writes. */
+const AS_TEXT = { getTypeParser: () => (text: string) => text } as unknown as pg.CustomTypesConfig
+
+async function connect(settings: SqlSettings, password: string, signal: AbortSignal): Promise<{ client: pg.Client; destroy: () => void }> {
+  signal.throwIfAborted()
+  const client = new pg.Client({
+    host: settings.host,
+    port: settings.port ?? 5432,
+    database: settings.database,
+    user: settings.user,
+    password,
+    ssl: settings.tls === 'off' ? false : { rejectUnauthorized: true, ...(settings.ca !== undefined && { ca: settings.ca }) },
+    connectionTimeoutMillis: CONNECT_MS,
+    keepAlive: true,
+    application_name: 'nexgile-agent',
+    types: AS_TEXT,
+  })
+  const destroy = () => (client as unknown as { connection: { stream: { destroy(): void } } }).connection.stream.destroy()
+  // an error of a connection that nobody uses at the moment must not end the program
+  client.on('error', () => {})
+  const aborted = Promise.withResolvers<never>()
+  const abort = () => {
+    destroy()
+    aborted.reject(signal.reason as Error)
+  }
+  aborted.promise.catch(() => {})
+  signal.addEventListener('abort', abort, { once: true })
+  try {
+    const connected = client.connect()
+    connected.catch(() => {})
+    await Promise.race([connected, aborted.promise])
+    return { client, destroy }
+  } catch (error) {
+    destroy()
+    if (signal.aborted) throw signal.reason
+    throw connectFailure(error)
+  } finally {
+    signal.removeEventListener('abort', abort)
+  }
+}
+
+export async function openPostgres(settings: SqlSettings, password: string, signal: AbortSignal): Promise<Session> {
+  const { client, destroy } = await connect(settings, password, signal)
+  return new PostgresSession(settings, client, destroy, (at) => connect(settings, password, at))
+}
+
+class PostgresSession implements Session {
+  usable = true
+  /** The number of this session at the server, to end its work from another one. */
+  private pid: string | null = null
+
+  constructor(
+    private readonly settings: SqlSettings,
+    private readonly client: pg.Client,
+    private readonly end: () => void,
+    private readonly another: (signal: AbortSignal) => Promise<{ client: pg.Client; destroy: () => void }>,
+  ) {
+    client.on('error', () => { this.usable = false })
+    client.on('end', () => { this.usable = false })
+  }
+
+  destroy(): void {
+    this.usable = false
+    this.end()
+  }
+
+  read(request: ReadRequest, signal: AbortSignal): Promise<RawAnswer> {
+    return this.guarded(signal, async () => {
+      const { question, person, limit } = request
+      const { text, values } = postgresText(question, limit)
+      const own: Record<string, string> = { ...FORMS, statement_timeout: String(Math.max(1, Math.ceil(request.timeoutMs))), idle_in_transaction_session_timeout: String(IDLE_MS), ...(person && { [personSettingOf(this.settings)]: person.id }) }
+      await this.run('begin isolation level repeatable read read only')
+      const names = Object.keys(own)
+      const start = await this.run(
+        `select ${names.map((_, index) => `set_config($${2 * index + 1}, $${2 * index + 2}, true)`).join(', ')}, pg_backend_pid(), ${BEHIND}`,
+        names.flatMap((name) => [name, own[name]!]),
+      )
+      const [pid, behind = null] = start[0]!.slice(-2)
+      this.pid = pid ?? null
+
+      await this.run(`declare nexgile_read no scroll cursor for ${text}\n`, values)
+      if (person?.hasRowRules) await this.checkRowRules()
+      const rows: RawAnswer['rows'] = []
+      let columns: Column[] = []
+      let bytes = 0
+      for (let isMore = true; isMore && rows.length <= limit; ) {
+        const batch = await this.query(`fetch ${Math.min(BATCH_ROWS, limit + 1 - rows.length)} from nexgile_read`)
+        columns = batch.fields.map(({ name, dataTypeID }) => ({ name, kind: kindOf(dataTypeID) }))
+        const padded = batch.fields.map(({ dataTypeID }) => dataTypeID === PADDED)
+        for (const row of batch.rows) {
+          bytes += row.reduce((sum, cell) => sum + (cell?.length ?? 0), 0)
+          rows.push(row.map((cell, index) => (cell !== null && padded[index] ? cell.trimEnd() : cell)))
+        }
+        if (bytes > MAX_ANSWER_BYTES) throw new SqlFailure('refused', 'too_large', `The answer has more than ${MAX_ANSWER_BYTES / 1024 / 1024} MB. Read fewer rows or fewer columns.`)
+        isMore = batch.rows.length > 0
+      }
+      return { columns, rows: rows.slice(0, limit), more: rows.length > limit, behindSeconds: behind === null || behind === 'unknown' ? behind : Number(behind) }
+    })
+  }
+
+  inspect(signal: AbortSignal): Promise<AccountReport> {
+    return this.guarded(signal, async () => {
+      await this.run('begin read only')
+      const [row] = await this.run(`
+        select current_setting('server_version'), r.rolsuper, r.rolbypassrls,
+          (select string_agg(t.name, ', ') from (select format('%I.%I', n.nspname, c.relname) as name from pg_class c join pg_namespace n on n.oid = c.relnamespace
+             where c.relkind in ('r', 'p', 'v', 'f') and n.nspname not in ('pg_catalog', 'information_schema') and n.nspname not like 'pg\\_%' and has_table_privilege(c.oid, 'INSERT, UPDATE, DELETE, TRUNCATE') limit 5) t)
+        from pg_roles r where r.rolname = current_user`)
+      const [version, isSuperuser, isAboveRowRules, writable] = row!
+      const warnings: string[] = []
+      if (writable) warnings.push(`The account can change data, for example in ${writable}. Every read is a read-only transaction, but an account that can only read is safer.`)
+      if (isAboveRowRules === 't') warnings.push('The rules of the database about rows do not hold for this account (BYPASSRLS).')
+      return { version: `PostgreSQL ${version}`, refusal: isSuperuser === 't' ? 'The account is a superuser, for which no rule of the database holds. Make an account that can only read.' : null, warnings }
+    })
+  }
+
+  /**
+   * Rules about rows that the package counts on have to be there, and have to hold for this account. Asked after the cursor is made and before
+   * the first row: then the tables and views of the read are locked, so the database itself says which ones they are, also for a query.
+   */
+  private async checkRowRules(): Promise<void> {
+    const [row] = await this.run(ROW_RULES, [personSettingOf(this.settings)])
+    if (row?.[0] === 't') return
+    throw new SqlFailure('refused', 'no_row_rules', `The package says that the database has rules about the rows of this read, and for this account none is active. A view needs "security_invoker", or the setting "${personSettingOf(this.settings)}" in its own query.`)
+  }
+
+  /** Runs `work` in a transaction that is always taken back, and ends it in the database too when `signal` says so. */
+  private async guarded<T>(signal: AbortSignal, work: () => Promise<T>): Promise<T> {
+    signal.throwIfAborted()
+    const stopped = Promise.withResolvers<never>()
+    const stop = () => {
+      this.usable = false
+      stopped.reject(signal.reason as Error)
+      void this.cancel()
+    }
+    stopped.promise.catch(() => {})
+    signal.addEventListener('abort', stop, { once: true })
+    try {
+      const done = work()
+      done.catch(() => {})
+      return await Promise.race([done, stopped.promise])
+    } catch (error) {
+      if (signal.aborted) throw signal.reason
+      throw failureOf(error)
+    } finally {
+      signal.removeEventListener('abort', stop)
+      // everything that a query could set for the session is undone, also what it did not set for the transaction alone
+      if (this.usable) await Promise.race([this.run('rollback'), stopped.promise]).catch(() => { this.usable = false })
+    }
+  }
+
+  private async run(text: string, values: Array<string | null> = []): Promise<Array<Array<string | null>>> {
+    return (await this.query(text, values)).rows
+  }
+
+  /** `extended`: PostgreSQL takes one statement and no second one behind a ";", also when there are no values. */
+  private query(text: string, values: Array<string | null> = []): Promise<pg.QueryArrayResult<Array<string | null>>> {
+    return this.client.query({ text, values, rowMode: 'array', queryMode: 'extended' } as pg.QueryArrayConfig)
+  }
+
+  /** Asks the server over another connection to end what this session does. When that fails, the time limit of the statement ends it. */
+  private async cancel(): Promise<void> {
+    if (this.pid === null) return
+    try {
+      const helper = await this.another(AbortSignal.timeout(CANCEL_MS))
+      const timer = setTimeout(helper.destroy, CANCEL_MS)
+      await helper.client.query('select pg_cancel_backend($1)', [this.pid]).catch(() => {})
+      clearTimeout(timer)
+      helper.destroy()
+    } catch {
+      // the time limit of the statement is still there
+    }
+  }
+}
+
+/** Nothing was asked yet: whatever went wrong, no read has reached the database. */
+function connectFailure(error: unknown): Error {
+  const { code = '', message = '' } = (error ?? {}) as { code?: string; message?: string }
+  if (code === '28P01' || code === '28000') return new SqlFailure('refused', 'no_login', 'The database did not accept the account of the connection.')
+  if (code === '3D000') return new SqlFailure('refused', 'no_login', 'The database of the connection does not exist.')
+  if (code === '42501') return new SqlFailure('refused', 'no_login', 'The account of the connection may not use this database.')
+  if (code === '53300' || code === '57P03') return new SqlFailure('not_sent', 'busy', 'The database takes no new connection at the moment.', true)
+  if (code === 'ENOTFOUND') return new SqlFailure('not_sent', 'not_reachable', 'The name of the machine of the database is not known.')
+  if (/CERT|SSL|TLS|SELF_SIGNED|UNABLE_TO/i.test(code)) return new SqlFailure('not_sent', 'not_trusted', `The certificate of the database is not trusted (${code}). Put the certificate of your certificate authority into the settings of the connection.`)
+  if (message.includes('does not support SSL')) return new SqlFailure('not_sent', 'not_encrypted', 'The database does not offer an encrypted connection.')
+  return new SqlFailure('not_sent', 'not_reachable', `The database could not be reached (${/^[A-Z0-9_]{1,40}$/.test(code) ? code : `no answer in ${CONNECT_MS / 1000} seconds, or the connection ended`}).`, true)
+}
+
+/** Codes of PostgreSQL whose own words name parts of the query and never a value. */
+const ABOUT_THE_TEXT = /^(42|0A|3F|34)/
+
+function failureOf(error: unknown): Error {
+  if (error instanceof SqlFailure) return error
+  const { code = '', message = '' } = (error ?? {}) as { code?: string; message?: string }
+  const refused = (own: string, text: string) => new SqlFailure('refused', own, text)
+  switch (code) {
+    case '57014': return new SqlFailure('not_known', 'timeout', 'The database ended the read, because it took too long. Ask for fewer rows, or let an administrator add an index.')
+    case '42501': return refused('no_access', 'The account of the connection may not read this table or one of its columns.')
+    case '42P01': case '3F000': return refused('no_table', `The database has no such table: ${message}.`)
+    case '42703': return refused('no_column', `The database has no such column: ${message}.`)
+    case '42P18': return refused('bad_query', `The database cannot tell the type of a parameter: ${message}. Write its type behind it, such as ":status::text".`)
+    case '25006': return refused('read_only', 'The query tried to change something. A read can change nothing.')
+    case '22P02': case '22007': case '22008': case '22003': case '22P03': return refused('bad_input', 'A value does not fit the column that it is compared with.')
+    case '40001': case '40P01': return new SqlFailure('not_known', 'conflict', 'The database ended the read because of another one.', true)
+  }
+  // pg has no code for a connection that ended
+  if (/^(57P|08|ECONN|EPIPE|ETIMEDOUT)/.test(code) || (code === '' && /^(Connection terminated|Client )/.test(message))) return new SqlFailure('not_known', 'connection_lost', 'The connection to the database ended before the answer came.', true)
+  if (ABOUT_THE_TEXT.test(code)) return refused('bad_query', `The database cannot run this read: ${message}.`)
+  // other codes can hold values in their words
+  return refused('failed', `The database could not finish this read (code ${/^[0-9A-Z_]{1,40}$/.test(code) ? code : 'unknown'}).`)
+}
