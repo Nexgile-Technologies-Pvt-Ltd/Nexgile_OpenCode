@@ -141,6 +141,8 @@ async function fetchText(url: string, headers: Record<string, string> = {}): Pro
     if (!response.ok) {
       const reset = rateLimitReset(response.status, response.headers);
       if (reset !== null) throw new SkillsCatalogError(`${new URL(url).host} rate limit reached`, 'rate_limited', response.status, reset);
+      // Only GitHub gets the token (`githubHeaders`), and only a wrong one is answered so for a public repository
+      if (response.status === 401 && headers.Authorization) throw new SkillsCatalogError('GitHub does not accept the saved token', 'http', 401);
       throw new SkillsCatalogError(`${new URL(url).host} answered HTTP ${response.status}`, 'http', response.status);
     }
     const text = await response.text();

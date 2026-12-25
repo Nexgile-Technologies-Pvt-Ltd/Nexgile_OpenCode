@@ -62,7 +62,7 @@ const GITHUB_REPOS = [
 interface Fake {
   url: string;
   paged?: boolean;
-  mode: 'ok' | 'rate_limited' | 'rate_limited_no_reset' | 'smithery_down' | 'smithery_search_down' | 'unfiltered';
+  mode: 'ok' | 'rate_limited' | 'rate_limited_no_reset' | 'bad_token' | 'bad_token' | 'smithery_down' | 'smithery_search_down' | 'unfiltered';
   requests: Array<{ path: string; headers: IncomingHttpHeaders }>;
 }
 
@@ -83,6 +83,7 @@ beforeAll(async () => {
     if (api && fake.mode === 'rate_limited') {
       return json(403, { message: 'API rate limit exceeded' }, { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': String(RESET_SECONDS) });
     }
+    if (api && fake.mode === 'bad_token') return json(401, { message: 'Bad credentials' });
     if (api && fake.mode === 'rate_limited_no_reset') return json(403, { message: 'API rate limit exceeded' }, { 'x-ratelimit-remaining': '0' });
     let m = url.pathname.match(/^\/api\/repos\/([^/]+)\/([^/]+)\/commits\/HEAD$/);
     if (m) return COLLECTIONS[`${m[1]}/${m[2]}`] ? json(200, { sha: `sha-${m[2]}` }) : json(404, {});
@@ -220,6 +221,13 @@ describe('Official tab', () => {
     expect(withToken.length).toBeGreaterThan(0);
     expect(withToken.every(path => path.startsWith('/api/'))).toBe(true);
     expect(fake.requests.filter(r => !r.path.startsWith('/api/')).every(r => !r.headers.authorization)).toBe(true);
+  });
+
+  it('names the saved token when GitHub does not accept it (#1113)', async () => {
+    fake.mode = 'bad_token';
+    const result = await searchSkillsMarketplace({ tab: 'official', githubToken: 'ghp_wrong', configDir });
+    expect(result.sources.map(s => s.error)).toEqual(['GitHub does not accept the saved token', 'GitHub does not accept the saved token']);
+    expect(JSON.stringify(result)).not.toContain('ghp_wrong');
   });
 
   it('reports no network as offline', async () => {
