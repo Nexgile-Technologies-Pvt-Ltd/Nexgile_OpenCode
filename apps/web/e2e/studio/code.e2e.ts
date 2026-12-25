@@ -28,7 +28,7 @@ test.beforeEach(async ({ page, org }) => {
   await openStudio(page.request, org)
 })
 test.afterEach(async ({ page, org }) => {
-  await signInAs(page, org.owner.email)
+  await signInAs(page, org.owner.email, '/account')
   await closeStudio(page.request, org)
 })
 
@@ -235,14 +235,14 @@ test('leaving with changes asks first, and a closed tab loses nothing', async ({
   await expect(page.locator('[data-kept-draft]')).toHaveCount(1)
 
   // Another person in this browser is not offered them
-  await signInAs(page, 'editor@acme.test')
+  await signInAs(page, 'editor@acme.test', '/account')
   await page.goto(codePath(org, project))
   await expect(text(page, 'agent-package.yaml')).toBeVisible()
   await expect(page.locator('[data-studio-code]')).toBeVisible()
   await expect(page.locator('[data-kept-draft]')).toHaveCount(0)
 
   // Back to the first person, in two tabs: what one goes on with is not offered by the other, and "save and leave" makes a version
-  await signInAs(page, org.owner.email)
+  await signInAs(page, org.owner.email, '/account')
   await page.goto(codePath(org, project))
   await page.locator('[data-kept-draft]').getByRole('button', { name: en('studio.code.kept.goOn') }).click()
   await expect(text(page, REFUND)).toContainText('# look here, please')
@@ -420,7 +420,7 @@ test('with the keyboard only, on a phone, for a screen reader, and as a viewer',
   await page.screenshot({ path: test.info().outputPath('phone.png') })
   await page.setViewportSize({ width: 1280, height: 800 })
 
-  await signInAs(page, 'viewer@acme.test')
+  await signInAs(page, 'viewer@acme.test', '/account')
   await page.goto(codePath(org, project, REFUND))
   await expect(page.locator('[data-only-read]')).toBeVisible()
   await text(page, REFUND).focus()

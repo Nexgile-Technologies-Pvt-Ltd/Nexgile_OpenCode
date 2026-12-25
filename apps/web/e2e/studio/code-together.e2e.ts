@@ -19,7 +19,7 @@ test.beforeEach(async ({ page, org }) => {
   await openStudio(page.request, org)
 })
 test.afterEach(async ({ page, org }) => {
-  await signInAs(page, org.owner.email)
+  await signInAs(page, org.owner.email, '/account')
   await closeStudio(page.request, org)
 })
 

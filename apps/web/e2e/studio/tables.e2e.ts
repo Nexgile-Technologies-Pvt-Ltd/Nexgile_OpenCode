@@ -27,7 +27,7 @@ test.beforeEach(async ({ page, org }) => {
   await openStudio(page.request, org)
 })
 test.afterEach(async ({ page, org }) => {
-  await signInAs(page, org.owner.email)
+  await signInAs(page, org.owner.email, '/account')
   await closeStudio(page.request, org)
 })
 
@@ -488,7 +488,7 @@ test('a new table is made, filled, saved and offered again after a closed tab, w
 
   // Who only reads is not offered one
   await addMember(org, 'viewer@acme.test', 'viewer')
-  await signInAs(page, 'viewer@acme.test')
+  await signInAs(page, 'viewer@acme.test', '/account')
   await page.goto(tablesPath(org, project))
   await expect(page.locator('[data-tables="2"]')).toBeVisible()
   await expect(page.locator('[data-new-table]')).toHaveCount(0)
@@ -703,13 +703,13 @@ test('each role, another organisation, a phone, both themes, and long, Arabic, C
   await expect(page.locator('[data-table-missing]')).toBeVisible()
 
   // An editor changes it. A viewer reads, copies and tries it, and types into nothing
-  await signInAs(page, 'editor@acme.test')
+  await signInAs(page, 'editor@acme.test', '/account')
   await page.goto(tablesPath(org, project, RULE))
   await checked(page)
   await page.locator('[data-cell="1:4"]').click()
   await press(page, '4', 'Control+s')
   await saved(page, 3)
-  await signInAs(page, 'viewer@acme.test')
+  await signInAs(page, 'viewer@acme.test', '/account')
   await page.goto(tablesPath(org, project, RULE))
   await checked(page)
   await expect(page.locator('[data-only-read]')).toBeVisible()
@@ -725,7 +725,7 @@ test('each role, another organisation, a phone, both themes, and long, Arabic, C
   await expectNoSeriousViolations(page)
 
   consoleGuard.allow(/Failed to load resource/)
-  await signInAs(page, 'owner@globex.test')
+  await signInAs(page, 'owner@globex.test', '/account')
   await page.goto(tablesPath(org, project, RULE))
   await expect(editor(page)).toHaveCount(0)
   await expect(page.getByText('Who approves an invoice')).toHaveCount(0)

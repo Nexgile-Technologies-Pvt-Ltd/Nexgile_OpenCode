@@ -11,7 +11,7 @@ import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
-import { keystrokeToPaintP95, onDevelopmentServer, runtimeBudgets } from '../support/perf.ts'
+import { budgetCounts, keystrokeToPaintP95, runtimeBudgets } from '../support/perf.ts'
 import { en } from '../support/session-checks.ts'
 import { bar, codePath, cursorBehind, filesOf, longWorkflow, REFUND, saved, text } from './support/code.ts'
 import { example, makeProject, projectPath } from './support/projects.ts'
@@ -22,7 +22,7 @@ test.beforeEach(async ({ page, org }) => {
   await openStudio(page.request, org)
 })
 test.afterEach(async ({ page, org }) => {
-  await signInAs(page, org.owner.email)
+  await signInAs(page, org.owner.email, '/account')
   await closeStudio(page.request, org)
 })
 
@@ -166,7 +166,7 @@ test('from a step in the picture to its lines, and from a line to its step', asy
   await expect(page.locator('[data-settings-dialog="leave-code"]')).toBeVisible()
 })
 
-test('5,000 lines: each finding at its line, and typing does not wait for the check', async ({ page, org }, testInfo) => {
+test('5,000 lines: each finding at its line, and typing does not wait for the check @speed', async ({ page, org }, testInfo) => {
   const content = longWorkflow()
   const project = await makeProject(page.request, org, 'Long', [...example('refund'), { path: 'workflows/long.yaml', content }])
   const place = content.split('\n').indexOf('    title: Question 178') + 1
@@ -195,7 +195,7 @@ test('5,000 lines: each finding at its line, and typing does not wait for the ch
   })
   console.log(`5,000 lines: keystroke to paint p95 ${p95} ms, from the last key to the finding ${answered} ms`)
   testInfo.annotations.push({ type: 'measured', description: `keystroke to paint p95 ${p95} ms, last key to finding ${answered} ms` })
-  if (await onDevelopmentServer(page)) return
+  if (!(await budgetCounts(page))) return
   expect(p95).toBeLessThanOrEqual(runtimeBudgets().keystrokeToPaintMs)
   expect(answered).toBeLessThanOrEqual(300)
 })
@@ -221,7 +221,7 @@ test('a viewer sees the findings, and on a phone they are below the text', async
   await addMember(org, 'viewer@acme.test', 'viewer')
   const files = example('refund').map((file) => (file.path === REFUND ? { ...file, content: file.content.replace('kind: rule', 'kind: ruel') } : file))
   const project = await makeProject(page.request, org, 'Refunds', files)
-  await signInAs(page, 'viewer@acme.test')
+  await signInAs(page, 'viewer@acme.test', '/account')
   await page.setViewportSize({ width: 320, height: 700 })
   await page.goto(codePath(org, project))
   await expect(panel(page)).toHaveAttribute('data-check-state', 'ready')

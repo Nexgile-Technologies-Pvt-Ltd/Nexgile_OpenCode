@@ -2,7 +2,7 @@
  * WEB-12 step 11: runtime measurements for `performance.e2e.ts`, ported from the desktop's
  * (`apps/electron/e2e/performance.e2e.ts`) and read against `apps/web/quality/budgets.json`'s `runtime`.
  */
-import { expect, type Locator, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { stack } from './stack.ts'
@@ -25,6 +25,15 @@ export function runtimeBudgets(): RuntimeBudgets {
  */
 export async function onDevelopmentServer(page: Page): Promise<boolean> {
   return (await (await page.request.get(`${stack.web}/`)).text()).includes('/@vite/client')
+}
+
+/**
+ * Whether the budget of a `@speed` test counts in this run. Such a test also checks what the page does, so it runs with the
+ * others: several at a time, and in CI on the development server. Its budget is the built app's, with the machine to
+ * itself: CI's `@perf` step runs it once more like that, with one worker.
+ */
+export async function budgetCounts(page: Page): Promise<boolean> {
+  return test.info().config.workers === 1 && !(await onDevelopmentServer(page))
 }
 
 /** The `p`th percentile (0 to 1) of `samples`, rounded to a whole millisecond. */

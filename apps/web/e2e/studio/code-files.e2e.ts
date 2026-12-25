@@ -22,7 +22,7 @@ test.beforeEach(async ({ page, org }) => {
   await openStudio(page.request, org)
 })
 test.afterEach(async ({ page, org }) => {
-  await signInAs(page, org.owner.email)
+  await signInAs(page, org.owner.email, '/account')
   await closeStudio(page.request, org)
 })
 
@@ -231,7 +231,7 @@ test('words are found in all files, saved or not, and a place selects them', asy
 test('a viewer finds words and changes nothing, in the dark and on a phone', async ({ page, org, addMember }) => {
   await addMember(org, 'viewer@acme.test', 'viewer')
   const project = await makeProject(page.request, org, 'Refunds', example('refund'))
-  await signInAs(page, 'viewer@acme.test')
+  await signInAs(page, 'viewer@acme.test', '/account')
   await page.goto(codePath(org, project, MANIFEST))
   await expect(text(page, MANIFEST)).toBeVisible()
   await expect(newButton(page)).toHaveCount(0)

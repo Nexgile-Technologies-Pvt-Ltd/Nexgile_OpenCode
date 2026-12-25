@@ -6,12 +6,12 @@
  * - Tabs in YAML, which the format does not allow: said at their line, and gone when they are replaced.
  * - 2,000 files: the list, the search and writing.
  *
- * How long it takes is judged in a production build only (`onDevelopmentServer`).
+ * How long it takes is judged in CI's step of `@perf` and `@speed` only (`budgetCounts`).
  */
 import type { Page } from '@playwright/test'
 import { expect, signInAs, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
-import { keystrokeToPaintP95, onDevelopmentServer, runtimeBudgets } from '../support/perf.ts'
+import { budgetCounts, keystrokeToPaintP95, runtimeBudgets } from '../support/perf.ts'
 import { bar, codePath, cursorBehind, filesOf, saved, text } from './support/code.ts'
 import { example, makeProject } from './support/projects.ts'
 import { closeStudio, openStudio } from './support/studio.ts'
@@ -21,7 +21,7 @@ test.beforeEach(async ({ page, org }) => {
   await openStudio(page.request, org)
 })
 test.afterEach(async ({ page, org }) => {
-  await signInAs(page, org.owner.email)
+  await signInAs(page, org.owner.email, '/account')
   await closeStudio(page.request, org)
 })
 
@@ -40,7 +40,7 @@ const paste = (page: Page, file: string, pasted: string) => text(page, file).eva
   return Math.round(performance.now() - from)
 }, pasted)
 
-test('1 MB from Windows is pasted, written in and saved, and one byte more is refused with the reason', async ({ page, org }) => {
+test('1 MB from Windows is pasted, written in and saved, and one byte more is refused with the reason @speed', async ({ page, org }) => {
   const head = '---\nname: notes\ndescription: Notes.\n---\n'
   const project = await makeProject(page.request, org, 'Large', [...example('refund'), { path: NOTES, content: `${head}x\n` }])
   await page.goto(codePath(org, project, NOTES, 5))
@@ -69,7 +69,7 @@ test('1 MB from Windows is pasted, written in and saved, and one byte more is re
   await expect(text(page, NOTES)).toBeFocused()
   await page.keyboard.press('Backspace')
   await expect(bar(page)).toHaveCount(0)
-  if (!(await onDevelopmentServer(page))) expect(p95).toBeLessThanOrEqual(runtimeBudgets().keystrokeToPaintMs)
+  if (await budgetCounts(page)) expect(p95).toBeLessThanOrEqual(runtimeBudgets().keystrokeToPaintMs)
 })
 
 test('tabs in YAML are said at their line, and are gone when they are replaced', async ({ page, org }) => {
@@ -97,7 +97,7 @@ test('tabs in YAML are said at their line, and are gone when they are replaced',
   expect(await text(page, agent).locator('.cm-line').nth(2).textContent()).toBe('  - object:invoice')
 })
 
-test('2,000 files: the list, the words in all files and writing', async ({ page, org }) => {
+test('2,000 files: the list, the words in all files and writing @speed', async ({ page, org }) => {
   const files = example('refund')
   const about = (n: number) => `Answer ${n} of the customers' service, with what it says and who may see it. ${n === 1_777 ? 'ZEBRA' : ''}`
   for (let n = 0; files.length < 2_000; n++) {
@@ -126,5 +126,5 @@ test('2,000 files: the list, the words in all files and writing', async ({ page,
   await page.locator('[data-new-file]').click()
   await page.locator('[data-new-name]').fill('one-more')
   await expect(page.locator('[data-settings-dialog="new-file"]')).toContainText('A package has at most 2,000 files.')
-  if (!(await onDevelopmentServer(page))) expect(Math.max(p95, search)).toBeLessThanOrEqual(runtimeBudgets().keystrokeToPaintMs)
+  if (await budgetCounts(page)) expect(Math.max(p95, search)).toBeLessThanOrEqual(runtimeBudgets().keystrokeToPaintMs)
 })

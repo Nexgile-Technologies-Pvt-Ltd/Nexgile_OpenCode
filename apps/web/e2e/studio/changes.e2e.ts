@@ -354,7 +354,7 @@ test('60 changes in one go are one line, for a viewer too, a person of another o
   const project = await makeProject(page.request, org, 'Refund a customer', list(refund()))
   const files = await retitle([page.request], org, project, refund(), 59)
   await addMember(org, 'viewer@acme.test', 'viewer')
-  await signInAs(page, 'viewer@acme.test')
+  await signInAs(page, 'viewer@acme.test', '/account')
   await page.goto(versionsPath(org, project))
   const all = page.locator('[data-sitting="1-60"]')
   await expect(all).toContainText('Versions 1 to 60')

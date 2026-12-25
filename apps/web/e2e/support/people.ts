@@ -137,7 +137,11 @@ async function openLanded(page: Page, url: string): Promise<void> {
   await gotoReady(page, url, () => landed(page))
 }
 
-/** Signs `email` in on `page` (see the file header); resolves with their user id. */
+/**
+ * Signs `email` in on `page` (see the file header); resolves with their user id. "/" opens the organisation that the
+ * person's session used last, which may be the one of another worker's test, about to be deleted: a test that only
+ * needs the person signed in asks for `/account`.
+ */
 export async function signInAs(page: Page, email: string, returnTo = '/', options: SignInOptions = {}): Promise<{ id: string; email: string }> {
   // Leave the page first: its polls (WEB-15's unread count) would otherwise run with the cookies swapped below
   // and the browser would log the 401 or 404 they get as errors (consoleGuard)

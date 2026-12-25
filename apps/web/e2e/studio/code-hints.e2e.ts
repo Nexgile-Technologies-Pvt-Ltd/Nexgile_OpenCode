@@ -11,7 +11,7 @@ import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
-import { keystrokeToPaintP95, onDevelopmentServer, runtimeBudgets } from '../support/perf.ts'
+import { budgetCounts, keystrokeToPaintP95, runtimeBudgets } from '../support/perf.ts'
 import { en } from '../support/session-checks.ts'
 import { codePath, cursorBehind, filesOf, longWorkflow, REFUND, saved, text } from './support/code.ts'
 import { example, makeProject } from './support/projects.ts'
@@ -22,7 +22,7 @@ test.beforeEach(async ({ page, org }) => {
   await openStudio(page.request, org)
 })
 test.afterEach(async ({ page, org }) => {
-  await signInAs(page, org.owner.email)
+  await signInAs(page, org.owner.email, '/account')
   await closeStudio(page.request, org)
 })
 
@@ -168,7 +168,7 @@ test('the list is in nobody\'s way, with the keyboard and for a screen reader', 
 test('a viewer is offered nothing to write, and a word is explained at 320 px', async ({ page, org, addMember }) => {
   await addMember(org, 'viewer@acme.test', 'viewer')
   const project = await makeProject(page.request, org, 'Refunds', example('refund'))
-  await signInAs(page, 'viewer@acme.test')
+  await signInAs(page, 'viewer@acme.test', '/account')
   await page.setViewportSize({ width: 320, height: 700 })
   await page.goto(codePath(org, project, REFUND))
   await expect(page.getByText(en('studio.code.hints.keysToRead'))).toBeVisible()
@@ -178,7 +178,7 @@ test('a viewer is offered nothing to write, and a word is explained at 320 px', 
   await expect(list(page)).toHaveCount(0)
   await expectNoSidewaysScroll(page, 'the meaning of a word at 320 px')
 
-  await signInAs(page, org.owner.email)
+  await signInAs(page, org.owner.email, '/account')
   await page.goto(codePath(org, project, REFUND))
   await cursorBehind(page, REFUND, 'time_zone: Europe/Berlin')
   await press(page, 'Enter', 'Control+Space')
@@ -192,7 +192,7 @@ test('a viewer is offered nothing to write, and a word is explained at 320 px', 
   await expect(line(page)).toHaveText(/^\w+:/)
 })
 
-test('5,000 lines: the list is there in a moment, and typing does not wait for it', async ({ page, org }, testInfo) => {
+test('5,000 lines: the list is there in a moment, and typing does not wait for it @speed', async ({ page, org }, testInfo) => {
   const content = longWorkflow()
   expect(content.split('\n').length).toBeGreaterThan(5_000)
   const project = await makeProject(page.request, org, 'Long', [...example('refund'), { path: 'workflows/long.yaml', content }])
@@ -217,7 +217,7 @@ test('5,000 lines: the list is there in a moment, and typing does not wait for i
   const p95 = await keystrokeToPaintP95(text(page, 'workflows/long.yaml'), 'teps.ask-17.output.a', line(page))
   console.log(`5,000 lines: from the last key to the list ${opened} ms, keystroke to paint with the list p95 ${p95} ms`)
   testInfo.annotations.push({ type: 'measured', description: `last key to the list ${opened} ms, keystroke to paint with the list p95 ${p95} ms` })
-  if (await onDevelopmentServer(page)) return
+  if (!(await budgetCounts(page))) return
   expect(opened).toBeLessThanOrEqual(300)
   expect(p95).toBeLessThanOrEqual(runtimeBudgets().keystrokeToPaintMs)
 })
