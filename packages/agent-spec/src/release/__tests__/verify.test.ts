@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test'
-import { gunzipSync, gzipSync } from 'node:zlib'
+import { gunzipSync } from 'node:zlib'
 import { bytesOf, sameBytes, textOf } from '../bytes.ts'
 import { readEnvelope, signedBytes, writeEnvelope } from '../envelope.ts'
 import { digestPackage, packPackage, readPublicKey, REFUSALS, REPORT_PATH, STATEMENT_PATH, STATEMENT_TYPE, verifyRelease, type ReleaseRefusal, type VerifyOptions } from '../index.ts'
-import { changed, entriesIn, rawArchive, release, REPORT, signerOf, small, testKey, TIME, trusted } from './helpers.ts'
+import { changed, entriesIn, rawArchive, release, REPORT, signerOf, small, testKey, TIME, trusted, zipped } from './helpers.ts'
 
 const good = await release()
 const given = new Set<string>()
@@ -40,14 +40,14 @@ describe('a good release', () => {
   })
 
   test('is good again when it was unpacked and packed: the digest does not hang on the archive', async () => {
-    expect(await verdict(new Uint8Array(gzipSync(gunzipSync(good), { level: 1 })))).toBe('ok')
+    expect(await verdict(zipped(gunzipSync(good), { level: 1 }))).toBe('ok')
   })
 })
 
 describe('one changed bit', () => {
   /** What an archive says after the change, in one word. A release that is accepted has to be the same one. */
   async function after(tar: Uint8Array): Promise<string> {
-    const result = await check(new Uint8Array(gzipSync(tar, { level: 0 })))
+    const result = await check(zipped(tar, { level: 0 }))
     if (!result.ok) return result.reason
     const same = [...small()].every(([path, bytes]) => sameBytes(result.package.files.get(path)!, bytes)) && result.package.files.size === 3 && result.statement.version === '1.2.0' && sameBytes(result.report!, REPORT)
     return same ? 'the same release' : 'ANOTHER RELEASE'
@@ -280,7 +280,7 @@ describe('no release', () => {
   })
 
   test('empty, cut off, or something else', async () => {
-    for (const bytes of [new Uint8Array(0), bytesOf('hello'), good.subarray(0, 300), good.subarray(0, good.length - 1), new Uint8Array(gzipSync(new Uint8Array(1_024))), rawArchive([{ path: STATEMENT_PATH, content: '{}' }]), rawArchive([{ path: STATEMENT_PATH, content: '['.repeat(60_000) }])]) expect(await reason(bytes)).toBe('not_a_release')
+    for (const bytes of [new Uint8Array(0), bytesOf('hello'), good.subarray(0, 300), good.subarray(0, good.length - 1), zipped(new Uint8Array(1_024)), rawArchive([{ path: STATEMENT_PATH, content: '{}' }]), rawArchive([{ path: STATEMENT_PATH, content: '['.repeat(60_000) }])]) expect(await reason(bytes)).toBe('not_a_release')
   })
 
   test('the rest is not unpacked before a trusted key has signed', async () => {

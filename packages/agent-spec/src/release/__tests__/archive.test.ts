@@ -3,13 +3,14 @@ import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join as joinPath } from 'node:path'
-import { deflateRawSync, gunzipSync, gzipSync, constants } from 'node:zlib'
+import { createHash } from 'node:crypto'
+import { deflateRawSync, gunzipSync, constants } from 'node:zlib'
 import { filesOf } from '../../../scripts/check-folder.ts'
 import { example, examples } from '../../files/__tests__/helpers.ts'
 import { PACKAGE_LIMITS } from '../../schema/index.ts'
 import { bytesOf, join } from '../bytes.ts'
 import { packPackage, RELEASE_LIMITS, REPORT_PATH, STATEMENT_PATH, unpackPackage } from '../index.ts'
-import { hex, large, rawArchive, rawTar, small, type RawEntry } from './helpers.ts'
+import { hex, large, rawArchive, rawTar, small, zipped, type RawEntry } from './helpers.ts'
 
 const pack = (files: Map<string, Uint8Array>, release?: Parameters<typeof packPackage>[1]) => {
   const packed = packPackage(files, release)
@@ -152,7 +153,7 @@ describe('an archive is refused', () => {
     const gap = tar.slice()
     gap[600] = 1
     const damaged = 'This archive is damaged, or another program has made it. Pack the folder again with this program.'
-    expect(refusal(new Uint8Array(gzipSync(gap)))).toBe(`models.yaml: ${damaged}`)
+    expect(refusal(zipped(gap))).toBe(`models.yaml: ${damaged}`)
     expect(refusal(rawArchive([head], new Uint8Array(1_536)))).toBe(`: ${damaged}`)
     expect(refusal(rawArchive([head], join([new Uint8Array(1_024), bytesOf('hello')])))).toBe(`: ${damaged}`)
     expect(refusal(rawArchive([head], join([new Uint8Array(512), new Uint8Array(512).fill(1)])))).toBe(`: ${damaged}`)
@@ -165,13 +166,36 @@ describe('an archive is refused', () => {
     expect(long.pieces).toBeLessThan(5)
   })
 
-  test('with a name or a comment in the head of gzip, and with a wrong sum at its end', () => {
-    const none = ': This file is no archive of a package, or a part of it is missing or damaged.'
-    for (const [byte, value] of [[0, 0], [1, 0], [2, 7], [3, 8], [3, 16]] as const) {
-      const archive = pack(small())
-      archive[byte] = value
-      expect(refusal(archive)).toBe(none)
+  const none = ': This file is no archive of a package, or a part of it is missing or damaged.'
+
+  test('with bytes behind the packed data that nobody has signed, few or many', () => {
+    /** Signs that cannot be made smaller, so the packed data get as long as the test wants them. */
+    const noise = (length: number) => new Uint8Array(createHash('shake256', { outputLength: length }).update('noise').digest())
+    // the archive is read in pieces of 16 KB: its end lies before, on and behind the end of one
+    const lengths = [1, ...Array.from({ length: 70 }, (_, at) => 15_700 + at * 11), 40_000]
+    const archives = [pack(small()), pack(large()), ...lengths.map((length) => rawArchive([{ path: 'models.yaml', content: noise(length) }]))]
+    for (const level of [0, 1, 9]) archives.push(zipped(rawTar([head]), { level }), zipped(rawTar([head]), { level, strategy: constants.Z_FIXED }))
+    for (const archive of archives) {
+      expect(unpackPackage(archive).ok).toBe(true)
+      for (const more of [new Uint8Array(1), new Uint8Array([255]), new Uint8Array(100).fill(65), new Uint8Array(16 * 1024), archive]) {
+        expect(refusal(join([archive.subarray(0, -8), more, archive.subarray(-8)]))).toBe(none)
+      }
+      expect(refusal(join([archive, archive]))).toBe(none)
+      expect(refusal(join([archive, new Uint8Array(1)]))).toBe(none)
     }
+  })
+
+  test('with another head of gzip than ours: a time, a name, a comment or a system', () => {
+    for (let byte = 0; byte < 10; byte++) {
+      for (const bit of [1, 8, 16, 128]) {
+        const archive = pack(small())
+        archive[byte]! ^= bit
+        expect([byte, bit, refusal(archive)]).toEqual([byte, bit, none])
+      }
+    }
+  })
+
+  test('with a wrong sum at its end', () => {
     for (let back = 1; back <= 8; back++) {
       const archive = pack(small())
       archive[archive.length - back]! ^= 1
@@ -183,11 +207,11 @@ describe('an archive is refused', () => {
     const archive = pack(small())
     for (let length = 0; length < archive.length; length++) expect(refusal(archive.subarray(0, length))).toMatch(/is missing|is no archive of a package/)
     const tar = gunzipSync(archive)
-    for (const length of [0, 100, 512, 700, 1_024, tar.length - 1_024, tar.length - 512, tar.length - 1]) expect(refusal(new Uint8Array(gzipSync(tar.subarray(0, length))))).toMatch(/end of this archive is missing|archive is damaged/)
+    for (const length of [0, 100, 512, 700, 1_024, tar.length - 1_024, tar.length - 512, tar.length - 1]) expect(refusal(zipped(tar.subarray(0, length)))).toMatch(/end of this archive is missing|archive is damaged/)
   })
 
   test('that is none', async () => {
-    for (const bytes of [new Uint8Array(0), bytesOf('hello'), new Uint8Array(5_000), bytesOf('PK\u0003\u0004'), new Uint8Array(gzipSync('hello')), new Uint8Array(gzipSync(new Uint8Array(700).fill(65)))]) expect(refusal(bytes)).toMatch(/^[^:]*: This |^: The end of this archive is missing/)
+    for (const bytes of [new Uint8Array(0), bytesOf('hello'), new Uint8Array(5_000), bytesOf('PK\u0003\u0004'), zipped(bytesOf('hello')), zipped(new Uint8Array(700).fill(65))]) expect(refusal(bytes)).toMatch(/^[^:]*: This |^: The end of this archive is missing/)
   })
 
   test('with a test report that no statement names', async () => {

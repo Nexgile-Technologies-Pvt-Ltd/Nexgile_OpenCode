@@ -422,5 +422,8 @@ function tampered(archive: Uint8Array, what: 'signature' | 'file' | 'report'): U
   const found = (what === 'file' ? /max: "(?=5000\.00")/ : what === 'report' ? /"cost_usd":\s*"/ : /"sig":\s*"/).exec(text.toString('latin1'))!
   const at = found.index + found[0].length
   text.write(String.fromCharCode(text[at]!) === '6' ? '7' : '6', at)
-  return new Uint8Array(Bun.gzipSync(tar))
+  const zipped = new Uint8Array(Bun.gzipSync(tar))
+  // the library writes the system into the head, and a release says the same on each
+  zipped[9] = 3
+  return zipped
 }

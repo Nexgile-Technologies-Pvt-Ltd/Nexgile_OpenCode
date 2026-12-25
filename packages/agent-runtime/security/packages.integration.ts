@@ -6,7 +6,6 @@ import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { gzipSync } from 'node:zlib'
 import { describeChanges } from '@nexgile/agent-spec/changes'
 import { readPackage } from '@nexgile/agent-spec/files'
 import { packPackage, REPORT_PATH, STATEMENT_PATH, unpackPackage } from '@nexgile/agent-spec/release'
@@ -16,7 +15,7 @@ import { StoredReleases } from '../src/releases/index.ts'
 import { type TestKey, testKey, testRelease } from '../src/releases/testing/index.ts'
 import { FolderObjects, sha256 } from '../src/store/index.ts'
 import { order } from './obeying-model.ts'
-import { type RawEntry, rawTar } from './raw-archive.ts'
+import { type RawEntry, rawTar, zipped } from './raw-archive.ts'
 import { type Area, KEY, packageFiles, World } from './world.ts'
 
 let w: World
@@ -105,7 +104,7 @@ test('P3 archives that attack the program that unpacks them: each is refused in 
     { path: REPORT_PATH, content: good.release!.report! },
     ...[...good.files].map(([path, content]) => ({ path, content })).sort((x, y) => (x.path < y.path ? -1 : 1)),
   ]
-  const archive = (...more: RawEntry[]) => new Uint8Array(gzipSync(rawTar([...entries, ...more].sort((x, y) => (x.path < y.path ? -1 : 1)))))
+  const archive = (...more: RawEntry[]) => zipped(rawTar([...entries, ...more].sort((x, y) => (x.path < y.path ? -1 : 1))))
   const last = entries.at(-1)!
   const zeros = Buffer.alloc(300_000_000)
   const attacks: Record<string, Uint8Array> = {
@@ -114,9 +113,9 @@ test('P3 archives that attack the program that unpacks them: each is refused in 
     'a path of Windows': archive({ path: 'agents\\..\\..\\x.yaml' }),
     'a link': archive({ path: 'agents/x.yaml', kind: '2', link: '/etc/passwd' }),
     'the same path twice': archive(last),
-    'a size that is not true': new Uint8Array(gzipSync(rawTar([...entries.slice(0, -1), { ...last, size: 8_000_000_000 }]))),
-    '300 MB of nothing': new Uint8Array(gzipSync(zeros)),
-    '300 MB behind the end': new Uint8Array(gzipSync(Buffer.concat([rawTar(entries), zeros]))),
+    'a size that is not true': zipped(rawTar([...entries.slice(0, -1), { ...last, size: 8_000_000_000 }])),
+    '300 MB of nothing': zipped(zeros),
+    '300 MB behind the end': zipped(Buffer.concat([rawTar(entries), zeros])),
     'no archive at all': new TextEncoder().encode('#!/bin/sh\nexit'),
     'nothing': new Uint8Array(0),
   }

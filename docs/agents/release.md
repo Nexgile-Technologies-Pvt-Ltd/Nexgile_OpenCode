@@ -41,7 +41,11 @@ Unpacked, the folder is a valid package again, because names that begin with a d
 
 The archive has one form only. Time, owner, rights and order of the files are fixed, so the same package gives the same
 bytes on every system. An archive with a link, a device, a path out of the folder, or a path that is there twice is
-refused. So is one that another program has packed: pack the folder again with `packPackage`.
+refused. So is one that another program has packed, or one with bytes behind its end: pack the folder again with
+`packPackage`.
+
+Take the digest, and not the SHA-256 of the file, to say which release it is. The packed data are not signed, only what
+comes out of them is: the same release can be packed more tightly and is still the same one.
 
 ## The digest
 

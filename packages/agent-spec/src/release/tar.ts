@@ -77,7 +77,8 @@ const CRC = Uint32Array.from({ length: 256 }, (_, value) => {
   return value
 })
 
-const GZIP_HEAD = 10
+/** The one that `gzip` writes: no name, no comment, no time, and the same system everywhere. */
+const GZIP_HEAD = gzip(new Uint8Array(0)).slice(0, 10)
 const GZIP_TAIL = 8
 
 /**
@@ -87,13 +88,12 @@ const GZIP_TAIL = 8
 function* unzip(archive: Uint8Array): Generator<Uint8Array> {
   const damaged = () => new ArchiveError('This file is no archive of a package, or a part of it is missing or damaged.')
   const end = archive.length - GZIP_TAIL
-  // The fourth byte says whether a name or a comment follows. This program writes none
-  if (end <= GZIP_HEAD || archive[0] !== 0x1f || archive[1] !== 0x8b || archive[2] !== 8 || archive[3] !== 0) throw damaged()
+  if (end <= GZIP_HEAD.length || !sameBytes(archive.subarray(0, GZIP_HEAD.length), GZIP_HEAD)) throw damaged()
   const made: Uint8Array[] = []
   const inflate = new Inflate((bytes) => made.push(bytes))
   let sum = 0xffffffff
   let size = 0
-  for (let at = GZIP_HEAD; at < end; at += PIECE) {
+  for (let at = GZIP_HEAD.length; at < end; at += PIECE) {
     const isLast = at + PIECE >= end
     try {
       inflate.push(archive.subarray(at, Math.min(at + PIECE, end)), isLast)
@@ -110,7 +110,22 @@ function* unzip(archive: Uint8Array): Generator<Uint8Array> {
     if (size === before && !isLast) throw damaged()
   }
   const tail = new DataView(archive.buffer, archive.byteOffset + end, GZIP_TAIL)
-  if (tail.getUint32(0, true) !== (sum ^ 0xffffffff) >>> 0 || tail.getUint32(4, true) !== size) throw damaged()
+  if (tail.getUint32(0, true) !== (sum ^ 0xffffffff) >>> 0 || tail.getUint32(4, true) !== size || !needsAll(archive.subarray(GZIP_HEAD.length, end))) throw damaged()
+}
+
+/**
+ * Whether the packed data go up to their last byte. The library passes over what stands behind their end and does not say so. But without
+ * its last byte, data that need it have no end. Only for data that were unpacked before: then their size is known.
+ */
+function needsAll(packed: Uint8Array): boolean {
+  const inflate = new Inflate(() => {})
+  const end = packed.length - 1
+  try {
+    for (let at = 0; at < end; at += PIECE) inflate.push(packed.subarray(at, Math.min(at + PIECE, end)), at + PIECE >= end)
+    return false
+  } catch {
+    return true
+  }
 }
 
 /** Gives exactly as many bytes as asked for. */

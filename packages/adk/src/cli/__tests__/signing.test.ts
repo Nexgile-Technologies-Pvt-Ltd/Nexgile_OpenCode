@@ -140,7 +140,10 @@ describe('verify', () => {
       const at = changed.indexOf(from)
       if (at < 0) throw new Error(`${from} is not there`)
       changed.write(to, at)
-      writeFileSync(join(cwd, 'changed.tar.gz'), gzipSync(changed))
+      const archive = gzipSync(changed)
+      // the library writes the system into the head, and a release says the same on each
+      archive[9] = 3
+      writeFileSync(join(cwd, 'changed.tar.gz'), archive)
     }
     const reasonOf = async (...more: string[]) => (await call('verify', 'changed.tar.gz', '--public-key', 'k.pem.pub', '--json', ...more)).json.reason
     change('you never decide', 'you always decid')

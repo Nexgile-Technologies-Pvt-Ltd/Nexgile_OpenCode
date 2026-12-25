@@ -1,6 +1,6 @@
 /** Packages and keys that never change, so that what comes out can be stored, and archives as a program that means harm would write them. */
 import { createHash, createPrivateKey, createPublicKey } from 'node:crypto'
-import { gzipSync } from 'node:zlib'
+import { gzipSync, type ZlibOptions } from 'node:zlib'
 import { bytesOf, join } from '../bytes.ts'
 import { keySigner, REPORT_PATH, signRelease, STATEMENT_PATH, unpackPackage, type ReleaseInput, type Signer, type TrustedKey } from '../index.ts'
 import { gzip, tarOf } from '../tar.ts'
@@ -38,6 +38,15 @@ export interface RawEntry {
   sum?: number
 }
 
+/**
+ * gzip of another program. Its head is that of `packPackage`: the library writes the system into the tenth byte, and the level into the ninth.
+ */
+export function zipped(bytes: Uint8Array, options: ZlibOptions = {}): Uint8Array {
+  const archive = new Uint8Array(gzipSync(bytes, options))
+  archive.set([0, 3], 8)
+  return archive
+}
+
 /** A `tar` file, written without the code under test. */
 export function rawTar(entries: RawEntry[], end: Uint8Array = new Uint8Array(1_024)): Uint8Array {
   const parts: Uint8Array[] = []
@@ -57,7 +66,7 @@ export function rawTar(entries: RawEntry[], end: Uint8Array = new Uint8Array(1_0
   }
   return join([...parts, end])
 }
-export const rawArchive = (entries: RawEntry[], end?: Uint8Array) => new Uint8Array(gzipSync(rawTar(entries, end)))
+export const rawArchive = (entries: RawEntry[], end?: Uint8Array) => zipped(rawTar(entries, end))
 
 /**
  * A key pair that is always the same: the third test of RFC 8032, which everybody knows. Never trust it anywhere else. `number` makes others.

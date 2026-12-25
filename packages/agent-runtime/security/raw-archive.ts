@@ -1,4 +1,6 @@
 /** Archives as a program that means harm writes them: with any path, any kind of entry and a size that is not true. */
+import { gzipSync } from 'node:zlib'
+
 export interface RawEntry {
   path: string
   content?: Uint8Array
@@ -7,6 +9,13 @@ export interface RawEntry {
   /** `2` is a link to `link`. */
   kind?: string
   link?: string
+}
+
+/** With the head of a release: the library writes the system into the tenth byte. */
+export function zipped(tar: Uint8Array): Uint8Array {
+  const archive = new Uint8Array(gzipSync(tar))
+  archive.set([0, 3], 8)
+  return archive
 }
 
 export function rawTar(entries: readonly RawEntry[]): Uint8Array {
