@@ -43,12 +43,16 @@ signed before all of it is there, and the server looks again at every step.
 | `map` | Every entry of the [business map](map-review.md) is approved, for exactly what its file says |
 | `tests` | There is a [test report](test-report.md) about exactly these files, it passes the rules of the report, and it is not older than the organisation allows |
 | `number` | The package has a number of three parts that no other files have. A number lower than the newest release is possible, and the page says so: 1.9.1 can come after 1.10.0 |
-| `second_person` | Somebody can approve it who changed nothing in it |
+| `second_person` | Somebody can approve it who changed nothing in it, or a second person has approved exactly these files already |
 | `key` | The organisation has a key. Only the signature needs it |
 
 **A change after the approval makes it invalid.** A release is about the digest of the files. One changed byte gives another digest: the
 page says so, nobody can sign it, and the next request takes the place of the old one. When somebody restores exactly the approved files,
 the approval counts again, because it is about what the second person saw.
+
+**An approval stays when the person who gave it leaves** or is no Owner or Admin any more, for the same reason: they had the right when they
+approved. Whoever signs can still refuse the release. As everywhere, the pages show no name of somebody who is not in the organisation any
+more. The audit log keeps who it was.
 
 **The tests that ran last count.** When they ran again with the same files and one failed, the release cannot be signed, also when the
 report that was approved had passed. A report whose tests ran before those of the report that counts is refused, so yesterday's good result

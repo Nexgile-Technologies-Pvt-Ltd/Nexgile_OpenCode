@@ -196,6 +196,14 @@ export async function everything(sql: Admin, { orgId, projectId, person, other }
   add('standard', standard)
   add('standard_rule', rule)
 
+  // one of a project in the bin is nobody's work
+  for (const [title, at] of [['Refunds', null], ['Old refunds', new Date()]] as const) {
+    const [studio, set] = [id(), id()]
+    await sql`insert into studio_projects (id, org_id, title, version, file_count, size_bytes, stored_bytes, created_by, deleted_at) values (${studio}, ${orgId}, ${title}, 1, 0, 0, 0, ${me}, ${at})`
+    await sql`insert into studio_test_sets (id, org_id, project_id, title, tests_kind, tests_id, owner_id, secret) values (${set}, ${orgId}, ${studio}, 'Last year', 'rule', 'refund-allowed', ${me}, ${'s'.repeat(64)})`
+    if (at === null) add('studio_test_set', set)
+  }
+
   const knowledge = id()
   const ai = id()
   const git = id()

@@ -130,7 +130,7 @@ async function lookAt(env: ReleaseEnv, tx: OrgTx, project: ProjectRow, approvedR
     facts: {
       digest, package: named, errors: looked.errors, findings: looked.findings, notApproved: looked.notApproved,
       map: await approvedHere(tx, project), reasons: newest ? reasons : null, numbers: named ? await numbersOf(tx, named.name, project.id) : [],
-      isPersonal: personal, others: personal ? 0 : await countOthers(tx, APPROVERS, editors.ids), hasKey: (await activeKey(tx)) !== null,
+      isPersonal: personal, others: personal ? 0 : await countOthers(tx, APPROVERS, editors.ids), isApproved: approvedReport !== null, hasKey: (await activeKey(tx)) !== null,
     },
   }
 }
@@ -144,8 +144,9 @@ const beforeJson = (before: Published | null) => before && { id: before.id, vers
 
 export async function pageOf(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, projectId: string): Promise<StudioReleasePage> {
   const project = await openProject(tx, projectId)
-  const { digest, looked, report, editors, facts } = await lookAt(env, tx, project)
+  const { digest, looked, report, editors, ...at } = await lookAt(env, tx, project)
   const open = await openReleases(tx, projectId)
+  const facts = { ...at.facts, isApproved: open.some((row) => row.state === 'approved' && !row.forTests && row.digest === digest) }
   return {
     version: project.version,
     package: looked.package,

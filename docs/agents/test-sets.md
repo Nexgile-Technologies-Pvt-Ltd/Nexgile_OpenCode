@@ -18,8 +18,9 @@ What a file is read like, and how personal data is replaced, is in [make-tests.m
 | Say who was right, change or delete a set, lock cases | no | no | yes |
 | Read the locked cases | no | no | yes |
 
-Each set has an owner, who answers its questions. This has to be somebody who may decide. A set of somebody who left has none until an Admin
-names another one.
+Each set has an owner, who answers its questions. This has to be somebody who may decide. While the person that a set names has left, or is no
+Owner or Admin any more, it has none, and the page says so until an Admin names another one. When somebody leaves, their sets are in the list
+of [what they looked after](../specs/handover.md), so all of them can go to somebody else in one step.
 
 ## A file becomes cases
 

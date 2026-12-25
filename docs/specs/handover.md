@@ -50,6 +50,7 @@ whole step, with counts and never with titles.
 | Shared views | who made it (a private view stays private and goes with its person) |
 | Automations | the person it runs as |
 | Approval templates, company standards and their rules | the person they name. A template goes to nobody who may only view in the organisation: their step could never be done |
+| Sets of settled cases in Studio | who says who was right ([test-sets.md](../agents/test-sets.md)). They go to an owner or admin of the organisation. Those of a project in the bin are not listed |
 | Connections: document systems, Jira, AI providers, Git | who set it up |
 | Workspaces | the owner |
 

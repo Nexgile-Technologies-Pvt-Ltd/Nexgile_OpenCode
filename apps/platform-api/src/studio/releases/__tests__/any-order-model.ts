@@ -236,7 +236,8 @@ export function missing(world: World, looked: Project, forTests: boolean, approv
   if (!forTests && !reports.every((report) => report !== null && proves(world, report))) sure.push('tests')
   const [number, key] = [numberOf(newest(looked)), keyOf(newest(looked))]
   if (world.releases.some((one) => ['published', 'taken_back'].includes(one.state) && one.number === number && (one.key !== key || !one.forTests || forTests))) sure.push('number')
-  if (forTests) return { sure, maybe: false }
+  // what a second person has approved stays approved
+  if (forTests || approvedReport !== null) return { sure, maybe: false }
   if (APPROVERS.every((who) => writersOf(world, looked).has(who))) sure.push('second_person')
   return { sure, maybe: !sure.includes('second_person') && APPROVERS.every((who) => looked.touched.has(who)) }
 }

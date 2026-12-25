@@ -19,6 +19,8 @@ export interface ReleaseFacts {
   isPersonal: boolean
   /** How many people may approve a release and changed nothing in this one. */
   others: number
+  /** A second person has approved exactly these files. It stays so when they leave or lose the right: it is about what they saw. */
+  isApproved: boolean
   hasKey: boolean
 }
 
@@ -77,7 +79,8 @@ function numberNeed({ package: named, numbers, digest }: ReleaseFacts, forTests:
   return need('none', '', highest !== null && compareNumbers(version, highest) < 0 ? highest : null)
 }
 
-function personNeed({ isPersonal, others }: ReleaseFacts): StudioReleaseNeed {
+function personNeed({ isPersonal, others, isApproved }: ReleaseFacts): StudioReleaseNeed {
+  if (isApproved) return { code: 'second_person', ok: true, message: '', people: 0 }
   const ok = !isPersonal && others > 0
   const message = ok
     ? ''

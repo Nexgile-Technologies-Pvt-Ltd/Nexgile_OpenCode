@@ -47,6 +47,7 @@ describe('all tests of a project', () => {
     expect(empty).toContain('data-no-sets')
     expect(words(empty)).toContain('The project has no rules, workflows, actions or agents yet.')
     const gone = show({ sets: [set({ isThere: false, owner: null })], tested: [] })
+    expect(words(gone)).toContain('Nobody answers its questions.')
     expect(gone).toContain('data-set-not-there')
     expect(gone).not.toContain('data-set-results')
     expect(words(gone)).toContain('Tests the rule “refund-allowed”.')

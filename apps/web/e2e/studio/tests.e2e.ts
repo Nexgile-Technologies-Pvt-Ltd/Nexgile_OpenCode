@@ -4,6 +4,7 @@
  * - A file as Excel in Germany saves it becomes cases: its columns and words are explained, a name in a text is replaced, and each line that
  *   cannot be used has its reason. Somebody says who was right; the results change with the answers and with the rule.
  * - Locked cases: an editor sees how many pass, and nothing of them reaches their browser.
+ * - Whoever answers for a set leaves the organisation.
  * - The tests of a rule that changed are made again, and the page names what no test touches.
  * - Files that are no table, are empty or too large; a rule that changes between the look and the keep; a question that somebody else
  *   answers first; a set that is deleted meanwhile; a request that fails.
@@ -275,6 +276,37 @@ test('the tests of a rule that changed are made again, and its cases say what is
     await expect(view(theirs, 'new')).toBeVisible()
     await expect(theirs.locator('[data-set-form]')).toHaveCount(0)
   })
+})
+
+test('whoever answers for a set leaves: it is in the list of what they looked after, and nobody answers until somebody is named', async ({ page, org, addMember }) => {
+  const adminId = await addMember(org, 'admin@acme.test', 'admin')
+  const project = await makeProject(page.request, org, 'Refund a customer', example('refund'))
+  const set = await platformClient(page.request).call('studio.tests.createSet', {
+    params: { orgId: org.id, projectId: project.id }, body: { title: 'Refunds of 2027', tests: { kind: 'rule', id: 'refund-allowed' }, ownerId: adminId },
+  })
+  const line = page.locator(`[data-test-set="${set.id}"]`)
+  await page.goto(testsPath(org, project))
+  await expect(line).toContainText('Adam Admin answers its questions.')
+
+  await page.goto(`/o/${org.slug}/settings/members`)
+  await page.locator(`[data-settings-table="members"] tr[data-row-key="${adminId}"]`).getByRole('button', { name: en('web.settings.members.removeOf', { name: 'Adam Admin' }) }).click()
+  const remove = page.locator('[data-settings-dialog="remove-member"]')
+  const sets = remove.locator('[data-handover-group="studio_test_set"]')
+  await expect(sets).toContainText('1 set of settled cases in Studio')
+  await sets.locator('summary').click()
+  await expect(sets.locator('[data-handover-thing]')).toHaveText([/Refund a customer Refunds of 2027/])
+  await shot(page, 'what-they-looked-after')
+  await remove.locator('[data-pass-on-submit]').click()
+  await expect(page.locator(`[data-settings-table="members"] tr[data-row-key="${adminId}"]`)).toHaveCount(0)
+
+  // It was left as it is. The form proposes whoever opens it, and not the one who has gone
+  await page.goto(testsPath(org, project))
+  await expect(line).toContainText('Nobody answers its questions.')
+  await shot(page, 'nobody-answers')
+  await page.goto(testsPath(org, project, { set: set.id, page: 'edit' }))
+  await expect(page.locator('[data-set-owner] option:checked')).toHaveText('Olivia Owner')
+  await page.locator('[data-save-set]').click()
+  await expect(page.getByText('Olivia Owner answers its questions.')).toBeVisible()
 })
 
 test('files that are no table, and what changes while somebody works', async ({ page, org, consoleGuard }) => {

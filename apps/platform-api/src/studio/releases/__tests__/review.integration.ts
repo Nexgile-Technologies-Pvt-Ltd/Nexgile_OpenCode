@@ -258,6 +258,53 @@ describe('two people at once', () => {
   })
 })
 
+describe('the second person goes', () => {
+  const roleOf = (person: Person, role: string) => r.m.w.call(A.owner, 'PATCH', `/api/v1/orgs/${r.m.c.orgA.id}/members/${person.userId}`, { role })
+  /** Somebody new, who alone can approve: everybody else with the right has changed something. */
+  async function onlyOne(name: string): Promise<{ id: string; person: Person }> {
+    const id = await r.approved(named())
+    await touch(id, A.owner)
+    await touch(id, A.admin)
+    await r.addReport(id)
+    await r.haveKey()
+    const person = await r.m.w.signIn(`${name}-${Date.now().toString(36)}@acme.test`)
+    await addMember(r.m.w, r.m.c.orgA.id, person, 'admin')
+    return { id, person }
+  }
+  const personNeed = async (id: string) => (await r.page(id)).needs.find(({ code }) => code === 'second_person')
+
+  test('after the approval, with the right or for good: what they approved can be signed', async () => {
+    const { id, person } = await onlyOne('bea')
+    const { id: release } = await r.ask(id)
+    await r.approve(id, release, person)
+    expect(await personNeed(id)).toEqual({ code: 'second_person', ok: true, message: '', people: 0 })
+    expect((await roleOf(person, 'viewer')).status).toBe(200)
+    expect((await r.get(id, release, A.owner)).needs.filter(({ ok }) => !ok)).toEqual([])
+    expect((await r.m.w.call(A.owner, 'DELETE', `/api/v1/orgs/${r.m.c.orgA.id}/members/${person.userId}`)).status).toBe(204)
+    expect(await r.missing(id)).toEqual([])
+    // everything else is still looked at: one more line, and nobody has approved that
+    await touch(id, A.editor)
+    const { key } = await r.key()
+    expect(await r.conflict(r.call(A.owner, 'POST', id, `/releases/${release}/sign`, { keyId: key!.id }))).toMatchObject({ reason: 'outdated' })
+    expect(await personNeed(id)).toMatchObject({ ok: false, people: 0 })
+    expect((await r.m.w.call(A.editor, 'POST', `${orgUrl()}/${id}/versions/${(await r.files(id)).version - 1}/restore`, { base: (await r.files(id)).version, message: 'Back' })).status).toBe(200)
+    expect(await r.sign(id, release)).toMatchObject({ state: 'published', reviewed: { by: { id: person.userId, name: null } } })
+  })
+
+  test('before the approval: the page says that nobody can approve it, and whoever lost the right cannot', async () => {
+    const { id, person } = await onlyOne('ben')
+    const { id: release } = await r.ask(id)
+    expect((await r.get(id, release, person)).mayNotReview).toBeNull()
+    expect((await roleOf(person, 'editor')).status).toBe(200)
+    expect((await r.get(id, release, person)).mayNotReview).toBe('role')
+    expect((await say(id, release, 'approve', person)).status).toBe(403)
+    expect((await r.get(id, release)).needs.filter(({ ok }) => !ok)).toMatchObject([{ code: 'second_person', message: expect.stringContaining('Invite another Owner or Admin') }])
+    // the right comes back, and the request is still there
+    expect((await roleOf(person, 'admin')).status).toBe(200)
+    expect((await r.approve(id, release, person)).state).toBe('approved')
+  })
+})
+
 describe('without a second person', () => {
   test('only for tests: an Owner or Admin releases a draft, and nobody else does', async () => {
     const id = await r.m.project(named(DRAFTS.map((file) => (file.path.startsWith('ontology/') ? { ...file, content: file.content.replace(/^state: draft$/m, 'state: approved') } : file))))

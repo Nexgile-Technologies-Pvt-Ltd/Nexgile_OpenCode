@@ -67,7 +67,8 @@ export function Needs({ needs, named, orgSlug, projectId, isPersonal, keyHref }:
         return `${t(NUMBERS[need.problem], { name, version, without: version.replace(/[-+].*$/, '') })}${need.lowerThan === null ? '' : ` ${t('studio.releases.need.number.lower', { version: need.lowerThan })}`}`
       }
       case 'second_person':
-        return need.ok ? t('studio.releases.need.person.ok', { count: need.people, number: formatNumber(need.people) }) : t(isPersonal ? 'studio.releases.need.person.alone' : 'studio.releases.need.person.missing')
+        // approved already, and it stays so when whoever could have done it has left
+        return need.ok && need.people === 0 ? t('studio.releases.need.person.done') : need.ok ? t('studio.releases.need.person.ok', { count: need.people, number: formatNumber(need.people) }) : t(isPersonal ? 'studio.releases.need.person.alone' : 'studio.releases.need.person.missing')
       case 'key': return t(need.ok ? 'studio.releases.need.key.ok' : 'studio.releases.need.key.missing')
     }
   }

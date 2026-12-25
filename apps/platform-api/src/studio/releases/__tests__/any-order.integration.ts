@@ -502,7 +502,8 @@ class Story {
     // whoever wrote something is named, and nobody who never did
     expect([...writersOf(this.world, project)].filter((one) => !wrote.has(one))).toEqual([])
     expect([...wrote].filter((one) => !project.touched.has(one))).toEqual([])
-    const nobodyElse = APPROVERS.every((one) => wrote.has(one)) ? ['second_person'] : []
+    const isApproved = this.world.releases.some((one) => one.project === id && one.state === 'approved' && !one.forTests && one.key === keyOf(newest(project)))
+    const nobodyElse = !isApproved && APPROVERS.every((one) => wrote.has(one)) ? ['second_person'] : []
     const codes = (needs: Array<{ ok: boolean; code: string }>): string[] => needs.filter(({ ok }) => !ok).map(({ code }) => code)
     const { sure } = missing(this.world, project, false)
     expect({

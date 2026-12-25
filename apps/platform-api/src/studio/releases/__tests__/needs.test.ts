@@ -5,7 +5,7 @@ import { compareNumbers, missingFor, needsFor, type ReleaseFacts } from '../need
 const digest = 'a'.repeat(64)
 const finding = (file: string) => ({ code: 'WRITE_NOT_APPROVED', severity: 'error' as const, file, path: ['state'], message: 'This action is a draft.', fix: 'Let its owner approve it.' })
 const READY: ReleaseFacts = {
-  digest, package: { name: 'refund', version: '1.4.0' }, errors: 0, findings: [], notApproved: [], map: { approved: ['ontology/rules/one.yaml'], notApproved: [] }, reasons: [], numbers: [], isPersonal: false, others: 1, hasKey: true,
+  digest, package: { name: 'refund', version: '1.4.0' }, errors: 0, findings: [], notApproved: [], map: { approved: ['ontology/rules/one.yaml'], notApproved: [] }, reasons: [], numbers: [], isPersonal: false, others: 1, isApproved: false, hasKey: true,
 }
 const needs = (change: Partial<ReleaseFacts> = {}, forTests = false) => needsFor({ ...READY, ...change }, forTests)
 const missing = (change: Partial<ReleaseFacts>, forTests = false) => needs(change, forTests).filter(({ ok }) => !ok).map((need) => (StudioReleaseNeed.parse(need), expect(need.message).toMatch(/\.$/), need.code))
@@ -34,6 +34,8 @@ describe('what a release needs', () => {
     expect(missing({ reasons: [{ code: 'failed', message: 'The tests do not allow a release.' }] })).toEqual(['tests'])
     expect(missing({ package: null })).toEqual(['number'])
     expect(missing({ others: 0 })).toEqual(['second_person'])
+    // it stays approved when whoever did it has gone
+    expect(missing({ others: 0, isApproved: true })).toEqual([])
     expect(missing({ isPersonal: true })).toEqual(['second_person'])
     expect(missing({ hasKey: false })).toEqual(['key'])
   })

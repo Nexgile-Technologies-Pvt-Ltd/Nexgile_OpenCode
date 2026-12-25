@@ -72,7 +72,7 @@ export const StudioProjectTitle = line(L.title).min(1)
 export const StudioProjectDescription = z.string().trim().max(L.description).refine(noBidiControls, BIDI_CONTROLS_MESSAGE)
 export const StudioMessage = line(L.message)
 
-/** Somebody who changed something. `name` is null for a person who deleted their account. */
+/** Somebody who changed something. `name` is null for a person who has left the organisation or deleted their account. */
 export const StudioPerson = z.strictObject({ id: Id, name: z.string().max(200).nullable() })
 export type StudioPerson = z.infer<typeof StudioPerson>
 

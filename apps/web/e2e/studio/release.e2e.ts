@@ -5,6 +5,7 @@
  *   report and a sentence, the signature with a key that Studio keeps, the file that verifies with the public key alone, and taking it back.
  * - A change after the approval, a request that is old, whoever wrote something, in a file or in the map, and cannot approve, two people at once,
  *   tests that failed.
+ * - Whoever approved it leaves the organisation before the signature.
  * - A key that stays with the customer: a private key does not leave the browser, a wrong signature, the right one.
  * - A team of agents beside one agent alone: the numbers, and a reason when it is not better (TMS-2).
  * - Two projects with one package name: both pages say from which project the release came that this one replaces (#1483).
@@ -332,6 +333,34 @@ test('a change after the approval ends it, and whoever wrote something decides n
     await expect(page.locator('[data-test-report="passed_with_exception"]')).toContainText('The test is wrong, the agent is right.')
     await expect(need(page, 'tests')).toHaveAttribute('data-ok', 'true')
   }
+})
+
+test('the only one who could approve it has approved, and leaves: the owner signs it all the same', async ({ page, org, addMember }) => {
+  const project = await readyProject(page, org, addMember)
+  await makeKey(page.request, org)
+  // the owner has changed something too, so only the admin can approve
+  const title = ONE.find(({ path }) => path === FLOW)!.content.match(/^title: (.*)$/m)![1]!
+  await save(page.request, org, project, (now) => changed(now, FLOW, `title: ${title}`, 'title: Refund a customer in one day'))
+  await addReport(page.request, org, project)
+  const { id } = await ask(page.request, org, project)
+  const at = { orgId: org.id, projectId: project.id, releaseId: id }
+  const adminId = await as(ADMIN, async (admin) => {
+    const { report } = await platformClient(admin).call('studio.releases.get', { params: at })
+    const { reviewed } = await platformClient(admin).call('studio.releases.approve', { params: at, body: { words: 'All read.', report: report!.id } })
+    return reviewed!.by!.id
+  })
+  await platformClient(page.request).call('orgs.members.remove', { params: { orgId: org.id, userId: adminId } })
+
+  await page.goto(releasesPath(org, project))
+  await expect(need(page, 'second_person')).toHaveAttribute('data-ok', 'true')
+  await expect(need(page, 'second_person')).toContainText('A second person has approved exactly these files.')
+  await page.locator('[data-open-request] [data-open-release]').click()
+  await expect(page.locator('[data-release-step="reviewed"]')).toContainText('Somebody who is not here any more')
+  await expect(page.locator('[data-release-step="reviewed"]')).toContainText('All read.')
+  await expect(page.locator('[data-release-needs]')).toHaveCount(0)
+  await shot(page, 'approver-has-left')
+  await page.locator('[data-sign-release]').click()
+  await expect(state(page)).toHaveAttribute('data-state', 'published')
 })
 
 test('a team that is not better than one agent: both beside each other, and a reason from a second person', async ({ page, org, addMember, browser }) => {

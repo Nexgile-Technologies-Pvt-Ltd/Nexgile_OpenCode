@@ -459,6 +459,32 @@ describe('sets', () => {
     expect(await keep()).toMatchObject({ status: 422, details: { limit: 'studio_test_cases_bytes', max: L.storedBytes } })
   })
 
+  test('have no owner while the person that they name may not decide or has left', async () => {
+    const { w, c } = s.m
+    const person = await w.signIn(uniqueEmail('gone'))
+    await addMember(w, c.orgA.id, person, 'admin')
+    const { id } = await s.project()
+    const set = await s.createSet(id, { ownerId: person.userId })
+    expect(set.owner).toMatchObject({ id: person.userId })
+    const member = `/api/v1/orgs/${c.orgA.id}/members/${person.userId}`
+    const ownerNow = async () => (await s.page(id)).sets.find((one) => one.id === set.id)!.owner
+    const patch = (body: object) => s.call(A().admin, 'PATCH', id, `/sets/${set.id}`, body)
+
+    expect((await w.call(A().owner, 'PATCH', member, { role: 'editor' })).status).toBe(200)
+    expect(await ownerNow()).toBeNull()
+    // to name them again is refused as for anybody who may not decide, and the title alone can change
+    expect(await s.refused(patch({ ownerId: person.userId }))).toMatchObject({ status: 400, details: { field: 'ownerId' } })
+    expect((await patch({ title: 'Another title' })).body).toMatchObject({ title: 'Another title', owner: null })
+    // with the right they answer again: nobody took it from them
+    expect((await w.call(A().owner, 'PATCH', member, { role: 'admin' })).status).toBe(200)
+    expect(await ownerNow()).toMatchObject({ id: person.userId })
+
+    expect((await w.call(A().owner, 'DELETE', member)).status).toBe(204)
+    expect(await ownerNow()).toBeNull()
+    expect((await patch({ ownerId: A().admin.userId })).body).toMatchObject({ owner: { id: A().admin.userId } })
+    expect(await ownerNow()).toMatchObject({ id: A().admin.userId })
+  })
+
   test('without an owner stay, and nothing of them is left when their project is gone', async () => {
     const { id } = await s.project()
     const person = await s.m.w.signIn(uniqueEmail('leaves-evl4'))

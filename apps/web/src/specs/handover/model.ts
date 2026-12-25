@@ -109,6 +109,7 @@ export const KIND_KEYS: Readonly<Record<HandoverKind, string>> = {
   approval_template: 'specs.handover.kinds.approvalTemplate',
   standard: 'specs.handover.kinds.standard',
   standard_rule: 'specs.handover.kinds.standardRule',
+  studio_test_set: 'specs.handover.kinds.studioTestSet',
   connection: 'specs.handover.kinds.connection',
   workspace: 'specs.handover.kinds.workspace',
 }

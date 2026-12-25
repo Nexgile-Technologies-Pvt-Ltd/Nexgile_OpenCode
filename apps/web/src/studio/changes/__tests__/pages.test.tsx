@@ -78,13 +78,13 @@ test('more changes than one answer has room for: how many there are, and which o
 
 describe('who made a change', () => {
   const by = (more: Partial<StudioChange>, versions: StudioVersion[]) => words(show(answer({ changes: [change(more)], versions })))
-  test('one version, by hand, with the assistant, from Git, by approving, and somebody whose account is gone', () => {
+  test('one version, by hand, with the assistant, from Git, by approving, and somebody who has gone', () => {
     expect(by({ by: [2] }, [version(2), version(1)])).toContain('Olivia Owner, by hand, in version 2 on Dec 25, 2026')
     expect(by({ by: [2] }, [version(2, { madeBy: 'assistant' }), version(1)])).toContain('Olivia Owner, with the assistant, in version 2')
     expect(by({ by: [2] }, [version(2, { madeBy: 'git', author: null }), version(1)])).toContain('From your Git repository, in version 2')
     expect(by({ by: [2] }, [version(2, { madeBy: 'review' }), version(1)])).toContain('Olivia Owner, by approving the business map, in version 2')
-    expect(by({ by: [2] }, [version(2, { author: null }), version(1)])).toContain('A deleted account, by hand, in version 2')
-    expect(by({ by: [2] }, [version(2, { author: { id: ID, name: null } }), version(1)])).toContain('A deleted account, by hand, in version 2')
+    expect(by({ by: [2] }, [version(2, { author: null }), version(1)])).toContain('Somebody who is not here any more, by hand, in version 2')
+    expect(by({ by: [2] }, [version(2, { author: { id: ID, name: null } }), version(1)])).toContain('Somebody who is not here any more, by hand, in version 2')
   })
   test('several: the newest first, the others behind it; and when nobody knows which one, that is said', () => {
     const versions = [version(4), version(3), version(2), version(1)]

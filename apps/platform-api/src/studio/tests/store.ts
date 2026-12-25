@@ -7,7 +7,11 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { StudioCaseState, StudioPerson, StudioSaid, StudioTestCase, StudioTested } from '@nexgile/platform-client'
+import { POLICY } from '../../authz/policy.ts'
 import { person } from '../projects/store.ts'
+
+/** The roles that decide about cases, lock them and read the locked ones. Whoever answers for a set has one of them. */
+export const DECIDERS = POLICY['studio.entry.approve'] as readonly string[]
 
 type Fields = Record<string, unknown>
 const parsed = (text: string | null): Fields | null => (text === null ? null : (JSON.parse(text) as Fields))
@@ -18,6 +22,7 @@ export interface SetRow {
   id: string
   title: string
   tests: StudioTested
+  /** Null when nobody answers for the set, also while the person that it names has left or may not decide. */
   owner: StudioPerson | null
   secret: string
   reading: Fields | null
@@ -36,8 +41,10 @@ interface RawSet extends Omit<SetRow, 'tests' | 'owner' | 'reading'> {
 const setOf = ({ kind, tested, ownerId, ownerName, reading, ...row }: RawSet): SetRow => ({ ...row, tests: { kind, id: tested }, owner: person(ownerId, ownerName), reading: parsed(reading) })
 
 const setsWith = (tx: OrgTx) => tx.fragment`
-  s.id, s.title, s.tests_kind as kind, s.tests_id as tested, s.owner_id as "ownerId", u.display_name as "ownerName", s.secret, s.reading::text as reading, s.created_at as "createdAt", s.updated_at as "updatedAt"
-  from studio_test_sets s left join users u on u.id = s.owner_id`
+  s.id, s.title, s.tests_kind as kind, s.tests_id as tested, m.user_id as "ownerId", u.display_name as "ownerName", s.secret, s.reading::text as reading, s.created_at as "createdAt", s.updated_at as "updatedAt"
+  from studio_test_sets s
+  left join memberships m on m.org_id = s.org_id and m.user_id = s.owner_id and m.role in (select jsonb_array_elements_text((${{ roles: DECIDERS }}::jsonb)->'roles'))
+  left join users u on u.id = m.user_id`
 
 export async function listSets(tx: OrgTx, projectId: string): Promise<SetRow[]> {
   const rows = await tx.named('studio.tests.sets')<RawSet>`select ${setsWith(tx)} where s.org_id = ${tx.orgId} and s.project_id = ${projectId} order by s.created_at, s.id`

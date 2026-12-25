@@ -218,7 +218,7 @@ export function cameBack(tx: OrgTx, projectId: string, upTo: number): Promise<Ca
     order by f.version, f.path`
 }
 
-/** The names of these people, also of those who are no members any more. */
+/** The names of these people. Those who are no members any more have none: nobody of the organisation reads their account. */
 export async function namesOf(tx: OrgTx, ids: readonly string[]): Promise<Map<string, string | null>> {
   if (ids.length === 0) return new Map()
   const rows = await tx.named('studio.releases.names')<{ id: string; name: string | null }>`

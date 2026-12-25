@@ -73,6 +73,7 @@ describe('the next release', () => {
     contains(show({ needs: needs({ number: { problem: 'draft' }, tests: { reasons: [] } }), package: { name: 'refund', version: '1.4.0-draft.2+b1' }, before: null }), ['The number 1.4.0-draft.2+b1 is a draft. Write 1.4.0 into agent-package.yaml', 'There is no test report for these files yet.'])
     contains(show({ needs: needs({ number: { problem: 'missing' } }), package: null, report: null }), ['Next release, from version 7 of the project', 'The package has no name or no number yet.', 'There is no report for these files yet.'])
     contains(show({ needs: needs().map((need) => (need.code === 'map' ? { ...need, total: 0 } : need)) }), ['This package has no business map'])
+    contains(show({ needs: needs().map((need) => (need.code === 'second_person' ? { ...need, people: 0 } : need)) }), ['A second person has approved exactly these files.'])
     // the names of the first hundred are here, and the number of all of them
     contains(show({ needs: needs({ map: { waiting: Array(100).fill('ontology/a.yaml'), left: 1_234, total: 1_300 } }) }), ['1,234 of 1,300 entries aren’t approved yet.'])
   })
@@ -113,7 +114,7 @@ describe('the next release', () => {
   test('all releases with what happened to each last', () => {
     const list = { releases: [release({ state: 'published', reviewed: said(OLIVIA), published: PUBLISHED }), release({ id: IDS.user, state: 'taken_back', version: '1.3.0', published: PUBLISHED, takenBack: said(null) })], next: IDS.user }
     const shown = show({}, { list })
-    contains(shown, ['refund 1.4.0 Published Olivia Owner signed and published it on', 'refund 1.3.0 Taken back Somebody whose account is gone took it back on', 'Show older releases'])
+    contains(shown, ['refund 1.4.0 Published Olivia Owner signed and published it on', 'refund 1.3.0 Taken back Somebody who is not here any more took it back on', 'Show older releases'])
     expect(show({}, { list: { ...list, next: null } })).not.toContain('data-more-releases')
   })
 })
@@ -168,7 +169,7 @@ describe('the tests in a connected Runtime', () => {
   test('that wait or run can be stopped, and nobody starts them twice', () => {
     contains(show({ last: testRun() }), ['The tests of version 7 are waiting for Plant <b>one</b>, area try-out.', 'Eddie <b>Editor</b> started them on', 'You can leave this page.', 'Stop the tests'])
     const running = show({ last: testRun({ state: 'running', takenAt: AT, version: 6, startedBy: null }) })
-    contains(running, ['The tests of version 6 are running in Plant <b>one</b>, area try-out, since', 'Somebody whose account is gone started them', 'The newest version is 7 now. It needs tests of its own.'])
+    contains(running, ['The tests of version 6 are running in Plant <b>one</b>, area try-out, since', 'Somebody who is not here any more started them', 'The newest version is 7 now. It needs tests of its own.'])
     expect(running).not.toContain('data-run-tests')
     const viewer = show({ last: testRun() }, { may: mayNothing })
     contains(viewer, ['are waiting for'])
@@ -334,6 +335,6 @@ describe('words, addresses and problems', () => {
   })
   test('each state in words, also without the person', () => {
     expect(nameOf(release())).toBe('refund 1.4.0')
-    expect(stateWords(i18n.t, release({ state: 'approved', forTests: true, asked: said(null) }))).toMatch(/^Somebody whose account is gone asked for it on /)
+    expect(stateWords(i18n.t, release({ state: 'approved', forTests: true, asked: said(null) }))).toMatch(/^Somebody who is not here any more asked for it on /)
   })
 })

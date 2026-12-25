@@ -12,19 +12,15 @@ import {
   type StudioTestSet, type StudioTestSetCreate, type StudioTestSetUpdate, type StudioTestsMade,
 } from '@nexgile/platform-client'
 import type { AuditAction, AuditDetailsOf } from '../../audit/catalogue.ts'
-import { POLICY } from '../../authz/policy.ts'
 import { ApiError } from '../../http/errors.ts'
 import { holdProject, knownVersion, openProject, saveVersion, type StudioActor, type StudioEnv } from '../projects/service.ts'
 import { readFiles, type ProjectRow } from '../projects/store.ts'
-import { addSaid, changeSet, countCases, decideCase, deleteSet, differentAnswers, findSet, hasRole, holdCases, insertCases, insertSet, listCases, listSets, lockCases, lockShare, peopleWith, readyCases, storedBytes, type CaseCount, type CaseRow, type NewCase, type SetRow } from './store.ts'
+import { addSaid, changeSet, countCases, decideCase, DECIDERS, deleteSet, differentAnswers, findSet, hasRole, holdCases, insertCases, insertSet, listCases, listSets, lockCases, lockShare, peopleWith, readyCases, storedBytes, type CaseCount, type CaseRow, type NewCase, type SetRow } from './store.ts'
 import type { KeptCase, Now, Overview, Past, ReadyCase, Texts } from './tasks.ts'
 import { testsThreads } from './threads.ts'
 
 type Person = StudioActor & { userId: string }
 type Fields = Record<string, unknown>
-
-/** The roles that decide about cases, lock them and read the locked ones. */
-export const DECIDERS = POLICY['studio.entry.approve'] as readonly string[]
 
 function record<A extends AuditAction>(env: StudioEnv, tx: OrgTx, actor: StudioActor, action: A, projectId: string, details: AuditDetailsOf<A>): Promise<void> {
   return env.audit.record({ orgId: tx.orgId, actor: actor.audit, action, target: { type: 'studio_project', id: projectId }, outcome: 'success', ...actor.meta, details }, tx)

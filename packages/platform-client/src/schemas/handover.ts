@@ -62,6 +62,7 @@ export const HANDOVER_KINDS = [
   'approval_template',
   'standard',
   'standard_rule',
+  'studio_test_set',
   'knowledge_file',
   'connection',
   'workspace',

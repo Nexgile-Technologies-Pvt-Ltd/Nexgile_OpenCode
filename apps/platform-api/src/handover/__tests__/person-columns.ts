@@ -307,7 +307,6 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'studio_try_said.said_by',
     'studio_test_reports.added_by',
     'studio_test_sets.created_by',
-    'studio_test_sets.owner_id',
     'studio_versions.created_by',
     'test_bug_cases.linked_by',
     'test_bug_events.actor_user_id',

@@ -184,7 +184,7 @@ describe('why a decision was refused', () => {
     }
     const last = { decision: 'approve', person: { id: '00000000-0000-4000-8000-000000000001', name: 'Olivia' }, at: AT, note: '', digest: null, version: 2 }
     expect((mapProblem(t, conflict({ reason: 'decided', last })) as { text: string }).text).toMatch(/because Olivia was faster \(approved, Dec 20, 2026/)
-    expect((mapProblem(t, conflict({ reason: 'decided', last: { ...last, person: null } })) as { text: string }).text).toContain('Somebody whose account is gone')
+    expect((mapProblem(t, conflict({ reason: 'decided', last: { ...last, person: null } })) as { text: string }).text).toContain('Somebody who is not here any more')
   })
   test('another failure is said as everywhere else in Studio, and a full map has its number', () => {
     expect(conflictOf({ status: 500, code: 'internal' })).toBeNull()

@@ -53,7 +53,7 @@ function SetLine({ set, title, href, onMove }: { set: StudioTestSet; title: stri
   return (
     <li className="flex min-w-0 flex-col gap-1 rounded-md border border-border p-3" data-test-set={set.id}>
       <h4 dir="auto" className="font-semibold wrap-anywhere"><ShellLink href={href} onClick={onMove} className={LINK.replace('text-label-sm ', '')}>{set.title}</ShellLink></h4>
-      <p dir="auto" className="text-label-sm text-secondary wrap-anywhere">{t(`studio.tests.sets.tests.${set.tests.kind}`, { title })}{set.owner?.name && ` ${t('studio.tests.sets.owner', { name: set.owner.name })}`}</p>
+      <p dir="auto" className="text-label-sm text-secondary wrap-anywhere">{t(`studio.tests.sets.tests.${set.tests.kind}`, { title })} {set.owner ? t('studio.tests.sets.owner', { name: set.owner.name ?? t('studio.tests.somebody') }) : t('studio.tests.sets.noOwner')}</p>
       <p>
         {[
           t('studio.tests.sets.ready', { count: ready, number: formatNumber(ready) }),

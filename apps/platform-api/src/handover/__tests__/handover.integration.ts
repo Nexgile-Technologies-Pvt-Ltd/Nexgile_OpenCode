@@ -173,6 +173,7 @@ async function stillNaming(userId: string, all: Everything): Promise<string[]> {
   await look('approval_template', sql`select policy::text || coalesce(steps::text, '') from approval_policy_templates where id = any(${ids('approval_template')}::uuid[])`)
   await look('standard', sql`select owner_id::text from design_standards where id = any(${ids('standard')}::uuid[])`)
   await look('standard_rule', sql`select owner_id::text from design_standard_rules where id = any(${ids('standard_rule')}::uuid[])`)
+  await look('studio_test_set', sql`select owner_id::text from studio_test_sets where id = any(${ids('studio_test_set')}::uuid[])`)
   await look('workspace', sql`select owner_user_id::text from workspaces where id = any(${ids('workspace')}::uuid[])`)
   return found
 }
@@ -193,7 +194,7 @@ describe('the list', () => {
     expect(things.groups.find((g) => g.kind === 'parity_check')!.items[0]!.title).toBeNull()
     // the same for a project's Admin, in their project alone
     const inProject = HandoverThings.parse((await call(P.pat, 'GET', projectHand(project.id, kim.userId))).body)
-    const elsewhere: HandoverKind[] = ['project', 'approval_template', 'standard', 'standard_rule', 'connection', 'workspace']
+    const elsewhere: HandoverKind[] = ['project', 'approval_template', 'standard', 'standard_rule', 'studio_test_set', 'connection', 'workspace']
     expect(countsOf(inProject)).toEqual({ ...Object.fromEntries(Object.entries(expected(all)).filter(([k]) => !elsewhere.includes(k as HandoverKind))), term: 1, knowledge_file: 1 })
   })
 
@@ -244,7 +245,7 @@ describe('the list', () => {
   test('what is of an archived project is nobody\'s work', async () => {
     const { kim, project } = await kimWithEverything()
     await w.t.admin`update spec_projects set archived_at = now() where id = ${project.id}`
-    expect(countsOf(await thingsOf(P.owner, kim.userId))).toEqual({ project: 1, term: 1, knowledge_file: 1, approval_template: 1, standard: 1, standard_rule: 1, connection: 3, workspace: 1 })
+    expect(countsOf(await thingsOf(P.owner, kim.userId))).toEqual({ project: 1, term: 1, knowledge_file: 1, approval_template: 1, standard: 1, standard_rule: 1, studio_test_set: 1, connection: 3, workspace: 1 })
   })
 })
 
@@ -438,7 +439,7 @@ describe('passing on', () => {
     }
     // no role on the project
     const eve = await reasons(P.eve)
-    expect(eve).toMatchObject({ spec: '1 no_role', work_item: '2 no_role', approval_step: '2 no_role', automation: '1 no_role', term: '1 no_role', connection: '3 not_org_admin', workspace: '1 still_member' })
+    expect(eve).toMatchObject({ spec: '1 no_role', work_item: '2 no_role', approval_step: '2 no_role', automation: '1 no_role', term: '1 no_role', connection: '3 not_org_admin', studio_test_set: '1 not_org_admin', workspace: '1 still_member' })
     expect(Object.keys(eve).sort()).toEqual(HANDOVER_KINDS.filter((k) => !['project', 'approval_template', 'standard', 'standard_rule'].includes(k)).sort())
     // Viewer there, and view-only in the organisation
     const reader = await newMember('rita', 'viewer')
@@ -498,7 +499,7 @@ describe('passing on', () => {
     expect(Object.keys(countsOf(await thingsOf(P.owner, kim.userId))).sort()).toEqual([...needs].sort())
     // everybody in the project sees how much waits, and since when; whoever may takes it
     const [waiting] = await people_(P.vic, projectHand(project.id))
-    expect(waiting).toEqual({ userId: kim.userId, name: 'Kim Example', count: done.nobody - 7, since: expect.any(String) })
+    expect(waiting).toEqual({ userId: kim.userId, name: 'Kim Example', count: done.nobody - 8, since: expect.any(String) })
     const left = await thingsOf(P.owner, kim.userId, '?left=true')
     expect(left.person).toEqual({ userId: kim.userId, name: 'Kim Example', member: true })
     expect(left.groups.every((g) => g.nobody)).toBe(true)
@@ -612,7 +613,7 @@ describe('a yes first', () => {
 
 describe('somebody leaves', () => {
   /** What waits in a project after everything in it was left: everything but what is of the organisation. */
-  const orgWide = new Set<HandoverKind>(['approval_template', 'standard', 'standard_rule', 'connection', 'workspace'])
+  const orgWide = new Set<HandoverKind>(['approval_template', 'standard', 'standard_rule', 'studio_test_set', 'connection', 'workspace'])
   const ownProject: HandoverKind = 'project'
   const inProject = (all: Everything) => sizeOf(all, HANDOVER_KINDS.filter((k) => !orgWide.has(k) && k !== ownProject)) - 2 // one of the two terms and of the two files is the organisation's
 
