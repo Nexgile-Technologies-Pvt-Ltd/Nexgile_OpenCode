@@ -11,11 +11,11 @@ import { inTheirFile, LAUNCH_OPTIONS, launchOf } from '../dev/launch.ts'
 import { signIn, type Person } from '../dev/people.ts'
 import { hasPlace, openPlace, PLACES, type Place } from '../dev/place.ts'
 import { portFor, type Running } from '../dev/program.ts'
-import { placeOfRecording, readRecording, Recorder, settingsToRecord, TAPE } from '../dev/recording.ts'
+import { placeOfRecording, readRecording, Recorder, settingsToRecord } from '../dev/recording.ts'
 import { Replay, settingsOfReplay } from '../dev/replay.ts'
 import { Runs, startWith, testsOfWorkflows, type Waiting } from '../dev/runs.ts'
 import { DEV_FILE, modelRoles, MODEL_OPTIONS, ownModel, PEOPLE, PLAYED, readDevFile, runtimeSettings, type DevFile } from '../dev/settings.ts'
-import { Traces } from '../dev/traces.ts'
+import { innerNameIn, TAPE, Traces } from '../dev/traces.ts'
 import { watchFolder } from '../dev/watch.ts'
 import { CommandError, EXIT, wrongUse } from '../exit.ts'
 import { countFindings, sayFinding, sayHidden, type Finding } from '../findings.ts'
@@ -288,7 +288,7 @@ class Development {
       settings: () => settingsToRecord(file()),
       package: () => ({ pkg: this.inUse!.package!, version: place.state.active!.version }),
     })
-    const traces = new Traces((id) => people.find((person) => person.id === id)?.email ?? id, (trace) => recorder.ended(trace))
+    const traces = new Traces((id) => people.find((person) => person.id === id)?.email ?? id, (id) => innerNameIn(place, id), (trace) => recorder.ended(trace))
     this.ends.push(async () => {
       await recorder.idle()
       for (const open of traces.open()) tell(`${open} has not ended, so it is not in ${name}.`)

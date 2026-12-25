@@ -83,6 +83,8 @@ L-1: not as in the recording. At the step read, the model gets something else no
 Replayed 1 run: not as in the recording.
 ```
 
+A step of a workflow that another one started has the way to it before its name: `once-more/look-again/read` is the step `read` of the workflow `look-again`, which the step `once-more` started.
+
 Record it again, with a model and the business systems. Where only a later step is new, such as an approval that nobody was asked for then, you are asked in the terminal.
 
 ## Who you are

@@ -4,12 +4,13 @@
  */
 import { appendFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { isSameInput, named, ordered, ownValues, RecordingSchema, tapeLines, type AskedOfModel, type OwnValues, type RecordedCall, type RecordedRun, type Recording, type TapeLine } from '@nexgile/agent-spec/recording'
+import { innerName, isSameInput, named, ordered, ownValues, RecordingSchema, stepName, tapeLines, type AskedOfModel, type OwnValues, type RecordedCall, type RecordedRun, type Recording, type TapeLine } from '@nexgile/agent-spec/recording'
 import type { JsonObject, ModelClient, ModelRequest, ToolConnector } from '@nexgile/agent-runtime/contracts'
 import { stepAtWork } from '@nexgile/agent-runtime/engine'
 import type { AroundCalls, PeopleAccess } from '@nexgile/agent-runtime/gateway'
-import type { Functions } from '@nexgile/agent-runtime/interpreter'
+import type { Functions, InnerRuns } from '@nexgile/agent-runtime/interpreter'
 import { inputDigest } from '@nexgile/agent-runtime/ledger'
+import { innerRunId } from '@nexgile/agent-runtime/runs'
 import { getRun, NO_WORKER, type Store } from '@nexgile/agent-runtime/store'
 import { HELD_BACK } from '@nexgile/agent-runtime/workers'
 import { errorWords, type Log } from '../log.ts'
@@ -57,14 +58,28 @@ const askedOf = ({ role, instructions, messages, tools }: ModelRequest, own: Own
   return { role, instructions: digest(instructions), tools: digest(tools), messages: messages.map((message) => ({ role: message.role, ...(message.role === 'tool' ? { by: message.name } : {}), digest: digest(message) })) }
 }
 
+interface PlaceOfRun {
+  root: string
+  /** Nothing for a run that no other run started. */
+  name: string
+  ownOfRoot: Parameters<typeof ownValues>[0]
+  /** When this run and those around it began. Others may have begun in the same moment. */
+  began: ReadonlyMap<string, string>
+}
+
 export class Tape {
   private readonly player: Player | null
-  private readonly places = new Map<string, Promise<CallPlace & { workflow: string }>>()
+  private readonly places = new Map<string, Promise<PlaceOfRun>>()
+  /** By their id: the runs that a step of another one started, with the run that nobody else started. */
+  private readonly inner = new Map<string, { root: string; name: string }>()
 
   constructor(private readonly options: TapeOptions) {
     this.player = options.play && new Player(options.play)
     // after a new start of the program, the runs of before go on
-    if (this.player) for (const line of this.lines()) if (line.kind === 'start') this.player.begins(line)
+    for (const line of this.lines()) {
+      if (line.kind === 'start') this.player?.begins(line)
+      if (line.kind === 'inner') this.inner.set(line.id, { root: line.run, name: line.name })
+    }
   }
 
   private lines(): TapeLine[] {
@@ -109,18 +124,18 @@ export class Tape {
       this.places.set(at.runId, (known = this.placeOf(areaId, at.runId)))
       known.catch(() => this.places.delete(at.runId))
     }
-    const { workflow, ...place } = await known
-    const isInner = place.root !== at.runId
-    return { ...place, step: `${isInner ? `${workflow}/` : ''}${stepOf(at.key)}` }
+    const { root, name, ownOfRoot, began } = await known
+    const inner = [...this.inner].flatMap(([id, one]) => (one.root === root ? [{ id, name: one.name, at: began.get(id) }] : []))
+    return { root, step: stepName(name, stepOf(at.key)), own: ownValues(ownOfRoot, inner) }
   }
 
-  private async placeOf(areaId: string, runId: string): Promise<CallPlace & { workflow: string }> {
-    const inner: Array<{ workflow: string; id: string; at: string }> = []
+  private async placeOf(areaId: string, runId: string): Promise<PlaceOfRun> {
+    const began = new Map<string, string>()
     for (let id = runId; ; ) {
-      const run = (await this.options.store.inArea(areaId, (tx) => getRun(tx, id), 'recording.run'))!
-      const [{ workflow, caseId, parentRunId }, at] = [run, run.createdAt.toISOString()]
-      if (parentRunId === null) return { root: id, step: '', workflow: inner[0]?.workflow ?? workflow, own: ownValues({ id, caseId, at }, inner) }
-      inner.push({ workflow, id, at })
+      const { caseId, parentRunId, createdAt } = (await this.options.store.inArea(areaId, (tx) => getRun(tx, id), 'recording.run'))!
+      const at = createdAt.toISOString()
+      if (parentRunId === null) return { root: id, name: this.inner.get(runId)?.name ?? '', ownOfRoot: { id, caseId, at }, began }
+      began.set(id, at)
       id = parentRunId
     }
   }
@@ -178,6 +193,25 @@ export class Tape {
         if (answer.kind === 'done' || answer.kind === 'failed') this.keep(place, { kind: 'function', asked, answer })
         return answer
       },
+    }
+  }
+
+  /** Knows of each run before it begins, and of the step that starts it. */
+  runs(runs: InnerRuns): InnerRuns {
+    return {
+      start: (given) => {
+        const { parent: { scope: { runId } }, key, workflow } = given
+        const [id, outer] = [innerRunId(runId, key), this.inner.get(runId)]
+        // the same step starts it once more when nobody knows whether it did
+        if (!this.inner.has(id)) {
+          const one = { root: outer?.root ?? runId, name: innerName(outer?.name ?? '', key, workflow) }
+          this.inner.set(id, one)
+          this.write({ kind: 'inner', run: one.root, id, name: one.name })
+        }
+        return runs.start(given)
+      },
+      resultOf: (areaId, runId) => runs.resultOf(areaId, runId),
+      cancelAll: (areaId, parentRunId, reason) => runs.cancelAll(areaId, parentRunId, reason),
     }
   }
 

@@ -1,19 +1,20 @@
 import { describe, expect, test } from 'bun:test'
-import { filledIn, isSameInput, lettersIn, named, ordered, ownValues, RECORDING_FORMAT, RecordingSchema, tapeLines, type Recording } from '../index.ts'
+import { filledIn, innerName, isSameInput, lettersIn, named, ordered, outcomeOf, ownValues, RECORDING_FORMAT, RecordingSchema, stepName, tapeLines, type Recording } from '../index.ts'
 
 const run = { id: '01a2ac71-8b4a-757f-8653-9896fd47fe26', caseId: '01a2ac71-8b4e-7778-8355-bc607b98332b', at: '2026-12-25T09:04:12.106Z' }
 const other = { id: '01a2ac72-0000-7000-8000-000000000001', caseId: '01a2ac72-0000-7000-8000-000000000002', at: '2027-03-01T08:00:00.000Z' }
-const inner = '01a2ac71-9999-7999-8999-999999999999'
+const [inner, second] = ['01a2ac71-9999-7999-8999-999999999999', '01a2ac71-8888-7888-8888-888888888888']
+const begun = '2026-12-25T09:04:13.007Z'
 
 describe('what a run has for itself alone', () => {
-  const own = ownValues(run, [{ workflow: 'look-again', id: inner }])
+  const own = ownValues(run, [{ name: 'one/1/look-again', id: inner }, { name: 'one/2/look-again', id: second, at: begun }])
 
   test('stands there under its name, and a replay puts its own there', () => {
-    const value = { note: `Run ${run.id}, begun ${run.at}`, ids: [run.caseId, inner], amount: 12.5, nothing: null, 'key "a"\n': 'x' }
+    const value = { note: `Run ${run.id}, begun ${run.at}`, ids: [run.caseId, inner, second, begun], amount: 12.5, nothing: null, 'key "a"\n': 'x' }
     const text = named(value, own)
-    expect(text).toEqual({ note: 'Run ${run.id}, begun ${run.startedAt}', ids: ['${run.caseId}', '${look-again.id}'], amount: 12.5, nothing: null, 'key "a"\n': 'x' })
+    expect(text).toEqual({ note: 'Run ${run.id}, begun ${run.startedAt}', ids: ['${run.caseId}', '${one/1/look-again.id}', '${one/2/look-again.id}', '${one/2/look-again.startedAt}'], amount: 12.5, nothing: null, 'key "a"\n': 'x' })
     expect(filledIn(text, own)).toEqual(value)
-    expect(filledIn(text, ownValues(other))).toEqual({ ...value, note: `Run ${other.id}, begun ${other.at}`, ids: [other.caseId, '${look-again.id}'] })
+    expect(filledIn(text, ownValues(other))).toEqual({ ...value, note: `Run ${other.id}, begun ${other.at}`, ids: [other.caseId, ...text.ids.slice(1)] })
   })
 
   test('the signs of hidden values lose the letters of their case, and get those of the new one when they are known', () => {
@@ -25,6 +26,21 @@ describe('what a run has for itself alone', () => {
     // twice in a row: the pattern keeps no place in the text
     expect(lettersIn('[card 1 kfzqt]')).toBe('kfzqt')
   })
+})
+
+test('what came of a run is the same when runs inside it began in the same moment then, and one after the other now', () => {
+  const outcome = (of: typeof run, ids: [string, string], begins: [string, string]) => {
+    const output = [{ id: ids[0], at: begins[0] }, { id: ids[1], at: begins[1] }, { id: of.id, at: of.at }]
+    return outcomeOf({ steps: [{ step: 'all', result: 'done', problem: null, output }], result: 'done', output }, of, ids.map((id, at) => ({ name: `one/${at + 1}/look-again`, id, at: begins[at]! })))
+  }
+  const then = outcome(run, [inner, second], [begun, begun])
+  expect(then).toEqual(outcome(other, ['01a2ac73-1111-7111-8111-111111111111', '01a2ac73-2222-7222-8222-222222222222'], ['2027-03-01T08:00:01.000Z', '2027-03-01T08:00:01.001Z']))
+  expect(then.output).toEqual([{ id: '${one/1/look-again.id}', at: '${inner.startedAt}' }, { id: '${one/2/look-again.id}', at: '${inner.startedAt}' }, { id: '${run.id}', at: '${run.startedAt}' }])
+})
+
+test('the step of a run that another run started has the way to it before it', () => {
+  expect([stepName('', 'one/3'), innerName('', 'one/3', 'look-again'), stepName(innerName('', 'one/3', 'look-again'), 'sure')]).toEqual(['one/3', 'one/3/look-again', 'one/3/look-again/sure'])
+  expect(innerName(innerName('', 'one/3', 'look-again'), 'more', 'tell')).toBe('one/3/look-again/more/tell')
 })
 
 test('the same input is the same in whatever order its fields come, and a list is not', () => {

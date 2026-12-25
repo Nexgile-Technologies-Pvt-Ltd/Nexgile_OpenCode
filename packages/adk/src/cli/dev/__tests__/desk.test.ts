@@ -17,7 +17,7 @@ function office(views: Record<string, (person: string) => object | null>, answer
   const prompts: string[] = []
   const sent: Sent[] = []
   const started: Array<string | undefined> = []
-  const waiting = new Map<string, Waiting>(Object.keys(views).map((id) => [id, { about: id.startsWith('q') ? 'question' : 'approval', id, place: `C-1 ${id}`, run: 'r1', workflow: 'refund', step: id }]))
+  const waiting = new Map<string, Waiting>(Object.keys(views).map((id) => [id, { about: id.startsWith('q') ? 'question' : 'approval', id, place: `C-1 ${id}`, run: 'r1', step: id }]))
   const personOf = (name: string): Person => ({
     id: name, name, email: `${name}@localhost`,
     async call<T>(route: string, { method = 'GET', params, body }: { method?: string; params?: Record<string, string>; body?: unknown } = {}): Promise<T> {

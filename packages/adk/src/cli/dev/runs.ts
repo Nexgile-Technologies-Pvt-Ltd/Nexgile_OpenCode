@@ -21,7 +21,6 @@ export interface Waiting {
   /** The case and the step, as they stand before each line. */
   place: string
   run: string
-  workflow: string
   /** Null: nobody knows which one. */
   step: string | null
 }
@@ -33,6 +32,7 @@ interface Listed {
   workflow: string
   startedBy: { kind: string }
   state: string
+  createdAt: string
   endedAt: string | null
 }
 /** An event as the Runtime has it. A newer one can say more. */
@@ -45,7 +45,7 @@ interface Page {
 }
 
 /** `null` for the step: the event is one of the whole run. */
-export type Hear = (run: Pick<Followed, 'id' | 'name' | 'workflow' | 'parent'>, event: Event, step: string | null) => void
+export type Hear = (run: Pick<Followed, 'id' | 'name' | 'workflow' | 'parent' | 'at'>, event: Event, step: string | null) => void
 
 interface Followed {
   id: string
@@ -54,6 +54,8 @@ interface Followed {
   workflow: string
   /** The run whose step started it. */
   parent: string | null
+  /** When it began, `2027-01-31T09:30:00.123Z`. */
+  at: string
   /** The number of the last event that was read. */
   last: number
   /** It was there before `dev`: what happened then is no news. */
@@ -159,11 +161,11 @@ export class Runs {
     }
   }
 
-  private async followed({ id, caseKey, workflow, startedBy }: Listed, isOld: boolean): Promise<Followed> {
+  private async followed({ id, caseKey, workflow, startedBy, createdAt }: Listed, isOld: boolean): Promise<Followed> {
     const parent = startedBy.kind === 'workflow' ? (await this.developer.call<{ parentRunId: string | null }>('/api/v1/areas/:area/runs/:run', { params: { run: id } })).parentRunId : null
     const outer = parent === null ? undefined : (this.open.get(parent) ?? this.over.get(parent))
     const name = outer ? `${outer.name}/${++outer.inside}` : cut(caseKey, MOST_OF_A_CASE)
-    return { id, name, workflow, parent, last: 0, isOld, startsOthers: false, inside: 0, asked: null, waits: new Set(), began: isOld ? null : performance.now(), steps: new Map(), said: new Map() }
+    return { id, name, workflow, parent, at: createdAt, last: 0, isOld, startsOthers: false, inside: 0, asked: null, waits: new Set(), began: isOld ? null : performance.now(), steps: new Map(), said: new Map() }
   }
 
   private async readAll(): Promise<void> {
@@ -225,10 +227,10 @@ export class Runs {
     if (event.type === 'question.asked') run.steps.set(event.questionId as string, event.step!)
     switch (event.type) {
       case 'approval.asked':
-        this.waiting.set(event.approvalId as string, { about: 'approval', id: event.approvalId as string, place: placeOf(run, event), run: run.id, workflow: run.workflow, step: stepOf(run, event) })
+        this.waiting.set(event.approvalId as string, { about: 'approval', id: event.approvalId as string, place: placeOf(run, event), run: run.id, step: stepOf(run, event) })
         return true
       case 'question.asked':
-        this.waiting.set(event.questionId as string, { about: 'question', id: event.questionId as string, place: placeOf(run, event), run: run.id, workflow: run.workflow, step: stepOf(run, event) })
+        this.waiting.set(event.questionId as string, { about: 'question', id: event.questionId as string, place: placeOf(run, event), run: run.id, step: stepOf(run, event) })
         return true
       case 'approval.decided':
       case 'question.answered':

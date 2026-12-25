@@ -82,6 +82,30 @@ deadline: 10d
 `)
 }
 
+/** Three pairs beside each other, and in each pair the same workflow twice: it asks a person, and gives its own id and when it began. */
+function pairs(folder: string): void {
+  const workflow = (id: string, input: string, steps: string, output: string) =>
+    writeFileSync(join(folder, `workflows/${id}.yaml`), `id: ${id}
+title: ${id}
+time_zone: UTC
+case: { key: "\${run.id}", keep: 30d }
+triggers: [{ id: by-hand, kind: manual }]
+input: { type: object, properties: { ${input}: { type: ${input === 'ids' ? 'array, maxItems: 9, items: { type: string }' : 'string'} } }, required: [${input}] }
+steps:
+${steps}
+output: ${output}
+deadline: 10d
+`)
+  workflow('all-pairs', 'ids', `  - { id: each-pair, title: Each pair, kind: each, items: "\${input.ids}", at_once: 3, max: 9, steps: [{ id: pair, title: Pair, kind: workflow, workflow: a-pair, with: { id: "\${item}" } }], output: { left: "\${steps.pair.output.left}", right: "\${steps.pair.output.right}" } }
+  - { id: last, title: Last, kind: workflow, workflow: one-invoice, with: { id: INV-L } }
+  - { id: look, title: Look, kind: read, read: get-invoice, with: { invoiceId: "\${steps.last.output.run}" } }`, '{ pairs: "${steps.each-pair.output}", last: "${steps.look.output.invoiceId}" }')
+  workflow('a-pair', 'id', ['left', 'right'].map((side) => `  - { id: ${side}, title: ${side}, kind: workflow, workflow: one-invoice, after: [], with: { id: "\${input.id}-${side}" } }`).join('\n'), '{ left: "${steps.left.output}", right: "${steps.right.output}" }')
+  workflow('one-invoice', 'id', `  - { id: look, title: Look, kind: read, read: get-invoice, with: { invoiceId: "\${run.id}" } }
+  - { id: when, title: When, kind: read, read: get-invoice, with: { invoiceId: "\${run.startedAt}" } }
+  - { id: sure, title: Is it sure?, kind: ask, to: role:finance-lead, question: "\${input.id}?", form: [{ id: note, label: Why?, kind: text, required: true, max_length: 1000 }], deadline: 48h }`, '{ note: "${steps.sure.output.note}", run: "${run.id}", begun: "${run.startedAt}" }')
+  writeFileSync(join(folder, 'policies/pairs.cedar'), 'permit (principal, action == Action::"get-invoice", resource) when { principal == Workflow::"one-invoice" || principal == Workflow::"all-pairs" };\n')
+}
+
 describe.skipIf(process.platform === 'win32')('a run that people decided at a terminal', () => {
   let recording = ''
   let recorded = ''
@@ -208,9 +232,9 @@ test('a workflow in a workflow, an event, a tool of the model, a card number and
 
   const text = readFileSync(recording, 'utf8')
   const [run] = read(recording).runs
-  expect(run.calls.filter(({ step }: { step: string }) => step === 'look-again/read-again').map(({ kind }: { kind: string }) => kind)).toEqual(['cost', 'model', 'read', 'cost', 'model'])
+  expect(run.calls.filter(({ step }: { step: string }) => step === 'once-more/look-again/read-again').map(({ kind }: { kind: string }) => kind)).toEqual(['cost', 'model', 'read', 'cost', 'model'])
   expect(run.events).toEqual([{ event: 'goods-back', key: 'INV-1', value: { place: 'Hall 3' } }])
-  expect(run.people).toEqual([{ step: 'look-again/sure', about: 'question', by: 'developer@localhost', answer: { note: 'It is' } }])
+  expect(run.people).toEqual([{ step: 'once-more/look-again/sure', about: 'question', by: 'developer@localhost', answer: { note: 'It is' } }])
   // what the run began with is there as it came
   expect(run.input.letter).toContain('4111 1111 1111 1111')
   expect(text).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-/)
@@ -223,6 +247,46 @@ test('a workflow in a workflow, an event, a tool of the model, a card number and
   expect(alike(again.read())).toEqual(alike(dev.read()))
   expect(again.read()).not.toContain('4111 1111')
   expect(finance.calls).toBe(calls)
+  await stop(again)
+}, 60_000)
+
+test('one run starts the same workflow several times, also inside another one: each gets the answer that was given to it, also after a new start of the Runtime', async () => {
+  const folder = finance.fill(join(folders.root, 'pairs'))
+  pairs(folder)
+  const recording = join(folders.root, 'pairs.json')
+  const dev = folders.start(folder, ['--record', recording])
+  const developer = await comeIn((await dev.line(LINK))[1]!, 'developer@localhost')
+  await dev.line(READY)
+  expect((await developer.call('POST', '/workflows/all-pairs/runs', { input: { ids: ['A', 'B', 'C'] } })).status).toBe(201)
+  /** What waits for somebody, by the question. */
+  const asked = async (count: number): Promise<Map<string, string>> => {
+    for (;;) {
+      const { entries } = (await developer.call('GET', '/inbox')).body
+      if (entries.length !== count) await Bun.sleep(50)
+      else return new Map(await Promise.all(entries.map(async ({ id }: { id: string }) => [(await developer.call('GET', `/questions/${id}`)).body.text, id])))
+    }
+  }
+  const answer = async (questions: Map<string, string>, about: string) =>
+    expect((await developer.call('POST', `/questions/${questions.get(`${about}?`)}/answer`, { answer: { note: `about ${about}` } })).body.outcome).toBe('taken')
+  const questions = await asked(6)
+  await answer(questions, 'C-right')
+  change(join(folder, '.nexgile-dev.yaml'), 'input: "1.00"', 'input: "2.00"')
+  await dev.line(/^The Runtime is back, after /)
+  for (const about of ['A-right', 'C-left', 'B-left', 'A-left', 'B-right']) await answer(questions, about)
+  await answer(await asked(1), 'INV-L')
+  await dev.line(/ is in .*pairs\.json now, which has 1 run\.$/)
+  await stop(dev)
+
+  const [run] = read(recording).runs
+  const inner = Object.fromEntries([...['A', 'B', 'C'].flatMap((id, at) => ['left', 'right'].map((side) => [`pair/${at + 1}/a-pair/${side}/one-invoice`, `${id}-${side}`])), ['last/one-invoice', 'INV-L']])
+  expect(Object.fromEntries(run.people.map(({ step, answer: { note } }: { step: string; answer: { note: string } }) => [step, note]))).toEqual(Object.fromEntries(Object.entries(inner).map(([name, id]) => [`${name}/sure`, `about ${id}`])))
+  // the last step of the outer run asks for the id of an inner one
+  expect(run.calls.map(({ step, asked: { input } }: { step: string; asked: { input: { invoiceId: string } } }) => `${step} ${input.invoiceId}`).toSorted()).toEqual([...Object.keys(inner).flatMap((name) => [`${name}/look \${${name}.id}`, `${name}/when \${${name}.startedAt}`]), 'look ${last/one-invoice.id}'].toSorted())
+  expect(readFileSync(recording, 'utf8')).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[78][0-9a-f]{3}-/)
+
+  const again = folders.start(colleague('pairs-too', folder), ['--replay', recording])
+  await again.line(/: as in the recording, \d+ steps\.$/)
+  await again.line(/^Replayed 1 run: as in the recording\.$/)
   await stop(again)
 }, 60_000)
 

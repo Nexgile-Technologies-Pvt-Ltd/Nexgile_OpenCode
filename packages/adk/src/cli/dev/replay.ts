@@ -2,17 +2,15 @@
  * `--replay`: starts the runs of a recording again, one after the other. The Runtime gives the answers of the models and of the business
  * systems. Here the people of the recording answer, and each run is compared with what it did then.
  */
-import { filledIn, MISFIT, named, ordered, ownValues, tapeLines, type OwnValues, type RecordedAnswer, type RecordedRun, type RecordedStep, type Recording } from '@nexgile/agent-spec/recording'
+import { filledIn, MISFIT, ordered, outcomeOf, ownValues, type RecordedAnswer, type RecordedRun, type RecordedStep, type Recording, type TapeLine } from '@nexgile/agent-spec/recording'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
-import { readFileSync } from 'node:fs'
 import { CommandError } from '../exit.ts'
 import { count } from '../text.ts'
 import type { Person } from './people.ts'
 import type { Place } from './place.ts'
-import { TAPE } from './recording.ts'
 import { startRun, type Event, type Hear, type Waiting } from './runs.ts'
 import { modelRoles, type DevFile } from './settings.ts'
-import { Traces, type Trace } from './traces.ts'
+import { innerNameIn, tapeOf, Traces, type Trace } from './traces.ts'
 
 /** Nothing listens there, and nobody goes there. */
 const NOWHERE = 'http://127.0.0.1:9'
@@ -80,6 +78,7 @@ export class Replay {
   constructor(private readonly options: ReplayOptions) {
     this.traces = new Traces(
       (id) => options.people.find((person) => person.id === id)?.email ?? id,
+      (id) => innerNameIn(options.place, id),
       (trace) => this.played.get(trace.id)?.end(trace),
     )
     this.hear = (run, event, step) => {
@@ -126,7 +125,7 @@ export class Replay {
     const trace = await ended.promise
     this.played.delete(id)
     if (!trace) return false
-    const other = trace.misfit ?? difference(of, named({ steps: trace.steps, result: trace.result, output: trace.output }, this.ownOf(trace)))
+    const other = trace.misfit ?? difference(of, outcomeOf(trace, this.startOf(trace), trace.inner))
     tell(`${trace.name}: ${other === null ? `as in the recording, ${count(of.steps.length, 'step')}.` : `not as in the recording. ${other}`}`)
     return other === null
   }
@@ -138,9 +137,10 @@ export class Replay {
     return all.find(({ email }) => email === started_by) ?? all.find(({ email }) => !said.has(email)) ?? all[0]!
   }
 
-  private ownOf({ id, inner }: Pick<Trace, 'id' | 'inner'>): OwnValues {
-    const start = tapeLines(readFileSync(this.options.place.path(TAPE), 'utf8')).find((line) => line.kind === 'start' && line.run === id)
-    return start?.kind === 'start' ? ownValues({ id, caseId: start.case, at: start.at }, inner) : {}
+  /** The Runtime writes it down before the run begins. */
+  private startOf({ id }: Trace): Parameters<typeof ownValues>[0] {
+    const [{ case: caseId, at }] = tapeOf(this.options.place).flatMap((line) => (line.kind === 'start' && line.run === id ? [line] : [])) as [Extract<TapeLine, { kind: 'start' }>]
+    return { id, caseId, at }
   }
 
   /** Something else waits for a person now. */
@@ -170,7 +170,7 @@ export class Replay {
     const run = root && this.played.get(root.id)
     // somebody started it in the Console
     if (!run || one.step === null) return false
-    const step = this.traces.nameOf({ id: one.run, workflow: one.workflow }, one.step)
+    const step = this.traces.nameOf(one.run, one.step)
     const at = run.answers.findIndex((answer) => answer.step === step && answer.about === one.about)
     if (at === -1) {
       root.misfit ??= `At the step ${step}, nobody was asked then.`
@@ -178,7 +178,7 @@ export class Replay {
       return false
     }
     const [said] = run.answers.splice(at, 1) as [RecordedAnswer]
-    const own = this.ownOf(root)
+    const own = ownValues(this.startOf(root), root.inner)
     const say = async (by: string, route: string, body: Record<string, unknown>): Promise<boolean> => {
       const person = people.find(({ email }) => email === by)
       if (!person) {
@@ -206,7 +206,7 @@ export class Replay {
     played.isTelling = true
     while (this.played.has(trace.id) && played.events.length > 0) {
       for (const one of [...played.events]) {
-        const { event, key, value } = filledIn(one, this.ownOf(trace))
+        const { event, key, value } = filledIn(one, ownValues(this.startOf(trace), trace.inner))
         const { heard } = await person!.call<{ heard: number }>('/api/v1/areas/:area/events', { method: 'POST', body: { event, key, value } }).catch((err: unknown) => {
           if (err instanceof CommandError) return { heard: 0 }
           throw err

@@ -4,7 +4,7 @@
  */
 import { existsSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
-import { isSameInput, named, ownValues, RECORDING_FORMAT, RecordingSchema, tapeLines, type RecordedRun, type Recording } from '@nexgile/agent-spec/recording'
+import { isSameInput, named, outcomeOf, ownValues, RECORDING_FORMAT, RecordingSchema, type RecordedRun, type Recording } from '@nexgile/agent-spec/recording'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import type { Surroundings } from '../command.ts'
 import { CommandError, fileError, wrongUse } from '../exit.ts'
@@ -13,10 +13,7 @@ import { count } from '../text.ts'
 import { writeWhole } from '../whole-file.ts'
 import type { Place } from './place.ts'
 import type { DevFile } from './settings.ts'
-import type { Trace } from './traces.ts'
-
-/** The Runtime writes it into the folder of its settings. */
-export const TAPE = 'tape.jsonl'
+import { TAPE, tapeOf, type Trace } from './traces.ts'
 
 export function readRecording(given: string, { cwd }: Surroundings): Recording {
   const path = resolve(cwd, given)
@@ -83,26 +80,23 @@ export class Recorder {
 
   constructor(private readonly options: RecorderOptions) {
     // that of the last time
-    rmSync(this.tape, { force: true })
-  }
-
-  private get tape(): string {
-    return this.options.place.path(TAPE)
+    rmSync(options.place.path(TAPE), { force: true })
   }
 
   /** The newest run of a workflow with the same input takes the place of the one before. */
   ended(trace: Trace): void {
-    const lines = tapeLines(readFileSync(this.tape, 'utf8'))
+    const lines = tapeOf(this.options.place)
     const start = lines.find((line) => line.kind === 'start' && line.run === trace.id)
     const { tell, name } = this.options
     if (start?.kind !== 'start') return tell(`${trace.name} began before the recording, so it is not in ${name}.`)
     const { workflow, input, at } = start
     const events = lines.flatMap((line) => (line.kind === 'event' && line.at >= at ? [line.event] : []))
-    const { people, steps, result, output } = trace
+    const own = { id: trace.id, caseId: start.case, at }
     const run: RecordedRun = {
       workflow, at, started_by: trace.startedBy, input,
       calls: lines.flatMap((line) => (line.kind === 'call' && line.run === trace.id ? [line.call] : [])),
-      ...named({ people, events, steps, result, output }, ownValues({ id: trace.id, caseId: start.case, at }, trace.inner)),
+      ...named({ people: trace.people, events }, ownValues(own, trace.inner)),
+      ...outcomeOf(trace, own, trace.inner),
     }
     this.runs = [...this.runs.filter((one) => !isSameInput(one, run)), run]
     this.work = this.work.then(() => this.write(trace))

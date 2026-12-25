@@ -1,5 +1,7 @@
 /** What each run did, from its events: for a recording, and for the comparison of a replay with it. */
-import { MISFIT, type RecordedAnswer, type RecordedStep } from '@nexgile/agent-spec/recording'
+import { MISFIT, stepName, tapeLines, type InnerRun, type RecordedAnswer, type RecordedStep } from '@nexgile/agent-spec/recording'
+import { readFileSync } from 'node:fs'
+import type { Place } from './place.ts'
 import type { Event, Hear } from './runs.ts'
 
 export interface Trace {
@@ -8,7 +10,7 @@ export interface Trace {
   name: string
   workflow: string
   /** The runs that its steps started. */
-  inner: Array<{ workflow: string; id: string }>
+  inner: InnerRun[]
   /** The address of the person who started it, or null: a program, an event or the clock did. */
   startedBy: string | null
   people: RecordedAnswer[]
@@ -21,13 +23,24 @@ export interface Trace {
 
 type Decided = { person: string; answer: 'yes' | 'no'; reason: string | null; wanted?: Record<string, RecordedStep['output']> | null }
 
+/** The Runtime writes it into the folder of its settings. */
+export const TAPE = 'tape.jsonl'
+export const tapeOf = (place: Place) => tapeLines(readFileSync(place.path(TAPE), 'utf8'))
+
+/** What the Runtime calls a run that a step of another run started. Nothing: it began before the recording, and stands in none. */
+export const innerNameIn = (place: Place, id: string): string => tapeOf(place).flatMap((line) => (line.kind === 'inner' && line.id === id ? [line.name] : []))[0] ?? ''
+
 export class Traces {
   /** By the id of a run, also of one that another run started: then it is the trace of that one. */
   private readonly traces = new Map<string, Trace>()
+  /** By the id of a run that another run started. */
+  private readonly names = new Map<string, string>()
 
   constructor(
     /** The address of a person. */
     private readonly emailOf: (person: string) => string,
+    /** The name of a run that a step of another one started. */
+    private readonly nameOfInner: (run: string) => string,
     /** With a run that nobody else started, when it ends. */
     private readonly onEnd: (trace: Trace) => void,
   ) {}
@@ -41,9 +54,9 @@ export class Traces {
     return [...new Set(this.traces.values())].filter(({ result }) => result === '').map(({ name }) => name)
   }
 
-  /** The name of a step in a recording: one of a run that another run started has the workflow before it. */
-  nameOf(run: { id: string; workflow: string }, step: string): string {
-    return this.traces.get(run.id)?.id === run.id ? step : `${run.workflow}/${step}`
+  /** The name of a step in a recording: one of a run that another run started has the name of that run before it. */
+  nameOf(run: string, step: string): string {
+    return stepName(this.names.get(run) ?? '', step)
   }
 
   readonly hear: Hear = (run, event, step) => {
@@ -51,7 +64,7 @@ export class Traces {
     const trace = this.traces.get(run.id)
     // what a run does after its end, because a person let a step go again, nobody can play again
     if (!trace || trace.result !== '') return
-    const place = step === null ? null : this.nameOf(run, step)
+    const place = step === null ? null : this.nameOf(run.id, step)
     const { message } = (event.problem ?? {}) as { message?: string }
     if (message?.includes(MISFIT)) trace.misfit ??= message.slice(message.indexOf(MISFIT) + MISFIT.length).trim()
     switch (event.type) {
@@ -73,9 +86,12 @@ export class Traces {
     }
   }
 
-  private begin({ id, name, workflow, parent }: Parameters<Hear>[0], { startedBy }: Event): void {
+  private begin({ id, name, workflow, parent, at }: Parameters<Hear>[0], { startedBy }: Event): void {
     const outer = parent === null ? undefined : this.traces.get(parent)
-    if (outer?.result === '') outer.inner.push({ workflow, id })
+    if (outer?.result === '') {
+      this.names.set(id, this.nameOfInner(id))
+      outer.inner.push({ name: this.names.get(id)!, id, at })
+    }
     this.traces.set(id, outer ?? { id, name, workflow, inner: [], startedBy: startedBy.kind === 'person' ? this.emailOf(startedBy.id) : null, people: [], steps: [], result: '', output: null, misfit: null })
   }
 }

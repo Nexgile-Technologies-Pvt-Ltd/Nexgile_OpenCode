@@ -14,10 +14,23 @@ export const MISFIT = 'The recording does not fit.'
 /** What a run has for itself alone, by the name that stands in the recording in its place, without `${}`: a replay has others. */
 export type OwnValues = Readonly<Record<string, string>>
 
-/** `at`: when it began, `2027-01-31T09:30:00.123Z`. `inner`: runs that a step of it started, and that this work belongs to. */
-export const ownValues = (run: { id: string; caseId: string; at: string }, inner: ReadonlyArray<{ workflow: string; id: string; at?: string }> = []): OwnValues => ({
+/** A run that a step of another one started. */
+export interface InnerRun {
+  /** `one/3/look-again`: the step that started it, and its workflow. One inside another one has both ways: `one/3/look-again/more/tell`. */
+  name: string
+  id: string
+  at?: string
+}
+
+/** `outer`: the name of the run whose step it is, and nothing for one that nobody else started. */
+export const innerName = (outer: string, step: string, workflow: string): string => stepName(outer, `${step}/${workflow}`)
+/** The step of a run in a recording, with the name of the run before it when a step of another one started that. */
+export const stepName = (run: string, step: string): string => (run === '' ? step : `${run}/${step}`)
+
+/** `at`: when it began, `2027-01-31T09:30:00.123Z`. `inner`: the runs that its steps started. */
+export const ownValues = (run: { id: string; caseId: string; at: string }, inner: readonly InnerRun[] = []): OwnValues => ({
   'run.id': run.id, 'run.caseId': run.caseId, 'run.startedAt': run.at,
-  ...Object.fromEntries(inner.flatMap(({ workflow, id, at }) => [[`${workflow}.id`, id], ...(at === undefined ? [] : [[`${workflow}.startedAt`, at]])])),
+  ...Object.fromEntries(inner.flatMap(({ name, id, at }) => [[`${name}.id`, id], ...(at === undefined ? [] : [[`${name}.startedAt`, at]])])),
 })
 
 /** The sign of a hidden value, `[card 1 kfzqt]`: the letters are drawn anew for each case (`content-checks/signs.ts` of the Runtime). */
@@ -25,9 +38,11 @@ const SIGN = /\[([a-z]{2,10} \d{1,9}) ([bcdfghjkmnpqrstvwxz]{5})\]/g
 const LETTERS = '${letters}'
 
 /** Puts the names in the place of the values. */
-export function named<T>(value: T, own: OwnValues): T {
+export const named = <T>(value: T, own: OwnValues): T => withNames(value, Object.entries(own))
+
+function withNames<T>(value: T, names: ReadonlyArray<readonly [name: string, is: string]>): T {
   let text = JSON.stringify(value)
-  for (const [name, is] of Object.entries(own)) text = text.replaceAll(is, `\${${name}}`)
+  for (const [name, is] of names) text = text.replaceAll(is, `\${${name}}`)
   return JSON.parse(text.replace(SIGN, `[$1 ${LETTERS}]`)) as T
 }
 
@@ -60,7 +75,7 @@ const call = z.discriminatedUnion('kind', [
   z.strictObject({ step: z.string(), kind: z.literal('cost'), asked: askedOfModel, answer: group }),
   z.strictObject({ step: z.string(), kind: z.enum(['read', 'write', 'function']), asked: askedOfSystem, answer: group }),
 ])
-/** One answer from outside. `step`: the step of the run, and before it the workflow when that is one that another workflow started. */
+/** One answer from outside. `step`: as `stepName` says it. */
 export type RecordedCall = z.infer<typeof call>
 export type AskedOfModel = z.infer<typeof askedOfModel>
 export type AskedOfSystem = z.infer<typeof askedOfSystem>
@@ -91,6 +106,14 @@ const run = z.strictObject({
 })
 export type RecordedRun = z.infer<typeof run>
 export type RecordedStep = RecordedRun['steps'][number]
+type Outcome = Pick<RecordedRun, 'steps' | 'result' | 'output'>
+
+/**
+ * What came of a run, as it is compared with another one. Runs that began beside each other may have begun in the same moment, and in the
+ * replay not. So all of them have one name for it here.
+ */
+export const outcomeOf = ({ steps, result, output }: Outcome, run: Parameters<typeof ownValues>[0], inner: readonly InnerRun[]): Outcome =>
+  withNames({ steps, result, output }, [...Object.entries(ownValues(run, inner.map(({ name, id }) => ({ name, id })))), ...inner.flatMap(({ at }) => (at === undefined ? [] : [['inner.startedAt', at] as const]))])
 
 export const RecordingSchema = z.strictObject({
   format: z.literal(RECORDING_FORMAT),
@@ -105,6 +128,8 @@ export type Recording = z.infer<typeof RecordingSchema>
 export type TapeLine =
   | { kind: 'start'; run: string; case: string; workflow: string; input: RecordedRun['input']; at: string }
   | { kind: 'call'; run: string; call: RecordedCall }
+  /** Before a step starts another run. `id` and `name`: those of the new one. */
+  | { kind: 'inner'; run: string; id: string; name: string }
   | { kind: 'event'; at: string; event: RecordedRun['events'][number] }
 
 /** Reads the lines. A last one that is cut off, because the disk was full or the program was killed, is left out. */

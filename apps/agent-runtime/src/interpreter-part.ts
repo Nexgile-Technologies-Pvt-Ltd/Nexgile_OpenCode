@@ -6,7 +6,7 @@ import { agentRequests } from '@nexgile/agent-runtime/agent-step'
 import type { ActionGateway, Approvals, Clock, ContentChecks, ModelClient, Questions, Stops } from '@nexgile/agent-runtime/contracts'
 import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
 import { type RulesInUseParts, StoredRulesInUse } from '@nexgile/agent-runtime/gateway'
-import { cancelRun, registerInterpreter, type CancelRequest, type Functions, type InterpreterServices, type Releases } from '@nexgile/agent-runtime/interpreter'
+import { cancelRun, registerInterpreter, type CancelRequest, type Functions, type InnerRuns, type InterpreterServices, type Releases } from '@nexgile/agent-runtime/interpreter'
 import { dollarsFor, type ModelSettings } from '@nexgile/agent-runtime/models'
 import type { RuntimeKeys, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { StoredSourceAnswers } from '@nexgile/agent-runtime/knowledge'
@@ -32,8 +32,8 @@ export interface InterpreterBase {
   facts: WorkerFunctionsDeps['facts'] & RulesInUseParts['facts']
   workers: WorkerFunctionsDeps['exchange']
   clock: Clock
-  /** What stands around the calls of functions, such as a recording. */
-  around?(functions: Functions): Functions
+  /** What stands around the calls of functions and the runs that a step starts, such as a recording. */
+  around?: { functions(functions: Functions): Functions; runs(runs: InnerRuns): InnerRuns }
 }
 
 /** What the rest of the program needs from the runs of workflows. */
@@ -52,13 +52,13 @@ export function connectInterpreter(base: InterpreterBase): Workflows {
   const functions = new WorkerFunctions({ exchange: base.workers, facts: base.facts, stops: base.stops })
   const services: InterpreterServices = {
     ...base,
-    functions: base.around?.(functions) ?? functions,
+    functions: base.around?.functions(functions) ?? functions,
     agents: agentRequests({ dollarsFor: dollarsFor(base.settings.models) }),
     rules: new StoredRulesInUse({ facts: base.facts, releases, clock }),
     rights: new StoredRights({ store, clock }),
     budgets: new StoredBudgets({ store, clock }),
     sources: new StoredSourceAnswers({ store, clock }),
-    journal, events, runs,
+    journal, events, runs: base.around?.runs(runs) ?? runs,
     tries: new StoredTrySupport({ store, releases, content: base.content }),
   }
   registerInterpreter(engine, services)
