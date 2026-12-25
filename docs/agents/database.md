@@ -81,6 +81,8 @@ An area is a part of the company with its own agents, people, connections and li
 
 "As long as the area says" and "30 days": the program that deletes comes with the parts that own these tables. Until then rows stay.
 
+The schemas `agent_engine` and `agent_engine_dbos` belong to the [durable engine](engine.md). They hold where each run is, and the results of its steps. They have no area, and only `packages/agent-runtime/src/engine` reads them.
+
 ## Large values and the object store
 
 A value is an input, an output or an answer. Up to 64 KB it is `jsonb` in its row. A larger one lies in the object store, and the row keeps its SHA-256 and its size. So does a small one that `jsonb` cannot hold: a text with a null byte or with half a character, and lists that are nested more than 500 deep. When it is read, its digest is checked, and bytes that are gone or were changed are an error (`value_lost`), never a wrong value.

@@ -1,0 +1,220 @@
+/** What the engine does beside the sentences of `engineTests`: what is dropped, what an operator sees, and what another process does to a run. */
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import type { Json, StepOptions } from '../../contracts/index.ts'
+import { PROGRAM_ROLE } from '../../store/index.ts'
+import { createTestStore } from '../../store/testing/index.ts'
+import { migrateEngine, type EngineNotice, type PostgresEngine } from '../index.ts'
+import { createWorld, until, type World } from './world.ts'
+
+const ONCE: StepOptions = { timeoutMs: 5000, attempts: 1, backoffMs: 10, retryOn: 'never' }
+let world: World
+let engine: PostgresEngine
+const notices: EngineNotice[] = []
+let gate = Promise.withResolvers<void>()
+let broken = true
+const done: string[] = []
+const did = <T extends Json>(name: string, value: T) => async () => {
+  done.push(name)
+  return value
+}
+
+beforeAll(async () => {
+  world = await createWorld()
+  engine = world.engine({ workerId: 'first', inlineBytes: 200, onNotice: (n) => notices.push(n) })
+  engine.register('waits@1', async (ctx) => (await ctx.waitFor<Json>('go', {})) as Json)
+  engine.register('works@1', async (ctx) =>
+    ctx.step(
+      'long',
+      async (_, signal) => {
+        const aborted = new Promise<void>((resolve) => signal.addEventListener('abort', () => resolve(), { once: true }))
+        await Promise.race([gate.promise, aborted])
+        done.push(signal.aborted ? `${ctx.runId} aborted` : `${ctx.runId} finished`)
+        return 'late'
+      },
+      { ...ONCE, timeoutMs: 60_000 },
+    ),
+  )
+  engine.register('deaf@1', async (ctx) =>
+    ctx
+      .step('deaf', async () => {
+        await gate.promise
+        return 'too late'
+      }, { ...ONCE, timeoutMs: 30 })
+      .catch(async (err: Error) => ctx.step('after', did('after', err.message), ONCE)),
+  )
+  engine.register('echo@1', async (ctx, input) => {
+    const said = await ctx.waitFor<Json>('say', {})
+    return { input, said: said.kind === 'signal' ? said.value : null, step: await ctx.step('big', async () => 'x'.repeat(5000), ONCE) }
+  })
+  engine.register('books@1', async (ctx) => {
+    const parts = await ctx
+      .all(
+        [
+          () => ctx.step('side', did('side', 1), ONCE),
+          async () => {
+            await ctx.step('look', did('look', 1), ONCE)
+            return ctx.step('book', async () => {
+              done.push('book')
+              if (broken) throw new Error('the system is down')
+              return 5
+            }, { ...ONCE, attempts: 2, retryOn: 'any_error' })
+          },
+        ],
+        { atOnce: 2 },
+      )
+      .catch(async (err: Error) => {
+        await ctx.step('apologize', did('apologize', 1), ONCE)
+        throw err
+      })
+    await ctx.step('tell', did('tell', 1), ONCE)
+    return parts
+  })
+  engine.register('throws@1', async () => {
+    throw new Error('a mistake in the program')
+  })
+  engine.register('odd@1', async () => new Date(0) as unknown as Json)
+  await engine.open()
+})
+afterAll(async () => {
+  gate.resolve()
+  await engine?.close()
+  await world?.drop()
+})
+
+const over = (runId: string) => until(() => engine.result(runId), { what: () => engine.openRuns() })
+
+describe('a step that takes too long', () => {
+  test('fails at its time although it does not listen, and its late result is dropped and noted', async () => {
+    gate = Promise.withResolvers()
+    await engine.start({ runId: 'deaf', program: 'deaf@1', input: null })
+    expect(await over('deaf')).toEqual({ status: 'done', output: 'Step "deaf" failed: It took longer than 30 ms' })
+    expect(notices.filter((n) => n.kind === 'late_result')).toEqual([])
+    gate.resolve()
+    const late = await until(() => notices.find((n) => n.kind === 'late_result'))
+    expect(late).toMatchObject({ runId: 'deaf', step: 'deaf', attempt: 1, ended: 'with_a_result' })
+    expect(await until(async () => (await world.sql`select late_result_at from agent_engine.steps where run_id = 'deaf' and step_key = 'deaf' and late_result_at is not null`).length)).toBe(1)
+    expect(await over('deaf')).toEqual({ status: 'done', output: 'Step "deaf" failed: It took longer than 30 ms' })
+  })
+})
+
+describe('a cancel', () => {
+  test('ends a run that waits, and one with a step at work, both at once', async () => {
+    gate = Promise.withResolvers()
+    await engine.start({ runId: 'c-waits', program: 'waits@1', input: null })
+    await engine.start({ runId: 'c-works', program: 'works@1', input: null })
+    await until(async () => (await engine.status('c-waits')) === 'waiting' && (await engine.openRuns()).some((r) => r.runId === 'c-works' && r.steps.length === 1))
+    const began = performance.now()
+    await Promise.all([engine.cancel('c-waits', 'not needed'), engine.cancel('c-works', 'wrong amount')])
+    expect(await engine.status('c-waits')).toBe('canceled')
+    expect(await engine.result('c-works')).toEqual({ status: 'canceled', reason: 'wrong amount' })
+    await until(() => done.includes('c-works aborted'))
+    expect(performance.now() - began).toBeLessThan(1000)
+  })
+
+  test('of another process reaches a step that is at work within 5 seconds', async () => {
+    gate = Promise.withResolvers()
+    await engine.start({ runId: 'c-other', program: 'works@1', input: null })
+    await until(async () => (await engine.openRuns()).some((r) => r.runId === 'c-other' && r.steps.length === 1))
+    // What the library does in the other process
+    await world.sql`insert into agent_engine.cancels (run_id, reason) values ('c-other', 'by another one')`
+    await world.sql`update agent_engine_dbos.workflow_status set status = 'CANCELLED', owner_xid = null where workflow_uuid = 'c-other'`
+    const began = performance.now()
+    await until(() => done.includes('c-other aborted'))
+    expect(performance.now() - began).toBeLessThan(5000)
+    expect(await engine.result('c-other')).toEqual({ status: 'canceled', reason: 'by another one' })
+  })
+})
+
+describe('values', () => {
+  test('that are large lie in the object store, and the tables of the engine hold where', async () => {
+    const large = 'ä'.repeat(4000)
+    await engine.start({ runId: 'v1', program: 'echo@1', input: { large } })
+    await engine.signal({ runId: 'v1', name: 'say', signalId: 's', value: ['\u0000', '\ud800', large] })
+    expect(await over('v1')).toEqual({ status: 'done', output: { input: { large }, said: ['\u0000', '\ud800', large], step: 'x'.repeat(5000) } })
+    const [size] = await world.sql`select
+      (select max(length(output)) from agent_engine_dbos.operation_outputs where workflow_uuid = 'v1') as steps,
+      (select max(length(value)) from agent_engine.signals where run_id = 'v1') as signals`
+    expect(Number(size.steps)).toBeLessThan(400)
+    expect(Number(size.signals)).toBeLessThan(400)
+  })
+
+  test('of a run that is over can be deleted, those of an open run cannot', async () => {
+    await engine.start({ runId: 'v2', program: 'waits@1', input: 'x'.repeat(1000) })
+    expect(await engine.forget('v2')).toBe(false)
+    expect(await engine.forget('v1')).toBe(true)
+    expect(await engine.status('v1')).toBeNull()
+    for (const table of ['agent_engine.steps', 'agent_engine.waits', 'agent_engine.signals']) expect(await world.sql.unsafe(`select 1 from ${table} where run_id = 'v1'`)).toHaveLength(0)
+    expect([...new Bun.Glob('_engine/*/*').scanSync(world.folder)].some((f) => f.includes('v1'))).toBe(false)
+    expect([...new Bun.Glob('_engine/*/*').scanSync(world.folder)].some((f) => f.includes('v2'))).toBe(true)
+    await engine.cancel('v2', 'end of the test')
+  })
+})
+
+describe('what an operator sees and does', () => {
+  test('a step that failed runs again with a name and a reason, and nothing else twice', async () => {
+    done.length = 0
+    await engine.start({ runId: 'b1', program: 'books@1', input: null })
+    expect(await over('b1')).toEqual({ status: 'failed', step: 'book', message: 'Step "book" failed: the system is down' })
+    expect(await engine.failedRuns()).toMatchObject([{ runId: 'b1', program: 'books@1', step: 'book', message: 'Step "book" failed: the system is down' }])
+    expect([...done].sort()).toEqual(['apologize', 'book', 'book', 'look', 'side'])
+
+    broken = false
+    expect(await engine.retryStep({ runId: 'b1', step: 'look', by: 'Ada', reason: 'x' })).toBe('not_failed')
+    const twice = await Promise.all([1, 2].map(() => engine.retryStep({ runId: 'b1', step: 'book', by: 'Ada', reason: 'The system is up again' })))
+    expect(twice.toSorted()).toEqual(['not_failed', 'started'])
+    expect(await over('b1')).toEqual({ status: 'done', output: [1, 5] })
+    expect([...done].sort()).toEqual(['apologize', 'book', 'book', 'book', 'look', 'side', 'tell'])
+    expect(await engine.failedRuns()).toEqual([])
+    expect(await engine.retryStep({ runId: 'b1', step: 'book', by: 'Ada', reason: 'once more' })).toBe('not_failed')
+    const rows = await world.sql`select asked_by, reason from agent_engine.retries where run_id = 'b1'`
+    expect(rows.map((r: Record<string, string>) => ({ ...r }))).toEqual([{ asked_by: 'Ada', reason: 'The system is up again' }])
+  })
+
+  test('a program that throws by itself has no step to try again', async () => {
+    await engine.start({ runId: 't1', program: 'throws@1', input: null })
+    expect(await over('t1')).toEqual({ status: 'failed', step: null, message: 'a mistake in the program' })
+    await engine.start({ runId: 't2', program: 'odd@1', input: null })
+    expect(await over('t2')).toMatchObject({ status: 'failed', message: expect.stringContaining('is a Date') })
+  })
+
+  test('runs that hang, with the reason', async () => {
+    gate = Promise.withResolvers()
+    await engine.start({ runId: 'h-slow', program: 'works@1', input: null })
+    await engine.start({ runId: 'h-fine', program: 'waits@1', input: null })
+    await engine.start({ runId: 'h-lost', program: 'waits@1', input: null })
+    await until(async () => (await engine.openRuns()).filter((r) => r.runId.startsWith('h-') && r.steps.length + r.waits.length === 1).length === 3)
+    // As an older version of the program left it
+    await world.sql`update agent_engine_dbos.workflow_status set attributes = '{"program": "gone@7"}' where workflow_uuid = 'h-lost'`
+    const trouble = await engine.openRuns({ onlyTrouble: true, slowAfterMs: 1 })
+    expect(trouble.map((r) => [r.runId, r.program, r.trouble])).toEqual([['h-slow', 'works@1', 'step_is_slow'], ['h-lost', 'gone@7', 'program_missing']])
+    expect(trouble[0]!.steps).toMatchObject([{ step: 'long', attempt: 1, failures: 0, error: null }])
+    expect((await engine.openRuns()).find((r) => r.runId === 'h-fine')).toMatchObject({ trouble: null, workerId: 'first', waits: [{ signal: 'go', until: null }] })
+    for (const runId of ['h-slow', 'h-fine', 'h-lost']) await engine.cancel(runId, 'end of the test')
+    expect(await engine.openRuns()).toEqual([])
+  })
+})
+
+test('the engine works with the rights of the program, also with the login of the owner', async () => {
+  const users = (await world.sql`select distinct usename, application_name from pg_stat_activity where datname = current_database() and application_name = 'agent-engine'`) as unknown[]
+  expect(users.length).toBeGreaterThan(0)
+  const rights = await world.sql`select has_table_privilege(${PROGRAM_ROLE}, 'agent_engine_dbos.workflow_status', 'insert') as writes, has_schema_privilege(${PROGRAM_ROLE}, 'agent_engine_dbos', 'create') as creates, has_schema_privilege(${PROGRAM_ROLE}, 'agent_engine', 'create') as changes`
+  expect({ ...rights[0] }).toEqual({ writes: true, creates: false, changes: false })
+})
+
+test('one process has one engine, and one that is closed says so', async () => {
+  const second = world.engine({ workerId: 'second' })
+  await expect(second.open()).rejects.toThrow('Another engine is open')
+  await expect(second.start({ runId: 'x', program: 'waits@1', input: null })).rejects.toThrow('not open')
+  await second.close()
+})
+
+test('three programs that make the tables of the library at the same moment do not disturb each other, and once more changes nothing', async () => {
+  const { ownerUrl, drop } = await createTestStore()
+  try {
+    const all = await Promise.allSettled([1, 2, 3].map(() => migrateEngine({ databaseUrl: ownerUrl })))
+    expect(all.map((one) => (one.status === 'rejected' ? String(one.reason) : one.status))).toEqual(['fulfilled', 'fulfilled', 'fulfilled'])
+    await migrateEngine({ databaseUrl: ownerUrl })
+  } finally {
+    await drop()
+  }
+})

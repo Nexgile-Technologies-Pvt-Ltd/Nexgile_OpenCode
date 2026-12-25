@@ -1,0 +1,88 @@
+# The durable engine
+
+A run can take weeks: it waits for an approval, for an answer or for a day in the calendar. Meanwhile the process is restarted, the machine loses its power, the database is away for a minute, and a new version of the Runtime comes. The durable engine lets the run go on from where it was. This page says what it promises, what an operator sees, and what a developer has to keep to.
+
+The interface is `DurableEngine` in `packages/agent-runtime/src/contracts/engine.ts`. The engine is `PostgresEngine` in `packages/agent-runtime/src/engine`, on the library DBOS Transact, which is chosen in [ADR 0034](../adr/0034-durable-engine.md). No other folder may import the library (`scripts/ci/agent-packages-scope.ts`). The engine needs PostgreSQL and nothing else: no server of its own and no service of the library's maker.
+
+## What it promises
+
+| What happens | What the run does |
+| --- | --- |
+| The process stops in the middle of a step | Another process, or the same one after its start, does **this step** again. A step that ended is never done again |
+| The process stops while the run waits | The run waits on. A deadline that passed meanwhile counts at once |
+| The database is away, has no connection left, has a full disk, or became a read-only copy | Steps that are at work end, and their results are written once it lets the engine write again. Nothing fails because of it. The same holds for the object store |
+| Two processes hold the same run, because one was taken for dead | Only one of them can write. The other one stops at its next step |
+| A signal comes twice, too early, or after the run ended | It counts once (by its id), waits for the run, or is answered with `run_over` |
+| The clock of the machine jumps | `ctx.now()` never goes back within a run. Waits look at the clock again every second |
+| A step ignores its time limit | The step counts as failed. What it answers later is dropped and noted |
+
+So an action in a business system can be asked for twice: once before the stop and once after it. The gateway and its ledger see to it that it happens once (`idempotencyKey`), not the engine.
+
+## Workers
+
+Every process that opens the engine is a worker. Workers share the runs without a leader:
+
+- A worker counts up its beat in the table `workers` every 2 seconds. One whose beat stands still for 10 seconds is gone, and another one takes its runs. Beats are compared, not times, so a wrong clock makes nobody dead.
+- A worker that is asked to end (`close({ graceMs })`) begins no step, lets those at work end within `graceMs`, and gives its runs to the others at once.
+- A single worker takes its old runs back after a restart, once its old beat stood still for 10 seconds.
+- A step during which the process stopped 50 times fails, because it may be the step that stops the process.
+- A worker that hangs and wakes up can still be in the middle of a step while another one does the same step. What the first one brings is dropped.
+- The machines of all workers need one time service: a deadline is compared with the clock of the machine that waits.
+
+## Versions
+
+A run keeps the name of its program, such as `workflow@1`. The part after `@` is the version of the program's steps:
+
+- A change that gives an open run other steps, another order of waits or another meaning of a result gets a new name. The old program stays registered as long as open runs use it. `openRuns()` names them.
+- A step more, or a step with another name, in a new program does not disturb runs of the old one, because steps are found by their name (`key`) and not by their number.
+- A run whose program no worker knows stays open and waits. The notice `program_missing` names it.
+
+## For the operator
+
+| Question | Function | Answer |
+| --- | --- | --- |
+| Which runs are open, and which of them hang? | `openRuns({ onlyTrouble })` | Each run with its steps at work, its waits and its `trouble` |
+| Which runs failed, and where? | `failedRuns()` | The step and the message |
+| Can this step be tried again? | `retryStep({ runId, step, by, reason })` | The step gets its attempts once more, and the run goes on after it. The person and the reason are kept, and stand in the run record as `step.retried` |
+
+| `trouble` | Means | What to do |
+| --- | --- | --- |
+| `program_missing` | No worker has the program of this run | Start the version of the Runtime that has it |
+| `no_worker` | Nobody holds the run | Nothing for 10 seconds. After that: start a worker |
+| `step_fails` | A step failed at least once and is tried again | Read `error` |
+| `step_is_slow` | A step is at work for more than 10 minutes | Look at the system that it calls |
+
+Notices (`onNotice`) hold ids, codes and times, and never a value of a run: `late_result`, `worker_gone`, `program_missing`, `database_away`, `engine_log`.
+
+## What it keeps
+
+Two schemas in the [Runtime's database](database.md), beside the tables of the areas. The program's login may read and write their rows, and only the owner's login changes the tables.
+
+| Schema | Holds | How long rows stay |
+| --- | --- | --- |
+| `agent_engine` (`migrations/0005_engine.sql`) | `workers`; for each run its `steps` with their attempts, `waits`, `signals`, `cancels` and `retries` | `workers`: until the worker is gone. The others: until `forget(runId)` |
+| `agent_engine_dbos` (made by `migrateEngine`) | The library's own tables: each run with its input, the result of each step, its output | Until `forget(runId)` |
+
+- Results and signals up to 64 KB stand in these tables, larger ones in the object store under `_engine/<run>/<sha256>`. So the tables hold what the run read and wrote, also personal data. Whoever deletes a run calls `forget(runId)`.
+- These tables have no area. The engine knows a run by its id only, and no page and no interface reads them without checking the area of the run first.
+- The owner's login runs `migrateStore` first and `migrateEngine` second. Two programs may do it at the same moment.
+- A copy of the database holds the open runs too. Restore the database and the object store to the same moment, and expect the steps after that moment to be done again.
+
+## Limits
+
+- One process has one engine, because the library has one for each process.
+- A run that waits stays in memory. 1,000 waiting runs took 209 MB while they began and 139 MB after a restart, the whole process counted.
+- A cancel that another process asked for ends a waiting run after at most about a second.
+- After an outage, the library tries again after 1 second, then 2, 4 and so on up to 60. So a run can go on up to a minute after the database is back. `start`, `signal` and `status` wait for the database in the same way.
+- The library's service "Conductor", its automatic upgrade, its sharding and its external stores need a licence of its maker. The engine uses none of them.
+
+## Tests
+
+```sh
+TEST_DATABASE_URL=postgres://postgres@127.0.0.1:5433/postgres bun run test:platform agent-runtime/src/engine
+
+# By hand: 200 hard stops, a database that is away for a minute, 10,000 waiting runs
+cd packages/agent-runtime
+ENGINE_STOPS=200 ENGINE_AWAY_MS=60000 bun test ./src/engine/__tests__/stops.integration.ts
+ENGINE_WAITING=10000 bun test ./src/engine/__tests__/waiting.integration.ts
+```

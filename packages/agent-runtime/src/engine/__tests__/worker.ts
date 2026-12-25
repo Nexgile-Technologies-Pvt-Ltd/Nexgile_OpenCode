@@ -1,0 +1,53 @@
+/** A worker as a process of its own, for the tests that stop one hard: `bun worker.ts <settings as JSON>`. */
+import { SQL } from 'bun'
+import { FolderObjects } from '../../store/index.ts'
+import { PostgresEngine } from '../index.ts'
+import { trialProgram } from './trial.ts'
+
+export interface WorkerSettings {
+  url: string
+  folder: string
+  workerId: string
+  version: '1' | '2'
+  /** Runs to start, if they are not there. */
+  start: { runIds: string[]; rounds: number; stepMs: number } | null
+  /** Answer the runs that wait. */
+  answer: boolean
+  deadAfterMs: number
+  /** Write down how much memory this process has, again and again. */
+  memory: boolean
+}
+
+const settings = JSON.parse(process.argv[2]!) as WorkerSettings
+const sql = new SQL(settings.url, { max: 4 })
+const engine = new PostgresEngine({
+  databaseUrl: settings.url,
+  objects: new FolderObjects(settings.folder),
+  workerId: settings.workerId,
+  codeVersion: settings.version,
+  beatEveryMs: Math.floor(settings.deadAfterMs / 4),
+  deadAfterMs: settings.deadAfterMs,
+  lookEveryMs: 200,
+  onNotice: (notice) => console.log(JSON.stringify(notice)),
+})
+const began = async (runId: string, step: string, attempt: number) => {
+  await sql`insert into trial_steps (run_id, step, attempt, worker) values (${runId}, ${step}, ${attempt}, ${settings.workerId})`
+}
+engine.register('trial@1', trialProgram(began))
+if (settings.version === '2') engine.register('trial@2', trialProgram(began, true))
+await engine.open()
+console.log('open')
+
+if (settings.start) {
+  const { runIds, rounds, stepMs } = settings.start
+  await Promise.all(runIds.map((runId) => engine.start({ runId, program: `trial@${settings.version}`, input: { rounds, stepMs } })))
+}
+;(process as NodeJS.EventEmitter).on('SIGTERM', () => void engine.close({ graceMs: 5000 }).then(() => process.exit(0)))
+
+if (settings.memory) setInterval(() => console.log(JSON.stringify({ rssMb: Math.round(process.memoryUsage().rss / 1e6) })), 200)
+
+while (settings.answer) {
+  const waiting = (await sql`select run_id, wait_key from agent_engine.waits where outcome is null and signal_name = 'go'`.catch(() => [])) as Array<{ run_id: string; wait_key: string }>
+  await Promise.all(waiting.map((w) => engine.signal({ runId: w.run_id, name: 'go', signalId: w.wait_key, value: 1 }).catch(() => {})))
+  await Bun.sleep(20)
+}

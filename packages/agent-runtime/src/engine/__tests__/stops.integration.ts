@@ -1,0 +1,258 @@
+/**
+ * Runs that survive: the process is stopped hard at random moments, a second worker takes over, a new version of the program starts, and the
+ * database is away. In CI with 20 stops; by hand with more:
+ *
+ *   ENGINE_STOPS=200 ENGINE_AWAY_MS=60000 bun run test:platform engine/__tests__/stops
+ */
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
+import { startTcpProxy } from '@nexgile/db/src/testing.ts'
+import { withCredentials } from '@nexgile/db/src/url.ts'
+import { systemClock } from '../../clock/index.ts'
+import type { Clock } from '../../contracts/index.ts'
+import { PROGRAM_ROLE } from '../../store/index.ts'
+import type { EngineNotice, PostgresEngine } from '../index.ts'
+import { ranAgain, STEP, trialProgram, trialResult } from './trial.ts'
+import { createWorld, until, type World } from './world.ts'
+
+const STOPS = Number(process.env.ENGINE_STOPS ?? 20)
+const AWAY_MS = Number(process.env.ENGINE_AWAY_MS ?? 3000)
+let world: World
+beforeAll(async () => {
+  world = await createWorld()
+})
+afterAll(() => world?.drop())
+afterEach(async () => {
+  await world.sql`truncate trial_steps`
+})
+
+const ids = (name: string, count: number): string[] => Array.from({ length: count }, (_, i) => `${name}-${i}`)
+
+/** How the runs ended, from what each step wrote down itself, and not from what the engine says about its steps. */
+async function look(runIds: string[]): Promise<{ results: unknown[]; steps: number; interrupted: number; ranAgain: string[] }> {
+  const rows = (await world.sql`select run_id, step from trial_steps where run_id in ${world.sql(runIds)} order by seq`) as Array<{ run_id: string; step: string }>
+  const byRun = Map.groupBy(rows, (r) => r.run_id)
+  const steps = runIds.map((id) => (byRun.get(id) ?? []).map((r) => r.step))
+  const different = steps.reduce((sum, s) => sum + new Set(s).size, 0)
+  const outputs = (await world.sql`select o.output from agent_engine_dbos.workflow_output o where o.workflow_uuid in ${world.sql(runIds)}`) as Array<{ output: string }>
+  return {
+    results: [...new Set(outputs.map((o) => (JSON.parse(o.output) as { v: unknown }).v))],
+    steps: different,
+    interrupted: rows.length - different,
+    ranAgain: steps.flatMap((s, i) => ranAgain(s).map((step) => `${runIds[i]} ${step}`)),
+  }
+}
+
+const ended = async (runIds: string[]): Promise<boolean> =>
+  Number((await world.sql`select count(*)::int as n from agent_engine_dbos.workflow_status where status = 'SUCCESS' and workflow_uuid in ${world.sql(runIds)}`)[0].n) === runIds.length
+
+/** The trial program for an engine in this process. */
+const here = (worker: string) =>
+  trialProgram(async (runId, step, attempt) => {
+    await world.sql`insert into trial_steps (run_id, step, attempt, worker) values (${runId}, ${step}, ${attempt}, ${worker})`
+  })
+
+/** Answers the runs that wait, for as long as `work` takes. */
+async function answering(engine: PostgresEngine, work: () => Promise<unknown>): Promise<void> {
+  const timer = setInterval(async () => {
+    const waits = (await world.sql`select run_id, wait_key from agent_engine.waits where outcome is null and signal_name = 'go'`) as Array<{ run_id: string; wait_key: string }>
+    await Promise.all(waits.map((w) => engine.signal({ runId: w.run_id, name: 'go', signalId: w.wait_key, value: 1 }).catch(() => {})))
+  }, 50)
+  try {
+    await work()
+  } finally {
+    clearInterval(timer)
+  }
+}
+
+test('the check of these tests finds a finished step that ran again', () => {
+  expect(ranAgain(['r0.first', 'r0.second', 'r0.b0.x', 'r0.b1.x', 'r0.b0.x', 'r0.b0.y', 'r1.first'])).toEqual([])
+  expect(ranAgain(['r0.first', 'r0.second', 'r0.first'])).toEqual(['r0.first'])
+  expect(ranAgain(['r0.b0.x', 'r0.b0.y', 'r0.b1.x', 'r0.b0.x'])).toEqual(['r0.b0.x'])
+  expect(ranAgain(['r0.b0.y', 'r1.first', 'r0.b0.y'])).toEqual(['r0.b0.y'])
+})
+
+test(
+  `${STOPS} stops at random moments with 20 runs: all runs end, and no finished step runs again`,
+  async () => {
+    const batches: string[][] = [ids('stop0', 20)]
+    const rounds = 5
+    for (let stop = 0; stop < STOPS; stop++) {
+      // There is always work that a stop can hit
+      if (await ended(batches.at(-1)!)) batches.push(ids(`stop${batches.length}`, 20))
+      const worker = world.worker({ workerId: `stop-${stop}`, start: { runIds: batches.at(-1)!, rounds, stepMs: 30 } })
+      // One of five comes while the engine opens. The others come while it takes the runs of the last one over, or in the middle of steps
+      if (stop % 5 > 0) await worker.open
+      await Bun.sleep(Math.random() * 800)
+      await worker.kill()
+    }
+    const last = world.worker({ workerId: 'stop-last', start: { runIds: batches.at(-1)!, rounds, stepMs: 5 } })
+    const all = batches.flat()
+    await until(() => ended(all), { withinMs: 60_000, what: () => world.counts() })
+    await last.end()
+    const found = await look(all)
+    console.log(`[engine] ${STOPS} stops, ${all.length} runs, ${found.steps} steps, ${found.interrupted} of them interrupted and done again, ${found.ranAgain.length} finished steps ran again`)
+    expect(found).toMatchObject({ results: [trialResult(rounds)], ranAgain: [] })
+    expect(found.interrupted).toBeGreaterThan(0)
+  },
+  STOPS * 3000 + 90_000,
+)
+
+test('two workers: when one is stopped hard, the other ends its runs', async () => {
+  const [mine, others] = [ids('two-a', 5), ids('two-b', 5)]
+  const a = world.worker({ workerId: 'two-a', start: { runIds: mine, rounds: 6, stepMs: 30 } })
+  const b = world.worker({ workerId: 'two-b', start: { runIds: others, rounds: 6, stepMs: 30 } })
+  await Promise.all([a.open, b.open])
+  await until(async () => (await world.sql`select distinct worker from trial_steps`).length === 2)
+  await a.kill()
+  await until(() => ended([...mine, ...others]), { withinMs: 20_000, what: () => world.counts() })
+  await b.end()
+  expect(b.lines.filter((l) => l.includes('worker_gone')).map((l) => JSON.parse(l) as unknown)).toEqual([{ kind: 'worker_gone', workerId: 'two-a', runs: 5 }])
+  expect(await look([...mine, ...others])).toMatchObject({ results: [trialResult(6)], ranAgain: [] })
+  const [taken] = await world.sql`select count(*)::int as steps from trial_steps where worker = 'two-b' and run_id like 'two-a%'`
+  expect(taken.steps).toBeGreaterThan(0)
+}, 40_000)
+
+test('a worker that is asked to end gives its runs to the others at once, and interrupts no step', async () => {
+  const runs = ids('hand', 5)
+  // Nobody would notice within the test that this worker is silent
+  const a = world.worker({ workerId: 'hand-a', deadAfterMs: 600_000, start: { runIds: runs, rounds: 6, stepMs: 30 } })
+  await a.open
+  const b = world.worker({ workerId: 'hand-b', deadAfterMs: 600_000 })
+  await b.open
+  await until(async () => (await world.sql`select 1 from trial_steps limit 20`).length === 20)
+  await a.end()
+  await until(() => ended(runs), { withinMs: 20_000, what: () => world.counts() })
+  await b.end()
+  expect(await look(runs)).toMatchObject({ results: [trialResult(6)], interrupted: 0, ranAgain: [] })
+}, 40_000)
+
+test('a new version starts while 100 runs are open: all of them end with the steps of their version', async () => {
+  const [old, fresh] = [ids('old', 100), ids('new', 10)]
+  const one = world.worker({ workerId: 'version-1', start: { runIds: old, rounds: 3, stepMs: 30 }, answer: false })
+  await one.open
+  // Some have begun, all are open: nobody answers them yet
+  await until(async () => (await world.sql`select 1 from agent_engine.waits where run_id like 'old-%' limit 50`).length === 50, { withinMs: 30_000 })
+  await one.kill()
+  const two = world.worker({ workerId: 'version-2', version: '2', start: { runIds: fresh, rounds: 3, stepMs: 30 } })
+  await until(() => ended([...old, ...fresh]), { withinMs: 60_000, what: () => world.counts() })
+  await two.end()
+  expect(await look(old)).toMatchObject({ results: [trialResult(3)], steps: 100 * 3 * 10, ranAgain: [] })
+  expect(await look(fresh)).toMatchObject({ results: [trialResult(3)], steps: 10 * 3 * 11, ranAgain: [] })
+  const names = (await world.sql`select distinct split_part(step, '.', 2) as name, run_id like 'old-%' as old from trial_steps where step not like '%.b_.%' order by 2, 1`) as Array<{ name: string; old: boolean }>
+  expect(names.filter((n) => n.old).map((n) => n.name)).toEqual(['first', 'second'])
+  expect(names.filter((n) => !n.old).map((n) => n.name)).toEqual(['first', 'new', 'second-renamed'])
+}, 120_000)
+
+test('a program that this version does not know leaves its runs open, and says which', async () => {
+  const runs = ids('later', 3)
+  const two = world.worker({ workerId: 'later-2', version: '2', start: { runIds: runs, rounds: 2, stepMs: 5 }, answer: false })
+  await until(async () => (await world.sql`select 1 from agent_engine.waits where run_id like 'later-%'`).length === 3)
+  await two.kill()
+  // Somebody went back to version 1
+  const one = world.worker({ workerId: 'later-1' })
+  await until(() => one.lines.filter((l) => l.includes('program_missing')).length === 3)
+  expect(one.lines.filter((l) => l.includes('program_missing')).map((l) => JSON.parse(l) as unknown)).toContainEqual({ kind: 'program_missing', runId: 'later-1', program: 'trial@2' })
+  await one.end()
+  const again = world.worker({ workerId: 'later-3', version: '2' })
+  await until(() => ended(runs), { what: () => world.counts() })
+  await again.end()
+  expect(await look(runs)).toMatchObject({ results: [trialResult(2)], ranAgain: [] })
+}, 60_000)
+
+describe('a database that is there and does not let the engine write', () => {
+  test.each([
+    ['has no connection left', 'connection limit 0', 'connection limit -1'],
+    ['became a read-only copy', 'set default_transaction_read_only = on', 'reset default_transaction_read_only'],
+    ['refuses the login', 'nologin', 'login'],
+  ])('it %s for a while: the runs wait for it and end', (_, broken, repaired) =>
+    withLogin(async (engine, alter) => {
+      const runs = ids('refused', 10)
+      engine.register('trial@1', here('refused'))
+      await engine.open()
+      for (const runId of runs) await engine.start({ runId, program: 'trial@1', input: { rounds: 2, stepMs: 100 } })
+      await until(async () => (await world.sql`select 1 from trial_steps where run_id like 'refused-%' limit 20`).length === 20)
+      await alter(broken)
+      await Bun.sleep(1500)
+      await alter(repaired)
+      await answering(engine, () => until(() => ended(runs), { withinMs: 30_000, what: () => world.counts() }))
+      expect(await look(runs)).toMatchObject({ results: [trialResult(2)], ranAgain: [], interrupted: 0 })
+      for (const runId of runs) await engine.forget(runId)
+    }), 60_000)
+
+  test('a run whose end could not be written ends later, and does nothing twice', () =>
+    withLogin(async (engine, alter) => {
+      const did: string[] = []
+      engine.register('ends@1', async (ctx, input) => {
+        did.push('begins')
+        const result = await ctx.step('work', async () => (did.push('works'), 'result'), STEP)
+        if (did.length === 2) await alter('set default_transaction_read_only = on')
+        if (input === 'fails') throw new Error('no')
+        return result
+      })
+      await engine.open()
+      for (const [input, end] of [['ends', { status: 'done', output: 'result' }], ['fails', { status: 'failed', step: null, message: 'no' }]] as const) {
+        did.length = 0
+        await engine.start({ runId: input, program: 'ends@1', input })
+        await until(() => did.length === 2)
+        // Nothing holds it any more, and nobody could write it
+        await until(async () => (await world.counts()).PENDING === 1)
+        await Bun.sleep(500)
+        await alter('reset default_transaction_read_only')
+        expect(await until(() => engine.result(input))).toEqual(end)
+        expect(did).toEqual(['begins', 'works', 'begins'])
+      }
+    }), 60_000)
+})
+
+/** An engine with a login of its own, and a way to change what the login may do from now on. */
+async function withLogin(work: (engine: PostgresEngine, alter: (how: string) => Promise<void>) => Promise<void>): Promise<void> {
+  const user = `engine_${crypto.randomUUID().slice(0, 8)}`
+  await world.sql.unsafe(`create role ${user} login password 'test' in role ${PROGRAM_ROLE}`)
+  const engine = world.engine({ databaseUrl: withCredentials(world.url, { user, password: 'test' }), workerId: user })
+  try {
+    await work(engine, async (how) => {
+      await world.sql.unsafe(`alter role ${user} ${how}`)
+      await world.sql`select pg_terminate_backend(pid) from pg_stat_activity where usename = ${user}`
+    })
+  } finally {
+    await engine.close()
+    await world.sql.unsafe(`drop role ${user}`)
+  }
+}
+
+test(`the database is away for ${AWAY_MS} ms in the middle of steps, and the clock jumps back an hour: nothing is lost`, async () => {
+  const direct = new URL(world.url)
+  const proxy = startTcpProxy({ host: direct.hostname, port: Number(direct.port || 5432) })
+  const throughProxy = new URL(world.url)
+  throughProxy.host = `127.0.0.1:${proxy.port}`
+  let jump = 0
+  const clock: Clock = { ...systemClock, now: () => new Date(Date.now() + jump) }
+  const notices: EngineNotice[] = []
+  const engine = world.engine({ databaseUrl: throughProxy.href, workerId: 'away', clock, onNotice: (n) => notices.push(n) })
+  const runs = ids('away', 10)
+  const times: number[] = []
+  engine.register('trial@1', here('away'))
+  engine.register('clock@1', async (ctx) => {
+    for (let i = 0; i < 20; i++) {
+      times.push(ctx.now().getTime())
+      await ctx.step(`s${i}`, async () => (i === 10 ? (jump -= 3_600_000) : i), { timeoutMs: 5000, attempts: 1, backoffMs: 1, retryOn: 'never' })
+    }
+    return 'done'
+  })
+  await engine.open()
+  for (const runId of runs) await engine.start({ runId, program: 'trial@1', input: { rounds: 3, stepMs: 200 } })
+  await until(async () => (await world.sql`select 1 from trial_steps where run_id like 'away-%' limit 20`).length === 20)
+  proxy.down()
+  await Bun.sleep(AWAY_MS)
+  proxy.up()
+  await answering(engine, () => until(() => ended(runs), { withinMs: AWAY_MS * 2 + 30_000, what: () => world.counts() }))
+  expect(notices.some((n) => n.kind === 'database_away')).toBe(true)
+  expect(await look(runs)).toMatchObject({ results: [trialResult(3)], ranAgain: [], interrupted: 0 })
+
+  await engine.start({ runId: 'clock', program: 'clock@1', input: null })
+  await until(() => engine.result('clock'))
+  expect(times).toHaveLength(20)
+  expect(times.toSorted((a, b) => a - b)).toEqual(times)
+  await engine.close()
+  proxy.stop()
+}, AWAY_MS * 3 + 60_000)

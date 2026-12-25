@@ -1,0 +1,75 @@
+/** What the engine needs to know, with its defaults. */
+import { randomBytes } from 'node:crypto'
+import { hostname } from 'node:os'
+import { systemClock } from '../clock/index.ts'
+import type { Clock } from '../contracts/index.ts'
+import { INLINE_BYTES, PROGRAM_ROLE, type ObjectStore } from '../store/index.ts'
+
+/** Something an operator may want to know. It holds ids, codes and times, and never a value of a run. */
+export type EngineNotice =
+  | { kind: 'late_result'; runId: string; step: string; attempt: number; lateByMs: number; ended: 'with_a_result' | 'with_an_error' }
+  | { kind: 'worker_gone'; workerId: string; runs: number }
+  | { kind: 'program_missing'; runId: string; program: string }
+  | { kind: 'database_away'; code: string }
+  | { kind: 'engine_log'; level: 'warn' | 'error'; message: string }
+
+export interface EngineSettings {
+  /** The Runtime's own database. */
+  databaseUrl: string
+  /** The role that the engine works as (default: the one of the program, `PROGRAM_ROLE`). */
+  role?: string
+  /** One name for each process that runs. Two processes must never share one. */
+  workerId?: string
+  /** The version of the program, shown to the operator. */
+  codeVersion?: string
+  poolSize?: number
+  clock?: Clock
+  /** Where values lie that are too large for the engine's tables. */
+  objects: ObjectStore
+  /** The largest value in the engine's tables, in bytes of its JSON. */
+  inlineBytes?: number
+  /** How often a waiting run looks for its signal when no notification came, and for its deadline. */
+  lookEveryMs?: number
+  /** How often a worker says that it lives. */
+  beatEveryMs?: number
+  /** A worker that said nothing for this long is gone, and others take its runs. */
+  deadAfterMs?: number
+  /** A step whose process was stopped this often in the middle of it fails: it may be the step that stops the process. */
+  maxInterruptions?: number
+  onNotice?: (notice: EngineNotice) => void
+}
+
+export type CompleteSettings = Required<EngineSettings>
+
+/** A timer of JavaScript that is longer than this fires at once. */
+export const LONGEST_TIMER_MS = 2 ** 31 - 1
+
+const ROLE = /^[a-z_][a-z0-9_]{0,62}$/
+
+export function completeSettings(settings: EngineSettings): CompleteSettings {
+  const complete: CompleteSettings = {
+    databaseUrl: settings.databaseUrl,
+    role: settings.role ?? PROGRAM_ROLE,
+    workerId: settings.workerId ?? `${hostname()}-${process.pid}-${randomBytes(4).toString('hex')}`,
+    codeVersion: settings.codeVersion ?? 'unknown',
+    poolSize: settings.poolSize ?? 10,
+    clock: settings.clock ?? systemClock,
+    objects: settings.objects,
+    inlineBytes: settings.inlineBytes ?? INLINE_BYTES,
+    lookEveryMs: settings.lookEveryMs ?? 1000,
+    beatEveryMs: settings.beatEveryMs ?? 2000,
+    deadAfterMs: settings.deadAfterMs ?? 10_000,
+    maxInterruptions: settings.maxInterruptions ?? 50,
+    onNotice: settings.onNotice ?? (() => {}),
+  }
+  const problems: string[] = []
+  if (!ROLE.test(complete.role)) problems.push('role: only a-z, 0-9 and _, at most 63 characters')
+  if (complete.workerId.length === 0) problems.push('workerId: is empty')
+  for (const name of ['poolSize', 'inlineBytes', 'lookEveryMs', 'beatEveryMs', 'deadAfterMs', 'maxInterruptions'] as const) {
+    if (!Number.isInteger(complete[name]) || complete[name] < 1) problems.push(`${name}: must be a whole number of at least 1`)
+  }
+  if (complete.poolSize < 3) problems.push('poolSize: must be at least 3')
+  if (complete.deadAfterMs < 2 * complete.beatEveryMs) problems.push('deadAfterMs: must be at least twice beatEveryMs')
+  if (problems.length > 0) throw new Error(`The settings of the engine have ${problems.length === 1 ? 'a mistake' : 'mistakes'}: ${problems.join('; ')}`)
+  return complete
+}

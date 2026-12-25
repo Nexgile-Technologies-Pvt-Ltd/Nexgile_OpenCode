@@ -1,0 +1,293 @@
+/** One execution of one run in this process: the `DurableContext` that a program works with. */
+import { AsyncLocalStorage } from 'node:async_hooks'
+import { DBOS } from '@dbos-inc/dbos-sdk'
+import { notJson, NothingHappened, RunCanceled, StepFailed, type DurableContext, type Json, type StepFailure, type StepOptions } from '../contracts/index.ts'
+import type { AtWork } from './at-work.ts'
+import type { History, Kept } from './history.ts'
+import type { Patiently } from './outage.ts'
+import { LONGEST_TIMER_MS, type CompleteSettings } from './settings.ts'
+import type { EngineTables } from './tables.ts'
+import type { KeptValue, Values } from './values.ts'
+import type { Waits } from './waits.ts'
+
+/** The part of a program that runs one after the other: the program itself, or one branch of `all`. */
+interface Branch {
+  execution: Execution
+  path: string
+  time: number
+  /** How many `all`, and how many waits of each name, this branch had. */
+  alls: number
+  waits: Map<string, number>
+}
+
+export interface ExecutionTools {
+  settings: CompleteSettings
+  tables: EngineTables
+  waits: Waits
+  values: Values
+  patiently: Patiently
+  /** Aborts when the engine closes: no new step begins. */
+  closing: AbortSignal
+  /** Attempts of steps, each from its begin until the library has its result. */
+  atWork: AtWork
+  /** The reason for which a run was canceled, or null when it is not. */
+  canceled(runId: string): Promise<string | null>
+  /** A step answered after its time, or after its run was canceled. */
+  onLate(late: { runId: string; step: string; attempt: number; lateByMs: number; ended: 'with_a_result' | 'with_an_error' }): void
+}
+
+const branches = new AsyncLocalStorage<Branch>()
+const LONGEST_BACKOFF_MS = 3_600_000
+const never = <T>(): Promise<T> => new Promise<T>(() => {})
+
+type Tried = { ok: true; value: Json } | { ok: false; code: StepFailure; message: string; nothingHappened: boolean }
+
+/** The name under which the library keeps a step. Waits have other first words. */
+export const stepName = (key: string): string => `step ${key}`
+
+export class Execution implements DurableContext {
+  /**
+   * Rejects with the error of the library that ended this execution from outside: the run was canceled, or another worker
+   * has it now. It never resolves.
+   */
+  readonly ended: Promise<never>
+  private end!: (err: unknown) => void
+  private canceled: RunCanceled | undefined
+  private handedOver = false
+  private readonly local = new AbortController()
+  private readonly steps = new Map<string, Promise<Kept>>()
+  private readonly waiting = new Set<string>()
+  private readonly root: Branch
+
+  constructor(
+    readonly runId: string,
+    startedAt: number,
+    private readonly history: History,
+    private readonly tools: ExecutionTools,
+  ) {
+    this.root = { execution: this, path: '', time: startedAt, alls: 0, waits: new Map() }
+    this.ended = new Promise((_, reject) => {
+      this.end = reject
+    })
+    this.ended.catch(() => {})
+  }
+
+  private get branch(): Branch {
+    const branch = branches.getStore()
+    return branch?.execution === this ? branch : this.root
+  }
+
+  /** True once `ended` is rejected. */
+  get isOver(): boolean {
+    return this.handedOver || this.canceled !== undefined
+  }
+
+  /** The run is canceled in the database: ends the execution now, without waiting for the next look at it. */
+  cancel(): void {
+    this.local.abort()
+  }
+
+  now(): Date {
+    return new Date(this.branch.time)
+  }
+
+  async step<T extends Json>(key: string, work: (attempt: number, signal: AbortSignal) => Promise<T>, options: StepOptions): Promise<T> {
+    const { branch } = this
+    let step = this.steps.get(key)
+    if (!step) {
+      let end = () => {}
+      const attempts = () => this.attempts(key, work, options, () => (end = this.tools.atWork.begin()))
+      step = this.record(stepName(key), attempts, () => end())
+      this.steps.set(key, step)
+    }
+    const kept = await step
+    branch.time = Math.max(branch.time, kept.t)
+    if ('error' in kept) throw new StepFailed(key, kept.error.code, kept.error.reason, kept.error.attempts)
+    return (await this.tools.values.load(this.runId, kept)) as T
+  }
+
+  async waitFor<T extends Json>(name: string, options: { until?: Date }): Promise<{ kind: 'signal'; value: T } | { kind: 'deadline' }> {
+    const signal = await this.decided(name, options.until ?? null)
+    return signal === null ? { kind: 'deadline' } : { kind: 'signal', value: (await this.tools.values.load(this.runId, signal)) as T }
+  }
+
+  async sleepUntil(time: Date): Promise<void> {
+    await this.decided(null, time)
+  }
+
+  async all<T>(work: ReadonlyArray<() => Promise<T>>, options: { atOnce: number }): Promise<T[]> {
+    if (!Number.isInteger(options.atOnce) || options.atOnce < 1) throw new Error('atOnce must be a whole number of at least 1')
+    const parent = this.branch
+    const number = parent.alls++
+    const results = new Array<T>(work.length)
+    const failed = new Map<number, unknown>()
+    const times: number[] = []
+    let next = 0
+    const runner = async () => {
+      while (next < work.length && !this.canceled) {
+        const index = next++
+        const branch: Branch = { execution: this, path: `${parent.path}/${number}.${index}`, time: parent.time, alls: 0, waits: new Map() }
+        try {
+          results[index] = await branches.run(branch, work[index]!)
+        } catch (err) {
+          failed.set(index, err)
+        }
+        times.push(branch.time)
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(options.atOnce, work.length) }, runner))
+    parent.time = Math.max(parent.time, ...times)
+    if (this.canceled) throw this.canceled
+    if (failed.size > 0) throw failed.get(Math.min(...failed.keys()))
+    return results
+  }
+
+  /** The kept result of a name, or that of `body`, which the library writes down before anybody sees it. */
+  private async record(name: string, body: () => Promise<Kept>, written: () => void = () => {}): Promise<Kept> {
+    if (this.canceled) throw this.canceled
+    // The process ends, or another one has the run: whoever goes on with it does this step
+    if (this.handedOver) return never()
+    const found = this.history.find(name)
+    if (found) return found
+    if (this.tools.closing.aborted) return never()
+    let made: Kept | undefined
+    try {
+      // The library waits by itself while the database is away. It gives up when a database is there and does not let it write: then once more,
+      // with the result that there is already
+      return await this.tools.patiently(() => DBOS.runStep(async () => (made ??= await body()), { name }))
+    } catch (err) {
+      // Only the library throws here, or our own tables: what a step throws is a kept result. The library stops an execution that
+      // may not write any more. The run was canceled, or another worker has it: only the database knows which
+      if (this.tools.closing.aborted) return never()
+      const reason = await this.tools.canceled(this.runId)
+      if (reason === null) {
+        if ((err as Error | null)?.name !== 'DBOSWorkflowConflictError') throw err
+        this.handedOver = true
+        this.end(err)
+        return never()
+      }
+      this.canceled ??= new RunCanceled(this.runId, reason)
+      this.end(err)
+      throw this.canceled
+    } finally {
+      written()
+    }
+  }
+
+  private keptAt(): { t: number; p: string } {
+    return { t: this.tools.settings.clock.now().getTime(), p: this.branch.path }
+  }
+
+  private failure(code: StepFailure, reason: string, attempts: number): Kept {
+    return { ...this.keptAt(), error: { code, reason, attempts } }
+  }
+
+  /** The signal that ended a wait, or null for its deadline. */
+  private async decided(signalName: string | null, until: Date | null): Promise<KeptValue | null> {
+    if (until !== null && Number.isNaN(until.getTime())) throw new Error('A wait needs a time that exists')
+    const { branch } = this
+    const what = signalName === null ? 'sleep' : `wait ${signalName}`
+    const count = branch.waits.get(what) ?? 0
+    branch.waits.set(what, count + 1)
+    // The place in the program is the name: the same after a restart
+    const waitKey = `${what} ${branch.path}#${count}`
+    const second = signalName !== null && this.waiting.has(signalName)
+    if (signalName !== null && !second) this.waiting.add(signalName)
+    try {
+      const kept = await this.record(waitKey, async () => {
+        // Kept too: after a restart the first wait may be over when the second begins
+        if (second) return this.failure('error', `Two branches of the program wait for ${JSON.stringify(signalName)} at the same time`, 1)
+        const decision = await this.tools.waits.wait({ runId: this.runId, waitKey, signalName, until }, this.cancelSignal())
+        // The text of a signal is a kept value already
+        return { ...this.keptAt(), v: decision.kind === 'deadline' ? null : (JSON.parse(decision.value) as Json) }
+      })
+      branch.time = Math.max(branch.time, kept.t)
+      if ('error' in kept) throw new Error(kept.error.reason)
+      return 'v' in kept ? (kept.v as KeptValue | null) : null
+    } finally {
+      if (signalName !== null && !second) this.waiting.delete(signalName)
+    }
+  }
+
+  /** Aborts when the run is canceled, here or by another process. */
+  private cancelSignal(): AbortSignal {
+    const watched = DBOS.stepStatus?.cancelSignal
+    return watched ? AbortSignal.any([watched, this.local.signal]) : this.local.signal
+  }
+
+  private async attempts(key: string, work: (attempt: number, signal: AbortSignal) => Promise<Json>, options: StepOptions, begin: () => () => void): Promise<Kept> {
+    const { tables, settings } = this.tools
+    const canceled = this.cancelSignal()
+    for (;;) {
+      canceled.throwIfAborted()
+      // Between two attempts, the next worker can go on as well
+      if (this.tools.closing.aborted) return never()
+      const end = begin()
+      const { attempt, failures } = await tables.beginStep(this.runId, key, settings.workerId)
+      const interruptions = attempt - 1 - failures
+      if (interruptions >= settings.maxInterruptions) {
+        const reason = `The process stopped ${interruptions} times in the middle of this step`
+        await tables.endStep(this.runId, key, attempt, { error: reason, final: true })
+        return this.failure('error', reason, attempt)
+      }
+      let tried = await this.attempt(key, work, attempt, options.timeoutMs, canceled)
+      if (tried.ok) {
+        try {
+          const kept = await this.tools.values.keep(this.runId, tried.value)
+          await tables.endStep(this.runId, key, attempt, { error: null, final: true })
+          return { ...this.keptAt(), ...kept }
+        } catch (err) {
+          if (this.tools.closing.aborted) return never()
+          tried = { ok: false, code: 'error', message: `Its result could not be kept: ${errorText(err)}`, nothingHappened: false }
+        }
+      }
+      const worthIt = tried.code !== 'not_json' && (options.retryOn === 'any_error' || (options.retryOn === 'before_effect' && tried.nothingHappened))
+      const final = !worthIt || failures + 1 >= options.attempts
+      await tables.endStep(this.runId, key, attempt, { error: tried.message, final })
+      if (final) return this.failure(tried.code, tried.message, failures + 1)
+      // A close does not wait for the pause: whoever goes on with the run makes the next attempt
+      end()
+      const pause = Math.min(options.backoffMs * 2 ** failures, LONGEST_BACKOFF_MS)
+      await settings.clock.waitUntil(new Date(settings.clock.now().getTime() + pause), canceled)
+    }
+  }
+
+  /** One attempt, for as long as its time allows. A result that comes later is dropped and noted. */
+  private async attempt(key: string, work: (attempt: number, signal: AbortSignal) => Promise<Json>, attempt: number, timeoutMs: number, canceled: AbortSignal): Promise<Tried> {
+    const time = new AbortController()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let stop = () => {}
+    const over = new Promise<'time' | 'canceled'>((resolve) => {
+      stop = () => resolve('canceled')
+      canceled.addEventListener('abort', stop, { once: true })
+      timer = setTimeout(
+        () => {
+          time.abort(new Error(`The step took longer than ${timeoutMs} ms`))
+          resolve('time')
+        },
+        Math.min(timeoutMs, LONGEST_TIMER_MS),
+      )
+    })
+    const working = Promise.resolve()
+      .then(() => work(attempt, AbortSignal.any([canceled, time.signal])))
+      .then(
+        (value): Tried => {
+          const problem = notJson(value)
+          return problem === null ? { ok: true, value } : { ok: false, code: 'not_json', message: `Its result cannot be kept: ${problem}`, nothingHappened: false }
+        },
+        (err: unknown): Tried => ({ ok: false, code: 'error', message: errorText(err), nothingHappened: NothingHappened.is(err) }),
+      )
+    const first = await Promise.race([working, over])
+    clearTimeout(timer)
+    canceled.removeEventListener('abort', stop)
+    if (typeof first !== 'string') return first
+    const since = performance.now()
+    void working.then((late) => {
+      this.tools.onLate({ runId: this.runId, step: key, attempt, lateByMs: Math.round(performance.now() - since), ended: late.ok ? 'with_a_result' : 'with_an_error' })
+    })
+    if (first === 'canceled') throw canceled.reason
+    return { ok: false, code: 'timeout', message: `It took longer than ${timeoutMs} ms`, nothingHappened: false }
+  }
+}
+
+const errorText = (err: unknown): string => (err instanceof Error ? err.message : String(err))

@@ -1,0 +1,464 @@
+/**
+ * The durable engine on PostgreSQL, with DBOS as its library (docs/adr/0034-durable-engine.md). This folder is the only
+ * place that knows the library. One run is one workflow of the library, with our `runId` as its id.
+ *
+ * The library writes down the result of each step, finds the runs of a process that stopped, and lets only the owner of a
+ * run write. The engine adds what the library does not have without its paid parts: workers that take the runs of a worker
+ * that is gone, waits that cost no query each, and steps that are found by their name and not by their order.
+ */
+import { AsyncLocalStorage } from 'node:async_hooks'
+import { DBOS, type DBOSConfig } from '@dbos-inc/dbos-sdk'
+import { Client, Pool } from 'pg'
+import { notJson, StepFailed, UnknownProgram, UnknownRun, type DurableContext, type DurableEngine, type Json, type RunState } from '../contracts/index.ts'
+import { AtWork } from './at-work.ts'
+import { Execution, stepName, type ExecutionTools } from './execution.ts'
+import { History, type HistoryRecord, type Kept } from './history.ts'
+import { readOpenRuns, type FailedRun, type OpenRun } from './operator.ts'
+import { awayCode, patience, type Patiently } from './outage.ts'
+import { completeSettings, type CompleteSettings, type EngineNotice, type EngineSettings } from './settings.ts'
+import { PROGRAM_ROLE } from '../store/index.ts'
+import { EngineTables, LIBRARY_SCHEMA } from './tables.ts'
+import { Values, type KeptValue } from './values.ts'
+import { Waits } from './waits.ts'
+import { Workers } from './workers.ts'
+
+/** The library keeps the runs of one name and one version apart from others. Both stay the same in every release, so that a new program goes on with old runs. */
+const LIBRARY_NAME = 'agent-runtime'
+const LIBRARY_VERSION = '1'
+const WORKFLOW = 'agent.run'
+
+type Program = (ctx: DurableContext, input: Json) => Promise<Json>
+interface RunInput {
+  program: string
+  input: KeptValue
+  startedAt: number
+}
+export type RunResult =
+  | { status: 'done'; output: Json }
+  /** `step`: the step that failed and that the program did not catch. Null: the program itself threw. */
+  | { status: 'failed'; step: string | null; message: string }
+  | { status: 'canceled'; reason: string }
+
+/**
+ * Makes or changes the library's tables, after `migrateStore` has made ours. For the login of the owner: the program's may not.
+ * Two programs may do it at the same moment.
+ */
+export async function migrateEngine(options: { databaseUrl: string }): Promise<void> {
+  // The library does not expect a second program. The lock goes with its connection, so one that stops leaves nothing behind
+  const lock = new Client({ connectionString: options.databaseUrl, application_name: 'agent-engine-migrate' })
+  await lock.connect()
+  try {
+    // Asked again and again instead of waited for: a statement that waits would stop the library where it builds an index `concurrently`
+    while (!(await lock.query<{ mine: boolean }>('select pg_try_advisory_lock(hashtext($1)) as mine', [LIBRARY_SCHEMA])).rows[0]!.mine) await Bun.sleep(100)
+    await DBOS.migrate(options.databaseUrl, { schemaName: LIBRARY_SCHEMA, applicationRole: PROGRAM_ROLE })
+  } finally {
+    await lock.end()
+  }
+}
+
+export class PostgresEngine implements DurableEngine {
+  private readonly settings: CompleteSettings
+  private readonly programs = new Map<string, Program>()
+  /** Runs that wait for a program this process does not know. */
+  private readonly unknown = new Map<string, Array<(run: Program) => void>>()
+  private readonly executions = new Map<string, Execution>()
+  /** Runs that are at work here, from the first line to the last. */
+  private readonly atHome = new Set<string>()
+  private readonly starting = new Map<string, Promise<unknown>>()
+  private readonly closing = new AbortController()
+  private readonly pool: Pool
+  private readonly patiently: Patiently
+  private readonly tables: EngineTables
+  private readonly waits: Waits
+  private readonly values: Values
+  private readonly workers: Workers
+  private readonly tools: ExecutionTools
+  private workflow: ((input: RunInput) => Promise<KeptValue>) | undefined
+  /** Runs work outside of any run, also when a step of a run calls the engine. */
+  private outside: <T>(work: () => T) => T = (work) => work()
+  private state: 'new' | 'open' | 'closed' = 'new'
+
+  constructor(settings: EngineSettings) {
+    this.settings = completeSettings(settings)
+    const { databaseUrl, role, poolSize, clock, lookEveryMs } = this.settings
+    this.pool = new Pool({ connectionString: databaseUrl, max: poolSize, application_name: 'agent-engine', connectionTimeoutMillis: 10_000 })
+    this.pool.on('error', () => {})
+    this.pool.on('connect', (client) => {
+      // Whoever holds a connection that breaks hears of it from their query. Without a listener the event itself would end the process
+      client.on('error', () => {})
+      // Before the first statement of each connection: also a login that owns the tables works with the rights of the program
+      void client.query(`set role ${role}`).catch(() => {})
+    })
+    let awaySince = -Infinity
+    const onAway = (code: string) => {
+      // Many calls wait at once: one notice in ten seconds is enough
+      if (performance.now() - awaySince < 10_000) return
+      awaySince = performance.now()
+      this.notice({ kind: 'database_away', code })
+    }
+    this.patiently = patience(onAway, this.closing.signal)
+    this.tables = new EngineTables(this.pool, this.patiently)
+    this.values = new Values(this.settings.objects, this.settings.inlineBytes, this.patiently)
+    this.waits = new Waits(this.tables, clock, databaseUrl, lookEveryMs)
+    this.workers = new Workers(
+      this.tables,
+      { id: this.settings.workerId, codeVersion: this.settings.codeVersion, programs: () => [...this.programs.keys()] },
+      { beatMs: this.settings.beatEveryMs, deadMs: this.settings.deadAfterMs },
+      (workerId) => this.takeOver(workerId),
+      () => this.beginAgain(),
+      (err) => {
+        const code = awayCode(err)
+        if (code) onAway(code)
+        else this.notice({ kind: 'engine_log', level: 'error', message: `workers: ${errorText(err)}` })
+      },
+    )
+    this.tools = {
+      settings: this.settings,
+      tables: this.tables,
+      waits: this.waits,
+      values: this.values,
+      patiently: this.patiently,
+      closing: this.closing.signal,
+      atWork: new AtWork(),
+      canceled: (runId) =>
+        this.patiently(async () => ((await this.libraryStatus(runId))?.status === 'CANCELLED' ? await this.tables.cancelReason(runId) : null)),
+      onLate: (late) => {
+        this.notice({ kind: 'late_result', ...late })
+        void this.tables.lateResult(late.runId, late.step).catch(() => {})
+      },
+    }
+  }
+
+  get workerId(): string {
+    return this.settings.workerId
+  }
+
+  register(program: string, run: Program): void {
+    if (this.programs.has(program)) throw new Error(`The program ${program} is registered already`)
+    this.programs.set(program, run)
+    for (const go of this.unknown.get(program) ?? []) go(run)
+    this.unknown.delete(program)
+  }
+
+  /** Starts the engine. From here on, runs that no living worker holds go on here. */
+  async open(): Promise<void> {
+    if (this.state !== 'new') throw new Error('The engine was opened before')
+    if (DBOS.isInitialized()) throw new Error('Another engine is open in this process, and the library allows one')
+    this.state = 'open'
+    this.outside = AsyncLocalStorage.snapshot()
+    this.workflow = DBOS.registerWorkflow((input: RunInput) => this.run(input), {
+      name: WORKFLOW,
+      // A run may wait for weeks, and every new version of the program starts it once more. What stops a step that ends the process again and again is `maxInterruptions`
+      maxRecoveryAttempts: 1_000_000_000,
+    })
+    const config: DBOSConfig = {
+      name: LIBRARY_NAME,
+      applicationVersion: LIBRARY_VERSION,
+      executorID: this.settings.workerId,
+      systemDatabaseUrl: this.settings.databaseUrl,
+      systemDatabasePool: this.pool,
+      systemDatabaseSchemaName: LIBRARY_SCHEMA,
+      runMigrations: false,
+      enableOTLP: false,
+      serializer: { name: () => 'agent_json', stringify: (value) => JSON.stringify(value ?? null), parse: (text) => (text ? (JSON.parse(text) as unknown) : null) },
+      logger: {
+        debug: () => {},
+        info: () => {},
+        warn: (entry) => this.libraryLog('warn', entry),
+        error: (entry) => this.libraryLog('error', entry),
+      },
+    }
+    DBOS.setConfig(config)
+    await this.workers.start()
+    await this.waits.listen().catch(() => {})
+    await DBOS.launch()
+  }
+
+  /** No new step begins. Steps that run may end within `graceMs`; then other workers go on with the runs of this one. */
+  async close(options: { graceMs: number } = { graceMs: 0 }): Promise<void> {
+    if (this.state !== 'open') {
+      this.state = 'closed'
+      await this.pool.end().catch(() => {})
+      return
+    }
+    this.state = 'closed'
+    this.closing.abort(new Error('The engine closes'))
+    await Promise.race([this.tools.atWork.idle(), Bun.sleep(options.graceMs)])
+    await this.workers.stop()
+    try {
+      await DBOS.deactivateEventReceivers()
+      await this.outside(() => DBOS.recoverWorkflows([this.settings.workerId]))
+      await this.tables.leave(this.settings.workerId)
+    } catch {
+      // The database is away: the others see that this worker is silent
+    }
+    await this.waits.stop()
+    await DBOS.shutdown({ deregister: true })
+    await this.pool.end().catch(() => {})
+  }
+
+  async start(input: { runId: string; program: string; input: Json }): Promise<'started' | 'exists'> {
+    this.mustBeOpen()
+    if (!this.programs.has(input.program)) throw new UnknownProgram(input.program)
+    if (input.runId.length === 0) throw new Error('A run needs an id')
+    mustBeJson(input.input, 'input of a run')
+    // Two starts of one run in this process take their turns, so that the one that was asked for first counts
+    const turn = (this.starting.get(input.runId) ?? Promise.resolve()).catch(() => {}).then(() => this.begin(input))
+    this.starting.set(input.runId, turn)
+    try {
+      return await turn
+    } finally {
+      if (this.starting.get(input.runId) === turn) this.starting.delete(input.runId)
+    }
+  }
+
+  private async begin(input: { runId: string; program: string; input: Json }): Promise<'started' | 'exists'> {
+    const run: RunInput = { program: input.program, input: await this.values.keep(input.runId, input.input), startedAt: this.settings.clock.now().getTime() }
+    return this.outside(async () => {
+      try {
+        const handle = await DBOS.startWorkflow(this.workflow!, { workflowID: input.runId, workflowIDReusePolicy: 'reject', workflowAttributes: { program: input.program } })(run)
+        // How a run ends is in the database; nobody waits for it here
+        void handle.getResult().catch(() => {})
+        return 'started'
+      } catch (err) {
+        if (err instanceof Error && err.name === 'DBOSWorkflowIDInUseError') return 'exists'
+        throw err
+      }
+    })
+  }
+
+  async signal(input: { runId: string; name: string; signalId: string; value: Json }): Promise<'taken' | 'repeated' | 'run_over'> {
+    this.mustBeOpen()
+    mustBeJson(input.value, 'value of a signal')
+    if (await this.tables.hasSignal(input.runId, input.signalId)) return 'repeated'
+    const status = await this.libraryStatus(input.runId)
+    if (status === null) throw new UnknownRun(input.runId)
+    if (OVER.has(status.status)) return 'run_over'
+    const value = JSON.stringify(await this.values.keep(input.runId, input.value))
+    return (await this.tables.keepSignal({ ...input, value })) ? 'taken' : 'repeated'
+  }
+
+  async cancel(runId: string, reason: string): Promise<void> {
+    this.mustBeOpen()
+    const status = await this.libraryStatus(runId)
+    if (status === null || OVER.has(status.status)) return
+    await this.tables.keepCancel(runId, reason)
+    await this.outside(() => DBOS.cancelWorkflow(runId))
+    this.executions.get(runId)?.cancel()
+  }
+
+  async status(runId: string): Promise<RunState | null> {
+    this.mustBeOpen()
+    const status = await this.libraryStatus(runId)
+    if (status === null) return null
+    const over = OVER.get(status.status)
+    if (over) return over
+    return (await this.tables.onlyWaits(runId)) ? 'waiting' : 'running'
+  }
+
+  /** How a run ended, or null while it is open or when there is none. */
+  async result(runId: string): Promise<RunResult | null> {
+    this.mustBeOpen()
+    const status = await this.libraryStatus(runId)
+    switch (status === null ? undefined : OVER.get(status.status)) {
+      case 'done':
+        return { status: 'done', output: await this.values.load(runId, status!.output as KeptValue) }
+      case 'failed':
+        return { status: 'failed', ...failureOf(status!.error) }
+      case 'canceled':
+        return { status: 'canceled', reason: await this.tables.cancelReason(runId) }
+      default:
+        return null
+    }
+  }
+
+  // ---- for the operator
+
+  /** Open runs, the oldest first. With `onlyTrouble`, those that hang or that have a step that fails. */
+  openRuns(options: { limit?: number; onlyTrouble?: boolean; slowAfterMs?: number } = {}): Promise<OpenRun[]> {
+    this.mustBeOpen()
+    return readOpenRuns(this.tables, { limit: options.limit ?? 100, onlyTrouble: options.onlyTrouble ?? false, slowAfterMs: options.slowAfterMs ?? 600_000 })
+  }
+
+  /** Runs that failed, the latest first. */
+  async failedRuns(options: { limit?: number } = {}): Promise<FailedRun[]> {
+    this.mustBeOpen()
+    const failed = await this.outside(() =>
+      DBOS.listWorkflows({ workflowName: WORKFLOW, status: [...FAILED], sortDesc: true, limit: options.limit ?? 100, loadInput: false }),
+    )
+    return failed.map((status) => ({
+      runId: status.workflowID,
+      program: String(status.attributes?.program ?? ''),
+      failedAt: new Date(status.completedAt ?? status.updatedAt ?? status.createdAt),
+      ...failureOf(status.error),
+    }))
+  }
+
+  /**
+   * Lets the step at which a run failed run again, and the program go on after it. What the program did because the step had failed does
+   * not count any more; steps in other branches stay as they are. Whoever calls it writes the person and the reason into the run record.
+   *
+   * `'not_failed'`: the run is open, done or canceled, or it did not fail at this step.
+   */
+  async retryStep(input: { runId: string; step: string; by: string; reason: string }): Promise<'started' | 'not_failed'> {
+    this.mustBeOpen()
+    const status = await this.libraryStatus(input.runId)
+    if (status === null) throw new UnknownRun(input.runId)
+    if (OVER.get(status.status) !== 'failed' || failureOf(status.error).step !== input.step) return 'not_failed'
+    const records = await this.records(input.runId)
+    const failed = records.findLast((r) => r.name === stepName(input.step) && 'error' in r.kept)
+    if (!failed) return 'not_failed'
+    const lastRecord = Math.max(...records.map((r) => r.id))
+    await this.tables.keepRetry({ ...input, firstRecord: failed.id, lastRecord })
+    try {
+      await this.outside(() => DBOS.rewindWorkflow(input.runId, { startStep: lastRecord + 1 }))
+      return 'started'
+    } catch (err) {
+      // Somebody else was faster
+      if (OVER.get((await this.libraryStatus(input.runId))?.status ?? '') !== 'failed') return 'not_failed'
+      throw err
+    }
+  }
+
+  /** Deletes everything the engine keeps of a run that is over. False: the run is open. Its id can be used again afterwards. */
+  async forget(runId: string): Promise<boolean> {
+    this.mustBeOpen()
+    const status = await this.libraryStatus(runId)
+    if (status !== null && !OVER.has(status.status)) return false
+    await this.values.forget(runId)
+    await this.tables.forgetRun(runId)
+    if (status !== null) await this.outside(() => DBOS.deleteWorkflow(runId))
+    return true
+  }
+
+  private async records(runId: string): Promise<HistoryRecord[]> {
+    const steps = await this.outside(() => DBOS.listWorkflowSteps(runId))
+    return (steps ?? []).map((s) => ({ id: s.functionID, name: s.name, kept: (s.output as Kept | null) ?? { t: s.completedAtEpochMs ?? 0, p: '', error: { code: 'error', reason: s.error?.message ?? 'unknown error', attempts: 1 } } }))
+  }
+
+  private mustBeOpen(): void {
+    if (this.state !== 'open') throw new Error(this.state === 'new' ? 'The engine is not open yet' : 'The engine is closed')
+  }
+
+  private libraryStatus(runId: string) {
+    return this.outside(() => DBOS.getWorkflowStatus(runId))
+  }
+
+  private notice(notice: EngineNotice): void {
+    try {
+      this.settings.onNotice(notice)
+    } catch {
+      // Whoever listens must not stop a run
+    }
+  }
+
+  private libraryLog(level: 'warn' | 'error', entry: unknown): void {
+    const message = this.state === 'open' ? notUsual(entry instanceof Error ? entry.message : String(entry)) : null
+    if (message !== null) this.notice({ kind: 'engine_log', level, message })
+  }
+
+  private async takeOver(workerId: string): Promise<void> {
+    const runs = await this.outside(() => DBOS.recoverWorkflows([workerId]))
+    this.notice({ kind: 'worker_gone', workerId, runs: runs.length })
+  }
+
+  /**
+   * Runs that this worker holds and that nobody works on: the database did not let the library write how they ended. They go on once more,
+   * find all their steps done, and end again.
+   */
+  private async beginAgain(): Promise<void> {
+    for (const runId of await this.tables.heldBut(this.settings.workerId, [...this.atHome], this.settings.deadAfterMs)) await this.outside(() => DBOS.resumeWorkflow(runId))
+  }
+
+  /** The program of a run. One that this process does not know can come with a newer version: the run waits for it. */
+  private program(runId: string, name: string): Promise<Program> {
+    const run = this.programs.get(name)
+    if (run) return Promise.resolve(run)
+    this.notice({ kind: 'program_missing', runId, program: name })
+    return new Promise((resolve) => this.unknown.set(name, [...(this.unknown.get(name) ?? []), resolve]))
+  }
+
+  /** The one workflow of the library: finds the program and what it did already, and lets it go on. */
+  private async run(input: RunInput): Promise<KeptValue> {
+    const runId = DBOS.workflowID!
+    this.atHome.add(runId)
+    try {
+      return await this.goOn(runId, input)
+    } finally {
+      this.atHome.delete(runId)
+    }
+  }
+
+  private async goOn(runId: string, input: RunInput): Promise<KeptValue> {
+    // Somebody canceled it, and the process stopped before the library knew
+    if (await this.patiently(() => this.tables.isCanceled(runId))) await this.outside(() => DBOS.cancelWorkflow(runId))
+    const program = await this.program(runId, input.program)
+    const [records, retries] = await Promise.all([this.patiently(() => this.records(runId)), this.tables.retries(runId)])
+    const history = new History(records, retries)
+    // New steps get the numbers after the last one that is written down
+    for (let id = 0; id < history.nextId; id++) DBOS.reserveStep()
+    const execution = new Execution(runId, input.startedAt, history, this.tools)
+    this.executions.set(runId, execution)
+    try {
+      // An execution that ended from outside is over at once, whatever the program still does
+      const output = await Promise.race([program(execution, await this.values.load(runId, input.input)), execution.ended])
+      const problem = notJson(output)
+      if (problem !== null) throw new Error(`The result of the program cannot be kept: ${problem}`)
+      return await this.values.keep(runId, output)
+    } catch (err) {
+      if (execution.isOver) return await execution.ended
+      throw new RunFailed(err)
+    } finally {
+      if (this.executions.get(runId) === execution) this.executions.delete(runId)
+    }
+  }
+}
+
+function mustBeJson(value: unknown, what: string): void {
+  const problem = notJson(value)
+  if (problem !== null) throw new Error(`The ${what} is not JSON: ${problem}`)
+}
+
+/** Begins the text of each run that failed, so that it is told from an error of the library in its log. */
+const FAILED_RUN = 'The run failed. '
+/** What the library says each time a run is canceled or goes to another worker. */
+const USUAL = /is no longer owned by this execution|was cancelled during execution/
+/** What an operator should hear, as far as it is always the same text. */
+const KNOWN = /^(?:Database connection failed|Error in notifications (?:client|listener)|LISTEN\/NOTIFY self-test failed|Exception (?:from|finding work|in background job|taking the)|Unexpected error (?:in|on|polling)|Error (?:polling|getting|listing|fetching|releasing)|Could not execute workflow|Failed to (?:find|deserialize|grant)|The system database lost a prepared statement|Notifier|Increasing polling interval)/
+
+/**
+ * What of a line of the library's log goes on, or null for nothing. The library writes errors with their whole text, and that of a run can
+ * quote what it works with.
+ */
+export function notUsual(line: string): string | null {
+  if (line.startsWith(FAILED_RUN) || USUAL.test(line)) return null
+  return KNOWN.exec(line)?.[0] ?? 'The library of the engine wrote something that the engine does not know'
+}
+
+const OVER = new Map<string, 'done' | 'failed' | 'canceled'>([
+  ['SUCCESS', 'done'],
+  ['ERROR', 'failed'],
+  ['MAX_RECOVERY_ATTEMPTS_EXCEEDED', 'failed'],
+  ['CANCELLED', 'canceled'],
+])
+
+const FAILED = ['ERROR', 'MAX_RECOVERY_ATTEMPTS_EXCEEDED'] as const
+
+/** What the library kept of a `RunFailed`. */
+function failureOf(error: unknown): { step: string | null; message: string } {
+  const { step, message } = (error ?? {}) as { step?: string | null; message?: string }
+  return { step: step ?? null, message: message?.startsWith(FAILED_RUN) ? message.slice(FAILED_RUN.length) : (message ?? 'unknown error') }
+}
+
+/** The error that the library keeps for a run that failed. */
+class RunFailed extends Error {
+  override readonly name = 'RunFailed'
+  readonly step: string | null
+  constructor(cause: unknown) {
+    super(`${FAILED_RUN}${cause instanceof Error ? cause.message : String(cause)}`)
+    this.step = StepFailed.is(cause) ? cause.step : null
+    this.stack = undefined
+  }
+}
+
+const errorText = (err: unknown): string => (err instanceof Error ? `${err.name}${'code' in err ? ` ${String(err.code)}` : ''}` : typeof err)

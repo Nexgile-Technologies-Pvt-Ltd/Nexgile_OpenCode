@@ -71,6 +71,7 @@ export const INNER_RULES: InnerRule[] = [
     by: [],
     why: 'a double must not get into the Runtime',
   },
+  { what: '@dbos-inc/dbos-sdk', by: ['packages/agent-runtime/src/engine'], why: 'one adapter knows the library of the engine, so that another one can take its place (ADR 0034)' },
 ]
 
 export const SELF_CONTAINED: SelfContained[] = [
