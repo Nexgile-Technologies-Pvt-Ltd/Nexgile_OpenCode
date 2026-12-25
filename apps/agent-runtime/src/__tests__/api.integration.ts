@@ -1,7 +1,7 @@
 /** What the routes do, and what the server refuses before a route is called. */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { z } from 'zod'
-import { getPerson, listAreaEvents, setGroupRoles } from '@nexgile/agent-runtime/store'
+import { getPerson, listAreaEvents, setGroupRoles, takeEveryRole } from '@nexgile/agent-runtime/store'
 import { verifyArea } from '@nexgile/agent-runtime/record'
 import { route } from '../http/routes.ts'
 import type { Program } from '../program.ts'
@@ -126,7 +126,7 @@ describe('people and roles', () => {
     expect(left[0].n).toBe(1)
   })
 
-  test('somebody has left: every role of the area goes, also one of the settings, and none of another area; the operators hear who answered for what', async () => {
+  test('somebody has left: every role of the area goes, also one of the settings, and none of another area', async () => {
     const left = (person: string, area = 'finance') => `/api/v1/areas/${area}/people/${person}`
     const ivo = await addPerson(program, 'Ivo', { finance: ['auditor', 'finance-lead'], sales: ['operator'] })
     await t.owner`insert into area_roles (area_id, person_id, role, source, given_at) values ('finance', ${ivo.id}, 'builder', 'group', now())`
@@ -148,6 +148,14 @@ describe('people and roles', () => {
     await t.owner`delete from area_roles where area_id = 'sales' and role = 'administrator'`
     const lin = await addPerson(program, 'Lin', { sales: ['administrator'] })
     expect(await call(program, lin, 'DELETE', left(lin.id))).toMatchObject({ status: 409, body: { error: { message: 'You cannot say this about yourself. Ask another administrator of the area.' } } })
+    // one whose account is turned off is nobody who could go on
+    const off = await addPerson(program, 'Off', { sales: ['administrator'] }, { deactivated: true })
+    const kim = await addPerson(program, 'Kim', { finance: ['operator'] })
+    await program.runtime.store.inArea('sales', async (tx) => {
+      expect(await takeEveryRole(tx, lin.id)).toBe('last')
+      expect(await takeEveryRole(tx, kim.id)).toEqual([])
+      expect(await takeEveryRole(tx, off.id)).toEqual(['administrator'])
+    })
     const max = await addPerson(program, 'Max', { sales: ['administrator'] })
     const both = await Promise.all([call(program, lin, 'DELETE', left(max.id)), call(program, max, 'DELETE', left(lin.id))])
     expect(both.map((b) => b.status).sort()[0]).toBe(204)

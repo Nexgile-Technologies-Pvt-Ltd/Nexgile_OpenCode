@@ -176,3 +176,11 @@ test('each hour the program looks at the tools and at who answers', async () => 
   expect((await call(program, admin, 'PUT', READER, body({ sponsor: admin.id }))).status).toBe(200)
   expect((await call(program, admin, 'GET', '/api/v1/areas/finance/stops')).body.stops).toEqual([])
 })
+
+test('an administrator says that who answers has left: the page says so at once, and not only in the next hour', async () => {
+  const cy = await addPerson(program, 'Cy', { finance: ['operator'] })
+  expect((await call(program, admin, 'PUT', READER, body({ sponsor: cy.id }))).status).toBe(200)
+  expect((await list()).identities).toMatchObject([{ state: 'active', sponsor: { name: 'Cy', isHere: true } }])
+  expect((await call(program, admin, 'DELETE', `/api/v1/areas/finance/people/${cy.id}`)).status).toBe(204)
+  expect((await list()).identities).toMatchObject([{ state: 'sponsor_gone', sponsor: { name: 'Cy', isHere: false }, pausesAt: new Date(clock.now().getTime() + 14 * 24 * HOUR).toISOString() }])
+})
