@@ -17,6 +17,7 @@ import type { StudioLinkAnswer, StudioLinkOrder } from '@nexgile/agent-spec/stud
 import { readReport, type TestReportFile } from '@nexgile/agent-spec/test-report'
 import { parse } from 'yaml'
 import { DEV_LEDGERLY, type FakeBusiness, startFakeBusiness } from '../../../../infra/dev/fake-business.ts'
+import { besideWork } from '../package-tests/beside-work.ts'
 import { readsLetters, type ScriptedModelServer, startScriptedModel } from '../package-tests/__tests__/scripted-model.ts'
 import type { Program } from '../program.ts'
 import { readSettings } from '../settings.ts'
@@ -137,6 +138,26 @@ const why = async (id: string) => {
   return 'failed' in answer ? [answer.failed, answer.message] : answer
 }
 const said = (event: string) => t.lines.filter((line) => line.event === event)
+
+test('what they run with has nothing of the real work: no key of it, no area beside theirs, nobody who signs in, no mail and no Studio', async () => {
+  const real = settings()
+  const has = { ...real, signIn: 'real', mail: 'real', record: { copies: 'real' }, telemetry: { record: 'real', openTelemetry: 'real' } } as unknown as typeof real
+  const folder = mkdtempSync(join(tmpdir(), 'beside-'))
+  const beside = await besideWork(has, 'try-out', folder)
+  const own = beside.settings
+  expect(own).toMatchObject({ signIn: null, mail: null, studio: null, record: { copies: null }, telemetry: { record: null, openTelemetry: null }, listen: { host: '127.0.0.1', port: 0 }, objects: { kind: 'folder', folder: join(folder, 'objects') }, development: { people: [] } })
+  expect(own.areas.map(({ id }) => id)).toEqual(['try-out'])
+  expect([own.database.url, own.database.ownerUrl].map((url) => new URL(url!).pathname)).toEqual(Array(2).fill(expect.stringMatching(/^\/nexgile_tests_/)))
+  expect(await databases()).toHaveLength(1)
+  expect(JSON.stringify(own)).not.toContain('"real"')
+  expect(Bun.deepEquals(own.encryptionKeys, real.encryptionKeys)).toBe(false)
+  await beside.close()
+  rmSync(folder, { recursive: true })
+  await expect(besideWork(real, 'nowhere', folder)).rejects.toThrow('This Runtime has no area "nowhere".')
+  const areas = real.areas.map((area) => ({ ...area, forTests: false }))
+  await expect(besideWork({ ...real, areas }, 'try-out', folder)).rejects.toThrow('The area "try-out" is for real work.')
+  await expect(besideWork({ ...real, studio: { ...real.studio!, testDatabase: null } }, 'try-out', folder)).rejects.toThrow('have no "studio.testDatabase"')
+})
 
 describe('the tests of a draft', () => {
   test('run three times each, with the locked cases and with the release before, and their report goes to Studio', async () => {
