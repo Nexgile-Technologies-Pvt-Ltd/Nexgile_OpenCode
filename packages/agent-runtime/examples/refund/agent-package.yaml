@@ -1,0 +1,8 @@
+# The example of the agent plan: a customer asks for money back in a letter. An agent reads the letter and the invoice, a rule decides,
+# above 500 euros a person approves, and the refund is booked in the finance system Ledgerly (docs/agents/local-stack.md).
+format: nexgile.agents/v1
+name: refund
+version: "1.0.0"
+title: Refund a customer
+description: A customer asks for money back in a letter. An agent finds the invoice, a rule decides, a person approves large amounts, and the refund is booked.
+owner: role:finance-head

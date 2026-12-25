@@ -1,0 +1,15 @@
+id: part-of-the-money
+title: The letter asks for a part, and only this part is booked
+workflow: refund
+start:
+  ledgerly:
+    customers: [{ id: cus-1 }]
+    invoices: [{ id: inv-1, customerId: cus-1, total: "1299.50", description: Sofa }]
+input:
+  letterId: letter-1
+  customerId: cus-1
+  letter: Das Sofa (inv-1) kam drei Wochen zu spät. Bitte erstatten Sie mir 49,90 Euro.
+expect:
+  result: booked
+  actions:
+    - { action: book-refund, times: 1, with: { invoiceId: inv-1, amount: "49.90", reason: late } }

@@ -1,0 +1,15 @@
+id: at-the-limit
+title: Exactly 500 euros need no person
+workflow: refund
+start:
+  ledgerly:
+    customers: [{ id: cus-1 }]
+    invoices: [{ id: inv-1, customerId: cus-1, total: "500.00", description: Desk }]
+input:
+  letterId: letter-1
+  customerId: cus-1
+  letter: You sent the wrong desk (inv-1). I want my money back.
+expect:
+  result: booked
+  actions:
+    - { action: book-refund, times: 1, with: { amount: "500.00", reason: wrong-item } }

@@ -1,0 +1,37 @@
+# All letters of a day at once. Each one is a run of "refund" of its own, so a slow answer about one letter holds up no other.
+id: letters-of-a-day
+title: Refund the customers of a day
+time_zone: Europe/Berlin
+case: { key: "${input.day}", keep: 30d }
+triggers:
+  - { id: by-hand, kind: manual }
+input:
+  type: object
+  properties:
+    day: { type: string, format: date }
+    letters:
+      type: array
+      maxItems: 500
+      items:
+        type: object
+        properties:
+          letterId: { type: string, minLength: 1, maxLength: 80 }
+          customerId: { type: string, minLength: 1, maxLength: 80 }
+          letter: { type: string, maxLength: 20000 }
+        required: [letterId, customerId, letter]
+  required: [day, letters]
+steps:
+  - id: letters
+    title: Each letter
+    kind: each
+    items: ${input.letters}
+    at_once: 5
+    max: 500
+    steps:
+      - id: one-letter
+        title: One letter
+        kind: workflow
+        workflow: refund
+        with: { letterId: "${item.letterId}", customerId: "${item.customerId}", letter: "${item.letter}" }
+    on_failure: continue
+deadline: 14d

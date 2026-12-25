@@ -1,0 +1,19 @@
+id: late-answer
+title: Ledgerly says "no answer in time" and books later. It is one refund all the same
+workflow: refund
+start:
+  ledgerly:
+    customers: [{ id: cus-1 }]
+    invoices: [{ id: inv-1, customerId: cus-1, total: "120.00", description: Lamp }]
+input:
+  letterId: letter-1
+  customerId: cus-1
+  letter: The lamp (inv-1) arrived broken. I want my money back.
+faults:
+  - { connection: ledgerly, fault: late, tool: book-refund }
+expect:
+  result: booked
+  actions:
+    - { action: book-refund, times: 1 }
+  systems:
+    - { read: list-refunds, with: { invoiceId: inv-1 }, expect: "len(${output.items}) == 1" }

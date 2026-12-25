@@ -1,0 +1,20 @@
+id: two-letters-at-once
+title: Two letters about one invoice at the same time are one refund
+workflow: letters-of-a-day
+start:
+  ledgerly:
+    customers: [{ id: cus-1 }]
+    invoices:
+      - { id: inv-1, customerId: cus-1, total: "120.00", description: Lamp }
+      - { id: inv-2, customerId: cus-1, total: "80.00", description: Chair }
+input:
+  day: "2026-12-01"
+  letters:
+    - { letterId: letter-1, customerId: cus-1, letter: The lamp (inv-1) arrived broken. I want my money back. }
+    - { letterId: letter-2, customerId: cus-1, letter: "Once more: the lamp (inv-1) arrived broken. I want my money back." }
+    - { letterId: letter-3, customerId: cus-1, letter: The chair (inv-2) arrived broken. I want my money back. }
+expect:
+  state: done
+  actions:
+    - { action: book-refund, times: 1, with: { invoiceId: inv-1 } }
+    - { action: book-refund, times: 1, with: { invoiceId: inv-2 } }

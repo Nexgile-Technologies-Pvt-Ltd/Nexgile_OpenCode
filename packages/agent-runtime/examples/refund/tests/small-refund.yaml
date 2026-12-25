@@ -1,0 +1,21 @@
+id: small-refund
+title: A small refund is booked without a person
+workflow: refund
+start:
+  ledgerly:
+    customers: [{ id: cus-1 }]
+    invoices:
+      - { id: inv-1, customerId: cus-1, total: "120.00", description: Lamp }
+      - { id: inv-2, customerId: cus-1, total: "80.00", description: Chair }
+input:
+  letterId: letter-1
+  customerId: cus-1
+  letter: The lamp arrived broken (invoice inv-1). I want my money back.
+expect:
+  result: booked
+  systems:
+    - { read: get-invoice, with: { invoiceId: inv-1 }, expect: "decimal(${output.refunded}) == 120" }
+    - { read: list-refunds, with: { invoiceId: inv-1 }, expect: "len(${output.items}) == 1" }
+  actions:
+    - { action: book-refund, times: 1, with: { invoiceId: inv-1, amount: "120.00", reason: broken } }
+  output: ["not is_missing(${output.refundId})"]

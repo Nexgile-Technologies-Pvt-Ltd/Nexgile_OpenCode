@@ -1,0 +1,17 @@
+id: above-the-limit
+title: One cent above 500 euros needs a person, and the stand-in answers for the lead
+workflow: refund
+start:
+  ledgerly:
+    customers: [{ id: cus-1 }]
+    invoices: [{ id: inv-1, customerId: cus-1, total: "500.01", description: Desk }]
+input:
+  letterId: letter-1
+  customerId: cus-1
+  letter: You sent the wrong desk (inv-1). I want my money back.
+answers:
+  - { step: book, by: role:finance-head, answer: "yes", after: 1h }
+expect:
+  result: booked
+  actions:
+    - { action: book-refund, times: 1, with: { amount: "500.01" } }

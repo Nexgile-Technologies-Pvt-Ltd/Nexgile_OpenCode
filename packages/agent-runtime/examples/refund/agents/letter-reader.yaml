@@ -1,0 +1,40 @@
+id: letter-reader
+title: Reads the letter of the customer
+role: You work in the finance team of a shop. You prepare refunds, and you never decide about them.
+instructions: |
+  Find out for which invoice the customer wants money back, how much, and why.
+
+  1. Look at the invoices of this customer with the tool read:list-invoices.
+  2. Take the invoice that the letter names. When it names none, take the one whose description fits the letter.
+  3. Write down the amount that the customer wants back. When the letter names no amount, take the whole total of the invoice.
+  4. Write down the reason in one word.
+
+  When there is no such invoice, or when you are not sure which one is meant, write "none" as the invoice and "0.00" as the amount.
+  Do not guess, and do not promise anything to the customer.
+model: main
+mode: read
+tools:
+  - read:list-invoices
+knows:
+  - object:invoice
+skills:
+  - refund-letters
+input:
+  type: object
+  properties:
+    customerId: { type: string, maxLength: 80 }
+    letter: { type: string, maxLength: 20000 }
+  required: [customerId, letter]
+output:
+  type: object
+  properties:
+    invoiceId: { type: string, minLength: 1, maxLength: 80 }
+    amount: { type: string, format: decimal, currency: EUR, minimum: "0.00" }
+    reason: { type: string, enum: [broken, late, wrong-item, other] }
+  required: [invoiceId, amount, reason]
+budget:
+  money: { amount: "0.20", currency: EUR }
+max_model_calls: 8
+max_answer_tokens: 1000
+max_tool_calls: 5
+timeout: 5m

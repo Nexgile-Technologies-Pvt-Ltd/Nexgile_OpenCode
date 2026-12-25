@@ -1,0 +1,18 @@
+id: nobody-answers
+title: Nobody answers, and no answer is never a yes
+workflow: refund
+start:
+  ledgerly:
+    customers: [{ id: cus-1 }]
+    invoices: [{ id: inv-1, customerId: cus-1, total: "900.00", description: Sofa }]
+input:
+  letterId: letter-1
+  customerId: cus-1
+  letter: The sofa (inv-1) arrived broken. I want my money back.
+answers:
+  - { step: book, answer: none }
+  - { step: ask-finance, by: role:finance-lead, value: { note: I was away. I look at it now. }, after: 4h }
+expect:
+  result: not-booked
+  actions:
+    - { action: book-refund, times: 0 }
