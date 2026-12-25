@@ -222,8 +222,8 @@ export type Faults = Partial<Record<Field, { key: string; values?: Record<string
 const tooLong = (max: number) => ({ key: 'specs.changes.form.tooLong', values: { max } })
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 
-/** What the API would refuse. What is only missing before it is sent, the server says (`missing`). */
-export function faultsOf(f: RequestForm): Faults {
+/** What the API would refuse, and a new date that is over. What is only missing before it is sent, the server says (`missing`). */
+export function faultsOf(f: RequestForm, today: string): Faults {
   const out: Faults = {}
   if (f.title.trim() === '') out.title = { key: 'specs.changes.form.titleMissing' }
   else if (characters(f.title.trim()) > L.titleChars) out.title = tooLong(L.titleChars)
@@ -239,6 +239,7 @@ export function faultsOf(f: RequestForm): Faults {
   if (f.cost.trim() !== '' && (cost === null || cost > L.costMax)) out.cost = { key: 'specs.changes.form.numberWrong', values: { max: L.costMax } }
   if (f.cost.trim() !== '' && !/^[A-Za-z]{3}$/.test(f.currency.trim())) out.currency = { key: 'specs.changes.form.currencyWrong' }
   if (f.date === 'new' && !DAY.test(f.newDate)) out.date = { key: 'specs.changes.form.dateMissing' }
+  else if (f.date === 'new' && f.newDate < today) out.date = { key: 'specs.changes.form.datePast' }
   return out
 }
 

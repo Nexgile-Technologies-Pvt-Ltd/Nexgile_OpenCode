@@ -62,20 +62,25 @@ describe('the places of a request', () => {
   })
 })
 
+const TODAY = '2026-12-25'
+
 describe('what a person writes', () => {
   test('numbers with a point or a comma, to two decimals', () => {
     expect(['4', '4.5', '4,25', ' 12 ', '0'].map(numberOf)).toEqual([4, 4.5, 4.25, 12, 0])
     expect(['', 'four', '-1', '1.234', '1e3', '1 000', '٤', '.5'].map(numberOf)).toEqual([null, null, null, null, null, null, null, null])
   })
   test('what is wrong, by field, in the order of the form', () => {
-    expect(faultsOf(form({}))).toEqual({})
-    expect(faultsOf(form({ title: '  ' })).title?.key).toBe('specs.changes.form.titleMissing')
-    expect(faultsOf(form({ title: 'x'.repeat(L.titleChars + 1) })).title).toEqual({ key: 'specs.changes.form.tooLong', values: { max: L.titleChars } })
+    expect(faultsOf(form({}), TODAY)).toEqual({})
+    expect(faultsOf(form({ title: '  ' }), TODAY).title?.key).toBe('specs.changes.form.titleMissing')
+    expect(faultsOf(form({ title: 'x'.repeat(L.titleChars + 1) }), TODAY).title).toEqual({ key: 'specs.changes.form.tooLong', values: { max: L.titleChars } })
     // counted as people count: one emoji is one character
-    expect(faultsOf(form({ title: '🚀'.repeat(L.titleChars) }))).toEqual({})
-    expect(Object.keys(faultsOf(form({ effortDays: 'two', cost: '5', currency: 'EURO', date: 'new' })))).toEqual(['effortDays', 'currency', 'date'])
-    expect(faultsOf(form({ effortDays: String(L.effortDaysMax + 1) })).effortDays).toBeDefined()
-    expect(faultsOf(form({ places: [place({ anchor: null, change: 'added', words: ' ' })] })).places?.key).toBe('specs.changes.places.wordsMissing')
+    expect(faultsOf(form({ title: '🚀'.repeat(L.titleChars) }), TODAY)).toEqual({})
+    expect(Object.keys(faultsOf(form({ effortDays: 'two', cost: '5', currency: 'EURO', date: 'new' }), TODAY))).toEqual(['effortDays', 'currency', 'date'])
+    expect(faultsOf(form({ effortDays: String(L.effortDaysMax + 1) }), TODAY).effortDays).toBeDefined()
+    expect(faultsOf(form({ places: [place({ anchor: null, change: 'added', words: ' ' })] }), TODAY).places?.key).toBe('specs.changes.places.wordsMissing')
+    expect(faultsOf(form({ date: 'new', newDate: '2026-12-24' }), TODAY).date?.key).toBe('specs.changes.form.datePast')
+    expect(faultsOf(form({ date: 'new', newDate: TODAY }), TODAY)).toEqual({})
+    expect(faultsOf(form({ date: 'stays', newDate: '2020-01-01' }), TODAY)).toEqual({})
     expect(firstOf(['date', 'effortDays', 'places'])).toBe('places')
     expect([firstOf([]), fieldOfNeed('effort'), fieldOfNeed('why')]).toEqual([null, 'effortDays', 'why'])
   })

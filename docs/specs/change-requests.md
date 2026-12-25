@@ -13,7 +13,7 @@ The page is **Changes** in the project (`/o/<org>/specs/<KEY>/changes`); one req
 - **What it changes**: requirements and criteria, found by their words; a document as a whole; something new in a document,
   in a few words; and suggestions that wait on a document. At most 100 places and 200 suggestions.
 - **What should change**, in words, for the people who decide. Suggestions say it too, so with them it may stay empty.
-- **Effort** in person days, and the **date**: it stays, or a new one. A **cost** with its currency and a **risk** if you like.
+- **Effort** in person days, and the **date**: it stays, or a new one that is not over yet. A **cost** with its currency and a **risk** if you like.
 - **The frozen version** it is measured against: the newest one, or one you choose.
 
 A draft needs only a title; the page names what is still missing before it can be sent.

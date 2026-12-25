@@ -102,14 +102,15 @@ export async function rightsOn(tx: OrgTx, actor: Pick<SpecsChangeActor, 'userId'
 }
 
 /** What is missing before a request can be sent; its effect names a place once one of its documents or suggestions is still there. */
-export function missingOf(r: Pick<ChangeRequestRow, 'askedBy' | 'why' | 'what' | 'places' | 'suggestionIds' | 'effortDays' | 'newDate' | 'dateStays'>): ChangeRequestNeed[] {
+export function missingOf(r: Pick<ChangeRequestRow, 'askedBy' | 'why' | 'what' | 'places' | 'suggestionIds' | 'effortDays' | 'newDate' | 'dateStays'>, now: number): ChangeRequestNeed[] {
   const out: ChangeRequestNeed[] = []
   if (!r.askedBy) out.push('askedBy')
   if (!r.why) out.push('why')
   if (!r.what && r.suggestionIds.length === 0) out.push('what')
   if (r.places.length === 0 && r.suggestionIds.length === 0) out.push('places')
   if (r.effortDays === null) out.push('effort')
-  if (!r.newDate && !r.dateStays) out.push('date')
+  // a new date that is over (everywhere on earth) is none: a draft or a copy can have waited longer than its date
+  if (r.newDate ? r.newDate < new Date(now - 12 * 3_600_000).toISOString().slice(0, 10) : !r.dateStays) out.push('date')
   return out
 }
 
@@ -167,7 +168,7 @@ export async function requestDetail(tx: OrgTx, env: ChangeRequestsEnv, actor: Sp
     request: await requestJson(tx, r, verdicts, isTurn),
     allowed,
     ...(away ? { standsInFor: { userId: away.userId, displayName: away.displayName, until: away.until } } : {}),
-    missing: r.state === 'draft' ? missingOf(r) : [],
+    missing: r.state === 'draft' ? missingOf(r, env.now()) : [],
     deciders,
   }
 }
@@ -379,7 +380,7 @@ export async function sendRequest(env: ChangeRequestsEnv, actor: SpecsChangeActo
   )
   // the live documents are read outside the transaction that writes; the version says that the request is still the same
   const effect = await workOutEffect(env, orgId, actor.userId, projectId, inputOf(r, release?.id ?? null))
-  const missing = missingOf(r)
+  const missing = missingOf(r, env.now())
   if (effect.documents.length === 0 && !missing.includes('places')) missing.push('places')
   if (missing.length > 0) throw new ApiError('change_request_incomplete', undefined, { details: { missing } })
   return env.db.withOrg(

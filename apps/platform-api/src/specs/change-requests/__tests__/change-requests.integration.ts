@@ -318,9 +318,15 @@ describe('writing one', () => {
     const moved = await ok(w.call(P.editor, 'PATCH', at(next), { newDate: '2027-03-31', version: 2 }))
     expect([moved.newDate, moved.dateStays]).toEqual(['2027-03-31', false])
     expect((await ok(w.call(P.editor, 'PATCH', at(next), { dateStays: true, version: 3 }))).newDate).toBeNull()
+    // a new date that is over is still to be said, for a draft that waited and for a copy
+    const day = (days: number) => new Date(w.clock.now + days * 86_400_000).toISOString().slice(0, 10)
+    const past = await ok(w.call(P.editor, 'PATCH', at(next), { newDate: day(-2), version: 4 }))
+    expect((await get(past)).missing).toEqual(['date'])
+    expect(refusal(await act(P.editor, past, 'send', { version: 5 }))).toEqual([422, 'change_request_incomplete', ['date']])
+    expect((await get(await ok(w.call(P.editor, 'PATCH', at(next), { newDate: day(0), version: 5 })))).missing).toEqual([])
     // the version the writer saw
     const stale = await w.call(P.lena, 'PATCH', at(next), { title: 'Mine', version: 2 })
-    expect([stale.status, stale.body.error.code, stale.body.error.details]).toEqual([409, 'version_conflict', { version: 4 }])
+    expect([stale.status, stale.body.error.code, stale.body.error.details]).toEqual([409, 'version_conflict', { version: 6 }])
     // a deleted number is given again only when it was the last one: nobody sent it anywhere
     expect((await create(projectId, { title: 'Second' })).request.key).toBe('CR-2')
     expect((await w.call(P.editor, 'DELETE', at(next))).status).toBe(204)

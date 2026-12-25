@@ -10553,6 +10553,7 @@
   "specs.changes.form.date": "Date",
   "specs.changes.form.dateMissing": "Choose the new date.",
   "specs.changes.form.dateNew": "New date",
+  "specs.changes.form.datePast": "This day is over. Choose a day from today on.",
   "specs.changes.form.effort": "Effort in person days",
   "specs.changes.form.intro": "Say what is asked for and what it takes. Save it as a draft first; you see what it touches before you send it.",
   "specs.changes.form.missing": "To send it, still fill in: {{list}}.",

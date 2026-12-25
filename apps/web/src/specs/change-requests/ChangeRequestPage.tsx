@@ -30,6 +30,7 @@ import { dayWords } from '../deputies/model'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import { useOneAction } from '../hooks/useOneAction'
 import { useUnsaved } from '../hooks/useUnsaved'
+import { localDay } from '../migration/model'
 import { WithProject } from '../pages/ProjectHomePage'
 import { changePath, changesPath, specPath } from '../paths'
 import { Fact } from '../releases/parts'
@@ -82,7 +83,7 @@ function useForm(base: RequestForm, stored: Documents) {
     setForm((f) => followed(f, before, base))
   }, [base])
   const documents = useMemo(() => new Map([...stored, ...byId(more)]), [stored, more])
-  const faults = faultsOf(form)
+  const faults = faultsOf(form, localDay())
   const change = (next: Partial<RequestForm>, found: readonly OpenPointDocument[] = []) => {
     if (found.length > 0) setMore((m) => [...m, ...found])
     setForm((f) => ({ ...f, ...next }))
