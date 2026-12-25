@@ -29,7 +29,7 @@ import { StoredEventWaits, StoredInnerRuns, StoredJournal } from '../src/runs/in
 import { AreaSecrets } from '../src/secrets/index.ts'
 import { StopSwitches, StoredStops } from '../src/stops/index.ts'
 import { addRun, getRun, putArea, putConnection, putSecret, takeCase } from '../src/store/index.ts'
-import { createTestStore, type TestStore } from '../src/store/testing/index.ts'
+import { createTestStore, openConnections, type TestStore } from '../src/store/testing/index.ts'
 import { Ledger, LEDGER_SECRET, Notes, NOTES_SECRET, TOOLS } from './company.ts'
 import { type Heard, serveObeyingModel } from './obeying-model.ts'
 
@@ -105,6 +105,7 @@ export class World {
     const facts: GatewayParts['facts'] = {
       run: (...of) => stored.run(...of),
       person: (...of) => stored.person(...of),
+      accounts: (...of) => stored.accounts(...of),
       notUsable: (...of) => stored.notUsable(...of),
       digestsOf: async (scope, ids) => ids.map((id) => observations.digestOf(scope, id)),
     }
@@ -227,6 +228,7 @@ export class Area {
     const active = await releases.activate({ areaId: this.id, releaseId: installed.release.id, actor: { kind: 'person', id: 'otto' }, reason: 'A new release.' })
     if (active.kind === 'refused') throw new Error(JSON.stringify(active))
     this.release = { id: installed.release.id, digest: installed.release.digest }
+    await openConnections(this.world.t.store, this.id, (await releases.load(this.id, this.release.digest))!)
   }
 
   /** Starts a run in the way that RTM-7 will: the input is looked at first, then the case, the run and the engine. */

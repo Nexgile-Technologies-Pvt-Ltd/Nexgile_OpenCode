@@ -1,6 +1,6 @@
 /** The business systems of the attacked company. They belong to somebody else, so a test can make them answer whatever an attacker wants. */
 import type { Json, JsonObject } from '../src/contracts/index.ts'
-import { MadeUpServer, type MadeUpTool } from '../src/connectors/mcp/__tests__/made-up-server.ts'
+import { MadeUpServer, type MadeUpTool } from '../src/testing/made-up-mcp-server.ts'
 import { NEWER } from '../src/connectors/mcp/settings.ts'
 
 /** Made up. No test may ever find them anywhere but in the header of a call to their own system. */
