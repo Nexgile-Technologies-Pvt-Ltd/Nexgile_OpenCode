@@ -368,6 +368,27 @@ describe('approvals', () => {
     expect(w.finance.writes).toHaveLength(1)
   })
 
+  test('two steps of a run ask for the same at the same time: one question, its yes is for both, and it happens once', async () => {
+    const [one, two] = ['work/one', 'work/two'].map((requestKey) => book(scope, { invoiceId: 'inv-both', amount: '600.00', requestKey })) as [ActionRequest, ActionRequest]
+    const approvalId = await waiting(one)
+    expect(await waiting(two)).toBe(approvalId)
+    await approve(approvalId)
+    const results = await Promise.all([two, one].map((request) => act({ ...request, approvalId })))
+    expect(results).toEqual([{ kind: 'done', output: { refundId: 'rf-inv-both' }, receipt: expect.any(String) }, results[0]!])
+    expect(w.finance.writes).toHaveLength(1)
+  })
+
+  test('the system refused the one that used the yes: the other one does not try it again with the same yes', async () => {
+    const [one, two] = ['work/one', 'work/two'].map((requestKey) => book(scope, { invoiceId: 'inv-closed', amount: '600.00', requestKey })) as [ActionRequest, ActionRequest]
+    const approvalId = await waiting(one)
+    expect(await waiting(two)).toBe(approvalId)
+    await approve(approvalId)
+    w.finance.next = ['refuses']
+    expect(codeOf(await act({ ...one, approvalId }))).toBe('refused invoice_closed')
+    expect(await act({ ...two, approvalId })).toEqual({ kind: 'refused', code: 'approval_refused', message: 'This approval was used already. Each action needs its own.' })
+    expect(w.finance.writes).toHaveLength(1)
+  })
+
   test('nobody answers until the end: that is a no', async () => {
     const request = book(scope, { amount: '600.00' })
     request.approvalId = await waiting(request)

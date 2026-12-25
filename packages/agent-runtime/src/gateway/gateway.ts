@@ -608,7 +608,9 @@ export class Gateway implements ActionGateway {
 
     if (request.approvalId !== undefined) {
       const given = await this.parts.approvals.get(request.scope.areaId, request.approvalId)
-      if (!given || given.request.scope.runId !== request.scope.runId || given.request.requestKey !== request.requestKey) throw new Refused('approval_refused', 'This approval belongs to something else.')
+      // Two steps of a run that ask for exactly the same thing wait for one answer, and it is for both: the ledger lets it happen once
+      const isSame = given?.request.requestKey === request.requestKey || given?.request.digest === digest
+      if (!given || given.request.scope.runId !== request.scope.runId || !isSame) throw new Refused('approval_refused', 'This approval belongs to something else.')
       // The yes that was given stays with what it was given for
       if (given.request.digest !== digest) throw new Refused('approval_refused', 'This approval was given for another input, or for other facts. This needs one of its own.', { approvalId: given.approvalId })
       return { approvalId: given.approvalId, digest, isWaiting: this.waits(given) }
