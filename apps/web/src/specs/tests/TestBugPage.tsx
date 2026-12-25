@@ -312,7 +312,7 @@ export function TestBugView(props: TestBugViewProps) {
     <article className="flex flex-col gap-6" data-test-bug={bug.key} data-bug-version={bug.version} data-bug-current-status={bug.status} aria-busy={saving}>
       {props.flash && <div aria-live="polite">{props.flash}</div>}
       {problem && (
-        <div className="flex flex-col gap-2" data-bug-problem={problem.conflict ? 'conflict' : 'failed'}>
+        <div className="sticky top-2 z-20 flex flex-col gap-2 rounded-md border border-border bg-background p-2 shadow-minimal" data-bug-problem={problem.conflict ? 'conflict' : 'failed'}>
           <Notice>{problem.conflict ? t(problem.key, problem.values) : `${t('specs.tests.errors.notSaved')} ${t(problem.key, problem.values)}`}</Notice>
           <div className="flex flex-wrap gap-2">
             {problem.conflict ? (

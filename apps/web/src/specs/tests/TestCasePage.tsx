@@ -367,7 +367,8 @@ export function TestCaseView(props: TestCaseViewProps) {
   return (
     <article className="flex min-w-0 flex-col gap-4" data-test-case={tc.key} data-case-version={tc.version} aria-busy={saving}>
       {problem && (
-        <div className="flex flex-col gap-2" data-case-problem={problem.conflict ? 'conflict' : 'failed'}>
+        // in sight while the page is scrolled: the steps and the links are far below it
+        <div className="sticky top-2 z-20 flex flex-col gap-2 rounded-md border border-border bg-background p-2 shadow-minimal" data-case-problem={problem.conflict ? 'conflict' : 'failed'}>
           <Notice>{problem.conflict ? t(problem.key, problem.values) : `${t('specs.tests.errors.notSaved')} ${t(problem.key, problem.values)}`}</Notice>
           <div className="flex flex-wrap gap-2">
             {problem.conflict ? (
