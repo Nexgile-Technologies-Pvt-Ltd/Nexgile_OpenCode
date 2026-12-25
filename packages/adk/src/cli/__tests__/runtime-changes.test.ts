@@ -103,37 +103,42 @@ describe('install', () => {
     }
   })
 
-  test('a proxy that answers in the place of the Runtime, with a page of its own: the command names the proxy and says what its status means', async () => {
-    writeFileSync(join(cli.folder, 'small.tar.gz'), new Uint8Array(3_000).fill(0x1f))
+  describe('a proxy that answers in the place of the Runtime, with a page of its own: the command names the proxy and says what its status means', () => {
+    const NOT_REACHED = ': it does not reach the Runtime now. See whether the Runtime runs, then send the command again.'
+    const NOT_SAID = '. The Runtime did not say this, so look at what stands in front of it.'
     const SAYS: Array<[status: number, page: string, means: string]> = [
       // nginx when the Runtime is away, and HAProxy for the same
-      [502, '<html><head><title>502 Bad Gateway</title></head></html>', ': it does not reach the Runtime now. See whether the Runtime runs, then send the command again.'],
-      [503, '<html><body><h1>503 Service Unavailable</h1>\nNo server is available to handle this request.\n</body></html>', ': it does not reach the Runtime now. See whether the Runtime runs, then send the command again.'],
+      [502, '<html><head><title>502 Bad Gateway</title></head></html>', NOT_REACHED],
+      [503, '<html><body><h1>503 Service Unavailable</h1>\nNo server is available to handle this request.\n</body></html>', NOT_REACHED],
       // both when they did not wait: the Runtime may have done it
       [504, '<html><head><title>504 Gateway Time-out</title></head></html>', ': it did not wait for the answer. What the command asked for may be done all the same, so look before you send it again. An answer of the Runtime can take up to 100 seconds: let what stands in front wait that long, such as proxy_read_timeout of nginx.'],
-      [500, '', '. The Runtime did not say this, so look at what stands in front of it.'],
-      [520, 'error code: 520', '. The Runtime did not say this, so look at what stands in front of it.'],
+      [500, '', NOT_SAID],
+      [520, 'error code: 520', NOT_SAID],
     ]
+    // one test for each status: the command is a program of its own, and ten starts of it in one test take too long on a busy machine
     for (const [status, page, means] of SAYS) {
-      for (const everyRequest of [false, true]) {
-        const proxy = createServer((request, response) => {
-          // the first question, who the key is, reaches the Runtime, unless the proxy answers every request by itself
-          if (request.method === 'GET' && !everyRequest) return void Bun.fetch(`http://127.0.0.1:${double.port}${request.url}`, { headers: { authorization: request.headers.authorization! } }).then(async (answer) => response.writeHead(answer.status).end(await answer.text()))
-          request.resume().on('end', () => response.writeHead(status, { 'content-type': 'text/html' }).end(page))
-        })
-        const port = await listen(proxy)
-        try {
-          const ended = await cli.call(everyRequest ? ['releases'] : ['install', 'small.tar.gz'], { env: { ...env(), NEXGILE_RUNTIME: `http://127.0.0.1:${port}/agents` } })
-          expect({ status, everyRequest, exit: ended.exit, error: ended.error }).toEqual({ status, everyRequest, exit: 4, error: `Something in front of the Runtime at http://127.0.0.1:${port}/agents answered in its place, with the status ${status}${means}\n` })
-          expect(ended.out).toBe('')
-        } finally {
-          proxy.closeAllConnections()
-          proxy.close()
+      test(`${status}, for the release alone and for every request`, async () => {
+        writeFileSync(join(cli.folder, 'small.tar.gz'), new Uint8Array(3_000).fill(0x1f))
+        for (const everyRequest of [false, true]) {
+          const proxy = createServer((request, response) => {
+            // the first question, who the key is, reaches the Runtime, unless the proxy answers every request by itself
+            if (request.method === 'GET' && !everyRequest) return void Bun.fetch(`http://127.0.0.1:${double.port}${request.url}`, { headers: { authorization: request.headers.authorization! } }).then(async (answer) => response.writeHead(answer.status).end(await answer.text()))
+            request.resume().on('end', () => response.writeHead(status, { 'content-type': 'text/html' }).end(page))
+          })
+          const port = await listen(proxy)
+          try {
+            const ended = await cli.call(everyRequest ? ['releases'] : ['install', 'small.tar.gz'], { env: { ...env(), NEXGILE_RUNTIME: `http://127.0.0.1:${port}/agents` } })
+            expect({ everyRequest, exit: ended.exit, error: ended.error }).toEqual({ everyRequest, exit: 4, error: `Something in front of the Runtime at http://127.0.0.1:${port}/agents answered in its place, with the status ${status}${means}\n` })
+            expect(ended.out).toBe('')
+          } finally {
+            proxy.closeAllConnections()
+            proxy.close()
+          }
         }
-      }
+        // nothing reached the Runtime that would change something
+        expect(double.changes).toEqual([])
+      })
     }
-    // nothing reached the Runtime that would change something
-    expect(double.changes).toEqual([])
   })
 
   test('an error from 500 on that the Runtime words itself keeps its own words, with the request for the log', async () => {
