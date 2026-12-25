@@ -1,0 +1,17 @@
+id: large-refund-refused
+title: Above 500 euros a person decides, and a no is a no
+workflow: refund
+start:
+  ledgerly:
+    invoices:
+      - { invoiceId: INV-2, customerId: C-1, amount: "900.00", status: paid }
+input:
+  invoiceId: INV-2
+  letter: The sofa arrived three weeks late. I want my money back.
+answers:
+  - { step: book, by: role:finance-lead, answer: "no", reason: The delay was agreed. }
+  - { step: ask-finance, by: role:finance-lead, value: { note: We told the customer why. } }
+expect:
+  state: failed
+  actions:
+    - { action: book-refund, times: 0 }

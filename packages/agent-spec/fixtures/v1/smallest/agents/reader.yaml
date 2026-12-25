@@ -1,0 +1,20 @@
+id: reader
+title: Letter reader
+role: You work in the customer service of a shop.
+instructions: Read the letter and say in one word what it is about.
+model: main
+mode: read
+tools: []
+input:
+  type: object
+  properties:
+    letter: { type: string, maxLength: 20000 }
+  required: [letter]
+output:
+  type: object
+  properties:
+    topic: { type: string, enum: [refund, delivery, other] }
+  required: [topic]
+budget:
+  money: { amount: "0.05", currency: EUR }
+max_model_calls: 3

@@ -75,12 +75,16 @@ describe('an action', () => {
 
   test('approvals: two people, a last end after the deadline, and who may not approve', () => {
     const approval = (change: object) => action({ approval: { ...bookRefund.approval, ...change } })
-    valid(ActionSchema, approval({ when: 'always', people: 2, give_up: '96h', own: { allowed: true, reason: 'The branch has one person.' } }))
+    valid(ActionSchema, approval({ when: 'always', people: 2, give_up: '96h', own: { reason: 'The branch has one person.' }, together: { max_amount: { amount: '100.00', currency: 'EUR' }, reason: 'Many small ones.' } }))
     expect(onlyProblem(ActionSchema, approval({ give_up: '48h' }), 'approval.give_up')).toContain('longer than the deadline (48h)')
     expect(onlyProblem(ActionSchema, approval({ people: 3 }), 'approval.people')).toContain('One or two')
-    expect(onlyProblem(ActionSchema, approval({ by: 'person:mia@acme.test', stand_in: 'person:mia@acme.test' }), 'approval.stand_in')).toContain('somebody else')
-    expect(onlyProblem(ActionSchema, approval({ by: 'person:mia@acme.test', people: 2 }), 'approval.people')).toContain('names only one')
-    expect(places(ActionSchema, approval({ own: { allowed: true } }))).toEqual(['approval.own.reason missing'])
+    expect(onlyProblem(ActionSchema, approval({ stand_in: 'role:finance-lead' }), 'approval.stand_in')).toContain('another role')
+    expect(onlyProblem(ActionSchema, approval({ by: 'person:mia@acme.test' }), 'approval.by')).toContain('"role:" and an id')
+    expect(places(ActionSchema, approval({ own: {} }))).toEqual(['approval.own.reason missing'])
+    expect(places(ActionSchema, approval({ together: { max_amount: { amount: '100.00', currency: 'EUR' } } }))).toEqual(['approval.together.reason missing'])
+    expect(onlyProblem(ActionSchema, approval({ deadline: '30s' }), 'approval.deadline')).toContain('between one minute')
+    expect(onlyProblem(ActionSchema, approval({ deadline: '1m', give_up: '367d' }), 'approval.give_up')).toContain('366 days')
+    valid(ActionSchema, approval({ deadline: '1m', give_up: '366d' }))
     expect(places(ActionSchema, action({ approval: { when: 'never', reason: 'x', by: 'role:a' } }))).toEqual(['approval.by unknown_field'])
   })
 

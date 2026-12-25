@@ -131,6 +131,7 @@ type Issue = z.core.$ZodIssue
 function distance(issues: readonly Issue[]): number {
   return issues.reduce((sum, issue) => {
     if (issue.path.length === 0 && (issue.code === 'invalid_type' || issue.code === 'invalid_value')) return sum + 1_000
+    if (issue.path.length === 0 && issue.code === 'invalid_union' && issue.errors.length > 0) return sum + Math.min(...issue.errors.map(distance))
     if (issue.code === 'unrecognized_keys') return sum + 10 * issue.keys.length
     // A fixed word that is not there decides which form was meant: `max: none`, `when: never`.
     if (issue.code === 'invalid_value') return sum + 5

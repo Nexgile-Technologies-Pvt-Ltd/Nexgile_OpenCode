@@ -1,0 +1,130 @@
+/**
+ * The package as a whole: which file holds what, and the value that all files together make.
+ *
+ * `PACKAGE_PARTS` is the one list of the kinds of files. The reader (PKG-2), the menu "new file" (STU-6), the JSON Schema files and the
+ * page docs/agents/package-format.md follow it.
+ */
+import type { z } from 'zod'
+import { ActionSchema, type Action } from './actions.ts'
+import { AgentSchema, type Agent } from './agents.ts'
+import { ConnectionsSchema, ManifestSchema, ModelsSchema, PolicySchema, SkillSchema, type Connections, type Manifest, type Models, type Skill } from './files.ts'
+import { PACKAGE_LIMITS } from './limits.ts'
+import { ObjectSchema, type BusinessObject } from './objects.ts'
+import { readPart, type PartResult, type Problem } from './problems.ts'
+import { ReadSchema, type Read } from './reads.ts'
+import { RuleSchema, type Rule } from './rules.ts'
+import { TestSchema, type PackageTest } from './tests.ts'
+import { idProblem } from './text.ts'
+import { WorkflowSchema, type Workflow } from './workflows.ts'
+
+/** Everything that a package holds. The things of one kind are named by their id. */
+export interface AgentPackage {
+  manifest: Manifest
+  agents: Record<string, Agent>
+  workflows: Record<string, Workflow>
+  objects: Record<string, BusinessObject>
+  reads: Record<string, Read>
+  rules: Record<string, Rule>
+  actions: Record<string, Action>
+  policies: Record<string, string>
+  connections?: Connections
+  models?: Models
+  skills: Record<string, Skill>
+  tests: Record<string, PackageTest>
+}
+export type PartName = keyof AgentPackage
+
+export interface PackagePart {
+  /** What a person calls it. */
+  title: string
+  /** `text`: the file is one text. `markdown`: a head between two lines of `---`, and a text. */
+  format: 'yaml' | 'markdown' | 'text'
+  schema: z.ZodType
+  /** What stands before and after the id in the path. A file that is there once has no `after`. */
+  before: string
+  after?: string
+  /** The most files of this kind. */
+  max: number
+}
+
+export const PACKAGE_PARTS: { readonly [Name in PartName]: PackagePart } = {
+  manifest: { title: 'Head of the package', format: 'yaml', schema: ManifestSchema, before: 'agent-package.yaml', max: 1 },
+  agents: { title: 'Agent', format: 'yaml', schema: AgentSchema, before: 'agents/', after: '.yaml', max: PACKAGE_LIMITS.agents },
+  workflows: { title: 'Workflow', format: 'yaml', schema: WorkflowSchema, before: 'workflows/', after: '.yaml', max: PACKAGE_LIMITS.workflows },
+  objects: { title: 'Business object', format: 'yaml', schema: ObjectSchema, before: 'ontology/objects/', after: '.yaml', max: PACKAGE_LIMITS.entries },
+  reads: { title: 'Read', format: 'yaml', schema: ReadSchema, before: 'ontology/reads/', after: '.yaml', max: PACKAGE_LIMITS.entries },
+  rules: { title: 'Rule', format: 'yaml', schema: RuleSchema, before: 'ontology/rules/', after: '.yaml', max: PACKAGE_LIMITS.entries },
+  actions: { title: 'Action', format: 'yaml', schema: ActionSchema, before: 'ontology/actions/', after: '.yaml', max: PACKAGE_LIMITS.entries },
+  policies: { title: 'Policy', format: 'text', schema: PolicySchema, before: 'policies/', after: '.cedar', max: PACKAGE_LIMITS.policies },
+  connections: { title: 'Connections', format: 'yaml', schema: ConnectionsSchema, before: 'connections.yaml', max: 1 },
+  models: { title: 'Models', format: 'yaml', schema: ModelsSchema, before: 'models.yaml', max: 1 },
+  skills: { title: 'Skill', format: 'markdown', schema: SkillSchema, before: 'skills/', after: '/SKILL.md', max: PACKAGE_LIMITS.skills },
+  tests: { title: 'Test', format: 'yaml', schema: TestSchema, before: 'tests/', after: '.yaml', max: PACKAGE_LIMITS.tests },
+}
+export const PART_NAMES = Object.keys(PACKAGE_PARTS) as PartName[]
+
+/** The path of a file in the package: `filePath('agents', 'reader')` is `agents/reader.yaml`. */
+export function filePath(part: PartName, id?: string): string {
+  const { before, after } = PACKAGE_PARTS[part]
+  return after === undefined ? before : `${before}${id}${after}`
+}
+
+/** What a path holds, or null when no file of a package has this path. The id is not checked: `idProblem` does. */
+export function partOfPath(path: string): { part: PartName; id?: string } | null {
+  for (const part of PART_NAMES) {
+    const { before, after } = PACKAGE_PARTS[part]
+    if (after === undefined) {
+      if (path === before) return { part }
+      continue
+    }
+    if (!path.startsWith(before) || !path.endsWith(after) || path.length <= before.length + after.length) continue
+    const id = path.slice(before.length, -after.length)
+    if (!id.includes('/')) return { part, id }
+  }
+  return null
+}
+
+/** A problem of a package, with the file it stands in. */
+export interface PackageProblem extends Problem {
+  file: string
+}
+
+/**
+ * Checks each file of a package and what one file cannot show: that the id in a file is its name, that there are not too many, and that
+ * the package holds something. Whether a name in one file exists in another one is the check of PKG-4.
+ */
+export function readPackageParts(value: AgentPackage): { ok: true; value: AgentPackage } | { ok: false; problems: PackageProblem[] } {
+  const problems: PackageProblem[] = []
+  const check = (part: PartName, id: string | undefined, content: unknown) => {
+    const file = filePath(part, id)
+    const result: PartResult<unknown> = readPart(PACKAGE_PARTS[part].schema, content)
+    if (!result.ok) problems.push(...result.problems.map((problem) => ({ ...problem, file })))
+    const field = part === 'skills' ? 'name' : 'id'
+    const own = typeof content === 'object' && content !== null ? (content as Record<string, unknown>)[field] : undefined
+    if (id === undefined || idProblem(id) !== null) return
+    if (typeof own === 'string' && own !== id && idProblem(own) === null) problems.push({ file, path: [field], code: 'wrong_value', message: `This is "${own}", but the file is called "${id}". Both have to be the same.` })
+  }
+  for (const part of PART_NAMES) {
+    const { after, max, title } = PACKAGE_PARTS[part]
+    if (after === undefined) {
+      if (value[part] !== undefined || part === 'manifest') check(part, undefined, value[part])
+      continue
+    }
+    const items = Object.entries(value[part] as Record<string, unknown>)
+    if (items.length > max) problems.push({ file: PACKAGE_PARTS[part].before, path: [], code: 'too_large', message: `At most ${max} files of the kind "${title}" are possible. There are ${items.length}.` })
+    for (const [id, content] of items.slice(0, max)) {
+      const problem = idProblem(id)
+      if (problem) problems.push({ file: filePath(part, id), path: [], code: 'wrong_value', message: problem })
+      check(part, id, content)
+    }
+  }
+  if (['agents', 'workflows', 'objects', 'reads', 'rules', 'actions'].every((part) => Object.keys(value[part as PartName] as object).length === 0)) {
+    problems.push({ file: filePath('manifest'), path: [], code: 'missing', message: 'This package holds nothing yet. Add an agent in agents/, a workflow in workflows/ or an entry of the business map in ontology/.' })
+  }
+  return problems.length > 0 ? { ok: false, problems } : { ok: true, value }
+}
+
+/** A package that holds nothing but its head, to be filled. */
+export function emptyPackage(manifest: Manifest): AgentPackage {
+  return { manifest, agents: {}, workflows: {}, objects: {}, reads: {}, rules: {}, actions: {}, policies: {}, skills: {}, tests: {} }
+}

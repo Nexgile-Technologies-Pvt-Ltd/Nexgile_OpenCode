@@ -9,8 +9,8 @@ import { ActionCallSchema, HeaderNameSchema } from './calls.ts'
 import { ObjectDataSchema } from './data.ts'
 import { entryFields, entryHead } from './entry.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
-import { FIELD_NAME_PATTERN, ID_PATTERN, IdSchema, OwnerSchema, ReasonSchema } from './text.ts'
-import { CurrencySchema, DurationSchema, ExpressionSchema, PositiveDecimalSchema, TemplateSchema, durationMs } from './values.ts'
+import { FIELD_NAME_PATTERN, ID_PATTERN, IdSchema, ReasonSchema, RoleSchema } from './text.ts'
+import { AnswerTimeSchema, CurrencySchema, DurationSchema, ExpressionSchema, MoneySchema, PositiveDecimalSchema, TemplateSchema, durationMs } from './values.ts'
 
 /** `reversible`: another action takes it back completely. `compensated`: another action makes up for it. `final`: neither. */
 export const EFFECTS = ['reversible', 'compensated', 'final'] as const
@@ -53,16 +53,19 @@ export type Limit = z.infer<typeof LimitSchema>
 export const NeededApprovalSchema = z
   .strictObject({
     when: ExpressionSchema.refine((value) => value !== 'never', { error: 'For "never" write only { when: never, reason: "why" }.' }).describe('"always", or an expression: "decimal(${input.amount}) > 500".'),
-    by: OwnerSchema.describe('Who decides, such as "role:finance-lead".'),
+    by: RoleSchema.describe('Who decides, such as "role:finance-lead".'),
     people: z.union([z.literal(1), z.literal(2)], { error: 'One or two people: 1 or 2.' }).describe('How many different people have to say yes. 1 when nothing is written.').optional(),
-    deadline: DurationSchema.describe('After this time the stand-in is asked too.'),
-    stand_in: OwnerSchema.describe('Who is asked when nobody decided before the deadline.'),
-    give_up: DurationSchema.describe('After this time the step fails. Twice the deadline when nothing is written. No answer is never a yes.').optional(),
-    own: z.strictObject({ allowed: z.literal(true), reason: ReasonSchema }).describe('A person may approve what they started themselves. Not possible without this field.').optional(),
+    deadline: AnswerTimeSchema.describe('After this time the stand-in is asked too.'),
+    stand_in: RoleSchema.describe('Who is asked when nobody decided before the deadline.'),
+    give_up: AnswerTimeSchema.describe('After this time the step fails. Twice the deadline when nothing is written. No answer is never a yes.').optional(),
+    own: z.strictObject({ reason: ReasonSchema }).describe('A person may approve what they started themselves, for this reason. Not possible without this field.').optional(),
+    together: z
+      .strictObject({ max_amount: MoneySchema.describe('The largest amount of one of them.'), reason: ReasonSchema })
+      .describe('Several equal ones up to this amount may be decided together. Not possible without this field.')
+      .optional(),
   })
   .superRefine((value, ctx) => {
-    if (value.stand_in === value.by && value.by.startsWith('person:')) ctx.addIssue({ code: 'custom', message: 'The stand-in has to be somebody else.', path: ['stand_in'] })
-    if (value.people === 2 && value.by.startsWith('person:')) ctx.addIssue({ code: 'custom', message: 'Two people are needed, but "by" names only one. Name a role.', path: ['people'] })
+    if (value.stand_in === value.by) ctx.addIssue({ code: 'custom', message: 'The stand-in has to be another role than the one in "by".', path: ['stand_in'] })
     if (value.give_up !== undefined && durationMs(value.give_up)! <= durationMs(value.deadline)!) ctx.addIssue({ code: 'custom', message: `This has to be longer than the deadline (${value.deadline}), or the stand-in has no time.`, path: ['give_up'] })
   })
 export const NoApprovalSchema = z.strictObject({ when: z.literal('never'), reason: ReasonSchema })

@@ -1,0 +1,6 @@
+format: nexgile.agents/v1
+name: letter-reader
+version: "0.1.0"
+title: Letter reader
+description: Reads a letter of a customer and says what it is about.
+owner: role:customer-service-lead

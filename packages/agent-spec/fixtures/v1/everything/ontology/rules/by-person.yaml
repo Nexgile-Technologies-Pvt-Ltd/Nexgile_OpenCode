@@ -1,0 +1,10 @@
+id: by-person
+title: By a person
+description: Whoever knows the customer decides.
+input: { type: object, properties: {} }
+output: { type: object, properties: { yes: { type: boolean } } }
+decided_by: role:shop-lead
+state: tested
+source: { kind: code, ref: shop }
+owner: role:shop-lead
+valid: { from: 2027-01-01, until: 2027-12-31 }

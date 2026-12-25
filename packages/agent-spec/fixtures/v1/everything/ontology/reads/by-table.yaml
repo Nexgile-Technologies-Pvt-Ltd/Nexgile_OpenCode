@@ -1,0 +1,17 @@
+id: by-table
+title: By a table
+connection: warehouse
+call:
+  table: shop.orders
+  columns: { orderId: ORDER_NO }
+  where:
+    - { column: ORDER_NO, is: equals, value: "${input.orderId}" }
+    - { column: CLOSED_AT, is: is_empty }
+  order: [{ column: ORDER_NO, direction: down }]
+  limit: 1000
+input: { type: object, properties: { orderId: { type: string } } }
+output: { type: array, items: { type: object, properties: { orderId: { type: string } } } }
+state: tested
+source: { kind: code, ref: shop }
+owner: role:shop-lead
+valid: { from: 2027-01-01, until: 2027-12-31 }

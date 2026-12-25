@@ -93,7 +93,7 @@ export const everyStep: Step[] = [
             with: { invoiceId: '${input.invoiceId}', amount: '${steps.read-letter.output.amount}' },
             retry: { attempts: 2, wait: '10s', errors: 'before_effect' },
             timeout: '1m',
-            on_failure: { steps: [{ kind: 'ask', id: 'help', title: 'Ask finance', to: 'role:finance-lead', question: 'The refund for ${input.invoiceId} could not be booked. What now?', answer: { type: 'object', properties: { note: { type: 'string' } } }, deadline: '24h', stand_in: 'role:finance-head', give_up: '72h', on_failure: 'stop' }], then: 'stop' },
+            on_failure: { steps: [{ kind: 'ask', id: 'help', title: 'Ask finance', to: 'role:finance-lead', question: 'The refund for ${input.invoiceId} could not be booked. What now?', form: [{ id: 'note', label: 'What do we do?', kind: 'text', required: true }], deadline: '24h', stand_in: 'role:finance-head', give_up: '72h', on_failure: 'stop' }], then: 'stop' },
           },
         ],
       },

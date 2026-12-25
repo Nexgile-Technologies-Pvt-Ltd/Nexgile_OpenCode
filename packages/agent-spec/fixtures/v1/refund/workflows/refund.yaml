@@ -1,0 +1,85 @@
+id: refund
+title: Refund a customer
+time_zone: Europe/Berlin
+case:
+  # Two letters about one invoice are one case.
+  key: ${input.invoiceId}
+  keep: 30d
+triggers:
+  - id: by-hand
+    kind: manual
+  - id: from-mailbox
+    kind: api
+    limit: { at_once: 10 }
+input:
+  type: object
+  properties:
+    invoiceId: { type: string, minLength: 1, maxLength: 40 }
+    letter: { type: string, maxLength: 20000 }
+  required: [invoiceId, letter]
+steps:
+  - id: read-letter
+    title: Read the letter
+    kind: agent
+    agent: letter-reader
+    with:
+      invoiceId: ${input.invoiceId}
+      letter: ${input.letter}
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+
+  - id: invoice
+    title: Look at the invoice
+    kind: read
+    read: get-invoice
+    with:
+      invoiceId: ${input.invoiceId}
+
+  - id: decide
+    title: Is the refund allowed?
+    kind: rule
+    rule: refund-allowed
+    with:
+      amount: ${steps.read-letter.output.amount}
+      status: ${steps.invoice.output.status}
+
+  - id: allowed
+    title: Allowed or not
+    kind: choose
+    branches:
+      - id: yes-book
+        title: The refund is allowed
+        when: ${steps.decide.output.allowed}
+        steps:
+          - id: book
+            title: Book the refund
+            kind: action
+            action: book-refund
+            with:
+              invoiceId: ${input.invoiceId}
+              amount: ${steps.read-letter.output.amount}
+            on_failure:
+              steps:
+                - id: ask-finance
+                  title: Ask finance what to do
+                  kind: ask
+                  to: role:finance-lead
+                  question: The refund for invoice ${input.invoiceId} was not booked. What happens now?
+                  form:
+                    - { id: note, label: What happens now?, kind: text, required: true, max_length: 1000 }
+                  deadline: 48h
+                  stand_in: role:finance-head
+              then: stop
+          - id: booked
+            title: The refund is booked
+            kind: end
+            result: booked
+    otherwise:
+      steps:
+        - id: refused
+          title: No refund
+          kind: end
+          result: refused
+          message: ${steps.decide.output.reason}
+output:
+  refundId: ${steps.book.output.refundId}
+deadline: 10d

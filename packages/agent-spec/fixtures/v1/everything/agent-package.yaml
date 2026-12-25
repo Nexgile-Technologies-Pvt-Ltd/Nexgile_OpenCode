@@ -1,0 +1,8 @@
+format: nexgile.agents/v1
+name: everything
+version: "2.0.0-draft.1"
+title: كل شيء · 一切 · Everything 🧰
+description: |
+  Every field of the format at least once.
+  It is no sensible process.
+owner: person:mia@acme.test

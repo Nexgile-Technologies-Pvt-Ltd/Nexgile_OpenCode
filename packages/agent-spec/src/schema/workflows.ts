@@ -14,9 +14,10 @@
  */
 import { z } from 'zod'
 import { ObjectDataSchema, DataSchemaSchema, type DataSchema, type ObjectData } from './data.ts'
+import { FormSchema, type FormField } from './forms.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
-import { DescriptionSchema, FieldNameSchema, IdSchema, OwnerSchema, TitleSchema, text } from './text.ts'
-import { DurationSchema, ExpressionSchema, JsonSchema, TemplateSchema, TimeZoneSchema, durationMs, type Json } from './values.ts'
+import { DescriptionSchema, FieldNameSchema, IdSchema, RoleSchema, TitleSchema, text } from './text.ts'
+import { AnswerTimeSchema, DurationSchema, ExpressionSchema, JsonSchema, TemplateSchema, TimeZoneSchema, durationMs, type Json } from './values.ts'
 
 export const STEP_KINDS = ['agent', 'read', 'rule', 'action', 'ask', 'choose', 'parallel', 'each', 'repeat', 'wait', 'code', 'workflow', 'end'] as const
 export type StepKind = (typeof STEP_KINDS)[number]
@@ -63,7 +64,7 @@ export interface AskStep extends Failing {
   kind: 'ask'
   to: string
   question: string
-  answer: ObjectData
+  form: FormField[]
   deadline: string
   stand_in?: string
   give_up?: string
@@ -93,7 +94,6 @@ export interface EndStep extends StepBase { kind: 'end'; result: string; state?:
 export type Step =
   | AgentStep | ReadStep | RuleStep | ActionStep | AskStep | ChooseStep | ParallelStep | EachStep | RepeatStep | WaitStep | CodeStep | WorkflowStep | EndStep
 
-/** The most characters of all fixed values that a step hands on is held by the size of the file. */
 const withSchema = z.record(FieldNameSchema, JsonSchema).describe('The input: for each field a fixed value or a reference, { invoiceId: "${input.invoiceId}" }.').optional()
 const outputMap = z.record(FieldNameSchema, JsonSchema)
 
@@ -149,12 +149,12 @@ const STEP_SCHEMAS = [
       kind: z.literal('ask'),
       ...head,
       on_failure,
-      to: OwnerSchema.describe('Who is asked: "role:finance-lead" or "person:mia@acme.test".'),
+      to: RoleSchema.describe('Who is asked: "role:finance-lead".'),
       question: TemplateSchema.describe('What the person reads.'),
-      answer: ObjectDataSchema.describe('The form for the answer. It becomes the output of this step.'),
-      deadline: DurationSchema.describe('After this time the stand-in is asked too.'),
-      stand_in: OwnerSchema.describe('Who is asked when nobody answered before the deadline.').optional(),
-      give_up: DurationSchema.describe('After this time the step fails. Twice the deadline when nothing is written.').optional(),
+      form: FormSchema.describe('What the person fills in. The answers are the output of this step.'),
+      deadline: AnswerTimeSchema.describe('After this time the stand-in is asked too.'),
+      stand_in: RoleSchema.describe('Who is asked when nobody answered before the deadline.').optional(),
+      give_up: AnswerTimeSchema.describe('After this time the step fails. Twice the deadline when nothing is written.').optional(),
     })
     .superRefine(giveUpAfterDeadline),
   z.strictObject({

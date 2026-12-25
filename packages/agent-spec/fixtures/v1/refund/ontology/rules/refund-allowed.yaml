@@ -1,0 +1,31 @@
+id: refund-allowed
+title: When a refund is allowed
+description: Only a paid invoice can be refunded, and at most 5,000 euros. Everything else goes to a person in finance.
+input:
+  type: object
+  properties:
+    amount: { type: string, format: decimal, currency: EUR }
+    status: { type: string, enum: [open, paid, refunded] }
+  required: [amount, status]
+output:
+  type: object
+  properties:
+    allowed: { type: boolean }
+    reason: { type: string }
+  required: [allowed, reason]
+table:
+  fits: one
+  rows:
+    - id: paid
+      when: { status: paid, amount: { at_most: "5000.00" } }
+      then: { allowed: true, reason: The invoice is paid. }
+    - id: too-much
+      when: { status: paid, amount: { more: "5000.00" } }
+      then: { allowed: false, reason: Finance decides about more than 5000 euros. }
+    - id: not-paid
+      when: { status: [open, refunded] }
+      then: { allowed: false, reason: There is nothing to give back. }
+state: approved
+source: { kind: document, ref: refund-policy.pdf, place: page 2, quote: Only paid invoices can be refunded. }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: 2027-12-31 }

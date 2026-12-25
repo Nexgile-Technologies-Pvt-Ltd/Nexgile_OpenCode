@@ -1,0 +1,103 @@
+import { describe, expect, test } from 'bun:test'
+import { checkData, fitData, jsonSchemaOf, type DataSchema } from '../index.ts'
+
+const invoice: DataSchema = {
+  type: 'object',
+  properties: {
+    id: { type: 'string', minLength: 1, maxLength: 5 },
+    amount: { type: 'string', format: 'decimal', minimum: '0.01', maximum: '5000.00', currency: 'EUR', sent_as: 'number' },
+    status: { type: 'string', enum: ['open', 'paid'] },
+    count: { type: 'integer', minimum: 0, maximum: 10, nullable: true },
+    paid: { type: 'boolean' },
+    lines: { type: 'array', maxItems: 2, items: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] } },
+  },
+  required: ['id'],
+}
+const places = (value: unknown, schema: DataSchema = invoice) => checkData(schema, value).map((problem) => `${problem.path.join('.')} ${problem.code}`)
+
+describe('checking what goes in', () => {
+  test('a value that fits', () => {
+    expect(places({ id: 'a', amount: '5000.00', status: 'paid', count: null, paid: true, lines: [{ text: 'x' }] })).toEqual([])
+    expect(places({ id: '💶💶💶💶💶' })).toEqual([])
+  })
+
+  test('each kind of mistake at its place', () => {
+    expect(places({})).toEqual(['id missing'])
+    expect(places({ id: undefined })).toEqual(['id missing'])
+    expect(places({ id: null })).toEqual(['id wrong_type'])
+    expect(places({ id: '', amount: '5000.01', status: 'gone', count: 11, paid: 'true', lines: [{}, { text: 1 }] })).toEqual(['id wrong_value', 'amount wrong_value', 'status wrong_value', 'count wrong_value', 'paid wrong_type', 'lines.0.text missing', 'lines.1.text wrong_type'])
+    expect(places({ id: 'a', lines: [{ text: 'a' }, { text: 'b' }, { text: 'c' }] })).toEqual(['lines wrong_value'])
+    expect(places({ id: 'a', count: 1.5 })).toEqual(['count wrong_type'])
+    expect(places({ id: 'a', count: Number.NaN })).toEqual(['count wrong_type'])
+    for (const value of [null, undefined, [], 'text', 1]) expect(places(value)).toEqual([' wrong_type'])
+  })
+
+  test('a field too many is refused, and names that every object has are not fields', () => {
+    expect(places({ id: 'a', extra: 1 })).toEqual(['extra unknown_field'])
+    expect(places(JSON.parse('{"id":"a","__proto__":{"paid":true}}'))).toEqual(['__proto__ unknown_field'])
+    expect(places({}, { type: 'object', properties: { toString2: { type: 'string' } }, required: ['toString2'] })).toEqual(['toString2 missing'])
+  })
+
+  test('an amount as a number says what to write', () => {
+    expect(checkData(invoice, { id: 'a', amount: 0.1 })[0]!.message).toContain('Write "0.10".')
+    expect(places({ id: 'a', amount: '1e3' })).toEqual(['amount wrong_value'])
+  })
+
+  test('formats', () => {
+    const format = (name: string, value: string) => places(value, { type: 'string', format: name as never }).length === 0
+    expect(['2028-02-29', '2027-02-29', '1.2.2027'].map((value) => format('date', value))).toEqual([true, false, false])
+    expect(['2027-01-01T10:00:00Z', '2027-01-01T10:00:00'].map((value) => format('date-time', value))).toEqual([true, false])
+    expect(['14:30', '24:00', '9:00'].map((value) => format('time', value))).toEqual([true, false, false])
+    expect(['mia@acme.test', 'mia', 'a@b', '@acme.test', 'a b@acme.test'].map((value) => format('email', value))).toEqual([true, false, false, false, false])
+    expect(['https://acme.test/a', '/a', 'acme'].map((value) => format('uri', value))).toEqual([true, false, false])
+  })
+
+  test('a very long text with many @ ends at once', () => {
+    const started = performance.now()
+    expect(places('a@'.repeat(500_000), { type: 'string', format: 'email' })).toEqual([' wrong_value'])
+    expect(places(`${'1,'.repeat(200_000)}x`, { type: 'string', format: 'decimal' })).toEqual([' wrong_value'])
+    expect(performance.now() - started).toBeLessThan(1_000)
+  })
+
+  test('at most 50 problems', () => {
+    expect(places(Array.from({ length: 1_000 }, () => 1), { type: 'array', items: { type: 'string' } })).toHaveLength(50)
+  })
+})
+
+describe('fitting what comes back', () => {
+  test('other fields are left out, also inside, and an amount becomes a text', () => {
+    expect(fitData(invoice, { id: 'a', amount: 120.5, secret: 'x', lines: [{ text: 'x', price: 3 }] })).toEqual({ ok: true, value: { id: 'a', amount: '120.5', lines: [{ text: 'x' }] } })
+  })
+
+  test('a number only where the schema says so, and never with lost digits', () => {
+    const plain: DataSchema = { type: 'string', format: 'decimal' }
+    expect(fitData(plain, 1).ok).toBe(false)
+    expect(fitData({ ...plain, sent_as: 'number' }, 1e21).ok).toBe(false)
+    expect(fitData({ ...plain, sent_as: 'number' }, 0.1 + 0.2).ok).toBe(false)
+    expect(fitData({ ...plain, sent_as: 'number', maximum: '1' }, 2).ok).toBe(false)
+  })
+
+  test('the value that was given is not changed', () => {
+    const value = { id: 'a', extra: 1 }
+    fitData(invoice, value)
+    expect(value).toEqual({ id: 'a', extra: 1 })
+  })
+})
+
+test('plain JSON Schema for a model', () => {
+  expect(jsonSchemaOf(invoice)).toEqual({
+    type: 'object',
+    properties: {
+      id: { type: 'string', minLength: 1, maxLength: 5 },
+      amount: { type: 'string', pattern: '^-?(0|[1-9][0-9]{0,17})(\\.[0-9]{1,6})?$', description: 'An exact amount as text, such as "120.00", in EUR, at least 0.01, at most 5000.00.' },
+      status: { type: 'string', enum: ['open', 'paid'] },
+      count: { type: ['integer', 'null'], minimum: 0, maximum: 10 },
+      paid: { type: 'boolean' },
+      lines: { type: 'array', maxItems: 2, items: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'], additionalProperties: false } },
+    },
+    required: ['id'],
+    additionalProperties: false,
+  })
+  expect(jsonSchemaOf({ type: 'string', enum: ['a'], nullable: true })).toEqual({ type: ['string', 'null'], enum: ['a', null] })
+  expect(jsonSchemaOf({ type: 'string', format: 'date' })).toEqual({ type: 'string', format: 'date' })
+})

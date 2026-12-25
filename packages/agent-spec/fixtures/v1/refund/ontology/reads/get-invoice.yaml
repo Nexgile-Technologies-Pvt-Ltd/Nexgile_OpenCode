@@ -1,0 +1,22 @@
+id: get-invoice
+title: Read an invoice
+object: invoice
+connection: ledgerly
+call: { method: GET, path: "/invoices/{invoiceId}" }
+input:
+  type: object
+  properties:
+    invoiceId: { type: string, minLength: 1, maxLength: 40 }
+  required: [invoiceId]
+output:
+  type: object
+  properties:
+    invoiceId: { type: string }
+    customerId: { type: string }
+    amount: { type: string, format: decimal, currency: EUR }
+    status: { type: string, enum: [open, paid, refunded] }
+  required: [invoiceId, amount, status]
+state: approved
+source: { kind: service, ref: ledgerly, place: "GET /invoices/{invoiceId}" }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }

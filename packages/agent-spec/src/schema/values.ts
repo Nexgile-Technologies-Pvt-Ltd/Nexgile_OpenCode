@@ -77,6 +77,12 @@ export const DurationSchema = z
   })
   .meta({ pattern: DURATION_PATTERN.source })
 
+/** The time that a person has for an answer: from one minute to 366 days. */
+export const AnswerTimeSchema = DurationSchema.superRefine((value, ctx) => {
+  const ms = durationMs(value)
+  if (ms !== null && (ms < UNIT_MS.m || ms > PACKAGE_LIMITS.answerDays * UNIT_MS.d)) ctx.addIssue({ code: 'custom', message: `A person has between one minute ("1m") and ${PACKAGE_LIMITS.answerDays} days ("${PACKAGE_LIMITS.answerDays}d") for an answer.` })
+})
+
 const DATE_PATTERN = /^([0-9]{4})-([0-9]{2})-([0-9]{2})$/
 
 /** True for a day that exists: 2028-02-29 does, 2027-02-29 does not. */

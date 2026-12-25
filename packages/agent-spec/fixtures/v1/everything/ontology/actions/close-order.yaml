@@ -1,0 +1,37 @@
+id: close-order
+title: Close an order
+description: It can be opened again.
+object: order
+connection: finance
+call:
+  method: PATCH
+  path: /orders/{orderId}
+  query: { lang: en }
+  headers: { X-Version: "3" }
+  body: { status: closed }
+  is_error: "${output.error} != ''"
+input: { type: object, properties: { orderId: { type: string }, amount: { type: string, format: decimal } }, required: [orderId] }
+output: { type: object, properties: { status: { type: string } } }
+effect: reversible
+undo: open-order
+key: ["${input.orderId}"]
+key_sent_as: { field: request_id }
+check: { read: one-order, with: { orderId: "${input.orderId}" }, expect: "${output.status} == 'closed'", late: 15m }
+limit:
+  - { sum_of: "${input.amount}", currency: EUR, max: "500.00", per: week, for: area }
+  - { count_of: actions, max: 20, per: hour, for: person }
+approval:
+  when: always
+  by: role:shop-lead
+  people: 2
+  deadline: 4h
+  stand_in: role:shop-head
+  give_up: 24h
+  own: { reason: There are only two people. }
+  together: { max_amount: { amount: "50.00", currency: EUR }, reason: They are many and small. }
+depends_on: [open, customer.country]
+state: tested
+source: { kind: code, ref: shop }
+owner: role:shop-lead
+valid: { from: 2027-01-01, until: 2027-12-31 }
+approved: { by: person:mia@acme.test, at: 2028-02-29T09:00:00Z, digest: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef, tested: false }

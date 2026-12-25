@@ -1,0 +1,9 @@
+id: by-words
+title: By an expression
+input: { type: object, properties: { amount: { type: string, format: decimal } } }
+output: { type: object, properties: { yes: { type: boolean } } }
+expressions: { yes: "decimal(${input.amount}) <= 500" }
+state: tested
+source: { kind: code, ref: shop }
+owner: role:shop-lead
+valid: { from: 2027-01-01, until: 2027-12-31 }

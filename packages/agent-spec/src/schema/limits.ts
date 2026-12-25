@@ -87,4 +87,10 @@ export const PACKAGE_LIMITS = {
   expectations: 100,
   /** The longest duration, in days. */
   days: 3_650,
+  /** The longest time for the answer of a person, in days. The shortest is a minute. */
+  answerDays: 366,
+  /** Fields of the form of one question. */
+  formFields: 30,
+  /** Bytes of a file that a person gives as an answer. */
+  answerFileBytes: 50 * 1024 * 1024,
 } as const

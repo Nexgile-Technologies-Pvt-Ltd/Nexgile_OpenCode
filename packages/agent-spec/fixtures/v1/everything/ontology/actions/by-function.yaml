@@ -1,0 +1,17 @@
+id: by-function
+title: By a function
+object: order
+connection: own
+call: { function: closeOrder, version: "3" }
+input: { type: object, properties: {} }
+effect: final
+undo: null
+key: ["${run.caseId}"]
+key_sent_as: none
+check: { read: one-order, expect: "true" }
+limit: { sum_of: "${input.amount}", currency: USD, max: "1.00", per: month, for: agent }
+approval: { when: never, reason: Nobody has to. }
+state: tested
+source: { kind: code, ref: shop }
+owner: role:shop-lead
+valid: { from: 2027-01-01, until: 2027-12-31 }

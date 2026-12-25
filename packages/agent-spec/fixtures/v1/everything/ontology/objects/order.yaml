@@ -1,0 +1,35 @@
+id: order
+title: Order
+description: What a customer has ordered.
+key: [orderId, line]
+fields:
+  orderId: { type: string, title: Number, description: The number., nullable: false, format: uri, enum: [a, b], minLength: 1, maxLength: 20, column: ORDER_NO, personal: false, ignore_changes: false }
+  price: { type: string, format: decimal, minimum: "0.00", maximum: "9.99", currency: EUR, sent_as: number }
+  other: { type: string, format: decimal, currency_field: currency }
+  currency: { type: string }
+  line: { type: integer, title: Line, description: Its place., nullable: false, enum: [1, 2], minimum: 1, maximum: 2, column: LINE_NO, personal: false, ignore_changes: false }
+  open: { type: boolean, title: Open, description: Still open., nullable: false, column: OPEN, personal: false, ignore_changes: true }
+  tags: { type: array, title: Tags, description: Words., nullable: true, items: { type: string }, minItems: 0, maxItems: 5, column: TAGS, personal: false, ignore_changes: true }
+  buyer: { type: object, title: Buyer, description: Who ordered., nullable: true, properties: { name: { type: string } }, required: [name], column: BUYER, personal: true, ignore_changes: false }
+links:
+  customer:
+    title: Its customer
+    description: Who ordered it.
+    to: customer
+    by: { orderId: orderId }
+    many: false
+    state: draft
+    source: { kind: database, ref: shop.orders, place: orders.customer, found_by: { method: match, share: 98 } }
+state: approved
+source:
+  - kind: document
+    ref: handbook.pdf
+    place: page 4
+    quote: An order has a number.
+    digest: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+    read_at: 2027-01-31T14:30:00+01:00
+    found_by: { method: model, model: maker/model-large-1, prompt: v3 }
+  - { kind: person, ref: Mia }
+owner: role:shop-lead
+valid: { from: 2028-02-29, until: null }
+approved: { by: person:mia@acme.test, at: 2028-02-29T09:00:00Z, digest: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef, tested: true, note: Compared with the handbook. }

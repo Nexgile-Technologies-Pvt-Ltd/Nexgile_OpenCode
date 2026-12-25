@@ -1,0 +1,103 @@
+/** The files that a package has once, and those that are no entry of the map: the head, the connections, the models, skills and policies. */
+import { z } from 'zod'
+import { PACKAGE_FORMAT } from './format.ts'
+import { PACKAGE_LIMITS } from './limits.ts'
+import { DescriptionSchema, IdSchema, OwnerSchema, TitleSchema, text, textProblem, characterCount } from './text.ts'
+
+const VERSION_PATTERN = /^(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})(-[0-9A-Za-z-]{1,40}(\.[0-9A-Za-z-]{1,40}){0,5})?$/
+
+export const VersionSchema = z
+  .string({ error: (issue) => (typeof issue.input === 'number' ? `A version is a text with three numbers: "${issue.input}${Number.isInteger(issue.input) ? '.0' : ''}.0".` : undefined) })
+  .regex(VERSION_PATTERN, { error: 'A version has three numbers, such as "1.4.0". A draft may add a word: "1.4.0-draft.2".' })
+  .describe('Three numbers in quotes: "1.4.0". A released version is never changed.')
+
+/** `agent-package.yaml` */
+export const ManifestSchema = z
+  .strictObject({
+    format: z.literal(PACKAGE_FORMAT).describe('The version of this format.'),
+    name: IdSchema.describe('The name of the package. It stays the same for all versions.'),
+    version: VersionSchema,
+    title: TitleSchema,
+    description: DescriptionSchema,
+    owner: OwnerSchema,
+  })
+  .meta({ id: 'Manifest', title: 'Head of the package' })
+export type Manifest = z.infer<typeof ManifestSchema>
+
+export const CONNECTION_KINDS = ['http', 'mcp', 'sql', 'sharepoint', 'servicenow', 'worker'] as const
+export type ConnectionKind = (typeof CONNECTION_KINDS)[number]
+
+export const ConnectionSchema = z
+  .strictObject({
+    kind: z.enum(CONNECTION_KINDS).describe('How the system is reached. "worker" runs own functions of the company.'),
+    title: TitleSchema.optional(),
+    description: DescriptionSchema.optional(),
+    access: z.enum(['person', 'itself']).describe('"person": with the rights of the person for whom the agent works. "itself": with an account of the agent. The two never mix.'),
+  })
+  .meta({ id: 'Connection' })
+export type Connection = z.infer<typeof ConnectionSchema>
+
+/** Named things of one kind, with a maximum. */
+const named = <T extends z.ZodType>(item: T, max: number, what: string) =>
+  z.record(IdSchema, item).superRefine((value, ctx) => {
+    const count = Object.keys(value).length
+    if (count > max) ctx.addIssue({ code: 'custom', message: `At most ${max} ${what} are possible. There are ${count}.` })
+  })
+
+/** `connections.yaml` */
+export const ConnectionsSchema = z
+  .strictObject({
+    connections: named(ConnectionSchema, PACKAGE_LIMITS.connections, 'connections').describe('The business systems by name. The settings of the area say where each one is and with which account.'),
+  })
+  .meta({ id: 'Connections', title: 'Connections' })
+export type Connections = z.infer<typeof ConnectionsSchema>
+
+export const ModelSchema = z
+  .strictObject({
+    description: DescriptionSchema.optional(),
+    tested_with: text({ max: PACKAGE_LIMITS.title, lines: 'one' }).describe('The exact name of the model with which the package was tested. The settings of the area decide which one is used.').optional(),
+    reserve: IdSchema.describe('The role that is used when this model cannot be reached. Never because an answer is bad.').optional(),
+  })
+  .meta({ id: 'Model' })
+export type Model = z.infer<typeof ModelSchema>
+
+/** `models.yaml` */
+export const ModelsSchema = z
+  .strictObject({
+    models: named(ModelSchema, PACKAGE_LIMITS.models, 'models').describe('Models by the role they have here: "main", "reserve", "judge".'),
+  })
+  .superRefine((value, ctx) => {
+    for (const [role, model] of Object.entries(value.models)) {
+      if (model.reserve === undefined) continue
+      if (model.reserve === role) ctx.addIssue({ code: 'custom', message: 'A model cannot be its own reserve.', path: ['models', role, 'reserve'] })
+      else if (!Object.hasOwn(value.models, model.reserve)) ctx.addIssue({ code: 'custom', message: `There is no model "${model.reserve}" in this file.`, path: ['models', role, 'reserve'] })
+    }
+  })
+  .meta({ id: 'Models', title: 'Models' })
+export type Models = z.infer<typeof ModelsSchema>
+
+/** A long text of its own file, such as a policy or the body of a skill. */
+const fileText = (max: number) =>
+  z
+    .string()
+    .superRefine((value, ctx) => {
+      if (value.trim() === '') ctx.addIssue({ code: 'custom', message: 'This file is empty.' })
+      const count = characterCount(value)
+      if (count > max) ctx.addIssue({ code: 'custom', message: `This text has ${count} characters. At most ${max} are possible.` })
+      const problem = textProblem(value, 'many')
+      if (problem) ctx.addIssue({ code: 'custom', message: problem })
+    })
+    .meta({ minLength: 1, maxLength: max })
+
+/** `policies/<id>.cedar`: who may do what, in the language Cedar (GTW-2 checks what is in it). */
+export const PolicySchema = fileText(PACKAGE_LIMITS.policyText).meta({ id: 'Policy', title: 'Policy' })
+
+/** `skills/<name>/SKILL.md`: the head between two lines of `---`, and the text below it. */
+export const SkillSchema = z
+  .strictObject({
+    name: IdSchema.describe('The same as the name of the folder.'),
+    description: DescriptionSchema.describe('When this know-how is needed. The model decides by it whether to read the text.'),
+    body: fileText(PACKAGE_LIMITS.skillText).describe('The text below the head, in Markdown.'),
+  })
+  .meta({ id: 'Skill', title: 'Skill' })
+export type Skill = z.infer<typeof SkillSchema>

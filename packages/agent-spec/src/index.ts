@@ -7,5 +7,4 @@
  * imported as `@nexgile/agent-spec/<folder>`.
  */
 
-/** The version of the format that `agent-package.yaml` names in its first line. */
-export const PACKAGE_FORMAT = 'nexgile.agents/v1'
+export { PACKAGE_FORMAT } from './schema/format.ts'

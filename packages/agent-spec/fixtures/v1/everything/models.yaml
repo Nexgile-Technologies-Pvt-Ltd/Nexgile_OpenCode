@@ -1,0 +1,3 @@
+models:
+  main: { description: Does the work., tested_with: maker/model-large-1, reserve: small }
+  small: { tested_with: maker/model-small-1 }

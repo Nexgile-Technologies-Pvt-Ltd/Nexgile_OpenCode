@@ -1,0 +1,6 @@
+models:
+  main:
+    description: Reads letters and fills in a form.
+    reserve: reserve
+  reserve:
+    description: Used when the main model cannot be reached.

@@ -1,0 +1,19 @@
+id: one-order
+title: One order
+description: By its number.
+object: order
+connection: finance
+call:
+  method: POST
+  path: /orders/{orderId}/search
+  query: { lang: en }
+  headers: { Accept-Language: en }
+  body: { all: true, number: "${input.orderId}" }
+  is_error: "${output.error} != ''"
+input: { type: object, properties: { orderId: { type: string } }, required: [orderId] }
+output: { type: object, properties: { status: { type: string } } }
+state: tested
+source: { kind: code, ref: shop }
+owner: role:shop-lead
+valid: { from: 2027-01-01, until: 2027-12-31 }
+approved: { by: person:mia@acme.test, at: 2028-02-29T09:00:00Z, digest: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef, tested: false }

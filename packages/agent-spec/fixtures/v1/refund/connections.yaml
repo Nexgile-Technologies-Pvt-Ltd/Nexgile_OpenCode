@@ -1,0 +1,6 @@
+# Names only. Where each system is, and with which account it is called, stands in the settings of the area.
+connections:
+  ledgerly:
+    kind: http
+    title: Ledgerly, the finance system
+    access: itself

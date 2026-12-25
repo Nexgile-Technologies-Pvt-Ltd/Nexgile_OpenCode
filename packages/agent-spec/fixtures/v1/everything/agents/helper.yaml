@@ -1,0 +1,37 @@
+id: helper
+title: Helper
+description: Looks and acts.
+role: You help.
+instructions: |
+  Help.
+
+    With an indented line, 指示, and تعليمات.
+model: main
+mode: act
+tools: [read:one-order, action:close-order, rule:may-close]
+knows: [object:order, rule:may-close]
+skills: [tidy-desk]
+input:
+  type: object
+  title: What it gets
+  description: One order.
+  properties:
+    orderId: { type: string, title: Number, description: The number of the order., minLength: 1, maxLength: 20 }
+output:
+  type: object
+  nullable: false
+  properties:
+    text: { type: string, nullable: true }
+    kind: { type: string, enum: [a, b] }
+    price: { type: string, format: decimal, minimum: "0.00", maximum: "99.99", currency_field: currency, sent_as: number }
+    fee: { type: string, format: decimal, currency: EUR }
+    currency: { type: string }
+    count: { type: integer, title: Count, description: How many., nullable: true, enum: [1, 2, 3], minimum: 1, maximum: 3 }
+    ready: { type: boolean, title: Ready, description: Whether it is ready., nullable: true }
+    buyer: { type: object, title: Buyer, description: Who ordered., nullable: true, properties: { name: { type: string } }, required: [name] }
+    lines: { type: array, title: Lines, description: Its lines., nullable: true, items: { type: string }, minItems: 0, maxItems: 9 }
+  required: [text]
+budget: { money: { amount: "1.00", currency: EUR }, tokens: 100000 }
+max_model_calls: 5
+max_tool_calls: 5
+timeout: 10m

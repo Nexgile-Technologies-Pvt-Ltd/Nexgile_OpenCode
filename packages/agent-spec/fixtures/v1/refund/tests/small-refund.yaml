@@ -1,0 +1,18 @@
+id: small-refund
+title: A small refund is booked without a person
+workflow: refund
+start:
+  ledgerly:
+    invoices:
+      - { invoiceId: INV-1, customerId: C-1, amount: "120.00", status: paid }
+input:
+  invoiceId: INV-1
+  letter: The lamp arrived broken. I want my money back.
+expect:
+  result: booked
+  actions:
+    - { action: book-refund, times: 1 }
+  systems:
+    - read: get-refund
+      with: { invoiceId: INV-1 }
+      expect: "${output.status} == 'booked'"

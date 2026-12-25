@@ -1,0 +1,27 @@
+id: book-refund
+title: Book a refund
+object: invoice
+connection: ledgerly
+call: { method: POST, path: /refunds }
+input:
+  type: object
+  properties:
+    invoiceId: { type: string, minLength: 1, maxLength: 40 }
+    amount: { type: string, format: decimal, currency: EUR, minimum: "0.01" }
+  required: [invoiceId, amount]
+output:
+  type: object
+  properties:
+    refundId: { type: string }
+  required: [refundId]
+effect: final            # money that is gone does not come back by itself
+undo: null
+key: ["${run.caseId}", "${input.invoiceId}"]
+key_sent_as: { header: Idempotency-Key }
+check: { read: get-refund, expect: "${output.status} == 'booked'" }
+limit: { sum_of: "${input.amount}", currency: EUR, max: "5000.00", per: day, for: agent }
+approval: { when: "decimal(${input.amount}) > 500", by: role:finance-lead, deadline: 48h, stand_in: role:finance-head }
+state: approved
+source: { kind: document, ref: refund-policy.pdf, quote: Refunds above 500 euros need a second person. }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }

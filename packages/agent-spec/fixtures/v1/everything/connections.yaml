@@ -1,0 +1,7 @@
+connections:
+  finance: { kind: http, title: Finance, description: Invoices and refunds., access: itself }
+  tools: { kind: mcp, access: person }
+  warehouse: { kind: sql, access: person }
+  handbook: { kind: sharepoint, access: person }
+  desk: { kind: servicenow, access: itself }
+  own: { kind: worker, access: itself }

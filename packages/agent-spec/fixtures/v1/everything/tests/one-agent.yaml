@@ -1,0 +1,5 @@
+id: one-agent
+title: The agent alone
+agent: helper
+input: {}
+expect: { state: done }

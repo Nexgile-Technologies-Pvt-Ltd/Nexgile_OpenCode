@@ -1,0 +1,17 @@
+id: open-order
+title: Open an order again
+object: order
+connection: desk
+call: { table: incident, change: update, record: "${input.orderId}", values: { state: 2, note: Open again } }
+input: { type: object, properties: { orderId: { type: string } }, required: [orderId] }
+effect: compensated
+undo: close-order
+key: ["${run.caseId}"]
+key_sent_as: none
+check: { read: one-order, expect: "${output.status} == 'open'" }
+limit: { max: none, reason: It only sets a mark. }
+approval: { when: never, reason: It only sets a mark. }
+state: tested
+source: { kind: code, ref: shop }
+owner: role:shop-lead
+valid: { from: 2027-01-01, until: 2027-12-31 }

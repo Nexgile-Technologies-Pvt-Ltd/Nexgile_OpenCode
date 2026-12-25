@@ -1,0 +1,21 @@
+id: all
+title: Everything that a test can say
+description: It would not pass.
+workflow: everything
+must: false
+at: 2027-03-28T01:59:00+01:00
+start: { finance: { orders: [] }, desk: { incident: [{ state: 1 }] } }
+input: { orderId: a }
+answers:
+  - { step: close, by: role:shop-lead, answer: none, reason: On holiday., after: 2h }
+  - { step: ask, value: { choice: x } }
+faults:
+  - { connection: finance, fault: slow, tool: one-order, times: 2, delay: 10s }
+expect:
+  result: closed
+  state: overdue
+  systems: [{ read: one-order, with: { orderId: a }, expect: "true", within: 3s }]
+  actions: [{ action: close-order, times: 0, with: { orderId: a } }]
+  output: ["${output.text} != ''"]
+  judge: [Is the text polite?]
+  other_changes: [{ connection: finance, place: orders.last_seen, reason: The system sets it at each read. }]

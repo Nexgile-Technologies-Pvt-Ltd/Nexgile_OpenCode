@@ -1,0 +1,14 @@
+id: by-query
+title: By a query
+connection: warehouse
+call:
+  query: |
+    select ORDER_NO as "orderId"
+    from shop.orders where ORDER_NO = :orderId
+  limit: 10
+input: { type: object, properties: { orderId: { type: string } } }
+output: { type: array, items: { type: object, properties: { orderId: { type: string } } } }
+state: tested
+source: { kind: code, ref: shop }
+owner: role:shop-lead
+valid: { from: 2027-01-01, until: 2027-12-31 }

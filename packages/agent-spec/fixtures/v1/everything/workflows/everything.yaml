@@ -1,0 +1,102 @@
+id: everything
+title: Everything
+description: Every kind of step, with every field.
+time_zone: Europe/Berlin
+case: { key: "${input.orderId}", keep: 7d }
+triggers:
+  - { id: by-hand, title: By hand, kind: manual, case_key: "${run.id}", limit: { at_once: 1, per_hour: 10 } }
+  - { id: by-program, title: By a program, kind: api, case_key: "${run.id}", limit: { at_once: 1 } }
+  - { id: by-event, title: By an event, kind: event, proof: access_key, case_key: "${run.id}", limit: { at_once: 1 } }
+  - id: at-night
+    title: At night
+    kind: schedule
+    cron: 30 2 * * *
+    time_zone: UTC
+    when_missed: once
+    input: { orderId: all }
+    case_key: ${run.id}
+    limit: { at_once: 1 }
+input: { type: object, properties: { orderId: { type: string } } }
+steps:
+  - { id: think, title: Think, description: First., after: [], when: "true", kind: agent, agent: helper, with: { orderId: a }, retry: { attempts: 2, wait: 1s, errors: any_error }, timeout: 1m, on_failure: continue }
+  - { id: look, title: Look, description: Then., after: [think], when: "true", kind: read, read: one-order, with: { orderId: a }, retry: { attempts: 2, wait: 1s }, timeout: 1m, on_failure: continue }
+  - { id: judge, title: Judge, description: Then., after: [look], when: "true", kind: rule, rule: may-close, with: { country: DE }, on_failure: continue }
+  - id: close
+    title: Close
+    description: Then.
+    after: [judge]
+    when: "true"
+    kind: action
+    action: close-order
+    with: { orderId: a }
+    retry: { attempts: 2, wait: 1s, errors: before_effect }
+    timeout: 1m
+    on_failure: { steps: [{ id: sorry, title: Sorry, kind: end, result: sorry }], then: continue }
+  - id: ask
+    title: Ask
+    description: Then.
+    after: [close]
+    when: "true"
+    kind: ask
+    to: role:shop-lead
+    question: What now?
+    form:
+      - { id: choice, label: Choice, help: Take one., required: true, kind: choice, options: [{ value: x, label: The X }] }
+      - { id: number, label: Number, help: Write one., required: false, kind: number, min: "0", max: "9.5" }
+      - { id: day, label: Day, help: Take one., required: false, kind: date, min: 2027-01-01, max: 2027-12-31 }
+      - { id: words, label: Words, help: Write some., required: false, kind: text, max_length: 100 }
+      - { id: file, label: File, help: Take one., required: false, kind: file, max_bytes: 1000000, types: [application/pdf, image/*] }
+    deadline: 1h
+    stand_in: role:shop-head
+    give_up: 3h
+    on_failure: stop
+  - id: fork
+    title: Fork
+    description: Then.
+    after: [ask]
+    when: "true"
+    kind: choose
+    branches: [{ id: left, title: Left, when: "false", steps: [{ id: left-look, title: Look, kind: read, read: one-order }] }]
+    otherwise: { title: Neither, steps: [] }
+    on_failure: stop
+  - id: both
+    title: Both
+    description: Then.
+    after: [fork]
+    when: "true"
+    kind: parallel
+    branches: [{ id: up, title: Up, steps: [{ id: up-look, title: Look, kind: read, read: one-order }] }]
+    at_once: 1
+    on_failure: stop
+  - id: every
+    title: Every
+    description: Then.
+    after: [both]
+    when: "true"
+    kind: each
+    items: ${steps.look.output.lines}
+    at_once: 2
+    max: 10
+    steps: [{ id: every-look, title: Look, kind: read, read: one-order }]
+    output: { status: "${steps.every-look.output.status}" }
+    on_failure: stop
+  - id: again
+    title: Again
+    description: Then.
+    after: [every]
+    when: "true"
+    kind: repeat
+    until: "true"
+    max: 2
+    steps: [{ id: again-look, title: Look, kind: read, read: one-order }]
+    output: { status: "${steps.again-look.output.status}" }
+    on_failure: stop
+  - { id: rest, title: Rest, description: Then., after: [again], when: "true", kind: wait, for: 1h, on_failure: stop }
+  - { id: morning, title: Morning, kind: wait, until: "${steps.ask.output.day}" }
+  - { id: news, title: News, kind: wait, event: order-paid, key: "${input.orderId}", deadline: 2d, output: { type: object, properties: {} } }
+  - { id: compute, title: Compute, description: Then., after: [news], when: "true", kind: code, connection: own, function: sum, version: "1", with: { a: 1 }, output: { type: integer }, retry: { attempts: 1, wait: 1s }, timeout: 5s, on_failure: stop }
+  - { id: more, title: More, description: Then., after: [compute], when: "true", kind: workflow, workflow: everything, with: { orderId: b }, on_failure: stop }
+  - { id: over, title: Over, description: Last., after: [more], when: "true", kind: end, result: closed, state: done, message: "Closed ${input.orderId}." }
+output: { text: "${steps.think.output.text}" }
+deadline: 30d
+on_failure: { steps: [{ id: failed, title: Failed, kind: end, result: failed, state: failed }] }

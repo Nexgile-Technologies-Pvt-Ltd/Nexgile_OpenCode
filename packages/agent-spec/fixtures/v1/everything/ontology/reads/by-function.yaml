@@ -1,0 +1,10 @@
+id: by-function
+title: By a function
+connection: own
+call: { function: findOrder, version: "3" }
+input: { type: object, properties: {} }
+output: { type: string }
+state: tested
+source: { kind: code, ref: shop }
+owner: role:shop-lead
+valid: { from: 2027-01-01, until: 2027-12-31 }

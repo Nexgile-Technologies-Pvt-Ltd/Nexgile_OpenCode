@@ -1,0 +1,10 @@
+id: by-tool
+title: By a tool
+connection: tools
+call: { tool: find_order, digest: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef }
+input: { type: object, properties: {} }
+output: { type: string }
+state: tested
+source: { kind: code, ref: shop }
+owner: role:shop-lead
+valid: { from: 2027-01-01, until: 2027-12-31 }

@@ -1,0 +1,16 @@
+id: may-close
+title: May it be closed?
+description: Only what is paid.
+input: { type: object, properties: { country: { type: string }, amount: { type: string, format: decimal }, days: { type: integer } } }
+output: { type: object, properties: { yes: { type: boolean }, who: { type: string } } }
+table:
+  fits: first
+  rows:
+    - { id: near, when: { country: [DE, AT], amount: { at_least: "0.00", less: "10.00" }, days: 3 }, then: { yes: true, who: "${input.country}" }, note: From the handbook. }
+    - { id: far, when: { country: CH, amount: { more: "10.00", at_most: "20.00" }, days: { expr: "${input.days} > 5" } }, then: { yes: false } }
+  otherwise: { yes: false }
+state: tested
+source: { kind: code, ref: shop }
+owner: role:shop-lead
+valid: { from: 2027-01-01, until: 2027-12-31 }
+approved: { by: person:mia@acme.test, at: 2028-02-29T09:00:00Z, digest: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef, tested: false }

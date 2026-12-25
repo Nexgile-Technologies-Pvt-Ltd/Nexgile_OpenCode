@@ -1,0 +1,19 @@
+id: get-refund
+title: Read the refund of an invoice
+connection: ledgerly
+call: { method: GET, path: /refunds }
+input:
+  type: object
+  properties:
+    invoiceId: { type: string, minLength: 1, maxLength: 40 }
+  required: [invoiceId]
+output:
+  type: object
+  properties:
+    refundId: { type: string }
+    status: { type: string, enum: [none, booked] }
+  required: [status]
+state: approved
+source: { kind: service, ref: ledgerly, place: GET /refunds }
+owner: role:finance-head
+valid: { from: 2027-01-01, until: null }

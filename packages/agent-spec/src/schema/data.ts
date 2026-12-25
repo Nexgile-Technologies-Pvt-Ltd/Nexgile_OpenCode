@@ -10,7 +10,7 @@
 import { z } from 'zod'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { DescriptionSchema, FieldNameSchema, TitleSchema, text } from './text.ts'
-import { CurrencySchema, DecimalSchema } from './values.ts'
+import { CurrencySchema, DECIMAL_PATTERN, DecimalSchema } from './values.ts'
 
 /** What a text holds. `decimal` is an exact number, `file` is a file that a person gave as an answer. */
 export const TEXT_FORMATS = ['decimal', 'date', 'date-time', 'time', 'email', 'uri', 'file'] as const
@@ -76,7 +76,7 @@ const base = {
 const length = z.int().min(0).max(PACKAGE_LIMITS.fileBytes)
 const whole = z.int()
 
-const TextDataSchema = z.strictObject({
+const textData = {
   type: z.literal('string'),
   ...base,
   format: z.enum(TEXT_FORMATS).describe('What the text holds. "decimal" is an exact number, such as an amount.').optional(),
@@ -88,34 +88,38 @@ const TextDataSchema = z.strictObject({
   currency: CurrencySchema.optional(),
   currency_field: FieldNameSchema.describe('The field beside this one that names the currency.').optional(),
   sent_as: z.literal('number').describe('The business system wants and gives this amount as a JSON number.').optional(),
-})
+}
 
-const IntegerDataSchema = z.strictObject({
+const integerData = {
   type: z.literal('integer'),
   ...base,
   enum: z.array(whole).min(1).max(PACKAGE_LIMITS.choices).describe('The only values that are possible.').optional(),
   minimum: whole.optional(),
   maximum: whole.optional(),
-})
+}
 
-const BooleanDataSchema = z.strictObject({ type: z.literal('boolean'), ...base })
+const booleanData = { type: z.literal('boolean'), ...base }
 
-const ListDataSchema = z.strictObject({
+const listData = {
   type: z.literal('array'),
   ...base,
   items: z.lazy(() => DataSchemaSchema).describe('The shape of one item.'),
   minItems: length.optional(),
   maxItems: length.optional(),
-})
+}
+
+const objectData = {
+  type: z.literal('object'),
+  ...base,
+  properties: z.record(FieldNameSchema, z.lazy(() => DataSchemaSchema)).describe('The fields by name.'),
+  required: z.array(FieldNameSchema).max(PACKAGE_LIMITS.fields).describe('The fields that must be there.').optional(),
+}
 
 export const ObjectDataSchema: z.ZodType<ObjectData> = z
-  .strictObject({
-    type: z.literal('object'),
-    ...base,
-    properties: z.record(FieldNameSchema, z.lazy(() => DataSchemaSchema)).describe('The fields by name.'),
-    required: z.array(FieldNameSchema).max(PACKAGE_LIMITS.fields).describe('The fields that must be there.').optional(),
+  .strictObject(objectData)
+  .superRefine((value, ctx) => {
+    objectProblems(value, ctx)
   })
-  .superRefine((value, ctx) => objectProblems(value, ctx))
   .meta({ id: 'ObjectData' })
 
 type Report = { addIssue(issue: { code: 'custom'; message: string; path: (string | number)[] }): void }
@@ -163,8 +167,9 @@ function twice(values: readonly (string | number)[], ctx: Report): void {
   })
 }
 
-/** Compares two decimal texts exactly: below 0, 0 or above 0. */
+/** Compares two decimal texts exactly: below 0, 0 or above 0. A text that is no decimal number is not compared: 0. */
 export function compareDecimals(left: string, right: string): number {
+  if (!DECIMAL_PATTERN.test(left) || !DECIMAL_PATTERN.test(right)) return 0
   const scaled = (value: string) => {
     const negative = value.startsWith('-')
     const [whole = '0', fraction = ''] = value.replace('-', '').split('.')
@@ -185,26 +190,31 @@ const TYPE_HINTS: Record<string, string> = {
   int: 'Write "type: integer".',
 }
 
-/** The shape of one value. */
-export const DataSchemaSchema: z.ZodType<DataSchema> = z
-  .lazy(() =>
-    z.discriminatedUnion('type', [TextDataSchema, IntegerDataSchema, BooleanDataSchema, ListDataSchema, ObjectDataSchema as unknown as z.ZodObject<{ type: z.ZodLiteral<'object'> }>], {
+function dataProblems(schema: DataSchema, ctx: Report): void {
+  if (schema.type === 'string') textDataProblems(schema, ctx)
+  if (schema.type === 'object') objectProblems(schema, ctx)
+  if (schema.type === 'integer') {
+    if (schema.minimum !== undefined && schema.maximum !== undefined && schema.minimum > schema.maximum) ctx.addIssue({ code: 'custom', message: 'The smallest value is larger than the largest.', path: ['minimum'] })
+    if (schema.enum) twice(schema.enum, ctx)
+  }
+  if (schema.type === 'array' && schema.minItems !== undefined && schema.maxItems !== undefined && schema.minItems > schema.maxItems) {
+    ctx.addIssue({ code: 'custom', message: 'The smallest number of items is larger than the largest.', path: ['minItems'] })
+  }
+}
+
+/** The shape of one value, with more fields beside its own (a field of a business object says its column too). */
+export function dataSchemaWith<Extra extends z.ZodRawShape>(extra: Extra): z.ZodType<DataSchema & z.infer<z.ZodObject<Extra>>> {
+  const kinds = [textData, integerData, booleanData, listData, objectData].map((shape) => z.strictObject({ ...shape, ...extra }))
+  return z
+    .discriminatedUnion('type', kinds as unknown as readonly [z.ZodObject<{ type: z.ZodLiteral<DataSchema['type']> }>], {
       error: (issue) => {
         const type = (issue.input as { type?: unknown } | null | undefined)?.type
         if (issue.code !== 'invalid_union' || type === undefined) return undefined
         return (typeof type === 'string' && Object.hasOwn(TYPE_HINTS, type) ? TYPE_HINTS[type] : undefined) ?? 'The type is one of "string", "integer", "boolean", "array" and "object".'
       },
-    }),
-  )
-  .superRefine((value, ctx) => {
-    const schema = value as DataSchema
-    if (schema.type === 'string') textDataProblems(schema, ctx)
-    if (schema.type === 'integer') {
-      if (schema.minimum !== undefined && schema.maximum !== undefined && schema.minimum > schema.maximum) ctx.addIssue({ code: 'custom', message: 'The smallest value is larger than the largest.', path: ['minimum'] })
-      if (schema.enum) twice(schema.enum, ctx)
-    }
-    if (schema.type === 'array' && schema.minItems !== undefined && schema.maxItems !== undefined && schema.minItems > schema.maxItems) {
-      ctx.addIssue({ code: 'custom', message: 'The smallest number of items is larger than the largest.', path: ['minItems'] })
-    }
-  })
-  .meta({ id: 'Data' }) as unknown as z.ZodType<DataSchema>
+    })
+    .superRefine((value, ctx) => dataProblems(value as unknown as DataSchema, ctx)) as unknown as z.ZodType<DataSchema & z.infer<z.ZodObject<Extra>>>
+}
+
+/** The shape of one value. */
+export const DataSchemaSchema: z.ZodType<DataSchema> = dataSchemaWith({}).meta({ id: 'Data' }) as unknown as z.ZodType<DataSchema>
