@@ -38,10 +38,15 @@ test('the reserve model answers only when every stop allows it, and one that end
 
 test('a stop of a run or a workflow covers what its steps have started, at any depth, and no neighbour', () => {
   const inner: StopQuestion = { areaId: 'finance', runId: 'inner', workflowId: 'one-invoice' }
-  const around = [{ runId: 'inner', workflow: 'one-invoice' }, { runId: 'middle', workflow: 'collect' }, { runId: 'outer', workflow: 'month-end' }]
+  const releaseId = 'release-7'
+  const around = [{ runId: 'inner', workflow: 'one-invoice', releaseId }, { runId: 'middle', workflow: 'collect', releaseId }, { runId: 'outer', workflow: 'month-end', releaseId }]
   for (const id of ['inner', 'middle', 'outer']) expect(coveringStop([stop('run', id)], inner, around)).not.toBeNull()
   for (const id of ['one-invoice', 'collect', 'month-end']) expect(coveringStop([stop('workflow', id)], inner, around)).not.toBeNull()
   for (const one of [stop('run', 'another'), stop('workflow', 'another'), stop('agent', 'middle'), stop('workflow', 'middle'), stop('run', 'collect')]) expect(coveringStop([one], inner, around)).toBeNull()
+  // Which release a run has, its row says
+  expect(coveringStop([stop('release', releaseId)], inner, around)).not.toBeNull()
+  expect(coveringStop([stop('release', releaseId)], { areaId: 'finance' })).toBeNull()
+  for (const id of ['release-8', 'inner', 'collect']) expect(coveringStop([stop('release', id)], inner, around)).toBeNull()
   // Whoever knows only the run
   expect(coveringStop([stop('workflow', 'one-invoice')], { areaId: 'finance', runId: 'inner' }, around)).not.toBeNull()
 })

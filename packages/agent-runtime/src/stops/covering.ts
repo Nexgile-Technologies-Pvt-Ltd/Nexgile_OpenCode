@@ -9,9 +9,9 @@ const FIELD = {
 } as const satisfies Partial<Record<Stop['covers'], keyof StopQuestion>>
 
 /** The run itself, the one whose step started it, and so on outwards. */
-export type RunsAround = ReadonlyArray<{ runId: string; workflow: string }>
+export type RunsAround = ReadonlyArray<{ runId: string; workflow: string; releaseId: string }>
 
-/** `around`: a stop of an outer run or of its workflow covers what its steps have started too. */
+/** `around`: a stop of an outer run, of its workflow or of its release covers what its steps have started too. */
 export function covers(stop: Pick<Stop, 'covers' | 'id'>, question: StopQuestion, around: RunsAround = []): boolean {
   switch (stop.covers) {
     case 'area':
@@ -21,6 +21,9 @@ export function covers(stop: Pick<Stop, 'covers' | 'id'>, question: StopQuestion
       return stop.id !== null && (question.runId === stop.id || around.some(({ runId }) => runId === stop.id))
     case 'workflow':
       return stop.id !== null && (question.workflowId === stop.id || around.some(({ workflow }) => workflow === stop.id))
+    // which release a run has, only its row says
+    case 'release':
+      return around.some(({ releaseId }) => releaseId === stop.id)
     default:
       return stop.id !== null && question[FIELD[stop.covers]] === stop.id
   }

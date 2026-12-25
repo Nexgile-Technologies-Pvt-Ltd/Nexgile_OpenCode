@@ -192,7 +192,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   deleteStoppedRuns: { call: (tx, ids) => store.deleteStoppedRuns(tx, ids.runId), answer: undefined },
   listUntoldRuns: { call: (tx) => store.listUntoldRuns(tx), answer: [] },
   markToldRun: { call: (tx, ids) => store.markToldRun(tx, { runId: ids.runId, step: 'book', stopId: 'over' }, at), answer: undefined },
-  listStopsOfEndedRuns: { call: (tx) => store.listStopsOfEndedRuns(tx), answer: [] },
+  listIdleStops: { call: (tx) => store.listIdleStops(tx), answer: [] },
   // troubles.ts: the same trouble is another one in another area
   addTrouble: { call: (tx) => store.addTrouble(tx, TROUBLE).then((x) => x.times), answer: 1 },
   hasTrouble: { call: (tx) => store.hasTrouble(tx, { ...TROUBLE, code: 'model.not_allowed' }), answer: false },

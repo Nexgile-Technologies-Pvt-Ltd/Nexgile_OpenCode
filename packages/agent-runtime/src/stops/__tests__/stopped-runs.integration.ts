@@ -78,12 +78,12 @@ function gate(id: string) {
 const wordsOf = async (runId: string) => (await w.events(runId)).flatMap(event => (event.type === 'run.stopped' || event.type === 'run.continued' ? [{ type: event.type, stopId: event.stopId, person: event.person, reason: event.reason }] : []))
 
 describe('a paused run', () => {
-  test.each(['run', 'workflow', 'area'] as const)('waits before its next step, for a stop of the %s, and goes on by itself when that is taken away', async covers => {
+  test.each(['run', 'workflow', 'release', 'area'] as const)('waits before its next step, for a stop of the %s, and goes on by itself when that is taken away', async covers => {
     const { begun, open, hold } = gate('first')
     atTheSystem = hold
     const runId = await w.start(flow(`- ${book('first')}\n- ${book('second')}\n- ${read('third')}`))
     await begun
-    const stop = await set({ covers, id: { run: runId, workflow: 'flow', area: null }[covers] })
+    const stop = await set({ covers, id: { run: runId, workflow: 'flow', release: (await w.row(runId)).releaseId, area: null }[covers] })
     // It was at the business system when the stop came, so it comes to its end. The next one does not begin
     open()
     await paused(runId, 'second')

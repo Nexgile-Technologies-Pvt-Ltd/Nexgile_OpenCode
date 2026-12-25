@@ -8,8 +8,8 @@
 import { type Clock, type DurableEngine, type Stop, UnknownRun, continueSignal } from '../contracts/index.ts'
 import { addAreaEvent, type StoredRunRecord } from '../record/index.ts'
 import {
-  addNotices, areasWithStops, type AreaTx, type CoveredRun, deleteStoppedRuns, endStop, FINAL_RUN_STATES, getPersonInArea, holdRun, listAccessKeys, listAreas, listCoveredRuns, listOpenStops,
-  listPeopleFor, listRuntimeStops, listStopsOfEndedRuns, listUntoldRuns, markToldRun, remindRuntimeStop, remindStop, type RunState, type StoppedPlace, type StopRow, type Store,
+  addNotices, areasWithStops, type AreaTx, type CoveredRun, deleteStoppedRuns, endStop, FINAL_RUN_STATES, getPersonInArea, holdRun, listAccessKeys, listAreas, listCoveredRuns, listIdleStops, listOpenStops,
+  listPeopleFor, listRuntimeStops, listUntoldRuns, markToldRun, remindRuntimeStop, remindStop, type RunState, type StoppedPlace, type StopRow, type Store,
 } from '../store/index.ts'
 import { stoppedEvent, toStop } from './stored-stops.ts'
 import { readName } from './switches.ts'
@@ -106,8 +106,8 @@ export class StopKeeper {
         after = runs.at(-1)!.runId
       }
     }
-    for (const stopId of await store.inArea(areaId, listStopsOfEndedRuns, 'stops.of-ended-runs')) {
-      await store.inArea(areaId, (tx) => this.close(tx, stopId), 'stops.close')
+    for (const stop of await store.inArea(areaId, listIdleStops, 'stops.idle')) {
+      await store.inArea(areaId, (tx) => this.close(tx, stop), 'stops.close')
     }
     return ended
   }
@@ -133,11 +133,11 @@ export class StopKeeper {
     }
   }
 
-  /** A stop of one run stops nothing any more when the run is over. */
-  private async close(tx: AreaTx, stopId: string): Promise<void> {
+  /** A stop of one run stops nothing any more when the run is over, and one of a release that was taken back when all its runs are. */
+  private async close(tx: AreaTx, { id: stopId, covers, target: id }: Pick<StopRow, 'id' | 'covers' | 'target'>): Promise<void> {
     const { clock } = this.options
-    const reason = 'The run is over.'
-    if (await endStop(tx, stopId, { by: 'system', reason, at: clock.now() })) await addAreaEvent(tx, clock, { type: 'stop.lifted', v: 1, actor: { kind: 'system' }, details: { stopId, covers: 'run', why: reason } })
+    const reason = covers === 'run' ? 'The run is over.' : 'Every run of it is over.'
+    if (await endStop(tx, stopId, { by: 'system', reason, at: clock.now() })) await addAreaEvent(tx, clock, { type: 'stop.lifted', v: 1, actor: { kind: 'system' }, details: { stopId, covers, id, why: reason } })
   }
 
   // --- Runs that go on --------------------------------------------------------------------------------------------------------------------

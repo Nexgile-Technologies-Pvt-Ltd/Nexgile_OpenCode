@@ -227,12 +227,12 @@ export async function remindRuntimeStop(tx: AdminTx, stopId: string, at: Date): 
 
 /**
  * The areas in which a stop has something to do now, so that the program looks only at those: runs to end, runs that have to hear that a stop
- * is over, a stop whose run is over, and a stop that nobody was reminded of since `remindBefore`.
+ * is over, a stop whose runs are over, and a stop that nobody was reminded of since `remindBefore`.
  */
 export async function areasWithStops(tx: AdminTx, remindBefore: Date): Promise<string[]> {
   return all(await sqlOf(tx)<{ id: string }>`
     select a.id from areas a
-    where exists (select 1 from stops s where (s.area_id = a.id or s.area_id is null) and s.ended_at is null and (s.form = 'end' or s.covers = 'run' or (s.reminded_at is null and s.set_at <= ${remindBefore})))
+    where exists (select 1 from stops s where (s.area_id = a.id or s.area_id is null) and s.ended_at is null and (s.form = 'end' or s.covers in ('run', 'release') or (s.reminded_at is null and s.set_at <= ${remindBefore})))
       or exists (select 1 from stopped_runs w join stops s on s.id = w.stop_id where w.area_id = a.id and w.told_at is null and s.ended_at is not null)
     order by a.id`).map((row) => row.id)
 }

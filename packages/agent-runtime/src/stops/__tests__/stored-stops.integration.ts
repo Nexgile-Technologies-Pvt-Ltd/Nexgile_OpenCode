@@ -89,10 +89,12 @@ describe('a stop', () => {
 
   test('of what cannot be ended, or of a run that is not there or over, is refused with words that say what to do', async () => {
     for (const covers of ['tool', 'connection', 'model'] as const) {
-      expect(await switches.set('finance', { covers, id: 'x', form: 'end', reason: 'R' }, otto)).toMatchObject({ code: 'only_runs_end', message: `A ${covers} cannot be ended, only paused. To end runs, name the run, the workflow, the agent or the whole area.` })
+      expect(await switches.set('finance', { covers, id: 'x', form: 'end', reason: 'R' }, otto)).toMatchObject({ code: 'only_runs_end', message: `A ${covers} cannot be ended, only paused. To end runs, name the run, the workflow, the agent, the release or the whole area.` })
     }
     expect(await switches.set('finance', { covers: 'agent', id: 'x', form: 'pause', allowsReserve: true, reason: 'R' }, otto)).toMatchObject({ code: 'no_reserve' })
     expect(await switches.set('finance', { covers: 'run', id: 'none', form: 'pause', reason: 'R' }, otto)).toMatchObject({ code: 'no_such_run' })
+    const ofSales = await addTestRelease(t.store, 'sales', '9.0.0')
+    for (const id of ['none', ofSales]) expect(await switches.set('finance', { covers: 'release', id, form: 'end', reason: 'R' }, otto)).toEqual({ kind: 'refused', code: 'no_such_release', message: 'There is no such release in this area.' })
     const run = await addTestRun(t.store, 'sales')
     expect(await switches.set('finance', { covers: 'run', id: run, form: 'pause', reason: 'R' }, otto)).toMatchObject({ code: 'no_such_run' })
     expect(await switches.set('sales', { covers: 'run', id: run, form: 'end', reason: 'R' }, otto)).toMatchObject({ kind: 'set' })
@@ -125,7 +127,7 @@ describe('the question whether something is stopped', () => {
 
   test('a stop of a run or of its workflow covers the runs that its steps have started, and never the other way round', async () => {
     const [outer, middle, inner] = (await chain('month-end', 'collect', 'one-invoice')) as [string, string, string]
-    expect(await t.store.inArea('finance', tx => listRunsAround(tx, inner))).toEqual([{ runId: inner, workflow: 'one-invoice' }, { runId: middle, workflow: 'collect' }, { runId: outer, workflow: 'month-end' }])
+    expect(await t.store.inArea('finance', tx => listRunsAround(tx, inner))).toMatchObject([{ runId: inner, workflow: 'one-invoice' }, { runId: middle, workflow: 'collect' }, { runId: outer, workflow: 'month-end' }])
     const holds = async (runId: string, workflowId: string) => (await stops.covering({ areaId: 'finance', runId, workflowId })) !== null
     const all = () => Promise.all([holds(outer, 'month-end'), holds(middle, 'collect'), holds(inner, 'one-invoice')])
     expect(await all()).toEqual([false, false, false])
@@ -137,6 +139,20 @@ describe('the question whether something is stopped', () => {
     // Who only knows the run gets the same answer
     expect(await stops.covering({ areaId: 'finance', runId: inner })).toMatchObject({ covers: 'workflow' })
     await lift(ofWorkflow.stop.stopId)
+  })
+
+  test('a stop of a release covers its runs and those inside them, and no run of another release', async () => {
+    const [mine, other] = [await chain('month-end', 'collect'), await chain('month-end')]
+    const { releaseId } = (await t.store.inArea('finance', tx => getRun(tx, mine[0]!)))!
+    const { stop } = await set({ covers: 'release', id: releaseId })
+    expect(stop).toMatchObject({ covers: 'release', id: releaseId })
+    const holds = async (runId: string) => (await stops.covering({ areaId: 'finance', runId, workflowId: 'month-end' }))?.stopId === stop.stopId
+    expect(await Promise.all([...mine, ...other].map(holds))).toEqual([true, true, false])
+    expect((await switches.list('finance')).find(({ stopId }) => stopId === stop.stopId)).toMatchObject({ openRuns: 2, waitingRuns: 0 })
+    // What takes an action back does not name a run, and is not held
+    expect(await stops.covering({ areaId: 'finance', toolId: 'book-refund', connection: 'ledgerly' })).toBeNull()
+    await lift(stop.stopId)
+    expect(await holds(mine[0]!)).toBe(false)
   })
 
   const placeOf = async (runId: string, area = 'finance') => {

@@ -4700,6 +4700,7 @@
                               "run",
                               "agent",
                               "workflow",
+                              "release",
                               "tool",
                               "connection",
                               "model",
@@ -4853,7 +4854,7 @@
       },
       "post": {
         "operationId": "stops.set",
-        "summary": "Stops a run, an agent, a workflow, a tool, a connection, a model or the area, from this moment on. \"pause\" lets nothing new begin; \"end\" cancels the runs too.",
+        "summary": "Stops a run, an agent, a workflow, the runs of a release, a tool, a connection, a model or the area, from this moment on. \"pause\" lets nothing new begin; \"end\" cancels the runs too.",
         "description": "Needs the role operator in the area.",
         "parameters": [
           {
@@ -4878,6 +4879,7 @@
                       "run",
                       "agent",
                       "workflow",
+                      "release",
                       "tool",
                       "connection",
                       "model",
@@ -4946,6 +4948,7 @@
                             "run",
                             "agent",
                             "workflow",
+                            "release",
                             "tool",
                             "connection",
                             "model",

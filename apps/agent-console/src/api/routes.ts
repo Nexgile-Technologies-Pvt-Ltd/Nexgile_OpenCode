@@ -570,7 +570,7 @@ export interface ApiRoutes {
     answer: {
       stops: Array<{
         stopId: string
-        covers: "run" | "agent" | "workflow" | "tool" | "connection" | "model" | "area" | "runtime"
+        covers: "run" | "agent" | "workflow" | "release" | "tool" | "connection" | "model" | "area" | "runtime"
         id: string | null
         form: "pause" | "end"
         allowsReserve: boolean
@@ -584,14 +584,14 @@ export interface ApiRoutes {
       }>
     }
   }
-  /** Stops a run, an agent, a workflow, a tool, a connection, a model or the area, from this moment on. "pause" lets nothing new begin; "end" cancels the runs too. */
+  /** Stops a run, an agent, a workflow, the runs of a release, a tool, a connection, a model or the area, from this moment on. "pause" lets nothing new begin; "end" cancels the runs too. */
   'stops.set': {
     params: {
       area: string
     }
     query: undefined
     body: {
-      covers: "run" | "agent" | "workflow" | "tool" | "connection" | "model" | "area"
+      covers: "run" | "agent" | "workflow" | "release" | "tool" | "connection" | "model" | "area"
       id?: string | null
       form: "pause" | "end"
       allowsReserve?: boolean
@@ -600,7 +600,7 @@ export interface ApiRoutes {
     answer: {
       stop: {
         stopId: string
-        covers: "run" | "agent" | "workflow" | "tool" | "connection" | "model" | "area" | "runtime"
+        covers: "run" | "agent" | "workflow" | "release" | "tool" | "connection" | "model" | "area" | "runtime"
         id: string | null
         form: "pause" | "end"
         allowsReserve: boolean

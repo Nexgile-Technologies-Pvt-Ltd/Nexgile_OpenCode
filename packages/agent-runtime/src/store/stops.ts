@@ -7,7 +7,7 @@ import { all, one, pageSize, sqlOf, type AreaTx } from './internal.ts'
 export interface StopRow {
   id: string
   covers: Stop['covers']
-  /** The id of the run, agent, workflow, tool, connection or model; empty for the area and the whole Runtime. */
+  /** The id of the run, agent, workflow, release, tool, connection or model; empty for the area and the whole Runtime. */
   target: string
   form: Stop['form']
   /** Of a model or a connection: the reserve model may answer in its place. */
@@ -62,14 +62,14 @@ export async function remindStop(tx: AreaTx, stopId: string, at: Date): Promise<
 // Runs that a stop covers
 
 /** A run, the one whose step started it, and so on outwards. A stop of an outer one covers the inner ones. */
-export async function listRunsAround(tx: AreaTx, runId: string): Promise<Array<{ runId: string; workflow: string }>> {
-  return all(await sqlOf(tx)<{ runId: string; workflow: string }>`
+export async function listRunsAround(tx: AreaTx, runId: string): Promise<Array<{ runId: string; workflow: string; releaseId: string }>> {
+  return all(await sqlOf(tx)<{ runId: string; workflow: string; releaseId: string }>`
     with recursive around as (
-      select id, workflow, parent_run_id, 1 as level from runs where area_id = ${tx.area} and id = ${runId}
+      select id, workflow, release_id, parent_run_id, 1 as level from runs where area_id = ${tx.area} and id = ${runId}
       union all
-      select r.id, r.workflow, r.parent_run_id, a.level + 1 from runs r join around a on r.area_id = ${tx.area} and r.id = a.parent_run_id where a.level < 100
+      select r.id, r.workflow, r.release_id, r.parent_run_id, a.level + 1 from runs r join around a on r.area_id = ${tx.area} and r.id = a.parent_run_id where a.level < 100
     )
-    select id as "runId", workflow from around order by level`)
+    select id as "runId", workflow, release_id as "releaseId" from around order by level`)
 }
 
 export interface CoveredRun {
@@ -78,7 +78,7 @@ export interface CoveredRun {
 }
 
 /**
- * Open runs that a stop covers: those of the run, the workflow or the area, and for an agent those that have come to it and wait. Without the
+ * Open runs that a stop covers: those of the run, the workflow, the release or the area, and for an agent those that have come to it and wait. Without the
  * inner runs of one that is here too, because they end with it. `after` is the last one of the page before.
  */
 export async function listCoveredRuns(tx: AreaTx, stop: Pick<StopRow, 'id' | 'covers' | 'target'>, page: { after?: string; limit?: number } = {}): Promise<CoveredRun[]> {
@@ -89,12 +89,13 @@ export async function listCoveredRuns(tx: AreaTx, stop: Pick<StopRow, 'id' | 'co
       and case ${covers}
         when 'run' then id = ${target}
         when 'workflow' then workflow = ${target}
+        when 'release' then release_id = ${target}
         when 'area' then true
         when 'runtime' then true
         else exists (select 1 from stopped_runs w where w.area_id = r.area_id and w.run_id = r.id and w.stop_id = ${stop.id})
       end
       and not exists (select 1 from runs p where p.area_id = r.area_id and p.id = r.parent_run_id and p.ended_at is null
-        and (${covers} in ('area', 'runtime') or (${covers} = 'workflow' and p.workflow = ${target})))
+        and (${covers} in ('area', 'runtime') or (${covers} = 'workflow' and p.workflow = ${target}) or (${covers} = 'release' and p.release_id = ${target})))
     order by id limit ${pageSize(page.limit)}`)
 }
 
@@ -102,9 +103,9 @@ export async function listCoveredRuns(tx: AreaTx, stop: Pick<StopRow, 'id' | 'co
 export async function countStoppedRuns(tx: AreaTx, stop: Pick<StopRow, 'id' | 'covers' | 'target'>): Promise<{ open: number | null; waiting: number }> {
   const { covers, target } = stop
   const [row] = await sqlOf(tx)<{ open: number | null; waiting: number }>`
-    select case when ${covers} in ('run', 'workflow', 'area', 'runtime') then
+    select case when ${covers} in ('run', 'workflow', 'release', 'area', 'runtime') then
         (select count(*)::int from runs where area_id = ${tx.area} and ended_at is null
-          and case ${covers} when 'run' then id = ${target} when 'workflow' then workflow = ${target} else true end)
+          and case ${covers} when 'run' then id = ${target} when 'workflow' then workflow = ${target} when 'release' then release_id = ${target} else true end)
       end as open,
       (select count(distinct run_id)::int from stopped_runs where area_id = ${tx.area} and stop_id = ${stop.id}) as waiting`
   return row!
@@ -149,9 +150,18 @@ export async function markToldRun(tx: AreaTx, { runId, step, stopId }: StoppedPl
   await sqlOf(tx)`update stopped_runs set told_at = ${at} where area_id = ${tx.area} and run_id = ${runId} and step = ${step} and stop_id = ${stopId} and told_at is null`
 }
 
-/** Stops of one run that hold although the run is over: they stop nothing any more. */
-export async function listStopsOfEndedRuns(tx: AreaTx): Promise<string[]> {
-  return all(await sqlOf(tx)<{ id: string }>`
-    select s.id from stops s join runs r on r.area_id = s.area_id and r.id = s.target
-    where s.area_id = ${tx.area} and s.covers = 'run' and s.ended_at is null and r.ended_at is not null order by s.set_at, s.id`).map((row) => row.id)
+/**
+ * Stops that hold although nothing is left that they could stop: the one run is over, or every run of a release that was taken back. Such a
+ * release gets no new ones; one that is trusted does, so its stop stays.
+ */
+export async function listIdleStops(tx: AreaTx): Promise<Array<Pick<StopRow, 'id' | 'covers' | 'target'>>> {
+  return all(await sqlOf(tx)<Pick<StopRow, 'id' | 'covers' | 'target'>>`
+    select id, covers, target from stops s
+    where area_id = ${tx.area} and ended_at is null and case covers
+      when 'run' then exists (select 1 from runs r where r.area_id = s.area_id and r.id = s.target and r.ended_at is not null)
+      when 'release' then exists (select 1 from releases v where v.area_id = s.area_id and v.id = s.target and v.state = 'revoked')
+        and not exists (select 1 from runs r where r.area_id = s.area_id and r.release_id = s.target and r.ended_at is null)
+      else false
+    end
+    order by set_at, id`)
 }

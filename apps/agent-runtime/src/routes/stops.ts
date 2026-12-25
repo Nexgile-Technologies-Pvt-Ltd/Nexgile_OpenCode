@@ -6,7 +6,7 @@ import { HttpError, type HttpErrorCode } from '../http/errors.ts'
 import { Id, reason } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 
-const COVERS = ['run', 'agent', 'workflow', 'tool', 'connection', 'model', 'area'] as const
+const COVERS = ['run', 'agent', 'workflow', 'release', 'tool', 'connection', 'model', 'area'] as const
 const FORMS = ['pause', 'end'] as const
 
 const Stop = z.object({
@@ -42,6 +42,7 @@ function whoOf(caller: Caller): StoppedBy {
 
 const REFUSED: Record<NoStop['code'], { code: HttpErrorCode; field: string }> = {
   no_such_run: { code: 'not_found', field: 'id' },
+  no_such_release: { code: 'not_found', field: 'id' },
   run_is_over: { code: 'conflict', field: 'id' },
   only_runs_end: { code: 'bad_request', field: 'form' },
   no_reserve: { code: 'bad_request', field: 'allowsReserve' },
@@ -62,7 +63,7 @@ export const stopRoutes = [
     method: 'POST',
     path: '/api/v1/areas/:area/stops',
     who: { kind: 'roles', roles: ['operator'] },
-    summary: 'Stops a run, an agent, a workflow, a tool, a connection, a model or the area, from this moment on. "pause" lets nothing new begin; "end" cancels the runs too.',
+    summary: 'Stops a run, an agent, a workflow, the runs of a release, a tool, a connection, a model or the area, from this moment on. "pause" lets nothing new begin; "end" cancels the runs too.',
     body: z
       .strictObject({
         covers: z.enum(COVERS, { error: `is not one of ${COVERS.join(', ')}. Only the command on the server stops the whole Runtime` }),

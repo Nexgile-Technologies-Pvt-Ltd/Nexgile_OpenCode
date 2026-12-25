@@ -47,6 +47,7 @@ describe('the program', () => {
     ]
     for (const args of wrong) expect([args, await run(['stops', ...args])]).toEqual([args, { code: 2, out: [], err: [STOPS_USAGE] }])
     expect(readStopsCommand(['set', '--area', 'finance', '--model', 'glm-4', '--allows-reserve', '--by', 'Otto', ...why])).toEqual({ what: 'set', everything: false, area: 'finance', by: 'Otto', stop: { covers: 'model', id: 'glm-4', form: 'pause', allowsReserve: true, reason: 'x' } })
+    expect(readStopsCommand(['set', '--area', 'finance', '--release', 'r-1', '--by', 'Otto', ...why])).toMatchObject({ stop: { covers: 'release', id: 'r-1' } })
     expect(readStopsCommand(['set', '--area', 'finance', ...why])).toMatchObject({ stop: { covers: 'area', id: null, allowsReserve: false }, by: expect.stringMatching(/./) })
   })
 

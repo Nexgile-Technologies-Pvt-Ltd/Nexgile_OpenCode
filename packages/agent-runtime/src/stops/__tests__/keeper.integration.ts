@@ -3,8 +3,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { SQL } from 'bun'
 import { continueSignal, UnknownRun } from '../../contracts/index.ts'
 import { StoredRunRecord } from '../../record/index.ts'
-import { addAccessKey, addRun, getRun, moveRun, putStoppedRun, takeCase } from '../../store/index.ts'
-import { addTestRelease, createTestStore, type TestStore } from '../../store/testing/index.ts'
+import { addAccessKey, addRun, getRun, listAreaEvents, moveRun, putStoppedRun, setReleaseState, takeCase } from '../../store/index.ts'
+import { addTestRelease, addTestRun, createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { ManualClock } from '../../testing/index.ts'
 import { type NewStop, StopKeeper, type StopKeeperOptions, type StoppedBy, StopSwitches } from '../index.ts'
 
@@ -147,6 +147,32 @@ describe('a round', () => {
     expect(warnings).toHaveLength(30)
   }, 30_000)
 
+  test('ends the runs of one release, and none of another version', async () => {
+    const mine = await run()
+    const other = await addTestRun(t.store, 'finance', { releaseId: await addTestRelease(t.store, 'finance', '3.0.0') })
+    await set({ covers: 'release', id: releaseId, form: 'end' })
+    expect((await keeper().round()).ended).toBe(1)
+    expect(canceled).toEqual([mine])
+    expect((await t.store.inArea('finance', tx => getRun(tx, other)))!.endedAt).toBeNull()
+  })
+
+  test('a stop of a release that was taken back ends itself when every run of it is over; of a release that gets new runs it stays', async () => {
+    const lost = await addTestRelease(t.store, 'finance', '4.0.0')
+    const runs = [await addTestRun(t.store, 'finance', { releaseId: lost }), await addTestRun(t.store, 'finance', { releaseId: lost })]
+    const [ofLost, ofGood] = [await set({ covers: 'release', id: lost }), await set({ covers: 'release', id: releaseId })]
+    const isOver = (runId: string) => t.store.inArea('finance', tx => moveRun(tx, runId, { from: ['running'], to: 'done', at: clock.now() }))
+    const open = async () => (await switches.list('finance')).map(({ stopId }) => stopId)
+    await isOver(runs[0]!)
+    await t.store.inArea('finance', tx => setReleaseState(tx, lost, 'revoked', 'The key "Build" was revoked.'))
+    await keeper().round()
+    expect(await open()).toEqual([ofLost, ofGood])
+    await isOver(runs[1]!)
+    await keeper().round()
+    expect(await open()).toEqual([ofGood])
+    const [event] = await t.store.inArea('finance', tx => listAreaEvents(tx, { types: ['stop.lifted'], limit: 1 }))
+    expect(event).toMatchObject({ actor: { kind: 'system' }, details: { stopId: ofLost, covers: 'release', id: lost, why: 'Every run of it is over.' } })
+  })
+
   test('a stop of one run ends itself when the run is over, and says so in the record of the area', async () => {
     const [runId, other] = [await run(), await run()]
     const [stopId, stays] = [await set({ covers: 'run', id: runId }), await set({ covers: 'run', id: other })]
@@ -157,7 +183,7 @@ describe('a round', () => {
     expect((await switches.list('finance')).map(stop => stop.stopId)).toEqual([stays])
     const [event] = (await sql`select type, actor_kind, details::text from area_events where type = 'stop.lifted' order by number desc limit 1`) as Array<{ type: string; actor_kind: string; details: string }>
     expect(event).toMatchObject({ type: 'stop.lifted', actor_kind: 'system' })
-    expect(JSON.parse(event!.details)).toEqual({ stopId, covers: 'run', why: 'The run is over.' })
+    expect(JSON.parse(event!.details)).toEqual({ stopId, covers: 'run', id: runId, why: 'The run is over.' })
   })
 
   test('what goes wrong in one area does not stop the others, and the database that is away does not end the part', async () => {

@@ -1,6 +1,6 @@
 # The stop switches
 
-An operator can stop one run, one agent, one workflow, one tool, one connection, one model or a whole area, and who may use the server can stop everything. This page says what each of them does. The code is `packages/agent-runtime/src/stops`.
+An operator can stop one run, one agent, one workflow, every run of one [release](releases.md), one tool, one connection, one model or a whole area, and who may use the server can stop everything. This page says what each of them does. The code is `packages/agent-runtime/src/stops`.
 
 ## Two forms
 
@@ -20,7 +20,7 @@ A stop holds from the moment its row is in the database. The Runtime asks for it
 | Request | Does |
 | --- | --- |
 | `GET /api/v1/areas/<area>/stops` | The stops that hold, those of the whole Runtime too: who set them, when and why, how many open runs each covers, and how many wait at it. Every role may read it |
-| `POST /api/v1/areas/<area>/stops` with `{ "covers": "tool", "id": "book-refund", "form": "pause", "reason": "…" }` | Stops it from this moment on. `covers` is `run`, `agent`, `workflow`, `tool`, `connection`, `model` or `area` (without `id`) |
+| `POST /api/v1/areas/<area>/stops` with `{ "covers": "tool", "id": "book-refund", "form": "pause", "reason": "…" }` | Stops it from this moment on. `covers` is `run`, `agent`, `workflow`, `release`, `tool`, `connection`, `model` or `area` (without `id`) |
 | `DELETE /api/v1/areas/<area>/stops/<stop>` with `{ "reason": "…" }` | Takes the stop away |
 
 The same person who asks twice for the same stop gets the first one again.
@@ -42,6 +42,7 @@ Only this command stops the whole Runtime, and only it takes such a stop away. I
 | --- | --- |
 | a run | The run, and the runs that its steps have started |
 | a workflow | Every run of it, the runs inside them, and those that start later |
+| a release | Every run that began with it, and the runs inside them. Runs of another version of the package go on. The id is the one that the list of releases shows |
 | an agent | Its steps. Steps of others in the same run go on |
 | a tool, a connection | Steps that use it wait. For an agent it is a refusal that it reads, because it may go on without the tool |
 | a model | Calls of this model wait. With `allowsReserve`, the [reserve model](models.md) answers in its place, if the role has one |
@@ -67,7 +68,7 @@ Somebody who says yes to an action of something that is stopped (its run, its wo
 - In the record of the area: `stop.set` and `stop.lifted`, with who and why. A stop of the whole Runtime is in the record of every area.
 - A run that waits at a stop has the state `paused`.
 
-A stop of one run ends itself when the run is over.
+A stop of one run ends itself when the run is over, and a stop of a release whose key was revoked when all its runs are.
 
 ## A stop that somebody forgot
 

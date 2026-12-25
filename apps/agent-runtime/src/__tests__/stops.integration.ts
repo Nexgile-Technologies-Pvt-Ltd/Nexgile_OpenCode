@@ -96,6 +96,7 @@ describe('the routes', () => {
     [{ covers: 'area', form: 'pause', reason: 'a\ud800b' }, 400, 'reason'],
     [{ covers: 'area', form: 'pause', reason: 'x', person: 'ada' }, 400, null],
     [{ covers: 'run', id: 'no-such-run', form: 'pause', reason: 'x' }, 404, null],
+    [{ covers: 'release', id: 'no-such-release', form: 'end', reason: 'x' }, 404, null],
   ])('%j is refused with %i, and nothing is stopped', async (body, status, field) => {
     const answer = await set(body)
     expect(answer.status).toBe(status)

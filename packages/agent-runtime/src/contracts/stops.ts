@@ -17,8 +17,8 @@ export interface StopQuestion {
 /** A person said that something must not go on. */
 export interface Stop {
   stopId: string
-  covers: 'run' | 'agent' | 'workflow' | 'tool' | 'connection' | 'model' | 'area' | 'runtime'
-  /** The id of what it covers; null for the whole Runtime. */
+  covers: 'run' | 'agent' | 'workflow' | 'release' | 'tool' | 'connection' | 'model' | 'area' | 'runtime'
+  /** The id of what it covers: of a release the one that it has in this area. Null for the area and the whole Runtime. */
   id: string | null
   /** `pause`: nothing new begins, and waiting runs stay. `end`: the runs are canceled. A tool, a connection and a model have only `pause`. */
   form: 'pause' | 'end'
@@ -45,7 +45,7 @@ export interface StopPlace {
 export interface Stops {
   /**
    * The stop that covers this, or null. When several do, one with the form `end` comes first, then the oldest. The answer is at most two
-   * seconds old. A stop of a run or a workflow covers the runs that their steps have started too.
+   * seconds old. A stop of a run, a workflow or a release covers the runs that their steps have started too.
    *
    * With `place`, the run waits there while the stop holds: that is written down, its record says who stopped it and who let it go on, and it
    * hears by `continueSignal` when the stop is over. Then ask again, because another stop may hold.

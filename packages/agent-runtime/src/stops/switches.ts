@@ -2,7 +2,7 @@
 import type { Clock, JsonObject, Stop } from '../contracts/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import {
-  addRuntimeStop, addStop, type AreaActor, type AreaTx, countStoppedRuns, endRuntimeStop, endStop, FINAL_RUN_STATES, getPersonInArea, getStop, holdRun, listAccessKeys, listAreas, listOpenStops, lockStops, type RunState, type Store,
+  addRuntimeStop, addStop, type AreaActor, type AreaTx, countStoppedRuns, endRuntimeStop, endStop, FINAL_RUN_STATES, getPersonInArea, getRelease, getStop, holdRun, listAccessKeys, listAreas, listOpenStops, lockStops, type RunState, type Store,
 } from '../store/index.ts'
 import { toStop } from './stored-stops.ts'
 
@@ -29,7 +29,7 @@ export interface NewStop {
   reason: string
 }
 
-export type NoStop = { kind: 'refused'; code: 'no_such_run' | 'run_is_over' | 'only_runs_end' | 'no_reserve'; message: string }
+export type NoStop = { kind: 'refused'; code: 'no_such_run' | 'no_such_release' | 'run_is_over' | 'only_runs_end' | 'no_reserve'; message: string }
 const refused = (code: NoStop['code'], message: string): NoStop => ({ kind: 'refused', code, message })
 
 /** A stop that holds, with what it does at the moment. */
@@ -60,7 +60,7 @@ export class StopSwitches {
 
   private async add(areaId: string, { covers, id, form, allowsReserve = false, reason }: NewStop, who: StoppedBy): Promise<{ kind: 'set'; stop: Stop; isNew: boolean } | NoStop> {
     if ((covers === 'area') !== (id === null)) throw new TypeError('A stop of an area has no id, and every other one has')
-    if (form === 'end' && ONLY_PAUSE.has(covers)) return refused('only_runs_end', `A ${covers} cannot be ended, only paused. To end runs, name the run, the workflow, the agent or the whole area.`)
+    if (form === 'end' && ONLY_PAUSE.has(covers)) return refused('only_runs_end', `A ${covers} cannot be ended, only paused. To end runs, name the run, the workflow, the agent, the release or the whole area.`)
     if (allowsReserve && covers !== 'model' && covers !== 'connection') return refused('no_reserve', 'Only a stop of a model or of a connection can let the reserve model answer.')
     return await this.options.store.inArea(
       areaId,
@@ -72,6 +72,7 @@ export class StopSwitches {
           if (!run) return refused('no_such_run', 'There is no such run in this area.')
           if ((FINAL_RUN_STATES as readonly RunState[]).includes(run.state)) return refused('run_is_over', 'This run is over already.')
         }
+        if (covers === 'release' && !(await getRelease(tx, id!))) return refused('no_such_release', 'There is no such release in this area.')
         const by = nameOf(who)
         const same = (await listOpenStops(tx)).map(toStop).find((one) => one.covers === covers && one.id === id && one.form === form && one.allowsReserve === allowsReserve && one.by === by)
         if (same) return { kind: 'set' as const, stop: same, isNew: false }

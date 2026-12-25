@@ -15,18 +15,18 @@ import type { Settings } from './settings.ts'
 export const STOPS_USAGE = `Usage: stops list [--area <area>]
        stops set --everything --form pause|end --reason <why>
        stops set --area <area> --form pause|end --reason <why>
-                 [--run <id> | --agent <id> | --workflow <id> | --tool <id> | --connection <id> | --model <id>]
+                 [--run <id> | --agent <id> | --workflow <id> | --release <id> | --tool <id> | --connection <id> | --model <id>]
                  [--allows-reserve]    of a model or a connection: the reserve model answers in its place
        stops lift --stop <id> --reason <why>
 Each takes --by <your name> for the record, and --settings <file>. Without --by, the record has the login on this machine.`
 
 const text = { type: 'string' } as const
 const yes = { type: 'boolean' } as const
-const TARGETS = ['run', 'agent', 'workflow', 'tool', 'connection', 'model'] as const
+const TARGETS = ['run', 'agent', 'workflow', 'release', 'tool', 'connection', 'model'] as const
 const COMMON = { settings: text, by: text }
 const OPTIONS = {
   list: { ...COMMON, area: text },
-  set: { ...COMMON, area: text, everything: yes, form: text, reason: text, 'allows-reserve': yes, run: text, agent: text, workflow: text, tool: text, connection: text, model: text },
+  set: { ...COMMON, area: text, everything: yes, form: text, reason: text, 'allows-reserve': yes, run: text, agent: text, workflow: text, release: text, tool: text, connection: text, model: text },
   lift: { ...COMMON, stop: text, reason: text },
 } as const
 
