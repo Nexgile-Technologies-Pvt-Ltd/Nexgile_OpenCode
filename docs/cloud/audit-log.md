@@ -1037,5 +1037,6 @@ audit rows until retention or OPS-07 removes them.
 | `studio.entry.brought_back` | `studio_project` | `entry`, `digest`, `digestAfter`, `version` |  | A person brought an entry back that was out. It is a draft again. |
 | `studio.entry.stopped` | `studio_project` | `entry`, `digest`, `digestAfter`, `version` |  | A person took an approval back because the entry is not right any more. |
 | `studio.map.approved_fast` | `studio_project` | `count`, `seconds` |  | A person approved very many entries of the business map in a very short time. The map shows it to whoever may approve. |
+| `studio.map.drafts_put` | `studio_project` | `from`, `added`, `updated`, `proposed`, `unchanged`, `stayRemoved` |  | A person put drafts of a program into the business map: how many are new, changed, waiting beside what a person wrote, as before, or still out because somebody took them out. |
 | `studio.map.settings_changed` | `studio_project` | `peopleForFinal` |  | A person changed how many people have to approve an action that cannot be taken back. |
 <!-- catalogue:end -->

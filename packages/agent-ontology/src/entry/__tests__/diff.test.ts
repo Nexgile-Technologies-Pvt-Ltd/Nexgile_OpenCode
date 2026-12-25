@@ -58,3 +58,10 @@ test('compares two maps with 20,000 entries, and joins 20,000 finds, each in und
   expect(performance.now() - begun).toBeLessThan(2000)
   expect([report.updated.length, report.unchanged.length, report.added.length]).toEqual([200, 19_800, 0])
 })
+
+test('compares a content that no entry can have too: what somebody typed into a file', () => {
+  const [whole, half] = [content('a', { share: 1 }), content('a', { share: 0.5 })]
+  expect(diffContents(half, whole)).toEqual([{ path: ['share'], before: 0.5, after: 1 }])
+  expect(diffContents(whole, half)).toEqual([{ path: ['share'], before: 1, after: 0.5 }])
+  expect(diffContents(half, { ...half })).toEqual([])
+})

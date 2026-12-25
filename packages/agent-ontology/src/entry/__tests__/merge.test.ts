@@ -35,6 +35,17 @@ describe('a find', () => {
     }
   })
 
+  test('waits beside an entry in which a person typed a value that no entry can have', async () => {
+    const [invoice] = (await start(find('invoice'))).entries as [MapEntry]
+    // somebody wrote a number with a point into the file: it has no digest, and still nothing breaks
+    const broken: MapEntry = { ...invoice, writtenBy: LENA, content: { ...invoice.content, share: 0.5 } }
+    const found = find('invoice', { fields: { id: { type: 'string' } } })
+    const { map, report } = await merge({ entries: [broken], removed: [] }, [found], LATER)
+    expect(report).toMatchObject({ proposed: ['object/invoice'], added: [] })
+    expect(only(map)).toMatchObject({ content: broken.content, proposals: [{ content: { fields: { id: { type: 'string' } } } }] })
+    expect((await merge(map, [found], LATER)).report.unchanged).toEqual(['object/invoice'])
+  })
+
   test('without a source is not taken', async () => {
     const { map, report } = await merge(EMPTY_MAP, [{ kind: 'object', content: { title: 'Invented' } }, { kind: 'object', content: { title: 'Invented too', source: [] } }])
     expect(map.entries).toEqual([])

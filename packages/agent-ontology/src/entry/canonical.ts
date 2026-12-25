@@ -38,6 +38,15 @@ export function contentText(content: EntryContent): string {
   return canonicalText({ ...kept, ...(source === undefined ? {} : { source: Array.isArray(source) ? source.map(timeless) : timeless(source) }) })
 }
 
+/** The same, or null for a content with a value that no entry can have, such as a number with a point: a person can type that into a file. */
+export function contentTextOrNull(content: EntryContent): string | null {
+  try {
+    return contentText(content)
+  } catch {
+    return null
+  }
+}
+
 /** `sha256:` and 64 digits over the kind and the content of an entry. */
 export async function entryDigest(entry: { kind: EntryKind; content: EntryContent }): Promise<string> {
   return await textDigest(`nexgile.agents/v1 ${entry.kind}\n${contentText(entry.content)}`)

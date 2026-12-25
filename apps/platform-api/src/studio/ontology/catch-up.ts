@@ -10,7 +10,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { EntryKind } from '@nexgile/agent-ontology'
-import { changeContent, contentText, type Actor, type EntryContent, type MapEntry } from '@nexgile/agent-ontology/entry'
+import { changeContent, contentTextOrNull, type Actor, type EntryContent, type MapEntry } from '@nexgile/agent-ontology/entry'
 import { filePath, partOfPath, type PartName } from '@nexgile/agent-spec/schema'
 import { ApiError } from '../../http/errors.ts'
 import type { ProjectRow } from '../projects/store.ts'
@@ -41,27 +41,18 @@ export function contentOfFile(value: unknown, id: string): EntryContent {
 /** Somebody who changed a file. The map asks only whether it was a person: what a person wrote is never overwritten by a machine. */
 export const personOf = (userId: string | null): Extract<Actor, { kind: 'person' }> => ({ kind: 'person', id: `person:${userId ?? 'unknown'}`, roles: [] })
 
-const text = (content: EntryContent): string | null => {
-  try {
-    return contentText(content)
-  } catch {
-    // a value that no entry can have: never equal to anything
-    return null
-  }
-}
-
 /**
  * The entry with this content, written by a person: a draft, or approved again when it is exactly what was approved before the change, for
  * example because an old version of the project was restored. The approved content stays beside a draft.
  */
 export function writtenAs(entry: MapEntry, content: EntryContent, by: Actor, at: string): MapEntry {
-  const now = text(content)
+  const now = contentTextOrNull(content)
   const { inUse } = entry
-  if (inUse && now !== null && now === text(inUse.content)) {
+  if (inUse && now !== null && now === contentTextOrNull(inUse.content)) {
     const { inUse: _was, checks: _checks, open: _open, outdated: _outdated, ...kept } = entry
     return { ...kept, content, state: 'approved', approved: inUse.approved, writtenBy: by, writtenAt: at }
   }
-  if (now !== null && text(entry.content) !== null) {
+  if (now !== null && contentTextOrNull(entry.content) !== null) {
     const changed = changeContent(entry, content, by, at)
     if (changed.ok) return changed.entry
   }
@@ -77,8 +68,8 @@ function withFile(row: MapRow | undefined, kind: EntryKind, value: unknown, id: 
   const content = contentOfFile(value, id)
   const says = isGroup(value) && value.state === 'approved' ? { saysApproved: true as const } : {}
   if (!row) return { entry: { kind, content, state: 'draft', writtenBy: by, writtenAt: when }, inPackage: true, ...says }
-  const now = text(content)
-  const same = now !== null && now === text(row.entry.content)
+  const now = contentTextOrNull(content)
+  const same = now !== null && now === contentTextOrNull(row.entry.content)
   const { removed, saysApproved, ...rest } = row
   if (removed) {
     // somebody wrote the file of an entry again that was out: what was approved before does not come back with it

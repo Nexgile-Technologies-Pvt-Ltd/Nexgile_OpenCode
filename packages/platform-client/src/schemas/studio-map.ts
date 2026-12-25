@@ -15,6 +15,8 @@
  * GET    /reviewers                     studio.map.reviewers  studio.project.view
  * GET    /entries/:kind/:entryId        studio.map.get        studio.project.view
  * POST   /entries/:kind/:entryId        studio.map.decide     studio.entry.approve
+ * POST   /approvals                     studio.map.approve    studio.entry.approve
+ * POST   /drafts                        studio.map.drafts     studio.package.edit
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
@@ -26,11 +28,17 @@ export const STUDIO_MAP_LIMITS = {
   entries: 20_000,
   /** Entries on one page of the list. */
   page: 100,
+  /** What one import of drafts may have. */
+  draftBytes: 32 * 1024 * 1024,
   /** Characters of a reason or a note, as `PACKAGE_LIMITS.reason`. */
   note: 1_000,
   /** So many approvals of one person within so many seconds are marked. */
   fastApprovals: 50,
   fastSeconds: 120,
+  /** Entries that one click may approve together. */
+  together: 50,
+  /** Guesses, questions and warnings of one entry. */
+  points: 200,
   /** Decisions of the past in the answer about one entry. */
   history: 50,
   /** What is wrong with an entry, and what changed in it, in one answer. */
@@ -258,20 +266,68 @@ export const StudioMapDecided = z.strictObject({
 })
 export type StudioMapDecided = z.infer<typeof StudioMapDecided>
 
-/** `details` of 409 `conflict`: why nothing was decided. */
+/**
+ * Why nothing was decided. `changed`: the entry says something else than the person saw. `decided`: somebody decided about it meanwhile.
+ * `alone`: an action, a rule about money or a guess is never approved together with others. `some`: `entries` says why for each of them.
+ * Otherwise why this decision cannot be made (`STUDIO_MAP_BLOCKS`).
+ */
+export const STUDIO_MAP_REFUSALS = ['changed', 'decided', 'nothing_to_stop', 'no_such_owner', 'no_such_proposal', 'same_owner', 'alone', 'not_there', 'some', ...STUDIO_MAP_BLOCKS] as const
+export type StudioMapRefusal = (typeof STUDIO_MAP_REFUSALS)[number]
+
+/** `details` of 409 `conflict`. */
 export const StudioMapConflict = z.strictObject({
-  /**
-   * `changed`: the entry says something else than the person saw. `decided`: somebody decided about it meanwhile. Otherwise why this decision cannot be made (`STUDIO_MAP_BLOCKS`).
-   */
-  reason: z.enum(['changed', 'decided', 'nothing_to_stop', 'no_such_owner', 'no_such_proposal', 'same_owner', 'id_is_taken', ...STUDIO_MAP_BLOCKS]),
+  reason: z.enum(STUDIO_MAP_REFUSALS),
   /** The last decision about it. */
   last: StudioMapDecision.nullable().optional(),
   problems: z.array(StudioMapProblem).max(L.problems).optional(),
+  /** For several entries at once: those that cannot be approved. The others are not approved either. */
+  entries: z.array(StudioMapKey.extend({ reason: z.enum(STUDIO_MAP_REFUSALS) })).max(L.together).optional(),
 })
 export type StudioMapConflict = z.infer<typeof StudioMapConflict>
 
 export const StudioMapSettings = z.strictObject({ peopleForFinal: z.number().int().min(1).max(3) })
 export type StudioMapSettings = z.infer<typeof StudioMapSettings>
+
+/** Several entries that the person has seen, approved with one click: all of them or none. */
+export const StudioMapApprove = z.strictObject({
+  entries: z.array(StudioMapKey.extend(seen)).min(1).max(L.together).refine((entries) => new Set(entries.map(({ kind, id }) => `${kind}/${id}`)).size === entries.length, 'An entry is there twice.'),
+  note: note.default(''),
+})
+export type StudioMapApprove = z.input<typeof StudioMapApprove>
+export const StudioMapApproved = z.strictObject({ approved: z.array(StudioMapKey).max(L.together), version: Version })
+export type StudioMapApproved = z.infer<typeof StudioMapApproved>
+
+const DraftPoint = StudioMapPoint.extend({ code: z.string().max(100), field: z.string().max(300).optional(), text: z.string().max(4_000), reason: z.string().max(4_000).optional() })
+const DraftContent = z.looseObject({ id: z.string().max(200).optional(), title: z.string().max(400) })
+
+/**
+ * What a program found, such as `draft-map` in a database of the customer. Only the words of each entry count: whoever sends a file that
+ * says "approved" gets a draft. `from`: the name of the program.
+ */
+export const StudioMapDrafts = z.strictObject({
+  from: z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/),
+  entries: z
+    .array(z.strictObject({ kind: z.enum(STUDIO_MAP_KINDS), content: DraftContent, open: z.array(DraftPoint).max(L.points).optional() }))
+    .min(1)
+    .max(L.entries),
+})
+export type StudioMapDrafts = z.input<typeof StudioMapDrafts>
+export const StudioMapDrafted = z.strictObject({
+  added: Count,
+  /** Drafts that nobody had touched: they say now what was found last. */
+  updated: Count,
+  /** Found again with other words, for an entry that a person changed or approved. It waits beside the entry. */
+  proposed: Count,
+  unchanged: Count,
+  /** Found again, but a person had taken them out. */
+  stayRemoved: Count,
+  /** Not taken: without a source nobody could check them, and some hold a value that no entry can have. */
+  withoutSource: Count,
+  notReadable: Count,
+  /** The same name from different places, which only a person can tell apart. The first 50. */
+  sameNames: z.array(z.strictObject({ kind: z.enum(STUDIO_MAP_KINDS), name: z.string(), ids: z.array(z.string()).max(20) })).max(50),
+})
+export type StudioMapDrafted = z.infer<typeof StudioMapDrafted>
 
 /** Who approved how many entries, and in which time. */
 export const StudioMapReviewers = z.strictObject({
@@ -304,4 +360,6 @@ export const STUDIO_MAP_ROUTES = {
   'studio.map.decide': defineRoute({
     ...own, id: 'studio.map.decide', method: 'POST', path: ENTRY, params: ofEntry, body: StudioMapDecide, response: StudioMapDecided, idempotency: 'supported', maxBodyBytes: 2 * STUDIO_PROJECT_LIMITS.fileBytes,
   }),
+  'studio.map.approve': defineRoute({ ...own, id: 'studio.map.approve', method: 'POST', path: `${MAP}/approvals`, params: ofProject, body: StudioMapApprove, response: StudioMapApproved, idempotency: 'supported' }),
+  'studio.map.drafts': defineRoute({ ...own, id: 'studio.map.drafts', method: 'POST', path: `${MAP}/drafts`, params: ofProject, body: StudioMapDrafts, response: StudioMapDrafted, idempotency: 'supported', maxBodyBytes: L.draftBytes }),
 } as const

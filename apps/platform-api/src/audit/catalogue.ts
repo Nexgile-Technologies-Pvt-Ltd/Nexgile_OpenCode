@@ -5930,6 +5930,12 @@ export const AUDIT_ACTIONS = {
     description: 'A person approved very many entries of the business map in a very short time. The map shows it to whoever may approve.',
     sample: { count: 50, seconds: 120 },
   },
+  'studio.map.drafts_put': {
+    targetType: 'studio_project',
+    details: z.strictObject({ from: z.string().max(64).regex(/^[a-z0-9][a-z0-9-]*$/), added: Count, updated: Count, proposed: Count, unchanged: Count, stayRemoved: Count }),
+    description: 'A person put drafts of a program into the business map: how many are new, changed, waiting beside what a person wrote, as before, or still out because somebody took them out.',
+    sample: { from: 'from-sql', added: 31, updated: 2, proposed: 1, unchanged: 204, stayRemoved: 3 },
+  },
   'studio.map.settings_changed': {
     targetType: 'studio_project',
     details: z.strictObject({ peopleForFinal: z.strictObject({ from: Count, to: Count }) }),

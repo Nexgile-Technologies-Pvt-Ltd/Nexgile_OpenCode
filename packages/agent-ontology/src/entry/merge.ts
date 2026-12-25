@@ -7,7 +7,7 @@
  */
 import type { Source } from '@nexgile/agent-spec/schema'
 import type { EntryKind } from '../kinds.ts'
-import { contentText, textDigest } from './canonical.ts'
+import { contentText, contentTextOrNull, textDigest } from './canonical.ts'
 import { changeContent, newEntry } from './change.ts'
 import { entryKey, keyOf, type Actor, type BusinessMap, type EntryContent, type EntryFields, type MapEntry, type Proposal } from './entry.ts'
 import { freeId, idFrom, sameNames, takenIds } from './map.ts'
@@ -142,7 +142,7 @@ async function joined(entry: MapEntry, { content, open, text, origin }: { conten
   // The machine corrects itself, also in what it says about its own draft.
   if (entry.lastFound === text) return { entry: isUntouched(entry) ? withOpen(entry, open) : entry, how: 'unchanged' }
   const known = { ...entry, origin, lastFound: text }
-  if (contentText(content) === contentText(entry.content)) return { entry: isUntouched(entry) ? withOpen(known, open) : known, how: 'unchanged' }
+  if (contentText(content) === contentTextOrNull(entry.content)) return { entry: isUntouched(entry) ? withOpen(known, open) : known, how: 'unchanged' }
   if (isUntouched(entry)) {
     const changed = changeContent(known, content, by, at)
     if (changed.ok) return { entry: withOpen(changed.entry, open), how: 'updated' }

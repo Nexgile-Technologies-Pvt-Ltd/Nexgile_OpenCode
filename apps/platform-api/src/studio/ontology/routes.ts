@@ -1,6 +1,6 @@
 /**
  * The routes of a project's business map (ONT-6, `STUDIO_MAP_ROUTES`; docs/agents/map-review.md). Every member reads. Who may approve
- * (Owners and Admins) decides. A project of another organisation is 404.
+ * (Owners and Admins) decides, and whoever may edit the package may add drafts. A project of another organisation is 404.
  */
 import type { STUDIO_MAP_ROUTES } from '@nexgile/platform-client'
 import { orgScope } from '../../authz/authorize.ts'
@@ -9,12 +9,16 @@ import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { actorOf } from '../projects/routes.ts'
 import type { StudioEnv } from '../projects/service.ts'
-import { decide, mapEntry, mapList, mapReviewers, setMap } from './service.ts'
+import { putDrafts } from './drafts.ts'
+import { approveTogether, decide, mapEntry, mapList, mapReviewers, setMap } from './service.ts'
 import { callerOf } from './view.ts'
 
 const READS: RateLimitRule = { key: 'user', limit: 600, windowSeconds: 60 }
 /** Somebody who only confirms what they know decides about one entry in a second. */
 const DECISIONS: RateLimitRule = { key: 'user', limit: 120, windowSeconds: 60 }
+
+/** A file of drafts can have thousands of entries. */
+const IMPORTS: RateLimitRule = { key: 'user', limit: 10, windowSeconds: 60 }
 
 const VIEW = { action: 'studio.project.view', orgFrom: 'params.orgId' } as const
 const DECIDE = { action: 'studio.entry.approve', orgFrom: 'params.orgId' } as const
@@ -54,6 +58,18 @@ export function studioMapHandlers(deps: AppDeps): Handlers<typeof STUDIO_MAP_ROU
       rateLimit: DECISIONS,
       audit: OWN_ROWS,
       handle: async (ctx, { params, body }) => decide(env, orgScope(ctx).tx, actorOf(ctx), await caller(ctx), params.projectId, { kind: params.kind, id: params.entryId }, body),
+    },
+    'studio.map.approve': {
+      authz: DECIDE,
+      rateLimit: DECISIONS,
+      audit: OWN_ROWS,
+      handle: async (ctx, { params, body }) => approveTogether(env, orgScope(ctx).tx, actorOf(ctx), await caller(ctx), params.projectId, body),
+    },
+    'studio.map.drafts': {
+      authz: { action: 'studio.package.edit', orgFrom: 'params.orgId' },
+      rateLimit: IMPORTS,
+      audit: OWN_ROWS,
+      handle: (ctx, { params, body }) => putDrafts(env, orgScope(ctx).tx, actorOf(ctx), params.projectId, { from: body.from, finds: body.entries }),
     },
   }
 }

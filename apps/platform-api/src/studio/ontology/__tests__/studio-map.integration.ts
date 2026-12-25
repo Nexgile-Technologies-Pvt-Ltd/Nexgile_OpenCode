@@ -47,13 +47,15 @@ async function auditOf(id: string): Promise<Record<string, AuditRow[]>> {
 const countsOf = async (id: string) => Object.fromEntries(Object.entries(await auditOf(id)).map(([action, rows]) => [action, rows.length]))
 
 describe('who may do what', () => {
-  type Call = { method: string; rest: string; body?: (id: string) => Promise<unknown>; decides?: true }
+  type Call = { method: string; rest: string; body?: (id: string) => Promise<unknown>; decides?: true; writes?: true }
   const CALLS: Record<keyof typeof STUDIO_MAP_ROUTES, Call> = {
     'studio.map.list': { method: 'GET', rest: '' },
     'studio.map.settings': { method: 'PATCH', rest: '', body: async () => ({ peopleForFinal: 1 }), decides: true },
     'studio.map.reviewers': { method: 'GET', rest: '/reviewers' },
     'studio.map.get': { method: 'GET', rest: `/entries/${RULE}` },
     'studio.map.decide': { method: 'POST', rest: `/entries/${RULE}`, body: async (id) => { const now = await m.entry(id, RULE); return { decision: 'approve', seen: now.digest, revision: now.revision } }, decides: true },
+    'studio.map.approve': { method: 'POST', rest: '/approvals', body: async (id) => { const now = await m.entry(id, OBJECT); return { entries: [{ ...keyOf(OBJECT), seen: now.digest, revision: now.revision }] } }, decides: true },
+    'studio.map.drafts': { method: 'POST', rest: '/drafts', body: async () => ({ from: 'from-sql', entries: [{ kind: 'object', content: { title: 'Found', source: { kind: 'database', ref: 'orders', place: 'public.found' } } }] }), writes: true },
   }
   for (const [route, call] of Object.entries(CALLS) as Array<[keyof typeof CALLS, Call]>) {
     test(`${route}: each role, another organisation 404, signed out 401`, async () => {
@@ -63,11 +65,11 @@ describe('who may do what', () => {
         const before = await versionsOf(id)
         for (const orgId of [m.c.orgA.id, m.c.orgB.id]) {
           const foreign = await m.w.call(m.c.members.B[role], call.method, m.url(id, call.rest, orgId), body)
-          expect([role, orgId === m.c.orgA.id ? 404 : foreign.status, foreign.status]).toEqual([role, foreign.status, orgId === m.c.orgB.id && call.decides && !['owner', 'admin'].includes(role) ? 403 : 404])
+          expect([role, orgId === m.c.orgA.id ? 404 : foreign.status, foreign.status]).toEqual([role, foreign.status, orgId === m.c.orgB.id && ((call.decides && !['owner', 'admin'].includes(role)) || (call.writes && role === 'viewer')) ? 403 : 404])
         }
         expect((await m.w.call(null, call.method, m.url(id, call.rest), body)).status).toBe(401)
         expect(await versionsOf(id)).toEqual(before)
-        const mayNot = call.decides === true && (role === 'editor' || role === 'viewer')
+        const mayNot = (call.decides === true && (role === 'editor' || role === 'viewer')) || (call.writes === true && role === 'viewer')
         const answer = await m.w.call(m.c.members.A[role], call.method, m.url(id, call.rest), body)
         expect([role, answer.status]).toEqual([role, mayNot ? 403 : 200])
         if (mayNot) expect(await versionsOf(id)).toEqual(before)

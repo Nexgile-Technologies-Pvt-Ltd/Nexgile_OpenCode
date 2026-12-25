@@ -66,6 +66,28 @@ and objects. Among equals, what a model wrote comes before what a key of the dat
 Who approved how many, and in which time, is there for every member. 50 approvals of one person within two minutes are marked, and written
 to the audit log once.
 
+## Several entries at once
+
+`POST /approvals` approves up to 50 entries that the person has seen, with one click and one new version of the project. Each entry comes
+with its own `seen` and `revision`, and gets its own line in the history and in the audit log. It is all of them or none: when one cannot be
+approved, the answer names every one that is in the way (`reason: some`, `entries`), and nothing changed.
+
+An action, a rule about money and an entry with a guess are never among them (`alone`): each needs a look of its own.
+
+## Drafts of a program
+
+`POST /drafts` takes what [`draft-map`](business-map.md#drafts-from-a-database) wrote: `kind`, `content` and `open` of each entry, up to 20,000
+in one call. They wait outside the package until a person decides about them. In the code, `putDrafts` in `drafts.ts` does the same for a program of the
+platform, which can also say which file of Knowledge a document is.
+
+- The same file twice changes nothing, so it can be read again every night.
+- A draft that nobody touched says what was found last. What a person changed or approved stays as it is, and the find waits beside it as a
+  proposal.
+- What a person took out stays out.
+- A file cannot approve anything: `state` and `approved` in it are not read.
+- An entry without a source is not taken, and neither is one with a value that no entry can have, such as a number with a point. The answer
+  counts both.
+
 ## Documents that a reader cannot open
 
 A source can be a document of Knowledge. When it was deleted, or the reader may not open it, the answer has its name and the place in it, and
@@ -73,8 +95,7 @@ not its words. Which of the two it is, is not said.
 
 ## The routes
 
-All of them are under `/api/v1/orgs/:orgId/studio/projects/:projectId/map`. Every member reads. Owners and Admins decide; everybody else
-gets 403. A project of another organisation answers 404.
+All of them are under `/api/v1/orgs/:orgId/studio/projects/:projectId/map`. Every member reads, and Owners and Admins decide. A project of another organisation answers 404.
 
 | Route | What it does |
 | --- | --- |
@@ -83,3 +104,5 @@ gets 403. A project of another organisation answers 404.
 | `GET /reviewers` | who approved, rejected and changed how many, and when somebody was very fast |
 | `GET /entries/:kind/:entryId` | one entry with its source, what is open, what changed since the approval, its history, and why the reader cannot approve it |
 | `POST /entries/:kind/:entryId` | a decision |
+| `POST /approvals` | up to 50 entries approved together |
+| `POST /drafts` | drafts of a program. Everybody who may edit the project can send them |

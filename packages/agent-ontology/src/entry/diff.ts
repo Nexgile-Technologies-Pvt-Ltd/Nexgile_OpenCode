@@ -1,6 +1,6 @@
 /** What is different between two maps: for the watch, which looks what a change touches, and for the page. */
 import type { EntryState } from '@nexgile/agent-spec/schema'
-import { contentText } from './canonical.ts'
+import { contentTextOrNull } from './canonical.ts'
 import { keyOf, type BusinessMap, type EntryContent, type MapEntry } from './entry.ts'
 
 /** One field that changed. The path names a group's fields; a list is compared as a whole. `undefined` means: it is not there. */
@@ -33,8 +33,10 @@ export function diffMaps(before: BusinessMap, after: BusinessMap): EntryChange[]
   return changes.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
 }
 
+/** The fields that differ. Never throws, also not for a content that nobody could approve: the page shows the person what is in the file. */
 export function diffContents(before: EntryContent, after: EntryContent): FieldChange[] {
-  if (contentText(before) === contentText(after)) return []
+  const text = contentTextOrNull(before)
+  if (text !== null && text === contentTextOrNull(after)) return []
   const changes: FieldChange[] = []
   walk(before, after, [], changes)
   return changes.filter((change) => !(change.path[0] === 'source' && change.path.at(-1) === 'read_at'))
