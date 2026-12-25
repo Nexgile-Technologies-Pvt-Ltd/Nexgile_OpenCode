@@ -74,17 +74,30 @@ export function placesIn({ part, file, known }: Here): Place[] {
   }
 }
 
+const known = new WeakMap<Here, Place[]>()
+/** The place of an expression or a value that this path is, or stands in. A form asks for each of its fields, so the list is made once. */
+export function placeFor(here: Here, path: ProblemPath): Place | undefined {
+  const places = known.get(here) ?? placesIn(here)
+  known.set(here, places)
+  return places.filter(({ form, path: of }) => (form === 'value' ? of.length <= path.length : of.length === path.length) && of.every((name, index) => name === path[index])).sort((a, b) => b.path.length - a.path.length)[0]
+}
+
+/** What the package says about the value at this path, when it stands in a place for a value. */
+export function dataFor(place: Place, path: ProblemPath): DataSchema | null {
+  let into: DataSchema | undefined = place.form === 'value' ? place.into : undefined
+  for (const name of path.slice(place.path.length)) into = typeof name === 'number' ? (into?.type === 'array' ? into.items : undefined) : into?.type === 'object' ? into.properties[name] : undefined
+  return into ?? null
+}
+
 /** Null when no expression and no reference can stand here. */
 export function around(here: Here, path: ProblemPath): Around | null {
-  const place = placesIn(here).filter(({ form, path: of }) => (form === 'value' ? of.length <= path.length : of.length === path.length) && of.every((name, index) => name === path[index])).sort((a, b) => b.path.length - a.path.length)[0]
+  const place = placeFor(here, path)
   if (!place) {
     // A condition in a cell of a decision table
     if (here.part === 'rules' && path.at(-1) === 'expr') return { form: 'expression', references: referencesOf({ input: typeOfData(objectOf((here.file as { input?: unknown }).input)), hasNoRun: true }), into: null }
     return null
   }
-  let into: DataSchema | undefined = place.form === 'value' ? place.into : undefined
-  for (const name of path.slice(place.path.length)) into = typeof name === 'number' ? (into?.type === 'array' ? into.items : undefined) : into?.type === 'object' ? into.properties[name] : undefined
-  return { form: place.form, references: referencesOf(place.types), into: into ?? null }
+  return { form: place.form, references: referencesOf(place.types), into: dataFor(place, path) }
 }
 
 export const fits = ({ type }: Referred, into: DataSchema): boolean => whyNotInto(type, into) === null

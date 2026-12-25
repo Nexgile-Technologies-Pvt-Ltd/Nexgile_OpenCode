@@ -1,0 +1,352 @@
+/** What a form shows, for every field that the format has, and whether the file takes what a person can fill in there. */
+import { describe, expect, test } from 'bun:test'
+import { bytes, good } from '../../check/__tests__/helpers.ts'
+import { referencesOf } from '../../changes/references.ts'
+import { edit } from '../../edit/index.ts'
+import type { PackageFiles } from '../../files/index.ts'
+import { valueOfFile } from '../../files/index.ts'
+import { jsonSchemaOf, type JsonSchema } from '../../hints/json-schema.ts'
+import { PACKAGE_PARTS, partOfPath, readPart, type Json, type PartName, type StepPath } from '../../schema/index.ts'
+import { formAt, namedAt, newEntry, referencesFor, textOfValue, valueInWay, valueOfText, waysOfEntry, type FormField } from '../index.ts'
+
+const EXAMPLES = (['refund', 'everything', 'credit', 'complaints'] as const).map(good)
+const refund = EXAMPLES[0]!
+const FLOW = 'workflows/refund.yaml'
+const ACTION = 'ontology/actions/book-refund.yaml'
+const RULE = 'ontology/rules/refund-allowed.yaml'
+
+const inside = ({ input }: FormField): FormField[] => (input.kind === 'group' || input.kind === 'named' ? input.fields : input.kind === 'list' ? input.items : [])
+/** A field and all in it. */
+const all = (field: FormField): FormField[] => [field, ...inside(field).flatMap(all)]
+const form = (files: PackageFiles, file: string, path: StepPath = []) => {
+  const found = formAt(files, file, path)
+  if (!found) throw new Error(`There is no form for ${file}.`)
+  return found
+}
+/** The whole form of a file, with the forms of its steps, which the picture shows one by one. */
+function whole(files: PackageFiles, file: string, path: StepPath = []): FormField[] {
+  const fields = all(form(files, file, path))
+  return [...fields, ...fields.flatMap(({ input, value, path: at }) => (input.kind === 'steps' && Array.isArray(value) ? value.flatMap((_, index) => whole(files, file, [...at, index])) : []))]
+}
+const fieldAt = (files: PackageFiles, file: string, path: StepPath): FormField => {
+  const found = whole(files, file).find((one) => one.path.join('/') === path.join('/'))
+  if (!found) throw new Error(`There is no field ${path.join('/')} in ${file}.`)
+  return found
+}
+/** Every group of the format with its fields, as `retry: attempts wait errors`. */
+function fieldsOf(schemas: Iterable<JsonSchema>, root: JsonSchema): Set<string> {
+  const [found, seen] = [new Set<string>(), new Set<JsonSchema>()]
+  const walk = (schema: JsonSchema | boolean | undefined) => {
+    if (typeof schema !== 'object' || seen.has(schema)) return
+    seen.add(schema)
+    if (schema.$ref) walk(root.$defs?.[schema.$ref.replace('#/$defs/', '')])
+    const names = Object.keys(schema.properties ?? {})
+    for (const [name, inner] of Object.entries(schema.properties ?? {})) {
+      found.add(`${name} beside ${names.join(' ')}${kindOf(schema)}`)
+      walk(inner)
+    }
+    for (const inner of [schema.additionalProperties, schema.items, ...(schema.prefixItems ?? []), ...(schema.anyOf ?? []), ...(schema.oneOf ?? []), ...(schema.allOf ?? [])]) walk(inner)
+  }
+  for (const one of schemas) walk(one)
+  return found
+}
+const kindOf = ({ properties = {} }: JsonSchema) => `, ${String(properties.kind?.const ?? properties.type?.const ?? '')}`
+
+const PARTS = (Object.keys(PACKAGE_PARTS) as PartName[]).filter((part) => part !== 'policies')
+
+/** What a person fills in: another value of what the form offers. */
+function filled({ input, value, name }: FormField): Json | undefined {
+  switch (input.kind) {
+    case 'choice': return input.options.find((one) => one !== value) ?? input.options[0]
+    case 'number': return input.least ?? input.most ?? 7
+    case 'yesNo': return value !== true
+    case 'name': return input.names.find((one) => one.name !== value)?.name
+    case 'text': return {
+      line: 'Something else', lines: 'Some words.\nAnd a second line.', expression: 'true', duration: '3h', amount: '12.50', currency: 'USD', date: '2028-02-29', moment: '2028-02-29T10:00:00Z', role: 'role:somebody',
+      owner: 'person:mia', time_zone: 'Asia/Tokyo', schedule: '5 4 * * 1', id: 'another-id', field_name: 'other_name', code: undefined,
+    }[input.form]
+    default: return undefined
+    case 'any': return typeof name === 'string' ? 'a fixed text' : undefined
+  }
+}
+
+/** What only two fields together make wrong, or a query that is no query: the check says it when both are there. */
+const BETWEEN = /is larger than the largest|longer than the deadline|"GET" sends no body|Write either "more"|begins with "select"|for_person/
+
+describe('every field of the format', () => {
+  const shown = new Map(EXAMPLES.map((files) => [files, [...files.keys()].filter((file) => !file.endsWith('.cedar')).map((file) => ({ file, fields: whole(files, file) }))]))
+
+  test('is in the form of some example', () => {
+    const missing = new Set(PARTS.flatMap((part) => [...fieldsOf([jsonSchemaOf(part)], jsonSchemaOf(part))]))
+    for (const forms of shown.values()) for (const { fields } of forms) for (const field of fields) {
+      if (field.input.kind !== 'group') continue
+      const known = field.input.fields.filter(({ isUnknown }) => !isUnknown)
+      const kind = known.find(({ name, input }) => (name === 'kind' || name === 'type') && input.kind === 'choice' && input.options.length === 1)
+      for (const { name } of known) missing.delete(`${String(name)} beside ${known.map((one) => one.name).join(' ')}, ${kind?.input.kind === 'choice' ? String(kind.input.options[0]) : ''}`)
+    }
+    expect([...missing]).toEqual([])
+  })
+  test('says what it means, and none is a mystery', () => {
+    const [silent, open] = [new Set<string>(), new Set<string>()]
+    for (const forms of shown.values()) for (const { file, fields } of forms) for (const { name, about, input, isUnknown, path } of fields) {
+      const holder = fields.find((one) => one.path.join('/') === path.slice(0, -1).join('/'))
+      if (typeof name === 'number' || holder?.input.kind === 'named' || isUnknown || path.length === 0) continue
+      const isMark = input.kind === 'choice' && input.options.length === 1
+      if (about === undefined && !isMark) silent.add(String(name))
+      if (input.kind === 'any') open.add(`${partOfPath(file)!.part} ${path.map((one) => (typeof one === 'number' ? '*' : one)).join('.')}`)
+    }
+    // These say it with their name, or hold what the package itself describes
+    expect([...silent].sort()).toMatchSnapshot('without a sentence')
+    expect([...open].sort()).toMatchSnapshot('any value')
+  })
+  test('takes what a person can fill in: the file says it, and the format finds nothing wrong at this place', () => {
+    const done = new Set<string>()
+    const wrong: string[] = []
+    for (const [files, forms] of shown) for (const { file, fields } of forms) {
+      const { part } = partOfPath(file)!
+      for (const field of fields) {
+        const value = filled(field)
+        const { path, name } = field
+        const what = `${part} ${path.filter((one) => typeof one === 'string').slice(-3).join('.')} ${field.input.kind}`
+        // The id of a file and of a step goes along to who uses it, and `edit` has its own tests for that
+        if (value === undefined || field.isUnknown || field.isIdle || done.has(what) || name === 'id' || (part === 'skills' && name === 'name')) continue
+        done.add(what)
+        const next = edit(files, { do: 'setField', file, path, value })
+        if (!next.ok) throw new Error(`${what}: ${next.problem.message}`)
+        const read = readPart(PACKAGE_PARTS[part].schema, valueOfFile(file, next.files.get(file)!))
+        for (const problem of read.ok ? [] : read.problems) if (problem.path.join('/').startsWith(path.join('/')) && !BETWEEN.test(problem.message)) wrong.push(`${what} ${JSON.stringify(value)}: ${problem.message}`)
+      }
+    }
+    expect(wrong).toEqual([])
+    expect(done.size).toBeGreaterThan(250)
+  }, 30_000)
+})
+
+describe('a field with several forms', () => {
+  test('each of them is recognised again, everywhere', () => {
+    const found = new Map<string, string[]>()
+    for (const files of EXAMPLES) for (const file of files.keys()) {
+      if (file.endsWith('.cedar')) continue
+      for (const field of whole(files, file)) {
+        const place = `${partOfPath(file)!.part} ${field.path.map((one) => (typeof one === 'number' ? '*' : one)).join('.').replace(/^.*steps\.\*/, 'step').replace(/(?:properties|fields)\.\w+$/, 'field')}`
+        if (field.ways.length === 0 || found.has(place)) continue
+        found.set(place, field.ways.map(({ id }) => id))
+        expect([place, new Set(field.ways.map(({ id }) => id)).size]).toEqual([place, field.ways.length])
+        for (const { id } of field.ways) {
+          const value = valueInWay(files, file, field.path, id)
+          const next = edit(files, { do: 'setField', file, path: field.path, value })
+          if (!next.ok) throw new Error(`${place} ${id}: ${next.problem.message}`)
+          expect([place, id, form(next.files, file, field.path).way]).toEqual([place, id, id])
+        }
+      }
+    }
+    expect(Object.fromEntries([...found].sort())).toMatchSnapshot()
+  }, 30_000)
+  test('what both forms have goes along, and nothing that looks like a decision is filled in', () => {
+    const [money, own] = [valueInWay(refund, ACTION, ['limit'], 'actions'), valueInWay(refund, ACTION, ['approval'], 'never')]
+    expect(money).toEqual({ count_of: 'actions', per: 'day', for: 'agent' })
+    expect(own).toEqual({ when: 'never' })
+    expect(valueInWay(refund, ACTION, ['limit'], 'none')).toEqual({ max: 'none' })
+    expect(valueInWay(refund, ACTION, ['limit'], 'list')).toEqual([{ sum_of: '${input.amount}', currency: 'EUR', max: '5000.00', per: 'day', for: 'agent' }])
+    const without = edit(refund, { do: 'setField', file: ACTION, path: ['limit'] })
+    if (!without.ok) throw new Error()
+    expect(valueInWay(without.files, ACTION, ['limit'], 'sum_of')).toEqual({ sum_of: '' })
+    expect(form(without.files, ACTION, ['limit'])).toMatchObject({ value: undefined, isRequired: true, input: { kind: 'open' }, ways: [{ id: 'sum_of' }, { id: 'actions' }, { id: 'none' }, { id: 'list' }] })
+    expect(valueInWay(refund, ACTION, ['limit'], 'gone')).toBeUndefined()
+    // The form that it has already loses nothing, and an empty field is not worth taking along
+    expect(valueInWay(refund, ACTION, ['call'], 'method')).toEqual(form(refund, ACTION, ['call']).value as Json)
+    const half = edit(refund, { do: 'setField', file: ACTION, path: ['limit'], value: { sum_of: '', currency: '', max: '', per: 'day' } })
+    if (!half.ok) throw new Error()
+    expect(valueInWay(half.files, ACTION, ['limit'], 'actions')).toEqual({ count_of: 'actions', per: 'day' })
+    const never = edit(refund, { do: 'setField', file: ACTION, path: ['approval'], value: { when: 'never' } })
+    if (!never.ok) throw new Error()
+    expect(valueInWay(never.files, ACTION, ['approval'], 'by')).toEqual({ by: '' })
+    // "at least 500" is no value that can stand in a list of values
+    expect([valueInWay(refund, RULE, ['table', 'rows', 0, 'when', 'amount'], 'list'), valueInWay(refund, RULE, ['table', 'rows', 0, 'when', 'amount'], 'more')]).toEqual([[], { more: '', at_most: '5000.00' }])
+  })
+  test('one that nobody has chosen, and one of a newer version', () => {
+    const file = 'workflows/x.yaml'
+    const at = (step: string) => form(new Map(refund).set(file, bytes(`id: x\nsteps:\n  - ${step}\n`)), file, ['steps', 0])
+    expect(at('{ id: a, title: A }')).toMatchObject({ input: { kind: 'open' }, value: { id: 'a', title: 'A' } })
+    expect(at('{ id: a, kind: dance }').way).toBeUndefined()
+    expect(at('{ id: a, kind: wait }').way).toBe('wait')
+  })
+})
+
+describe('the names of things', () => {
+  test('where the package names something, the form knows what it is, and offers it', () => {
+    for (const files of EXAMPLES) for (const file of files.keys()) {
+      if (file.endsWith('.cedar')) continue
+      const { part } = partOfPath(file)!
+      const fields = new Map(whole(files, file).map((field) => [field.path.join('/'), field]))
+      for (const { part: named, id, path } of referencesOf(part, valueOfFile(file, files.get(file)!) as Json)) {
+        if (path[0] === 'start' || path[0] === 'made_from' || path[0] === 'depends_on' || (part === 'workflows' && path.at(-1) === 'connection')) continue
+        const { input } = fields.get(path.join('/'))!
+        if (input.kind !== 'name') throw new Error(`${file} ${path.join('.')} is no name.`)
+        const before = input.of.find((one) => one.part === named)?.before ?? ''
+        expect([file, path, namedAt(part, path).map((one) => one.part)]).toEqual([file, path, expect.arrayContaining([named])])
+        const isThere = named === 'connections' || named === 'models' || [...files.keys()].some((one) => partOfPath(one)?.part === named && partOfPath(one)?.id === id)
+        // Nothing asks itself for help, and a fault names a read or an action
+        if (isThere && id !== partOfPath(file)!.id) expect([file, path, before + id, input.names.map(({ name }) => name)]).toEqual([file, path, before + id, expect.arrayContaining([before + id])])
+      }
+    }
+  })
+  test('with their titles, also when there is none yet', () => {
+    const agent = fieldAt(refund, FLOW, ['steps', 0, 'agent'])
+    expect(agent.input).toMatchObject({ kind: 'name', of: [{ part: 'agents', before: '' }], names: [{ name: 'letter-reader', title: 'Reads the letter of the customer' }] })
+    const empty: PackageFiles = new Map([['agents/a.yaml', bytes('id: a\ntools: [""]\n')]])
+    expect(fieldAt(empty, 'agents/a.yaml', ['model']).input).toEqual({ kind: 'name', names: [], of: [{ part: 'models', before: '' }] })
+    expect(fieldAt(empty, 'agents/a.yaml', ['tools', 0]).input).toEqual({ kind: 'name', names: [], of: [{ part: 'reads', before: 'read:' }, { part: 'actions', before: 'action:' }, { part: 'rules', before: 'rule:' }] })
+  })
+  test('of a list where each stands once: the one that is there and the ones that are free', () => {
+    const names = (path: StepPath) => {
+      const { input } = fieldAt(refund, FLOW, path)
+      return input.kind === 'name' ? input.names.map(({ name }) => name) : null
+    }
+    expect([names(['input', 'required', 0]), names(['input', 'required', 1])]).toEqual([['invoiceId'], ['letter']])
+  })
+})
+
+describe('a field that would say nothing', () => {
+  const idle = (file: string, content: string, path: StepPath = []) => {
+    const { input } = form(new Map([[file, bytes(content)]]), file, path)
+    if (input.kind !== 'group') throw new Error()
+    return input.fields.filter(({ isIdle }) => isIdle).map(({ name }) => name).sort()
+  }
+  test('is not offered: a wait has one of three ends, a test one thing to try, and only an amount has a currency', () => {
+    const wait = (rest: string) => idle('workflows/x.yaml', `id: x\nsteps:\n  - { id: a, kind: wait${rest} }\n`, ['steps', 0])
+    expect(wait('')).toEqual(['deadline', 'key', 'output'])
+    expect(wait(', for: 2d')).toEqual(['deadline', 'event', 'key', 'output', 'until'])
+    expect(wait(', until: ""')).toEqual(['deadline', 'key', 'output'])
+    expect(wait(', event: paid')).toEqual(['for', 'until'])
+    expect(idle('tests/x.yaml', 'id: x\n')).toEqual([])
+    expect(idle('tests/x.yaml', 'id: x\nrule: may-close\n')).toEqual(['action', 'agent', 'workflow'])
+    const field = (rest: string) => idle('ontology/objects/x.yaml', `id: x\nfields:\n  a: { type: string${rest} }\n`, ['fields', 'a'])
+    expect(field('')).toEqual(['currency', 'currency_field', 'maximum', 'minimum', 'sent_as'])
+    expect(field(', format: decimal')).toEqual([])
+    expect(field(', format: decimal, currency: EUR')).toEqual(['currency_field'])
+    expect(field(', format: decimal, currency_field: b')).toEqual(['currency'])
+  })
+  test('and one that is written all the same stays to be seen', () => {
+    expect(idle('workflows/x.yaml', 'id: x\nsteps:\n  - { id: a, kind: wait, for: 2d, key: "${input.a}" }\n', ['steps', 0])).toEqual(['deadline', 'event', 'output', 'until'])
+  })
+})
+
+describe('what goes into a step', () => {
+  test('the fields of what it uses, with those that have to be there', () => {
+    const { input } = form(refund, FLOW, ['steps', 3, 'branches', 0, 'steps', 0, 'with'])
+    if (input.kind !== 'named') throw new Error()
+    expect(input.canAdd).toBe(false)
+    expect(input.fields.map(({ name, isRequired, isFree, input: { kind }, takes }) => [name, isRequired, isFree, kind, takes?.form, takes?.into?.type])).toEqual([['invoiceId', true, false, 'text', 'value', 'string'], ['amount', true, false, 'text', 'value', 'string']])
+  })
+  test('also before anything is filled in', () => {
+    const files = edit(refund, { do: 'setField', file: FLOW, step: 'book', path: ['with'] })
+    if (!files.ok) throw new Error()
+    const { input } = form(files.files, FLOW, ['steps', 3, 'branches', 0, 'steps', 0, 'with'])
+    if (input.kind !== 'named') throw new Error()
+    expect(input.fields.map(({ name, value, input: how, takes }) => [name, value, how.kind === 'text' ? how.form : how.kind, takes?.into?.type])).toEqual([['invoiceId', undefined, 'line', 'string'], ['amount', undefined, 'amount', 'string']])
+  })
+  test('is asked for when the step cannot be without it, and only there', () => {
+    const asked = (file: string, path: StepPath) => fieldAt(EXAMPLES[1]!.has(file) ? EXAMPLES[1]! : refund, file, path).isRequired
+    expect(form(refund, FLOW, ['steps', 3, 'branches', 0, 'steps', 0]).input).toMatchObject({ fields: expect.arrayContaining([expect.objectContaining({ name: 'with', isRequired: true })]) })
+    // The check takes the fields of the same name by itself, a rule has a table or expressions, and a row says what matters to it
+    expect([asked(ACTION, ['check', 'with']), asked(RULE, ['expressions']), asked(RULE, ['table', 'rows', 0, 'when', 'amount']), asked(RULE, ['table', 'rows', 0, 'then', 'allowed'])]).toEqual([false, false, false, true])
+    expect(asked('tests/small-refund.yaml', ['input'])).toBe(true)
+  })
+  test('can be an expression where the file says nothing yet, and in a cell of a table', () => {
+    const takes = (path: StepPath) => fieldAt(refund, ACTION, path)
+    expect([takes(['call', 'body']).takes, takes(['call', 'is_error']).takes, takes(['call', 'is_error']).input]).toEqual([{ form: 'value', into: null }, { form: 'expression', into: null }, { kind: 'text', form: 'expression', most: 2000 }])
+    const cell = edit(refund, { do: 'setField', file: RULE, path: ['table', 'rows', 0, 'when', 'amount'], value: { expr: '' } })
+    if (!cell.ok) throw new Error()
+    expect(fieldAt(cell.files, RULE, ['table', 'rows', 0, 'when', 'amount', 'expr'])).toMatchObject({ isMark: true, takes: { form: 'expression', into: null } })
+  })
+  test('is chosen from what is known there, those that fit first', () => {
+    const own = new Map(refund).set('workflows/x.yaml', bytes('id: x\ninput: { type: object, properties: { amount: { type: boolean }, sum: { type: string, format: decimal, currency: EUR } } }\nsteps:\n  - { id: book, title: Book, kind: action, action: book-refund, with: { amount: "" } }\n'))
+    expect(referencesFor(own, 'workflows/x.yaml', ['steps', 0, 'with', 'amount']).map(({ name, fits }) => [name, fits])).toEqual([['input.sum', true], ['input.amount', false], ['input', false], ['run.id', false], ['run.caseId', false], ['run.startedAt', false]])
+
+    const at = (field: string) => referencesFor(refund, FLOW, ['steps', 3, 'branches', 0, 'steps', 0, 'with', field])
+    expect(at('amount').slice(0, 2).map(({ text, fits, step }) => [text, fits, step])).toEqual([['${steps.read-letter.output.amount}', true, 'read-letter'], ['${steps.invoice.output.amount}', true, 'invoice']])
+    expect(at('invoiceId').slice(0, 2).map(({ name }) => name)).toEqual(['steps.invoice.output.invoiceId', 'input.invoiceId'])
+    expect(at('invoiceId')[1]).toEqual({ name: 'input.invoiceId', text: '${input.invoiceId}', type: { kind: 'text' }, isOptional: false, fits: true })
+    expect(at('amount').find(({ name }) => name === 'steps.decide.output.allowed')).toMatchObject({ fits: false, type: { kind: 'boolean' } })
+    // Nothing that comes later, and nothing of the step itself
+    expect(at('amount').some(({ step }) => step === 'book' || step === 'booked')).toBe(false)
+    expect(at('amount').filter(({ fits }) => fits).length).toBe(at('amount').findIndex(({ fits }) => !fits))
+  })
+  test('in a loop its item, in a check the answer of the read, and nothing where nothing can stand', () => {
+    const all = EXAMPLES[1]!
+    const loop = whole(all, 'workflows/everything.yaml').find(({ path, name, value }) => name === 'steps' && path.length > 1 && Array.isArray(value) && whole(all, 'workflows/everything.yaml').some((one) => one.path.join('/') === [...path.slice(0, -1), 'items'].join('/')))!
+    expect(referencesFor(all, 'workflows/everything.yaml', [...loop.path, 0, 'when']).map(({ name }) => name)).toEqual(expect.arrayContaining(['item', 'index']))
+    expect(referencesFor(refund, ACTION, ['check', 'expect']).map(({ name }) => name)).toEqual(expect.arrayContaining(['output.status', 'input.amount']))
+    expect([referencesFor(refund, ACTION, ['title']), referencesFor(refund, 'agents/letter-reader.yaml', ['model']), referencesFor(refund, 'nowhere.yaml', ['a'])]).toEqual([[], [], []])
+  })
+})
+
+describe('a new entry', () => {
+  test('has a free id from its form, and nothing else that was not chosen', () => {
+    expect(waysOfEntry(refund, FLOW, ['triggers'])).toEqual(['manual', 'api', 'event', 'schedule'])
+    expect(newEntry(refund, FLOW, ['triggers'], 'schedule')).toEqual({ id: 'schedule', kind: 'schedule' })
+    let files = refund
+    for (let count = 0; count < 3; count++) {
+      const next = edit(files, { do: 'setField', file: FLOW, path: ['triggers', 2 + count], value: newEntry(files, FLOW, ['triggers'], 'manual') })
+      if (!next.ok) throw new Error(next.problem.message)
+      files = next.files
+    }
+    expect((valueOfFile(FLOW, files.get(FLOW)!) as { triggers: { id: string }[] }).triggers.map(({ id }) => id)).toEqual(['by-hand', 'from-mailbox', 'manual', 'manual-2', 'manual-3'])
+  })
+  test('of a question has a name that an expression can use', () => {
+    const list: StepPath = ['steps', 3, 'branches', 0, 'steps', 0, 'on_failure', 'steps', 0, 'form']
+    expect(newEntry(refund, FLOW, list, 'choice')).toEqual({ id: 'field', kind: 'choice' })
+    const next = edit(refund, { do: 'setField', file: FLOW, path: [...list, 1], value: { id: 'field', kind: 'text' } })
+    if (!next.ok) throw new Error()
+    expect(newEntry(next.files, FLOW, list, 'date')).toEqual({ id: 'field2', kind: 'date' })
+  })
+  test('of simple things is an empty one, and one without an id has none', () => {
+    expect(newEntry(refund, 'agents/letter-reader.yaml', ['tools'])).toBe('')
+    expect(newEntry(refund, 'tests/small-refund.yaml', ['expect', 'actions'])).toEqual({})
+    expect(newEntry(refund, 'ontology/rules/refund-allowed.yaml', ['table', 'rows'])).toEqual({ id: 'row' })
+    expect(newEntry(refund, FLOW, ['steps', 3, 'branches'])).toEqual({ id: 'branch' })
+    expect(newEntry(refund, 'nowhere.yaml', ['a'])).toBeNull()
+  })
+})
+
+describe('any value as a text', () => {
+  test('and back', () => {
+    for (const value of [null, true, 12, '12', 'yes', 'a: b', '', 'Two\nlines', [], {}, [1, { a: [2] }], { a: { b: 'c' }, d: ['e'] }] as Json[]) expect([value, valueOfText(textOfValue(value))]).toEqual([value, { ok: true, value }])
+    expect(textOfValue({ invoices: [{ id: 'INV-1', open: true }] })).toBe('invoices:\n  - { id: INV-1, open: true }')
+    expect(textOfValue('INV-1')).toBe('INV-1')
+  })
+  test('that nobody can read says why and where', () => {
+    expect(valueOfText('a: [1')).toMatchObject({ ok: false, message: expect.any(String) })
+    expect(valueOfText('a: 1\nb: 2\na: 3')).toMatchObject({ ok: false, line: 3, message: expect.stringContaining('"a" is there twice') })
+    expect(valueOfText('a: &x 1\nb: *x').ok).toBe(false)
+  })
+})
+
+describe('files that are not whole', () => {
+  test('a field that this version does not know is shown, and stays', () => {
+    const files = new Map(refund).set('agents/letter-reader.yaml', bytes('id: letter-reader\nx-color: green\nbudget: { money: { amount: "1", currency: EUR, tip: 3 } }\n'))
+    const unknown = all(form(files, 'agents/letter-reader.yaml')).filter(({ isUnknown }) => isUnknown)
+    expect(unknown.map(({ path, value }) => [path, value])).toEqual([[['budget', 'money', 'tip'], 3], [['x-color'], 'green']])
+  })
+  test('a number has only the ends that somebody chose', () => {
+    const file = 'ontology/objects/x.yaml'
+    const files: PackageFiles = new Map([[file, bytes('id: x\nfields: { a: { type: integer, enum: [1] } }\n')]])
+    expect([fieldAt(files, file, ['fields', 'a', 'enum', 0]).input, fieldAt(refund, 'agents/letter-reader.yaml', ['max_tool_calls']).input]).toEqual([{ kind: 'number' }, { kind: 'number', least: 0, most: 1000 }])
+  })
+  test('a file that is not there has an empty form, one with a mistake has none, and a policy is a text', () => {
+    expect(form(refund, 'agents/new.yaml').input).toMatchObject({ kind: 'group' })
+    expect(formAt(new Map(refund).set(FLOW, bytes('id: [\n')), FLOW)).toBeNull()
+    expect(formAt(refund, 'readme.txt')).toBeNull()
+    expect(form(refund, 'policies/refund.cedar')).toMatchObject({ path: [], input: { kind: 'text', form: 'code' }, value: expect.stringContaining('permit') })
+  })
+  test('nonsense at any place never ends the form with an error', () => {
+    for (const file of [FLOW, ACTION, 'agents/letter-reader.yaml', 'ontology/rules/refund-allowed.yaml', 'tests/small-refund.yaml', 'models.yaml']) {
+      const names = whole(refund, file).filter(({ path, value }) => path.length > 0 && path.length < 4 && value !== undefined).map(({ path }) => path)
+      for (const path of names) for (const value of [null, 7, 'x', [], {}, [null], { x: 1 }] as Json[]) {
+        const next = edit(refund, { do: 'setField', file, path, value })
+        if (next.ok) whole(next.files, file)
+      }
+    }
+  }, 60_000)
+})

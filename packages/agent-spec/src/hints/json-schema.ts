@@ -13,6 +13,13 @@ export interface JsonSchema {
   const?: unknown
   enum?: unknown[]
   pattern?: string
+  format?: string
+  minLength?: number
+  maxLength?: number
+  minimum?: number
+  maximum?: number
+  minItems?: number
+  maxItems?: number
   properties?: Record<string, JsonSchema>
   required?: string[]
   additionalProperties?: boolean | JsonSchema
@@ -49,7 +56,7 @@ function ways(root: JsonSchema, schema: JsonSchema, depth = 0): JsonSchema[] {
 const typeOf = (value: unknown): string => (Array.isArray(value) ? 'array' : value === null ? 'null' : typeof value === 'number' ? 'number' : typeof value === 'object' ? 'object' : typeof value)
 
 /** How much of a value speaks against a schema. A file is half-written here, so what is missing says nothing. */
-function against(schema: JsonSchema, value: unknown): number {
+export function against(schema: JsonSchema, value: unknown): number {
   if (value === undefined || value === null || value === '') return 0
   const type = typeOf(value)
   if (schema.type !== undefined && schema.type !== type && !(schema.type === 'integer' && type === 'number')) return 100
@@ -82,12 +89,22 @@ export function schemasAt(part: PartName, value: unknown, path: ProblemPath, isO
   let now = value
   for (const [index, name] of path.entries()) {
     now = Array.isArray(now) ? now[Number(name)] : isFields(now) && Object.hasOwn(now, name) ? now[name as string] : undefined
-    const inner = here.flatMap((schema): JsonSchema[] => {
-      if (typeof name === 'number') return schema.type === 'array' ? [schema.prefixItems?.[name] ?? schema.items ?? {}] : []
-      if (schema.properties && Object.hasOwn(schema.properties, name)) return [schema.properties[name]!]
-      return typeof schema.additionalProperties === 'object' ? [schema.additionalProperties] : []
-    })
-    here = fit(inner.flatMap((schema) => ways(root, schema)), now, index + 1)
+    here = fit(inside(root, here, name), now, index + 1)
   }
   return here
+}
+
+function inside(root: JsonSchema, schemas: readonly JsonSchema[], name: string | number): JsonSchema[] {
+  return schemas.flatMap((schema): JsonSchema[] => {
+    if (typeof name === 'number') return schema.type === 'array' ? [schema.prefixItems?.[name] ?? schema.items ?? {}] : []
+    if (schema.properties && Object.hasOwn(schema.properties, name)) return [schema.properties[name]!]
+    return typeof schema.additionalProperties === 'object' ? [schema.additionalProperties] : []
+  }).flatMap((schema) => ways(root, schema))
+}
+
+/** Every form that the value at a place can have, whatever stands there now: a form offers them all. What stands around it decides as in `schemasAt`. */
+export function formsAt(part: PartName, value: unknown, path: ProblemPath): JsonSchema[] {
+  const root = schemaOf(part)
+  const last = path.at(-1)
+  return last === undefined ? ways(root, root) : inside(root, schemasAt(part, value, path.slice(0, -1)), last)
 }

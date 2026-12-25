@@ -9,6 +9,8 @@ export interface Name {
   title?: string
   about?: string
   isRequired?: boolean
+  /** For a field of an input or an output: what it holds (`Data`), as far as the file says it. */
+  shape?: unknown
 }
 
 /** Above this, the titles are not read: they would cost more than they say. */
@@ -28,7 +30,7 @@ const models = (here: Here): Name[] => Object.entries(fieldsAt(here.value('model
 /** The fields of an input or an output (`ObjectData`). */
 function fieldsOf(shape: unknown): Name[] {
   const required = listAt(shape, ['required'])
-  return Object.entries(fieldsAt(shape, ['properties'])).map(([name, value]) => ({ name, ...(isFields(value) && about(value)), isRequired: required.includes(name) }))
+  return Object.entries(fieldsAt(shape, ['properties'])).map(([name, value]) => ({ name, ...(isFields(value) && about(value)), isRequired: required.includes(name), shape: value }))
 }
 /** The fields of a business object. */
 const fieldsOfObject = (here: Here, id: string, before = ''): Name[] => Object.entries(fieldsAt(here.value('objects', id), ['fields'])).map(([name, value]) => ({ name: before + name, ...(isFields(value) && about(value)) }))
@@ -65,6 +67,8 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
   const last = path.at(-1)
   // The names of the fields that have to be there, beside the fields themselves
   if (path.at(-2) === 'required' && typeof last === 'number') return fieldsOf(at(file, path.slice(0, -2))).filter(({ name }) => !listAt(file, path.slice(0, -1)).includes(name))
+  // An amount whose currency stands in another field of the same group
+  if (last === 'currency_field') return fieldsOf({ properties: at(file, path.slice(0, -2)) }).filter(({ name, shape }) => name !== path.at(-2) && isFields(shape) && shape.type === 'string').map(({ isRequired: _, ...name }) => name)
   switch (here.part) {
     case 'agents':
       if (where === 'model') return models(here)
@@ -106,7 +110,7 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
       if (path.length === 1 && ['workflow', 'agent', 'rule', 'action'].includes(String(last))) return things(here, PART_OF[last!]!)
       if (where === 'expect.systems.*.read') return things(here, 'reads')
       if (where === 'expect.actions.*.action') return things(here, 'actions')
-      if (where === 'faults.*.connection') return connections(here)
+      if (where === 'faults.*.connection' || where === 'expect.other_changes.*.connection') return connections(here)
       if (where === 'faults.*.tool') return [...things(here, 'reads'), ...things(here, 'actions')]
       const workflow = textAt(file, ['workflow'])
       if (workflow === '') return null

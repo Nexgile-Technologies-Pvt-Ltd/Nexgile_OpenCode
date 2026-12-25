@@ -10,7 +10,7 @@
  */
 import { partOfPath, PACKAGE_PARTS, type ProblemPath } from '../schema/index.ts'
 import { splitMarkdown, type PackageFiles } from '../files/read.ts'
-import { at, Here, listAt, textAt } from './here.ts'
+import { at, Here, listAt, textAt, withText } from './here.ts'
 import { isFields, schemasAt, type JsonSchema } from './json-schema.ts'
 import { fieldNamesAt, namesAt, namesInPolicy, type Name } from './names.ts'
 import { placeAt, type Place } from './place.ts'
@@ -209,14 +209,6 @@ function inYaml(files: PackageFiles, part: Here['part'], id: string | undefined,
     }
   }
   return { from, to, hints }
-}
-
-/** The same file with an empty text at a place. */
-function withText(file: unknown, path: ProblemPath): unknown {
-  const [name, ...rest] = path
-  if (name === undefined) return ''
-  if (Array.isArray(file)) return file.map((item, index) => (index === name ? withText(item, rest) : item))
-  return { ...(isFields(file) && file), [name]: withText(isFields(file) ? file[name as string] : undefined, rest) }
 }
 
 /** What can be written at this place. Null when nothing is known about it: in a comment, in a sentence, in a file of another kind. */

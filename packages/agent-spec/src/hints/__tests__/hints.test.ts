@@ -130,6 +130,7 @@ describe('names', () => {
     [READER, /tools:.*(\n +- .*)*/, 'tools:\n  - §', ['action:book-refund', 'read:get-invoice', 'read:get-refund', 'rule:refund-allowed']],
     [READER, /knows:.*(\n +- .*)*/, 'knows: [§]', ['object:invoice', 'rule:refund-allowed']],
     [BOOK, /connection: .*/, 'connection: §', ['ledgerly']],
+    [BOOK, /format: decimal.*/, 'format: decimal, currency_field: § }', ['invoiceId']],
     [BOOK, /read: get-refund/, 'read: §', ['get-invoice', 'get-refund']],
     ['ontology/objects/invoice.yaml', 'key: [invoiceId]', 'key: [§]', ['amount', 'customerId', 'invoiceId', 'status']],
     [RULE, 'required: [amount, status]', 'required: [amount, §]', ['status']],

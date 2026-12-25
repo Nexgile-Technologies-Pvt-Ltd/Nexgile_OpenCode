@@ -1,0 +1,290 @@
+/** The fields of one place of a file, with everything that a page needs to show them. See `index.ts`. */
+import type { z } from 'zod'
+import { lookAt } from '../files/look.ts'
+import type { PackageFiles } from '../files/read.ts'
+import { at, Here, withText } from '../hints/here.ts'
+import { formsAt, isFields, type JsonSchema } from '../hints/json-schema.ts'
+import { fieldNamesAt, namesAt, type Name } from '../hints/names.ts'
+import { dataFor, placeFor } from '../hints/references.ts'
+import type { DataSchema } from '../schema/data.ts'
+import { partOfPath, type PartName } from '../schema/package.ts'
+import { FIELD_NAME_PATTERN, ID_PATTERN, RoleSchema, OwnerSchema } from '../schema/text.ts'
+import { DecimalSchema, DurationSchema, PositiveDecimalSchema } from '../schema/values.ts'
+import type { Json } from '../schema/values.ts'
+import type { StepPath } from '../schema/workflows.ts'
+import { namedAt } from './names.ts'
+import { choicesOf, inWay, wayOf, waysOf, type Way } from './ways.ts'
+
+/** What a text holds, so that a page can show the right field and an example. */
+export type TextForm =
+  | 'line' | 'lines' | 'expression' | 'duration' | 'amount' | 'currency' | 'date' | 'moment' | 'role' | 'owner' | 'time_zone' | 'schedule' | 'id' | 'field_name'
+  /** Something for machines, such as a digest or the path of an address. */
+  | 'code'
+
+export interface Named {
+  part: PartName
+  /** `read:` in the list of the tools of an agent. */
+  before: string
+}
+
+export type Input =
+  | { kind: 'text'; form: TextForm; most?: number }
+  | { kind: 'number'; least?: number; most?: number }
+  | { kind: 'yesNo' }
+  | { kind: 'choice'; options: Json[] }
+  /** The name of something. `names` are those that are there, `of` says what can be made new. */
+  | { kind: 'name'; names: Name[]; of: Named[] }
+  | { kind: 'list'; items: FormField[]; least?: number; most?: number }
+  | { kind: 'group'; fields: FormField[] }
+  /** Fields whose names a person chooses: an input, the connections. `form` is what a name looks like. */
+  | { kind: 'named'; fields: FormField[]; form: 'id' | 'field_name' | 'any'; canAdd: boolean }
+  /** A value of any shape: a fixed one, a reference, or a group of them. */
+  | { kind: 'any' }
+  /** Steps are put in order in the picture. */
+  | { kind: 'steps'; count: number }
+  /** One of several forms, and nobody has said which. */
+  | { kind: 'open' }
+
+/** An expression, a reference or a sentence with references can stand here. `references.ts` says which ones. */
+export interface Takes {
+  form: 'expression' | 'template' | 'value'
+  /** What the one who gets the value needs, when the package says it. */
+  into: DataSchema | null
+}
+
+export interface FormField {
+  /** Where it stands in the file, for `setField`. */
+  path: StepPath
+  /** Its name, or its place in a list. */
+  name: string | number
+  /** A person has chosen the name and can choose another one. */
+  isFree: boolean
+  /** What people call it, when the package says it. The words for the fields of the format are the page's. */
+  title?: string
+  /** What it means, in one or two sentences. */
+  about?: string
+  /** Something is missing without it. */
+  isRequired: boolean
+  /** Undefined: it is not in the file. */
+  value: unknown
+  input: Input
+  /** The forms that it can have, and the one that it has now. */
+  ways: { id: string; blank: Json }[]
+  way?: string
+  takes?: Takes
+  /** The form of the group rests on it, so an empty one is '' and never gone. */
+  isMark?: boolean
+  /** It says nothing beside what is there: a currency for a text that is no amount. A page does not offer it. */
+  isIdle?: boolean
+  /** This version of the format does not know it. It stays as it is. */
+  isUnknown?: boolean
+}
+
+const patternOf = (schema: z.ZodType) => String(schema.meta()?.pattern)
+const PATTERNS = new Map<string, TextForm>([
+  [patternOf(DurationSchema), 'duration'], [patternOf(DecimalSchema), 'amount'], [patternOf(PositiveDecimalSchema), 'amount'], [patternOf(RoleSchema), 'role'], [patternOf(OwnerSchema), 'owner'],
+  [ID_PATTERN.source, 'id'], [FIELD_NAME_PATTERN.source, 'field_name'], ['^[A-Z]{3}$', 'currency'],
+])
+const BY_NAME: Readonly<Record<string, TextForm>> = { time_zone: 'time_zone', cron: 'schedule' }
+/** These have room for long names, and are one line all the same. */
+const ONE_LINE = new Set(['ref', 'place', 'table', 'column', 'function', 'version', 'tool'])
+/** From here on, a text is more than a title. */
+const LONG = 500
+
+function textForm({ pattern, format, maxLength }: JsonSchema, path: StepPath): TextForm {
+  const name = path.at(-1)
+  if (typeof name === 'string' && BY_NAME[name]) return BY_NAME[name]
+  if (format === 'date') return 'date'
+  if (format === 'date-time') return 'moment'
+  if (pattern !== undefined) return PATTERNS.get(pattern) ?? 'code'
+  return (maxLength ?? 0) > LONG && !ONE_LINE.has(String(name)) && path.at(-2) !== 'headers' ? 'lines' : 'line'
+}
+
+/** How a value is filled in whose shape the package itself describes. */
+function inputOfData(shape: DataSchema): Input {
+  switch (shape.type) {
+    case 'string': {
+      if (shape.enum) return { kind: 'choice', options: shape.enum }
+      const form: TextForm = shape.format === 'date' ? 'date' : shape.format === 'date-time' ? 'moment' : shape.format === 'decimal' ? 'amount' : (shape.maxLength ?? 0) > LONG ? 'lines' : 'line'
+      return { kind: 'text', form, ...(shape.maxLength !== undefined && { most: shape.maxLength }) }
+    }
+    case 'integer': return shape.enum ? { kind: 'choice', options: shape.enum } : { kind: 'number', ...(shape.minimum !== undefined && { least: shape.minimum }), ...(shape.maximum !== undefined && { most: shape.maximum }) }
+    case 'boolean': return { kind: 'yesNo' }
+    default: return { kind: 'any' }
+  }
+}
+const DATA_TYPES: readonly unknown[] = ['string', 'integer', 'boolean', 'array', 'object']
+const isShape = (value: unknown): value is DataSchema => isFields(value) && DATA_TYPES.includes(value.type)
+
+const isStepList = (part: PartName, path: StepPath) => part === 'workflows' && path.at(-1) === 'steps'
+/** `-9007199254740991` says only that it is a whole number. */
+const bound = (value: number | undefined) => (value === undefined || !Number.isSafeInteger(value) || Math.abs(value) === Number.MAX_SAFE_INTEGER ? undefined : value)
+
+type More = Pick<FormField, 'isRequired'> & Partial<Pick<FormField, 'isFree' | 'title' | 'about' | 'isMark' | 'isIdle'>> & { shape?: unknown }
+
+const has = (value: Readonly<Record<string, unknown>>, name: string) => value[name] !== undefined && value[name] !== ''
+/** The fields that the format refuses beside others that are there. */
+function idleIn(part: PartName, path: StepPath, value: Readonly<Record<string, unknown>>): string[] {
+  if (value.type === 'string') {
+    if (value.format !== 'decimal') return ['minimum', 'maximum', 'currency', 'currency_field', 'sent_as']
+    return has(value, 'currency') ? ['currency_field'] : has(value, 'currency_field') ? ['currency'] : []
+  }
+  if (value.kind === 'wait') {
+    const ways = ['for', 'until', 'event']
+    return [...(ways.some((name) => has(value, name)) ? ways : []), ...(has(value, 'event') ? [] : ['key', 'deadline', 'output'])]
+  }
+  if (part === 'tests' && path.length === 0) {
+    const tested = ['workflow', 'agent', 'rule', 'action']
+    return tested.some((name) => has(value, name)) ? tested : []
+  }
+  return []
+}
+
+class Form {
+  private readonly here: Here
+  /** Every field that an expression or a reference could fill. */
+  private readonly open: FormField[] = []
+
+  private readonly files: PackageFiles
+
+  constructor(files: PackageFiles, here: Here) {
+    this.files = files
+    this.here = here
+  }
+
+  /** The places of expressions and references come from the same list as the check. It names only what is written, so the rest counts as an empty text. */
+  finish(): void {
+    const { part, id, file } = this.here
+    const missing = this.open.filter(({ value }) => value === undefined || value === null)
+    const filled = new Here(this.files, part, id, missing.reduce((now, { path }) => withText(now, path), file))
+    for (const field of this.open) {
+      const place = placeFor(filled, field.path)
+      if (!place) {
+        // A condition in a cell of a decision table
+        if (part === 'rules' && field.name === 'expr') field.takes = { form: 'expression', into: null }
+        continue
+      }
+      field.takes = { form: place.form, into: dataFor(place, field.path) }
+      if (place.form === 'expression' && field.input.kind === 'text') field.input.form = 'expression'
+    }
+  }
+
+  field(path: StepPath, more: More): FormField {
+    const { part, file } = this.here
+    const value = at(file, path)
+    const schemas = formsAt(part, file, path)
+    const { shape, ...said } = more
+    const base = { path, name: path.at(-1) ?? '', isFree: false, ...said, value }
+    const about = said.about ?? schemas.find(({ description }) => description !== undefined)?.description
+    const whole = (input: Input, ways: Way[] = [], way?: Way): FormField => ({
+      ...base, ...(about !== undefined && { about }), input, ways: ways.map(({ id, blank }) => ({ id, blank })), ...(way && { way: way.id }),
+    })
+    const open = (input: Input, ways: Way[] = [], way?: Way): FormField => {
+      const field = whole(input, ways, way)
+      this.open.push(field)
+      return field
+    }
+    if (isStepList(part, path)) return whole({ kind: 'steps', count: Array.isArray(value) ? value.length : 0 })
+    const choices = choicesOf(schemas)
+    if (choices) return whole({ kind: 'choice', options: choices })
+    const ways = waysOf(schemas)
+    const way = wayOf(ways, value)
+    if (ways.length > 0 && !way) return whole({ kind: 'open' }, ways)
+    const schema = way?.schema ?? (schemas.length === 1 ? schemas[0]! : {})
+    const { type } = schema
+    // A word such as "stop", or nothing at all, says everything
+    if (way && (type === 'null' || schema.const !== undefined || schema.enum !== undefined)) return whole({ kind: 'choice', options: [way.blank] }, ways, way)
+    if (type === 'object') return whole(schema.properties ? this.group(path, schema, ways, way) : this.named(path, schema), ways, way)
+    if (type === 'array') {
+      const items = Array.isArray(value) ? value.map((_, index) => this.field([...path, index], { isRequired: false })) : []
+      const [least, most] = [bound(schema.minItems), bound(schema.maxItems)]
+      return whole({ kind: 'list', items, ...(least !== undefined && { least }), ...(most !== undefined && { most }) }, ways, way)
+    }
+    if (type === 'boolean') return open({ kind: 'yesNo' }, ways, way)
+    if (type === 'integer' || type === 'number') {
+      const [least, most] = [bound(schema.minimum), bound(schema.maximum)]
+      return open({ kind: 'number', ...(least !== undefined && { least }), ...(most !== undefined && { most }) }, ways, way)
+    }
+    if (type === 'string') {
+      const of = namedAt(part, path)
+      const names = this.names(path, value)
+      if (of.length > 0 || names) return whole({ kind: 'name', names: this.fitting(names ?? [], schema), of }, ways, way)
+      return open({ kind: 'text', form: textForm(schema, path), ...(schema.maxLength !== undefined && { most: schema.maxLength }) }, ways, way)
+    }
+    return open(isShape(shape) ? inputOfData(shape) : { kind: 'any' }, ways, way)
+  }
+
+  /** Of a list where each name stands once, the one that stands here can stay too. */
+  private names(path: StepPath, value: unknown): Name[] | null {
+    const names = namesAt(this.here, path)
+    if (!names || typeof value !== 'string' || value === '' || names.some(({ name }) => name === value)) return names
+    const { part, id, file } = this.here
+    return namesAt(new Here(this.files, part, id, withText(file, path)), path)
+  }
+
+  /** "object:invoice" is something that an agent knows and no tool. */
+  private fitting(names: Name[], { pattern }: JsonSchema): Name[] {
+    const form = pattern === undefined ? null : new RegExp(pattern, 'u')
+    return form ? names.filter(({ name }) => form.test(name)) : names
+  }
+
+  private group(path: StepPath, { properties = {}, required = [] }: JsonSchema, ways: Way[], way: Way | undefined): Input {
+    const value = at(this.here.file, path)
+    const mark = way && ways.length > 1 && isFields(way.blank) ? Object.keys(way.blank)[0] : undefined
+    const fields = Object.keys(properties).map((name) => this.field([...path, name], {
+      isRequired: required.includes(name) || this.isAskedFor([...path, name]),
+      ...(name === mark && { isMark: true }),
+      ...(isFields(value) && value[name] === undefined && idleIn(this.here.part, path, value).includes(name) && { isIdle: true }),
+    }))
+    const unknown = isFields(value) ? Object.keys(value).filter((name) => !Object.hasOwn(properties, name)) : []
+    return { kind: 'group', fields: [...fields, ...unknown.map((name): FormField => ({ path: [...path, name], name, isFree: false, isRequired: false, value: (value as Record<string, unknown>)[name], input: { kind: 'any' }, ways: [], isUnknown: true }))] }
+  }
+
+  /** The input of what a step uses or a test tries, when it cannot be without one of its fields. */
+  private isAskedFor(path: StepPath): boolean {
+    const isInput = this.here.part === 'workflows' ? path.at(-1) === 'with' : this.here.part === 'tests' && path.at(-1) === 'input'
+    return isInput && (fieldNamesAt(this.here, path) ?? []).some((one) => one.isRequired)
+  }
+
+  /** The names that are there, and those that the one who gets the group takes. */
+  private named(path: StepPath, { propertyNames }: JsonSchema): Input {
+    const value = at(this.here.file, path)
+    const there = isFields(value) ? Object.keys(value) : []
+    const known = fieldNamesAt(this.here, path)
+    const names: Name[] = [...(known ?? []), ...there.filter((name) => !known?.some((one) => one.name === name)).map((name) => ({ name }))]
+    // A row of a decision table says only what matters to it
+    const isRow = this.here.part === 'rules' && path.at(-1) === 'when'
+    const fields = names.map(({ name, title, about, isRequired = false, shape }) => this.field([...path, name], { isRequired: isRequired && !isRow, isFree: !known?.some((one) => one.name === name), title, about, shape }))
+    const form = propertyNames?.pattern === ID_PATTERN.source ? 'id' : propertyNames?.pattern === FIELD_NAME_PATTERN.source ? 'field_name' : 'any'
+    return { kind: 'named', fields, form, canAdd: known === null }
+  }
+}
+
+export function hereIn(files: PackageFiles, file: string): Here | null {
+  const { part, id } = partOfPath(file) ?? {}
+  if (part === undefined) return null
+  const value = files.has(file) ? lookAt(files, file)?.value : {}
+  return value === undefined ? null : new Here(files, part, id, value ?? {})
+}
+
+/**
+ * The form of a place in a file: of a step with `['steps', 2]`, of the whole file with `[]`. Null when nobody can read the file, or when
+ * there is no such kind of file. A file that is not there yet has an empty form.
+ */
+export function formAt(files: PackageFiles, file: string, path: StepPath = []): FormField | null {
+  const here = hereIn(files, file)
+  if (!here) return null
+  if (here.part === 'policies') return { path: [], name: '', isFree: false, isRequired: true, value: here.file, input: { kind: 'text', form: 'code' }, ways: [] }
+  const form = new Form(files, here)
+  const field = form.field(path, { isRequired: true })
+  form.finish()
+  return field
+}
+
+/** The value of a field when a person takes another form for it. */
+export function valueInWay(files: PackageFiles, file: string, path: StepPath, id: string): Json | undefined {
+  const here = hereIn(files, file)
+  const ways = here ? waysOf(formsAt(here.part, here.file, path)) : []
+  const way = ways.find((one) => one.id === id)
+  return way ? inWay(ways, way, at(here!.file, path)) : undefined
+}

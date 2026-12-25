@@ -1,0 +1,49 @@
+/** Which kind of thing a field names, also when there is none of them yet: a form offers to make the first one. */
+import type { PartName } from '../schema/package.ts'
+import type { StepPath } from '../schema/workflows.ts'
+
+const TOOLS: PartName[] = ['reads', 'actions', 'rules']
+
+/** By the kind of the file, and the path with "*" for every place of a list and every free name. */
+const NAMES: readonly [part: PartName, path: RegExp, named: PartName[]][] = [
+  ['agents', /^model$/, ['models']],
+  ['agents', /^(?:team\.)?tools\.\*$/, TOOLS],
+  ['agents', /^knows\.\*$/, ['objects', 'rules']],
+  ['agents', /^skills\.\*$/, ['skills']],
+  ['agents', /^team\.helpers\.\*\.agent$/, ['agents']],
+  ['agents', /^team\.helpers\.\*\.hands_over\.\*$/, ['objects']],
+  ['workflows', /steps\.\*\.agent$/, ['agents']],
+  ['workflows', /steps\.\*\.read$/, ['reads']],
+  ['workflows', /steps\.\*\.rule$/, ['rules']],
+  ['workflows', /steps\.\*\.action$/, ['actions']],
+  ['workflows', /steps\.\*\.workflow$/, ['workflows']],
+  ['workflows', /steps\.\*\.connection$/, ['connections']],
+  ['links', /^(?:from|to)\.object$/, ['objects']],
+  ['reads', /^object$/, ['objects']],
+  ['reads', /^connection$/, ['connections']],
+  ['actions', /^object$/, ['objects']],
+  ['actions', /^connection$/, ['connections']],
+  ['actions', /^undo$/, ['actions']],
+  ['actions', /^check\.read$/, ['reads']],
+  ['models', /^models\.\*\.reserve$/, ['models']],
+  ['tests', /^workflow$/, ['workflows']],
+  ['tests', /^agent$/, ['agents']],
+  ['tests', /^rule$/, ['rules']],
+  ['tests', /^action$/, ['actions']],
+  ['tests', /^faults\.\*\.connection$/, ['connections']],
+  ['tests', /^faults\.\*\.tool$/, ['reads', 'actions']],
+  ['tests', /^expect\.systems\.\*\.read$/, ['reads']],
+  ['tests', /^expect\.actions\.\*\.action$/, ['actions']],
+  ['tests', /^expect\.other_changes\.\*\.connection$/, ['connections']],
+]
+/** These name it with its kind before it: `read:get-invoice`. */
+const WITH_KIND: Partial<Record<PartName, string>> = { reads: 'read', actions: 'action', rules: 'rule', objects: 'object' }
+
+const patternOf = (part: PartName, path: StepPath) => path.map((name, index) => (typeof name === 'number' || (part === 'models' && index === 1) ? '*' : name)).join('.')
+
+/** The kinds of things that this field can name, with what stands before the id. Empty for every other field. */
+export function namedAt(part: PartName, path: StepPath): { part: PartName; before: string }[] {
+  const where = patternOf(part, path)
+  const found = NAMES.find(([of, pattern]) => of === part && pattern.test(where))
+  return (found?.[2] ?? []).map((named) => ({ part: named, before: /(?:tools|knows)\.\*$/.test(where) ? `${WITH_KIND[named]}:` : '' }))
+}

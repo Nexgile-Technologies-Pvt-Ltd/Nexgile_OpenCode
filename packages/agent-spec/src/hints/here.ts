@@ -31,6 +31,14 @@ export const textAt = (value: unknown, path: ProblemPath): string => {
   return typeof found === 'string' ? found : ''
 }
 
+/** The same file with an empty text at a place. */
+export function withText(file: unknown, path: ProblemPath): unknown {
+  const [name, ...rest] = path
+  if (name === undefined) return ''
+  if (Array.isArray(file)) return file.map((item, index) => (index === name ? withText(item, rest) : item))
+  return { ...(isFields(file) && file), [name]: withText(isFields(file) ? file[name as string] : undefined, rest) }
+}
+
 export class Here {
   readonly known: Known
   private readonly byPart = new Map<PartName, string[]>()
