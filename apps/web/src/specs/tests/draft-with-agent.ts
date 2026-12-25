@@ -185,8 +185,8 @@ async function draftWithWatch(input: DraftInput, watch: DrawerCloseWatch): Promi
   const store = chatStoreFor(client, { orgId: input.orgId, projectId: input.projectId })
   const skills = skillsSourceFor(client, input.orgId, input.projectId)
   // the list may be a minute old: the server checks the choice again when the question is sent (skill_not_found)
-  const loaded = skills.load()
-  await store.open(null)
+  // Both before the request is in the box: whoever presses Send at once sends it with its skill.
+  await Promise.all([store.open(null), skills.load()])
   const key = `${input.orgId}/${input.projectId}`
   const before = lastFilled.get(key)
   store.setDraft(draftWith(input.request, store.snapshot().draft, before?.request))
@@ -195,7 +195,6 @@ async function draftWithWatch(input: DraftInput, watch: DrawerCloseWatch): Promi
   if (ref && referencesOn(input.orgId) && !store.snapshot().references.some((r) => r.key === ref.key)) store.addReferences([ref])
   // closed while the chats were read: the request waits in the box, and the drawer stays closed
   if (!watch.closed()) openAgentDrawer(input.from !== undefined ? { from: input.from } : {})
-  await loaded
   const skill = input.source === null ? null : draftSkillOf(skills.snapshot().skills, input.source)
   if (skill) store.chooseSkill(skill)
   // no copy, or none asked for: a skill another button chose must not run this request (one the person chose stays)

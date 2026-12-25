@@ -203,6 +203,29 @@ describe('opening the agent', () => {
     expect(s.skill).toMatchObject({ name: 'draft-test-cases' })
   })
 
+  test('on a slow network the request comes into the box together with its skill, so nobody sends one without the other', async () => {
+    const projectId = aProject()
+    const { client } = fakeClient([skillSummary(2, 'draft-test-cases', DRAFT_TEST_CASES_SOURCE)])
+    let answer = () => {}
+    const held = new Promise<void>((resolve) => { answer = resolve })
+    const slow = { ...client, async call(route: string, args: unknown) {
+      if (route === 'specs.skills.list') await held
+      return client.call(route as never, args as never)
+    } } as unknown as ChatClient
+    const store = chatStoreFor(slow, { orgId: ORG, projectId })
+    const seen: Array<{ draft: string; skill: string | null }> = []
+    const stop = store.subscribe(() => void seen.push({ draft: store.snapshot().draft, skill: store.snapshot().skill?.name ?? null }))
+    const opened = draftTestCasesWithAgent({ orgId: ORG, projectId, request: REQUEST, client: slow })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(store.snapshot().draft).toBe('')
+    expect(agentDrawerSnapshot().open).toBe(false)
+    answer()
+    expect(await opened).toBe('skill')
+    stop()
+    expect(agentDrawerSnapshot().open).toBe(true)
+    expect(seen.at(-1)).toEqual({ draft: REQUEST, skill: 'draft-test-cases' })
+  })
+
   test('pressed with the drawer closed, or open and left open: it opens (or stays open)', async () => {
     for (const startOpen of [false, true]) {
       resetAgentDrawer()
