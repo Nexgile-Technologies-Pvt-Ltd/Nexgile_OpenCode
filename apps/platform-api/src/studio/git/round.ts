@@ -135,7 +135,7 @@ export class Round {
   private async takeTarget(head: Head, merged: boolean): Promise<void> {
     const { place, request } = this
     // the state that somebody looked at in Git and agreed to
-    if (merged && request?.together === null) await this.o.inOrg((tx) => keepVersions(tx, this.o.link.projectId, [request.version], 'pull_request'))
+    if (merged && request) await this.o.inOrg((tx) => keepVersions(tx, this.o.link.projectId, [request.version], 'pull_request'))
     // Git's folder holds now what the pull request had, and maybe more: the reviewers changed it, or others did beside it.
     const from = merged && request && (request.version > place.version || request.together !== null) ? request : place
     if (head.commitSha !== place.commit) await this.take(from as At, place.commit!, head, (at) => ({ place: at, ...(merged && { request: null }) }), true)
