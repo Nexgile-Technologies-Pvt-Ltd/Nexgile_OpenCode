@@ -402,6 +402,9 @@ describe('the run panel', () => {
   })
 
   test('a run that ended on an error says why, with its masked message as text; Stopped at its budget', () => {
+    // the workspace says the same words as the panel: once is enough
+    const atBudget = textOf(panel([run({ status: 'stopped', errorCode: 'budget_reached', errorMessage: 'Stopped at its budget.', finishedAt: '2026-12-03T11:59:00.000Z' })]))
+    expect(atBudget.split('Stopped at its budget.')).toHaveLength(2)
     const failed = panel([run({ status: 'failed', errorCode: 'thread_failed', errorMessage: 'Tests failed <img src=x>', finishedAt: '2026-12-03T11:59:00.000Z' })])
     expect(textOf(failed)).toContain(en('specs.cloudRun.errors.threadFailed'))
     expect(failed).toContain('Tests failed &lt;img src=x&gt;')

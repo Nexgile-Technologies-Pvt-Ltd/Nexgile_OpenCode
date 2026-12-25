@@ -108,7 +108,7 @@ export const CloudRunPanelView = forwardRef<HTMLHeadingElement, CloudRunPanelVie
       {end && (
         <div className="flex flex-col gap-1 text-label-sm" data-run-end={run.errorCode ?? 'other'}>
           <p className="font-medium">{t(end)}</p>
-          {trust ? <p className="text-foreground/70">{t('specs.cloudRun.panel.trustHint')}</p> : run.errorMessage && <p className="whitespace-pre-line break-words text-foreground/70">{run.errorMessage}</p>}
+          {trust ? <p className="text-foreground/70">{t('specs.cloudRun.panel.trustHint')}</p> : run.errorMessage && run.errorMessage !== t(end) && <p className="whitespace-pre-line break-words text-foreground/70">{run.errorMessage}</p>}
           {resume && <p className="text-foreground/70">{t('specs.cloudRun.panel.resumeHint')}</p>}
         </div>
       )}
