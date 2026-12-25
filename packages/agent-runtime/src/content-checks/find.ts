@@ -1,0 +1,291 @@
+/**
+ * What a text holds that has a shape: card numbers, IBANs, US social security numbers, email addresses, phone numbers, keys
+ * and tokens. No model and no other server takes part. Each kind is found by its shape, its check digits and, where the
+ * shape is weak, a word that stands before it.
+ *
+ * Email addresses and phone numbers come from `packages/shared/src/personal-data/text.ts` (DSI-6), with three differences:
+ * every address is found (a file finder leaves out `support@…` and `example.com`, an area that hides addresses wants them
+ * all), cards and IBANs are found over a line break, and cards in four cells of a table row.
+ *
+ * Every pattern has bounded repeats and starts only where a word or number starts, so a long hostile text takes time in
+ * proportion to its length (`__tests__/speed.test.ts`).
+ */
+
+import type { ContentKind } from '../contracts/index.ts'
+import { cardValid, IBAN_LENGTHS, ibanValid, socialSecurityNumberValid } from './check-digits.ts'
+import type { ContentHit } from './kinds.ts'
+import { readingOf, type Reading } from './reading.ts'
+import { secretPlaces } from './secrets.ts'
+
+/** Characters before a value in which a word may say what it is. */
+const CONTEXT_CHARS = 60
+
+/** What stands before `start` on its line, at most CONTEXT_CHARS. */
+function before(text: string, start: number, chars = CONTEXT_CHARS): string {
+  const part = text.slice(Math.max(0, start - chars), start)
+  return part.slice(part.lastIndexOf('\n') + 1)
+}
+
+type Found = (kind: ContentKind, start: number, end: number, value: string) => void
+
+// ── cards ───────────────────────────────────────────────────────────────────
+
+const CARD_WORDS = /(?:card|karte|tarjeta|carte|visa|master\s?card|amex|american express|maestro|\bpan\b|\bcc\b)/i
+/** How the digits of a card are put into groups. */
+const CARD_LAYOUTS: readonly string[] = ['4444', '44443', '465', '464', '4441', '4442', '4443', '88', '66', '664', '667']
+const LONGEST_LAYOUT = 5
+const GROUP = /\d+/g
+/** Between two groups: one or two spaces, a dash or a dot; a line break, also in a quoted email; or the border of a cell. */
+const SAME_LINE = /^(?: {1,2}| ?- ?|\.)$/
+const NEXT_LINE = /^ {0,4}\r?\n[ \t]{0,20}(?:[>|*] ?){0,4}$/
+const NEXT_CELL = /^(?: {0,10}\| {0,10}|\t|;|,)$/
+
+interface Group {
+  start: number
+  end: number
+  /** What stands between this group and the one before: `line` and `cell` need a surer layout. */
+  joined: 'no' | 'same' | 'line' | 'cell'
+}
+
+function findCards(text: string, out: Found): void {
+  let chain: Group[] = []
+  let digits = 0
+  const flush = () => {
+    if (digits >= 13) cardsIn(text, chain, out)
+    chain = []
+    digits = 0
+  }
+  for (const match of text.matchAll(GROUP)) {
+    const start = match.index
+    const end = start + match[0].length
+    const last = chain.at(-1)
+    let joined: Group['joined'] = 'no'
+    if (last && start - last.end <= 34) {
+      const between = text.slice(last.end, start)
+      joined = SAME_LINE.test(between) ? 'same' : NEXT_LINE.test(between) ? 'line' : NEXT_CELL.test(between) ? 'cell' : 'no'
+    }
+    if (joined === 'no') flush()
+    chain.push({ start, end, joined })
+    digits += end - start
+  }
+  flush()
+}
+
+/** Whether a number may begin or end here: not inside a word, a decimal number, a version or a longer code. */
+const opens = (text: string, start: number) => !/(?:[\p{LC}\p{N}_+]|\p{N}[.,]|[\p{LC}\p{N}]-)$/u.test(text.slice(Math.max(0, start - 3), start))
+const closes = (text: string, end: number) => !/^(?:[\p{LC}\p{N}_]|[.-]\d)/u.test(text.slice(end, end + 2))
+
+function cardsIn(text: string, chain: readonly Group[], out: Found): void {
+  for (let i = 0; i < chain.length; i++) {
+    const last = lastGroupOfCard(text, chain, i)
+    if (last === null) continue
+    out('card', chain[i]!.start, chain[last]!.end, digitsOf(text.slice(chain[i]!.start, chain[last]!.end)))
+    i = last
+  }
+}
+
+/**
+ * The last group of the card that begins with group `i`, or null. The shortest one counts: three digits behind a card of
+ * sixteen are its security code far more often than the end of a card of nineteen.
+ */
+function lastGroupOfCard(text: string, chain: readonly Group[], i: number): number | null {
+  if (!opens(text, chain[i]!.start)) return null
+  let digits = ''
+  let layout = ''
+  let [lines, cells] = [0, 0]
+  let single = true
+  for (let j = i; j < chain.length; j++) {
+    const group = chain[j]!
+    const size = group.end - group.start
+    if (digits.length + size > 19) break
+    if (j > i) {
+      if (group.joined === 'line') lines++
+      if (group.joined === 'cell') cells++
+      if (lines > 1) break
+    }
+    digits += text.slice(group.start, group.end)
+    layout += size > 9 ? 'x' : String(size)
+    single &&= size === 1
+    if (digits.length < 13) continue
+    const known = layout.length <= LONGEST_LAYOUT && CARD_LAYOUTS.includes(layout)
+    // digit by digit: all of them, or it is a row of small numbers
+    const spelled = single && lines + cells === 0 && (j + 1 === chain.length || chain[j + 1]!.joined !== 'same')
+    if (!(i === j || known || spelled)) continue
+    if (!cardValid(digits) || !closes(text, group.end)) continue
+    // a row of four numbers, and a product's code with 13 digits, pass the check by chance too often
+    if ((cells > 0 || digits.length === 13) && !CARD_WORDS.test(text.slice(Math.max(0, chain[i]!.start - 300), chain[i]!.start))) continue
+    return j
+  }
+  return null
+}
+
+// ── bank accounts ───────────────────────────────────────────────────────────
+
+const IBAN_START = /(?<![\p{LC}\p{N}])(?:IBAN)?(?=([A-Za-z]{2} ?\d{2})[ -]?[A-Za-z0-9])/gu
+/** Where the five parts of a UUID start in it. Some of them have the check digits of an account by chance. */
+const UUID_PARTS = [0, 9, 14, 19, 24]
+const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?![\p{LC}\p{N}])/iu
+const inUuid = (text: string, start: number) => UUID_PARTS.some((at) => start >= at && UUID.test(text.slice(start - at, start - at + 37)))
+const LINE_BREAK = /^ {0,4}\r?\n[ \t]{0,20}(?:[>|*] ?){0,4}/
+
+function findIbans(text: string, out: Found): void {
+  for (const match of text.matchAll(IBAN_START)) {
+    const start = match.index + match[0].length
+    const head = match[1]!
+    const length = IBAN_LENGTHS[head.slice(0, 2).toUpperCase()]
+    if (!length) continue
+    // exactly the country's length, with single spaces or dashes and at most one line break between
+    let value = head.replace(' ', '').toUpperCase()
+    let end = start + head.length
+    let broken = false
+    while (value.length < length) {
+      if (/[ -]/.test(text[end] ?? '') && /[A-Za-z0-9]/.test(text[end + 1] ?? '')) end++
+      else if (!broken && /[ \r\n]/.test(text[end] ?? '')) {
+        const skip = LINE_BREAK.exec(text.slice(end, end + 40))
+        if (!skip) break
+        broken = true
+        end += skip[0].length
+      }
+      const c = text[end] ?? ''
+      if (!/[A-Za-z0-9]/.test(c)) break
+      value += c.toUpperCase()
+      end++
+    }
+    if (value.length === length && !/[\p{LC}\p{N}]/u.test(text[end] ?? '') && ibanValid(value) && !inUuid(text, start)) out('iban', start, end, value)
+  }
+}
+
+// ── US social security numbers ──────────────────────────────────────────────
+
+const SSN = /(?<![\p{LC}\p{N}_.+/-]|\p{N},)\d{3}(?:-\d{2}-|( ?)\d{2}\1)\d{4}(?![\p{LC}\p{N}_]|[.,/-]\p{N})/gu
+const SSN_WORDS = /\bssn\b|social\s?security|seguro\s?social|sozialversicherungsnummer/i
+
+function findSocialSecurityNumbers(text: string, out: Found): void {
+  for (const match of text.matchAll(SSN)) {
+    const digits = digitsOf(match[0])
+    if (!socialSecurityNumberValid(digits)) continue
+    // without its dashes nine digits are anything
+    if (match[1] !== undefined && !SSN_WORDS.test(before(text, match.index))) continue
+    out('us_ssn', match.index, match.index + match[0].length, `${digits.slice(0, 3)}-${digits.slice(3, 5)}-${digits.slice(5)}`)
+  }
+}
+
+// ── email addresses ─────────────────────────────────────────────────────────
+
+const LOCAL_CHAR = /[\p{LC}\p{N}._%+'-]/u
+const DOMAIN = /^(?:[\p{LC}\p{N}](?:[\p{LC}\p{N}-]{0,61}[\p{LC}\p{N}])?\.){1,8}(\p{LC}{2,24})/u
+/** The same for a mailbox and a domain of another script (`例子.中国`), looked for only where the first find nothing. */
+const ANY_LOCAL_CHAR = /[\p{L}\p{N}._%+'-]/u
+const ANY_DOMAIN = /^(?:[\p{L}\p{N}](?:[\p{L}\p{N}-]{0,61}[\p{L}\p{N}])?\.){1,8}(\p{L}{2,24})/u
+/** Names that end like a domain and are none: a picture's file name (`logo@2x.png`), a unit of a service manager. */
+const NOT_A_TLD = /^(?:png|jpe?g|gif|svg|webp|ico|js|ts|tsx|jsx|css|json|service|socket|timer|target)$/i
+
+function emailAround(text: string, at: number): { start: number; end: number } | null {
+  const startOf = (char: RegExp) => {
+    let start = at
+    while (start > 0 && at - start < 64 && char.test(text[start - 1]!)) start--
+    while (start < at && /[.%+'-]/.test(text[start]!)) start++
+    return start
+  }
+  let start = startOf(LOCAL_CHAR)
+  if (start === at) start = startOf(ANY_LOCAL_CHAR)
+  if (start === at) return null
+  const rest = text.slice(at + 1, at + 254)
+  const m = DOMAIN.exec(rest) ?? ANY_DOMAIN.exec(rest)
+  // `package@3.3.3.patch`: a version, whatever stands behind it
+  if (!m || NOT_A_TLD.test(m[1]!) || /^\d+\.\d+\./.test(m[0])) return null
+  const end = at + 1 + m[0].length
+  if (/[\p{LC}\p{N}_@]/u.test(text[end] ?? '') || (text[end] === '-' && /[\p{LC}\p{N}]/u.test(text[end + 1] ?? ''))) return null
+  return { start, end }
+}
+
+function findEmails(text: string, out: Found): void {
+  for (let at = text.indexOf('@'); at !== -1; at = text.indexOf('@', at + 1)) {
+    const found = emailAround(text, at)
+    if (!found) continue
+    // `ssh://deploy@host.name`, `https://user:word@host.name`: a login of a machine, not a mailbox
+    if (/:\/\/(?:[^\s/@]{0,40}:)?$/.test(before(text, found.start))) continue
+    out('email', found.start, found.end, text.slice(found.start, found.end))
+  }
+}
+
+// ── phone numbers ───────────────────────────────────────────────────────────
+
+const PHONE_WITH_COUNTRY = /(?<![\p{LC}\p{N}_+./=-]|\p{N},)(?:\+ ?|00 ?)[1-9]\d{0,2}(?:[ ().\/-]{0,3}\d){6,13}(?![\p{LC}\p{N}_]|[.,-]\p{N})/gu
+const PHONE_AMERICAN = /(?<![\p{LC}\p{N}_+./=-]|\p{N},)(?:\([2-9]\d{2}\) ?|[2-9]\d{2}[-. ])[2-9]\d{2}[-.]\d{4}(?![\p{LC}\p{N}_]|[.,-]\p{N})/gu
+/** Only behind a word that says so: a German number with its zero, an American one with ten digits, a Spanish one with nine. */
+const PHONE_NATIONAL = /(?<![\p{LC}\p{N}_+./=-]|\p{N},)(?:\(?0\d{1,5}\)?(?:[ \/.-]{0,3}\d){4,11}|[2-9]\d{2}[ .-]?\d{3}[ .-]?\d{4}|[6-9]\d{1,2}(?:[ .-]?\d{2,3}){2,3})(?![\p{LC}\p{N}_]|[.,-]\p{N})/gu
+const PHONE_WORDS = /(?<!\p{L})(?:tel|tlf|tfno|telefon|telefonnummer|tel[ée]fono|telephone|phone|phone number|mobile?|m[óo]vil|celular|mobilnummer|handy|handynummer|fax|cell|call|ll[áa]m[ae]n?(?:me|nos)?|rufnummer|durchwahl|whatsapp|t[ée]l[ée]phone|portable)(?!\p{L})[^\p{N}\n]{0,30}$/iu
+const PHONE_CHINESE = /(?<![\p{LC}\p{N}_+./=-]|\p{N},)1[3-9]\d(?:[ -]?\d{4}){2}(?![\p{LC}\p{N}_]|[.,-]\p{N})/gu
+const PHONE_WORDS_CHINESE = /(?:手机|手機|电话|電話|座机|座機|传真|傳真|联系方式|聯絡方式|聯繫方式|致电|致電|拨打|撥打)[^\p{N}\n]{0,12}$/u
+/** `+12 000 000`: an amount, not a number to call. */
+const AMOUNT = /^\+ ?\d{1,3}(?:[ .,]\d{3})+$/
+const DATE = /^(?:(?:19|20)\d{2}([-/.])\d{1,2}\1\d{1,2}|\d{1,2}([-/.])\d{1,2}\2(?:19|20)\d{2})$/
+
+function phoneWordBefore(text: string, start: number): boolean {
+  const line = before(text, start)
+  return PHONE_WORDS.test(line) || PHONE_WORDS_CHINESE.test(line)
+}
+
+function findPhones(text: string, out: Found): void {
+  const add = (match: RegExpExecArray) => out('phone', match.index, match.index + match[0].length, match[0].replace(/\s+/g, ' '))
+  for (const m of text.matchAll(PHONE_WITH_COUNTRY)) {
+    const digits = digitsOf(m[0])
+    // `+2026-11-01` is a date, `+132/-16760` a change
+    if (DATE.test(m[0].slice(1)) || m[0].includes('/-')) continue
+    // `00 63 72 65 61` is a list of bytes
+    if (m[0].startsWith('00') && (/^00(?: \d{2})+$/.test(m[0]) || /(?:^|\s)[0-9a-f]{2} $/i.test(before(text, m.index, 5))) && !phoneWordBefore(text, m.index)) continue
+    if (digits.length < 8 || digits.length > 17 || (AMOUNT.test(m[0]) && digits.endsWith('000'))) continue
+    // `0049 30 …` is a number with its country, `0012345678` a serial number
+    if (!m[0].startsWith('+') && !/^00 ?[1-9]\d{0,2}[ ().\/-]/.test(m[0]) && !phoneWordBefore(text, m.index)) continue
+    add(m)
+  }
+  for (const m of text.matchAll(PHONE_AMERICAN)) add(m)
+  for (const m of text.matchAll(PHONE_CHINESE)) if (phoneWordBefore(text, m.index)) add(m)
+  for (const m of text.matchAll(PHONE_NATIONAL)) if (!DATE.test(m[0]) && phoneWordBefore(text, m.index)) add(m)
+}
+
+// ── all kinds ───────────────────────────────────────────────────────────────
+
+const digitsOf = (value: string) => value.replace(/\D/g, '')
+
+/** The surer kind wins where two overlap: a key that holds the digits of a card, a card that also looks like a phone number. */
+const RANK: Readonly<Record<ContentKind, number>> = { secret: 0, iban: 1, card: 2, us_ssn: 3, email: 4, phone: 5 }
+
+/** Every value in a text that was read already, by its place in the text as it is written, in order and without overlaps. */
+export function findInReading(text: string, { read, startOf, endOf }: Reading): ContentHit[] {
+  const found: ContentHit[] = []
+  const add: Found = (kind, start, end, value) => found.push({ kind, start, end, value })
+  for (const [start, end] of secretPlaces(read)) add('secret', start, end, read.slice(start, end))
+  findEmails(read, add)
+  if (/\d/.test(read)) {
+    findCards(read, add)
+    findIbans(read, add)
+    findSocialSecurityNumbers(read, add)
+    findPhones(read, add)
+  }
+  found.sort((a, b) => a.start - b.start || RANK[a.kind] - RANK[b.kind] || b.end - a.end)
+  const out: ContentHit[] = []
+  for (const hit of found) {
+    const last = out.at(-1)
+    if (!last || hit.start >= last.end) out.push(hit)
+    else if (RANK[hit.kind] < RANK[last.kind]) out[out.length - 1] = hit
+  }
+  return read === text ? out : out.map((hit) => ({ ...hit, start: startOf(hit.start), end: endOf(hit.end) }))
+}
+
+export const findInText = (text: string): ContentHit[] => findInReading(text, readingOf(text))
+
+/** A number that a system gave as a number: only a card is known by its digits alone. */
+export function cardInNumber(value: number): string | null {
+  if (!Number.isSafeInteger(value) || value < 1e13) return null
+  const digits = String(value)
+  return cardValid(digits) ? digits : null
+}
+
+/** The same value, whatever its spelling: `DE59 6474 …` and `de596474…`, `Anna@…` and `anna@…`, `0049 30 …` and `+49 30 …`. */
+export function sameValueKey({ kind, value }: Pick<ContentHit, 'kind' | 'value'>): string {
+  if (kind === 'email') return value.toLowerCase()
+  if (kind === 'phone') return digitsOf(value.replace(/^\s*\+/, '00').replace(/^(00\d{1,3})\s*\(0\)/, '$1'))
+  return value
+}

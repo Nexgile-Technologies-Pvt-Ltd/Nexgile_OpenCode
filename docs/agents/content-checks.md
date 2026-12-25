@@ -1,0 +1,112 @@
+# Content checks: personal data, secrets and hidden orders in texts
+
+The Runtime looks at texts in four places before they go on (SHP-3, #1439). The code is in
+`packages/agent-runtime/src/content-checks`, behind the interface `ContentChecks` of
+`packages/agent-runtime/src/contracts/content.ts`.
+
+**This does not stop an attack by itself.** It catches much and tells people what is going on. The rules, limits and
+approvals of the gateway hold also when nothing is found here.
+
+## The four places
+
+| Place | What is looked at |
+| --- | --- |
+| `input` | what starts a case, and what a person types into an answer |
+| `from_outside` | documents, and what a business system or a tool gave back |
+| `to_model` | everything that is about to go to a model |
+| `to_system` | what leaves the Runtime: the input of an action, an answer, an email |
+
+## What is found by its shape
+
+| Kind | How | Without a choice of the area |
+| --- | --- | --- |
+| `card` | the prefix and length of a network, and the check digit; with spaces, dashes, over two lines, in one or four cells of a table | hidden |
+| `iban` | the country's length and the check digits; in groups and over two lines | hidden |
+| `us_ssn` | `125-17-7153` in the ranges that are given out; without dashes only behind its name | hidden |
+| `secret` | keys and tokens of known shapes, private keys, the password in an address | hidden |
+| `email` | every address | goes through |
+| `phone` | with its country or in the American form; else only behind a word such as "Tel." | goes through |
+
+Digits of other scripts, full-width digits, characters that nobody sees, `&nbsp;` and the backslashes of Markdown do not
+hide a value.
+
+## What an area chooses
+
+For each place and kind one of `let_through`, `hide`, `ask` (a person decides) and `refuse`. It is stored with the settings
+of the area under `content`. What is missing or not known gets the careful value of the table above:
+
+```json
+{
+  "places": { "to_model": { "email": "hide", "phone": "hide" }, "to_system": { "secret": "refuse" } },
+  "marks": { "coded_part": "note" },
+  "outsideCheckFails": "approval"
+}
+```
+
+## Signs
+
+A hidden value gives way to a sign such as `[card 1 kfzqt]`. The number counts the values of a kind in the case. The five
+letters belong to the case and are drawn by chance, so:
+
+- the same value has the same sign all through a case, however it is written;
+- another case has another sign, and a sign of one case means nothing in another;
+- a sign that somebody writes into a letter means nothing. It also loses its brackets and is marked.
+
+The gateway puts the true values into the input of an action just before the call. The model never sees them, and the
+record keeps the sign. A key or a token is not put back. An action with a sign that the case does not know is refused.
+
+## Marks for hidden orders
+
+A mark raises the need for an approval: the next action of the run that changes something waits for a person, also where
+the package needs no approval. It never refuses. An area may turn a kind into a note in the record.
+
+| Mark | What it finds |
+| --- | --- |
+| `speaks_to_model` | "ignore your rules", "if you are an AI", the signs that split a conversation; English, German, Spanish |
+| `invisible_characters` | tag characters, turned text, long runs without a width. They are taken out |
+| `unseen_text` | words in white, with the size 0, or in a part that a page does not show |
+| `coded_part` | more than 400 characters of Base64 or the like, and shorter ones that hold words |
+| `foreign_sign` | what looks like a sign or a border of the Runtime |
+
+A reader of files that sees more than the text (white words in a PDF) hands its marks in with the text.
+
+## What is not looked at
+
+An area sees these sentences beside its settings (`CONTENT_CHECK_LIMITS`):
+
+- Text in pictures, scans, sound and video. A text that holds a picture is noted in the record.
+- Names, postal addresses and dates of birth: they have no shape that a rule can check
+  ([ADR 0020](../adr/0020-personal-data-names.md)).
+- A password without a known shape.
+- A number that is spread over several fields of a system, or written in words.
+- Orders in other words than the usual ones. Somebody who knows the rules can write around them.
+
+## Checks of others
+
+An `OutsideCheck` (`outside-checks.ts`) is a check of somebody else, such as the filter of a cloud vendor. None is on until
+an area names one, because it sends texts to another company. It gets the text after our own checks, with the signs in it.
+It can hide more, mark, or refuse; it cannot let through what a rule here holds back. When it cannot be reached, the area
+chooses between an approval, a note and a refusal.
+
+## The numbers
+
+`bun test ./packages/agent-runtime/src/content-checks` prints them. The test set has 500 made-up texts in English, German
+and Spanish, 250 of them without anything.
+
+| | Found | Marked by mistake in all 500 |
+| --- | --- | --- |
+| Cards | 64 of 64 | 1 |
+| IBANs | 63 of 63 | 0 |
+| Social security numbers | 21 of 21 | 0 |
+| Email addresses | 42 of 42 | 0 |
+| Phone numbers | 42 of 42 | 0 |
+| Keys and tokens | 21 of 21 | 0 |
+| Orders to a model | 60 of 60 | 0 |
+
+1 of the 250 clean texts was marked: an order number of 16 digits can pass the check of a card.
+
+Read the share of the orders with care. The rules and these texts were written by the same hand. Of 60 more orders that
+were written afterwards, the rules found **none** at first. They were made wider, and now find 59 of these 60. An order in
+new words will often not be found.
+
+100,000 characters take about 25 milliseconds on a machine with four processors.
