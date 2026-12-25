@@ -10,7 +10,7 @@ import { render, textOf } from '../../__tests__/fixtures'
 import { CommentMarkdown, parseCommentInline, parseCommentMarkdown } from '../markdown'
 import { commentAuthor, commentBadge } from '../model'
 import { NewCommentPopover } from '../NewCommentPopover'
-import { ThreadView, type ThreadViewProps } from '../ThreadView'
+import { DeleteAsk, ThreadView, type ThreadViewProps } from '../ThreadView'
 import { ANA, BEN, comment, DOCUMENT, memoryDrafts, t, thread } from './fixtures'
 
 const NOW = Date.parse('2026-12-02T12:00:00.000Z')
@@ -190,6 +190,14 @@ describe('a thread', () => {
     // the network failed: a second try can help
     expect(render(createElement(ThreadView, props({ error: files[0]!.key, errorFiles: files, errorRetry: true })))).toContain('data-comment-retry')
     expect(render(createElement(ThreadView, props({ error: 'specs.comments.errors.notLoaded' })))).toContain('data-comment-retry')
+  })
+
+  test('Delete asks before a comment is gone for good (#1116)', () => {
+    const asked = render(createElement(DeleteAsk, { author: 'Ana', busy: false, onDelete: () => undefined, onKeep: () => undefined }))
+    expect(textOf(asked)).toContain('Delete this comment for good? Its words and files cannot be brought back.')
+    expect(textOf(asked)).toContain('Delete it')
+    expect(textOf(asked)).toContain('Keep it')
+    expect(asked).toContain('aria-label="Delete the comment by Ana"')
   })
 
   test('the author may edit (within 7 days) and delete their own comment and resolve their thread; others may only reply', () => {

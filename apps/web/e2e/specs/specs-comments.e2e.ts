@@ -324,6 +324,35 @@ test('#1121: Retry sends what stands in the box and empties it; a comment or rep
   expect(await bodies()).toEqual([['Is 15 minutes long enough?', 'I think so.']])
 })
 
+test('#1116: Delete asks before the words of a comment are gone for good, and Keep it or Escape keeps them', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [])
+  const { target, documentId } = await setUp(team, {})
+  const { page } = team.owner
+  const made = await clientOf(team).call('specs.comments.createThread', {
+    params: { orgId: team.orgId, documentId },
+    body: { anchor: { type: 'quote', quote: { exact: WORDS, prefix: '', suffix: '' } }, body: 'Is 15 minutes long enough?' },
+  })
+  const bodies = async () => (await threads(team, documentId)).flatMap(thread => thread.comments.map(c => c.body))
+  await openDocument(page, team, target, 'requirements')
+  await commentsTab(page).click()
+  await page.locator(`[data-comment-thread-item="${made.id}"] button`).click()
+  const view = threadView(page)
+
+  await view.locator('[data-comment-delete]').click()
+  await expect(view.locator('[data-comment-delete-no]')).toBeFocused()
+  await view.locator('[data-comment-delete-no]').click()
+  await view.locator('[data-comment-delete]').click()
+  await expect(view.locator('[data-comment-delete-ask]')).toContainText(en('specs.comments.thread.deleteAsk'))
+  await page.keyboard.press('Escape')
+  await expect(view.locator('[data-comment-delete-ask]')).toHaveCount(0)
+  expect(await bodies()).toEqual(['Is 15 minutes long enough?'])
+
+  await view.locator('[data-comment-delete]').click()
+  await view.locator('[data-comment-delete-yes]').click()
+  await expect(view).toContainText(en('specs.comments.thread.deleted'))
+  expect(await bodies()).not.toContain('Is 15 minutes long enough?')
+})
+
 test('#1123: the mark of a comment in a table stands beside the words of the cell, not on them', async ({ page, browser, specsTeam }) => {
   const team = await specsTeam(browser, [])
   const target = await editorSpec(team, {})

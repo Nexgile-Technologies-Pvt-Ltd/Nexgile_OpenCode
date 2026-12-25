@@ -18,7 +18,7 @@ import { useTranslation } from 'react-i18next'
 import { COMMENT_LIMITS, type CommentAgentRating, type CommentThreadStatus, type SpecComment, type SpecCommentThread, type ThreadQuestion } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { formatDate } from '../../format'
-import { Notice, SecondaryButton } from '../../pages/page-parts'
+import { DangerButton, Notice, SecondaryButton } from '../../pages/page-parts'
 import { shownText } from '../editor/shown-text'
 import { askedWords, reasonWords } from '../source-questions/model'
 import { AttachPicker, CommentAttachmentList } from './CommentAttachments'
@@ -116,8 +116,41 @@ function UseAsSource({ comment, author, props }: { comment: SpecComment; author:
   )
 }
 
+/** What Delete asks first: the comment's words and files are gone for good, and the button stands beside Edit (#1116). */
+export function DeleteAsk({ author, busy, onDelete, onKeep }: { author: string; busy: boolean; onDelete(): void; onKeep(): void }) {
+  const { t } = useTranslation()
+  const labelId = useId()
+  const keep = useRef<HTMLButtonElement>(null)
+  // Delete, which had the focus, is gone: the keyboard goes to the answer that loses nothing
+  useEffect(() => keep.current?.focus(), [])
+  return (
+    <div
+      role="group"
+      aria-labelledby={labelId}
+      className="flex flex-wrap items-center gap-1.5"
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape') return
+        e.stopPropagation()
+        onKeep()
+      }}
+      data-comment-delete-ask=""
+    >
+      <span id={labelId} className="text-label-sm text-foreground/80">
+        {t('specs.comments.thread.deleteAsk')}
+      </span>
+      <DangerButton className="h-6 px-1.5 text-label-sm" disabled={busy} onClick={onDelete} aria-label={t('specs.comments.thread.deleteOne', { name: author })} data-comment-delete-yes="">
+        {t('specs.comments.thread.deleteYes')}
+      </DangerButton>
+      <SecondaryButton ref={keep} className="h-6 px-1.5 text-label-sm" disabled={busy} onClick={onKeep} data-comment-delete-no="">
+        {t('specs.comments.thread.deleteNo')}
+      </SecondaryButton>
+    </div>
+  )
+}
+
 function CommentItem({ comment, props, editing, onEditing }: { comment: SpecComment; props: ThreadViewProps; editing: boolean; onEditing(on: boolean): void }) {
   const { t } = useTranslation()
+  const [asking, setAsking] = useState(false)
   const author = commentAuthor(comment, t)
   const badge = commentBadge(comment)
   const deleted = comment.deletedAt !== null
@@ -171,7 +204,18 @@ function CommentItem({ comment, props, editing, onEditing }: { comment: SpecComm
         </>
       )}
       {!editing && answers(props.thread, comment) && <UseAsSource comment={comment} author={author} props={props} />}
-      {!deleted && !editing && (editable || deletable) && (
+      {!deleted && !editing && asking && deletable && (
+        <DeleteAsk
+          author={author}
+          busy={props.busy}
+          onDelete={() => {
+            setAsking(false)
+            props.onDelete(comment.id)
+          }}
+          onKeep={() => setAsking(false)}
+        />
+      )}
+      {!deleted && !editing && !asking && (editable || deletable) && (
         <div className="flex gap-1.5">
           {editable && (
             <SecondaryButton className="h-6 px-1.5 text-label-sm" disabled={props.busy} onClick={() => onEditing(true)} aria-label={t('specs.comments.thread.editOne', { name: author })} data-comment-edit="">
@@ -179,7 +223,7 @@ function CommentItem({ comment, props, editing, onEditing }: { comment: SpecComm
             </SecondaryButton>
           )}
           {deletable && (
-            <SecondaryButton className="h-6 px-1.5 text-label-sm" disabled={props.busy} onClick={() => props.onDelete(comment.id)} aria-label={t('specs.comments.thread.deleteOne', { name: author })} data-comment-delete="">
+            <SecondaryButton className="h-6 px-1.5 text-label-sm" disabled={props.busy} onClick={() => setAsking(true)} aria-label={t('specs.comments.thread.deleteOne', { name: author })} data-comment-delete="">
               {t('specs.comments.thread.delete')}
             </SecondaryButton>
           )}
