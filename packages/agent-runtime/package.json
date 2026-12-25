@@ -16,7 +16,7 @@
     "lint": "eslint src/ security/"
   },
   "dependencies": {
-    "@aws-sdk/client-secrets-manager": "3.1127.0",
+    "@aws-sdk/client-secrets-manager": "3.1195.0",
     "@cedar-policy/cedar-wasm": "4.16.0",
     "@dbos-inc/dbos-sdk": "5.9.0",
     "@earendil-works/pi-agent-core": "1.11.0",
@@ -28,16 +28,16 @@
     "@nexgile/agent-spec": "workspace:*",
     "@nexgile/db": "workspace:*",
     "@nexgile/redaction": "workspace:*",
-    "fflate": "0.8.2",
+    "fflate": "0.8.4",
     "htmlparser2": "10.1.0",
     "nodemailer": "10.6.1",
-    "pg": "8.16.3",
+    "pg": "8.23.1",
     "tedious": "20.6.0",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@modelcontextprotocol/client": "2.6.0",
-    "@modelcontextprotocol/sdk": "1.32.2",
-    "@types/pg": "8.15.5"
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "@types/pg": "8.23.1"
   }
 }
