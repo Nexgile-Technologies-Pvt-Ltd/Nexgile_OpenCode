@@ -61,7 +61,11 @@ async function decisionOf(runtime: Runtime, area: string, caller: Caller, runId:
   const reader = new DecisionReader(pack, workflow)
   for (let after = 0; ; ) {
     const events = await record.read({ areaId: area, runId: run.id, after, limit: EVENTS_AT_ONCE })
-    for (const event of events) reader.add(event)
+    for (const event of events) {
+      // half of what happened is no reason to give to a person
+      if (event.event.type === 'newer') throw new HttpError('unavailable', 'A newer version of the Runtime wrote a part of this record, and this one does not know what it says. Ask for the decision record when the newer version runs again.')
+      reader.add(event)
+    }
     if (events.length < EVENTS_AT_ONCE) break
     after = events.at(-1)!.number
   }

@@ -13,6 +13,7 @@ import { type RuntimeKeys, StoredRunRecord } from '../../record/index.ts'
 import { getRun } from '../../store/index.ts'
 import { openConnections } from '../../store/testing/index.ts'
 import { StoredRights } from '../../teams/index.ts'
+import { known } from '../../testing/index.ts'
 import { attemptEvents, Gateway, type GatewayOptions, type GatewayParts, StoredFacts } from '../index.ts'
 import { refundsPackage } from './package.ts'
 
@@ -191,7 +192,7 @@ export async function gatewayWorld(): Promise<GatewayWorld> {
       const [release] = (await sql`select digest from releases where area_id = 'finance' and id = ${run.releaseId}`) as Array<{ digest: string }>
       return { areaId: 'finance', runId, caseId: run.caseId, releaseDigest: release!.digest }
     },
-    events: async (runId) => (await record.read({ areaId: 'finance', runId, after: 0, limit: 200 })).map(({ event }) => event),
+    events: async (runId) => (await record.read({ areaId: 'finance', runId, after: 0, limit: 200 })).map(({ event }) => known(event)),
     async attempts(scope) {
       const rows = (await sql`select request_key as "requestKey", action, state from action_attempts where area_id = ${scope.areaId} and run_id = ${scope.runId} order by claimed_at, id`) as Array<{ requestKey: string; action: string; state: string }>
       return rows.map((row) => ({ ...row }))

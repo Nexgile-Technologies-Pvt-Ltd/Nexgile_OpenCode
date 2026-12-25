@@ -8,7 +8,7 @@ import { readPackage } from '@nexgile/agent-spec/files'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import type { Json, JsonObject, KeptEvent, ModelRequest, RunEvent } from '../../contracts/index.ts'
 import type { Reply, ScriptedAnswer } from '../../testing/index.ts'
-import { type MadeUpAction, type MadeUpRead, ScriptedModel, type ScriptedModelOptions } from '../../testing/index.ts'
+import { known, type MadeUpAction, type MadeUpRead, ScriptedModel, type ScriptedModelOptions } from '../../testing/index.ts'
 
 const FOLDER = resolve(import.meta.dir, '../../../../agent-spec/fixtures/v1/credit')
 
@@ -118,5 +118,5 @@ export function modelOf(pkg: AgentPackage, scripts: Scripts, options?: ScriptedM
 export function happened(kept: readonly KeptEvent[]): string[] {
   const names = new Map(kept.flatMap(({ event }) => (event.type === 'action.done' ? [[event.receipt, event.requestKey] as const] : [])))
   const named = (event: RunEvent) => ('observationIds' in event ? { ...event, observationIds: event.observationIds.map((id) => names.get(id)!).sort() } : 'receipt' in event ? { ...event, receipt: '' } : event)
-  return kept.map(({ actor, event }) => JSON.stringify([actor, named(event)])).sort()
+  return kept.map(({ actor, event }) => JSON.stringify([actor, named(known(event))])).sort()
 }

@@ -1,5 +1,11 @@
-import type { KeptEvent, RunEvent, RunEventType, RunRecord } from '../contracts/index.ts'
+import type { KeptEvent, NewerEvent, RunEvent, RunEventType, RunRecord } from '../contracts/index.ts'
 import { ManualClock } from './manual-clock.ts'
+
+/** The event, for a test in which every one was written by this version. */
+export function known(event: RunEvent | NewerEvent): RunEvent {
+  if (event.type === 'newer') throw new Error(`Nobody here knows version ${event.wrote.v} of ${event.wrote.type}`)
+  return event
+}
 
 /** The record of runs in memory. It outlives a restart of the engine: go on with the same object. */
 export class MemoryRecord implements RunRecord {
@@ -11,8 +17,8 @@ export class MemoryRecord implements RunRecord {
 
   async append({ scope, eventKey, actor, event }: Parameters<RunRecord['append']>[0]): Promise<KeptEvent> {
     const name = `${scope.areaId} ${scope.runId} ${eventKey}`
-    const known = this.byKey.get(name)
-    if (known) return structuredClone(known)
+    const there = this.byKey.get(name)
+    if (there) return structuredClone(there)
     const number = (this.numbers.get(scope.runId) ?? 0) + 1
     this.numbers.set(scope.runId, number)
     // Made of JSON, as the real record gives it back
@@ -30,6 +36,6 @@ export class MemoryRecord implements RunRecord {
   of(runId: string): RunEvent[]
   of<T extends RunEventType>(runId: string, type: T): Array<Extract<RunEvent, { type: T }>>
   of(runId: string, type?: RunEventType): RunEvent[] {
-    return this.events.filter(one => one.runId === runId && (type === undefined || one.event.type === type)).map(({ event }) => event)
+    return this.events.filter(one => one.runId === runId && (type === undefined || one.event.type === type)).map(({ event }) => known(event))
   }
 }

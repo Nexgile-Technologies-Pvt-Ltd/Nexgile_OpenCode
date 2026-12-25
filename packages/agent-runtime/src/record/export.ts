@@ -7,6 +7,7 @@ import type { Json, RunEvent, RunScope } from '../contracts/index.ts'
 import { canonicalJson } from '../ledger/key.ts'
 import { type AreaEventRow, followAreaEvents, listRecordLists, listRunEvents, listRunRecordEnds, listRunsOfList, type RunEventRow, type Store } from '../store/index.ts'
 import type { RuntimeKeys } from './case-keys.ts'
+import { asWritten } from './event-schemas.ts'
 import { listFile } from './lists.ts'
 import { openRow, readCaseKey } from './run-record.ts'
 
@@ -14,7 +15,7 @@ export interface ExportOptions {
   store: Store
   /** With them, the personal data is in the export. Without them it is left out, and each line says so. */
   keys?: RuntimeKeys
-  /** The personal data of these events is left out, also with the keys. They are given without it. */
+  /** The personal data of these events is left out, also with the keys. They are given without it. That of a newer version's event is left out too: nobody can ask whose it is. */
   isLeftOut?: (event: RunEvent) => boolean
 }
 
@@ -84,11 +85,14 @@ export async function exportRecords(options: ExportOptions, scope: { areaId: str
 /** An event of an area as a line of the record: in an export, and in the stream to the customer's own system. */
 export const areaEventLine = (areaId: string, { at, ...event }: AreaEventRow): Json => ({ kind: 'area-event', areaId, at: at.toISOString(), ...event }) as unknown as Json
 
-/** An event of a run as a line. `opened`: with the personal data of the case, as far as its key is there. Null: without it. */
+/**
+ * An event of a run as a line. `opened`: with the personal data of the case, as far as its key is there. Null: without it. The line of an event
+ * whose form this version does not know has everything that the event has, and says so (`formNotKnown`).
+ */
 export async function runEventLine(store: Pick<Store, 'load' | 'objects'>, run: Omit<RunScope, 'releaseDigest'>, row: RunEventRow, opened: { caseKey: Uint8Array | null } | null): Promise<Json> {
-  const { personalDataDeleted, ...event } = await openRow(store, run, row, opened?.caseKey ?? null)
+  const { personalDataDeleted, event, ...kept } = await openRow(store, run, row, opened?.caseKey ?? null)
   const personalData = personalDataDeleted ? { personalData: opened ? 'deleted' : 'left out' } : {}
-  return { kind: 'run-event', key: row.key, ...event, ...personalData } as unknown as Json
+  return { kind: 'run-event', key: row.key, ...kept, event: asWritten(event), ...(event.type === 'newer' ? { formNotKnown: true } : {}), ...personalData } as unknown as Json
 }
 
 /** The events up to the one that the line of the run names as its last. Later ones are for the next export. */
@@ -98,10 +102,15 @@ async function exportRun({ store, keys, isLeftOut }: ExportOptions, run: Omit<Ru
     const page = await store.inArea(run.areaId, (tx) => listRunEvents(tx, run.runId, { after, limit: Math.min(EVENTS_AT_ONCE, last - after) }), 'record.export')
     if (page.length === 0) return
     for (const row of page) {
-      const isOut = !keys || (isLeftOut !== undefined && isLeftOut((await openRow(store, run, row, null)).event))
+      const isOut = !keys || (isLeftOut !== undefined && (await isWithout(isLeftOut, store, run, row)))
       await writeLine(await runEventLine(store, run, row, isOut ? null : { caseKey }))
       after = row.number
       count.events++
     }
   }
+}
+
+async function isWithout(isLeftOut: (event: RunEvent) => boolean, store: Store, run: Omit<RunScope, 'releaseDigest'>, row: RunEventRow): Promise<boolean> {
+  const { event } = await openRow(store, run, row, null)
+  return event.type === 'newer' || isLeftOut(event)
 }

@@ -9,7 +9,7 @@
  */
 
 import { z } from 'zod'
-import { type Json, type JsonObject, notJson, PROBLEM_SAID_BY, type RunEvent, type RunEventType } from '../contracts/index.ts'
+import { type Json, type JsonObject, type NewerEvent, notJson, PROBLEM_SAID_BY, type RunEvent, type RunEventType } from '../contracts/index.ts'
 import { LEFT_OUT } from '../contracts/documents.ts'
 import { CONTENT_GAPS, CONTENT_KINDS, CONTENT_MARKS, CONTENT_PLACES, CONTENT_RULES } from '../contracts/content.ts'
 
@@ -371,11 +371,18 @@ export class BadEvent extends Error {
   override readonly name = 'BadEvent'
 }
 
-function formOf(type: string, v: number): z.ZodObject {
+function findForm(type: string, v: number): z.ZodObject | undefined {
   const versions = Object.hasOwn(EVENT_FORMS, type) ? (EVENT_FORMS as Record<string, Record<number, z.ZodType>>)[type] : undefined
-  const form = versions && Object.hasOwn(versions, v) ? versions[v] : undefined
+  return versions && Object.hasOwn(versions, v) ? (versions[v] as z.ZodObject) : undefined
+}
+
+/** False: a newer version of the Runtime wrote this event. */
+export const isKnownForm = ({ type, v }: { type: string; v: number }): boolean => findForm(type, v) !== undefined
+
+function formOf(type: string, v: number): z.ZodObject {
+  const form = findForm(type, v)
   if (!form) throw new BadEvent(`This version of the Runtime does not know version ${v} of the event ${JSON.stringify(type)}`)
-  return form as z.ZodObject
+  return form
 }
 
 /** `event` itself, when it has the form of its type and version. */
@@ -419,15 +426,28 @@ export function splitPersonal(event: RunEvent): { clear: JsonObject; personal: J
 /** An event from its two halves. Null: its personal data was deleted or is not shown, and each personal field has the emptiest value that its form allows. */
 export function joinPersonal(clear: JsonObject, personal: JsonObject | null): RunEvent {
   const { type, v } = clear as { type: string; v: number }
+  return checkEvent(joined(clear, personal ?? emptyPersonal(type, v)) as unknown as RunEvent)
+}
+
+function joined(clear: JsonObject, personal: JsonObject): JsonObject {
   const event = { ...clear }
-  for (const [name, value] of Object.entries(personal ?? emptyPersonal(type, v))) {
+  for (const [name, value] of Object.entries(personal)) {
     const [field, part] = name.split('.') as [string, string?]
     const parent = asObject(event[field])
     if (part === undefined) event[field] = value
     else if (parent) event[field] = { ...parent, [part]: value }
   }
-  return checkEvent(event as unknown as RunEvent)
+  return event
 }
+
+/** The two halves of an event whose form this version does not know. */
+export function newerEvent({ type, v, ...fields }: JsonObject, personal: JsonObject | null): NewerEvent {
+  return { type: 'newer', v: 0, wrote: { type: type as string, v: v as number }, fields, personal }
+}
+
+/** An event as the version wrote it that knows its form, with the personal fields that were opened. */
+export const asWritten = (event: RunEvent | NewerEvent): JsonObject =>
+  event.type === 'newer' ? joined({ ...event.wrote, ...event.fields }, event.personal ?? {}) : (event as unknown as JsonObject)
 
 const EMPTY: readonly Json[] = [null, '', [], {}]
 

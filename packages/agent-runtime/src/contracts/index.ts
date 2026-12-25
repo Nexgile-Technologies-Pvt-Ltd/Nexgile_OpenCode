@@ -39,4 +39,4 @@ export {
 } from './content.ts'
 export type { ModelAnswer, ModelClient, ModelFailure, ModelMessage, ModelName, ModelRequest, ModelTool, ModelToolCall, ModelTry, ModelUsage } from './model.ts'
 export { neverEvent, PROBLEM_SAID_BY, type RecordedProblem, recordedProblem, RUN_EVENTS, type RunEvent, type RunEventType } from './events.ts'
-export type { KeptEvent, RunRecord } from './record.ts'
+export type { KeptEvent, NewerEvent, RunRecord } from './record.ts'

@@ -12,6 +12,7 @@ import { inputDigest, keyDigest, sentKey } from '../../ledger/key.ts'
 import { subjectDigests, wholeDigest } from '../../people/index.ts'
 import { StoredJournal } from '../../runs/index.ts'
 import { addDecision, addRun, getRun, sha256 } from '../../store/index.ts'
+import { known } from '../../testing/index.ts'
 import { deletePersonalData } from '../deletion.ts'
 import { verifyRecord } from '../verify.ts'
 
@@ -127,7 +128,7 @@ describe('of a case that was forgotten', () => {
     for (const place of ['runs.error: name', 'action_attempts.error: name', 'decisions.reason: name', 'action_attempts.key: the key', 'action_attempts.input: number', 'approvals.digest: the approval', 'observations.digest: the answer', 'observations.input: number']) expect(before).toContain(place)
     // in the events, not even before: they are encrypted
     expect(before.filter((place) => place.startsWith('run_events.'))).toEqual([])
-    const read = async (runId: string) => (await w.record.read({ areaId: 'finance', runId, after: 0, limit: 100 })).map(({ event }) => event)
+    const read = async (runId: string) => (await w.record.read({ areaId: 'finance', runId, after: 0, limit: 100 })).map(({ event }) => known(event))
     expect(problemsOf(await read(scope.runId))).toEqual([
       ['action.unknown', 'no_answer', null, `The read "get-refund" gave no answer: The system said: customer ${ADA} unknown`],
       ['action.failed', 'person_saw_nothing', null, `${ADA} has no refund there`],

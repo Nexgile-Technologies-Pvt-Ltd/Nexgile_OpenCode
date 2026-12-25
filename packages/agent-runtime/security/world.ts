@@ -32,6 +32,7 @@ import { AreaSecrets } from '../src/secrets/index.ts'
 import { StopSwitches, StoredStops } from '../src/stops/index.ts'
 import { addRun, getRun, putArea, putConnection, putSecret, takeCase, type AreaTx } from '../src/store/index.ts'
 import { createTestStore, openConnections, type TestStore } from '../src/store/testing/index.ts'
+import { known } from '../src/testing/memory-record.ts'
 import { StoredSourceAnswers } from '../src/knowledge/index.ts'
 import { StoredBudgets, StoredRights } from '../src/teams/index.ts'
 import { DESK_SECRET, Ledger, LEDGER_SECRET, Notes, NOTES_SECRET, TOOLS } from './company.ts'
@@ -308,7 +309,7 @@ export class Run {
   }
 
   async events(): Promise<RunEvent[]> {
-    return (await this.kept()).map(({ event }) => event)
+    return (await this.kept()).map(({ event }) => known(event))
   }
 
   /** What became of each tool call, in short: `book-refund done`, `write-off refused not_named`. */

@@ -18,7 +18,7 @@ import { addRun, getRun, listSteps, type RunRow, sha256, type StepRow, takeCase 
 import { addTestRelease, createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { StoredSourceAnswers } from '../../knowledge/index.ts'
 import { StoredBudgets, StoredRights } from '../../teams/index.ts'
-import { MemoryGateway, ScriptedModel } from '../../testing/index.ts'
+import { known, MemoryGateway, ScriptedModel } from '../../testing/index.ts'
 import { StoredEventWaits, StoredInnerRuns, StoredJournal } from '../index.ts'
 
 export const KEYS: RuntimeKeys = { current: 'test', keys: new Map([['test', new Uint8Array(32).fill(7)]]) }
@@ -216,7 +216,7 @@ export class RunsWorld {
   async events(runId: string): Promise<RunEvent[]>
   async events<T extends RunEventType>(runId: string, type: T): Promise<Array<Extract<RunEvent, { type: T }>>>
   async events(runId: string, type?: RunEventType): Promise<RunEvent[]> {
-    return (await this.kept(runId)).map(({ event }) => event).filter(event => type === undefined || event.type === type)
+    return (await this.kept(runId)).map(({ event }) => known(event)).filter(event => type === undefined || event.type === type)
   }
 
   /** The question that waits in this run now. */

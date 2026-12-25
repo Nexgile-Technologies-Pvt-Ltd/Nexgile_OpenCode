@@ -1,6 +1,24 @@
 import type { RunEvent } from './events.ts'
-import type { Time } from './json.ts'
+import type { JsonObject, Time } from './json.ts'
 import type { Actor, RunScope } from './scope.ts'
+
+/**
+ * An event whose form only a newer version of the Runtime knows. Somebody updated the program and went back, or both versions run side by side.
+ * It has a type of its own, so that nobody takes it for one that they know. The record never holds this type.
+ */
+export interface NewerEvent {
+  type: 'newer'
+  v: 0
+  /** What it is called in the record. */
+  wrote: { type: string; v: number }
+  /** What it says without personal data, as it was written. */
+  fields: JsonObject
+  /**
+   * Its personal fields, by names such as `output` and `problem.message`. Nobody can say here whose they are: they go only to somebody who may
+   * read everything of the case. Null: there are none, or they were not opened.
+   */
+  personal: JsonObject | null
+}
 
 /** An event as it is kept. */
 export interface KeptEvent {
@@ -12,7 +30,7 @@ export interface KeptEvent {
   number: number
   at: Time
   actor: Actor
-  event: RunEvent
+  event: RunEvent | NewerEvent
   /** SHA-256 of the event before it, or null for the first one. */
   previousDigest: string | null
   digest: string

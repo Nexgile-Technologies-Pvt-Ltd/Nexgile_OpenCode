@@ -4,6 +4,7 @@ import { Glob } from 'bun'
 import { join } from 'node:path'
 import { RUN_EVENTS, type Json, type JsonObject, type RunEvent } from '../../contracts/index.ts'
 import type { RunEventRow, Store } from '../../store/index.ts'
+import { known } from '../../testing/index.ts'
 import { CannotDecrypt, decrypt, encrypt, newCaseKey, readRuntimeKeys, unwrapCaseKey, wrapCaseKey } from '../case-keys.ts'
 import { areaEventDigest, digestOf, jsonDigest, runEventDigest, type RunEventFacts } from '../digest.ts'
 import { BadEvent, checkEvent, EVENT_FORMS, joinPersonal, personalFieldsOf, splitPersonal, withoutPersonal } from '../event-schemas.ts'
@@ -77,7 +78,7 @@ describe('what was stored stays readable', () => {
     for (const event of stored.events) {
       const opened = await openRow(noStore, STORED_SCOPE, rowOf(event), null)
       expect(JSON.stringify(opened)).not.toContain('Ada Example')
-      expect(splitPersonal(opened.event).clear).toEqual(event.details as JsonObject)
+      expect(splitPersonal(known(opened.event)).clear).toEqual(event.details as JsonObject)
       expect(opened.personalDataDeleted).toBe(event.private ? true : undefined)
       expect(JSON.stringify(event)).not.toContain('Ada Example')
     }

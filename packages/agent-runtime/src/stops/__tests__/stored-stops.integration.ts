@@ -4,7 +4,7 @@ import type { RunEvent } from '../../contracts/index.ts'
 import { StoredRunRecord } from '../../record/index.ts'
 import { addRun, closeArea, getRun, holdRun, listAreaEvents, listRunsAround, moveRun, putArea, takeCase } from '../../store/index.ts'
 import { addTestRelease, addTestRun, createTestStore, type TestStore } from '../../store/testing/index.ts'
-import { ManualClock } from '../../testing/index.ts'
+import { known, ManualClock } from '../../testing/index.ts'
 import { nameOf, readName, type StoppedBy, StopSwitches, StoredStops } from '../index.ts'
 
 let t: TestStore
@@ -163,7 +163,7 @@ describe('the question whether something is stopped', () => {
     const { caseId, releaseDigest } = (await t.store.inArea(area, tx => holdRun(tx, runId)))!
     return { areaId: area, runId, caseId, releaseDigest }
   }
-  const told = async (runId: string): Promise<RunEvent[]> => (await record.read({ areaId: 'finance', runId, after: 0, limit: 100 })).map(({ event }) => event).filter(({ type }) => type === 'run.stopped' || type === 'run.continued')
+  const told = async (runId: string): Promise<RunEvent[]> => (await record.read({ areaId: 'finance', runId, after: 0, limit: 100 })).map(({ event }) => known(event)).filter(({ type }) => type === 'run.stopped' || type === 'run.continued')
   const state = async (runId: string) => (await t.store.inArea('finance', tx => getRun(tx, runId)))!.state
 
   test('with a place, the run is paused until the last of its places goes on, and the record holds each stop once', async () => {

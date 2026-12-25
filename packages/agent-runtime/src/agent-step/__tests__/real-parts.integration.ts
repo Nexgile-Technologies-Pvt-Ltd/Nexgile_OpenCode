@@ -11,6 +11,7 @@ import { StoredRunRecord, verifyRecord } from '../../record/index.ts'
 import { addTestRelease, addTestRun, createTestStore, openConnections, type TestStore } from '../../store/testing/index.ts'
 import type { JsonObject, RunEvent } from '../../contracts/index.ts'
 import { getRun, sha256 } from '../../store/index.ts'
+import { known } from '../../testing/index.ts'
 import type { AgentStepResult } from '../index.ts'
 import { examplePackage, ALL_RUNS_ENDED, KEYS, type RealWorkerSettings, STARTED_AT } from './real-worker.ts'
 
@@ -122,7 +123,7 @@ test(`the same output, messages and record, whether or not the process is killed
       const kept = await record.read({ areaId: 'finance', runId: scope.runId, after: 0, limit: 200 })
       expect(await verifyRecord({ store: t.store }, scope)).toMatchObject({ events: kept.length, problem: null })
       const { use, costUsd, ...rest } = result.output as unknown as AgentStepResult
-      return { name, rest, use, costUsd, events: kept.map(({ event }) => event) }
+      return { name, rest, use, costUsd, events: kept.map(({ event }) => known(event)) }
     }),
   )
   await engine.close()

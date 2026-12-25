@@ -1,5 +1,5 @@
 /** Events of a run as the pages tell them: without the values that the reader has no right to, and with the names of the people in them. */
-import type { Actor, RunEvent } from '@nexgile/agent-runtime/contracts'
+import type { Actor, NewerEvent, RunEvent } from '@nexgile/agent-runtime/contracts'
 import { personalFieldsOf, withoutPersonal, type StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { personIn } from '@nexgile/agent-runtime/people'
 import { namesOfIds } from '@nexgile/agent-runtime/store'
@@ -13,7 +13,10 @@ const EventView = z.object({
   number: z.int(),
   at: z.iso.datetime(),
   actor: z.object({ kind: z.enum(['person', 'agent', 'workflow', 'schedule', 'system']), id: z.string().optional(), calledBy: z.string().optional(), key: z.string().optional() }),
-  /** Its form is that of its `type` and `v`. */
+  /**
+   * Its form is that of its `type` and `v`. The type `newer` stands for an event of a newer version of the Runtime, whose form this one does not
+   * know: `wrote` has the `type` and the `v` that it has there, and `fields` what it says without personal data.
+   */
   event: z.looseObject({ type: z.string(), v: z.int() }),
   /**
    * The fields are empty when they are not `shown`.
@@ -33,9 +36,10 @@ export const Told = z.object({
 })
 
 /** The people and the access keys that an event names, with the key of the call of an agent of another kit. */
-function idsIn(event: RunEvent, actor: Actor): { people: string[]; keys: string[] } {
+function idsIn(event: RunEvent | NewerEvent, actor: Actor): { people: string[]; keys: string[] } {
   const people: Array<string | null> = []
   const keys: string[] = actor.kind === 'agent' && actor.key !== undefined ? [actor.key] : []
+  if (event.type === 'newer') return { people: [], keys }
   if (event.type === 'run.started') {
     if (event.startedBy.kind === 'person') people.push(event.startedBy.id)
     if (event.startedBy.kind === 'api') keys.push(event.startedBy.id)
@@ -56,6 +60,7 @@ export async function toldOf(runtime: Runtime, { area, runId }: { area: string; 
   const names = await runtime.store.inArea(area, (tx) => namesOfIds(tx, { people: [...new Set(ids.flatMap(({ people }) => people))], keys: [...new Set(ids.flatMap(({ keys }) => keys))] }), 'runs.told')
   return {
     events: kept.map(({ number, at, actor, event, personalDataDeleted }) => {
+      if (event.type === 'newer') return { number, at, actor, event: { type: event.type, v: event.v, wrote: event.wrote, fields: event.fields }, values: 'shown' } as const
       const isPersonal = personalFieldsOf(event.type, event.v).length > 0
       const values = personalDataDeleted ? 'deleted' : !isPersonal ? 'shown' : !seesValues ? 'hidden' : others?.isIn(event) ? 'other_person' : 'shown'
       return { number, at, actor, event: { ...(values === 'hidden' || values === 'other_person' ? withoutPersonal(event) : event) }, values } as const

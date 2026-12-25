@@ -11,7 +11,7 @@ import type { Actor, Clock, JsonObject, KeptEvent, RunEvent, RunRecord, RunScope
 import { addCost, appendRunEvent, type AreaTx, getCaseKey, getRun, holdRunRecord, type Kept, listRunEvents, listRunEventsOf, type RunEventRow, setCaseKey, type Store } from '../store/index.ts'
 import { newCaseKey, type RuntimeKeys, unwrapCaseKey, wrapCaseKey } from './case-keys.ts'
 import { digestOf, jsonDigest, runEventDigest } from './digest.ts'
-import { checkEvent, joinPersonal, personalFieldsOf, splitPersonal } from './event-schemas.ts'
+import { checkEvent, isKnownForm, joinPersonal, newerEvent, personalFieldsOf, splitPersonal } from './event-schemas.ts'
 import { hideSecrets } from './hide-secrets.ts'
 import { closePrivate, openPrivate } from './private-part.ts'
 
@@ -157,10 +157,11 @@ export async function readCaseKey(keys: RuntimeKeys, tx: AreaTx, scope: Pick<Run
   return state?.kind === 'kept' ? unwrapCaseKey(keys, scope, state.key) : null
 }
 
-/** A row as the event that it was. Without the key of the case, its personal fields are empty and it says so. */
+/** A row as the event that it was. Without the key of the case, its personal fields are empty and it says so. One of a newer version comes as a `NewerEvent`. */
 export async function openRow(store: Pick<Store, 'load' | 'objects'>, scope: Omit<RunScope, 'releaseDigest'>, row: RunEventRow, caseKey: Uint8Array | null): Promise<KeptEvent> {
   const details = row.details ? ((await store.load(scope.areaId, row.details)) as JsonObject) : {}
-  const hasPersonal = personalFieldsOf(row.type, row.v).length > 0
+  const isKnown = isKnownForm(row)
+  const hasPersonal = isKnown ? personalFieldsOf(row.type, row.v).length > 0 : row.private !== undefined
   const isDeleted = hasPersonal && !(caseKey && row.private)
   const personal = caseKey && row.private ? await openPrivate(store.objects, scope, row.key, caseKey, row.private) : null
   return {
@@ -169,7 +170,7 @@ export async function openRow(store: Pick<Store, 'load' | 'objects'>, scope: Omi
     number: row.number,
     at: row.at.toISOString(),
     actor: row.actor,
-    event: joinPersonal(details, personal),
+    event: isKnown ? joinPersonal(details, personal) : newerEvent({ ...details, type: row.type, v: row.v }, personal),
     previousDigest: row.previousDigest,
     digest: row.digest,
     ...(isDeleted ? { personalDataDeleted: true as const } : {}),

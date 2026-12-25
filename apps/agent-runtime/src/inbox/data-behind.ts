@@ -27,7 +27,7 @@ export const Seen = z.object({
    * - `other_person`: it was read with the own access of `forPerson`, so nobody else sees it here, but for auditors
    * - `deleted`: the personal data of the case was deleted
    * - `too_large`: more than a page can show
-   * - `not_here`: the record does not have it
+   * - `not_here`: the record does not have it, or a newer version of the Runtime wrote it in a form that this one does not know
    */
   values: z.enum(['shown', 'other_person', 'deleted', 'too_large', 'not_here']),
   /** What the system was asked. */
