@@ -4,6 +4,7 @@
  */
 @import "tailwindcss" source(none);
 @import "@nexgile/ui/styles/tokens.css";
+@import "@nexgile/ui/styles/forced-colors.css";
 @source "./**/*.{ts,tsx}";
 
 @layer base {
@@ -28,6 +29,11 @@
   :focus-visible {
     outline: 2px solid var(--focus-ring);
     outline-offset: 2px;
+  }
+
+  /* An area that scrolls takes the focus too, in Firefox each of them, and what lies around it would cut off a line outside */
+  :where(nav, aside, section, article, ul, ol, pre, div:not([role]), [role="group"], [role="region"]):focus-visible {
+    outline-offset: -2px;
   }
 
   /* The heading and the main part take the focus when a page opens, so that a screen reader reads on from there */

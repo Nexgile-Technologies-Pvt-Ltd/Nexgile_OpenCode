@@ -50,6 +50,12 @@
     outline: none;
   }
 
+  /* An area that scrolls takes the focus too, in Firefox each of them. It often begins at the edge of the page or of
+     another area, which would cut off a line around it: the line is inside. */
+  :where(main, nav, aside, section, article, ul, ol, pre, div:not([role]), [role="group"], [role="region"]):focus-visible {
+    outline-offset: -2px;
+  }
+
   /* One scrollbar everywhere: the system's own, thin (on Windows with its arrows), the thumb in the
      text colour at 32% on a transparent track. Setting these leaves ::-webkit-scrollbar aside.
      The ScrollArea component (apps/electron …/ui/scroll-area.tsx) uses it too. */

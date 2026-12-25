@@ -108,6 +108,22 @@ When the browser takes a key, change `WEB_HOTKEY_DEFAULTS` and this table.
 | Alt+Enter / ⌥↩ (accept the suggestion shown) | not yet checked | not yet checked | not yet checked | not yet checked |
 | Alt+Backspace / ⌥⌫ (reject the suggestion shown) | not yet checked | not yet checked | not yet checked | not yet checked |
 
+## Contrast themes
+
+A person can give the whole system a few colours of their own: the contrast themes of Windows, or colours that Firefox sets
+for every page. The browser then draws words, edges and buttons with these colours and leaves out every background and
+shadow. In the web app and in the Console:
+
+- **What is chosen** (the open page, file or tab, the entry of a menu under the pointer) is filled with the system's colour
+  for it. A cell or a card that is chosen has a line around it.
+- **The focus** has a line at every stop of the Tab key.
+- **The first button of a page** is filled and has an edge, and a button that cannot be pressed is grey.
+- **Pictures** that the app draws, such as the steps of a workflow, take the person's colours too.
+
+`packages/ui/src/styles/forced-colors.css` does this for every app, so a component needs nothing of its own as long as it says
+what is chosen with `aria-current`, `aria-selected` or `aria-pressed`, which a screen reader needs as well. What only a tint
+says elsewhere needs a line there: give it a `forced-colors:` class.
+
 ## Manual checks before each release
 
 Automated tests cannot hear a screen reader, feel a phone's keyboard or judge a custom theme. Before each release, someone
@@ -132,6 +148,8 @@ above the keyboard and the page does not zoom. Then rotate the phone: the compos
 
 **Keyboard and visual checks.**
 - The shortcut table above, in each browser of the policy.
+- A contrast theme of Windows (Settings > Accessibility > Contrast themes): open the shell pages, Studio and the Console. The
+  automated tests ask Chromium and Firefox to draw as if there was one.
 - Text spacing: apply the text spacing bookmarklet's rules (line height 1.5, paragraph spacing 2, letter spacing 0.12,
   word spacing 0.16) on the shell pages. No text is cut off or overlaps.
 

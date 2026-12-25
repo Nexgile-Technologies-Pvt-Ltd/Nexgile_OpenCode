@@ -1,0 +1,185 @@
+/* =============================================================================
+   Forced colours: the contrast themes of Windows, and Firefox with colours of the person's own.
+
+   The browser then draws with the handful of colours the person chose, and leaves out backgrounds and shadows. The app
+   uses exactly these to say which control has the focus (a ring), which thing is chosen (a tint), what is a button (a
+   fill) and where a field or a menu ends (a shadow). Here each of them gets a line or a system colour.
+
+   Import this file last. It is in no layer, so that it wins over the utilities on the elements.
+   ============================================================================= */
+
+@media (forced-colors: active) {
+  /* What the browser leaves alone draws with the tokens: the lines of a picture (SVG), what is mixed or painted with an
+     image, the mark in a scrollbar. With system colours in the tokens it follows the person's colours too. Each selector
+     stands twice because a theme that the person chose in the app is a later `:root` rule. */
+  :root:root,
+  .dark.dark {
+    --background: Canvas;
+    --foreground: CanvasText;
+    --accent: Highlight;
+    --surface-navigator: Canvas;
+    --surface-paper: Canvas;
+    --surface-raised: Canvas;
+    --surface-sunken: Canvas;
+    --surface-floating: Canvas;
+    --fg-base: CanvasText;
+    --text: CanvasText;
+    --text-secondary: CanvasText;
+    --text-tertiary: CanvasText;
+    --text-disabled: GrayText;
+    --border-control: CanvasText;
+    --border: CanvasText;
+    --border-subtle: CanvasText;
+    --border-strong: CanvasText;
+    --accent-solid: Highlight;
+    --on-accent: HighlightText;
+    --accent-text: LinkText;
+    --focus-ring: Highlight;
+    --info: CanvasText;
+    --info-solid: CanvasText;
+    --info-text: CanvasText;
+    --on-info: Canvas;
+    --success: CanvasText;
+    --success-solid: CanvasText;
+    --success-text: CanvasText;
+    --on-success: Canvas;
+    --destructive: CanvasText;
+    --destructive-solid: CanvasText;
+    --destructive-text: CanvasText;
+    --on-destructive: Canvas;
+    --selection: Highlight;
+  }
+
+  /* The focus. What is no control and takes the focus only so that a screen reader reads on from there (a heading, the
+     main part) needs no line. The line takes the room of the ring that it stands for, so nothing cuts it off. */
+  :where(:not([tabindex="-1"]:not(a, button, input, select, textarea, [role]))):focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 0;
+  }
+  /* Inside: an entry of a list that scrolls, and an area that scrolls itself (see base.css) */
+  :is([class*="ring-inset"], [role="option"], [role^="menuitem"], [role="treeitem"], [role="gridcell"], main, nav, aside, section, article, ul, ol, pre, div):focus-visible {
+    outline-offset: -2px;
+  }
+
+  /* The ring is around the card or the drawn box of a control that has the focus */
+  [class*="has-[:focus-visible]:ring"]:has(:focus-visible),
+  [class*="focus-within:ring"]:has(:focus-visible),
+  :focus-visible ~ [class*="peer-focus-visible:ring"] {
+    outline: 2px solid Highlight;
+  }
+
+  /* Tailwind draws a line around what has `outline-hidden`, also while the focus is elsewhere: every entry of a menu */
+  .outline-hidden:not(:focus-visible) {
+    outline-style: none;
+  }
+
+  /* A ring that is always there marks something: the chosen colour, the cell that is being written in */
+  .ring-2:not(:focus-visible) {
+    outline: 2px solid Highlight;
+    outline-offset: 0;
+    &.ring-inset {
+      outline-offset: -2px;
+    }
+  }
+  .ring-1:not(:focus-visible) {
+    outline: 1px solid CanvasText;
+  }
+
+  /* What is chosen. A control with only words and signs in it is filled, as the system fills what is chosen. */
+  :is(a, button, [role="tab"], [role="option"], [role="treeitem"], [role="radio"], [role^="menuitem"]):is(
+      [aria-current]:not([aria-current="false"]),
+      [aria-selected="true"],
+      [aria-pressed="true"],
+      [role="radio"][aria-checked="true"],
+      [data-highlighted]
+    ) {
+    &,
+    & :where(*) {
+      forced-color-adjust: none;
+      color: HighlightText;
+      border-color: HighlightText;
+    }
+    & :where(*) {
+      background-color: transparent;
+    }
+    background-color: Highlight;
+    /* Inside the filled area the line of the focus takes the colour of the words */
+    &:focus-visible {
+      outline-color: HighlightText;
+      outline-offset: -4px;
+      box-shadow: none;
+    }
+  }
+  /* A row, a cell or a card may hold fields and buttons of its own: it keeps its colours and gets a frame */
+  :is(li, tr, td, th, div, article, section, [role="row"], [role="gridcell"]):not([role="option"], [role="treeitem"], [role="tab"], [role="radio"], [role^="menuitem"]):is(
+      [aria-current]:not([aria-current="false"]),
+      [aria-selected="true"]
+    ):not(:focus-visible) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  /* A choice whose field is hidden behind a drawn one is filled, and a card with the field in it gets a frame */
+  :checked ~ [class*="peer-checked:"] {
+    forced-color-adjust: none;
+    background-color: Highlight;
+    color: HighlightText;
+  }
+  :is([class*="has-[:checked]:"], [class*="has-checked:"]):has(:checked):not(:has(:focus-visible)) {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  /* A filled area: the first button of a page, a badge, the dot of a state. Its two colours are a pair of the system's.
+     Without the first line the browser puts a box in the colour of the page behind each word. */
+  :is(.bg-accent-solid, .bg-accent, .bg-foreground, .bg-info-solid, .bg-info, .bg-success-solid, .bg-success, .bg-destructive-solid, .bg-destructive) {
+    forced-color-adjust: none;
+    &:is(a, button, [role="button"]) {
+      border: 2px solid ButtonText;
+    }
+    &:is(:disabled, [aria-disabled="true"]) {
+      opacity: 1;
+      background-color: ButtonFace;
+      border-color: GrayText;
+      color: GrayText;
+    }
+  }
+
+  /* Where a field, a menu or a dialog ends was said by a shadow */
+  :is(.field-surface, .popover-styled, .shadow-elev-1, .shadow-elev-2, .shadow-elev-3, .shadow-minimal, .shadow-middle, .shadow-medium, .shadow-strong, .shadow-modal-small, .shadow-hero, .keycap) {
+    border: 1px solid;
+  }
+  .field-surface:focus-visible,
+  .field-surface:has(:focus-visible) {
+    outline: 2px solid Highlight;
+    outline-offset: -1px;
+  }
+
+  /* A switch: a track with a line, and a thumb that is filled */
+  .switch-track {
+    border: 1px solid ButtonText;
+    &[data-state="checked"] {
+      forced-color-adjust: none;
+      background: Highlight;
+    }
+  }
+  .switch-thumb,
+  [role="switch"] > span:empty {
+    forced-color-adjust: none;
+    background-color: ButtonText;
+  }
+  .switch-thumb[data-state="checked"],
+  [role="switch"][aria-checked="true"] > span:empty {
+    background-color: HighlightText;
+  }
+  /* One that cannot be switched is grey, and the place of its thumb says which way it stands */
+  .switch-track:disabled {
+    border-color: GrayText;
+    background: ButtonFace;
+    opacity: 1;
+  }
+  .switch-track:disabled > .switch-thumb,
+  [role="switch"]:is(:disabled, [aria-disabled="true"]) > span:empty {
+    background-color: GrayText;
+  }
+}

@@ -6,7 +6,8 @@
  *
  * Tokens (colors, type, radii, elevation, motion, z-index) live in tokens.css — the single
  * source of truth also imported by packages/app-ui/src/renderer/index.css (electron, webui).
- * Shared base styles, legacy utilities and overlay motion live in base.css.
+ * Shared base styles, legacy utilities and overlay motion live in base.css. What a contrast theme of the system leaves out
+ * (backgrounds, shadows) is drawn another way in forced-colors.css.
  */
 
 @import "tailwindcss";
@@ -14,3 +15,4 @@
 
 @import "./tokens.css";
 @import "./base.css";
+@import "./forced-colors.css";

@@ -9,6 +9,8 @@ import { studioProblem } from '../studio-errors'
 
 export const LINK = 'text-label-sm font-medium text-accent underline-offset-2 hover:underline'
 export const FOCUS = 'outline-none focus-visible:ring-2 focus-visible:ring-accent'
+/** For the lines of a list that scrolls: it cuts off a ring that lies outside them. */
+export const FOCUS_INSIDE = `${FOCUS} focus-visible:ring-inset`
 /** What scrolls in the window of a project. On a phone the whole page does. */
 export const SCROLLS = 'min-w-0 flex-1 bg-navigator p-3 sm:p-4 min-[50rem]:min-h-0 min-[50rem]:overflow-y-auto'
 

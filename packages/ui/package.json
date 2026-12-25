@@ -30,6 +30,7 @@
     "./artifacts": "./src/components/artifacts/index.ts",
     "./styles/artifact-theme.css": "./src/styles/artifact-theme.css",
     "./styles/fonts.css": "./src/styles/fonts.css",
+    "./styles/forced-colors.css": "./src/styles/forced-colors.css",
     "./styles/tokens.css": "./src/styles/tokens.css",
     "./artifacts/renderers": "./src/components/artifacts/renderers/index.ts",
     "./artifacts/code-extensions": "./src/components/artifacts/renderers/code-extensions.ts",

@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { ChevronRight } from 'lucide-react'
 import { formatNumber } from '../../format'
 import { ShellLink } from '../../shell/ShellLink'
-import { FOCUS } from '../changes/parts'
+import { FOCUS, FOCUS_INSIDE } from '../changes/parts'
 import type { FileGroup, FileGroupName, FileMark } from './file-groups'
 
 export interface FileListProps {
@@ -36,7 +36,7 @@ export const FileList = memo(function FileList({ groups, toRepair, toDecide, ope
         return (
           <section key={name} data-file-group={name}>
             <h2>
-              <button type="button" aria-expanded={isOpen} onClick={() => setChosen((all) => new Map(all).set(name, !isOpen))} className={`flex w-full min-w-0 items-center gap-1 rounded-md px-1.5 py-1 text-start text-label-sm font-medium text-secondary hover:bg-fill-hover ${FOCUS}`}>
+              <button type="button" aria-expanded={isOpen} onClick={() => setChosen((all) => new Map(all).set(name, !isOpen))} className={`flex w-full min-w-0 items-center gap-1 rounded-md px-1.5 py-1 text-start text-label-sm font-medium text-secondary hover:bg-fill-hover ${FOCUS_INSIDE}`}>
                 <ChevronRight aria-hidden="true" className={`size-3.5 shrink-0 ${isOpen ? 'rotate-90' : 'rtl:rotate-180'}`} />
                 <span className="min-w-0 flex-1 truncate">{t(`studio.code.kinds.${name}`)}</span>
                 <span className="text-caption tabular-nums">{formatNumber(files.length)}</span>
@@ -48,7 +48,7 @@ export const FileList = memo(function FileList({ groups, toRepair, toDecide, ope
                   <li key={path}>
                     <ShellLink
                       href={hrefOf(path)} onClick={(event) => click(event, path)} aria-current={path === open ? 'true' : undefined} title={path} data-code-file={path} data-mark={mark ?? undefined}
-                      className={`flex min-w-0 items-center gap-1.5 py-1 ps-6 pe-2 text-label-sm ${path === open ? 'bg-fill-selected font-medium' : 'hover:bg-fill-hover'}`}
+                      className={`flex min-w-0 items-center gap-1.5 py-1 ps-6 pe-2 text-label-sm ${FOCUS_INSIDE} ${path === open ? 'bg-fill-selected font-medium' : 'hover:bg-fill-hover'}`}
                     >
                       <span dir="auto" className={`min-w-0 flex-1 truncate ${mark === 'deleted' ? 'line-through' : ''}`}>{title}</span>
                       {toRepair.has(path) && <><span aria-hidden="true" className="text-caption font-semibold tabular-nums text-destructive" data-to-repair={toRepair.get(path)}>{formatNumber(toRepair.get(path)!)}</span><span className="sr-only">{t('studio.code.findings.errors', { count: toRepair.get(path)! })}</span></>}

@@ -6,7 +6,7 @@ import { forwardRef, useDeferredValue, useId, useMemo, useState, type MouseEvent
 import { useTranslation } from 'react-i18next'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
 import { ShellLink } from '../../shell/ShellLink'
-import { FOCUS } from '../changes/parts'
+import { FOCUS, FOCUS_INSIDE } from '../changes/parts'
 import { findWords, type Found } from './find'
 
 export interface FindInFilesProps {
@@ -27,7 +27,7 @@ function FoundPlace({ place, hrefOf, onOpen }: { place: Found } & Pick<FindInFil
   }
   return (
     <li>
-      <ShellLink href={hrefOf(file, line)} onClick={click} className={`flex min-w-0 items-baseline gap-2 rounded-md px-1.5 py-1 text-label-sm hover:bg-fill-hover ${FOCUS}`} data-found-line={`${line}:${at}`}>
+      <ShellLink href={hrefOf(file, line)} onClick={click} className={`flex min-w-0 items-baseline gap-2 rounded-md px-1.5 py-1 text-label-sm hover:bg-fill-hover ${FOCUS_INSIDE}`} data-found-line={`${line}:${at}`}>
         <span className="shrink-0 text-caption tabular-nums text-secondary"><span className="sr-only">{t('studio.code.find.line', { line })}</span><span aria-hidden="true">{line}</span></span>
         <span dir="ltr" className="min-w-0 flex-1 truncate font-mono text-caption">{isCut && '…'}{text.slice(0, start)}<mark className="rounded-sm bg-info-tint text-foreground">{text.slice(start, start + length)}</mark>{text.slice(start + length)}</span>
       </ShellLink>

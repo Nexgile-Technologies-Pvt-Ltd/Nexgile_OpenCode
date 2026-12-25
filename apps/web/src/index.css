@@ -20,6 +20,8 @@
 @import "./shell/select.css";
 /* SPC-03's spec editor */
 @import "./specs/editor/editor.css";
+/* Last of the shared styles: what a contrast theme of the system leaves out */
+@import "../../../packages/ui/src/styles/forced-colors.css";
 
 /* Text actions use the same affordance in the shell and portalled dialogs.
  * Keep prose links, document marks and high-contrast rendering intact. */

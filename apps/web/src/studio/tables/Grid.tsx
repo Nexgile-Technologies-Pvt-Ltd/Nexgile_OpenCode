@@ -372,7 +372,7 @@ const Line = memo(function Line({ index, start, template, columns, row, otherwis
         return (
           <div
             key={column} role="gridcell" aria-colindex={column + 2} aria-selected={column >= from && column <= to} aria-readonly={!mayEdit || isClosed || undefined}
-            className={`${CELL} ${isFirstResult(columns, column) ? 'border-s-2 border-s-[color:var(--border-control)]' : ''} ${column === activeColumn ? '!overflow-visible' : ''} ${column >= from && column <= to ? 'bg-fill-selected' : mark === 'error' ? 'bg-destructive/10' : mark === 'warning' ? 'bg-info/10' : ''}`}
+            className={`${CELL} ${isFirstResult(columns, column) ? 'border-s-2 border-s-[color:var(--border-control)]' : ''} ${column === activeColumn ? '!overflow-visible' : ''} ${column >= from && column <= to ? 'bg-fill-selected' : mark === 'error' ? 'bg-destructive/10 forced-colors:outline-2 forced-colors:-outline-offset-4 forced-colors:outline-dashed' : mark === 'warning' ? 'bg-info/10 forced-colors:outline-2 forced-colors:-outline-offset-4 forced-colors:outline-dotted' : ''}`}
             data-cell={`${index}:${column}`} data-cell-mark={mark}
           >
             <span dir="auto" aria-hidden={column === activeColumn && field !== null ? true : undefined} className={`min-w-0 flex-1 truncate ${input && text === 'any' ? 'text-secondary' : ''}`}>
