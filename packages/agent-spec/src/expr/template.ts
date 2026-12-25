@@ -9,6 +9,7 @@ import type { CheckedExpression, ExprReference } from './check.ts'
 import { evaluate } from './evaluate.ts'
 import type { ExprResult, ExprValues } from './evaluate.ts'
 import { notationWarnings } from './notation.ts'
+import { shown } from './problem.ts'
 import type { ExprProblem } from './problem.ts'
 import { whyNotInto, whyTooLong } from './schema-types.ts'
 import { sayType } from './types.ts'
@@ -29,6 +30,9 @@ export interface TemplateCheck {
   warnings: ExprProblem[]
   template: CheckedTemplate | null
 }
+
+/** The most texts that are written out to see whether they fit. Beyond, only the fixed parts of a text are looked at. */
+const MOST_TEXTS = 200
 
 const moved = <T extends { from: number; to: number }>(at: number, items: readonly T[]): T[] => items.map((item) => ({ ...item, from: item.from + at, to: item.to + at }))
 
@@ -61,8 +65,46 @@ export function checkTemplate(text: string, types: ExprTypes): TemplateCheck {
     at = end + 1
   }
   words(text.slice(at), at)
-  if (result.type && result.errors.length === 0) result.template = { text, type: result.type, parts }
+  if (result.type && result.errors.length === 0) {
+    const all = parts.length > 1 ? textsOf(parts) : null
+    if (all) result.type = { kind: 'text', oneOf: all }
+    result.template = { text, type: result.type, parts }
+  }
   return result
+}
+
+type Parts = CheckedTemplate['parts']
+
+/** The only texts that can come out, when every value that is written into it is one of a few. */
+function textsOf(parts: Parts): string[] | null {
+  let texts = ['']
+  for (const part of parts) {
+    const type: ExprType = typeof part === 'string' ? { kind: 'text', oneOf: [part] } : part.type
+    if (type.kind !== 'text' || !type.oneOf || texts.length * type.oneOf.length > MOST_TEXTS) return null
+    const { oneOf } = type
+    texts = texts.flatMap((text) => oneOf.map((one) => text + one))
+  }
+  return texts
+}
+
+/** Why a text that is put together can be none of the values that are possible, whatever is written into it, or null. */
+function whyNever(parts: Parts, schema: DataSchema): string | null {
+  if (schema.type !== 'string' || !schema.enum || schema.enum.some((one) => canBe(parts, one))) return null
+  const fixed = parts.filter((part) => typeof part === 'string').map(shown)
+  return `This text always holds ${fixed.slice(0, 5).join(' and ')} beside its values, so it is never one of the possible values: ${schema.enum.slice(0, 20).map((one) => `"${one}"`).join(', ')}. Write the reference alone, or a text that is one of them.`
+}
+
+/** Whether this text can come out when any text at all stands for each reference. */
+function canBe(parts: Parts, text: string): boolean {
+  let at = 0
+  for (const [index, part] of parts.entries()) {
+    if (typeof part !== 'string') continue
+    const isLast = index === parts.length - 1
+    const found = isLast ? text.length - part.length : text.indexOf(part, at)
+    if (found < at || (index === 0 && found !== 0) || (isLast && !text.endsWith(part))) return false
+    at = found + part.length
+  }
+  return true
 }
 
 /** True for a text that is one reference and nothing else. */
@@ -117,7 +159,7 @@ export function checkValue(json: Json, types: ExprTypes, into?: DataSchema): Val
       const { type, references, errors, warnings, template } = checkTemplate(value, types)
       found.references.push(...references)
       found.errors.push(...errors.map((error) => ({ ...error, path })))
-      const why = template && schema ? whyNotInto(template.type, schema) : null
+      const why = template && schema ? whyNotInto(template.type, schema) ?? whyNever(template.parts, schema) : null
       if (why) complain('wrong_type', why, path, value.length)
       const tooLong = template && schema && !why ? whyTooLong(template.type, schema) : null
       if (tooLong) found.warnings.push({ code: 'may_be_too_long', message: tooLong, from: 0, to: value.length, path })

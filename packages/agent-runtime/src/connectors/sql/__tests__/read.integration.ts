@@ -65,6 +65,17 @@ describe('a table with its columns', () => {
     expect(await where('open', 'equals', false)).toEqual(['r-2'])
   })
 
+  // what the check of a package says about these two is in packages/agent-spec/src/check/__tests__/never-fits.test.ts
+  test('more rows than the output takes are refused whole, and so is a field that no column gives', async () => {
+    const atMost = (maxItems: number) => ({ outputSchema: { ...ROWS, maxItems } })
+    expect(idsOf(await read(table({}), {}, atMost(3)))).toEqual(['r-1', 'r-2', 'r-3'])
+    expect(await read(table({}), {}, atMost(2))).toMatchObject({ kind: 'refused', code: 'bad_answer' })
+    expect(idsOf(await read(table({ limit: 2 }), {}, atMost(2)))).toEqual(['r-1', 'r-2'])
+    const withOpen = (...required: string[]) => ({ outputSchema: rows({ id: text, isOpen: { type: 'boolean' } }, required) })
+    expect(await read(table({}), {}, withOpen('id', 'isOpen'))).toMatchObject({ kind: 'refused', code: 'bad_answer', message: 'No column of this read gives the field "isOpen" of its output.' })
+    expect(await read(table({ limit: 1 }), {}, withOpen('id'))).toMatchObject({ kind: 'done', output: [{ id: 'r-1' }] })
+  })
+
   test('order, limit and whether there is more', async () => {
     const down = table({ order: [{ column: 'country', direction: 'down' }, { column: 'amount', direction: 'down' }], limit: 2 })
     expect(await read(down)).toMatchObject({ kind: 'done', more: true, output: [{ id: 'r-3' }, { id: 'r-1' }], notes: [] })

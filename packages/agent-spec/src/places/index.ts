@@ -492,7 +492,7 @@ export function checkExpressions(pkg: AgentPackage, seen?: (place: Place & { fil
   }
   for (const [id, rule] of Object.entries(pkg.rules)) add(filePath('rules', id), checkRule(rule))
   for (const [id, read] of Object.entries(pkg.reads)) {
-    add(filePath('reads', id), { errors: checkDatabaseRead(read, pkg.connections), warnings: [] })
+    add(filePath('reads', id), checkDatabaseRead(read, pkg.connections))
     add(filePath('reads', id), checkHttpCall(read))
   }
   for (const [id, action] of Object.entries(pkg.actions)) add(filePath('actions', id), checkHttpCall(action))

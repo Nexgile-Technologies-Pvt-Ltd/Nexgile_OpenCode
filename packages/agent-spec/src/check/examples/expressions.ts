@@ -1,5 +1,5 @@
 /** One package for each code of a mistake in an expression, a reference or a decision table. */
-import { swap, type Change, type Example } from './example.ts'
+import { swap, write, type Change, type Example } from './example.ts'
 
 const REFUND = 'workflows/refund.yaml'
 const READER = 'agents/letter-reader.yaml'
@@ -8,6 +8,23 @@ const BOOK = 'ontology/actions/book-refund.yaml'
 /** Another approval for the action "book-refund". */
 const approval = (when: string): Change => swap(BOOK, 'when: "decimal(${input.amount}) > 500"', `when: ${JSON.stringify(when)}`)
 const AT_APPROVAL = { file: BOOK, path: 'approval.when' }
+
+const CUSTOMER = 'ontology/reads/get-customer.yaml'
+const customer = (columns: string) => `id: get-customer
+title: Read a customer
+connection: crm
+call:
+  table: sales.customers
+  columns: ${columns}
+  where: [{ column: CUSTOMER_NO, is: equals, value: "\${input.customerId}" }]
+  limit: 1
+input: { type: object, properties: { customerId: { type: string, maxLength: 40 } }, required: [customerId] }
+output: { type: object, properties: { customerId: { type: string }, isBlocked: { type: boolean } }, required: [customerId] }
+state: approved
+owner: role:finance-head
+source: { kind: service, ref: crm }
+valid: { from: 2027-01-01, until: null }
+`
 
 const one = (code: string, name: string, change: Change, at: Example['at']): Example => ({ code, name, base: 'refund', changes: [change], at })
 
@@ -39,6 +56,14 @@ export const EXPRESSION_EXAMPLES: readonly Example[] = [
     on_failure: continue
 `), { file: REFUND, path: 'steps[2].with.status' }),
   one('may_be_too_long', 'a-long-letter', swap(READER, 'letter: { type: string, maxLength: 20000 }', 'letter: { type: string, maxLength: 5000 }'), { file: REFUND, path: 'steps[0].with.letter' }),
+  {
+    code: 'never_filled', name: 'a-column-is-missing', base: 'refund', at: { file: CUSTOMER, path: 'call.columns' },
+    changes: [
+      swap('connections.yaml', 'connections:\n', 'connections:\n  crm: { kind: sql, title: The customers, access: itself }\n'),
+      write(CUSTOMER, customer('{ customerId: CUSTOMER_NO }')),
+    ],
+    repair: [write(CUSTOMER, customer('{ customerId: CUSTOMER_NO, isBlocked: BLOCKED }'))],
+  },
   one('missing', 'a-value-that-is-needed', swap(REFUND, `      amount: \${steps.read-letter.output.amount}
       status: \${steps.invoice.output.status}
 `, `      status: \${steps.invoice.output.status}

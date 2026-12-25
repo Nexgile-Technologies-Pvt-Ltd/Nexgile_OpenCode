@@ -124,6 +124,7 @@ The first one says what the account may do. The others read the way an agent rea
 
 ## What an agent gets
 
+- Every field of the output comes from a column. One that is missing in `columns` is never there, and a required one makes every answer fail. A read with a `limit` above the `maxItems` of its output is refused on the first day with more rows. The [check of the package](checks.md) says all three.
 - Each answer has the time when it was read.
 - Amounts and numbers with a point are texts with every digit, such as `"5000.01"`. Whole numbers are numbers as long as JSON holds them exactly.
 - An amount (`format: decimal`) has at most six digits behind the point. An exact number with more of them, such as a coordinate, is never rounded: leave the format out, and the field is a text with every digit, or round it in a query. A column with measured numbers (`double precision`, `real`, `float`) is never exact. There the amount is rounded to six digits, and a note says so.

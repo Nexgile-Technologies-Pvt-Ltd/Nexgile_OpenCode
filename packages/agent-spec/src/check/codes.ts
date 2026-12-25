@@ -290,6 +290,7 @@ export const EXPRESSION_CODES = {
   other_notation: 'A reference is written as in another tool, such as `{{input.letter}}`, and stays in the text. A warning.',
   may_be_missing: 'A value may be missing, and the run would stop. A warning.',
   may_be_too_long: 'A text or a list can be longer than the one who gets it takes, and a long one stops the run. A warning.',
+  never_filled: 'A read of a table has a field in its output that no column gives, so it is never there. A warning.',
   missing: 'Something that is needed here gets no value.',
   wrong_type: 'A value has another type than the one that receives it, or the result is not true or false.',
   wrong_value: 'A fixed value is not possible here.',

@@ -26,6 +26,7 @@ export type ExprCode =
   | 'bad_pattern'
   | 'may_be_missing'
   | 'may_be_too_long'
+  | 'never_filled'
   // while it is evaluated
   | 'missing'
   | 'wrong_value'

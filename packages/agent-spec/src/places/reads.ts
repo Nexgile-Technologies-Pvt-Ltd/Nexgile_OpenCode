@@ -4,6 +4,7 @@
  */
 import { checkValue, sayType, typeOfData } from '../expr/index.ts'
 import type { ExprProblem } from '../expr/index.ts'
+import type { DataSchema } from '../schema/data.ts'
 import type { AgentPackage } from '../schema/package.ts'
 import { PERSON_PARAMETER, readQuery } from '../schema/query.ts'
 import type { Read } from '../schema/reads.ts'
@@ -11,8 +12,37 @@ import type { PlacePath } from './index.ts'
 
 type Problem = ExprProblem & { path: PlacePath }
 
-/** Problems in the call of a read that goes to a database. All of them are errors. */
-export function checkDatabaseRead(read: Read, all: AgentPackage['connections']): Problem[] {
+export interface ReadProblems {
+  errors: Problem[]
+  warnings: Problem[]
+}
+
+/** Problems in the call of a read that goes to a database, and in how many rows a read asks for. */
+export function checkDatabaseRead(read: Read, all: AgentPackage['connections']): ReadProblems {
+  return { errors: errorsOf(read, all), warnings: warningsOf(read) }
+}
+
+/** What works for a while, or nobody notices. */
+function warningsOf({ call, output }: Read): Problem[] {
+  const problems: Problem[] = []
+  const warn = (code: ExprProblem['code'], path: PlacePath, message: string) => problems.push({ code, message, from: 0, to: 0, path })
+  if ('limit' in call && output.type === 'array' && output.maxItems !== undefined && call.limit > output.maxItems) {
+    warn('may_be_too_long', ['call', 'limit'], `Up to ${call.limit} come from this read, and its output takes only ${output.maxItems}. When there are more, the whole read is refused. Write "limit: ${output.maxItems}", or "maxItems: ${call.limit}" in the output.`)
+  }
+  if ('columns' in call) {
+    for (const { name, isRequired } of withoutColumn(call.columns, output)) if (!isRequired) warn('never_filled', ['call', 'columns'], `No column gives the field "${name}" of the output, so it is never there, and nobody hears why.`)
+  }
+  return problems
+}
+
+/** The fields of a row that nothing fills. */
+function withoutColumn(columns: Readonly<Record<string, string>>, output: DataSchema): Array<{ name: string; isRequired: boolean }> {
+  const row = output.type === 'array' ? output.items : output
+  if (row.type !== 'object') return []
+  return Object.keys(row.properties).flatMap((name) => (Object.hasOwn(columns, name) ? [] : [{ name, isRequired: row.required?.includes(name) ?? false }]))
+}
+
+function errorsOf(read: Read, all: AgentPackage['connections']): Problem[] {
   const connections = all?.connections ?? {}
   const { call, input, output } = read
   const problems: Problem[] = []
@@ -44,6 +74,7 @@ export function checkDatabaseRead(read: Read, all: AgentPackage['connections']):
   const row = output.type === 'array' ? output.items : output
   if (row.type !== 'object') add('wrong_type', ['columns'], 'A read of columns gives rows. The output has to be an object, or a list of objects.')
   else for (const name of Object.keys(call.columns)) if (!Object.hasOwn(row.properties, name)) add('unknown_field', ['columns', name], `There is no field "${name}" in the output of this read.`)
+  for (const { name, isRequired } of withoutColumn(call.columns, output)) if (isRequired) add('missing', ['columns'], `No column gives the field "${name}" of the output, and it is required there. So every answer is refused.`)
   call.where?.forEach(({ is, value }, index) => {
     if (value === undefined) return
     const { type, errors } = checkValue(value, { input: typeOfData(input) })
