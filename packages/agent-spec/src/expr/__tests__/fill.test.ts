@@ -24,6 +24,7 @@ test('a missing value: a field is left out, everything else stops', () => {
   expect(fillFromInput({ a: 'all ${input.lines}' }, input)).toMatchObject({ ok: false, code: 'wrong_value', path: ['a'] })
   // names that every object of JavaScript has are not there
   expect(fillFromInput('${input.constructor}', input)).toMatchObject({ ok: false, code: 'missing' })
+  for (const field of ['lines.length', 'id.length', 'count.toFixed', 'none.x', 'open.x']) expect(fillFromInput(`\${input.${field}}`, input)).toMatchObject({ ok: false, code: 'missing' })
   expect(JSON.stringify(fillFromInput({ a: 'no ${input.lines}' }, { lines: ['secret'] }))).not.toContain('secret')
 })
 

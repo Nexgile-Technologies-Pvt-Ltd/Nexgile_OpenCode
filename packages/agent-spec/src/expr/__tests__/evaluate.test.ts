@@ -43,6 +43,20 @@ describe('a value that is not what the package says is an error, and never becom
     }
   })
 
+  test('a value that is what the package says comes in as it is', () => {
+    for (const [type, value] of [[text, 'a'], [text, ''], [{ kind: 'boolean' }, true], [{ kind: 'boolean' }, false], [{ kind: 'whole' }, -5], [{ kind: 'whole' }, 999_999_999_999_999], [decimal, '-0.10'], [{ kind: 'date' }, '2027-03-31'], [{ kind: 'time' }, '2027-03-31T09:30:00.5+02:00'], [{ kind: 'list', of: text }, ['a']], [object({}), { b: null }], [{ kind: 'unknown' }, [1, { b: 'x' }]]] as Array<[ExprType, unknown]>) {
+      expect(input(type, value)).toMatchObject({ ok: true, value, type })
+    }
+    for (const paid of [true, false]) expect(input({ kind: 'boolean' }, paid, 'not ${input.a}')).toMatchObject({ value: !paid })
+  })
+
+  test('nothing for a value that has to be there: the message says what is missing', () => {
+    for (const nothing of [null, undefined]) {
+      const result = input(text, nothing)
+      expect(result).toMatchObject({ ok: false, problem: { code: 'missing' } })
+    }
+  })
+
   test('the message does not hold the value, which may be about a person', () => {
     for (const source of ['decimal(${input.a})', 'number(${input.a})']) {
       const result = input(text, 'Ada Lovelace', source)
@@ -181,6 +195,13 @@ describe('large values', () => {
     const [first, second] = [run(source, list, { input: { a } }), run(source, list, { input: { a } })]
     expect(first).toMatchObject({ ok: false, problem: { code: 'too_much_work' } })
     expect(second).toEqual(first)
+  })
+  test('a result with more digits than can be written is refused, and is never cut', () => {
+    const long = '9'.repeat(40)
+    expect(run(`${long} * 1.0`, {}, {})).toMatchObject({ ok: true, value: `${long}.0` })
+    for (const source of [`${long} + 1`, `${long} * 10`, `0.${'0'.repeat(29)}1 * 0.1`, `decimal(${long}) * 2`]) expect([source, run(source, {}, {})]).toMatchObject([source, { ok: false, problem: { code: 'too_large' } }])
+    // on the way it may be longer
+    expect(run(`${long} * 10 / 10`, {}, {})).toMatchObject({ ok: true, value: long })
   })
   test('a fraction that grows without an end is refused', () => {
     const source = Array.from({ length: 200 }, (_, i) => `1 / ${2 * i + 3}`).join(' + ')

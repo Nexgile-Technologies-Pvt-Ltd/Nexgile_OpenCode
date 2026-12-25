@@ -43,7 +43,7 @@ export function dayIn(moment: bigint, timeZone: string): number | null {
   if (!format) {
     try {
       format = new Intl.DateTimeFormat('en-US-u-ca-iso8601-nu-latn', {
-        timeZone, era: 'short', year: 'numeric', month: '2-digit', day: '2-digit',
+        timeZone, year: 'numeric', month: '2-digit', day: '2-digit',
       })
     } catch {
       return null
@@ -54,6 +54,7 @@ export function dayIn(moment: bigint, timeZone: string): number | null {
   // rounded down, also before 1970, where a division of bigints rounds up
   const ms = Number((moment - (((moment % 1_000_000n) + 1_000_000n) % 1_000_000n)) / 1_000_000n)
   const parts = new Map(format.formatToParts(ms).map((part) => [part.type, part.value]))
-  if (parts.get('era')?.startsWith('B')) return null
-  return parseDay(`${(parts.get('year') ?? '').padStart(4, '0')}-${parts.get('month')}-${parts.get('day')}`)
+  const day = parseDay(`${(parts.get('year') ?? '').padStart(4, '0')}-${parts.get('month')}-${parts.get('day')}`)
+  // the year before the year 1 is written as 1 too
+  return day !== null && Math.abs(day - ms / DAY_MS) < 2 ? day : null
 }

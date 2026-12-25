@@ -47,6 +47,27 @@ describe('exact numbers', () => {
     expect(writeExact(multiply(parseExact('9'.repeat(40))!, parseExact('10')!))).toEqual({ problem: 'too_large' })
   })
 
+  test('a division by a number below zero has the right sign, in the text, when it is rounded and when it is compared', () => {
+    const [zero, n] = [parseExact('0')!, (text: string) => parseExact(text)!]
+    for (const [a, b, result, rounded] of [['5', '-2', '-2.5', '-3'], ['-5', '-2', '2.5', '3'], ['-5', '2', '-2.5', '-3'], ['0.3', '-0.1', '-3', '-3'], ['0', '-2', '0', '0']] as const) {
+      const quotient = divide(n(a), n(b))
+      expect([a, b, textOf(quotient), textOf(round(quotient, 0))]).toEqual([a, b, result, rounded])
+      expect(Math.sign(compare(quotient, zero))).toBe(Math.sign(Number(result)))
+      expect(compare(add(quotient, n('1')), quotient)).toBe(1)
+    }
+  })
+
+  test('40 digits before and 30 after the point go in and come out, one more of either is refused', () => {
+    const [long, fine] = ['9'.repeat(40), `0.${'0'.repeat(29)}1`]
+    for (const text of [long, `-${long}`, fine, `${long}.${'9'.repeat(30)}`]) expect(writeExact(parseExact(text)!)).toEqual({ text })
+    expect(writeExact(add(parseExact(long)!, parseExact('1')!))).toEqual({ problem: 'too_large' })
+    expect(writeExact(multiply(parseExact(fine)!, parseExact('0.1')!))).toEqual({ problem: 'too_large' })
+    expect(writeExact(multiply(parseExact(fine)!, parseExact('10')!))).toEqual({ text: `0.${'0'.repeat(28)}10` })
+    // zeros in front are no digits, up to a length that nobody writes
+    expect(parseExact(`${'0'.repeat(150)}${long}`)).toEqual(parseExact(long))
+    expect(parseExact(`${'0'.repeat(200)}1`)).toBeNull()
+  })
+
   test.each(['', '-', '+5', '.5', '5.', '1e5', '1,000', ' 5', '5 ', '0x10', '٥', '５', 'NaN', 'Infinity', '1_000', '1.2.3', '--1', '1'.repeat(41), `0.${'1'.repeat(31)}`])('%p is no number', (text) => {
     expect(parseExact(text)).toBeNull()
   })
