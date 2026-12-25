@@ -1,12 +1,13 @@
 /** The tests of the newest version in a connected Runtime (STU-8, #1470): start them, see how they are, stop them, and why no report came. */
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { createIdempotencyKey, type StudioReleasePage, type StudioTestPlace, type StudioTestRun } from '@nexgile/platform-client'
+import { type StudioReleasePage, type StudioTestPlace, type StudioTestRun } from '@nexgile/platform-client'
 import { formatDateTime } from '../../format'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../../shell/ShellLink'
 import { LINK } from '../changes/parts'
 import type { StudioClient } from '../home-store'
+import { useOnce } from '../once'
 import { studioRuntimesPath } from '../paths'
 import { FIELD, LABEL, Refused, useStep } from './parts'
 import { nameOr } from './words'
@@ -30,6 +31,7 @@ export function TestRuns({ client, params, orgSlug, page: { version, tests, repo
   const { t } = useTranslation()
   const { places, last } = tests
   const { busy, error, run } = useStep(onChanged)
+  const once = useOnce()
   // a report that somebody added after it is the newer word
   const isPast = last?.state === 'failed' && report !== null && report.addedAt > (last.endedAt ?? '')
   const stop = (id: string) =>
@@ -41,7 +43,8 @@ export function TestRuns({ client, params, orgSlug, page: { version, tests, repo
     })
   const start = ({ runtimeId, area }: StudioTestPlace) =>
     run('start', async () => {
-      await client.call('studio.releases.runTests', { params, body: { version, runtimeId, area } }, { idempotencyKey: createIdempotencyKey() })
+      const body = { version, runtimeId, area }
+      await once(body, (idempotencyKey) => client.call('studio.releases.runTests', { params, body }, { idempotencyKey }))
       onSay(t('studio.releases.run.done.started'))
       onChanged()
     })

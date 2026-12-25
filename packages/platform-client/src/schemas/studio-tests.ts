@@ -345,6 +345,6 @@ export const STUDIO_TESTS_ROUTES = {
   'studio.tests.lookPast': defineRoute({ ...own, id: 'studio.tests.lookPast', method: 'POST', path: `${TESTS}/sets/:setId/past/look`, params: ofSet, body: StudioPastLook, response: StudioPastLooked, maxBodyBytes: L.requestBytes }),
   'studio.tests.keepPast': defineRoute({ ...own, id: 'studio.tests.keepPast', method: 'POST', path: `${TESTS}/sets/:setId/past`, params: ofSet, body: StudioPastKeep, response: StudioPastKept, maxBodyBytes: L.requestBytes }),
   'studio.tests.cases': defineRoute({ ...own, id: 'studio.tests.cases', method: 'GET', path: `${TESTS}/sets/:setId/cases`, params: ofSet, query: StudioTestCasesQuery, response: StudioTestCases }),
-  'studio.tests.decide': defineRoute({ ...own, id: 'studio.tests.decide', method: 'POST', path: `${TESTS}/sets/:setId/cases/:caseId`, params: ofSet.extend({ caseId: z.string().regex(/^[0-9a-f]{16}$/) }), body: StudioCaseDecide, response: StudioTestCase }),
+  'studio.tests.decide': defineRoute({ ...own, id: 'studio.tests.decide', method: 'POST', path: `${TESTS}/sets/:setId/cases/:caseId`, params: ofSet.extend({ caseId: z.string().regex(/^[0-9a-f]{16}$/) }), body: StudioCaseDecide, response: StudioTestCase, idempotency: 'supported' }),
   'studio.tests.lock': defineRoute({ ...own, id: 'studio.tests.lock', method: 'POST', path: `${TESTS}/sets/:setId/locks`, params: ofSet, body: StudioCasesLock, response: StudioCasesLocked }),
 } as const

@@ -4,10 +4,11 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { createIdempotencyKey, type StudioMapApproved, type StudioMapEntry, type StudioMapItem, type StudioMapKey } from '@nexgile/platform-client'
+import { type StudioMapApproved, type StudioMapEntry, type StudioMapItem, type StudioMapKey } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../../shell/ShellLink'
 import type { StudioClient } from '../home-store'
+import { useOnce } from '../once'
 import { ownerWords } from './entry-words'
 import { CheckLines, failedChecks, Origin, Says } from './EntryView'
 import { conflictOf } from './map-words'
@@ -34,7 +35,7 @@ export function TogetherPage({ items, client, params, hrefOf, onTakeOut, onAppro
   const [error, setError] = useState<unknown>(null)
   const [failed, setFailed] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
-  const sent = useRef({ body: '', key: '' })
+  const once = useOnce()
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => heading.current?.focus(), [])
 
@@ -83,12 +84,10 @@ export function TogetherPage({ items, client, params, hrefOf, onTakeOut, onAppro
   const approve = async () => {
     if (!isRead || busy || blocked.length > 0) return
     const body = { entries: entries.map((entry) => ({ kind: entry!.kind, id: entry!.id, seen: entry!.digest!, revision: entry!.revision })) }
-    const text = JSON.stringify(body)
-    if (sent.current.body !== text) sent.current = { body: text, key: createIdempotencyKey() }
     setBusy(true)
     setError(null)
     try {
-      onApproved(await client.call('studio.map.approve', { params, body }, { idempotencyKey: sent.current.key }))
+      onApproved(await once(body, (idempotencyKey) => client.call('studio.map.approve', { params, body }, { idempotencyKey })))
     } catch (caught) {
       setError(caught)
       setBusy(false)
@@ -102,7 +101,7 @@ export function TogetherPage({ items, client, params, hrefOf, onTakeOut, onAppro
       <h2 id="studio-map-together" ref={heading} tabIndex={-1} className="text-label-lg font-semibold outline-none">{t('studio.map.together.title', { count: items.length })}</h2>
       {items.length > 0 && <p className="text-secondary">{t('studio.map.together.about')}</p>}
       {error !== null && <Problem error={error} />}
-      {failed !== null && !isRead && <div className="flex flex-col items-start gap-2"><Problem error={failed} /><SecondaryButton onClick={loadMissing}>{t('common.retry')}</SecondaryButton></div>}
+      {failed !== null && !isRead && <Problem error={failed} onRetry={loadMissing} />}
       {items.length === 0 && <p>{t('studio.map.together.none')}</p>}
       {isRead && blocked.length > 0 && (
         <div className="flex min-w-0 flex-col items-start gap-2" data-together-blocked={blocked.length}>

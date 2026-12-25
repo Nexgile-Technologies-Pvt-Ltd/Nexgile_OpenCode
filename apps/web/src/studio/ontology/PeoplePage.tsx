@@ -5,7 +5,6 @@ import { useTranslation } from 'react-i18next'
 import { TriangleAlert } from 'lucide-react'
 import type { StudioMapList, StudioMapReviewers } from '@nexgile/platform-client'
 import { formatDateTime } from '../../format'
-import { SecondaryButton } from '../../pages/page-parts'
 import type { StudioClient } from '../home-store'
 import { FIELD, Problem } from './parts'
 
@@ -41,7 +40,7 @@ export function PeoplePage({ client, params, settings, mayDecide, onSettings }: 
   return (
     <section aria-labelledby={`${id}-title`} className="flex min-w-0 max-w-2xl flex-col gap-4 p-4 text-label" data-map-people={people?.length ?? ''}>
       <h2 id={`${id}-title`} ref={heading} tabIndex={-1} className="text-label-lg font-semibold outline-none">{t('studio.map.people.title')}</h2>
-      {error !== null && <div className="flex flex-col items-start gap-2"><Problem error={error} />{!people && <SecondaryButton onClick={() => void read()}>{t('common.retry')}</SecondaryButton>}</div>}
+      {error !== null && <Problem error={error} onRetry={people ? undefined : () => void read()} />}
       {!people && error === null && <LoadingRows label={t('studio.map.loading')} />}
       {people?.length === 0 && <p>{t('studio.map.people.none')}</p>}
       {people && people.length > 0 && (

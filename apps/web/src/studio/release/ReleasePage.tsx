@@ -15,6 +15,7 @@ import { ShellLink } from '../../shell/ShellLink'
 import { comparisonPath, stepTitles } from '../changes/comparison'
 import { InWords, talkOf } from '../changes/InWords'
 import { LINK, Problem, Reading } from '../changes/parts'
+import { useOnce } from '../once'
 import { useKept } from '../tests/use-kept'
 import { Untouched } from '../tests/Untouched'
 import { Needs } from './Needs'
@@ -22,7 +23,7 @@ import type { ReleasesProps } from './Overview'
 import { LABEL, Marks, Part, Refused, Step, useStep, WordsField } from './parts'
 import { Report } from './Report'
 import { Sign } from './Sign'
-import { useUnsentText } from '../unsent'
+import { keepUnsent, useUnsentText } from '../unsent'
 import { elsewhereWords, nameOf, nameOr } from './words'
 
 /** The person who asked waits for somebody else here. */
@@ -97,13 +98,17 @@ function NotTested({ client, params, report }: Pick<ReleasePageProps, 'client' |
   )
 }
 
+/** Where the words of the second person stay until they are sent. */
+const reviewOf = (releaseId: string): string => `release.review.${releaseId}`
+
 /** The second person: a sentence, and yes or no. */
 function Review({ client, params, details: { release, report, needs, editors, mayNotReview }, onDone, onChanged }: Pick<ReleasePageProps, 'client' | 'params'> & { details: StudioReleaseDetails; onDone(words: string, holds: StudioReleaseState): void; onChanged(): void }) {
   const { t } = useTranslation()
-  const [words, setWords] = useUnsentText(`release.review.${release.id}`)
+  const [words, setWords] = useUnsentText(reviewOf(release.id))
   const [wroteNone, setWroteNone] = useState(false)
   const [isTouched, setTouched] = useState(false)
   const { busy, error, run } = useStep(onChanged)
+  const once = useOnce()
   const at = { params: { ...params, releaseId: release.id } }
   const missing = needs.filter(({ ok, code }) => !ok && code !== 'key')
   const isMissing = isTouched && words.trim() === ''
@@ -112,8 +117,9 @@ function Review({ client, params, details: { release, report, needs, editors, ma
     setTouched(true)
     if (words.trim() === '') return
     void run(step, async () => {
-      if (step === 'approve') await client.call('studio.releases.approve', { ...at, body: { words, report: report!.id, wroteNone } })
-      else await client.call('studio.releases.refuse', { ...at, body: { words } })
+      const answer = { words, report: report!.id, wroteNone }
+      if (step === 'approve') await once({ step, ...answer }, (idempotencyKey) => client.call('studio.releases.approve', { ...at, body: answer }, { idempotencyKey }))
+      else await once({ step, words }, (idempotencyKey) => client.call('studio.releases.refuse', { ...at, body: { words } }, { idempotencyKey }))
       setWords('')
       if (step === 'approve') onDone(t('studio.releases.done.approved'), 'approved')
       else onDone(t('studio.releases.done.refused'), 'refused')
@@ -141,16 +147,17 @@ function Review({ client, params, details: { release, report, needs, editors, ma
 const formatVersion = (version: number): string => String(version)
 
 /** Why nobody should use it any more. Everybody who has it reads this. */
-function TakeBackDialog({ client, params, release, onDone, onClose }: Pick<ReleasePageProps, 'client' | 'params'> & { release: StudioRelease; onDone(words: string, holds: StudioReleaseState): void; onClose(): void }) {
+function TakeBackDialog({ client, params, release, onDone, onChanged, onClose }: Pick<ReleasePageProps, 'client' | 'params'> & { release: StudioRelease; onDone(words: string, holds: StudioReleaseState): void; onChanged(): void; onClose(): void }) {
   const { t } = useTranslation()
   const [words, setWords] = useState('')
   const [isTouched, setTouched] = useState(false)
-  const { busy, error, run } = useStep()
+  const { busy, error, run } = useStep(onChanged)
+  const once = useOnce()
   const submit = () => {
     setTouched(true)
     if (words.trim() === '') return
     void run('takeBack', async () => {
-      await client.call('studio.releases.takeBack', { params: { ...params, releaseId: release.id }, body: { words } })
+      await once(words, (idempotencyKey) => client.call('studio.releases.takeBack', { params: { ...params, releaseId: release.id }, body: { words } }, { idempotencyKey }))
       onDone(t('studio.releases.done.takenBack'), 'taken_back')
     })
   }
@@ -183,7 +190,9 @@ export function ReleasePage({ id, onState, ...shared }: ReleasePageProps & { id:
   const state = details?.release.state
   useEffect(() => {
     if (state) onState(state)
-  }, [state, onState])
+    // decided: what was written about it for that was sent, or is not needed any more
+    if (state && state !== 'asked') keepUnsent(reviewOf(id), null)
+  }, [id, state, onState])
   if (!details) {
     if (error === null) return <Reading text={t('studio.releases.reading')} />
     return statusOf(error) === 404 ? <p data-release-gone="">{t('studio.releases.gone')}</p> : <Problem error={error} onRetry={again} />
@@ -200,6 +209,7 @@ export function OneRelease({ client, params, orgSlug, isPersonal, heading, hrefO
   const { t } = useTranslation()
   const [isTakingBack, setTakingBack] = useState(false)
   const { busy, error: refused, run } = useStep(onChanged)
+  const once = useOnce()
   const done = (words: string, holds?: StudioReleaseState) => {
     onSay(words, holds)
     onChanged()
@@ -233,7 +243,7 @@ export function OneRelease({ client, params, orgSlug, isPersonal, heading, hrefO
         {may.withdraw && (
           <>
             <Refused error={refused} />
-            <SecondaryButton onClick={() => void run('withdraw', async () => { await client.call('studio.releases.withdraw', { params: { ...params, releaseId: release.id } }); done(t('studio.releases.done.withdrawn'), 'withdrawn') })} disabled={busy !== null} className="w-fit" data-withdraw="">{t('studio.releases.withdrawPress')}</SecondaryButton>
+            <SecondaryButton onClick={() => void run('withdraw', async () => { await once('withdraw', (idempotencyKey) => client.call('studio.releases.withdraw', { params: { ...params, releaseId: release.id } }, { idempotencyKey })); done(t('studio.releases.done.withdrawn'), 'withdrawn') })} disabled={busy !== null} className="w-fit" data-withdraw="">{t('studio.releases.withdrawPress')}</SecondaryButton>
           </>
         )}
       </Part>
@@ -272,7 +282,7 @@ export function OneRelease({ client, params, orgSlug, isPersonal, heading, hrefO
           {may.sign ? <Sign client={client} params={params} release={release} isReady={needs.every(({ ok }) => ok)} keyHref={hrefOf({ page: 'key' })} onDone={done} onChanged={onChanged} /> : <p data-may-not-sign="">{t('studio.releases.sign.notForRole')}</p>}
         </Part>
       )}
-      {isTakingBack && <TakeBackDialog client={client} params={params} release={release} onClose={() => { setTakingBack(false); onChanged() }} onDone={(...said) => { setTakingBack(false); done(...said) }} />}
+      {isTakingBack && <TakeBackDialog client={client} params={params} release={release} onChanged={onChanged} onClose={() => { setTakingBack(false); onChanged() }} onDone={(...said) => { setTakingBack(false); done(...said) }} />}
     </article>
   )
 }

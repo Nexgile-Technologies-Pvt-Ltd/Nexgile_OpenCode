@@ -2,9 +2,10 @@
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CircleCheck, CircleHelp, CircleX, ShieldQuestion } from 'lucide-react'
-import { createIdempotencyKey, STUDIO_RELEASE_LIMITS, STUDIO_RULES_WITHOUT_EXCEPTION, type StudioTestReport, type StudioTestRule } from '@nexgile/platform-client'
+import { STUDIO_RELEASE_LIMITS, STUDIO_RULES_WITHOUT_EXCEPTION, type StudioTestReport, type StudioTestRule } from '@nexgile/platform-client'
 import { formatDate, formatDateTime, formatList, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
+import { useOnce } from '../once'
 import { dollars } from '../runtimes/runtime-words'
 import { FIELD, LABEL, Refused, SUMMARY, useStep, WordsField } from './parts'
 import { useUnsentText } from '../unsent'
@@ -129,14 +130,14 @@ function Exception({ report, rules, onAllow }: { report: StudioTestReport; rules
   const [until, setUntil] = useState(() => dayAfter(30))
   const [words, setWords] = useUnsentText(`release.exception.${report.id}`)
   const [isTouched, setTouched] = useState(false)
-  const [key] = useState(createIdempotencyKey)
+  const once = useOnce()
   const { busy, error, run } = useStep()
   const isMissing = isTouched && words.trim() === ''
   const submit = () => {
     setTouched(true)
     if (words.trim() === '' || until === '') return
     void run('allow', async () => {
-      await onAllow(rule, words, until, `${key}-${rule}`)
+      await once({ rule, words, until }, (idempotencyKey) => onAllow(rule, words, until, idempotencyKey))
       setWords('')
     })
   }

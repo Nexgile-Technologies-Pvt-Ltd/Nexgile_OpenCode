@@ -4,6 +4,7 @@
  *
  * - From "no Runtime is set up for it" to a report that lets the release be asked for, with one press.
  * - Somebody stops them while another person looks. A Runtime that could not run them, one that is away. A change while they run.
+ * - Answers that get lost: the tests are ordered once, and a report is added once (#1587).
  * - The keyboard, axe in both themes, 320 px.
  */
 import type { Page } from '@playwright/test'
@@ -12,7 +13,9 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signedInRequestContext, signInAs, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
+import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
+import { loseAnswers } from './support/lost-answers.ts'
 import { example, makeProject } from './support/projects.ts'
 import { approveMap, changed, filesOf, HEAD, numbered, releasesPath, reportOf, save } from './support/releases.ts'
 import { closeStudio, expectNoSidewaysScroll, openStudio, type StudioOrg } from './support/studio.ts'
@@ -85,6 +88,34 @@ test('one press runs the tests of the newest version in a connected Runtime, and
   await expect(page.locator('[data-ask-form="real"]')).toBeVisible()
   // they can run again
   await expect(start(page)).toBeEnabled()
+})
+
+test('when the answers get lost, the tests are ordered once, and a report is added once', async ({ page, org, consoleGuard }) => {
+  consoleGuard.allow(/net::ERR_FAILED/)
+  const project = await makeProject(page.request, org, 'Refund a customer', ONE)
+  const runtime = await connect(page, org, 'Test machine')
+  const reportId = async () => (await platformClient(page.request).call('studio.releases.page', { params: { orgId: org.id, projectId: project.id } })).report?.id
+  await page.goto(releasesPath(org, project))
+  const press = await loseAnswers(page, /\/test-runs$/)
+  await start(page).click()
+  await expect(page.getByText(en('cloud.common.offline')).first()).toBeVisible()
+  // the page looks for itself, and there is nothing to press once more
+  await expect(runs(page)).toHaveAttribute('data-test-runs', 'waiting')
+  const order = await take(runtime)
+  expect((await runtime.news({ busy: [order] })).orders).toEqual([])
+  expect(press.lost()).toBe(3)
+
+  const { files } = await filesOf(page.request, org, project)
+  const file = { name: 'test-report.json', mimeType: 'application/json', buffer: await reportOf(files, { at: new Date() }) }
+  const adding = await loseAnswers(page, /\/test-reports$/)
+  await page.locator('[data-report-file]').setInputFiles(file)
+  await expect(page.locator('[data-add-report]').getByRole('button')).toBeEnabled()
+  const added = await reportId()
+  expect([typeof added, adding.lost()]).toEqual(['string', 3])
+  await adding.arrive()
+  await page.locator('[data-report-file]').setInputFiles(file)
+  await expect(page.locator('[data-release-done]')).toHaveText(en('studio.releases.done.reportAdded'))
+  expect(await reportId()).toBe(added)
 })
 
 test('somebody else stops them, a Runtime cannot run them, and the project is changed meanwhile', async ({ page, org, addMember, browser, consoleGuard }) => {

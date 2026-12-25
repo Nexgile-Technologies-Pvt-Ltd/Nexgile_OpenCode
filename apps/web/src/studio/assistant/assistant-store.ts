@@ -9,6 +9,7 @@ import {
 } from '@nexgile/platform-client'
 import { readSse, type SseEvent } from '../../notifications/sse'
 import { codeOf, isHandledBySession, statusOf } from '../../shell/errors'
+import { untilGone } from '../studio-errors'
 
 export type AssistantClient = Pick<PlatformClient, 'call' | 'events'>
 /** What the person pressed. */
@@ -284,12 +285,7 @@ export class AssistantStore {
 
   /** Throws when it did not work: the dialog that asked says why. */
   async remove(chatId: string): Promise<void> {
-    try {
-      await this.client.call('studio.assistant.delete', { params: this.paramsOf(chatId) })
-    } catch (error) {
-      // It is gone already
-      if (codeOf(error) !== 'not_found') throw error
-    }
+    await untilGone(this.client.call('studio.assistant.delete', { params: this.paramsOf(chatId) }))
     this.asked.about++
     const { about } = this.snapshot
     if (about) this.set({ about: { ...about, chats: about.chats.filter(({ id }) => id !== chatId) } })

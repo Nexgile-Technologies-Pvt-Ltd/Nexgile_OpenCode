@@ -7,6 +7,7 @@ import { formatDateTime } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { reasonOf } from '../../shell/errors'
 import type { StudioClient } from '../home-store'
+import { useOnce } from '../once'
 import { isGroup, isText, isTyped, keepUnsent, unsentOf } from '../unsent'
 import { dayWords } from '../words'
 import { FIELD, LABEL, Refused, SUMMARY, ValueField, Values } from './parts'
@@ -21,11 +22,11 @@ interface CaseCardProps {
   kind: StudioTested['kind']
   mayDecide: boolean
   onChanged(one: StudioTestCase, words: string): void
-  /** Reads the list again: somebody else was faster. */
-  onAgain(): void
+  /** Somebody else was faster: the page shows what is true now. */
+  onOutdated(): void
 }
 
-export function CaseCard({ client, params, one, number, fields, kind, mayDecide, onChanged, onAgain }: CaseCardProps) {
+export function CaseCard({ client, params, one, number, fields, kind, mayDecide, onChanged, onOutdated }: CaseCardProps) {
   const { t } = useTranslation()
   const id = useId()
   const place = `tests.case.${one.id}`
@@ -85,7 +86,7 @@ export function CaseCard({ client, params, one, number, fields, kind, mayDecide,
       {mayDecide && isDeciding && (
         <Decide
           client={client} params={params} one={one} fields={fields.decision} withRule={kind === 'rule' && now?.decision !== null && now !== null} describedBy={`${id}-title`}
-          place={place} onCancel={one.state === 'open' ? null : () => setDeciding(false)} onAgain={onAgain}
+          place={place} onCancel={one.state === 'open' ? null : () => setDeciding(false)} onOutdated={onOutdated}
           onDecided={(next) => {
             setDeciding(false)
             onChanged(next, t(next.state === 'left_out' ? 'studio.tests.done.leftOut' : 'studio.tests.done.decided'))
@@ -136,11 +137,11 @@ interface DecideProps {
   place: string
   onDecided(one: StudioTestCase): void
   onCancel: (() => void) | null
-  onAgain(): void
+  onOutdated(): void
 }
 
 /** Who was right: one of the people, today's rule, neither of them, or nobody, so that the case is no test. */
-function Decide({ client, params, one, fields, withRule, describedBy, place, onDecided, onCancel, onAgain }: DecideProps) {
+function Decide({ client, params, one, fields, withRule, describedBy, place, onDecided, onCancel, onOutdated }: DecideProps) {
   const { t } = useTranslation()
   const id = useId()
   // the fields that the people decided: the test expects a value for each
@@ -162,6 +163,7 @@ function Decide({ client, params, one, fields, withRule, describedBy, place, onD
     setUnsent(written)
     keepUnsent(place, written)
   }
+  const once = useOnce()
   const [isTouched, setTouched] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
@@ -175,16 +177,14 @@ function Decide({ client, params, one, fields, withRule, describedBy, place, onD
     setBusy(true)
     setError(null)
     try {
-      const decided = await client.call('studio.tests.decide', {
-        params: { ...params, caseId: one.id },
-        body: { revision: one.revision, note, ...(said !== undefined ? { who: 'person' as const, said: Number(said) } : { who: chosen as 'rule' | 'other' | 'nobody', ...(chosen === 'other' && { right: fromPlaces(values) as Fields }) }) },
-      })
+      const body = { revision: one.revision, note, ...(said !== undefined ? { who: 'person' as const, said: Number(said) } : { who: chosen as 'rule' | 'other' | 'nobody', ...(chosen === 'other' && { right: fromPlaces(values) as Fields }) }) }
+      const decided = await once(body, (idempotencyKey) => client.call('studio.tests.decide', { params: { ...params, caseId: one.id }, body }, { idempotencyKey }))
       keepUnsent(place, null)
       onDecided(decided)
     } catch (caught) {
       setError(caught)
       setBusy(false)
-      if (reasonOf(caught) === 'changed') onAgain()
+      if (reasonOf(caught) === 'changed') onOutdated()
     }
   }
   return (

@@ -1,10 +1,11 @@
 /** A new set of settled cases, or another title and owner for one that is there (EVL-4). */
-import { useId, useRef, useState, type FormEvent, type RefObject } from 'react'
+import { useId, useState, type FormEvent, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
-import { createIdempotencyKey, STUDIO_TESTED_KINDS, STUDIO_TESTS_LIMITS, type StudioTested, type StudioTests, type StudioTestSet } from '@nexgile/platform-client'
+import { STUDIO_TESTED_KINDS, STUDIO_TESTS_LIMITS, type StudioTested, type StudioTests, type StudioTestSet } from '@nexgile/platform-client'
 import { PrimaryButton, TextField } from '../../pages/page-parts'
 import { useSession } from '../../shell/session'
 import type { StudioClient } from '../home-store'
+import { useOnce } from '../once'
 import { isText, isTyped, keepUnsent, unsentOf } from '../unsent'
 import { FIELD, LABEL, Refused } from './parts'
 
@@ -48,7 +49,7 @@ export function SetForm({ client, params, heading, tests, set, onDone }: SetForm
   const [isTouched, setTouched] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
-  const key = useRef({ body: '', key: '' })
+  const once = useOnce()
   const noTitle = isTouched && title.trim() === ''
   const noOwner = isTouched && owner === ''
 
@@ -66,10 +67,7 @@ export function SetForm({ client, params, heading, tests, set, onDone }: SetForm
     try {
       if (set) return done(await client.call('studio.tests.updateSet', { params: { ...params, setId: set.id }, body: { title, ownerId: owner } }))
       const body = { title, tests: { kind: chosen!.kind, id: chosen!.id }, ownerId: owner }
-      const text = JSON.stringify(body)
-      // the same press again after a lost answer makes no second set
-      if (key.current.body !== text) key.current = { body: text, key: createIdempotencyKey() }
-      done(await client.call('studio.tests.createSet', { params, body }, { idempotencyKey: key.current.key }))
+      done(await once(body, (idempotencyKey) => client.call('studio.tests.createSet', { params, body }, { idempotencyKey })))
     } catch (caught) {
       setError(caught)
       setBusy(false)

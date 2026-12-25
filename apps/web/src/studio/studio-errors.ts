@@ -30,6 +30,12 @@ export const isPassing = (error: unknown): boolean => {
   return code === 'network' || code === 'timeout' || status === 429 || (status !== undefined && status !== null && status >= 500)
 }
 
+/** For what deletes: when it is not there any more, because the answer to an earlier press got lost or somebody else was faster, it is done. */
+export const untilGone = (deleting: Promise<unknown>): Promise<void> =>
+  deleting.then(() => {}, (error: unknown) => {
+    if (codeOf(error) !== 'not_found') throw error
+  })
+
 export function studioProblem(error: unknown): StudioProblem {
   if (isHandledBySession(error)) return { key: 'web.common.unexpected', silent: true }
   const code = codeOf(error)
@@ -42,6 +48,8 @@ export function studioProblem(error: unknown): StudioProblem {
   const limit = code === 'limit_reached' ? LIMITS[detailString(error, 'limit') ?? ''] : undefined
   if (limit) return { key: limit, values: { max: detailNumber(error, 'max') ?? '' } }
   if (code === 'network' || code === 'timeout') return { key: 'cloud.common.offline' }
+  // the service said so itself, or what stands before it while it starts again
+  if (code === 'unavailable' || status === 502 || status === 503 || status === 504) return { key: 'studio.errors.unavailable' }
   const requestId = requestIdOf(error)
   return requestId ? { key: 'web.common.unexpectedWithId', values: { requestId } } : { key: 'web.common.unexpected' }
 }

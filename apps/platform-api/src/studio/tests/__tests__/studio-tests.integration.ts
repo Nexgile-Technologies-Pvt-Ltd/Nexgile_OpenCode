@@ -300,6 +300,18 @@ describe('who was right', () => {
     expect((await auditOf(id)).case_decided!.length).toBe(1)
   })
 
+  test('the same press again, after its answer got lost, gets the answer of then, and somebody else in between is not overwritten', async () => {
+    const { id, set, one } = await open()
+    const press = { 'Idempotency-Key': crypto.randomUUID() }
+    const decide = () => s.m.w.call(A().admin, 'POST', `/api/v1/orgs/${s.m.c.orgA.id}/studio/projects/${id}/tests/sets/${set.id}/cases/${one.id}`, { revision: one.revision, who: 'rule', note: 'Finance decides.' }, press)
+    const first = await decide()
+    expect([first.status, first.body.state, first.body.revision]).toEqual([200, 'ready', one.revision + 1])
+    await s.decide(id, set.id, first.body, { who: 'nobody', note: 'Nobody can say.' }, A().owner)
+    const again = await decide()
+    expect([again.status, again.body]).toEqual([200, first.body])
+    expect(await caseOf(id, set.id, '6000.00')).toMatchObject({ state: 'left_out', note: 'Nobody can say.', revision: one.revision + 2 })
+  })
+
   test('for a case that no rule decides alone, nobody can take the rule\'s answer', async () => {
     const { id, set } = await s.project()
     await s.keep(id, set.id, lines('10,00;bezahlt;ja;15.02.2027;X\n10,00;bezahlt;nein;15.02.2027;X\n'))

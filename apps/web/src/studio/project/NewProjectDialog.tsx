@@ -1,12 +1,13 @@
 /** Makes a project: its name, and what it begins with, which is nothing or a template (STU-4, TMS-2). */
 import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { createIdempotencyKey, STUDIO_PROJECT_LIMITS } from '@nexgile/platform-client'
+import { STUDIO_PROJECT_LIMITS } from '@nexgile/platform-client'
 import { RequestError } from '../../notifications/RequestError'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { navigateShell } from '../../shell/router'
 import type { StudioClient } from '../home-store'
+import { useOnce } from '../once'
 import { studioProjectPath } from '../paths'
 import { studioProblem } from '../studio-errors'
 import { BEGINNINGS, filesOf, type Beginning } from './beginning'
@@ -47,20 +48,19 @@ export function NewProjectDialog({ client, orgId, orgSlug, onClose }: { client: 
   const [busy, setBusy] = useState(false)
   const field = useRef<HTMLInputElement>(null)
   // The same project for a second press after a lost answer, and a new one for another name or beginning
-  const [key] = useState({ of: '', value: '' })
+  const once = useOnce()
   const make = async () => {
     const wanted = title.trim()
     if (busy) return
     setIsMissing(wanted === '')
     if (wanted === '') return field.current?.focus()
-    const of = `${beginning} ${wanted}`
-    if (key.of !== of) Object.assign(key, { of, value: createIdempotencyKey() })
     setBusy(true)
     setError(null)
     try {
       const files = await filesOf(beginning, wanted)
       const message = beginning === 'empty' ? '' : t('studio.templates.message', { template: t(BEGINNINGS[beginning].title) })
-      const { id } = await client.call('studio.projects.create', { params: { orgId }, body: { title: wanted, files, message } }, { idempotencyKey: key.value })
+      const body = { title: wanted, files, message }
+      const { id } = await once(body, (idempotencyKey) => client.call('studio.projects.create', { params: { orgId }, body }, { idempotencyKey }))
       navigateShell(studioProjectPath(orgSlug, id))
     } catch (caught) {
       setError(caught)

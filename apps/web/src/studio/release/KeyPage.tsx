@@ -1,11 +1,13 @@
 /** The key that signs the releases of an organisation, and for how long a test report counts (STU-8). Everybody sees the public key; Owners and Admins change it. */
-import { useCallback, useEffect, useId, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { STUDIO_RELEASE_LIMITS, type StudioSetKey, type StudioSigning, type StudioSigningKey } from '@nexgile/platform-client'
 import { formatDateTime, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { ToldValue, ToldValues } from '../../settings/components/ToldValues'
 import { Problem, Reading } from '../changes/parts'
+import { useOnce } from '../once'
+import { isPassing } from '../studio-errors'
 import { useKept } from '../tests/use-kept'
 import { isText, isTyped, keepUnsent, unsentOf } from '../unsent'
 import type { ReleasesProps } from './Overview'
@@ -52,6 +54,10 @@ function SetKey({ client, params, now, onSet, onChanged }: Pick<ReleasesProps, '
   }
   const [isTouched, setTouched] = useState(false)
   const { busy, error, run } = useStep(onChanged)
+  const once = useOnce()
+  /** The key that the new one replaces. After a lost answer the page may show the new one already, and the same press still means the one before it. */
+  const before = useRef(now?.id ?? null)
+  if (busy === null && !isPassing(error)) before.current = now?.id ?? null
   const isPrivate = heldBy === 'customer' && isPrivateKey(publicKey)
   const noName = isTouched && name.trim() === ''
   const noKey = isTouched && heldBy === 'customer' && publicKey.trim() === ''
@@ -59,8 +65,9 @@ function SetKey({ client, params, now, onSet, onChanged }: Pick<ReleasesProps, '
     setTouched(true)
     if (name.trim() === '' || isPrivate || (heldBy === 'customer' && publicKey.trim() === '')) return
     void run('set', async () => {
-      const instead = now?.id ?? null
-      onSet(await client.call('studio.signing.setKey', { params: { orgId: params.orgId }, body: heldBy === 'studio' ? { heldBy, name, instead } : { heldBy, name, publicKey, instead } }))
+      const instead = before.current
+      const body: StudioSetKey = heldBy === 'studio' ? { heldBy, name, instead } : { heldBy, name, publicKey, instead }
+      onSet(await once(body, (idempotencyKey) => client.call('studio.signing.setKey', { params: { orgId: params.orgId }, body }, { idempotencyKey })))
       keepUnsent(place, null)
       setWritten(NO_KEY)
       setTouched(false)

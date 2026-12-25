@@ -1,13 +1,13 @@
 /** Keeps a try as a test case of the package (STU-10): one try proves nothing, and a test runs again with each version and each model. */
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { createIdempotencyKey } from '@nexgile/platform-client'
 import type { ReadResult } from '@nexgile/agent-spec/files'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { Reading } from '../changes/parts'
 import { useRead } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
+import { useOnce } from '../once'
 import { testOf } from './as-test'
 import { Refused } from './parts'
 import { namesOf } from './steps'
@@ -41,16 +41,14 @@ export function MakeTest({ client, params, read, version, seen, input, title: fi
   const whole = from ? before.value : { seen, isComplete: true }
   const all = whole?.seen ?? seen
   const made = useMemo(() => testOf(read.package, all, input, title.trim() === '' ? first : title.trim()), [read, all, input, title, first])
-  const last = useRef({ body: '', key: '' })
+  const once = useOnce()
   const save = async () => {
     if (!whole || !made.text.ok || title.trim() === '') return
     const body = { base: version, message: t('studio.try.test.message', { title: title.trim() }).slice(0, 200), files: [{ path: made.path, content: made.text.text }], deleted: [] }
-    const text = JSON.stringify(body)
-    if (last.current.body !== text) last.current = { body: text, key: createIdempotencyKey() }
     setBusy(true)
     setError(null)
     try {
-      await client.call('studio.versions.save', { params, body }, { idempotencyKey: last.current.key })
+      await once(body, (idempotencyKey) => client.call('studio.versions.save', { params, body }, { idempotencyKey }))
       onMade(made.path)
     } catch (caught) {
       setError(caught)

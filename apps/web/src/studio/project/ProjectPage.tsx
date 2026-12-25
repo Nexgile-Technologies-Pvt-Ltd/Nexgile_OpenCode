@@ -9,7 +9,7 @@ import { useTranslation } from 'react-i18next'
 import { roleAllows } from '@nexgile/platform-client'
 import { formatDateTime } from '../../format'
 import { RequestError } from '../../notifications/RequestError'
-import { SecondaryButton } from '../../pages/page-parts'
+import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { FeatureDisabledPage } from '../../shell/FlagGate'
 import { detailsOf, reasonOf } from '../../shell/errors'
 import { flagsStore } from '../../shell/flags'
@@ -144,7 +144,7 @@ export default function ProjectPage({ projectId, view, client = platform }: { pr
       {isDeleted && <div className="p-4 sm:p-6"><DeletedProject error={error} orgSlug={org.slug} onBringBack={roleAllows(org.role, 'studio.project.create') ? bringBack : null} /></div>}
       {problem && !isDeleted && !problem.silent && (
         <div className="flex flex-col items-start gap-2 p-4 sm:p-6" data-studio-problem={problem.key}>
-          <RequestError problem={problem} />
+          <Notice>{t(problem.key, problem.values)}</Notice>
           <div className="flex flex-wrap items-center gap-3">
             <SecondaryButton onClick={() => void store.read()} disabled={reading}>{t('common.retry')}</SecondaryButton>
             {!open && <ShellLink href={studioPath(org.slug)} className={LINK}>{t('studio.project.back')}</ShellLink>}

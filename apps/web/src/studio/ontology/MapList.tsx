@@ -103,7 +103,7 @@ export function MapList({ snapshot, open, hrefOf, onOpen, onFilters, onMore, onR
   return (
     <>
       <MapFiltersBar snapshot={snapshot} onFilters={onFilters} />
-      {error !== null && <div className="flex flex-col items-start gap-2 p-3 sm:p-4"><Problem error={error} /><SecondaryButton onClick={onRetry} disabled={reading}>{t('common.retry')}</SecondaryButton></div>}
+      {error !== null && <div className="p-3 sm:p-4"><Problem error={error} onRetry={onRetry} reading={reading} /></div>}
       {!about && error === null && <LoadingRows label={t('studio.map.loading')} className="p-4" />}
       {about && (
         <div className="flex min-w-0 flex-1 flex-col min-[50rem]:min-h-0">

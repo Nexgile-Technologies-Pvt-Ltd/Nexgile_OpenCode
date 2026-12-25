@@ -1,13 +1,14 @@
 /** The next release of a project (STU-8): what it still needs, the request, the report of the tests, a release for tests only, and all releases so far. */
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
-import { createIdempotencyKey, STUDIO_RELEASE_LIMITS, type StudioRelease, type StudioReleasePage, type StudioReleaseState } from '@nexgile/platform-client'
+import { STUDIO_RELEASE_LIMITS, type StudioRelease, type StudioReleasePage, type StudioReleaseState } from '@nexgile/platform-client'
 import { formatBytes } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../../shell/ShellLink'
 import { LINK } from '../changes/parts'
 import { contentOf } from '../content-of'
 import type { StudioClient } from '../home-store'
+import { useOnce } from '../once'
 import { Needs } from './Needs'
 import { Marks, Part, Refused, SUMMARY, useStep, WordsField } from './parts'
 import type { ReleasesPlace } from './place'
@@ -36,15 +37,14 @@ function AskForm({ client, params, page, forTests, onAsked, onChanged }: Pick<Re
   const { t } = useTranslation()
   const [words, setWords] = useUnsentText(`release.${forTests ? 'tests' : 'ask'}.${params.projectId}`)
   const [isTouched, setTouched] = useState(false)
-  const key = useRef({ of: '', key: '' })
+  const once = useOnce()
   const { busy, error, run } = useStep(onChanged)
   const submit = () => {
     setTouched(true)
     if (words.trim() === '') return
     void run('ask', async () => {
-      const of = `${page.version} ${words}`
-      if (key.current.of !== of) key.current = { of, key: createIdempotencyKey() }
-      const release = await client.call('studio.releases.ask', { params, body: { version: page.version, words, forTests } }, { idempotencyKey: key.current.key })
+      const body = { version: page.version, words, forTests }
+      const release = await once(body, (idempotencyKey) => client.call('studio.releases.ask', { params, body }, { idempotencyKey }))
       setWords('')
       onAsked(release)
     })
@@ -64,12 +64,14 @@ function AddReport({ client, params, onAdded }: Pick<ReleasesProps, 'client' | '
   const { t } = useTranslation()
   const input = useRef<HTMLInputElement>(null)
   const [isTooLarge, setTooLarge] = useState(false)
+  const once = useOnce()
   const { busy, error, run } = useStep()
   const choose = (file: File) => {
     setTooLarge(file.size > STUDIO_RELEASE_LIMITS.reportBytes)
     if (file.size > STUDIO_RELEASE_LIMITS.reportBytes) return
     void run('add', async () => {
-      await client.call('studio.releases.addReport', { params, body: { content: await contentOf(file) } }, { idempotencyKey: createIdempotencyKey() })
+      const body = { content: await contentOf(file) }
+      await once(body, (idempotencyKey) => client.call('studio.releases.addReport', { params, body }, { idempotencyKey }))
       onAdded()
     })
   }

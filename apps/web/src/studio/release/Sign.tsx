@@ -6,6 +6,7 @@ import { PrimaryButton, SECONDARY_BUTTON_CLASS } from '../../pages/page-parts'
 import { ToldValue, ToldValues } from '../../settings/components/ToldValues'
 import { ShellLink } from '../../shell/ShellLink'
 import { LINK, Problem, Reading } from '../changes/parts'
+import { useOnce } from '../once'
 import { useKept } from '../tests/use-kept'
 import type { ReleasesProps } from './Overview'
 import { FIELD, LABEL, Refused, SUMMARY, useStep } from './parts'
@@ -51,6 +52,7 @@ export function Sign({ client, params, release, isReady, keyHref, onDone, onChan
   const { value: signing, error, again } = useKept(readKey)
   const [signature, setSignature] = useState('')
   const { busy, error: refused, run } = useStep(() => { again(); onChanged() })
+  const once = useOnce()
   if (!signing) return error === null ? <Reading text={t('studio.releases.key.reading')} /> : <Problem error={error} onRetry={again} />
   const { key } = signing
   if (!key) return <p data-no-key="">{t('studio.releases.need.key.missing')} <ShellLink href={keyHref} className={LINK}>{t('studio.releases.need.key.link')}</ShellLink></p>
@@ -66,7 +68,8 @@ export function Sign({ client, params, release, isReady, keyHref, onDone, onChan
       <PrimaryButton
         className="w-fit" disabled={busy !== null || !isReady || (isElsewhere && given === '')} data-sign-release=""
         onClick={() => void run('sign', async () => {
-          await client.call('studio.releases.sign', { params: { ...params, releaseId: release.id }, body: { keyId: key.id, ...(isElsewhere && { signature: given }) } })
+          const body = { keyId: key.id, ...(isElsewhere && { signature: given }) }
+          await once(body, (idempotencyKey) => client.call('studio.releases.sign', { params: { ...params, releaseId: release.id }, body }, { idempotencyKey }))
           onDone(t('studio.releases.done.published'), 'published')
         })}
       >{t(busy ? 'studio.releases.sign.busy' : 'studio.releases.sign.press')}</PrimaryButton>

@@ -4,7 +4,7 @@
  */
 import { useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
-import { createIdempotencyKey, STUDIO_TEST_RUNTIME_LIMITS, STUDIO_TRY_LIMITS, type StudioNewTry, type StudioRuntimeList, type StudioTry } from '@nexgile/platform-client'
+import { STUDIO_TEST_RUNTIME_LIMITS, STUDIO_TRY_LIMITS, type StudioNewTry, type StudioRuntimeList, type StudioTry } from '@nexgile/platform-client'
 import type { PackageModel } from '@nexgile/agent-spec/files'
 import { fieldPlaces } from '@nexgile/agent-spec/make-tests'
 import type { ObjectData, Step } from '@nexgile/agent-spec/schema'
@@ -14,6 +14,7 @@ import { reasonOf } from '../../shell/errors'
 import { ShellLink } from '../../shell/ShellLink'
 import { LINK } from '../changes/parts'
 import type { StudioClient } from '../home-store'
+import { useOnce } from '../once'
 import { studioRuntimesPath } from '../paths'
 import { FIELD, LABEL } from '../tests/parts'
 import { isGroup, isText, keepUnsent, unsentOf } from '../unsent'
@@ -96,8 +97,7 @@ export function StartForm({ client, params, orgSlug, model, version, runtimes, b
   useEffect(() => {
     if (asked > 0) form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
   }, [asked])
-  /** The same key for the same start, so that a second press after a lost answer starts nothing twice. */
-  const last = useRef({ body: '', key: '' })
+  const once = useOnce()
 
   const change = (next: InputDraft) => {
     if (thing) write({ inputs: { ...inputs, [keyOf(thing)]: next } })
@@ -118,13 +118,10 @@ export function StartForm({ client, params, orgSlug, model, version, runtimes, b
       runtimeId: area.runtimeId, area: area.area, version, start: { kind: thing.kind, id: thing.id }, models: taken,
       ...(begin ? { from: { tryId: before!.one.id, step: begin.step.id, ...(!isAsBefore && { input: { ...given.input } }) } } : { input: given.input }),
     }
-    const text = JSON.stringify(body)
-    if (last.current.body !== text) last.current = { body: text, key: createIdempotencyKey() }
     setBusy(true)
     setError(null)
     try {
-      const { tries } = await client.call('studio.tries.start', { params, body }, { idempotencyKey: last.current.key })
-      last.current = { body: '', key: '' }
+      const { tries } = await once(body, (idempotencyKey) => client.call('studio.tries.start', { params, body }, { idempotencyKey }))
       keepUnsent(unsent, null)
       onStarted(tries)
     } catch (caught) {

@@ -10,9 +10,10 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { ToldValue, ToldValues } from '../../settings/components/ToldValues'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { statusOf } from '../../shell/errors'
+import { useSession } from '../../shell/session'
 import { useRead } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
-import { studioProblem } from '../studio-errors'
+import { isPassing, studioProblem, untilGone } from '../studio-errors'
 
 export type RuntimeAction = 'code' | 'rename' | 'takeBack' | 'remove'
 
@@ -121,13 +122,25 @@ function useNameForm(first: string, send: (name: string) => Promise<void>) {
 }
 
 /** Asks for a name, then shows the code. Closed before the code was used, the Runtime waits in the list, where another code can be made. */
-export function ConnectDialog(common: Common) {
+export function ConnectDialog({ runtimes, ...common }: Common & { runtimes: readonly StudioRuntime[] }) {
   const { client, orgId, onChanged, onClose } = common
   const { t } = useTranslation()
+  const { session } = useSession()
+  /** Those that were there when the dialog opened. */
+  const [before] = useState(() => new Set(runtimes.map(({ id }) => id)))
+  /** A press got no answer. The Runtime may be there all the same, with a code that nobody saw: the next press makes a code for it and no second one. */
+  const isUnsure = useRef(false)
   const [made, setMade] = useState<{ runtime: StudioRuntime; pairing: StudioPairingCode } | null>(null)
   const { name, isMissing, busy, submit, change, problem } = useNameForm('', async (wanted) => {
-    setMade(await client.call('studio.runtimes.create', { params: { orgId }, body: { name: wanted } }))
-    onChanged()
+    try {
+      const runtime = isUnsure.current && (await client.call('studio.runtimes.list', { params: { orgId } })).runtimes.find((one) => one.name === wanted && one.state === 'waiting' && one.createdBy?.id === session?.user.id && !before.has(one.id))
+      setMade(runtime ? { runtime, pairing: await client.call('studio.runtimes.newCode', { params: { orgId, runtimeId: runtime.id } }) } : await client.call('studio.runtimes.create', { params: { orgId }, body: { name: wanted } }))
+    } catch (caught) {
+      isUnsure.current ||= isPassing(caught)
+      throw caught
+    } finally {
+      onChanged()
+    }
   })
   return (
     <SettingsDialog
@@ -216,7 +229,7 @@ export function RuntimeDialog({ action, ...common }: Common & { action: RuntimeA
         <Ask
           name="studio-runtime-remove" title={t('studio.runtimes.remove.title', { name })} text={t('studio.runtimes.remove.text')} button={t('studio.runtimes.remove.button')} danger onClose={onClose}
           onConfirm={async () => {
-            await client.call('studio.runtimes.delete', { params })
+            await untilGone(client.call('studio.runtimes.delete', { params }))
             onChanged()
             onClose()
           }}

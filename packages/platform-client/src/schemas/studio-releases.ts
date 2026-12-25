@@ -358,7 +358,8 @@ const PROJECT = '/api/v1/orgs/:orgId/studio/projects/:projectId'
 const ONE = `${PROJECT}/releases/:releaseId`
 const SIGNING = '/api/v1/orgs/:orgId/studio/signing'
 const session = { auth: 'session', scope: 'org' } as const
-const release = { params: ReleaseParams, response: StudioRelease, ...session } as const
+/** With a key, the same step again after a lost answer is that step, and not a refusal because it is done already. */
+const release = { params: ReleaseParams, response: StudioRelease, idempotency: 'supported', ...session } as const
 
 /** The address of the signed file, for a link that a browser loads by itself. */
 export const studioReleaseFilePath = ({ orgId, projectId, releaseId }: z.infer<typeof ReleaseParams>): string =>
@@ -406,6 +407,6 @@ export const STUDIO_RELEASE_ROUTES = {
     body: z.strictObject({ rule: z.enum(STUDIO_TEST_RULES), words: Words, until: z.iso.date() }), response: StudioTestReport, status: 201, idempotency: 'supported', ...session,
   }),
   'studio.signing.get': defineRoute({ id: 'studio.signing.get', method: 'GET', path: SIGNING, params: OrgParams, response: StudioSigning, ...session }),
-  'studio.signing.setKey': defineRoute({ id: 'studio.signing.setKey', method: 'POST', path: `${SIGNING}/key`, params: OrgParams, body: StudioSetKey, response: StudioSigning, ...session }),
+  'studio.signing.setKey': defineRoute({ id: 'studio.signing.setKey', method: 'POST', path: `${SIGNING}/key`, params: OrgParams, body: StudioSetKey, response: StudioSigning, idempotency: 'supported', ...session }),
   'studio.signing.update': defineRoute({ id: 'studio.signing.update', method: 'PATCH', path: SIGNING, params: OrgParams, body: z.strictObject({ reportDays: ReportDays }), response: StudioSigning, ...session }),
 } as const

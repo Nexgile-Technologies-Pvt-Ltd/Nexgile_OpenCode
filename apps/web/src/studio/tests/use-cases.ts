@@ -10,7 +10,8 @@ export interface Cases {
   error: unknown
   reading: boolean
   next(): void
-  again(): void
+  /** Answers with what the list has now, or null when it could not be read. */
+  again(): Promise<readonly StudioTestCase[] | null>
   /** What a case says now, after a decision of this person. */
   put(one: StudioTestCase): void
 }
@@ -26,7 +27,7 @@ export function useCases(client: StudioClient, params: { orgId: string; projectI
   const count = useRef(0)
   count.current = shown.cases?.length ?? 0
 
-  const read = useCallback(async (from: string | null, wanted: number, before: readonly StudioTestCase[]) => {
+  const read = useCallback(async (from: string | null, wanted: number, before: readonly StudioTestCase[]): Promise<readonly StudioTestCase[] | null> => {
     const mine = ++turn.current
     setShown((now) => ({ ...now, reading: true, error: null }))
     try {
@@ -34,13 +35,15 @@ export function useCases(client: StudioClient, params: { orgId: string; projectI
       let [after, more] = [from, true]
       while (more && cases.length < before.length + wanted) {
         const page = await client.call('studio.tests.cases', { params: { ...params, setId }, query: { ...LIST_QUERY[list], limit: PAGE, ...(after && { after }) } })
-        if (mine !== turn.current) return
+        if (mine !== turn.current) return null
         cases.push(...page.cases)
         ;[after, more] = [page.cases.at(-1)?.id ?? null, page.more]
       }
       setShown({ cases, more, error: null, reading: false })
+      return cases
     } catch (error) {
       if (mine === turn.current) setShown((now) => ({ ...now, error, reading: false }))
+      return null
     }
   }, [client, params, setId, list])
 
@@ -53,7 +56,7 @@ export function useCases(client: StudioClient, params: { orgId: string; projectI
     return () => { turn.current += 1 }
   }, [read, version])
 
-  const again = useCallback(() => void read(null, Math.min(Math.max(count.current, PAGE), MOST_AGAIN), []), [read])
+  const again = useCallback(() => read(null, Math.min(Math.max(count.current, PAGE), MOST_AGAIN), []), [read])
   const next = useCallback(() => {
     if (shown.cases && !shown.reading) void read(shown.cases.at(-1)?.id ?? null, PAGE, shown.cases)
   }, [read, shown])

@@ -7,7 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { useTranslation } from 'react-i18next'
 import { roleAllows, type StudioMapDecide, type StudioMapEntry, type StudioMapItem, type StudioMapKey } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
-import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { PrimaryButton } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell, useShellSearch } from '../../shell/router'
@@ -173,10 +173,7 @@ export default function MapView({ project, version, read, mayEdit, onReload, cli
           <>
             {!isShown && shown.error === null && <LoadingRows label={t('studio.map.loading')} className="p-4" />}
             {shown.error !== null && (
-              <div className="flex flex-col items-start gap-2 p-4" data-entry-problem="">
-                <Problem error={shown.error} />
-                <SecondaryButton onClick={() => void one.read()} disabled={shown.reading}>{t('common.retry')}</SecondaryButton>
-              </div>
+              <div className="p-4" data-entry-problem=""><Problem error={shown.error} onRetry={() => void one.read()} reading={shown.reading} /></div>
             )}
             {isShown && (
               <EntryView

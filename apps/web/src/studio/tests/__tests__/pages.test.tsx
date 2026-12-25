@@ -116,7 +116,7 @@ describe('one set', () => {
 })
 
 describe('a case', () => {
-  const show = (more: Partial<StudioTestCase> = {}, mayDecide = true) => whole(html(<CaseCard client={client} params={{ ...params, setId: SET }} one={settled(more)} number={7} fields={fields} kind="rule" mayDecide={mayDecide} onChanged={() => {}} onAgain={() => {}} />))
+  const show = (more: Partial<StudioTestCase> = {}, mayDecide = true) => whole(html(<CaseCard client={client} params={{ ...params, setId: SET }} one={settled(more)} number={7} fields={fields} kind="rule" mayDecide={mayDecide} onChanged={() => {}} onOutdated={() => {}} />))
   const choices = (page: string) => [...page.matchAll(/data-who="([\w-]+)"/g)].map(([, name]) => name)
 
   test('that is ready: what went in, what was decided, what the test expects', () => {

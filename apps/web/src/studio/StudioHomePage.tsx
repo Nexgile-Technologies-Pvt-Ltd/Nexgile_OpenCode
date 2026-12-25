@@ -8,12 +8,11 @@
  * read again, which takes Studio out of the product switch.
  */
 import { LoadingRows } from '../shell/LoadingState'
-import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Bot, Check, Minus } from 'lucide-react'
 import { roleAllows, type StudioAction, type StudioHome } from '@nexgile/platform-client'
-import { RequestError } from '../notifications/RequestError'
-import { Notice, PrimaryButton, SecondaryButton } from '../pages/page-parts'
+import { Notice, PrimaryButton } from '../pages/page-parts'
 import { settingsPath } from '../settings/registry'
 import { FeatureDisabledPage } from '../shell/FlagGate'
 import { flagsStore } from '../shell/flags'
@@ -21,6 +20,7 @@ import { useCurrentOrg } from '../shell/OrgRoute'
 import { usePageHeadingFocus } from '../shell/page-heading'
 import { platform } from '../shell/platform'
 import { ShellLink } from '../shell/ShellLink'
+import { Problem } from './changes/parts'
 import { NewProjectDialog } from './project/NewProjectDialog'
 import { ProjectList } from './project/ProjectList'
 import { studioRuntimesPath } from './paths'
@@ -83,18 +83,6 @@ function ApprovalNote({ home, orgSlug, mayInvite }: { home: StudioHome; orgSlug:
           <> <ShellLink href={settingsPath(orgSlug, 'members')} className="font-medium text-accent underline">{t('studio.home.approval.invite')}</ShellLink></>
         )}
       </Notice>
-    </div>
-  )
-}
-
-function Problem({ error, reading, onRetry }: { error: unknown; reading: boolean; onRetry(): void }): ReactNode {
-  const { t } = useTranslation()
-  const problem = studioProblem(error)
-  if (problem.silent) return null
-  return (
-    <div className="flex flex-col items-start gap-2" data-studio-problem={problem.key}>
-      <RequestError problem={problem} />
-      <SecondaryButton onClick={onRetry} disabled={reading}>{t('common.retry')}</SecondaryButton>
     </div>
   )
 }

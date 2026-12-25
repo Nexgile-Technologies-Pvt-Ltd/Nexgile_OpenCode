@@ -11,7 +11,6 @@
  * - A phone (320 px), the keyboard, axe in both themes, back and reload, Arabic and emoji.
  */
 import type { APIRequestContext, Browser, Page } from '@playwright/test'
-import type { StudioTestSet } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, signedInRequestContext, test, type TestOrg } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
@@ -19,7 +18,7 @@ import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { example, makeProject, type TextFile } from './support/projects.ts'
 import { closeStudio, expectNoSidewaysScroll, openStudio } from './support/studio.ts'
-import { file, from, GERMAN, means, refunds, source, testsPath, windows } from './support/tests.ts'
+import { file, from, GERMAN, keep, makeSet, means, refunds, source, testsPath, windows } from './support/tests.ts'
 
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
@@ -43,17 +42,6 @@ const part = (page: Page, name: string) => page.locator(`[data-tests-part="${nam
 const caseWith = (page: Page, text: string) => page.locator('[data-case]').filter({ hasText: text })
 const choose = (page: Page, one: ReturnType<typeof file>) => page.locator('[data-tests-file]').setInputFiles(one)
 
-const makeSet = (request: APIRequestContext, org: TestOrg, project: Project, title = 'Refunds of 2027'): Promise<StudioTestSet> =>
-  platformClient(request).call('studio.tests.createSet', { params: { orgId: org.id, projectId: project.id }, body: { title, tests: { kind: 'rule', id: 'refund-allowed' } } })
-const READING = { input: { amount: { column: 'amount' }, status: { column: 'status' } }, decision: { allowed: { column: 'allowed' } }, writing: { decimal: '.', days: 'ymd' }, personal: {} }
-/** Keeps so many cases without the page. */
-async function keep(request: APIRequestContext, org: TestOrg, project: Project, set: { id: string }, content: string) {
-  const client = platformClient(request)
-  const params = { orgId: org.id, projectId: project.id, setId: set.id }
-  const body = { content: Buffer.from(content).toString('base64'), reading: READING }
-  const { read } = await client.call('studio.tests.lookPast', { params, body })
-  return client.call('studio.tests.keepPast', { params, body: { ...body, seen: read!.seen } })
-}
 /** Saves the rule with another text in it. */
 async function changeRule(request: APIRequestContext, org: TestOrg, project: Project, base: number, files: TextFile[], old: string, now: string): Promise<TextFile[]> {
   const rule = files.find(({ path }) => path === RULE)!

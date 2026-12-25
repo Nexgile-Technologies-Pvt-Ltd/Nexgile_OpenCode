@@ -97,7 +97,7 @@ function Runtimes({ client }: { client: StudioClient }) {
         {...kept} {...common} orgSlug={org.slug} mayManage={roleAllows(org.role, 'studio.runtime.manage')} now={kept.at} onRetry={again}
         onConnect={() => setOpen('connect')} onAction={(runtime, action) => setOpen({ runtime, action })}
       />
-      {open === 'connect' && <ConnectDialog {...common} />}
+      {open === 'connect' && <ConnectDialog {...common} runtimes={kept.list?.runtimes ?? []} />}
       {typeof open === 'object' && open && <RuntimeDialog {...common} {...open} />}
     </>
   )

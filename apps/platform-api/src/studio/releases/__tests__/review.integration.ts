@@ -305,6 +305,44 @@ describe('the second person goes', () => {
   })
 })
 
+describe('an answer that got lost', () => {
+  test('the same press again is the same step: it gets the answer of then, and the step happened once', async () => {
+    const id = await r.ready(named())
+    const { key } = await r.haveKey()
+    const send = (who: Person, releaseId: string, step: string, body: object | undefined, press: string) =>
+      r.m.w.call(who, 'POST', `${orgUrl()}/${id}/releases/${releaseId}/${step}`, body, { 'Idempotency-Key': press })
+    /** Twice with one key. */
+    const twice = async (who: Person, releaseId: string, step: string, body: object | undefined, state: string) => {
+      const press = crypto.randomUUID()
+      const [first, again] = [await send(who, releaseId, step, body, press), await send(who, releaseId, step, body, press)]
+      expect([first.status, first.body.state, again.status, again.body, again.headers.get('Idempotent-Replayed')]).toEqual([200, state, 200, first.body, 'true'])
+    }
+    /** A new press of somebody who did not see that it is done. */
+    const refused = (who: Person, releaseId: string, step: string, body: object) => r.conflict(send(who, releaseId, step, body, crypto.randomUUID()))
+    const first = await r.ask(id)
+    await twice(A.editor, first.id, 'withdraw', undefined, 'withdrawn')
+    const second = await r.ask(id)
+    await twice(A.admin, second.id, 'refuse', { words: 'Too high.' }, 'refused')
+    const third = await r.ask(id)
+    await twice(A.admin, third.id, 'approve', { words: 'Read and right.', report: (await r.get(id, third.id)).report!.id }, 'approved')
+    await twice(A.owner, third.id, 'sign', { keyId: key!.id }, 'published')
+    await twice(A.owner, third.id, 'take-back', { words: 'The limit is wrong.' }, 'taken_back')
+    expect(await refused(A.owner, third.id, 'take-back', { words: 'The limit is wrong.' })).toMatchObject({ reason: 'not_open' })
+    expect(await refused(A.owner, third.id, 'sign', { keyId: key!.id })).toMatchObject({ reason: 'not_open' })
+    const steps = (await auditOf(id)).map(({ action }) => action).filter((action) => action !== 'studio.release.asked' && action.startsWith('studio.release.'))
+    expect(steps).toEqual(['withdrawn', 'refused', 'approved', 'published', 'taken_back'].map((step) => `studio.release.${step}`))
+  })
+
+  test('the key belongs to who pressed: somebody else with the same one decides for themselves', async () => {
+    const id = await r.ready(named())
+    const { id: release } = await r.ask(id)
+    const press = { 'Idempotency-Key': crypto.randomUUID() }
+    const refuse = (who: Person) => r.m.w.call(who, 'POST', `${orgUrl()}/${id}/releases/${release}/refuse`, { words: 'No.' }, press)
+    expect((await refuse(A.admin)).status).toBe(200)
+    expect(await r.conflict(refuse(A.owner))).toMatchObject({ reason: 'not_open', release: { reviewed: { by: { id: A.admin.userId } } } })
+  })
+})
+
 describe('without a second person', () => {
   test('only for tests: an Owner or Admin releases a draft, and nobody else does', async () => {
     const id = await r.m.project(named(DRAFTS.map((file) => (file.path.startsWith('ontology/') ? { ...file, content: file.content.replace(/^state: draft$/m, 'state: approved') } : file))))

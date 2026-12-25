@@ -592,7 +592,8 @@ test('two people at once, a lost connection, and a new sign-in in the middle', a
   const path = releasesPath(org, project, { release: id })
   await signInAs(page, org.owner.email, path, { fresh: true })
   await words(page, 'review').fill('I looked at the rule.')
-  await page.route('**/approve', (route) => route.abort('failed'), { times: 1 })
+  // the browser sends it twice more by itself
+  await page.route('**/approve', (route) => route.abort('failed'), { times: 3 })
   await page.locator('[data-approve]').click()
   await expect(page.getByText(en('cloud.common.offline')).first()).toBeVisible()
   await expect(words(page, 'review')).toHaveValue('I looked at the rule.')

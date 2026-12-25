@@ -248,9 +248,9 @@ describe('a question of a try', () => {
 
 describe('one try', () => {
   /** With an answer that is there already: the store is asked by hand, the page only draws. */
-  async function show(answer: Partial<Parameters<typeof look>[0]> = {}, more: Partial<ComponentProps<typeof TryColumn>> = {}) {
+  async function show(answer: Partial<Parameters<typeof look>[0]> = {}, more: Partial<ComponentProps<typeof TryColumn>> = {}, isAway = false) {
     const given = look(answer) as StudioTryLook
-    const store = new TryStore({ client: { call: async () => given } as never, params, now: () => Date.parse(AT) + 4_000, isHidden: () => false, pause: (_, signal) => new Promise((resolve) => signal.addEventListener('abort', () => resolve())) }, TRY)
+    const store = new TryStore({ client: { call: async () => (isAway ? Promise.reject({ code: 'internal', status: 502 }) : given) } as never, params, now: () => Date.parse(AT) + 4_000, isHidden: () => false, pause: (_, signal) => new Promise((resolve) => signal.addEventListener('abort', () => resolve())) }, TRY)
     const stop = store.start()
     await new Promise((resolve) => setTimeout(resolve, 0))
     stop()
@@ -259,6 +259,11 @@ describe('one try', () => {
   const placed = (place: number, one: Parameters<typeof step>[0]) => ({ place, step: step(one) })
   const STEPS = [placed(1, { key: 'read-letter', kind: 'agent', models: [{ role: 'main', model: 'careful-1', inputTokens: 1, outputTokens: 1, costUsd: null, failure: null }] }), placed(2, { key: 'decide', kind: 'rule' })]
 
+  test('that could not be read yet says why, beside a button', async () => {
+    const page = await show({}, {}, true)
+    expect(page).toMatch(/role="alert"[^>]*>The service is busy or starting again/)
+    expect(words(page)).toContain('Retry')
+  })
   test('that waits for the Runtime, and one that runs, can be stopped', async () => {
     const waiting = await show({ try: tried({ state: 'waiting', takenAt: null, costUsd: null }) })
     expect(words(waiting)).toContain('Berlin takes it with its next question.')

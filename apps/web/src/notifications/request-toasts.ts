@@ -36,6 +36,7 @@ const TRANSIENT = new Set([
   'specs.project.errors.unavailable',
   'specs.project.errors.offline',
   'specs.project.errors.rateLimited',
+  'studio.errors.unavailable',
 ])
 
 export function isTransientError(key: string): boolean {

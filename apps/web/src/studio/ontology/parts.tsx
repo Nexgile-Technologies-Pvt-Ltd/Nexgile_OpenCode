@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { Box, CircleHelp, Eye, Gavel, Link2, TriangleAlert, Zap, type LucideIcon } from 'lucide-react'
 import type { StudioMapItem, StudioMapKind } from '@nexgile/platform-client'
 import { RequestError } from '../../notifications/RequestError'
-import { Notice } from '../../pages/page-parts'
+import { Notice, SecondaryButton } from '../../pages/page-parts'
 import type { ChangeLine } from './entry-changes'
 import { kindWord } from './entry-words'
 import { mapProblem } from './map-words'
@@ -39,13 +39,20 @@ export function Section({ title, name, children }: { title: string; name: string
   )
 }
 
-/** A refused decision as a notice in the page, and a lost connection as everywhere else. */
-export function Problem({ error }: { error: unknown }) {
+/** A refused decision as a notice in the page, and a lost connection as everywhere else. With `onRetry`, for what could not be read, the reason stays too. */
+export function Problem({ error, onRetry, reading = false }: { error: unknown; onRetry?: () => void; reading?: boolean }) {
   const { t } = useTranslation()
   if (error === null) return null
   const problem = mapProblem(t, error)
-  if ('text' in problem) return <Notice>{problem.text}</Notice>
-  return problem.silent ? null : <RequestError problem={problem} />
+  const isRefused = 'text' in problem
+  if (!isRefused && problem.silent) return null
+  if (!onRetry) return isRefused ? <Notice>{problem.text}</Notice> : <RequestError problem={problem} />
+  return (
+    <div className="flex flex-col items-start gap-2">
+      <Notice>{isRefused ? problem.text : t(problem.key, problem.values)}</Notice>
+      <SecondaryButton onClick={onRetry} disabled={reading}>{t('common.retry')}</SecondaryButton>
+    </div>
+  )
 }
 
 /** What changed, one line for each. */

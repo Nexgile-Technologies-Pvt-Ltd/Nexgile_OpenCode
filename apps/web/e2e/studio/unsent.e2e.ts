@@ -23,7 +23,7 @@ import { shareModel } from './support/model.ts'
 import { example, makeProject, projectPath } from './support/projects.ts'
 import { releasesPath } from './support/releases.ts'
 import { closeStudio, expectNoSidewaysScroll, openStudio } from './support/studio.ts'
-import { refunds, testsPath } from './support/tests.ts'
+import { openCases, testsPath } from './support/tests.ts'
 import { BOOK, INVOICE, triesPath, TryRuntime } from './support/tries.ts'
 
 test.beforeEach(async ({ page, org }) => {
@@ -49,18 +49,6 @@ const field = (page: Page, id: string) => page.locator(`[data-input-field="${id}
 const paramsOf = (org: TestOrg, project: Pick<StudioProject, 'id'>) => ({ orgId: org.id, projectId: project.id })
 const entryNow = (page: Page, org: TestOrg, project: StudioProject, { kind, id }: StudioMapKey) =>
   platformClient(page.request).call('studio.map.get', { params: { ...paramsOf(org, project), kind, entryId: id } })
-
-/** A set with one case that nobody has decided yet: its answer and today's rule differ. */
-async function openCase(page: Page, org: TestOrg, project: StudioProject): Promise<string> {
-  const client = platformClient(page.request)
-  const set = await client.call('studio.tests.createSet', { params: paramsOf(org, project), body: { title: 'Refunds of 2027', tests: { kind: 'rule', id: RULE.id } } })
-  const params = { ...paramsOf(org, project), setId: set.id }
-  const reading = { input: { amount: { column: 'amount' }, status: { column: 'status' } }, decision: { allowed: { column: 'allowed' } }, writing: { decimal: '.' as const, days: 'ymd' as const }, personal: {} }
-  const body = { content: Buffer.from(refunds(1).replace('yes', 'no')).toString('base64'), reading }
-  const { read } = await client.call('studio.tests.lookPast', { params, body })
-  await client.call('studio.tests.keepPast', { params, body: { ...body, seen: read!.seen } })
-  return set.id
-}
 
 test('the business map: another entry, another page and a reload', async ({ page, org }) => {
   const project = await makeProject(page.request, org, 'Refund a customer', example('refund'))
@@ -175,7 +163,7 @@ test('the tests and the trial runs', async ({ page, org }) => {
   await page.goto(testsPath(org, project, { page: 'new' }))
   await expect(page.locator('[data-set-title]')).toHaveValue('')
 
-  const set = await openCase(page, org, project)
+  const set = await openCases(page.request, org, project)
   await page.goto(testsPath(org, project, { set }))
   await page.locator('[data-who="other"]').check()
   await page.locator('[data-decide-note]').fill('The shop decides below 500 euros.')
@@ -230,7 +218,7 @@ test('the session ends by itself: the same person goes on, and nobody else is sh
   await addMember(org, 'admin@acme.test', 'admin')
   const project = await makeProject(ofTheRun.request, org, 'Refund a customer', example('refund'))
   await shareModel(ofTheRun.request, org, await scriptedModel(assistant({})))
-  const set = await openCase(ofTheRun, org, project)
+  const set = await openCases(ofTheRun.request, org, project)
   await TryRuntime.connect(ofTheRun.request, org, 'Berlin')
   // a browser of its own: this test ends sessions, and other tests act as the same person with the one that is kept for all of them
   const context = await browser.newContext()

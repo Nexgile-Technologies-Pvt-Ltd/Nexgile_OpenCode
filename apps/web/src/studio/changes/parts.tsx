@@ -3,8 +3,7 @@ import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import type { StudioMadeBy, StudioVersion } from '@nexgile/platform-client'
 import { formatDateTime } from '../../format'
-import { RequestError } from '../../notifications/RequestError'
-import { SecondaryButton } from '../../pages/page-parts'
+import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { studioProblem } from '../studio-errors'
 
 export const LINK = 'text-label-sm font-medium text-accent underline-offset-2 hover:underline'
@@ -22,14 +21,15 @@ export const makerWords = (t: TFunction, { madeBy, author }: StudioVersion): str
 /** "Olivia Owner, by hand, in version 7 on 25 December 2026, 14:05" */
 export const makerLine = (t: TFunction, version: StudioVersion): string => t('studio.changes.maker.line', { who: makerWords(t, version), version: version.version, time: formatDateTime(version.at) })
 
-export function Problem({ error, onRetry }: { error: unknown; onRetry(): void }) {
+/** What could not be read. Why stands here until it can be read: a notice that goes away would leave a button without a word. */
+export function Problem({ error, onRetry, reading = false }: { error: unknown; onRetry(): void; reading?: boolean }) {
   const { t } = useTranslation()
   const problem = studioProblem(error)
   if (problem.silent) return null
   return (
     <div className="flex flex-col items-start gap-2" data-studio-problem={problem.key}>
-      <RequestError problem={problem} />
-      <SecondaryButton onClick={onRetry}>{t('common.retry')}</SecondaryButton>
+      <Notice>{t(problem.key, problem.values)}</Notice>
+      <SecondaryButton onClick={onRetry} disabled={reading}>{t('common.retry')}</SecondaryButton>
     </div>
   )
 }

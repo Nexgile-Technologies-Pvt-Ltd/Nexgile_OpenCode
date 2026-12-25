@@ -9,7 +9,7 @@ import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { ShellLink } from '../../shell/ShellLink'
 import { Problem } from '../changes/parts'
 import type { StudioClient } from '../home-store'
-import { studioProblem } from '../studio-errors'
+import { studioProblem, untilGone } from '../studio-errors'
 import { CaseCard } from './CaseCard'
 import { FIELD, LABEL, Refused, resultWords, Section } from './parts'
 import { CASE_LISTS, type CaseList, type TestsPlace } from './place'
@@ -74,13 +74,13 @@ export function SetPage({ client, params, hrefOf, onMove, heading, set, testedTi
           ))}
         </nav>
       )}
-      {total > 0 && <CaseCards key={shown} client={client} params={params} set={set} fields={fields} list={shown} mayDecide={mayDecide} version={version} onChanged={onChanged} onSay={onSay} />}
+      {total > 0 && <CaseCards key={shown} client={client} params={params} heading={heading} set={set} fields={fields} list={shown} mayDecide={mayDecide} version={version} onChanged={onChanged} onSay={onSay} />}
       {isDeleting && (
         <ConfirmDialog
           name="delete-test-set" danger title={t('studio.tests.delete.title', { title: set.title })} description={<p>{t('studio.tests.delete.text', { count: total, number: formatNumber(total) })}</p>}
           confirmLabel={t('studio.tests.delete.confirm')} busyLabel={t('studio.tests.delete.busy')} describe={studioProblem} onClose={() => setDeleting(false)}
           onConfirm={async () => {
-            await client.call('studio.tests.deleteSet', { params: { ...params, setId: set.id } })
+            await untilGone(client.call('studio.tests.deleteSet', { params: { ...params, setId: set.id } }))
             onDeleted()
           }}
         />
@@ -128,7 +128,7 @@ function LockForm({ client, params, set, onLocked }: { client: StudioClient; par
   )
 }
 
-function CaseCards({ client, params, set, fields, list, mayDecide, version, onChanged, onSay }: Pick<SetPageProps, 'client' | 'params' | 'set' | 'fields' | 'mayDecide' | 'version' | 'onChanged' | 'onSay'> & { list: CaseList }) {
+function CaseCards({ client, params, heading, set, fields, list, mayDecide, version, onChanged, onSay }: Pick<SetPageProps, 'client' | 'params' | 'heading' | 'set' | 'fields' | 'mayDecide' | 'version' | 'onChanged' | 'onSay'> & { list: CaseList }) {
   const { t } = useTranslation()
   const { cases, more, error, reading, next, again, put } = useCases(client, params, set.id, list, version)
   /** The person has done something with it: it stays where it is until the list is opened again, so that nothing jumps under their hands. */
@@ -137,14 +137,23 @@ function CaseCards({ client, params, set, fields, list, mayDecide, version, onCh
     onSay(words)
     onChanged()
   }
-  if (!cases) return error === null ? <p role="status" className="text-secondary">{t('studio.tests.reading')}</p> : <Problem error={error} onRetry={again} />
+  /** Somebody else was faster. A case that went to another list because of it goes with a word, and does not take the focus with it. */
+  const outdated = async (one: StudioTestCase) => {
+    const now = await again()
+    // after it: without open questions the page may show another list
+    onChanged()
+    if (now === null || now.some(({ id }) => id === one.id)) return
+    onSay(t('studio.tests.decide.elsewhere'))
+    heading.current?.focus()
+  }
+  if (!cases) return error === null ? <p role="status" className="text-secondary">{t('studio.tests.reading')}</p> : <Problem error={error} onRetry={() => void again()} />
   return (
     <div className="flex min-w-0 flex-col gap-3" data-cases={list} data-ready={reading ? undefined : ''}>
       <p className="text-secondary">{cases.length === 0 ? t(`studio.tests.cases.none.${list}`) : t(`studio.tests.cases.about.${list}`)}</p>
       <ul role="list" className="flex min-w-0 flex-col gap-3">
-        {cases.map((one, index) => <CaseCard key={one.id} client={client} params={{ ...params, setId: set.id }} one={one} number={index + 1} fields={fields} kind={set.tests.kind} mayDecide={mayDecide} onChanged={changed} onAgain={again} />)}
+        {cases.map((one, index) => <CaseCard key={one.id} client={client} params={{ ...params, setId: set.id }} one={one} number={index + 1} fields={fields} kind={set.tests.kind} mayDecide={mayDecide} onChanged={changed} onOutdated={() => void outdated(one)} />)}
       </ul>
-      {error !== null && <Problem error={error} onRetry={cases.length > 0 && more ? next : again} />}
+      {error !== null && <Problem error={error} onRetry={cases.length > 0 && more ? next : () => void again()} />}
       {more && <SecondaryButton onClick={next} disabled={reading} className="w-fit" data-more-cases="">{t(reading ? 'studio.tests.reading' : 'studio.tests.cases.more')}</SecondaryButton>}
     </div>
   )

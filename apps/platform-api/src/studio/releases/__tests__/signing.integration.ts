@@ -146,6 +146,17 @@ describe('a new key', () => {
     expect(await r.refused(setKey({ heldBy: 'studio', name: 'Mine', instead: null }, A.editor))).toMatchObject({ status: 403 })
     expect((await r.key(A.editor)).mayChange).toBe(false)
   })
+
+  test('the same press again, after its answer got lost, makes no second one', async () => {
+    const { key: old } = await r.haveKey()
+    const press = { 'Idempotency-Key': crypto.randomUUID() }
+    const body = { heldBy: 'studio', name: 'Acme, after a lost answer', instead: old!.id }
+    const set = () => r.m.w.call(A.owner, 'POST', `/api/v1/orgs/${r.m.c.orgA.id}/studio/signing/key`, body, press)
+    const [first, again] = [await set(), await set()]
+    expect([first.status, again.status, again.body]).toEqual([200, 200, first.body])
+    const { key, older } = await r.key()
+    expect([key!.name, older[0]!.id]).toEqual([body.name, old!.id])
+  })
 })
 
 describe('with a key that stays with the customer', () => {
