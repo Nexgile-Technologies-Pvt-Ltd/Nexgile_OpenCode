@@ -5,6 +5,8 @@
  */
 import { sideBySideRows, type SideBySideRow } from '@nexgile/shared/artifacts/version-diff'
 import type { VersionCompare, VersionCompareHunk } from '@nexgile/platform-client'
+import { wordings } from '../components/ChangedWords'
+import type { WordsPart } from '../sources/model'
 
 export type CompareMode = 'rendered' | 'lines'
 
@@ -15,6 +17,56 @@ export interface MarkedBlock {
   text: string
   /** The line it starts on in its own text; of lines that both have, the one in `to`. */
   line: number
+  /** The text in pieces, with the words marked that the block it became, or was before, does not have. */
+  parts?: readonly WordsPart[]
+}
+
+/** Two texts that have less than this share of their words in common are two texts, not one that was changed. */
+const SAME_TEXT_SHARE = 0.5
+/** Pairs of words compared for one place; the rest of a longer one shows without marks, so that the page opens at once. */
+const WORD_PAIRS_MAX = 4_000_000
+
+const wordsIn = (text: string): string[] => text.match(/\S+/g) ?? []
+
+/** The share of the words of two texts that both have, wherever they stand. */
+function sharedWords(a: readonly string[], b: readonly string[]): number {
+  if (a.length + b.length === 0) return 0
+  const left = new Map<string, number>()
+  for (const word of a) left.set(word, (left.get(word) ?? 0) + 1)
+  let both = 0
+  for (const word of b) {
+    const n = left.get(word) ?? 0
+    if (n > 0) both++
+    left.set(word, n - 1)
+  }
+  return (2 * both) / (a.length + b.length)
+}
+
+/**
+ * In a paragraph of ten lines one word differs, and nobody finds it: for each removed text the added one that it became,
+ * later than the one before it, and in both the words that the other does not have. By the place of the text in its list;
+ * a text that has no counterpart is left out, as all of it is new or gone.
+ */
+export function wordMarks(removed: readonly string[], added: readonly string[]): { removed: ReadonlyMap<number, readonly WordsPart[]>; added: ReadonlyMap<number, readonly WordsPart[]> } {
+  const out = { removed: new Map<number, readonly WordsPart[]>(), added: new Map<number, readonly WordsPart[]>() }
+  const [was, now] = [removed.map(wordsIn), added.map(wordsIn)]
+  let next = 0
+  let budget = WORD_PAIRS_MAX
+  was.forEach((words, i) => {
+    let best = -1
+    let share = SAME_TEXT_SHARE
+    for (let j = next; j < now.length && budget > 0; j++) {
+      budget -= words.length + now[j]!.length
+      const both = sharedWords(words, now[j]!)
+      if (both > share || (best < 0 && both === share)) [best, share] = [j, both]
+    }
+    if (best < 0 || (budget -= words.length * now[best]!.length) < 0) return
+    next = best + 1
+    const marked = wordings(removed[i]!, added[best]!)
+    out.removed.set(i, marked.before)
+    out.added.set(best, marked.after)
+  })
+  return out
 }
 
 /**
@@ -22,6 +74,17 @@ export interface MarkedBlock {
  * one block: when both sides have lines of it, only the lines that differ are marked, each in its place among the others.
  */
 export function markedBlocks(hunk: VersionCompareHunk): MarkedBlock[] {
+  const blocks = blocksOf(hunk)
+  const texts = (change: MarkedBlock['change']) => blocks.filter((block) => block.change === change).map((block) => block.text)
+  const marks = wordMarks(texts('removed'), texts('added'))
+  const seen = { removed: 0, added: 0 }
+  return blocks.map((block) => {
+    const parts = block.change === 'same' ? undefined : marks[block.change].get(seen[block.change]++)
+    return parts ? { ...block, parts } : block
+  })
+}
+
+function blocksOf(hunk: VersionCompareHunk): MarkedBlock[] {
   if (hunk.lines.some((line) => line.kind === 'same' && line.text.trim() !== '')) return markedLines(hunk)
   const side = (blocks: readonly string[], start: number, change: MarkedBlock['change']) => {
     const out: MarkedBlock[] = []
@@ -49,6 +112,17 @@ function markedLines(hunk: VersionCompareHunk): MarkedBlock[] {
 /** The side-by-side rows of a hunk (a removed line and an added one at the same place share a row). */
 export function hunkRows(hunk: VersionCompareHunk): SideBySideRow[] {
   return sideBySideRows(hunk.lines)
+}
+
+/** The marked words of a hunk's lines, by the number of the line: of the older text on the left, of the newer on the right. */
+export function lineMarks(hunk: VersionCompareHunk): { left: ReadonlyMap<number, readonly WordsPart[]>; right: ReadonlyMap<number, readonly WordsPart[]> } {
+  const removed = hunk.lines.filter((line) => line.kind === 'removed')
+  const added = hunk.lines.filter((line) => line.kind === 'added')
+  const marks = wordMarks(removed.map((line) => line.text), added.map((line) => line.text))
+  return {
+    left: new Map([...marks.removed].map(([i, parts]) => [removed[i]!.oldNo ?? 0, parts])),
+    right: new Map([...marks.added].map(([i, parts]) => [added[i]!.newNo ?? 0, parts])),
+  }
 }
 
 /** Unchanged lines that the changed blocks may show between the marked ones before the lines side by side say it better. */

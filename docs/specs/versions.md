@@ -61,7 +61,9 @@ is named to nobody (AGT-2.4).
 **As the document** (removed blocks struck through, added blocks marked; of a list or a table only the lines that differ) and **Line by line** (removed lines on the
 left, added lines on the right, with their line numbers). Only the parts that changed are shown; **Previous change**
 and **Next change** move between them. Changes are marked with `-` and `+` and read out as "Removed" and "Added", not
-by colour alone. Above it, the number of lines added, removed and changed. From the newest version, when nobody has
+by colour alone. In a paragraph or line that was changed, the words that the other text does not have are marked and underlined
+as well, so that one other word in ten lines is found; a text that has less than half of its words in common with the other
+one counts as new. Above it, the number of lines added, removed and changed. From the newest version, when nobody has
 changed the document since, Compare shows what that version changed. Anyone who can read the document can compare its versions (60 compares a minute per
 person).
 

@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
 import { render, textOf } from '../../__tests__/fixtures'
-import { gutterOf, hunkRows, markedBlocks, statsLine, stepChange } from '../compare-model'
+import { gutterOf, hunkRows, lineMarks, markedBlocks, statsLine, stepChange, wordMarks } from '../compare-model'
 import { CompareBody } from '../CompareView'
 import { compare } from './fixtures'
 
@@ -16,8 +16,8 @@ describe('the model', () => {
   test('marked blocks: the removed blocks of from, then the added blocks of to, with the line each starts on', () => {
     const hunk = compare().hunks[0]!
     expect(markedBlocks(hunk)).toEqual([
-      { change: 'removed', text: 'The shopper pays by card.', line: 3 },
-      { change: 'added', text: 'The shopper pays by card or by bank transfer.', line: 3 },
+      { change: 'removed', text: 'The shopper pays by card.', line: 3, parts: [{ text: 'The shopper pays by ', changed: false }, { text: 'card.', changed: true }] },
+      { change: 'added', text: 'The shopper pays by card or by bank transfer.', line: 3, parts: [{ text: 'The shopper pays by ', changed: false }, { text: 'card or by bank transfer.', changed: true }] },
       { change: 'added', text: 'A receipt is sent by email.', line: 5 },
     ])
   })
@@ -39,12 +39,12 @@ describe('the model', () => {
     }
     expect(markedBlocks(hunk)).toEqual([
       { change: 'same', text: first!, line: 9 },
-      { change: 'removed', text: before!, line: 9 },
-      { change: 'added', text: after!, line: 10 },
+      { change: 'removed', text: before!, line: 9, parts: [{ text: '2. IF the bank refuses ', changed: false }, { text: 'it', changed: true }] },
+      { change: 'added', text: after!, line: 10, parts: [{ text: '2. IF the bank refuses ', changed: false }, { text: 'it, within 2 minutes', changed: true }] },
       { change: 'same', text: last!, line: 11 },
     ])
     const html = render(createElement(CompareBody, { compare: compare({ hunks: [hunk] }), onBack: noop }))
-    expect(html.match(/<del[^>]*>[^<]*/g)?.join('')).toEndWith(before!)
+    expect(textOf(html.match(/<del.*?<\/del>/g)!.join(''))).toBe(before!)
     expect(textOf(html)).toContain(`${first} - Removed ${before} + Added ${after} ${last}`)
   })
 
@@ -77,6 +77,64 @@ describe('the model', () => {
     expect(gutterOf('changed', 'left').mark).toBe('-')
     expect(gutterOf('changed', 'right').mark).toBe('+')
     expect(gutterOf('same', 'left')).toEqual({ mark: ' ', labelKey: null })
+  })
+})
+
+describe('the words that changed', () => {
+  const LONG = 'Release managers can change a recorded freeze, and every creation and change goes into the log of changes. Only they create or change freezes.'
+  const NEWER = LONG.replace('creation and change goes', 'creation, change and removal goes')
+  const marked = (parts: readonly { text: string; changed: boolean }[] | undefined) => (parts ?? []).filter((part) => part.changed).map((part) => part.text.trim())
+  const lines = (removed: string[], added: string[]) => ({
+    ...compare().hunks[0]!,
+    from: { startLine: 5, lineCount: removed.length, blocks: removed.map((text) => `${text}\n`) },
+    to: { startLine: 5, lineCount: added.length, blocks: added.map((text) => `${text}\n`) },
+    lines: [...removed.map((text, i) => ({ kind: 'removed' as const, oldNo: 5 + i, text })), ...added.map((text, i) => ({ kind: 'added' as const, newNo: 5 + i, text }))],
+  })
+
+  test('a long paragraph with a few other words: only these are marked, on both sides, and no word is lost', () => {
+    const { removed, added } = wordMarks([LONG], [NEWER])
+    expect(marked(removed.get(0))).toEqual(['creation and'])
+    expect(marked(added.get(0))).toEqual(['creation,', 'and removal'])
+    expect(added.get(0)!.map((part) => part.text).join('')).toBe(NEWER)
+    expect(removed.get(0)!.map((part) => part.text).join('')).toBe(LONG)
+  })
+
+  test('a new paragraph above the changed one: the changed one is found, and the new one has no marks', () => {
+    const { removed, added } = wordMarks([LONG], ['A freeze has a start, an end and a reason that everybody can read.', NEWER])
+    expect([...removed.keys()]).toEqual([0])
+    expect([...added.keys()]).toEqual([1])
+  })
+
+  test('two texts that have little in common are not one text that was changed; nor is an empty line', () => {
+    expect(wordMarks(['The shopper pays by card.'], ['Refunds take three working days.']).added.size).toBe(0)
+    expect(wordMarks([''], ['']).added.size).toBe(0)
+    expect(wordMarks([LONG], []).removed.size).toBe(0)
+  })
+
+  test('two paragraphs that changed keep their order, also when the texts are alike', () => {
+    const { removed, added } = wordMarks(['The first freeze ends at 6.', 'The second freeze ends at 8.'], ['The first freeze ends at 7.', 'The second freeze ends at 9.'])
+    expect([marked(removed.get(0)), marked(removed.get(1))]).toEqual([['6.'], ['8.']])
+    expect([marked(added.get(0)), marked(added.get(1))]).toEqual([['7.'], ['9.']])
+  })
+
+  test('a text of many thousand words opens at once, without marks where they would take too long', () => {
+    const big = Array.from({ length: 200 }, (_, i) => `${LONG.replaceAll('freeze', `freeze${i}`)} `.repeat(20))
+    const started = performance.now()
+    const { removed } = wordMarks(big, big.map((text) => `${text}more`))
+    expect(performance.now() - started).toBeLessThan(2000)
+    expect(removed.size).toBeLessThan(200)
+  })
+
+  test('both views show the marks, and name the numbers of their lines', () => {
+    const hunk = lines([LONG], ['A freeze has a start, an end and a reason that everybody can read.', NEWER])
+    expect([...lineMarks(hunk).left.keys()]).toEqual([5])
+    expect([...lineMarks(hunk).right.keys()]).toEqual([6])
+    expect(markedBlocks(hunk).map((block) => [block.change, marked(block.parts)])).toEqual([['removed', ['creation and']], ['added', []], ['added', ['creation,', 'and removal']]])
+    for (const initialMode of ['rendered', 'lines'] as const) {
+      const html = render(createElement(CompareBody, { compare: compare({ hunks: [hunk] }), onBack: noop, initialMode }))
+      expect(html.match(/<mark[^>]*>[^<]*/g)?.map((mark) => mark.replace(/<[^>]*>/, ''))).toEqual(['creation and', 'creation,', 'and removal'])
+      expect(textOf(html)).toContain('every creation, change and removal goes')
+    }
   })
 })
 

@@ -16,6 +16,6 @@ export function wordings(before: string | null, after: string | null): { before:
   return marked.before.some((p) => !p.changed && p.text.trim()) ? marked : plain
 }
 
-export function ChangedWords({ parts }: { parts: readonly WordsPart[] }) {
-  return <>{parts.map((part, i) => (part.changed ? <mark key={i} className="rounded-sm bg-accent/15 text-inherit underline decoration-2 underline-offset-4">{part.text}</mark> : <span key={i}>{part.text}</span>))}</>
+export function ChangedWords({ parts, removed = false }: { parts: readonly WordsPart[]; removed?: boolean }) {
+  return <>{parts.map((part, i) => (part.changed ? <mark key={i} className={`rounded-sm ${removed ? 'bg-destructive/20' : 'bg-accent/15'} text-inherit underline decoration-2 underline-offset-4`}>{part.text}</mark> : <span key={i}>{part.text}</span>))}</>
 }

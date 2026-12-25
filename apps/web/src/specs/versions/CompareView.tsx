@@ -1,15 +1,17 @@
 /**
  * Two texts of a document compared (SPC-06 step 6), from `specs.versions.compare`'s hunks, in two views: the changed
  * blocks as written, removed ones then added ones, and the Markdown lines side by side (`sideBySideRows`). Changes are
- * marked by more than colour: a `+` or `-` gutter and the words "Added" and "Removed" read out. Next change and
+ * marked by more than colour: a `+` or `-` gutter and the words "Added" and "Removed" read out. In a text that was changed, the
+ * words that the other one does not have are marked, and underlined, too. Next change and
  * Previous change move the focus to a change (keyboard and pointer); the stats line sums it up.
  */
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { VersionCompare, VersionCompareHunk } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
-import { gutterOf, hunkRows, markedBlocks, statsLine, stepChange, type CompareMode } from './compare-model'
+import { ChangedWords } from '../components/ChangedWords'
+import { gutterOf, hunkRows, lineMarks, markedBlocks, statsLine, stepChange, type CompareMode } from './compare-model'
 import { useVersionTimes } from './parts'
 import { KIND_KEYS } from './history-model'
 import { historyStoreFor, setVersionView, versionProblem, type VersionsClient } from './store'
@@ -162,9 +164,10 @@ function Gutter({ change, side }: { change: 'same' | 'added' | 'removed' | 'chan
 }
 
 export function RenderedHunk({ hunk }: { hunk: VersionCompareHunk }) {
+  const blocks = useMemo(() => markedBlocks(hunk), [hunk])
   return (
     <div className="flex flex-col gap-1">
-      {markedBlocks(hunk).map((block, i) => {
+      {blocks.map((block, i) => {
         if (block.change === 'same') {
           return (
             <div key={i} className="flex gap-1 px-1" data-compare-block="same">
@@ -177,7 +180,9 @@ export function RenderedHunk({ hunk }: { hunk: VersionCompareHunk }) {
         return (
           <div key={i} className={`flex gap-1 rounded px-1 ${block.change === 'removed' ? 'bg-destructive/10' : 'bg-accent/10'}`} data-compare-block={block.change}>
             <Gutter change={block.change} side={block.change === 'removed' ? 'left' : 'right'} />
-            <Tag className={`min-w-0 flex-1 whitespace-pre-wrap break-words text-label-sm ${block.change === 'removed' ? 'line-through decoration-2' : 'no-underline'}`}>{block.text}</Tag>
+            <Tag className={`min-w-0 flex-1 whitespace-pre-wrap break-words text-label-sm ${block.change === 'removed' ? 'line-through decoration-2' : 'no-underline'}`}>
+              {block.parts ? <ChangedWords parts={block.parts} removed={block.change === 'removed'} /> : block.text}
+            </Tag>
           </div>
         )
       })}
@@ -187,6 +192,11 @@ export function RenderedHunk({ hunk }: { hunk: VersionCompareHunk }) {
 
 function LinesHunk({ hunk }: { hunk: VersionCompareHunk }) {
   const { t } = useTranslation()
+  const marks = useMemo(() => lineMarks(hunk), [hunk])
+  const words = (row: { no: number; text: string }, side: 'left' | 'right') => {
+    const parts = marks[side].get(row.no)
+    return parts ? <ChangedWords parts={parts} removed={side === 'left'} /> : row.text
+  }
   return (
     <table className="w-full table-fixed border-collapse font-mono text-label-sm" data-compare-lines="">
       {/* a fixed table takes its widths from here, not from the cells below its head */}
@@ -212,7 +222,7 @@ function LinesHunk({ hunk }: { hunk: VersionCompareHunk }) {
               {row.left && (
                 <span className="flex gap-1">
                   <Gutter change={row.kind === 'added' ? 'same' : row.kind} side="left" />
-                  <span className="min-w-0 flex-1 whitespace-pre-wrap break-words">{row.left.text}</span>
+                  <span className="min-w-0 flex-1 whitespace-pre-wrap break-words">{row.kind === 'same' ? row.left.text : words(row.left, 'left')}</span>
                 </span>
               )}
             </td>
@@ -221,7 +231,7 @@ function LinesHunk({ hunk }: { hunk: VersionCompareHunk }) {
               {row.right && (
                 <span className="flex gap-1">
                   <Gutter change={row.kind === 'removed' ? 'same' : row.kind} side="right" />
-                  <span className="min-w-0 flex-1 whitespace-pre-wrap break-words">{row.right.text}</span>
+                  <span className="min-w-0 flex-1 whitespace-pre-wrap break-words">{row.kind === 'same' ? row.right.text : words(row.right, 'right')}</span>
                 </span>
               )}
             </td>
