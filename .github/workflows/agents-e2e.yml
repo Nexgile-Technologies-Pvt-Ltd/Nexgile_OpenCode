@@ -1,0 +1,110 @@
+# The Console of the agent Runtime in Chromium, Firefox and WebKit (CNS-1, docs/agents/console.md): the built Console, served by the
+# real Runtime with a PostgreSQL and the development sign-in. One job per browser, about 3 minutes each.
+name: Agents end-to-end
+
+on:
+  pull_request:
+    paths:
+      - "apps/agent-console/**"
+      - "apps/agent-runtime/**"
+      - "packages/agent-runtime/**"
+      - "packages/agent-spec/**"
+      - "packages/ui/src/styles/**"
+      - "infra/dev/fake-sign-in.ts"
+      - "bun.lock"
+      - ".github/workflows/agents-e2e.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "apps/agent-console/**"
+      - "apps/agent-runtime/**"
+      - "packages/agent-runtime/**"
+      - "packages/agent-spec/**"
+      - "packages/ui/src/styles/**"
+      - "infra/dev/fake-sign-in.ts"
+      - "bun.lock"
+      - ".github/workflows/agents-e2e.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# As in web-e2e.yml: on main one run goes to its end and the newest push waits, so a run finishes also while many people push
+concurrency:
+  group: agents-e2e-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  console:
+    name: Agents end-to-end, Console (${{ matrix.browser }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    services:
+      postgres:
+        # The image infra/compose.yaml pins
+        image: pgvector/pgvector:1.0.0-pg16-trixie@sha256:e6d8e5e37ceb25639628e11ca011b90ff6f2b7beb9c2698b2575f3b0038a4c30
+        env:
+          POSTGRES_USER: nexgile
+          POSTGRES_PASSWORD: nexgile-dev
+          POSTGRES_DB: nexgile
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U nexgile -d nexgile"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.4"
+
+      # The Playwright test runner runs on Node
+      - name: Setup Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+
+      - name: Cache Bun packages
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.bun/install/cache
+          key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-${{ runner.os }}-
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile --ignore-scripts
+
+      # --with-deps installs the system packages that WebKit and Firefox need on Linux
+      - name: Install the browser
+        run: npx playwright install --with-deps ${{ matrix.browser }}
+
+      # Fails when a start needs more than 200 KB (apps/agent-console/scripts/size-budget.ts)
+      - name: Build the Console
+        run: bun run --cwd apps/agent-console build
+
+      - name: The Console on the real Runtime
+        env:
+          TEST_DATABASE_URL: postgres://nexgile:nexgile-dev@127.0.0.1:5432/postgres
+        run: bun run --cwd apps/agent-console test:e2e --project=${{ matrix.browser }}
+
+      # Everything in it is made up: the database, the people and their sessions live as long as the job
+      - name: Upload the report and traces
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: agents-e2e-${{ matrix.browser }}-${{ github.run_attempt }}
+          path: |
+            apps/agent-console/e2e/playwright-report/
+            apps/agent-console/e2e/test-results/
+          if-no-files-found: warn
+          retention-days: 7
