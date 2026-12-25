@@ -24,13 +24,13 @@ import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { actionDraft, mapPath, objectDraft, ruleDraft, sendDrafts, type Draft } from './support/map.ts'
 import { example, makeProject, projectPath } from './support/projects.ts'
-import { closeStudio, expectNoSidewaysScroll, openStudio } from './support/studio.ts'
+import { closeStudio, leaveStudio, expectNoSidewaysScroll, openStudio } from './support/studio.ts'
 
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
   await openStudio(page.request, org)
 })
-test.afterEach(async ({ page, org }) => closeStudio(page.request, org))
+test.afterEach(async ({ page, org }) => leaveStudio(page, org))
 
 const shot = (page: Page, name: string) => page.screenshot({ path: test.info().outputPath(`${name}.png`) })
 const row = (page: Page, key: string) => page.locator(`[data-map-row="${key}"]`)

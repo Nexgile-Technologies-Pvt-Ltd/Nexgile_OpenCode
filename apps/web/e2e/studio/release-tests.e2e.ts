@@ -18,13 +18,13 @@ import { stack } from '../support/stack.ts'
 import { loseAnswers } from './support/lost-answers.ts'
 import { example, makeProject } from './support/projects.ts'
 import { approveMap, changed, filesOf, HEAD, numbered, releasesPath, reportOf, save } from './support/releases.ts'
-import { closeStudio, expectNoSidewaysScroll, openStudio, type StudioOrg } from './support/studio.ts'
+import { leaveStudio, expectNoSidewaysScroll, openStudio, type StudioOrg } from './support/studio.ts'
 
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
   await openStudio(page.request, org)
 })
-test.afterEach(async ({ page, org }) => closeStudio(page.request, org))
+test.afterEach(async ({ page, org }) => leaveStudio(page, org))
 
 const EDITOR = 'editor@acme.test'
 const runs = (page: Page) => page.locator('[data-test-runs]')

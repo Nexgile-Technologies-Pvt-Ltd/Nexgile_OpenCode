@@ -21,13 +21,13 @@ import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { colleagueSaves } from './support/code.ts'
 import { example, makeProject, projectPath, workflow } from './support/projects.ts'
-import { closeStudio, expectNoSidewaysScroll, openStudio, type StudioOrg } from './support/studio.ts'
+import { leaveStudio, expectNoSidewaysScroll, openStudio, type StudioOrg } from './support/studio.ts'
 
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
   await openStudio(page.request, org)
 })
-test.afterEach(async ({ page, org }) => closeStudio(page.request, org))
+test.afterEach(async ({ page, org }) => leaveStudio(page, org))
 
 const FLOW = 'workflows/refund.yaml'
 const shot = (page: Page, name: string) => page.screenshot({ path: test.info().outputPath(`${name}.png`) })

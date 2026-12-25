@@ -22,7 +22,7 @@ import { shareModel } from './support/model.ts'
 import { projectPath } from './support/projects.ts'
 import { POLICY, policyFile, policyText, refundAssistant, wordsOf, type Language } from './support/refund-desk.ts'
 import { filesOf } from './support/releases.ts'
-import { closeStudio, openStudio, studioPaths } from './support/studio.ts'
+import { leaveStudio, openStudio, studioPaths } from './support/studio.ts'
 
 const test = mergeTests(webTest, companyTest)
 /** A button that is not there is a mistake at once, and not after the whole time of the journey. */
@@ -59,7 +59,7 @@ for (const [name, way] of WAYS)
       await addMember(org, 'admin@acme.test', 'admin')
       await journey({ olivia: page, org, browser, company, step }, way)
     } finally {
-      await closeStudio(page.request, org)
+      await leaveStudio(page, org)
     }
   })
 

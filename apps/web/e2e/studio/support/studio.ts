@@ -29,6 +29,15 @@ export async function closeStudio(request: APIRequestContext, org: StudioOrg): P
   await reads(request, org, false)
 }
 
+/**
+ * Turns Studio off when a test is over. The page goes first: an open page asks for its project again every few seconds,
+ * and a 403 in this moment would fail a test that had passed.
+ */
+export async function leaveStudio(page: Page, org: StudioOrg): Promise<void> {
+  await page.goto('about:blank').catch(() => {})
+  await closeStudio(page.request, org)
+}
+
 /** The header's link of a product. */
 export const productLink = (page: Page, area: 'agents' | 'specs' | 'studio') => page.locator(`header [data-product-nav] [data-product-link="${area}"]`)
 

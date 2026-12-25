@@ -22,7 +22,7 @@ import { mapPath } from './support/map.ts'
 import { shareModel } from './support/model.ts'
 import { example, makeProject, projectPath } from './support/projects.ts'
 import { releasesPath } from './support/releases.ts'
-import { closeStudio, expectNoSidewaysScroll, openStudio } from './support/studio.ts'
+import { leaveStudio, expectNoSidewaysScroll, openStudio } from './support/studio.ts'
 import { openCases, testsPath } from './support/tests.ts'
 import { BOOK, INVOICE, triesPath, TryRuntime } from './support/tries.ts'
 
@@ -30,7 +30,7 @@ test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
   await openStudio(page.request, org)
 })
-test.afterEach(async ({ page, org }) => closeStudio(page.request, org))
+test.afterEach(async ({ page, org }) => leaveStudio(page, org))
 
 const RULE: StudioMapKey = { kind: 'rule', id: 'refund-allowed' }
 const OTHER: StudioMapKey = { kind: 'object', id: 'invoice' }

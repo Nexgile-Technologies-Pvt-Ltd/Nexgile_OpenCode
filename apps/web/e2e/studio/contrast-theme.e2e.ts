@@ -7,7 +7,7 @@ import { expect, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { colleagueSaves } from './support/code.ts'
 import { example, makeProject, projectPath } from './support/projects.ts'
-import { closeStudio, openStudio } from './support/studio.ts'
+import { leaveStudio, openStudio } from './support/studio.ts'
 import { approvers, ROWS, tablesPath } from './support/tables.ts'
 
 test.beforeEach(async ({ page, org, browserName }) => {
@@ -15,7 +15,7 @@ test.beforeEach(async ({ page, org, browserName }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
   await openStudio(page.request, org)
 })
-test.afterEach(async ({ page, org }) => closeStudio(page.request, org))
+test.afterEach(async ({ page, org }) => leaveStudio(page, org))
 
 /**
  * Puts into the page what the tests ask about an element: the pair of colours behind its words, and the line around it. Answers how much a mark

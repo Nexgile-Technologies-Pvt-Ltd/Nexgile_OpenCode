@@ -20,7 +20,7 @@ import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { example, makeProject, runnableExample } from './support/projects.ts'
-import { closeStudio, expectNoSidewaysScroll, openStudio, type StudioOrg } from './support/studio.ts'
+import { leaveStudio, expectNoSidewaysScroll, openStudio, type StudioOrg } from './support/studio.ts'
 import { startTestRuntime } from './support/test-runtime.ts'
 import { ASK, BOOK, BOOKED, column, DECIDE, FOUR_MODELS, INVOICE, LETTER, READ_LETTER, REAL_AREA, refundWithPause, REST, stepOf, triesPath, tryArea, TryRuntime, value, withClerk } from './support/tries.ts'
 
@@ -28,7 +28,7 @@ test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
   await openStudio(page.request, org)
 })
-test.afterEach(async ({ page, org }) => closeStudio(page.request, org))
+test.afterEach(async ({ page, org }) => leaveStudio(page, org))
 
 /** The window of a project scrolls by itself, so a picture of all of it needs a tall browser. */
 async function shot(page: Page, name: string): Promise<void> {

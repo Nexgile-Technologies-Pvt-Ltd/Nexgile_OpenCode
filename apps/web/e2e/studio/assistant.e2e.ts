@@ -26,7 +26,7 @@ import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from '../support/runners.ts
 import { assistant, propose } from './support/assistant.ts'
 import { shareModel } from './support/model.ts'
 import { makeProject } from './support/projects.ts'
-import { closeStudio, expectNoSidewaysScroll, openStudio, studioPaths, type StudioOrg } from './support/studio.ts'
+import { closeStudio, leaveStudio, expectNoSidewaysScroll, openStudio, studioPaths, type StudioOrg } from './support/studio.ts'
 
 test.beforeEach(async ({ page, org, consoleGuard }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
@@ -34,7 +34,7 @@ test.beforeEach(async ({ page, org, consoleGuard }) => {
   consoleGuard.allow('net::ERR_NETWORK_CHANGED')
   await openStudio(page.request, org)
 })
-test.afterEach(async ({ page, org }) => closeStudio(page.request, org))
+test.afterEach(async ({ page, org }) => leaveStudio(page, org))
 
 const list = (files: TextFiles) => Object.entries(files).map(([path, content]) => ({ path, content }))
 const shot = (page: Page, name: string) => page.screenshot({ path: test.info().outputPath(`${name}.png`) })

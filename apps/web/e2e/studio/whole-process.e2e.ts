@@ -22,13 +22,13 @@ import { codePath, cursorBehind, filesOf, saved } from './support/code.ts'
 import { projectPath } from './support/projects.ts'
 import { approveAll, HEAD, releasesPath } from './support/releases.ts'
 import { startProgram, type RuntimeProgram } from './support/runtime-program.ts'
-import { closeStudio, openStudio, studioPaths } from './support/studio.ts'
+import { leaveStudio, openStudio, studioPaths } from './support/studio.ts'
 
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
   await openStudio(page.request, org)
 })
-test.afterEach(async ({ page, org }) => closeStudio(page.request, org))
+test.afterEach(async ({ page, org }) => leaveStudio(page, org))
 
 const EXPERT = 'editor@acme.test', ENGINEER = 'member@acme.test', SECOND = 'admin@acme.test'
 const ACTION = 'ontology/actions/book-refund.yaml', AT_THE_LIMIT = 'tests/at-the-limit.yaml'

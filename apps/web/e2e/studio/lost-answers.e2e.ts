@@ -16,7 +16,7 @@ import { loseAnswers, serverAway } from './support/lost-answers.ts'
 import { mapPath } from './support/map.ts'
 import { example, makeProject, projectPath } from './support/projects.ts'
 import { addReport, approveMap, filesOf, numbered, releasesPath } from './support/releases.ts'
-import { closeStudio, openStudio, studioPaths } from './support/studio.ts'
+import { leaveStudio, openStudio, studioPaths } from './support/studio.ts'
 import { openCases, testsPath } from './support/tests.ts'
 import { BOOK, INVOICE, stepOf, triesPath, TryRuntime } from './support/tries.ts'
 
@@ -28,7 +28,7 @@ test.beforeEach(async ({ page, org, consoleGuard }) => {
   // Keys and decisions need a sign-in of the last 15 minutes, and a run of all tests is longer
   await signInAs(page, org.owner.email, studioPaths.home(org.slug), { fresh: true })
 })
-test.afterEach(async ({ page, org }) => closeStudio(page.request, org))
+test.afterEach(async ({ page, org }) => leaveStudio(page, org))
 
 const ADMIN = 'admin@acme.test', EDITOR = 'editor@acme.test'
 const toasts = (page: Page) => page.locator('[data-sonner-toast]')

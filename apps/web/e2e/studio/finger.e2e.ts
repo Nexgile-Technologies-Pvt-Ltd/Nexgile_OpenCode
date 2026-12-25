@@ -9,14 +9,14 @@ import { STAGING_DIR } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
 import { codePath, filesOf, REFUND, saved, text } from './support/code.ts'
 import { example, makeProject, projectPath } from './support/projects.ts'
-import { closeStudio, expectNoSidewaysScroll, openStudio } from './support/studio.ts'
+import { leaveStudio, expectNoSidewaysScroll, openStudio } from './support/studio.ts'
 import { active, APPROVERS, approvers, cells, editor, ROWS, tablesPath } from './support/tables.ts'
 
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
   await openStudio(page.request, org)
 })
-test.afterEach(async ({ page, org }) => closeStudio(page.request, org))
+test.afterEach(async ({ page, org }) => leaveStudio(page, org))
 
 const TABLET = { width: 820, height: 1100 }
 const PHONE = { width: 390, height: 700 }
