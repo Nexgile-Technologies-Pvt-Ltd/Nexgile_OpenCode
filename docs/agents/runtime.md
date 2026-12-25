@@ -304,6 +304,8 @@ Many proxies have limits that are too low until somebody raises them:
 - **In Kubernetes** these are annotations of the ingress: [the example](install.md#7-write-the-choices-for-the-cluster) has them.
 - **A file is the whole body of its request**, and no part of a form. A firewall for web applications that has one limit for bodies and a higher one for files in forms counts it as a body.
 - **What a proxy refuses never reaches the Runtime.** The Console and the [command line](command-line.md) then say that something in front of the Runtime takes no request as large as this (HTTP 413). The log of the Runtime has no line about it.
+- **What a proxy answers by itself is no word of the Runtime.** While the Runtime is away, nginx answers 502 and HAProxy 503, and both answer 504 when they did not wait. The [command line](command-line.md#exit-codes) says which of these it met and what to do. An agent at the [open door](open-door.md#on-a-bad-day) sends the same call again.
+- **A Runtime that is told to stop** (SIGTERM, as at an update) gives what runs 30 seconds. Within them a call that is out at a business system is brought to its end, and its answer is still sent, also to an agent at the open door. A request that comes after the program has ended gets the 502 or 503 of the proxy until the next Runtime answers.
 - **An answer that the proxy did not wait for** changes nothing about what was done: the work goes on, and the page of the Console shows how it ended.
 - **The [open door](open-door.md) answers a call of a tool within 25 seconds**, however long the work behind it takes: it [says that it is not known yet](open-door.md#a-call-is-answered-within-25-seconds), and the agent asks again. So it gets along with the 60 seconds of a proxy as it comes.
 

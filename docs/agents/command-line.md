@@ -226,6 +226,7 @@ nexgile-agents activate my-agent@0.0.9 --reason "0.1.0 asks too often"      # th
 - `activate` tells the Runtime which release was active when it looked. When somebody else was faster, nothing changes and it ends with 1.
 - A connection or a model that the area does not have is named by `install`, and refused by `activate`. [Releases](releases.md#when-a-release-is-refused) has all reasons; a program finds them in `error.reason` with `--json`.
 - When something in front of the Runtime takes no large request, `install` says so. A release has at most 36 MB: [raise the limit there](runtime.md#behind-a-proxy), such as `client_max_body_size` of nginx.
+- When something in front of the Runtime answers in its place, a command says so, with exit code 4: "Something in front of the Runtime at ... answered in its place, with the status 502". With 502 or 503 the proxy does not reach the Runtime: see whether it runs. With 504 the proxy did not wait for the answer, and what the command asked for may be done all the same: look before you send it again, and let the proxy [wait 100 seconds](runtime.md#behind-a-proxy). An error that the Runtime words itself has its own sentence and the id of the request.
 
 **In a hurry.** `stop` asks nothing, unless `--end` would cancel runs and a person sits there. An id that no package has is taken too, because its package could come later, so read what the command says: a stop of `book-refnd` stops nothing.
 

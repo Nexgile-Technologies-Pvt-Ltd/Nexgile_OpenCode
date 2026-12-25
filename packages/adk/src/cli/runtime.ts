@@ -90,6 +90,16 @@ export function openLine(base: URL, env: Surroundings['env'], identity: () => Re
     })
 
   const notTheRuntime = (why: string) => new CommandError(EXIT.notReachable, 'no_runtime', `What answers at ${address} is no Runtime: ${why}. Is the address right, with its path?`)
+  /**
+   * An answer from 500 on that is no JSON. The Runtime words its own errors in JSON, so this is the page of a proxy or a load balancer in
+   * front of it: nginx answers 502 when the Runtime is away, HAProxy 503, and both 504 when they did not wait for it.
+   */
+  const inFront = (status: number): string => {
+    const who = `Something in front of the Runtime at ${address} answered in its place, with the status ${status}`
+    if (status === 502 || status === 503) return `${who}: it does not reach the Runtime now. See whether the Runtime runs, then send the command again.`
+    if (status === 504) return `${who}: it did not wait for the answer. What the command asked for may be done all the same, so look before you send it again. An answer of the Runtime can take up to 100 seconds: let what stands in front wait that long, such as proxy_read_timeout of nginx.`
+    return `${who}. The Runtime did not say this, so look at what stands in front of it.`
+  }
   /** The answer as JSON, or null when it is none. */
   const ask = async (path: string, what: Send): Promise<{ status: number; json: any }> => {
     const { status, body, headers: { location: to } } = await send(path, what).catch((err: unknown) => Promise.reject(noAnswer(err, `the Runtime at ${address}`, env)))
@@ -111,7 +121,7 @@ export function openLine(base: URL, env: Surroundings['env'], identity: () => Re
     const { status, json } = await ask(query === '' ? path : `${path}?${query}`, what)
     if (status < 400) return json as T
     const { code, message, requestId, ...more } = (json?.error ?? {}) as { code?: string; message?: string; requestId?: string }
-    const says = typeof message === 'string' ? message : `The Runtime answered with the status ${status}.`
+    const says = typeof message === 'string' ? message : json === null && status >= 500 ? inFront(status) : `The Runtime answered with the status ${status}.`
     if (status === 401 || status === 403) throw new CommandError(EXIT.notAllowed, code ?? 'forbidden', says)
     if (status === 429 || status >= 500) throw new CommandError(EXIT.notReachable, code ?? 'unavailable', `${says}${requestId ? ` (request ${requestId})` : ''}`)
     if ((status === 404 || status === 405) && known.version !== '') {
