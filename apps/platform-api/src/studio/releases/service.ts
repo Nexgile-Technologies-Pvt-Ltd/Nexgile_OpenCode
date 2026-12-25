@@ -407,7 +407,7 @@ export async function keepReport(
   if (testedAt > env.now() + CLOCK_MS) throw refuseReport('from_the_future', `The tests ran on ${minute(testedAt)}, which is in the future. Look at the clock of the machine that ran them.`)
   const since = await countsSince(env, tx, projectId, digest)
   if (testedAt < since) throw refuseReport('older_tests', `These tests ran on ${minute(testedAt)}, before those of the report that counts now (${minute(since)}). The newest tests count. Run them again, and add the new report.`)
-  const row: ReportRow = { id: await nextReportId(tx, projectId), digest, source, orderId: order?.id ?? null, addedBy: actor.userId, addedByName: null, addedAt: new Date(env.now()), report: bytes }
+  const row: ReportRow = { id: await nextReportId(tx, projectId), projectVersion: project.version, digest, source, orderId: order?.id ?? null, addedBy: actor.userId, addedByName: null, addedAt: new Date(env.now()), report: bytes }
   await insertReport(tx, projectId, row)
   await record(env, tx, actor, 'studio.test_report.added', projectId, { reportId: row.id, projectVersion: project.version, digest, source, result: shown.result })
   const days = await reportDays(tx)

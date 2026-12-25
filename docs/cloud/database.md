@@ -1549,6 +1549,10 @@ The base tables:
   but holds the place of that one in an organisation that has used it, so that the orders of the organisation stay in it. An organisation reads
   how the Runtime is with `studio_test_runtime()` (`security definer`, fixed search path), because the row belongs to an organisation of ours.
   Expand only.
+- `0369_studio_sittings.sql` (STU-5, [sittings](../agents/projects.md#sittings)) lets versions of a project be put together before it is full.
+  `studio_versions.stands_for`: how many versions one stands for. `studio_versions.kept_for`: what points to a version that no other table
+  knows of, a comparison or a merged pull request. `studio_test_reports.project_version`: the version that a report is about, filled for the
+  reports that are there. Nine checks of a version number go from 5,000 to 1,000,000, because numbers count on. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

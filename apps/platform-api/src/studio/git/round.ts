@@ -13,7 +13,8 @@ import { secretPlaces } from '@nexgile/agent-spec/secrets'
 import { STUDIO_GIT_LIMITS, STUDIO_PROJECT_LIMITS as L, type StudioGitProblemCode } from '@nexgile/platform-client'
 import { blobUpTo, GitHostBranchMovedError, type GitHostClient, type RepoRef } from '../../specs/repo-sync/git-host.ts'
 import { saveVersion, type Change, type StudioActor, type StudioEnv } from '../projects/service.ts'
-import { findProject, findVersion, findVersions } from '../projects/store.ts'
+import { keepVersions } from '../projects/sittings.ts'
+import { findProject, findVersion, findVersions, versionNumbers } from '../projects/store.ts'
 import { ATTRIBUTES_FILE, ATTRIBUTES_TEXT, changedBlobs, folderOf, inFolder, sentenceOf, textOf, withLineEndsOf, type Folder } from './folder.ts'
 import { keepRead, keepStep, keepWritten, type Decision, type LinkRow, type Place, type RequestPlace } from './links.ts'
 import { OutOfStep, PASSING, problemOfHost, problemOfSave, type ProblemFacts } from './problems.ts'
@@ -133,6 +134,8 @@ export class Round {
 
   private async takeTarget(head: Head, merged: boolean): Promise<void> {
     const { place, request } = this
+    // the state that somebody looked at in Git and agreed to
+    if (merged && request?.together === null) await this.o.inOrg((tx) => keepVersions(tx, this.o.link.projectId, [request.version], 'pull_request'))
     // Git's folder holds now what the pull request had, and maybe more: the reviewers changed it, or others did beside it.
     const from = merged && request && (request.version > place.version || request.together !== null) ? request : place
     if (head.commitSha !== place.commit) await this.take(from as At, place.commit!, head, (at) => ({ place: at, ...(merged && { request: null }) }), true)
@@ -157,7 +160,7 @@ export class Round {
 
     const known = await this.knownVersion(folder, commit, from.version)
     if (known !== null) {
-      return this.keep(to({ version: known.version, commit, together: null }), known.written ? { written: { version: known.version, commit, within: this.between(from, known.version) } } : {})
+      return this.keep(to({ version: known.version, commit, together: null }), known.written ? { written: { version: known.version, commit, within: await this.between(from, known.version) } } : {})
     }
     if (this.wantsStudio(commit)) return this.keep(to(this.over(from.version, commit)))
     if (now.size === 0) throw this.problem('folder_gone', commit)
@@ -293,7 +296,7 @@ export class Round {
     await this.writeOn(request.branch, request, (at) => ({ request: { ...this.request!, ...(at as At) } }), request.number !== null || request.version !== place.version)
     const now = this.request!
     if (now.number !== null && now.version === before) return
-    const rows = await this.o.inOrg((tx) => findVersions(tx, link.projectId, range(place.version + 1, now.version)))
+    const rows = await this.o.inOrg(async (tx) => findVersions(tx, link.projectId, await versionNumbers(tx, link.projectId, place.version + 1, now.version)))
     const { title, body } = requestText(this.o.title, rows.reverse(), this.o.address)
     if (now.number !== null) return this.writing(() => host.updatePullRequestBody(ref, now.number!, body))
     const pull = (await host.findOpenPullRequest(ref, now.branch, link.branch)) ?? (await this.writing(() => host.openPullRequest(ref, { head: now.branch, base: link.branch, title, body })))
@@ -318,7 +321,7 @@ export class Round {
     let held = await this.heldAt(at)
     // an empty folder: nothing says yet how the ends of lines are kept there
     let fresh = held.size === 0 && this.o.link.folder !== '' && !(await this.hasAttributes(at.commit))
-    for (let version = at.together ?? at.version + 1; version <= this.newest; version++) {
+    for (const version of await this.o.inOrg((tx) => versionNumbers(tx, this.o.link.projectId, at.together ?? at.version + 1, this.newest))) {
       if (this.o.env.now() > this.o.until) throw new HandOver()
       const files = await this.versions.of(version)
       const { changed, gone } = changedBlobs(held, files)
@@ -329,7 +332,7 @@ export class Round {
         if (version < this.newest) continue
         throw this.problem('secret', null, { files: secrets.slice(0, STUDIO_GIT_LIMITS.names), total: secrets.length })
       }
-      const within = this.between(at, version)
+      const within = await this.between(at, version)
       let commit = at.commit
       if (changed.length + gone.length > 0) {
         if (fresh) texts.set(ATTRIBUTES_FILE, ATTRIBUTES_TEXT)
@@ -389,8 +392,8 @@ export class Round {
     return { version: Math.min(version, to - 1), commit, together: to }
   }
 
-  private between(at: Place, version: number): number[] {
-    return range(at.version + 1, version - 1)
+  private between(at: Place, version: number): Promise<number[]> {
+    return this.o.inOrg((tx) => versionNumbers(tx, this.o.link.projectId, at.version + 1, version - 1))
   }
 
   /** What a person decided about this commit and the version that is the newest one still. */
@@ -428,5 +431,3 @@ interface Kept {
   request?: RequestPlace | null
   others?: LinkRow['others']
 }
-
-const range = (first: number, last: number): number[] => Array.from({ length: Math.max(0, last - first + 1) }, (_, i) => first + i)

@@ -5905,6 +5905,12 @@ export const AUDIT_ACTIONS = {
     description: 'A person took the files of an old version again, as a new version.',
     sample: { version: 9, restoredFrom: 5, changedFiles: 3 },
   },
+  'studio.versions.put_together': {
+    targetType: 'studio_project',
+    details: z.strictObject({ versions: Count, left: Count, freedBytes: Count }),
+    description: 'A project was full, so before the next change was saved, versions from the middle of old sittings were put into the next version that stays: how many, how many versions are left, and how many bytes that freed. One row for all of them.',
+    sample: { versions: 500, left: 4500, freedBytes: 1048576 },
+  },
 
   // STU-11: a project's folder in a repository (never its name, the folder's or a file's).
   'studio.git.connected': {

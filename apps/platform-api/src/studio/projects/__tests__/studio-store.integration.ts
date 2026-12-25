@@ -256,11 +256,15 @@ describe('what is refused', () => {
     expect([large.code, large.details]).toEqual(['limit_reached', { limit: 'studio_package_bytes', max: L.packageBytes }])
   })
 
-  test('the last version, the bytes of all versions, and the last project', async () => {
+  test('the highest number of a version, the bytes of all versions, and the last project', async () => {
     const { id } = await project([])
-    await w.t.admin`update studio_versions set version = ${L.versions} where project_id = ${id}`
-    await w.t.admin`update studio_projects set version = ${L.versions} where id = ${id}`
-    expect((await refused(save(id, L.versions, [{ path: 'policies/a.cedar', content: '' }]))).details).toEqual({ limit: 'studio_versions_per_project', max: L.versions })
+    const last = L.versionNumber - 1
+    await w.t.admin`update studio_versions set version = ${last} where project_id = ${id}`
+    await w.t.admin`update studio_files set from_version = ${last} where project_id = ${id}`
+    await w.t.admin`update studio_projects set version = ${last} where id = ${id}`
+    // a number says nothing about how many versions there are: studio-sittings.integration.ts has a project that is full
+    expect(StudioSaved.parse(await save(id, last, [{ path: 'policies/a.cedar', content: '' }]))).toMatchObject({ saved: true, version: { version: L.versionNumber } })
+    expect((await refused(save(id, L.versionNumber, [{ path: 'policies/a.cedar', content: 'x' }]))).details).toEqual({ limit: 'studio_versions_per_project', max: L.versions })
     const other = await project([])
     await w.t.admin`update studio_projects set stored_bytes = ${L.storedBytes - 3} where id = ${other.id}`
     expect(await save(other.id, 1, [{ path: 'policies/a.cedar', content: 'abc' }])).toMatchObject({ saved: true })

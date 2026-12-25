@@ -19,9 +19,9 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
       order by id limit ${limit}`,
   },
   studio_versions: {
-    columns: ['org_id', 'project_id', 'version', 'made_by', 'created_by', 'created_at', 'message', 'based_on', 'joined', 'restored_from', 'file_count', 'size_bytes', 'changed_count', 'written_by'],
+    columns: ['org_id', 'project_id', 'version', 'made_by', 'created_by', 'created_at', 'message', 'based_on', 'joined', 'restored_from', 'file_count', 'size_bytes', 'changed_count', 'written_by', 'stands_for', 'kept_for'],
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_versions')<Row>`
-      select org_id, project_id, version, made_by, created_by, created_at, message, based_on, joined, restored_from, file_count, size_bytes, changed_count, to_jsonb(written_by) as written_by
+      select org_id, project_id, version, made_by, created_by, created_at, message, based_on, joined, restored_from, file_count, size_bytes, changed_count, to_jsonb(written_by) as written_by, stands_for, to_jsonb(kept_for) as kept_for
       from studio_versions where org_id = ${tx.orgId}
         and (${id(after, 'project_id')}::uuid is null or (project_id, version) > (${id(after, 'project_id')}::uuid, ${number(after, 'version')}::int))
       order by project_id, version limit ${limit}`,
@@ -148,11 +148,11 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
       select org_id, report_days from studio_release_settings where org_id = ${tx.orgId} and ${after === null} limit ${limit}`,
   },
   studio_test_reports: {
-    columns: ['id', 'org_id', 'project_id', 'digest', 'source', 'order_id', 'report', 'added_by', 'added_at'],
+    columns: ['id', 'org_id', 'project_id', 'project_version', 'digest', 'source', 'order_id', 'report', 'added_by', 'added_at'],
     // a report can have 10 MB
     pageRows: 2,
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_test_reports')<Row>`
-      select id, org_id, project_id, digest, source, order_id, convert_from(report, 'UTF8') as report, added_by, added_at
+      select id, org_id, project_id, project_version, digest, source, order_id, convert_from(report, 'UTF8') as report, added_by, added_at
       from studio_test_reports where org_id = ${tx.orgId} and (${id(after, 'id')}::uuid is null or id > ${id(after, 'id')}::uuid)
       order by id limit ${limit}`,
   },

@@ -1,6 +1,6 @@
 /**
  * Studio's projects (STU-2, docs/agents/projects.md): a project holds one agent package, a set of text files. Every change of it is a
- * new version, and no version is ever overwritten.
+ * new version, and no save ever overwrites one.
  *
  * A save names the version it is based on. When somebody else saved in between, the server joins the two changes if they are of
  * different files, or of different entries and fields of one file, and says so (`StudioSaved.joined`). Otherwise it answers 409
@@ -15,6 +15,7 @@
  * DELETE /:projectId                             studio.projects.delete     studio.project.create
  * POST   /:projectId/bring-back                  studio.projects.bringBack  studio.project.create
  * GET    /:projectId/versions                    studio.versions.list       studio.project.view
+ * GET    /:projectId/sittings                    studio.versions.sittings   studio.project.view
  * POST   /:projectId/versions                    studio.versions.save       studio.package.edit
  * GET    /:projectId/versions/:version           studio.versions.get        studio.project.view
  * GET    /:projectId/versions/:version/files     studio.versions.files      studio.project.view
@@ -32,8 +33,10 @@ const MiB = 1024 * 1024
 export const STUDIO_PROJECT_LIMITS = {
   /** Projects of an organisation that are not deleted. */
   projects: 500,
-  /** Versions of one project. */
+  /** Versions of one project. Before it has them all, those from the middle of old sittings are put together. */
   versions: 5_000,
+  /** The highest number of a version. Numbers count on when versions are put together. */
+  versionNumber: 1_000_000,
   /** Files of a package, bytes of one of them and of all together, as `PACKAGE_LIMITS` of `@nexgile/agent-spec` says. */
   files: 2_000,
   fileBytes: 1 * MiB,
@@ -56,7 +59,7 @@ export const STUDIO_PROJECT_LIMITS = {
 const L = STUDIO_PROJECT_LIMITS
 
 const Count = z.number().int().min(0)
-const VersionNumber = z.number().int().min(1).max(L.versions)
+const VersionNumber = z.number().int().min(1).max(L.versionNumber)
 const line = (max: number) =>
   z
     .string()
@@ -114,6 +117,10 @@ export const StudioVersion = z.strictObject({
   sizeBytes: Count,
   /** Files added, changed or deleted by this version. */
   changedFiles: Count,
+  /** The version before it that the project still has; null for the first one. */
+  previous: VersionNumber.nullable(),
+  /** How many versions it stands for: more than 1 after versions from the middle of an old sitting were put into it. */
+  standsFor: z.number().int().min(1),
 })
 export type StudioVersion = z.infer<typeof StudioVersion>
 
@@ -236,12 +243,47 @@ export const StudioProjectList = z.strictObject({ projects: z.array(StudioProjec
 export type StudioProjectList = z.infer<typeof StudioProjectList>
 
 export const StudioVersionsQuery = z.strictObject({
-  limit: z.coerce.number().int().min(1).max(100).default(50),
+  limit: z.coerce.number().int().min(1).max(500).default(50),
   /** Only versions before this one: the last one of the page before. */
   before: z.coerce.number().int().min(1).optional(),
 })
-export const StudioVersionList = z.strictObject({ versions: z.array(StudioVersion).max(100), more: z.boolean() })
+export const StudioVersionList = z.strictObject({ versions: z.array(StudioVersion).max(500), more: z.boolean() })
 export type StudioVersionList = z.infer<typeof StudioVersionList>
+
+/**
+ * What names a version, so that it has a line of its own: a release, a test report, the state of the project's folder in Git or something
+ * that came from there. `comparison`: somebody compared it with another version. It ends its line then, and what came after it begins the next.
+ */
+export const STUDIO_VERSION_MARKS = ['release', 'tests', 'git', 'comparison'] as const
+export type StudioVersionMark = (typeof STUDIO_VERSION_MARKS)[number]
+
+/** The changes that one person made in one go: the same person in the same way, a few minutes between two of them, and nobody else's. */
+export const StudioSitting = z.strictObject({
+  /** The newest version of the sitting, and the number of the oldest one. */
+  last: StudioVersion,
+  first: VersionNumber,
+  /** The version before the sitting; null when it began the project. */
+  before: VersionNumber.nullable(),
+  startedAt: Timestamp,
+  /** The versions of the sitting that the project has, and the changes that were saved in it: more when some were put together. */
+  versions: Count,
+  changes: Count,
+  /** What names `last`. */
+  marks: z.array(z.enum(STUDIO_VERSION_MARKS)),
+})
+export type StudioSitting = z.infer<typeof StudioSitting>
+
+export const StudioSittingsQuery = z.strictObject({
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+  /** Only sittings before this version: the `first` of the last one of the page before. */
+  before: z.coerce.number().int().min(1).optional(),
+})
+export const StudioSittingList = z.strictObject({ sittings: z.array(StudioSitting).max(100), more: z.boolean() })
+export type StudioSittingList = z.infer<typeof StudioSittingList>
+
+/** `details` of 404 for a version that was put together with others: `into` is the one that has its changes now. */
+export const StudioVersionPutTogether = z.strictObject({ reason: z.literal('put_together'), into: VersionNumber })
+export type StudioVersionPutTogether = z.infer<typeof StudioVersionPutTogether>
 
 // ── what is different between two versions (STU-7) ───────────────────────────
 
@@ -320,8 +362,8 @@ export type StudioSideFormat = (typeof STUDIO_SIDE_FORMATS)[number]
 
 /** `from` may be newer than `to`: then it says what would change by going back. Without `from`, `to` is compared with nothing. */
 export const StudioCompareQuery = z.strictObject({
-  from: z.coerce.number().int().min(1).max(L.versions).optional(),
-  to: z.coerce.number().int().min(1).max(L.versions),
+  from: z.coerce.number().int().min(1).max(L.versionNumber).optional(),
+  to: z.coerce.number().int().min(1).max(L.versionNumber),
 })
 export const StudioComparison = z.strictObject({
   from: VersionNumber.nullable(),
@@ -346,7 +388,7 @@ const PROJECT = `${PROJECTS}/:projectId` as const
 const VERSION = `${PROJECT}/versions/:version` as const
 const ofOrg = z.strictObject({ orgId: Id })
 const ofProject = z.strictObject({ orgId: Id, projectId: Id })
-const ofVersion = z.strictObject({ orgId: Id, projectId: Id, version: z.coerce.number().int().min(1).max(L.versions) })
+const ofVersion = z.strictObject({ orgId: Id, projectId: Id, version: z.coerce.number().int().min(1).max(L.versionNumber) })
 const own = { auth: 'session', scope: 'org' } as const
 
 export const STUDIO_PROJECT_ROUTES = {
@@ -359,6 +401,7 @@ export const STUDIO_PROJECT_ROUTES = {
   'studio.projects.delete': defineRoute({ ...own, id: 'studio.projects.delete', method: 'DELETE', path: PROJECT, params: ofProject, response: z.undefined(), status: 204 }),
   'studio.projects.bringBack': defineRoute({ ...own, id: 'studio.projects.bringBack', method: 'POST', path: `${PROJECT}/bring-back`, params: ofProject, response: StudioProject }),
   'studio.versions.list': defineRoute({ ...own, id: 'studio.versions.list', method: 'GET', path: `${PROJECT}/versions`, params: ofProject, query: StudioVersionsQuery, response: StudioVersionList }),
+  'studio.versions.sittings': defineRoute({ ...own, id: 'studio.versions.sittings', method: 'GET', path: `${PROJECT}/sittings`, params: ofProject, query: StudioSittingsQuery, response: StudioSittingList }),
   'studio.versions.save': defineRoute({
     ...own, id: 'studio.versions.save', method: 'POST', path: `${PROJECT}/versions`, params: ofProject, body: StudioSave, response: StudioSaved, idempotency: 'supported', maxBodyBytes: L.requestBytes,
   }),

@@ -44,7 +44,7 @@ export const STUDIO_TRY_LIMITS = {
 const L = STUDIO_TRY_LIMITS
 
 const Count = z.number().int().min(0)
-const Version = z.number().int().min(1).max(STUDIO_PROJECT_LIMITS.versions)
+const Version = z.number().int().min(1).max(STUDIO_PROJECT_LIMITS.versionNumber)
 /** The id of an area, a workflow, an agent, a step or the role of a model, as the settings of a Runtime or a package have it. */
 const Name = z.string().min(1).max(100).regex(/^[a-z0-9][a-z0-9-]*$/)
 /** Read with the schemas of `@nexgile/agent-spec/studio-link`. */

@@ -1437,6 +1437,7 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.versions.package` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/versions/:version/package) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
 | `studio.versions.restore` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/versions/:version/restore) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
 | `studio.versions.save` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/versions) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
+| `studio.versions.sittings` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/sittings) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | STU-2 |
 | `studioLink.answer` (POST /api/v1/studio-link/orders/:orderId/answer) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.ask` (POST /api/v1/studio-link/ask) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
 | `studioLink.numbers` (POST /api/v1/studio-link/numbers) | IP address | 6,000 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |
@@ -2467,7 +2468,8 @@ STU-2: projects, and the packages of agents in them. STU-3: the assistant that w
 | What | Per | Limit | Window | Over it | Owner |
 |---|---|---|---|---|---|
 | Projects not deleted | organisation | 500 | — | 422 `limit_reached` (`details.limit`: `studio_projects_per_org`) | STU-2 |
-| Versions | project | 5,000 | — | 422 `limit_reached` (`details.limit`: `studio_versions_per_project`) | STU-2 |
+| Versions | project | 5,000 | — | the oldest ones from the middle of a sitting go into the next one that stays; when nothing can go, 422 `limit_reached` (`details.limit`: `studio_versions_per_project`) | STU-2 |
+| Number of the newest version | project | 1,000,000 | — | 422 `limit_reached` (`details.limit`: `studio_versions_per_project`) | STU-2 |
 | Files of a package, and their size together | version | 2,000 and 20 MiB | — | 422 `limit_reached` (`details.limit`: `studio_files_per_package` or `studio_package_bytes`) | STU-2 |
 | One file, and the characters of its path | file | 1 MiB and 255 | — | 400 `validation_failed` naming each file | STU-2 |
 | What all versions store together (a version stores only the files it changed) | project | 500 MiB | — | 422 `limit_reached` (`details.limit`: `studio_stored_bytes`) | STU-2 |

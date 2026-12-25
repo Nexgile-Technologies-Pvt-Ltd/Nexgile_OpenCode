@@ -61,7 +61,7 @@ export const STUDIO_FORMAT_PARTS = ['basics', 'agents', 'workflows', 'steps', 'm
 export type StudioFormatPart = (typeof STUDIO_FORMAT_PARTS)[number]
 
 const Count = z.number().int().min(0)
-const VersionNumber = z.number().int().min(1).max(STUDIO_PROJECT_LIMITS.versions)
+const VersionNumber = z.number().int().min(1).max(STUDIO_PROJECT_LIMITS.versionNumber)
 
 /** The files that can start a chat: a written procedure (docs/agents/assistant.md, "A written procedure"). */
 export const STUDIO_DOCUMENT_TYPES = {

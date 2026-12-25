@@ -65,7 +65,7 @@ export const STUDIO_RELEASE_LIMITS = {
 const L = STUDIO_RELEASE_LIMITS
 
 const Count = z.number().int().min(0)
-const ProjectVersion = z.number().int().min(1).max(STUDIO_PROJECT_LIMITS.versions)
+const ProjectVersion = z.number().int().min(1).max(STUDIO_PROJECT_LIMITS.versionNumber)
 const Digest = z.string().regex(/^[0-9a-f]{64}$/)
 /** "1.4.0", as the package says it. */
 const PackageVersion = z.string().max(300)

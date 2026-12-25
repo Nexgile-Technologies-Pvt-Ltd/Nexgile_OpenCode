@@ -66,7 +66,7 @@ const Count = z.number().int().min(0)
 const EntryId = z.string().min(1).max(64)
 const Digest = z.string().regex(/^sha256:[0-9a-f]{64}$/)
 const Revision = z.number().int().min(1)
-const Version = z.number().int().min(1).max(STUDIO_PROJECT_LIMITS.versions)
+const Version = z.number().int().min(1).max(STUDIO_PROJECT_LIMITS.versionNumber)
 
 export const StudioMapKey = z.strictObject({ kind: z.enum(STUDIO_MAP_KINDS), id: EntryId })
 export type StudioMapKey = z.infer<typeof StudioMapKey>

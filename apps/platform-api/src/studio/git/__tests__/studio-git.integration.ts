@@ -13,6 +13,7 @@ import { StudioGit, StudioVersion, type StudioFileInput } from '@nexgile/platfor
 import { gitEnv } from '../../../../../../infra/dev/fake-github/repos.ts'
 import { auditRows } from '../../../../test/helpers/audit-rows.ts'
 import { SWEEP_JOB } from '../jobs.ts'
+import { makeRoom } from '../../projects/sittings.ts'
 import { SYNC_JOB } from '../links.ts'
 import { gitWorld, REPO, type GitWorld } from './git-world.ts'
 
@@ -149,6 +150,48 @@ describe('versions are commits', () => {
     const jobs = (await g.w.t.admin`select count(*)::int as n from jobs where kind = ${SYNC_JOB} and payload->>'projectId' = ${id}`) as Array<{ n: number }>
     expect(jobs[0]!.n).toBeGreaterThan(3)
     for (const n of [1, 37, 100]) expect(g.git(['show', `main~${100 - n}:hundred/agents/a.yaml`])).toBe(agent('a', `Number ${n}`))
+  })
+})
+
+describe('versions that were put together', () => {
+  /** Everything in the middle of a sitting goes, as if a day had passed and the project was full. */
+  const thin = (id: string) => g.w.t.db.withOrg(g.A, (tx) => makeRoom(tx, id, new Date(g.w.clock.now + 1_000), []), { name: 'test' })
+  const several = async (id: string, from: number, to: number) => {
+    for (let n = from; n <= to; n++) await g.save(id, [file('agents/a.yaml', agent('a', `Number ${n}`))], { message: `Number ${n}`, who: g.c.members.A.admin })
+  }
+
+  test('while Git was behind: it gets those that are left, and the one where it stood stays', async () => {
+    const id = await g.project([file('agents/a.yaml', agent('a', 'Number 1'))])
+    await several(id, 2, 4)
+    await g.connect(id, { folder: 'behind' })
+    await g.work()
+    expect(await g.sittings(id)).toEqual(['4 git', '2-3', '1'])
+    await several(id, 5, 9)
+    // the job has not run yet
+    expect(await g.sittings(id)).toEqual(['5-9', '4 git', '2-3', '1'])
+    expect(await thin(id)).toMatchObject({ versions: 3 })
+    const before = g.head()
+    await g.work()
+    expect(g.log(`${before}..main`)).toEqual(['Number 9', 'Number 5'])
+    expect(await g.connection(id)).toMatchObject({ state: 'in_step', version: 9, commits: [{ version: 9 }, { version: 5 }, { version: 4 }] })
+    expect(withoutAttributes(g.folder('behind'))).toEqual(await g.files(id))
+    expect(g.git(['log', '-1', '--format=%B', 'main'])).not.toContain('in this commit too')
+  })
+
+  test('before a project was connected with its history: each one that is left is a commit', async () => {
+    const id = await g.project([file('agents/a.yaml', agent('a', 'Number 1'))])
+    await several(id, 2, 8)
+    expect(await thin(id)).toMatchObject({ versions: 5 })
+    const before = g.head()
+    await g.connect(id, { folder: 'thinned', history: true })
+    await g.work()
+    expect(await g.connection(id)).toMatchObject({ state: 'in_step', version: 8, problem: null })
+    expect(g.log(`${before}..main`)).toEqual(['Number 8', 'Number 2', 'Version 1'])
+    // a push comes on top as always
+    await g.push({ 'thinned/agents/b.yaml': agent('b', 'B') }, { message: 'From Git' })
+    await g.work()
+    expect((await g.versions(id)).map(({ version, madeBy, previous }) => [version, madeBy, previous])).toEqual([[9, 'git', 8], [8, 'person', 2], [2, 'person', 1], [1, 'person', null]])
+    expect(await g.sittings(id)).toEqual(['9 git', '2-8', '1'])
   })
 })
 

@@ -81,6 +81,8 @@ describe('versions go into a pull request', () => {
     await g.work()
     await inStep(4)
     expect((await g.connection(id)).request).toBeNull()
+    // what each request ended with was agreed to in Git, and has a line of its own; the versions on the way to it have a commit too
+    expect(await g.sittings(id)).toEqual(['4 git', '3 git', '1-2'])
   })
 
   test('what a reviewer pushes to its branch is a version, also together with a new one of Studio', async () => {

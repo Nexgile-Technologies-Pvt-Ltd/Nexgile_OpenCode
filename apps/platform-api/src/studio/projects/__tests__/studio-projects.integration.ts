@@ -55,6 +55,7 @@ describe('who may do what', () => {
     'studio.projects.delete': { method: 'DELETE', rest: (id) => `/${id}`, ok: 204, writes: true },
     'studio.projects.bringBack': { method: 'POST', rest: (id) => `/${id}/bring-back`, ok: 200, writes: true, deleted: true },
     'studio.versions.list': { method: 'GET', rest: (id) => `/${id}/versions`, ok: 200 },
+    'studio.versions.sittings': { method: 'GET', rest: (id) => `/${id}/sittings`, ok: 200 },
     'studio.versions.save': { method: 'POST', rest: (id) => `/${id}/versions`, body: { base: 1, files: [{ path: 'agents/a.yaml', content: 'id: a\n' }] }, ok: 200, writes: true },
     'studio.versions.get': { method: 'GET', rest: (id) => `/${id}/versions/1`, ok: 200 },
     'studio.versions.files': { method: 'GET', rest: (id) => `/${id}/versions/1/files`, ok: 200 },
@@ -112,7 +113,7 @@ describe('a project from the first save to the last', () => {
     expect(StudioFileList.parse(await get('/versions/2/files')).files.map((f) => f.path).sort()).toEqual([file.path, BILL.path].sort())
     expect(StudioVersionDetail.parse(await get('/versions/2')).changes).toEqual([{ path: BILL.path, change: 'changed' }])
     for (const missing of ['/versions/3', '/versions/3/files', '/versions/3/package', '/versions/1/file?path=agents/none.yaml']) expect([missing, (await w.call(viewer, 'GET', at(id, missing))).status]).toEqual([missing, 404])
-    for (const odd of ['/versions/0', '/versions/x', '/versions/1.5', '/versions/99999', '/versions?limit=0', '/versions?before=-1', '/versions/1/file']) expect([odd, (await w.call(viewer, 'GET', at(id, odd))).status]).toEqual([odd, 400])
+    for (const odd of ['/versions/0', '/versions/x', '/versions/1.5', '/versions/1000001', '/versions?limit=0', '/versions?limit=501', '/versions?before=-1', '/sittings?limit=101', '/sittings?before=0', '/versions/1/file']) expect([odd, (await w.call(viewer, 'GET', at(id, odd))).status]).toEqual([odd, 400])
 
     expect(StudioSaved.parse((await w.call(editor, 'POST', at(id, '/versions/1/restore'), { base: 2, message: 'Back' })).body)).toMatchObject({ saved: true, version: { version: 3, restoredFrom: 1 } })
     expect((await newest(id)).files.find((f) => f.path === BILL.path)!.content).toBe(BILL.content)

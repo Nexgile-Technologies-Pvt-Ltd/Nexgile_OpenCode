@@ -13,6 +13,7 @@ import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import { compareProject } from '../comparison/service.ts'
 import { bringBackProject, createProject, deleteProject, knownVersion, openProject, restoreVersion, saveVersion, updateProject, type StudioActor, type StudioEnv } from './service.ts'
+import { keepVersions, listSittings } from './sittings.ts'
 import { changesOf, filesOf, listProjects, listVersions, projectJson, readFiles, versionJson } from './store.ts'
 
 const READS: RateLimitRule = { key: 'user', limit: 600, windowSeconds: 60 }
@@ -98,6 +99,17 @@ export function studioProjectHandlers(deps: AppDeps): Handlers<typeof STUDIO_PRO
         return { versions: rows.slice(0, query.limit).map(versionJson), more: rows.length > query.limit }
       },
     },
+    'studio.versions.sittings': {
+      authz: VIEW,
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx, { params, query }) {
+        const { tx } = orgScope(ctx)
+        await openProject(tx, params.projectId)
+        const sittings = await listSittings(tx, params.projectId, query.before ?? null, query.limit + 1)
+        return { sittings: sittings.slice(0, query.limit), more: sittings.length > query.limit }
+      },
+    },
     'studio.versions.save': {
       authz: EDIT,
       rateLimit: SAVES,
@@ -155,7 +167,12 @@ export function studioProjectHandlers(deps: AppDeps): Handlers<typeof STUDIO_PRO
       async handle(ctx, { params, query }) {
         const { tx } = orgScope(ctx)
         await openProject(tx, params.projectId)
-        return compareProject(tx, actorOf(ctx).userId, params.projectId, query)
+        const comparison = await compareProject(tx, actorOf(ctx).userId, params.projectId, query)
+        // Somebody may keep the link. What one version changed is no state that a person chose, so it splits no line of the list
+        const ends = comparison.versions.filter(({ version }) => version === comparison.from || version === comparison.to)
+        const isStep = comparison.from === null || comparison.from === comparison.to || ends.some(({ previous }) => previous === comparison.from || previous === comparison.to)
+        await keepVersions(tx, params.projectId, ends.map(({ version }) => version), isStep ? 'step' : 'comparison')
+        return comparison
       },
     },
   }

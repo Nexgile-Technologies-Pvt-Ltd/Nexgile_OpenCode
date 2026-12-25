@@ -28,7 +28,7 @@ export const STUDIO_GIT_LIMITS = {
 } as const
 const L = STUDIO_GIT_LIMITS
 
-const Version = z.number().int().min(1).max(STUDIO_PROJECT_LIMITS.versions)
+const Version = z.number().int().min(1).max(STUDIO_PROJECT_LIMITS.versionNumber)
 const Commit = z.string().regex(/^[0-9a-f]{40,64}$/)
 
 /** Whether `folder` can be the folder of a package: `''` is the whole repository. */

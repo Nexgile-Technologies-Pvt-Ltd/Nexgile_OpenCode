@@ -7,7 +7,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createJobQueue, type JobQueue } from '@nexgile/db'
-import { StudioGit, StudioPackage, StudioProject, StudioSaved, StudioVersionList, type StudioFileInput, type StudioGitConnect, type StudioGitConnection, type StudioGitDecide } from '@nexgile/platform-client'
+import { StudioGit, StudioPackage, StudioProject, StudioSaved, StudioSittingList, StudioVersionList, type StudioFileInput, type StudioGitConnect, type StudioGitConnection, type StudioGitDecide } from '@nexgile/platform-client'
 import { gitEnv } from '../../../../../../infra/dev/fake-github/repos.ts'
 import { startFakeGitHub, type FakeGitHub } from '../../../../../../infra/dev/fake-github/server.ts'
 import { githubConfigOf } from '../../../../test/helpers/github.ts'
@@ -51,6 +51,8 @@ export interface GitWorld {
   project(files?: StudioFileInput[], title?: string): Promise<string>
   save(id: string, files: StudioFileInput[], options?: { deleted?: string[]; message?: string; who?: Person }): Promise<number>
   versions(id: string): Promise<StudioVersionList['versions']>
+  /** The lines of the list of versions, the newest first: "2-4", and what names the last one of it. */
+  sittings(id: string): Promise<string[]>
   files(id: string, version?: number): Promise<Record<string, string>>
   connect(id: string, body: Partial<StudioGitConnect> & { folder: string }, who?: Person): ReturnType<OrgsWorld['call']>
   connection(id: string): Promise<StudioGitConnection>
@@ -145,6 +147,10 @@ export async function gitWorld(tag: string): Promise<GitWorld> {
       return StudioSaved.parse(await ok(w.call(who, 'POST', `${base}/${id}/versions`, { base: version, files, deleted, message }))).version.version
     },
     versions: async (id) => StudioVersionList.parse(await ok(w.call(c.members.A.viewer, 'GET', `${base}/${id}/versions`))).versions,
+    async sittings(id) {
+      const { sittings } = StudioSittingList.parse(await ok(w.call(c.members.A.viewer, 'GET', `${base}/${id}/sittings`)))
+      return sittings.map(({ first, last, marks }) => [first === last.version ? `${first}` : `${first}-${last.version}`, ...marks].join(' '))
+    },
     async files(id, version) {
       const newest = version ?? StudioProject.parse(await ok(w.call(c.members.A.viewer, 'GET', `${base}/${id}`))).version
       return Object.fromEntries(StudioPackage.parse(await ok(w.call(c.members.A.viewer, 'GET', `${base}/${id}/versions/${newest}/package`))).files.map((file) => [file.path, file.content]))

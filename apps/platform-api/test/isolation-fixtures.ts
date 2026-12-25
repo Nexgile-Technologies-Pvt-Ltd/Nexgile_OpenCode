@@ -5835,6 +5835,7 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.projects.delete': studioProjectFixture(),
   'studio.projects.bringBack': studioProjectFixture({ deleted: true }),
   'studio.versions.list': studioProjectFixture(),
+  'studio.versions.sittings': studioProjectFixture(),
   'studio.versions.save': studioProjectFixture({ body: { base: 2, files: [{ path: 'agents/by-b.yaml', content: 'id: by-b\n' }] } }),
   'studio.versions.get': studioProjectFixture({ params: { version: '2' } }),
   'studio.versions.files': studioProjectFixture({ params: { version: '1' } }),

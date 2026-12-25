@@ -134,6 +134,8 @@ export interface VersionRow {
   fileCount: number
   sizeBytes: number
   changedCount: number
+  previous: number | null
+  standsFor: number
 }
 
 export const versionJson = (v: VersionRow): StudioVersion => ({
@@ -148,11 +150,14 @@ export const versionJson = (v: VersionRow): StudioVersion => ({
   files: v.fileCount,
   sizeBytes: v.sizeBytes,
   changedFiles: v.changedCount,
+  previous: v.previous,
+  standsFor: v.standsFor,
 })
 
-const versionsWith = (tx: OrgTx) => tx.fragment`
+export const versionsWith = (tx: OrgTx) => tx.fragment`
   v.version, v.made_by as "madeBy", v.created_by as "createdBy", u.display_name as "createdByName", v.created_at as "createdAt", v.message, v.based_on as "basedOn",
-  v.joined, v.restored_from as "restoredFrom", v.file_count as "fileCount", v.size_bytes as "sizeBytes", v.changed_count as "changedCount"
+  v.joined, v.restored_from as "restoredFrom", v.file_count as "fileCount", v.size_bytes as "sizeBytes", v.changed_count as "changedCount", v.stands_for as "standsFor",
+  (select max(b.version) from studio_versions b where b.org_id = v.org_id and b.project_id = v.project_id and b.version < v.version) as previous
   from studio_versions v left join users u on u.id = v.created_by`
 
 /** The newest versions first, those before `before` only. */
@@ -162,12 +167,19 @@ export function listVersions(tx: OrgTx, projectId: string, before: number | null
     order by v.version desc limit ${limit}`
 }
 
+/** The numbers from `first` to `last` that the project has. Some are missing where versions were put together (`sittings.ts`). */
+export async function versionNumbers(tx: OrgTx, projectId: string, first: number, last: number): Promise<number[]> {
+  const rows = await tx.named('studio.versions.numbers')<{ version: number }>`
+    select version from studio_versions where org_id = ${tx.orgId} and project_id = ${projectId} and version between ${first} and ${last} order by version`
+  return rows.map(({ version }) => version)
+}
+
 export async function findVersion(tx: OrgTx, projectId: string, version: number): Promise<VersionRow | null> {
   const [row] = await tx.named('studio.versions.get')<VersionRow>`select ${versionsWith(tx)} where v.org_id = ${tx.orgId} and v.project_id = ${projectId} and v.version = ${version}`
   return row ?? null
 }
 
-export interface NewVersion extends Omit<VersionRow, 'createdByName'> {
+export interface NewVersion extends Omit<VersionRow, 'createdByName' | 'previous' | 'standsFor'> {
   /** Everybody beside `createdBy` whose words this version brings in. */
   writtenBy?: readonly string[]
 }

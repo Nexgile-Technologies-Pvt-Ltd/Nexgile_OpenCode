@@ -1,6 +1,6 @@
 /** What a release needs (STU-8), one condition after the other on a project where nothing else is missing, and the reports of its tests. Run by `bun run test:platform studio/releases/__tests__/needs`. */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { STUDIO_RELEASE_LIMITS as L, StudioTestReport, type StudioFileInput, type StudioReleaseNeedCode } from '@nexgile/platform-client'
+import { STUDIO_RELEASE_LIMITS as L, StudioSittingList, StudioTestReport, type StudioFileInput, type StudioReleaseNeedCode } from '@nexgile/platform-client'
 import type { PackageTest } from '@nexgile/agent-spec/schema'
 import { withDecisions, writeReport } from '@nexgile/agent-spec/test-report'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
@@ -33,6 +33,19 @@ async function expectMissing(id: string, code: StudioReleaseNeedCode, sentence: 
 }
 const add = (id: string, content: Uint8Array | string, who = A.editor) => r.call(who, 'POST', id, '/test-reports', { content: Buffer.from(content).toString('base64') })
 const without = (...paths: string[]): StudioFileInput[] => REFUND.filter(({ path }) => !paths.includes(path))
+
+test('the version that the tests were about and the one of a release have a line of their own in the list of versions', async () => {
+  const id = await r.ready()
+  const lines = async (): Promise<string[]> => {
+    const answer = await r.m.w.call(A.viewer, 'GET', `/api/v1/orgs/${r.m.c.orgA.id}/studio/projects/${id}/sittings`)
+    return StudioSittingList.parse(answer.body).sittings.map(({ first, last, marks }) => [first === last.version ? `${first}` : `${first}-${last.version}`, ...marks].join(' '))
+  }
+  const { version } = await r.page(id)
+  expect((await lines())[0]).toBe(`${version} tests`)
+  expect((await r.call(A.editor, 'POST', id, '/releases', { version, words: 'New.' })).status).toBe(201)
+  for (let n = 1; n <= 3; n++) await r.m.save(id, [{ path: HEAD, content: `${textOf((await r.files(id)).files, HEAD)}# ${n}\n` }])
+  expect((await lines()).slice(0, 2)).toEqual([`${version + 1}-${version + 3}`, `${version} release tests`])
+})
 
 describe('each condition', () => {
   test('a finding of the check', async () => {

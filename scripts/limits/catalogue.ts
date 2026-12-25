@@ -1795,7 +1795,8 @@ function studioArea(): LimitArea {
     intro: 'STU-2: projects, and the packages of agents in them. STU-3: the assistant that writes them. ONT-6: the review of their business maps. STU-11: their folders in Git. STU-12: the Runtimes that are connected. EVL-4: the settled cases that a project tests with. STU-10: tries of a draft.',
     limits: [
       row('Projects not deleted', 'organisation', num(s.projects), reached('studio_projects_per_org')),
-      row('Versions', 'project', num(s.versions), reached('studio_versions_per_project')),
+      row('Versions', 'project', num(s.versions), `the oldest ones from the middle of a sitting go into the next one that stays; when nothing can go, ${reached('studio_versions_per_project')}`),
+      row('Number of the newest version', 'project', num(s.versionNumber), reached('studio_versions_per_project')),
       row('Files of a package, and their size together', 'version', `${num(s.files)} and ${bytes(s.packageBytes)}`, '422 `limit_reached` (`details.limit`: `studio_files_per_package` or `studio_package_bytes`)'),
       row('One file, and the characters of its path', 'file', `${bytes(s.fileBytes)} and ${num(s.path)}`, files),
       row('What all versions store together (a version stores only the files it changed)', 'project', bytes(s.storedBytes), reached('studio_stored_bytes')),

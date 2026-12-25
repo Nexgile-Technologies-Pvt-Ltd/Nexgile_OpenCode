@@ -136,6 +136,7 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'studio.projects.delete': 'src/studio/projects/__tests__/studio-projects.integration.ts',
   'studio.projects.bringBack': 'src/studio/projects/__tests__/studio-projects.integration.ts',
   'studio.versions.list': 'src/studio/projects/__tests__/studio-projects.integration.ts',
+  'studio.versions.sittings': 'src/studio/projects/__tests__/studio-projects.integration.ts',
   'studio.versions.save': 'src/studio/projects/__tests__/studio-projects.integration.ts',
   'studio.versions.get': 'src/studio/projects/__tests__/studio-projects.integration.ts',
   'studio.versions.files': 'src/studio/projects/__tests__/studio-projects.integration.ts',

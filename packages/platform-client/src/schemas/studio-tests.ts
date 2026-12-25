@@ -58,7 +58,7 @@ export const STUDIO_TESTS_LIMITS = {
 const L = STUDIO_TESTS_LIMITS
 
 const Count = z.number().int().min(0)
-const Version = z.number().int().min(1).max(STUDIO_PROJECT_LIMITS.versions)
+const Version = z.number().int().min(1).max(STUDIO_PROJECT_LIMITS.versionNumber)
 const Title = z.string().trim().min(1).max(L.title).refine((title) => !/[\p{Cc}\u2028\u2029]/u.test(title), 'must be one line').refine(noBidiControls, BIDI_CONTROLS_MESSAGE)
 const Fields = z.record(z.string(), z.unknown())
 /** The id of a rule, an agent, a workflow, a step or a row, as the format of a package has it. */

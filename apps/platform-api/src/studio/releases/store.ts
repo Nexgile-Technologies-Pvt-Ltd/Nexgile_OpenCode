@@ -238,6 +238,8 @@ export async function countOthers(tx: OrgTx, roles: readonly string[], without: 
 
 export interface ReportRow {
   id: string
+  /** The version of the project that the tests were about. */
+  projectVersion: number | null
   digest: string
   source: StudioReportSource
   orderId: string | null
@@ -248,7 +250,7 @@ export interface ReportRow {
 }
 
 const reportsWith = (tx: OrgTx) => tx.fragment`
-  r.id, r.digest, r.source, r.order_id as "orderId", r.added_by as "addedBy", u.display_name as "addedByName", r.added_at as "addedAt", r.report from studio_test_reports r left join users u on u.id = r.added_by`
+  r.id, r.project_version as "projectVersion", r.digest, r.source, r.order_id as "orderId", r.added_by as "addedBy", u.display_name as "addedByName", r.added_at as "addedAt", r.report from studio_test_reports r left join users u on u.id = r.added_by`
 const reportOf = (row: ReportRow | undefined): ReportRow | null => (row ? { ...row, report: new Uint8Array(row.report) } : null)
 
 /**
@@ -277,8 +279,8 @@ export async function nextReportId(tx: OrgTx, projectId: string): Promise<string
 /** Keeps a report, and only the newest ones of those that no release needs. */
 export async function insertReport(tx: OrgTx, projectId: string, r: Omit<ReportRow, 'addedByName'>): Promise<void> {
   await tx.named('studio.test_reports.insert')`
-    insert into studio_test_reports (id, org_id, project_id, digest, source, order_id, report, added_by, added_at)
-    values (${r.id}, ${tx.orgId}, ${projectId}, ${r.digest}, ${r.source}, ${r.orderId}, ${r.report}, ${r.addedBy}, ${r.addedAt})`
+    insert into studio_test_reports (id, org_id, project_id, project_version, digest, source, order_id, report, added_by, added_at)
+    values (${r.id}, ${tx.orgId}, ${projectId}, ${r.projectVersion}, ${r.digest}, ${r.source}, ${r.orderId}, ${r.report}, ${r.addedBy}, ${r.addedAt})`
   await tx.named('studio.test_reports.trim')`
     delete from studio_test_reports t where t.org_id = ${tx.orgId} and t.project_id = ${projectId}
       and not exists (select 1 from studio_releases r where r.org_id = t.org_id and r.report_id = t.id)

@@ -6,6 +6,8 @@
  * `@nexgile/agent-spec/merge` (through `../reading`) joins the two changes, or names each place where they do not go together (409, and
  * nothing is written).
  *
+ * A save into a project that is full first makes room (`sittings.ts`): what lies in the middle of old sittings is put together.
+ *
  * Every change writes its audit row in its own transaction. No row and no log line holds a text of the package.
  */
 import type { JobQueue, OrgTx } from '@nexgile/db'
@@ -17,6 +19,7 @@ import { ApiError } from '../../http/errors.ts'
 import { askGit } from '../git/links.ts'
 import { packageReading } from '../reading/index.ts'
 import { checkPackage, packageFile, readSent, refuseLimit, type PackageFile } from './files.ts'
+import { countVersions, makeRoom, putInto, SITTING_IS_OLD_AFTER_MS } from './sittings.ts'
 import {
   advanceProject, countProjects, describeProject, filesOf, findProject, findVersion, insertProject, insertVersion, isInUse, lockProject, markDeleted, projectJson, readFiles, takeAgain, versionJson, writeFiles,
   type NewVersion, type ProjectRow,
@@ -72,11 +75,13 @@ export async function holdProject(tx: OrgTx, projectId: string): Promise<Project
   return project
 }
 
-/** A number of a version as a request names it: 404 for one that the project does not have. */
+/** A number of a version as a request names it: 404 for one that the project does not have, with the version that it was put into. */
 export async function knownVersion(tx: OrgTx, projectId: string, version: number) {
   const row = await findVersion(tx, projectId, version)
-  if (!row) throw new ApiError('not_found', 'This project has no such version.')
-  return row
+  if (row) return row
+  const into = await putInto(tx, projectId, version)
+  if (into === null) throw new ApiError('not_found', 'This project has no such version.')
+  throw new ApiError('not_found', `Version ${version} was put together with others. Version ${into} has its changes.`, { details: { reason: 'put_together', into } })
 }
 
 // ── projects ─────────────────────────────────────────────────────────────────
@@ -143,6 +148,7 @@ export async function saveVersion(env: StudioEnv, tx: OrgTx, actor: StudioActor,
   const project = await holdProject(tx, projectId)
   if (change.base > project.version) throw new ApiError('not_found', 'This project has no such version.')
   const newest = await sumsOf(tx, projectId, project.version)
+  if (!change.before && change.base < project.version && !(await findVersion(tx, projectId, change.base))) return refuseUnknownBase(tx, project, change.base, sent, newest)
   const base: Sums = change.before ? new Map([...change.before].map(([path, content]) => [path, packageFile(path, content)])) : change.base === project.version ? newest : await sumsOf(tx, projectId, change.base)
 
   const write: PackageFile[] = []
@@ -165,7 +171,7 @@ export async function saveVersion(env: StudioEnv, tx: OrgTx, actor: StudioActor,
   const after: Sums = new Map(newest)
   for (const path of gone) after.delete(path)
   for (const file of write) after.set(file.path, file)
-  const version = await nextVersion(tx, project, after, { madeBy, createdBy: actor.userId, writtenBy, createdAt: new Date(env.now()), message: change.message, basedOn: change.base, joined: older, restoredFrom: null }, write.length + gone.length, sizeOf(write))
+  const version = await nextVersion(env, tx, actor, project, after, { madeBy, writtenBy, createdAt: new Date(env.now()), message: change.message, basedOn: change.base, joined: older, restoredFrom: null }, write.length + gone.length, sizeOf(write))
   await writeFiles(tx, projectId, version.version, [...gone, ...write.filter((file) => newest.has(file.path)).map((file) => file.path)], write)
   // what came from Git is written back by the job that read it
   if (madeBy !== 'git') await askGit(env.queue, tx, projectId)
@@ -177,16 +183,43 @@ export async function saveVersion(env: StudioEnv, tx: OrgTx, actor: StudioActor,
   }
 }
 
+/**
+ * The version that a change was made on was put together with others, so nobody here can tell what is new in it. The page still knows what
+ * stood there, and joins its change with the newest version: the same answer as for a place that two people changed, for each whole file.
+ */
+async function refuseUnknownBase(tx: OrgTx, project: ProjectRow, base: number, sent: Awaited<ReturnType<typeof readSent>>, newest: Sums): Promise<StudioSaved> {
+  const different = [...sent.files.filter((file) => newest.get(file.path)?.sha256 !== file.sha256).map(({ path }) => path), ...sent.deleted.filter((path) => newest.has(path))]
+  if (different.length === 0) return { saved: false, version: versionJson(await knownVersion(tx, project.id, project.version)), joined: null }
+  refuseConflict({ reason: 'same_place_changed', base, currentVersion: project.version, conflicts: different.slice(0, L.conflicts).map((file) => ({ file, path: [], what: 'file' })), total: different.length })
+}
+
 const sizeOf = (files: ReadonlyArray<{ sizeBytes: number }>): number => files.reduce((sum, file) => sum + file.sizeBytes, 0)
 
-/** Counts and writes the next version of a project that the caller holds. The files are the caller's to write. */
+/** What is too much for a project: one version more, or its files. */
+async function isFull(tx: OrgTx, project: ProjectRow, storedBytes: number): Promise<'versions' | 'storedBytes' | null> {
+  // it has at most as many versions as the number of the newest one says
+  if (project.version >= L.versions && (await countVersions(tx, project.id)) >= L.versions) return 'versions'
+  return project.storedBytes + storedBytes > L.storedBytes ? 'storedBytes' : null
+}
+
+/** Counts and writes the next version of a project that the caller holds, and makes room for it. The files are the caller's to write. */
 async function nextVersion(
-  tx: OrgTx, project: ProjectRow, after: Sums, about: Pick<NewVersion, 'madeBy' | 'createdBy' | 'writtenBy' | 'createdAt' | 'message' | 'basedOn' | 'joined' | 'restoredFrom'>, changedCount: number, storedBytes: number,
+  env: StudioEnv, tx: OrgTx, actor: StudioActor, project: ProjectRow, after: Sums, about: Pick<NewVersion, 'madeBy' | 'writtenBy' | 'createdAt' | 'message' | 'basedOn' | 'joined' | 'restoredFrom'>, changedCount: number, storedBytes: number,
 ): Promise<NewVersion> {
   const size = checkPackage(after)
-  if (project.version >= L.versions) refuseLimit('versions', `A project can have at most ${L.versions} versions. Make a new project from this one.`)
-  if (project.storedBytes + storedBytes > L.storedBytes) refuseLimit('storedBytes', `All versions of a project can take at most ${L.storedBytes / 1024 / 1024} MB. Make a new project from this one.`)
-  const version: NewVersion = { ...about, version: project.version + 1, fileCount: size.count, sizeBytes: size.sizeBytes, changedCount }
+  const room = { versions: 0, bytes: 0 }
+  for (let full; (full = await isFull(tx, { ...project, storedBytes: project.storedBytes - room.bytes }, storedBytes)) !== null; ) {
+    const { versions, bytes } = await makeRoom(tx, project.id, new Date(env.now() - SITTING_IS_OLD_AFTER_MS), [about.basedOn, about.restoredFrom].filter((version) => version !== null))
+    if (versions === 0 && full === 'versions') refuseLimit('versions', `A project can have at most ${L.versions} versions. Make a new project from this one.`)
+    if (versions === 0) refuseLimit('storedBytes', `All versions of a project can take at most ${L.storedBytes / 1024 / 1024} MB. Make a new project from this one.`)
+    room.versions += versions
+    room.bytes += bytes
+  }
+  if (project.version >= L.versionNumber) refuseLimit('versions', `A project can have at most ${L.versions} versions. Make a new project from this one.`)
+  if (room.versions > 0) {
+    await record(env, tx, { ...actor, audit: { type: 'system', id: null } }, 'studio.versions.put_together', project.id, { versions: room.versions, left: await countVersions(tx, project.id), freedBytes: room.bytes })
+  }
+  const version: NewVersion = { ...about, createdBy: actor.userId, version: project.version + 1, fileCount: size.count, sizeBytes: size.sizeBytes, changedCount }
   await insertVersion(tx, project.id, version)
   await advanceProject(tx, project.id, version, storedBytes)
   return version
@@ -245,9 +278,9 @@ export async function restoreVersion(env: StudioEnv, tx: OrgTx, actor: StudioAct
   const ended = [...newest].filter(([path, file]) => old.get(path)?.sha256 !== file.sha256).map(([path]) => path)
   if (again.length === 0 && ended.length === 0) return { saved: false, version: versionJson(await knownVersion(tx, projectId, project.version)), joined: null }
 
-  const about = { madeBy: 'person' as const, createdBy: actor.userId, createdAt: new Date(env.now()), message: input.message, basedOn: project.version, joined: false, restoredFrom: from }
+  const about = { madeBy: 'person' as const, createdAt: new Date(env.now()), message: input.message, basedOn: project.version, joined: false, restoredFrom: from }
   const changed = new Set([...ended, ...again.map(([path]) => path)]).size
-  const version = await nextVersion(tx, project, old, about, changed, sizeOf(again.map(([, file]) => file)))
+  const version = await nextVersion(env, tx, actor, project, old, about, changed, sizeOf(again.map(([, file]) => file)))
   await writeFiles(tx, projectId, version.version, ended, [])
   await takeAgain(tx, projectId, version.version, from, again.map(([path]) => path))
   await askGit(env.queue, tx, projectId)
