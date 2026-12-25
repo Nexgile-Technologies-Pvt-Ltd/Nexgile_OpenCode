@@ -3,7 +3,8 @@
  *
  * - From the first look to a signed file: what is missing with what to do about it, the request, the second person with the changes, the
  *   report and a sentence, the signature with a key that Studio keeps, the file that verifies with the public key alone, and taking it back.
- * - A change after the approval, a request that is old, whoever wrote something and cannot approve, two people at once, tests that failed.
+ * - A change after the approval, a request that is old, whoever wrote something, in a file or in the map, and cannot approve, two people at once,
+ *   tests that failed.
  * - A key that stays with the customer: a private key does not leave the browser, a wrong signature, the right one.
  * - A team of agents beside one agent alone: the numbers, and a reason when it is not better (TMS-2).
  * - Two projects with one package name: both pages say from which project the release came that this one replaces (#1483).
@@ -214,6 +215,41 @@ test('from what is missing to a signed file, and back again', async ({ page, org
   await expect(page.locator('[data-take-back]')).toHaveCount(0)
   await expect(page.locator('[data-release-file]')).toBeVisible()
   await shot(page, 'taken-back')
+})
+
+test('whoever wrote an entry in the map and approved it there is named, and decides nothing', async ({ page, org, addMember, browser }) => {
+  test.slow()
+  const project = await readyProject(page, org, addMember)
+  await as(ADMIN, async (admin) => {
+    const [client, of] = [platformClient(admin), { orgId: org.id, projectId: project.id }]
+    const content = {
+      id: 'parcel', title: 'My own words 📦', table: 'public.parcel', key: ['id'], fields: { id: { type: 'integer' } }, source: { kind: 'database' as const, ref: 'orders', place: 'public.parcel', found_by: { method: 'key' as const } }, owner: 'role:shop-lead',
+      valid: { from: '2020-01-01', until: null },
+    }
+    await client.call('studio.map.drafts', { params: of, body: { from: 'from-sql', entries: [{ kind: 'object', content }] } })
+    const params = { ...of, kind: 'object' as const, entryId: 'parcel' }
+    const { digest, revision } = await client.call('studio.map.get', { params })
+    expect((await client.call('studio.map.decide', { params, body: { decision: 'approve', seen: digest!, revision } })).version).not.toBeNull()
+  })
+  await as(EDITOR, async (editor) => {
+    await addReport(editor, org, project)
+    await ask(editor, org, project)
+  })
+  await pageOf(browser, ADMIN, releasesPath(org, project), async (theirs) => {
+    await theirs.locator('[data-open-request] [data-open-release]').click()
+    await expect(theirs.locator('[data-may-not-review="edited_by_you"]')).toContainText('You wrote, changed or put in something that is new since the last release')
+    await expect(theirs.locator('[data-approve]')).toHaveCount(0)
+    await expect(part(theirs, 'editors')).toContainText('Adam Admin')
+    await expectAccessible(theirs)
+    await shot(theirs, 'wrote-in-the-map')
+  })
+  await page.goto(releasesPath(org, project))
+  await page.locator('[data-open-request] [data-open-release]').click()
+  await expect(part(page, 'editors')).toContainText('These people wrote or changed something since the last release')
+  for (const name of ['Adam Admin', 'Eddie Editor']) await expect(part(page, 'editors')).toContainText(name)
+  await words(page, 'review').fill('Read and right.')
+  await page.locator('[data-approve]').click()
+  await expect(state(page)).toHaveAttribute('data-state', 'approved')
 })
 
 test('a change after the approval ends it, and whoever wrote something decides nothing', async ({ page, org, addMember, browser }) => {

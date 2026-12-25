@@ -137,7 +137,8 @@ type Sums = Map<string, { sha256: string; sizeBytes: number }>
 
 const sumsOf = async (tx: OrgTx, projectId: string, version: number): Promise<Sums> => new Map((await filesOf(tx, projectId, version)).map((file) => [file.path, file]))
 
-export async function saveVersion(env: StudioEnv, tx: OrgTx, actor: StudioActor, projectId: string, change: Change, madeBy: StudioMadeBy = 'person'): Promise<StudioSaved> {
+/** `writtenBy`: everybody beside `actor` whose words these files bring in. None of them approves the release (STU-8). */
+export async function saveVersion(env: StudioEnv, tx: OrgTx, actor: StudioActor, projectId: string, change: Change, madeBy: StudioMadeBy = 'person', writtenBy: readonly string[] = []): Promise<StudioSaved> {
   const sent = await readSent(change.files, change.deleted)
   const project = await holdProject(tx, projectId)
   if (change.base > project.version) throw new ApiError('not_found', 'This project has no such version.')
@@ -164,7 +165,7 @@ export async function saveVersion(env: StudioEnv, tx: OrgTx, actor: StudioActor,
   const after: Sums = new Map(newest)
   for (const path of gone) after.delete(path)
   for (const file of write) after.set(file.path, file)
-  const version = await nextVersion(tx, project, after, { madeBy, createdBy: actor.userId, createdAt: new Date(env.now()), message: change.message, basedOn: change.base, joined: older, restoredFrom: null }, write.length + gone.length, sizeOf(write))
+  const version = await nextVersion(tx, project, after, { madeBy, createdBy: actor.userId, writtenBy, createdAt: new Date(env.now()), message: change.message, basedOn: change.base, joined: older, restoredFrom: null }, write.length + gone.length, sizeOf(write))
   await writeFiles(tx, projectId, version.version, [...gone, ...write.filter((file) => newest.has(file.path)).map((file) => file.path)], write)
   // what came from Git is written back by the job that read it
   if (madeBy !== 'git') await askGit(env.queue, tx, projectId)
@@ -180,7 +181,7 @@ const sizeOf = (files: ReadonlyArray<{ sizeBytes: number }>): number => files.re
 
 /** Counts and writes the next version of a project that the caller holds. The files are the caller's to write. */
 async function nextVersion(
-  tx: OrgTx, project: ProjectRow, after: Sums, about: Pick<NewVersion, 'madeBy' | 'createdBy' | 'createdAt' | 'message' | 'basedOn' | 'joined' | 'restoredFrom'>, changedCount: number, storedBytes: number,
+  tx: OrgTx, project: ProjectRow, after: Sums, about: Pick<NewVersion, 'madeBy' | 'createdBy' | 'writtenBy' | 'createdAt' | 'message' | 'basedOn' | 'joined' | 'restoredFrom'>, changedCount: number, storedBytes: number,
 ): Promise<NewVersion> {
   const size = checkPackage(after)
   if (project.version >= L.versions) refuseLimit('versions', `A project can have at most ${L.versions} versions. Make a new project from this one.`)

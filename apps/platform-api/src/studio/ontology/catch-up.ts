@@ -70,7 +70,10 @@ function withFile(row: MapRow | undefined, kind: EntryKind, value: unknown, id: 
   if (!row) return { entry: { kind, content, state: 'draft', writtenBy: by, writtenAt: when }, inPackage: true, ...says }
   const now = contentTextOrNull(content)
   const same = now !== null && now === contentTextOrNull(row.entry.content)
-  const { removed, saysApproved, ...rest } = row
+  const { removed, saysApproved, ...all } = row
+  // whoever saves other words than those that waited outside wrote them alone
+  const { writers: _writers, ...words } = all
+  const rest = same ? all : words
   if (removed) {
     // somebody wrote the file of an entry again that was out: what was approved before does not come back with it
     const { approved: _approved, inUse: _inUse, outdated: _outdated, checks: _checks, open: _open, ...bare } = row.entry

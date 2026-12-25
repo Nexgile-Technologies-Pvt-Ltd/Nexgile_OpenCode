@@ -27,6 +27,7 @@ import {
   approvalsOf, approvedSince, countFiltered, decisionsOf, digestOf, facetsOf, insertDecisions, itemJson, listEntries, readEntries, readEntry, reviewersOf, setHead, writeEntries, type ListFilter, type ListPlace, type MapHead, type MapRow,
   type NewDecision, type NewRow,
 } from './store.ts'
+import { UNKNOWN, writersOf } from './writers.ts'
 import { blocksOf, earliestToday, entryJson, mayDecide, nameInPackage, neededFor, ownerPersonOf, problemsOf, rejectMeans, type Caller } from './view.ts'
 
 type Decide = z.output<typeof StudioMapDecide>
@@ -141,10 +142,12 @@ interface Situation {
 }
 
 /** Saves the package with what these entries say now, or without the file of one. The title stands in the message, as in every version of a person. */
-async function save({ env, tx, actor, project }: Pick<Situation, 'env' | 'tx' | 'actor' | 'project'>, change: { files: StudioFileInput[] } | { gone: string }, message: string, madeBy: StudioMadeBy): Promise<number> {
+async function save(
+  { env, tx, actor, project }: Pick<Situation, 'env' | 'tx' | 'actor' | 'project'>, change: { files: StudioFileInput[] } | { gone: string }, message: string, madeBy: StudioMadeBy, writtenBy: readonly string[] = [],
+): Promise<number> {
   const saved = await saveVersion(env, tx, actor, project.id, {
     base: project.version, message: [...message].slice(0, 500).join(''), files: 'files' in change ? change.files : [], deleted: 'gone' in change ? [change.gone] : [],
-  }, madeBy)
+  }, madeBy, [...new Set(writtenBy)])
   // this change of the package came from the map, so there is nothing to take over
   await setHead(tx, project.id, { version: saved.version.version })
   return saved.version.version
@@ -165,21 +168,29 @@ async function fileWith({ tx, project, key, row }: Situation, entry: MapEntry): 
 
 const titled = (entry: MapEntry): string => `"${typeof entry.content.title === 'string' && entry.content.title.trim() !== '' ? entry.content.title : entry.content.id}"`
 
-/** A changed content: in the package as a new version, outside of it only in the map. */
-async function rewrite(at: Situation, entry: MapEntry, message: string): Promise<Outcome> {
-  const { row } = at
-  const { saysApproved: _says, ...rest } = row
+/**
+ * A changed content: in the package as a new version, outside of it only in the map. `put`: who had put in the words that this person took.
+ */
+async function rewrite(at: Situation, entry: MapEntry, message: string, put: string | null = null): Promise<Outcome> {
+  const { tx, project, key, row, caller } = at
+  const { saysApproved: _says, writers: _writers, ...rest } = row
   const next: NewRow = { ...rest, entry, restart: true }
-  if (!row.inPackage) return { row: next, version: null }
-  return { row: { ...next, ...(entry.state === 'approved' && { saysApproved: true as const }) }, version: await save(at, { files: [await fileWith(at, entry)] }, message, 'person') }
+  const wrote = [...(await writersOf(tx, project.id, key, row)), ...(put === null ? [] : [put])]
+  if (!row.inPackage) return { row: { ...next, writers: [...wrote, caller.userId] }, version: null }
+  return {
+    row: { ...next, ...(entry.state === 'approved' && { saysApproved: true as const }) },
+    version: await save(at, { files: [await fileWith(at, entry)] }, message, 'person', wrote.filter((id) => id !== UNKNOWN)),
+  }
 }
 
 /** What an approval of this person makes of the entry: its file, or no file yet while somebody else has to approve it too. */
 interface Approval {
   row: NewRow
   file: StudioFileInput | null
-  /** This person wrote what they approve, outside of the package. */
+  /** This person counts for what they approve: they wrote it outside of the package, or nobody knows who did. */
   own: boolean
+  /** Everybody whose words come in with it. */
+  wrote: string[]
   given: number
   needed: number
 }
@@ -197,8 +208,9 @@ async function approvalOf(at: Situation, body: { seen: string; note: string }): 
   if (block) refuse({ reason: block, ...(block === 'not_complete' && { problems }), ...(block === 'nothing_to_approve' && { last: await lastDecision(at) }) })
   const needed = neededFor(row.entry, await peopleForFinal(tx, head))
   // who has written this draft and approves it now has written it all the same: only an approval of somebody else's words is no change
-  const own = !row.inPackage && row.entry.writtenBy.kind === 'person' && row.entry.writtenBy.id === personOf(caller.userId).id
-  const counted = { given: given.length + 1, needed, own }
+  const writers = await writersOf(tx, project.id, key, row)
+  const wrote = writers.includes(UNKNOWN) ? [...writers.filter((id) => id !== UNKNOWN), ...given.map(({ personId }) => personId), caller.userId] : writers
+  const counted = { given: given.length + 1, needed, own: wrote.includes(caller.userId), wrote }
   if (counted.given < needed) return { row, file: null, ...counted }
 
   // the owner is this person, whichever way the package writes their address, or a role that the Runtime gives to people
@@ -208,12 +220,13 @@ async function approvalOf(at: Situation, body: { seen: string; note: string }): 
   const note = [body.note, others.length > 0 ? `Also approved by ${others.join(' and ')}.` : ''].filter((part) => part !== '').join('\n')
   const approved = await approve(row.entry, { by: { kind: 'person', id, roles: [responsible!] }, at: at.at.toISOString(), today, seen: body.seen, ...(note !== '' && { note: note.slice(-L.note) }) })
   if (!approved.ok) throw new Error(`${key.kind}/${key.id}: ${approved.code}`)
-  return { row: { ...row, entry: approved.entry, inPackage: true, saysApproved: true }, file: await fileWith(at, approved.entry), ...counted }
+  const { writers: _writers, ...rest } = row
+  return { row: { ...rest, entry: approved.entry, inPackage: true, saysApproved: true }, file: await fileWith(at, approved.entry), ...counted }
 }
 
 async function approveEntry(at: Situation, body: Extract<Decide, { decision: 'approve' }>): Promise<Outcome & Approval> {
   const approval = await approvalOf(at, body)
-  const version = approval.file ? await save(at, { files: [approval.file] }, `Approved ${titled(at.row.entry)}`, approval.own ? 'person' : 'review') : null
+  const version = approval.file ? await save(at, { files: [approval.file] }, `Approved ${titled(at.row.entry)}`, approval.own ? 'person' : 'review', approval.wrote) : null
   return { ...approval, version }
 }
 
@@ -324,7 +337,7 @@ export async function decide(env: StudioEnv, tx: OrgTx, actor: MapActor, caller:
       else if (body.decision === 'take') {
         const taken = takeProposal(row.entry, body.proposal, me, at.toISOString())
         if (!taken) refuse({ reason: 'no_such_proposal' })
-        outcome = await rewrite(now, taken, `Took what was found for ${titled(row.entry)}`)
+        outcome = await rewrite(now, taken, `Took what was found for ${titled(row.entry)}`, row.putBy?.[body.proposal] ?? UNKNOWN)
       } else if (body.decision === 'turn_down') {
         if (!row.entry.proposals?.some((one) => one.digest === body.proposal)) refuse({ reason: 'no_such_proposal' })
         outcome = { row: { ...row, entry: dropProposal(row.entry, body.proposal) }, version: null }
@@ -332,7 +345,7 @@ export async function decide(env: StudioEnv, tx: OrgTx, actor: MapActor, caller:
         if (!row.removed) refuse({ reason: 'changed', last: await lastDecision(now) })
         const { removed: _removed, ...rest } = row
         const { approved: _approved, inUse: _inUse, outdated: _outdated, checks: _checks, ...bare } = row.entry
-        outcome = { row: { ...rest, entry: { ...bare, state: 'draft' }, inPackage: false, restart: true }, version: null }
+        outcome = { row: { ...rest, entry: { ...bare, state: 'draft' }, inPackage: false, restart: true, writers: [...(await writersOf(tx, projectId, key, row)), caller.userId] }, version: null }
       } else outcome = await stopEntry(now, body.note)
       const decision = decisionOf(now, body.decision, outcome, note)
       decision.digestAfter = await digestOf(outcome.row.entry)
@@ -378,7 +391,7 @@ export async function approveTogether(env: StudioEnv, tx: OrgTx, actor: MapActor
   const together = approvals.length
   const [first] = approvals
   const message = together === 1 ? `Approved ${titled(first!.row.entry)}` : `Approved ${together} entries of the map, such as ${titled(first!.row.entry)}`
-  const version = await save({ env, tx, actor, project }, { files: approvals.map(({ file }) => file) }, message, approvals.some(({ own }) => own) ? 'person' : 'review')
+  const version = await save({ env, tx, actor, project }, { files: approvals.map(({ file }) => file) }, message, approvals.some(({ own }) => own) ? 'person' : 'review', approvals.flatMap(({ wrote }) => wrote))
   await insertDecisions(tx, projectId, approvals.map(({ now, row }) => decisionOf(now, 'approve', { row, version }, body.note)))
   for (const { now, given, needed } of approvals) await record(env, tx, actor, 'studio.entry.approved', projectId, { entry: `${now.key.kind}/${now.key.id}`, digest: now.row.digest!, version, people: given, needed, together })
   await markFast(first!.now, together)

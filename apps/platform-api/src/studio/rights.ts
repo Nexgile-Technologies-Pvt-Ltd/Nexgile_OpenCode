@@ -1,6 +1,6 @@
 /**
  * What a person may do in Studio (STU-1). The role decides (`POLICY`, `studio.*` in authz/policy.ts), and one rule more
- * depends on the person: who edited a version does not approve its release. So a release always needs two people, and in
+ * depends on the person: who wrote something in a version does not approve its release. So a release always needs two people, and in
  * a personal space it is not possible at all (`PERSONAL_SPACE_BLOCKED_ACTIONS`).
  */
 import type { OrgTx } from '@nexgile/db'
@@ -32,7 +32,7 @@ export async function releaseApprovalOf(tx: OrgTx): Promise<{ personal: boolean;
 export function requireSecondPerson(editors: Iterable<string>, userId: string, target?: Record<string, string>): void {
   if (mayApproveReleaseOf(editors, userId)) return
   throw new AuthzRefusal('studio.release.approve', 'edited_by_you', 'forbidden', {
-    message: 'You edited this version, so somebody else has to approve its release.',
+    message: 'You wrote, changed or put in something that is new since the last release, so somebody else has to approve this one.',
     details: { reason: 'edited_by_you' },
     ...(target ? { target } : {}),
   })

@@ -167,12 +167,16 @@ export async function findVersion(tx: OrgTx, projectId: string, version: number)
   return row ?? null
 }
 
-export type NewVersion = Omit<VersionRow, 'createdByName'>
+export interface NewVersion extends Omit<VersionRow, 'createdByName'> {
+  /** Everybody beside `createdBy` whose words this version brings in. */
+  writtenBy?: readonly string[]
+}
 
 export async function insertVersion(tx: OrgTx, projectId: string, v: NewVersion): Promise<void> {
   await tx.named('studio.versions.insert')`
-    insert into studio_versions (org_id, project_id, version, made_by, created_by, created_at, message, based_on, joined, restored_from, file_count, size_bytes, changed_count)
-    values (${tx.orgId}, ${projectId}, ${v.version}, ${v.madeBy}, ${v.createdBy}, ${v.createdAt}, ${v.message}, ${v.basedOn}, ${v.joined}, ${v.restoredFrom}, ${v.fileCount}, ${v.sizeBytes}, ${v.changedCount})`
+    insert into studio_versions (org_id, project_id, version, made_by, created_by, created_at, message, based_on, joined, restored_from, file_count, size_bytes, changed_count, written_by)
+    values (${tx.orgId}, ${projectId}, ${v.version}, ${v.madeBy}, ${v.createdBy}, ${v.createdAt}, ${v.message}, ${v.basedOn}, ${v.joined}, ${v.restoredFrom}, ${v.fileCount}, ${v.sizeBytes}, ${v.changedCount},
+      ${uuidArray(v.writtenBy ?? [])}::uuid[])`
 }
 
 /** The project's newest version is `v` now. `storedBytes`: what it added. */

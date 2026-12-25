@@ -19,9 +19,9 @@ export const STUDIO_TABLE_FILES: Record<string, TableFile> = {
       order by id limit ${limit}`,
   },
   studio_versions: {
-    columns: ['org_id', 'project_id', 'version', 'made_by', 'created_by', 'created_at', 'message', 'based_on', 'joined', 'restored_from', 'file_count', 'size_bytes', 'changed_count'],
+    columns: ['org_id', 'project_id', 'version', 'made_by', 'created_by', 'created_at', 'message', 'based_on', 'joined', 'restored_from', 'file_count', 'size_bytes', 'changed_count', 'written_by'],
     page: (tx, after, limit) => tx.named('privacy.export_t_studio_versions')<Row>`
-      select org_id, project_id, version, made_by, created_by, created_at, message, based_on, joined, restored_from, file_count, size_bytes, changed_count
+      select org_id, project_id, version, made_by, created_by, created_at, message, based_on, joined, restored_from, file_count, size_bytes, changed_count, to_jsonb(written_by) as written_by
       from studio_versions where org_id = ${tx.orgId}
         and (${id(after, 'project_id')}::uuid is null or (project_id, version) > (${id(after, 'project_id')}::uuid, ${number(after, 'version')}::int))
       order by project_id, version limit ${limit}`,

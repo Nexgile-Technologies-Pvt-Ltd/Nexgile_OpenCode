@@ -12,6 +12,7 @@ import { holdProject, type StudioEnv } from '../projects/service.ts'
 import { fileOf, holdMap } from './catch-up.ts'
 import { checkOwner, record, type MapActor } from './service.ts'
 import { digestOf, readEntries, writeEntries, type MapRow, type NewRow } from './store.ts'
+import { writersAfterFind } from './writers.ts'
 
 export interface Drafts {
   /** The program that found them: `from-sql`. */
@@ -77,7 +78,8 @@ export async function putDrafts(env: StudioEnv, tx: OrgTx, actor: MapActor, proj
     // the same find again changes nothing, so nobody who has this entry open is told that it changed
     if (row && (row.entry === entry || JSON.stringify(row.entry) === JSON.stringify(entry)) && Bun.deepEquals(read.documents, row.documents)) continue
     const { removed: _removed, ...rest } = row ?? { inPackage: false }
-    written.push({ ...rest, ...read, entry, ...((await digestOf(entry)) !== row?.digest && { restart: true as const }) })
+    const isNews = (await digestOf(entry)) !== row?.digest
+    written.push({ ...rest, ...read, entry, ...(await writersAfterFind(tx, projectId, row, entry, isNews, actor.userId)), ...(isNews && { restart: true as const }) })
   }
   for (const gone of map.removed) {
     const row = known.get(fileOf(gone.kind, gone.id))!

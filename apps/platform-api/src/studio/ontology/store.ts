@@ -19,19 +19,23 @@ export type About = Omit<MapEntry, 'kind' | 'content' | 'state'> & {
   documents?: Record<string, string>
   /** The file says `state: approved`. That counts for nothing, but a person is told when nobody approved it here. */
   saysApproved?: true
+  /**
+   * The people whose words stand here and in no version of the package yet (`writers.ts`), by their ids: they are written into the version
+   * that brings the words in. Missing for an entry of the package, and for one that waited outside before this was kept.
+   */
+  writers?: string[]
+  /** Who put in each find that waits beside the entry, by its digest. */
+  putBy?: Record<string, string>
 }
 
 /** An entry with its place in the project. `entry.state` is what it was before when the entry is out. */
-export interface MapRow {
+export interface MapRow extends Pick<About, 'removed' | 'documents' | 'saysApproved' | 'writers' | 'putBy'> {
   entry: MapEntry
   inPackage: boolean
   revision: number
   digest: string | null
   /** The revision at which somebody last changed what the entry says: approvals from before do not count. */
   countsFrom: number
-  removed?: About['removed']
-  documents?: Record<string, string>
-  saysApproved?: true
   updatedAt: Date
 }
 
@@ -106,7 +110,7 @@ interface EntryRow {
 }
 
 function fromRow({ kind, state, content, about, ...row }: EntryRow): MapRow {
-  const { removed, documents, saysApproved, ...rest } = JSON.parse(about) as About
+  const { removed, documents, saysApproved, writers, putBy, ...rest } = JSON.parse(about) as About
   const before = rest.approved === undefined ? 'draft' : rest.outdated === undefined ? 'approved' : 'outdated'
   return {
     ...row,
@@ -114,6 +118,8 @@ function fromRow({ kind, state, content, about, ...row }: EntryRow): MapRow {
     ...(removed && { removed }),
     ...(documents && { documents }),
     ...(saysApproved && { saysApproved }),
+    ...(writers && { writers }),
+    ...(putBy && { putBy }),
   }
 }
 
@@ -144,9 +150,12 @@ const PART = 200
 export async function writeEntries(tx: OrgTx, projectId: string, rows: readonly NewRow[], at: Date): Promise<void> {
   for (let start = 0; start < rows.length; start += PART) {
     const part = await Promise.all(
-      rows.slice(start, start + PART).map(async ({ entry, inPackage, restart, removed, documents, saysApproved }) => {
+      rows.slice(start, start + PART).map(async ({ entry, inPackage, restart, removed, documents, saysApproved, writers, putBy }) => {
         const { kind, content, state, ...rest } = entry
-        const about: About = { ...rest, ...(removed && { removed }), ...(documents && { documents }), ...(saysApproved && { saysApproved }) }
+        const waiting = Object.entries(putBy ?? {}).filter(([digest]) => entry.proposals?.some((one) => one.digest === digest))
+        const about: About = {
+          ...rest, ...(removed && { removed }), ...(documents && { documents }), ...(saysApproved && { saysApproved }), ...(writers && { writers: [...new Set(writers)] }), ...(waiting.length > 0 && { putBy: Object.fromEntries(waiting) }),
+        }
         return {
           kind, entry_id: content.id, in_package: inPackage, state: removed ? 'removed' : state, content: JSON.stringify(content), digest: await digestOf(entry), about: JSON.stringify(about),
           restart: restart === true, title: clip(String(content.title ?? ''), 400).trim() || content.id, owner: typeof content.owner === 'string' ? clip(content.owner, 400) : null,
@@ -280,6 +289,19 @@ export async function insertDecisions(tx: OrgTx, projectId: string, decisions: r
     insert into studio_map_decisions (id, org_id, project_id, kind, entry_id, decision, digest, digest_after, revision, person_id, decided_at, note, version)
     select r.id, ${tx.orgId}, ${projectId}, r.kind, r.entry_id, r.decision, r.digest, r.digest_after, r.revision, r.person_id, r.decided_at, r.note, r.version
     from jsonb_to_recordset((${{ rows }}::jsonb)->'rows') as r(id uuid, kind text, entry_id text, decision text, digest text, digest_after text, revision int, person_id uuid, decided_at timestamptz, note text, version int)`
+}
+
+/** Who has decided about the words of this entry while it was outside the package. */
+export async function decidedOutside(tx: OrgTx, projectId: string, { kind, id }: StudioMapKey): Promise<string[]> {
+  const rows = await tx.named('studio.map.decided_outside')<{ id: string }>`
+    select distinct person_id as id from studio_map_decisions where org_id = ${tx.orgId} and project_id = ${projectId} and kind = ${kind} and entry_id = ${id}
+      and version is null and decision in ('change', 'give', 'take', 'bring_back') and person_id is not null order by 1`
+  return rows.map((row) => row.id)
+}
+
+/** Whether some version of the project has this file, or had it. */
+export async function wasInPackage(tx: OrgTx, projectId: string, path: string): Promise<boolean> {
+  return (await tx.named('studio.map.was_in_package')`select 1 from studio_files where org_id = ${tx.orgId} and project_id = ${projectId} and path = ${path} limit 1`).length > 0
 }
 
 interface DecisionRow {

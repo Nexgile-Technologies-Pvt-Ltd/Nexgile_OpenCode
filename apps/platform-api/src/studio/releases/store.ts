@@ -7,7 +7,7 @@ import type { StudioLinkRelease } from '@nexgile/agent-spec/studio-link'
 import { STUDIO_RELEASE_LIMITS as L, type StudioRelease, type StudioReleaseState, type StudioReportSource, type StudioSigningKey } from '@nexgile/platform-client'
 import { textArray } from '../../modules/oauth/clients.ts'
 import { person } from '../projects/store.ts'
-import type { ChangedBy } from './editors.ts'
+import type { CameBack, ChangedBy } from './editors.ts'
 
 // ── releases ─────────────────────────────────────────────────────────────────
 
@@ -202,8 +202,20 @@ export async function archiveForRuntimes(tx: OrgTx, digest: string): Promise<Uin
 
 export function changedBy(tx: OrgTx, projectId: string, upTo: number): Promise<ChangedBy[]> {
   return tx.named('studio.releases.changed_by')<ChangedBy>`
-    select version, made_by as "madeBy", created_by as "userId", restored_from as "restoredFrom" from studio_versions
+    select version, made_by as "madeBy", created_by as "userId", to_jsonb(written_by) as "writtenBy", restored_from as "restoredFrom" from studio_versions
     where org_id = ${tx.orgId} and project_id = ${projectId} and version <= ${upTo} order by version`
+}
+
+/** The entries of the map that an approval brought in again after they had been in the package before: their file has a gap between two versions. */
+export function cameBack(tx: OrgTx, projectId: string, upTo: number): Promise<CameBack[]> {
+  return tx.named('studio.releases.came_back')<CameBack>`
+    select f.version, f.gone - 1 as "lastIn", to_jsonb(f.wrote) as wrote from (
+      select path, from_version as version, max(to_version) over earlier as gone, array_agg(from_version) over earlier as wrote from studio_files
+      where org_id = ${tx.orgId} and project_id = ${projectId} and path like 'ontology/%' and from_version <= ${upTo}
+      window earlier as (partition by path order by from_version rows between unbounded preceding and 1 preceding)) f
+    where f.gone < f.version and exists (
+      select 1 from studio_map_decisions d where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.version = f.version and d.decision = 'approve' and f.path = 'ontology/' || d.kind || 's/' || d.entry_id || '.yaml')
+    order by f.version, f.path`
 }
 
 /** The names of these people, also of those who are no members any more. */

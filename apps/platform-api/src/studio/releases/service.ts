@@ -33,7 +33,7 @@ import { refuseStep, type ReleaseEnv } from './env.ts'
 import { signWith } from './keys.ts'
 import { missingFor, needsFor, type ReleaseFacts } from './needs.ts'
 import {
-  activeKey, changedBy, countOthers, findRelease, findReport, insertRelease, insertReport, isOpen, listReleases, lockNumbers, namesOf, newestReport, numbersOf, openReleases, publishedOf, readArchive, releaseJson, reportDays, setPublished,
+  activeKey, cameBack, changedBy, countOthers, findRelease, findReport, insertRelease, insertReport, isOpen, listReleases, lockNumbers, namesOf, newestReport, numbersOf, openReleases, publishedOf, readArchive, releaseJson, reportDays, setPublished,
   setReviewed, setTakenBack, setWithdrawn, statementOf, type Published, type ReleaseRow, type ReportRow,
 } from './store.ts'
 import type { Looked, ShownReport, Texts } from './tasks.ts'
@@ -70,7 +70,7 @@ interface Editors {
 /** Who changed something up to this version since the last release that is still published. */
 async function editorsOf(tx: OrgTx, projectId: string, upTo: number): Promise<Editors> {
   const published = (await publishedOf(tx, projectId)).filter(({ projectVersion }) => projectVersion <= upTo)
-  const changes = changesSinceRelease(await changedBy(tx, projectId, upTo), published.map(({ projectVersion }) => projectVersion), upTo)
+  const changes = changesSinceRelease(await changedBy(tx, projectId, upTo), published.map(({ projectVersion }) => projectVersion), upTo, await cameBack(tx, projectId, upTo))
   const by = Map.groupBy(changes, ({ userId }) => userId)
   const unknown = (by.get(null) ?? []).map(({ version }) => version)
   by.delete(null)

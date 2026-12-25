@@ -564,7 +564,7 @@ describe('many entries', () => {
     const id = await m.project()
     await m.map(id)
     const at = new Date(m.w.clock.now)
-    await m.inA((tx) => writeEntries(tx, id, Array.from({ length: 5_000 }, (_, n) => ({ entry: object(n), inPackage: false })), at))
+    await m.inA((tx) => writeEntries(tx, id, Array.from({ length: 5_000 }, (_, n) => ({ entry: object(n), inPackage: false, writers: [m.c.members.A.editor.userId] })), at))
     const times: number[] = []
     for (const query of ['', '?kind=object', '?search=thing%204999', '?source=database%20orders&limit=100']) {
       const start = performance.now()

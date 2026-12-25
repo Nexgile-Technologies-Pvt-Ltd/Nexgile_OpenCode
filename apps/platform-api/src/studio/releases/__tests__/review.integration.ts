@@ -91,14 +91,14 @@ describe('the author does not approve', () => {
     const other = await r.m.w.signIn(`other-${id}@a.test`)
     await addMember(r.m.w, r.m.c.orgA.id, other, 'editor')
     expect(await r.get(id, release, other)).toMatchObject({ mayNotReview: 'role' })
-    for (const step of ['approve', 'refuse'] as const) expect(await r.refused(say(id, release, step, other))).toMatchObject({ status: 403, message: expect.not.stringContaining('You edited') })
+    for (const step of ['approve', 'refuse'] as const) expect(await r.refused(say(id, release, step, other))).toMatchObject({ status: 403, message: expect.not.stringContaining('You wrote') })
     await r.m.w.t.admin`delete from memberships where user_id = ${other.userId}`
     // somebody makes the author an Admin, and then an Owner
     const { orgA } = r.m.c
     for (const role of ['admin', 'owner']) {
       await r.m.w.t.admin`update memberships set role = ${role} where org_id = ${orgA.id} and user_id = ${A.editor.userId}`
       expect(await r.get(id, release, A.editor)).toMatchObject({ mayNotReview: 'edited_by_you' })
-      expect(await r.refused(say(id, release, 'approve', A.editor))).toEqual({ status: 403, code: 'forbidden', message: 'You edited this version, so somebody else has to approve its release.', details: { reason: 'edited_by_you' } })
+      expect(await r.refused(say(id, release, 'approve', A.editor))).toEqual({ status: 403, code: 'forbidden', message: 'You wrote, changed or put in something that is new since the last release, so somebody else has to approve this one.', details: { reason: 'edited_by_you' } })
     }
     await r.m.w.t.admin`update memberships set role = 'editor' where org_id = ${orgA.id} and user_id = ${A.editor.userId}`
     // a token works for no step: nobody signs in with it

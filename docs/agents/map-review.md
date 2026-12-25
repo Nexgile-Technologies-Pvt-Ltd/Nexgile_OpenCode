@@ -45,7 +45,7 @@ another order of its fields, changes nothing about an approval.
 
 | Decision | What happens |
 | --- | --- |
-| `approve` | The file says `state: approved`, with who, when and the digest. The version of the project has `madeBy: review`, because who approves an entry has not written it |
+| `approve` | The file says `state: approved`, with who, when and the digest. The version of the project has `madeBy: review`, because who approves an entry has not written it. When the entry waited outside the package, everybody who wrote it there, or put it in for a program, [counts as its author](studio-releases.md#the-second-person) and does not approve the release |
 | `reject`, with a reason | A change of an approved entry goes back to what was approved (`means: back`). Any other entry goes out of the package (`means: out`). Its id stays taken, and what a machine finds there again stays out |
 | `change` | The content of a person takes the place of the draft. The source stays. What was approved stays beside it, and the page shows the difference |
 | `give` | Another owner, who approves the entry again |

@@ -6,7 +6,8 @@
  * reports belong to the organisation, whose export has them (privacy/export-studio-tables.ts).
  *
  * The chats with the assistant (STU-3) are for their own person only, so this export alone has them (`studio-chats.json`), and they go
- * with the person's account.
+ * with the person's account. So does their id among those who wrote something for a version of somebody else (`written_by`): there they are
+ * nobody whom one can name any more, as the author of a version is.
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import { registerDeletionStep, registerExportPart, type ExportPartContext } from '../privacy/index.ts'
@@ -187,6 +188,15 @@ export async function deleteStudioChatsOf(db: Db, userId: string): Promise<numbe
   )
 }
 
+/** Takes a person out of the writers of versions that somebody else saved, in every organisation. That somebody wrote it stays. */
+export async function forgetWriter(db: Db, userId: string): Promise<number> {
+  return db.system(
+    'privacy.deletion',
+    async (tx) => (await tx.named('studio.person_writer')`update studio_versions set written_by = array_replace(written_by, ${userId}::uuid, null) where ${userId}::uuid = any(written_by) returning 1`).length,
+    { name: 'studio.person_writer' },
+  )
+}
+
 let registered = false
 
 /** Adds the part to every personal export; once per process (main.ts, at startup of the worker role). */
@@ -203,7 +213,7 @@ export function registerStudioDeletionStep(): void {
   if (deletionRegistered) return
   registerDeletionStep(
     STUDIO_DELETION_STEP,
-    async (ctx) => (ctx.request.subjectType === 'user' ? { chats_deleted: await deleteStudioChatsOf(ctx.deps.db, ctx.request.subjectId) } : undefined),
+    async (ctx) => (ctx.request.subjectType === 'user' ? { chats_deleted: await deleteStudioChatsOf(ctx.deps.db, ctx.request.subjectId), versions_changed: await forgetWriter(ctx.deps.db, ctx.request.subjectId) } : undefined),
     { subjects: ['user'] },
   )
   deletionRegistered = true

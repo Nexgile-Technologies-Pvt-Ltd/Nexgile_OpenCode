@@ -68,8 +68,23 @@ Whoever changed something since the last release cannot approve the next one: no
 token, because a person has to be signed in for every step. Who changed something are the authors of all versions since the version of the last release that was not only for
 tests, or since the beginning. Whoever restored an old version is its author too.
 
+An entry of the [business map](map-review.md) can wait outside the package while people write it, and its approval brings it in. So an approval
+counts like this:
+
+| What the approval did | Who counts |
+| --- | --- |
+| It is about an entry that was in the package already | nobody: approving somebody else's words is no change |
+| It brought in an entry that a person wrote in the map | everybody who changed it there, gave it to another owner, took a find for it or brought it back |
+| It brought in what a program found | everybody who put something of it in, and whoever said for all of them who is responsible. Who puts in the same again adds nothing |
+| It brought back an entry that somebody had taken out of the package | whoever brought it back, and the authors of its words if no release had them |
+| It brought in an entry from before Studio kept who wrote it | those of the second row who decided about it, and whoever approved it |
+
+A find that waits beside an entry belongs to whoever put it in: it counts for them when somebody else takes it. The page names all of them
+among those who wrote it. They are in `studio_versions.written_by` (migration `0367_studio_version_writers.sql`), and
+`ontology/writers.ts` collects them.
+
 A version that came from [Git](git.md) has the person as its author who pushed it, when Studio knows them. Otherwise nobody knows who wrote
-it. Then the second person has to say that they did not write it, this is kept in the audit log, and the person who asked for the release
+it, and nobody does either when the account of a writer is deleted. Then the second person has to say that they did not write it, this is kept in the audit log, and the person who asked for the release
 cannot approve it.
 
 Approving, signing, making a key and allowing an exception need a sign-in that is at most 15 minutes old. Refusing, withdrawing and taking

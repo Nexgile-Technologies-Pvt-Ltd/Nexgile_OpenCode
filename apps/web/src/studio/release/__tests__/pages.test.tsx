@@ -185,7 +185,7 @@ describe('one release', () => {
   })
   test('nobody knows who wrote a version: the reviewer has to say that it was not them', () => {
     const shown = show({}, { editors: { people: [], unknown: [5, 6] } })
-    contains(shown, ['Nobody knows who wrote versions 5 and 6. They came from Git.', 'I wrote none of these versions: 5 and 6.'])
+    contains(shown, ['Nobody knows who wrote versions 5 and 6. They came from Git, or the accounts are deleted.', 'I wrote none of these versions: 5 and 6.'])
     expect(shown).toContain('type="checkbox"')
     expect(shown).toMatch(/disabled=""[^>]*data-approve=""/)
     contains(show({}, { editors: { people: [], unknown: [5] } }), ['I didn’t write version 5.'])
@@ -198,7 +198,7 @@ describe('one release', () => {
     expect(shown).not.toMatch(/disabled=""[^>]*data-refuse=""/)
   })
   test('whoever may not decide reads why', () => {
-    const why = { role: 'An Owner or Admin decides', edited_by_you: 'You changed something in it', asked_by_you: 'You asked for this release', personal_space: 'you are alone' }
+    const why = { role: 'An Owner or Admin decides', edited_by_you: 'You wrote, changed or put in something that is new', asked_by_you: 'You asked for this release', personal_space: 'you are alone' }
     for (const [mayNotReview, sentence] of Object.entries(why)) {
       const shown = show({}, { mayNotReview: mayNotReview as keyof typeof why, may: { sign: false, takeBack: false, withdraw: false } })
       expect(shown).not.toMatch(/data-review-form|data-withdraw|data-allow-exception/)
