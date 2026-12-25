@@ -129,6 +129,7 @@ On 25 December 2026, on a virtual machine with 4 processors, PostgreSQL 16.16 on
 
 - 1,000 runs with 20 steps each, written by ten at once with two transactions for each step: 6 to 7 seconds.
 - The last 50 runs of an area with about 33,800 runs, 100,000 in the table: 2 to 5 milliseconds, from the index `runs_list_idx`.
+- A search in an area with 100,000 runs, by `run-search.integration.ts`: 1 to 2 milliseconds for the key of a case or a receipt, 178 milliseconds for a beginning that every key has. The index `cases_search_idx` works only with `^@` on the column `search_key`: under row-level security PostgreSQL does not use an index for `like` or for `lower(key)`.
 
 ## For developers
 

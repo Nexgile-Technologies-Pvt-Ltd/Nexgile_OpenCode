@@ -1,0 +1,75 @@
+/** A run with a record, made in the store without an engine: what the pages about runs read. */
+import type { Actor, RunEvent, RunScope } from '@nexgile/agent-runtime/contracts'
+import { addRun, moveRun, takeCase, type StarterKind } from '@nexgile/agent-runtime/store'
+import { addTestRelease } from '@nexgile/agent-runtime/store/testing'
+import { getRelease } from '@nexgile/agent-runtime/store'
+import type { Program } from '../program.ts'
+
+const releases = new WeakMap<Program, Map<string, Promise<string>>>()
+
+/** A small refund for the customer Ada Example, from its start to its end. */
+export const refundEvents = (startedBy: { kind: StarterKind; id: string }, approver: string): Array<RunEvent | [Actor, RunEvent]> => {
+  const input = { invoiceId: 'INV-1', customer: 'Ada Example' }
+  const step = (type: 'started' | 'finished', id: string, kind: string): RunEvent =>
+    type === 'started' ? { type: 'step.started', v: 1, step: id, kind } : { type: 'step.finished', v: 1, step: id, result: 'done', output: null, problem: null, observationIds: [] }
+  return [
+    { type: 'run.started', v: 1, workflow: 'refund', startedBy, input },
+    step('started', 'decide', 'rule'),
+    { type: 'rule.decided', v: 1, step: 'decide', rule: 'refund-allowed', by: 'table', row: 'over-250', person: null, input: { amount: '300.00', customer: 'Ada Example' }, output: { allowed: true } },
+    step('finished', 'decide', 'rule'),
+    step('started', 'book', 'action'),
+    { type: 'action.asked', v: 1, requestKey: 'book/1', step: 'book', tool: { kind: 'action', id: 'book-refund' }, agentId: null, forPerson: null, input, undoes: null },
+    { type: 'approval.asked', v: 1, approvalId: 'approval-1', requestKey: 'book/1', title: 'Pay back 300 EUR to Ada Example', digest: 'c'.repeat(64), role: 'finance-lead', deadline: '2026-12-31T10:00:00.000Z', askedBy: 'refund-allowed' },
+    { type: 'approval.decided', v: 1, approvalId: 'approval-1', requestKey: 'book/1', result: 'given', people: [approver], reason: 'Ada Example is right', askedBy: 'refund-allowed', decisions: [{ person: approver, answer: 'yes', reason: 'Ada Example is right', wanted: null, at: '2026-12-30T10:00:00.000Z' }], saw: 'Pay back 300 EUR to Ada Example' },
+    { type: 'action.done', v: 1, requestKey: 'book/1', receipt: 'R-1', output: { to: 'Ada Example' }, allowedBy: ['approval-1'], saw: null },
+    step('finished', 'book', 'action'),
+    { type: 'run.finished', v: 1, result: 'done', output: { refundId: 'R-1' }, problem: null, costUsd: '0.01' },
+  ]
+}
+
+export interface RecordedOptions {
+  area?: string
+  caseKey?: string
+  events?: ReadonlyArray<RunEvent | [Actor, RunEvent]>
+  startedBy?: { kind: StarterKind; id: string }
+  parentRunId?: string
+  /** It is over: its state is that of its last event. */
+  isOver?: boolean
+  at?: Date
+}
+
+/** Returns the id of the run. */
+export async function recordedRun(program: Program, options: RecordedOptions = {}): Promise<string> {
+  const { store, clock } = program.runtime
+  const { area = 'finance', startedBy = { kind: 'person', id: 'person-1' }, isOver = true } = options
+  const events = options.events ?? refundEvents(startedBy, 'person-2')
+  const made = releases.get(program) ?? new Map<string, Promise<string>>()
+  releases.set(program, made)
+  // test-runs.ts may have installed the version 1.0.0
+  if (!made.has(area)) made.set(area, addTestRelease(store, area, '1.4.0'))
+  const releaseId = await made.get(area)!
+  const runId = Bun.randomUUIDv7()
+  const at = options.at ?? clock.now()
+  const { caseId, digest } = await store.inArea(area, async (tx) => {
+    const taken = await takeCase(tx, { package: 'refunds', workflow: 'refund', key: options.caseKey ?? `INV-${runId}`, caseId: Bun.randomUUIDv7(), runId, until: at, at })
+    await addRun(tx, { id: runId, caseId: taken.caseId, releaseId, package: 'refunds', workflow: 'refund', state: 'running', startedBy, input: { inline: { customer: 'Ada Example' } }, at, ...(options.parentRunId ? { parentRunId: options.parentRunId } : {}) })
+    return { caseId: taken.caseId, digest: (await getRelease(tx, releaseId))!.digest }
+  })
+  await addEvents(program, { areaId: area, runId, caseId, releaseDigest: digest }, events)
+  if (isOver) await store.inArea(area, (tx) => moveRun(tx, runId, { from: ['running'], to: 'done', at, output: { inline: null } }))
+  return runId
+}
+
+let count = 0
+export async function addEvents(program: Program, scope: RunScope, events: ReadonlyArray<RunEvent | [Actor, RunEvent]>): Promise<void> {
+  for (const each of events) {
+    const [actor, event] = Array.isArray(each) ? each : [{ kind: 'workflow', id: 'refund' } as Actor, each]
+    await program.runtime.record.append({ scope, eventKey: `event ${++count}`, actor, event })
+  }
+}
+
+/** Where the events of a run that is there go. */
+export async function scopeOf(program: Program, runId: string, area = 'finance'): Promise<RunScope> {
+  const [event] = await program.runtime.record.read({ areaId: area, runId, after: 0, limit: 1 })
+  return { areaId: area, runId, caseId: event!.caseId, releaseDigest: event!.releaseDigest }
+}

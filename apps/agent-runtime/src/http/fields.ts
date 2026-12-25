@@ -2,8 +2,12 @@
 import { z } from 'zod'
 import { ROLE } from '../settings.ts'
 
+/** PostgreSQL takes no text with the sign 0 in it: refused here, it is a wrong question and not a failure of the program. */
+const NO_CONTROL_SIGNS = /^\P{Cc}*$/u
 /** An id that this program made, or one of a package. */
-export const Id = z.string().min(1).max(200)
+export const Id = z.string().min(1).max(200).regex(NO_CONTROL_SIGNS, 'has signs in it that nobody can see')
+/** What a person looks for. */
+export const Search = z.string().trim().min(1).max(500).regex(NO_CONTROL_SIGNS, 'has signs in it that nobody can see')
 /** A time in UTC, `2026-12-25T08:00:00.000Z`. */
 export const Time = z.date().transform((at) => at.toISOString()).pipe(z.iso.datetime())
 /** A text of one line that a person gives something as its name. */

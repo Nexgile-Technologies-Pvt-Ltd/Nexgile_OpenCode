@@ -1,0 +1,174 @@
+/** CNS-3: runs are found by the key of the case and by a receipt, also among 100,000; whom they wait for, and what is known of one before its events. */
+import { SQL } from 'bun'
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import {
+  addAccessKey, addAttempt, addDecision, addQuestion, addRun, addApproval, appendRunEvent, destroyCaseKey, endApproval, getRun, getRunFacts, listRuns, listWaitsFor, moveApproval, namesOfIds, putPerson, searchRuns, setReleaseState, takeCase,
+  type InboxTimes, type RunSearch,
+} from '../index.ts'
+import { addTestRelease, createTestStore, type TestStore } from '../testing/index.ts'
+
+let t: TestStore
+let owner: SQL
+let releaseId: string
+const at = new Date('2026-12-04T10:00:00Z')
+const minute = (n: number): Date => new Date(at.getTime() + n * 60_000)
+
+beforeAll(async () => {
+  t = await createTestStore()
+  owner = new SQL(t.ownerUrl, { max: 1 })
+  releaseId = await addTestRelease(t.store, 'finance')
+})
+afterAll(async () => {
+  await owner?.close()
+  await t?.drop()
+})
+
+async function run(id: string, key: string, more: { at?: Date; workflow?: string; parentRunId?: string; until?: Date } = {}): Promise<void> {
+  const when = more.at ?? at
+  const workflow = more.workflow ?? 'refund'
+  await t.store.inArea('finance', async (tx) => {
+    const { caseId } = await takeCase(tx, { package: 'refunds', workflow, key, caseId: `case of ${id}`, runId: id, until: more.until ?? when, at: when })
+    await addRun(tx, { id, caseId, releaseId, package: 'refunds', workflow, state: 'running', startedBy: { kind: 'person', id: 'p' }, input: { inline: {} }, at: when, ...(more.parentRunId ? { parentRunId: more.parentRunId } : {}) })
+  })
+}
+const receipt = async (runId: string, text: string): Promise<void> => {
+  await t.store.inArea('finance', (tx) => addAttempt(tx, { id: `attempt ${text}`, runId, caseId: 'c', releaseDigest: 'x', requestKey: 'refund/1', action: 'book-refund', key: text, keyFields: [], input: { inline: {} }, inputDigest: 'x', keyIsSent: true, at }))
+  await owner`update action_attempts set receipt = ${text} where id = ${`attempt ${text}`}`
+}
+const find = (text: string, more: Omit<RunSearch, 'text'> = {}): Promise<string[]> => t.store.inArea('finance', (tx) => searchRuns(tx, { text, ...more }))
+
+describe('a search', () => {
+  beforeAll(async () => {
+    await run('run-1', 'INV-100', { at: minute(1) })
+    await run('run-2', 'INV-1007', { at: minute(2), workflow: 'letters' })
+    await run('run-3', 'inv-200', { at: minute(3) })
+    await run('run-4', '100%_off\\', { at: minute(4) })
+    await run('run-5', 'Größe Ü', { at: minute(5) })
+    // the same case a second time, after its key was free again
+    await run('run-6', 'INV-100', { at: minute(6) })
+    await receipt('run-3', 'R-7')
+    await receipt('run-2', 'INV-200') // looks like the key of a case
+  })
+
+  test('finds the beginning of a key in any letters, the newest first, and nothing in the middle of one', async () => {
+    expect(await find('INV-100')).toEqual(['run-6', 'run-2', 'run-1'])
+    expect(await find('inv-1007')).toEqual(['run-2'])
+    expect(await find('größe ü')).toEqual(['run-5'])
+    expect(await find('100')).toEqual(['run-4'])
+    expect(await find('nothing')).toEqual([])
+  })
+
+  test('takes no letter for a pattern', async () => {
+    expect(await find('100%')).toEqual(['run-4'])
+    expect(await find('%')).toEqual([])
+    expect(await find('INV_100')).toEqual([])
+    expect(await find("' or true --")).toEqual([])
+    expect(await find('100%_off\\')).toEqual(['run-4'])
+  })
+
+  test('finds a receipt, but only the whole one, and the id of a run', async () => {
+    expect(await find('R-7')).toEqual(['run-3'])
+    expect(await find('R-')).toEqual([])
+    expect(await find('INV-200')).toEqual(['run-3', 'run-2'])
+    expect(await find('run-5')).toEqual(['run-5'])
+  })
+
+  test('goes with the filters and page by page', async () => {
+    expect(await find('INV', { workflow: 'letters' })).toEqual(['run-2'])
+    expect(await find('INV', { states: ['done'] })).toEqual([])
+    expect(await find('INV', { states: ['done', 'running'], package: 'refunds' })).toEqual(['run-6', 'run-3', 'run-2', 'run-1'])
+    expect(await find('INV', { limit: 2 })).toEqual(['run-6', 'run-3'])
+    expect(await find('INV', { limit: 2, before: { createdAt: minute(3), id: 'run-3' } })).toEqual(['run-2', 'run-1'])
+    expect((await t.store.inArea('finance', (tx) => listRuns(tx, { ids: ['run-1', 'run-3', 'not there'] }))).map(({ id, caseKey }) => [id, caseKey])).toEqual([['run-3', 'inv-200'], ['run-1', 'INV-100']])
+    expect(await t.store.inArea('finance', (tx) => listRuns(tx, { ids: [] }))).toEqual([])
+  })
+})
+
+const times = (more: Partial<InboxTimes> = {}): InboxTimes => ({ askedAt: at, remindAt: minute(1), deadlineAt: minute(2), remindStandInAt: null, endsAt: minute(3), lastStep: null, standInAskedAt: null, ...more })
+
+test('whom a run waits for: the role, the stand-in once it was asked, or persons', async () => {
+  await run('waits', 'waits')
+  await run('waits not', 'waits not')
+  await t.store.asAdministrator(async (tx) => {
+    for (const id of ['p1', 'p2']) await putPerson(tx, { id, issuer: 'https://id.example.com', subject: id, email: null, name: `Name of ${id}`, at })
+  })
+  await t.store.inArea('finance', async (tx) => {
+    const approval = { runId: 'waits', requestKey: 'k', rule: 'r', title: 't', effect: 'final', amount: null, request: { inline: {} }, role: 'finance-lead', standIn: 'finance-head', peopleNeeded: 1, notBy: [], ownAllowed: null, wantedBy: [] } as const
+    await addApproval(tx, { ...approval, ...times(), id: 'a1', digest: 'a1' })
+    const later = times({ askedAt: minute(1), standInAskedAt: minute(2) })
+    await addApproval(tx, { ...approval, ...later, id: 'a2', digest: 'a2' })
+    await moveApproval(tx, 'a2', { ...later, nextAt: minute(3), at: minute(2) })
+    await addApproval(tx, { ...approval, ...times(), id: 'a3', digest: 'a3' })
+    await addDecision(tx, { id: 'd', approvalId: 'a3', person: 'p1', answer: 'yes', reason: null, wanted: null, role: 'finance-lead', ownReason: null, saw: 's', seenDigest: 'x', asStandIn: false, at })
+    await endApproval(tx, 'a3', { state: 'given', reason: null, at })
+    await addQuestion(tx, { ...times({ askedAt: minute(2) }), id: 'q1', runId: 'waits', requestKey: 'q1', title: 't', request: { inline: {} }, role: null, toPeople: ['p1', 'p2'], standIn: null, about: { approvalId: 'a1', askedBy: 'p2' } })
+  })
+  const found = await t.store.inArea('finance', (tx) => listWaitsFor(tx, ['waits not', 'waits']))
+  expect(found).toEqual([
+    { runId: 'waits', about: 'approval', id: 'a1', role: 'finance-lead', standIn: null, people: [], since: at, until: minute(3) },
+    { runId: 'waits', about: 'approval', id: 'a2', role: 'finance-lead', standIn: 'finance-head', people: [], since: minute(1), until: minute(3) },
+    { runId: 'waits', about: 'question', id: 'q1', role: null, standIn: null, people: ['p1', 'p2'], since: minute(2), until: minute(3) },
+  ])
+  expect(await t.store.inArea('finance', (tx) => listWaitsFor(tx, []))).toEqual([])
+})
+
+test('what is known of a run before its events: its release, how many there are, what was deleted, and its own runs', async () => {
+  await run('mother', 'mother')
+  await run('child 1', 'child 1', { parentRunId: 'mother', at: minute(1) })
+  await run('child 2', 'child 2', { parentRunId: 'mother', at: minute(2), workflow: 'letters' })
+  const facts = (id: string) => t.store.inArea('finance', (tx) => getRunFacts(tx, id))
+  const release = { version: '1.0.0', digest: expect.stringMatching(/^[0-9a-f]{64}$/), state: 'installed' }
+  const children = [{ id: 'child 1', package: 'refunds', workflow: 'refund', state: 'running' }, { id: 'child 2', package: 'refunds', workflow: 'letters', state: 'running' }]
+  expect(await facts('mother')).toEqual({ release, events: 0, lastEventAt: null, valuesDeleted: false, recordDeleted: false, children } as never)
+  await t.store.inArea('finance', async (tx) => {
+    await appendRunEvent(tx, 'mother', 'start', () => ({ at: minute(5), type: 'run.started', v: 1, actor: { kind: 'system' }, releaseDigest: 'x', digest: 'a'.repeat(64) }))
+    await destroyCaseKey(tx, (await getRun(tx, 'mother'))!.caseId, at)
+    await setReleaseState(tx, releaseId, 'revoked', 'it books twice')
+  })
+  expect(await facts('mother')).toEqual({ release: { ...release, state: 'revoked' }, events: 1, lastEventAt: minute(5), valuesDeleted: true, recordDeleted: false, children } as never)
+  expect(await facts('nobody')).toBeNull()
+})
+
+test('names of people and of access keys, and nothing for those that are gone', async () => {
+  await t.store.inArea('finance', (tx) => addAccessKey(tx, { id: 'key-1', name: 'Mailbox', hash: 'h', start: 'nxr_', role: 'operator', by: 'p1', at, endsAt: minute(1) }))
+  expect(await t.store.inArea('finance', (tx) => namesOfIds(tx, { people: ['p1', 'gone'], keys: ['key-1', 'gone'] }))).toEqual({ people: { p1: 'Name of p1' }, keys: { 'key-1': 'Mailbox' } })
+  expect(await t.store.inArea('finance', (tx) => namesOfIds(tx, {}))).toEqual({ people: {}, keys: {} })
+})
+
+test('among 100,000 runs, a page of the list and each search come from an index, in under 100 milliseconds', async () => {
+  await owner`insert into cases (area_id, id, package, workflow, key, run_id, key_until, created_at)
+    select 'finance', 'many-' || i, 'refunds', 'refund', 'ORDER-' || i, 'many-' || i, now(), '2024-12-01'::timestamptz + i * interval '10 minutes' from generate_series(1, 100000) i`
+  await owner`insert into runs (area_id, id, case_id, release_id, package, workflow, state, started_by_kind, started_by, input, created_at, started_at, ended_at)
+    select area_id, run_id, id, ${releaseId}, 'refunds', 'refund', 'done', 'event', 'trigger-1', '{}', created_at, created_at, created_at from cases where id like 'many-%'`
+  await owner`alter table action_attempts disable trigger action_attempts_way`
+  await owner`insert into action_attempts (area_id, id, run_id, request_key, action, key, input, input_digest, effect, state, sends, receipt, claimed_at, sent_at, ended_at)
+    select area_id, id, run_id, 'refund/1', 'book-refund', id, '{}', 'x', 'final', 'done', 1, 'RF-' || id, created_at, created_at, created_at from cases where id like 'many-%'`
+  await owner`alter table action_attempts enable trigger action_attempts_way`
+  await owner`analyze`
+  const asked = {
+    'the newest 50': (tx) => listRuns(tx, { limit: 50 }).then((runs) => runs.length),
+    'one key': (tx) => searchRuns(tx, { text: 'order-54321' }).then((ids) => ids.length),
+    'a beginning that 11 have': (tx) => searchRuns(tx, { text: 'order-1234' }).then((ids) => ids.length),
+    'a receipt': (tx) => searchRuns(tx, { text: 'RF-many-777' }).then((ids) => ids.length),
+    'nothing': (tx) => searchRuns(tx, { text: 'order-x' }).then((ids) => ids.length),
+  } satisfies Record<string, (tx: Parameters<typeof listRuns>[0]) => Promise<number>>
+  const found: Record<string, number> = {}
+  for (const [name, ask] of Object.entries(asked)) {
+    const ms: number[] = []
+    for (let i = 0; i < 10; i++) {
+      const from = performance.now()
+      found[name] = await t.store.inArea('finance', ask)
+      ms.push(performance.now() - from)
+    }
+    const median = ms.sort((a, b) => a - b)[5]!
+    console.log(`[speed] ${name}: ${median.toFixed(1)} ms`)
+    expect([name, median < 100]).toEqual([name, true])
+  }
+  expect(found).toEqual({ 'the newest 50': 50, 'one key': 1, 'a beginning that 11 have': 11, 'a receipt': 1, nothing: 0 })
+  // what all of them have in common: the worst case reads and sorts everything, and is still fast enough for a person
+  const from = performance.now()
+  expect(await t.store.inArea('finance', (tx) => searchRuns(tx, { text: 'ORDER' }))).toHaveLength(50)
+  const ms = performance.now() - from
+  console.log(`[speed] a beginning that all have: ${ms.toFixed(0)} ms`)
+  expect(ms).toBeLessThan(1000)
+}, 120_000)

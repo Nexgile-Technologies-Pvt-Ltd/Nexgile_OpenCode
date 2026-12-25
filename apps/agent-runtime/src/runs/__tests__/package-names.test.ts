@@ -1,0 +1,50 @@
+/** Every step of a workflow has its name, however deep it stands, with the step and the branch around it. */
+import { expect, test } from 'bun:test'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+import { readPackage } from '@nexgile/agent-spec/files'
+import { walkSteps, type AgentPackage } from '@nexgile/agent-spec/schema'
+import { namesOfPackage, PackageNames } from '../package-names.ts'
+
+const FIXTURES = join(import.meta.dir, '../../../../../packages/agent-spec/fixtures/v1')
+function fixture(name: string): AgentPackage {
+  const folder = join(FIXTURES, name)
+  const paths = readdirSync(folder, { recursive: true, encoding: 'utf8' }).filter((path) => statSync(join(folder, path)).isFile())
+  const read = readPackage(new Map(paths.map((path) => [path.replaceAll('\\', '/'), new Uint8Array(readFileSync(join(folder, path)))])))
+  if (!read.ok) throw new Error(JSON.stringify(read.problems))
+  return read.package.model
+}
+
+test('the refund', () => {
+  const names = namesOfPackage(fixture('refund'), 'refund')
+  expect(names.workflows).toEqual({ refund: 'Refund a customer' })
+  expect(names.steps).toEqual({
+    'read-letter': { title: 'Read the letter', kind: 'agent', parent: null },
+    invoice: { title: 'Look at the invoice', kind: 'read', parent: null },
+    decide: { title: 'Is the refund allowed?', kind: 'rule', parent: null },
+    allowed: { title: 'Allowed or not', kind: 'choose', parent: null },
+    book: { title: 'Book the refund', kind: 'action', parent: 'allowed', branch: 'The refund is allowed' },
+    'ask-finance': { title: 'Ask finance what to do', kind: 'ask', parent: 'allowed', branch: 'The refund is allowed' },
+    booked: { title: 'The refund is booked', kind: 'end', parent: 'allowed', branch: 'The refund is allowed' },
+    refused: { title: 'No refund', kind: 'end', parent: 'allowed' },
+  })
+  expect(Object.keys(names.tools).sort()).toEqual(['action:book-refund', 'read:get-invoice', 'read:get-refund'])
+  expect(names.agents).toHaveProperty('letter-reader')
+  expect(names.rules).toHaveProperty('refund-allowed')
+})
+
+test('no step is left out, in a workflow with every kind of step', () => {
+  const pack = fixture('everything')
+  for (const [id, workflow] of Object.entries(pack.workflows)) {
+    const { steps } = namesOfPackage(pack, id)
+    const all: string[] = []
+    walkSteps(workflow, (step) => void all.push(step.id))
+    expect(Object.keys(steps).sort()).toEqual(all.sort())
+    for (const { parent } of Object.values(steps)) if (parent !== null) expect(steps).toHaveProperty(parent)
+  }
+  expect(PackageNames.parse(namesOfPackage(pack, 'everything'))).toEqual(namesOfPackage(pack, 'everything'))
+})
+
+test('a workflow that the package does not have', () => {
+  for (const id of ['another', 'constructor']) expect(namesOfPackage(fixture('refund'), id)).toMatchObject({ steps: {}, workflows: { refund: 'Refund a customer' } })
+})

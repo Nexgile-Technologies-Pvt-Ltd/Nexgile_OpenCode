@@ -5,7 +5,7 @@
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import { systemClock } from '@nexgile/agent-runtime/clock'
 import { migrateEngine } from '@nexgile/agent-runtime/engine'
-import { recordRetry, StoredRunRecord } from '@nexgile/agent-runtime/record'
+import { createRecordVerifier, recordRetry, signersOf, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { closeArea, FolderObjects, listAreas, migrateStore, openStore, putArea, S3Objects, StoreError, type ObjectStore, type Store } from '@nexgile/agent-runtime/store'
 import { createEngine, enginePart } from './engine-part.ts'
 import { keyCaller } from './http/caller.ts'
@@ -112,9 +112,11 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const { origin, path } = settings.address
     const service = new SignInService(settings.signIn, { clock, fetch: options.fetch ?? fetch, redirectUri: `${origin}${path}/sign-in/callback` })
     const checks = new SessionChecks({ settings, store, clock, log, service })
-    const recordKeeper = recordPart({ settings, store, engine, log, clock }, settings.record.copies && objectsOf(settings.record.copies))
+    const copies = settings.record.copies && objectsOf(settings.record.copies)
+    const recordKeeper = recordPart({ settings, store, engine, log, clock }, copies)
+    const recordCheck = { store, verifier: createRecordVerifier(signersOf(settings.encryptionKeys).map(({ publicKey }) => publicKey)), ...(copies ? { copies } : {}) }
     const parts = [...(options.parts ?? partsOf)({ settings, store, record, engine, approvals, questions, inbox, recordKeeper, log, clock }), checks]
-    const runtime: Runtime = { settings, store, record, engine, approvals, questions, signIn: { service, checks }, clock, log, version: VERSION, parts, stopping: false }
+    const runtime: Runtime = { settings, store, record, recordCheck, engine, approvals, questions, signIn: { service, checks }, clock, log, version: VERSION, parts, stopping: false }
     await startParts(runtime.parts, log, clock)
 
     let running = 0

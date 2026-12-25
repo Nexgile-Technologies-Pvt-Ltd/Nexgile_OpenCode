@@ -87,6 +87,12 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   moveStep: { call: (tx, ids) => store.moveStep(tx, { runId: ids.runId, key: 'read', to: 'waiting' }), answer: false },
   endStep: { call: (tx, ids) => store.endStep(tx, { runId: ids.runId, key: 'read', state: 'done', costUsd: '0.5', at }), answer: false },
   listSteps: { call: (tx, ids) => store.listSteps(tx, ids.runId), answer: [] },
+  // run-search.ts
+  searchRuns: { call: (tx, ids) => Promise.all([store.searchRuns(tx, { text: `case of ${ids.runId}` }), store.searchRuns(tx, { text: ids.runId }), store.searchRuns(tx, { text: 'receipt-of-sales' })]), answer: [[], [], []] },
+  listWaitsFor: { call: (tx, ids) => store.listWaitsFor(tx, [ids.runId]), answer: [] },
+  getRunFacts: { call: (tx, ids) => store.getRunFacts(tx, ids.runId), answer: null },
+  // people belong to the whole Runtime, access keys to their area
+  namesOfIds: { call: (tx) => store.namesOfIds(tx, { people: [PERSON], keys: ['key-of-sales'] }).then((names) => [Object.keys(names.people), names.keys]), answer: [[PERSON], {}] },
   // case-keys.ts
   getCaseKey: { call: (tx, ids) => store.getCaseKey(tx, ids.caseId), answer: null },
   setCaseKey: { call: (tx, ids) => store.setCaseKey(tx, ids.caseId, new Uint8Array(32)), answer: false },
@@ -316,6 +322,7 @@ beforeAll(async () => {
   const goneId = await addTestRun(t.store, 'sales', { releaseId, at })
   await owner`update runs set record_deleted_by = 7, cleanup_due = 'values', state = 'done', ended_at = ${at} where id = ${goneId}`
   await owner`update trigger_events set run_id = ${runId} where id = 'event-of-sales'`
+  await owner`update action_attempts set receipt = 'receipt-of-sales' where id = 'attempt'`
   ids = { releaseId, otherReleaseId, runId, caseId, attemptId: 'attempt', troubleId }
 })
 afterAll(async () => {

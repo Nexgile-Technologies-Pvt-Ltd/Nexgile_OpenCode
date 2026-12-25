@@ -264,3 +264,8 @@ export function emptyPersonal(type: string, v: number): JsonObject {
     }),
   )
 }
+
+/** The event for somebody who has no right to the data of the case: every personal field has its emptiest value, and the rest is as it was. */
+export function withoutPersonal(event: RunEvent): RunEvent {
+  return { ...event, ...emptyPersonal(event.type, event.v) } as RunEvent
+}

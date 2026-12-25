@@ -8,6 +8,7 @@
 import type { Role } from '@nexgile/agent-runtime/store'
 import type { Program } from '../program.ts'
 import { addKey, addPerson } from './callers.ts'
+import { recordedRun } from './recorded-run.ts'
 import { failedTestRun } from './test-runs.ts'
 
 export interface RouteFixture {
@@ -68,4 +69,9 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
     status: 204,
     request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await failedTestRun(program)}/retry-step`, body: { step: 'book', reason: 'The bank answers again' } }),
   },
+  'runs.list': { who: EVERY_ROLE, status: 200, request: at('/api/v1/areas/finance/runs?search=INV&state=running,done') },
+  'runs.get': { who: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}` }) },
+  'runs.events': { who: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/events?after=1` }) },
+  'runs.check': { who: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/check` }) },
+  'runs.export': { who: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/export` }) },
 }

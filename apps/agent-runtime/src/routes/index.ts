@@ -6,6 +6,7 @@ import { healthRoutes } from './health.ts'
 import { meRoutes } from './me.ts'
 import { peopleRoutes } from './people.ts'
 import { runTroubleRoutes } from './run-troubles.ts'
+import { runRoutes } from './runs.ts'
 import { signInRoutes } from './sign-in.ts'
 
-export const ROUTES: readonly Route[] = [...healthRoutes, apiFileRoute(() => ROUTES), ...signInRoutes, ...meRoutes, ...peopleRoutes, ...accessKeyRoutes, ...runTroubleRoutes]
+export const ROUTES: readonly Route[] = [...healthRoutes, apiFileRoute(() => ROUTES), ...signInRoutes, ...meRoutes, ...peopleRoutes, ...accessKeyRoutes, ...runTroubleRoutes, ...runRoutes]

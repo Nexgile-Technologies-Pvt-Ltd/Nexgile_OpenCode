@@ -168,6 +168,8 @@ export async function getRun(tx: AreaTx, runId: string): Promise<RunRow | null> 
 }
 
 export interface RunFilter {
+  /** Only these. */
+  ids?: readonly string[]
   package?: string
   workflow?: string
   states?: readonly RunState[]
@@ -181,11 +183,13 @@ export interface RunFilter {
 export async function listRuns(tx: AreaTx, filter: RunFilter = {}): Promise<RunSummary[]> {
   const sql = sqlOf(tx)
   const at = filter.before?.createdAt ?? null
+  const ids = filter.ids ? JSON.stringify(filter.ids) : null
   const rows = await sql<RawRun>`
     select r.id, r.case_id, c.key as case_key, r.release_id, r.package, r.workflow, r.parent_run_id, r.state, r.started_by_kind, r.started_by, r.is_test, r.error::text as error,
       trim_scale(r.cost_usd)::text as cost_usd, r.created_at, r.started_at, r.deadline_at, r.ended_at
     from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id
     where r.area_id = ${tx.area}
+      and (${ids}::text is null or r.id = any(array(select jsonb_array_elements_text(${ids ?? '[]'}::text::jsonb))))
       and (${at}::timestamptz is null or (r.created_at, r.id) < (${at}::timestamptz, ${filter.before?.id ?? ''}))
       and (${filter.package ?? null}::text is null or r.package = ${filter.package ?? null})
       and (${filter.workflow ?? null}::text is null or r.workflow = ${filter.workflow ?? null})

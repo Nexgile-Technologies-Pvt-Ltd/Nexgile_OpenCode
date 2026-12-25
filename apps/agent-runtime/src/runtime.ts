@@ -2,7 +2,7 @@
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
 import type { PostgresApprovals, PostgresQuestions } from '@nexgile/agent-runtime/people'
-import type { StoredRunRecord } from '@nexgile/agent-runtime/record'
+import type { CheckOptions, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import type { Store } from '@nexgile/agent-runtime/store'
 import type { Log } from './log.ts'
 import type { Part } from './parts.ts'
@@ -14,6 +14,8 @@ export interface Runtime {
   readonly settings: Settings
   readonly store: Store
   readonly record: StoredRunRecord
+  /** What checking the record needs: the public keys, and the copies of the signed lists in the other place. */
+  readonly recordCheck: CheckOptions
   /** Open once its part has started. */
   readonly engine: PostgresEngine
   /** What a run asks people for, and what they decide and answer. */

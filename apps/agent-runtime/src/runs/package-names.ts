@@ -1,0 +1,49 @@
+/** The names that a package gives its steps, tools, rules and agents, for the pages that tell a run to people. */
+import type { AgentPackage, Step } from '@nexgile/agent-spec/schema'
+import { z } from 'zod'
+
+const Titles = z.record(z.string(), z.string())
+
+/** Names by id. What is not here is called by its id. */
+export const PackageNames = z.object({
+  workflows: Titles,
+  /** The steps of the workflow of the run, also those inside of others. `parent` is the step around it, `branch` the title of its branch. */
+  steps: z.record(z.string(), z.object({ title: z.string(), kind: z.string(), parent: z.string().nullable(), branch: z.string().optional() })),
+  /** `read:get-invoice`, `action:book-refund`. */
+  tools: Titles,
+  /** `notes`: what the package says about a row of the table. */
+  rules: z.record(z.string(), z.object({ title: z.string(), notes: Titles })),
+  agents: Titles,
+})
+export type PackageNames = z.infer<typeof PackageNames>
+
+export const NO_NAMES: PackageNames = { workflows: {}, steps: {}, tools: {}, rules: {}, agents: {} }
+
+const titles = (parts: Record<string, { title: string }>, start = ''): Array<[string, string]> => Object.entries(parts).map(([id, { title }]) => [start + id, title])
+
+/** The names for the runs of one workflow. A package without this workflow gives the others. */
+export function namesOfPackage(pack: AgentPackage, workflow: string): PackageNames {
+  const steps: Array<[string, PackageNames['steps'][string]]> = []
+  const add = (list: readonly Step[], parent: string | null, branch?: string): void => {
+    for (const step of list) {
+      steps.push([step.id, { title: step.title, kind: step.kind, parent, ...(branch === undefined ? {} : { branch }) }])
+      if (step.kind === 'choose' || step.kind === 'parallel') for (const one of step.branches) add(one.steps, step.id, one.title)
+      if (step.kind === 'choose' && step.otherwise) add(step.otherwise.steps, step.id, step.otherwise.title)
+      if (step.kind === 'each' || step.kind === 'repeat') add(step.steps, step.id)
+      // what is done after a failure stands beside the step that failed, not in it
+      if ('on_failure' in step && typeof step.on_failure === 'object') add(step.on_failure.steps, parent, branch)
+    }
+  }
+  const found = Object.hasOwn(pack.workflows, workflow) ? pack.workflows[workflow]! : null
+  if (found) {
+    add(found.steps, null)
+    if (typeof found.on_failure === 'object') add(found.on_failure.steps, null)
+  }
+  return {
+    workflows: Object.fromEntries(titles(pack.workflows)),
+    steps: Object.fromEntries(steps),
+    tools: Object.fromEntries([...titles(pack.reads, 'read:'), ...titles(pack.actions, 'action:')]),
+    rules: Object.fromEntries(Object.entries(pack.rules).map(([id, { title, table }]) => [id, { title, notes: Object.fromEntries((table?.rows ?? []).flatMap((row) => (row.note === undefined ? [] : [[row.id, row.note]]))) }])),
+    agents: Object.fromEntries(titles(pack.agents)),
+  }
+}

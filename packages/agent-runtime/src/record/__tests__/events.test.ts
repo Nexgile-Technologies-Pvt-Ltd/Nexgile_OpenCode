@@ -5,7 +5,7 @@ import { RUN_EVENTS, type Json, type JsonObject, type RunEvent } from '../../con
 import type { RunEventRow, Store } from '../../store/index.ts'
 import { CannotDecrypt, decrypt, encrypt, newCaseKey, readRuntimeKeys, unwrapCaseKey, wrapCaseKey } from '../case-keys.ts'
 import { areaEventDigest, digestOf, jsonDigest, runEventDigest } from '../digest.ts'
-import { BadEvent, checkEvent, emptyPersonal, EVENT_FORMS, personalFieldsOf } from '../event-schemas.ts'
+import { BadEvent, checkEvent, emptyPersonal, EVENT_FORMS, personalFieldsOf, withoutPersonal } from '../event-schemas.ts'
 import { hideSecrets } from '../hide-secrets.ts'
 import { openRow } from '../run-record.ts'
 import { EXAMPLES } from './examples.ts'
@@ -110,6 +110,16 @@ describe('the form of an event', () => {
   test('the empty form of the personal fields is allowed by the form', () => {
     for (const example of EXAMPLES) expect(bad({ ...example, ...emptyPersonal(example.type, example.v) })).toBe('it was taken')
     expect(emptyPersonal('approval.decided', 1)).toEqual({ reason: null, decisions: [], saw: '' })
+  })
+
+  test('without what is personal, an event has its form and none of the values, and the rest is as it was', () => {
+    for (const example of EXAMPLES) {
+      const without = withoutPersonal(example)
+      expect(bad(without)).toBe('it was taken')
+      expect(JSON.stringify(without)).not.toContain('Ada Example')
+      const kept = Object.entries(example).filter(([field]) => !personalFieldsOf(example.type, example.v).includes(field))
+      expect(without).toMatchObject(Object.fromEntries(kept))
+    }
   })
 
   test('a field with the text of a person or of a system is marked as personal', () => {
