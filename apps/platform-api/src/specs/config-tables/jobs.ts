@@ -37,6 +37,19 @@ export async function mapOf(tx: OrgTx, table: Pick<TableRow, 'documentId'>): Pro
   return document ?? null
 }
 
+/** The connection whose code the map names at its head, so that the next suggestions are asked of the same code. */
+async function mapCode(tx: OrgTx, document: BatchJobs['document']): Promise<string | null> {
+  if (!document) return null
+  const [connection] = await tx.named('specs.config_tables.job_map_code')<{ id: string }>`
+    select c.id from spec_documents d
+    join spec_project_repositories c on c.org_id = d.org_id and c.project_id = d.project_id
+    join repositories r on r.org_id = c.org_id and r.id = c.git_repository_id and r.removed_at is null
+    where d.org_id = ${tx.orgId} and d.id = ${document.id}
+      and position(chr(96) || r.full_name || chr(96) in split_part(d.markdown, E'\n## ', 1)) > 0
+    order by c.id limit 1`
+  return connection?.id ?? null
+}
+
 /** When a job ends by the usual durations. Without its own duration and those before it nothing is known of that. */
 function endOf(plan: JobPlan, job: JobInPlan): string | null {
   if (job.minutes === null && job.ends === 0) return null
@@ -59,6 +72,7 @@ export async function jobsPage(tx: OrgTx, table: TableRow, { view, chain, search
   const toLookAt = plan.jobs.filter((job) => job.inCircle || job.unknownJobs.length > 0 || late.has(job.place))
   const words = search.trim().toLowerCase()
   const holds = (job: JobInPlan) => [job.name, job.runs, job.group, job.owner, job.remarks, ...job.waitsForJobs, ...job.waitsForFiles].some((text) => text.toLowerCase().includes(words))
+  const document = await mapOf(tx, table)
   const found = (view === 'look' ? toLookAt : plan.jobs).filter((job) => (chain === undefined || job.chain === chain) && (words === '' || holds(job)))
   return {
     version: table.version,
@@ -93,7 +107,8 @@ export async function jobsPage(tx: OrgTx, table: TableRow, { view, chain, search
     chainsTotal: plan.chains.length,
     circles: plan.circles.slice(0, L.jobCircles).map((way) => way.slice(0, NAMED)),
     circlesTotal: plan.circles.length,
-    document: await mapOf(tx, table),
+    document,
+    documentCode: await mapCode(tx, document),
     measurable: may.measure ? measuredJobs(plan.jobs, table).total : 0,
     mayWrite: may.write,
   }

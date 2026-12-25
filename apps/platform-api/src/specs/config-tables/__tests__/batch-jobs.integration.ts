@@ -347,7 +347,8 @@ describe('the map', () => {
     // it stands in the editor as it was written: opening it changes nothing
     const doc = yjsAdapter.fromMarkdown(text, 'system_design')
     expect(yjsAdapter.toMarkdown(doc, 'system_design')).toBe(text)
-    expect((await planOfTable(table.id)).document).toEqual(made.document)
+    const { document, documentCode } = await planOfTable(table.id)
+    expect({ document, documentCode }).toEqual({ document: made.document, documentCode: connection })
     expect(await audits('specs.config_table.map_written')).toEqual([{ project_id: project, table_id: table.id, document_id: made.document.id, created: true, suggestions: 0, with_code: true }])
   })
 
@@ -358,6 +359,7 @@ describe('the map', () => {
     expect(both.map((res) => errorOf(res)[2]).filter(Boolean)).toEqual(['nothing_new'])
     const id = both.find((res) => res.status === 200)!.body.document.id as string
     expect(await mapText(id)).toContain('The code was not asked')
+    expect(await planOfTable(table.id)).toMatchObject({ document: { id }, documentCode: null })
     expect(await world.w.t.admin`select id from spec_documents where kind = 'system_design'`).toHaveLength(1)
     expect(calls()).toEqual([])
   })

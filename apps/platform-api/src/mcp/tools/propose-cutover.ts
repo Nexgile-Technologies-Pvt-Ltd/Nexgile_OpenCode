@@ -14,7 +14,7 @@ import { circleOf, localAt, MINUTE, scheduleOf, type CutoverPlanLike } from '@ne
 import { allowedSpecsActions, findLiveProject } from '../../specs/authz.ts'
 import { CUTOVER_FLAG, planJson, propose } from '../../specs/cutover/plans.ts'
 import { modelOf } from '../../specs/cutover/record.ts'
-import { readPlans, type PlanRow } from '../../specs/cutover/store.ts'
+import { readPlans, readSteps, type PlanRow } from '../../specs/cutover/store.ts'
 import type { SpecsContext } from '../../specs/store.ts'
 import { McpToolFailure } from '../errors.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
@@ -70,6 +70,13 @@ function issuesOf(steps: readonly CutoverProposedStep[]): string[] {
   return circle ? [`steps: ${circle.join(', ')} wait for each other in a circle.`] : []
 }
 
+/** What is accepted is added to the plan, so a step that it has already would stand in it twice. */
+function hadAlready(there: readonly { name: string }[], steps: readonly CutoverProposedStep[]): string[] {
+  const key = (name: string) => oneLine(name).normalize('NFC').toLowerCase()
+  const own = new Map(there.map((s, i) => [key(s.name), i + 1]))
+  return steps.flatMap((s, i) => (own.has(key(s.name)) ? [`steps.${i}.name: this is step ${own.get(key(s.name))} of the plan already.`] : []))
+}
+
 export const proposeCutoverTool = defineSpecsTool('propose_cutover', async (deps, input, ctx) => {
   const place = await turnPlace(deps, ctx, 'propose_cutover')
   if (!cutoverToolOn(deps, ctx, place.org.id)) throw new McpToolFailure('feature_disabled', CUTOVER_OFF, { flag: CUTOVER_FLAG })
@@ -83,6 +90,10 @@ export const proposeCutoverTool = defineSpecsTool('propose_cutover', async (deps
     const { allowed } = await allowedSpecsActions(tx, { userId: ctx.principal.userId }, project)
     if (!allowed.includes('document.edit')) throw new McpToolFailure('forbidden', FORBIDDEN)
     const wanted = await planOf(tx, place.projectId, input.plan)
+    if (steps) {
+      const twice = hadAlready(await readSteps(tx, wanted.id), steps)
+      if (twice.length > 0) throw new McpToolFailure('invalid_input', `Nothing was proposed. ${twice.slice(0, 10).join(' ')} Your steps are added to those of the plan: propose only what is missing, and say in your answer what you would change in the others.`)
+    }
     const row = steps ? await propose(tx, contextOf(deps), changeActorOf(ctx), place.projectId, wanted.id, steps) : wanted
     const [found] = await tx.named('mcp.cutover.project')<{ key: string }>`select key from spec_projects where id = ${place.projectId} and org_id = ${tx.orgId}`
     return { key: found?.key ?? '', plan: await planJson(tx, row, { enabled: true, mayEdit: true }) }

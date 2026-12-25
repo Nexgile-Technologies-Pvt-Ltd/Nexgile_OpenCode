@@ -11,7 +11,7 @@ import { About, ImportedNotice, Imports } from '../ConfigTablePage'
 import { JobFacts } from '../JobFacts'
 import { JobTable } from '../JobList'
 import { JobCodeStore } from '../job-code-store'
-import { byChain, chainWords, circleWords, FINDING_KEYS, FORMAT_KEYS, JOB_VIEW_KEYS, mapRefusal, measuredWords, minutesWords, misfits, writtenWords } from '../jobs-model'
+import { byChain, chainWords, circleWords, FINDING_KEYS, FORMAT_KEYS, JOB_VIEW_KEYS, mapRefusal, mapRepository, measuredWords, minutesWords, misfits, writtenWords } from '../jobs-model'
 import { JobsCodeResult } from '../JobsCode'
 import { againBodyOf, createBodyOf, formOf, heldWords, importFaults, tablesProblem } from '../model'
 import { checked, checkedJobs, detail, job, jobChain, jobsCode, jobTable, oneImport, TABLE } from './fixtures'
@@ -214,6 +214,18 @@ describe('the map and the measurements', () => {
     expect(say(writtenWords({ document, created: true, suggestions: 0 }))).toBe('The map is written.')
     expect(say(writtenWords({ document, created: false, suggestions: 1 }))).toBe('1 suggestion waits in the map.')
     expect(say(writtenWords({ document, created: false, suggestions: 3 }))).toBe('3 suggestions wait in the map.')
+  })
+
+  test('is written with the code that it names already, not with the first repository', () => {
+    const [first, second] = [{ id: 'a' }, { id: 'b' }]
+    const of = (plan: Parameters<typeof mapRepository>[0], chosen: string | null = null) => mapRepository(plan, [first, second], chosen)
+    expect(of({ document: null, documentCode: null })).toBe(first)
+    expect(of({ document, documentCode: 'b' })).toBe(second)
+    // a map of the plan alone stays one
+    expect(of({ document, documentCode: null })).toBeNull()
+    expect([of({ document, documentCode: 'b' }, 'a'), of({ document, documentCode: 'b' }, '')]).toEqual([first, null])
+    // the page does not know that repository (yet)
+    expect(mapRepository({ document, documentCode: 'gone' }, [], null)).toBeNull()
   })
 
   test('nothing new is no problem; an approved map and a silent repository are', () => {

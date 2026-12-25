@@ -754,6 +754,16 @@ describe('propose_cutover', () => {
     expect([codeOf(await asAgent(empty, P.editor, {})), said(await asAgent(empty, P.editor, {}))]).toEqual(['not_found', expect.stringContaining('A person starts one')])
   })
 
+  test('a step that the plan has already is not proposed a second time', async () => {
+    const n = await aNight()
+    const [first] = (await get(n.ids)).steps
+    const twice = await asAgent(n.ids.projectId, P.editor, { steps: [{ name: 'Tell the bank', minutes: 5 }, { name: ` ${first!.name.toUpperCase()}`, minutes: 5 }] })
+    expect([codeOf(twice), said(twice)]).toEqual(['invalid_input', expect.stringContaining('steps.1.name: this is step 1 of the plan already.')])
+    expect(said(twice)).toContain('propose only what is missing')
+    expect((await get(n.ids)).proposal).toBeNull()
+    expect((await asAgent(n.ids.projectId, P.editor, { steps: [{ name: 'Tell the bank', minutes: 5 }] })).structuredContent).toMatchObject({ proposed: 1 })
+  })
+
   test('only for a person who edits the documents, only in a turn that may write, and not while it is switched off', async () => {
     const ids = await aPlan()
     const steps = [{ name: 'A', minutes: 1 }]

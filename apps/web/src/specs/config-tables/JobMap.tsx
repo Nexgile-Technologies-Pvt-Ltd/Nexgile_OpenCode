@@ -17,7 +17,7 @@ import { useQuietRead } from '../feature-rules/useQuietRead'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { designDocPath, measurementsPath } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
-import { mapRefusal, measuredWords, writtenWords } from './jobs-model'
+import { mapRefusal, mapRepository, measuredWords, writtenWords } from './jobs-model'
 import { tablesProblem, type Words } from './model'
 
 interface JobMapProps {
@@ -25,11 +25,11 @@ interface JobMapProps {
   project: SpecProjectDetail
   client: SpecsClient
   table: Pick<ConfigTable, 'id' | 'version'>
-  plan: Pick<BatchJobs, 'document' | 'measurable' | 'mayWrite'>
+  plan: Pick<BatchJobs, 'document' | 'documentCode' | 'measurable' | 'mayWrite'>
   /** The code of the project's repositories can be asked. */
   codeOn: boolean
-  /** The map was written: the page says from now on where it is. */
-  onWritten(document: NonNullable<BatchJobs['document']>): void
+  /** The map was written, with the code of this connection: the page says from now on where it is. */
+  onWritten(document: NonNullable<BatchJobs['document']>, code: BatchJobs['documentCode']): void
   /** Somebody imported the plan again meanwhile. */
   onNewer(): void
 }
@@ -43,9 +43,9 @@ export function JobMap({ org, project, client, table, plan, codeOn, onWritten, o
   const readRepositories = useCallback(async () => (codeOn && plan.mayWrite ? usesRepositories(client, org.orgId, project.id) : []), [client, codeOn, plan.mayWrite, org.orgId, project.id])
   const { state } = useQuietRead(readRepositories, org.orgId, project.id)
   const repositories = state.status === 'ready' ? state.value : []
-  /** Null until the person chooses: the first repository then. */
+  /** Null until the person chooses. */
   const [chosen, setChosen] = useState<string | null>(null)
-  const repository = chosen === '' ? null : (repositories.find((one) => one.id === chosen) ?? repositories[0] ?? null)
+  const repository = mapRepository(plan, repositories, chosen)
   const [busy, setBusy] = useState<'map' | 'measure' | null>(null)
   const [said, setSaid] = useState<Said | null>(null)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
@@ -71,7 +71,7 @@ export function JobMap({ org, project, client, table, plan, codeOn, onWritten, o
       'map',
       async () => {
         const written = await client.call('specs.configTables.jobsDocument', { params, body: { version: table.version, ...(repository ? { repository: repository.id } : {}) } })
-        onWritten(written.document)
+        onWritten(written.document, repository?.id ?? null)
         return { words: writtenWords(written), link: linkTo(written.document) }
       },
       (error) => {

@@ -43,7 +43,8 @@ When the start of the window moves, the steps with a time of their own move alon
 spec](data-migration.md), the [transition steps](transition.md) and the parity plan, and proposes up to 100 steps. The
 proposal stands on the plan's page and changes nothing: take over all of it or the steps you tick, or refuse it. A step you
 leave out is left out of the order too: what waited for it waits for what it waited for. A newer proposal replaces one that
-nobody answered.
+nobody answered. The steps are added to those that the plan has: where it has some, the agent proposes what is missing, and says
+in its answer what it would change in the others.
 
 ## A rehearsal and the real run
 

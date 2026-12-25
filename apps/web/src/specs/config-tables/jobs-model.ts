@@ -1,5 +1,5 @@
 /** What a plan of batch jobs says (DBR-6, docs/specs/batch-jobs.md), in words. */
-import type { BatchJobChain, BatchJobsCode, BATCH_JOB_VIEWS, CheckedJobs, ConfigJobsFormat, JobMeasurementsImported, PlannedBatchJob, WrittenJobMap } from '@nexgile/platform-client'
+import type { BatchJobChain, BatchJobs, BatchJobsCode, BATCH_JOB_VIEWS, CheckedJobs, ConfigJobsFormat, JobMeasurementsImported, PlannedBatchJob, WrittenJobMap } from '@nexgile/platform-client'
 import { formatList, formatNumber } from '../../format'
 import { codeOf, reasonOf } from '../../shell/errors'
 import type { SpecsProblem } from '../specs-errors'
@@ -79,6 +79,16 @@ export const JOB_MACHINE_WORDS: Readonly<Record<string, string>> = {
   'specs.codeUses.unavailable.tooMany': 'specs.configTables.jobs.machine.tooMany',
   'specs.codeUses.errors.notRead': 'specs.configTables.jobs.machine.notRead',
   'specs.codeUses.errors.noMachines': 'specs.configTables.jobs.machine.noMachines',
+}
+
+/**
+ * The repository whose code the map is written with: the one the person chose ('' is none), otherwise the one that the map
+ * names already, so that nobody replaces its programs with those of another. Without a map it is the project's first.
+ */
+export function mapRepository<R extends { id: string }>(plan: Pick<BatchJobs, 'document' | 'documentCode'>, repositories: readonly R[], chosen: string | null): R | null {
+  const wanted = chosen ?? (plan.document ? (plan.documentCode ?? '') : null)
+  if (wanted === '') return null
+  return repositories.find((one) => one.id === wanted) ?? repositories[0] ?? null
 }
 
 /** What became of the map; its document stands beside it. */

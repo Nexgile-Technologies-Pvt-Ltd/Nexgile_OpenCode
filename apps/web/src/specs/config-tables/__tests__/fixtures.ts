@@ -113,7 +113,7 @@ export const jobChain = (over: Partial<BatchJobChain> = {}): BatchJobChain => ({
 export const batchJobs = (over: Partial<BatchJobs> = {}): BatchJobs =>
   BatchJobs.parse({
     version: 1, items: [job('BILLOAD', { starts: ['22:00'] }), job('BILRATE', { place: 2, waitsForJobs: [{ name: 'BILLOAD', known: true }] })], total: 60, counts: { all: 60, look: 2 },
-    chains: [jobChain()], chainsTotal: 1, circles: [], circlesTotal: 0, document: null, measurable: 0, mayWrite: true, ...over,
+    chains: [jobChain()], chainsTotal: 1, circles: [], circlesTotal: 0, document: null, documentCode: null, measurable: 0, mayWrite: true, ...over,
   })
 
 type AnsweredJobs = Extract<BatchJobsCode, { state: 'answered' }>

@@ -47,7 +47,7 @@ const CALLED: Record<JobColumn, readonly string[]> = {
   'waits for files': ['waits for file', 'files', 'file', 'trigger file', 'trigger files', 'wartet auf dateien', 'wartet auf datei', 'dateien', 'datei', 'attend les fichiers', 'fichiers'],
   calendar: ['days', 'schedule', 'runs on', 'frequency', 'kalender', 'tage', 'calendrier', 'jours'],
   'usual duration (min)': ['usual duration', 'duration', 'average duration', 'avg duration', 'run time', 'runtime', 'average run time', 'avg run time', 'elapsed', 'elapsed time', 'minutes', 'dauer', 'übliche dauer', 'laufzeit', 'durée', 'durée habituelle'],
-  'latest end': ['latest end time', 'must end by', 'must be done by', 'must finish by', 'must be finished by', 'ends by', 'end by', 'finish by', 'done by', 'deadline', 'due', 'due out', 'due time', 'sla', 'spätestes ende', 'ende spätestens', 'fin au plus tard'],
+  'latest end': ['latest end time', 'must end by', 'must be done by', 'must finish by', 'must be finished by', 'ends by', 'end by', 'finish by', 'done by', 'deadline', 'due', 'due out', 'due time', 'sla', 'spätestes ende', 'ende spätestens', 'muss fertig sein um', 'muss fertig sein bis', 'muss enden um', 'muss enden bis', 'fertig bis', 'frist', 'fin au plus tard', 'doit finir avant', 'heure limite', 'échéance'],
   owner: ['team', 'owned by', 'responsible', 'responsible team', 'zuständig', 'verantwortlich', 'besitzer', 'responsable', 'équipe'],
   runs: ['program', 'programme', 'script', 'command', 'member', 'jcl', 'jcl member', 'programm', 'startet programm', 'lance'],
   group: ['folder', 'application', 'box', 'gruppe', 'ordner', 'anwendung', 'groupe', 'dossier'],

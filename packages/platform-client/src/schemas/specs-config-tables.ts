@@ -550,6 +550,8 @@ export const BatchJobs = z.strictObject({
   circlesTotal: count,
   /** The map that was written of this plan, while it is there. */
   document: MapDocument.nullable(),
+  /** The project's connection whose code that map names; null when it was written of the plan alone, or without a map. */
+  documentCode: Id.nullable(),
   /** Usual durations and latest ends that can be handed to the measurements; 0 when the person may not. */
   measurable: count,
   /** What the person may do with it. */

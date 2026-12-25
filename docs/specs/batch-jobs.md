@@ -120,7 +120,7 @@ which files it reads.
   is drawn in parts of at most 40 jobs;
 - **Latest ends**, sorted by the time.
 
-After another import press **Suggest what is different**. The map gets suggestions under its own headings, and what people wrote under other
+After another import press **Suggest what is different**. The repository that the map was written with is chosen already. The map gets suggestions under its own headings, and what people wrote under other
 headings stays. New suggestions come only after the last ones were decided, and an approved map has to be opened for editing first.
 Delete the document, and the next one is made anew. A document holds 256 KB, which is about 1,000 jobs: import the chains of a
 larger batch as several plans.

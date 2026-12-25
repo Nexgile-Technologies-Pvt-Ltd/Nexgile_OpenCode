@@ -48,6 +48,10 @@ describe('a plan as a table', () => {
     expect(refusal('job,waits for,owner\nA,B,x\nA,C,y\n')).toEqual(['key_not_unique', { rows: [2, 3] }])
   })
 
+  test.each(['Muss fertig sein um', 'Muss fertig sein bis', 'Frist', 'Heure limite', 'Doit finir avant'])('a deadline under the heading “%s” is read', (heading) => {
+    expect(jobsOf(`Job;${heading}\nLADEN;6:00\n`)[0]).toMatchObject({ name: 'LADEN', latestEnd: '06:00' })
+  })
+
   test('headings in German and French, and a cron line in the column of the start', () => {
     const [job] = jobsOf('Job;Startet um;Wartet auf;Wartet auf Dateien;Dauer;Spätestes Ende;Zuständig\nLADEN;22 Uhr;PRÜFEN|HOLEN;/in/a.csv;1 h 20 min;6:00;Lager\n')
     expect(job).toMatchObject({ name: 'LADEN', starts: ['22:00'], waitsForJobs: ['PRÜFEN', 'HOLEN'], waitsForFiles: ['/in/a.csv'], minutes: 80, latestEnd: '06:00', owner: 'Lager' })
