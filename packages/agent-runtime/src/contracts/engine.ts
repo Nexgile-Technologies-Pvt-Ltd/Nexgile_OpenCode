@@ -16,6 +16,13 @@ export interface DurableContext {
   readonly runId: string
 
   /**
+   * How often a person let a failed step of this run have its attempts once more; 0 for nearly every run. The program goes on from that step
+   * and may tell the end of the run a second time: take this number into the name of what must be written each time, such as the `eventKey` of
+   * `run.finished`. It is the same after a restart.
+   */
+  readonly retries: number
+
+  /**
    * The time at which this branch of the program got here: the start of the run, or the end of the last step, wait or sleep that it
    * waited for. It stands still while the program only computes.
    *

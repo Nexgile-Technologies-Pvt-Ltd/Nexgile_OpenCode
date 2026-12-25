@@ -249,6 +249,8 @@ export class MemoryEngine implements DurableEngine {
 
     return {
       runId: run.runId,
+      // Only the real engine lets a failed step go again
+      retries: 0,
       now: () => new Date(here().at),
 
       step: async <T extends Json>(key: string, work: (attempt: number, signal: AbortSignal) => Promise<T>, options: StepOptions): Promise<T> => {

@@ -397,7 +397,7 @@ export class PostgresEngine implements DurableEngine {
     const history = new History(records, retries)
     // New steps get the numbers after the last one that is written down
     for (let id = 0; id < history.nextId; id++) DBOS.reserveStep()
-    const execution = new Execution(runId, input.startedAt, history, this.tools)
+    const execution = new Execution(runId, retries.length, input.startedAt, history, this.tools)
     this.executions.set(runId, execution)
     try {
       // An execution that ended from outside is over at once, whatever the program still does

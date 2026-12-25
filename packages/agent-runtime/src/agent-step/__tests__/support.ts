@@ -40,6 +40,7 @@ export function nothingKept(): Kept {
 /** One life of a process: runs the program from the start and gives the kept results back. */
 export class TestContext implements DurableContext {
   readonly runId = 'run-1'
+  readonly retries = 0
   readonly waits: string[] = []
   readonly sleeps: number[] = []
   private readonly cancel = new AbortController()

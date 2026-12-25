@@ -61,6 +61,7 @@ export class Execution implements DurableContext {
 
   constructor(
     readonly runId: string,
+    readonly retries: number,
     startedAt: number,
     private readonly history: History,
     private readonly tools: ExecutionTools,
