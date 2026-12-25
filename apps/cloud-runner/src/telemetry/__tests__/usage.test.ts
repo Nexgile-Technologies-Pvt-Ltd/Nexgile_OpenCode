@@ -258,6 +258,20 @@ describe('the marks file', () => {
     ctx.meter.sentIds([ctx.queued[0]!.id])
     expect(kills).toEqual(['sent'])
   })
+
+  it('test kill points are those of a turn: a chat title that is billed meanwhile stops nothing', () => {
+    for (const point of ['marks_written', 'queued', 'sent'] as const) {
+      const kills: string[] = []
+      const ctx = setup({ killAt: point, kill: () => { kills.push(point) } })
+      ctx.meter.onSideUsage({ sessionId: 's1', model: 'small', connectionKind: 'byok', tokens: { input: 17, output: 3, cacheRead: 0, cacheWrite: 0 }, costUsd: 0 })
+      ctx.meter.sentIds(ctx.queued.map(e => e.id))
+      expect(ctx.queued).toHaveLength(1)
+      expect(kills).toEqual([])
+      ctx.meter.onTurnUsage(turn('s1', { input: 5 }, 1, 0))
+      ctx.meter.sentIds(ctx.queued.map(e => e.id))
+      expect(kills).toEqual([point])
+    }
+  })
 })
 
 describe('turns', () => {

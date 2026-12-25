@@ -152,7 +152,7 @@ export interface UsageMeterOptions {
   connectionKindOf?: (sessionId: string) => 'byok' | 'platform'
   /** OPS-04's task durability: told of every turn start and end (turn-ledger.ts). */
   ledger?: Pick<TurnLedger, 'started' | 'ended'> | null
-  /** Test hook (`NEXGILE_RUNNER_TEST_USAGE_KILL_AT`, test handlers only): SIGKILL the process at that point. */
+  /** Test hook (`NEXGILE_RUNNER_TEST_USAGE_KILL_AT`, test handlers only): SIGKILL the process at that point of a turn's usage (not of a request beside it, which can end at any moment). */
   killAt?: TestKillPoint
   kill?: () => void
 }
@@ -250,11 +250,12 @@ export class UsageMeter {
   private commit(sessionId: string, mark: UsageMark, events: RunnerEventEntry[]): void {
     this.marks = { ...this.marks, sessions: { ...this.marks.sessions, [sessionId]: mark }, pending: [...this.marks.pending, ...events] }
     this.write()
-    if (this.options.killAt === 'marks_written' && events.some(e => e.type === 'usage.ai_tokens')) this.options.kill?.()
-    for (const e of events) if (e.type === 'usage.ai_tokens') this.queuedUsageIds.add(e.id)
+    const ofTurn = sessionId === SIDE_MARK ? [] : events.filter(e => e.type === 'usage.ai_tokens')
+    if (this.options.killAt === 'marks_written' && ofTurn.length > 0) this.options.kill?.()
+    for (const e of ofTurn) this.queuedTurnUsageIds.add(e.id)
     if (events.length > 0) {
       this.options.enqueue(events)
-      if (this.options.killAt === 'queued' && events.some(e => e.type === 'usage.ai_tokens')) this.options.kill?.()
+      if (this.options.killAt === 'queued' && ofTurn.length > 0) this.options.kill?.()
     }
     const ids = new Set(events.map(e => e.id))
     this.marks = { ...this.marks, pending: this.marks.pending.filter(e => !ids.has(e.id)) }
@@ -432,8 +433,8 @@ export class UsageMeter {
 
   /** Called from the outbox's sent listener for the `sent` test kill point. */
   sentIds(ids: readonly string[]): void {
-    if (this.options.killAt === 'sent' && ids.some(id => this.queuedUsageIds.has(id))) this.options.kill?.()
+    if (this.options.killAt === 'sent' && ids.some(id => this.queuedTurnUsageIds.has(id))) this.options.kill?.()
   }
 
-  private readonly queuedUsageIds = new Set<string>()
+  private readonly queuedTurnUsageIds = new Set<string>()
 }
