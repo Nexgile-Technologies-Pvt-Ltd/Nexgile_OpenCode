@@ -1,0 +1,125 @@
+/**
+ * What a page needs to change a project with commands (STU-5): the store, the files as they stand now, what the check finds in them, and
+ * the last thing that could not be done.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { Finding } from '@nexgile/agent-spec/check'
+import type { Command, Edited, EditProblem } from '@nexgile/agent-spec/edit'
+import { readPackage, type PackageFiles, type PackageModel } from '@nexgile/agent-spec/files'
+import type { StudioProject } from '@nexgile/platform-client'
+import { useCurrentOrg } from '../../shell/OrgRoute'
+import { useKnownSession } from '../../shell/session'
+import { CodeStore } from '../code/code-store'
+import { draftKeeper, type DraftKeeper } from '../code/kept-drafts'
+import { WAIT_FOR_CHECK_MS, within } from '../code/notes'
+import { secretsToSave } from '../code/secrets'
+import { useCheck } from '../code/use-check'
+import type { StudioClient } from '../home-store'
+import { EditStore, type EditSnapshot } from './edit-store'
+
+export type Done = Extract<Edited, { ok: true }>
+
+export interface Editing {
+  store: EditStore
+  now: EditSnapshot
+  files: PackageFiles
+  model: PackageModel
+  findings: readonly Finding[]
+  /** Nothing can be changed: first the person says whose words stay where two people changed the same. */
+  isLocked: boolean
+  /** Why the last thing was not done. */
+  refusal: EditProblem | null
+  setRefusal(problem: EditProblem | null): void
+  /** What was done last, for a screen reader. */
+  said: string
+  /** Does it as one change, or says why not and gives null. `words` says what it is. */
+  run(commands: Command | readonly Command[], words: string): Done | null
+  /** The same without a word about a refusal, for who asks further. */
+  attempt(commands: Command | readonly Command[], words: string): Edited
+  undo(): void
+  redo(): void
+}
+
+export interface EditingOf {
+  client: StudioClient
+  project: StudioProject
+  version: number
+  files: PackageFiles
+  findings: readonly Finding[]
+  onReload(): Promise<void>
+  keeper?: DraftKeeper
+}
+
+export function useEditing({ client, project, version, files: saved, findings: first, onReload, keeper }: EditingOf): Editing {
+  const { t } = useTranslation()
+  const { orgId } = useCurrentOrg()
+  const userId = useKnownSession().session?.user.id ?? ''
+  const start = useRef({ version, files: saved })
+  /** What the store asks the page for, as it is at that moment. */
+  const page = useRef<{ onReload(): Promise<void>; findingsOf(files: PackageFiles): Promise<readonly Finding[] | null> }>(null!)
+  const store = useMemo(() => {
+    const code = new CodeStore({ client, orgId, projectId: project.id, keeper: keeper ?? draftKeeper({ userId, orgId, projectId: project.id }) }, start.current)
+    return new EditStore({
+      code,
+      onSaved: () => void page.current.onReload(),
+      secretsIn: async (snapshot) => secretsToSave(snapshot, await within(page.current.findingsOf(snapshot.files), WAIT_FOR_CHECK_MS)),
+    })
+  }, [client, orgId, project.id, userId, keeper])
+  const now = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
+  const { files, toDecide, changes } = now.code
+  const { checked, findingsOf } = useCheck(files, first)
+  page.current = { onReload, findingsOf }
+  const { model } = useMemo(() => readPackage(files), [files]).package
+
+  useEffect(() => {
+    void store.open()
+    return () => store.close()
+  }, [store])
+  useEffect(() => store.follow({ version, files: saved }), [store, version, saved])
+  // The network is back: the next try comes now
+  useEffect(() => {
+    const again = () => store.save()
+    window.addEventListener('online', again)
+    return () => window.removeEventListener('online', again)
+  }, [store])
+  const isChanged = changes.size > 0
+  // The tab may be gone a moment after it is out of sight
+  useEffect(() => {
+    if (!isChanged) return
+    const keep = () => store.keepNow()
+    window.addEventListener('beforeunload', keep)
+    window.addEventListener('pagehide', keep)
+    document.addEventListener('visibilitychange', keep)
+    return () => {
+      window.removeEventListener('beforeunload', keep)
+      window.removeEventListener('pagehide', keep)
+      document.removeEventListener('visibilitychange', keep)
+    }
+  }, [store, isChanged])
+
+  const [refusal, setRefusal] = useState<EditProblem | null>(null)
+  const [said, setSaid] = useState('')
+  const attempt = useCallback((commands: Command | readonly Command[], words: string): Edited => {
+    const done = store.do(commands, words)
+    setRefusal(null)
+    if (done.ok && done.change.size > 0) setSaid(words)
+    return done
+  }, [store])
+  const run = useCallback((commands: Command | readonly Command[], words: string): Done | null => {
+    const done = attempt(commands, words)
+    if (done.ok) return done
+    setRefusal(done.problem)
+    return null
+  }, [attempt])
+  const takeBack = useCallback((what: 'undo' | 'redo') => {
+    const words = store.getSnapshot()[what]
+    const say = (one: string) => t(what === 'undo' ? 'studio.edit.undo.did' : 'studio.edit.redo.did', { what: one })
+    const how = store[what](say)
+    setRefusal(how === 'changed_since' ? { code: 'by_hand', message: t('studio.edit.changedSince', { what: words }) } : null)
+    if (how === 'done') setSaid(say(words ?? ''))
+  }, [store, t])
+  const undo = useCallback(() => takeBack('undo'), [takeBack])
+  const redo = useCallback(() => takeBack('redo'), [takeBack])
+  return { store, now, files, model, findings: checked.findings, isLocked: toDecide.size > 0, refusal, setRefusal, said, run, attempt, undo, redo }
+}

@@ -23,7 +23,7 @@ export interface StepDetailsProps {
 const LABEL = 'text-label-sm font-medium text-secondary'
 
 /** The lines of a step in the file of the workflow, and the whole file of what it uses. */
-function InFile({ files, file, at }: { files: PackageFiles; file: string; at: PictureStep['path'] }) {
+function InFile({ files, file, at, hasLink = true }: { files: PackageFiles; file: string; at: PictureStep['path']; hasLink?: boolean }) {
   const { t } = useTranslation()
   const id = useId()
   const lines = useMemo(() => lookAt(files, file)?.linesOf(at), [files, file, at])
@@ -33,7 +33,7 @@ function InFile({ files, file, at }: { files: PackageFiles; file: string; at: Pi
         <h4 id={id} className="text-label-sm font-medium wrap-anywhere">
           {lines ? t('studio.canvas.lines', { file, from: lines.from, to: lines.to }) : t('studio.canvas.noFile', { file })}
         </h4>
-        {lines && <ShowInCode file={file} line={lines.from} />}
+        {lines && hasLink && <ShowInCode file={file} line={lines.from} />}
       </div>
       {lines && (
         // A long line scrolls inside, with the keyboard too
@@ -54,27 +54,12 @@ function InFile({ files, file, at }: { files: PackageFiles; file: string; at: Pi
 
 const WHOLE_FILE: PictureStep['path'] = []
 
-/** The reference is its heading, which gets the focus when the page beside the picture opens. */
-export const StepDetails = forwardRef<HTMLHeadingElement, StepDetailsProps>(function StepDetails({ step, context, files, path, onClose, more }, heading) {
+/** What has to be repaired at a step, and what a person should look at. */
+export function StepFindings({ step }: { step: PictureStep }) {
   const { t } = useTranslation()
-  const id = useId()
-  const Icon = iconOf(step.known)
   const warnings = step.findings.filter((finding) => !isError(finding))
-  const rows = useMemo(() => rowsOf(context, step), [context, step])
   return (
-    <section aria-labelledby={id} className="flex min-w-0 flex-col gap-4 text-label" data-step-details={step.id}>
-      <header className="flex min-w-0 items-start gap-2">
-        <div className="min-w-0 flex-1">
-          <p className={`flex items-center gap-1.5 ${LABEL}`}><Icon aria-hidden="true" className="size-4 shrink-0" />{kindWord(t, step)}</p>
-          <h3 id={id} ref={heading} tabIndex={-1} dir="auto" className="text-label-lg font-semibold outline-none wrap-anywhere">{step.title || t('studio.canvas.noTitle')}</h3>
-        </div>
-        <button type="button" onClick={onClose} aria-label={t('studio.canvas.closeDetails', { title: step.title || t('studio.canvas.noTitle') })} className="grid size-8 shrink-0 place-items-center rounded-md text-secondary hover:bg-fill-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" data-close-details="">
-          <X aria-hidden="true" className="size-4" />
-        </button>
-      </header>
-      {more}
-      <p className="text-secondary">{kindAbout(t, step)}</p>
-      {typeof step.value.description === 'string' && <p dir="auto" className="whitespace-pre-line wrap-anywhere">{step.value.description}</p>}
+    <>
       {isWrong(step) && (
         <div className="flex min-w-0 flex-col gap-2 rounded-md border border-destructive p-3" data-step-findings="">
           <h4 className="flex items-center gap-1.5 text-label-sm font-medium text-destructive"><TriangleAlert aria-hidden="true" className="size-4 shrink-0" />{t('studio.canvas.toRepair')}</h4>
@@ -92,6 +77,16 @@ export const StepDetails = forwardRef<HTMLHeadingElement, StepDetailsProps>(func
           </ul>
         </div>
       )}
+    </>
+  )
+}
+
+/** The step in words, and its lines in the files. The form of a step has the link to its lines somewhere else (`hasLink`). */
+export function StepInWords({ step, context, files, path, hasLink }: Pick<StepDetailsProps, 'step' | 'context' | 'files' | 'path'> & { hasLink?: boolean }) {
+  const { t } = useTranslation()
+  const rows = useMemo(() => rowsOf(context, step), [context, step])
+  return (
+    <>
       <dl className="flex min-w-0 flex-col gap-3">
         {rows.map(({ label, text }) => (
           <div key={label} className="min-w-0">
@@ -106,8 +101,33 @@ export const StepDetails = forwardRef<HTMLHeadingElement, StepDetailsProps>(func
           </div>
         )}
       </dl>
-      <InFile files={files} file={path} at={step.path} />
+      <InFile files={files} file={path} at={step.path} hasLink={hasLink} />
       {filesOfStep(step).map((file) => <InFile key={file} files={files} file={file} at={WHOLE_FILE} />)}
+    </>
+  )
+}
+
+/** The reference is its heading, which gets the focus when the page beside the picture opens. */
+export const StepDetails = forwardRef<HTMLHeadingElement, StepDetailsProps>(function StepDetails({ step, context, files, path, onClose, more }, heading) {
+  const { t } = useTranslation()
+  const id = useId()
+  const Icon = iconOf(step.known)
+  return (
+    <section aria-labelledby={id} className="flex min-w-0 flex-col gap-4 text-label" data-step-details={step.id}>
+      <header className="flex min-w-0 items-start gap-2">
+        <div className="min-w-0 flex-1">
+          <p className={`flex items-center gap-1.5 ${LABEL}`}><Icon aria-hidden="true" className="size-4 shrink-0" />{kindWord(t, step)}</p>
+          <h3 id={id} ref={heading} tabIndex={-1} dir="auto" className="text-label-lg font-semibold outline-none wrap-anywhere">{step.title || t('studio.canvas.noTitle')}</h3>
+        </div>
+        <button type="button" onClick={onClose} aria-label={t('studio.canvas.closeDetails', { title: step.title || t('studio.canvas.noTitle') })} className="grid size-8 shrink-0 place-items-center rounded-md text-secondary hover:bg-fill-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" data-close-details="">
+          <X aria-hidden="true" className="size-4" />
+        </button>
+      </header>
+      {more}
+      <p className="text-secondary">{kindAbout(t, step)}</p>
+      {typeof step.value.description === 'string' && <p dir="auto" className="whitespace-pre-line wrap-anywhere">{step.value.description}</p>}
+      <StepFindings step={step} />
+      <StepInWords step={step} context={context} files={files} path={path} />
     </section>
   )
 })

@@ -9,11 +9,9 @@ import { useTranslation } from 'react-i18next'
 import { Plus } from 'lucide-react'
 import type { Undecided } from '@nexgile/agent-spec/merge'
 import { STUDIO_PROJECT_LIMITS } from '@nexgile/platform-client'
-import { formatDateTime } from '../../format'
-import { RequestError } from '../../notifications/RequestError'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
-import { reasonOf, statusOf } from '../../shell/errors'
+import { statusOf } from '../../shell/errors'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { guardLeaving, navigateShell, useShellSearch } from '../../shell/router'
@@ -24,7 +22,6 @@ import { FOCUS, LINK } from '../changes/parts'
 import type { StudioClient } from '../home-store'
 import { studioProjectPath } from '../paths'
 import type { ProjectViewProps } from '../project/views'
-import { studioProblem } from '../studio-errors'
 import { CodeStore, textNow, textOf, type CodeSnapshot } from './code-store'
 import { DecideFile, DecidePlaces, ToDecideNote } from './Decide'
 import { Editor, type EditorHandle } from './Editor'
@@ -34,9 +31,10 @@ import { FileChoice, FileList } from './FileList'
 import type { Found } from './find'
 import { FindInFiles } from './FindInFiles'
 import { FindingsPanel } from './FindingsPanel'
-import { draftKeeper, type DraftKeeper, type KeptDraft } from './kept-drafts'
+import { draftKeeper, type DraftKeeper } from './kept-drafts'
 import { isFindInFiles, isKey } from './keys'
 import { DropFileDialog, NewFileDialog } from './NewFile'
+import { KeptDrafts, LINE, Refused, SecretsDialog, WAIT_FOR_CHECK_MS, within } from './notes'
 import { secretsToSave, type SecretLine } from './secrets'
 import { stepAtLine, workflowIn } from './step-at-line'
 import { useCheck } from './use-check'
@@ -61,86 +59,6 @@ function keepTabMoves(moves: boolean): void {
 
 /** Where words stand in a line, to select them. */
 type Words = Pick<Found, 'at' | 'length'>
-
-/** A save waits this long for the check, which looks for keys and passwords. */
-const WAIT_FOR_CHECK_MS = 3_000
-const within = <T,>(promise: Promise<T>, ms: number): Promise<T | null> => new Promise((resolve) => {
-  const timer = setTimeout(() => resolve(null), ms)
-  void promise.then((value) => { clearTimeout(timer); resolve(value) })
-})
-
-const LINE = 'flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-border px-3 py-2 text-label-sm sm:px-4'
-
-/** What was not saved in an earlier visit. */
-function KeptDrafts({ kept, onGoOn, onThrowAway }: { kept: readonly KeptDraft[]; onGoOn(draft: KeptDraft): void; onThrowAway(draft: KeptDraft): void }) {
-  const { t } = useTranslation()
-  return kept.map((draft) => (
-    <div key={draft.id} className={`${LINE} bg-fill-selected`} data-kept-draft={draft.id}>
-      <p className="min-w-0 flex-1 basis-72 wrap-anywhere">{t('studio.code.kept.about', { count: draft.changes.length, time: formatDateTime(new Date(draft.at).toISOString()), version: draft.base })}</p>
-      <div className="flex flex-wrap gap-2">
-        <PrimaryButton onClick={() => onGoOn(draft)}>{t('studio.code.kept.goOn')}</PrimaryButton>
-        <SecondaryButton onClick={() => onThrowAway(draft)}>{t('studio.code.kept.throwAway')}</SecondaryButton>
-      </div>
-    </div>
-  ))
-}
-
-/** Why the last save made no version. */
-function Refused({ code, versionsPath, onOpen }: { code: CodeSnapshot; versionsPath: string; onOpen(path: string, line?: number): void }) {
-  const { t } = useTranslation()
-  if (code.unreadable.length > 0) {
-    return (
-      <div className={`${LINE} flex-col items-stretch`} data-unreadable={code.unreadable.length}>
-        <p className="font-medium text-destructive">{t('studio.code.unreadable', { count: code.unreadable.length })}</p>
-        <ul role="list" className="flex min-w-0 flex-col gap-1">
-          {code.unreadable.map(({ file, line, message }) => (
-            <li key={file} className="min-w-0 wrap-anywhere">
-              <button type="button" onClick={() => onOpen(file, line)} className={`max-w-full rounded-sm text-start font-mono text-accent underline-offset-2 hover:underline ${FOCUS}`}>{line === undefined ? file : t('studio.canvas.place', { file, line })}</button>
-              {' '}<span dir="auto">{message}</span>
-            </li>
-          ))}
-        </ul>
-      </div>
-    )
-  }
-  if (code.refused === null) return null
-  if (reasonOf(code.refused) === 'same_place_changed') {
-    return (
-      <div className={LINE} data-code-conflict="">
-        <p className="min-w-0 flex-1 basis-72 font-medium text-destructive">{t('studio.code.conflict')}</p>
-        <ShellLink href={versionsPath} className={LINK}>{t('studio.code.compare')}</ShellLink>
-      </div>
-    )
-  }
-  const problem = studioProblem(code.refused)
-  return problem.silent ? null : <div className={LINE} data-studio-problem={problem.key}><RequestError problem={problem} /></div>
-}
-
-/** The most lines that the question names. */
-const MOST_NAMED = 10
-
-/** A key or a password is about to be kept for good. */
-function SecretsDialog({ places, isSaving, onClose, onShow, onSave }: { places: readonly SecretLine[]; isSaving: boolean; onClose(): void; onShow(): void; onSave(): void }) {
-  const { t } = useTranslation()
-  return (
-    <SettingsDialog
-      name="save-secrets" title={t('studio.code.secrets.title')} busy={isSaving} onClose={onClose} onSubmit={onShow}
-      description={<p>{t('studio.code.secrets.about', { count: places.length })}</p>}
-      actions={
-        <>
-          <SecondaryButton onClick={onClose} disabled={isSaving}>{t('studio.code.secrets.notNow')}</SecondaryButton>
-          <SecondaryButton onClick={onSave} disabled={isSaving} data-save-secrets="">{t('studio.code.secrets.saveAnyway')}</SecondaryButton>
-          <PrimaryButton type="submit" disabled={isSaving}>{t('studio.code.secrets.show')}</PrimaryButton>
-        </>
-      }
-    >
-      <ul role="list" dir="ltr" className="flex min-w-0 flex-col gap-1 font-mono text-label-sm wrap-anywhere">
-        {places.slice(0, MOST_NAMED).map(({ file, line }) => <li key={`${file}:${line}`} data-secret-line={line}>{t('studio.canvas.place', { file, line })}</li>)}
-        {places.length > MOST_NAMED && <li>{t('studio.code.findings.more', { count: places.length - MOST_NAMED })}</li>}
-      </ul>
-    </SettingsDialog>
-  )
-}
 
 export default function CodeView({ project, version, files, findings, mayEdit, onReload, client = platform, keeper }: ProjectViewProps & { client?: StudioClient; keeper?: DraftKeeper }) {
   const { t } = useTranslation()

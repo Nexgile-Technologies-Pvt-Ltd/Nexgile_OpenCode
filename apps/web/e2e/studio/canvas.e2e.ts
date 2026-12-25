@@ -231,6 +231,9 @@ test('everything with the keyboard, in the picture and in the list', async ({ pa
   await expectAccessible(page)
   await page.keyboard.press('Escape')
   await expect(step(page, 'look')).toBeFocused()
+  // Who may change the workflow finds the place for a new step between them
+  await page.keyboard.press('Tab')
+  await expect(page.locator('[data-insert="after:look"]')).toBeFocused()
   await page.keyboard.press('Tab')
   expect(await focused(page)).toBe('judge')
   await page.keyboard.press('Enter')

@@ -22,7 +22,7 @@ export const KIND_WORDS: Readonly<Record<StepKind, string>> = {
   code: 'studio.canvas.kind.code', workflow: 'studio.canvas.kind.workflow', end: 'studio.canvas.kind.end',
 }
 /** What a kind of step does, in a sentence for somebody who sees it for the first time. */
-const KIND_ABOUT: Readonly<Record<StepKind, string>> = {
+export const KIND_ABOUT: Readonly<Record<StepKind, string>> = {
   agent: 'studio.canvas.about.agent', read: 'studio.canvas.about.read', rule: 'studio.canvas.about.rule', action: 'studio.canvas.about.action', ask: 'studio.canvas.about.ask',
   choose: 'studio.canvas.about.choose', parallel: 'studio.canvas.about.parallel', each: 'studio.canvas.about.each', repeat: 'studio.canvas.about.repeat', wait: 'studio.canvas.about.wait',
   code: 'studio.canvas.about.code', workflow: 'studio.canvas.about.workflow', end: 'studio.canvas.about.end',
@@ -66,6 +66,7 @@ function whatWords(context: Context, step: PictureStep): string {
     case 'wait':
       if (field('for')) return t('studio.canvas.what.waitFor', { time: durationWords(t, field('for')) })
       if (field('until')) return t('studio.canvas.what.waitUntil', { moment: expressionWords(t, field('until'), titles) })
+      if (!field('event')) return '…'
       return t('studio.canvas.what.waitEvent', { event: given('event'), time: durationWords(t, given('deadline')) })
     case 'code': return t('studio.canvas.what.code', { name: given('function'), system: given('connection') })
     case 'workflow': return usedTitle(model.workflows, given('workflow'))

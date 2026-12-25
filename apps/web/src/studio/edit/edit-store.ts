@@ -1,0 +1,299 @@
+/**
+ * Changing a project on the canvas (STU-5): each finished change is a command of `@nexgile/agent-spec/edit`, can be taken back, and is saved
+ * by itself as a version. Below it is the store of the code editor (`code/code-store.ts`), which joins what two people change, keeps what is
+ * not saved in this browser, and never makes two versions of one save.
+ *
+ * Without a network the work goes on. What is not saved is sent as soon as the service answers again.
+ */
+import { edit, undo, type Change, type Command, type Edited, type EditProblem } from '@nexgile/agent-spec/edit'
+import type { PackageFiles } from '@nexgile/agent-spec/files'
+import type { Undecided } from '@nexgile/agent-spec/merge'
+import { STUDIO_PROJECT_LIMITS } from '@nexgile/platform-client'
+import { codeOf, statusOf } from '../../shell/errors'
+import { textOf, type CodeSnapshot, type CodeStore } from '../code/code-store'
+import type { KeptDraft } from '../code/kept-drafts'
+import type { SecretLine } from '../code/secrets'
+
+export interface EditSnapshot {
+  code: CodeSnapshot
+  /** What the next undo takes back and the next redo does again, in words. Null: there is none. */
+  undo: string | null
+  redo: string | null
+  /** A save is on its way, or is about to be. */
+  isSaving: boolean
+  /** The service does not answer. It is tried again by itself. */
+  isWaiting: boolean
+  /** These lines look like a key or a password. Nothing is saved before the person says so. */
+  secrets: readonly SecretLine[]
+}
+
+interface Done {
+  change: Change
+  words: string
+}
+
+export interface EditStoreDeps {
+  code: CodeStore
+  /** A version was made, or the project is not what the page shows any more. */
+  onSaved(): void
+  /** Keys and passwords in what is about to be saved. */
+  secretsIn?(code: CodeSnapshot): Promise<readonly SecretLine[]>
+  /** Resolves after this time, or when `wake` is called. */
+  wait?(ms: number, wake: Promise<void>): Promise<void>
+}
+
+const MOST_STEPS = 200
+/** How long to wait before the next try. The last one is used from then on. */
+const WAITS_MS = [1_000, 2_000, 5_000, 10_000] as const
+
+const waitFor = (ms: number, wake: Promise<void>): Promise<void> => new Promise((resolve) => {
+  const timer = setTimeout(resolve, ms)
+  void wake.then(() => {
+    clearTimeout(timer)
+    resolve()
+  })
+})
+
+/** The service was not there or had too much to do. The same save can work a moment later. */
+const isPassing = (error: unknown): boolean => {
+  const [code, status] = [codeOf(error), statusOf(error)]
+  return code === 'network' || code === 'timeout' || status === 429 || (status !== undefined && status !== null && status >= 500)
+}
+
+export type Refused = { ok: false; problem: EditProblem }
+export type TakenBack = 'done' | 'nothing' | 'changed_since'
+
+export class EditStore {
+  private snapshot: EditSnapshot
+  private past: Done[] = []
+  private future: Done[] = []
+  /** What was done since the last version, for the list of versions. */
+  private words: string[] = []
+  private saving: Promise<void> | null = null
+  private wake: () => void = () => {}
+  /** Somebody asked for a save while one was on its way: another one follows, also when that one was refused. */
+  private asked = false
+  /** The person has seen these lines and wants them saved. */
+  private allowed = new Set<string>()
+  private isOpen = false
+  private readonly listeners = new Set<() => void>()
+
+  constructor(private readonly deps: EditStoreDeps) {
+    this.snapshot = { code: deps.code.getSnapshot(), undo: null, redo: null, isSaving: false, isWaiting: false, secrets: [] }
+    deps.code.subscribe(() => this.set({ code: deps.code.getSnapshot() }))
+  }
+
+  readonly subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener)
+    return () => this.listeners.delete(listener)
+  }
+
+  readonly getSnapshot = (): EditSnapshot => this.snapshot
+
+  get files(): PackageFiles {
+    return this.deps.code.getSnapshot().files
+  }
+
+  async open(): Promise<void> {
+    this.isOpen = true
+    await this.deps.code.open()
+  }
+
+  /** The page goes away. A save that is on its way comes to its end, and what cannot be saved now stays in this browser. */
+  close(): void {
+    this.isOpen = false
+    this.deps.code.keepNow()
+    this.wake()
+    void (this.saving ?? Promise.resolve()).then(() => { if (!this.isOpen) this.deps.code.close() })
+  }
+
+  /** Does one or several commands as one change, or none of them. `words` says what it is, for the list of versions and for undo. */
+  do(commands: Command | readonly Command[], words: string): Edited {
+    const before = this.files
+    let last: Extract<Edited, { ok: true }> = { ok: true, files: before, change: new Map() }
+    const change = new Map<string, { before: string | null; after: string | null }>()
+    for (const command of [commands].flat() as Command[]) {
+      const done = edit(last.files, command)
+      if (!done.ok) return done
+      for (const [path, { before: was, after }] of done.change) change.set(path, { before: change.has(path) ? change.get(path)!.before : was, after })
+      last = done
+    }
+    if (change.size > 0) {
+      this.past = [...this.past, { change, words }].slice(-MOST_STEPS)
+      this.future = []
+      this.put(last.files, change, words)
+    }
+    return { ...last, change }
+  }
+
+  /** `say` makes the words for the list of versions from those of the change. */
+  undo(say: (words: string) => string): TakenBack {
+    const last = this.past.at(-1)
+    if (!last) return 'nothing'
+    this.past = this.past.slice(0, -1)
+    const back = this.takeBack(last, say)
+    if (back.change) this.future = [...this.future, { change: back.change, words: last.words }]
+    this.tell()
+    return back.how
+  }
+
+  redo(say: (words: string) => string): TakenBack {
+    const last = this.future.at(-1)
+    if (!last) return 'nothing'
+    this.future = this.future.slice(0, -1)
+    const back = this.takeBack(last, say)
+    if (back.change) this.past = [...this.past, { change: back.change, words: last.words }]
+    this.tell()
+    return back.how
+  }
+
+  /** Taking an undo back is the redo, so both do the same. Where somebody else has changed the same since, nothing happens. */
+  private takeBack({ change, words }: Done, say: (words: string) => string): { how: TakenBack; change?: Change } {
+    const back = undo(this.files, change)
+    if (!back.ok) return { how: 'changed_since' }
+    if (back.change.size === 0) return { how: 'nothing' }
+    this.put(back.files, back.change, say(words))
+    return { how: 'done', change: back.change }
+  }
+
+  private put(files: PackageFiles, change: Change, words: string): void {
+    const { code } = this.deps
+    for (const [path, { after }] of change) code.change(path, after === null ? null : textOf(files, path)!)
+    // Back to what the version says: there is nothing to tell of
+    this.words = code.getSnapshot().changes.size === 0 ? [] : [...this.words, words]
+    this.tell()
+    this.save()
+  }
+
+  /** Saves what is not saved yet. By itself after each change, and by the person after something was in the way. */
+  save(): void {
+    if (this.saving) {
+      this.asked = true
+      return this.wake()
+    }
+    this.asked = false
+    this.set({ isSaving: true })
+    this.saving = this.saveAll().finally(() => {
+      this.saving = null
+      this.set({ isSaving: false, isWaiting: false })
+      if (this.isOpen && this.asked && this.canSave()) this.save()
+    })
+  }
+
+  private canSave(): boolean {
+    const { changes, toDecide } = this.deps.code.getSnapshot()
+    return changes.size > 0 && toDecide.size === 0 && this.snapshot.secrets.length === 0
+  }
+
+  private async saveAll(): Promise<void> {
+    const { code, onSaved, wait = waitFor } = this.deps
+    for (let tries = 0; this.canSave();) {
+      if (await this.hasSecrets()) return
+      const sent = this.words
+      if (await code.save(messageOf(sent))) {
+        tries = 0
+        this.words = this.words.slice(sent.length)
+        this.set({ isWaiting: false })
+        onSaved()
+        continue
+      }
+      const { refused, toDecide } = code.getSnapshot()
+      if (toDecide.size > 0) return onSaved()
+      if (!isPassing(refused)) {
+        // The page finds out what became of the project, for example that somebody deleted it
+        if (statusOf(refused) === 404 || statusOf(refused) === 403) onSaved()
+        return
+      }
+      if (!this.isOpen) return
+      this.set({ isWaiting: true })
+      await wait(WAITS_MS[Math.min(tries++, WAITS_MS.length - 1)]!, new Promise((resolve) => { this.wake = resolve }))
+    }
+  }
+
+  private async hasSecrets(): Promise<boolean> {
+    const found = ((await this.deps.secretsIn?.(this.deps.code.getSnapshot())) ?? []).filter((one) => !this.allowed.has(this.lineAt(one)))
+    if (found.length > 0) this.set({ secrets: found })
+    return found.length > 0
+  }
+  private lineAt({ file, line }: SecretLine): string {
+    return `${file}\n${(textOf(this.files, file) ?? '').split('\n')[line - 1]?.trim() ?? ''}`
+  }
+
+  /** The person says that these lines are no secret, or that they may be kept. */
+  allowSecrets(): void {
+    for (const one of this.snapshot.secrets) this.allowed.add(this.lineAt(one))
+    this.set({ secrets: [] })
+    this.save()
+  }
+  /** The person takes them out first. The next change is looked at again. */
+  leaveSecrets(): void {
+    this.set({ secrets: [] })
+  }
+
+  /** Writes what is not saved into this browser now: the tab may be closed at any moment. */
+  keepNow(): void {
+    this.deps.code.keepNow()
+  }
+  /** Goes on with what an earlier visit left, and saves it. */
+  async goOnWith(draft: KeptDraft): Promise<void> {
+    await this.deps.code.goOnWith(draft)
+    this.save()
+  }
+  throwAway(draft: KeptDraft): Promise<void> {
+    return this.deps.code.throwAway(draft)
+  }
+
+  /** Two people changed the same place: the words of the other person come there, or the own ones stay. After the last one it is saved. */
+  decidePlace(path: string, index: number, takeTheirs: boolean): void {
+    const about = this.snapshot.code.toDecide.get(path)
+    const text = textOf(this.files, path)
+    if (about?.kind !== 'places' || text === undefined || !about.places[index]) return
+    const decided = withPlace(text, about.places, index, takeTheirs)
+    this.deps.code.change(path, decided.text, decided.places)
+    this.save()
+  }
+  /** One of both deleted the file. */
+  decideFile(path: string, takeTheirs: boolean): void {
+    this.deps.code.decide(path, takeTheirs)
+    this.save()
+  }
+
+  /** The page has the newest version. */
+  follow(newest: { version: number; files: PackageFiles }): void {
+    this.deps.code.follow(newest)
+  }
+
+  private tell(): void {
+    this.set({ undo: this.past.at(-1)?.words ?? null, redo: this.future.at(-1)?.words ?? null })
+  }
+
+  private set(next: Partial<EditSnapshot>): void {
+    this.snapshot = { ...this.snapshot, ...next }
+    for (const listener of [...this.listeners]) listener()
+  }
+}
+
+/** The text after one place is decided, and where the others stand in it. */
+export function withPlace(text: string, places: readonly Undecided[], index: number, takeTheirs: boolean): { text: string; places: readonly Undecided[] } {
+  const { from, to, theirs } = places[index]!
+  const said = takeTheirs ? theirs : text.slice(from, to)
+  const longer = said.length - (to - from)
+  return {
+    text: text.slice(0, from) + said + text.slice(to),
+    places: places.flatMap((place, at) => (at === index ? [] : [place.from >= to ? { ...place, from: place.from + longer, to: place.to + longer } : place])),
+  }
+}
+
+/** Line breaks and signs that turn the writing around: a title may have them, and the list of versions does not take them. */
+const NOT_IN_A_LINE = /[\p{Cc}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]+/gu
+
+/** The sentences of all changes that go into one version, as many as there is room for. */
+export function messageOf(words: readonly string[]): string {
+  let message = ''
+  for (const one of new Set(words.map((sentence) => sentence.replace(NOT_IN_A_LINE, ' ').trim()))) {
+    const longer = message === '' ? one : `${message} ${one}`
+    if (longer.length > STUDIO_PROJECT_LIMITS.message) return message === '' ? one.slice(0, STUDIO_PROJECT_LIMITS.message) : message
+    message = longer
+  }
+  return message
+}

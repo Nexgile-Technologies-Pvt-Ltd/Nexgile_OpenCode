@@ -1,0 +1,69 @@
+/** The side page of a step for who may change it: what can be done with it, its form, and below it the same in words. */
+import { forwardRef, useMemo } from 'react'
+import { useTranslation } from 'react-i18next'
+import { ArrowDown, ArrowUp, CopyPlus, MoveRight, Trash2 } from 'lucide-react'
+import { lookAt } from '@nexgile/agent-spec/files'
+import type { PartName } from '@nexgile/agent-spec/schema'
+import { kindAbout, kindWord, type Context } from '../canvas/facts'
+import { ShowInCode } from '../canvas/in-code'
+import type { Picture, PictureStep } from '../canvas/picture'
+import { iconOf } from '../canvas/shapes'
+import { StepFindings, StepInWords } from '../canvas/StepDetails'
+import { FOCUS } from '../changes/parts'
+import { Panel, PANEL_BUTTON } from './panel'
+import { oneUpOrDown, stepAt } from './places'
+import { ThingForm } from './ThingForm'
+import type { Editing } from './use-editing'
+
+export interface StepPanelProps {
+  editing: Editing
+  context: Context
+  picture: Picture
+  step: PictureStep
+  /** The file of the workflow. */
+  path: string
+  onClose(): void
+  onMove(by: 1 | -1): void
+  onMoveTo(): void
+  onCopy(): void
+  onRemove(): void
+  onOpenThing(part: PartName, id: string): void
+  onNewThing(part: PartName, use: (id: string) => void): void
+  onRenamed(id: string): void
+}
+
+/** Whoever chose the kind of a step does not choose it again: another kind has other fields. */
+const isHidden = (at: number) => (path: readonly (string | number)[]) => path.length === at + 1 && path.at(-1) === 'kind'
+
+export const StepPanel = forwardRef<HTMLHeadingElement, StepPanelProps>(function StepPanel({ editing, context, picture, step, path, onClose, onMove, onMoveTo, onCopy, onRemove, onOpenThing, onNewThing, onRenamed }, heading) {
+  const { t } = useTranslation()
+  const title = step.title || t('studio.canvas.noTitle')
+  const Icon = iconOf(step.known)
+  const { isLocked, files } = editing
+  const line = useMemo(() => lookAt(files, path)?.linesOf(step.path)?.from, [files, path, step.path])
+  const [up, down] = [oneUpOrDown(picture, step, -1), oneUpOrDown(picture, step, 1)]
+  const does = [
+    { name: 'up', Icon: ArrowUp, act: () => onMove(-1), disabled: !up }, { name: 'down', Icon: ArrowDown, act: () => onMove(1), disabled: !down },
+    { name: 'moveTo', Icon: MoveRight, act: onMoveTo, disabled: false }, { name: 'copy', Icon: CopyPlus, act: onCopy, disabled: false }, { name: 'remove', Icon: Trash2, act: onRemove, disabled: false },
+  ] as const
+  return (
+    <Panel ref={heading} kind={<><Icon aria-hidden="true" className="size-4 shrink-0" />{kindWord(t, step)}</>} title={title} onClose={onClose} data-step-details={step.id} data-step-form="">
+      <p className="text-secondary">{kindAbout(t, step)}</p>
+      <div role="group" aria-label={t('studio.edit.step.label', { title })} className="flex min-w-0 flex-wrap gap-1.5">
+        {does.map(({ name, Icon: Sign, act, disabled }) => (
+          // Where it cannot go it stays in the order of Tab, and says why
+          <button key={name} type="button" aria-disabled={disabled || undefined} disabled={isLocked} onClick={() => { if (!disabled) act() }} title={disabled ? t(name === 'up' ? 'studio.edit.step.upNot' : 'studio.edit.step.downNot') : undefined} className={`${PANEL_BUTTON} aria-disabled:opacity-50`} data-step-do={name}>
+            <Sign aria-hidden="true" className={`size-4 shrink-0 ${name === 'moveTo' ? 'rtl:rotate-180' : ''}`} />{t(`studio.edit.step.${name}`)}
+          </button>
+        ))}
+      </div>
+      <StepFindings step={step} />
+      <ThingForm editing={editing} file={path} path={step.path} step={stepAt(picture, step)} title={title} isHidden={isHidden(step.path.length)} onOpen={onOpenThing} onNew={onNewThing} onRenamed={onRenamed} />
+      {line !== undefined && <div className="border-t border-border pt-3"><ShowInCode file={path} line={line} /></div>}
+      <details className="min-w-0" data-in-words="">
+        <summary className={`w-fit cursor-pointer rounded-sm text-label-sm font-medium ${FOCUS}`}>{t('studio.edit.step.inWords')}</summary>
+        <div className="mt-3 flex min-w-0 flex-col gap-4"><StepInWords step={step} context={context} files={editing.files} path={path} hasLink={false} /></div>
+      </details>
+    </Panel>
+  )
+})

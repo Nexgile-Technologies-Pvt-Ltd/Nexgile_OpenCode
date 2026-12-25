@@ -1,0 +1,361 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`a new step of the kind "agent" says what it is, and asks for everything else 1`] = `
+{
+  "missing": [
+    "agent",
+  ],
+}
+`;
+
+exports[`a new step of the kind "read" says what it is, and asks for everything else 1`] = `
+{
+  "missing": [
+    "read",
+  ],
+}
+`;
+
+exports[`a new step of the kind "rule" says what it is, and asks for everything else 1`] = `
+{
+  "missing": [
+    "rule",
+  ],
+}
+`;
+
+exports[`a new step of the kind "action" says what it is, and asks for everything else 1`] = `
+{
+  "missing": [
+    "action",
+  ],
+}
+`;
+
+exports[`a new step of the kind "ask" says what it is, and asks for everything else 1`] = `
+{
+  "missing": [
+    "to",
+    "question",
+    "form",
+    "deadline",
+  ],
+}
+`;
+
+exports[`a new step of the kind "choose" says what it is, and asks for everything else 1`] = `
+{
+  "missing": [],
+}
+`;
+
+exports[`a new step of the kind "parallel" says what it is, and asks for everything else 1`] = `
+{
+  "missing": [],
+}
+`;
+
+exports[`a new step of the kind "each" says what it is, and asks for everything else 1`] = `
+{
+  "missing": [
+    "items",
+    "at_once",
+    "max",
+  ],
+}
+`;
+
+exports[`a new step of the kind "repeat" says what it is, and asks for everything else 1`] = `
+{
+  "missing": [
+    "until",
+    "max",
+  ],
+}
+`;
+
+exports[`a new step of the kind "wait" says what it is, and asks for everything else 1`] = `
+{
+  "missing": [],
+}
+`;
+
+exports[`a new step of the kind "code" says what it is, and asks for everything else 1`] = `
+{
+  "missing": [
+    "connection",
+    "function",
+    "version",
+    "output",
+  ],
+}
+`;
+
+exports[`a new step of the kind "workflow" says what it is, and asks for everything else 1`] = `
+{
+  "missing": [
+    "workflow",
+  ],
+}
+`;
+
+exports[`a new step of the kind "end" says what it is, and asks for everything else 1`] = `
+{
+  "missing": [
+    "result",
+  ],
+}
+`;
+
+exports[`a new thing in "agents" is there under its name, and asks for what is a decision 1`] = `
+{
+  "missing": [
+    "role",
+    "instructions",
+    "model",
+    "budget",
+    "max_model_calls",
+  ],
+  "value": {
+    "id": "something-new",
+    "input": {
+      "properties": {},
+      "required": [],
+      "type": "object",
+    },
+    "mode": "read",
+    "output": {
+      "properties": {},
+      "required": [],
+      "type": "object",
+    },
+    "title": "Something new",
+    "tools": [],
+  },
+}
+`;
+
+exports[`a new thing in "workflows" is there under its name, and asks for what is a decision 1`] = `
+{
+  "missing": [
+    "deadline",
+  ],
+  "value": {
+    "case": {
+      "key": "\${run.id}",
+    },
+    "id": "something-new",
+    "input": {
+      "properties": {},
+      "required": [],
+      "type": "object",
+    },
+    "steps": [],
+    "time_zone": "Europe/Berlin",
+    "title": "Something new",
+    "triggers": [
+      {
+        "id": "by-hand",
+        "kind": "manual",
+      },
+    ],
+  },
+}
+`;
+
+exports[`a new thing in "objects" is there under its name, and asks for what is a decision 1`] = `
+{
+  "missing": [
+    "source",
+  ],
+  "value": {
+    "fields": {},
+    "id": "something-new",
+    "key": [],
+    "owner": "person:mia@acme.test",
+    "state": "draft",
+    "title": "Something new",
+    "valid": {
+      "from": "2027-01-31",
+      "until": null,
+    },
+  },
+}
+`;
+
+exports[`a new thing in "links" is there under its name, and asks for what is a decision 1`] = `
+{
+  "missing": [
+    "from",
+    "to",
+    "many",
+    "source",
+  ],
+  "value": {
+    "id": "something-new",
+    "owner": "person:mia@acme.test",
+    "state": "draft",
+    "title": "Something new",
+    "valid": {
+      "from": "2027-01-31",
+      "until": null,
+    },
+  },
+}
+`;
+
+exports[`a new thing in "reads" is there under its name, and asks for what is a decision 1`] = `
+{
+  "missing": [
+    "connection",
+    "call",
+    "source",
+  ],
+  "value": {
+    "id": "something-new",
+    "input": {
+      "properties": {},
+      "required": [],
+      "type": "object",
+    },
+    "output": {
+      "properties": {},
+      "required": [],
+      "type": "object",
+    },
+    "owner": "person:mia@acme.test",
+    "state": "draft",
+    "title": "Something new",
+    "valid": {
+      "from": "2027-01-31",
+      "until": null,
+    },
+  },
+}
+`;
+
+exports[`a new thing in "rules" is there under its name, and asks for what is a decision 1`] = `
+{
+  "missing": [
+    "source",
+  ],
+  "value": {
+    "id": "something-new",
+    "input": {
+      "properties": {},
+      "required": [],
+      "type": "object",
+    },
+    "output": {
+      "properties": {},
+      "required": [],
+      "type": "object",
+    },
+    "owner": "person:mia@acme.test",
+    "state": "draft",
+    "title": "Something new",
+    "valid": {
+      "from": "2027-01-31",
+      "until": null,
+    },
+  },
+}
+`;
+
+exports[`a new thing in "actions" is there under its name, and asks for what is a decision 1`] = `
+{
+  "missing": [
+    "object",
+    "connection",
+    "call",
+    "effect",
+    "undo",
+    "key",
+    "key_sent_as",
+    "check",
+    "limit",
+    "approval",
+    "source",
+  ],
+  "value": {
+    "id": "something-new",
+    "input": {
+      "properties": {},
+      "required": [],
+      "type": "object",
+    },
+    "output": {
+      "properties": {},
+      "required": [],
+      "type": "object",
+    },
+    "owner": "person:mia@acme.test",
+    "state": "draft",
+    "title": "Something new",
+    "valid": {
+      "from": "2027-01-31",
+      "until": null,
+    },
+  },
+}
+`;
+
+exports[`a new thing in "policies" is there under its name, and asks for what is a decision 1`] = `
+{
+  "missing": [],
+  "value": 
+"// Write here in one sentence who may do what, and why.
+permit (
+  principal == Agent::"helper",
+  action == Action::"by-search",
+  resource
+);
+"
+,
+}
+`;
+
+exports[`a new thing in "connections" is there under its name, and asks for what is a decision 1`] = `
+{
+  "missing": [
+    "kind",
+    "access",
+  ],
+  "value": {
+    "title": "Something new",
+  },
+}
+`;
+
+exports[`a new thing in "models" is there under its name, and asks for what is a decision 1`] = `
+{
+  "missing": [],
+  "value": {
+    "description": "Something new",
+  },
+}
+`;
+
+exports[`a new thing in "skills" is there under its name, and asks for what is a decision 1`] = `
+{
+  "missing": [],
+  "value": {
+    "body": "",
+    "description": "Something new",
+    "name": "something-new",
+  },
+}
+`;
+
+exports[`a new thing in "tests" is there under its name, and asks for what is a decision 1`] = `
+{
+  "missing": [],
+  "value": {
+    "expect": {},
+    "id": "something-new",
+    "input": {},
+    "title": "Something new",
+    "workflow": "everything",
+  },
+}
+`;

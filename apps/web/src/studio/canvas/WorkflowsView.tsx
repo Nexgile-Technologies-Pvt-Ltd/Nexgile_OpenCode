@@ -2,12 +2,10 @@
  * The workflows of a project as pictures (STU-4). The address keeps the workflow and the step that are open (`?workflow=&step=`), so a
  * link shows the same to everybody, and another view can lead to a step.
  */
-import { useCallback, useId, useMemo } from 'react'
+import { lazy, useCallback, useId, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { PRIMARY_BUTTON_CLASS } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { navigateShell, useShellSearch } from '../../shell/router'
-import { ShellLink } from '../../shell/ShellLink'
 import { studioProjectPath } from '../paths'
 import type { ProjectViewProps } from '../project/views'
 import { InCode } from './in-code'
@@ -15,7 +13,14 @@ import { workflowsOf } from './picture'
 import { Findings } from './Findings'
 import { WorkflowCanvas } from './WorkflowCanvas'
 
-export default function WorkflowsView({ project, files, read, findings, mayEdit }: ProjectViewProps) {
+const EditWorkflows = lazy(() => import('../edit/EditWorkflows'))
+
+/** Who may change the project gets the same picture with the forms (STU-5). */
+export default function WorkflowsView(props: ProjectViewProps) {
+  return props.mayEdit ? <EditWorkflows key={props.project.id} {...props} /> : <ReadWorkflows {...props} />
+}
+
+function ReadWorkflows({ project, files, read, findings }: ProjectViewProps) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const choice = useId()
@@ -35,7 +40,6 @@ export default function WorkflowsView({ project, files, read, findings, mayEdit 
       <div className="flex flex-1 flex-col items-center gap-2 px-4 py-12 text-center" data-no-workflow="">
         <h2 className="text-label-lg font-semibold">{t('studio.canvas.noWorkflowTitle')}</h2>
         <p className="max-w-md text-label text-secondary">{t('studio.canvas.noWorkflow')}</p>
-        {mayEdit && <ShellLink href={studioProjectPath(org.slug, project.id, 'assistant')} className={`${PRIMARY_BUTTON_CLASS} my-1 no-underline`} data-to-assistant="">{t('studio.canvas.toAssistant')}</ShellLink>}
         <InCode hrefOf={hrefOfLine}><Findings findings={findings} /></InCode>
       </div>
     )

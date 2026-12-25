@@ -4,7 +4,7 @@
  *
  * The list is the same content with the same functions. It shows by itself where a picture has no room (`PICTURE_WIDTH`).
  */
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { forwardRef, useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, ChevronUp, List, Maximize, Workflow, ZoomIn, ZoomOut } from 'lucide-react'
 import { lookAt, type PackageFiles, type PackageModel } from '@nexgile/agent-spec/files'
@@ -14,8 +14,8 @@ import { arrange } from './arrange'
 import { searchText, titlesOf, type Context } from './facts'
 import { Findings } from './Findings'
 import { ListView } from './ListView'
-import { nameOfStep, pictureOf, type Finding, type PictureStep, type StepMarks } from './picture'
-import { PictureView } from './PictureView'
+import { nameOfStep, pictureOf, type Finding, type Picture, type PictureStep, type StepMarks } from './picture'
+import { PictureView, type InsertPlace } from './PictureView'
 import { StepDetails } from './StepDetails'
 import { findSteps, fitZoom, nextZoom, pixel, startZoom, ZOOMS } from './view-model'
 import { useEnoughRoom } from './use-enough-room'
@@ -46,6 +46,36 @@ function Tool({ label, onClick, disabled, children, ...rest }: { label: string; 
   return <button type="button" aria-label={label} title={label} onClick={onClick} disabled={disabled} className={`${TOOL} min-w-8`} {...rest}>{children}</button>
 }
 
+/** What a page that changes the workflow (STU-5) brings along. Without it the canvas only shows. */
+export interface CanvasEditing {
+  /** The picture of the page, so that both mean the same steps. */
+  picture: Picture
+  /** In the bar, and below it. */
+  tools: ReactNode
+  notes: ReactNode
+  /** The side page of a step, with its form. The heading gets the focus when it opens. */
+  renderStep(step: PictureStep, heading: Ref<HTMLHeadingElement>, onClose: () => void): ReactNode
+  /** Another page at the side, instead of the one of a step. */
+  aside: ReactNode | null
+  /** The places for a new step, each with a "+". */
+  places: readonly InsertPlace[]
+  onInsert(key: string): void
+  onStart(): void
+  /** Keys and the clipboard, with the step that the person is on. */
+  onKeyDown(event: KeyboardEvent, step: PictureStep | null): void
+  onCopy(event: ClipboardEvent, step: PictureStep | null): void
+  onPaste(event: ClipboardEvent, step: PictureStep | null): void
+}
+export interface CanvasHandle {
+  /** Brings a step into view, by the name that an address has, and with `focus` the keyboard onto it. */
+  show(step: string, focus?: boolean): void
+}
+
+/** The page at the side: beside the picture, or above it where there is no room. */
+export function Aside({ label, isAbove = false, children }: { label: string; isAbove?: boolean; children: ReactNode }) {
+  return <aside aria-label={label} className={`min-w-0 border-t border-border bg-raised p-4 min-[50rem]:w-96 min-[50rem]:shrink-0 min-[50rem]:overflow-y-auto min-[50rem]:border-s min-[50rem]:border-t-0 ${isAbove ? 'max-[49.99rem]:order-first max-[49.99rem]:border-t-0 max-[49.99rem]:border-b' : ''}`} data-canvas-aside="">{children}</aside>
+}
+
 export interface WorkflowCanvasProps {
   files: PackageFiles
   model: PackageModel
@@ -58,13 +88,15 @@ export interface WorkflowCanvasProps {
   marks?: StepMarks
   /** At the beginning of the bar, such as the choice of the workflow. */
   children?: ReactNode
+  editing?: CanvasEditing
 }
 
-export function WorkflowCanvas({ files, model, path, findings, step: wanted, onStep, marks, children }: WorkflowCanvasProps) {
+export const WorkflowCanvas = forwardRef<CanvasHandle, WorkflowCanvasProps>(function WorkflowCanvas({ files, model, path, findings, step: wanted, onStep, marks, children, editing }, handle) {
   const { t } = useTranslation()
   const searchId = useId()
   const content = useMemo(() => lookAt(files, path)?.value, [files, path])
-  const picture = useMemo(() => pictureOf(path, content, findings), [path, content, findings])
+  const given = editing?.picture
+  const picture = useMemo(() => given ?? pictureOf(path, content, findings), [given, path, content, findings])
   const context = useMemo<Context>(() => ({ t, model, titles: titlesOf(picture) }), [t, model, picture])
 
   const [chosen, setChosen] = useState(chosenForm)
@@ -86,25 +118,40 @@ export function WorkflowCanvas({ files, model, path, findings, step: wanted, onS
   }, [picture, wanted])
 
   const root = useRef<HTMLDivElement>(null)
-  const [active, setActive] = useState<string | null>(null)
+  // By its name: a key is a place, and somebody else can put another step there
+  const [activeName, setActiveName] = useState<string | null>(null)
+  const active = useMemo(() => picture.steps.find((step) => nameOfStep(picture, step) === activeName)?.key ?? null, [picture, activeName])
+  const setActive = useCallback((key: string) => {
+    const step = picture.steps.find((one) => one.key === key)
+    if (step) setActiveName(nameOfStep(picture, step))
+  }, [picture])
   const card = useCallback((key: string) => root.current?.querySelector<HTMLElement>(`[data-step-key="${CSS.escape(key)}"]`), [])
   const show = useCallback((key: string) => {
     setActive(key)
     card(key)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-  }, [card])
+  }, [card, setActive])
+  useImperativeHandle(handle, () => ({
+    show(name, focus = false) {
+      const step = picture.steps.find((one) => nameOfStep(picture, one) === name)
+      if (!step) return
+      if (focus) card(step.key)?.focus({ preventScroll: true })
+      show(step.key)
+    },
+  }), [picture, card, show])
 
   // --- One step open -----------------------------------------------------------------------------------------------------------------
 
   const heading = useRef<HTMLHeadingElement>(null)
   const pressed = useRef(false)
   const openKey = open?.key ?? null
+  const openName = open && nameOfStep(picture, open)
   const onOpen = useCallback((key: string) => {
     const step = picture.steps.find((one) => one.key === key)
     if (!step) return
     setActive(key)
     pressed.current = true
     onStep(key === openKey ? null : nameOfStep(picture, step))
-  }, [picture, onStep, openKey])
+  }, [picture, onStep, openKey, setActive])
   const onFinding = (key: string) => {
     if (key !== openKey) onOpen(key)
     else show(key)
@@ -121,7 +168,9 @@ export function WorkflowCanvas({ files, model, path, findings, step: wanted, onS
     // In the list it opens below its own button, which keeps the focus
     if (pressed.current && form === 'picture') heading.current?.focus({ preventScroll: true })
     pressed.current = false
-  }, [openKey, form, show])
+    // Not when the step only stands somewhere else, because somebody put another one before it
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openName, form])
 
   // --- Search ------------------------------------------------------------------------------------------------------------------------
 
@@ -159,18 +208,30 @@ export function WorkflowCanvas({ files, model, path, findings, step: wanted, onS
     if (box && arrangement) setZoom(fitZoom(arrangement, { width: box.clientWidth / pixel(), height: box.clientHeight / pixel() }))
   }
 
+  const activeStep = picture.steps.find(({ key }) => key === active) ?? null
+  /** A dialog that this page opened stands outside of it, and has keys of its own. */
+  const isHere = (event: { currentTarget: Element; target: EventTarget }) => event.currentTarget.contains(event.target as Node)
   const onKeyDown = (event: KeyboardEvent) => {
+    if (!isHere(event)) return
+    editing?.onKeyDown(event, activeStep)
     if (event.key !== 'Escape' || event.defaultPrevented) return
     if (event.target instanceof HTMLInputElement && isSearching) return setQuery('')
     close()
   }
-  const details = (step: PictureStep) => <StepDetails ref={heading} step={step} context={context} files={files} path={path} onClose={close} more={marks?.about(step)} />
-  const views = { picture, context, words, open: openKey, found: foundSet, onActive: setActive, onOpen }
+  const details = (step: PictureStep) => editing?.renderStep(step, heading, close) ?? <StepDetails ref={heading} step={step} context={context} files={files} path={path} onClose={close} more={marks?.about(step)} />
+  const views = { picture, context, words, open: openKey, found: foundSet, onActive: setActive, onOpen, places: editing?.places, onInsert: editing?.onInsert, onStart: editing?.onStart }
+  const aside = editing?.aside ?? null
 
   return (
-    <div ref={root} onKeyDown={onKeyDown} className="flex min-w-0 flex-1 flex-col min-[50rem]:min-h-0" data-workflow-canvas={picture.id} data-canvas-form={form}>
+    <div
+      ref={root} onKeyDown={onKeyDown}
+      onCopy={editing && ((event) => { if (isHere(event)) editing.onCopy(event, activeStep) })}
+      onPaste={editing && ((event) => { if (isHere(event)) editing.onPaste(event, activeStep) })}
+      className="flex min-w-0 flex-1 flex-col min-[50rem]:min-h-0" data-workflow-canvas={picture.id} data-canvas-form={form}
+    >
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-border bg-background px-3 py-2 sm:px-4">
         {children}
+        {editing?.tools}
         <div role="search" className="flex min-w-0 flex-1 basis-56 items-center gap-1">
           <label htmlFor={searchId} className="sr-only">{t('studio.canvas.search.label')}</label>
           <input
@@ -214,6 +275,7 @@ export function WorkflowCanvas({ files, model, path, findings, step: wanted, onS
           </div>
         )}
       </div>
+      {editing?.notes}
       {(picture.leftOut > 0 || content === undefined) && (
         <p role="status" className="border-b border-border bg-background px-3 py-2 text-label-sm sm:px-4" data-canvas-note="">
           {content === undefined ? t('studio.canvas.notReadable', { file: path }) : t('studio.canvas.leftOut', { count: picture.leftOut, max: PACKAGE_LIMITS.steps })}
@@ -226,16 +288,13 @@ export function WorkflowCanvas({ files, model, path, findings, step: wanted, onS
             <div className="flex h-[70dvh] min-w-0 flex-col min-[50rem]:h-auto min-[50rem]:min-h-0 min-[50rem]:flex-1">
               <PictureView {...views} active={active} arrangement={arrangement} zoom={shownZoom} onZoom={setZoom} />
             </div>
-            {open && (
-              <aside aria-label={t('studio.canvas.details')} className="min-w-0 border-t border-border bg-raised p-4 min-[50rem]:w-96 min-[50rem]:shrink-0 min-[50rem]:overflow-y-auto min-[50rem]:border-s min-[50rem]:border-t-0" data-canvas-aside="">
-                {details(open)}
-              </aside>
-            )}
+            {open && !aside && <Aside label={t('studio.canvas.details')}>{details(open)}</Aside>}
           </>
         ) : (
           <ListView {...views} renderDetails={(step) => <div className="min-w-0 rounded-lg border border-[color:var(--border-control)] bg-raised p-3">{details(step)}</div>} />
         )}
+        {aside && <Aside label={t('studio.edit.aside')} isAbove>{aside}</Aside>}
       </div>
     </div>
   )
-}
+})

@@ -24,6 +24,39 @@ shows the same step to somebody else.
 Another view can put a word on the steps and more into the open step (`marks` of `WorkflowCanvas`). The [comparison of two versions](versions-page.md)
 does: new, changed, moved, deleted.
 
+## Changing it
+
+Who may change the package changes the workflow on the same page, with forms and without the format. The files stay the truth: a form
+changes the lines that it is about, and comments, the order and fields that this version does not know stay as they are. The code is in
+`apps/web/src/studio/edit` (the page) and `apps/web/src/studio/form` (the forms).
+
+- **A step** opens with its form. A text is taken over with Enter or when the person leaves the field, a choice at once. Fields that the
+  format needs are there from the beginning and say **Missing**; the others are buttons below, such as **Only when**. Nothing that is a
+  decision is filled in for the person.
+- **What a step uses**, such as its action, opens beside it with the arrow behind the choice, and so do the business system and the object
+  behind the action. **All parts** lists everything that the project has, and makes more of it.
+- **A new step** comes with the "+" at its place, or with **Add a step**. In a picture below 60% there is no room for the "+".
+- **Move up, Move down, Move to…, Copy, Delete** are at the top of the form. A step that would use a result before it is there does not move,
+  and the page names what it uses. Whoever deletes something that others use sees who, and is asked.
+- **Another name in the files** is changed everywhere: in expressions, in the tests and in the policies.
+- **Undo and redo** take back the own changes one by one. A place that somebody else has changed since stays as it is.
+
+Each finished change is saved by itself as a version of the project, with a sentence that says what it was. Beside undo stands whether
+everything is saved. Without a network the work goes on; what is not saved is kept in this browser and sent as soon as the service answers.
+When two people change the same place, the page shows both texts and asks, and nothing is saved before that. A key or a password that is new
+in a file is asked about before it is saved.
+
+| Key | On a step |
+| --- | --- |
+| Alt + Up, Alt + Down | moves the step in its list. **Move to…** in its form reaches every other place |
+| Delete | deletes the step. Ctrl+Z brings it back |
+| Ctrl+C, Ctrl+V | copies the step with what is inside of it, and pastes it behind the step that has the focus, also in another project |
+| Ctrl+Z, Ctrl+Shift+Z | undo and redo, anywhere on the page |
+| Esc in a field | takes back what was typed since the last change. The next one closes the form |
+
+The state of an entry of the [business map](business-map.md) (draft, approved, retired) is not a field of its form. A person decides it in the
+[business map](map-review.md).
+
 ## The list
 
 The same steps, words and functions as a nested list. It is what a window of less than 800 px shows at first, and so does a browser at a zoom
@@ -48,6 +81,9 @@ order of the file, and each one says the condition under which it is done.
 | `size.ts`, `arrange.ts` | How large each box is and where it stands. No text is measured in the page: the lines are counted with widths a little larger than the font has, and longer texts are cut. Steps with `after` are arranged by `@dagrejs/dagre`, all others stand below each other |
 | `facts.ts`, `../words.ts` | The sentences: conditions, limits, approvals, times |
 | `PictureView.tsx`, `ListView.tsx`, `StepDetails.tsx` | The two forms and the page of a step |
+| `../edit/EditWorkflows.tsx` | The page for who may change the workflow. The changes are commands of `@nexgile/agent-spec/edit` |
+| `../edit/edit-store.ts` | Undo, redo, and a save after each change, on top of the store of the [code editor](code-editor.md) |
+| `../form/FieldForm.tsx` | The form of any place of a file, from `@nexgile/agent-spec/forms`. `labels.ts` has the words for its fields |
 | `../project/check.ts` | What is wrong with the files, for every view of a project |
 
 200 steps are arranged in about 25 ms. `apps/web/e2e/studio/canvas.e2e.ts` prints how long 1, 10, 50 and 200 steps take until they are on the

@@ -1,0 +1,384 @@
+/**
+ * The workflows of a project for who may change them (STU-5, docs/agents/canvas.md): the picture with a "+" at each place, and beside it the
+ * form of a step, of the workflow, or of anything that a step uses. Each finished change is saved by itself and can be taken back.
+ *
+ * The address keeps what is open (`?workflow=&step=&thing=`), so a link and the way back open it again.
+ */
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type Ref } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Boxes, Plus, X } from 'lucide-react'
+import { clipOf, readClip, type Command, type EditProblem } from '@nexgile/agent-spec/edit'
+import { lookAt } from '@nexgile/agent-spec/files'
+import { filePath, type PartName, type StepKind } from '@nexgile/agent-spec/schema'
+import { STUDIO_MAP_KINDS } from '@nexgile/platform-client'
+import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { useCurrentOrg } from '../../shell/OrgRoute'
+import { platform } from '../../shell/platform'
+import { guardLeaving, navigateShell, useShellSearch } from '../../shell/router'
+import { ShellLink } from '../../shell/ShellLink'
+import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { titlesOf, type Context } from '../canvas/facts'
+import { Findings } from '../canvas/Findings'
+import { InCode } from '../canvas/in-code'
+import { nameOfStep, pictureOf, workflowsOf, type PictureStep } from '../canvas/picture'
+import { Aside, WorkflowCanvas, type CanvasEditing, type CanvasHandle } from '../canvas/WorkflowCanvas'
+import { FOCUS, LINK } from '../changes/parts'
+import type { DraftKeeper } from '../code/kept-drafts'
+import { isKey } from '../code/keys'
+import { LINE } from '../code/notes'
+import type { StudioClient } from '../home-store'
+import { studioProjectPath } from '../paths'
+import type { ProjectViewProps } from '../project/views'
+import { EditNotes, EditTools } from './EditNotes'
+import { MoveToDialog } from './MoveToDialog'
+import { idOf, newStep, newThing } from './new-things'
+import { NewStepPanel } from './NewStepPanel'
+import { NewThingDialog } from './NewThingDialog'
+import { PANEL_BUTTON } from './panel'
+import { PartsPanel } from './PartsPanel'
+import { neighbourOf, oneUpOrDown, placesIn, placeWords, stepAt, type StepPlace } from './places'
+import { RemoveDialog } from './RemoveDialog'
+import { StepPanel } from './StepPanel'
+import { ThingPanel } from './ThingPanel'
+import { nameOfThing, partWord, sameThing, thingOfName, titleOfThing, type Thing } from './things'
+import { useEditing } from './use-editing'
+
+/** The day where the person is, as the year, the month and the day. */
+const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 10)
+const isWriting = (target: EventTarget) => target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement
+
+type Panel = { kind: 'parts' } | { kind: 'step'; at: string }
+interface Question {
+  kind: 'remove'
+  title: string
+  problem: EditProblem
+  commands: Command
+  after(): void
+}
+
+export default function EditWorkflows({ project, version, files: saved, findings: first, onReload, client = platform, keeper }: ProjectViewProps & { client?: StudioClient; keeper?: DraftKeeper }) {
+  const { t } = useTranslation()
+  const org = useCurrentOrg()
+  const choice = useId()
+  const editing = useEditing({ client, project, version, files: saved, findings: first, onReload, keeper })
+  const { files, model, findings, isLocked, now, store, run, attempt, undo, redo } = editing
+
+  // --- What is open ----------------------------------------------------------------------------------------------------------------------
+
+  const query = new URLSearchParams(useShellSearch())
+  const [wantedStep, wantedThing] = [query.get('step'), query.get('thing')]
+  const workflows = useMemo(() => workflowsOf(files), [files])
+  const shown = workflows.find(({ id }) => id === query.get('workflow')) ?? workflows[0]
+  const shownId = shown?.id
+  const path = shown?.path ?? ''
+  const go = useCallback((place: { workflow?: string; step?: string | null; thing?: Thing | null }) => {
+    navigateShell(studioProjectPath(org.slug, project.id, 'picture', { workflow: place.workflow, step: place.step, thing: place.thing && nameOfThing(place.thing) }), { replace: true })
+  }, [org.slug, project.id])
+  const hrefOfLine = useCallback((file: string, line?: number) => studioProjectPath(org.slug, project.id, 'code', { file, line: line === undefined ? null : String(line) }), [org.slug, project.id])
+
+  const picture = useMemo(() => pictureOf(path, lookAt(files, path)?.value, findings), [files, path, findings])
+  const context = useMemo<Context>(() => ({ t, model, titles: titlesOf(picture) }), [t, model, picture])
+  const thing = thingOfName(wantedThing)
+  const [panel, setPanel] = useState<Panel | null>(null)
+  /** Where the person came from, the last one at the end. */
+  const [trail, setTrail] = useState<readonly Thing[]>([])
+  const canvas = useRef<CanvasHandle>(null)
+  const heading = useRef<HTMLHeadingElement | null>(null)
+  /** What gets the focus as soon as it is drawn. */
+  const wanted = useRef<{ heading: true } | { step: string } | null>(null)
+  useEffect(() => {
+    const next = wanted.current
+    if (next === null) return
+    if ('step' in next) canvas.current?.show(next.step, true)
+    else if (heading.current) heading.current.focus({ preventScroll: true })
+    else return
+    wanted.current = null
+  })
+
+  const openStep = useCallback((step: string | null) => {
+    setPanel(null)
+    setTrail([])
+    go({ workflow: shownId, step })
+  }, [go, shownId])
+  const openThing = (next: Thing, from: Thing | null = null) => {
+    setTrail(from ? [...trail, from] : [])
+    setPanel(null)
+    wanted.current = { heading: true }
+    go({ workflow: shownId, step: wantedStep, thing: next })
+  }
+  const closeThing = () => {
+    setTrail([])
+    setPanel(null)
+    if (wantedStep !== null) wanted.current = { step: wantedStep }
+    go({ workflow: shownId })
+  }
+  const openPanel = (next: Panel) => {
+    wanted.current = { heading: true }
+    setPanel(next)
+  }
+  const closePanel = () => {
+    setPanel(null)
+    if (wantedStep !== null) wanted.current = { step: wantedStep }
+  }
+  const step = picture.steps.find((one) => nameOfStep(picture, one) === wantedStep) ?? null
+  const titleOf = (one: PictureStep) => one.title || t('studio.canvas.noTitle')
+  const before = trail.at(-1)
+  const back = before
+    ? { title: titleOfThing(files, before) || partWord(t, before.part), go: () => { setTrail(trail.slice(0, -1)); wanted.current = { heading: true }; go({ workflow: shownId, step: wantedStep, thing: before }) } }
+    : step ? { title: titleOf(step), go: () => { wanted.current = { heading: true }; go({ workflow: shownId, step: wantedStep }) } } : null
+
+  // --- Steps -----------------------------------------------------------------------------------------------------------------------------
+
+  const [question, setQuestion] = useState<Question | null>(null)
+  const [moving, setMoving] = useState<{ step: string; problem: string | null } | null>(null)
+  const [came, setCame] = useState<string | null>(null)
+  const workflow = shownId ?? ''
+  /** The step at this place of the file has another name after a change. */
+  const nameAt = (at: readonly (string | number)[] | undefined): string | null => {
+    const after = pictureOf(path, lookAt(store.files, path)?.value)
+    const found = after.steps.find(({ key }) => key === at?.join('.'))
+    return found ? nameOfStep(after, found) : null
+  }
+  const addStep = (kind: StepKind, title: string, place: StepPlace) => {
+    const done = run({ do: 'addStep', workflow, where: place.where, step: newStep(kind, title) }, t('studio.edit.did.added', { title }))
+    if (!done) return
+    wanted.current = { heading: true }
+    openStep(nameAt(done.step))
+  }
+  const move = (one: PictureStep, by: 1 | -1, focus: boolean) => {
+    const place = oneUpOrDown(picture, one, by)
+    if (!place) return
+    const done = run({ do: 'moveStep', workflow, step: stepAt(picture, one), where: place.where }, t(by === 1 ? 'studio.edit.did.movedAfter' : 'studio.edit.did.movedBefore', { title: titleOf(one), other: titleOf(place.beside) }))
+    const name = done && nameAt(done.step)
+    if (name && focus) wanted.current = { step: name }
+    else if (name) requestAnimationFrame(() => canvas.current?.show(name))
+    if (name && wantedStep === nameOfStep(picture, one)) go({ workflow: shownId, step: name })
+  }
+  const moveTo = (one: PictureStep, place: StepPlace) => {
+    const done = attempt({ do: 'moveStep', workflow, step: stepAt(picture, one), where: place.where }, t('studio.edit.did.moved', { title: titleOf(one), place: placeWords(context, picture, place) }))
+    if (!done.ok) return setMoving({ step: nameOfStep(picture, one), problem: done.problem.message })
+    setMoving(null)
+    const name = nameAt(done.step)
+    if (name) requestAnimationFrame(() => canvas.current?.show(name))
+    if (name && wantedStep !== null) go({ workflow: shownId, step: name })
+  }
+  const copy = (one: PictureStep) => {
+    const done = run({ do: 'copyStep', workflow, step: stepAt(picture, one) }, t('studio.edit.did.copied', { title: titleOf(one) }))
+    if (!done) return
+    wanted.current = { heading: true }
+    openStep(nameAt(done.step))
+  }
+  /** Asks first when others use it. */
+  const remove = (command: Extract<Command, { do: 'removeStep' | 'removeThing' }>, title: string, after: () => void) => {
+    const words = t('studio.edit.did.removed', { title })
+    const done = attempt(command, words)
+    if (done.ok) return after()
+    if (done.problem.code !== 'is_used') return editing.setRefusal(done.problem)
+    setQuestion({ kind: 'remove', title, problem: done.problem, commands: { ...command, anyway: true }, after })
+  }
+  const removeStep = (one: PictureStep) => {
+    const next = neighbourOf(picture, one)
+    const name = next && nameOfStep(picture, next)
+    remove({ do: 'removeStep', workflow, step: stepAt(picture, one) }, titleOf(one), () => {
+      // The places of the others are other ones now, and their ids are not
+      wanted.current = name === null ? null : { step: name }
+      openStep(null)
+    })
+  }
+
+  // --- Things ----------------------------------------------------------------------------------------------------------------------------
+
+  const [making, setMaking] = useState<{ part: PartName; use?: (id: string) => void; problem: string | null } | null>(null)
+  const adds = (part: PartName, id: string, title: string): Command => {
+    const value = newThing(part, id, { title, files, day: today(), workflow: shownId, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone })
+    return part === 'manifest' ? { do: 'setField', file: filePath('manifest'), path: [], value } : { do: 'addThing', part, id, value }
+  }
+  const make = (part: PartName, id: string, title: string) => {
+    // Every package has a head, and nobody should have to know that before the first workflow
+    const head = part !== 'manifest' && !files.has(filePath('manifest')) ? [adds('manifest', idOf(project.title, 'manifest', new Set()), project.title)] : []
+    const done = attempt([...head, adds(part, id, title)], t('studio.edit.did.added', { title }))
+    if (!done.ok) return setMaking((last) => last && { ...last, problem: done.problem.message })
+    making?.use?.(id)
+    setMaking(null)
+    if (part === 'workflows') {
+      setPanel(null)
+      setTrail([])
+      wanted.current = { heading: true }
+      go({ workflow: id, thing: { part, id } })
+    } else openThing({ part, id: part === 'manifest' ? '' : id }, thing)
+  }
+  const removeThing = (gone: Thing) => remove({ do: 'removeThing', part: gone.part, id: gone.id }, titleOfThing(files, gone), () => {
+    setTrail([])
+    if (gone.part === 'workflows' && gone.id === shownId) go({})
+    else {
+      wanted.current = { heading: true }
+      go({ workflow: shownId, step: wantedStep })
+      if (wantedStep === null) setPanel({ kind: 'parts' })
+    }
+  })
+  const renamedThing = (old: Thing, id: string) => go({ workflow: old.part === 'workflows' && old.id === shownId ? id : shownId, step: wantedStep, thing: { ...old, id } })
+
+  // --- Keys and the clipboard ------------------------------------------------------------------------------------------------------------
+
+  const undoKeys = (event: KeyboardEvent) => {
+    // A text field with words that are not taken over yet has an undo of its own
+    if (event.target instanceof HTMLElement && event.target.dataset.written !== undefined) return
+    const isRedo = isKey(event, 'z', true) || isKey(event, 'y')
+    if (!isRedo && !isKey(event, 'z')) return
+    event.preventDefault()
+    if (isLocked) return
+    if (isRedo) redo()
+    else undo()
+  }
+  const isCard = (target: EventTarget) => target instanceof Element && target.closest('[data-step-key]') !== null
+  const onKeyDown = (event: KeyboardEvent, one: PictureStep | null) => {
+    if (event.defaultPrevented) return
+    undoKeys(event)
+    if (event.defaultPrevented || !one || isLocked || !isCard(event.target)) return
+    const by = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : null
+    if (event.altKey && !event.ctrlKey && !event.metaKey && by) {
+      event.preventDefault()
+      move(one, by, true)
+    } else if ((event.key === 'Delete' || event.key === 'Backspace') && !event.altKey && !event.ctrlKey && !event.metaKey) {
+      event.preventDefault()
+      removeStep(one)
+    }
+  }
+  const onCopy = (event: ClipboardEvent, one: PictureStep | null) => {
+    if (!one || !isCard(event.target) || String(window.getSelection() ?? '') !== '') return
+    event.preventDefault()
+    event.clipboardData.setData('text/plain', JSON.stringify(clipOf(files, lookAt(files, path)!.value as Record<string, unknown>, stepAt(picture, one))))
+  }
+  const onPaste = (event: ClipboardEvent, one: PictureStep | null) => {
+    if (isWriting(event.target) || isLocked) return
+    const clip = readClip(event.clipboardData.getData('text/plain'))
+    if (!clip) return
+    event.preventDefault()
+    const title = typeof clip.step.title === 'string' ? clip.step.title : t('studio.canvas.noTitle')
+    const done = run({ do: 'pasteStep', workflow, clip, where: one ? { after: stepAt(picture, one) } : { endOf: { path: ['steps'] } } }, t('studio.edit.did.pasted', { title }))
+    if (!done) return
+    const names = (things: readonly Thing[]) => things.map((what) => `${partWord(t, what.part)} “${titleOfThing(done.files, what)}”`).join(', ')
+    const { brought = [], different = [] } = done.pasted ?? {}
+    setCame([brought.length > 0 && t('studio.edit.paste.brought', { things: names(brought) }), different.length > 0 && t('studio.edit.paste.different', { things: names(different) })].filter(Boolean).join(' ') || null)
+    wanted.current = { heading: true }
+    openStep(nameAt(done.step))
+  }
+
+  // --- Leaving ---------------------------------------------------------------------------------------------------------------------------
+
+  const isStuck = now.code.changes.size > 0 && (isLocked || now.isWaiting || now.secrets.length > 0 || !now.isSaving)
+  const [leave, setLeave] = useState<{ go(): void; signsOut: boolean } | null>(null)
+  useEffect(() => (isStuck ? guardLeaving((leaveNow, signsOut) => setLeave({ go: leaveNow, signsOut })) : undefined), [isStuck])
+
+  // --- The page --------------------------------------------------------------------------------------------------------------------------
+
+  const places = useMemo(() => placesIn(picture).map((place) => ({ key: place.key, label: t('studio.edit.insert', { place: placeWords(context, picture, place) }), after: place.after?.key ?? null, lane: place.lane.key })), [picture, context, t])
+  const mapHrefOf = ({ part, id }: Thing) => {
+    const kind = STUDIO_MAP_KINDS.find((one) => `${one}s` === part)
+    return kind ? studioProjectPath(org.slug, project.id, 'map', { entry: `${kind}/${id}` }) : null
+  }
+  const onNew = (part: PartName, use: (id: string) => void) => setMaking({ part, use, problem: null })
+  const aside = panel?.kind === 'step'
+    ? <NewStepPanel key={panel.at} context={context} picture={picture} at={panel.at} disabled={isLocked} onAdd={addStep} onClose={closePanel} />
+    : panel?.kind === 'parts'
+      ? <PartsPanel ref={heading} editing={editing} onOpen={(next) => openThing(next)} onNew={(part) => setMaking({ part, problem: null })} onClose={closePanel} />
+      : thing && (
+        <ThingPanel
+          key={nameOfThing(thing)} ref={heading} editing={editing} thing={thing} back={back} mapHref={mapHrefOf(thing)} onClose={closeThing} onOpen={(part, id) => { if (!sameThing(thing, { part, id })) openThing({ part, id }, thing) }}
+          onNew={onNew} onRemove={removeThing} onRenamed={(id) => renamedThing(thing, id)}
+        />
+      )
+  const notes = (
+    <>
+      <EditNotes editing={editing} projectId={project.id} onOpenStep={openStep} />
+      {came && (
+        <div role="status" className={`${LINE} items-start bg-fill-selected`} data-pasted="">
+          <p dir="auto" className="min-w-0 flex-1 basis-72 wrap-anywhere">{came}</p>
+          <button type="button" onClick={() => setCame(null)} aria-label={t('common.close')} className={`grid size-8 place-items-center rounded-md hover:bg-fill-hover ${FOCUS}`}><X aria-hidden="true" className="size-4" /></button>
+        </div>
+      )}
+    </>
+  )
+  const tools = (
+    <div className="flex min-w-0 flex-wrap items-center gap-2">
+      {shown && <button type="button" onClick={() => openPanel({ kind: 'step', at: placeAfter(step) })} disabled={isLocked} className={PANEL_BUTTON} data-new-step-open=""><Plus aria-hidden="true" className="size-4" />{t('studio.edit.newStep.open')}</button>}
+      <button type="button" onClick={() => openPanel({ kind: 'parts' })} className={PANEL_BUTTON} data-parts-open=""><Boxes aria-hidden="true" className="size-4" />{t('studio.edit.parts.open')}</button>
+      <EditTools editing={editing} />
+    </div>
+  )
+  /** The place behind the step that is open, or at the end. */
+  function placeAfter(one: PictureStep | null): string {
+    const all = placesIn(picture)
+    return (one ? all.find(({ after }) => after === one) : all.findLast(({ depth }) => depth === 0))?.key ?? ''
+  }
+  const canvasEditing: CanvasEditing = {
+    picture, tools, notes, aside, places: isLocked ? [] : places, onKeyDown, onCopy, onPaste,
+    onInsert: (key) => openPanel({ kind: 'step', at: key }),
+    onStart: () => openThing({ part: 'workflows', id: workflow }),
+    renderStep: (one, ref: Ref<HTMLHeadingElement>, onClose) => (
+      <StepPanel
+        key={nameOfStep(picture, one)} ref={(node) => {
+          heading.current = node
+          if (typeof ref === 'function') ref(node)
+          else if (ref) (ref as { current: HTMLHeadingElement | null }).current = node
+        }}
+        editing={editing} context={context} picture={picture} step={one} path={path} onClose={onClose} onMove={(by) => move(one, by, false)} onMoveTo={() => setMoving({ step: nameOfStep(picture, one), problem: null })}
+        onCopy={() => copy(one)} onRemove={() => removeStep(one)} onOpenThing={(part, id) => openThing({ part, id })} onNewThing={onNew} onRenamed={openStep}
+      />
+    ),
+  }
+  const movingStep = moving && picture.steps.find((one) => nameOfStep(picture, one) === moving.step)
+  return (
+    <InCode hrefOf={hrefOfLine}>
+      {shown
+        ? (
+            <WorkflowCanvas ref={canvas} key={shown.id} files={files} model={model} path={path} findings={findings} step={wantedStep} onStep={openStep} editing={canvasEditing}>
+              {workflows.length > 1 && (
+                <div className="flex min-w-0 items-center gap-2">
+                  <label htmlFor={choice} className="shrink-0 text-label-sm font-medium">{t('studio.canvas.workflow')}</label>
+                  <select id={choice} value={shown.id} onChange={(event) => { setPanel(null); setTrail([]); go({ workflow: event.target.value }) }} className={`h-8 max-w-64 min-w-0 truncate rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm ${FOCUS}`} data-choose-workflow="">
+                    {workflows.map(({ id, title }) => <option key={id} value={id}>{title}</option>)}
+                  </select>
+                </div>
+              )}
+            </WorkflowCanvas>
+          )
+        : (
+            <div className="flex min-w-0 flex-1 flex-col min-[50rem]:min-h-0" onKeyDown={(event) => { if (event.currentTarget.contains(event.target as Node)) undoKeys(event) }}>
+              <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-border bg-background px-3 py-2 sm:px-4">{tools}</div>
+              {notes}
+              <div className="flex min-w-0 flex-1 flex-col min-[50rem]:min-h-0 min-[50rem]:flex-row">
+                <div className="flex flex-1 flex-col items-center gap-2 px-4 py-12 text-center" data-no-workflow="">
+                  <h2 className="text-label-lg font-semibold">{t('studio.canvas.noWorkflowTitle')}</h2>
+                  <p className="max-w-md text-label text-secondary">{t('studio.canvas.noWorkflow')}</p>
+                  <PrimaryButton onClick={() => setMaking({ part: 'workflows', problem: null })} disabled={isLocked} className="my-1" data-first-workflow="">{t('studio.edit.firstWorkflow')}</PrimaryButton>
+                  <ShellLink href={studioProjectPath(org.slug, project.id, 'assistant')} className={LINK} data-to-assistant="">{t('studio.canvas.toAssistant')}</ShellLink>
+                  <Findings findings={findings} />
+                </div>
+                {aside && <Aside label={t('studio.edit.aside')} isAbove>{aside}</Aside>}
+              </div>
+            </div>
+          )}
+      {movingStep && <MoveToDialog context={context} picture={picture} step={movingStep} problem={moving.problem} onMove={(place) => moveTo(movingStep, place)} onClose={() => setMoving(null)} />}
+      {question && (
+        <RemoveDialog title={question.title} problem={question.problem} onClose={() => setQuestion(null)} onRemove={() => {
+          setQuestion(null)
+          if (run(question.commands, t('studio.edit.did.removed', { title: question.title }))) question.after()
+        }} />
+      )}
+      {making && <NewThingDialog part={making.part} files={files} problem={making.problem} onClose={() => setMaking(null)} onMake={(id, title) => make(making.part, id, title)} />}
+      {leave && (
+        <SettingsDialog
+          name="leave-canvas" title={t('studio.code.leave.title')} onClose={() => setLeave(null)} onSubmit={() => setLeave(null)}
+          description={<p>{t(leave.signsOut ? 'studio.code.leave.signsOut' : now.code.keeps ? 'studio.code.leave.about' : 'studio.code.leave.notKept', { count: now.code.changes.size })}</p>}
+          actions={
+            <>
+              <SecondaryButton onClick={leave.go}>{t('studio.code.leave.go')}</SecondaryButton>
+              <PrimaryButton type="submit">{t('studio.code.leave.stay')}</PrimaryButton>
+            </>
+          }
+        />
+      )}
+    </InCode>
+  )
+}

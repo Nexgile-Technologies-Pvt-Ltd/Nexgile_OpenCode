@@ -1,0 +1,65 @@
+/**
+ * What people call the fields of the format (STU-5). The name in the file says little to somebody who sees a form for the first time, and
+ * one name can mean several things: "when" is a condition of a step, of a branch or of an approval. The more exact word wins, and a field
+ * without any word keeps its name.
+ */
+import type { TFunction } from 'i18next'
+import type { PartName, StepPath } from '@nexgile/agent-spec/schema'
+import { i18n } from '@nexgile/shared/i18n'
+
+/** The words of a key, or nothing. To ask `t` for a key that is not there would be reported as a mistake (`app-strings.ts`). */
+const said = (t: TFunction, key: string): string => (i18n.exists(key) ? t(key) : '')
+
+/** Names that a person chose stand between two fields: `connections › ledger › kind`. */
+const FREE_BELOW = new Set(['properties', 'fields', 'connections', 'models'])
+
+/** The names around a field, from the inside to the outside, without places in lists and names that a person chose. */
+function around(part: PartName, path: StepPath): string[] {
+  const names = path.slice(0, -1).filter((name, index) => typeof name === 'string' && !(index > 0 && FREE_BELOW.has(String(path[index - 1])))) as string[]
+  return [part, ...names].reverse()
+}
+
+/** `kind`: the word that says which form the group around it has, such as "wait" for a step that waits. */
+export function fieldWord(t: TFunction, part: PartName, path: StepPath, kind?: string): string {
+  const name = String(path.at(-1))
+  const [parent = part] = around(part, path)
+  for (const key of [...(kind === undefined ? [] : [`${kind}_${name}`]), `${parent}_${name}`, name]) {
+    const word = said(t, `studio.form.label.${key}`)
+    if (word) return word
+  }
+  return name
+}
+
+const CAPITAL = /^\p{Ll}/u
+const capital = (text: string) => text.replace(CAPITAL, (letter) => letter.toUpperCase())
+const wordOf = (t: TFunction, key: string): string | null => capital(said(t, key)) || null
+
+/** The words of STU-7 that say the same, by the name of the field. */
+const SAID_ALREADY: Readonly<Record<string, string>> = {
+  access: 'access', answer: 'answer', change: 'change', connections_kind: 'connection', direction: 'direction', effect: 'effect', errors: 'errors', fault: 'fault', fits: 'fits', format: 'format', is: 'is',
+  many: 'many', mode: 'mode', person: 'person', proof: 'proof', sent_as: 'sentAs', state: 'state', steps_state: 'end', expect_state: 'end', then: 'failure', when_missed: 'missed',
+}
+
+/** One of the words that a field can have, for people. What has no words, such as "POST", stays as it is. */
+export function choiceWord(t: TFunction, part: PartName, path: StepPath, value: unknown): string {
+  const name = String(path.at(-1))
+  const [parent = part] = around(part, path)
+  const group = SAID_ALREADY[`${parent}_${name}`] ?? SAID_ALREADY[name]
+  const isNumber = typeof path.at(-1) === 'number'
+  if (isNumber || (typeof value !== 'string' && typeof value !== 'number')) return String(value)
+  return (group && wordOf(t, `studio.changes.word.${group}.${value}`))
+    ?? wordOf(t, `studio.form.choice.${parent}_${name}_${value}`) ?? wordOf(t, `studio.form.choice.${name}_${value}`) ?? String(value)
+}
+
+/** By the first of the forms that a place can have, and where that is not enough by the name of the field. */
+const WAYS: Readonly<Record<string, string>> = { manual: 'start', stop: 'failure', kind: 'source', method: 'call', row_rules: 'person', none: 'key', sum_of: 'limit', never: 'approval' }
+
+/** The word for one of several forms: "In money" or "How often" for a limit. */
+export function wayWord(t: TFunction, ids: readonly string[], id: string, path: StepPath): string {
+  const [first = ''] = ids
+  if (first === 'string') return wordOf(t, `studio.changes.word.type.${id}`) ?? id
+  if (first === 'choice') return wordOf(t, `studio.changes.word.form.${id}`) ?? id
+  if (first === 'agent') return wordOf(t, `studio.canvas.kind.${id}`) ?? id
+  const group = WAYS[first] ?? (ids.includes('expr') ? 'cell' : path.at(-1) === 'undo' ? 'undo' : 'until')
+  return wordOf(t, `studio.form.way.${group}.${id}`) ?? id
+}

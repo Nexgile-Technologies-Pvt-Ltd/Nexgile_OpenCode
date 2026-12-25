@@ -1,0 +1,511 @@
+/**
+ * The form of any place of a package (STU-5): `formAt` of `@nexgile/agent-spec/forms` says which fields there are, and this shows them.
+ *
+ * What is written and what has to be there is shown, everything else is offered below as "More". Nothing is filled in for the person, and a
+ * field that this version does not know is shown and stays as it is. Each finished change is one call of `onSet`.
+ */
+import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import { ArrowDown, ArrowUp, ChevronRight, CircleHelp, Plus, X } from 'lucide-react'
+import { formAt, newEntry, textOfValue, valueInWay, waysOfEntry, type FormField } from '@nexgile/agent-spec/forms'
+import type { PackageFiles } from '@nexgile/agent-spec/files'
+import { FIELD_NAME_PATTERN, ID_PATTERN, type Json, type PartName, type StepPath } from '@nexgile/agent-spec/schema'
+import { FOCUS } from '../changes/parts'
+import { AnyInput, ChoiceInput, CONTROL, NumberInput, TextInput, type ControlProps } from './inputs'
+import { partWord } from '../edit/things'
+import { choiceWord, fieldWord, wayWord } from './labels'
+
+export interface FormContext {
+  files: PackageFiles
+  file: string
+  part: PartName
+  disabled: boolean
+  /** One finished change. Without a value the field is taken away. `label` is what the person knows the field by. False: it was refused. */
+  onSet(path: StepPath, value: Json | undefined, label: string): boolean | void
+  /** Opens the form of a thing that a field names. */
+  onOpen?(part: PartName, id: string): void
+  /** Makes a new thing of this kind for a field: `use` puts its name in. */
+  onNew?(part: PartName, use: (id: string) => void): void
+  /** The first sentence of the check about exactly this field. */
+  problemAt?(path: StepPath): string | null
+  /** More for a field that takes an expression or a reference, such as a list to choose from. */
+  chooser?(field: FormField, onChoose: (text: string) => void): ReactNode
+  /** Fields that the page shows in its own way. */
+  isHidden?(path: StepPath): boolean
+}
+
+/** `depth`: how long the path to the form itself is. */
+const Context = createContext<(FormContext & { depth: number }) | null>(null)
+const useForm = () => useContext(Context)!
+/**
+ * Names a field inside the form. The place of a step in its file changes when somebody puts another one before it, and what a person is
+ * just writing has to survive that.
+ */
+const useKeyOf = () => {
+  const { depth } = useForm()
+  return (path: StepPath): string => path.slice(depth).join('.')
+}
+const isFields = (value: unknown): value is Record<string, Json> => typeof value === 'object' && value !== null && !Array.isArray(value)
+const isEmpty = (value: unknown) => value === undefined || value === null || value === ''
+
+const LABEL = 'text-label-sm font-medium text-secondary'
+const SMALL = `grid size-7 shrink-0 place-items-center rounded-md text-secondary hover:bg-fill-hover hover:text-foreground disabled:opacity-40 ${FOCUS}`
+const CHIP = `inline-flex min-h-7 items-center gap-1 rounded-md border border-dashed border-[color:var(--border-control)] px-2 py-0.5 text-start text-label-sm hover:bg-fill-hover disabled:opacity-50 ${FOCUS}`
+/** The second click of a double click does nothing: it would add a second one. */
+const once = (act: () => void) => (event: MouseEvent) => { if (event.detail < 2) act() }
+
+/** The word that says which form a group has, for the words of its fields. */
+const kindOf = (field: FormField | undefined): string | undefined => {
+  const kind = field && isFields(field.value) ? field.value.kind : undefined
+  return typeof kind === 'string' ? kind : undefined
+}
+function useLabel() {
+  const { t } = useTranslation()
+  const { part } = useForm()
+  return (field: FormField, group?: FormField): string => {
+    if (field.title) return field.title
+    if (typeof field.name === 'number') return t('studio.form.entry', { number: field.name + 1 })
+    // Names that a person chose, and the ones of an input, are no words of the format
+    if (field.isFree || group?.input.kind === 'named') return field.name
+    return fieldWord(t, part, field.path, kindOf(group))
+  }
+}
+
+/** The field after which the focus goes to, as soon as it is there. */
+function useFocusOn() {
+  const keyOf = useKeyOf()
+  const root = useRef<HTMLDivElement>(null)
+  const wanted = useRef<string | null>(null)
+  useEffect(() => {
+    if (wanted.current === null) return
+    const field = root.current?.querySelector(`[data-field="${CSS.escape(wanted.current)}"]`)
+    // What a person writes in comes first: before it stands the question mark that explains the field
+    const target = field?.querySelector<HTMLElement>(':is(input, select, textarea):not([disabled])') ?? field?.querySelector<HTMLElement>('button:not([disabled], [data-about])')
+    if (!target) return
+    wanted.current = null
+    target.focus()
+  })
+  return { root, focusOn: (path: StepPath) => { wanted.current = keyOf(path) } }
+}
+
+export interface FieldFormProps extends FormContext {
+  /** The place that is shown: a step, or a whole file. */
+  field: FormField
+  /** What it is called. A file that is one text has no other name for its field. */
+  title: string
+  /** These fields come first, in this order. The others follow in the order of the format. */
+  first?: readonly string[]
+  last?: readonly string[]
+}
+
+export function FieldForm({ field, title, first, last, ...context }: FieldFormProps) {
+  return (
+    <Context.Provider value={{ ...context, depth: field.path.length }}>
+      <Input field={field} first={first} last={last} label={title} isRoot />
+    </Context.Provider>
+  )
+}
+
+// --- One field -------------------------------------------------------------------------------------------------------------------------
+
+function Row({ field, group, isOpened = false }: { field: FormField; group?: FormField; isOpened?: boolean }) {
+  const { t } = useTranslation()
+  const keyOf = useKeyOf()
+  const form = useForm()
+  const labelOf = useLabel()
+  const id = useId()
+  const [isAsked, setIsAsked] = useState(false)
+  const label = labelOf(field, group)
+  const problem = form.problemAt?.(field.path) ?? null
+  const describedBy = [field.about && `${id}-about`, problem && `${id}-problem`].filter(Boolean).join(' ') || undefined
+  const canTake = !field.isRequired && !field.isMark && field.value !== undefined
+  const isGroup = ['group', 'named', 'list', 'steps'].includes(field.input.kind) && field.ways.length === 0
+  return (
+    <div className="flex min-w-0 flex-col gap-1" role={isGroup ? 'group' : undefined} aria-labelledby={isGroup ? `${id}-label` : undefined} aria-describedby={isGroup ? describedBy : undefined} data-field={keyOf(field.path)}>
+      <div className="flex min-h-7 min-w-0 items-center gap-1">
+        {isGroup
+          ? <span id={`${id}-label`} dir="auto" className={`${LABEL} min-w-0 wrap-anywhere`}>{label}</span>
+          : <label id={`${id}-label`} htmlFor={id} dir="auto" className={`${LABEL} min-w-0 wrap-anywhere`}>{label}</label>}
+        {field.isRequired && field.value === undefined && <span className="rounded border border-border px-1 text-[0.6875rem] text-secondary">{t('studio.form.isMissing')}</span>}
+        {field.about && (
+          <button type="button" aria-expanded={isAsked} aria-label={t('studio.form.about', { name: label })} title={t('studio.form.about', { name: label })} onClick={() => setIsAsked(!isAsked)} className={SMALL} data-about="">
+            <CircleHelp aria-hidden="true" className="size-3.5" />
+          </button>
+        )}
+        {(canTake || (isOpened && field.value !== undefined && !field.isRequired)) && !form.disabled && (
+          <button type="button" aria-label={t('studio.form.take', { name: label })} title={t('studio.form.take', { name: label })} onClick={() => form.onSet(field.path, undefined, label)} className={`${SMALL} ms-auto`} data-take="">
+            <X aria-hidden="true" className="size-3.5" />
+          </button>
+        )}
+      </div>
+      {field.about && <p id={`${id}-about`} dir="auto" className={isAsked ? 'text-label-sm text-secondary wrap-anywhere' : 'sr-only'}>{field.about}</p>}
+      <Input field={field} label={label} id={id} describedBy={describedBy} isWrong={problem !== null} />
+      {problem && <p id={`${id}-problem`} dir="auto" className="text-label-sm text-destructive wrap-anywhere" data-field-problem="">{problem}</p>}
+    </div>
+  )
+}
+
+interface InputProps extends Omit<ControlProps, 'id'> {
+  field: FormField
+  label: string
+  id?: string
+  first?: readonly string[]
+  last?: readonly string[]
+  isRoot?: boolean
+}
+
+/** The control of a field. Where it can have several forms, the person says first which one. */
+function Input({ field, label, id = '', first, last, isRoot, describedBy, isWrong }: InputProps) {
+  const { t } = useTranslation()
+  const { files, file, disabled, onSet } = useForm()
+  const { ways, way, path, value } = field
+  if (ways.length === 0 || isRoot) return <Value field={field} label={label} id={id} first={first} last={last} describedBy={describedBy} isWrong={isWrong} />
+  const ids = ways.map((one) => one.id)
+  // A word such as "stop" says everything already
+  const isWord = field.input.kind === 'open' || value === null || (field.input.kind === 'choice' && typeof ways.find((one) => one.id === way)?.blank !== 'object')
+  return (
+    <>
+      <div data-ways="">
+        <ChoiceInput
+          id={id} value={way ?? null} isRequired={field.isRequired || value !== undefined} describedBy={describedBy} isWrong={isWrong} disabled={disabled}
+          options={ids.map((one) => ({ value: one, label: wayWord(t, ids, one, path) }))}
+          onCommit={(next) => onSet(path, next === null ? undefined : valueInWay(files, file, path, next), label)}
+        />
+      </div>
+      {!isWord && <div className="min-w-0 border-s border-border ps-3"><Value field={field} label={label} id={`${id}-value`} isInWay /></div>}
+    </>
+  )
+}
+
+function Value({ field, label, id, first, last, describedBy, isWrong, isInWay }: Omit<InputProps, 'id' | 'isRoot'> & { id: string; isInWay?: boolean }) {
+  const { t } = useTranslation()
+  const { part, disabled, onSet, chooser } = useForm()
+  const { input, value, path, takes } = field
+  // Below the choice of a form, and in a file that is one text, no label stands beside the control
+  const control = { id, label: isInWay || path.length === 0 ? label : undefined, describedBy, isWrong, disabled }
+  /** An empty field is no field, except where the form of the group rests on it. */
+  const set = (next: Json | undefined) => onSet(path, next === '' || next === undefined ? (field.isMark || isInWay ? '' : undefined) : next, label)
+  const isReference = takes !== undefined && typeof value === 'string' && value.includes('${')
+  const choose = takes && chooser && !disabled ? chooser(field, (text) => onSet(path, text, label)) : null
+  const asText = (form: Parameters<typeof TextInput>[0]['form'], most?: number) => <TextInput {...control} form={form} most={most} isLong={path.length === 0} value={typeof value === 'string' ? value : isEmpty(value) ? '' : textOfValue(value)} onCommit={set} />
+  switch (input.kind) {
+    case 'group': return <Fields field={field} fields={input.fields} first={first} last={last} />
+    case 'named': return <Named field={field} input={input} label={label} />
+    case 'list': return <List field={field} input={input} label={label} />
+    case 'steps': return <p className="text-label-sm text-secondary" data-steps={input.count}>{input.count === 0 ? t('studio.form.noSteps') : t('studio.form.steps', { count: input.count })}</p>
+    case 'name': return <Name field={field} input={input} {...control} onCommit={set} />
+    case 'choice': return (
+      <ChoiceInput
+        {...control} isRequired={field.isRequired} value={isEmpty(value) ? null : String(value)} onCommit={(next) => set(next === null ? undefined : input.options.find((one) => String(one) === next) ?? next)}
+        options={[...input.options, ...(isEmpty(value) || input.options.some((one) => one === value) ? [] : [value as Json])].map((one) => ({ value: String(one), label: choiceWord(t, part, path, one) }))}
+      />
+    )
+    case 'open': return null
+  }
+  // What a value can be, a fixed one or a reference
+  return (
+    <>
+      {isReference ? asText('expression')
+        : input.kind === 'text' ? asText(input.form, input.most)
+        : input.kind === 'number' && typeof value !== 'string' ? <NumberInput {...control} value={typeof value === 'number' ? String(value) : ''} least={input.least} most={input.most} onCommit={set} />
+        : input.kind === 'yesNo' && typeof value !== 'string' ? (
+            <ChoiceInput
+              {...control} isRequired={field.isRequired} value={typeof value === 'boolean' ? String(value) : null} onCommit={(next) => set(next === null ? undefined : next === 'true')}
+              options={[{ value: 'true', label: t('studio.form.yes') }, { value: 'false', label: t('studio.form.no') }]}
+            />
+          )
+        : <AnyInput {...control} value={value} onCommit={set} />}
+      {choose}
+    </>
+  )
+}
+
+// --- The name of something -------------------------------------------------------------------------------------------------------------
+
+const NEW = '\u0000new:'
+
+function Name({ field: { value, isRequired }, input, onCommit, ...control }: ControlProps & { field: FormField; input: Extract<FormField['input'], { kind: 'name' }>; onCommit(value: string | undefined): boolean | void }) {
+  const { t } = useTranslation()
+  const { onOpen, onNew } = useForm()
+  const name = typeof value === 'string' ? value : ''
+  const isThere = input.names.some((one) => one.name === name)
+  const makes = onNew ? input.of : []
+  const of = input.of.find(({ before }) => name.startsWith(before) && name !== '')
+  if (input.names.length === 0 && input.of.length === 0) return <TextInput {...control} form="line" value={name} onCommit={(text) => onCommit(text)} />
+  return (
+    <div className="flex min-w-0 items-center gap-1">
+      <select
+        {...(({ id, label: own, disabled, describedBy, isWrong }) => ({ id, disabled, 'aria-label': own, 'aria-describedby': describedBy, 'aria-invalid': isWrong || undefined }))(control)} value={name} className={`${CONTROL} h-9 truncate`}
+        onChange={({ target }) => (target.value.startsWith(NEW) ? onNew!(input.of[Number(target.value.slice(NEW.length))]!.part, (id) => onCommit(input.of[Number(target.value.slice(NEW.length))]!.before + id)) : onCommit(target.value || undefined))}
+      >
+        {(name === '' || !isRequired) && <option value="" disabled={isRequired}>{t(isRequired ? 'studio.form.choose' : 'studio.form.notSaid')}</option>}
+        {name !== '' && !isThere && <option value={name}>{t('studio.form.missing', { name })}</option>}
+        {input.names.map((one) => <option key={one.name} value={one.name}>{one.title && one.title !== one.name ? `${one.title} (${one.name})` : one.name}</option>)}
+        {makes.map(({ part }, index) => <option key={part} value={`${NEW}${index}`}>{makes.length === 1 ? t('studio.form.new') : t('studio.form.newOf', { what: partWord(t, part) })}</option>)}
+      </select>
+      {of && isThere && onOpen && (
+        <button type="button" aria-label={t('studio.form.open', { name: input.names.find((one) => one.name === name)?.title ?? name })} title={t('common.open')} onClick={() => onOpen(of.part, name.slice(of.before.length))} className={SMALL} data-open-thing={name}>
+          <ChevronRight aria-hidden="true" className="size-4 rtl:rotate-180" />
+        </button>
+      )}
+    </div>
+  )
+}
+
+// --- Several fields --------------------------------------------------------------------------------------------------------------------
+
+function Fields({ field, fields, first = [], last = [] }: { field: FormField; fields: readonly FormField[]; first?: readonly string[]; last?: readonly string[] }) {
+  const { t } = useTranslation()
+  const { disabled, isHidden } = useForm()
+  const keyOf = useKeyOf()
+  const labelOf = useLabel()
+  const { root, focusOn } = useFocusOn()
+  /** Fields that the person has opened and not filled in yet. */
+  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set())
+  const place = ({ name }: FormField) => {
+    const [early, late] = [first.indexOf(String(name)), last.indexOf(String(name))]
+    return early >= 0 ? early - first.length : late >= 0 ? late + 1 : 0
+  }
+  // The word that makes the group what it is was chosen above it, or there is no other one
+  const isSettled = ({ input, value, isMark }: FormField) => input.kind === 'choice' && input.options.length === 1 && (isMark || value === input.options[0])
+  const all = fields.filter((one) => !isHidden?.(one.path) && !isSettled(one)).sort((a, b) => place(a) - place(b))
+  const isShown = (one: FormField) => one.value !== undefined || (one.isRequired && !one.isIdle) || (opened.has(keyOf(one.path)) && !one.isIdle)
+  const more = all.filter((one) => !isShown(one) && !one.isIdle)
+  return (
+    <div ref={root} className="flex min-w-0 flex-col gap-3">
+      {all.filter(isShown).map((one) => (one.isUnknown ? <Unknown key={keyOf(one.path)} field={one} /> : <Row key={keyOf(one.path)} field={one} group={field} isOpened={opened.has(keyOf(one.path))} />))}
+      {more.length > 0 && !disabled && (
+        <div className="flex min-w-0 flex-wrap gap-1.5" role="group" aria-label={t('studio.form.more')} data-more="">
+          {more.map((one) => (
+            <button key={keyOf(one.path)} type="button" className={CHIP} data-more-field={one.name} onClick={() => { setOpened(new Set([...opened, keyOf(one.path)])); focusOn(one.path) }}>
+              <Plus aria-hidden="true" className="size-3.5 shrink-0" />{labelOf(one, field)}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function Unknown({ field: { name, value } }: { field: FormField }) {
+  const { t } = useTranslation()
+  return (
+    <div className="flex min-w-0 flex-col gap-1" data-unknown-field={name}>
+      <span dir="ltr" className={`${LABEL} font-mono`}>{name}</span>
+      <pre dir="ltr" className="min-w-0 overflow-x-auto font-mono text-label-sm whitespace-pre-wrap wrap-anywhere">{textOfValue(value)}</pre>
+      <p className="text-label-sm text-secondary">{t('studio.form.unknown')}</p>
+    </div>
+  )
+}
+
+/** What an entry is called in its heading: what it says about itself, or its place. */
+function titleOf(value: unknown, instead: string): string {
+  if (!isFields(value)) return instead
+  for (const name of ['title', 'label', 'id', 'agent', 'read', 'action', 'column']) if (typeof value[name] === 'string' && value[name] !== '') return value[name]
+  return instead
+}
+
+/** An entry of a list or a named group, folded in until the person wants to see it. */
+function Entry({ title, about, isOpen, onOpen, buttons, children, path }: { title: string; about?: string; isOpen: boolean; onOpen(isOpen: boolean): void; buttons: ReactNode; children: ReactNode; path: StepPath }) {
+  const keyOf = useKeyOf()
+  const id = useId()
+  return (
+    <div className="min-w-0 rounded-md border border-border" data-entry={keyOf(path)}>
+      <div className="flex min-w-0 items-center gap-0.5 pe-1">
+        <button type="button" aria-expanded={isOpen} aria-controls={id} onClick={() => onOpen(!isOpen)} className={`flex min-h-9 min-w-0 flex-1 items-center gap-1.5 rounded-md px-2 text-start text-label-sm hover:bg-fill-hover ${FOCUS}`} data-open-entry="">
+          <ChevronRight aria-hidden="true" className={`size-4 shrink-0 text-secondary ${isOpen ? 'rotate-90' : 'rtl:rotate-180'}`} />
+          <span dir="auto" className="min-w-0 font-medium wrap-anywhere">{title}</span>
+          {about && <span className="min-w-0 truncate text-secondary">{about}</span>}
+        </button>
+        {buttons}
+      </div>
+      <div id={id} hidden={!isOpen} className="border-t border-border p-3">{isOpen && children}</div>
+    </div>
+  )
+}
+
+function List({ field, input, label }: { field: FormField; input: Extract<FormField['input'], { kind: 'list' }>; label: string }) {
+  const { t } = useTranslation()
+  const { files, file, disabled, onSet } = useForm()
+  const keyOf = useKeyOf()
+  const { root, focusOn } = useFocusOn()
+  const { path } = field
+  const { items } = input
+  const values = Array.isArray(field.value) ? (field.value as Json[]) : []
+  const next: StepPath = [...path, items.length]
+  const ways = useMemo(() => waysOfEntry(files, file, path), [files, file, path])
+  const blank = useMemo(() => newEntry(files, file, path), [files, file, path])
+  const isOfGroups = ways.length > 0 || typeof blank === 'object'
+  const [open, setOpen] = useState<number | null>(null)
+  const [isAdding, setIsAdding] = useState(false)
+  const isFull = input.most !== undefined && items.length >= input.most
+  const take = (index: number) => {
+    onSet([...path, index], undefined, label)
+    setOpen(null)
+    focusOn(path)
+  }
+  const move = (index: number, by: 1 | -1) => {
+    const moved = [...values]
+    moved.splice(index + by, 0, ...moved.splice(index, 1))
+    onSet(path, moved, label)
+    setOpen(open === index ? index + by : open)
+  }
+  const add = (way?: string) => {
+    onSet(next, newEntry(files, file, path, way), label)
+    setOpen(items.length)
+    focusOn(next)
+  }
+  const buttons = (index: number, name: string) => !disabled && (
+    <>
+      {isOfGroups && items.length > 1 && (
+        <>
+          <button type="button" disabled={index === 0} aria-label={t('studio.form.moveUp', { name })} title={t('studio.form.moveUp', { name })} onClick={() => move(index, -1)} className={SMALL} data-entry-up=""><ArrowUp aria-hidden="true" className="size-3.5" /></button>
+          <button type="button" disabled={index === items.length - 1} aria-label={t('studio.form.moveDown', { name })} title={t('studio.form.moveDown', { name })} onClick={() => move(index, 1)} className={SMALL} data-entry-down=""><ArrowDown aria-hidden="true" className="size-3.5" /></button>
+        </>
+      )}
+      <button type="button" aria-label={t('studio.form.takeEntry', { name })} title={t('studio.form.takeEntry', { name })} onClick={() => take(index)} className={SMALL} data-entry-take=""><X aria-hidden="true" className="size-3.5" /></button>
+    </>
+  )
+  return (
+    <div ref={root} className="flex min-w-0 flex-col gap-1.5" data-list={items.length}>
+      {items.length === 0 && !isAdding && <p className="text-label-sm text-secondary">{t('studio.form.empty')}</p>}
+      {items.map((item, index) => {
+        const name = titleOf(values[index], typeof values[index] === 'string' ? (values[index] as string) : t('studio.form.entry', { number: index + 1 }))
+        const isGroup = isOfGroups || item.input.kind === 'group'
+        return isGroup
+          ? <Entry key={index} path={item.path} title={name} about={item.way && ways.length > 1 ? wayWord(t, ways, item.way, item.path) : undefined} isOpen={open === index} onOpen={(isOpen) => setOpen(isOpen ? index : null)} buttons={buttons(index, name)}><div data-field={keyOf(item.path)}><Input field={item} label={name} isRoot={item.input.kind === 'group'} /></div></Entry>
+          : <div key={index} className="flex min-w-0 items-start gap-1" data-field={keyOf(item.path)}><div className="min-w-0 flex-1"><Single field={item} label={`${label}: ${index + 1}`} /></div>{buttons(index, name)}</div>
+      })}
+      {isAdding && !isOfGroups && (
+        <div data-field={keyOf(next)} onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); setIsAdding(false); focusOn(path) } }}>
+          <NewSimple path={path} index={items.length} label={t('studio.form.addTo', { name: label })} onDone={() => setIsAdding(false)} />
+        </div>
+      )}
+      {!disabled && !isFull && !isAdding && (
+        <div className="flex min-w-0 flex-wrap gap-1.5">
+          {isOfGroups && ways.length > 1
+            ? ways.map((way) => <button key={way} type="button" className={CHIP} aria-label={t('studio.form.addToAs', { name: label, way: wayWord(t, ways, way, next) })} onClick={once(() => add(way))} data-add={way}><Plus aria-hidden="true" className="size-3.5 shrink-0" />{wayWord(t, ways, way, next)}</button>)
+            : <button type="button" className={CHIP} aria-label={t('studio.form.addTo', { name: label })} onClick={once(() => (isOfGroups ? add() : (setIsAdding(true), focusOn(next))))} data-add=""><Plus aria-hidden="true" className="size-3.5 shrink-0" />{t('studio.form.addShort')}</button>}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** One simple value of a list. Its name is the list and its place. */
+function Single({ field, label }: { field: FormField; label: string }) {
+  const id = useId()
+  const { problemAt } = useForm()
+  const problem = problemAt?.(field.path) ?? null
+  return (
+    <>
+      <label htmlFor={id} className="sr-only">{label}</label>
+      <Value field={field} label={label} id={id} describedBy={problem ? `${id}-problem` : undefined} isWrong={problem !== null} />
+      {problem && <p id={`${id}-problem`} dir="auto" className="text-label-sm text-destructive wrap-anywhere" data-field-problem="">{problem}</p>}
+    </>
+  )
+}
+
+/** The next entry of a list of simple values. It is written as soon as it says something. */
+function NewSimple({ path, index, label, onDone }: { path: StepPath; index: number; label: string; onDone(): void }) {
+  const form = useForm()
+  const { files, file } = form
+  const field = useMemo(() => formAt(files, file, [...path, index]), [files, file, path, index])
+  if (!field) return null
+  return (
+    <Context.Provider value={{ ...form, onSet: (at, value, name) => {
+      if (value !== undefined && value !== '' && form.onSet(at, value, name) === false) return false
+      onDone()
+    } }}>
+      <Single field={{ ...field, value: undefined }} label={label} />
+    </Context.Provider>
+  )
+}
+
+const NAME_FORMS = { id: ID_PATTERN, field_name: FIELD_NAME_PATTERN, any: /^[^\p{Cc}]+$/u } as const
+
+function Named({ field, input, label }: { field: FormField; input: Extract<FormField['input'], { kind: 'named' }>; label: string }) {
+  const { t } = useTranslation()
+  const { files, file, disabled, onSet } = useForm()
+  const keyOf = useKeyOf()
+  const labelOf = useLabel()
+  const id = useId()
+  const { root, focusOn } = useFocusOn()
+  const { path } = field
+  const { fields } = input
+  const values = isFields(field.value) ? field.value : {}
+  const [open, setOpen] = useState<string | null>(null)
+  const [name, setName] = useState('')
+  const [wrong, setWrong] = useState<string | null>(null)
+  /** Why this cannot be a name here, or null. */
+  const problemOf = (wanted: string, own?: string): string | null =>
+    !NAME_FORMS[input.form].test(wanted) ? t(`studio.form.nameForm.${input.form}`) : wanted !== own && Object.hasOwn(values, wanted) ? t('studio.form.nameTaken', { name: wanted }) : null
+  const add = () => {
+    const wanted = name.trim()
+    const problem = problemOf(wanted)
+    setWrong(problem)
+    if (problem) return
+    const made = formAt(files, file, [...path, wanted])
+    // Only what has several forms or fields of its own can begin empty
+    onSet([...path, wanted], made && (made.ways.length > 0 || made.input.kind === 'group') ? {} : '', label)
+    setName('')
+    setOpen(wanted)
+    focusOn([...path, wanted])
+  }
+  const rename = (from: string, to: string): boolean => {
+    if (problemOf(to, from)) return false
+    if (onSet(path, Object.fromEntries(Object.entries(values).map(([one, value]) => [one === from ? to : one, value])), label) === false) return false
+    if (open === from) setOpen(to)
+    return true
+  }
+  return (
+    <div ref={root} className="flex min-w-0 flex-col gap-2" data-named={Object.keys(values).length}>
+      {fields.length === 0 && <p className="text-label-sm text-secondary">{t('studio.form.empty')}</p>}
+      {fields.map((one) => {
+        const isGroup = one.ways.length > 0 || one.input.kind === 'group' || one.input.kind === 'open'
+        const own = String(one.name)
+        // The fields of an input are there or not, and have their names from what gets them
+        if (!one.isFree && !isGroup) return <Row key={own} field={one} group={field} />
+        const take = !disabled && one.isFree && one.value !== undefined && <button type="button" aria-label={t('studio.form.takeEntry', { name: own })} title={t('studio.form.takeEntry', { name: own })} onClick={() => { onSet(one.path, undefined, label); focusOn(path) }} className={SMALL} data-entry-take=""><X aria-hidden="true" className="size-3.5" /></button>
+        const naming = one.isFree && <NameOfEntry name={own} disabled={disabled} problemOf={problemOf} onRename={(to) => rename(own, to)} />
+        if (!isGroup) return <div key={own} className="flex min-w-0 items-end gap-1" data-field={keyOf(one.path)}><div className="w-2/5 min-w-0">{naming}</div><div className="min-w-0 flex-1"><Single field={one} label={own} /></div>{take}</div>
+        return (
+          <Entry key={own} path={one.path} title={one.title ?? own} about={one.way ? wayWord(t, one.ways.map((way) => way.id), one.way, one.path) : undefined} isOpen={open === own} onOpen={(isOpen) => setOpen(isOpen ? own : null)} buttons={take}>
+            <div className="flex min-w-0 flex-col gap-3" data-field={keyOf(one.path)}>{naming}{one.ways.length > 0 ? <Row field={{ ...one, title: labelOf({ ...one, title: undefined, isFree: false, name: 'type', path: [...one.path, 'type'] }) }} /> : <Input field={one} label={own} />}</div>
+          </Entry>
+        )
+      })}
+      {input.canAdd && !disabled && (
+        <div className="flex min-w-0 flex-col gap-1">
+          <div className="flex min-w-0 gap-1.5">
+            <label htmlFor={`${id}-new`} className="sr-only">{t('studio.form.nameOfNew', { name: label })}</label>
+            <input
+              id={`${id}-new`} value={name} dir="ltr" autoComplete="off" spellCheck={false} placeholder={t('studio.form.nameOf')} aria-invalid={wrong !== null || undefined} aria-describedby={wrong ? `${id}-wrong` : undefined} className={`${CONTROL} h-8 font-mono`} data-new-name=""
+              onChange={(event) => { setName(event.target.value); setWrong(null) }}
+              onKeyDown={(event) => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); add() } }}
+            />
+            <button type="button" className={CHIP} aria-label={t('studio.form.addTo', { name: label })} onClick={once(add)} data-add=""><Plus aria-hidden="true" className="size-3.5 shrink-0" />{t('studio.form.addShort')}</button>
+          </div>
+          <p id={`${id}-wrong`} role="alert" className="text-label-sm text-destructive empty:hidden">{wrong ?? ''}</p>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function NameOfEntry({ name, disabled, problemOf, onRename }: { name: string; disabled: boolean; problemOf(wanted: string, own: string): string | null; onRename(to: string): boolean }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const [wrong, setWrong] = useState<string | null>(null)
+  return (
+    <div className="flex min-w-0 flex-col gap-1">
+      <label htmlFor={id} className={LABEL}>{t('studio.form.nameOf')}</label>
+      <TextInput id={id} value={name} form="code" disabled={disabled} isWrong={wrong !== null} describedBy={wrong ? `${id}-wrong` : undefined} onCommit={(text) => {
+        const problem = problemOf(text, name)
+        setWrong(problem)
+        return problem === null && onRename(text)
+      }} />
+      <p id={`${id}-wrong`} role="alert" className="text-label-sm text-destructive empty:hidden">{wrong ?? ''}</p>
+    </div>
+  )
+}

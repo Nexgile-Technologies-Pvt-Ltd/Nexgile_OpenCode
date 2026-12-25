@@ -3,15 +3,23 @@
  *
  * One step at a time can be reached with Tab. The arrow keys go to the others (`moveFrom`), and Enter opens the side page.
  */
-import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, type KeyboardEvent, type PointerEvent } from 'react'
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { TriangleAlert } from 'lucide-react'
-import type { Arrangement, Box, PlacedLane, PlacedStep } from './arrange'
+import { Plus, TriangleAlert } from 'lucide-react'
+import type { Arrangement, Box, PlacedLane, PlacedStep, Point } from './arrange'
 import { factsInWords, kindWord, laneWords, startWords, type Context } from './facts'
-import { isWrong, type Picture } from './picture'
+import { isWrong, nameOfStep, type Picture } from './picture'
 import { CARD, LANE, type FactName } from './size'
 import { FACT_ICONS, iconOf, linePath, shapeOf, START_ICON } from './shapes'
 import { around, clampZoom, MOVES, moveFrom, nextZoom, pixel, rem } from './view-model'
+
+/** A place for a new step: after a step, or as the first one of a lane, both by their keys. */
+export interface InsertPlace {
+  key: string
+  label: string
+  after: string | null
+  lane: string
+}
 
 export interface StepsViewProps {
   picture: Picture
@@ -25,6 +33,24 @@ export interface StepsViewProps {
   found: ReadonlySet<string>
   onActive(key: string): void
   onOpen(key: string): void
+  /** Who may change the workflow has a "+" at each place, and opens the form of the workflow by its start. */
+  places?: readonly InsertPlace[]
+  onInsert?(key: string): void
+  onStart?(): void
+}
+
+const INSERT = 24
+/** In a smaller picture there is no room for them between the steps. The bar has a button that does the same. */
+const INSERT_ZOOM = 0.6
+/** From a box down to the middle of its "+": on the line, and above its point. */
+const ABOVE_ARROW = 14
+const INSERT_BUTTON = 'grid size-6 place-items-center rounded-full border border-[color:var(--border-control)] bg-[var(--surface-raised)] text-secondary outline-none hover:border-accent hover:text-accent focus-visible:border-accent focus-visible:text-accent focus-visible:ring-2 focus-visible:ring-accent'
+export function InsertButton({ place, onInsert, tabIndex, className = '', style }: { place: InsertPlace; onInsert(key: string): void; tabIndex?: number; className?: string; style?: CSSProperties }) {
+  return (
+    <button type="button" tabIndex={tabIndex} aria-label={place.label} title={place.label} onClick={() => onInsert(place.key)} className={`${INSERT_BUTTON} ${className}`} style={style} data-insert={place.key}>
+      <Plus aria-hidden="true" className="size-3.5" />
+    </button>
+  )
 }
 
 const at = ({ x, y, width, height }: Box) => ({ left: rem(x), top: rem(y), width: rem(width), height: rem(height) })
@@ -97,7 +123,15 @@ function Lane({ placed, context, isWhole }: { placed: PlacedLane; context: Conte
   )
 }
 
-export function PictureView({ picture, context, words, arrangement, zoom, onZoom, active, open, found, onActive, onOpen }: StepsViewProps & { arrangement: Arrangement; zoom: number; onZoom(zoom: number): void }) {
+/** What starts the workflow. For who may change it, it leads to the form of the whole workflow. */
+function StartPill({ onClick, style, children }: { onClick?(): void; style: CSSProperties; children: ReactNode }) {
+  const { t } = useTranslation()
+  const look = 'absolute flex flex-col justify-center rounded-full border border-[color:var(--border-control)] bg-[var(--surface-raised)] px-6 text-center'
+  if (!onClick) return <div className={look} style={style} data-canvas-start="">{children}</div>
+  return <button type="button" onClick={onClick} title={t('studio.edit.openWorkflow')} className={`${look} outline-none hover:bg-[var(--surface-sunken)] focus-visible:ring-2 focus-visible:ring-accent`} style={style} data-canvas-start="">{children}<span className="sr-only">{t('studio.edit.openWorkflow')}</span></button>
+}
+
+export function PictureView({ picture, context, words, arrangement, zoom, onZoom, active, open, found, onActive, onOpen, places: inserts, onInsert, onStart }: StepsViewProps & { arrangement: Arrangement; zoom: number; onZoom(zoom: number): void }) {
   const { t } = useTranslation()
   const hint = useId()
   const arrow = useId()
@@ -197,6 +231,14 @@ export function PictureView({ picture, context, words, arrangement, zoom, onZoom
     return lane ? t('studio.canvas.inLane', { lane: [owner?.title, lane.title, lane.when].filter(Boolean).join(', ') }) : ''
   }
   const starts = startWords(t, picture.value)
+  /** On the line below a step, below the start, or on the edge of a lane without a step. The first place of any other lane is chosen by words. */
+  const pointOf = ({ after, lane }: InsertPlace): Point | null => {
+    const placed = steps.find(({ step }) => step.key === after)
+    const box: Box | undefined = placed ? (placed.frame ?? placed) : after === null && lane === picture.main.key ? start : undefined
+    if (box) return { x: box.x + box.width / 2, y: box.y + box.height + ABOVE_ARROW }
+    const empty = lanes.find((one) => one.lane.key === lane && one.lane.steps.length === 0)
+    return empty ? { x: empty.x + empty.width / 2, y: empty.y + empty.height } : null
+  }
 
   return (
     <div
@@ -236,16 +278,20 @@ export function PictureView({ picture, context, words, arrangement, zoom, onZoom
               <path key={key} d={linePath(points)} fill="none" stroke={kind === 'flow' ? 'var(--border-control)' : 'var(--destructive-solid)'} strokeWidth={1.75} strokeDasharray={kind === 'flow' ? undefined : '5 4'} markerEnd={`url(#${arrow}-${kind})`} data-line={kind} />
             ))}
           </svg>
-          <div className="absolute flex flex-col justify-center rounded-full border border-[color:var(--border-control)] bg-[var(--surface-raised)] px-6 text-center" style={at(start)} data-canvas-start="">
+          <StartPill onClick={onStart} style={at(start)}>
             <span className="flex items-center justify-center gap-1.5 text-[0.75rem] font-medium text-secondary"><START_ICON aria-hidden="true" className="size-4" />{t('studio.canvas.start.word')}</span>
             <span dir="auto" className="text-[0.8125rem] whitespace-pre-line text-foreground" style={{ ...clamp(2), lineHeight: rem(17) }} title={starts.join('\n')}>{starts.length > 2 ? t('studio.canvas.start.more', { first: starts[0], count: starts.length - 1 }) : starts.join('\n')}</span>
-          </div>
+          </StartPill>
           {steps.map((placed) => (
             <StepCard
-              key={placed.step.key} placed={placed} context={context} word={words.get(placed.step.key)} place={placeOf(placed.step.key)}
+              key={nameOfStep(picture, placed.step)} placed={placed} context={context} word={words.get(placed.step.key)} place={placeOf(placed.step.key)}
               isActive={placed.step.key === current} isOpen={placed.step.key === open} isFound={found.has(placed.step.key)} onActive={onActive} onOpen={onOpen}
             />
           ))}
+          {onInsert && zoom >= INSERT_ZOOM && inserts?.map((place) => {
+            const point = pointOf(place)
+            return point && <InsertButton key={place.key} place={place} onInsert={onInsert} tabIndex={place.after === current || (current === null && place.after === null) ? 0 : -1} className="absolute" style={{ left: rem(point.x - INSERT / 2), top: rem(point.y - INSERT / 2), transform: zoom < 1 ? `scale(${1 / zoom})` : undefined }} />
+          })}
         </div>
       </div>
     </div>

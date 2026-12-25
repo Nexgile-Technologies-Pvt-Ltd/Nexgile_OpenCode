@@ -31,7 +31,7 @@ export { redo, turned, undo, type Change, type Undone } from './history.ts'
 export type { EditCode, EditProblem, PlaceOfUse } from './problem.ts'
 export type { StepAt } from './raw.ts'
 export { usesOfThing } from './things.ts'
-export type { ListAt, Where } from './steps.ts'
+export { idFrom, type ListAt, type Where } from './steps.ts'
 
 export interface NewStep {
   /** Without it, the step gets one from its title. */

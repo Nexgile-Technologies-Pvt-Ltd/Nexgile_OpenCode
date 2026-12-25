@@ -3,8 +3,8 @@ import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { TriangleAlert } from 'lucide-react'
 import { factsInWords, kindWord, laneWords, startWords } from './facts'
-import { isWrong, type PictureLane, type PictureStep } from './picture'
-import { FactIcon, Mark, type StepsViewProps } from './PictureView'
+import { isWrong, nameOfStep, type PictureLane, type PictureStep } from './picture'
+import { FactIcon, InsertButton, Mark, type StepsViewProps } from './PictureView'
 import { iconOf, START_ICON } from './shapes'
 
 interface ListProps extends Omit<StepsViewProps, 'active'> {
@@ -12,7 +12,7 @@ interface ListProps extends Omit<StepsViewProps, 'active'> {
   renderDetails(step: PictureStep): ReactNode
 }
 
-function Step({ step, ...props }: ListProps & { step: PictureStep }) {
+function Step({ step, insert, ...props }: ListProps & { step: PictureStep; insert: ReactNode }) {
   const { context, words, open, found, onActive, onOpen, renderDetails } = props
   const word = words.get(step.key)
   const Icon = iconOf(step.known)
@@ -42,6 +42,7 @@ function Step({ step, ...props }: ListProps & { step: PictureStep }) {
       </button>
       {step.key === open && renderDetails(step)}
       {[...step.lanes, ...(step.failure ? [step.failure] : [])].map((lane) => <Lane key={lane.key} {...props} lane={lane} />)}
+      {insert}
     </li>
   )
 }
@@ -56,27 +57,44 @@ function Lane({ lane, isWhole = false, ...props }: ListProps & { lane: PictureLa
           {when && <p className="text-label-sm text-secondary">{when}</p>}
         </div>
       )}
-      <Steps {...props} steps={lane.steps} />
+      <Steps {...props} lane={lane} />
     </section>
   )
 }
 
-function Steps({ steps, ...props }: ListProps & { steps: readonly PictureStep[] }) {
-  if (steps.length === 0) return <p className="text-label-sm text-secondary">{props.context.t('studio.canvas.lane.empty')}</p>
-  return <ol role="list" className="flex min-w-0 flex-col gap-2">{steps.map((step) => <Step key={step.key} {...props} step={step} />)}</ol>
+/** The "+" after a step, or before the first one of a lane. */
+function Insert({ places, onInsert, lane, after }: Pick<ListProps, 'places' | 'onInsert'> & { lane: string; after: string | null }) {
+  const place = onInsert && places?.find((one) => one.lane === lane && one.after === after)
+  return place ? <InsertButton place={place} onInsert={onInsert} className="self-center" /> : null
+}
+
+function Steps({ lane, ...props }: ListProps & { lane: PictureLane }) {
+  const { places, onInsert, picture } = props
+  const { steps, key } = lane
+  const isMain = lane === picture.main
+  if (steps.length === 0) return <><p className="text-label-sm text-secondary">{props.context.t('studio.canvas.lane.empty')}</p><Insert places={places} onInsert={onInsert} lane={key} after={null} /></>
+  return (
+    <>
+      {isMain && <Insert places={places} onInsert={onInsert} lane={key} after={null} />}
+      <ol role="list" className="flex min-w-0 flex-col gap-2">
+        {steps.map((step) => <Step key={nameOfStep(picture, step)} {...props} step={step} insert={<Insert places={places} onInsert={onInsert} lane={key} after={step.key} />} />)}
+      </ol>
+    </>
+  )
 }
 
 export function ListView(props: ListProps) {
   const { t } = useTranslation()
-  const { picture } = props
+  const { picture, onStart } = props
   return (
     <div role="group" aria-label={t('studio.canvas.listOf', { title: picture.title })} className="min-w-0 flex-1 bg-navigator p-3 sm:p-4 min-[50rem]:min-h-0 min-[50rem]:overflow-y-auto" data-canvas-list="">
       <div className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-3">
         <div className="min-w-0 rounded-lg border border-[color:var(--border-control)] bg-raised p-3">
           <p className="flex items-center gap-1.5 text-label-sm font-medium text-secondary"><START_ICON aria-hidden="true" className="size-4" />{t('studio.canvas.start.word')}</p>
           {startWords(t, picture.value).map((words) => <p key={words} dir="auto" className="text-label wrap-anywhere">{words}</p>)}
+          {onStart && <button type="button" onClick={onStart} className="mt-1 rounded-sm text-label-sm font-medium text-accent underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-accent" data-canvas-start="">{t('studio.edit.openWorkflow')}</button>}
         </div>
-        <Steps {...props} steps={picture.main.steps} />
+        <Steps {...props} lane={picture.main} />
         {picture.failure && <Lane {...props} lane={picture.failure} isWhole />}
       </div>
     </div>
