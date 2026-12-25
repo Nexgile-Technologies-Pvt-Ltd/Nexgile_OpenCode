@@ -252,7 +252,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   claimToolLook: { call: (tx) => store.claimToolLook(tx, 'service-desk', new Date('2030-01-01'), at), answer: true },
   endToolLook: { call: (tx) => store.endToolLook(tx, 'service-desk', { ok: false, at }), answer: 1 },
   // identities.ts: the same agent is another one in another area
-  putIdentity: { call: (tx) => store.putIdentity(tx, { ...AGENT, sponsor: PERSON, until: '2027-01-31', connections: { 'service-desk': 'other' }, by: 'p', at }), answer: undefined },
+  putIdentity: { call: (tx) => store.putIdentity(tx, { ...AGENT, sponsor: PERSON, until: '2027-01-31', connections: { 'service-desk': 'other' }, by: 'p', at }), answer: true },
   hasIdentity: { call: (tx) => store.hasIdentity(tx, AGENT), answer: false },
   deleteIdentity: { call: (tx) => store.deleteIdentity(tx, AGENT), answer: false },
   listIdentities: { call: (tx) => store.listIdentities(tx), answer: [] },
