@@ -67,10 +67,20 @@ export function labelPairs(args: string): Map<string, string> {
   return out
 }
 
+/**
+ * `a; b` gives the exit status of `b`. So an install that failed made an image without its packages, and the layer stayed in the cache. What
+ * stands inside of an `if` before the first command only sets a variable, or nothing.
+ */
+function hidesFailure(args: string): boolean {
+  const script = args.replace(/^(?:--\S+\s+)+/, '')
+  return !/^(?:set -[a-z]*e|\[)/.test(script) && /;\s*\S/.test(script.replace(/^if [^;]*; then [^;]*; fi;/, ''))
+}
+
 /** The Dockerfile rules of one image. */
 export function dockerfileProblems(text: string, manifests: string[]): string[] {
   const instructions = parseDockerfile(text)
   const problems = [...manifestProblems(instructions, manifests), ...safetyProblems(instructions)]
+  for (const { keyword, args, line } of instructions) if (keyword === 'RUN' && hidesFailure(args)) problems.push(`line ${line}: a command of this RUN can fail and the build goes on: begin it with "set -eu;"`)
   const final = finalStage(instructions)
   const health = final.filter((i) => i.keyword === 'HEALTHCHECK').pop()
   if (!health) problems.push('the final stage has no HEALTHCHECK')

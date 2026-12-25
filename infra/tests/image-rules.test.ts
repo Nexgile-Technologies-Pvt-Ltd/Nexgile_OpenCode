@@ -114,6 +114,13 @@ describe('the Dockerfile rules on fixtures', () => {
     expect(rules(good('HEALTHCHECK NONE'))).toEqual(['line 3: HEALTHCHECK NONE turns the health check off'])
   })
 
+  test('a RUN whose first command can fail without ending the build', () => {
+    const run = (script: string) => rules(good(`HEALTHCHECK CMD ["true"]\nRUN --mount=type=secret,id=extra_ca \\\n  ${script}`)).map((problem) => problem.split(':')[0])
+    const ca = 'if [ -s /run/secrets/extra_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/extra_ca; fi;'
+    for (const script of [`${ca} bun install; rm -rf x`, 'apt-get update; true']) expect([script, run(script)]).toEqual([script, ['line 4']])
+    for (const script of [`${ca} bun install`, `set -eu; ${ca} bun install; rm -rf x`, 'bun install && rm -rf x', '["sh", "-c", "a; b"]']) expect([script, run(script)]).toEqual([script, []])
+  })
+
   test('a HEALTHCHECK or labels only in an earlier stage do not count', () => {
     const text = `FROM debian:13${DIGEST} AS build\nHEALTHCHECK CMD ["true"]\nLABEL org.opencontainers.image.licenses="MIT"\nFROM debian:13${DIGEST}\nUSER 1000\n`
     expect(rules(text)).toEqual([

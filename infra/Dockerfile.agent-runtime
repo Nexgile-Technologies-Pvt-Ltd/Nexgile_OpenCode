@@ -61,6 +61,7 @@ COPY packages/ui/package.json packages/ui/
 # Production dependencies of the Runtime only: no devDependencies, no optional native packages, no lifecycle scripts. The program needs no
 # maps and no types of the packages: they are 110 MB.
 RUN --mount=type=secret,id=extra_ca,required=false \
+    set -eu; \
     if [ -s /run/secrets/extra_ca ]; then export NODE_EXTRA_CA_CERTS=/run/secrets/extra_ca; fi; \
     bun install --frozen-lockfile --production --ignore-scripts --omit=optional --filter '@nexgile/agent-runtime-server'; \
     find node_modules -type f \( -name '*.map' -o -name '*.d.ts' -o -name '*.d.mts' -o -name '*.d.cts' \) -delete
