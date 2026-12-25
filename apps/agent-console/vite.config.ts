@@ -24,7 +24,8 @@ export default defineConfig({
     target: 'es2022',
     // The policy allows no `data:` but for pictures
     assetsInlineLimit: 0,
-    modulePreload: { polyfill: false },
+    // Without it, WebKit keeps a file that did not come because the Runtime was away as "failed", also after the page is loaded again
+    modulePreload: false,
   },
   server: {
     host: '127.0.0.1',

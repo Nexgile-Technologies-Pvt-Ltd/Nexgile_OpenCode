@@ -48,10 +48,15 @@ export const test = base.extend<{ quiet: void; isRefusal: RegExp | null }, { ben
   quiet: [
     async ({ context, isRefusal }, use) => {
       const mistakes: string[] = []
-      context.on('weberror', (error) => mistakes.push(String(error.error())))
+      // An answer such as 401, a Runtime that is away, and a picture for the tab that only Firefox asks for, are no mistakes of the page; the
+      // browser writes them down itself. WebKit gives some of them as errors of the page, also for a request that a click on a link ends
+      const ofTheBrowser = /Failed to load resource|NetworkError|favicon\.ico|due to access control checks|Loading failed for the module|disallowed MIME type/
+      const note = (text: string) => {
+        if (!ofTheBrowser.test(text) && !isRefusal?.test(text)) mistakes.push(text)
+      }
+      context.on('weberror', (error) => note(String(error.error())))
       context.on('console', (message) => {
-        // An answer such as 401, and a Runtime that is away, are no mistakes of the page; the browser writes them down itself
-        if (message.type() === 'error' && !/Failed to load resource|NetworkError|due to access control checks|Loading failed for the module|disallowed MIME type/.test(message.text()) && !isRefusal?.test(message.text())) mistakes.push(message.text())
+        if (message.type() === 'error') note(message.text())
       })
       await use()
       base.expect(mistakes).toEqual([])

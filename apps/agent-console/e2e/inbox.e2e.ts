@@ -331,7 +331,13 @@ test('ask back, the answer of who started it, the stand-in, and a second person:
   await settled(page)
   const press = async (name: RegExp) => {
     const button = main(page).getByRole('button', { name })
-    for (let i = 0; i < 60 && !(await button.evaluate((element) => element === document.activeElement)); i++) await page.keyboard.press('Tab')
+    // forward or back, because Firefox goes on into its own window after the last button of a page
+    const wayTo = () => button.evaluate((element) => (element === document.activeElement ? null : element.compareDocumentPosition(document.activeElement!) & Node.DOCUMENT_POSITION_FOLLOWING ? 'Shift+Tab' : 'Tab'))
+    for (let i = 0; i < 60; i++) {
+      const key = await wayTo()
+      if (key === null) break
+      await page.keyboard.press(key)
+    }
     await expect(button).toBeFocused()
     await page.keyboard.press('Enter')
   }

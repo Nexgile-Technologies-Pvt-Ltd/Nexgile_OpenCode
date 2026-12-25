@@ -144,11 +144,12 @@ test('a decision about a person has a page to print, in both languages, for whoe
   await open(page, bench, id)
   await expect(story(page).last()).toContainText('The run is done.')
   await expect(page.getByText('Decision record')).toHaveCount(0)
-  // nothing runs in the page where it lives, also not what checks it: so its text is checked in an empty one
-  await page.goto('about:blank')
+  // nothing runs in the page where it lives, also not what checks it: so its text is checked in an empty one. It is a new one, because
+  // WebKit keeps the policy of the page before
+  const empty = await context.newPage()
   for (const html of pages) {
-    await page.setContent(html)
-    await expectAccessible(page)
+    await empty.setContent(html)
+    await expectAccessible(empty)
   }
 })
 

@@ -46,7 +46,7 @@ const stopsOf = async (bench: Bench, context: BrowserContext): Promise<string[]>
 
 test.describe('another site', () => {
   // Chromium, Firefox and WebKit each have words of their own
-  test.use({ isRefusal: /frame-ancestors|CORS policy|Cross-Origin Request Blocked|Access-Control-Allow-Origin/ })
+  test.use({ isRefusal: /frame-ancestors|CORS policy|Cross-Origin Request Blocked|Access-Control-Allow-Origin|Preflight response is not successful/ })
   test('W1 another site puts the Console into a frame, to let somebody press a button that they do not see: the frame stays empty', async ({ context, bench, site }) => {
     await bench.signInAs(context, 'Otto', { finance: ['operator'] })
     // the person has the Console open beside it
@@ -62,7 +62,9 @@ test.describe('another site', () => {
       await page.waitForLoadState('load')
       expect(page.frames().length).toBeGreaterThan(2)
       for (const frame of page.frames().slice(1)) {
-        const text = await frame.evaluate(() => document.body?.innerText ?? '').catch(() => '')
+        // Firefox shows a page of its own there, which answers no question
+        const silence = new Promise<string>((done) => setTimeout(() => done(''), 2_000))
+        const text = await Promise.race([frame.evaluate(() => document.body?.innerText ?? '').catch(() => ''), silence])
         expect([host, text]).toEqual([host, expect.not.stringMatching(/Runs|Otto|finance/)])
       }
     }

@@ -35,6 +35,11 @@
     outline: none;
   }
 
+  /* WebKit makes the page as wide as the longest choice of a list, also where the list itself is cut */
+  select {
+    contain: paint;
+  }
+
   dialog::backdrop {
     background: var(--scrim);
   }
