@@ -31,7 +31,7 @@ export interface RequestPlace extends Place {
   open: boolean
 }
 
-export type Problem = StudioGitProblem
+export type Problem = Omit<StudioGitProblem, 'url'>
 /** `code`: the problem that it answers. */
 export type Decision = z.output<typeof StudioGitDecide> & { code: StudioGitProblemCode }
 

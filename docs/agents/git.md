@@ -28,6 +28,19 @@ for a look at the repository, and decide when the two are not in step.
 - A new folder gets a `.gitattributes`, so that Git on Windows does not change the ends of the lines. A folder that has files already keeps
   its own rules.
 
+## The page
+
+The view **Git** of a project, `/o/<organisation>/studio/projects/<project>/git` (`apps/web/src/studio/git`), connects the project, says which
+version is in the folder and which commit has which version, and asks for a decision where one is needed. It looks again by itself: every 1.5
+seconds while something is on its way, every 15 seconds otherwise, and not while nobody sees it. A version that somebody pushed is on the
+open page as soon as it is saved, with the findings of the check.
+
+- The form proposes the folder `agents/<title of the project>` and, for a protected branch, a pull request. Repositories on a plain Git server
+  and archived ones are in the list and cannot be chosen.
+- With `both_changed`, each place stands there with what it was before and what each side made of it. When several files are concerned, each
+  has its own choice; the choice at the top counts for the others, also for those that do not fit into the answer (more than 20 places).
+- Who may not connect or decide reads who may.
+
 ## What stands in a commit
 
 The commit is made by the connection, as every commit of the platform is: the hosts refuse commits in the name of somebody whom they do not
@@ -104,3 +117,4 @@ Connecting, disconnecting and each decision are in the audit log, without a text
 
 `bun run cloud:dev` has a made-up GitHub ([local stack](../cloud/local-stack.md)). The tests are `studio-git*.integration.ts`: ten versions
 that are ten commits with the same digest in a clone, a hundred versions, everything in the table above, and the same life on all five hosts.
+The page is tested in `apps/web/e2e/studio/git.e2e.ts`.

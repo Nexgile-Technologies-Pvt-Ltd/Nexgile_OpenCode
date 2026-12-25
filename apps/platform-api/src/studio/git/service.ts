@@ -41,7 +41,8 @@ async function connectionJson(tx: OrgTx, link: LinkRow, project: ProjectRow, now
   const { place, request, problem } = link
   const stopped = problem !== null && (link.asked === link.done || problem.retryAt !== undefined)
   const stands = place.commit !== null && place.together === null && place.version > 0 ? place.version : null
-  const page = (commit: string, author: string | null): StudioGitCommit['read'] => ({ commit, url: commitPage({ provider: link.provider, htmlUrl: link.htmlUrl }, commit), author })
+  const urlOf = (commit: string): string | null => commitPage({ provider: link.provider, htmlUrl: link.htmlUrl }, commit)
+  const page = (commit: string, author: string | null): StudioGitCommit['read'] => ({ commit, url: urlOf(commit), author })
   return {
     repository: { id: link.repositoryId, fullName: link.fullName, provider: link.provider, url: link.htmlUrl, removed: link.removed },
     folder: link.folder,
@@ -54,7 +55,7 @@ async function connectionJson(tx: OrgTx, link: LinkRow, project: ProjectRow, now
     lookedAt: link.lookedAt?.toISOString() ?? null,
     toldOfPushes: link.provider === 'github' || (link.pushReportedAt !== null && nowMs - link.pushReportedAt.getTime() < WEBHOOK_HEARD_HOURS * 3_600_000),
     request: request?.number ? { number: request.number, url: request.url ?? '', version: Math.max(1, request.version), open: request.open } : null,
-    problem: stopped ? problem : null,
+    problem: stopped ? { ...problem, url: problem.commit && urlOf(problem.commit) } : null,
     others: link.others,
     commits: (await commitsOf(tx, project.id, L.commits)).map((row) => ({
       version: row.version,

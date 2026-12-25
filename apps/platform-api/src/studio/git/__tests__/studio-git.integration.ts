@@ -171,6 +171,13 @@ describe('pushes are versions', () => {
     // the version that came from Git is no commit again
     expect(g.head()).toBe(commit)
 
+    // a push that changes nothing of the folder asks for no look at it
+    const asked = async () => (await g.w.t.admin`select asked from studio_git_links where project_id = ${id}`)[0].asked
+    const before = await asked()
+    await g.push({ 'pushes-of-others/a.md': 'Something else\n', 'pushes.md': 'Something else\n' })
+    await g.work()
+    expect(await asked()).toEqual(before)
+
     // several commits in one push are one version, of an account that no member linked, and of one that a stranger linked
     await g.push({ 'pushes/agents/a.yaml': agent('a', 'Again') }, { told: false, sender: 77 })
     await g.push({ 'pushes/agents/c.yaml': agent('c', 'Again') }, { message: '', sender: 77 })
@@ -179,6 +186,11 @@ describe('pushes are versions', () => {
     await g.push({ 'pushes/agents/c.yaml': agent('c', 'By a stranger') }, { sender: 5003 })
     await g.work()
     expect((await g.versions(id))[0]).toMatchObject({ version: 4, author: null })
+    // nor does a member who pushed stand for a commit that somebody put on top before the job looked
+    await g.push({ 'pushes/agents/c.yaml': agent('c', 'By the member') }, { sender: 5001 })
+    await g.push({ 'pushes/agents/c.yaml': agent('c', 'By nobody knows whom') }, { told: false })
+    await g.work()
+    expect((await g.versions(id))[0]).toMatchObject({ version: 5, author: null })
 
     // and a version of Studio after it is a commit on top
     await g.save(id, [file('agents/a.yaml', agent('a', 'Studio again'))], { message: 'Back in Studio' })
@@ -187,12 +199,13 @@ describe('pushes are versions', () => {
     expect(g.folder('pushes')['README.md']).toBe('# About\n')
 
     const version = await g.w.call(viewer, 'GET', `/api/v1/orgs/${g.A}/studio/projects/${id}/versions`)
-    expect(StudioVersion.array().parse(version.body.versions).map(({ madeBy }) => madeBy)).toEqual(['person', 'git', 'git', 'git', 'person'])
+    expect(StudioVersion.array().parse(version.body.versions).map(({ madeBy }) => madeBy)).toEqual(['person', 'git', 'git', 'git', 'git', 'person'])
     expect((await auditRows(g.w.t.admin, g.A, 'studio.version.saved')).filter((row) => row.target_id === id).map((row) => [row.actor_type, row.details])).toEqual([
       ['user', { version: 2, basedOn: 1, joined: false, madeBy: 'git', changedFiles: 3 }],
       ['webhook', { version: 3, basedOn: 2, joined: false, madeBy: 'git', changedFiles: 2 }],
       ['webhook', { version: 4, basedOn: 3, joined: false, madeBy: 'git', changedFiles: 1 }],
-      ['user', { version: 5, basedOn: 4, joined: false, madeBy: 'person', changedFiles: 1 }],
+      ['webhook', { version: 5, basedOn: 4, joined: false, madeBy: 'git', changedFiles: 1 }],
+      ['user', { version: 6, basedOn: 5, joined: false, madeBy: 'person', changedFiles: 1 }],
     ])
   })
 

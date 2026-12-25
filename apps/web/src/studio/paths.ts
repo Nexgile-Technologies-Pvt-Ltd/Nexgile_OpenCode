@@ -10,7 +10,7 @@
  */
 
 /** The ways to look at a project, in the order of the page. The first one has the short address. A new one also goes into `project/views.ts`. */
-export const PROJECT_VIEWS = ['picture', 'map', 'versions'] as const
+export const PROJECT_VIEWS = ['picture', 'map', 'versions', 'git'] as const
 export type ProjectView = (typeof PROJECT_VIEWS)[number]
 
 export type StudioRoute = { page: 'home' } | { page: 'project'; projectId: string; view: ProjectView } | { page: 'notFound' }

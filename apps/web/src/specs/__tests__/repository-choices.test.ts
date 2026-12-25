@@ -1,6 +1,7 @@
 /** Which repositories the Repositories tab of a project offers (SPC-16), and what it calls them. */
 import { describe, expect, test } from 'bun:test'
-import { keptOpenWithoutRow, repositoryChoices, searchFinding } from '../components/RepositoryPicker'
+import { repositoryChoices } from '../../shell/repository-choices'
+import { keptOpenWithoutRow, searchFinding } from '../components/RepositoryPicker'
 
 const repo = (id: string, fullName: string, host = 'github.com', canPush = true, provider: 'github' | 'gitlab' | 'generic' = 'github') => ({ id, provider, fullName, host, canPush })
 const offered = (repositories: ReturnType<typeof repo>[], connected: string[] = []) => repositoryChoices(repositories, new Set(connected)).map(r => [r.id, r.name])

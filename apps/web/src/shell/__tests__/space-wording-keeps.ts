@@ -66,6 +66,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'cloud.workspace.startup.ownerLeft': 'team',
 
   // Studio: a role below owner, and a release's second approver (the page has its own sentence for a personal space)
+  'studio.git.notConnected': 'team',
   'studio.home.approval.oneApprover': 'team',
   'studio.home.approval.personalSpace': 'organisations',
   'studio.home.emptyView': 'team',

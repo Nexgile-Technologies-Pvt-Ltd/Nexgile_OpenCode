@@ -81,7 +81,7 @@ describe('both changed', () => {
       )
       expect(version).toBe(start + 1)
       const stopped = await g.connection(id)
-      expect(stopped).toMatchObject({ state: 'stopped', version: start, problem: { code: 'both_changed', commit, version, total: 1, conflicts: [{ file: FLOW, path: ['steps', 'read', 'title'], what: 'value', theirs: `Here ${take}`, mine: `There ${take}` }] } })
+      expect(stopped).toMatchObject({ state: 'stopped', version: start, problem: { code: 'both_changed', commit, url: expect.stringMatching(new RegExp(`^https?:.*/commit/${commit}$`)), version, total: 1, conflicts: [{ file: FLOW, path: ['steps', 'read', 'title'], what: 'value', theirs: `Here ${take}`, mine: `There ${take}` }] } })
       expect([g.head(), (await g.versions(id)).length]).toEqual([commit, version])
       // a job that looks again finds the same, and the time at which it began stays
       await g.w.call(g.c.members.A.editor, 'POST', `/api/v1/orgs/${g.A}/studio/projects/${id}/git/look`)
@@ -235,6 +235,35 @@ describe('what happens in Git', () => {
     await put({ [FLOW]: files[FLOW]!, [SKILL]: files[SKILL]! }, { message: 'Back again' })
     await g.work()
     await inStep(2)
+  })
+
+  test('a list of files that the host cuts short is no folder: what it leaves out was not deleted', async () => {
+    const { host } = g.env
+    const files = await g.files(id)
+    g.env.host = (org, repo) => {
+      const client = host(org, repo)
+      return new Proxy(client, {
+        get(target, name) {
+          const value = Reflect.get(target, name, target)
+          if (name !== 'readTreeListing') return typeof value === 'function' ? value.bind(target) : value
+          return async (...args: Parameters<typeof client.readTreeListing>) => {
+            const { entries } = await target.readTreeListing(...args)
+            return { entries: entries.filter(({ path }) => !path.endsWith(SKILL)), truncated: true }
+          }
+        },
+      })
+    }
+    try {
+      await put({ [FLOW]: flow(START, 'Pay a bill') }, { message: 'By hand' })
+      await g.work()
+      expect(await g.connection(id)).toMatchObject({ state: 'stopped', problem: { code: 'repository_too_large' } })
+      expect(await g.files(id)).toEqual(files)
+    } finally {
+      g.env.host = host
+    }
+    await put({ 'agents/new.yaml': 'id: new\n' })
+    await g.work()
+    expect(await g.files(id)).toEqual({ ...files, [FLOW]: flow(START, 'Pay a bill'), 'agents/new.yaml': 'id: new\n' })
   })
 
   test('files that are no text are named, and the next push that repairs them is taken with all others', async () => {

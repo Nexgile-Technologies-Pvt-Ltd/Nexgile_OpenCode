@@ -91,6 +91,8 @@ export const StudioGitProblem = z.strictObject({
   since: Timestamp,
   /** The commit and the version that it is about: a decision names both, so that nobody decides about something they have not seen. */
   commit: Commit.nullable(),
+  /** The page of that commit at the host. */
+  url: z.string().nullable(),
   version: Version,
   /** Files that cannot be read, or that hold what looks like a secret. */
   files: z.array(z.strictObject({ path: z.string().max(1000), line: z.number().int().min(1).optional(), message: z.string().max(1000).optional() })).max(L.names).optional(),
