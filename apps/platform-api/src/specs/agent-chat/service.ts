@@ -409,7 +409,8 @@ export function chatFull(): ApiError {
  * The checks of step 7 a turn passes before it starts (in the transaction that stores its answer, under the chat's
  * lock), and what it may spend: ACC-2's readiness, room in the chat for the answer (`stored`: the question is a row
  * already, AGT-9's queued one), the person's answers of the day and the organisation's cost of the day under SAG-01's
- * organisation lock, with BRN-1.1's raised caps for a workflow skill. Throws the refusal.
+ * organisation lock, with BRN-1.1's raised caps for a workflow skill and for the pick of a plan (`carriesOutPlan`).
+ * Throws the refusal.
  */
 export async function turnRoom(
   env: AgentChatEnv,
@@ -418,7 +419,7 @@ export async function turnRoom(
   userId: string,
   skillId: string | null,
   nowMs: number,
-  stored = 0,
+  { stored = 0, carriesOutPlan = false }: { stored?: number; carriesOutPlan?: boolean } = {},
 ): Promise<{ caps: TurnCaps; fellBack: boolean }> {
   await refuseGuestWithoutAgent(tx, userId, nowMs)
   // ACC-2: the chat's turn runs in the project's agent workspace on the organisation's default AI connection
@@ -430,7 +431,7 @@ export async function turnRoom(
   await refuseDailyTurns(env, tx, userId, nowMs)
   // BRN-1.1: a turn that runs a workflow skill has the workflow's raised caps while the day's cost leaves room
   const workflowsOn = env.flagEnabled('specs.agent_chat_skills', { orgId: tx.orgId, userId }) && env.flagEnabled('specs.agent_workflows', { orgId: tx.orgId, userId })
-  const workflow = workflowsOn ? await workflowOfTurn(tx, { userId, projectId: chat.projectId, chatId: chat.id }, skillId) : null
+  const workflow = workflowsOn ? await workflowOfTurn(tx, { userId, projectId: chat.projectId, chatId: chat.id }, skillId, carriesOutPlan) : null
   const limits = { ...env.config, orgDailyCostUsd: dailyCostLimitUsd(env, hosted) }
   const { caps, spend, fellBack } = decideTurnCaps(limits, workflow, await agentSpendToday(tx, tx.orgId, nowMs, { withRecovery: hosted }), nowMs)
   if (!spend.allowed) {
@@ -545,14 +546,16 @@ export async function sendMessage(env: AgentChatEnv, orgId: string, actor: ChatA
       // first one's message is the last one after it); the platform writes them as the person's words
       let question = typed
       let answers: AgentChatAnswers | null = null
+      let carriesOutPlan = false
       if (opts.answers) {
         const card = await lastMessage(tx, chatId)
         if (!card || card.id !== opts.answers.messageId || card.role !== 'agent' || card.status !== 'done' || !card.questions) throw new ApiError('questions_closed')
         answers = checkedAnswers(card.questions, opts.answers)
+        carriesOutPlan = card.planOnly && !answers.skipped
         question = fitText(renderAgentChatAnswers(card.questions, answers), AGENT_CHAT_LIMITS.textChars)
       }
       const nowMs = env.now()
-      const { caps, fellBack } = await turnRoom(env, tx, chat, actor.userId, skillIds[0] ?? null, nowMs)
+      const { caps, fellBack } = await turnRoom(env, tx, chat, actor.userId, skillIds[0] ?? null, nowMs, { carriesOutPlan })
       const questionId = Bun.randomUUIDv7()
       const answerId = Bun.randomUUIDv7()
       const at = new Date(nowMs)

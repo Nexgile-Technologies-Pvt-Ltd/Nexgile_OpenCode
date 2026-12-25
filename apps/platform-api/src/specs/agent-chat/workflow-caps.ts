@@ -27,6 +27,9 @@
  * - **The reviews** (GRN-4's `review-requirements` and `review-design`, SYNC-2's `requirements-and-design-in-step`, BRN-3.3's
  *   `link-design-to-code`) neither: each reads a whole document, those around it and the code, and writes its comments or
  *   suggestions at the end. In a turn's own time a review of a real design was stopped before it had left one.
+ * - **The answer that carries out a plan** (GRN-7's Plan first: the person picked an option of its card) neither: it
+ *   changes the requirements, the design and the work items of that option in one turn. In a turn's own time a slower
+ *   model was stopped while it still read the writing rules, with nothing written.
  * - A turn that passes its cap ends as every turn does, `failed` / `cost_limit` or `timeout`; the workflow's progress
  *   is what its last `set_workflow_state` saved (each save commits at once), so the run resumes from the last finished
  *   step.
@@ -62,8 +65,8 @@ export const WORKFLOW_SKILL_SOURCES: Readonly<Record<string, LongRun>> = Object.
   'builtin/link-design-to-code': 'review',
 })
 
-/** What a turn with the raised caps runs: a guided workflow, SCP-1's reading of a tender, RPL-1.2's run through a parity plan, SCP-12's check for missing topics, RPO-10's comparison of two releases, SCP-6's questions for each role, or a review of a whole document. */
-export type LongRun = SpecAgentWorkflow | 'demand_list' | 'parity' | 'missing_topics' | 'compare_releases' | 'questions_for_roles' | 'review'
+/** What a turn with the raised caps runs: a guided workflow, SCP-1's reading of a tender, RPL-1.2's run through a parity plan, SCP-12's check for missing topics, RPO-10's comparison of two releases, SCP-6's questions for each role, a review of a whole document, or the changes of a picked plan. */
+export type LongRun = SpecAgentWorkflow | 'demand_list' | 'parity' | 'missing_topics' | 'compare_releases' | 'questions_for_roles' | 'review' | 'plan'
 
 /** A turn's cost cap and wall time, and the workflow whose raised caps it has (null: a turn's own caps). */
 export interface TurnCaps {
@@ -91,12 +94,14 @@ async function workflowOfSkill(tx: OrgTx, who: { userId: string; projectId: stri
 
 /**
  * The workflow a question's turn runs: the chosen skill's when it chose one, else that of the chat's last question that
- * chose a skill (in the chat's transaction, before the question is stored), or null.
+ * chose a skill (in the chat's transaction, before the question is stored), or null. `carriesOutPlan`: the question is
+ * the pick of a Plan first answer's card.
  */
-export async function workflowOfTurn(tx: OrgTx, who: { userId: string; projectId: string; chatId: string }, chosenSkillId: string | null): Promise<LongRun | null> {
+export async function workflowOfTurn(tx: OrgTx, who: { userId: string; projectId: string; chatId: string }, chosenSkillId: string | null, carriesOutPlan = false): Promise<LongRun | null> {
   // only people who may follow a workflow (GRN-1.1: those who may suggest in the project) run one
   const project = await findLiveProject(tx, who.projectId)
   if (!project || !(await allowedSpecsActions(tx, { userId: who.userId }, project)).allowed.includes('document.suggest')) return null
+  if (carriesOutPlan) return 'plan'
   if (chosenSkillId !== null) return workflowOfSkill(tx, who, chosenSkillId)
   const [last] = await tx.named('specs.agent_chat.last_chosen_skill')<{ skillId: string }>`
     select skill_ids[1]::text as "skillId" from spec_agent_chat_messages

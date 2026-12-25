@@ -628,7 +628,7 @@ anything is written:
 - **Picking an option carries it out.** **Submit answers** starts the next answer, which may write: it reads the
   team's writing rules, then suggests and proposes the changes of that option only, as any answer does ([What the
   agent may change](#what-the-agent-may-change)); you still accept each suggestion and press **Create** on each
-  proposal. **Skip all** is not a pick: the agent changes nothing and says so.
+  proposal. This answer may take as long, and cost as much, as one that runs a workflow skill ([limits](#limits)). **Skip all** is not a pick: the agent changes nothing and says so.
 - **The project's Plan skill says how to plan.** Unless you chose a skill for the question, the answer follows the
   project's **Plan** skill (its copy of the built-in one: edit it to plan the way your team does, [skills.md](skills.md#plan));
   the answer names it under "Used skill". With a skill you chose, the agent plans what that skill would do, as options,
@@ -724,7 +724,7 @@ The rules:
 | One answer's model cost | 0.50 USD, then it stops with "The answer stopped at its cost limit." |
 | One answer's time | 3 minutes. An agent that still looks things up in the last quarter of it (at most a minute) is stopped there and asked for its answer, so the answer has what it found and says what it did not get to. One that has written none by the end stops with "The answer took too long and was stopped." |
 | The answer of an [automation](automations.md) | 15 minutes, because nobody waits for it, and the cost limit of its run. |
-| An answer that runs a workflow skill (BRN-1.1) | 5 USD and 15 minutes in place of the two above, for a question that chooses the Get started, Reverse engineering or Prototype to product skill (or one of a few others that read a lot, such as Review requirements, Review design, Requirements and design in step and Link design to code) and the questions after it in that chat (until another skill is chosen); only for people who may suggest, and only while today's agent cost has room for the 5 USD, else the answer has the usual limits. See [Reverse engineering](reverse-engineering.md#cost-and-limits). |
+| An answer that runs a workflow skill (BRN-1.1) | 5 USD and 15 minutes in place of the two above, for a question that chooses the Get started, Reverse engineering or Prototype to product skill (or one of a few others that read a lot, such as Review requirements, Review design, Requirements and design in step and Link design to code) and the questions after it in that chat (until another skill is chosen), and for the answer that carries out a picked plan ([Plan first](#plan-first)); only for people who may suggest, and only while today's agent cost has room for the 5 USD, else the answer has the usual limits. See [Reverse engineering](reverse-engineering.md#cost-and-limits). |
 | Answers per person | 60 a day (UTC); deleted chats count |
 | The organisation's agent cost | shared with [agent drafting](agent-jobs.md); when today's is reached, asking waits until tomorrow |
 | On Nexgile's model (ACC-5) | where Nexgile offers its own model and the organisation has no default shared connection, questions of a chat with no model of its own (AGT-7) run on it, within its own day limit (5 USD by default, shared with agent drafting on it) and the plan's monthly AI cost ([agent-jobs.md](agent-jobs.md#when-the-agent-cannot-start), [organisation-ai.md](../cloud/organisation-ai.md#nexgiles-model)) |
