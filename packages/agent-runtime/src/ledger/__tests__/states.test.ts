@@ -1,0 +1,58 @@
+import { describe, expect, test } from 'bun:test'
+import { ATTEMPT_STATES, ATTEMPT_WAYS, LATE_ANSWER_MS, mayFollow, MOST_SENDS, nextMove, REPEAT_WITH_KEY_MS, reservationOf, type AttemptState, type OpenAttempt } from '../states.ts'
+
+const T = Date.UTC(2027, 0, 4, 12)
+const attempt = (change: Partial<OpenAttempt> = {}): OpenAttempt => ({ repeatable: false, sentAt: T, answerBy: T + 30_000, sends: 1, lateMs: LATE_ANSWER_MS, lookedAt: null, ...change })
+
+describe('the states of an attempt', () => {
+  test('only the six ways of the issue are possible', () => {
+    const possible = [null, ...ATTEMPT_STATES].flatMap((from) => ATTEMPT_STATES.filter((to) => mayFollow(from, to)).map((to) => `${from ?? '-'} ${to}`))
+    expect(possible.sort()).toEqual(['- claimed', 'claimed sent', 'sent done', 'sent failed', 'sent unknown', 'unknown done', 'unknown failed'])
+  })
+
+  test('done and failed are the end, and nothing goes back to sent', () => {
+    expect(ATTEMPT_WAYS.done).toEqual([])
+    expect(ATTEMPT_WAYS.failed).toEqual([])
+    for (const from of ['unknown', 'done', 'failed'] as AttemptState[]) expect(mayFollow(from, 'sent')).toBe(false)
+  })
+
+  test('an unknown result keeps its amount reserved', () => {
+    expect(ATTEMPT_STATES.map((s) => `${s} ${reservationOf(s)}`)).toEqual(['claimed reserved', 'sent reserved', 'done spent', 'failed released', 'unknown reserved'])
+  })
+})
+
+describe('what may be done with an attempt without a result', () => {
+  test('while the caller may still get its answer, nobody touches it', () => {
+    for (const repeatable of [true, false]) expect(nextMove(attempt({ repeatable }), T + 29_999)).toEqual({ move: 'wait', until: T + 30_000 })
+  })
+
+  test('without a key it is never sent again, at no time', () => {
+    for (let minute = 0; minute < 3 * 24 * 60; minute++) {
+      for (const lookedAt of [null, T + 31_000]) expect(nextMove(attempt({ lookedAt }), T + minute * 60_000).move).not.toBe('repeat')
+    }
+  })
+
+  test('without a key: a look at once, a wait for late answers, and a last look', () => {
+    expect(nextMove(attempt(), T + 30_000)).toEqual({ move: 'look', last: false })
+    const looked = attempt({ lookedAt: T + 30_000 })
+    expect(nextMove(looked, T + 30_001)).toEqual({ move: 'wait', until: T + 30_000 + LATE_ANSWER_MS })
+    expect(nextMove(looked, T + 30_000 + LATE_ANSWER_MS)).toEqual({ move: 'look', last: true })
+  })
+
+  test('the action may say how long late answers take, also not at all', () => {
+    expect(nextMove(attempt({ lateMs: 0 }), T + 30_000)).toEqual({ move: 'look', last: true })
+    expect(nextMove(attempt({ lateMs: 60_000, lookedAt: T + 30_000 }), T + 40_000)).toEqual({ move: 'wait', until: T + 90_000 })
+  })
+
+  test('with a key it is repeated after a pause, but not for ever', () => {
+    expect(nextMove(attempt({ repeatable: true }), T + 30_000)).toEqual({ move: 'wait', until: T + 31_000 })
+    expect(nextMove(attempt({ repeatable: true }), T + 31_000)).toEqual({ move: 'repeat' })
+    expect(nextMove(attempt({ repeatable: true, sends: 2 }), T + 31_000)).toEqual({ move: 'wait', until: T + 40_000 })
+    expect(nextMove(attempt({ repeatable: true, sends: MOST_SENDS }), T + 60_000)).toEqual({ move: 'look', last: false })
+  })
+
+  test('after a weekend switched off, a key may be forgotten by the business system: only looks', () => {
+    expect(nextMove(attempt({ repeatable: true }), T + REPEAT_WITH_KEY_MS - 1)).toEqual({ move: 'repeat' })
+    expect(nextMove(attempt({ repeatable: true }), T + REPEAT_WITH_KEY_MS)).toEqual({ move: 'look', last: true })
+  })
+})

@@ -1,0 +1,92 @@
+import { describe, expect, test } from 'bun:test'
+import { isTimeZone, windowOf, type LimitWindow } from '../window.ts'
+
+const at = (iso: string) => new Date(iso)
+const key = (per: LimitWindow, iso: string, zone: string) => windowOf(per, at(iso), zone, null).key
+const span = (per: LimitWindow, iso: string, zone: string) => {
+  const w = windowOf(per, at(iso), zone, null)
+  return [w.key, w.start!.toISOString(), w.end!.toISOString()]
+}
+
+describe('the windows of a limit', () => {
+  test('a day begins and ends at midnight in the time zone of the area', () => {
+    expect(key('day', '2027-01-04T22:59:59.999Z', 'Europe/Berlin')).toBe('day:2027-01-04')
+    expect(key('day', '2027-01-04T23:00:00.000Z', 'Europe/Berlin')).toBe('day:2027-01-05')
+    expect(key('day', '2027-01-04T23:00:00.000Z', 'UTC')).toBe('day:2027-01-04')
+    expect(key('day', '2027-01-04T18:29:59Z', 'Asia/Kolkata')).toBe('day:2027-01-04')
+    expect(key('day', '2027-01-04T18:30:00Z', 'Asia/Kolkata')).toBe('day:2027-01-05')
+    expect(span('day', '2027-01-04T12:00:00Z', 'Europe/Berlin')).toEqual(['day:2027-01-04', '2027-01-03T23:00:00.000Z', '2027-01-04T23:00:00.000Z'])
+  })
+
+  test('the day the clock goes forward has 23 hours, the day it goes back has 25', () => {
+    expect(span('day', '2027-03-28T10:00:00Z', 'Europe/Berlin')).toEqual(['day:2027-03-28', '2027-03-27T23:00:00.000Z', '2027-03-28T22:00:00.000Z'])
+    expect(span('day', '2027-10-31T10:00:00Z', 'Europe/Berlin')).toEqual(['day:2027-10-31', '2027-10-30T22:00:00.000Z', '2027-10-31T23:00:00.000Z'])
+    expect(key('day', '2027-10-31T22:59:59Z', 'Europe/Berlin')).toBe('day:2027-10-31')
+    expect(key('day', '2027-03-28T22:00:00Z', 'Europe/Berlin')).toBe('day:2027-03-29')
+  })
+
+  test('the hour that exists twice is two hours, and the one that is left out is none', () => {
+    const first = span('hour', '2027-10-31T00:30:00Z', 'Europe/Berlin') // 02:30 in summer time
+    const second = span('hour', '2027-10-31T01:30:00Z', 'Europe/Berlin') // 02:30 in winter time
+    expect(first).toEqual(['hour:2027-10-31T00:00Z', '2027-10-31T00:00:00.000Z', '2027-10-31T01:00:00.000Z'])
+    expect(second).toEqual(['hour:2027-10-31T01:00Z', '2027-10-31T01:00:00.000Z', '2027-10-31T02:00:00.000Z'])
+    expect(key('hour', '2027-03-28T00:59:59Z', 'Europe/Berlin')).toBe('hour:2027-03-28T00:00Z')
+    expect(key('hour', '2027-03-28T01:00:00Z', 'Europe/Berlin')).toBe('hour:2027-03-28T01:00Z')
+  })
+
+  test('an hour begins on the full hour of the wall clock, also half an hour beside UTC', () => {
+    expect(span('hour', '2027-01-04T18:45:10Z', 'Asia/Kolkata')).toEqual(['hour:2027-01-04T18:30Z', '2027-01-04T18:30:00.000Z', '2027-01-04T19:30:00.000Z'])
+  })
+
+  test('a day without a midnight, and a day with two', () => {
+    // Cairo puts the clock forward at midnight on the last Friday of April
+    expect(span('day', '2027-04-30T10:00:00Z', 'Africa/Cairo')).toEqual(['day:2027-04-30', '2027-04-29T22:00:00.000Z', '2027-04-30T21:00:00.000Z'])
+    // Havana puts it back from one to midnight on the first Sunday of November
+    expect(span('day', '2027-11-07T04:30:00Z', 'America/Havana')).toEqual(['day:2027-11-07', '2027-11-07T04:00:00.000Z', '2027-11-08T05:00:00.000Z'])
+    expect(key('day', '2027-11-07T05:30:00Z', 'America/Havana')).toBe('day:2027-11-07')
+  })
+
+  test('a week begins on Monday, also over the end of a year', () => {
+    expect(key('week', '2027-01-03T22:59:59Z', 'Europe/Berlin')).toBe('week:2026-12-28')
+    expect(key('week', '2027-01-03T23:00:00Z', 'Europe/Berlin')).toBe('week:2027-01-04')
+    expect(span('week', '2027-03-28T10:00:00Z', 'Europe/Berlin')).toEqual(['week:2027-03-22', '2027-03-21T23:00:00.000Z', '2027-03-28T22:00:00.000Z'])
+  })
+
+  test('a month, with the 29th of February and over the end of a year', () => {
+    expect(span('month', '2028-02-29T12:00:00Z', 'UTC')).toEqual(['month:2028-02-01', '2028-02-01T00:00:00.000Z', '2028-03-01T00:00:00.000Z'])
+    expect(key('month', '2027-12-31T23:30:00Z', 'Europe/Berlin')).toBe('month:2028-01-01')
+    expect(span('month', '2027-03-15T12:00:00Z', 'Europe/Berlin')).toEqual(['month:2027-03-01', '2027-02-28T23:00:00.000Z', '2027-03-31T22:00:00.000Z'])
+  })
+
+  test('over a whole year the windows follow each other without a gap, and none comes back', () => {
+    for (const zone of ['Europe/Berlin', 'America/New_York', 'Australia/Lord_Howe', 'Africa/Cairo', 'America/Havana', 'Asia/Kathmandu']) {
+      for (const per of ['day', 'week', 'month'] as const) {
+        const seen = new Set<string>()
+        let w = windowOf(per, at('2027-01-01T12:00:00Z'), zone, null)
+        while (w.end!.getTime() < Date.UTC(2028, 0, 2)) {
+          const [start, end] = [w.start!.getTime(), w.end!.getTime()]
+          const inside = [start, start + 1, Math.floor((start + end) / 2), end - 1].map((ms) => windowOf(per, new Date(ms), zone, null).key)
+          expect([zone, ...new Set(inside)]).toEqual([zone, w.key])
+          expect(seen.has(w.key)).toBe(false)
+          seen.add(w.key)
+          const next = windowOf(per, new Date(end), zone, null)
+          expect([zone, w.key, next.start!.getTime()]).toEqual([zone, w.key, end])
+          w = next
+        }
+        expect(seen.size).toBeGreaterThan(per === 'day' ? 364 : per === 'week' ? 51 : 11)
+      }
+    }
+  })
+
+  test('the life of a case has no end, and needs a case', () => {
+    expect(windowOf('case', at('2027-01-04T00:00:00Z'), 'UTC', 'REF-7')).toEqual({ key: 'case:REF-7', start: null, end: null })
+    for (const none of [null, '']) expect(() => windowOf('case', new Date(), 'UTC', none)).toThrow('needs a case')
+  })
+
+  test('an unknown time zone and a time that is none are refused', () => {
+    expect(isTimeZone('Europe/Berlin')).toBe(true)
+    expect(isTimeZone('Europe/Atlantis')).toBe(false)
+    expect(() => windowOf('day', new Date(), 'Europe/Atlantis', null)).toThrow()
+    expect(() => windowOf('day', new Date(Number.NaN), 'UTC', null)).toThrow('not a time')
+  })
+})

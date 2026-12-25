@@ -1,0 +1,100 @@
+/**
+ * The windows of a limit (GTW-3): an hour, a day, a week or a month in the time zone of the area, or the life of a case.
+ *
+ * The name of a window is what counts, not its first second: `day:2027-03-28` is that day of the calendar, also when it
+ * has 23 hours, 25 hours or no midnight. An hour is named by the moment it begins, because the hour from two to three
+ * exists twice in the night when the clock goes back, and those are two hours.
+ */
+export const LIMIT_WINDOWS = ['hour', 'day', 'week', 'month', 'case'] as const
+export type LimitWindow = (typeof LIMIT_WINDOWS)[number]
+
+export interface Window {
+  /** The same for each moment in the window, and for no other. */
+  key: string
+  /** For people and for cleaning up; null for a case, which has no end that a clock knows. */
+  start: Date | null
+  end: Date | null
+}
+
+interface Local {
+  year: number
+  month: number
+  day: number
+  hour: number
+  minute: number
+  second: number
+}
+
+const formats = new Map<string, Intl.DateTimeFormat>()
+
+/** Throws for a name that is no time zone. */
+function formatOf(timeZone: string): Intl.DateTimeFormat {
+  let format = formats.get(timeZone)
+  if (!format) {
+    format = new Intl.DateTimeFormat('en-US', { timeZone, calendar: 'iso8601', numberingSystem: 'latn', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })
+    formats.set(timeZone, format)
+  }
+  return format
+}
+
+export function isTimeZone(timeZone: string): boolean {
+  try {
+    formatOf(timeZone)
+    return true
+  } catch {
+    return false
+  }
+}
+
+function localOf(at: number, timeZone: string): Local {
+  const parts = Object.fromEntries(formatOf(timeZone).formatToParts(at).map((p) => [p.type, Number(p.value)]))
+  return { year: parts.year!, month: parts.month!, day: parts.day!, hour: parts.hour!, minute: parts.minute!, second: parts.second! }
+}
+
+const HOUR = 3_600_000
+const DAY = 24 * HOUR
+
+/** What the clock on the wall shows at `at`, as if it were UTC. */
+const wallOf = (at: number, timeZone: string): number => {
+  const l = localOf(at, timeZone)
+  return Date.UTC(l.year, l.month - 1, l.day, l.hour, l.minute, l.second)
+}
+
+/** The first moment of a day of the calendar in a time zone. A day whose midnight is left out begins when the clock was put forward. */
+function startOfDay(year: number, month: number, day: number, timeZone: string): Date {
+  const wall = Date.UTC(year, month - 1, day)
+  const offsetAt = (at: number) => wallOf(at, timeZone) - Math.floor(at / 1000) * 1000
+  const before = offsetAt(wall - DAY)
+  const after = offsetAt(wall + DAY)
+  // the larger offset is the earlier moment: of a midnight that exists twice, the first one counts
+  for (const offset of [Math.max(before, after), Math.min(before, after)]) {
+    if (offsetAt(wall - offset) === offset) return new Date(wall - offset)
+  }
+  return new Date(wall - before)
+}
+
+const two = (n: number): string => String(n).padStart(2, '0')
+const name = (d: Date): string => `${d.getUTCFullYear()}-${two(d.getUTCMonth() + 1)}-${two(d.getUTCDate())}`
+
+/** The window of `per` that `at` is in. A week begins on Monday. */
+export function windowOf(per: LimitWindow, at: Date, timeZone: string, caseId: string | null): Window {
+  if (per === 'case') {
+    if (caseId === null || caseId === '') throw new TypeError('ledger: a limit for each case needs a case')
+    return { key: `case:${caseId}`, start: null, end: null }
+  }
+  const ms = at.getTime()
+  if (!Number.isFinite(ms)) throw new TypeError('ledger: not a time')
+  const local = localOf(ms, timeZone)
+  if (per === 'hour') {
+    const start = Math.floor(ms / 1000) * 1000 - (local.minute * 60 + local.second) * 1000
+    return { key: `hour:${new Date(start).toISOString().slice(0, 16)}Z`, start: new Date(start), end: new Date(start + HOUR) }
+  }
+  // days of the calendar are counted in UTC, where each has 24 hours
+  const today = new Date(Date.UTC(local.year, local.month - 1, local.day))
+  const first =
+    per === 'day' ? today : per === 'week' ? new Date(today.getTime() - ((today.getUTCDay() + 6) % 7) * DAY) : new Date(Date.UTC(local.year, local.month - 1, 1))
+  const next =
+    per === 'day' ? new Date(first.getTime() + DAY) : per === 'week' ? new Date(first.getTime() + 7 * DAY) : new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 1))
+  const from = (d: Date) => startOfDay(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate(), timeZone)
+  return { key: `${per}:${name(first)}`, start: from(first), end: from(next) }
+}

@@ -1,0 +1,22 @@
+import { describe, expect, test } from 'bun:test'
+import { nextLookIn } from '../schedule.ts'
+
+describe('looks after a result', () => {
+  test('an unknown result is looked at again, each time later, and not for ever', () => {
+    const minutes = [0, 1, 2, 3, 4, 5].map((looks) => nextLookIn('unknown', null, looks)).map((ms) => ms && ms / 60_000)
+    expect(minutes).toEqual([15, 60, 240, 960, 3840, null])
+  })
+
+  test('what a look or a person said is looked at twice more: the system may do it late', () => {
+    expect([0, 1, 2].map((n) => nextLookIn('failed', 'check', n))).toEqual([30 * 60_000, 24 * 3_600_000, null])
+    expect([0, 1, 2].map((n) => nextLookIn('failed', 'person', n))).toEqual([30 * 60_000, 24 * 3_600_000, null])
+    expect(nextLookIn('done', 'person', 0)).toBe(30 * 60_000)
+  })
+
+  test('the answer of the system itself, and a result that was seen, are proof', () => {
+    expect(nextLookIn('failed', 'answer', 0)).toBeNull()
+    expect(nextLookIn('done', 'answer', 0)).toBeNull()
+    expect(nextLookIn('done', 'check', 0)).toBeNull()
+    expect(nextLookIn('claimed', null, 0)).toBeNull()
+  })
+})
