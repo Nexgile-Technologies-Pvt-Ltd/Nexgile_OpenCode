@@ -9,6 +9,35 @@ The code is in `apps/web/src/studio/tables`. What a cell means, what the check f
 `packages/agent-spec/src/tables`, which works without a browser. How a rule is written in its file is in
 [the package format](package-format.md#rules), and how a run evaluates it in [Expressions](expressions.md#decision-tables).
 
+## A new table
+
+**New table** in the list asks for a title and for who says how it is decided: a person, a department or a document. The name of the file
+comes from the title, and the project's owner is responsible for the rule until somebody else is written there. The table opens empty and asks
+for its first column. It becomes a file when it is saved for the first time, which needs one result and one row.
+
+- What is not saved stays in this browser, and the list of tables offers it again.
+- When somebody else makes a rule with the same name meanwhile, nothing of theirs is written over: the page offers another name for the new
+  table.
+
+## Columns
+
+A column is a condition (a field of the rule's `input`) or a result (a field of its `output`). **Add a column** puts a new one behind the
+column with the focus. **Change the column**, or a double click on its head, changes what people call it, its name in the files, and what
+can stand in it: a text, one of a few values, an amount, a whole number, a day, a day with a time, or yes or no.
+
+| What changes | What happens |
+| --- | --- |
+| A new condition | It says `any` in every row, so the table decides as before. The steps that ask the rule have to give it: the check of the project names them |
+| A new result | It is empty in every row, and the table can be saved when somebody has written it |
+| Another title | Only the words change |
+| Another name | With the same save, the new name goes into the conditions of the table that calculate with it, the steps of the workflows that ask the rule or read its result, and the tests of the rule. The page names them before |
+| Another type | Each cell is read again. What the new type does not have is a mistake at its cell. Limits of the old type, such as the smallest amount, go |
+| A column that goes | The page names the steps and tests that use it, and asks. They are not changed, and the check of the project names each of them afterwards |
+
+- The cases of a [test set](test-sets.md) keep the column they were made with. The page names these sets.
+- A type that this list does not have, such as a list of texts, stays as the file says it while the title or the name changes.
+- A column that holds the currency of an amount can go when that amount is gone.
+
 ## What a cell says
 
 | A cell | Fits |
@@ -82,10 +111,8 @@ so that it can go into a spreadsheet and come back.
 
 Each row has an id, such as `middle`, which stands beside its number and stays the same when rows move. A run says which row decided, the
 [changes between two versions](compare-versions.md) name the row, and a [test](test-sets.md) can ask for it. A new row is called `row-1`,
-`row-2` and so on. Another name for a row is written in the file.
-
-The page changes rows. The inputs and the results of a rule, which are the columns, are changed in [the file](code-editor.md) or by
-[the assistant](assistant.md).
+`row-2` and so on. **Give the row another name**, or a double click on the row's head, changes it. The tests that say which row decides get
+the new name with the same save, and the page names them before. Runs of the past keep the name that the row had then.
 
 ## Trying a table
 
@@ -99,10 +126,16 @@ Locked cases are not shown here, because nobody should fit a table to them.
   something else are different, and comments stay.
 - **An approved rule becomes a draft when its table changes**, and its owner [approves it again](map-review.md).
 - When two people changed different cells, both changes hold, also in the same row. When both changed the same cell, the page shows what the
-  other person wrote, and asks.
+  other person wrote, and asks. When both changed the same column, or gave one row two names, what the other person wrote holds, and the page
+  says for which.
 - What is not saved stays in this browser, as with [the text of a file](code-editor.md#nothing-is-lost).
 - Everybody who may read the project can read, copy and try a table. Changing it needs the right `studio.package.edit`.
 
 ## What it does not do
 
-The page reads and writes no files of the DMN standard. A table comes from a spreadsheet and goes into one through the clipboard.
+- **It reads and writes no files of the DMN standard.** This was decided on 2026-12-25 (#1475). A table comes from a spreadsheet and goes into
+  one through the clipboard, which is how most tables of a business department are kept. DMN has more than tables: decisions that ask other
+  decisions, functions in the FEEL language, and ways to join several rows that fit. A file with any of that would be read only in part, and a
+  rule that is read in part decides wrongly without a word. The decision is looked at again when somebody has DMN files that they need here.
+  Then the tables of a file can become rules, and the page says for each other part that it was left out.
+- A paste makes rows and no columns: a new table needs its columns first.

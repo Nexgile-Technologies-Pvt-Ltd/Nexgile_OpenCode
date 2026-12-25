@@ -93,15 +93,16 @@ describe("a Vite build with localeChunk()", () => {
 
     const gzipKb = gzipSync(Buffer.from(locale!.code), { level: 6 }).length / 1024;
     console.log(`locale chunk ${locale!.fileName}: ${Math.round(locale!.code.length / 1024)} KB, ${Math.round(gzipKb)} KB gzipped`);
-    // The whole of en.json is in the chunk (over 100 KB), and nothing much larger than the locale is (under 650 KB).
+    // The whole of en.json is in the chunk (over 100 KB), and nothing much larger than the locale is (under 800 KB).
     // The upper bound is not the strings' budget. People pay for them where an app loads them at start, and those
     // budgets are checked after each app's build: the web's start-up strings (`localeChunkGzipKb`, 160 KB, WEB-12
     // splits en.json) and the desktop renderer's start-up code (`rendererInitialJsGzipKb`), in
     // apps/{web,electron}/quality/budgets.json. The whole file was 230 KB on 18 Dec 2026 and 274 KB on 19 Dec,
     // 35% of it `specs.*`, when this bound was raised from 250 KB (#796), and 500 KB on 23 Dec with the enterprise plan's
-    // pages (#850), when it was raised from 500 KB: those strings load with the Specs area, not at start.
+    // pages (#850), when it was raised from 500 KB: those strings load with the Specs area, not at start. On 25 Dec it was
+    // 650 KB with the pages of Studio (#1351), which load with the Studio area, and the bound was raised from 650 KB.
     expect(gzipKb).toBeGreaterThan(100);
-    expect(gzipKb).toBeLessThan(650);
+    expect(gzipKb).toBeLessThan(800);
   }, 60_000);
 
   it("keeps the locale chunk's name when only code changes, so browsers keep their cached copy", async () => {

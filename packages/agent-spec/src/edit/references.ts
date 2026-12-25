@@ -21,7 +21,7 @@ interface Written {
 }
 
 /** Only where the format takes a reference: a title with "${…}" in it is a title. */
-function writtenIn(files: PackageFiles, file: string, workflow: Fields): Written[] {
+export function writtenIn(files: PackageFiles, file: string, workflow: Fields): Written[] {
   const { part, id } = partOfPath(file)!
   const found: Written[] = []
   for (const place of placesIn(new Here(files, part, id, workflow))) {
@@ -51,7 +51,7 @@ function usedIn(text: string): Set<string> {
   return used
 }
 
-const placeOf = (file: string, workflow: Fields, path: StepPath, uses: string): PlaceOfUse => {
+export const placeOf = (file: string, workflow: Fields, path: StepPath, uses: string): PlaceOfUse => {
   const around = stepAround(path)
   const step = around && at(workflow, around)
   return { file, path, uses, ...(isFields(step) && { step: { id: textOf(step.id), title: textOf(step.title) } }) }

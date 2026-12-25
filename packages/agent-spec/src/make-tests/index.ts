@@ -4,7 +4,7 @@
  *
  *   const { add, change, remove } = await remakeTests(pkg)
  */
-export { isChangedByHand, makeTests, MOST_FOR_ONE, oldTests, remakeTests, withRemade } from './make.ts'
+export { isChangedByHand, makeTests, MOST_FOR_ONE, oldTests, remakeTests, signed, withRemade } from './make.ts'
 export type { Made, MakeTestsOptions, OldTests, Remade } from './make.ts'
 export { surelyReached, untouched } from './coverage.ts'
 export type { Untouched } from './coverage.ts'

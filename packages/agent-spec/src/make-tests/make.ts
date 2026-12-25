@@ -67,11 +67,13 @@ async function testOf(kind: 'rule' | 'action', id: string, { same, title, descri
   const name = (await sha256(bytesOf(`${kind}\n${id}\n${canonical(same)}`))).slice(0, 10)
   const file = `${id.slice(0, PACKAGE_LIMITS.id - name.length - 1).replace(/-+$/, '')}-${name}`
   const test = { id: file, title, description, [kind]: id, made_from: { entry: `${kind}:${id}`, digest, test: '' }, ...draft } as PackageTest
-  test.made_from!.test = await digestOfTest(test)
-  return test
+  return signed(test)
 }
 
 const digestOfTest = async (test: PackageTest): Promise<string> => `sha256:${await sha256(bytesOf(canonical(test as unknown as Json, 'made_from')))}`
+
+/** A made test after the program itself has written into it: a person has not changed it. */
+export const signed = async (test: PackageTest): Promise<PackageTest> => ({ ...test, made_from: { ...test.made_from!, test: await digestOfTest(test) } })
 
 /** Whether a person has changed a made test since: then it is theirs. */
 export const isChangedByHand = async (test: PackageTest): Promise<boolean> => test.made_from !== undefined && test.made_from.test !== (await digestOfTest(test))

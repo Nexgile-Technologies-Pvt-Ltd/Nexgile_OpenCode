@@ -16,9 +16,9 @@ const [a, b, c] = before.rows as [DraftRow, DraftRow, DraftRow]
 describe('two people change one table', () => {
   test('what only one of them changed is taken from them, whoever it was', () => {
     const changed: Partial<TableDraft> = { fits: 'first', rows: [c, row('a', 'DE, FR', 'any', 'team', 'since May'), row('d', 'IT', 'new', 'team')], otherwise: ['', '', 'board'] }
-    expect(join(changed, {})).toEqual({ draft: { ...before, ...changed } as TableDraft, both: [] })
-    expect(join({}, changed)).toEqual({ draft: { ...before, ...changed } as TableDraft, both: [] })
-    expect(join(changed, changed)).toEqual({ draft: { ...before, ...changed } as TableDraft, both: [] })
+    expect(join(changed, {})).toEqual({ draft: { ...before, ...changed } as TableDraft, both: [], gaveWay: [] })
+    expect(join({}, changed)).toEqual({ draft: { ...before, ...changed } as TableDraft, both: [], gaveWay: [] })
+    expect(join(changed, changed)).toEqual({ draft: { ...before, ...changed } as TableDraft, both: [], gaveWay: [] })
   })
 
   test('two cells of one row go together, and new rows of both stay where they were put', () => {
@@ -39,10 +39,10 @@ describe('two people change one table', () => {
 
   test('a row that one took out and the other changed stays, and is listed', () => {
     const changed = { ...b, cells: ['AT, LI', 'any', 'team'] }
-    expect(join({ rows: [a, c] }, { rows: [a, changed, c] })).toEqual({ draft: { ...before, rows: [a, changed, c] }, both: [{ row: 'b', column: null, theirs: 'AT, LI | any | team' }] })
-    expect(join({ rows: [a, changed, c] }, { rows: [a, c] })).toEqual({ draft: { ...before, rows: [a, changed, c] }, both: [{ row: 'b', column: null, theirs: null }] })
+    expect(join({ rows: [a, c] }, { rows: [a, changed, c] })).toEqual({ draft: { ...before, rows: [a, changed, c] }, both: [{ row: 'b', column: null, theirs: 'AT, LI | any | team' }], gaveWay: [] })
+    expect(join({ rows: [a, changed, c] }, { rows: [a, c] })).toEqual({ draft: { ...before, rows: [a, changed, c] }, both: [{ row: 'b', column: null, theirs: null }], gaveWay: [] })
     // nobody changed it: it is gone
-    expect(join({ rows: [a, c] }, {})).toEqual({ draft: { ...before, rows: [a, c] }, both: [] })
+    expect(join({ rows: [a, c] }, {})).toEqual({ draft: { ...before, rows: [a, c] }, both: [], gaveWay: [] })
   })
 
   test('two new rows with the same name are two rows', () => {

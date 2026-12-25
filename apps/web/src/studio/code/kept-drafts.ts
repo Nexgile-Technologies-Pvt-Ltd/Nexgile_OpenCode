@@ -9,6 +9,7 @@
  */
 import { STUDIO_DRAFTS_DATABASE } from '../../security/clear-browser-data'
 import type { TableDraft } from '@nexgile/agent-spec/tables'
+import type { TableRule } from '../tables/rule-file'
 import type { ToDecide } from './code-store'
 
 export interface KeptDraft {
@@ -23,7 +24,7 @@ export interface KeptDraft {
   /** What was still to decide between this and what somebody else wrote. */
   toDecide?: [path: string, about: ToDecide][]
   /** Instead of `changes`: a decision table that somebody edits as a table (STU-9), with cells that may not be right yet. `text` is the file it was made on. */
-  table?: { rule: string; text: string; draft: TableDraft }
+  table?: { rule: string; text: string; draft: TableDraft; /** For a table that no version has yet: what its rule says beside it. */ head?: TableRule }
   /** When it was last written to, in milliseconds. */
   at: number
 }

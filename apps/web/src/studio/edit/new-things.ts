@@ -21,6 +21,9 @@ export const isNamed = (part: PartName): boolean => PACKAGE_PARTS[part].after !=
 
 const NO_FIELDS = { type: 'object', properties: {}, required: [] } satisfies Json
 
+/** Today where the person is, as the year, the month and the day. */
+export const today = (): string => new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 10)
+
 export interface NewThing {
   title: string
   files: PackageFiles
@@ -31,7 +34,8 @@ export interface NewThing {
   timeZone?: string
 }
 
-function ownerOf(files: PackageFiles): string | undefined {
+/** Who is responsible for the project, as its head says. */
+export function ownerOf(files: PackageFiles): string | undefined {
   const { owner } = (lookAt(files, filePath('manifest'))?.value ?? {}) as { owner?: unknown }
   return typeof owner === 'string' ? owner : undefined
 }

@@ -1,18 +1,25 @@
 /** The decision tables of a project (STU-9): a list of the rules that decide with one, and the table that the address names. */
-import { useMemo } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { TriangleAlert } from 'lucide-react'
+import { Plus, TriangleAlert } from 'lucide-react'
+import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
+import { formatDateTime } from '../../format'
+import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { platform } from '../../shell/platform'
 import { useCurrentOrg } from '../../shell/OrgRoute'
-import { useShellSearch } from '../../shell/router'
+import { navigateShell, useShellSearch } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { LINK, SCROLLS } from '../changes/parts'
-import type { DraftKeeper } from '../code/kept-drafts'
+import { useKnownSession } from '../../shell/session'
+import { draftKeeper, type DraftKeeper, type KeptDraft } from '../code/kept-drafts'
+import { today } from '../edit/new-things'
+import { NewThingDialog } from '../edit/NewThingDialog'
 import type { StudioClient } from '../home-store'
 import { studioProjectPath } from '../paths'
 import type { ProjectViewProps } from '../project/views'
-import { pathOfRule, ruleIn, tablesOf } from './rule-file'
+import { newTable, pathOfRule, ruleIn, tablesOf, type RuleFile } from './rule-file'
 import { TableEditor } from './TableEditor'
+import type { KeptTable } from './table-store'
 
 export default function TablesView({ project, version, files, read, findings, mayEdit, onReload, client = platform, keeper }: ProjectViewProps & { client?: StudioClient; keeper?: DraftKeeper }) {
   const { t } = useTranslation()
@@ -22,19 +29,40 @@ export default function TablesView({ project, version, files, read, findings, ma
   const tables = useMemo(() => tablesOf(rules), [rules])
   const open = query.get('rule')
   const file = useMemo(() => (open === null ? null : ruleIn(files, open, rules)), [files, open, rules])
+  /** A table that no version has yet, with what this browser kept of it. */
+  const [fresh, setFresh] = useState<{ file: RuleFile; begun?: KeptTable } | null>(null)
+  const shown = file ?? (mayEdit && fresh?.file.rule.id === open ? fresh.file : null)
+  const [isMaking, setMaking] = useState(false)
+  const [saidBy, setSaidBy] = useState('')
+  const openNew = (next: NonNullable<typeof fresh>, options?: { replace: boolean }) => {
+    setFresh(next)
+    navigateShell(hrefOf(next.file.rule.id), options)
+  }
+  const goOnWith = (kept: KeptTable, options?: { replace: boolean }) => { if (kept.table?.head) openNew({ file: { rule: kept.table.head, text: '' }, begun: kept }, options) }
   const hrefOf = (rule: string | null) => studioProjectPath(org.slug, project.id, 'tables', { rule })
   const back = <p><ShellLink href={hrefOf(null)} className={LINK} data-tables-back="">{t('studio.tables.back')}</ShellLink></p>
-  if (file) return <TableEditor key={file.rule.id} project={project} version={version} file={file} openRow={query.get('row')} mayEdit={mayEdit} client={client} keeper={keeper} back={back} onReload={onReload} />
+  if (shown) {
+    return (
+      <TableEditor
+        key={shown.rule.id} project={project} version={version} file={shown} files={files} begun={shown === fresh?.file ? fresh.begun : undefined} openRow={query.get('row')} mayEdit={mayEdit} client={client} keeper={keeper} back={back}
+        onReload={onReload} onOtherId={(kept) => goOnWith(kept, { replace: true })}
+      />
+    )
+  }
   /** Rules that nobody can read are not in the package, and one of them may have the table that is looked for. */
   const broken = [...read.package.broken].filter((path) => path.startsWith(pathOfRule('').replace(/\.yaml$/, '')))
   return (
     <div className={SCROLLS} data-tables={tables.length} data-ready="">
       <div className="mx-auto flex w-full max-w-4xl min-w-0 flex-col gap-4 text-label">
-        <div className="flex min-w-0 flex-col gap-1">
-          <h2 className="font-semibold">{t('studio.tables.title')}</h2>
-          <p className="text-secondary">{t('studio.tables.about')}</p>
+        <div className="flex min-w-0 flex-wrap items-start gap-x-4 gap-y-2">
+          <div className="flex min-w-0 flex-1 basis-72 flex-col gap-1">
+            <h2 className="font-semibold">{t('studio.tables.title')}</h2>
+            <p className="text-secondary">{t('studio.tables.about')}</p>
+          </div>
+          {mayEdit && <PrimaryButton onClick={() => setMaking(true)} data-new-table=""><Plus aria-hidden="true" className="size-4 shrink-0" />{t('studio.tables.new.open')}</PrimaryButton>}
         </div>
         {open !== null && <p role="alert" className="wrap-anywhere" data-table-missing="">{t('studio.tables.missing', { rule: open })}</p>}
+        {mayEdit && <KeptTables project={project.id} rules={rules} keeper={keeper} onGoOn={goOnWith} />}
         {tables.length === 0 && <p data-no-tables="">{t(mayEdit ? 'studio.tables.none' : 'studio.tables.noneToRead')}</p>}
         <ul role="list" className="flex min-w-0 flex-col gap-2">
           {tables.map(({ id, title, description, table, state }) => {
@@ -59,6 +87,69 @@ export default function TablesView({ project, version, files, read, findings, ma
           </div>
         )}
       </div>
+      {isMaking && (
+        <NewThingDialog
+          part="rules" files={files} problem={null} heading={t('studio.tables.new.title')} onClose={() => setMaking(false)}
+          onMake={(id, title) => {
+            setMaking(false)
+            openNew({ file: newTable(id, { title, saidBy: saidBy.trim(), files, day: today() }) })
+          }}
+          more={{
+            isMissing: saidBy.trim() === '',
+            fields: (isAsked) => (
+              <TextField
+                id="new-table-said-by" label={t('studio.tables.new.saidBy')} dir="auto" value={saidBy} maxLength={PACKAGE_LIMITS.value} autoComplete="off" onChange={(event) => setSaidBy(event.target.value)}
+                hint={t('studio.tables.new.saidByHint')} error={isAsked && saidBy.trim() === '' ? t('studio.tables.new.noSaidBy') : null} data-new-table-said-by=""
+              />
+            ),
+          }}
+        />
+      )}
     </div>
+  )
+}
+
+/** The new tables that this person began here and never saved. Those of a rule that is there are offered on its own page. */
+function KeptTables({ project, rules, keeper, onGoOn }: { project: string; rules: Readonly<Record<string, unknown>>; keeper?: DraftKeeper; onGoOn(kept: KeptDraft): void }) {
+  const { t } = useTranslation()
+  const { orgId } = useCurrentOrg()
+  const userId = useKnownSession().session?.user.id ?? ''
+  const [kept, setKept] = useState<readonly KeptDraft[]>([])
+  const own = useMemo(() => keeper ?? draftKeeper({ userId, orgId, projectId: project }), [keeper, userId, orgId, project])
+  useEffect(() => {
+    let isGone = false
+    // A browser that keeps nothing has nothing to offer
+    const look = () => own.list().then((all) => { if (!isGone) setKept(all) }, () => undefined)
+    void look()
+    // Somebody who has just left such a table: it is still being written, and can be offered a moment later
+    const again = setTimeout(look, 1_000)
+    return () => {
+      isGone = true
+      clearTimeout(again)
+      own.close()
+    }
+  }, [own])
+  const news = kept.filter(({ table }) => table?.head && !Object.hasOwn(rules, table.rule))
+  const title = useRef<HTMLHeadingElement>(null)
+  if (news.length === 0) return null
+  return (
+    <section aria-labelledby="kept-new-tables" className="flex min-w-0 flex-col gap-2 rounded-lg border border-border bg-fill-selected p-3 sm:p-4" data-kept-tables={news.length}>
+      <h3 ref={title} tabIndex={-1} id="kept-new-tables" className="font-semibold outline-none">{t('studio.tables.new.kept')}</h3>
+      <ul role="list" className="flex min-w-0 flex-col gap-2">
+        {news.map((draft) => (
+          <li key={draft.id} className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2" data-kept-table={draft.table!.rule}>
+            <p dir="auto" className="min-w-0 flex-1 basis-72 wrap-anywhere">{t('studio.tables.new.keptOne', { title: draft.table!.head!.title, time: formatDateTime(new Date(draft.at).toISOString()) })}</p>
+            <div className="flex flex-wrap gap-2">
+              <PrimaryButton onClick={() => onGoOn(draft)}>{t('studio.code.kept.goOn')}</PrimaryButton>
+              <SecondaryButton onClick={() => {
+                title.current?.focus()
+                setKept(kept.filter(({ id }) => id !== draft.id))
+                void own.forget(draft.id).catch(() => undefined)
+              }}>{t('studio.code.kept.throwAway')}</SecondaryButton>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }

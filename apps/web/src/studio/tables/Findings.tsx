@@ -54,7 +54,8 @@ export function Findings({ columns, draft, findings, mayEdit, onGo, onAddRow, on
           <List items={mistakes.filter((one) => !empty.includes(one))}>{(one, index) => <Mistake key={index} one={one} columns={columns} draft={draft} onGo={onGo} />}</List>
         </Group>
       )}
-      {check.gaps.length > 0 && (
+      {/* Without rows, every case is a hole: that is said above */}
+      {problem === null && check.gaps.length > 0 && (
         <Group title={t('studio.tables.findings.gaps')} name="gaps">
           <List items={check.gaps}>
             {(gap, index) => (

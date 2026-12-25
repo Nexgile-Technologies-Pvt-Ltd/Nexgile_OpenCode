@@ -38,7 +38,7 @@ export function ruleRunner(pkg: Pick<AgentPackage, 'rules'>): (test: Pick<Packag
     let rule = ready.get(id)
     if (rule === undefined) ready.set(id, (rule = readyRule(id)))
     if (typeof rule === 'string') return cannot(rule)
-    const { valid, output: shape } = pkg.rules[id]!
+    const { valid, ...shape } = pkg.rules[id]!
     const now = at ?? noon(valid.from)
     const day = dayOf(now)
     const decided = holdsOn({ valid }, day) ? evaluateRule(rule, input as Json, runAt(now)) : { ok: false as const, message: whyNotInUse({ state: 'approved', valid }, day)! }
@@ -47,17 +47,18 @@ export function ruleRunner(pkg: Pick<AgentPackage, 'rules'>): (test: Pick<Packag
     if (expect.output === undefined) return expect.state === undefined ? cannot('This test expects nothing that a rule can show.') : { result: 'passed', message: null, row, output }
     if (!decided.ok) return { result: 'failed', message: decided.message, row, output }
     for (const text of expect.output) {
-      const wrong = whyWrong(text, shape, decided.output)
+      const wrong = whyWrong(text, shape, { input: input as Json, output: decided.output })
       if (wrong) return { result: wrong.cannot ? 'could_not_run' : 'failed', message: wrong.message, row, output }
     }
     return { result: 'passed', message: null, row, output }
   }
 }
 
-function whyWrong(text: string, shape: Rule['output'], output: Json): { cannot: boolean; message: string } | null {
-  const { expression, errors } = checkExpression(text, { output: typeOfData(shape) }, { result: 'boolean' })
+/** An expectation may compare the output with the input, as in a test of a workflow. */
+function whyWrong(text: string, { input, output }: Pick<Rule, 'input' | 'output'>, values: { input: Json; output: Json }): { cannot: boolean; message: string } | null {
+  const { expression, errors } = checkExpression(text, { input: typeOfData(input), output: typeOfData(output) }, { result: 'boolean' })
   if (!expression) return { cannot: true, message: `${text}: ${errors[0]?.message ?? 'this cannot be read'}` }
-  const answer = evaluateCondition(expression, { output })
+  const answer = evaluateCondition(expression, values)
   if (!answer.ok) return { cannot: false, message: `${text}: ${answer.problem.message}` }
   return answer.value ? null : { cannot: false, message: `${text} is not true.` }
 }

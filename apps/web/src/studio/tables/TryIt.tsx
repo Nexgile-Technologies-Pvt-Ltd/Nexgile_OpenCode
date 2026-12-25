@@ -6,7 +6,7 @@ import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { fieldPlaces } from '@nexgile/agent-spec/make-tests'
 import type { Json } from '@nexgile/agent-spec/expr'
-import type { RuleResult, TableDraft } from '@nexgile/agent-spec/tables'
+import { sidesOf, type RuleResult, type TableDraft } from '@nexgile/agent-spec/tables'
 import type { StudioTestCase, StudioTestSet } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
@@ -48,7 +48,11 @@ export function TryIt({ client, params, version, rule, draft, onDecided, onShow 
   const sets = (tests?.sets ?? []).filter(({ tests: of }) => of.kind === 'rule' && of.id === rule.id)
   const [chosen, setChosen] = useState('')
   const set = sets.find((one) => one.id === chosen)
-  const fields = useMemo(() => ({ input: fieldPlaces(rule.input), decision: fieldPlaces(rule.output) }), [rule])
+  const { columns } = draft
+  const fields = useMemo(() => {
+    const { input, output } = sidesOf(rule, { columns })
+    return { input: fieldPlaces(input), decision: fieldPlaces(output) }
+  }, [rule, columns])
   const shared = { rule, draft, fields, onDecided, onShow }
   return (
     <div className="flex min-w-0 flex-col gap-3">

@@ -102,6 +102,9 @@ describe('a test of a rule runs without a Runtime', () => {
     expect(of({ amount: 'ten', status: 'paid' }, { state: 'failed' }).result).toBe('passed')
     expect(of(paid, { state: 'failed' })).toMatchObject({ result: 'failed', message: 'The rule decides, and it should not.' })
     expect(of(paid, { output: ['${output.nothing} == 1'] }).result).toBe('could_not_run')
+    // the input is there too, as in a test of a workflow
+    expect(of(paid, { output: ["${input.status} == 'paid' and ${output.allowed}"] }).result).toBe('passed')
+    expect(of(paid, { output: ['decimal(${input.amount}) > 10'] })).toMatchObject({ result: 'failed', message: 'decimal(${input.amount}) > 10 is not true.' })
     expect(of(paid, { result: 'booked' }).result).toBe('could_not_run')
     expect(of(paid, { state: 'done' }, { rule: 'gone' })).toMatchObject({ result: 'could_not_run', message: 'There is no rule "gone" any more.' })
     expect(of({}, { state: 'done' }, { rule: 'person' }).result).toBe('could_not_run')

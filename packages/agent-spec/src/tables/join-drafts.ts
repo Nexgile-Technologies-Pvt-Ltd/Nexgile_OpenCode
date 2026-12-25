@@ -2,7 +2,8 @@
  * Two people changed the same table: what each of them changed is put together, cell by cell. Where both wrote something else into the same
  * cell, `mine` stays and the cell is listed with what the other person wrote, so that a person decides.
  */
-import { newRowIds, type DraftRow, type TableColumn, type TableDraft } from './draft.ts'
+import { changeColumn, isSameColumn, newNames, type NewNames, removeColumn, renameRow, rowsWithNames, type TableColumn, withNewFields } from './columns.ts'
+import { newRowIds, type DraftRow, type TableDraft } from './draft.ts'
 
 export interface DraftSide {
   columns: readonly TableColumn[]
@@ -19,28 +20,44 @@ export interface BothChanged {
 }
 
 export interface JoinedDraft {
-  /** With the columns of `theirs`. */
+  /** With the columns of `theirs`, and what I changed in them. */
   draft: TableDraft
   both: BothChanged[]
+  /** Columns that both changed, and names that somebody else has given meanwhile. What the other person wrote holds there. */
+  gaveWay: string[]
 }
 
 const same = (one: readonly string[], other: readonly string[]): boolean => one.length === other.length && one.every((text, index) => text === other[index])
 const isSameRow = (one: DraftRow, other: DraftRow): boolean => one.note === other.note && same(one.cells, other.cells)
+const keyOf = ({ kind, name }: TableColumn): string => `${kind} ${name}`
 
+/** `before` and `theirs` are as they stand in two versions of the file. `mine` is what I made of `before`. */
 export function joinDrafts(before: DraftSide, mine: TableDraft, theirs: DraftSide): JoinedDraft {
-  const { columns } = theirs
+  const gaveWay: string[] = []
+  const changed = withFreeNames(before, mine, theirs, gaveWay)
+  const names = newNames(rowsAsRule(before), changed)
+  // what I took out may have had a name that something else has now
+  const [old, others] = [named(withoutNames(before, names), names), named(theirs, names)]
+  const columns = joinColumns(old.columns, changed.columns ?? old.columns, others.columns, changed.columns !== undefined, gaveWay)
   const both: BothChanged[] = []
-  /** The cells in the columns that the table has now. A column that only the other person knows is empty in the older two. */
-  const placed = (cells: readonly string[]): string[] => columns.map(({ kind, name }) => cells[before.columns.findIndex((old) => old.kind === kind && old.name === name)] ?? '')
-  const rowsOf = ({ rows }: TableDraft, move: (cells: readonly string[]) => readonly string[]) => new Map(rows.map((row) => [row.id, { ...row, cells: move(row.cells) }]))
-  const [was, own, other] = [rowsOf(before.draft, placed), rowsOf(mine, placed), rowsOf(theirs.draft, (cells) => cells)]
+  const mineAre = changed.columns ?? before.columns
+  /** The cells in the columns that the table gets. A column that one of the three does not know is empty there. */
+  const placed = (own: readonly TableColumn[]) => {
+    const places = columns.map((column) => own.findIndex((one) => isSameColumn(one, column)))
+    return (cells: readonly string[]): string[] => places.map((place) => cells[place] ?? '')
+  }
+  const [fromOld, fromMine, fromOthers] = [placed(old.columns), placed(mineAre), placed(others.columns)]
+  /** In a column that I took out, or that I do not know yet, what the other person wrote holds. */
+  const isMine = columns.map((column) => mineAre.some((one) => isSameColumn(one, column)))
+  const rowsOf = ({ rows }: Pick<TableDraft, 'rows'>, move: (cells: readonly string[]) => readonly string[]) => new Map(rows.map((row) => [row.id, { ...row, cells: move(row.cells) }]))
+  const [was, own, other] = [rowsOf(old.draft, fromOld), rowsOf(changed, fromMine), rowsOf(others.draft, fromOthers)]
 
-  const one = (row: string, column: number, old: string, ours: string, others: string): string => {
-    if (ours === old || ours === others) return others
-    if (others !== old) both.push({ row, column, theirs: others })
+  const one = (row: string, column: number, first: string, ours: string, now: string): string => {
+    if (ours === first || ours === now || isMine[column] === false) return now
+    if (now !== first) both.push({ row, column, theirs: now })
     return ours
   }
-  const joined = (id: string, old: readonly string[], ours: readonly string[], others: readonly string[]) => columns.map((_, column) => one(id, column, old[column] ?? '', ours[column]!, others[column]!))
+  const joined = (id: string, first: readonly string[], ours: readonly string[], now: readonly string[]) => columns.map((_, column) => one(id, column, first[column] ?? '', ours[column]!, now[column]!))
 
   // Both gave a new row the same name, and these are two rows
   const renamed = new Map<string, string>()
@@ -49,46 +66,127 @@ export function joinDrafts(before: DraftSide, mine: TableDraft, theirs: DraftSid
 
   const rows = new Map<string, DraftRow>()
   for (const [id, row] of other) {
-    const [old, ours] = [was.get(id), renamed.has(id) ? undefined : own.get(id)]
-    if (old && !ours) {
-      if (isSameRow(old, row)) continue
+    const [first, ours] = [was.get(id), renamed.has(id) ? undefined : own.get(id)]
+    if (first && !ours) {
+      if (isSameRow(first, row)) continue
       // I took it out, and it says something else since then: it stays until somebody looks at it
       both.push({ row: id, column: null, theirs: row.cells.join(' | ') })
     }
-    rows.set(id, old && ours ? { id, cells: joined(id, old.cells, ours.cells, row.cells), note: one(id, columns.length, old.note, ours.note, row.note) } : row)
+    rows.set(id, first && ours ? { ...row, cells: joined(id, first.cells, ours.cells, row.cells), note: one(id, columns.length, first.note, ours.note, row.note) } : row)
   }
-  for (const [id, row] of own) {
+  for (const [id, { was: _was, ...row }] of own) {
     if (other.has(id) && !renamed.has(id)) continue
-    const old = was.get(id)
-    if (old) {
-      if (isSameRow(old, row)) continue
+    const first = was.get(id)
+    if (first) {
+      if (isSameRow(first, row)) continue
       both.push({ row: id, column: null, theirs: null })
     }
     const name = renamed.get(id) ?? id
     rows.set(name, { ...row, id: name })
   }
 
+  const isAsTheirs = columns.length === theirs.columns.length && columns.every((column, index) => isSaidAlike(column, theirs.columns[index]!) && (column.was ?? column.name) === theirs.columns[index]!.name)
   return {
     draft: {
       fits: mine.fits === before.draft.fits ? theirs.draft.fits : mine.fits,
-      rows: inOrder(rows, before.draft.rows.map(({ id }) => id), mine.rows.map(({ id }) => renamed.get(id) ?? id), theirs.draft.rows.map(({ id }) => id)),
-      otherwise: otherwiseOf(before.draft.otherwise && placed(before.draft.otherwise), mine.otherwise && placed(mine.otherwise), theirs.draft.otherwise),
+      rows: inOrder(rows, old.draft.rows.map(({ id }) => id), changed.rows.map(({ id }) => renamed.get(id) ?? id), others.draft.rows.map(({ id }) => id)),
+      otherwise: otherwiseOf(old.draft.otherwise && fromOld(old.draft.otherwise), changed.otherwise && fromMine(changed.otherwise), others.draft.otherwise && fromOthers(others.draft.otherwise)),
+      ...(!isAsTheirs && { columns }),
     },
     both,
+    gaveWay,
   }
 
-  function otherwiseOf(old: readonly string[] | null, ours: readonly string[] | null, others: readonly string[] | null): readonly string[] | null {
+  function otherwiseOf(first: readonly string[] | null, ours: readonly string[] | null, now: readonly string[] | null): readonly string[] | null {
     const isEqual = (a: readonly string[] | null, b: readonly string[] | null) => (a && b ? same(a, b) : a === b)
-    if (isEqual(ours, old)) return others
-    if (isEqual(ours, others) || isEqual(others, old)) return ours
-    if (ours && others) return joined('otherwise', old ?? [], ours, others)
-    both.push({ row: 'otherwise', column: null, theirs: others && others.join(' | ') })
+    if (isEqual(ours, first)) return now
+    if (isEqual(ours, now) || isEqual(now, first)) return ours
+    if (ours && now) return joined('otherwise', first ?? [], ours, now)
+    both.push({ row: 'otherwise', column: null, theirs: now && now.join(' | ') })
     return ours
   }
 }
 
-/** The order of the person who moved rows, and theirs when both did. A new row stays below the row that it was put under. */
-function inOrder(rows: ReadonlyMap<string, DraftRow>, was: readonly string[], mine: readonly string[], theirs: readonly string[]): DraftRow[] {
+// --- Columns and names ------------------------------------------------------------------------------------------------------------------
+
+const rowsAsRule = ({ columns, draft }: DraftSide) => {
+  const side = (of: TableColumn['kind']) => ({ type: 'object' as const, properties: Object.fromEntries(columns.filter(({ kind }) => kind === of).map(({ name, schema }) => [name, schema])) })
+  return { input: side('input'), output: side('output'), table: { rows: draft.rows.map(({ id }) => ({ id, when: {}, then: {} })) } }
+}
+
+/**
+ * My draft without the new names that something else has in the version of the other person: it gets its old name back. When they gave the
+ * same thing the same name, nothing is in the way.
+ */
+function withFreeNames(before: DraftSide, mine: TableDraft, theirs: DraftSide, gaveWay: string[]): TableDraft {
+  let draft = mine
+  const isInFile = ({ draft: { rows } }: DraftSide, id: string) => rows.some((row) => row.id === id)
+  mine.rows.forEach(({ id, was }, place) => {
+    if (was === undefined || !isInFile(before, was) || !isInFile(theirs, was) || !isInFile(theirs, id) || draft.rows.some((row) => row.id === was)) return
+    gaveWay.push(id)
+    draft = renameRow(draft, place, was)
+  })
+  for (const { kind, name, was, schema, isRequired } of mine.columns ?? []) {
+    const isTheirs = (one: string) => theirs.columns.some((column) => isSameColumn(column, { kind, name: one }))
+    if (was === undefined || was === name || !isTheirs(was) || !isTheirs(name)) continue
+    gaveWay.push(name)
+    const columns = draft.columns!
+    const place = columns.findIndex((one) => isSameColumn(one, { kind, name }))
+    const isFree = !columns.some((one) => isSameColumn(one, { kind, name: was }))
+    draft = isFree ? changeColumn(columns, draft, place, { name: was, schema, isRequired }) : removeColumn(columns, draft, place)
+  }
+  return draft
+}
+
+function withoutNames({ columns, draft }: DraftSide, { input, output, rows }: NewNames): DraftSide {
+  const isGone = (name: string, names: ReadonlyMap<string, string>) => !names.has(name) && [...names.values()].includes(name)
+  const places = columns.flatMap(({ kind, name }, index) => (isGone(name, kind === 'input' ? input : output) ? [] : [index]))
+  const placed = (cells: readonly string[]) => places.map((place) => cells[place] ?? '')
+  return {
+    columns: places.map((place) => columns[place]!),
+    draft: { ...draft, rows: draft.rows.filter(({ id }) => !isGone(id, rows)).map((row) => ({ ...row, cells: placed(row.cells) })), otherwise: draft.otherwise && placed(draft.otherwise) },
+  }
+}
+
+/** What stands in a version, with the names that I gave to its columns and rows. */
+function named({ columns, draft }: DraftSide, { input, output, rows }: NewNames): DraftSide {
+  if (input.size + output.size + rows.size === 0) return { columns, draft }
+  const text = (cells: readonly string[]) => cells.map((cell) => withNewFields(cell, 'input', input))
+  return {
+    columns: columns.map((column) => {
+      const to = (column.kind === 'input' ? input : output).get(column.name)
+      return to === undefined ? column : { ...column, name: to, title: column.schema.title ?? to, was: column.name }
+    }),
+    draft: { ...draft, rows: rowsWithNames(draft.rows, rows).map((row) => ({ ...row, cells: text(row.cells) })), otherwise: draft.otherwise && text(draft.otherwise) },
+  }
+}
+
+const isSaidAlike = (one: TableColumn, other: TableColumn): boolean => one.name === other.name && one.isRequired === other.isRequired && JSON.stringify(one.schema) === JSON.stringify(other.schema)
+
+function joinColumns(before: readonly TableColumn[], mine: readonly TableColumn[], theirs: readonly TableColumn[], isChanged: boolean, gaveWay: string[]): readonly TableColumn[] {
+  if (!isChanged) return theirs
+  const [was, own, other] = [before, mine, theirs].map((columns) => new Map(columns.map((column) => [keyOf(column), column]))) as [Map<string, TableColumn>, Map<string, TableColumn>, Map<string, TableColumn>]
+  const columns = new Map<string, TableColumn>()
+  for (const [key, column] of other) {
+    const [first, ours] = [was.get(key), own.get(key)]
+    const isTheirs = !first || !isSaidAlike(first, column)
+    const isOurs = ours ? !first || !isSaidAlike(first, ours) : first !== undefined
+    if (isOurs && isTheirs && !(ours && isSaidAlike(ours, column))) gaveWay.push(column.title)
+    if (isOurs && !isTheirs) {
+      if (ours) columns.set(key, { ...ours, was: column.was ?? column.name })
+    } else columns.set(key, { ...column, was: column.was ?? column.name })
+  }
+  for (const [key, { was: _was, ...column }] of own) {
+    if (other.has(key)) continue
+    if (!was.has(key)) columns.set(key, column)
+    else if (!isSaidAlike(was.get(key)!, column)) gaveWay.push(column.title)
+  }
+  const order = inOrder(columns, before.map(keyOf), mine.map(keyOf), theirs.map(keyOf))
+  return [...order.filter(({ kind }) => kind === 'input'), ...order.filter(({ kind }) => kind === 'output')]
+}
+
+/** The order of the person who moved rows (or columns), and theirs when both did. A new row stays below the row that it was put under. */
+function inOrder<One>(rows: ReadonlyMap<string, One>, was: readonly string[], mine: readonly string[], theirs: readonly string[]): One[] {
   const isMoved = (order: readonly string[]) => {
     const here = new Set(order)
     const old = new Set(was)

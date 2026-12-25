@@ -54,6 +54,8 @@ export interface GridProps {
   /** Somebody began to write into the cell, or ended it. */
   onTyping(isTyping: boolean): void
   onPaste(text: string): void
+  /** Somebody wants to change what a column is, or how a row is called. */
+  onHead(head: { row: number } | { column: number }): void
   onCommand(command: Exclude<Command, { do: 'go' | 'break' | 'edit' | 'cancel' | 'leave' }>): void
   /** Tests: the size of the region before a browser measures it. */
   initialRect?: { width: number; height: number }
@@ -236,6 +238,14 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, handl
     if (place && (place.row !== area.anchor.row || place.column !== area.anchor.column)) props.onArea({ active, anchor: place, begun: null })
   }
 
+  const onDoubleClick = (event: MouseEvent<HTMLDivElement>) => {
+    if (event.target === field.current) return now.current === 'ready' ? run({ do: 'edit' }) : undefined
+    if (!mayEdit) return
+    const { rowHead, columnHead } = (event.target as Element).closest<HTMLElement>('[data-row-head], [data-column-head]')?.dataset ?? {}
+    if (columnHead !== undefined) props.onHead({ column: Number(columnHead) })
+    else if (rowHead !== undefined && Number(rowHead) < newRow) props.onHead({ row: Number(rowHead) })
+  }
+
   // --- The clipboard -----------------------------------------------------------------------------------------------------------------------
 
   const onCopy = (event: ClipboardEvent<HTMLDivElement>) => {
@@ -281,7 +291,7 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, handl
     <div
       ref={region} role="grid" aria-label={props.label} aria-rowcount={size.rows + 1} aria-colcount={size.columns + 1} aria-readonly={!mayEdit} aria-multiselectable="true"
       onKeyDown={onKeyDown} onBlur={onBlur} onPointerDown={(event) => { isTouch.current = event.pointerType === 'touch' }} onMouseDown={onMouseDown} onMouseMove={onMouseMove}
-      onDoubleClick={(event) => { if (event.target === field.current && now.current === 'ready') run({ do: 'edit' }) }}
+      onDoubleClick={onDoubleClick}
       onCopy={onCopy} onCut={onCopy} onPaste={onPaste}
       className="min-h-0 min-w-0 flex-1 select-none overflow-auto border-y border-border text-label-sm"
       style={{ scrollPaddingTop: HEADER_HEIGHT, scrollPaddingInlineStart: HEAD_WIDTH }} data-table-grid={draft.rows.length}
@@ -291,7 +301,7 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, handl
           <div role="row" aria-rowindex={1} className="grid bg-navigator" style={{ gridTemplateColumns: template, height: HEADER_HEIGHT }}>
             <div role="columnheader" className={`${CELL} sticky start-0 z-[2] bg-navigator font-medium text-secondary`}>{t('studio.tables.column.row')}</div>
             {columns.map((column, index) => (
-              <div key={`${column.kind} ${column.name}`} role="columnheader" className={`${CELL} flex-col !items-start justify-center ${isFirstResult(columns, index) ? 'border-s-2 border-s-[color:var(--border-control)]' : ''}`} data-column={column.name}>
+              <div key={`${column.kind} ${column.name}`} role="columnheader" className={`${CELL} flex-col !items-start justify-center ${isFirstResult(columns, index) ? 'border-s-2 border-s-[color:var(--border-control)]' : ''}`} data-column={column.name} data-column-head={index}>
                 <span dir="auto" className="max-w-full truncate font-medium" title={column.schema.description ?? column.title}><span className="font-normal text-secondary">{t(column.kind === 'input' ? 'studio.tables.column.when' : 'studio.tables.column.then')}</span> {column.title}</span>
                 <span className="max-w-full truncate text-secondary" title={columnWords(t, column.schema)}>{columnWords(t, column.schema)}</span>
               </div>

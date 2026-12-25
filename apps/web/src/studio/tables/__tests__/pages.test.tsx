@@ -33,7 +33,7 @@ describe('the grid', () => {
   const show = (over: Partial<GridProps> = {}) => html(
     <Grid
       label="Who approves" describedBy="x" columns={columns} widths={widthsOf(columns, draft)} draft={draft} marks={new Map()} flagged={new Set()} decided={null} mayEdit area={at(0, 0)}
-      onArea={nothing} onWrite={nothing} onTyping={nothing} onPaste={nothing} onCommand={nothing} initialRect={{ width: 1000, height: 400 }} {...over}
+      onArea={nothing} onWrite={nothing} onTyping={nothing} onPaste={nothing} onHead={nothing} onCommand={nothing} initialRect={{ width: 1000, height: 400 }} {...over}
     />,
   )
 
@@ -118,7 +118,10 @@ describe('what the check found', () => {
   })
 
   test('a table without rows, a country in two spellings, and a condition that calculates', () => {
-    expect(words(found({ ...draft, rows: [] }))).toContain('The table has no rows. Type into the empty line to make the first one.')
+    // and it is not said a second time that no case has a row
+    expect(words(found({ ...draft, rows: [] }))).toBe(' The table has no rows. Type into the empty line to make the first one. ')
+    const bare = { ...rule, input: { type: 'object' as const, properties: {} }, output: { type: 'object' as const, properties: {} }, table: { rows: [] } }
+    expect(words(found(draftOf(bare), bare))).toBe(' The table has no results yet. Add a column for what it decides. ')
     const open = madeUp(1, madeUp().text.replace('country: { type: string, enum: [DE, AT, CH] }', 'country: { type: string }')).rule
     const both = write({ columns: columnsOf(open), draft: draftOf(open) }, [{ row: 2, column: 0, text: 'Germany' }], [])
     expect(words(found(both, open))).toContain('Written in two ways “DE” and “Germany” in country may be the same country. Write it in one way everywhere.')

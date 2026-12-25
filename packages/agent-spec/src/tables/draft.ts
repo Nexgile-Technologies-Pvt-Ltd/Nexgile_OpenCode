@@ -11,23 +11,16 @@ import { type Cell, type Row, RowSchema, type Rule, type Table } from '../schema
 import { guessWriting } from '../make-tests/past/read-cell.ts'
 import { numbersIn, readCondition, readResult, writeCondition, writeResult, type Writing } from './cell-text.ts'
 import { type CheckedRule, checkRule, type RuleProblem } from './rule.ts'
+import { columnsIn, columnsOf, newNames, sidesOf, type TableColumn, withNames } from './columns.ts'
 import { checkTable, type TableCheck, type TableCheckOptions } from './table-check.ts'
-
-export interface TableColumn {
-  kind: 'input' | 'output'
-  name: string
-  /** What people call it: the title of the field, or its name. */
-  title: string
-  schema: DataSchema
-  /** A result that every row has to give. */
-  isRequired: boolean
-}
 
 export interface DraftRow {
   id: string
   /** One text for each column. */
   cells: readonly string[]
   note: string
+  /** The id in the file, when somebody gave the row another one. */
+  was?: string
 }
 
 export interface TableDraft {
@@ -35,15 +28,12 @@ export interface TableDraft {
   rows: readonly DraftRow[]
   /** The results in all other cases, one text for each column. Null when the table has none. */
   otherwise: readonly string[] | null
+  /** What the columns are now, when somebody changed them. Without it, they are those of the rule in the file. */
+  columns?: readonly TableColumn[]
 }
 
 type RuleHead = Pick<Rule, 'id' | 'input' | 'output'>
 type RuleWithTable = RuleHead & Pick<Rule, 'table'>
-
-export function columnsOf({ input, output }: Pick<Rule, 'input' | 'output'>): TableColumn[] {
-  return ([['input', input], ['output', output]] as const).flatMap(([kind, { properties, required = [] }]) =>
-    Object.entries(properties).map(([name, schema]) => ({ kind, name, title: schema.title ?? name, schema, isRequired: kind === 'output' && required.includes(name) })))
-}
 
 const textOf = ({ kind, name, schema }: TableColumn, row: Pick<Row, 'when' | 'then'>): string => (kind === 'input' ? writeCondition(name, own(row.when, name), schema) : writeResult(own(row.then, name), schema))
 const own = <Value>(fields: Readonly<Record<string, Value>>, name: string): Value | undefined => (Object.hasOwn(fields, name) ? fields[name] : undefined)
@@ -75,8 +65,8 @@ export interface DraftCheck {
   /** Null while there is a mistake that keeps it from being saved. */
   table: Table | null
   mistakes: CellMistake[]
-  /** What is wrong with the table as a whole: it has no rows, or too many. */
-  problem: 'no_rows' | 'too_many_rows' | null
+  /** What is wrong with the table as a whole: it decides nothing, it has no rows, or too many. */
+  problem: 'no_results' | 'no_rows' | 'too_many_rows' | null
   /** The overlaps, the gaps and the rows that are never reached. Of a row with a mistake, the cells that are right count. */
   check: TableCheck
   /** To try the table with a case. Null while there is a mistake. */
@@ -89,13 +79,23 @@ function inOrderOf<Value>(old: Readonly<Record<string, Value>> | undefined, fiel
   return names.length === 0 ? fields : Object.fromEntries([...names, ...Object.keys(fields).filter((name) => !names.includes(name))].map((name) => [name, fields[name]!]))
 }
 
+const isSameType = (one: DataSchema | undefined, other: DataSchema): boolean => {
+  const typeOf = ({ title: _title, description: _description, ...type }: DataSchema) => JSON.stringify(type)
+  return one !== undefined && (one === other || typeOf(one) === typeOf(other))
+}
+
 /** Stands for a condition with a mistake: the check of the table then takes its row as one that may fit. */
 const UNKNOWN: Cell = { expr: '' }
 
 export function readDraft(rule: RuleWithTable, draft: TableDraft, options: TableCheckOptions = {}): DraftCheck {
-  const columns = columnsOf(rule)
+  const columns = columnsIn(rule, draft)
+  const { input, output } = sidesOf(rule, draft)
+  /** What stands in the file, under the names of now. */
+  const file = withNames(rule, newNames(rule, draft))
   const mistakes: CellMistake[] = []
-  const before = new Map((rule.table?.rows ?? []).map((row) => [row.id, row]))
+  const before = new Map((file.table?.rows ?? []).map((row) => [row.id, row]))
+  /** The columns whose cells mean the same as in the file. In one of another type, each text is read again. */
+  const kept = new Set(columns.filter(({ kind, name, schema }) => isSameType(own(file[kind].properties, name), schema)))
   const seen = new Map<string, number>()
 
   const results = (cells: readonly string[], row: CellMistake['row'], old: Row['then'] | undefined): Row['then'] => {
@@ -104,7 +104,7 @@ export function readDraft(rule: RuleWithTable, draft: TableDraft, options: Table
       if (column.kind !== 'output') return
       const { name, schema, isRequired } = column
       const text = cells[index] ?? ''
-      const was = old && own(old, name)
+      const was = old && kept.has(column) ? own(old, name) : undefined
       if (was !== undefined && writeResult(was, schema) === text) return void (then[name] = was)
       const read = readResult(text, schema)
       if (!read.ok) mistakes.push({ row, column: index, severity: 'error', code: read.code, message: read.message })
@@ -122,7 +122,7 @@ export function readDraft(rule: RuleWithTable, draft: TableDraft, options: Table
       const { name, schema } = column
       const text = cells[index] ?? ''
       const was = old && own(old.when, name)
-      if (old && writeCondition(name, was, schema) === text) {
+      if (old && kept.has(column) && writeCondition(name, was, schema) === text) {
         if (was !== undefined) when[name] = was
         return
       }
@@ -146,14 +146,14 @@ export function readDraft(rule: RuleWithTable, draft: TableDraft, options: Table
     }
     return made
   })
-  const otherwise = draft.otherwise ? results(draft.otherwise, 'otherwise', rule.table?.otherwise) : null
+  const otherwise = draft.otherwise ? results(draft.otherwise, 'otherwise', file.table?.otherwise) : null
   const table: Table = {
     ...(draft.fits === 'first' || rule.table?.fits !== undefined ? { fits: draft.fits } : {}),
     rows,
     ...(otherwise && { otherwise }),
   }
-  const { id, input, output } = rule
-  const problem = rows.length === 0 ? 'no_rows' : rows.length > PACKAGE_LIMITS.rows ? 'too_many_rows' : null
+  const { id } = rule
+  const problem = columns.every(({ kind }) => kind === 'input') ? 'no_results' : rows.length === 0 ? 'no_rows' : rows.length > PACKAGE_LIMITS.rows ? 'too_many_rows' : null
   // a table that is far too long would keep the page busy, and no rule can have it
   const judged: Table = problem === 'too_many_rows' ? { ...table, rows: [] } : table
   const { errors, warnings, checked } = checkRule({ id, input, output, table: judged })

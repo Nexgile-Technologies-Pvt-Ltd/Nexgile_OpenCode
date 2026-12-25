@@ -27,7 +27,7 @@ const typed = (from: TableDraft, row: number, column: number, text: string): Tab
 
 describe('a table as texts', () => {
   test('its columns are the inputs and then the results, with their titles', () => {
-    expect(columns.map(({ kind, name, title, isRequired }) => [kind, name, title, isRequired])).toEqual([['input', 'country', 'Land', false], ['input', 'amount', 'amount', false], ['input', 'day', 'day', false], ['output', 'approvers', 'approvers', true], ['output', 'days', 'days', false]])
+    expect(columns.map(({ kind, name, title, isRequired }) => [kind, name, title, isRequired])).toEqual([['input', 'country', 'Land', true], ['input', 'amount', 'amount', true], ['input', 'day', 'day', true], ['output', 'approvers', 'approvers', true], ['output', 'days', 'days', false]])
     expect(draft).toEqual({
       fits: 'one', otherwise: null,
       rows: [

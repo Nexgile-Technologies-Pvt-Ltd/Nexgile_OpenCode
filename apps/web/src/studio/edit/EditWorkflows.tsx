@@ -31,7 +31,7 @@ import { studioProjectPath } from '../paths'
 import type { ProjectViewProps } from '../project/views'
 import { EditNotes, EditTools } from './EditNotes'
 import { MoveToDialog } from './MoveToDialog'
-import { idOf, newStep, newThing } from './new-things'
+import { idOf, newStep, newThing, today } from './new-things'
 import { NewStepPanel } from './NewStepPanel'
 import { NewThingDialog } from './NewThingDialog'
 import { PANEL_BUTTON } from './panel'
@@ -44,7 +44,6 @@ import { nameOfThing, partWord, sameThing, thingOfName, titleOfThing, type Thing
 import { useEditing } from './use-editing'
 
 /** The day where the person is, as the year, the month and the day. */
-const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 10)
 const isWriting = (target: EventTarget) => target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement
 
 type Panel = { kind: 'parts' } | { kind: 'step'; at: string }

@@ -5,6 +5,7 @@
  * - A spreadsheet: German amounts, American days, a formula, a country in two spellings, an empty cell; and the same table out again.
  * - Holes, overlaps and rows that never decide, each with a way to it; two results, one of them a list; no rows.
  * - Try it: typed values and the settled cases of a test set. The row that decides is marked.
+ * - Columns are added, renamed and taken out, rows get other names, and a new table is made (#1475): what uses them is named and follows.
  * - Two people, a closed tab, a save that fails, a project that is deleted meanwhile; and the changes name the row.
  * - A viewer, an editor and another organisation; a phone (320 px), axe in both themes, Arabic, Chinese and emoji.
  * - 500 rows with 8 conditions are checked at once and scroll smoothly.
@@ -261,6 +262,276 @@ test('holes, overlaps and rows that never decide have a way to them; a list and 
   // The row that somebody is led to by the address, as from the changes of a version
   await page.goto(tablesPath(org, project, { rule: 'reviewers', row: 'row-1' }))
   await expect(active(page)).toHaveAttribute('data-active-cell', '1:0')
+})
+
+const WORKFLOW = 'workflows/pay.yaml'
+const TEST = 'tests/small-invoice.yaml'
+/** A workflow that asks the rule and uses its results, and a test that names a row. */
+const USES = [
+  {
+    path: WORKFLOW,
+    content: `id: pay
+title: Pay an invoice
+time_zone: UTC
+case: { key: "\${run.id}" }
+triggers: [{ id: by-hand, kind: manual }]
+input: { type: object, properties: { total: { type: string, format: decimal } }, required: [total] }
+steps:
+  # finance looks at it
+  - { id: who, title: Who approves?, kind: rule, rule: who-approves, with: { country: DE, amount: "\${input.total}", group: new } }
+  - { id: ask, title: Ask them, kind: ask, to: "role:finance-head", question: "\${steps.who.output.by} has \${steps.who.output.days} days" }
+`,
+  },
+  {
+    path: TEST,
+    content: `id: small-invoice
+title: A small invoice
+description: The row "small" decides.
+rule: who-approves
+input: { country: DE, amount: "10.00", group: new }
+expect: { output: ["\${output.by} == 'team'"] }
+`,
+  },
+]
+const dialog = (page: Page) => page.locator('[data-settings-dialog]')
+const tool = (page: Page, name: string) => page.locator(`[data-table-tool="${name}"]`)
+
+test('columns are added, renamed and taken out, and rows get other names: what uses them is named and follows', async ({ page, org }) => {
+  const project = await makeProject(page.request, org, 'Invoices', [approvers(ROWS), ...USES])
+  await page.goto(tablesPath(org, project, RULE))
+  await checked(page)
+  const before = (await filesOf(page, org, project)).files
+
+  // A new condition: "any" in each row, so nothing else is decided
+  await page.locator('[data-cell="0:1"]').click()
+  await tool(page, 'add-column').click()
+  await expect(dialog(page).locator('[data-column-kind="input"]')).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(dialog(page)).toContainText(en('studio.tables.columns.missing.title'))
+  await press(page, 'Tab', 'Amount')
+  await expect(dialog(page).locator('[data-column-name]')).toHaveValue('amount2')
+  await dialog(page).locator('[data-column-name]').fill('amount')
+  await expect(dialog(page)).toContainText('Another column has the name amount')
+  await dialog(page).locator('[data-column-title]').fill('Has a contract')
+  await dialog(page).locator('[data-column-name]').fill('hasContract')
+  await dialog(page).locator('[data-column-type]').selectOption('yesNo')
+  await shot(page, 'column-dialog')
+  await expectAccessible(page)
+  await dialog(page).locator('[data-column-say]').click()
+  await expect(dialog(page)).toHaveCount(0)
+  await expect(active(page)).toBeFocused()
+  await expect(active(page)).toHaveAttribute('data-active-cell', '0:2')
+  await expect.poll(() => cells(page, 'small')).toEqual(['any', '< 1000.00', 'any', 'any', 'team', '', ''])
+  await checked(page)
+  await expect(page.locator('[data-table-right]')).toBeVisible()
+  // and back in one step, and again
+  await press(page, 'Control+z')
+  await expect.poll(() => cells(page, 'small')).toEqual(['any', '< 1000.00', 'any', 'team', '', ''])
+  await press(page, 'Control+y', 'yes', 'Enter')
+  await expect.poll(() => cells(page, 'small')).toEqual(['any', '< 1000.00', 'yes', 'any', 'team', '', ''])
+  // the values to try it have the new field at once
+  await expect(page.locator('[data-value-field="hasContract"]')).toBeVisible()
+
+  // Another name for a result, by a double click on its head: the dialog names the step and the test that follow
+  await page.locator('[data-column="by"]').dblclick()
+  await expect(dialog(page).locator('[data-column-name]')).toHaveValue('by')
+  await expect(dialog(page).locator('[data-used-by]')).toHaveAttribute('data-used-by', '2')
+  await dialog(page).locator('[data-column-name]').fill('approver')
+  await expect(dialog(page)).toContainText('2 places get the new name too')
+  await expect(dialog(page)).toContainText('Ask them')
+  await expect(dialog(page)).toContainText(TEST)
+  await shot(page, 'column-renamed')
+  await dialog(page).locator('[data-column-say]').click()
+  await expect(page.locator('[data-column="approver"]')).toBeVisible()
+
+  // A row
+  await page.locator('[data-table-row="small"] [data-row-head]').dblclick()
+  await dialog(page).locator('[data-row-name]').fill('middle')
+  await expect(dialog(page)).toContainText('Row 2 has the name middle already.')
+  await expect(dialog(page).locator('[data-row-name-say]')).toBeDisabled()
+  await dialog(page).locator('[data-row-name]').fill('below-1000')
+  await expect(dialog(page).locator('[data-used-by="1"]')).toContainText(TEST)
+  await expectAccessible(page)
+  await page.keyboard.press('Enter')
+  await expect(page.locator('[data-table-row="below-1000"]')).toBeVisible()
+  await expect(active(page)).toBeFocused()
+
+  // All of it is one version, and only the words that changed are others
+  await checked(page)
+  await press(page, 'Control+s')
+  await saved(page, 2)
+  const { files } = await filesOf(page, org, project)
+  expect(files.get(WORKFLOW)).toBe(before.get(WORKFLOW)!.replace('steps.who.output.by', 'steps.who.output.approver'))
+  expect(files.get(TEST)).toBe(before.get(TEST)!.replace('row "small"', 'row "below-1000"').replace('output.by', 'output.approver'))
+  expect(files.get(APPROVERS)).toContain('id: below-1000')
+  expect(files.get(APPROVERS)).toContain('hasContract')
+  expect(files.get(APPROVERS)).not.toMatch(/\bby\b/)
+
+  // The project has the test, and it is right with the new names. The new condition is missing in the step and in the test, and the check says so
+  await expect(page.locator('[data-table-row="below-1000"]')).toBeVisible()
+
+  // Out with a column: the places that use it are named first, and "no" keeps it
+  await page.locator('[data-cell="1:5"]').click()
+  await tool(page, 'change-column').click()
+  await dialog(page).locator('[data-column-remove]').click()
+  await expect(dialog(page)).toContainText('One place of this project uses this column')
+  await expect(dialog(page)).toContainText(WORKFLOW)
+  await shot(page, 'column-goes')
+  await dialog(page).getByRole('button', { name: en('studio.edit.remove.keep') }).click()
+  await expect(dialog(page).locator('[data-column-name]')).toHaveValue('days')
+  await dialog(page).locator('[data-column-remove]').click()
+  await dialog(page).locator('[data-remove-anyway]').click()
+  await expect(page.locator('[data-column="days"]')).toHaveCount(0)
+  await expect(active(page)).toBeFocused()
+  // one that nobody uses goes at once
+  await page.locator('[data-cell="0:2"]').click()
+  await tool(page, 'change-column').click()
+  await dialog(page).locator('[data-column-remove]').click()
+  await expect(dialog(page)).toHaveCount(0)
+  await expect(page.locator('[data-column="hasContract"]')).toHaveCount(0)
+
+  // Meanwhile somebody else writes a row with the old columns: it is there after the save, with the names of now
+  const theirs = files.get(APPROVERS)!.replace('days: 3', 'days: 4')
+  await colleagueSaves(page, org, project, 2, [{ path: APPROVERS, content: theirs }])
+  await saveBar(page).click()
+  await saved(page, 4)
+  const last = await ruleOf(page, org, project)
+  expect(last).not.toMatch(/days|hasContract/)
+  expect(await cells(page, 'below-1000')).toEqual(['any', '< 1000.00', 'any', 'team', ''])
+})
+
+test('a new table is made, filled, saved and offered again after a closed tab, with the keyboard alone', async ({ page, org, addMember }) => {
+  const project = await makeProject(page.request, org, 'Invoices', [approvers(ROWS)])
+  await page.goto(tablesPath(org, project))
+  await tabTo(page, '[data-new-table]')
+  await press(page, 'Enter')
+  await expect(dialog(page).locator('[data-new-thing-title]')).toBeFocused()
+  await press(page, 'Who approves an invoice')
+  await expect(dialog(page).locator('[data-new-thing-id]')).toHaveValue(/^who-approves-an-invoice/)
+  await press(page, 'Enter')
+  await expect(dialog(page)).toContainText(en('studio.tables.new.noSaidBy'))
+  await expectAccessible(page)
+  // an id that is there is refused
+  await press(page, 'Tab', 'Control+a', 'who-approves', 'Tab', 'Maja Lindqvist', 'Enter')
+  await expect(dialog(page)).toBeVisible()
+  await expect(dialog(page).locator('[data-new-thing-id]')).toHaveAttribute('aria-invalid', 'true')
+  await press(page, 'Shift+Tab', 'Control+a', 'who-pays', 'Enter')
+  await expect(dialog(page)).toHaveCount(0)
+  await expect(page.locator('[data-first-column]')).toBeFocused()
+  await expect(page.locator('[data-new-table-words]')).toBeVisible()
+  await expect(saveBar(page)).toHaveCount(0)
+  await expectAccessible(page)
+  await shot(page, 'new-table')
+
+  // Three columns, one after the other
+  await press(page, 'Enter')
+  await expect(dialog(page).locator('[data-column-kind="input"]')).toBeFocused()
+  await press(page, 'Tab', 'Country')
+  await tabTo(page, '[data-column-say-more]')
+  await press(page, 'Enter')
+  await expect(page.locator('[data-column="country"]')).toHaveCount(1)
+  await expect(dialog(page).locator('[data-column-kind="input"]')).toBeFocused()
+  await expect(dialog(page).locator('[data-column-title]')).toHaveValue('')
+  await press(page, 'Tab', 'Amount of the invoice', 'Tab', 'Tab', 'An amount')
+  await expect(dialog(page).locator('[data-column-type]')).toHaveValue('amount')
+  await press(page, 'Tab', 'eur')
+  await tabTo(page, '[data-column-say-more]')
+  await press(page, 'Enter')
+  await expect(page.locator('[data-column="amountOfTheInvoice"]')).toHaveCount(1)
+  await expect(dialog(page).locator('[data-column-kind="input"]')).toBeFocused()
+  await press(page, 'ArrowDown')
+  await expect(dialog(page).locator('[data-column-kind="output"]')).toBeChecked()
+  await press(page, 'Tab', 'Paid by', 'Tab', 'Tab', 'One of')
+  await press(page, 'Tab', 'we', 'Enter', 'they')
+  await tabTo(page, '[data-column-say]')
+  await press(page, 'Enter')
+  await expect(dialog(page)).toHaveCount(0)
+  await expect(active(page)).toBeFocused()
+  await expect(active(page)).toHaveAttribute('data-active-cell', '0:2')
+
+  // Two rows
+  await press(page, 'Home', 'any', 'Tab', '< 1000', 'Tab', 'we', 'Enter', 'any', 'Tab', '>= 1000', 'Tab', 't', 'Enter')
+  await checked(page)
+  await expect.poll(() => cells(page, 'row-2')).toEqual(['any', '>= 1000', 'they', ''])
+  await expect(page.locator('[data-table-right]')).toBeVisible()
+  expect((await filesOf(page, org, project)).version).toBe(1)
+
+  // The tab closes. The list offers the table again, and nobody else sees it
+  page.once('dialog', (asked) => void asked.accept())
+  await page.reload()
+  await expect(page.locator('[data-table-missing]')).toBeVisible()
+  await expect(page.locator('[data-kept-table="who-pays"]')).toContainText('Who approves an invoice')
+  await expectAccessible(page)
+  await shot(page, 'kept-table')
+  await tabTo(page, '[data-kept-table="who-pays"] button')
+  await press(page, 'Enter')
+  await checked(page)
+  await expect.poll(() => cells(page, 'row-1')).toEqual(['any', '< 1000', 'we', ''])
+
+  await tabTo(page, '[data-active-cell]')
+  await press(page, 'Control+s')
+  await saved(page, 2)
+  await expect(page.locator('[data-new-table-words]')).toHaveCount(0)
+  await expect(page.locator('[data-to-map]')).toBeVisible()
+  const file = (await filesOf(page, org, project)).files.get('ontology/rules/who-pays.yaml')!
+  expect(file).toContain('title: Who approves an invoice')
+  expect(file).toContain('Maja Lindqvist')
+  expect(file).toContain('state: draft')
+  expect(file).toContain('currency: EUR')
+  await page.reload()
+  await checked(page)
+  expect(await cells(page, 'row-1')).toEqual(['any', '< 1000', 'we', ''])
+  await page.goto(tablesPath(org, project))
+  await expect(page.locator('[data-tables="2"]')).toBeVisible()
+  await expect(page.locator('[data-kept-tables]')).toHaveCount(0)
+
+  // Who only reads is not offered one
+  await addMember(org, 'viewer@acme.test', 'viewer')
+  await signInAs(page, 'viewer@acme.test')
+  await page.goto(tablesPath(org, project))
+  await expect(page.locator('[data-tables="2"]')).toBeVisible()
+  await expect(page.locator('[data-new-table]')).toHaveCount(0)
+})
+
+test('two people make a table with the same id: both are kept, and a phone has room for the dialogs', async ({ page, org, consoleGuard }) => {
+  consoleGuard.allow(/Failed to load resource/)
+  const project = await makeProject(page.request, org, 'Invoices', [])
+  await page.setViewportSize({ width: 320, height: 700 })
+  await page.goto(tablesPath(org, project))
+  await expect(page.locator('[data-no-tables]')).toBeVisible()
+  await page.locator('[data-new-table]').click()
+  await dialog(page).locator('[data-new-thing-title]').fill('Who approves')
+  await dialog(page).locator('[data-new-table-said-by]').fill('Finance')
+  await expect(dialog(page).locator('[data-new-thing-id]')).toHaveValue('who-approves')
+  await expectNoSidewaysScroll(page, 'a new table at 320 px')
+  await shot(page, 'phone-new-table')
+  await page.keyboard.press('Enter')
+  await page.locator('[data-first-column]').click()
+  await dialog(page).locator('[data-column-kind="output"]').check()
+  await dialog(page).locator('[data-column-title]').fill('By')
+  await dialog(page).locator('[data-column-type]').selectOption('choice')
+  await dialog(page).locator('[data-column-values]').fill('team\nboard')
+  await expectNoSidewaysScroll(page, 'a column at 320 px')
+  await expectAccessible(page)
+  await shot(page, 'phone-column')
+  await dialog(page).locator('[data-column-say]').click()
+  await press(page, 'board', 'Enter')
+  await expect.poll(() => cells(page, 'row-1')).toEqual(['board', ''])
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await colleagueSaves(page, org, project, 1, [approvers(ROWS)])
+  await saveBar(page).click()
+  await expect(page.locator('[data-table-taken]')).toContainText('who-approves')
+  expect(await ruleOf(page, org, project)).toBe(approvers(ROWS).content)
+  await shot(page, 'taken')
+  await page.locator('[data-table-taken] button').click()
+  await expect(editor(page)).toHaveAttribute('data-table-editor', 'who-approves-2')
+  await expect(page).toHaveURL(/rule=who-approves-2/)
+  await expect.poll(() => cells(page, 'row-1')).toEqual(['board', ''])
+  await saveBar(page).click()
+  await saved(page, 3)
+  const { files } = await filesOf(page, org, project)
+  expect(files.get(APPROVERS)).toBe(approvers(ROWS).content)
+  expect(files.get('ontology/rules/who-approves-2.yaml')).toContain('by: board')
 })
 
 test('typed values and the settled cases of a test set say what the table on the page decides', async ({ page, org }) => {

@@ -18,12 +18,14 @@ import { writeFile } from '../files/write.ts'
 import { PACKAGE_PARTS, filePath, partOfPath, type PartName } from '../schema/package.ts'
 import type { Json } from '../schema/values.ts'
 import type { StepKind, StepPath } from '../schema/workflows.ts'
+import type { NewNames } from '../tables/index.ts'
 import { allow, type Who } from './allow.ts'
 import { bring, type Clip, type Pasted } from './clip.ts'
 import { setField } from './fields.ts'
 import { wholeText, type Change } from './history.ts'
 import { EditError, type EditProblem } from './problem.ts'
 import { isFields, type Fields, type StepAt } from './raw.ts'
+import { withRuleNames } from './rule-names.ts'
 import { addStep, copyStep, find, moveStep, putCopy, removeStep, renameStep, type Where } from './steps.ts'
 import { addThing, removeThing, renameThing, type NewValues } from './things.ts'
 
@@ -32,6 +34,7 @@ export { CLIP_FORMAT, clipOf, readClip, stepsInClip, type Clip, type Pasted } fr
 export { redo, turned, undo, type Change, type Undone } from './history.ts'
 export type { EditCode, EditProblem, PlaceOfUse } from './problem.ts'
 export type { StepAt } from './raw.ts'
+export { usesOfRule, type PartOfRule } from './rule-names.ts'
 export { usesOfThing } from './things.ts'
 export { idFrom, type ListAt, type Where } from './steps.ts'
 
@@ -165,6 +168,11 @@ function fieldSet(files: PackageFiles, { file, step, path, value }: Extract<Comm
 }
 
 /** Writes what is different, each file with the smallest change. */
+/** The new names of the fields and the rows of a rule, in the workflows and the tests that name them. The rule itself is written with its table. */
+export async function renameInRule(files: PackageFiles, rule: string, names: NewNames): Promise<Change> {
+  return written(files, await withRuleNames(files, rule, names)).change
+}
+
 function written(files: PackageFiles, values: NewValues): { files: PackageFiles; change: Change } {
   const next = new Map(files)
   const change = new Map<string, { before: string | null; after: string | null }>()

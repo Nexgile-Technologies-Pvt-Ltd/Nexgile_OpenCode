@@ -1,13 +1,16 @@
 /** A decision table that somebody changes (STU-9), and how it becomes a version while other people save too. */
 import { describe, expect, test } from 'bun:test'
 import type { StudioSave } from '@nexgile/platform-client'
-import type { TableDraft } from '@nexgile/agent-spec/tables'
+import { readPackage } from '@nexgile/agent-spec/files'
+import { filePath } from '@nexgile/agent-spec/schema'
+import { addColumn, changeColumn, removeColumn, renameRow, type ColumnSaid, type TableDraft } from '@nexgile/agent-spec/tables'
 import { errorAnswer, fakeFetch, IDS, type Answer } from '../../../shell/__tests__/fake-fetch'
 import { reasonOf } from '../../../shell/errors'
 import { createWebPlatformClient } from '../../../shell/platform'
 import type { DraftKeeper, KeptDraft } from '../../code/kept-drafts'
 import { removeRows, write } from '../edits'
-import { TableStore } from '../table-store'
+import { isNew, newTable, otherId } from '../rule-file'
+import { TableStore, type TableVersion } from '../table-store'
 import { FILE, madeUp, PATH } from './made-up'
 
 /** What this browser keeps, in memory. */
@@ -28,21 +31,26 @@ const JOINED = { from: 2, to: 2, files: [PATH] }
 const saved = (number: number, joined: object | null = null): Answer => ({ status: 201, body: { saved: true, version: version(number), joined } })
 const conflict = (currentVersion: number) => errorAnswer(409, 'conflict', { reason: 'same_place_changed', currentVersion, conflicts: [] })
 
+const PROJECT = { id: IDS.created, title: 'Invoices', description: '', files: 1, sizeBytes: 1, createdAt: '2026-12-25T09:00:00.000Z', createdBy: null, updatedAt: '2026-12-25T09:00:00.000Z', updatedBy: null, deleted: null }
+
 type Save = (body: StudioSave, count: number) => Answer | Promise<Answer>
-function setUp({ save = () => saved(2), packages = {}, keeper = new Keeper(), text = FILE }: { save?: Save; packages?: Record<number, string | null>; keeper?: Keeper; text?: string } = {}) {
+/** `packages`: the text of the rule in each version, or all files of it. `newest`: the version that the project has now. */
+function setUp({ save = () => saved(2), packages = {}, keeper = new Keeper(), text = FILE, newest = () => 1, base = madeUp(1, text) }: { save?: Save; packages?: Record<number, string | null | Record<string, string>>; keeper?: Keeper; text?: string; newest?: () => number; base?: TableVersion } = {}) {
   const saves: { body: Required<StudioSave>; key: string | undefined }[] = []
   const { fetch } = fakeFetch(async ({ method, path, body, headers }) => {
     if (method === 'POST') {
       saves.push({ body: body as Required<StudioSave>, key: (headers as Record<string, string>)['idempotency-key'] })
       return save(body as StudioSave, saves.length)
     }
-    const number = Number(/versions\/(\d+)\/package$/.exec(path)![1])
+    const found = /versions\/(\d+)\/package$/.exec(path)
+    if (!found) return { status: 200, body: { ...PROJECT, version: newest() } }
+    const number = Number(found[1])
     const content = packages[number]
-    const files = content === null ? [] : [{ path: PATH, content, sizeBytes: 1, sha256: '0'.repeat(64), since: 1 }]
+    const files = Object.entries(content === null ? {} : typeof content === 'object' ? content : { [PATH]: content }).map(([file, words]) => ({ path: file, content: words, sizeBytes: 1, sha256: '0'.repeat(64), since: 1 }))
     return { status: 200, body: { version: number, files } }
   })
   const client = createWebPlatformClient({ onUnauthorized: () => {}, fetch })
-  const store = new TableStore({ client, orgId: IDS.acme, projectId: IDS.created, keeper, now: () => 7 }, madeUp(1, text))
+  const store = new TableStore({ client, orgId: IDS.acme, projectId: IDS.created, keeper, now: () => 7 }, base)
   const now = () => store.getSnapshot()
   const type = (row: number, column: number, words: string) => store.change(write(now(), [{ row, column, text: words }], store.known))
   const cells = () => now().draft.rows.map(({ id, cells: texts }) => `${id}: ${texts.join(' | ')}`)
@@ -223,6 +231,226 @@ describe('other people', () => {
     expect(await store.save('')).toBe(false)
     expect(saves).toHaveLength(3)
     expect(reasonOf((now().refused as { error: unknown }).error)).toBe('same_place_changed')
+  })
+})
+
+describe('other columns, and other names', () => {
+  const FLOW = 'workflows/pay.yaml'
+  const TEST = 'tests/large.yaml'
+  const FLOW_TEXT = `id: pay
+title: Pay
+steps:
+  # who has to look at it
+  - { id: who, title: Who?, kind: rule, rule: who-approves, with: { country: DE, amount: "\${input.total}" } }
+  - { id: tell, title: Tell, kind: ask, to: "role:lead", question: "\${steps.who.output.by} \${steps.who.output.days}" }
+`
+  const TEST_TEXT = `id: large
+title: A large one
+description: The row "large" decides.
+rule: who-approves
+input: { country: DE, amount: "5000.00" }
+expect: { output: ["\${output.by} == 'finance'"] }
+`
+  const with_ = (rule: string) => ({ [PATH]: rule, [FLOW]: FLOW_TEXT, [TEST]: TEST_TEXT })
+  const change = ({ store, now }: ReturnType<typeof setUp>, name: string, next: Partial<ColumnSaid>) => {
+    const { columns, draft } = now()
+    const place = columns.findIndex((column) => column.name === name)
+    store.change(changeColumn(columns, draft, place, { ...columns[place]!, ...next }))
+  }
+  const VIP: ColumnSaid = { kind: 'input', name: 'vip', schema: { type: 'boolean' }, isRequired: true }
+  const contents = ({ body: { files } }: { body: Required<StudioSave> }) => Object.fromEntries(files.map(({ path, content }) => [path, content]))
+
+  test('new names go into the steps and the tests in the same version, and each step back takes one back', async () => {
+    const all = setUp({ packages: { 1: with_(FILE) } })
+    const { store, saves, now } = all
+    change(all, 'amount', { name: 'sum' })
+    change(all, 'by', { name: 'approver' })
+    store.change(renameRow(now().draft, 1, 'from-1000'))
+    expect(now().columns.map(({ name }) => name)).toEqual(['country', 'sum', 'approver', 'days'])
+    store.undo()
+    store.undo()
+    expect([now().columns.map(({ name }) => name), now().draft.rows[1]!.id]).toEqual([['country', 'sum', 'by', 'days'], 'large'])
+    store.redo()
+    store.redo()
+    expect(await store.save('names')).toBe(true)
+    const texts = contents(saves[0]!)
+    expect(Object.keys(texts)).toEqual([PATH, FLOW, TEST])
+    expect(texts[FLOW]).toBe(FLOW_TEXT.replace('amount: "${input.total}"', 'sum: "${input.total}"').replace('output.by', 'output.approver'))
+    expect(texts[TEST]).toBe(TEST_TEXT.replace('row "large"', 'row "from-1000"').replace('amount:', 'sum:').replace('output.by', 'output.approver'))
+    expect(texts[PATH]).toContain('  # the large ones\n')
+    expect(texts[PATH]).toContain('- id: from-1000\n')
+    expect(texts[PATH]).toContain('sum: { type: string, format: decimal, currency: EUR, minimum: "0.00" }')
+    expect(texts[PATH]).toContain('state: draft')
+    expect(texts[PATH]).not.toMatch(/amount|by: |approved/)
+    // nothing of it is a change any more
+    expect([now().isChanged, now().draft.columns, now().draft.rows[1]!.was, now().columns.map(({ name }) => name)]).toEqual([false, undefined, undefined, ['country', 'sum', 'approver', 'days']])
+  })
+
+  test('without another name only the rule is saved, and a new result keeps it from being saved until it is written', async () => {
+    const { store, saves, now, type } = setUp()
+    const { columns, draft } = now()
+    store.change(addColumn(columns, addColumn(columns, draft, VIP).draft, { kind: 'output', name: 'note', schema: { type: 'string' }, isRequired: true }).draft)
+    expect(await store.save('')).toBe(false)
+    for (const row of [0, 1, 2]) type(row, now().columns.findIndex(({ name }) => name === 'note'), 'x')
+    expect(await store.save('')).toBe(true)
+    expect(Object.keys(contents(saves[0]!))).toEqual([PATH])
+    expect(contents(saves[0]!)[PATH]).toContain('vip: { type: boolean }')
+  })
+
+  test('somebody saved a row meanwhile: it is brought in before the save, because the server would join it with the old name', async () => {
+    const theirs = FILE.replace('    # the large ones\n', '    - { id: tiny, when: { amount: { less: "1.00" } }, then: { by: team } }\n    # the large ones\n').replace('less: "1000.00"', 'at_least: "1.00", less: "1000.00"')
+    const all = setUp({ packages: { 2: with_(theirs) }, newest: () => 2, save: () => saved(3) })
+    change(all, 'amount', { name: 'sum' })
+    expect(await all.store.save('')).toBe(true)
+    expect(all.saves.map(({ body }) => body.base)).toEqual([2])
+    const text = contents(all.saves[0]!)[PATH]!
+    expect(text).toContain('{ id: tiny, when: { sum: { less: "1.00" } }, then: { by: team } }')
+    expect(text).not.toContain('amount')
+    expect(Object.keys(contents(all.saves[0]!))).toEqual([PATH, FLOW, TEST])
+  })
+
+  test('somebody changed another file: the names go into the file as it is now', async () => {
+    const newer = { ...with_(FILE), [FLOW]: FLOW_TEXT.replace('title: Pay', 'title: Pay it') }
+    const all = setUp({ packages: { 2: newer }, newest: () => 2, save: () => saved(3) })
+    change(all, 'by', { name: 'approver' })
+    expect(await all.store.save('')).toBe(true)
+    expect(contents(all.saves[0]!)[FLOW]).toContain('title: Pay it')
+    expect(all.now().brought).toBeNull()
+  })
+
+  test('both changed one column: what the other person wrote holds, and the page can say so', async () => {
+    const theirs = FILE.replace('country: { type: string,', 'country: { type: string, title: Land,')
+    const all = setUp({ packages: { 2: theirs }, newest: () => 2, save: () => saved(3) })
+    change(all, 'country', { schema: { type: 'string', title: 'State' } })
+    all.type(0, 2, 'finance')
+    expect(await all.store.save('')).toBe(true)
+    expect(contents(all.saves[0]!)[PATH]).toContain('title: Land')
+  })
+
+  test('a column that both changed is named while there is something to decide', async () => {
+    const theirs = FILE.replace('country: { type: string,', 'country: { type: string, title: Land,').replace('days: 3', 'days: 8')
+    const all = setUp({ packages: { 2: theirs }, newest: () => 2 })
+    change(all, 'country', { schema: { type: 'string', title: 'State' } })
+    all.type(1, 3, '5')
+    expect(await all.store.save('')).toBe(false)
+    expect([all.now().gaveWay, all.now().both]).toEqual([['Land'], [{ row: 'large', column: 3, theirs: '8' }]])
+    expect(all.saves).toHaveLength(0)
+  })
+
+  test('without a column, its cells go from the file, and this browser keeps a table with other columns', async () => {
+    const keeper = new Keeper()
+    const first = setUp({ keeper })
+    first.store.change(removeColumn(first.now().columns, first.now().draft, 3))
+    first.store.close()
+    await new Promise((resolve) => setTimeout(resolve))
+    const { store, now, saves } = setUp({ keeper })
+    await store.open()
+    store.goOnWith(now().kept[0]!)
+    expect(now().columns.map(({ name }) => name)).toEqual(['country', 'amount', 'by'])
+    expect(await store.save('')).toBe(true)
+    expect(contents(saves[0]!)[PATH]).not.toContain('days')
+  })
+})
+
+describe('a table that no version has yet', () => {
+  const files = new Map([[filePath('manifest'), new TextEncoder().encode('format: nexgile.agents/v1\nname: x\nversion: "0.1.0"\ntitle: X\nowner: role:finance-head\n')]])
+  const fresh = (id = 'who-pays') => ({ version: 1, ...newTable(id, { title: 'Who pays: we or "they"?', saidBy: 'Handbook, page 4', files, day: '2026-12-25' }) })
+  const LARGE: ColumnSaid = { kind: 'input', name: 'isLarge', schema: { type: 'boolean', title: 'Large?' }, isRequired: true }
+  const PAYS: ColumnSaid = { kind: 'output', name: 'pays', schema: { type: 'string', enum: ['we', 'they'] }, isRequired: true }
+  const fill = ({ store, now, type }: ReturnType<typeof setUp>) => {
+    store.change(addColumn(now().columns, now().draft, LARGE).draft)
+    store.change(addColumn(now().columns, now().draft, PAYS).draft)
+    type(0, 0, 'yes')
+    type(0, 1, 'we')
+    type(1, 0, 'no')
+    type(1, 1, 'they')
+  }
+
+  test('it is no change before it has a column, cannot be saved without a result and a row, and then gets its file', async () => {
+    const all = setUp({ base: fresh() })
+    const { store, now, saves } = all
+    expect([now().isChanged, now().columns, now().draft.rows]).toEqual([false, [], []])
+    store.change(addColumn([], now().draft, LARGE).draft)
+    expect([now().isChanged, await store.save('')]).toEqual([true, false])
+    store.undo()
+    expect(now().isChanged).toBe(false)
+    fill(all)
+    expect(await store.save('A new one')).toBe(true)
+    expect(saves.map(({ body }) => [body.base, body.files.map(({ path }) => path)])).toEqual([[1, ['ontology/rules/who-pays.yaml']]])
+    const { content } = saves[0]!.body.files[0]!
+    const read = readPackage(new Map([['ontology/rules/who-pays.yaml', new TextEncoder().encode(content!)]]))
+    expect(read.package.broken.size).toBe(0)
+    expect(read.package.model.rules['who-pays']).toEqual({
+      id: 'who-pays', title: 'Who pays: we or "they"?',
+      input: { type: 'object', properties: { isLarge: { type: 'boolean', title: 'Large?' } }, required: ['isLarge'] },
+      output: { type: 'object', properties: { pays: { type: 'string', enum: ['we', 'they'] } }, required: ['pays'] },
+      table: { rows: [{ id: 'row-1', when: { isLarge: true }, then: { pays: 'we' } }, { id: 'row-2', when: { isLarge: false }, then: { pays: 'they' } }] },
+      state: 'draft', source: { kind: 'person', ref: 'Handbook, page 4' }, owner: 'role:finance-head', valid: { from: '2026-12-25', until: null },
+    })
+    // from here on it is a table like any other
+    expect([now().isChanged, isNew(now().base), now().saved]).toEqual([false, false, { version: 2, joined: false }])
+    all.type(0, 1, 'they')
+    expect(await store.save('')).toBe(true)
+    expect(saves[1]!.body.files[0]!.content).toContain('we')
+  })
+
+  test('a project without somebody responsible, or with a name that is none, still gets a file that can be read', () => {
+    for (const owner of ['', 'owner: Finance\n']) {
+      const { rule } = newTable('x', { title: 'X', saidBy: 'Maja', files: new Map([[filePath('manifest'), new TextEncoder().encode(`name: x\n${owner}`)]]), day: '2026-12-25' })
+      expect(rule.owner).toBe('role:owner')
+    }
+  })
+
+  test('others saved something else meanwhile: that is no question', async () => {
+    const all = setUp({ base: fresh(), newest: () => 5, save: () => saved(6) })
+    fill(all)
+    all.store.follow({ ...fresh(), version: 5 })
+    expect(await all.store.save('')).toBe(true)
+    expect(all.saves[0]!.body.base).toBe(5)
+    expect(all.now().brought).toBeNull()
+  })
+
+  test('somebody else made a rule with this id: nothing of theirs is written over, and the table goes on under another id', async () => {
+    const keeper = new Keeper()
+    const all = setUp({ base: fresh('who-approves'), keeper, save: () => conflict(2) })
+    fill(all)
+    all.store.keepNow()
+    expect(await all.store.save('')).toBe(false)
+    expect([all.now().refused, all.saves.length, all.now().draft.rows.length]).toEqual(['taken', 1, 2])
+    const next = all.store.handOver('who-approves-2')
+    expect([all.now().isChanged, all.now().canUndo, all.now().columns]).toEqual([false, false, []])
+    all.store.close()
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(keeper.drafts.size).toBe(0)
+
+    const other = setUp({ base: fresh('who-approves-2'), keeper, save: () => saved(3) })
+    await other.store.open(next)
+    expect(other.now().draft.rows).toHaveLength(2)
+    expect(await other.store.save('')).toBe(true)
+    expect(other.saves[0]!.body.files.map(({ path }) => path)).toEqual(['ontology/rules/who-approves-2.yaml'])
+    expect(other.saves[0]!.body.files[0]!.content).toContain('id: who-approves-2')
+  })
+
+  test('a closed tab loses nothing of it', async () => {
+    const keeper = new Keeper()
+    const first = setUp({ base: fresh(), keeper })
+    fill(first)
+    first.store.close()
+    await new Promise((resolve) => setTimeout(resolve))
+    const [kept] = await keeper.list()
+    expect([kept!.table!.rule, kept!.table!.text, kept!.table!.head!.title]).toEqual(['who-pays', '', 'Who pays: we or "they"?'])
+    // three other versions later
+    const second = setUp({ base: { version: 4, rule: kept!.table!.head!, text: '' }, keeper, save: () => saved(5) })
+    await second.store.open(kept)
+    expect([second.now().isChanged, second.now().kept, second.now().base.version]).toEqual([true, [], 4])
+    expect(await second.store.save('')).toBe(true)
+    await new Promise((resolve) => setTimeout(resolve))
+    expect(keeper.drafts.size).toBe(0)
+  })
+
+  test('another id ends with a number, is not longer than an id can be, and is free', () => {
+    const files = new Map(['a-2', 'a-3'].map((id) => [`ontology/rules/${id}.yaml`, new Uint8Array()]))
+    expect([otherId('a', files), otherId('b', files), otherId(`${'x'.repeat(61)}-yz`, files)]).toEqual(['a-4', 'b-2', `${'x'.repeat(61)}-2`])
   })
 })
 

@@ -4,11 +4,11 @@
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowDown, ArrowUp, Copy, Plus, Redo2, Trash2, Undo2, type LucideIcon } from 'lucide-react'
+import { ArrowDown, ArrowUp, Columns3Cog, Copy, Plus, Redo2, Tag, Trash2, Undo2, type LucideIcon } from 'lucide-react'
 import { STUDIO_PROJECT_LIMITS, type StudioProject } from '@nexgile/platform-client'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
-import { clarified, paste, readSheet, sheetOf, writeCondition, writeSheet, type BothChanged, type Cases, type Writing } from '@nexgile/agent-spec/tables'
-import { formatDateTime } from '../../format'
+import { addColumn, changeColumn, clarified, paste, readSheet, removeColumn, renameRow, sheetOf, writeCondition, writeSheet, type BothChanged, type Cases, type ColumnSaid, type Writing } from '@nexgile/agent-spec/tables'
+import { formatDateTime, formatList } from '../../format'
 import { RequestError } from '../../notifications/RequestError'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -24,12 +24,14 @@ import type { StudioClient } from '../home-store'
 import { studioProjectPath } from '../paths'
 import { studioProblem } from '../studio-errors'
 import type { TableQuestion } from './checking'
+import { ColumnDialog } from './ColumnDialog'
 import { anyWhereEmpty, clear, fillDown, insertRow, newRowOf, otherwiseRowOf, removeRows, rowsIn, shiftRows, textAt, write } from './edits'
 import { BothChangedList, Findings } from './Findings'
 import { Grid, widthsOf, type GridHandle, type GridProps, type RowMarks } from './Grid'
 import { at, within, type Area, type Place } from './keys'
-import { pathOfRule, type RuleFile } from './rule-file'
-import { TableStore } from './table-store'
+import { RowNameDialog } from './RowNameDialog'
+import { isNew, otherId, pathOfRule, type RuleFile } from './rule-file'
+import { TableStore, type KeptTable } from './table-store'
 import { cellWords, columnWords, numbersOf, rowWords } from './table-words'
 import { TryIt } from './TryIt'
 import { useTableAnswer } from './use-table-answer'
@@ -41,6 +43,10 @@ export interface TableEditorProps {
   project: StudioProject
   version: number
   file: RuleFile
+  /** The files of this version. */
+  files: PackageFiles
+  /** For a table that no version has yet: what the person wrote of it before. */
+  begun?: KeptTable
   /** The row that the address names. */
   openRow: string | null
   mayEdit: boolean
@@ -48,22 +54,24 @@ export interface TableEditorProps {
   keeper?: DraftKeeper
   back: ReactNode
   onReload(): Promise<void>
+  /** The person goes on with their new table under another id. */
+  onOtherId(kept: KeptTable): void
 }
 
-export function TableEditor({ project, version, file, openRow, mayEdit, client, keeper, back, onReload }: TableEditorProps) {
+export function TableEditor({ project, version, file, files, begun, openRow, mayEdit, client, keeper, back, onReload, onOtherId }: TableEditorProps) {
   const { t } = useTranslation()
   const id = useId()
   const org = useCurrentOrg()
   const userId = useKnownSession().session?.user.id ?? ''
   const grid = useRef<GridHandle>(null)
   const params = useMemo(() => ({ orgId: org.orgId, projectId: project.id }), [org.orgId, project.id])
-  const first = useRef({ version, ...file })
-  const store = useMemo(() => new TableStore({ client, ...params, keeper: keeper ?? draftKeeper({ userId, ...params }) }, first.current), [client, params, userId, keeper])
+  const first = useRef({ base: { version, ...file }, begun })
+  const store = useMemo(() => new TableStore({ client, ...params, keeper: keeper ?? draftKeeper({ userId, ...params }) }, first.current.base), [client, params, userId, keeper])
   const table = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
   const { base, columns, draft, isChanged } = table
 
   useEffect(() => {
-    if (mayEdit) void store.open()
+    if (mayEdit) void store.open(first.current.begun)
     return () => store.close()
   }, [store, mayEdit])
   useEffect(() => store.follow({ version, ...file }), [store, version, file])
@@ -175,6 +183,42 @@ export function TableEditor({ project, version, file, openRow, mayEdit, client, 
     store.change(insertRow(now(), row, store.known, { cells: columns.map(({ kind, name, schema }) => (kind === 'input' ? writeCondition(name, when[name], schema) : '')) }))
     go({ row, column: Math.max(0, columns.findIndex(({ kind }) => kind === 'output')) })
   }
+  /** What a dialog is open for: a new column, one that is there, or the name of a row. */
+  const firstColumn = useRef<HTMLButtonElement>(null)
+  // Somebody who has just made a new table goes on with its first column
+  useEffect(() => firstColumn.current?.focus(), [])
+  const [asks, setAsks] = useState<{ column: number | null } | { row: number } | null>(null)
+  const ask = (about: NonNullable<typeof asks>) => {
+    grid.current?.flush()
+    setTold(null)
+    setAsks(about)
+  }
+  const sayColumn = (place: number | null, said: ColumnSaid, goesOn: boolean) => {
+    const { columns: all, draft: last } = now()
+    if (!goesOn) setAsks(null)
+    if (place !== null) {
+      store.change(changeColumn(all, last, place, said))
+      return go({ row: area.active.row, column: place })
+    }
+    const added = addColumn(all, last, said, area.active.column)
+    store.change(added.draft)
+    setTold(t(said.kind === 'input' ? 'studio.tables.columns.told.input' : 'studio.tables.columns.told.output', { column: said.schema.title ?? said.name }))
+    // A new result has to be written in every row, and a new condition where it matters. The next column stands behind this one
+    if (goesOn) setArea(at(0, added.place))
+    else go({ row: 0, column: added.place })
+  }
+  const takeColumn = (place: number) => {
+    const { columns: all, draft: last } = now()
+    setAsks(null)
+    store.change(removeColumn(all, last, place))
+    setTold(t('studio.tables.columns.told.removed', { column: all[place]!.title }))
+    go({ row: area.active.row, column: Math.max(0, place - 1) })
+  }
+  const nameRow = (place: number, name: string) => {
+    setAsks(null)
+    store.change(renameRow(now().draft, place, name))
+    go({ row: place, column: area.active.column })
+  }
   const onWriting = (said: Partial<Writing>) => {
     writing.current = { ...writing.current, ...said }
     store.change(clarified(columns, now().draft, said))
@@ -212,7 +256,7 @@ export function TableEditor({ project, version, file, openRow, mayEdit, client, 
   const flagged = useMemo(() => new Set(findings ? [...findings.check.overlaps.flatMap(({ rows }) => rows), ...findings.check.never.map(({ row }) => row)] : []), [findings])
   const errors = findings?.mistakes.filter(({ severity }) => severity === 'error').length ?? 0
   const [decided, setDecided] = useState<string | null>(null)
-  const widths = useMemo(() => widthsOf(columns, first.current.version === base.version ? store.getSnapshot().draft : draft), [columns]) // eslint-disable-line react-hooks/exhaustive-deps -- a column does not become wider while somebody writes into it
+  const widths = useMemo(() => widthsOf(columns, draft), [columns]) // eslint-disable-line react-hooks/exhaustive-deps -- a column does not become wider while somebody writes into it
 
   const activeColumn = columns[area.active.column]
   const activeText = textAt({ columns, draft }, area.active)
@@ -241,7 +285,7 @@ export function TableEditor({ project, version, file, openRow, mayEdit, client, 
       const { activeElement } = document
       if (!activeElement || activeElement.contains(news.current) || bar.current?.contains(activeElement)) news.current?.focus()
     } else if (both.length > 0) decide.current?.focus()
-    const status = refused && refused !== 'gone' ? statusOf(refused.error) : null
+    const status = refused && typeof refused === 'object' ? statusOf(refused.error) : null
     if (isSaved || refused === 'gone' || status === 404 || status === 403) void onReload()
     if (isSaved) after?.()
   }
@@ -252,6 +296,9 @@ export function TableEditor({ project, version, file, openRow, mayEdit, client, 
   }
   const [leave, setLeave] = useState<{ go(): void; signsOut: boolean } | null>(null)
   useEffect(() => (isUnsaved ? guardLeaving((leaveNow, signsOut) => setLeave({ go: leaveNow, signsOut }), ['rule']) : undefined), [isUnsaved])
+  /** The table that goes on under another id. The page moves there when nothing here is a change any more, or it would ask about that first. */
+  const [moving, setMoving] = useState<KeptTable | null>(null)
+  useEffect(() => { if (moving && !isUnsaved) onOtherId(moving) }, [moving, isUnsaved, onOtherId])
   const saveAndLeave = async () => {
     await save(leave?.go)
     setLeave(null)
@@ -260,7 +307,9 @@ export function TableEditor({ project, version, file, openRow, mayEdit, client, 
   // --- The page ----------------------------------------------------------------------------------------------------------------------------
 
   const { rule } = base
-  const problem = table.refused && table.refused !== 'gone' ? studioProblem(table.refused.error) : null
+  const problem = table.refused && typeof table.refused === 'object' ? studioProblem(table.refused.error) : null
+  const isNewTable = isNew(base)
+  const next = otherId(rule.id, files)
   const mapPath = studioProjectPath(org.slug, project.id, 'map', { entry: `rule/${rule.id}` })
   return (
     <div className="flex min-w-0 flex-1 flex-col text-label-sm min-[50rem]:min-h-0" onKeyDown={onKeyDown} data-table-editor={rule.id} data-ready={findings ? '' : undefined} data-table-errors={errors} data-table-checked={about === draft && findings !== null ? '' : undefined}>
@@ -272,6 +321,7 @@ export function TableEditor({ project, version, file, openRow, mayEdit, client, 
           </p>
         )}
         {told !== null && <p className={LINE} data-table-told="">{told}</p>}
+        {table.gaveWay.length > 0 && <p className={`${LINE} bg-fill-selected`} data-gave-way={table.gaveWay.length}>{t('studio.tables.columns.gaveWay', { names: formatList(table.gaveWay) })}</p>}
         {table.brought !== null && table.both.length === 0 && <p className={`${LINE} bg-fill-selected`} data-brought={table.brought}>{t('studio.code.brought', { version: table.brought })}</p>}
         {mayEdit && !table.keeps && isChanged && <p className={LINE} data-not-kept="">{t('studio.code.notKept')}</p>}
         {!mayEdit && <p className={LINE} data-only-read="">{t('studio.tables.onlyRead')}</p>}
@@ -287,6 +337,12 @@ export function TableEditor({ project, version, file, openRow, mayEdit, client, 
       ))}
       <div role="alert" className="min-w-0 empty:hidden">
         {table.refused === 'gone' && <p className={`${LINE} font-medium text-destructive`} data-table-gone="">{t('studio.tables.goneMeanwhile')}</p>}
+        {table.refused === 'taken' && (
+          <div className={`${LINE} text-foreground`} data-table-taken="">
+            <p className="min-w-0 flex-1 basis-72 wrap-anywhere">{t('studio.tables.new.taken', { id: rule.id })}</p>
+            <PrimaryButton onClick={() => { grid.current?.flush(); setMoving(store.handOver(next)) }}>{t('studio.tables.new.otherId', { id: next })}</PrimaryButton>
+          </div>
+        )}
         {problem && !problem.silent && <div className={LINE} data-studio-problem={problem.key}><RequestError problem={problem} /></div>}
       </div>
       <div className="flex min-w-0 flex-1 flex-col min-[50rem]:min-h-0 min-[64rem]:flex-row">
@@ -295,10 +351,18 @@ export function TableEditor({ project, version, file, openRow, mayEdit, client, 
             {back}
             <h2 id={`${id}-title`} dir="auto" className="text-label font-semibold wrap-anywhere">{rule.title}</h2>
             {rule.description && <p dir="auto" className="max-w-3xl text-secondary wrap-anywhere">{rule.description}</p>}
-            <p className="flex flex-wrap gap-x-4 gap-y-1">
-              <ShellLink href={mapPath} className={LINK} data-to-map="">{t(`studio.tables.state.${rule.state}`)}</ShellLink>
-              <ShellLink href={studioProjectPath(org.slug, project.id, 'code', { file: pathOfRule(rule.id) })} className={LINK}>{t('studio.tables.toFile')}</ShellLink>
-            </p>
+            {isNewTable ? <p className="text-secondary" data-new-table-words="">{t('studio.tables.new.notSaved')}</p> : (
+              <p className="flex flex-wrap gap-x-4 gap-y-1">
+                <ShellLink href={mapPath} className={LINK} data-to-map="">{t(`studio.tables.state.${rule.state}`)}</ShellLink>
+                <ShellLink href={studioProjectPath(org.slug, project.id, 'code', { file: pathOfRule(rule.id) })} className={LINK}>{t('studio.tables.toFile')}</ShellLink>
+              </p>
+            )}
+            {columns.length === 0 && mayEdit && (
+              <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 py-1" data-no-columns="">
+                <p className="min-w-0 flex-1 basis-72 wrap-anywhere">{t('studio.tables.new.noColumns')}</p>
+                <PrimaryButton onClick={() => ask({ column: null })} ref={firstColumn} data-first-column="">{t('studio.tables.columns.add')}</PrimaryButton>
+              </div>
+            )}
           </header>
           <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 px-3 pb-2 sm:px-4" role="group" aria-label={t('studio.tables.tools.label')}>
             <label className="flex min-w-0 items-center gap-1.5">
@@ -316,6 +380,9 @@ export function TableEditor({ project, version, file, openRow, mayEdit, client, 
                 <Tool icon={Trash2} label={t('studio.tables.tools.deleteRows', { count: chosenRows ? chosenRows.to - chosenRows.from + 1 : 1 })} disabled={!chosenRows} onPress={deleteRows} name="delete-rows" withWords />
                 <Tool icon={ArrowUp} label={t('studio.tables.tools.up')} disabled={!chosenRows || chosenRows.from === 0} onPress={() => press({ do: 'shift', by: -1 })} name="row-up" />
                 <Tool icon={ArrowDown} label={t('studio.tables.tools.down')} disabled={!chosenRows || chosenRows.to === draft.rows.length - 1} onPress={() => press({ do: 'shift', by: 1 })} name="row-down" />
+                <Tool icon={Tag} label={t('studio.tables.tools.nameRow')} disabled={!chosenRows} onPress={() => ask({ row: rowsIn(now().draft, area)?.from ?? 0 })} name="name-row" />
+                <Tool icon={Plus} label={t('studio.tables.tools.addColumn')} onPress={() => ask({ column: null })} name="add-column" withWords />
+                <Tool icon={Columns3Cog} label={t('studio.tables.tools.changeColumn')} disabled={!activeColumn} onPress={() => ask({ column: area.active.column })} name="change-column" withWords />
               </span>
             )}
             <Tool icon={Copy} label={t('studio.tables.tools.copy')} onPress={() => void copyAll()} name="copy-all" withWords />
@@ -323,7 +390,7 @@ export function TableEditor({ project, version, file, openRow, mayEdit, client, 
           <div className="flex min-h-0 min-w-0 flex-1 flex-col max-[49.99rem]:h-[70dvh] max-[49.99rem]:flex-none">
             <Grid
               ref={grid} label={rule.title} describedBy={`${id}-cell`} columns={columns} widths={widths} draft={draft} marks={marks} flagged={flagged} decided={decided} mayEdit={mayEdit}
-              area={area} onArea={setArea} onWrite={onWrite} onTyping={setTyping} onPaste={onPaste} onCommand={onCommand}
+              area={area} onArea={setArea} onWrite={onWrite} onTyping={setTyping} onPaste={onPaste} onHead={ask} onCommand={onCommand}
             />
             <div className="flex min-h-14 min-w-0 flex-col gap-0.5 bg-navigator px-3 py-1.5 sm:px-4" data-cell-bar="">
               <p className="min-w-0 truncate" dir="auto"><span className="text-secondary" data-cell-place="">{t('studio.tables.findings.place', { row: rowWords(t, numbersOf(draft.rows), activeKey === 'otherwise' ? 'otherwise' : (draft.rows[activeKey]?.id ?? '')), column: activeColumn?.title ?? t('studio.tables.column.note') })}{activeColumn && ` (${columnWords(t, activeColumn.schema)})`}</span> <span data-cell-text="">{activeText}</span></p>
@@ -343,10 +410,12 @@ export function TableEditor({ project, version, file, openRow, mayEdit, client, 
             <h3 className="font-semibold">{t('studio.tables.findings.title')}</h3>
             {findings ? <Findings columns={columns} draft={about} findings={findings} mayEdit={mayEdit} onGo={go} onAddRow={addRowFor} onAny={() => store.change(anyWhereEmpty(now()))} onWriting={onWriting} /> : <p className="text-secondary">{t('studio.code.findings.checking')}</p>}
           </section>
-          <section className="flex min-w-0 flex-col gap-2" data-table-try="">
-            <h3 className="font-semibold">{t('studio.tables.try.title')}</h3>
-            <TryIt client={client} params={params} version={version} rule={rule} draft={draft} onDecided={setDecided} onShow={goToRow} />
-          </section>
+          {columns.some(({ kind }) => kind === 'input') && (
+            <section className="flex min-w-0 flex-col gap-2" data-table-try="">
+              <h3 className="font-semibold">{t('studio.tables.try.title')}</h3>
+              <TryIt client={client} params={params} version={version} rule={rule} draft={draft} onDecided={setDecided} onShow={goToRow} />
+            </section>
+          )}
         </aside>
       </div>
       {isChanged && mayEdit && (
@@ -359,6 +428,13 @@ export function TableEditor({ project, version, file, openRow, mayEdit, client, 
           <PrimaryButton type="submit" disabled={table.saving} data-save-table="">{t(table.saving ? 'studio.code.saving' : 'studio.code.save')}</PrimaryButton>
         </form>
       )}
+      {asks && 'column' in asks && (
+        <ColumnDialog
+          key={asks.column ?? `new ${columns.length}`} client={client} params={params} rule={rule.id} files={files} columns={columns} column={asks.column === null ? null : (columns[asks.column] ?? null)}
+          onSay={(said, goesOn) => sayColumn(asks.column, said, goesOn)} onRemove={() => { if (asks.column !== null) takeColumn(asks.column) }} onClose={() => setAsks(null)}
+        />
+      )}
+      {asks && 'row' in asks && draft.rows[asks.row] && <RowNameDialog rule={rule.id} files={files} rows={draft.rows} place={asks.row} onSay={(name) => nameRow(asks.row, name)} onClose={() => setAsks(null)} />}
       {leave && (
         <SettingsDialog
           name="leave-table" title={t('studio.code.leave.title')} busy={table.saving} onClose={() => setLeave(null)} onSubmit={() => void saveAndLeave()}
