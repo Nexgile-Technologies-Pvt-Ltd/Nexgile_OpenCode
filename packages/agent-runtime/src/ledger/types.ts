@@ -8,8 +8,8 @@ export type Evidence =
   | { saw: 'happened'; output: Json; times?: number; notes?: string[] }
   /** The answer to a call, also one that came late: the system says that it did it, and a look has to show it. */
   | { saw: 'said_done'; output: Json; notes?: string[] }
-  /** `details`: what the caller wants to know about it later. It is kept with the attempt. */
-  | { saw: 'not_happened'; code: string; message: string; details?: Json }
+  /** `details`: what the caller wants to know about it later. It is kept with the attempt. `ofAttempt`: it holds for every call of the attempt. */
+  | { saw: 'not_happened'; code: string; message: string; details?: Json; ofAttempt?: true }
   | { saw: 'unclear'; code: string; message: string }
 
 /** Where the evidence comes from: the answer to the call itself, or a look at the system with the action's `check`. */

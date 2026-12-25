@@ -1,10 +1,10 @@
 /** The way of the gateway to an action worker: what every connector promises, and what only this one has to do. */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { JsonObject, ToolCall, WorkerNeed } from '../../contracts/index.ts'
-import { listTroubles } from '../../store/index.ts'
+import { listTroubles, StoreError } from '../../store/index.ts'
 import { type ConnectorRig, connectorTests, type SystemFault } from '../../testing/index.ts'
 import { type SaidEnd, WorkerConnector, type WorkerExchange, type WorkerKey } from '../index.ts'
-import { BOOK, failure, output, shape, TAX, WorkersWorld } from './world.ts'
+import { BOOK, breaking, failure, output, shape, TAX, WorkersWorld } from './world.ts'
 
 let w: WorkersWorld
 beforeAll(async () => {
@@ -260,6 +260,55 @@ describe('a read', () => {
     await exchange.result(key, ticket, output(1))
     const read = await outcome
     expect(read.kind === 'done' && Date.parse(read.at) - at).toBeWithin(-5, 200)
+  })
+})
+
+describe('our own database breaks at one question of a call', () => {
+  /** With each question of a call that goes well, and after it: the question never came there, or only its word was lost. */
+  test.each<['read' | 'write', boolean]>([['read', false], ['read', true], ['write', false], ['write', true]])('%s, and it was done all the same: %p', async (way, isDone) => {
+    const { exchange, key, call } = await fresh()
+    let count = 0
+    const working = w.worker(exchange, key, [TAX, BOOK], () => output(++count))
+    const outcomeAt = async (at: number, times: number) => {
+      const broken = breaking(exchange, at, { times, isDone })
+      const outcome = await new WorkerConnector(broken.exchange)[way](call(way === 'read' ? TAX : BOOK, { attemptId: way === 'read' ? null : crypto.randomUUID() }))
+      return { outcome, asked: broken.asked }
+    }
+    const { asked } = await outcomeAt(-1, 0)
+    expect(asked).toEqual(way === 'read' ? ['ask', 'wait', 'forget'] : ['ask', 'wait'])
+    for (const times of [1, 3]) for (const at of asked.keys()) {
+      expect([at, times, (await outcomeAt(at, times)).outcome]).toEqual([at, times, expect.objectContaining({ kind: 'done', output: count })])
+    }
+    // the function ran once for each call
+    expect(count).toBe(1 + 2 * asked.length)
+    await working.stop()
+  })
+
+  test('when no worker begins, and the word that the call was taken back is lost: it was never sent', async () => {
+    const { exchange, call } = await fresh()
+    for (const isDone of [false, true]) {
+      const broken = breaking(exchange, 2, { isDone })
+      expect(await new WorkerConnector(broken.exchange).write(call(BOOK, { attemptId: crypto.randomUUID(), timeoutMs: 1_600 }))).toMatchObject({ kind: 'not_sent', code: 'no_worker', ofAttempt: true })
+      expect(broken.asked.slice(0, 4)).toEqual(['ask', 'wait', 'withdraw', 'withdraw'])
+    }
+  })
+
+  test('for longer than the call may take: it says so, and not that the worker gave no answer', async () => {
+    const { exchange, call } = await fresh()
+    const began = performance.now()
+    await expect(new WorkerConnector(breaking(exchange, 0, { times: 1_000 }).exchange).write(call(BOOK, { attemptId: crypto.randomUUID(), timeoutMs: 1_600 }))).rejects.toBeInstanceOf(StoreError)
+    expect(performance.now() - began).toBeWithin(900, 1_700)
+  })
+
+  test('nobody waits for it any more: it ends, and does not ask on', async () => {
+    const { exchange, call } = await fresh()
+    const over = new AbortController()
+    const broken = breaking(exchange, 1, { times: 2 })
+    const outcome = new WorkerConnector(broken.exchange).write(call(BOOK, { attemptId: crypto.randomUUID(), timeoutMs: 60_000 }), over.signal)
+    while (broken.asked.length < 2) await Bun.sleep(5)
+    over.abort()
+    expect(await outcome).toMatchObject({ kind: 'not_sent', code: 'canceled' })
+    expect(broken.asked).toEqual(['ask', 'wait', 'wait', 'withdraw'])
   })
 })
 

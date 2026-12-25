@@ -65,7 +65,7 @@ What happens with a call that got no answer depends on the business system:
 | Then | The look decides | The look decides: at once, then after 1, 2, 4, 8 … seconds, and a last time when late answers are over (`check.late`, 5 minutes when the action says nothing) |
 | Still not clear | `unknown` | `unknown` |
 
-A function of an [action worker](workers.md#use-it-in-a-package) always gets the key. An attempt is one call of it, so asking again gives what became of that call, and the function does not run a second time. After [a restore](restore.md) the Runtime does not know its calls any more: then it only looks what became of the attempt.
+A function of an [action worker](workers.md#use-it-in-a-package) always gets the key. An attempt is one call of it, so asking again gives what became of that call, and the function does not run a second time. When no worker had begun with it, nothing has happened, whatever became of the first try to ask: the run waits for a worker and gets a new attempt. After [a restore](restore.md) the Runtime does not know its calls any more: then it only looks what became of the attempt.
 
 While a [stop](stops.md) covers an action, or when its run is over, nothing is sent again. The look alone finds out what the first call did. When it shows that nothing happened, the attempt is `failed` with the code `stopped` (or `canceled`), and a paused run does the action when the stop is over.
 
@@ -94,6 +94,7 @@ The database of the Runtime can be away while a call is out: it starts again, ch
 
 - The Runtime keeps the answer and writes it down when the database is back. It tries for 10 minutes. After that the result is `unknown` until the next look, which comes by itself.
 - A look that the Runtime could not begin, because it could not read the settings of the connection, does not count as a look.
+- A call of an [action worker](workers.md) goes through this database too. While it is away, the Runtime asks again as long as the call has time. The worker keeps its result and gives it when the Runtime answers.
 - Before the call, a database or a key service that is away is no answer either. The code is `unavailable`, nothing was done, and the step of a workflow is tried again. A secret that is not there, or that the area may not use, is a mistake: the action fails at once with `no_settings`.
 - When the program is told to end while it waits, it ends. The next one finds out what became of the call.
 

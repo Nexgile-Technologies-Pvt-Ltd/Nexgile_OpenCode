@@ -5,7 +5,7 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { type ActionRequest, type ActionResult, type JsonObject, type RunScope, workerSignal } from '../../contracts/index.ts'
 import { openConnections } from '../../store/testing/index.ts'
-import { failure, output, WorkersWorld } from '../../workers/__tests__/world.ts'
+import { breaking, failure, output, WorkersWorld } from '../../workers/__tests__/world.ts'
 import { type SaidEnd, WorkerConnector, type WorkerExchange, type WorkerKey } from '../../workers/index.ts'
 import { READ_WITHIN_MS, WRITE_WITHIN_MS } from '../systems.ts'
 import { refundsPackage } from './package.ts'
@@ -121,6 +121,36 @@ test('a read and an action are done by functions of the customer, and the action
   expect(namesOf()).toHaveLength(3)
 })
 
+test('our own database breaks at any question of the call, of the look or of both: done, and booked once', async () => {
+  work()
+  await comes()
+  const connectorOver = (at: number, times: number, isDone: boolean) => {
+    const broken = breaking(exchange, at, { times, isDone })
+    const connector = new WorkerConnector(broken.exchange, 1_000)
+    w.parts.connectors = { of: async () => connector }
+    w.restart()
+    return broken.asked
+  }
+  const asked = connectorOver(-1, 0, false)
+  expect((await act(book(scope))).kind).toBe('done')
+  // is a worker there, the call, what became of it, and the read of the check
+  expect(asked.filter((name) => name !== 'isThere')).toEqual(['ask', 'wait', 'became', 'ask', 'wait', 'forget'])
+  did.length = 0
+  let count = 0
+  for (const [times, isDone] of [[1, false], [1, true], [4, false]] as const) for (const at of asked.keys()) {
+    connectorOver(at, times, isDone)
+    const request = book(scope, { amount: '1.00' })
+    let result = await act(request)
+    // before anything has left, whoever asks hears "not now"
+    for (let tries = 0; result.kind === 'refused' && result.code === 'unavailable' && tries < 5; tries++) {
+      expect(namesOf().filter((name) => name === 'book')).toHaveLength(count)
+      result = await act(request)
+    }
+    expect([asked[at], times, isDone, result]).toEqual([asked[at], times, isDone, expect.objectContaining({ kind: 'done' })])
+    expect(namesOf().filter((name) => name === 'book')).toHaveLength(++count)
+  }
+}, 60_000)
+
 test('without a worker, the run waits before anybody is asked for an approval and before anything is claimed', async () => {
   const request = book(scope, { amount: '600.00' })
   const waits = await act(request)
@@ -175,6 +205,34 @@ test('nobody has a place for it for a long time: nothing happened, and the appro
   await invited(waits)
   expect(codeOf(await act(approved))).toBe('done')
   expect(await w.attempts(scope)).toMatchObject([{ state: 'failed' }, { state: 'done' }])
+  expect(namesOf()).toEqual(['book', 'refund'])
+})
+
+test.each([[false], [true]])('nobody took it, and the first try to ask ended without a word (taken back: %p): the run waits for a worker too, and does not end', async (isDone) => {
+  work()
+  await comes()
+  await nobodyWorks()
+  const cut = (at: number) => {
+    const broken = breaking(exchange, at, { isDone, error: new Error('cut') })
+    const connector = new WorkerConnector(broken.exchange, 200)
+    w.parts.connectors = { of: async () => connector }
+    w.restart()
+    return broken.asked
+  }
+  const asked = cut(-1)
+  expect((await act(book(scope))).kind).toBe('needs_worker')
+  await workers.sql`delete from worker_calls`
+  const askedNow = cut(asked.indexOf('withdraw'))
+  const request = book(scope)
+  const waits = await act(request)
+  // the second try for the same attempt says what holds for both
+  expect(askedNow.filter((name) => name === 'ask')).toHaveLength(2)
+  expect(waits.kind).toBe('needs_worker')
+  expect((await w.attempts(scope)).map(({ state }) => state)).toEqual(['failed', 'failed'])
+  expect(did).toEqual([])
+  work()
+  await invited(waits)
+  expect(codeOf(await act(request))).toBe('done')
   expect(namesOf()).toEqual(['book', 'refund'])
 })
 

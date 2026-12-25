@@ -6,7 +6,7 @@ import type { Clock } from '../../contracts/index.ts'
 import type { AttemptTools } from '../resolve.ts'
 import type { Evidence, LedgerAttempt } from '../types.ts'
 
-export type Fault = 'none' | 'lost_answer' | 'late' | 'twice' | 'error_500' | 'refuses' | 'down'
+export type Fault = 'none' | 'lost_answer' | 'late' | 'twice' | 'error_500' | 'refuses' | 'refuses_attempt' | 'down'
 
 export class Bank {
   readonly refunds: Array<{ id: string; invoice: string; key: string | null }> = []
@@ -68,6 +68,8 @@ export class Bank {
           return { saw: 'unclear', code: 'http_500', message: 'HTTP 500' }
         case 'refuses':
           return { saw: 'not_happened', code: 'http_409', message: 'The invoice is locked.' }
+        case 'refuses_attempt':
+          return { saw: 'not_happened', code: 'no_worker', message: 'No call of this attempt did anything.', ofAttempt: true }
         case 'down':
           return { saw: 'not_happened', code: 'no_connection', message: 'The system cannot be reached.' }
       }

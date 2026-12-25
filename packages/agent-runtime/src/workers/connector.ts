@@ -2,15 +2,20 @@
  * The reads and the actions of a package that a function of an action worker does (ADK-4): the way of the gateway to it. A read goes to any
  * worker, and to another one when that is lost. An action is one call for each attempt of the ledger, for ever: whoever asks again for the
  * same attempt gets what became of the first call.
+ *
+ * Between the two stands our own database. While it is away, the same question is asked again: nothing that is asked here counts twice.
  */
 import { type DataSchema, fitData, FunctionCallSchema, KeySentAsSchema } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
 import type { FoundWrite, ToolCall, ToolConnector, ToolOutcome, WorkerNeed } from '../contracts/index.ts'
-import { type CallError, NO_WORKER } from '../store/index.ts'
+import { type CallError, isAway, NO_WORKER } from '../store/index.ts'
 import type { AskedCall, Ended, WorkerExchange } from './exchange.ts'
 
 /** So long a tool waits for a worker that begins, on top of its own time. Then nothing has happened, and the run waits for a free one. */
 export const BEGIN_WITHIN_MS = 20_000
+
+/** Between two tries while the database is away. */
+const ASK_AGAIN_MS = 500
 
 const OperationSchema = z.strictObject({ ...FunctionCallSchema.shape, key_sent_as: KeySentAsSchema.optional() })
 const NOT_BEGUN: CallError = { code: NO_WORKER, message: 'No worker began with it in time.', again: true, nothingHappened: true }
@@ -31,12 +36,13 @@ export class WorkerConnector implements ToolConnector {
     const { areaId, timeoutMs, from } = call
     // each time a call of its own: what a system says now is asked for, and not what it said before
     const asked = askedBy(call, 'read', `read:${crypto.randomUUID()}`)
-    const id = await exchange.ask(asked, { repeatKey: `${from!.runId}/${from!.requestKey}`, ...this.timesOf(timeoutMs) })
+    const until = performance.now() + timeoutMs
+    const id = await patient(until, signal, () => exchange.ask(asked, { repeatKey: `${from!.runId}/${from!.requestKey}`, ...this.timesOf(timeoutMs) }))
     try {
-      const ended = await this.end(areaId, id, timeoutMs, signal)
+      const ended = await this.end(areaId, id, timeoutMs, until, signal)
       if (ended === null) await exchange.cancelRead(areaId, id)
-      // what no worker took keeps the place of the run in the queue
-      else if (ended.state === 'done' || ended.error.code !== NO_WORKER) await exchange.forget(areaId, id)
+      // what no worker took keeps the place of the run in the queue. The answer is worth more than a row that goes by itself after a while
+      else if (ended.state === 'done' || ended.error.code !== NO_WORKER) await exchange.forget(areaId, id).catch(unlessAway)
       return ended === null ? { kind: 'not_known', ...TOO_LATE } : outcomeOf(asked, ended)
     } catch (error) {
       if (!signal?.aborted) throw error
@@ -50,14 +56,15 @@ export class WorkerConnector implements ToolConnector {
     const { areaId, timeoutMs, attemptId, key } = call
     if (attemptId === null) throw new TypeError('An action needs the number of its attempt')
     const asked = askedBy(call, 'action', attemptId)
-    const id = await this.exchange.ask(asked, { repeatKey: key ?? attemptId, ...this.timesOf(timeoutMs) })
+    const until = performance.now() + timeoutMs
+    const id = await patient(until, signal, () => this.exchange.ask(asked, { repeatKey: key ?? attemptId, ...this.timesOf(timeoutMs) }))
     try {
-      const ended = await this.end(areaId, id, timeoutMs, signal)
+      const ended = await this.end(areaId, id, timeoutMs, until, signal)
       return ended === null ? { kind: 'not_known', ...TOO_LATE } : outcomeOf(asked, ended)
     } catch (error) {
       if (!signal?.aborted) throw error
       const isBack = await this.exchange.withdraw(areaId, id, { ...CANCELED, again: true, nothingHappened: true })
-      return { kind: isBack ? 'not_sent' : 'not_known', ...CANCELED }
+      return isBack ? { kind: 'not_sent', ...CANCELED, ofAttempt: true } : { kind: 'not_known', ...CANCELED }
     }
   }
 
@@ -77,12 +84,12 @@ export class WorkerConnector implements ToolConnector {
   }
 
   /** How it ended, or null when the time is over. When no worker has begun after a while, none does any more. */
-  private async end(area: string, id: string, timeoutMs: number, signal?: AbortSignal): Promise<Ended | null> {
-    const until = performance.now() + timeoutMs
-    const ended = await this.exchange.wait(area, id, this.timesOf(timeoutMs).beginWithinMs, { signal })
+  private async end(area: string, id: string, timeoutMs: number, until: number, signal?: AbortSignal): Promise<Ended | null> {
+    const wait = (to: number) => patient(until, signal, () => this.exchange.wait(area, id, to - performance.now(), { signal }))
+    const ended = await wait(performance.now() + this.timesOf(timeoutMs).beginWithinMs)
     if (ended) return ended
-    if (await this.exchange.withdraw(area, id, NOT_BEGUN)) return { state: 'canceled', error: NOT_BEGUN }
-    return this.exchange.wait(area, id, until - performance.now(), { signal })
+    if (await patient(until, signal, () => this.exchange.withdraw(area, id, NOT_BEGUN))) return { state: 'canceled', error: NOT_BEGUN }
+    return wait(until)
   }
 
   /** Of the whole time of a call: how long it may wait for a worker, and what is left for the function. */
@@ -90,6 +97,22 @@ export class WorkerConnector implements ToolConnector {
     const beginWithinMs = Math.min(this.beginWithinMs, wholeMs / 2)
     return { beginWithinMs, timeoutMs: Math.floor(wholeMs - beginWithinMs) }
   }
+}
+
+/** Asks again while the database is away, as long as there is time and somebody waits. */
+async function patient<T>(until: number, signal: AbortSignal | undefined, ask: () => Promise<T>): Promise<T> {
+  for (;;) {
+    try {
+      return await ask()
+    } catch (error) {
+      if (!isAway(error) || signal?.aborted || performance.now() + ASK_AGAIN_MS >= until) throw error
+      await Bun.sleep(ASK_AGAIN_MS)
+    }
+  }
+}
+
+function unlessAway(error: unknown): void {
+  if (!isAway(error)) throw error
 }
 
 function askedBy({ areaId, connection, operation, input, outputSchema, from }: Pick<ToolCall, 'areaId' | 'connection' | 'operation' | 'input' | 'outputSchema' | 'from'>, kind: AskedCall['kind'], question: string): AskedCall {
@@ -109,5 +132,6 @@ function outcomeOf({ kind, outputSchema }: AskedCall, ended: Ended): ToolOutcome
   // with "not_sent" and "not_known", a read counts as one that may go better
   if (kind === 'read') return { kind: again ? (nothingHappened ? 'not_sent' : 'not_known') : 'refused', code, message }
   if (!nothingHappened) return { kind: 'not_known', code, message }
-  return { kind: again ? 'not_sent' : 'refused', code, message }
+  // one attempt is one call of the function, so this is also what became of an earlier try to ask
+  return { kind: again ? 'not_sent' : 'refused', code, message, ofAttempt: true }
 }

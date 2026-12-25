@@ -6,6 +6,7 @@ import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { started, type StartedWorker } from '@nexgile/adk/worker/__tests__'
+import { startTcpProxy, type TcpProxy } from '@nexgile/db/src/testing.ts'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, call, type TestCaller } from './callers.ts'
 import { freePort } from './free-port.ts'
@@ -36,6 +37,8 @@ let t: TestInstallation
 let runtime: { url: string; process: StartedWorker }
 let mia: TestCaller
 let key: TestCaller
+/** Between the Runtime and its database. */
+let database: TcpProxy
 let folder: string
 let settings: string
 let text: string
@@ -48,7 +51,9 @@ const api = async (method: string, path: string, body?: unknown) => {
 }
 const port = await freePort()
 async function startRuntime(): Promise<void> {
-  const process = started(['bun', resolve(import.meta.dir, '../main.ts'), 'run', '--settings', settings], t.env)
+  const throughProxy = new URL(t.env.DB_URL!)
+  throughProxy.host = `127.0.0.1:${database.port}`
+  const process = started(['bun', resolve(import.meta.dir, '../main.ts'), 'run', '--settings', settings], { ...t.env, DB_URL: throughProxy.href })
   runtime = { url: `http://127.0.0.1:${port}`, process }
   await until('the Runtime listens', () => process.output().includes('"listening"'))
 }
@@ -60,6 +65,8 @@ function worker(): StartedWorker {
 
 beforeAll(async () => {
   t = await createInstallation()
+  const direct = new URL(t.env.DB_URL!)
+  database = startTcpProxy({ host: direct.hostname, port: Number(direct.port || 5432) })
   text = `${SOUND.replace('listen: 127.0.0.1:0', `listen: 127.0.0.1:${port}`).replace('  sales:\n', `${SHOP_SETTINGS}  sales:\n`)}releases:
   keys:
     - { name: Test, publicKey: { file: ./release-key.pem } }
@@ -94,6 +101,7 @@ afterAll(async () => {
   for (const one of [...workers, ...(runtime ? [runtime.process] : [])]) one.kill('SIGKILL')
   await Promise.all(workers.map((one) => one.exited))
   await runtime?.process.exited
+  database?.stop()
   await t?.drop()
 }, 30_000)
 
@@ -170,6 +178,29 @@ test('5 of the 20 are killed while they work: no call is lost, and only a read t
   for (let i = 0; i < killed.length; i++) worker()
   forget()
 }, 150_000)
+
+test('the database is away for 25 seconds in the middle of 800 calls, and then one connection after the other breaks: each run ends well, and no refund is booked twice', async () => {
+  const before = refunds().length
+  const runs = (await Promise.all([begin('taxes', 8), begin('refunds', 8)])).flat()
+  await until('they are in the middle of it', () => noted().length > 100)
+  database.down()
+  await Bun.sleep(25_000)
+  database.up()
+  await until('the workers have work again', () => noted().length > 500, 60_000)
+  for (let i = 0; i < 100; i++) {
+    await t.owner`select pg_terminate_backend(pid) from pg_stat_activity where datname = current_database() and pid <> pg_backend_pid() order by random() limit 1`
+    await Bun.sleep(40)
+  }
+  // the first question afterwards can still find a connection that is cut
+  await until('the Runtime answers', () => api('GET', 'workers').then(() => true, () => false))
+  await allDone(runs, 90_000)
+  const calls = noted()
+  // a calculation may be done again when its worker could not say that it lives
+  expect([...begins(calls)].filter(([call, times]) => times > 1 && call.startsWith('bookRefund '))).toEqual([])
+  expect(refunds()).toHaveLength(before + 400)
+  expect(new Set(refunds()).size).toBe(before + 400)
+  forget()
+}, 240_000)
 
 test('the Runtime starts again while 20 workers wait: all of them come back and work', async () => {
   runtime.process.kill('SIGTERM')

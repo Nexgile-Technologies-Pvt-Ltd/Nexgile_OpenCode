@@ -3,7 +3,7 @@ import { SQL } from 'bun'
 import { expect } from 'bun:test'
 import type { Json, JsonObject } from '../../contracts/index.ts'
 import { SecretUnreadable } from '../../secrets/index.ts'
-import { addAccessKey, addRun, getRun, putConnection, revokeAccessKey, type OfferedFunction, type Store, takeCase } from '../../store/index.ts'
+import { addAccessKey, addRun, getRun, putConnection, revokeAccessKey, type OfferedFunction, type Store, StoreError, takeCase } from '../../store/index.ts'
 import { addTestRelease, createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { type AskedCall, type CallInput, type GivenCall, type SaidEnd, WorkerExchange, type WorkerKey, type WorkerTimes } from '../index.ts'
 
@@ -170,6 +170,32 @@ export class WorkersWorld {
     await this.stop()
     await this.t.drop()
   }
+}
+
+/**
+ * The exchange as the connector asks it, over a database that breaks at the question with the number `at` (and `times` - 1 after it).
+ * `isDone`: the database did it, and only its word is lost. With another `error`, the call ends there and nobody knows how.
+ */
+export function breaking(
+  exchange: WorkerExchange,
+  at: number,
+  { times = 1, isDone = false, error = new StoreError('unreachable', 'The database does not answer (test).') }: { times?: number; isDone?: boolean; error?: Error } = {},
+): { exchange: WorkerExchange; asked: string[] } {
+  const asked: string[] = []
+  const proxy = new Proxy(exchange, {
+    get(target, name) {
+      const value = Reflect.get(target, name, target) as unknown
+      if (typeof value !== 'function') return value
+      return async (...given: unknown[]) => {
+        const number = asked.push(String(name)) - 1
+        const breaks = number >= at && number < at + times
+        const answer = breaks && !isDone ? null : await (value as (...given: unknown[]) => unknown).apply(target, given)
+        if (breaks) throw error
+        return answer
+      }
+    },
+  })
+  return { exchange: proxy, asked }
 }
 
 export const named = ({ name, version, kind }: OfferedFunction) => ({ name, version, kind })

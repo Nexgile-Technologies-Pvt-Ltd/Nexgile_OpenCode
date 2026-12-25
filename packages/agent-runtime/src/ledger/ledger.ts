@@ -245,7 +245,7 @@ export class PostgresLedger implements Ledger {
         const open = { answerBy, keyIsSent: a.keyIsSent, looks: a.looks, lookedAt: a.lookedAt }
         if (from === 'answer') {
           // a system that refuses the second call may have done the first one: no more calls, only looks
-          if (evidence.saw === 'not_happened' && a.sent === 1) return this.didNotHappen(tx, a, now, from, evidence)
+          if (evidence.saw === 'not_happened' && (a.sent === 1 || evidence.ofAttempt)) return this.didNotHappen(tx, a, now, from, evidence)
           return { kind: 'same', attempt: (await markAttemptLooked(tx, attemptId, { ...open, keyIsSent: a.keyIsSent && evidence.saw === 'unclear', lookAt: answerBy }))! }
         }
         if (now < lateUntil) return { kind: 'same', attempt: (await markAttemptLooked(tx, attemptId, { ...open, looks: a.looks + 1, lookedAt: now, lookAt: new Date(nextLookAt(answerBy.getTime(), a.lateMs, now.getTime())) }))! }

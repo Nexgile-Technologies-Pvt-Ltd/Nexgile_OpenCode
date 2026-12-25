@@ -60,6 +60,17 @@ describe('each fault ends in the state that is true', () => {
     }
   }
 
+  test('a no to the second call settles the attempt at once when it holds for the first call too, and else only a look does', async () => {
+    const after = async (second: Fault) => {
+      const bank = new Bank(clock, true)
+      bank.faults = ['error_500', second]
+      const a = await carryOut(w.ledger, await claimed(refund({ keyIsSent: true })), bank.tools, options())
+      return { state: a.state, by: a.endedBy, code: a.problem?.code, calls: bank.calls, looks: bank.looks }
+    }
+    expect(await after('refuses_attempt')).toEqual({ state: 'failed', by: 'answer', code: 'no_worker', calls: 2, looks: 0 })
+    expect(await after('refuses')).toMatchObject({ state: 'failed', by: 'check', code: 'not_there', calls: 2 })
+  })
+
   test('twice: done by the answer, and the next look is loud', async () => {
     const bank = new Bank(clock, false)
     bank.faults = ['twice']

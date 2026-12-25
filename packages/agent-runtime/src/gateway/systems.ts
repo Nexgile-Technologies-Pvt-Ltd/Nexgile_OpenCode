@@ -102,7 +102,7 @@ export class Systems {
     })
     if (outcome.kind === 'done') return { saw: 'said_done', output: await this.answerOf(asking, tool, outcome.output), notes: wordsFrom(outcome.notes) }
     const said = { code: outcome.code, message: await this.words(asking, outcome.message) }
-    return outcome.kind === 'not_known' ? { saw: 'unclear', ...said } : { saw: 'not_happened', ...said, ...(outcome.kind === 'refused' ? { details: BY_SYSTEM } : {}) }
+    return outcome.kind === 'not_known' ? { saw: 'unclear', ...said } : { saw: 'not_happened', ...said, ...(outcome.kind === 'refused' ? { details: BY_SYSTEM } : {}), ...(outcome.ofAttempt && { ofAttempt: true as const }) }
   }
 
   /**
@@ -201,7 +201,7 @@ export class Systems {
     if ('code' in to) return to
     const { aroundCalls } = this.parts
     const send = (): Promise<ToolOutcome> => to.connector[way](to.call, asking.signal)
-    return this.inTime(asking, tool, to.call, () => (aroundCalls ? aroundCalls(way, to.call, send) : send()))
+    return this.inTime(asking, tool, to.call, () => (aroundCalls ? aroundCalls(way, to.call, send) : send()), way === 'write')
   }
 
   /** The connector and the call as it gets it, or why nothing can be sent. */
@@ -223,7 +223,7 @@ export class Systems {
   }
 
   /** No connector holds a run up, and none brings it down. */
-  private async inTime<T>({ signal }: Asking, tool: PreparedRead | PreparedAction, { timeoutMs }: Pick<ToolCall, 'timeoutMs'>, work: () => Promise<T>): Promise<T | Extract<ToolOutcome, { kind: 'not_known' }>> {
+  private async inTime<T>({ signal }: Asking, tool: PreparedRead | PreparedAction, { timeoutMs }: Pick<ToolCall, 'timeoutMs'>, work: () => Promise<T>, changesSomething = false): Promise<T | Extract<ToolOutcome, { kind: 'not_known' }>> {
     let timer: ReturnType<typeof setTimeout> | undefined
     const silence = new Promise<Extract<ToolOutcome, { kind: 'not_known' }>>((resolve) => {
       timer = setTimeout(() => resolve({ kind: 'not_known', code: 'timeout', message: 'The connector did not come back in time.' }), timeoutMs + GRACE_MS)
@@ -231,7 +231,9 @@ export class Systems {
     try {
       return await Promise.race([work(), silence])
     } catch (err) {
-      if (signal.aborted) throw err
+      // Our own database is away, and the way to an action worker goes through it. So a read or a look has no answer, and it says nothing
+      // about the system. A call that changes something may have left
+      if (signal.aborted || (!changesSomething && isAway(err))) throw err
       // it never should. What it says may hold the true input, so only its kind is told
       this.parts.log.warn('connector_failed', { connection: tool.connection.name, tool: tool.id, problem: errorName(err) })
       return { kind: 'not_known', code: 'connector_failed', message: 'The connector failed.' }
