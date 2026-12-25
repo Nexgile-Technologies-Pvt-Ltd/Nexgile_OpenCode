@@ -9,7 +9,7 @@ import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../../shell/ShellLink'
 import type { StudioClient } from '../home-store'
 import { ownerWords } from './entry-words'
-import { Origin, Says } from './EntryView'
+import { CheckLines, failedChecks, Origin, Says } from './EntryView'
 import { conflictOf } from './map-words'
 import { LINK, Marks, Problem } from './parts'
 import { keyText } from './place'
@@ -128,6 +128,7 @@ export function TogetherPage({ items, client, params, hrefOf, onTakeOut, onAppro
               {why && <p className="text-destructive wrap-anywhere" data-together-why={why}>{t(`studio.map.refused.${why}`, { name: entry?.ownerPerson?.name ?? ownerWords(t, entry?.owner ?? null) })}</p>}
               {entry ? (
                 <>
+                  <CheckLines results={failedChecks(entry)} />
                   <Says entry={entry} />
                   <ul role="list" className="flex min-w-0 flex-col gap-2">{entry.origins.map((source, at) => <Origin key={at} source={source} />)}</ul>
                 </>

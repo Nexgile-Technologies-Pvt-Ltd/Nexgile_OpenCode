@@ -8,7 +8,7 @@ import { formatDate, formatDateTime, formatPercent } from '../../format'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../../shell/ShellLink'
 import { changeLines, PART, withSide } from './entry-changes'
-import { fieldLabel, ownerWords, rowsOf, sourceWords, valueWords, type EntryRow } from './entry-words'
+import { checkWords, fieldLabel, ownerWords, rowsOf, sourceWords, valueWords, type EntryRow } from './entry-words'
 import { Changes, LABEL, LINK, Marks, Problem, Section } from './parts'
 
 /** More lines than this in one field are folded in, so that an object with 60 fields does not hide what comes behind them. */
@@ -98,6 +98,23 @@ export function Points({ points, entry }: { points: readonly StudioMapPoint[]; e
   )
 }
 
+type CheckResults = NonNullable<StudioMapEntry['checks']>['results']
+export const failedChecks = ({ checks }: Pick<StudioMapEntry, 'checks'>): CheckResults => (checks?.results ?? []).filter(({ outcome }) => outcome === 'failed')
+
+export function CheckLines({ results }: { results: CheckResults }) {
+  const { t } = useTranslation()
+  return (
+    <ul role="list" className="flex min-w-0 flex-col gap-1.5">
+      {results.map(({ name, outcome, note }) => (
+        <li key={name} className="min-w-0 wrap-anywhere" data-check={outcome} data-check-name={name}>
+          <span className={`font-medium ${outcome === 'failed' ? 'text-destructive' : ''}`}>{t(`studio.map.check.${outcome}`)}</span> {checkWords(t, name)}
+          {note && <span dir="auto" className="block text-secondary">{note}</span>}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 /** Who uses it in the package: with what stands between, such as the agent through which a workflow uses a rule. */
 function Uses({ model, entry }: { model: PackageModel; entry: StudioMapEntry }) {
   const { t } = useTranslation()
@@ -141,6 +158,18 @@ export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function
   // Who may not decide needs one sentence, and not all that would be in the way of somebody else
   const blocks = !mayDecide ? [] : entry.blocks.filter((block) => block !== 'nothing_to_approve' && block !== 'no_right')
   const name = entry.title.trim() || entry.id
+  const checks = (
+    <Section title={t('studio.map.part.checks')} name="checks">
+      {entry.checks ? (
+        <>
+          <p className="text-secondary" data-checked-at={entry.checks.at}>{t('studio.map.checkedAt', { time: formatDateTime(entry.checks.at) })}</p>
+          <CheckLines results={entry.checks.results} />
+        </>
+      ) : <p className="text-secondary">{t('studio.map.check.none')}</p>}
+    </Section>
+  )
+  // What speaks against the entry stands before what it says, and what speaks for it behind that
+  const hasFailed = failedChecks(entry).length > 0
   return (
     <article aria-label={name} className="flex min-w-0 flex-col" data-map-entry={`${entry.kind}/${entry.id}`} data-entry-revision={entry.revision}>
       <div className="flex min-w-0 flex-col gap-5 p-4 text-label">
@@ -185,6 +214,8 @@ export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function
         )}
         {entry.open.length > 0 && <Section title={t('studio.map.part.open')} name="open"><Points points={entry.open} entry={entry} /></Section>}
 
+        {hasFailed && checks}
+
         <Section title={t('studio.map.part.says')} name="says">
           <Says entry={entry} />
           {tableHref && <p><ShellLink href={tableHref} className={LINK} data-entry-table="">{t('studio.map.openTable')}</ShellLink></p>}
@@ -228,13 +259,7 @@ export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function
             ))}
           </Section>
         )}
-        <Section title={t('studio.map.part.checks')} name="checks">
-          {entry.checks ? (
-            <ul role="list" className="flex min-w-0 flex-col gap-1">
-              {entry.checks.results.map(({ name: check, outcome, note }) => <li key={check} className="wrap-anywhere" data-check={outcome}><span className="font-medium">{t(`studio.map.check.${outcome}`)}</span> {check}{note && ` (${note})`}</li>)}
-            </ul>
-          ) : <p className="text-secondary">{t('studio.map.check.none')}</p>}
-        </Section>
+        {!hasFailed && checks}
         <Section title={t('studio.map.part.uses')} name="uses"><Uses model={model} entry={entry} /></Section>
         {entry.history.length > 0 && (
           <Section title={t('studio.map.part.history')} name="history">

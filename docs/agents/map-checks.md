@@ -101,9 +101,28 @@ It says what the checks of this call have found, so give them everything that th
 - An entry without a source stays a draft, whatever the data says.
 - An approved entry stays approved. What the checks say about it is for its owner.
 
+## The results in Studio
+
+Whoever reviews in Studio should see them too. The program that reaches the database does not reach Studio, and does not have to: it writes a file, and a person takes that in.
+
+```sh
+nexgile-agents map check shop --from-sql ORDERS_DATABASE_URL --results results.json
+```
+
+1. The package in the folder says the same as the project: load it down from there, or draft both from the same source. `draft-map`, whose file goes to Studio, and `map draft`, which writes into the folder, make the same drafts. The owner and the days are a part of an entry: say the same ones in Studio and with `--owner` and `--from-day`.
+2. The command writes `results.json`, also when a check has failed. `check-map` of the Runtime does the same.
+3. In the project, somebody who may edit it opens **Business map**, then **Take in a file**, and chooses `results.json`.
+
+Each result then stands beside its entry, with the time of the check. A draft for which every check has passed is `tested`, as in the package. The files of the package stay as they are, and nothing is approved.
+
+- **A result is only for what was checked.** The file has the digest of each entry. When somebody has changed the entry since, its result is not taken, and the page names it.
+- **An older file changes nothing** where a newer result is.
+- **No key and no value of a row is in the file**, because it leaves the place where the data is. `--with-examples` puts the examples into it all the same. The names of tables and fields are in it, and how many rows are wrong.
+- The command never writes over a file that is not its own, and not into the package.
+
 ## What leaves the database
 
-Numbers, the names of columns, and of a wrong row its key: `3 of 1,200 rows find no partner, such as id "7"`. For a link, the value that finds no partner is shown too, because it says what is wrong. `examples: false` (`--without-examples`) leaves out both.
+Numbers, the names of columns, and of a wrong row its key: `3 of 1,200 rows find no partner, such as id "7"`. For a link, the value that finds no partner is shown too, because it says what is wrong. `examples: false` (`--without-examples`) leaves out both, and says how old a table is in place of the day of its newest row.
 
 Of the answers of a service, the same is shown as of rows, and never an input.
 
@@ -124,7 +143,3 @@ Of a file with past cases, the notes name the numbers of rows and what the rule 
 The made-up company Stockly has eight mistakes that another person planted and wrote down before (`STOCKLY_WRONG` in `infra/dev/fake-business/stockly.ts`). All eight are found, with the right numbers, and nothing else is reported. `packages/agent-runtime/src/ontology-checks/__tests__/stockly.integration.ts` holds it. `odd.integration.ts` beside it has the tables that a careless query trips over.
 
 PostgreSQL and SQL Server answer the same questions the same way. `bun run test:sqlserver` asks them on a real SQL Server.
-
-## Not there yet
-
-The results stand in the package. Studio can show them, but nothing sends them there yet: [#1460](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1460).

@@ -15,9 +15,9 @@ import type { StudioClient } from '../home-store'
 import { studioProjectPath } from '../paths'
 import type { ProjectViewProps } from '../project/views'
 import { Decisions } from './Decisions'
-import { DraftsPage } from './DraftsPage'
 import { EntryStore } from './entry-store'
 import { EntryView } from './EntryView'
+import { FilePage } from './FilePage'
 import { MapList } from './MapList'
 import { MapStore } from './map-store'
 import { LINK, Problem } from './parts'
@@ -154,7 +154,7 @@ export default function MapView({ project, version, read, mayEdit, onReload, cli
           onLookAtChosen={() => { setDone(null); navigateShell(path({ page: 'together' })) }}
         />
         <p className="flex flex-wrap gap-x-4 gap-y-1 border-t border-border px-3 py-2 sm:px-4">
-          {mayEdit && <ShellLink href={path({ page: 'drafts' })} onClick={() => setDone(null)} className={`${LINK} text-label-sm`} data-open-page="drafts">{t('studio.map.drafts.title')}</ShellLink>}
+          {mayEdit && <ShellLink href={path({ page: 'drafts' })} onClick={() => setDone(null)} className={`${LINK} text-label-sm`} data-open-page="drafts">{t('studio.map.file.title')}</ShellLink>}
           <ShellLink href={path({ page: 'people' })} onClick={() => setDone(null)} className={`${LINK} text-label-sm`} data-open-page="people">{t('studio.map.people.title')}</ShellLink>
         </p>
       </div>
@@ -201,7 +201,7 @@ export default function MapView({ project, version, read, mayEdit, onReload, cli
             }}
           />
         )}
-        {page === 'drafts' && mayEdit && <DraftsPage client={client} params={params} roles={roles} onDone={() => void list.read(filters)} />}
+        {page === 'drafts' && mayEdit && <FilePage client={client} params={params} roles={roles} onDone={() => void list.read(filters)} />}
         {page === 'people' && <PeoplePage client={client} params={params} settings={listed.about?.settings} mayDecide={mayDecide} onSettings={() => void list.read(filters)} />}
         {openKey === null && page === null && listed.about && (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 px-4 py-12 text-center" data-map-start={waiting}>

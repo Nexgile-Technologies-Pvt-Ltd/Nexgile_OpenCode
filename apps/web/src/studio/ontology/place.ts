@@ -14,7 +14,7 @@ export interface MapFilters {
 }
 export const NO_FILTERS: MapFilters = { state: 'open', kind: null, risk: null, owner: null, source: null, search: '' }
 
-/** Beside an entry: several entries that are approved together, drafts from a file, and who decided about how many. */
+/** Beside an entry: several entries that are approved together, a file with drafts or with results of checks, and who decided about how many. */
 export const MAP_PAGES = ['together', 'drafts', 'people'] as const
 export type MapPage = (typeof MAP_PAGES)[number]
 

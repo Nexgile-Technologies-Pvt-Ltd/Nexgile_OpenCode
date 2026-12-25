@@ -7,6 +7,7 @@
  * - An entry that somebody changes while it is open cannot be approved, and the page shows what changed. Two people at the same moment.
  * - An action that cannot be taken back needs two people. An entry of a person who left needs another owner first.
  * - Drafts from a file, up to 50 approved with one click, and a mark where somebody was very fast.
+ * - The results of `map check` from a file: what passed is tested, and an entry that somebody changed since gets none.
  * - 5,000 entries and an entry with 60 fields.
  * - A phone (320 px), a browser at 200%, both themes with axe, and long, Arabic and emoji texts.
  * - A slow and a failed request, back and reload, a deleted project, and Studio turned off.
@@ -289,7 +290,7 @@ test('drafts of a database: the owner and the days are said once for all of them
   const standing = page.locator('[data-drafts-standing]')
   // a file in which every draft says both is not asked about
   await file.setInputFiles(asFile([objectDraft('whole', 'Whole')]))
-  await expect(page.locator('[data-send-drafts]')).toBeVisible()
+  await expect(page.locator('[data-send-file]')).toBeVisible()
   await expect(standing).toHaveCount(0)
   await file.setInputFiles(asFile([...found, objectDraft('whole', 'Whole')]))
   await expect(standing.locator('[data-drafts-without="owner"]')).toHaveText(en('studio.map.drafts.standing.noOwner_other', { number: 12 }))
@@ -300,13 +301,13 @@ test('drafts of a database: the owner and the days are said once for all of them
   const [from, until, role] = [standing.locator('[data-drafts-day="from"]'), standing.locator('[data-drafts-day="until"]'), page.getByLabel(en('studio.map.give.roleName'))]
   await role.fill('Shop Lead')
   await until.fill('2027-12-31')
-  await page.locator('[data-send-drafts]').click()
+  await page.locator('[data-send-file]').click()
   await expect(page.getByText(en('studio.map.give.roleWrong'))).toBeVisible()
   await expect(page.getByText(en('studio.map.drafts.standing.firstMissing'))).toBeVisible()
   await expectAccessible(page)
   await from.fill('2028-01-01')
   await role.fill('shop-lead')
-  await page.locator('[data-send-drafts]').click()
+  await page.locator('[data-send-file]').click()
   await expect(page.getByText(en('studio.map.drafts.standing.lastBeforeFirst'))).toBeVisible()
   expect((await platformClient(page.request).call('studio.map.list', { params: { orgId: org.id, projectId: project.id }, query: {} })).total).toBe(0)
 
@@ -318,7 +319,7 @@ test('drafts of a database: the owner and the days are said once for all of them
   await from.fill('2026-01-01')
   await until.fill('')
   await page.route('**/map/drafts', async route => route.fulfill({ status: 409, json: { error: { code: 'conflict', message: 'owner_may_not', requestId: '00000000-0000-4000-8000-000000000000', details: { reason: 'owner_may_not' } } } }), { times: 1 })
-  await page.locator('[data-send-drafts]').click()
+  await page.locator('[data-send-file]').click()
   await expect(page.getByText(en('studio.map.refused.owner_may_not_unnamed'))).toBeVisible()
   await page.getByLabel(en('studio.map.give.role'), { exact: true }).check()
   await shot(page, 'drafts-standing')
@@ -328,7 +329,7 @@ test('drafts of a database: the owner and the days are said once for all of them
   await shot(page, 'drafts-standing-phone')
   await page.setViewportSize(size)
   await role.press('Enter')
-  await expect(page.locator('[data-drafts-count="added"]')).toHaveText(en('studio.map.drafts.count.added_other', { number: 13 }))
+  await expect(page.locator('[data-file-count="added"]')).toHaveText(en('studio.map.drafts.count.added_other', { number: 13 }))
   await expectAccessible(page)
 
   // so all of them can be approved with one click
@@ -352,8 +353,8 @@ test('drafts from a file, several approved with one click, and who was very fast
   await page.locator('[data-open-page="drafts"]').click()
   const file = page.locator('input[type="file"]')
   await file.setInputFiles({ name: 'holiday.json', mimeType: 'application/json', buffer: Buffer.from('{"entries":[{"kind":"dream"}]}') })
-  await expect(page.getByText(en('studio.map.drafts.noDrafts', { name: 'holiday.json' }))).toBeVisible()
-  await expect(page.locator('[data-send-drafts]')).toHaveCount(0)
+  await expect(page.getByText(en('studio.map.file.notReadable', { name: 'holiday.json' }))).toBeVisible()
+  await expect(page.locator('[data-send-file]')).toHaveCount(0)
 
   const many = Array.from({ length: 52 }, (_, index) => objectDraft(`thing-${String(index).padStart(2, '0')}`, `Thing ${String(index).padStart(2, '0')}`))
   // nobody is responsible for this one, so it cannot be approved yet
@@ -361,15 +362,15 @@ test('drafts from a file, several approved with one click, and who was very fast
   const asFile = (entries: Draft[]) => ({ name: 'map.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ madeAt: '2026-12-20T08:00:00Z', entries: entries.map(one => ({ ...one, sources: [], writtenBy: { kind: 'program', name: 'from-sql' } })) })) })
   await file.setInputFiles(asFile([...many, actionDraft('pay-back', 'Pay money back')]))
   await expect(page.getByText(en('studio.map.drafts.found_other', { number: 53 }))).toBeVisible()
-  await page.locator('[data-send-drafts]').click()
-  await expect(page.locator('[data-drafts-count="added"]')).toHaveText(en('studio.map.drafts.count.added_other', { number: 53 }))
+  await page.locator('[data-send-file]').click()
+  await expect(page.locator('[data-file-count="added"]')).toHaveText(en('studio.map.drafts.count.added_other', { number: 53 }))
   await expect(total(page)).toHaveAttribute('data-map-total', '53')
   await expectAccessible(page)
   await shot(page, 'drafts')
   // the same file again changes nothing
   await file.setInputFiles(asFile([...many, actionDraft('pay-back', 'Pay money back')]))
-  await page.locator('[data-send-drafts]').click()
-  await expect(page.locator('[data-drafts-count="unchanged"]')).toHaveText(en('studio.map.drafts.count.unchanged_other', { number: 53 }))
+  await page.locator('[data-send-file]').click()
+  await expect(page.locator('[data-file-count="unchanged"]')).toHaveText(en('studio.map.drafts.count.unchanged_other', { number: 53 }))
 
   // 50 at most, and never the action
   await page.locator('[data-choose-all]').click()
@@ -410,6 +411,77 @@ test('drafts from a file, several approved with one click, and who was very fast
   const audit = await auditOf(page.request, org)
   expect(audit.filter(({ action }) => action === 'studio.map.approved_fast').length).toBe(1)
   expect(audit.filter(({ action }) => action === 'studio.entry.approved').length).toBe(50)
+})
+
+test('the results of the checks stand beside their entries, and one for an older text is not taken', async ({ page, org, addMember, browser }) => {
+  const project = await makeProject(page.request, org, 'Shop', [])
+  await sendDrafts(page.request, org, project, [objectDraft('customer', 'Customer'), objectDraft('order', 'Order'), objectDraft('invoice', 'Invoice')])
+  const digests = Object.fromEntries(await Promise.all(['customer', 'order', 'invoice'].map(async id => [id, (await now(page.request, org, project, `object/${id}`)).digest])))
+  const twice = '"id" is not different in each row: 2 of 300 rows share theirs with another one.'
+  const results = (failing: string) => ({
+    name: 'results.json', mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify({
+      format: 'nexgile.map-checks/1', from: 'map-check', at: new Date().toISOString(),
+      entries: ['customer', 'order', 'invoice', 'left-over'].map(id => ({
+        kind: 'object', id, digest: digests[id] ?? digests.order, results: [{ name: 'table', outcome: 'passed' }, id === failing ? { name: 'key', outcome: 'failed', note: twice } : { name: 'key', outcome: 'passed' }],
+      })),
+    })),
+  })
+  // somebody changes one of them after the checks
+  const seen = await now(page.request, org, project, 'object/invoice')
+  await send(page.request, org, project, 'object/invoice', { decision: 'change', revision: seen.revision, content: { ...seen.content, title: 'What a customer owes' } })
+
+  // whoever may edit takes the file in, also when they may not approve
+  const editor = 'editor@acme.test'
+  await addMember(org, editor, 'editor')
+  await pageOf(browser, editor, mapPath(org, project), async (theirs) => {
+    await theirs.locator('[data-open-page="drafts"]').click()
+    await theirs.locator('input[type="file"]').setInputFiles(results('order'))
+    await expect(theirs.locator('[data-map-drafts] [role="status"]')).toContainText('4 entries, checked on')
+    await theirs.locator('[data-send-file="checks"]').click()
+    const report = theirs.locator('[data-file-report="checks"]')
+    await expect(report.locator('[data-file-count="passed"]')).toHaveText(en('studio.map.results.count.passed_one', { number: 1 }))
+    await expect(report.locator('[data-file-count="failed"]')).toHaveText(en('studio.map.results.count.failed_one', { number: 1 }))
+    await expect(report.locator('[data-file-left-out="changed"] li')).toHaveText(`${en('studio.map.kind.object')} invoice`)
+    await expect(report.locator('[data-file-left-out="not_there"] li')).toHaveText(`${en('studio.map.kind.object')} left-over`)
+    await expect(row(theirs, 'object/customer').locator('[data-map-state="tested"]')).toBeVisible()
+    await expectAccessible(theirs)
+    await shot(theirs, 'results')
+  })
+
+  // the owner sees them beside the entries
+  await page.goto(mapPath(org, project, { entry: keyOf('object/order') }))
+  const checks = page.locator('[data-entry-part="checks"]')
+  await expect(checks.locator('[data-check="failed"]')).toHaveText(`${en('studio.map.check.failed')} ${en('studio.map.checked.key')}${twice}`)
+  await expect(checks.locator('[data-check="passed"]')).toHaveText(`${en('studio.map.check.passed')} ${en('studio.map.checked.table')}`)
+  await expect(checks.locator('[data-checked-at]')).toBeVisible()
+  await expectAccessible(page)
+  await shot(page, 'result-of-an-entry')
+  // and who approves several at once sees what speaks against one of them
+  await page.locator('[data-choose-all]').click()
+  await page.locator('[data-look-at-chosen]').click()
+  await expect(page.locator('[data-together-entry="object/order"] [data-check="failed"]')).toContainText(twice)
+  await expect(page.locator('[data-together-entry] [data-check]')).toHaveCount(1)
+  await shot(page, 'together')
+  await row(page, 'object/invoice').getByRole('link').click()
+  await expect(entry(page, 'object/invoice').locator('[data-entry-part="checks"]')).toContainText(en('studio.map.check.none'))
+
+  // while one is open, the same results come again: it can still be approved, and the approval stays when the next check fails
+  await row(page, 'object/customer').getByRole('link').click()
+  await expect(entry(page, 'object/customer').locator('[data-check="passed"]')).toHaveCount(2)
+  await pageOf(browser, editor, mapPath(org, project, { page: 'drafts' }), async (theirs) => {
+    await theirs.locator('input[type="file"]').setInputFiles(results('order'))
+    await theirs.locator('[data-send-file="checks"]').click()
+    await expect(theirs.locator('[data-file-report="checks"]')).toBeVisible()
+  })
+  await decide(page, 'approve').click()
+  await expect(done(page)).toContainText(en('studio.map.done.approve', { title: 'Customer' }))
+  await page.goto(mapPath(org, project, { page: 'drafts' }))
+  await page.locator('input[type="file"]').setInputFiles(results('customer'))
+  await page.locator('[data-send-file="checks"]').click()
+  await expect(page.locator('[data-file-report="checks"]')).toBeVisible()
+  const customer = await now(page.request, org, project, 'object/customer')
+  expect([customer.state, customer.checks?.results.map(({ outcome }) => outcome)]).toEqual(['approved', ['passed', 'failed']])
 })
 
 test('5,000 entries, and one with 60 fields', async ({ page, org }) => {

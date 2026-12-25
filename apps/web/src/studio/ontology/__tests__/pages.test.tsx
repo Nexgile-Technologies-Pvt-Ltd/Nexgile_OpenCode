@@ -6,14 +6,17 @@ import type { ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
 import { readPackage } from '@nexgile/agent-spec/files'
-import { STUDIO_MAP_LIMITS, STUDIO_MAP_REFUSALS, STUDIO_MAP_STATES, type StudioMapEntry, type StudioMapItem } from '@nexgile/platform-client'
+import { STUDIO_MAP_LEFT_OUT, STUDIO_MAP_LIMITS, STUDIO_MAP_REFUSALS, STUDIO_MAP_STATES, type StudioMapChecked, type StudioMapEntry, type StudioMapItem } from '@nexgile/platform-client'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { IDS } from '../../../shell/__tests__/fake-fetch'
 import { platform } from '../../../shell/platform'
 import { ChangeForm } from '../ChangeForm'
 import { Decisions } from '../Decisions'
-import { daysProblem, draftsOf, missingIn } from '../DraftsPage'
+import { daysProblem, missingIn } from '../DraftsStanding'
+import { CHECK_WORDS } from '../entry-words'
 import { EntryView, type EntryViewProps } from '../EntryView'
+import { Checked } from '../FilePage'
+import { readMapFile, RESULTS_FORMAT } from '../map-file'
 import { MapList, mayGoTogether, type MapListProps } from '../MapList'
 import { NOBODY, ownerOf } from '../OwnerChoice'
 import { keyText, NO_FILTERS } from '../place'
@@ -49,6 +52,29 @@ describe('an entry', () => {
     const folded = markup.slice(markup.indexOf('<details'), markup.indexOf('</details>'))
     expect(folded).toContain('data-entry-field="call"')
     expect(folded).not.toContain('data-entry-field="limit"')
+  })
+
+  test('what each check said stands there with the time and in words, and a check of a newer program with its name', () => {
+    expect(textOf(view(entry()))).toContain('No automatic check has looked at this.')
+    const results = [...Object.keys(CHECK_WORDS), 'constructor'].map((name) => ({ name, outcome: 'passed' as const, note: null }))
+    const said = textOf(view(entry({ checks: { at: AT, results } })))
+    expect(said).toContain('Checked on ')
+    expect(said).toContain('Passed: constructor ')
+    expect(said).not.toMatch(RAW)
+    expect(said).not.toMatch(/Passed: (how many|other rules) Passed/)
+    const failed = view(entry({ checks: { at: AT, results: [{ name: 'key', outcome: 'failed', note: '"id" is not different in each row: 2 of 300 rows share theirs.' }, { name: 'age', outcome: 'not_run', note: null }] } }))
+    expect(textOf(failed)).toContain('Failed: the key is different for each record "id" is not different in each row: 2 of 300 rows share theirs. Not run: the age of the newest record ')
+    // what speaks against an entry is read before what it says, and what speaks for it after that
+    const isBefore = (markup: string) => markup.indexOf('data-entry-part="checks"') < markup.indexOf('data-entry-part="says"')
+    expect([isBefore(failed), isBefore(view(entry({ checks: { at: AT, results } }))), isBefore(view(entry()))]).toEqual([true, false, false])
+  })
+
+  test('the words for the checks are those of every check that there is', () => {
+    const docs = readFileSync(join(import.meta.dirname, '../../../../../../docs/agents/map-checks.md'), 'utf8')
+    const table = docs.slice(docs.indexOf('## What is asked'), docs.indexOf('A check that passes can still'))
+    const names = [...table.matchAll(/^\|[^|]*\| `([a-z ]+)` \|/gm)].map(([, name]) => name!)
+    expect(names.length).toBeGreaterThan(14)
+    expect(Object.keys(CHECK_WORDS).toSorted()).toEqual([...names, 'source'].toSorted())
   })
 
   test('a rule with a table leads to its table, and nothing else does', () => {
@@ -185,10 +211,14 @@ describe('the list', () => {
   })
 })
 
-describe('a file with drafts', () => {
+describe('a file for the map', () => {
   const draft = { kind: 'object', content: { id: 'invoice', title: 'Invoice', source: { kind: 'database', ref: 'shop' } }, open: [], sources: [], writtenBy: { kind: 'program', name: 'from-sql' } }
   const file = (entries: unknown, more: object = {}) => JSON.stringify({ ...more, entries })
-  test('gives what the service takes, with the program that found them', () => {
+  const draftsOf = (text: string) => {
+    const found = readMapFile(text)
+    return found?.kind === 'drafts' ? found.body : null
+  }
+  test('with drafts gives what the service takes, with the program that found them', () => {
     expect(draftsOf(file([draft], { madeAt: AT, objects: 5 }))).toEqual({ from: 'from-sql', entries: [{ kind: 'object', content: draft.content as never, open: [] }] })
     expect(draftsOf(file([draft, { ...draft, writtenBy: { kind: 'program', name: 'from-openapi' } }]))?.from).toBe('draft-map')
     expect(draftsOf(file([{ ...draft, writtenBy: { kind: 'person', name: 'Mia' }, open: undefined }]))?.from).toBe('draft-map')
@@ -208,8 +238,29 @@ describe('a file with drafts', () => {
     const days = (from: string, until: string) => daysProblem({ from, until })?.split('.').at(-1) ?? null
     expect([days('', ''), days('2027-01-01', ''), days('2027-01-01', '2027-01-01'), days('', '2027-01-01'), days('2027-01-02', '2027-01-01')]).toEqual([null, null, null, 'firstMissing', 'lastBeforeFirst'])
   })
+  const checked = { kind: 'object', id: 'invoice', digest: DIGEST('a'), results: [{ name: 'key', outcome: 'failed', note: '2 of 300 rows share theirs.' }] }
+  const results = (more: object = {}, entries: unknown = [checked]) => JSON.stringify({ format: 'nexgile.map-checks/1', from: 'map-check', at: AT, entries, ...more })
+  test('with the results of checks gives what the service takes', () => {
+    expect(readMapFile(results())).toEqual({ kind: 'checks', body: { from: 'map-check', at: AT, entries: [checked as never] } })
+  })
+  test('with results of another format, or with something that is no result, is not read as far as it goes', () => {
+    for (const text of [results({ format: 'nexgile.map-checks/2' }), results({ format: 5 }), results({}, []), results({}, [{ ...checked, digest: 'x' }]), results({}, [checked, checked]), results({}, [{ ...checked, state: 'approved' }]), results({ at: 'today' })]) expect(readMapFile(text), text).toBeNull()
+  })
+  test('the browser knows the format that the command writes', () => {
+    expect(readFileSync(join(import.meta.dirname, '../../../../../../packages/agent-ontology/src/checks/results-file.ts'), 'utf8')).toContain(`RESULTS_FORMAT = '${RESULTS_FORMAT}'`)
+  })
   test('any other file is none, and breaks nothing', () => {
     for (const text of ['', 'x', '{', 'null', '[]', '5', '{}', file(null), file({}), file([]), file([null]), file(['x']), file([{ kind: 'dream', content: {} }]), file([{ kind: 'object', content: 5 }]), file([{ ...draft, writtenBy: { kind: 'program', name: 'Not a name!' } }]), '\u0000PNG']) expect(draftsOf(text), text).toBeNull()
+  })
+
+  test('what was taken is said in numbers, and each result that was not with its reason', () => {
+    const say = (said: Partial<StudioMapChecked>) => textOf(html(<Checked said={{ passed: 0, failed: 0, notKnown: 0, leftOut: 0, notTaken: [], ...said }} />))
+    expect(say({ passed: 1_212, failed: 1, notKnown: 2 })).toBe(' The results stand beside their entries. 1,212 entries passed every check 1 entry failed a check. Open it to see why 2 entries could not be checked completely ')
+    const left = say({ leftOut: 53, notTaken: STUDIO_MAP_LEFT_OUT.map((why) => ({ kind: 'read', id: `list-${why}`, why })) })
+    expect(left).toStartWith(' No result was taken in. ')
+    for (const why of STUDIO_MAP_LEFT_OUT) expect(left).toContain(`${i18n.t(`studio.map.results.leftOut.${why}`)} Lookup list-${why} `)
+    expect(left).toContain('50 more were not taken in.')
+    expect(left).not.toMatch(RAW)
   })
 })
 

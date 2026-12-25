@@ -163,3 +163,12 @@ export function sourceWords(t: TFunction, source: string): string {
   return kind && ref ? v.sources({ kind, ref }, speaker(t)) : source
 }
 export const valueWords = (t: TFunction, value: unknown): string => v.any(value as Json | undefined, speaker(t))
+
+/** The checks of docs/agents/map-checks.md, by the name that a result has. */
+export const CHECK_WORDS = {
+  table: 'table', key: 'key', fields: 'fields', age: 'age', partner: 'partner', 'how many': 'howMany', rule: 'rule', cases: 'cases', decisions: 'decisions', 'other rules': 'otherRules',
+  read: 'read', answer: 'answer', action: 'action', check: 'check', call: 'call', records: 'records', source: 'source',
+} as const
+const isKnownCheck = (name: string): name is keyof typeof CHECK_WORDS => Object.hasOwn(CHECK_WORDS, name)
+/** What a check has looked at. One that only a newer program knows has its name. */
+export const checkWords = (t: TFunction, name: string): string => (isKnownCheck(name) ? t(`studio.map.checked.${CHECK_WORDS[name]}`) : name)

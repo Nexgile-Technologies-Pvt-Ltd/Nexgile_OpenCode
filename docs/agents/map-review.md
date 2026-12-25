@@ -93,6 +93,16 @@ platform, which can also say which file of Knowledge a document is.
 - An entry without a source is not taken, and neither is one with a value that no entry can have, such as a number with a point. The answer
   counts both.
 
+## Results of the checks
+
+`POST /checks` takes the file that [`map check --results`](map-checks.md#the-results-in-studio) wrote: for each entry the digest of what was checked and what each check said, up to 20,000 entries in one call (`putChecks` in `checks.ts`).
+
+- A result is taken only when the entry still has this digest, is not taken out, and has no newer result. The answer counts the others and names the first 50, with the reason: `changed`, `not_there` or `newer`.
+- Only `recordChecks` of `packages/agent-ontology` gives the state `tested`: when every check has passed. A result approves nothing, and an approved entry stays approved whatever it says.
+- The same results again change only their time, not the `revision`. So somebody who has the entry open can still approve it.
+- Results stand beside the entry and not in its file, so they make no new version of the project.
+- Every change of the entry takes its results away.
+
 ## Documents that a reader cannot open
 
 A source can be a document of Knowledge. When it was deleted, or the reader may not open it, the answer has its name and the place in it, and
@@ -106,7 +116,8 @@ keeps the filters and what is open, so a link leads somebody else to the same en
 - **The list** shows what waits for a decision, the riskiest first, 50 at a time. On a phone the entry takes the place of the list.
 - **An entry** says in words what its file says, with the same words as the [comparison of two versions](versions-page.md). How a program calls the
   system is folded in, because it is a part of what somebody approves. Behind it come the source with its words, what a machine guessed, the
-  approved version with what is different since, what was found since then, the checks, and who uses it in the package.
+  approved version with what is different since, what was found since then, what the checks said and when, and who uses it in the package.
+  When a check has failed, that stands before what the entry says. It stands beside the entry on the page for several at once too.
 - **After a decision** the next entry opens and gets the focus. **Later** leaves one out without a decision.
 - **A change** is a form with every single value, or the whole entry as text. Whoever approves can save and approve in one go.
 - When the entry changed while it was open, nothing is decided, and the page says above everything else who was faster and what is different
@@ -115,6 +126,7 @@ keeps the filters and what is open, so a link leads somebody else to the same en
   button.
 - **A file with drafts**: the page counts how many of them do not say who is responsible and from when they hold, and asks for both once. Whoever
   leaves it empty says it for each entry later.
+- **Take in a file** has one place for both files, drafts and results. The page knows which one it is, and says what was taken and what was not.
 - Somebody without the right to approve sees the same entry without a button.
 
 A draft can hold anything in any field. The words of a field give way to the value itself when they do not fit (`entry-words.ts`), so the page
@@ -133,3 +145,4 @@ All of them are under `/api/v1/orgs/:orgId/studio/projects/:projectId/map`. Ever
 | `POST /entries/:kind/:entryId` | a decision |
 | `POST /approvals` | up to 50 entries approved together |
 | `POST /drafts` | drafts of a program. Everybody who may edit the project can send them |
+| `POST /checks` | results of the checks. Everybody who may edit the project can send them |
