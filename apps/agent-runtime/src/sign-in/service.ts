@@ -27,6 +27,8 @@ export type RefusedCode =
   | 'denied'
   /** The code or the refresh token does not hold (any more). */
   | 'ended'
+  /** As `ended`, and the service says that it is because somebody has closed the account. */
+  | 'closed'
   /** The client id, its secret or the address of this Runtime is not what the service knows. */
   | 'wrong_client'
   /** A token that this Runtime cannot trust. */
@@ -67,7 +69,17 @@ const Discovery = z.object({
 type Discovery = z.output<typeof Discovery>
 const Tokens = z.object({ access_token: z.string().optional(), id_token: z.string().optional(), refresh_token: z.string().optional() })
 type Tokens = z.output<typeof Tokens>
-const Refusal = z.object({ error: z.string() })
+const Refusal = z.object({ error: z.string(), error_description: z.string().optional().catch(undefined), error_codes: z.array(z.number()).optional().catch(undefined) })
+
+/** Microsoft Entra ID: the account is disabled, or is not in the directory any more. */
+const ENTRA_CLOSED = [50057, 50034]
+/**
+ * Whether a refused renewal says that the account is closed. OAuth has no word for it, so only the services that say it in their own way are
+ * known here: Keycloak and Entra ID. A deleted account is, for Keycloak, a session that has ended. The words are a hint and no more: whoever
+ * can sign in is not closed.
+ */
+const saysClosed = ({ error, error_description, error_codes }: z.output<typeof Refusal>): boolean =>
+  error === 'invalid_grant' && (error_description === 'User disabled' || (error_codes?.some((code) => ENTRA_CLOSED.includes(code)) ?? false))
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 
@@ -180,9 +192,11 @@ export class SignInService {
     }
     const { status, body: answer } = await this.ask(discovery.token_endpoint, 'a token', { method: 'POST', headers, body: body.toString() })
     if (status !== 200) {
-      const error = Refusal.safeParse(answer).data?.error
+      const refusal = Refusal.safeParse(answer).data
+      const error = refusal?.error
       if (error === 'temporarily_unavailable' || error === 'server_error') throw new ServiceDown('The sign-in service says that it cannot answer now.')
       if (error === 'invalid_client' || error === 'unauthorized_client' || status === 401) throw new SignInRefused('wrong_client', 'The sign-in service does not know this Runtime by its client id and secret.')
+      if (refusal && form.grant_type === 'refresh_token' && saysClosed(refusal)) throw new SignInRefused('closed', 'The account is closed at the sign-in service.')
       // a renewal names no scope: Keycloak says so when this program asks for more by now than the person agreed to
       const wantsMore = form.grant_type === 'refresh_token' && error === 'invalid_scope'
       if (wantsMore || error === 'invalid_grant' || error === 'interaction_required' || error === 'login_required' || error === 'consent_required') throw new SignInRefused('ended', 'The sign-in has ended, or was used before.')

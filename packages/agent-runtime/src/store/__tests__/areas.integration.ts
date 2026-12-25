@@ -30,6 +30,7 @@ const OVER_ALL_AREAS: Record<string, string> = {
   renamePerson: 'as putPerson',
   getPerson: 'as putPerson',
   deactivatePerson: 'who left has no role anywhere',
+  closeAccount: 'as deactivatePerson',
   findPeople: 'an administrator gives a role to somebody who has none yet, by their address',
   rolesInAreas: 'the first page after the sign-in asks which areas there are',
   setGroupRoles: 'the sign-in service names groups, and the settings map them to roles in several areas',

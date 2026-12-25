@@ -4,7 +4,7 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { exportJWK, generateKeyPair, SignJWT, UnsecuredJWT } from 'jose'
-import { deactivatePerson, findPeople, giveRole, takeRole } from '@nexgile/agent-runtime/store'
+import { deactivatePerson, findPeople, getPersonInArea, giveRole, listAreaPeople, takeRole } from '@nexgile/agent-runtime/store'
 import { gate, ManualClock, until } from '@nexgile/agent-runtime/testing'
 import { startFakeSignIn, type FakeSignIn } from '../../../../infra/dev/fake-sign-in.ts'
 import type { Program } from '../program.ts'
@@ -370,6 +370,48 @@ describe('while somebody is signed in', () => {
     expect((await me(lea)).status).toBe(200)
     await pass(15 * MINUTE)
     expect((await me(lea)).status).toBe(401)
+  })
+
+  test('when the service says that the account is closed, the person counts as gone, with every session and role; the next sign-in brings them back', async () => {
+    const { store } = program.runtime
+    const lea = new TestBrowser()
+    await signIn(lea, 'lea@acme.test')
+    const id = (await store.asAdministrator((tx) => findPeople(tx, 'lea@acme.test')))[0]!.id
+    const here = () => store.inArea('finance', async (tx) => [(await listAreaPeople(tx)).some((one) => one.id === id), (await getPersonInArea(tx, id))?.active])
+    await store.inArea('finance', (tx) => giveRole(tx, { personId: id, role: 'auditor', by: 'test', at: clock.now() }))
+    const refusals = [
+      // as a real Keycloak 26.4 says it
+      { error: 'invalid_grant', error_description: 'User disabled' },
+      // as Microsoft writes it for Entra ID
+      { error: 'invalid_grant', error_description: 'AADSTS50057: The user account is disabled. Trace ID: 0', error_codes: [50057] },
+    ]
+    for (const refusal of refusals) {
+      const other = new TestBrowser()
+      await signIn(lea, 'lea@acme.test')
+      await signIn(other, 'lea@acme.test')
+      expect([await here(), await role(lea)]).toEqual([[true, true], { finance: ['approver', 'auditor', 'finance-lead'] }])
+      broken = (to) => (to.endsWith('/token') ? Promise.resolve(Response.json(refusal, { status: 400 })) : null)
+      await pass(15 * MINUTE)
+      expect([(await me(lea)).status, (await me(other)).status, await here()]).toEqual([401, 401, [false, false]])
+      broken = null
+    }
+    // the account is open again
+    await signIn(lea, 'lea@acme.test')
+    expect([await here(), await role(lea)]).toEqual([[true, true], { finance: ['approver', 'auditor', 'finance-lead'] }])
+    await store.inArea('finance', (tx) => takeRole(tx, { personId: id, role: 'auditor' }))
+  })
+
+  test('when the service says only that the sign-in has ended, the roles stay: they hear what waits for them although they are not signed in', async () => {
+    const { store } = program.runtime
+    const lea = new TestBrowser()
+    for (const refusal of [{ error: 'invalid_grant', error_description: 'Session not active' }, { error: 'invalid_grant', error_codes: [700082] }, { error: 'invalid_grant', error_description: 7, error_codes: 'x' }]) {
+      await signIn(lea, 'lea@acme.test')
+      broken = (to) => (to.endsWith('/token') ? Promise.resolve(Response.json(refusal, { status: 400 })) : null)
+      await pass(15 * MINUTE)
+      broken = null
+      expect((await me(lea)).status).toBe(401)
+      expect((await store.inArea('finance', (tx) => listAreaPeople(tx))).find((one) => one.email === 'lea@acme.test')?.roles.map((one) => one.role)).toEqual(['approver', 'finance-lead'])
+    }
   })
 
   test('the program asks for more by now than the person agreed to, as Keycloak says it: the session ends, and it does not go on with old roles', async () => {

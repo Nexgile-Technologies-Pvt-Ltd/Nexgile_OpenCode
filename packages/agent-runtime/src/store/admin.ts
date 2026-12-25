@@ -55,11 +55,15 @@ export interface PersonRow {
   deactivatedAt: Date | null
 }
 
-/** The person whom the sign-in service names, made at the first sign-in. The name and the address follow what the service says. */
+/**
+ * The person whom the sign-in service names, made at the first sign-in. The name and the address follow what the service says. Whose account
+ * the service had closed is back with all roles that were given by hand.
+ */
 export async function putPerson(tx: AdminTx, person: { id: string; issuer: string; subject: string; email: string | null; name: string; at: Date }): Promise<PersonRow> {
   const [row] = await sqlOf(tx)<PersonRow>`
     insert into people (id, issuer, subject, email, name, created_at, last_seen_at) values (${person.id}, ${person.issuer}, ${person.subject}, ${person.email}, ${person.name}, ${person.at}, ${person.at})
-    on conflict (issuer, subject) do update set email = excluded.email, name = excluded.name, last_seen_at = excluded.last_seen_at
+    on conflict (issuer, subject) do update set email = excluded.email, name = excluded.name, last_seen_at = excluded.last_seen_at,
+      deactivated_at = case when people.closed_by_service then null else people.deactivated_at end, closed_by_service = false
     returning id, issuer, subject, email, name, created_at as "createdAt", last_seen_at as "lastSeenAt", deactivated_at as "deactivatedAt"`
   return row!
 }
@@ -78,10 +82,19 @@ export async function getPerson(tx: AdminTx, personId: string): Promise<PersonRo
 
 /** A person who left: every session ends at once, and no role counts any more. `at` null takes it back. */
 export async function deactivatePerson(tx: AdminTx, personId: string, at: Date | null): Promise<boolean> {
-  const sql = sqlOf(tx)
-  const rows = await sql`update people set deactivated_at = ${at} where id = ${personId} returning id`
-  if (at) await sql`update sign_ins set ended_at = ${at} where person_id = ${personId} and ended_at is null`
+  const rows = await sqlOf(tx)`update people set deactivated_at = ${at}, closed_by_service = false where id = ${personId} returning id`
+  if (at) await endSignInsOf(tx, personId, at)
   return rows.length > 0
+}
+
+/** The sign-in service says that the account is closed. It is as with `deactivatePerson`, until the service lets the person sign in again. */
+export async function closeAccount(tx: AdminTx, personId: string, at: Date): Promise<void> {
+  await sqlOf(tx)`update people set deactivated_at = ${at}, closed_by_service = true where id = ${personId} and deactivated_at is null`
+  await endSignInsOf(tx, personId, at)
+}
+
+async function endSignInsOf(tx: AdminTx, personId: string, at: Date): Promise<void> {
+  await sqlOf(tx)`update sign_ins set ended_at = ${at} where person_id = ${personId} and ended_at is null`
 }
 
 /** Those who signed in with this address, the last one first: somebody can have an account at two sign-in services. */

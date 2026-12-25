@@ -1,9 +1,9 @@
 /**
  * Asks the sign-in service again about people who are signed in, so that a group that somebody lost takes their role along within
- * 15 minutes. When the service does not answer, sessions go on, and it is asked again a minute later.
+ * 15 minutes, and somebody whose account was closed counts as gone. When the service does not answer, sessions go on, and it is asked again a minute later.
  */
 import { pause } from '@nexgile/agent-runtime/clock'
-import { endSignIn, renamePerson, setGroupRoles, takeSignInsToCheck, touchSignIn, type Store } from '@nexgile/agent-runtime/store'
+import { closeAccount, endSignIn, renamePerson, setGroupRoles, takeSignInsToCheck, touchSignIn, type Store } from '@nexgile/agent-runtime/store'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import { errorWords, type Log } from '../log.ts'
 import type { Part } from '../parts.ts'
@@ -95,8 +95,12 @@ export class SessionChecks implements Part {
       person = await service.again(token, subject)
     } catch (err) {
       if (err instanceof SignInRefused && err.code !== 'wrong_client') {
-        // their sessions end; what they may do elsewhere is found out there
-        await store.asAdministrator((tx) => endSignIn(tx, id, clock.now()), 'sign_in.end')
+        // Most services say only that this session is over, and nobody knows whether the person is still there: their roles stay, so that they
+        // hear what waits for them. When a service says that the account is closed, the person counts as gone, everywhere
+        await store.asAdministrator(async (tx) => {
+          if (err.code === 'closed') await closeAccount(tx, personId, clock.now())
+          else await endSignIn(tx, id, clock.now())
+        }, 'sign_in.end')
         log.info('session_ended_by_service', { signIn: id, person: personId, code: err.code })
         return
       }
