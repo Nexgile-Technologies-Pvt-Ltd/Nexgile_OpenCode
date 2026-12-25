@@ -1,0 +1,76 @@
+{
+  "scenario": "A4",
+  "env": "local",
+  "scale": 1,
+  "durationSeconds": 60,
+  "release": {
+    "sha": "928b9330b38f834b4ebd9be85ade3d4c274c9a6c",
+    "manifest": "local checkout"
+  },
+  "run": {
+    "link": "https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/infra/load/results/2026-12-25-A4-local-medium.log",
+    "startedAt": "2026-12-25T17:28:09.801Z",
+    "finishedAt": "2026-12-25T18:14:28.842Z",
+    "localLink": "file:///root/wt2/infra/load/results/local/2026-12-25T17-28-09-801Z-A4.log"
+  },
+  "environment": {
+    "installation": "its own, on this machine",
+    "postgres": "16.16 (Ubuntu 16.16-0ubuntu0.24.04.1)",
+    "company": {
+      "ledgerMs": 20,
+      "archiveMs": 20,
+      "modelMs": 1000,
+      "model429": 0
+    },
+    "approverWaitsMs": 2000,
+    "machine": {
+      "cpus": 4,
+      "cpuModel": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+      "memoryGiB": 15.7,
+      "os": "linux 6.18.44-fc-v5705",
+      "docker": "29.10.2",
+      "bun": "1.4.5"
+    },
+    "metricsStore": "none (the scenario measures its own installation)"
+  },
+  "limits": {
+    "gatewayP95Ms": 100,
+    "programs": 1,
+    "processorsOfEachProgram": "1",
+    "databaseConnectionsOfEachProgram": 10
+  },
+  "load": {
+    "waiting": 100000,
+    "besidePerSecond": 5
+  },
+  "metrics": {
+    "agents.cases": 100900,
+    "agents.right": 940,
+    "agents.wrong": 0,
+    "agents.repeated_calls": 0,
+    "agents.not_paid": 0,
+    "agents.open_at_the_end": 0,
+    "agents.not_taken": 0,
+    "agents.waiting_missing": 0,
+    "agents.waiting": 100000,
+    "agents.waiting_in_memory": 0,
+    "agents.decided_not_paid": 0,
+    "agents.gateway.p95_ms": 34.67,
+    "agents.gateway_before.p95": 45.58,
+    "agents.gateway.slower_ratio": 0.761,
+    "agents.case.p95_s": 3.3,
+    "agents.case_before.p95_s": 3.37,
+    "agents.inbox.p95_ms": 102.52,
+    "agents.decide.p95_ms": 94.43,
+    "agents.restart_s": 1.2,
+    "agents.gateway_after_restart.p95_ms": 47.57,
+    "agents.gateway_soon_after_restart.slower_ratio": 0.957,
+    "agents.case_soon_after_restart.slower_ratio": 0.994,
+    "agents.memory_for_waiting_mib": 47,
+    "agents.memory_grown_mib": 83,
+    "agents.database_mib_per_1000_waiting": 14.42
+  },
+  "notes": [
+    "started: 100000"
+  ]
+}

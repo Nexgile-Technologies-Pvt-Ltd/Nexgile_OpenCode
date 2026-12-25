@@ -1,0 +1,19 @@
+2026-12-25T12:32:50.350Z load:run A6 (Agent Runtime, the database moves to a smaller machine) --env local --scale 1 for 60 s against an installation of its own at 1c765f3d4d0a
+2026-12-25T12:32:50.350Z server metrics: not collected (the scenario measures its own installation)
+2026-12-25T12:32:51.653Z program 1 answers on port 42863, on the processors 0
+2026-12-25T12:34:01.900Z 18 cases are open; the database moves now
+2026-12-25T12:34:05.092Z it answers from the second server after 3.2 s
+2026-12-25T12:35:11.611Z note: started: 300
+2026-12-25T12:35:11.611Z note: was there already: 15
+2026-12-25T12:35:11.611Z note: the person: yes: 62
+2026-12-25T12:35:11.611Z result: infra/load/results/local/2026-12-25T12-32-50-350Z-A6.json
+2026-12-25T12:35:11.611Z == /root/load-wt/infra/load/results/local/2026-12-25T12-32-50-350Z-A6.json
+2026-12-25T12:35:11.612Z pass                A6 agents-wrong: payments lost, doubled or not as the Runtime says: measured 0 count, budget == 0 count
+2026-12-25T12:35:11.612Z pass                A6 agents-repeated: payments sent a second time with the same key: measured 0 count, budget == 0 count
+2026-12-25T12:35:11.612Z pass                A6 agents-not-paid: cases that ended without the payment: measured 0 count, budget == 0 count
+2026-12-25T12:35:11.612Z pass                A6 agents-open: runs still open at the end: measured 0 count, budget == 0 count
+2026-12-25T12:35:11.612Z pass                A6 agents-not-taken: cases that the API never took: measured 0 count, budget == 0 count
+2026-12-25T12:35:11.612Z pass                A6 agents-gateway-p95: time that the gateway adds to a call p95: measured 77 ms, budget <= 100 ms
+2026-12-25T12:35:11.612Z pass                A6 agents-open-move: cases that were open when it moved: measured 18 count, budget > 0 count
+2026-12-25T12:35:11.612Z A6 passed (local, scale 1, release 1c765f3d4d0a)
+2026-12-25T12:35:11.612Z not annotated: no metrics store

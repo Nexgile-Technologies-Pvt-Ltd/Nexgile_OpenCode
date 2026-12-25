@@ -1,0 +1,29 @@
+2026-12-25T14:10:13.709Z load:run A1 (Agent Runtime, a day: 10,000 cases of 8 steps, and the cases in an hour) --env local --scale 0.3 for 600 s against an installation of its own at e8f481237fa4
+2026-12-25T14:10:13.709Z server metrics: not collected (the scenario measures its own installation)
+2026-12-25T14:10:15.708Z program 1 answers on port 45713, on the processors 1
+2026-12-25T14:10:26.307Z 3000 cases at 5.0 a second
+2026-12-25T14:20:32.879Z the day: {"cases":3000,"right":3000,"doubled":0,"lost":0,"silent":0,"unknown":0,"notPaid":0,"open":0,"notThere":0,"strange":0,"examples":[]}, the gateway adds 12.91 ms to a read and 35.61 ms to an action (p95)
+2026-12-25T14:21:38.879Z 5 a second: gateway p95 37.7 ms, 18 open at the end, 0 not taken: holds
+2026-12-25T14:22:45.125Z 7.5 a second: gateway p95 40.72 ms, 27 open at the end, 0 not taken: holds
+2026-12-25T14:23:50.709Z 11.25 a second: gateway p95 84.74 ms, 44 open at the end, 0 not taken: holds
+2026-12-25T14:24:58.420Z 16.88 a second: gateway p95 656.72 ms, 115 open at the end, 0 not taken: too much
+2026-12-25T14:26:08.068Z 16.88 a second: gateway p95 1159.7 ms, 151 open at the end, 0 not taken: too much
+2026-12-25T14:27:14.428Z 14.06 a second: gateway p95 315.69 ms, 56 open at the end, 0 not taken: too much
+2026-12-25T14:28:20.508Z 14.06 a second: gateway p95 386.74 ms, 58 open at the end, 0 not taken: too much
+2026-12-25T14:29:25.978Z 12.66 a second: gateway p95 290.73 ms, 51 open at the end, 0 not taken: too much
+2026-12-25T14:30:31.798Z 12.66 a second: gateway p95 342.69 ms, 49 open at the end, 0 not taken: too much
+2026-12-25T14:30:36.876Z note: started: 3000
+2026-12-25T14:30:36.876Z note: was there already: 150
+2026-12-25T14:30:36.876Z note: the person: yes: 964
+2026-12-25T14:30:36.876Z result: infra/load/results/local/2026-12-25T14-10-13-709Z-A1.json
+2026-12-25T14:30:36.876Z == /root/load-wt/infra/load/results/local/2026-12-25T14-10-13-709Z-A1.json
+2026-12-25T14:30:36.877Z pass                A1 agents-gateway-p95: time that the gateway adds to a call p95: measured 36 ms, budget <= 100 ms
+2026-12-25T14:30:36.877Z pass                A1 agents-wrong: payments lost, doubled or not as the Runtime says: measured 0 count, budget == 0 count
+2026-12-25T14:30:36.877Z pass                A1 agents-wrong-search: the same, with the cases of the search for the highest rate: measured 0 count, budget == 0 count
+2026-12-25T14:30:36.877Z pass                A1 agents-repeated: payments sent a second time with the same key: measured 0 count, budget == 0 count
+2026-12-25T14:30:36.877Z pass                A1 agents-not-paid: cases that ended without the payment: measured 0 count, budget == 0 count
+2026-12-25T14:30:36.877Z pass                A1 agents-open: runs still open five minutes after the last case: measured 0 count, budget == 0 count
+2026-12-25T14:30:36.877Z pass                A1 agents-not-taken: cases that the API never took: measured 0 count, budget == 0 count
+2026-12-25T14:30:36.877Z pass                A1 agents-capacity: most cases in an hour with the gateway under 100 ms p95: measured 40500 cases/h, budget >= 10000 cases/h
+2026-12-25T14:30:36.877Z A1 passed (local, scale 0.3, release e8f481237fa4)
+2026-12-25T14:30:36.877Z not annotated: no metrics store

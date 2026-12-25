@@ -1,0 +1,19 @@
+2026-12-25T12:29:48.701Z load:run A5 (Agent Runtime, one slow business system beside a fast one) --env local --scale 1 for 60 s against an installation of its own at 1c765f3d4d0a
+2026-12-25T12:29:48.701Z server metrics: not collected (the scenario measures its own installation)
+2026-12-25T12:29:50.278Z program 1 answers on port 46537, on the processors 0
+2026-12-25T12:32:48.527Z 160 letters were open; refunds took 3.48 s, and 3.33 s before
+2026-12-25T12:32:49.174Z note: letters that failed: 790, too_many_calls: The system "archive" was not called: 10 calls to it were open, and it takes no more at a time. Its turn did not come within 15 seconds.
+2026-12-25T12:32:49.174Z note: letters that failed: 50, timeout: The system "archive" did not answer within 30 seconds.
+2026-12-25T12:32:49.174Z note: started: 850
+2026-12-25T12:32:49.174Z note: the person: yes: 62
+2026-12-25T12:32:49.174Z result: infra/load/results/local/2026-12-25T12-29-48-701Z-A5.json
+2026-12-25T12:32:49.175Z == /root/load-wt/infra/load/results/local/2026-12-25T12-29-48-701Z-A5.json
+2026-12-25T12:32:49.175Z pass                A5 agents-wrong: payments lost, doubled or not as the Runtime says: measured 0 count, budget == 0 count
+2026-12-25T12:32:49.175Z pass                A5 agents-repeated: payments sent a second time with the same key: measured 0 count, budget == 0 count
+2026-12-25T12:32:49.175Z pass                A5 agents-not-paid: cases that ended without the payment: measured 0 count, budget == 0 count
+2026-12-25T12:32:49.175Z pass                A5 agents-open: runs still open at the end: measured 0 count, budget == 0 count
+2026-12-25T12:32:49.175Z pass                A5 agents-not-taken: cases that the API never took: measured 0 count, budget == 0 count
+2026-12-25T12:32:49.175Z pass                A5 agents-gateway-p95: time that the gateway adds to a call p95: measured 48 ms, budget <= 100 ms
+2026-12-25T12:32:49.175Z pass                A5 agents-slower: a case of the fast system beside the slow one, compared with before, p95: measured 1.045 times, budget <= 1.2 times
+2026-12-25T12:32:49.175Z A5 passed (local, scale 1, release 1c765f3d4d0a)
+2026-12-25T12:32:49.176Z not annotated: no metrics store

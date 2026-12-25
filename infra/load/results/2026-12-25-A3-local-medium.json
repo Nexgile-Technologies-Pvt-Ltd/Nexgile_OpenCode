@@ -1,0 +1,66 @@
+{
+  "scenario": "A3",
+  "env": "local",
+  "scale": 1,
+  "durationSeconds": 60,
+  "release": {
+    "sha": "1c765f3d4d0a21da5946f19cac49a252647796a1",
+    "manifest": "local checkout"
+  },
+  "run": {
+    "link": "https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/infra/load/results/2026-12-25-A3-local-medium.log",
+    "startedAt": "2026-12-25T12:35:13.073Z",
+    "finishedAt": "2026-12-25T12:40:41.185Z",
+    "localLink": "file:///root/load-wt/infra/load/results/local/2026-12-25T12-35-13-073Z-A3.log"
+  },
+  "environment": {
+    "installation": "its own, on this machine",
+    "postgres": "16.16 (Ubuntu 16.16-0ubuntu0.24.04.1)",
+    "company": {
+      "ledgerMs": 20,
+      "archiveMs": 20,
+      "modelMs": 1000,
+      "model429": 0
+    },
+    "approverWaitsMs": 2000,
+    "machine": {
+      "cpus": 4,
+      "cpuModel": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+      "memoryGiB": 15.7,
+      "os": "linux 6.18.44-fc-v5705",
+      "docker": "29.10.2",
+      "bun": "1.4.5"
+    },
+    "metricsStore": "none (the scenario measures its own installation)"
+  },
+  "limits": {
+    "gatewayP95Ms": 100,
+    "programs": 1,
+    "processorsOfEachProgram": "0",
+    "databaseConnectionsOfEachProgram": 10
+  },
+  "load": {
+    "cases": 5000,
+    "modelBusyPercent": 20
+  },
+  "metrics": {
+    "agents.cases": 5000,
+    "agents.right": 5000,
+    "agents.wrong": 0,
+    "agents.repeated_calls": 0,
+    "agents.not_paid": 0,
+    "agents.open_at_the_end": 0,
+    "agents.not_taken": 0,
+    "agents.drain_s": 250,
+    "agents.start.p50_ms": 200.77,
+    "agents.start.p95_ms": 363.74,
+    "agents.health.p95_ms": 5.2,
+    "agents.model_busy_answers": 3749,
+    "agents.memory_mib": 490
+  },
+  "notes": [
+    "started: 5000",
+    "was there already: 250",
+    "the person: yes: 502"
+  ]
+}

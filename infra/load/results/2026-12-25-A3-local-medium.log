@@ -1,0 +1,19 @@
+2026-12-25T12:35:13.073Z load:run A3 (Agent Runtime, a rush: 5,000 runs start in a minute, and the model is busy) --env local --scale 1 for 60 s against an installation of its own at 1c765f3d4d0a
+2026-12-25T12:35:13.073Z server metrics: not collected (the scenario measures its own installation)
+2026-12-25T12:35:14.669Z program 1 answers on port 37443, on the processors 0
+2026-12-25T12:35:25.261Z 5000 cases in 60 s
+2026-12-25T12:36:25.442Z all given: started: 5000; was there already: 250
+2026-12-25T12:40:41.281Z note: started: 5000
+2026-12-25T12:40:41.281Z note: was there already: 250
+2026-12-25T12:40:41.281Z note: the person: yes: 502
+2026-12-25T12:40:41.281Z result: infra/load/results/local/2026-12-25T12-35-13-073Z-A3.json
+2026-12-25T12:40:41.282Z == /root/load-wt/infra/load/results/local/2026-12-25T12-35-13-073Z-A3.json
+2026-12-25T12:40:41.283Z pass                A3 agents-wrong: payments lost, doubled or not as the Runtime says: measured 0 count, budget == 0 count
+2026-12-25T12:40:41.283Z pass                A3 agents-repeated: payments sent a second time with the same key: measured 0 count, budget == 0 count
+2026-12-25T12:40:41.283Z pass                A3 agents-not-paid: cases that ended without the payment: measured 0 count, budget == 0 count
+2026-12-25T12:40:41.283Z pass                A3 agents-open: runs still open at the end: measured 0 count, budget == 0 count
+2026-12-25T12:40:41.283Z pass                A3 agents-not-taken: cases that the API never took: measured 0 count, budget == 0 count
+2026-12-25T12:40:41.283Z pass                A3 agents-drain: time until the last case of the rush is done: measured 250 s, budget <= 900 s
+2026-12-25T12:40:41.283Z pass                A3 agents-health: a program says that it is alive p95: measured 5.20 ms, budget <= 2000 ms
+2026-12-25T12:40:41.283Z A3 passed (local, scale 1, release 1c765f3d4d0a)
+2026-12-25T12:40:41.283Z not annotated: no metrics store

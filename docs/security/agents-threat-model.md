@@ -621,6 +621,12 @@ A finding becomes an issue of its own, with a test that fails before the repair.
 | Whoever could write into the database led a connection to a server of their own, or named another place of its secret, and got every access of the Runtime | S2 | [#1503](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1503) |
 | A version that only gave an action another name was called harmless, and paid every old invoice a second time | P4, L8 | [#1504](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1504) |
 | While the database changed over, a refund that was paid ended as not paid, so somebody could pay it again by hand | L8 | [#1508](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1508) |
+| The id of a case that an outside agent sends was kept as it came, also with a bank account in it | S4, C3 | [#1513](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1513) |
+| While the database was away, a refund that a worker had paid ended as "nobody knows" | L8 | [#1514](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1514) |
+| What was done and taken back after the backup was done again, as soon as an operator opened the area | D5, L8 | [#1515](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1515) |
+| A system of the customer refused a search, and that was read as "there is none", so a lost record was made a second time | L8 | [#1521](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1521) |
+| An approval showed the oldest answers of the business systems, and not the newest | L5, L7 | [#1524](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1524) |
+| After a second restore, an answer that an operator had given before it still let an action go | D5, L8 | [#1526](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1526) |
 
 ## Questions of readers
 
