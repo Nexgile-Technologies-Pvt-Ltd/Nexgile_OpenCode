@@ -58,7 +58,7 @@ interface Followed {
   last: number
   /** It was there before `dev`: what happened then is no news. */
   isOld: boolean
-  /** Null: it was there before this command, which does not know for how long. */
+  /** Since when it runs, or goes on after its end. Null: it was there before this command, which does not know for how long. */
   began: number | null
   /** It has steps that start runs. */
   startsOthers: boolean
@@ -96,7 +96,11 @@ const placeOf = (run: Followed, event: Event): string => {
 
 export class Runs {
   private readonly open = new Map<string, Followed>()
-  private readonly known = new Set<string>()
+  /** Those that have ended. A person can let the failed step of one go again, and then it goes on. */
+  private readonly over = new Map<string, Followed>()
+  /** By the id of a run: when it was over, as the list said it last. */
+  private readonly known = new Map<string, string | null>()
+  private readonly since = Date.now()
 
   constructor(
     private readonly developer: Person,
@@ -135,21 +139,31 @@ export class Runs {
 
   private async findNew(isOld: boolean): Promise<void> {
     const found: Listed[] = []
+    const goingOn: Listed[] = []
     for (let before: string | undefined; ; ) {
       const { runs, next } = await this.developer.call<{ runs: Listed[]; next: string | null }>('/api/v1/areas/:area/runs', { query: { limit: String(PAGE), before } })
       const fresh = runs.filter(({ id }) => !this.known.has(id))
       found.push(...fresh)
+      // it can be over once more by now, at another time
+      goingOn.push(...runs.filter(({ id, endedAt }) => this.known.has(id) && !this.open.has(id) && (endedAt === null || endedAt !== this.known.get(id))))
       if (next === null || fresh.length < runs.length) break
       before = next
     }
-    for (const { id, caseKey, workflow, startedBy, endedAt } of found.reverse()) {
-      this.known.add(id)
-      if (isOld && endedAt !== null) continue
-      const parent = startedBy.kind === 'workflow' ? (await this.developer.call<{ parentRunId: string | null }>('/api/v1/areas/:area/runs/:run', { params: { run: id } })).parentRunId : null
-      const outer = parent === null ? undefined : this.open.get(parent)
-      const name = outer ? `${outer.name}/${++outer.inside}` : cut(caseKey, MOST_OF_A_CASE)
-      this.open.set(id, { id, name, workflow, parent, last: 0, isOld, startsOthers: false, inside: 0, asked: null, waits: new Set(), began: isOld ? null : performance.now(), steps: new Map(), said: new Map() })
+    for (const one of goingOn.reverse()) {
+      this.known.set(one.id, one.endedAt)
+      this.open.set(one.id, this.over.get(one.id) ?? (await this.followed(one, true)))
     }
+    for (const one of found.reverse()) {
+      this.known.set(one.id, one.endedAt)
+      if (!isOld || one.endedAt === null) this.open.set(one.id, await this.followed(one, isOld))
+    }
+  }
+
+  private async followed({ id, caseKey, workflow, startedBy }: Listed, isOld: boolean): Promise<Followed> {
+    const parent = startedBy.kind === 'workflow' ? (await this.developer.call<{ parentRunId: string | null }>('/api/v1/areas/:area/runs/:run', { params: { run: id } })).parentRunId : null
+    const outer = parent === null ? undefined : (this.open.get(parent) ?? this.over.get(parent))
+    const name = outer ? `${outer.name}/${++outer.inside}` : cut(caseKey, MOST_OF_A_CASE)
+    return { id, name, workflow, parent, last: 0, isOld, startsOthers: false, inside: 0, asked: null, waits: new Set(), began: isOld ? null : performance.now(), steps: new Map(), said: new Map() }
   }
 
   private async readAll(): Promise<void> {
@@ -163,7 +177,8 @@ export class Runs {
     let isOther = false
     for (let page: Page | undefined; page === undefined || page.more; ) {
       page = await this.developer.call<Page>('/api/v1/areas/:area/runs/:run/events', { params: { run: run.id }, query: { after: String(run.last) } })
-      for (const { number, event } of page.events) {
+      for (const { number, at, event } of page.events) {
+        if (event.type === 'step.retried' && !(run.isOld && Date.parse(at) < this.since)) Object.assign(run, { isOld: false, began: performance.now(), said: new Map() })
         if (event.type === 'step.started' && event.kind === 'workflow') run.startsOthers = true
         // the run inside a step is over before the step is, and so its end is told before
         if (run.startsOthers && /^(?:step|run)\.finished$/.test(event.type)) isOther = (await this.readInside(run)) || isOther
@@ -174,7 +189,7 @@ export class Runs {
         this.hear(run, event, stepOf(run, event))
       }
       if (!page.more && page.state === 'waiting' && run.asked !== run.last && !run.isOld) await this.tellWaits(run)
-      if (!page.more && page.events.length === 0 && ['done', 'failed', 'canceled', 'overdue'].includes(page.state)) this.open.delete(run.id)
+      if (!page.more && page.events.length === 0 && ['done', 'failed', 'canceled', 'overdue'].includes(page.state) && this.open.delete(run.id)) this.over.set(run.id, run)
     }
     return isOther
   }

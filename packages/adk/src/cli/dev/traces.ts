@@ -28,7 +28,7 @@ export class Traces {
   constructor(
     /** The address of a person. */
     private readonly emailOf: (person: string) => string,
-    /** With a run that nobody else started, each time that it ends. */
+    /** With a run that nobody else started, when it ends. */
     private readonly onEnd: (trace: Trace) => void,
   ) {}
 
@@ -49,7 +49,8 @@ export class Traces {
   readonly hear: Hear = (run, event, step) => {
     if (event.type === 'run.started') this.begin(run, event)
     const trace = this.traces.get(run.id)
-    if (!trace) return
+    // what a run does after its end, because a person let a step go again, nobody can play again
+    if (!trace || trace.result !== '') return
     const place = step === null ? null : this.nameOf(run, step)
     const { message } = (event.problem ?? {}) as { message?: string }
     if (message?.includes(MISFIT)) trace.misfit ??= message.slice(message.indexOf(MISFIT) + MISFIT.length).trim()
@@ -74,7 +75,7 @@ export class Traces {
 
   private begin({ id, name, workflow, parent }: Parameters<Hear>[0], { startedBy }: Event): void {
     const outer = parent === null ? undefined : this.traces.get(parent)
-    outer?.inner.push({ workflow, id })
+    if (outer?.result === '') outer.inner.push({ workflow, id })
     this.traces.set(id, outer ?? { id, name, workflow, inner: [], startedBy: startedBy.kind === 'person' ? this.emailOf(startedBy.id) : null, people: [], steps: [], result: '', output: null, misfit: null })
   }
 }

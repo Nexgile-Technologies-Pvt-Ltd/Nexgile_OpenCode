@@ -10,6 +10,7 @@ interface Made {
   parent: string | null
   events: Array<Record<string, unknown>>
   state?: string
+  endedAt?: string
   waitsFor?: object[]
 }
 
@@ -18,8 +19,8 @@ const runtimeWith = (made: Made[]) =>
   ({
     call: (route: string, { params, query }: { params?: { run?: string }; query?: { after?: string } } = {}) => {
       const run = made.find(({ id }) => id === params?.run)
-      if (route.endsWith('/runs')) return Promise.resolve({ runs: made.map(({ id, workflow, parent }) => ({ id, caseKey: 'INV-1', package: 'reminders', workflow, startedBy: { kind: parent ? 'workflow' : 'person' }, state: 'running', endedAt: null })).reverse(), next: null })
-      if (route.endsWith('/events')) return Promise.resolve({ events: run!.events.map((event, i) => ({ number: i + 1, at: '', event })).slice(Number(query!.after)), people: {}, state: run!.state ?? 'done', more: false })
+      if (route.endsWith('/runs')) return Promise.resolve({ runs: made.map(({ id, workflow, parent, endedAt = null }) => ({ id, caseKey: 'INV-1', package: 'reminders', workflow, startedBy: { kind: parent ? 'workflow' : 'person' }, state: 'running', endedAt })).reverse(), next: null })
+      if (route.endsWith('/events')) return Promise.resolve({ events: run!.events.map((event, i) => ({ number: i + 1, at: String(event.at ?? ''), event })).slice(Number(query!.after)), people: {}, state: run!.state ?? 'done', more: false })
       return Promise.resolve({ parentRunId: run!.parent, waitsFor: run!.waitsFor ?? [] })
     },
   }) as unknown as Person
@@ -90,6 +91,66 @@ test('what a run waits for is said once when it is no person, also of a run from
     // it began before this command, which does not know how long it took
     'INV-1: done',
   ])
+})
+
+test('a run that goes on after its end is followed again, with what waits for a person then and the runs that it starts', async () => {
+  const failed = { type: 'run.finished', result: 'failed', output: null, costUsd: '0', problem: { message: 'It is closed.' } }
+  const inner = (id: string): Made => ({ id, workflow: 'note', parent: 'r1', state: 'done', endedAt: 'soon', events: [began({}), { type: 'run.finished', result: 'done', output: null, costUsd: '0', problem: null }] })
+  const starts = { type: 'step.started', step: 'more', kind: 'workflow' }
+  const one: Made = { id: 'r1', workflow: 'chase', parent: null, state: 'failed', endedAt: '10:00', events: [began({}), starts, { type: 'step.finished', step: 'look', result: 'failed', problem: { message: 'It is closed.' } }, failed] }
+  const made = [one, inner('r2')]
+  const [lines, heard, waiting] = [[] as string[], [] as string[], new Map<string, Waiting>()]
+  let looks = 0
+  const runs = new Runs(runtimeWith(made), (line) => lines.push(line.replace(/, after [\d.]+ s/, '')), waiting, () => looks++, (run, event) => heard.push(`${run.id} ${event.type}`))
+  const stop = new AbortController()
+  const following = runs.follow(stop.signal)
+  const until = async (line: string) => {
+    while (!lines.includes(line)) await Bun.sleep(5)
+    return lines.splice(0)
+  }
+  expect(await until('INV-1: failed: It is closed.')).toEqual(['INV-1: chase begins with {}', 'INV-1/1: note begins with {}', 'INV-1/1: done', 'INV-1 look: failed: It is closed.', 'INV-1: failed: It is closed.'])
+
+  // its row says at once that it is open, and the step fails with the same words
+  Object.assign(one, { state: 'waiting', endedAt: undefined })
+  const again = { type: 'step.retried', step: 'look', person: 'otto', reason: 'Open again.' }
+  one.events.push(again, one.events[2]!, { type: 'question.asked', questionId: 'q1', step: 'what-now', role: 'role:lead', title: 'What now' })
+  expect(await until('INV-1 what-now: waits for an answer of lead: What now')).toEqual(['INV-1 look: otto lets it run again', 'INV-1 look: failed: It is closed.', 'INV-1 what-now: waits for an answer of lead: What now'])
+  expect(waiting.get('q1')).toMatchObject({ run: 'r1', step: 'what-now' })
+  expect(looks).toBeGreaterThan(0)
+  made.push(inner('r3'))
+  one.events.push({ type: 'question.answered', questionId: 'q1', person: 'lea', result: 'answered', answer: { words: 'Wait.' } }, starts, failed)
+  Object.assign(one, { state: 'failed', endedAt: '10:05' })
+  expect((await until('INV-1: failed: It is closed.')).filter((line) => line.startsWith('INV-1/'))).toEqual(['INV-1/2: note begins with {}', 'INV-1/2: done'])
+  expect(waiting.size).toBe(0)
+
+  // over once more before anybody looked
+  one.events.push(again, failed)
+  one.endedAt = '10:06'
+  expect(await until('INV-1: failed: It is closed.')).toEqual(['INV-1 look: otto lets it run again', 'INV-1: failed: It is closed.'])
+  await Bun.sleep(600)
+  stop.abort()
+  await following
+  expect(lines).toEqual([])
+  expect(heard.filter((event) => event.startsWith('r1'))).toHaveLength(one.events.length)
+})
+
+test('a run that was over before is told from the moment in which it goes on', async () => {
+  const again = (at: string) => ({ type: 'step.retried', step: 'look', person: 'otto', reason: 'Open again.', at })
+  const failed = { type: 'run.finished', result: 'failed', output: null, costUsd: '0', problem: null }
+  const old: Made = { id: 'r1', workflow: 'chase', parent: null, state: 'failed', endedAt: '10:00', events: [began({}), again('2020-01-01T10:00:00.000Z'), failed] }
+  const lines: string[] = []
+  const runs = new Runs(runtimeWith([old]), (line) => lines.push(line.replace(/, after [\d.]+ s/, '')), new Map(), () => {})
+  await runs.begin()
+  const stop = new AbortController()
+  const following = runs.follow(stop.signal)
+  await Bun.sleep(300)
+  expect(lines).toEqual([])
+  old.events.push(again(new Date().toISOString()), failed)
+  old.endedAt = '10:05'
+  while (lines.length < 2) await Bun.sleep(5)
+  stop.abort()
+  await following
+  expect(lines).toEqual(['INV-1 look: otto lets it run again', 'INV-1: failed'])
 })
 
 test('a run is started in the name of the person when its workflow needs somebody, and else not', async () => {

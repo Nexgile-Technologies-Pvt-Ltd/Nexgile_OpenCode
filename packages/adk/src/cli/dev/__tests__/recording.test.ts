@@ -68,6 +68,23 @@ describe('the trace of a run', () => {
     expect([traces.traceOf('r2'), traces.nameOf(inner, 'a'), traces.nameOf(outer, 'a')]).toEqual([ended[0], 'look-again/a', 'a'])
   })
 
+  test('ends with the first end: what a person lets go again after it, nobody can play again', () => {
+    const ended: string[] = []
+    const traces = new Traces((id) => people[id]!, ({ result }) => ended.push(result))
+    traces.hear(outer, start('person', 'p1'), null)
+    traces.hear(outer, { type: 'step.finished', result: 'failed', problem: { code: 'closed' } }, 'look')
+    traces.hear(outer, { type: 'run.finished', result: 'failed', output: null }, null)
+    const before = structuredClone(traces.traceOf('r1')!)
+    traces.hear(outer, { type: 'step.retried', step: 'look', person: 'p1' }, 'look')
+    traces.hear(inner, start('workflow', 'refund'), null)
+    traces.hear(inner, { type: 'step.finished', result: 'done' }, 'sure')
+    traces.hear(outer, { type: 'step.finished', result: 'done' }, 'look')
+    traces.hear(outer, { type: 'run.finished', result: 'done', output: { id: 1 } }, null)
+    expect(traces.traceOf('r1')).toEqual(before)
+    expect(ended).toEqual(['failed'])
+    expect(traces.open()).toEqual([])
+  })
+
   test('knows no person for a run that the clock started', () => {
     const traces = new Traces((id) => people[id]!, () => {})
     traces.hear(outer, start('schedule'), null)
