@@ -223,6 +223,16 @@ test('stopping an answer, a part of a draft, and somebody who saves meanwhile', 
   await expect(page.locator('[data-sentence]').first()).toContainText('8,000.00')
   await expect(page.locator('[data-draft-files="2"]')).toContainText('Compared with version 1')
 
+  // With nothing chosen there is nothing to take
+  await page.locator('[data-draft-choice] summary').click()
+  for (const file of await page.locator('[data-draft-file]').all()) await file.press('Space')
+  await expect(take(page)).toBeDisabled()
+  await page.locator('[data-draft-file]').first().press('Space')
+  await expect(take(page)).toBeEnabled()
+  await expect(take(page)).toHaveAttribute('data-draft-take', '1')
+  for (const file of (await page.locator('[data-draft-file]').all()).slice(1)) await file.press('Space')
+  await expect(take(page)).toHaveAttribute('data-draft-take', '2')
+
   // Somebody else saves another change of the same place of the workflow
   await addMember(org, 'editor@acme.test', 'editor')
   const { request: editor } = await signedInRequestContext('editor@acme.test')

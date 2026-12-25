@@ -2,7 +2,7 @@
  * The chat with the assistant without a page (STU-3): what it asks the service and when, the answer while it is written, and what it shows
  * when something was too slow, was lost, or came in another order. In a browser: apps/web/e2e/studio/assistant.e2e.ts.
  */
-import { afterEach, describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 import type { StudioDraft } from '@nexgile/platform-client'
 import { AssistantStore, writtenNow, type AssistantClient } from '../assistant-store'
 import { assistant, CHAT, draft, idOf, message, summary, writing } from './made-up'
@@ -159,10 +159,16 @@ describe('the answer while it is written', () => {
   test('a chat that is gone meanwhile is said and not asked for again', async () => {
     const { store, world, streams, now } = await open()
     world.events = error(404, 'not_found')
-    streams[0]!.end()
-    await until(() => now().chatError !== null)
-    world.events = null
-    await settled()
+    const timers = spyOn(globalThis, 'setTimeout')
+    try {
+      streams[0]!.end()
+      await until(() => now().chatError !== null)
+      await settled()
+      // One second try, which found it gone, and no timer for a third
+      expect(timers.mock.calls.filter(([, wait]) => (wait ?? 0) > 100)).toHaveLength(1)
+    } finally {
+      timers.mockRestore()
+    }
     expect(streams).toHaveLength(1)
     expect((store.getSnapshot().chatError as Error).message).toBe('not_found')
   })
