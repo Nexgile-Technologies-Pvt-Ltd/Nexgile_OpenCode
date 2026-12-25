@@ -42,6 +42,11 @@ const OVER_ALL_AREAS: Record<string, string> = {
   addRuntimeStop: 'stops every area',
   endRuntimeStop: 'as addRuntimeStop',
   listRuntimeStops: 'as addRuntimeStop',
+  putReceivers: 'the settings of the installation name the systems that hear of events, for all areas',
+  takeReceiver: 'as putReceivers',
+  leaveReceiver: 'as putReceivers',
+  listAreasWithUnsent: 'as areasWithStarts',
+  countUnsent: 'what waits is a matter of the installation',
   areasWithStarts: 'says in which areas a schedule or an event waits',
 }
 
@@ -115,6 +120,9 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   appendAreaEvent: { call: (tx) => store.appendAreaEvent(tx, () => ({ at, type: 'stop.set', v: 1, actor: { kind: 'system' }, details: {}, digest: 'b'.repeat(64) })).then((e) => [e?.number, e?.previousDigest]), answer: [1, null] },
   followAreaEvents: { call: (tx) => store.followAreaEvents(tx, { after: 0 }), answer: [] },
   listAreaEvents: { call: (tx) => store.listAreaEvents(tx), answer: [] },
+  listUnsentEvents: { call: (tx) => store.listUnsentEvents(tx, 'record', 1000).then((all) => all.filter(({ about }) => about.kind === 'run')), answer: [] },
+  // the notes of `sales` stay, which the test looks at afterwards
+  deleteUnsentEvents: { call: (tx) => store.deleteUnsentEvents(tx, 'record', ['1', '2']), answer: undefined },
   // connections.ts
   putConnection: { call: (tx) => store.putConnection(tx, { name: 'service-desk', kind: 'mcp', settings: {}, by: 'p', at }), answer: undefined },
   getConnection: { call: (tx) => store.getConnection(tx, 'service-desk'), answer: null },
@@ -289,6 +297,7 @@ beforeAll(async () => {
   t = await createTestStore()
   owner = new SQL(t.ownerUrl, { max: 1 })
   await t.store.asAdministrator((tx) => store.putPerson(tx, { id: PERSON, issuer: 'https://id.example.com', subject: 's-1', email: 'sam@example.com', name: 'Sam', at }))
+  await t.store.asAdministrator((tx) => store.putReceivers(tx, ['record'], at))
   const releaseId = await addTestRelease(t.store, 'sales')
   const otherReleaseId = await addTestRelease(t.store, 'sales', '2.0.0')
   const runId = await addTestRun(t.store, 'sales', { releaseId })
@@ -393,6 +402,7 @@ describe('no function reaches a row of another area', () => {
       const lists = [store.listRunEvents(tx, ids.runId), store.listAreaEvents(tx), store.listConnections(tx), store.listObservations(tx, ids.runId), store.listEntryStates(tx, 'refunds'), store.listOpenStops(tx), store.listAreaPeople(tx), store.listAccessKeys(tx), store.rolesOf(tx, PERSON)]
       expect((await Promise.all(lists)).map((list) => list.length)).toEqual(lists.map(() => 1))
       expect([await store.listRunsOfList(tx, 1), await store.listLostRuns(tx)].map((list) => list.length)).toEqual([2, 1])
+      expect(await store.listUnsentEvents(tx, 'record')).toHaveLength(2)
       expect((await store.getHiddenValues(tx, 'case-of-sales', [{ kind: 'card', number: 1 }])).map((x) => x.tag)).toEqual(['ccccc'])
       expect((await store.listTriggers(tx)).map((x) => x.id)).toEqual(['daily', 'form'])
       const operator = { personId: PERSON, who: ['operator'] }

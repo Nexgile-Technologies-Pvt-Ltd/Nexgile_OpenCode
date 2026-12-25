@@ -67,6 +67,7 @@ An area is a part of the company with its own agents, people, connections and li
 | `event_waits` | The steps that wait for an event from outside, with the key that it has to bring | Program | Until the step or its run is over |
 | `run_events` | The [record](record.md) of a run: what happened, in order, each with the digest of the event before it | Program, **only added** | With their run |
 | `area_events` | The record of the area: activations, roles, keys, stops | Program, **only added** | Always |
+| `receivers`, `unsent_events` | The customer's systems that hear of events ([telemetry](telemetry.md)), and which event each of them has not had yet. Only numbers, never a content | Program, a trigger with each event | Until the receiver has the event |
 | `record_lists`, `record_list_runs` | Once an hour a signed list of the last event of each run that changed, and of the area's record. The key that signs is never in this database | Program, **only added** | Always |
 | `action_attempts` | The ledger: each action in a business system, its key, its state, its proof | Gateway | Its values with their run. The key stays, so that no action is ever done a second time |
 | `limit_counters`, `limit_reservations` | What each limit has reserved and spent in each window | Gateway | With the attempts |

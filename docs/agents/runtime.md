@@ -61,6 +61,12 @@ record:
 studio:
   address: https://app.example.com
 
+# What your own systems hear of
+telemetry:
+  record:
+    url: https://logs.example.com/ingest
+    headers: { Authorization: { env: LOGS_TOKEN } }
+
 areas:
   finance:
     name: Finance
@@ -101,6 +107,7 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `mail.smtp.requireTls` | no | `true`: a server that cannot encrypt gets nothing. `false` only for a server on the same machine or in the same closed network |
 | `mail.folder` | no | In place of `smtp`: each email becomes a file in this folder, for trying the Runtime out |
 | `studio.address` | no | Where releases come from. Without it, packages are installed as files |
+| `telemetry.record` | no | Every new event of the record as a line of JSON to your own system: to `url`, or into `file` ([telemetry.md](telemetry.md#the-record-as-a-stream)) |
 | `areas.<id>` | at least one | A part of the company with its own agents, people, connections and limits. The id never changes; it has small letters, digits and `-` |
 | `areas.<id>.timeZone` | yes | Limits "per day" and schedules follow it |
 | `areas.<id>.recordDays` | no | How many days after the end of a run its record is deleted. Without it, records stay for ever |

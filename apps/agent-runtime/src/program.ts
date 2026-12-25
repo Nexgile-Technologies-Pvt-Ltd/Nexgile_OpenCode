@@ -24,6 +24,7 @@ import { SessionChecks } from './sign-in/checks.ts'
 import { SignInService, type Fetch } from './sign-in/service.ts'
 import { sessionCaller } from './sign-in/session.ts'
 import { SettingsError, type ObjectSettings, type Settings } from './settings.ts'
+import { telemetryPart } from './telemetry-part.ts'
 import { VERSION } from './version.ts'
 
 export interface ProgramOptions {
@@ -46,8 +47,8 @@ export interface ProgramOptions {
 
 export type PartsBase = Pick<Runtime, 'settings' | 'store' | 'record' | 'engine' | 'approvals' | 'questions' | 'content' | 'log' | 'clock'> & { inbox: Part; recordKeeper: Part }
 
-/** What works by itself, in the order in which it starts. */
-const partsOf = (base: PartsBase): Part[] => [enginePart(base.engine, base.clock), base.inbox, base.recordKeeper, cleaning(base)]
+/** What works by itself, in the order in which it starts. The systems that hear of events come before anything that makes one. */
+const partsOf = (base: PartsBase): Part[] => [telemetryPart(base), enginePart(base.engine, base.clock), base.inbox, base.recordKeeper, cleaning(base)]
 
 export interface Program {
   readonly runtime: Runtime

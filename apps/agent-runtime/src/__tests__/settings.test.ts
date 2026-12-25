@@ -71,6 +71,39 @@ describe('settings without a mistake', () => {
   })
 })
 
+describe('what goes to other systems', () => {
+  const stream = (text: string) => but('areas:\n', `telemetry:\n  record: ${text}\nareas:\n`)
+  test('is nothing, or the record as a stream to an address or into a file', () => {
+    expect(read(SOUND).telemetry).toEqual({ record: null })
+    expect(read(but('areas:\n', 'telemetry:\nareas:\n')).telemetry).toEqual({ record: null })
+    expect(read(stream('{ url: https://logs.example.com/in, headers: { Authorization: { env: CLIENT_SECRET } } }')).telemetry.record).toEqual({
+      to: { kind: 'https', target: { url: 'https://logs.example.com/in', headers: { Authorization: 'hidden-word' }, tls: {} } },
+      personalData: false,
+    })
+    expect(read(stream('{ file: ./record.jsonl, personalData: true }')).telemetry.record).toEqual({ to: { kind: 'file', path: join(folder, 'record.jsonl') }, personalData: true })
+    expect(read(stream('{ url: http://collector:4318/in, requireTls: false }')).telemetry.record).toMatchObject({ to: { target: { url: 'http://collector:4318/in' } } })
+  })
+
+  test('takes certificates from files', () => {
+    writeFileSync(join(folder, 'ca.pem'), '-----BEGIN CERTIFICATE-----\nMII\n-----END CERTIFICATE-----\n')
+    writeFileSync(join(folder, 'key.pem'), '-----BEGIN PRIVATE KEY-----\nhidden-word\n-----END PRIVATE KEY-----\n')
+    const { to } = read(stream('{ url: https://logs.example.com, ca: { file: ca.pem }, certificate: { file: ca.pem }, key: { file: key.pem } }')).telemetry.record!
+    expect(to).toMatchObject({ target: { tls: { ca: expect.stringContaining('BEGIN CERTIFICATE'), cert: expect.stringContaining('BEGIN CERTIFICATE'), key: expect.stringContaining('PRIVATE KEY') } } })
+    expect(problems(stream('{ url: https://logs.example.com, ca: { file: key.pem } }'))).toMatchObject([{ field: 'telemetry.record.ca', message: expect.stringContaining('is not a certificate in the form PEM') }])
+  })
+
+  test.each([
+    ['nowhere', '{ personalData: true }', 'telemetry.record', 'needs "url" or "file", and not both'],
+    ['two places', '{ url: https://logs.example.com, file: x }', 'telemetry.record', 'needs "url" or "file", and not both'],
+    ['no encryption', '{ url: http://logs.example.com/in }', 'telemetry.record.url', 'has to begin with https://'],
+    ['a password in the address', '{ url: https://me:hidden-word@logs.example.com, requireTls: false }', 'telemetry.record.url', 'has no name, password'],
+    ['a key in the file', '{ url: https://logs.example.com, headers: { Authorization: hidden-word } }', 'telemetry.record.headers.Authorization', 'is a secret, so it does not stand in this file'],
+    ['half a pair', '{ url: https://logs.example.com, certificate: { file: ca.pem } }', 'telemetry.record', 'needs "certificate" and "key" together'],
+  ])('refuses %s', (_, text, field, message) => {
+    expect(problems(stream(text))).toMatchObject([{ field, message: expect.stringContaining(message) }])
+  })
+})
+
 describe('the record', () => {
   test('stays for ever and has no copies, unless the settings say something else', () => {
     const plain = read(SOUND)

@@ -1,0 +1,127 @@
+/**
+ * Brings every new event of the record to a receiver (CNS-5), beside the runs and never in their way: the events wait in the database, so
+ * one that is away gets everything later, and a restart loses nothing. An event can come twice, after an answer that got lost.
+ */
+import type { Clock } from '../contracts/index.ts'
+import { deleteUnsentEvents, leaveReceiver, listAreasWithUnsent, listUnsentEvents, takeReceiver, type ReceiverName, type Store, type UnsentEvent } from '../store/index.ts'
+import { NotSent } from './post.ts'
+
+export interface Receiver {
+  readonly name: ReceiverName
+  /**
+   * Sends events of one area, and calls `had` for those that the receiver has. It rejects when the rest has to be sent later. Those that
+   * are gone are among them, so that they can be skipped.
+   */
+  send(areaId: string, events: readonly UnsentEvent[], had: (events: readonly UnsentEvent[]) => Promise<void>, signal: AbortSignal): Promise<void>
+}
+
+export interface FollowerOptions {
+  store: Store
+  clock: Clock
+  /** The name of this program among several with the same database. */
+  program: string
+  receiver: Receiver
+  /** The receiver did not take something: at the first time, and then at each hour of it. */
+  onAway(away: { receiver: ReceiverName; code: string; since: Date; areas: string[] }): void
+  onBack(back: { receiver: ReceiverName; awayMs: number }): void
+  /** Something is wrong here and not at the receiver, such as a database that is away. */
+  onError(err: unknown): void
+}
+
+/** How often it looks for something new. */
+const LOOK_MS = 2000
+/** Of several programs, the next one goes on so long after the end of the one that sent. Longer than any sending takes. */
+const TAKEN_MS = 60_000
+const FIRST_WAIT_MS = 1000
+const LONGEST_WAIT_MS = 60_000
+const SAY_AGAIN_MS = 3_600_000
+const AT_ONCE = 200
+
+export class Follower {
+  private readonly over = new AbortController()
+  private working: Promise<void> = Promise.resolve()
+  private takenUntil = 0
+  private away: { since: Date; said: number; code: string } | null = null
+  private waitMs = FIRST_WAIT_MS
+
+  constructor(private readonly options: FollowerOptions) {}
+
+  start(): void {
+    this.working = this.run()
+  }
+
+  /** Ends it. What was not sent is sent by the next program. */
+  async stop(): Promise<void> {
+    this.over.abort()
+    await this.working
+    if (this.takenUntil > 0) await this.options.store.asAdministrator((tx) => leaveReceiver(tx, this.name, this.options.program), 'telemetry.leave').catch(() => {})
+  }
+
+  /** Sends what is there now. False: another program does it. It rejects when the receiver does not take something. */
+  async sendAll(): Promise<boolean> {
+    const { store, receiver } = this.options
+    for (;;) {
+      if (!(await this.take())) return false
+      const areas = await store.asAdministrator((tx) => listAreasWithUnsent(tx, receiver.name), 'telemetry.areas')
+      if (areas.length === 0) return true
+      for (const areaId of areas) {
+        this.over.signal.throwIfAborted()
+        if (!(await this.take())) return false
+        const events = await store.inArea(areaId, (tx) => listUnsentEvents(tx, receiver.name, AT_ONCE), 'telemetry.read')
+        const had = (some: readonly UnsentEvent[]) => (some.length === 0 ? Promise.resolve() : store.inArea(areaId, (tx) => deleteUnsentEvents(tx, receiver.name, some.map(({ id }) => id)), 'telemetry.sent'))
+        try {
+          await receiver.send(areaId, events, had, this.over.signal)
+        } catch (err) {
+          if (err instanceof NotSent) this.isAway(err.code, areas)
+          throw err
+        }
+        this.isBack()
+      }
+    }
+  }
+
+  private get name(): ReceiverName {
+    return this.options.receiver.name
+  }
+
+  private async run(): Promise<void> {
+    const { signal } = this.over
+    while (!signal.aborted) {
+      let wait = LOOK_MS
+      try {
+        await this.sendAll()
+        this.waitMs = FIRST_WAIT_MS
+      } catch (err) {
+        if (signal.aborted) return
+        if (!(err instanceof NotSent)) this.options.onError(err)
+        wait = this.waitMs
+        this.waitMs = Math.min(this.waitMs * 2, LONGEST_WAIT_MS)
+      }
+      await this.options.clock.waitUntil(new Date(this.options.clock.now().getTime() + wait), signal).catch(() => {})
+    }
+  }
+
+  /** Takes the receiver for this program, or keeps it. It asks the database once in a while, and not for each batch. */
+  private async take(): Promise<boolean> {
+    const now = this.options.clock.now()
+    if (this.takenUntil - now.getTime() > TAKEN_MS / 2) return true
+    const until = new Date(now.getTime() + TAKEN_MS)
+    const isTaken = await this.options.store.asAdministrator((tx) => takeReceiver(tx, this.name, { by: this.options.program, now, until }), 'telemetry.take')
+    this.takenUntil = isTaken ? until.getTime() : 0
+    return isTaken
+  }
+
+  private isAway(code: string, areas: string[]): void {
+    const now = this.options.clock.now()
+    this.away ??= { since: now, said: Number.NEGATIVE_INFINITY, code }
+    if (now.getTime() - this.away.said < SAY_AGAIN_MS && this.away.code === code) return
+    Object.assign(this.away, { said: now.getTime(), code })
+    this.options.onAway({ receiver: this.name, code, since: this.away.since, areas })
+  }
+
+  private isBack(): void {
+    if (!this.away) return
+    this.options.onBack({ receiver: this.name, awayMs: this.options.clock.now().getTime() - this.away.since.getTime() })
+    this.away = null
+  }
+}

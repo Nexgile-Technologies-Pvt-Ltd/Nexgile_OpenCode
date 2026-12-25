@@ -201,3 +201,44 @@ export async function isRunMarked(tx: AreaTx, runId: string): Promise<boolean> {
     select 1 from run_events where area_id = ${tx.area} and run_id = ${runId} and type = 'content.checked' and (details is null or details -> 'raisesApproval' = 'true'::jsonb) limit 1`
   return rows.length > 0
 }
+
+/** A system of the customer that hears of every new event: the stream of the record (CNS-5). */
+export type ReceiverName = 'record'
+
+/** An event that a receiver has not had yet. */
+export interface UnsentEvent {
+  /** Of this note, not of the event. */
+  id: string
+  number: number
+  about:
+    | { kind: 'run'; runId: string; caseId: string; package: string; workflow: string; isTest: boolean; event: RunEventRow }
+    | { kind: 'area'; event: AreaEventRow }
+    /** Its record was deleted before it was sent. */
+    | { kind: 'gone' }
+}
+
+/** What a receiver has not had yet, in the order in which it was added. Within a run that is the order of its events. */
+export async function listUnsentEvents(tx: AreaTx, receiver: ReceiverName, limit?: number): Promise<UnsentEvent[]> {
+  const rows = await sqlOf(tx)<{ id: string; noted: number; run: string | null; case: string | null; package: string | null; workflow: string | null; is_test: boolean | null } & RawRunEvent & { area_type: string | null }>`
+    select u.id::text as id, u.number as noted, u.run_id as run, r.case_id as case, r.package, r.workflow, r.is_test, a.type as area_type,
+      coalesce(e.number, a.number) as number, e.key, coalesce(e.at, a.at) as at, coalesce(e.type, a.type) as type, coalesce(e.v, a.v) as v,
+      coalesce(e.actor_kind, a.actor_kind) as actor_kind, coalesce(e.actor_id, a.actor_id) as actor_id, e.release_digest,
+      coalesce(e.details, a.details)::text as details, e.details_digest, e.details_size, e.private,
+      coalesce(e.previous_digest, a.previous_digest) as previous_digest, coalesce(e.digest, a.digest) as digest
+    from (select * from unsent_events where area_id = ${tx.area} and receiver = ${receiver} order by id limit ${pageSize(limit, 1000, 200)}) u
+      left join run_events e on e.area_id = u.area_id and e.run_id = u.run_id and e.number = u.number
+      left join runs r on r.area_id = u.area_id and r.id = u.run_id
+      left join area_events a on u.run_id is null and a.area_id = u.area_id and a.number = u.number
+    order by u.id`
+  return rows.map((row): UnsentEvent => {
+    const { id, noted: number } = row
+    if (row.digest === null) return { id, number, about: { kind: 'gone' } }
+    if (row.run === null) return { id, number, about: { kind: 'area', event: toAreaEvent(row as unknown as RawAreaEvent) } }
+    return { id, number, about: { kind: 'run', runId: row.run, caseId: row.case!, package: row.package!, workflow: row.workflow!, isTest: row.is_test!, event: toEvent(row.run, row) } }
+  })
+}
+
+/** The receiver has them. */
+export async function deleteUnsentEvents(tx: AreaTx, receiver: ReceiverName, ids: readonly string[]): Promise<void> {
+  await sqlOf(tx)`delete from unsent_events where area_id = ${tx.area} and receiver = ${receiver} and id = any (string_to_array(${ids.join(',')}, ',')::bigint[])`
+}

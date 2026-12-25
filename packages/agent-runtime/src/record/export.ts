@@ -5,7 +5,7 @@
 
 import type { Json, RunScope } from '../contracts/index.ts'
 import { canonicalJson } from '../ledger/key.ts'
-import { type AreaEventRow, followAreaEvents, listRecordLists, listRunEvents, listRunRecordEnds, listRunsOfList, type Store } from '../store/index.ts'
+import { type AreaEventRow, followAreaEvents, listRecordLists, listRunEvents, listRunRecordEnds, listRunsOfList, type RunEventRow, type Store } from '../store/index.ts'
 import type { RuntimeKeys } from './case-keys.ts'
 import { listFile } from './lists.ts'
 import { openRow, readCaseKey } from './run-record.ts'
@@ -50,8 +50,8 @@ export async function exportRecords(options: ExportOptions, scope: { areaId: str
     for (let after = 0; ; ) {
       const page: AreaEventRow[] = await store.inArea(areaId, (tx) => followAreaEvents(tx, { after, limit: EVENTS_AT_ONCE }), 'record.export')
       if (page.length === 0) break
-      for (const { at, ...event } of page) {
-        await writeLine({ kind: 'area-event', areaId, at: at.toISOString(), ...event } as unknown as Json)
+      for (const event of page) {
+        await writeLine(areaEventLine(areaId, event))
         count.areaEvents++
         after = event.number
       }
@@ -70,6 +70,16 @@ export async function exportRecords(options: ExportOptions, scope: { areaId: str
   }
 }
 
+/** An event of an area as a line of the record: in an export, and in the stream to the customer's own system. */
+export const areaEventLine = (areaId: string, { at, ...event }: AreaEventRow): Json => ({ kind: 'area-event', areaId, at: at.toISOString(), ...event }) as unknown as Json
+
+/** An event of a run as a line. `opened`: with the personal data of the case, as far as its key is there. Null: without it. */
+export async function runEventLine(store: Pick<Store, 'load' | 'objects'>, run: Omit<RunScope, 'releaseDigest'>, row: RunEventRow, opened: { caseKey: Uint8Array | null } | null): Promise<Json> {
+  const { personalDataDeleted, ...event } = await openRow(store, run, row, opened?.caseKey ?? null)
+  const personalData = personalDataDeleted ? { personalData: opened ? 'deleted' : 'left out' } : {}
+  return { kind: 'run-event', key: row.key, ...event, ...personalData } as unknown as Json
+}
+
 async function exportRun({ store, keys }: ExportOptions, run: Omit<RunScope, 'releaseDigest'>, writeLine: (value: Json) => Promise<void> | void): Promise<number> {
   const caseKey = keys ? await store.inArea(run.areaId, (tx) => readCaseKey(keys, tx, run), 'record.export') : null
   let count = 0
@@ -77,9 +87,7 @@ async function exportRun({ store, keys }: ExportOptions, run: Omit<RunScope, 're
     const page = await store.inArea(run.areaId, (tx) => listRunEvents(tx, run.runId, { after, limit: EVENTS_AT_ONCE }), 'record.export')
     if (page.length === 0) return count
     for (const row of page) {
-      const { personalDataDeleted, ...event } = await openRow(store, run, row, caseKey)
-      const personalData = personalDataDeleted ? { personalData: keys ? 'deleted' : 'left out' } : {}
-      await writeLine({ kind: 'run-event', key: row.key, ...event, ...personalData } as unknown as Json)
+      await writeLine(await runEventLine(store, run, row, keys ? { caseKey } : null))
       after = row.number
       count++
     }

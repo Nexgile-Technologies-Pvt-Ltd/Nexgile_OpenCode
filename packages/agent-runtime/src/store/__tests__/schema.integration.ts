@@ -251,15 +251,15 @@ describe('the rights of the program', () => {
         exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = 'area_id' and not a.attisdropped) as has_area,
         has_table_privilege(${PROGRAM_ROLE}, c.oid, 'update') as can_update, has_table_privilege(${PROGRAM_ROLE}, c.oid, 'delete') as can_delete, has_table_privilege(${PROGRAM_ROLE}, c.oid, 'truncate') as can_truncate
       from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' order by 1`) as Array<{ name: string; guarded: boolean; has_policy: boolean; first_key: string; has_area: boolean; can_update: boolean; can_delete: boolean; can_truncate: boolean }>
-    const ofTheRuntime = ['people', 'program_versions', 'schema_migrations', 'sign_ins']
+    const ofTheRuntime = ['people', 'program_versions', 'receivers', 'schema_migrations', 'sign_ins']
     expect(tables.filter((x) => !x.has_area && x.name !== 'areas').map((x) => x.name)).toEqual(ofTheRuntime)
     for (const table of tables.filter((x) => !ofTheRuntime.includes(x.name))) {
       expect([table.name, table.guarded, table.has_policy]).toEqual([table.name, true, true])
       // `areas` is the area; a stop may be of the whole Runtime
       expect([table.name, table.first_key]).toEqual([table.name, table.name === 'areas' || table.name === 'stops' ? 'id' : 'area_id'])
     }
-    expect(tables.filter((x) => !x.can_update).map((x) => x.name)).toEqual(['area_events', 'decisions', 'hidden_values', 'program_versions', 'question_files', 'record_list_runs', 'record_lists', 'run_events', 'schema_migrations'])
-    expect(tables.filter((x) => x.can_delete).map((x) => x.name)).toEqual(['area_roles', 'connections', 'entry_states', 'event_waits', 'hidden_values', 'notices', 'observations', 'question_files', 'releases', 'secrets', 'sign_ins', 'trigger_events', 'troubles'])
+    expect(tables.filter((x) => !x.can_update).map((x) => x.name)).toEqual(['area_events', 'decisions', 'hidden_values', 'program_versions', 'question_files', 'record_list_runs', 'record_lists', 'run_events', 'schema_migrations', 'unsent_events'])
+    expect(tables.filter((x) => x.can_delete).map((x) => x.name)).toEqual(['area_roles', 'connections', 'entry_states', 'event_waits', 'hidden_values', 'notices', 'observations', 'question_files', 'receivers', 'releases', 'secrets', 'sign_ins', 'trigger_events', 'troubles', 'unsent_events'])
     expect(tables.filter((x) => x.can_truncate)).toEqual([])
     // a foreign key to a row of an area holds the area, so that it cannot point into another one
     const keys = (await owner`

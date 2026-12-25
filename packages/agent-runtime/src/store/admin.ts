@@ -5,6 +5,7 @@
 import type { Json } from '../contracts/json.ts'
 import { toArea, type AreaRow } from './areas.ts'
 import { all, one, sqlOf, type AdminTx } from './internal.ts'
+import type { ReceiverName } from './events.ts'
 import type { Role } from './people.ts'
 import type { StopRow } from './stops.ts'
 import type { Stop } from '../contracts/stops.ts'
@@ -225,4 +226,42 @@ export async function areasWithStarts(tx: AdminTx, now: Date): Promise<string[]>
   const rows = await sqlOf(tx)<{ area_id: string }>`
     select area_id from triggers where next_at <= ${now} and paused_at is null union select area_id from trigger_events where state in ('kept', 'waiting') order by 1`
   return rows.map((row) => row.area_id)
+}
+
+/**
+ * Who hears of new events from now on (CNS-5). One that was there goes on where it stood; what was noted for one that is left out is
+ * deleted. Gives the salt of each.
+ */
+export async function putReceivers(tx: AdminTx, names: readonly ReceiverName[], at: Date): Promise<Map<ReceiverName, Uint8Array>> {
+  const sql = sqlOf(tx)
+  for (const name of names) await sql`insert into receivers (name, since, salt) values (${name}, ${at}, ${crypto.getRandomValues(new Uint8Array(32))}) on conflict (name) do nothing`
+  const gone = await sql<{ name: string }>`delete from receivers where name <> all (string_to_array(${names.join(',')}, ',')) returning name`
+  if (gone.length > 0) await sql`delete from unsent_events where receiver <> all (string_to_array(${names.join(',')}, ','))`
+  return new Map((await sql<{ name: ReceiverName; salt: Uint8Array }>`select name, salt from receivers`).map(({ name, salt }) => [name, new Uint8Array(salt)]))
+}
+
+/** Of several programs, one sends to a receiver. False: another one does until its time is over. */
+export async function takeReceiver(tx: AdminTx, name: ReceiverName, taken: { by: string; now: Date; until: Date }): Promise<boolean> {
+  return (
+    (await sqlOf(tx)`
+      update receivers set taken_by = ${taken.by}, taken_until = ${taken.until}
+      where name = ${name} and (taken_by is null or taken_by = ${taken.by} or taken_until <= ${taken.now}) returning name`).length > 0
+  )
+}
+
+export async function leaveReceiver(tx: AdminTx, name: ReceiverName, by: string): Promise<void> {
+  await sqlOf(tx)`update receivers set taken_by = null, taken_until = null where name = ${name} and taken_by = ${by}`
+}
+
+/** The areas with events that a receiver has not had yet. */
+export async function listAreasWithUnsent(tx: AdminTx, name: ReceiverName): Promise<string[]> {
+  return (await sqlOf(tx)<{ id: string }>`select id from areas a where exists (select 1 from unsent_events u where u.area_id = a.id and u.receiver = ${name}) order by id`).map(({ id }) => id)
+}
+
+/** What each receiver has not had yet, and since when. */
+export async function countUnsent(tx: AdminTx): Promise<Array<{ receiver: ReceiverName; events: number; oldestAt: Date | null }>> {
+  return all(
+    await sqlOf(tx)<{ receiver: ReceiverName; events: number; oldestAt: Date | null }>`
+      select r.name as receiver, count(u.id)::int as events, min(u.at) as "oldestAt" from receivers r left join unsent_events u on u.receiver = r.name group by r.name order by r.name`,
+  )
 }
