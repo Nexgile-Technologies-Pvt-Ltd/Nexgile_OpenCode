@@ -40,6 +40,7 @@ describe('the start', () => {
       ['sales', 'Sales', 'America/New_York', null],
     ])
     expect(t.lines.map((line) => line.event)).toContain('database_migrated')
+    expect(t.lines.filter((line) => line.event === 'part_started').map((line) => line.part)).toEqual(['engine', 'inbox'])
     expect(t.lines.find((line) => line.event === 'listening')).toMatchObject({ level: 'info', areas: 2 })
     await program.stop()
   })
@@ -265,6 +266,6 @@ describe('as a program of its own', () => {
     expect(await child.exited).toBe(2)
     const text = await new Response(child.stderr).text()
     expect(text).toContain('listen (line 3): is not an address with a port')
-    expect(text).toContain('areas.finance.timeZone (line 20): is not a time zone')
+    expect(text).toContain('areas.finance.timeZone (line 22): is not a time zone')
   }, 30_000)
 })

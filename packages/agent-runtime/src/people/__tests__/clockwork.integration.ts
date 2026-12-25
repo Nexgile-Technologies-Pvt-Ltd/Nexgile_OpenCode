@@ -14,6 +14,7 @@ const mailer: Mailer = {
     if (answer) throw answer
     mails.push(mail)
   },
+  check: async () => {},
   async close() {},
 }
 const newClockwork = (mail = true) =>
@@ -242,7 +243,7 @@ describe('emails', () => {
 
   test('a mail server that does not answer: tried again later, eight times in all, then given up', async () => {
     await asked({ people: { ...refundRequest(w, 'x').people, role: 'person:ada', standInRole: null, end: new Date(w.clock.at + 400 * HOUR).toISOString() } })
-    answers = Array.from({ length: 20 }, () => new MailDelayed('451: later'))
+    answers = Array.from({ length: 20 }, () => new MailDelayed('451: later', '451'))
     const tries: number[] = []
     const start = w.clock.at
     for (let minute = 0; minute < 24 * 60; minute += 5) {
@@ -254,12 +255,12 @@ describe('emails', () => {
     expect(tries).toEqual([0, 5, 15, 35, 75, 155, 315, 635])
     expect(tries).toHaveLength(MOST_TRIES)
     expect((await w.sql`select result from notices`)[0]).toEqual({ result: 'given_up' })
-    expect(w.warnings.at(-1)).toEqual({ event: 'people.mail_failed', details: { person: 'ada', tries: 8, isGivenUp: 'true', error: '451: later' } })
+    expect(w.warnings.at(-1)).toEqual({ event: 'people.mail_failed', details: { person: 'ada', tries: 8, ends: 'given_up', error: '451' } })
   })
 
   test('an address that the server refuses is not tried again, and the others get theirs', async () => {
     await asked()
-    answers = [new MailRefused('550: no such mailbox')]
+    answers = [new MailRefused('550: no such mailbox', '550')]
     await newClockwork().round()
     expect(mails).toHaveLength(1)
     expect(((await w.sql`select result from notices order by result`) as Array<{ result: string }>).map(r => r.result)).toEqual(['refused', 'sent'])
@@ -280,7 +281,7 @@ describe('emails', () => {
   test('a program that stops while it sends: another one sends it after five minutes, with the same id', async () => {
     const { id } = await asked({ people: { ...refundRequest(w, 'x').people, role: 'person:ada', standInRole: null } })
     let first = ''
-    const stuck: Mailer = { send: mail => { first = mail.id; return new Promise(() => {}) }, close: async () => {} }
+    const stuck: Mailer = { send: mail => { first = mail.id; return new Promise(() => {}) }, check: async () => {}, close: async () => {} }
     void new InboxClockwork({ ...w.deps, clock: { now: w.clock.now, waitUntil: async () => {} } }, { mail: { mailer: stuck, address: 'https://a.example' } }).round()
     while (first === '') await Bun.sleep(5)
     await newClockwork().round()

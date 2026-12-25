@@ -16,21 +16,43 @@ export interface Mail {
 
 export interface Mailer {
   send(mail: Mail): Promise<void>
+  /** Throws `MailDelayed` when nothing can be sent at this moment. Sends nothing. */
+  check(): Promise<void>
   close(): Promise<void>
 }
 
+class MailError extends Error {
+  /** `code` is what a log may hold: `550`, `550_5_1_1` or `ECONNREFUSED`. The text of the server's answer can name a person. */
+  constructor(message: string, readonly code: string) {
+    super(message)
+  }
+}
+
 /** The mail server takes this mail never: the address does not exist, or the server does not send for us. */
-export class MailRefused extends Error {
+export class MailRefused extends MailError {
   override readonly name = 'MailRefused'
 }
 
 /** Another try may work: no connection, a busy server, a mailbox that is full. */
-export class MailDelayed extends Error {
+export class MailDelayed extends MailError {
   override readonly name = 'MailDelayed'
 }
 
 const TIMEOUT_MS = 10_000
 const withoutAddresses = (text: string): string => text.replace(/[^\s<>"'@]+@[^\s<>"'@]+/g, '(address)').slice(0, 300)
+
+/** What went wrong with the mail server, as one of the two errors above. */
+function asMailError(error: unknown): MailError {
+  const { code, responseCode, response, command, message } = error as { code?: string; responseCode?: number; response?: string; command?: string; message?: string }
+  const said = withoutAddresses(`${responseCode ?? code ?? 'error'}: ${response ?? message ?? ''}`)
+  const detail = /^\d{3}[ -](\d\.\d{1,3}\.\d{1,3})\b/.exec(response ?? '')?.[1]?.replaceAll('.', '_')
+  // `ESOCKET` says less than the `ECONNREFUSED` in the words of the operating system
+  const word = responseCode === undefined ? (/\bE[A-Z]{4,20}\b/.exec(message ?? '')?.[0] ?? code ?? 'unknown') : `${responseCode}${detail === undefined ? '' : `_${detail}`}`
+  // Without an answer of the server, `EENVELOPE` means that the address is none. A no to the login or to the sender is a fault of the
+  // settings, and says nothing about this mail: it goes out once they are right.
+  const isForEver = responseCode === undefined ? code === 'EENVELOPE' : responseCode >= 500 && (command === 'RCPT TO' || command === 'DATA')
+  return isForEver ? new MailRefused(said, word) : new MailDelayed(said, word)
+}
 
 export interface SmtpOptions {
   /** `smtps://user:password@mail.example.com`, or `smtp://…`. A secret: it is never logged. */
@@ -70,11 +92,15 @@ export function smtpMailer(options: SmtpOptions): Mailer {
           disableFileAccess: true,
         })
       } catch (error) {
-        const { code, responseCode, response, message } = error as { code?: string; responseCode?: number; response?: string; message?: string }
-        const said = withoutAddresses(`${responseCode ?? code ?? 'error'}: ${response ?? message ?? ''}`)
-        // without an answer of the server, `EENVELOPE` means that the address is none
-        if (responseCode === undefined ? code === 'EENVELOPE' : responseCode >= 500) throw new MailRefused(said)
-        throw new MailDelayed(said)
+        throw asMailError(error)
+      }
+    },
+    async check() {
+      try {
+        await transport.verify()
+      } catch (error) {
+        const { message, code } = asMailError(error)
+        throw new MailDelayed(message, code)
       }
     },
     async close() {
@@ -92,6 +118,11 @@ export function fileMailer(folder: string): Mailer {
       // whoever reads the folder never sees half of a mail
       await writeFile(`${file}.part`, `To: ${mail.to}\nSubject: ${mail.subject}\n\n${mail.text}`)
       await rename(`${file}.part`, file)
+    },
+    async check() {
+      await mkdir(folder, { recursive: true }).catch((error: NodeJS.ErrnoException) => {
+        throw new MailDelayed('The folder for the emails cannot be made', error.code ?? 'unknown')
+      })
     },
     async close() {},
   }

@@ -5,11 +5,13 @@
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import { systemClock } from '@nexgile/agent-runtime/clock'
 import { migrateEngine } from '@nexgile/agent-runtime/engine'
+import { StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { closeArea, FolderObjects, listAreas, migrateStore, openStore, putArea, S3Objects, StoreError, type ObjectStore, type Store } from '@nexgile/agent-runtime/store'
 import { createEngine, enginePart } from './engine-part.ts'
 import { keyCaller } from './http/caller.ts'
 import { requestHandler } from './http/handler.ts'
 import { RouteTable, type Route } from './http/routes.ts'
+import { createInbox } from './inbox-part.ts'
 import { errorWords, jsonLog, type Log } from './log.ts'
 import { startParts, STOP_MS, stopParts, type Part } from './parts.ts'
 import { ROUTES } from './routes/index.ts'
@@ -32,10 +34,10 @@ export interface ProgramOptions {
   routes?: readonly Route[]
 }
 
-export type PartsBase = Pick<Runtime, 'settings' | 'store' | 'engine' | 'log' | 'clock'>
+export type PartsBase = Pick<Runtime, 'settings' | 'store' | 'record' | 'engine' | 'approvals' | 'questions' | 'log' | 'clock'> & { inbox: Part }
 
 /** What works by itself, in the order in which it starts. */
-const partsOf = ({ engine, clock }: PartsBase): Part[] => [enginePart(engine, clock)]
+const partsOf = ({ engine, inbox, clock }: PartsBase): Part[] => [enginePart(engine, clock), inbox]
 
 export interface Program {
   readonly runtime: Runtime
@@ -100,8 +102,10 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
   try {
     await putAreas(settings, store, log, clock.now())
     const engine = createEngine({ settings, objects, log, clock })
-    const parts = (options.parts ?? partsOf)({ settings, store, engine, log, clock })
-    const runtime: Runtime = { settings, store, engine, clock, log, version: VERSION, parts, stopping: false }
+    const record = new StoredRunRecord({ store, clock, keys: settings.encryptionKeys })
+    const { part: inbox, approvals, questions } = createInbox({ settings, store, record, engine, log, clock })
+    const parts = (options.parts ?? partsOf)({ settings, store, record, engine, approvals, questions, inbox, log, clock })
+    const runtime: Runtime = { settings, store, record, engine, approvals, questions, clock, log, version: VERSION, parts, stopping: false }
     await startParts(runtime.parts, log, clock)
 
     let running = 0

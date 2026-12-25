@@ -13,6 +13,8 @@ signIn:
   issuer: https://sign-in.example.com
   clientId: agents
   clientSecret: { env: CLIENT_SECRET }
+mail:
+  folder: ./mail
 studio:
   address: https://studio.example.com
 areas:

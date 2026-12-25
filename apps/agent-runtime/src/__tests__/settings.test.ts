@@ -35,6 +35,7 @@ describe('settings without a mistake', () => {
       database: { url: ENV.DB_URL, ownerUrl: ENV.DB_OWNER_URL, connections: 10 },
       objects: { kind: 'folder', folder: join(folder, 'objects') },
       signIn: { issuer: 'https://sign-in.example.com', clientId: 'agents', clientSecret: 'hidden-word', scopes: ['openid', 'profile', 'email', 'offline_access'], groupsClaim: 'groups', trustAddresses: false, sessionHours: 12 },
+      mail: { kind: 'folder', folder: join(folder, 'mail') },
       studio: { address: 'https://studio.example.com' },
     })
     expect(settings.encryptionKeys).toEqual({ current: 'key-1', keys: new Map([['key-1', Buffer.alloc(32, 7)]]) })
@@ -42,10 +43,11 @@ describe('settings without a mistake', () => {
     expect(settings.areas[0]!.roles.approver).toEqual({ groups: ['finance-leads'], people: [] })
   })
 
-  test('the port, Studio, the owner and the client secret may be left out', () => {
-    const settings = read(SOUND.replace('listen: 127.0.0.1:0\n', '').replace(/studio:\n.*\n/, '').replace(/ {2}ownerUrl.*\n/, '').replace(/ {2}clientSecret.*\n/, ''))
+  test('the port, Studio, the emails, the owner and the client secret may be left out', () => {
+    const settings = read(SOUND.replace(/mail:\n.*\n/, '').replace('listen: 127.0.0.1:0\n', '').replace(/studio:\n.*\n/, '').replace(/ {2}ownerUrl.*\n/, '').replace(/ {2}clientSecret.*\n/, ''))
     expect(settings.listen).toEqual({ host: '127.0.0.1', port: 4150 })
     expect(settings.studio).toBeNull()
+    expect(settings.mail).toBeNull()
     expect(settings.database.ownerUrl).toBeNull()
     expect(settings.signIn.clientSecret).toBeNull()
   })
@@ -65,6 +67,35 @@ describe('settings without a mistake', () => {
   test('a bucket in place of a folder', () => {
     const s3 = '  s3: { bucket: agents, endpoint: https://s3.example.com, region: eu-1, prefix: nexgile/, accessKeyId: { env: DB_URL }, secretAccessKey: { env: CLIENT_SECRET } }'
     expect(read(but('  folder: ./objects', s3)).objects).toEqual({ kind: 's3', bucket: 'agents', endpoint: 'https://s3.example.com', region: 'eu-1', prefix: 'nexgile/', accessKeyId: ENV.DB_URL!, secretAccessKey: 'hidden-word' })
+  })
+})
+
+describe('the mail server', () => {
+  const SMTP = "  smtp: { url: { env: SMTP_URL }, from: 'Agents <agents@example.com>' }"
+  const smtp = (url: string, change: (text: string) => string = (text) => text) => ({ text: change(but('  folder: ./mail', SMTP)), env: { ...ENV, SMTP_URL: url } })
+
+  test('has its address with the login as a secret, and must encrypt unless the settings say no', () => {
+    const { text, env } = smtp('smtps://agents:made-up%23@mail.example.com')
+    expect(read(text, env).mail).toEqual({ kind: 'smtp', url: 'smtps://agents:made-up%23@mail.example.com', from: 'Agents <agents@example.com>', requireTls: true })
+    const plain = smtp('smtp://127.0.0.1:25', (t) => t.replace("'Agents <agents@example.com>'", 'agents@localhost, requireTls: false'))
+    expect(read(plain.text, plain.env).mail).toEqual({ kind: 'smtp', url: 'smtp://127.0.0.1:25', from: 'agents@localhost', requireTls: false })
+  })
+
+  const wrong: Array<[what: string, url: string, from: string, to: string, field: string, says: string]> = [
+    ['another kind of address', 'https://mail.example.com', '', '', 'mail.smtp.url', 'begins with smtps://'],
+    ['a password with a sign that ends the address', 'smtps://agents:hidden-word#1@mail.example.com', '', '', 'mail.smtp.url', '"%23"'],
+    ['the address in the file', 'smtps://mail.example.com', '{ env: SMTP_URL }', 'smtps://a:hidden-word@mail.example.com', 'mail.smtp.url', 'is a secret'],
+    ['no sender', 'smtps://mail.example.com', ", from: 'Agents <agents@example.com>'", '', 'mail.smtp.from', 'is missing'],
+    ['a sender without an address', 'smtps://mail.example.com', 'Agents <agents@example.com>', 'Agents', 'mail.smtp.from', 'is not a sender'],
+    ['a sender on two lines', 'smtps://mail.example.com', "'Agents <agents@example.com>'", '"A\\r\\nBcc: x <agents@example.com>"', 'mail.smtp.from', 'is not a sender'],
+    ['a server and a folder', 'smtps://mail.example.com', '  smtp:', '  folder: ./mail\n  smtp:', 'mail', 'needs "smtp" or "folder", and not both'],
+    ['neither', 'smtps://mail.example.com', SMTP, '  {}', 'mail', 'needs "smtp" or "folder", and not both'],
+  ]
+  test.each(wrong)('%s', (_, url, from, to, field, says) => {
+    const { text, env } = smtp(url, (t) => t.replace(from, to))
+    const found = problems(text, env)
+    expect(found.map((p) => p.field)).toEqual([field])
+    expect(found[0]!.message).toContain(says)
   })
 })
 

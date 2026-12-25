@@ -1,10 +1,10 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
-import { createServer, type Server } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileMailer, inboxLink, MailDelayed, MailRefused, smtpMailer } from '../index.ts'
 import { mailText, type Line } from '../mail/texts.ts'
+import { startMailServer, type TestMailServer } from '../testing/index.ts'
 
 const line = (change: Partial<Line> = {}): Line => ({ about: 'approval', kind: 'asked', until: new Date('2027-01-06T09:00:00Z'), link: 'https://agents.example.com/areas/finance/inbox/a1', ...change })
 const area = { name: 'Finance', timeZone: 'Europe/Berlin' }
@@ -53,47 +53,15 @@ test('a mailer that writes files, for a machine without a mail server', async ()
 })
 
 describe('a mail server', () => {
-  let server: Server
-  let port = 0
-  /** The answer to `RCPT TO`. `hang` closes the line. */
-  let recipient = '250 ok'
-  let received = ''
+  let server: TestMailServer
   beforeAll(async () => {
-    server = createServer(socket => {
-      let isData = false
-      socket.on('error', () => {})
-      socket.write('220 test\r\n')
-      socket.on('data', chunk => {
-        const text = chunk.toString()
-        if (isData) {
-          received += text
-          if (received.endsWith('\r\n.\r\n')) {
-            isData = false
-            socket.write('250 kept\r\n')
-          }
-          return
-        }
-        for (const command of text.split('\r\n').filter(Boolean)) {
-          if (/^RCPT/i.test(command) && recipient === 'hang') return socket.destroy()
-          if (/^RCPT/i.test(command)) socket.write(`${recipient}\r\n`)
-          else if (/^DATA/i.test(command)) {
-            isData = true
-            socket.write('354 go on\r\n')
-          } else if (/^QUIT/i.test(command)) socket.end('221 bye\r\n')
-          else socket.write('250 ok\r\n')
-        }
-      })
-    })
-    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
-    port = (server.address() as { port: number }).port
+    server = await startMailServer()
   })
-  afterAll(() => void server.close())
-  beforeEach(() => {
-    received = ''
-    recipient = '250 ok'
-  })
+  afterAll(() => server.stop())
+  beforeEach(() => server.reset())
+  const mailerOf = (requireTls = false, url = server.url) => smtpMailer({ url, from: 'Agents <agents@example.com>', requireTls })
   const send = async (requireTls = false, to = 'mia@acme.test') => {
-    const mailer = smtpMailer({ url: `smtp://127.0.0.1:${port}`, from: 'Agents <agents@example.com>', requireTls })
+    const mailer = mailerOf(requireTls)
     try {
       await mailer.send({ id: 'n-1', to, subject: 'Finance: an approval waits', text: 'Grüße' })
     } finally {
@@ -104,6 +72,7 @@ describe('a mail server', () => {
 
   test('takes the mail as text, with an id that is the same the second time', async () => {
     await send()
+    const received = server.mails.join()
     expect(received).toContain('Message-ID: <n-1@example.com>')
     expect(received).toContain('Auto-Submitted: auto-generated')
     expect(received).toContain('To: mia@acme.test')
@@ -112,22 +81,45 @@ describe('a mail server', () => {
   })
 
   test('says no for ever, or not now, or nothing at all; no address is in the error', async () => {
-    recipient = '550 5.1.1 <mia@acme.test> does not exist'
+    server.answers.recipient = '550 5.1.1 <mia@acme.test> does not exist'
     const refused = await errorOf(send())
     expect(refused).toBeInstanceOf(MailRefused)
     expect(refused!.message).not.toContain('acme.test')
-    recipient = '451 come back later'
+    expect((refused as MailRefused).code).toBe('550_5_1_1')
+    server.answers.recipient = '451 come back later'
     expect(await errorOf(send())).toBeInstanceOf(MailDelayed)
-    recipient = 'hang'
+    server.answers.recipient = 'hang'
     expect(await errorOf(send())).toBeInstanceOf(MailDelayed)
-    recipient = '250 ok'
+    server.answers.recipient = '250 ok'
     // what is no address never reaches the server
     for (const to of ['nobody', '']) expect(await errorOf(send(false, to))).toBeInstanceOf(MailRefused)
   })
 
+  test('refuses the login or the sender: a fault of the settings, so the mail is kept and tried again', async () => {
+    server.answers.login = '535 5.7.8 agents is not known'
+    const noLogin = await errorOf(send())
+    expect(noLogin).toBeInstanceOf(MailDelayed)
+    expect((noLogin as MailDelayed).code).toBe('535_5_7_8')
+    server.answers.login = '235 come in'
+    server.answers.sender = '553 not for you'
+    expect(await errorOf(send())).toBeInstanceOf(MailDelayed)
+  })
+
+  test('is asked at the start whether it takes the login, without a mail', async () => {
+    const check = async (url = server.url) => {
+      const mailer = mailerOf(false, url)
+      return await errorOf(mailer.check()).finally(() => mailer.close())
+    }
+    expect(await check()).toBeNull()
+    expect(server.mails).toEqual([])
+    server.answers.login = '535 no'
+    expect(await check()).toMatchObject({ name: 'MailDelayed', code: '535' })
+    expect(await check('smtp://127.0.0.1:1')).toMatchObject({ name: 'MailDelayed', code: 'ECONNREFUSED' })
+  })
+
   test('that cannot encrypt gets nothing, when encryption is asked for', async () => {
     expect(await errorOf(send(true))).toBeInstanceOf(MailDelayed)
-    expect(received).toBe('')
+    expect(server.mails).toEqual([])
   })
 
   test('an address of another kind, and a sender without an address, are faults of the settings', () => {

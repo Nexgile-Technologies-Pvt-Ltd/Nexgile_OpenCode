@@ -1,6 +1,8 @@
 /** What the routes and the parts of the program share. */
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
+import type { PostgresApprovals, PostgresQuestions } from '@nexgile/agent-runtime/people'
+import type { StoredRunRecord } from '@nexgile/agent-runtime/record'
 import type { Store } from '@nexgile/agent-runtime/store'
 import type { Log } from './log.ts'
 import type { Part } from './parts.ts'
@@ -9,8 +11,12 @@ import type { Settings } from './settings.ts'
 export interface Runtime {
   readonly settings: Settings
   readonly store: Store
+  readonly record: StoredRunRecord
   /** Open once its part has started. */
   readonly engine: PostgresEngine
+  /** What a run asks people for, and what they decide and answer. */
+  readonly approvals: PostgresApprovals
+  readonly questions: PostgresQuestions
   readonly clock: Clock
   readonly log: Log
   readonly version: string

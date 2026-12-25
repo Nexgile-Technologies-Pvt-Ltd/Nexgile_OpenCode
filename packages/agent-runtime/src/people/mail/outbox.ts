@@ -79,7 +79,7 @@ export async function sendNext(deps: PeopleDeps, areaId: string, options: Outbox
   } catch (error) {
     const isRefused = error instanceof MailRefused
     const isLast = taken.tries >= MOST_TRIES
-    deps.log.warn('people.mail_failed', { person: taken.person.id, tries: taken.tries, isGivenUp: String(isRefused || isLast), error: error instanceof Error ? error.message : 'unknown' })
+    deps.log.warn('people.mail_failed', { person: taken.person.id, tries: taken.tries, ends: isRefused ? 'refused' : isLast ? 'given_up' : null, error: codeOf(error) })
     await deps.store.inArea(areaId, async tx => {
       if (isRefused || isLast) await endNotices(tx, taken.ids, isRefused ? 'refused' : 'given_up', deps.clock.now())
       else await delayNotices(tx, taken.ids, new Date(deps.clock.now().getTime() + FIRST_WAIT_MS * 2 ** (taken.tries - 1)))
@@ -88,6 +88,12 @@ export async function sendNext(deps: PeopleDeps, areaId: string, options: Outbox
   }
   await deps.store.inArea(areaId, tx => endNotices(tx, taken.ids, 'sent', deps.clock.now()), 'notices.sent')
   return 'sent'
+}
+
+/** Never the text of an error: an answer of a mail server can name a person. */
+const codeOf = (error: unknown): string => {
+  const code = (error as { code?: unknown } | null)?.code
+  return typeof code === 'string' && /^\w{1,60}$/.test(code) ? code : error instanceof Error ? error.name : 'unknown'
 }
 
 /** Until when the person can do something about it, or null when there is nothing left for them. */

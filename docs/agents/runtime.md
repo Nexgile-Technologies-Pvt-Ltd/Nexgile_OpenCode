@@ -45,6 +45,11 @@ signIn:
   clientId: nexgile-agents
   clientSecret: { env: AGENTS_CLIENT_SECRET }
 
+mail:
+  smtp:
+    url: { env: AGENTS_MAIL_URL }
+    from: Agents <agents@example.com>
+
 studio:
   address: https://app.example.com
 
@@ -79,6 +84,10 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `signIn.groupsClaim` | no | The claim with the groups (`groups`) |
 | `signIn.trustAddresses` | no | `true`: an email address counts although the service does not say that it is verified. Only for a service in which nobody can choose their own address |
 | `signIn.sessionHours` | no | How long a session lasts (12) |
+| `mail.smtp.url` | no, secret | The mail server with its login: `smtps://name:password@mail.example.com`. In the password, `#`, `/` and `@` are written `%23`, `%2F` and `%40`. Without `mail` nobody gets an email, and the inbox shows everything all the same |
+| `mail.smtp.from` | with a server | The sender: `agents@example.com` or `Agents <agents@example.com>` |
+| `mail.smtp.requireTls` | no | `true`: a server that cannot encrypt gets nothing. `false` only for a server on the same machine or in the same closed network |
+| `mail.folder` | no | In place of `smtp`: each email becomes a file in this folder, for trying the Runtime out |
 | `studio.address` | no | Where releases come from. Without it, packages are installed as files |
 | `areas.<id>` | at least one | A part of the company with its own agents, people, connections and limits. The id never changes; it has small letters, digits and `-` |
 | `areas.<id>.timeZone` | yes | Limits "per day" and schedules follow it |
@@ -121,6 +130,8 @@ The routes are described in [runtime-openapi.json](runtime-openapi.json), which 
 | `/health/ready` | 200 when the database, the object store and the engine answer; else 503, with the name of the part that is `down`. 503 too while the program stops |
 
 Both can be asked without a sign-in, and name nothing but the parts. The parts are asked at most every two seconds. When Studio cannot be reached, the program is ready all the same: agents run without it.
+
+At the start the log says `mail_server_does_not_take_emails` when the mail server does not answer or refuses the login, with its code. Emails that wait go out when it is there again. What the emails say is in [approvals.md](approvals.md#emails).
 
 The log is one JSON object a line on the standard output. It has ids, routes, times and codes, and never the text of a request, an answer or an error. An answer with an error has a `requestId`, which the log has too.
 

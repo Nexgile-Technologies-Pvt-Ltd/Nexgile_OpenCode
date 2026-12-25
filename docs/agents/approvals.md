@@ -67,10 +67,12 @@ An email says that something waits, until when, and where. It never says what: n
 
 - The first email goes out at once (within 10 seconds). What comes in the next 10 minutes is one email. Up to 20 things have a line of their own.
 - Whether an email is still needed is looked up when it is sent. Nobody gets one about what is decided.
-- When the mail server does not answer, there are 8 tries in about ten hours. An address that the server refuses is not tried again. The log names the person's id, never the address.
-- Without a mail server there are no emails, and the inbox still shows everything.
+- When the mail server does not answer, there are 8 tries in about ten hours. An address that the server refuses is not tried again. A refused login or sender is a fault of the settings: those emails are tried again. The log names the person's id and the code of the server, never an address or the server's words.
+- The settings name the mail server: `mail` in [runtime.md](runtime.md#settings). Without it there are no emails, and the inbox still shows everything.
 
 ## For developers
+
+In the program they are `runtime.approvals` and `runtime.questions`, and the clockwork is the part `inbox` (`apps/agent-runtime/src/inbox-part.ts`). Without the program:
 
 ```ts
 import { InboxClockwork, PostgresApprovals, PostgresQuestions, smtpMailer } from '@nexgile/agent-runtime/people'

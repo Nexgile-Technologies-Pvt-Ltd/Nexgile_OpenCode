@@ -43,6 +43,9 @@ export type ObjectSettings =
   | { kind: 'folder'; folder: string }
   | { kind: 's3'; bucket: string; region?: string; endpoint?: string; prefix?: string; accessKeyId: string; secretAccessKey: string }
 
+/** Where the emails of the inbox go: to a mail server, or as files into a folder, for trying the Runtime out. */
+export type MailSettings = { kind: 'smtp'; url: string; from: string; requireTls: boolean } | { kind: 'folder'; folder: string }
+
 export interface Settings {
   /** Where people open this Runtime: `https://tools.example.com/agents`, without a slash at the end. */
   address: { origin: string; path: string; secure: boolean }
@@ -52,6 +55,8 @@ export interface Settings {
   /** What the database keeps encrypted: new things with the current key, and the others only open old ones. */
   encryptionKeys: RuntimeKeys
   signIn: SignInSettings
+  /** Null: nobody gets an email. The inbox shows everything all the same. */
+  mail: MailSettings | null
   /** Nexgile Studio, where releases come from. Null: packages are installed as files. */
   studio: { address: string } | null
   areas: AreaSettings[]
@@ -96,6 +101,14 @@ const Web = z.string().max(500).refine((value) => webAddress(value) !== null, NO
 export const ROLE = /^[a-z0-9][a-z0-9-]{0,63}$/
 const LISTEN = /^(\[[0-9a-f:.]+\]|[a-z0-9][a-z0-9.-]*):(\d{1,5})$/i
 const EMAIL = /^[^\s@]+@[^\s@]+$/
+
+/** `agents@example.com`, or `Agents <agents@example.com>`. */
+const SENDER = /^(?:[^<>"\r\n]*[^<>"\s] <[^\s@<>"]+@[a-z0-9-]+(?:\.[a-z0-9-]+)*>|[^\s@<>"]+@[a-z0-9-]+(?:\.[a-z0-9-]+)*)$/i
+
+const isMailServer = (text: string): boolean => {
+  const url = URL.parse(text)
+  return url !== null && /^smtps?:$/.test(url.protocol) && url.hostname !== ''
+}
 
 const isAreaId = (id: string): boolean => {
   try {
@@ -147,6 +160,7 @@ function schemas({ folder, env }: SettingsSource) {
       })
 
   const databaseUrl = secret((text) => (/^postgres(?:ql)?:$/.test(URL.parse(text)?.protocol ?? '') ? null : 'is not an address that begins with postgres://'))
+  const mailUrl = secret((text) => (isMailServer(text) ? null : 'is not an address that begins with smtps:// or smtp://. Write a character such as "#", "/" or "@" in the password as "%23", "%2F" or "%40"'))
   const text = (max = 300) => z.string().trim().min(1).max(max)
   const list = (item: z.ZodType<string>) => z.array(item).max(200).default([])
   const holders = z.strictObject({ groups: list(text()), people: list(z.string().max(320).regex(EMAIL, 'is not an email address')) }).refine((v) => v.groups.length + v.people.length > 0, 'names nobody: write "groups", "people" or both')
@@ -195,6 +209,13 @@ function schemas({ folder, env }: SettingsSource) {
         sessionHours: z.int().min(1).max(168).default(12),
       })
       .transform((v): SignInSettings => ({ ...v, clientSecret: v.clientSecret ?? null })),
+    mail: z
+      .strictObject({
+        smtp: z.strictObject({ url: mailUrl, from: text().regex(SENDER, 'is not a sender such as agents@example.com or "Agents <agents@example.com>"'), requireTls: z.boolean().default(true) }).optional(),
+        folder: text(1000).transform(at).optional(),
+      })
+      .nullish()
+      .transform((v): MailSettings | null => (!v ? null : v.smtp ? { kind: 'smtp', ...v.smtp } : { kind: 'folder', folder: v.folder! })),
     studio: z.strictObject({ address: Web.transform((v) => v.replace(/\/+$/, '')) }).nullish().transform((v) => v ?? null),
     areas: z.record(z.string(), area).transform((areas) => Object.entries(areas).map(([id, v]): AreaSettings => ({ id, ...v }))),
   }
@@ -242,8 +263,9 @@ const isGroup = (value: unknown): value is Record<string, unknown> => typeof val
 
 /** What the schemas cannot say beside other mistakes: the names that somebody chose, and fields that belong together. */
 function checkNames(given: Record<string, unknown>, problem: (path: string[], message: string) => void): void {
-  const { objects, areas } = given
+  const { objects, mail, areas } = given
   if (isGroup(objects) && 'folder' in objects === 's3' in objects) problem(['objects'], 'needs "folder" or "s3", and not both')
+  if (isGroup(mail) && 'folder' in mail === 'smtp' in mail) problem(['mail'], 'needs "smtp" or "folder", and not both')
   if (!isGroup(areas)) return
   if (Object.keys(areas).length === 0) problem(['areas'], 'needs at least one area')
   for (const [id, area] of Object.entries(areas)) {

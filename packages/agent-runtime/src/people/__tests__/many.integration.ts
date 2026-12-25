@@ -68,7 +68,7 @@ test('they are two emails for two people, and a reminder is one more for each', 
   const mails: Mail[] = []
   const clockwork = new InboxClockwork(
     { ...w.deps, clock: { now: w.clock.now, waitUntil: async () => {} } },
-    { mail: { mailer: { send: async mail => void mails.push(mail), close: async () => {} }, address: 'https://agents.example.com' } },
+    { mail: { mailer: { send: async mail => void mails.push(mail), check: async () => {}, close: async () => {} }, address: 'https://agents.example.com' } },
   )
   await clockwork.round()
   expect(mails.map(m => [m.to, m.subject]).sort()).toEqual([['ada@acme.test', 'Finance: more than 20 things wait'], ['ben@acme.test', 'Finance: more than 20 things wait']])
