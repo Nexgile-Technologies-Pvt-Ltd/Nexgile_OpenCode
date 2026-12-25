@@ -1,0 +1,224 @@
+/** The reader and the drafts on a real SQL Server: `bun run test:sqlserver`. The same questions as in `postgres.integration.ts`. */
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { join } from 'node:path'
+import { EMPTY_MAP, type BusinessMap } from '@nexgile/agent-ontology/entry'
+import { ConnectionLost, SqlFailed, draftFromDatabase, emptyProgress, linkName, placeDrafts, type DatabaseReader, type DraftProgress } from '@nexgile/agent-ontology/from-sql'
+import { startSqlServer, type TestSqlServer } from '../../testing/sqlserver.ts'
+import { openDatabase, openSqlServer, WrongAddress, type OpenedDatabase } from '../index.ts'
+
+const suffix = Bun.randomUUIDv7().slice(-10).replaceAll('-', '')
+const database = `drafts_${suffix}`
+const password = `${Bun.randomUUIDv7()}Aa`
+const [reads, writes] = [`reads_${suffix}`, `writes_${suffix}`]
+const opened: OpenedDatabase[] = []
+let server: TestSqlServer
+let reader: DatabaseReader
+let connection: OpenedDatabase['connection']
+const urlOf = (user: string): string => server.urlOf(database, { user, password })
+const open = (url: string, more: { timeoutMs?: number } = {}): OpenedDatabase => { const one = openSqlServer({ url, name: 'odd', ...more }); opened.push(one); return one }
+
+beforeAll(async () => {
+  server = await startSqlServer()
+  await server.script('master', `create database [${database}] collate Latin1_General_CI_AS\nGO\ncreate login [${reads}] with password = '${password}'; create login [${writes}] with password = '${password}'`)
+  await server.script(database, await Bun.file(join(import.meta.dir, 'odd-company-sqlserver.sql')).text())
+  await server.script(database, `
+    create user [${reads}] for login [${reads}]; create user [${writes}] for login [${writes}];
+    grant select, view definition on schema::sales to [${reads}]; grant select on schema::archive to [${reads}]; grant select on schema::[Lager 2] to [${reads}];
+    create table sales.secret (id int primary key); deny select on sales.secret to [${reads}];
+    create table sales.big (big_id int primary key, customer_no varchar(12), rare_no varchar(12), mostly char(100) not null default '');
+    insert into sales.big (big_id, customer_no, rare_no) select n, concat('C-', 1001 + n % 200), case when n = 77 then 'C-1005' end from dbo.numbers(230000);
+    create table sales.imports (line varchar(20), person varchar(20), ticket varchar(36)); insert into sales.imports select n, n, 'x' from dbo.numbers(20); insert into sales.imports values ('none', 'none', 'none');
+    grant select, insert, delete on schema::sales to [${writes}]; grant execute on sales.close_order to [${writes}]; grant create table to [${writes}]`)
+  ;({ reader, connection } = open(urlOf(reads)))
+}, 180_000)
+
+afterAll(async () => {
+  for (const one of opened) await one.close()
+  await server?.script('master', `alter database [${database}] set single_user with rollback immediate; drop database [${database}]; drop login [${reads}]; drop login [${writes}]`)
+  await server?.stop()
+}, 60_000)
+
+const drafts = async (one: DatabaseReader, more: { progress?: DraftProgress; save?: (progress: DraftProgress) => void; exampleValues?: boolean } = {}) => {
+  const tables = (await one.list()).filter(({ name }) => !['big', 'imports'].includes(name))
+  const found = await draftFromDatabase({ reader: one, tables, ...more })
+  return { found, ...(await placeDrafts(EMPTY_MAP, one, found, { kind: 'program', name: 'from-sql' }, '2026-12-25T00:00:00Z')) }
+}
+const linksOf = (map: BusinessMap): string[] => map.entries.filter((one) => one.kind === 'link').map(({ content }) => (content.source as { place: string }).place).sort()
+
+describe('an account that may only read', () => {
+  test('is told that it is right', async () => {
+    expect(await reader.account()).toEqual({ name: reads, tooMuch: [] })
+  })
+
+  test('cannot write; and what an account with more rights writes is taken back', async () => {
+    const wants = async (one: OpenedDatabase['connection'], text: string) => { try { await one.query(text, []); return 'done' } catch (error) { return error instanceof SqlFailed ? error.code : String(error) } }
+    const companies = async () => (await server.script(database, 'select count(*) as n from sales.companies'))[0]!.n
+    expect(await wants(connection, `insert into sales.companies values (999, 'x')`)).toBe('229')
+    expect(await wants(connection, `delete from sales.companies`)).toBe('229')
+    expect(await wants(open(urlOf(writes)).connection, `insert into sales.companies values (999, 'x')`)).toBe('done')
+    expect(await companies()).toBe(50)
+  })
+
+  test('sees the tables with their rows, and knows which it may not read', async () => {
+    const list = await reader.list()
+    expect(list.map((one) => `${one.schema}.${one.name}`)).toEqual(['Lager 2.Artikel', 'Lager 2.Lieferungen', 'archive.customers', 'sales.big', 'sales.companies', 'sales.customers', 'sales.customers_bak_2019', 'sales.imports', 'sales.no_rows', 'sales.open_orders', 'sales.open_orders_of_companies', 'sales.order', 'sales.order_lines', 'sales.persons', 'sales.prices', 'sales.secret', 'sales.tickets'])
+    expect(list.filter((one) => !one.readable).map((one) => one.name)).toEqual(['secret'])
+    expect(list.find((one) => one.name === 'customers' && one.schema === 'sales')).toEqual({ schema: 'sales', name: 'customers', kind: 'table', columns: 8, rows: { count: 200, how: 'statistics' }, readable: true, comment: 'Companies that buy from us.' })
+    expect(list.find((one) => one.name === 'open_orders')).toMatchObject({ kind: 'view', rows: { count: null, how: 'unknown' } })
+  })
+
+  test('gets no values of a table that it may not read, and no error', async () => {
+    const from = { schema: 'sales', name: 'secret', columns: ['id'] }
+    const to = { schema: 'sales', name: 'persons', columns: ['person_no'] }
+    expect(await reader.matches({ from, to })).toBeNull()
+    expect(await reader.matches({ from: to, to: from })).toBeNull()
+    expect(await reader.isKey({ schema: 'sales', name: 'secret', columns: ['id'] })).toBeNull()
+    expect(await reader.examples({ schema: 'sales', name: 'secret' }, 'id', 5)).toBeNull()
+    expect(await reader.search({ from: { schema: 'sales', name: 'persons', column: 'person_no' }, to: [{ schema: 'sales', name: 'secret', column: 'id' }] })).toBeNull()
+  })
+})
+
+test('an account that may do too much is told so, in sentences', async () => {
+  expect(await open(urlOf(writes)).reader.account()).toEqual({ name: writes, tooMuch: ['The account may change the rows of 12 tables, such as sales.big.', 'The account may run 1 procedure, which can change something.', 'The account may make new tables in this database.'] })
+  expect((await open(server.urlOf(database)).reader.account()).tooMuch).toEqual(['The account is an administrator of the server (sysadmin): it may read, change and delete everything, also in other databases.'])
+})
+
+describe('the description of a table', () => {
+  test('has its types, checks, comments and keys', async () => {
+    const { tables, notRead } = await reader.describe([{ schema: 'sales', name: 'order' }, { schema: 'sales', name: 'order_lines' }, { schema: 'sales', name: 'customers' }, { schema: 'Lager 2', name: 'Artikel' }, { schema: 'sales', name: 'never' }])
+    const [order, lines, customers, article] = ['order', 'order_lines', 'customers', 'Artikel'].map((name) => tables.find((one) => one.name === name)!)
+    const kinds = (one: typeof order) => Object.fromEntries(one!.columns.map((column) => [column.name, column.kind]))
+    expect(kinds(order)).toEqual({ order_no: 'integer', customer_no: 'text', billing_customer_id: 'integer', status: 'text', channel: 'text', 'Größe (cm)': 'decimal', select: 'boolean', 'odd ] name]s': 'text', parent_order_no: 'integer', partner_id: 'integer', partner_type: 'integer', shape: 'other', total: 'integer' })
+    expect(order!.columns.find((column) => column.name === 'status')!.choices).toEqual(['open', 'shipped', 'closed'])
+    expect(order!.columns.find((column) => column.name === 'channel')!.choices).toEqual(['web', 'phone', "it's (new)"])
+    expect(order!.columns.find((column) => column.name === 'total')).toMatchObject({ big: true, type: 'decimal(18,0)' })
+    expect(lines).toMatchObject({ primaryKey: ['order_no', 'line_no'], foreignKeys: [{ name: 'fk_line_order', columns: ['order_no'], to: { schema: 'sales', name: 'order' }, toColumns: ['order_no'] }] })
+    expect(lines!.columns.find((column) => column.name === 'quantity')).not.toHaveProperty('choices')
+    expect(customers).toMatchObject({ primaryKey: ['id'], uniqueKeys: [['customer_no']], comment: 'Companies that buy from us.', columns: [{ name: 'id', counted: true, nullable: false }, { name: 'customer_no', type: 'varchar(12)', maxLength: 12 }, { type: 'nvarchar(80)', maxLength: 80 }, { nullable: true }, { name: 'country', kind: 'text', maxLength: 2, type: 'country_code' }, { comment: 'The most that may be open, in the currency of the country.' }, { kind: 'moment' }, { kind: 'binary' }] })
+    expect(kinds(article)).toEqual({ 'Artikel-Nr': 'text', Bezeichnung: 'text', Foto: 'binary', Daten: 'text', Gewicht: 'decimal' })
+    expect(notRead).toEqual([{ table: { schema: 'sales', name: 'never' }, why: 'gone', message: 'There is no table "sales.never" any more, or the account may not see it.' }])
+    expect(await reader.describe([])).toEqual({ tables: [], notRead: [] })
+  })
+})
+
+describe('counting values', () => {
+  const customers = { schema: 'sales', name: 'customers', columns: ['customer_no'] }
+  const persons = { schema: 'sales', name: 'persons', columns: ['person_no'] }
+
+  test('gives numbers and no value', async () => {
+    expect(await reader.matches({ from: { schema: 'sales', name: 'order', columns: ['customer_no'] }, to: customers })).toEqual({ values: 206, found: 196, all: true })
+    expect(await reader.matches({ from: { schema: 'sales', name: 'order', columns: ['partner_id'] }, to: persons, when: { column: 'partner_type', equals: '1' } })).toEqual({ values: 40, found: 40, all: true })
+    expect(await reader.matches({ from: { schema: 'sales', name: 'order', columns: ['partner_id'] }, to: persons, when: { column: 'partner_type', equals: "1' or 1=1 --" } })).toEqual({ values: 0, found: 0, all: true })
+    expect(await reader.isKey({ schema: 'sales', name: 'tickets', columns: ['ticket_id'] })).toEqual({ rows: 60, different: 60, empty: 0, all: true })
+    expect(await reader.isKey({ schema: 'sales', name: 'order', columns: ['parent_order_no'] })).toMatchObject({ rows: 500, different: 71, empty: 430 })
+    expect(await reader.isKey({ schema: 'sales', name: 'no_rows', columns: ['id', 'customer_id'] })).toEqual({ rows: 0, different: 0, empty: 0, all: true })
+  })
+
+  test('compares a number with a text that is sometimes none, two orders of letters, and long texts', async () => {
+    const from = { schema: 'sales', name: 'imports' }
+    expect(await reader.matches({ from: { ...from, columns: ['person'] }, to: persons })).toEqual({ values: 21, found: 20, all: true })
+    expect(await reader.matches({ from: { ...persons }, to: { ...from, columns: ['person'] } })).toEqual({ values: 80, found: 20, all: true })
+    expect(await reader.search({ from: { ...from, column: 'person' }, to: [{ schema: 'sales', name: 'persons', column: 'person_no' }, { schema: 'sales', name: 'customers', column: 'customer_no' }] })).toMatchObject({ values: 20 })
+    expect(await reader.matches({ from: { schema: 'sales', name: 'order_lines', columns: ['article'] }, to: { schema: 'Lager 2', name: 'Artikel', columns: ['Artikel-Nr'] } })).toEqual({ values: 90, found: 90, all: true })
+    expect(await reader.search({ from: { schema: 'sales', name: 'order_lines', column: 'article' }, to: [{ schema: 'Lager 2', name: 'Artikel', column: 'Artikel-Nr' }, { schema: 'sales', name: 'customers', column: 'customer_no' }] })).toEqual({ values: 20, found: [20, 0] })
+    expect(await reader.matches({ from: { schema: 'Lager 2', name: 'Artikel', columns: ['Bezeichnung'] }, to: { schema: 'sales', name: 'companies', columns: ['title'] } })).toEqual({ values: 90, found: 0, all: true })
+    expect(await reader.isKey({ schema: 'Lager 2', name: 'Artikel', columns: ['Bezeichnung'] })).toMatchObject({ rows: 90, different: 90 })
+  })
+
+  test('of a large table looks at a sample, says so, and still finds the one value of a column that is nearly always empty', async () => {
+    const big = (column: string) => ({ from: { schema: 'sales', name: 'big', columns: [column] }, to: customers })
+    expect(await reader.matches(big('customer_no'))).toEqual({ values: 200, found: 200, all: false })
+    expect(await reader.matches(big('rare_no'))).toMatchObject({ values: 1, found: 1 })
+  })
+
+  test('that takes too long is ended at the server, and the reader goes on', async () => {
+    const hurried = open(urlOf(reads), { timeoutMs: 300 })
+    const start = performance.now()
+    let error: unknown
+    try { await hurried.connection.query("waitfor delay '00:00:20'", []) } catch (caught) { error = caught }
+    expect(error).toMatchObject({ name: 'SqlFailed', code: 'timeout' })
+    expect(performance.now() - start).toBeLessThan(3_000)
+    expect(await hurried.reader.account()).toMatchObject({ name: reads })
+    expect((await server.script('master', `select count(*) as n from sys.dm_exec_requests r join sys.dm_exec_sessions s on s.session_id = r.session_id where s.login_name = '${reads}'`))[0]!.n).toBe(0)
+  })
+
+  test('does not wait for a table that somebody else holds, and nobody waits for it', async () => {
+    const holder = server.script(database, `begin transaction; update sales.companies set title = 'held'; waitfor delay '00:00:02'; rollback`)
+    await Bun.sleep(500)
+    const start = performance.now()
+    expect(await reader.isKey({ schema: 'sales', name: 'companies', columns: ['company_no'] })).toMatchObject({ rows: 50 })
+    expect(performance.now() - start).toBeLessThan(1_000)
+    await holder
+  })
+
+  test('example values come as texts, and none when there are too many', async () => {
+    expect(await reader.examples({ schema: 'sales', name: 'order' }, 'status', 5)).toEqual(['closed', 'open', 'shipped'])
+    expect(await reader.examples({ schema: 'sales', name: 'order' }, 'order_no', 5)).toBeNull()
+  })
+})
+
+describe('drafts from this database', () => {
+  const EXPECTED = [
+    'Lager 2.Lieferungen.(order_no, line_no) = sales.order_lines.(order_no, line_no)',
+    'Lager 2.Lieferungen.order_no = sales.order.order_no',
+    'sales.no_rows.customer_id = sales.customers.id',
+    'sales.open_orders.customer_no = sales.customers.customer_no',
+    'sales.open_orders.order_no = sales.order.order_no',
+    'sales.open_orders_of_companies.order_no = sales.order.order_no',
+    'sales.order.billing_customer_id = sales.customers.id',
+    'sales.order.customer_no = sales.customers.customer_no',
+    'sales.order.parent_order_no = sales.order.order_no',
+    'sales.order.partner_id = sales.companies.company_no when partner_type = 2',
+    'sales.order.partner_id = sales.persons.person_no when partner_type = 1',
+    'sales.order_lines.article = Lager 2.Artikel.Artikel-Nr',
+    'sales.order_lines.order_no = sales.order.order_no',
+    'sales.prices.article = Lager 2.Artikel.Artikel-Nr',
+    'sales.tickets.customer_id = sales.customers.id',
+  ]
+
+  test('have the same links as those from PostgreSQL, and no other', async () => {
+    const { map, found, questions } = await drafts(reader)
+    expect(linksOf(map)).toEqual(EXPECTED)
+    expect(found.leftOut.map((one) => [one.table, one.why])).toEqual([['sales.customers_bak_2019', 'copy'], ['sales.secret', 'unreadable']])
+    expect(questions.map((one) => one.place)).toEqual(['sales.secret'])
+    expect(JSON.stringify(map)).not.toMatch(/C-1\d{3}|@acme\.test|Customer \d|Person \d/)
+  })
+
+  test('are the same after the connection broke in the middle, and only what is missing is asked again', async () => {
+    const whole = await drafts(reader)
+    let saved = JSON.stringify(emptyProgress())
+    let asks = 0
+    const victim = open(urlOf(reads))
+    const cut = async () => { await server.script('master', (await server.script('master', `select string_agg(concat('kill ', session_id), '; ') as text from sys.dm_exec_sessions where login_name = '${reads}'`))[0]!.text as string) }
+    let failed: unknown
+    const breaking: DatabaseReader = { ...victim.reader, matches: async (question) => { if (++asks === 5) { const running = victim.connection.query("waitfor delay '00:00:20'", []).then(() => null, (error: unknown) => error); await Bun.sleep(300); await cut(); throw await running } return await victim.reader.matches(question) } }
+    try { await drafts(breaking, { save: (progress) => { saved = JSON.stringify(progress) } }) } catch (error) { failed = error }
+    expect(failed).toBeInstanceOf(ConnectionLost)
+    const progress = JSON.parse(saved) as DraftProgress
+    const before = Object.keys(progress.matches)
+    expect(progress.tables.length).toBeGreaterThan(10)
+    expect(before.length).toBeGreaterThan(2)
+    const asked: string[] = []
+    // The same connection opens again by itself
+    const again = await drafts({ ...victim.reader, matches: async (question) => { asked.push(linkName(question)); return await victim.reader.matches(question) } }, { progress })
+    expect(asked.filter((one) => before.includes(one))).toEqual([])
+    expect(again.map).toEqual(whole.map)
+  })
+})
+
+describe('an address', () => {
+  test('that nobody answers, or whose account or certificate is wrong, is said as such, without the password', async () => {
+    const wrong = async (change: (url: URL) => void) => { const url = new URL(urlOf(reads)); change(url); try { await open(url.href).reader.list(); return null } catch (error) { expect(Bun.inspect(error)).not.toContain(password); return error } }
+    expect(await wrong((url) => { url.port = '1' })).toBeInstanceOf(ConnectionLost)
+    expect(await wrong((url) => { url.username = 'nobody' })).toMatchObject({ name: 'SqlFailed', code: '18456', message: "Login failed for user 'nobody'." })
+    expect(await wrong((url) => { url.searchParams.delete('trustServerCertificate') })).toBeInstanceOf(ConnectionLost)
+  })
+
+  test('with a word that nobody knows is refused', () => {
+    expect(() => openSqlServer({ url: 'sqlserver://a:b@127.0.0.1/x?trustservercertificate=true', name: 'x' })).toThrow(WrongAddress)
+    expect(() => openSqlServer({ url: 'sqlserver://a:b@127.0.0.1/x?encrypt=no', name: 'x' })).toThrow('"encrypt" in the address of the database is true or false.')
+    expect(openDatabase({ url: 'mysql://a:b@127.0.0.1/x', name: 'x' })).toBeNull()
+    expect(openDatabase({ url: 'mssql://a:b@127.0.0.1/x', name: 'x' })?.reader.engine).toBe('sqlserver')
+    expect(openDatabase({ url: 'postgresql://a:b@127.0.0.1/x', name: 'x' })?.reader.engine).toBe('postgresql')
+  })
+})

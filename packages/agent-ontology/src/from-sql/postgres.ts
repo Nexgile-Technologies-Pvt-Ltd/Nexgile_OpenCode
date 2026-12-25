@@ -1,14 +1,7 @@
 /** Reads what a PostgreSQL database says about itself, from version 13 on. */
 import { SqlFailed, asList, asNumber, asText, orNull, type SqlConnection } from './connection.ts'
 import { placeOf, tableKey, type AccountReport, type ColumnDescription, type ColumnKind, type DatabaseReader, type KeyAnswer, type KeyQuestion, type LinkQuestion, type Matches, type NotRead, type RowCount, type SearchAnswer, type SearchQuestion, type TableDescription, type TableListing, type TableName } from './describe.ts'
-
-/** Rows that a question about values looks at, and different values of them that it compares. */
-const ROWS = 50_000
-const VALUES = 1_000
-/** Values that are looked for in many tables at once. */
-const SEARCHED = 20
-/** A table with more rows than this gives a sample of its pages, and not its oldest rows. */
-const LARGE = 200_000
+import { LARGE, ROWS, SEARCHED, VALUES } from './limits.ts'
 
 const KINDS: Record<string, ColumnKind> = {
   text: 'text', varchar: 'text', bpchar: 'text', name: 'text', citext: 'text', xml: 'text',
@@ -21,7 +14,7 @@ export function kindOfType(type: string, scale: number | null = null): ColumnKin
 }
 
 /** A name as it is written in a query. */
-export const quoted = (name: string): string => `"${name.replaceAll('"', '""')}"`
+const quoted = (name: string): string => `"${name.replaceAll('"', '""')}"`
 const table = (name: TableName): string => `${quoted(name.schema)}.${quoted(name.name)}`
 
 const whyOf = (error: SqlFailed): NotRead['why'] => (error.code === '42501' ? 'no_right' : error.code === '57014' || error.code === '55P03' ? 'too_slow' : ['42P01', '42703', '3F000'].includes(error.code) ? 'gone' : 'failed')

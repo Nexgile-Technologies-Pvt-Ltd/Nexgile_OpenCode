@@ -66,21 +66,21 @@ bun run apps/agent-runtime/src/main.ts draft-map --database ORDERS_DATABASE_URL
 bun run apps/agent-runtime/src/main.ts draft-map --database ORDERS_DATABASE_URL --tables 'sales.*' --out map.json
 ```
 
-The first line lists the tables and reads nothing else. The second writes the map as JSON. When the file is there, the drafts join it, and what a person wrote stays. An address as an argument is refused, because it would stay in the history of the shell. When the connection breaks, the same command goes on from `map.json.reading`, for 24 hours.
+The first line lists the tables and reads nothing else. The second writes the map as JSON. When the file is there, the drafts join it, and what a person wrote stays. An address as an argument is refused, because it would stay in the history of the shell. It reads PostgreSQL from version 13 on, and SQL Server from 2016 on: `sqlserver://reader:…@db.example.com/orders`. For SQL Server, the address may end with `?instance=NAME`, or with `?trustServerCertificate=true` for a server whose certificate nobody signed; without it such a server is refused. When the connection breaks, the same command goes on from `map.json.reading`, for 24 hours.
 
 With `--models <file> --area <id>`, a model of the customer's own connection ([models.md](models.md)) gives titles and meanings. The command first says how many tokens and how much money that is about, and sends nothing without `--yes`. `--example-values` lets it read different values of columns that look like a list of choices.
 
 In code, `@nexgile/agent-ontology/from-sql` does the work and imports no driver. `@nexgile/agent-runtime/sql-reader` opens the connection.
 
 ```ts
-const { reader, close } = openPostgres({ url, name: 'orders database' })
+const { reader, close } = openDatabase({ url, name: 'orders database' })!
 const { tooMuch } = await reader.account()          // what this account may do beside reading, in sentences
 const tables = await reader.list()                  // with the rows that the database believes they have
 const drafts = await draftFromDatabase({ reader, tables: chosen, progress, save })
 const { map } = await placeDrafts(before, reader, drafts, { kind: 'program', name: 'from-sql' }, now)
 ```
 
-**Reading only.** Each query runs alone, in a transaction that PostgreSQL itself holds to reading, and the database ends it after 10 seconds. An account that may do more is named in sentences. The address of the database stands in no draft and in no message.
+**Reading only.** Each query runs alone and is ended after 10 seconds. PostgreSQL holds its transaction to reading. SQL Server has no such transaction, so there the account decides: what it writes is taken back at the end of each query, no row is locked for others, and nothing more can be promised. For both, the reader says in sentences when the account may do more than read. The address of the database stands in no draft and in no message.
 
 **No value of a row leaves the database** unless the area allows example values. To compare two columns, the database counts how many different values of one are in the other, and gives the numbers. With the setting, only columns that look like a list of choices give examples; those that look personal and free texts never do.
 
@@ -96,6 +96,8 @@ const { map } = await placeDrafts(before, reader, drafts, { kind: 'program', nam
 | a model | what is left; its answer is looked up in the description and compared in the data like every other guess | `method: model` with its name and the version of the instructions |
 
 Keys of several columns come together. A column that means two things (`partner_id` beside `partner_type`) gives one link for each meaning, with `when`, if a comment or the values say which; otherwise it is a question. When two tables fit equally well, it is a question too. A name whose values are not there is dropped.
+
+Drafts from both databases are the same for the same tables. `bun run test:sqlserver` tries it on a real SQL Server, in a container or at `TEST_SQLSERVER_URL`.
 
 **Large tables.** A table with more than 200,000 rows gives a sample of its pages, and at most 50,000 rows and 1,000 different values of it are compared. Row counts come from the statistics.
 

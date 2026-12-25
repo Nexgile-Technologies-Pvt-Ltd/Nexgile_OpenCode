@@ -5,29 +5,13 @@
  * a transaction that the database itself holds to reading, and the database ends each query after its time.
  */
 import { SQL } from 'bun'
-import { ConnectionLost, SqlFailed, postgresReader, type DatabaseReader, type SqlConnection } from '@nexgile/agent-ontology/from-sql'
+import { ConnectionLost, SqlFailed, postgresReader, type SqlConnection } from '@nexgile/agent-ontology/from-sql'
 import { isConnectionError, sqlState } from '@nexgile/db/src/errors.ts'
-
-export interface OpenPostgresOptions {
-  /** The address, with the account. A secret: it stands in no message and in no draft. */
-  url: string
-  /** What the drafts call this database, such as the name of the connection. */
-  name: string
-  /** The longest time of one query, in the database itself. */
-  timeoutMs?: number
-  /** Connections side by side. The database of a customer has other work to do. */
-  connections?: number
-}
-
-export interface OpenedDatabase {
-  reader: DatabaseReader
-  connection: SqlConnection
-  close(): Promise<void>
-}
+import type { OpenDatabaseOptions, OpenedDatabase } from './open.ts'
 
 const TIMEOUT_MS = 10_000
 
-export function openPostgres(options: OpenPostgresOptions): OpenedDatabase {
+export function openPostgres(options: OpenDatabaseOptions): OpenedDatabase {
   const timeout = Math.max(1, Math.floor(options.timeoutMs ?? TIMEOUT_MS))
   // Without names for its queries, so that nothing of them stays in the database and a pool in front of it does not mind
   const sql = new SQL(options.url, { max: options.connections ?? 2, connectionTimeout: 10, idleTimeout: 30, prepare: false })

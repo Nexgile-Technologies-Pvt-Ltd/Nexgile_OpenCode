@@ -16,11 +16,12 @@ import { ConnectionLost, SqlFailed, draftFromDatabase, emptyProgress, estimateDr
 import { systemClock } from '@nexgile/agent-runtime/clock'
 import { openNetwork, networkSettings } from '@nexgile/agent-runtime/http'
 import { createModelClient, listedModel, localSecrets, readModelSettings } from '@nexgile/agent-runtime/models'
-import { DraftModelFailed, draftModel, openPostgres } from '@nexgile/agent-runtime/sql-reader'
+import { DraftModelFailed, WrongAddress, draftModel, openDatabase, type OpenedDatabase } from '@nexgile/agent-runtime/sql-reader'
 import type { Output } from './main.ts'
 
 const USAGE = `Usage: draft-map --database <variable> [--tables <pattern>]... [--out <file>]
   --database <variable>  The environment variable with the address, such as postgres://name:password@host/database
+                         or sqlserver://name:password@host/database
   --tables <pattern>     sales.orders, or sales.* for all of a schema. Can stand several times. Without it, the tables are only listed
   --out <file>           The map, as JSON. When it is there, the drafts join it, and what a person wrote stays
   --name <name>          What the drafts call this database. Without it, the name in the address
@@ -56,7 +57,7 @@ export async function draftMap(args: string[], output: Output, env: Record<strin
 
 async function run(args: string[], output: Output, env: Record<string, string | undefined>, signal?: AbortSignal): Promise<number> {
   const options = readOptions(args)
-  const { reader, close } = openDatabase(options, env)
+  const { reader, close } = open(options, env)
   try {
     const account = await reader.account()
     if (account.tooMuch.length === 0) output.out(`The account "${account.name}" can only read.`)
@@ -146,17 +147,20 @@ function readOptions(args: string[]): Options {
   return { database, ...(name === undefined ? {} : { name }), tables: tables.flatMap((one) => one.split(',')).map((one) => one.trim()).filter((one) => one !== ''), out: out ?? '', exampleValues: values['example-values'] === true, ...(models === undefined ? {} : { models, area: area! }), yes: values.yes === true }
 }
 
-function openDatabase(options: Options, env: Record<string, string | undefined>) {
+const ADDRESSES = 'postgres://name:password@host/database or sqlserver://name:password@host/database'
+
+function open(options: Options, env: Record<string, string | undefined>): OpenedDatabase {
   const url = env[options.database]?.trim()
   if (!url) throw new WrongCall(`The variable ${options.database} is empty or not set.`)
-  let address: URL
+  let opened
   try {
-    address = new URL(url)
-  } catch {
-    throw new WrongCall(`${options.database} holds no address, such as postgres://name:password@host/database.`)
+    opened = openDatabase({ url, name: options.name ?? (decodeURIComponent(new URL(url).pathname.slice(1)) || 'database') })
+  } catch (error) {
+    if (error instanceof WrongAddress) throw new WrongCall(`${options.database}: ${error.message}`)
+    throw new WrongCall(`${options.database} holds no address, such as ${ADDRESSES}.`)
   }
-  if (address.protocol !== 'postgres:' && address.protocol !== 'postgresql:') throw new WrongCall(`${options.database} is the address of something else. This command reads PostgreSQL: postgres://name:password@host/database.`)
-  return openPostgres({ url, name: options.name ?? (decodeURIComponent(address.pathname.slice(1)) || 'postgres') })
+  if (!opened) throw new WrongCall(`${options.database} is the address of something else. This command reads PostgreSQL and SQL Server: ${ADDRESSES}.`)
+  return opened
 }
 
 /** `sales.*` and `sales.orders`. A star stands for any letters, and a pattern that fits nothing is a mistake. */
