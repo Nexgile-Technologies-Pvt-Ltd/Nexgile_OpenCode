@@ -9,6 +9,9 @@
  * - Under the list, the words the project's documents define, with every meaning side by side (`TermMeanings.tsx`).
  * - **Ask the agent to collect terms** puts the request in the agent's question box; what it finds arrives here as
  *   proposals.
+ * - The project's list follows what the agent and other people change (the project's event stream). Not while a term is
+ *   being edited: the list is then read when its form closes. A term that somebody deleted meanwhile becomes a new one
+ *   with what was typed.
  * - While the kill switch `specs.terms` is off the list is shown, and nothing can be changed.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
@@ -26,6 +29,7 @@ import { openAgentDrawer } from '../agent/chat/drawer-state'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
+import { useProjectEventsOf } from '../design-docs/links-store'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { projectAllows } from '../permissions'
 import { specsProblem } from '../specs-errors'
@@ -34,7 +38,7 @@ import { draftWith } from '../tests/draft-with-agent'
 import { forgetProjectTerms } from './project-terms'
 import { INPUT, TermForm, type TermPerson } from './TermForm'
 import { TermMeanings } from './TermMeanings'
-import { bodyOf, EMPTY_TERM, shownTerms, TERM_LANGUAGE_KEYS, termProblem, valuesOfTerm, type ShownTerm, type TermProblem, type TermsScope, type TermValues } from './terms-model'
+import { bodyOf, EMPTY_TERM, sameList, shownTerms, TERM_LANGUAGE_KEYS, termProblem, valuesOfTerm, type ShownTerm, type TermProblem, type TermsScope, type TermValues } from './terms-model'
 
 /** Pages of 100 members read for the "Ask" choice. */
 const PEOPLE_PAGES_MAX = 10
@@ -91,6 +95,8 @@ export function TermsSettings({ org, project, client, onNotAllowed }: { org: Cur
   /** Raised after each change: the meanings are compared with the list, so they are read again. */
   const [changes, setChanges] = useState(0)
   const round = useRef(0)
+  /** Others changed the list while a term was being edited: read when its form closes. */
+  const missed = useRef(false)
   const formHeading = useRef<HTMLHeadingElement>(null)
   const agentOn = [useFlag('specs.agent_chat', orgId), useFlag('specs.agent_writes', orgId)].every(Boolean)
   const enabled = state.status === 'ready' && state.list.enabled
@@ -157,6 +163,22 @@ export function TermsSettings({ org, project, client, onNotAllowed }: { org: Cur
     await load()
   }
 
+  const editing = open?.kind === 'edit'
+  /** The agent or somebody else changed the project's terms (or this page did, whose list is then read already). */
+  const follow = async () => {
+    missed.current = editing
+    if (editing) return
+    const list = await load()
+    if (!list || (state.status === 'ready' && sameList(state.list, list))) return
+    forgetProjectTerms()
+    setChanges((n) => n + 1)
+  }
+  useProjectEventsOf(orgId, projectId, (event) => scope === 'project' && event.objectType === 'spec_term', () => void follow())
+  useEffect(() => {
+    if (!editing && missed.current) void follow()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only the form's closing reads the list here
+  }, [editing])
+
   const show = (next: Open | null) => {
     setOpen(next)
     setProblem(null)
@@ -199,6 +221,10 @@ export function TermsSettings({ org, project, client, onNotAllowed }: { org: Cur
         const list = await load()
         const now = from && list?.items.find((item) => item.id === from.id)
         if (now) setOpen((current) => (current?.kind === 'edit' && current.from.id === now.id ? { ...current, from: now } : current))
+        else if (list && open?.kind === 'edit' && open.from.id === from?.id) {
+          setOpen({ kind: 'add', values, title: null })
+          return { key: 'specs.terms.errors.deleted' }
+        }
       }
       return found
     } finally {

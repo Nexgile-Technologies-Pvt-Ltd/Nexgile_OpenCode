@@ -203,16 +203,33 @@ test('the list: add, refuse, change, define an organisation term for the project
     await page.setViewportSize({ width: 1280, height: 720 })
   })
 
-  await test.step('delete asks first; a term somebody else deleted leaves the list', async () => {
+  await test.step('what somebody else or the agent adds shows without a reload, and not under a form that is open', async () => {
+    await addTerm(team, project.id, { term: 'pallet', meaning: 'What a lorry carries.', state: 'proposed' })
+    await expect(row(page, 'pallet')).toHaveAttribute('data-term-state', 'proposed')
+    await page.locator('[data-term-edit="customer"]').click()
+    await field(page, 'meaning').fill('Still being typed.')
+    await addTerm(team, project.id, { term: 'ramp', state: 'proposed' })
+    await holds(() => row(page, 'ramp').count(), 0, 1500, 'the new term under the open form')
+    await expect(field(page, 'meaning')).toHaveValue('Still being typed.')
+    await page.locator('[data-term-cancel="customer"]').click()
+    await expect(row(page, 'ramp')).toBeVisible()
+  })
+
+  await test.step('delete asks first; a term somebody else deleted leaves the list, and what was typed about it stays', async () => {
     await editor.page.locator('[data-terms-scope="project"]').check()
+    await editor.page.locator('[data-term-edit="customer"]').click()
+    await field(editor.page, 'meaning').fill('Typed while it was deleted.')
     // by key: the width was just changed, and in WebKit the page still moves under the pointer
     await page.locator('[data-term-delete="customer"]').press('Enter')
     await expect(page.getByRole('dialog')).toContainText(en('specs.terms.deleteBody'))
     await page.getByRole('dialog').getByRole('button', { name: en('specs.terms.delete'), exact: true }).click()
     await expect(row(page, 'customer')).toHaveCount(0)
-    await editor.page.locator('[data-term-edit="customer"]').click()
     await editor.page.locator('[data-term-save="customer"]').click()
+    await expect(editor.page.locator('[data-specs-problem="specs.terms.errors.deleted"]')).toBeVisible()
     await expect(row(editor.page, 'customer')).toHaveCount(0)
+    await expect(field(editor.page, 'meaning')).toHaveValue('Typed while it was deleted.')
+    await editor.page.locator('[data-term-save="add"]').click()
+    await expect(row(page, 'customer')).toContainText('Typed while it was deleted.')
   })
 })
 

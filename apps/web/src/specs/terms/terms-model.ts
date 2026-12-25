@@ -2,7 +2,7 @@
  * What the Terms tab of a project's settings works with (DSI-4), without React: a term's fields as typed, what is wrong
  * with them before they are sent (the server checks the same), the list as it is shown, and the words of a refusal.
  */
-import { SPEC_TERM_LIMITS, type CreateSpecTermBody, type SpecTerm, type SpecTermLanguage, type SpecTermState, type SpecTermWord } from '@nexgile/platform-client'
+import { SPEC_TERM_LIMITS, type CreateSpecTermBody, type SpecTerm, type SpecTermLanguage, type SpecTermList, type SpecTermState, type SpecTermWord } from '@nexgile/platform-client'
 import { hasWords, termKey } from '@nexgile/spec-model/terms'
 import { codeOf, invalidFields } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
@@ -121,6 +121,12 @@ export function termProblem(error: unknown): TermProblem {
 
 /** The same word in the same language, in either list. */
 export const sameWord = (a: Pick<SpecTerm, 'term' | 'language'>, b: Pick<SpecTerm, 'term' | 'language'>): boolean => a.language === b.language && termKey(a.term) === termKey(b.term)
+
+/** Whether a list read again says the same: nobody changed, added or deleted a term. */
+export function sameList(a: SpecTermList, b: SpecTermList): boolean {
+  const said = (list: SpecTermList) => list.items.map((item) => `${item.id}:${item.revision}:${item.ownerName ?? ''}`).join('\n')
+  return a.enabled === b.enabled && said(a) === said(b)
+}
 
 export interface ShownTerm {
   term: SpecTerm

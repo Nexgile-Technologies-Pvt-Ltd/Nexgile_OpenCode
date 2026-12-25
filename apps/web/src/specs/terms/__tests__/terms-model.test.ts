@@ -5,7 +5,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import strings from '../../../../../../packages/shared/src/i18n/locales/en.json'
 import { canEditTerms } from '../TermsSettings'
-import { bodyOf, checkTerm, decisionOf, EMPTY_TERM, shownTerms, termProblem, valuesOfTerm, wordsOf } from '../terms-model'
+import { bodyOf, checkTerm, decisionOf, EMPTY_TERM, sameList, shownTerms, termProblem, valuesOfTerm, wordsOf } from '../terms-model'
 import { specTerm } from './fixtures'
 
 const apiError = (status: number, code: string, details?: unknown) => Object.assign(new Error(code), { status, code, ...(details ? { details } : {}) })
@@ -53,6 +53,15 @@ describe('the list', () => {
     ])
     // a proposal replaces nothing before it is agreed
     expect(shownTerms([org, { ...own, state: 'proposed' }], '').some((row) => row.replaced)).toBe(false)
+  })
+
+  test('a list read again is the same until a term came, went or was changed', () => {
+    const list = (items: SpecTerm[], enabled = true) => ({ enabled, items })
+    expect(sameList(list([own, invoice]), list([{ ...own }, { ...invoice }]))).toBe(true)
+    expect(sameList(list([own]), list([own, proposal]))).toBe(false)
+    expect(sameList(list([own, proposal]), list([own]))).toBe(false)
+    expect(sameList(list([own]), list([{ ...own, revision: own.revision + 1 }]))).toBe(false)
+    expect(sameList(list([own]), list([own], false))).toBe(false)
   })
 
   test('finding looks at the word, its meaning, its other words and the name in the code, in any case', () => {

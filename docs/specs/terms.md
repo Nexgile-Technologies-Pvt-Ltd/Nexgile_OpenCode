@@ -26,7 +26,8 @@ change it. **This project** shows the organisation's terms and the project's own
 the project's own. **Define for this project** copies a term of the organisation into the project with your meaning; the
 project then uses its own and the organisation's row says "Not used here". A list holds at most 500 terms, and a word
 once per language, in any case. When somebody changed a term while you edited it, your text stays in the form and the
-next Save replaces their change.
+next Save replaces their change; when somebody deleted it, the next Save adds it again. The project's list shows what the
+agent and other people add, change and delete without a reload, except while you are editing a term.
 
 ## Collecting terms
 

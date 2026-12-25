@@ -25885,6 +25885,7 @@
   "specs.terms.deleting": "Deleting…",
   "specs.terms.edit": "Edit",
   "specs.terms.editNamed": "Edit {{term}}",
+  "specs.terms.errors.deleted": "Somebody deleted this term meanwhile. What you typed is still here: save to add it again, or cancel.",
   "specs.terms.errors.full": "The list has {{max}} terms, the most it can have. Delete one to add another.",
   "specs.terms.errors.invalid": "This text can't be saved. Check it for control characters and its length.",
   "specs.terms.errors.owner": "This person is no longer a member of the organisation. Choose somebody else.",
