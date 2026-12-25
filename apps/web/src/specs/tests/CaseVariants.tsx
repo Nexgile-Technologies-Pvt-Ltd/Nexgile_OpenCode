@@ -2,6 +2,7 @@
  * For which variants of the project a test case is, on the case's page (SCP-10), and its latest result for each: a run is
  * made for one variant, so the same case can pass for one and fail for another.
  */
+import { SPECS_LIST } from '../components/specs-styles'
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Pencil, Split } from 'lucide-react'
@@ -88,7 +89,7 @@ export function CaseVariants({ orgSlug, projectKey, testCase, variants, canEdit,
       )}
       <FieldFault id={`${id}-fault`} fault={fault} />
       {lines.length > 0 && (
-        <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border" aria-label={t('specs.variants.tests.results')}>
+        <ul className={SPECS_LIST} aria-label={t('specs.variants.tests.results')}>
           {lines.map(({ codes, latest }) => (
             <li key={codes.join(',')} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-2 py-1.5 text-label-sm" data-case-variant={codes.join(',')} data-case-variant-result={latest?.result ?? 'untested'}>
               <span className="min-w-0 flex-1 basis-32 font-medium wrap-anywhere" dir="auto">{oneName(codes, variants)}</span>

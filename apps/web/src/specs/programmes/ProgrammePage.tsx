@@ -3,6 +3,7 @@
  * programme sees which projects are in it. A project they have a role on is a link; of another they read the name and
  * whether its people publish its numbers, and nothing else. The programme's Owners and Admins take projects in and out.
  */
+import { SPECS_PANEL } from '../components/specs-styles'
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Archive, Eye, EyeOff, Network, Plus } from 'lucide-react'
@@ -64,7 +65,7 @@ export function ProgrammeProjects({ programme, orgSlug, onAdd, onRemove }: { pro
         </div>
         {addButton}
       </div>
-      <ul className="divide-y divide-border rounded-xl border border-border bg-raised shadow-lift-1" data-programme-projects={projects.length}>
+      <ul className={`divide-y divide-border ${SPECS_PANEL}`} data-programme-projects={projects.length}>
         {projects.map(p => (
           <li key={p.id} id={projectAnchor(p.id)} tabIndex={-1} className="flex min-w-0 scroll-mt-24 flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 outline-none target:bg-accent-tint focus:bg-accent-tint md:px-5" data-programme-project={p.id}>
             <div className="flex min-w-0 flex-1 basis-56 flex-wrap items-center gap-2">

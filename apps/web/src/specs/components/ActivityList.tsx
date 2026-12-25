@@ -5,6 +5,7 @@
  * does not know reads "Someone" or "a spec". Agents, automations, GitHub and the system are named as such. SPC-07's
  * approval entries name the phase's file and the spec (`data.specId`, `data.phase`).
  */
+import { SpecsIcon } from './SpecsIcon'
 import { useTranslation } from 'react-i18next'
 import { CHANGE_REQUEST_KEY_PATTERN, OPEN_POINT_KEY_PATTERN, type SpecActivityEntry, type SpecsRole } from '@nexgile/platform-client'
 import { SPEC_DOC_FILE_NAMES, type SpecDocKind } from '@nexgile/spec-model/types'
@@ -652,9 +653,7 @@ export function ActivityList({ snapshot, lookup, now, onLoadMore, onRetry }: { s
   return (
     <section aria-labelledby="specs-activity-heading" className={`${SPECS_PANEL} min-w-0`} data-activity-list="">
       <header className="flex items-center gap-3 border-b border-border px-4 py-3 sm:px-5">
-        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent-tint text-accent" aria-hidden="true">
-          <History className="size-5" />
-        </span>
+        <SpecsIcon><History className="size-5" /></SpecsIcon>
         <h2 id="specs-activity-heading" className="text-xl font-semibold tracking-tight">{t('specs.project.activity.title')}</h2>
       </header>
       {snapshot.status === 'loading' && (

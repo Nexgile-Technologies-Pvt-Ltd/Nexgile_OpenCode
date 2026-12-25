@@ -338,7 +338,7 @@ function Scope({ org, project, client }: { org: CurrentOrg; project: SpecProject
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="scope">
       <section className="flex min-w-0 flex-col gap-4" aria-labelledby={`${id}-title`} data-scope="">
-        <div className="flex min-w-0 flex-col gap-1">
+        <div className="specs-intro flex min-w-0 flex-col gap-1">
           <h2 id={`${id}-title`} className="text-xl font-semibold tracking-tight">{t('specs.scope.title')}</h2>
           <p className="max-w-3xl text-label-sm text-foreground/70">{t('specs.scope.intro')}</p>
         </div>

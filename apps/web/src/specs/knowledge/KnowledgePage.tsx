@@ -52,10 +52,12 @@ function ProjectKnowledge({ org, project, client }: { org: CurrentOrg; project: 
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="knowledge">
       <section aria-labelledby="project-knowledge-title" className={`${SPECS_PANEL} flex min-w-0 flex-col gap-4 p-4 sm:p-5`} data-project-knowledge="">
-        <div className="flex flex-col gap-1">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
+          <div className="flex min-w-0 flex-1 basis-72 flex-col gap-1">
           <h2 id="project-knowledge-title" className="text-lg font-semibold tracking-tight">{t('specs.project.tabs.knowledge')}</h2>
           <p className="max-w-3xl text-label-sm text-muted-foreground">{t('specs.knowledge.intro')}</p>
-          {oldSpecsOn && !part && project.guest !== true && <ShellLink href={oldSpecsPath(org.slug, project.key)} className="w-fit text-label-sm text-foreground/70 underline underline-offset-2 hover:text-accent" data-old-specs-page="">{t('specs.oldSpecs.link')}</ShellLink>}
+          </div>
+          {oldSpecsOn && !part && project.guest !== true && <ShellLink href={oldSpecsPath(org.slug, project.key)} className="rounded-lg border border-border px-3 py-2 text-label-sm font-medium text-accent no-underline hover:bg-accent-tint" data-old-specs-page="">{t('specs.oldSpecs.link')}</ShellLink>}
         </div>
         {!part && <KnowledgeSources scope={{ orgId: org.orgId, projectId: project.id }} canManage={canManage} canDecide={canDecideKnowledge({ projectRole: project.myRole })} canConnect={canConnect} canApprove={canApprove} orgSlug={org.slug} client={client} onFilesChanged={() => setReread((n) => n + 1)} onRead={setOthers} />}
         {!part && <SharedSources orgId={org.orgId} projectId={project.id} shared={others?.shared ?? null} ask={others?.ask ?? null} canAsk={canAsk} client={client} onAsk={(ask) => setOthers((now) => (now ? { ...now, ask } : now))} />}

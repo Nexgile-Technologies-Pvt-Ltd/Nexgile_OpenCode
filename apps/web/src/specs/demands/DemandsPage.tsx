@@ -76,12 +76,12 @@ function Demands({ org, project, client }: PageProps) {
         {state.status === 'error' && <SpecsProblemNotice problem={demandsProblem(state.error)} onRetry={() => void reload(false)} />}
         {listId === null && (
           <nav aria-label={t('specs.demands.pages')}>
-            <ul className="flex min-w-0 flex-wrap gap-1 border-b border-border pb-2">
+            <ul data-specs-segments="filter" className="flex min-w-0 flex-wrap gap-1">
               {([null, outside ?? 'open'] as const).map((to) => {
                 const isHere = (to === null) === (outside === null)
                 return (
                   <li key={to ?? 'lists'}>
-                    <ShellLink href={demandsHref(org.slug, project.key, { list: null, outside: to })} aria-current={isHere ? 'page' : undefined} className={`inline-flex min-h-9 items-center rounded-lg px-3 text-label-sm font-medium no-underline ${isHere ? 'bg-accent-tint text-accent' : 'text-muted-foreground hover:bg-fill-hover hover:text-foreground'}`} data-demands-page={to === null ? 'lists' : 'outside'}>
+                    <ShellLink href={demandsHref(org.slug, project.key, { list: null, outside: to })} aria-current={isHere ? 'page' : undefined} className={`inline-flex min-h-9 items-center px-3 text-label-sm font-medium no-underline ${isHere ? 'bg-accent-tint text-accent' : 'text-muted-foreground hover:bg-fill-hover hover:text-foreground'}`} data-demands-page={to === null ? 'lists' : 'outside'}>
                       {t(to === null ? 'specs.demands.lists' : 'specs.demands.outside.title')}
                     </ShellLink>
                   </li>
@@ -93,7 +93,7 @@ function Demands({ org, project, client }: PageProps) {
         {listId === null && outside !== null && <OutsideView org={org} project={project} client={client} view={outside} type={type} />}
         {state.status === 'ready' && listId === null && outside === null && (
           <section className="flex min-w-0 flex-col gap-5" aria-labelledby={`${id}-title`}>
-            <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div className="specs-intro flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
               <div className="flex min-w-0 flex-col gap-1">
                 <h2 id={`${id}-title`} className="text-xl font-semibold tracking-tight">{t('specs.demands.title')}</h2>
                 <p className="max-w-3xl text-label-sm text-foreground/70">{t('specs.demands.intro')}</p>

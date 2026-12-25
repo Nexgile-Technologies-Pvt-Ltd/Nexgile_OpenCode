@@ -3,6 +3,7 @@
  * the uses are of, from which commit, and each of them with its file; the things to choose from when several have the
  * name; and, without a graph to ask, why there is none and what to do about it.
  */
+import { SPECS_LIST } from '../components/specs-styles'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CODE_USE_KINDS, CODE_USES_LIMITS, type CodeUse, type CodeUsesAnswer, type CodeUsesAnswered, type CodeUsesThing } from '@nexgile/platform-client'
@@ -50,7 +51,7 @@ function ThingLine({ thing }: { thing: CodeUsesThing }) {
 function Things({ things, name, pick }: { things: readonly CodeUsesThing[]; name: string; pick: UsesPick }) {
   const { t } = useTranslation()
   return (
-    <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border" data-uses-choices={name}>
+    <ul className={SPECS_LIST} data-uses-choices={name}>
       {things.map((thing) => (
         <li key={thing.match} className="flex min-w-0 flex-col gap-1 p-3 text-label-sm" data-uses-match={thing.match}>
           <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
@@ -99,7 +100,7 @@ export function UseGroups({ uses, total, what }: { uses: readonly CodeUse[]; tot
           {group.folders.map(({ folder, uses: list }) => (
             <div key={folder} className="flex min-w-0 flex-col gap-1">
               <h4 className="font-mono text-label-sm text-foreground/70 wrap-anywhere" data-uses-folder={folder}>{folder ? <bdi>{folder}/</bdi> : t('specs.codeUses.rootFolder')}</h4>
-              <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
+              <ul className={SPECS_LIST}>
                 {list.map((use) => <UseRow key={`${use.file}:${use.line}:${use.name}:${use.how}`} use={use} />)}
               </ul>
             </div>
@@ -115,7 +116,7 @@ export function NearestUses({ uses, what }: { uses: readonly CodeUse[]; what: st
   const { t } = useTranslation()
   if (uses.length === 0) return null
   return (
-    <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border" data-uses-nearest={uses.length}>
+    <ul className={SPECS_LIST} data-uses-nearest={uses.length}>
       {uses.map((use) => <UseRow key={`${use.file}:${use.line}:${use.name}:${use.how}`} use={use} how={t(howKey(use.how, use.steps <= 1, what))} />)}
     </ul>
   )

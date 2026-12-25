@@ -15,7 +15,6 @@
 .product-document [data-mode-picker] {
   justify-self: start;
   flex-wrap: wrap;
-  border-radius: var(--radius-md);
   background: var(--surface-sunken);
 }
 

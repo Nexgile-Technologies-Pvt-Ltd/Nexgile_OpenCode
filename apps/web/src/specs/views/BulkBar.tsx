@@ -3,6 +3,7 @@
  * or removed and due date on all of them at once (`PATCH …/work-items/bulk`, at most 200 items, all or none). Only the
  * fields the person chose are sent; Blocked needs a reason, as for one item.
  */
+import { SPECS_SELECT as SELECT } from '../components/specs-styles'
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { WORK_ITEM_PRIORITIES, type BulkUpdateWorkItemsBody, type WorkItemPriority, type WorkItemStatus } from '@nexgile/platform-client'
@@ -13,7 +14,6 @@ import { isStatusId, statusChoices, type StatusChoice } from '../items/statuses'
 
 type BulkSet = BulkUpdateWorkItemsBody['set']
 
-const SELECT = 'h-8 rounded-md border border-border bg-background px-2 text-label-sm'
 const KEEP = ''
 const NOBODY = '∅'
 

@@ -3,6 +3,7 @@
  * created, and then creates what is ticked, one document after another, each from its proposal and as the person. What a
  * failed request left is created by pressing the button again.
  */
+import { SPECS_LIST } from '../components/specs-styles'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { createIdempotencyKey, type RecoveryArea, type RecoveryDocument } from '@nexgile/platform-client'
@@ -108,7 +109,7 @@ export function CreateAreaDialog({ client, params, area, userId, onClose, onChan
     >
       {!documents && !problem && <SkeletonRows rows={3} label={t('specs.recovery.create.reading')} />}
       {documents && (
-        <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border" data-recovery-documents={documents.length}>
+        <ul className={SPECS_LIST} data-recovery-documents={documents.length}>
           {documents.map((d) => {
             const there = d.created || made.has(documentKey(d))
             const missing = result.short[documentKey(d)] ?? 0

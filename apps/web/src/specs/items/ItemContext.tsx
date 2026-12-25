@@ -10,6 +10,7 @@
  * **Add context**: the picker (`ContextPicker`) of the project's targets; a document then asks for one of its
  * headings, or the whole document. While knowledge files are switched off, adding one says so (403 `feature_disabled`).
  */
+import { SPECS_SELECT as SELECT } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { createIdempotencyKey, type WorkItemAssumption, type WorkItemContextLink, type WorkItemContextList, type WorkItemContextTarget, type WorkItemContextTargetKind, type WorkItemOddity } from '@nexgile/platform-client'
@@ -23,7 +24,6 @@ import { ItemOddities } from './ItemOddities'
 import { CONTEXT_KIND_KEYS, CONTEXT_MAX, contextHref, contextProblem, documentWords, groupContext, pickerKinds } from './context-model'
 import type { WorkItemProblem } from './errors'
 
-const SELECT = 'h-8 rounded-md border border-border bg-background px-2 text-label-sm'
 
 /** A document picked for the Context, waiting for its heading (null: its headings are being read). */
 export interface PendingDocument {

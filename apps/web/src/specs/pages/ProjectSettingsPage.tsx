@@ -221,7 +221,7 @@ function ProjectSettings({ org, project, tab, client, controls }: { org: Current
           <div className="hidden shrink-0 border-b border-border px-4 py-3 text-label-sm font-semibold md:block">
             {t('specs.project.settings.label')}
           </div>
-          <div ref={navList} className="min-h-0 overflow-x-auto rounded-xl p-1.5 [scrollbar-width:thin] md:overflow-x-hidden md:overflow-y-auto md:rounded-t-none">
+          <div ref={navList} data-specs-segments="spacious" className="min-h-0 overflow-x-auto [scrollbar-width:thin] md:overflow-x-hidden md:overflow-y-auto md:rounded-t-none">
             <ul className="flex w-max min-w-full gap-0.5 md:w-full md:flex-col">
               {tabs.map(item => {
                 const Icon = SETTINGS_TAB_ICONS[item]
@@ -232,7 +232,7 @@ function ProjectSettings({ org, project, tab, client, controls }: { org: Current
                       href={projectSettingsPath(org.slug, project.key, item)}
                       aria-current={active ? 'page' : undefined}
                       data-settings-tab={item}
-                      className={`flex min-h-9 items-center gap-2.5 rounded-lg border-s-2 px-2.5 py-1.5 text-label-sm whitespace-nowrap no-underline focus-visible:ring-inset md:whitespace-normal ${active ? 'border-accent bg-accent-tint font-semibold text-accent' : 'border-transparent font-medium text-muted-foreground hover:bg-fill-hover hover:text-foreground'}`}
+                      className={`flex min-h-9 items-center gap-2.5 border-s-2 px-2.5 py-1.5 text-label-sm whitespace-nowrap no-underline focus-visible:ring-inset md:whitespace-normal ${active ? 'border-accent bg-accent-tint font-semibold text-accent' : 'border-transparent font-medium text-muted-foreground hover:bg-fill-hover hover:text-foreground'}`}
                     >
                       <Icon aria-hidden="true" className="size-4 shrink-0" />
                       <span className="min-w-0 wrap-anywhere">{t(SETTINGS_TAB_KEYS[item])}</span>

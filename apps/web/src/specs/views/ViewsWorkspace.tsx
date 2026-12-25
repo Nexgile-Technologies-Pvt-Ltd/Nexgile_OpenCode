@@ -506,13 +506,13 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
             {props.headerActions}
             {csv && <ExportCsvButton status={csvExport.status} onRun={csvExport.run} />}
             <nav aria-label={t('specs.views.kinds.label')}>
-              <ul className="flex flex-wrap gap-0.5 rounded-lg border border-border bg-sunken p-0.5">
+              <ul data-specs-segments="compact" className="flex flex-wrap gap-0.5 border border-border bg-sunken">
                 {(['table', 'board', 'roadmap'] as const).map((k) => (
                   <li key={k}>
                     <ShellLink
                       href={`${workItemsPath(org.slug, project.key, k)}${kindSearch}`}
                       aria-current={k === kind ? 'page' : undefined}
-                      className={`inline-flex min-h-8 items-center rounded-md px-2.5 text-label-sm font-medium no-underline ${k === kind ? 'bg-accent-tint text-accent' : 'text-muted-foreground hover:bg-fill-hover hover:text-foreground'}`}
+                      className={`inline-flex min-h-8 items-center px-2.5 text-label-sm font-medium no-underline ${k === kind ? 'bg-accent-tint text-accent' : 'text-muted-foreground hover:bg-fill-hover hover:text-foreground'}`}
                       data-view-kind={k}
                     >
                       {t(KIND_TABS[k])}

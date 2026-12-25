@@ -7,6 +7,7 @@
  * Rules that are known to have no test are chosen at first; one of which nobody knows it is listed and left to the person.
  * A rule of another project is held there. With **By hand** a rule gets a draft test case that a person carries out.
  */
+import { SPECS_LIST } from '../components/specs-styles'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { testCaseKey, type HoldImpactBody, type ImpactEntry, type ImpactHeld, type ImpactReport } from '@nexgile/platform-client'
@@ -90,7 +91,7 @@ export function ImpactHolds({ report, orgSlug, onHold, byHandOn }: ImpactHoldsPr
         <section aria-labelledby={`${id}-open`} className="flex min-w-0 flex-col gap-2" data-impact-without-test={open.length} aria-busy={busy}>
           <h2 id={`${id}-open`} className="text-label font-semibold">{t('specs.impact.hold.title')} <span className="font-normal text-foreground/70 tabular-nums">({formatNumber(open.length)})</span></h2>
           <p className="max-w-3xl text-label-sm text-foreground/70">{t(onHold ? 'specs.impact.hold.intro' : 'specs.impact.hold.introReader')}</p>
-          <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
+          <ul className={SPECS_LIST}>
             {open.slice(0, limit).map((entry) => {
               const values = valuesOfRule(entry, t)
               const canHold = onHold !== null && mayBeHeld(entry)
@@ -148,7 +149,7 @@ export function ImpactHolds({ report, orgSlug, onHold, byHandOn }: ImpactHoldsPr
       {held.length > 0 && (
         <section aria-labelledby={`${id}-held`} className="flex min-w-0 flex-col gap-2" data-impact-held={held.length}>
           <h2 id={`${id}-held`} className="text-label font-semibold">{t('specs.impact.hold.heldTitle')} <span className="font-normal text-foreground/70 tabular-nums">({formatNumber(held.length)})</span></h2>
-          <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
+          <ul className={SPECS_LIST}>
             {held.map((entry) => {
               const { item, status, testCase, tests } = entry.hold
               const changes = entry.how === 'changes'

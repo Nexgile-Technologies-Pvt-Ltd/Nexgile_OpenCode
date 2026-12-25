@@ -61,7 +61,9 @@ describe('the question box', () => {
     expect(view()).toMatch(/<button[^>]*disabled=""[^>]*data-chat-send=""/)
     const ok = view({ draft: 'Why two steps?' })
     expect(ok).not.toMatch(/<button[^>]*disabled=""[^>]*data-chat-send=""/)
-    expect(textOf(ok)).toContain(en('specs.agent.chat.hint', { count: '14', max: AGENT_CHAT_LIMITS.messageChars.toLocaleString('en') }))
+    const counts = { count: '14', max: AGENT_CHAT_LIMITS.messageChars.toLocaleString('en') }
+    expect(textOf(ok)).toContain(en('specs.agent.drawer.hint', counts))
+    expect(textOf(view({ draft: 'Why two steps?' }, { layout: 'split' }))).toContain(en('specs.agent.chat.hint', counts))
     const long = view({ draft: 'x'.repeat(AGENT_CHAT_LIMITS.messageChars + 1) })
     expect(long).toContain('aria-invalid="true"')
     expect(long).toMatch(/<button[^>]*disabled=""[^>]*data-chat-send=""/)
@@ -556,7 +558,9 @@ describe('the chat', () => {
   })
 
   test('no chats yet, a problem, and a chat being read', () => {
-    expect(textOf(view({ chats: [], chatId: null, messages: [] }))).toContain(en('specs.agent.chat.noChats'))
+    const empty = { chats: [], chatId: null, messages: [] }
+    expect(textOf(view(empty))).toContain(en('specs.agent.drawer.empty'))
+    expect(textOf(view(empty, { layout: 'split' }))).toContain(en('specs.agent.chat.noChats'))
     expect(view({ problem: { key: 'specs.agent.chat.errors.featureDisabled' } })).toContain('data-chat-problem="specs.agent.chat.errors.featureDisabled"')
     expect(textOf(view({ opening: true }))).toContain(en('specs.agent.chat.loading'))
   })
@@ -573,6 +577,10 @@ describe('AGT-1: the Agent page and the drawer', () => {
     expect(page).toContain('md:max-h-[60vh]')
     const drawer = view()
     expect(drawer).toContain('data-agent-chat-layout="stack"')
+    expect(drawer).toContain('data-chat-history-toggle')
+    expect(drawer).toContain('data-chat-help')
+    expect(page).not.toContain('data-chat-history-toggle')
+    expect(page).not.toContain('data-chat-help')
     expect(drawer).not.toContain('data-chat-split')
     expect(drawer).not.toContain('md:max-h-[60vh]')
   })

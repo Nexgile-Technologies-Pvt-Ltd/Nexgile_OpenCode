@@ -12,6 +12,7 @@
  * The buttons follow the API's `allowed`; each change sends the version the page shows. The page is read again when
  * somebody changes the request.
  */
+import { SPECS_SECTION as BOX } from '../components/specs-styles'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { changeRequestKey, createIdempotencyKey, type ChangeEffectNow, type ChangeRequest, type ChangeRequestDetail, type CreateChangeRequestBody, type OpenPointDocument, type SpecProjectDetail } from '@nexgile/platform-client'
@@ -25,7 +26,6 @@ import { navigateShell } from '../../shell/router'
 import { nameOf } from '../approvals/model'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
-import { SPECS_PANEL } from '../components/SpecsScreen'
 import { dayWords } from '../deputies/model'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import { useOneAction } from '../hooks/useOneAction'
@@ -62,7 +62,6 @@ import { ChangedWords, ChangeStateBadge, CostFacts, EffectView, LINK, VerdictLis
 import type { Documents } from './PlacesField'
 import { focusField, RequestFields } from './RequestFields'
 
-const BOX = `${SPECS_PANEL} flex min-w-0 flex-col gap-3 p-4 sm:p-5`
 const byId = (documents: readonly OpenPointDocument[]): Documents => new Map(documents.map((d) => [d.id, d]))
 
 interface Ids {

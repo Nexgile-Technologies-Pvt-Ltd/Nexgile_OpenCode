@@ -6,6 +6,7 @@
  * Everybody who reads the contract reads it. Editors have the code looked at, import a log, add callers by hand and take
  * them out. Nothing is asked of the code before somebody asks for it.
  */
+import { SPECS_LIST } from '../components/specs-styles'
 import { useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronRight } from 'lucide-react'
@@ -153,7 +154,7 @@ export function Callers({ callers, asking, problem, said, onLook, onOpen }: Call
           </div>
           <p className={`max-w-3xl ${HINT}`}>{t('specs.apiCallers.byHand.intro')}</p>
           {byHand.length > 0 && (
-            <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
+            <ul className={SPECS_LIST}>
               {byHand.map((caller) => <ByHand key={caller.id} caller={caller} mayEdit={mayEdit} isInLog={callers.outside.some((c) => c.log !== null && c.name.toLowerCase() === caller.name.toLowerCase())} onOpen={onOpen} />)}
             </ul>
           )}
@@ -236,7 +237,7 @@ function Logs({ callers, onOpen }: Pick<CallersProps, 'callers' | 'onOpen'>) {
           <p className="max-w-3xl text-label-sm" data-api-callers-period={period ? `${period.from}/${period.to}/${period.months}` : ''}>
             {period ? t('specs.apiCallers.logs.period', { count: period.months, months: formatNumber(period.months), ...periodWords(period) }) : t('specs.apiCallers.logs.noPeriod')}
           </p>
-          <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
+          <ul className={SPECS_LIST}>
             {shown.map((log) => (
               <li key={log.id} className="flex min-w-0 flex-wrap items-start justify-between gap-x-4 gap-y-1 px-3 py-2 text-label-sm" data-api-log={log.name}>
                 <div className="flex min-w-0 flex-col gap-0.5">
@@ -291,7 +292,7 @@ function Routes({ callers, onOpen }: Pick<CallersProps, 'callers' | 'onOpen'>) {
       </div>
       {found.length === 0 && <p role="status" className="text-label-sm" data-api-callers-none="">{t('specs.apiCallers.noneFound')}</p>}
       {shown.length > 0 && (
-        <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
+        <ul className={SPECS_LIST}>
           {shown.map(({ route, at }) => <RouteRow key={route.id} route={route} at={at} callers={callers} isOpen={opened.has(route.id)} onToggle={() => toggle(route.id)} onOpen={onOpen} />)}
         </ul>
       )}

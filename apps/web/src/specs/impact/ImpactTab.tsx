@@ -11,6 +11,7 @@
  * an approval: what holds a rule is as it is now, not as it was that day. The same goes for what the spec's API contracts
  * change for their callers (IMP-4, `SpecApis`), which is there without a report too.
  */
+import { SPECS_LIST } from '../components/specs-styles'
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { IMPACT_GROUPS, type ImpactGroupName, type ImpactName, type ImpactReport, type LookAtImpactBody, type SpecImpact } from '@nexgile/platform-client'
@@ -299,7 +300,7 @@ function Group({ name, headingId, report, only, orgSlug, onMark }: { name: Impac
       {name === 'oddities' && <p className="text-label-sm text-foreground/70">{t('specs.oddities.impact.intro')}</p>}
       <SpecsProblemNotice problem={problem} />
       {shown.length > 0 && (
-        <ul ref={list} className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
+        <ul ref={list} className={SPECS_LIST}>
           {shown.map((entry) => <ImpactEntryRow key={entry.key} entry={entry} group={name} starts={report.starts} severalRepositories={report.repositories.length > 1} orgSlug={orgSlug} onMark={onMark} />)}
         </ul>
       )}

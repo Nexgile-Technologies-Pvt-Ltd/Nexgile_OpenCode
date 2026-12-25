@@ -5,12 +5,12 @@
  *
  * A rule of a feature that looks wrong (RUL-4) is one of them. The same for the assumptions nobody confirmed that the spec rests on (REG-4), which block only where the policy says so.
  */
+import { SPECS_LINK as LINK } from '../components/specs-styles'
 import { useTranslation } from 'react-i18next'
 import { openPointKey, type SpecApprovals } from '@nexgile/platform-client'
 import { NO_FILTERS, pointFiltersSearch } from '../open-points/model'
 import { openPointPath, openPointsPath } from '../paths'
 
-const LINK = 'rounded-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
 export interface PointsPlace {
   orgSlug: string

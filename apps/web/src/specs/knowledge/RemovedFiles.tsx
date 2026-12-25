@@ -6,6 +6,7 @@
  * The list is read again every 5 seconds while a file is still being deleted. `#removed` leads here, from the message
  * after a deletion.
  */
+import { SPECS_LIST } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { KnowledgeRemoval, KnowledgeRemovalPlace, PlatformClient } from '@nexgile/platform-client'
@@ -53,7 +54,7 @@ export function RemovedFiles({ orgId, client }: { orgId: string; client: Pick<Pl
   if (snap.items.length === 0) return <p className="text-label-sm text-foreground/70" data-removed-none="">{t('specs.knowledge.removal.report.none')}</p>
   return (
     <div className="flex min-w-0 flex-col gap-3">
-      <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border" data-removed-files="">
+      <ul className={SPECS_LIST} data-removed-files="">
         {snap.items.map((removal) => (
           <RemovedFileRow
             key={removal.id}

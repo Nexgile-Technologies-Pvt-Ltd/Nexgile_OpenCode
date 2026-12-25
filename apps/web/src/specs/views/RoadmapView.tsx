@@ -64,7 +64,7 @@ export const DROPPED_DAYS = 5
 /** Key presses are gathered for this long before the dates are saved. */
 const KEY_SETTLE_MS = 500
 const ROADMAP_SELECT = 'h-9 min-w-0 max-w-full rounded-md border border-border bg-background px-2.5 text-label-sm'
-const PERIOD_CONTROL = 'inline-flex h-8 items-center justify-center rounded-md text-label-sm font-medium text-foreground hover:bg-fill-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
+const PERIOD_CONTROL = 'inline-flex h-8 items-center justify-center text-label-sm font-medium text-foreground hover:bg-fill-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent'
 
 /** A layout effect in the browser (the scroll is set before the first paint); nothing on the server. */
 const useBeforePaint = typeof window === 'undefined' ? useEffect : useLayoutEffect
@@ -509,7 +509,7 @@ export function RoadmapView(props: RoadmapViewProps) {
     <div className="min-w-0 rounded-lg border border-border bg-background" data-roadmap="">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border p-3 sm:px-4" data-roadmap-toolbar="">
         <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">
-          <div className="flex flex-wrap items-center gap-0.5 rounded-lg border border-border bg-sunken p-0.5" role="group" aria-label={t('specs.views.roadmap.period')}>
+          <div data-specs-segments="compact" className="flex flex-wrap items-center gap-0.5 border border-border bg-sunken" role="group" aria-label={t('specs.views.roadmap.period')}>
             <button type="button" className={`${PERIOD_CONTROL} size-8`} onClick={() => props.onShift(-1)} aria-label={earlier} title={earlier} data-roadmap-earlier="">
               <ChevronLeft aria-hidden="true" className="size-4" />
             </button>

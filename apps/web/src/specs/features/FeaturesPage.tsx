@@ -10,6 +10,7 @@
  * The view and the filter are kept in the address (`?view=az&q=card`), so a reload or Back keeps them. The tree is read
  * again on the project's events and every minute (`useFeatureTree`).
  */
+import { PageLink } from '../components/PageLink'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { SPEC_FEATURE_LIMITS, type FeatureTreeNode, type MoveFeatureBody, type SpecProjectDetail } from '@nexgile/platform-client'
@@ -19,9 +20,9 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import { useFlag } from '../../shell/flags'
 import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
-import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
-import { Layers3 } from 'lucide-react'
+import { ArrowLeftRight, ChartNoAxesCombined, ClipboardCheck, Cloud, FileQuestion, Files, GitCompare, GitFork, GitMerge, History, Layers3, ListChecks, MapPin, Scale, type LucideIcon } from 'lucide-react'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useMoveQuestion } from '../areas/PartReaders'
@@ -249,9 +250,13 @@ function FeaturesView({ org, project, client }: { org: CurrentOrg; project: Spec
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="features" title={t('specs.features.page.title')}>
       {links.length > 0 && (
-        <p className="flex min-w-0 flex-wrap gap-x-4 gap-y-1 text-label-sm">
-          {links.map((l) => <ShellLink key={l.id} href={l.href} className="inline-flex min-h-6 items-center text-foreground/70 underline underline-offset-2 hover:text-accent" {...{ [`data-${l.id}-link`]: '' }}>{l.label}</ShellLink>)}
-        </p>
+        <ul className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(16rem,100%),1fr))] gap-2" data-feature-links="">
+          {links.map(link => (
+            <li key={link.id} className="min-w-0">
+              <PageLink href={link.href} label={link.label} icon={featureIcons[link.id] ?? Layers3} {...{ [`data-${link.id}-link`]: '' }} />
+            </li>
+          ))}
+        </ul>
       )}
       <FeatureList
         orgSlug={org.slug}
@@ -322,6 +327,13 @@ function FeaturesView({ org, project, client }: { org: CurrentOrg; project: Spec
       )}
     </ProjectFrame>
   )
+}
+
+const featureIcons: Record<string, LucideIcon> = {
+  parity: GitCompare, cutover: ArrowLeftRight, merge: GitMerge, places: MapPin,
+  measurements: ChartNoAxesCombined, 'shared-requirements': Files, 'lost-programs': FileQuestion,
+  upgrades: Cloud, 'what-changed': History, forks: GitFork, 'compare-systems': Scale,
+  'rule-checks': ClipboardCheck, 'rule-check-progress': ListChecks,
 }
 
 export default function FeaturesPage({ projectKey, client = platform }: { projectKey: string; client?: SpecsClient }) {

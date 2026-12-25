@@ -23,6 +23,7 @@
  * Names are plain text. The run and its table are read again after each change and when the project's event stream says
  * something changed.
  */
+import { SPECS_FILTER_SELECT as SELECT } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { TEST_EXECUTION_GROUPS, TEST_RESULTS, type PlatformClient, type SkippedTestCase, type SpecProjectDetail, type SpecProjectMember, type TestAgentRunAnswer, type TestExecutionGroupCount, type TestExecutionListQuery, type TestExecutionSummary, type TestResult, type TestRunAnswer } from '@nexgile/platform-client'
@@ -78,7 +79,6 @@ import { takeJustCreated } from './TestRunsPage'
 export type RunsClient = Pick<PlatformClient, 'call' | 'download'>
 
 const SEARCH_SETTLE_MS = 300
-const SELECT = 'h-8 rounded-md border border-border bg-background px-2 text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60'
 
 type People = readonly { userId: string; displayName: string | null }[]
 

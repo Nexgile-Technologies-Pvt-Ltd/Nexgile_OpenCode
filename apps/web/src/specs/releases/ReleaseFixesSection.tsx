@@ -10,6 +10,7 @@
  * Nothing is shown while no automation watches a release branch, no release names one and there is no fix; and with the
  * switch `specs.release_fixes` off. Read again on the project's events. The notice leads to `#release-fixes`.
  */
+import { SPECS_LINK as LINK, SPECS_LIST } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { RELEASE_FIX_LIMITS, type ReleaseFix, type ReleaseFixes } from '@nexgile/platform-client'
@@ -36,7 +37,6 @@ const DONE_KEYS = {
   opened: 'specs.releaseFixes.done.opened',
 } as const
 
-const LINK = 'rounded-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 const BUTTON = 'h-auto min-h-8 !px-2.5 whitespace-normal'
 
 function HostLink({ href, children, ...rest }: { href: string | null; children: ReactNode } & Record<`data-${string}`, string>) {
@@ -193,7 +193,7 @@ export function ReleaseFixesView({ view, write, automations, orgSlug, projectKey
       <SpecsProblemNotice problem={problem} />
       {view.open.length === 0 && view.watched && <p className="text-label-sm text-foreground/70" data-release-fixes-none="">{t('specs.releaseFixes.none')}</p>}
       {view.open.length > 0 && (
-        <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
+        <ul className={SPECS_LIST}>
           {view.open.map(fix => (
             <li key={fix.id} className="flex min-w-0 flex-col gap-2 p-3" data-release-fix={fix.id}>
               <FixFacts fix={fix}><ItemOf fix={fix} orgSlug={orgSlug} projectKey={projectKey} /></FixFacts>
@@ -213,7 +213,7 @@ export function ReleaseFixesView({ view, write, automations, orgSlug, projectKey
             {t(showClosed ? 'specs.releaseFixes.closed.hide' : 'specs.releaseFixes.closed.show')}
           </SecondaryButton>
           {showClosed && (
-            <ul id={id} className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
+            <ul id={id} className={SPECS_LIST}>
               {view.closed.map(fix => (
                 <li key={fix.id} className="flex min-w-0 flex-col gap-2 p-3" data-release-fix-closed={fix.id}>
                   <FixFacts fix={fix}>

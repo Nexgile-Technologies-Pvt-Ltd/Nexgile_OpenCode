@@ -7,6 +7,7 @@
  *   change files gives another level; Approved, and more than the source has, only an Owner or Admin gives.
  * - `SourceTrust` is the line of a source, whose files have its level. Only an Owner or Admin changes it.
  */
+import { SPECS_LINK_ACTION as LINK } from '../components/specs-styles'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { KNOWLEDGE_TRUST_LEVELS, type KnowledgeFile, type KnowledgeSource, type KnowledgeTrustLevel } from '@nexgile/platform-client'
@@ -15,7 +16,6 @@ import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { choicesOf, chosenOf, LEVELS, levelToSend, mayChange, whyOf, type LevelChoice } from './trust-model'
 import { rowLine, useFocusWhenFree } from './useRowForm'
 
-const LINK = 'rounded-sm underline underline-offset-2 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
 export function TrustBadge({ level }: { level: KnowledgeTrustLevel }) {
   const { t } = useTranslation()

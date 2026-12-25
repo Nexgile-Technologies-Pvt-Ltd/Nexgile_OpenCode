@@ -11,7 +11,11 @@
  * until the platform says off), Open points (REG-1) while `specs.open_points` is, Sources to check (TRC-2) while `specs.requirement_sources` and one of `specs.source_changes` and `specs.rule_evidence` are, Questions for people (SCP-6) for who may edit its documents while `specs.question_sets` is, Topics (SCP-12) while `specs.missing_topics` is, Scope (SCP-11) while `specs.scope` is, Demands (SCP-1) while `specs.demands` is, Releases (SCP-4) while `specs.releases` is, and Changes (SCP-3) while `specs.change_requests` is. Security findings (IMP-10) shows only when the project's answer says `securityFindings`:
  * to a security contact, and to a person on a finding's list.
  */
-import { useEffect, useRef, type ReactNode } from 'react'
+import { SpecsIcon } from './SpecsIcon'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { Item } from '@radix-ui/react-dropdown-menu'
+import { navigateShell } from '../../shell/router'
+import { SpecMenu, menuRow } from './SpecMenu'
 import { useTranslation } from 'react-i18next'
 import type { SpecProjectDetail } from '@nexgile/platform-client'
 import { ArrowLeft, BookOpen, Bot, Boxes, ChevronRight, CircleHelp, ClipboardList, FileCheck2, FileText, FlaskConical, FolderOpen, GitPullRequestArrow, History, Layers3, ListChecks, ListTodo, MessageCircleQuestion, MessageSquareText, Network, Package, Palette, Scale, Settings2, ShieldAlert, Sparkles, Zap } from 'lucide-react'
@@ -33,9 +37,10 @@ import { GUEST_TABS, PART_TABS } from '../areas/places'
 import { seesLess, visibleSettingsTabs } from '../permissions'
 import { PROGRAMMES_FLAG } from '../programmes/model'
 import { SpecsSearchBar } from '../search/SearchBox'
-import { KeyBadge, RoleBadge, ShellLink } from './parts'
+import { KeyBadge, RoleBadge, ShellLink, SkeletonRows } from './parts'
 import { SPECS_PAGE } from './SpecsScreen'
 import { SwitchedOffNote } from './SwitchedOff'
+import './project-frame.css'
 
 export type ProjectTab = 'programme' | 'specs' | 'items' | 'tests' | 'feedback' | 'product' | 'features' | 'design' | 'skills' | 'knowledge' | 'ask' | 'automations' | 'security' | 'openPoints' | 'questionSets' | 'topics' | 'sourcesToCheck' | 'demands' | 'scope' | 'releases' | 'changes' | 'history' | 'settings'
 
@@ -45,7 +50,19 @@ const TAB_ICONS = {
   automations: Zap, security: ShieldAlert, openPoints: CircleHelp, questionSets: MessageCircleQuestion, topics: ListChecks, sourcesToCheck: FileCheck2, demands: ClipboardList, scope: Scale, releases: Package, changes: GitPullRequestArrow, history: History, settings: Settings2,
 } satisfies Record<ProjectTab, typeof FileText>
 
-export function ProjectFrame({ orgSlug, project, current, title, children }: { orgSlug: string; project: SpecProjectDetail; current: ProjectTab | null; title?: ReactNode; children: ReactNode }) {
+const useBeforePaint = typeof window === 'undefined' ? useEffect : useLayoutEffect
+
+interface FrameProps {
+  orgSlug: string
+  project: SpecProjectDetail
+  current: ProjectTab | null
+  title?: ReactNode
+  children?: ReactNode
+  specDetails?: boolean
+  loading?: boolean
+}
+
+export function ProjectFrame({ orgSlug, project, current, title, children, specDetails = false, loading = false }: FrameProps) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   const firstTab = visibleSettingsTabs(project)[0] ?? 'members'
@@ -65,6 +82,24 @@ export function ProjectFrame({ orgSlug, project, current, title, children }: { o
   const programmesOn = useFlag(PROGRAMMES_FLAG, org?.orgId ?? null)
   const programme = project.kind === 'programme'
   const tabNav = useRef<HTMLElement>(null)
+  const PageIcon = current && current !== 'specs' ? TAB_ICONS[current] : FolderOpen
+  const [navWidth, setNavWidth] = useState<number | null>(null)
+  useBeforePaint(() => {
+    // Avoid painting two rows of tabs before the first ResizeObserver notification.
+    const nav = tabNav.current
+    if (!nav) return
+    const style = getComputedStyle(nav)
+    setNavWidth(nav.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight))
+  }, [current])
+  useEffect(() => {
+    if (!tabNav.current || typeof ResizeObserver === 'undefined') return
+    // The agent drawer can change the available width without resizing the window.
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) setNavWidth(entry.contentRect.width)
+    })
+    observer.observe(tabNav.current)
+    return () => observer.disconnect()
+  }, [])
   const all: Array<{ id: ProjectTab; label: string; href: string }> = [
     // SGN-4: the projects of a programme, before what is its own
     ...(programme && programmesOn ? [{ id: 'programme' as const, label: t('specs.programmes.page.projects'), href: programmePath(orgSlug, project.key) }] : []),
@@ -112,6 +147,13 @@ export function ProjectFrame({ orgSlug, project, current, title, children }: { o
   // SGN-10: where guests work without the agent, nothing here leads to it
   const agentOff = !guestMayAsk(org?.guest, useAgentReadiness(org?.guest ? platform : null, org?.orgId ?? '', project.id))
   const tabs = part ? all.filter(tab => shown.has(tab.id) && !(agentOff && tab.id === 'ask')) : all
+  // Keep the active page in the last available slot when it comes from More.
+  const active = tabs.find(tab => tab.id === current)
+  const extra = Math.max(0, (active?.label.length ?? 0) - 10) * 8
+  const limit = navWidth === null ? tabs.length : Math.max(1, Math.min(10, Math.floor((navWidth - 94 - extra) / 113)))
+  const visible = tabs.slice(0, limit)
+  if (active && !visible.includes(active)) visible[limit - 1] = active
+  const overflow = tabs.filter(tab => !visible.includes(tab))
   // AGT-1: the drawer's project and the list page its chip names
   const page = framePageOf(current)
   const pageLabel = tabs.find(tab => tab.id === current)?.label ?? ''
@@ -120,30 +162,24 @@ export function ProjectFrame({ orgSlug, project, current, title, children }: { o
   // AGT-6: a role that may comment may share a chat on a work item
   const canShare = project.allowed.includes('document.comment') && !part
   useEffect(() => {
+    if (loading) return
     if (!withDrawer) {
       setAgentProject(null, null)
       return
     }
     setAgentProject({ orgId: org.orgId, orgSlug, projectId: project.id, projectKey: project.key, canShare, part }, page ? { context: { kind: 'page', page }, label: pageLabel } : null)
-  }, [withDrawer, org?.orgId, orgSlug, project.id, project.key, canShare, part, page, pageLabel])
-  useEffect(() => () => setAgentProject(null, null), [])
+  }, [loading, withDrawer, org?.orgId, orgSlug, project.id, project.key, canShare, part, page, pageLabel])
   useEffect(() => {
-    const nav = tabNav.current
-    const active = nav?.querySelector('[aria-current="page"]')
-    if (!nav || !active) return
-    const frame = nav.getBoundingClientRect()
-    const tab = active.getBoundingClientRect()
-    if (tab.left < frame.left) nav.scrollBy({ left: tab.left - frame.left - 4 })
-    else if (tab.right > frame.right) nav.scrollBy({ left: tab.right - frame.right + 4 })
-  }, [current, testsOn, pointsOn, questionsOn, toCheckOn, demandsOn, scopeOn, releasesOn, changesOn, programmesOn, project.securityFindings])
+    if (!loading) return () => setAgentProject(null, null)
+  }, [loading])
   return (
-    <div className={SPECS_PAGE} data-project-page={project.key}>
-      <header className="flex min-w-0 flex-col gap-3 sm:gap-4">
+    <div className={SPECS_PAGE} data-project-page={project.key} data-spec-details={specDetails ? '' : undefined}>
+      <header className="specs-project-header flex min-w-0 flex-col gap-3">
         <nav aria-label={t('specs.project.breadcrumb')}>
           <ol className="flex min-w-0 flex-wrap items-center gap-1.5 text-label-sm font-medium text-muted-foreground">
             <li className="flex">
               <ShellLink href={specsHomePath(orgSlug)} className="inline-flex items-center gap-1.5 hover:text-accent">
-                <ArrowLeft aria-hidden="true" className="size-4 rtl:rotate-180" />
+                <ArrowLeft aria-hidden="true" className="size-4 text-accent rtl:rotate-180" />
                 {t('specs.project.home.title')}
               </ShellLink>
             </li>
@@ -157,11 +193,11 @@ export function ProjectFrame({ orgSlug, project, current, title, children }: { o
             )}
           </ol>
         </nav>
-        <div className="flex min-w-0 flex-col gap-3 lg:flex-row lg:items-start lg:justify-between lg:gap-6">
+        <div className="specs-project-heading flex min-w-0 items-start justify-between gap-4">
           <div className="flex min-w-0 flex-col gap-2">
-            <div className="project-title-row flex min-w-0 flex-wrap items-center gap-2.5">
-              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent-tint text-accent"><FolderOpen aria-hidden="true" className="size-5" /></span>
-              <h1 ref={heading} tabIndex={-1} className="min-w-0 text-3xl font-semibold wrap-anywhere tracking-tight outline-none" data-project-name={title === undefined ? '' : undefined}>
+            <div className="project-title-row flex min-w-0 flex-wrap items-center gap-2">
+              <SpecsIcon large><PageIcon className="size-5" /></SpecsIcon>
+              <h1 ref={loading ? null : heading} tabIndex={-1} className="mx-1 min-w-0 text-[1.625rem] leading-tight font-semibold wrap-anywhere tracking-tight outline-none" data-project-name={title === undefined ? '' : undefined}>
                 {title ?? <span {...nameProps(project.name, PROJECT_NAME_MAX)} />}
               </h1>
               <KeyBadge projectKey={project.key} />
@@ -174,8 +210,8 @@ export function ProjectFrame({ orgSlug, project, current, title, children }: { o
             {project.description && title === undefined && <p className="max-w-3xl text-label wrap-anywhere whitespace-pre-line text-muted-foreground" data-project-description="">{project.description}</p>}
           </div>
           {org && (
-            <div className="flex min-w-0 flex-wrap items-center gap-2 lg:shrink-0 lg:flex-nowrap">
-              <div className="w-full min-w-0 sm:w-80"><SpecsSearchBar embedded /></div>
+            <div className="specs-project-actions flex min-w-0 shrink-0 items-center gap-2.5">
+              <SpecsSearchBar embedded shortcutBadge />
               {withDrawer && (
                 <button
                   type="button"
@@ -184,28 +220,28 @@ export function ProjectFrame({ orgSlug, project, current, title, children }: { o
                   aria-controls={drawer.open ? AGENT_DRAWER_ID : undefined}
                   aria-keyshortcuts="Alt+J"
                   title={t('specs.agent.drawer.buttonHint', { keys: agentShortcutLabel(isMac) })}
-                  className={`inline-flex min-h-10 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-label-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${drawer.open ? 'border-accent/30 bg-accent-tint text-accent' : 'border-border bg-raised text-foreground hover:bg-fill-hover'}`}
+                  className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border px-3 py-1.5 text-label-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${drawer.open ? 'border-accent bg-accent-solid text-on-accent' : 'border-accent/25 bg-accent-tint text-accent hover:border-accent/50'}`}
                   data-agent-drawer-toggle=""
                 >
-                  <Bot aria-hidden="true" className="size-4 shrink-0 text-accent" />
+                  <Bot aria-hidden="true" className="size-4 shrink-0" />
                   {t('specs.agent.drawer.button')}
-                  <kbd className="hidden rounded border border-border bg-sunken px-1 font-sans text-caption whitespace-nowrap text-muted-foreground xl:inline" aria-hidden="true">{agentShortcutLabel(isMac)}</kbd>
+                  <kbd aria-hidden="true">{agentShortcutLabel(isMac)}</kbd>
                 </button>
               )}
             </div>
           )}
         </div>
-        <nav ref={tabNav} aria-label={t('specs.project.tabs.label')} className="overflow-x-auto rounded-xl border border-border bg-sunken p-1 [scrollbar-width:thin]" data-project-tabs="">
-          <ul className="flex w-max min-w-full gap-0.5">
-            {tabs.map(tab => {
+        <nav ref={tabNav} aria-label={t('specs.project.tabs.label')} data-specs-segments="standard" className="overflow-x-auto border border-border bg-sunken [scrollbar-width:thin]" data-project-tabs="">
+          <ul className="flex w-full flex-wrap gap-0.5">
+            {visible.map(tab => {
               const Icon = TAB_ICONS[tab.id]
               return (
-                <li key={tab.id} className="shrink-0 grow">
+                <li key={tab.id} className="min-w-0 grow">
                   <ShellLink
                     href={tab.href}
                     aria-current={tab.id === current ? 'page' : undefined}
                     data-project-tab={tab.id}
-                    className={`flex min-h-9 w-full items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-label-sm font-medium whitespace-nowrap no-underline focus-visible:ring-inset ${tab.id === current ? 'bg-accent-tint text-accent' : 'text-muted-foreground hover:bg-fill-hover hover:text-foreground'}`}
+                    className={`flex min-h-9 w-full items-center justify-center gap-1.5 px-2.5 py-1.5 text-center text-label-sm font-medium wrap-anywhere no-underline focus-visible:ring-inset ${tab.id === current ? 'bg-accent-tint text-accent' : 'text-muted-foreground hover:bg-fill-hover hover:text-foreground'}`}
                   >
                     <Icon aria-hidden="true" className="size-3.5 shrink-0" />
                     {tab.label}
@@ -213,12 +249,33 @@ export function ProjectFrame({ orgSlug, project, current, title, children }: { o
                 </li>
               )
             })}
+            {overflow.length > 0 && (
+              <li className="flex items-center border-s border-border ps-1">
+                <SpecMenu label={t('specs.project.spec.more')} align="end">
+                  {overflow.map(tab => {
+                    const Icon = TAB_ICONS[tab.id]
+                    return (
+                      <Item key={tab.id} asChild>
+                        <a href={tab.href} data-project-tab={tab.id} className={menuRow} onClick={event => {
+                          if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
+                          event.preventDefault()
+                          navigateShell(tab.href)
+                        }}>
+                          <Icon aria-hidden className="size-4 shrink-0 text-accent" />
+                          {tab.label}
+                        </a>
+                      </Item>
+                    )
+                  })}
+                </SpecMenu>
+              </li>
+            )}
           </ul>
         </nav>
       </header>
       {/* RPL-9: the project of a system that was switched off can only be read */}
       {project.switchedOff && <SwitchedOffNote orgSlug={orgSlug} switchedOff={project.switchedOff} />}
-      {children}
+      {loading ? <SkeletonRows rows={4} label={t('specs.project.loadingProject')} /> : children}
     </div>
   )
 }

@@ -3,6 +3,7 @@
  * person has seen what it comes to. **Suggest targets** asks for the margin on each measured value and shows the requirement
  * it becomes as it is typed; the margins are a person's, so none is filled in.
  */
+import { SPECS_LIST } from '../components/specs-styles'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FileUp } from 'lucide-react'
@@ -78,7 +79,7 @@ export function FilePreview({ answer }: { answer: ImportedMeasurements }) {
         {t(answer.already ? 'specs.measurements.import.already' : 'specs.measurements.import.nothingKept')}
       </p>
       {short && <p className="rounded-md border border-info/50 bg-info-tint px-3 py-2 text-label-sm" data-measured-warning="">{t('specs.measurements.noMonthEndText')}</p>}
-      <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
+      <ul className={SPECS_LIST}>
         {answer.items.map(({ series, change, before }) => (
           <li key={series.key} className="flex min-w-0 flex-col gap-2 px-3 py-3" data-measured-name={series.name}>
             <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -242,7 +243,7 @@ export function TargetRows({ measurements, rows, language, called, busy, problem
   const all = measurements.map((m) => m.series)
   const system = calledIn(called, all.flatMap((s) => (rows.get(s.key)?.isChosen ? [there?.get(s.key)] : [])))
   return (
-    <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border" aria-label={t('specs.measurements.targets.list')}>
+    <ul className={SPECS_LIST} aria-label={t('specs.measurements.targets.list')}>
       {measurements.filter((m) => canHaveTarget(m.series)).map(({ series }) => {
         const row = rows.get(series.key) ?? EMPTY_ROW
         const at = `${id}-${series.key.replace(/[^\p{L}\p{N}]+/gu, '-')}`

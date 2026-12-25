@@ -19,6 +19,7 @@
  * reads who approved for them.
  */
 import { useTranslation } from 'react-i18next'
+import { Check, ListChecks, Settings2 } from 'lucide-react'
 import type { SpecApprovals, SpecPhase } from '@nexgile/platform-client'
 import { SPEC_DOC_FILE_NAMES } from '@nexgile/spec-model/types'
 import { PRIMARY_BUTTON_CLASS, PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
@@ -84,8 +85,6 @@ const STATE_KEYS: Record<StepView['state'], string> = {
   approved: 'specs.approvals.state.approved',
 }
 
-const MARKS: Record<StepView['state'], string> = { approved: '✓', current: '●', inReview: '●', waiting: '○' }
-
 export function WorkflowBar({ approvals, hrefOf, busy = null, onAction, onManagePolicy, buildHref, sourcesHref, items = null, shown, formatDate, userId }: WorkflowBarProps) {
   const { t, i18n } = useTranslation()
   const steps = stepsOf(approvals, nameWords(t), userId)
@@ -98,42 +97,45 @@ export function WorkflowBar({ approvals, hrefOf, busy = null, onAction, onManage
   return (
     <section
       aria-labelledby="spec-workflow-heading"
-      className="flex flex-col gap-2 rounded-lg border border-border bg-background px-4 py-3"
+      className="flex flex-col gap-3 rounded-xl border border-border bg-raised p-4 shadow-lift-1"
       data-workflow-bar=""
       data-flow={flow}
       data-current-phase={approvals.currentPhase ?? ''}
     >
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <h2 id="spec-workflow-heading" className="text-label font-medium">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <h2 id="spec-workflow-heading" className="flex items-center gap-2 text-label font-semibold">
+          <ListChecks aria-hidden className="size-5 shrink-0 text-accent" />
           {t(FLOW_KEYS[flow])}
           {level && <span className="font-normal text-foreground/70"> · {t(level)}</span>}
         </h2>
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2">
           <p className="text-label-sm text-foreground/70" data-workflow-status="">{t(status.key, status.values)}</p>
           {approvals.gated && approvals.mayManagePolicy && onManagePolicy && (
             <SecondaryButton className="h-7 px-2 text-label-sm" onClick={onManagePolicy} data-approval-policy-open="">
+              <Settings2 aria-hidden className="size-3.5" />
               {t('specs.approvals.policy.open')}
             </SecondaryButton>
           )}
         </div>
       </div>
       {steps.length > 0 && (
-        <ol className="flex flex-col gap-1.5 md:flex-row md:items-stretch">
+        <ol className="flex flex-col gap-4 md:flex-row md:items-stretch">
           {steps.map((step) => {
             const words = stepWords(step, formatDate)
             const highlighted = step.state === 'current' || step.state === 'inReview'
             return (
               <li
                 key={step.phase}
-                className={`flex min-w-0 flex-1 flex-col gap-1.5 rounded-md px-2.5 py-2 text-label-sm ${highlighted ? 'bg-accent/10 ring-1 ring-accent/40' : 'bg-foreground/[0.03]'}`}
+                className={`relative flex min-w-0 flex-1 flex-col gap-1.5 rounded-xl border p-3 text-label-sm ${highlighted ? 'border-accent/40 bg-accent-tint' : 'border-border bg-sunken'}`}
                 data-workflow-phase={step.phase}
                 data-state={step.state}
                 data-count={step.count}
               >
                 <div className="flex min-w-0 items-center gap-2">
-                  <span className="shrink-0 tabular-nums text-foreground/70">{step.number}.</span>
-                  <span aria-hidden className={`shrink-0 ${step.state === 'approved' ? 'text-success' : highlighted ? 'text-accent' : 'text-foreground/50'}`}>{MARKS[step.state]}</span>
-                  <ShellLink href={hrefOf(step.phase)} className="min-w-0 truncate font-mono text-foreground no-underline hover:underline">
+                  <span aria-hidden className={`grid size-6 shrink-0 place-items-center rounded-full text-caption font-semibold ${step.state === 'approved' ? 'bg-success-tint text-success' : highlighted ? 'bg-accent-solid text-on-accent' : 'border border-border bg-raised text-muted-foreground'}`}>
+                    {step.state === 'approved' ? <Check className="size-4" /> : step.number}
+                  </span>
+                  <ShellLink href={hrefOf(step.phase)} className="min-w-0 truncate font-mono font-semibold text-foreground no-underline hover:underline">
                     {step.file}
                     <span className="sr-only"> {t(step.state === 'current' && unwritten(step) ? 'specs.approvals.state.toWrite' : STATE_KEYS[step.state])}</span>
                   </ShellLink>

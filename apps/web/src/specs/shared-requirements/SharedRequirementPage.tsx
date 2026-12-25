@@ -4,6 +4,7 @@
  * versions. Projects that the reader may not open are counted, never named. Who manages the project publishes the next
  * version once the document says something else, and withdraws it.
  */
+import { SPECS_LINK as LINK } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SharedRequirement, SharedRequirementDetail, SharedUse, SharedVersion, SpecProjectDetail } from '@nexgile/platform-client'
@@ -23,7 +24,6 @@ import { SharedText, TextChanges, UseState } from './parts'
 import { NoteField, VersionDialog } from './PublishDialog'
 import { DraftBadge, useSharedRead } from './SharedRequirementsPage'
 
-const LINK = 'rounded-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 const HEAD = 'border-b border-border px-4 py-3 text-lg font-semibold tracking-tight sm:px-5'
 
 function UseRow({ use, orgSlug }: { use: SharedUse; orgSlug: string }) {

@@ -6,6 +6,7 @@
  * answer of the open chat ends (the agent saves the run while it answers) and when another chat opens: the block then
  * says the run is under way without waiting for the home's next refresh.
  */
+import { SpecsIcon } from '../../components/SpecsIcon'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Sparkles } from 'lucide-react'
@@ -103,7 +104,7 @@ export function GetStartedBlock({ view, onStart }: GetStartedBlockProps) {
   return (
     <section aria-labelledby={`${id}-heading`} className={`${SPECS_PANEL} flex min-w-0 flex-wrap items-center justify-between gap-3 p-4 sm:p-5`} data-get-started-block="">
       <div className="flex min-w-0 items-start gap-3">
-        <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent-tint text-accent"><Sparkles className="size-4" /></span>
+        <SpecsIcon><Sparkles className="size-4" /></SpecsIcon>
         <div className="flex min-w-0 flex-col gap-1">
           <h2 id={`${id}-heading`} className="text-label-lg font-semibold wrap-anywhere">{t('specs.agent.getStarted.title')}</h2>
           <p className="max-w-3xl text-label-sm wrap-anywhere text-muted-foreground">{t('specs.agent.getStarted.detail')}</p>

@@ -13,6 +13,7 @@
  * A project whose documents link no code yet gets the hint to start instead, and one without a repository, or with the
  * switch `specs.new_code` off, nothing at all. Read again on the project's events. The notices lead to `#new-code`.
  */
+import { SPECS_LINK as LINK, SPECS_LIST } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { NEW_CODE_LIMITS, type DesignDocumentSummary, type LinkedNewCode, type NewCode, type NewCodeFolder } from '@nexgile/platform-client'
@@ -52,7 +53,6 @@ const DONE_KEYS = {
   put_back: 'specs.newCode.done.putBack',
 } as const
 
-const LINK = 'rounded-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 const BUTTON = 'h-auto min-h-8 !px-2.5 whitespace-normal'
 
 function Commit({ row }: { row: NewCodeFolder }) {
@@ -169,7 +169,7 @@ export function NewCodeView({ view, rights, orgSlug, projectKey, documents, busy
       <SpecsProblemNotice problem={problem} />
       {view.state === 'ready' && view.folders.length === 0 && <p className="text-label-sm text-foreground/70" data-new-code-none="">{t('specs.newCode.none')}</p>}
       {view.folders.length > 0 && (
-        <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
+        <ul className={SPECS_LIST}>
           {view.folders.map(row => (
             <li key={row.id} className="flex min-w-0 flex-col gap-2 p-3" data-new-code-folder={row.folder} data-new-code-repository={row.repository}>
               <FolderFacts row={row} />
@@ -191,7 +191,7 @@ export function NewCodeView({ view, rights, orgSlug, projectKey, documents, busy
             {t(showLeftOut ? 'specs.newCode.leftOut.hide' : 'specs.newCode.leftOut.show', { count: view.leftOut.length, folders: formatNumber(view.leftOut.length) })}
           </SecondaryButton>
           {showLeftOut && (
-            <ul id={id} className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
+            <ul id={id} className={SPECS_LIST}>
               {view.leftOut.map(row => (
                 <li key={row.id} className="flex min-w-0 flex-col gap-2 p-3" data-new-code-left-out={row.folder}>
                   <FolderFacts row={row}>

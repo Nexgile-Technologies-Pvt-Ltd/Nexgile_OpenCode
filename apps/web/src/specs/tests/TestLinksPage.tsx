@@ -9,6 +9,7 @@
  * - `?feature=<document id>` lists one feature's. At most 200 are listed; the next ones follow when these are decided.
  * - The list is read again when something in the project changes. What the person ticked stays ticked while it is listed.
  */
+import { SPECS_FILTER_SELECT as SELECT } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SpecProjectDetail, TestRuleLinkList } from '@nexgile/platform-client'
@@ -33,7 +34,6 @@ import type { TestsProblem } from './errors'
 import { TestsNav, TestsProblemNotice } from './parts'
 import { caseKeyOf, coverageWords, decidedWords, groupLinks, ruleName, rulesProblem, type RuleDecision, type RuleGroup, type Words } from './rules-model'
 
-const SELECT = 'h-8 rounded-md border border-border bg-background px-2 text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60'
 const BUTTON = 'px-3 text-label-sm'
 const LINK = 'rounded-sm underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 

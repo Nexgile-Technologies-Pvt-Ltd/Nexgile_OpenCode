@@ -1,4 +1,5 @@
 /** RPL-9: the pieces of the page for closing an old system: how far it is, the points with their proofs, the agent's proposal, the later dates. */
+import { SPECS_LIST as LIST } from '../../components/specs-styles'
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Archive, Bot, CalendarClock, Check, CircleDashed, FileWarning, Pencil, Plus, Trash2, UserRoundCheck } from 'lucide-react'
@@ -16,7 +17,6 @@ const SMALL = 'h-8 gap-1.5 px-2'
 const BADGE = 'inline-flex w-fit shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-label-sm'
 const NOTE = 'border border-info/50 bg-info-tint'
 const LINK = 'text-accent underline underline-offset-2'
-const LIST = 'flex min-w-0 flex-col divide-y divide-border rounded-md border border-border'
 
 const POINT_LOOK = {
   open: { icon: CircleDashed, look: 'border border-border text-foreground/80' },

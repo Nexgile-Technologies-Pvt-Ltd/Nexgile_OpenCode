@@ -9,6 +9,7 @@
  *
  * Titles, names and descriptions are plain text here; the bug page draws the description as Markdown.
  */
+import { SPECS_FILTER_SELECT as SELECT } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { TEST_BUG_LIMITS, TEST_BUG_STATUSES, type CreateTestBugBody, type TestBugAnswer, type TestBugStatus, type TestBugSummary, type TestsAction } from '@nexgile/platform-client'
@@ -27,7 +28,6 @@ import { faultOf } from './model'
 import { AREA, FIELD, FieldFault, LABEL, ResultBadge, TestsProblemNotice } from './parts'
 
 const SEARCH_SETTLE_MS = 300
-const SELECT = 'h-8 rounded-md border border-border bg-background px-2 text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60'
 
 export type People = readonly { userId: string; displayName: string | null }[]
 

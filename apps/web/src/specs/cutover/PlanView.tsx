@@ -3,6 +3,7 @@
  * proposes, the steps with the times the plan works out, and its rehearsals and run. Editors change it here; everyone
  * who reads the project reads it, prints it and takes it along as a file.
  */
+import { SPECS_LIST } from '../components/specs-styles'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowDown, Bot, Link2, Pencil, Play, Plus, Printer, Rocket, Trash2, TriangleAlert } from 'lucide-react'
@@ -118,7 +119,7 @@ export function Proposal({ plan, client, params, onSaved, onStale }: { plan: Cut
         <h3 id="cutover-proposal" className="flex items-center gap-2 text-label-sm font-semibold"><Bot aria-hidden="true" className="size-4 shrink-0" />{t('specs.cutover.proposal.title', { count: proposal.steps.length, formatted: formatNumber(proposal.steps.length) })}</h3>
         <p className="text-label-sm text-foreground/70">{t('specs.cutover.proposal.text', { time: dateTime(proposal.at) })}</p>
       </div>
-      <ol className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
+      <ol className={SPECS_LIST}>
         {proposal.steps.map((s, i) => {
           const n = i + 1
           return (
@@ -176,7 +177,7 @@ export function Runs({ runs, hrefOf }: { runs: readonly CutoverRunSummary[]; hre
   return (
     <section aria-labelledby="cutover-runs" className="flex min-w-0 flex-col gap-2">
       <h3 id="cutover-runs" className="text-label-sm font-semibold">{t('specs.cutover.runs')}</h3>
-      <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
+      <ul className={SPECS_LIST}>
         {runs.map((r) => (
           <li key={r.id} className="min-w-0 px-3 py-2 text-label-sm" data-cutover-run={r.kind}>
             <ShellLink href={hrefOf(r.id)} className="font-medium text-accent hover:underline">{t(r.kind === 'real' ? 'specs.cutover.run.real' : 'specs.cutover.run.rehearsal')}, {dateTime(r.startedAt)}</ShellLink>

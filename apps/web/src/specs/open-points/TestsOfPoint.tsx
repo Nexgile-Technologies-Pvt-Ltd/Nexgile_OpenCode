@@ -3,6 +3,7 @@
  * result and its evidence stand on the run's page; here a person sees that either the rule or the test is wrong, and
  * opens both.
  */
+import { SPECS_LINK_WRAP } from '../components/specs-styles'
 import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { OpenPointTest } from '@nexgile/platform-client'
@@ -26,7 +27,7 @@ export function TestsOfPoint({ tests, at }: { tests: readonly OpenPointTest[]; a
             <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
               <ShellLink
                 href={testRunPath(at.orgSlug, at.projectKey, x.runId, `?execution=${encodeURIComponent(x.executionId)}`)}
-                className="min-w-0 wrap-anywhere rounded-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                className={SPECS_LINK_WRAP}
               >
                 <span className="font-mono">{x.caseKey}</span> <span dir="auto">{x.caseTitle}</span>
               </ShellLink>

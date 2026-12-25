@@ -13,6 +13,7 @@
  * The page tells the agent drawer nothing about the finding, does not join the home's "Continue where you left off", and
  * reads the finding only when it opens or after a change: every read is a row in the organisation's audit log.
  */
+import { SPECS_LIST, SPECS_SIDE as SIDE } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -38,7 +39,6 @@ import { CommentMarkdown } from '../comments/markdown'
 import { PersonPicker, type PeopleLoad } from '../components/PersonPicker'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
-import { SPECS_PANEL } from '../components/SpecsScreen'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { loadOrgPeople, personLabel } from '../org-people'
 import { WithProject } from '../pages/ProjectHomePage'
@@ -48,7 +48,6 @@ import { findingProblem, KIND_KEYS, placeLine, SEVERITY_KEYS, STATE_KEYS, type F
 import { SeverityBadge, StateBadge } from './parts'
 
 const SELECT = 'h-9 w-full rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60'
-const SIDE = `${SPECS_PANEL} flex min-w-0 flex-col gap-3 p-4`
 
 export interface FindingViewProps {
   orgSlug: string
@@ -164,7 +163,7 @@ export function FindingView({ orgSlug, projectKey, finding, me, people, now, bus
         <section aria-labelledby={`${id}-people`} className={SIDE}>
           <h2 id={`${id}-people`} className="text-label font-semibold">{t('specs.security.people.title')}</h2>
           <p className="text-label-sm text-foreground/70">{t('specs.security.people.description')}</p>
-          <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border" data-finding-people="">
+          <ul className={SPECS_LIST} data-finding-people="">
             {finding.people.map(person => {
               const name = person.displayName ?? unnamed
               return (

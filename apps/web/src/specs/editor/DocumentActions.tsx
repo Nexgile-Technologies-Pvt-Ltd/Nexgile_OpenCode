@@ -8,6 +8,9 @@
  */
 import { useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Item } from '@radix-ui/react-dropdown-menu'
+import { ClipboardCheck, Download, Plus, Share2, Sparkles } from 'lucide-react'
+import { SpecMenu, menuRow } from '../components/SpecMenu'
 import { flagsStore } from '../../shell/flags'
 import { shownActions, useSpecDocumentActions, type SpecDocumentAction, type SpecDocumentContext } from './registries'
 import { reportEditorProblem } from './report'
@@ -36,7 +39,23 @@ function useFlagsVersion(): number {
   return useSyncExternalStore(flagsStore.subscribe, flagsStore.snapshot, flagsStore.snapshot)
 }
 
-export function DocumentToolbar({ ctx }: { ctx: SpecDocumentContext }) {
+const groups = {
+  insert: Plus,
+  agent: Sparkles,
+  review: ClipboardCheck,
+  export: Download,
+  share: Share2,
+}
+
+function groupOf(id: string): keyof typeof groups {
+  if (id === 'repo.download' || id === 'doc-files.download') return 'export'
+  if (id === 'share-requirement' || id === 'shares.share' || id.startsWith('design-docs.')) return 'share'
+  if (['agent.analyze', 'agent.review', 'agent.check-design', 'agent.compare-old-specs', 'tests.draft'].includes(id)) return 'review'
+  if (id.startsWith('agent.')) return 'agent'
+  return 'insert'
+}
+
+export function DocumentToolbar({ ctx, grouped = false }: { ctx: SpecDocumentContext; grouped?: boolean }) {
   const { t } = useTranslation()
   useFlagsVersion()
   const actions = shownActions(useSpecDocumentActions(), 'toolbar', ctx, report)
@@ -45,7 +64,19 @@ export function DocumentToolbar({ ctx }: { ctx: SpecDocumentContext }) {
   return (
     <div className="flex flex-col gap-1" data-document-tools="">
       <div role="toolbar" aria-label={t('specs.editor.toolbar.label')} className="flex flex-wrap gap-1" data-document-toolbar="">
-        {actions.map(action => (
+        {grouped ? Object.entries(groups).map(([group, Icon]) => {
+          const items = actions.filter(action => groupOf(action.id) === group)
+          if (!items.length) return null
+          return (
+            <SpecMenu key={group} label={t(`specs.editor.toolbar.${group}`)} icon={Icon}>
+              {items.map(action => (
+                <Item key={action.id} className={menuRow} data-document-action={action.id} onSelect={() => void run(action)}>
+                  {t(action.labelKey)}
+                </Item>
+              ))}
+            </SpecMenu>
+          )
+        }) : actions.map(action => (
           <button key={action.id} type="button" className="rounded border border-border px-2 py-1 text-label-sm hover:bg-foreground/[0.06]" onClick={() => void run(action)} data-document-action={action.id}>
             {t(action.labelKey)}
           </button>

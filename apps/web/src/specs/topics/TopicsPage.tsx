@@ -8,6 +8,7 @@
  * about one topic or about all that are missing (SCP-6), a text the agent suggests after asking, or **Not relevant** with a reason, which no later check asks about again. The kinds of system
  * decide which topics there are.
  */
+import { SPECS_LINK as LINK } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { OpenPoint, ProjectTopic, ProjectTopicList, SpecProjectDetail } from '@nexgile/platform-client'
@@ -36,7 +37,6 @@ import { askAboutTopics, TOPICS_SKILL_SOURCE, useTopicsAgent } from './ask-agent
 import { ExcludeDialog, SystemsDialog } from './dialogs'
 import { actionsOf, byState, placeOf, STATE_KEYS, topicsProblem, type TopicAction, type TopicRights, type TopicsProblem } from './model'
 
-const LINK = 'rounded-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
 interface Place {
   orgSlug: string
@@ -92,7 +92,7 @@ export function TopicRow({ topic, at, rights, busy, problem, onAction }: TopicRo
   const open = state !== 'covered' && state !== 'not_relevant'
   const actions = actionsOf(topic, rights)
   return (
-    <li tabIndex={-1} className="flex min-w-0 flex-col gap-2 px-4 py-4 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent sm:px-5" data-topic={topic.id} data-topic-state={state}>
+    <li tabIndex={-1} className="flex min-w-0 flex-col gap-2 rounded-lg border border-border p-4 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent" data-topic={topic.id} data-topic-state={state}>
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <h4 className="min-w-0 text-label font-semibold wrap-anywhere" dir="auto">{topic.name}</h4>
         {topic.isOwn && <span className={`${BADGE} border-info/50 bg-info-tint`} data-topic-own="">{t('specs.topics.own.badge')}</span>}
@@ -179,7 +179,7 @@ export function TopicsView({ value, at, rights: given, busy, problem, onAction, 
               <ShellLink href={questionSetPath(at.orgSlug, at.projectKey, null, startSearch({ from: 'topics', topic: null }))} className={`${SECONDARY_BUTTON_CLASS} mt-2 w-fit`} data-topics-people="">{t('specs.topics.askPeople')}</ShellLink>
             )}
           </div>
-          <ul className="flex min-w-0 flex-col divide-y divide-border">
+          <ul className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(24rem,100%),1fr))] gap-3 p-3">
             {group.items.map((topic) => <TopicRow key={topic.id} topic={topic} at={at} rights={rights} busy={busy} problem={problem?.topic === topic.id ? problem.problem : null} onAction={onAction} />)}
           </ul>
         </section>
@@ -301,7 +301,7 @@ function Topics({ org, project, client }: { org: CurrentOrg; project: SpecProjec
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="topics">
       <section ref={area} className="flex min-w-0 flex-col gap-4" aria-labelledby={`${id}-title`} data-topics={state.status}>
-        <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
+        <div className="specs-intro flex min-w-0 flex-wrap items-start justify-between gap-3">
           <div className="flex min-w-0 flex-1 basis-64 flex-col gap-1">
             <h2 id={`${id}-title`} className="text-xl font-semibold tracking-tight">{t('specs.topics.title')}</h2>
             <p className="max-w-3xl text-label-sm text-foreground/70">

@@ -6,6 +6,7 @@
  * A rule is chosen in the row's own form and holds from **Save** on. One that takes text and files away says of how many, and
  * asks once more.
  */
+import { SPECS_LINK_ACTION as LINK } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { ArrowDown, ArrowUp, Tag } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -21,7 +22,6 @@ import type { SpecsProblem } from '../specs-errors'
 import { DEFAULTS, inOrder, isWhole, KNOWLEDGE_LABELS_FLAG, LABEL_SEARCH_FROM, labelName, labelProblem, LABELS_ANCHOR, ORIGINS, placeAfterMove, ruleBody, RULES, takesContents, undecidedOf, type LabelDraft } from './label-model'
 import { useFocusWhenFree } from './useRowForm'
 
-const LINK = 'rounded-sm underline underline-offset-2 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 const ICON_BUTTON = 'inline-flex size-7 items-center justify-center rounded-md border border-border disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
 export type LabelsClient = Pick<PlatformClient, 'call'>

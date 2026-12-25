@@ -5,6 +5,7 @@
  *
  * The file is read again with the import and is not kept.
  */
+import { SPECS_LIST } from '../components/specs-styles'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FileUp } from 'lucide-react'
@@ -202,7 +203,7 @@ export function Sample({ checked }: { checked: Pick<CheckedUsageList, 'sample'> 
   return (
     <div className="flex min-w-0 flex-col gap-1 text-label-sm">
       <p className="font-medium">{t('specs.unusedCode.import.sample')}</p>
-      <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border" data-usage-sample={checked.sample.length}>
+      <ul className={SPECS_LIST} data-usage-sample={checked.sample.length}>
         {checked.sample.map((entry) => (
           <li key={`${entry.file ?? ''}:${entry.name}`} className="flex min-w-0 flex-wrap justify-between gap-x-4 gap-y-1 px-3 py-2">
             <span className="min-w-0 font-mono wrap-anywhere"><bdi>{entry.name}</bdi>{entry.file !== null && <span className="text-foreground/70"> <bdi>{entry.file}</bdi></span>}</span>

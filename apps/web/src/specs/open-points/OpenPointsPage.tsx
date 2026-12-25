@@ -254,7 +254,7 @@ export function Points({ org, project, client, view = null }: { org: CurrentOrg;
     <ProjectFrame orgSlug={org.slug} project={project} current="openPoints">
       <section className="flex min-w-0 flex-col gap-5" aria-labelledby={`${id}-title`} data-open-points={view ?? ''}>
         <PointsNav at={at} current={view ?? 'points'} />
-        <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="specs-intro flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex min-w-0 flex-col gap-1">
             <h2 id={`${id}-title`} className="text-xl font-semibold tracking-tight">{t(words.title)}</h2>
             <p className="max-w-3xl text-label-sm text-foreground/70">{t(words.intro)}</p>

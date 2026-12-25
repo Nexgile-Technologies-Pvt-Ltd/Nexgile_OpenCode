@@ -1,4 +1,5 @@
 /** The pieces of the page of a program whose source is lost (DBR-10): the agent's session, what is still to be looked at, a screen, the questions. */
+import { SPECS_LIST as LIST } from '../components/specs-styles'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Bot, Check, CircleDashed, Eye, EyeOff, Hourglass, ImageOff, MessageCircleQuestion, Pencil, Play, Plus, Sparkles, Square, Trash2, X } from 'lucide-react'
@@ -17,7 +18,6 @@ const SMALL = 'h-9 gap-1.5 px-2'
 const BADGE = 'inline-flex w-fit min-w-0 shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-label-sm font-normal'
 const NOTE = 'border border-info/50 bg-info-tint'
 const QUIET = 'border border-border text-foreground/80'
-const LIST = 'flex min-w-0 flex-col divide-y divide-border rounded-md border border-border'
 const ICON = 'size-3.5 shrink-0'
 
 /** One request at a time; its problem stays until the next, and nothing is set once its place is gone. */

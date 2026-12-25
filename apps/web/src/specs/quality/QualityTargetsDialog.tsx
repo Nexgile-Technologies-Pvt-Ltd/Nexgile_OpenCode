@@ -6,6 +6,7 @@
  * What the person typed stays until it is in the document, also when the dialog is closed and opened again
  * (`open-state.ts`). In Suggesting the same button makes suggestions.
  */
+import { SPECS_LINK } from '../components/specs-styles'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { AiTestSetSummary } from '@nexgile/platform-client'
@@ -99,7 +100,7 @@ function QuestionCard({ entry, language, system, called, draft, said, issues, te
             {usual.map((u) => (
               <li key={u.text} className="text-label-sm text-foreground/70 wrap-anywhere">
                 {t('specs.quality.usual', { text: u.text })}{' '}
-                <a href={u.source.url} target="_blank" rel="noreferrer noopener" className="rounded-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+                <a href={u.source.url} target="_blank" rel="noreferrer noopener" className={SPECS_LINK}>
                   {u.source.title}
                 </a>
               </li>

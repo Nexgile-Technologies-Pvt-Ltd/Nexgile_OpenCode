@@ -12,6 +12,7 @@
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { ChevronDown, Download, FileArchive } from 'lucide-react'
 import type { SpecProjectDetail, SpecRepoStatus } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../pages/page-parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -26,6 +27,49 @@ import type { RepoChoice } from './parts'
 /** The spec's archive (`specs.archives.spec`, read with the person's session). */
 export function specArchivePath(orgId: string, specId: string): string {
   return `/api/v1/orgs/${encodeURIComponent(orgId)}/specs/${encodeURIComponent(specId)}/archive.zip`
+}
+
+/** Keep the archive link mounted while a download or a restricted source check is pending. */
+export function SpecDownload({ orgId, projectId, specId }: { orgId: string; projectId: string; specId: string }) {
+  const { t } = useTranslation()
+  const box = useRef<HTMLDetailsElement>(null)
+  useEffect(() => {
+    const close = (event: Event) => {
+      if (box.current?.open && event.target instanceof Node && !box.current.contains(event.target)) box.current.open = false
+    }
+    document.addEventListener('pointerdown', close)
+    document.addEventListener('focusin', close)
+    return () => {
+      document.removeEventListener('pointerdown', close)
+      document.removeEventListener('focusin', close)
+    }
+  }, [])
+  return (
+    <details ref={box} className="relative shrink-0 text-label-sm" onKeyDown={event => {
+      if (event.key !== 'Escape' || !event.currentTarget.open) return
+      event.currentTarget.open = false
+      event.currentTarget.querySelector('summary')?.focus()
+    }}>
+      <summary className="flex min-h-9 cursor-pointer list-none items-center justify-center gap-2 rounded-lg border border-border bg-raised px-3 font-medium hover:bg-fill-hover">
+        <Download aria-hidden className="size-4 text-accent" />
+        {t('specs.repo.download.spec')}
+        <ChevronDown aria-hidden className="size-3.5" />
+      </summary>
+      <div data-specs-segments="spacious" className="absolute end-0 top-full z-dropdown mt-1.5 flex w-56 max-w-[calc(100vw-4rem)] flex-col gap-1 border border-border bg-background shadow-elev-2">
+        <DownloadLink
+          href={specArchivePath(orgId, specId)}
+          get={tab => tab.download('specs.archives.spec', { params: { orgId, specId }, query: {} })}
+          fallback="spec.zip"
+          className="flex items-center gap-2 px-3 py-2 font-medium no-underline hover:bg-fill-hover"
+          data-download-spec=""
+        >
+          <FileArchive aria-hidden className="size-4 text-accent" />
+          {t('specs.repo.download.specZip')}
+        </DownloadLink>
+        <DocumentFileButton orgId={orgId} target={{ of: 'spec', specId, projectId }} className="h-9 px-2" />
+      </div>
+    </details>
+  )
 }
 
 /** The project's archive (`specs.archives.project`). */
@@ -181,7 +225,7 @@ export function RepoSyncStatus({
   const mayImport = projectAllows(project, 'repo.import')
   const choices = (statuses ?? []).map(choiceOf)
   return (
-    <section aria-label={t('specs.repo.status.label')} className="flex flex-col gap-1 text-label-sm" data-repo-sync-status={statuses ? 'ready' : failed ? 'error' : 'loading'}>
+    <section aria-label={t('specs.repo.status.label')} className="flex flex-col gap-1 text-label-sm empty:hidden" data-repo-sync-status={statuses ? 'ready' : failed ? 'error' : 'loading'}>
       <StatusRows
         statuses={statuses ?? []}
         mayExport={mayExport}
@@ -190,19 +234,7 @@ export function RepoSyncStatus({
         onImport={(repositoryId, importId) => setDialog({ kind: 'import', repositoryId, importId })}
       />
       {failed && !statuses && <p className="text-foreground/70" data-repo-status-failed="">{t('specs.repo.status.unavailable')}</p>}
-      <div className="flex flex-wrap items-center gap-3">
-        <DownloadLink
-          href={specArchivePath(orgId, spec.id)}
-          get={(tab) => tab.download('specs.archives.spec', { params: { orgId, specId: spec.id }, query: {} })}
-          fallback="spec.zip"
-          className="underline underline-offset-2"
-          data-download-spec=""
-        >
-          {t('specs.repo.download.spec')}
-        </DownloadLink>
-        <DocumentFileButton orgId={orgId} target={{ of: 'spec', specId: spec.id, projectId: project.id }} className="h-7 px-2" />
-        {actions}
-      </div>
+      {actions && <div className="flex flex-wrap items-center gap-3">{actions}</div>}
       {dialog?.kind === 'export' && (
         <ExportDialog
           client={client}

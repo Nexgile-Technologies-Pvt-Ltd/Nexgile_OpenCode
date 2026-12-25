@@ -1,4 +1,5 @@
 /** Pieces the pages of open points share (REG-1): the state, the date, the sides beside each other, what a point concerns. */
+import { SPECS_LINK_WRAP as LINK } from '../components/specs-styles'
 import { useTranslation } from 'react-i18next'
 import type { OpenPoint, OpenPointKind, OpenPointLink, OpenPointSide, OpenPointState, SpecProjectMember } from '@nexgile/platform-client'
 import { isTestPath } from '@nexgile/shared/codebase-index/worth-documenting'
@@ -20,7 +21,6 @@ import { useVersionTimes } from '../versions/parts'
 import { ASSUMPTION_FIELDS, ASSUMPTION_LABELS, isOverdue, POINT_KIND_KEYS, POINT_STATE_KEYS, sideName, type PointProblem } from './model'
 
 export const FIELD = 'min-h-9 w-full min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent aria-[invalid]:border-destructive disabled:opacity-60'
-const LINK = 'min-w-0 wrap-anywhere rounded-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
 export interface Place {
   orgId: string

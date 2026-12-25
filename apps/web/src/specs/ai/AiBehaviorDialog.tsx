@@ -3,6 +3,7 @@
  * what is still open: the parts of the section, the targets with their test sets, and the topics of law to look at. From here
  * somebody adds the section, sets targets, or lets the agent draft it.
  */
+import { SPECS_LINK as LINK } from '../components/specs-styles'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SpecLanguage } from '@nexgile/spec-model/ears-languages'
@@ -22,7 +23,6 @@ import { insertAiBehavior, isAiBehaviorWaiting } from './insert'
 import { LEGAL_KEYS, LEGAL_TOPICS } from './legal-topics'
 import { aiBehaviorState, type AiBehaviorState } from './model'
 
-const LINK = 'rounded-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 const HEADING = 'text-label-sm font-semibold'
 
 export interface AiBehaviorViewProps {

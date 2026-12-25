@@ -195,7 +195,7 @@ function Releases({ org, project, client }: { org: CurrentOrg; project: SpecProj
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="releases">
       <section className="flex min-w-0 flex-col gap-5" aria-labelledby={`${id}-title`} data-releases="">
-        <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="specs-intro flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex min-w-0 flex-col gap-1">
             <h2 ref={title} tabIndex={-1} id={`${id}-title`} className="text-xl font-semibold tracking-tight outline-none">{t('specs.releases.title')}</h2>
             <p className="max-w-3xl text-label-sm text-foreground/70">{t('specs.releases.intro')}</p>

@@ -14,6 +14,7 @@
  * (DatabaseComparison.tsx). DBR-4: a link to **Uses**, what uses a table or a routine in the code. Read again on the
  * project's events.
  */
+import { SpecsIcon } from '../components/SpecsIcon'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DesignComponentEntry, DesignDocumentSummary, DocumentLinkList, MissingHere, SpecProjectDetail } from '@nexgile/platform-client'
@@ -27,7 +28,7 @@ import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
-import { FileText, Palette, Plus } from 'lucide-react'
+import { FileCode2, FileSearch, FileText, Palette, Plus, Table2 } from 'lucide-react'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { DatabasePanel } from '../database/DatabaseComparison'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -313,9 +314,7 @@ function DesignView({ org, project, client }: { org: CurrentOrg; project: SpecPr
       <section aria-labelledby="design-documents-title" className={`${SPECS_PANEL} min-w-0`}>
         <header className="flex flex-wrap items-start justify-between gap-3 px-4 py-3 sm:items-center sm:px-5 sm:py-4">
           <div className="flex min-w-0 items-start gap-3">
-            <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent-tint text-accent">
-              <Palette className="size-5" />
-            </span>
+            <SpecsIcon><Palette className="size-5" /></SpecsIcon>
             <div className="min-w-0">
               <h2 id="design-documents-title" className="text-xl font-semibold tracking-tight">{t('specs.search.groups.documents')}</h2>
               <p className="mt-1 max-w-3xl text-label-sm text-muted-foreground">{t('specs.designDocs.page.intro')}</p>
@@ -368,33 +367,26 @@ function DesignView({ org, project, client }: { org: CurrentOrg; project: SpecPr
       />
       {hasDocuments && <ComponentList orgSlug={org.slug} projectKey={project.key} entries={registry?.filter(e => e.kind !== 'integration') ?? null} />}
       {listsIntegrations(project.id) && (hasDocuments || !!integrations?.length) && <IntegrationList orgSlug={org.slug} projectKey={project.key} entries={integrations} />}
-      {usesOn && (
-        <section aria-labelledby="design-uses" className={`${SPECS_PANEL} flex min-w-0 flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5`} data-design-uses="">
-          <div className="min-w-0">
-            <h2 id="design-uses" className="text-label-lg font-semibold">{t('specs.codeUses.link.title')}</h2>
-            <p className="text-label-sm text-foreground/70">{t('specs.codeUses.link.intro')}</p>
-          </div>
-          <ShellLink href={codeUsesPath(org.slug, project.key)} className={`${SECONDARY_BUTTON_CLASS} min-h-9 w-fit shrink-0 !px-3 text-label-sm no-underline`}>{t('specs.codeUses.link.open')}</ShellLink>
-        </section>
-      )}
-      {configTablesOn && (
-        <section aria-labelledby="design-config-tables" className={`${SPECS_PANEL} flex min-w-0 flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5`} data-design-config-tables="">
-          <div className="min-w-0">
-            <h2 id="design-config-tables" className="text-label-lg font-semibold">{t('specs.configTables.link.title')}</h2>
-            <p className="text-label-sm text-foreground/70">{t('specs.configTables.link.intro')}</p>
-          </div>
-          <ShellLink href={configTablesPath(org.slug, project.key)} className={`${SECONDARY_BUTTON_CLASS} min-h-9 w-fit shrink-0 !px-3 text-label-sm no-underline`}>{t('specs.configTables.link.open')}</ShellLink>
-        </section>
-      )}
-      {unusedCodeOn && (
-        <section aria-labelledby="design-unused-code" className={`${SPECS_PANEL} flex min-w-0 flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5`} data-design-unused-code="">
-          <div className="min-w-0">
-            <h2 id="design-unused-code" className="text-label-lg font-semibold">{t('specs.unusedCode.link.title')}</h2>
-            <p className="text-label-sm text-foreground/70">{t('specs.unusedCode.link.intro')}</p>
-          </div>
-          <ShellLink href={unusedCodePath(org.slug, project.key)} className={`${SECONDARY_BUTTON_CLASS} min-h-9 w-fit shrink-0 !px-3 text-label-sm no-underline`}>{t('specs.unusedCode.link.open')}</ShellLink>
-        </section>
-      )}
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(19rem,100%),1fr))] gap-4 empty:hidden">
+        {usesOn && (
+          <DesignTool
+            id="design-uses" icon={FileCode2} href={codeUsesPath(org.slug, project.key)}
+            title={t('specs.codeUses.link.title')} description={t('specs.codeUses.link.intro')} action={t('specs.codeUses.link.open')}
+          />
+        )}
+        {configTablesOn && (
+          <DesignTool
+            id="design-config-tables" icon={Table2} href={configTablesPath(org.slug, project.key)}
+            title={t('specs.configTables.link.title')} description={t('specs.configTables.link.intro')} action={t('specs.configTables.link.open')}
+          />
+        )}
+        {unusedCodeOn && (
+          <DesignTool
+            id="design-unused-code" icon={FileSearch} href={unusedCodePath(org.slug, project.key)}
+            title={t('specs.unusedCode.link.title')} description={t('specs.unusedCode.link.intro')} action={t('specs.unusedCode.link.open')}
+          />
+        )}
+      </div>
       <UploadedCodePanel orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} client={client} />
       <DatabasePanel orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} client={client} />
       <CodeCoveragePanel orgId={org.orgId} orgSlug={org.slug} projectId={project.id} projectKey={project.key} canManage={projectAllows(project, 'repositories.manage')} recoveryOn={recoveryOn} releasesOn={releasesOn} client={client} />
@@ -416,4 +408,24 @@ function DesignView({ org, project, client }: { org: CurrentOrg; project: SpecPr
 
 export default function DesignPage({ projectKey, client = platform }: { projectKey: string; client?: SpecsClient }) {
   return <WithProject projectKey={projectKey} client={client} render={(org, project) => <DesignView key={`${org.orgId}:${project.id}`} org={org} project={project} client={client} />} />
+}
+
+function DesignTool({ id, icon: Icon, title, description, href, action }: {
+  id: string
+  icon: typeof FileCode2
+  title: string
+  description: string
+  href: string
+  action: string
+}) {
+  return (
+    <section aria-labelledby={id} className={`${SPECS_PANEL} flex min-w-0 flex-col gap-3 p-4`} {...{ [`data-${id}`]: '' }}>
+      <Icon aria-hidden className="size-9 rounded-lg bg-accent-tint p-2 text-accent" />
+      <div className="flex min-w-0 grow flex-col gap-1">
+        <h2 id={id} className="text-label-lg font-semibold">{title}</h2>
+        <p className="text-label-sm text-foreground/70">{description}</p>
+      </div>
+      <ShellLink href={href} className={`${SECONDARY_BUTTON_CLASS} min-h-9 w-fit shrink-0 !px-3 text-label-sm no-underline`}>{action}</ShellLink>
+    </section>
+  )
 }

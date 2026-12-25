@@ -1,4 +1,5 @@
 /** What production called, as lists that a person imported (DBR-8): each with its period, and how many of its names are in the repository that is shown. */
+import { SPECS_LIST } from '../components/specs-styles'
 import { useTranslation } from 'react-i18next'
 import { UNUSED_CODE_LIMITS, type UsageList } from '@nexgile/platform-client'
 import { formatDateTime, formatList, formatNumber } from '../../format'
@@ -49,7 +50,7 @@ export function UsageLists({ lists, mayImport, said, onImport, onRemove }: Usage
       {lists.length === 0 ? (
         <p className="text-label-sm" data-usage-none="">{t(mayImport ? 'specs.unusedCode.lists.none' : 'specs.unusedCode.lists.noneReader')}</p>
       ) : (
-        <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
+        <ul className={SPECS_LIST}>
           {lists.map((list) => (
             <li key={list.id} className="flex min-w-0 flex-col gap-2 p-3 text-label-sm sm:flex-row sm:items-start sm:justify-between sm:gap-4" data-usage-list={list.name} data-usage-short={list.short ? '' : undefined}>
               <div className="flex min-w-0 flex-col gap-0.5">

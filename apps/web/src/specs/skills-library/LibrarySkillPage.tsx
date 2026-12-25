@@ -14,6 +14,7 @@
  * SSK-4: a skill for the Specs agent (`target: specs_agent`, published from a spec project) says so: spec projects add
  * it from their Skills tab, so the page has no installs and no "For everyone" (the server refuses both).
  */
+import { SPECS_BADGE as BADGE } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { LibrarySkillDetail, LibrarySkillVersion, OrgRole, Workspace } from '@nexgile/platform-client'
@@ -35,7 +36,6 @@ import { LibraryBadges, type LibraryClient } from './SkillsLibraryPage'
 /** Most pages of cloud workspaces read for the install list (100 each). */
 export const WORKSPACE_PAGES_MAX = 5
 
-const BADGE = 'inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-label-sm'
 const REVIEW_TONES = {
   pending: 'border-accent/50 bg-accent/10 text-foreground',
   approved: 'border-success/40 text-success',

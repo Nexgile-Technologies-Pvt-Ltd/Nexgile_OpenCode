@@ -17,6 +17,8 @@
  *
  * Both are views: the pages read the catalogue and send Add and the update; the server decides both.
  */
+import { SpecsIcon } from '../components/SpecsIcon'
+import { SPECS_BADGE as BADGE } from '../components/specs-styles'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Automation, RecommendedAutomation } from '@nexgile/platform-client'
@@ -29,7 +31,6 @@ import type { SpecsProblem } from '../specs-errors'
 import { MonthlyCostLine } from './DriftOffer'
 import { actionWords, entryNeedsKnowledgeFile, entryNeedsRepository, firstRunPlan, type KnowledgeFileOption, mayAdd, recommendedTriggerWords, repositoriesToAdd, TOOL_POLICY_KEYS, toolWords, updateChanges, usdWords } from './model'
 
-const BADGE = 'inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-label-sm'
 const TRIGGER_ICONS: Partial<Record<RecommendedAutomation['trigger']['type'], LucideIcon>> = {
   code_push: GitBranch,
   document_created: FileText,
@@ -191,9 +192,7 @@ function EntryCard({ entry, p, canManage }: { entry: RecommendedAutomation; p: R
   return (
     <li className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-background p-4" aria-labelledby={`${id}-name`} data-recommended={entry.id} data-recommended-version={entry.version}>
       <header className="flex min-w-0 items-center gap-3">
-        <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent-tint text-accent">
-          <TriggerIcon className="size-4.5" />
-        </span>
+        <SpecsIcon><TriggerIcon className="size-4.5" /></SpecsIcon>
         <h3 id={`${id}-name`} className="min-w-0 break-words text-label font-semibold" data-recommended-name="">
           {entry.name}
         </h3>
@@ -367,9 +366,7 @@ export function RecommendedSection(p: RecommendedSectionProps) {
   return (
     <section aria-labelledby={`${id}-title`} className={`${SPECS_PANEL} flex min-w-0 flex-col`} data-recommended-section="">
       <header className="flex items-start gap-3 border-b border-border px-4 py-3 sm:px-5 sm:py-4">
-        <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent-tint text-accent">
-          <Sparkles className="size-5" />
-        </span>
+        <SpecsIcon><Sparkles className="size-5" /></SpecsIcon>
         <div className="min-w-0">
           <h2 id={`${id}-title`} className="text-xl font-semibold tracking-tight">{t('specs.automations.recommended.title')}</h2>
           {p.state.status === 'ready' && (

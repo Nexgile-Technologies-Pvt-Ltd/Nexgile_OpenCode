@@ -38,7 +38,7 @@ function revealIfOutOfSight(panel: HTMLElement | null): void {
   if (top > window.innerHeight - SEEN_PX || bottom < SEEN_PX) panel.scrollIntoView({ block: 'start' })
 }
 
-export function SidePanel({ ctx }: { ctx: SpecDocumentContext }) {
+export function SidePanel({ ctx, onReveal }: { ctx: SpecDocumentContext; onReveal?: () => void }) {
   const { t } = useTranslation()
   const panels = shownPanels(useSpecSidePanels(), ctx)
   // the tab the address asks for (`openOnLoad`), else the first one
@@ -51,8 +51,10 @@ export function SidePanel({ ctx }: { ctx: SpecDocumentContext }) {
     if (!request || request.seq <= seen.current) return
     seen.current = request.seq
     setChosen(request.id)
-    revealIfOutOfSight(aside.current)
-  }, [request])
+    onReveal?.()
+    const frame = requestAnimationFrame(() => revealIfOutOfSight(aside.current))
+    return () => cancelAnimationFrame(frame)
+  }, [request, onReveal])
   // a link to this document with a query that asks for a tab (EDT-1.2's `?chat=` from the agent drawer) opens it too
   const search = useShellSearch()
   const searched = useRef(search)
@@ -60,8 +62,11 @@ export function SidePanel({ ctx }: { ctx: SpecDocumentContext }) {
   useEffect(() => {
     if (search === searched.current) return
     searched.current = search
-    if (asked) setChosen(asked)
-  }, [search, asked])
+    if (asked) {
+      onReveal?.()
+      setChosen(asked)
+    }
+  }, [search, asked, onReveal])
   if (panels.length === 0) return null
   const active = panels.find(panel => panel.id === chosen) ?? panels[0]!
   const Body = active.component as (props: { ctx: SpecDocumentContext }) => ReactNode
@@ -78,6 +83,16 @@ export function SidePanel({ ctx }: { ctx: SpecDocumentContext }) {
             aria-controls={`spec-panel-${panel.id}`}
             tabIndex={panel.id === active.id ? 0 : -1}
             onClick={() => setChosen(panel.id)}
+            onKeyDown={event => {
+              const tabs = event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]')
+              if (!tabs?.length) return
+              const index = Array.from(tabs).indexOf(event.currentTarget)
+              const next = { ArrowRight: (index + 1) % tabs.length, ArrowLeft: (index + tabs.length - 1) % tabs.length, Home: 0, End: tabs.length - 1 }[event.key]
+              if (next === undefined) return
+              event.preventDefault()
+              tabs[next]?.focus()
+              tabs[next]?.click()
+            }}
             className={`-mb-px border-b-2 px-2 py-1 text-label-sm ${panel.id === active.id ? 'border-accent font-medium' : 'border-transparent text-foreground/70'}`}
             data-side-panel-tab={panel.id}
           >

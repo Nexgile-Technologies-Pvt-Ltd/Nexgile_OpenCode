@@ -12,6 +12,7 @@
  * SSK-4: a second filter says whose skills are listed: coding agents' (the default; desktop apps and cloud workspaces
  * load them) or the Specs agent's (published from spec projects' Skills tabs, which add them from there), `?for=specs`.
  */
+import { SPECS_BADGE as BADGE } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Library, Settings2 } from 'lucide-react'
@@ -33,7 +34,6 @@ export type LibraryClient = Pick<PlatformClient, 'call'>
 /** How long typing pauses before the list is asked again. */
 export const SEARCH_DEBOUNCE_MS = 300
 
-const BADGE = 'inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-label-sm'
 
 export function LibraryBadges({ skill }: { skill: LibrarySkill }) {
   const { t } = useTranslation()

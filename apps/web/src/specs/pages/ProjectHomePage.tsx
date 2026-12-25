@@ -30,7 +30,7 @@
  * RPL-4: in its place, once Get started asked about the areas of a product that is partly built, partly new, **Next
  * steps for each area** (`home/AreaSteps.tsx`), for people who may suggest.
  */
-import { useCallback, useContext, useMemo, useState, type ReactElement, type ReactNode } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useState, type ReactElement, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Spec, SpecActivityEntry, SpecProjectDetail } from '@nexgile/platform-client'
 import { ArrowLeft, Copy, FileText, Plus } from 'lucide-react'
@@ -50,6 +50,7 @@ import { NewSpecDialog } from '../components/NewSpecDialog'
 import { DeletedSpecs } from '../components/DeletedSpecs'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
+import { ProjectPlaceholder, PublishFrame } from '../components/project-frame-context'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { SPECS_CONTROL, SPECS_PAGE, SPECS_PANEL } from '../components/SpecsScreen'
 import { useProjectAccess, useProjectEvents, useProjectSpecs, useSpecsProject, type SpecsClient } from '../hooks/useSpecsProject'
@@ -135,7 +136,7 @@ export function SpecList({ orgSlug, projectKey, snapshot, now, mayCreate, action
   const cell = 'px-3 py-2 align-top max-md:block max-md:px-0 max-md:py-0.5'
   const head = 'px-3 py-2 text-left text-label-sm font-medium text-foreground/70'
   return (
-    <section aria-labelledby="specs-list-heading" className="flex flex-col gap-3" data-spec-list-section="">
+    <section aria-labelledby="specs-list-heading" className="specs-intro flex flex-col gap-3" data-spec-list-section="">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
         <h2 id="specs-list-heading" className="text-xl font-semibold tracking-tight">{t('specs.project.specs.title')}</h2>
         {(actions || showNewSpec) && (
@@ -403,6 +404,8 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
 /** The project's page while it loads or when it failed (the key is known, the project not yet). */
 export function ProjectLoading({ orgSlug, problem, onRetry }: { orgSlug: string; problem?: ReturnType<typeof specsProblem> | null; onRetry?: () => void }) {
   const { t } = useTranslation()
+  const placeholder = useContext(ProjectPlaceholder)
+  if (placeholder && !problem) return placeholder
   return (
     <div className={SPECS_PAGE}>
       <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -427,9 +430,21 @@ export interface ProjectControls {
 export function WithProject({ projectKey, client = platform, render }: { projectKey: string; client?: SpecsClient; render(org: CurrentOrg, project: SpecProjectDetail, controls: ProjectControls): ReactElement }) {
   const org = useCurrentOrg()
   const page = useContext(SpecsPageContext)
+  const publish = useContext(PublishFrame)
   const { state, reload, checkAccess, replace } = useSpecsProject(org.orgId, projectKey, client)
   useProjectAccess(org.orgId, state.status === 'ready' && !(page && LIVE_TEXT_PAGES.has(page)) ? state.project.id : null, () => void checkAccess())
-  if (state.status === 'notFound') return <NotFoundPage />
+  // Guests and people with access to part of the project can only open certain pages.
+  const denied = state.status === 'ready' && page && seesLess(state.project) && !(state.project.guest ? GUEST_PAGES : PART_PAGES).has(page)
+  useEffect(() => {
+    if (!publish || state.status === 'loading') return
+    if (state.status !== 'ready' || denied) {
+      publish(null)
+      return
+    }
+    const { project } = state
+    publish({ org, key: project.key, render: current => <ProjectFrame orgSlug={org.slug} project={project} current={current} loading /> })
+  }, [publish, org, state, denied])
+  if (state.status === 'notFound' || denied) return <NotFoundPage />
   if (state.status === 'loading') return <ProjectLoading orgSlug={org.slug} />
   if (state.status === 'error') {
     const problem = specsProblem(state.error)
@@ -437,8 +452,6 @@ export function WithProject({ projectKey, client = platform, render }: { project
     if (problem.notAllowed || problem.gone) return <NotFoundPage />
     return <ProjectLoading orgSlug={org.slug} problem={problem} onRetry={() => void reload()} />
   }
-  // SGN-7: a page about the whole project, for somebody with a role on a part of it; SGN-10: or one that is for members, for a guest
-  if (page && seesLess(state.project) && !(state.project.guest ? GUEST_PAGES : PART_PAGES).has(page)) return <NotFoundPage />
   return render(org, state.project, { reload, replace })
 }
 

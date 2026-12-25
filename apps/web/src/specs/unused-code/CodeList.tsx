@@ -2,6 +2,7 @@
  * The code of a repository by what is known of it (DBR-8): probably unused, not confirmed, not seen, used, and put back, by
  * folder, 50 pieces at a time. Each with the reasons, so that a person who knows better can put it back.
  */
+import { SPECS_LIST as LIST } from '../components/specs-styles'
 import { useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { UNUSED_CODE_LIMITS, UNUSED_CODE_VIEWS, type UnusedCode, type UnusedCodeItem, type UnusedCodeLook, type UnusedCodeView } from '@nexgile/platform-client'
@@ -87,7 +88,6 @@ export function CodeList({ code: { items, total, counts }, view, words, offset, 
 }
 
 const FOLDER = 'font-mono text-label-sm text-foreground/70 wrap-anywhere'
-const LIST = 'flex min-w-0 flex-col divide-y divide-border rounded-md border border-border'
 
 /** The pieces come in the order of their files, so those of a folder can be apart: each stands once, with all of its pieces. */
 function byFolder<T extends { file: string }>(items: readonly T[]): Array<{ folder: string; of: T[] }> {

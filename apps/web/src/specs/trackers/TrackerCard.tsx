@@ -6,6 +6,7 @@
  *
  * Presentation only: `TrackersSettings.tsx` reads and changes.
  */
+import { SPECS_LIST } from '../components/specs-styles'
 import { useId, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ExternalLink } from 'lucide-react'
@@ -201,7 +202,7 @@ function Detail({ detail, locale, now }: { detail: TrackerDetail; locale: string
       <div className="flex min-w-0 flex-col gap-1.5 text-label-sm">
         <h4 className="font-medium">{t('specs.trackers.detail.runs')}</h4>
         {detail.runs.length === 0 ? <p>{t('specs.trackers.detail.notYet')}</p> : (
-          <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border" data-tracker-runs="">
+          <ul className={SPECS_LIST} data-tracker-runs="">
             {detail.runs.map((run) => (
               <li key={run.id} className="flex min-w-0 flex-col gap-0.5 px-3 py-2 wrap-anywhere" data-tracker-run={run.state}>
                 <span>{t(run.kind === 'full' ? 'specs.trackers.detail.runFull' : 'specs.trackers.detail.runChanges', { when: whenWords(run.startedAt, now, locale) })} {t(RUN_KEYS[run.state])}</span>

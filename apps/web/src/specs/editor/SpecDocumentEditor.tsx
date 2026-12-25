@@ -30,7 +30,8 @@
 import { formatDate } from '../../format'
 import { EditorContent, useEditor, type Editor } from '@tiptap/react'
 import { relativePositionToAbsolutePosition, ySyncPluginKey } from '@tiptap/y-tiptap'
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { PanelRightClose, PanelRightOpen } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { isMac } from '@/lib/platform'
 import * as Y from 'yjs'
@@ -102,6 +103,7 @@ export interface EditorParts {
 }
 
 export interface SpecDocumentEditorProps {
+  specDetails?: boolean
   orgId: string
   projectId: string
   /** The project's `allowed` (SPC-01, PLT-04's matrix for the person's role). */
@@ -158,6 +160,10 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   const flagOn = useFlag('specs.coediting', guest ? null : orgId)
   const suggest = useSuggestModeController()
   const [contentError, setContentError] = useState(false)
+  const sidebarId = useId()
+  const [collapsed, setCollapsed] = useState(false)
+  const expand = useCallback(() => setCollapsed(false), [])
+  const PanelIcon = collapsed ? PanelRightOpen : PanelRightClose
   const [unsentDismissed, setUnsentDismissed] = useState<string | null>(null)
   const [removedDismissed, setRemovedDismissed] = useState<string | null>(null)
   const [refusal, setRefusal] = useState<{ key: string; words: string } | null>(null)
@@ -344,9 +350,16 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
           <div className="flex flex-wrap items-center gap-3" data-editor-control-actions="">
             <ModePicker options={options} mode={mode} onChange={chooseMode} mac={mac} />
             {termMeanings.offered && <TermsToggle on={termMeanings.on} onChange={termMeanings.setOn} />}
-            <DocumentToolbar ctx={ctx} />
+            <DocumentToolbar ctx={ctx} grouped={props.specDetails} />
           </div>
           <Presence provider={collab.provider} generation={collab.generation} user={user} />
+          {props.specDetails && (
+            <button type="button" aria-expanded={!collapsed} aria-controls={sidebarId} title={t('specs.editor.sidePanel.label')}
+              aria-label={t('specs.editor.sidePanel.label')} onClick={() => setCollapsed(value => !value)}
+              className="grid size-9 shrink-0 place-items-center rounded-lg border border-border text-muted-foreground hover:bg-accent-tint hover:text-accent">
+              <PanelIcon aria-hidden className="size-4" />
+            </button>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
           <ConnectionStatus
@@ -437,11 +450,13 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
       </section>
       {/* it stays beside a long text and scrolls on its own: the end of a long panel is reached from anywhere in the text */}
       <div
+        id={sidebarId}
+        hidden={collapsed}
         className="flex w-full shrink-0 flex-col gap-4 lg:sticky lg:top-4 lg:-mx-1 lg:max-h-[calc(100dvh-5.5rem)] lg:w-[16.5rem] lg:overflow-y-auto lg:px-1 lg:pb-1 lg:[&>*]:shrink-0"
         data-editor-sidebar=""
       >
         {!source && <EditorOutline editor={editor} />}
-        <SidePanel ctx={ctx} />
+        <SidePanel ctx={ctx} onReveal={expand} />
       </div>
       <div className="sr-only" aria-live="polite" data-editor-announcement="">{announcement}</div>
     </div>

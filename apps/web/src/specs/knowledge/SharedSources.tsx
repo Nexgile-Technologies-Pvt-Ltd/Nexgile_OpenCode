@@ -6,6 +6,7 @@
  * An Owner or Admin of the project who may not connect anything asks the organisation's for documents here, in their own
  * words; the open question stands here until something is shared or somebody takes it back.
  */
+import { SPECS_LIST } from '../components/specs-styles'
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, Share2 } from 'lucide-react'
@@ -54,7 +55,7 @@ export function SharedSources({ orgId, projectId, shared, ask, canAsk, client, o
         </div>
       </div>
       {shared.length > 0 && (
-        <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
+        <ul className={SPECS_LIST}>
           {shared.map((source) => (
             <SharedSourceRow key={source.id} source={source} orgId={orgId} projectId={projectId} client={client} locale={locale} />
           ))}

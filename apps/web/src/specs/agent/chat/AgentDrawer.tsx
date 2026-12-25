@@ -19,9 +19,11 @@
  *   archived goes once the whole list is known.
  * - GRN-1.3: under its title, the progress strip of the project's Get started run while it is under way (`GetStarted.tsx`).
  */
+import { SpecsIcon } from '../../components/SpecsIcon'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Bot, X } from 'lucide-react'
+import { Bot, Focus, X } from 'lucide-react'
+import './agent-drawer.css'
 import { isMac } from '@/lib/platform'
 import { platform } from '../../../shell/platform'
 import { shownText } from '../../editor/shown-text'
@@ -107,9 +109,10 @@ function ContextChip({ chip, removed }: { chip: AgentTarget | null; removed: Age
   }
   return (
     <div className="flex min-w-0 flex-col gap-1" data-agent-chip={chip.context.kind}>
-      <div className="flex min-w-0 max-w-full items-center gap-1 self-start rounded-full border border-border bg-foreground/[0.03] py-0.5 pl-2 pr-0.5 text-label-sm">
-        <span className="shrink-0 text-foreground/65">{t('specs.agent.drawer.about')}</span>
-        <span className="min-w-0 truncate font-medium" title={chip.label} data-agent-chip-label="">
+      <div className="flex min-w-0 items-center gap-1.5 rounded-lg border border-accent/20 bg-accent-tint py-1.5 ps-3 pe-1.5 text-label-sm">
+        <Focus aria-hidden className="size-4 shrink-0 text-accent" />
+        <span className="shrink-0 text-secondary">{t('specs.agent.drawer.about')}</span>
+        <span className="min-w-0 flex-1 truncate font-medium text-accent" title={chip.label} data-agent-chip-label="">
           {chip.label}
         </span>
         <button
@@ -119,7 +122,7 @@ function ContextChip({ chip, removed }: { chip: AgentTarget | null; removed: Age
           className="ml-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-foreground/70 hover:bg-foreground/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           data-agent-chip-remove=""
         >
-          <span aria-hidden="true">×</span>
+          <X aria-hidden className="size-3.5" />
         </button>
       </div>
       {chip.quote && (
@@ -336,7 +339,7 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
     >
       <ResizeEdge width={s.width} />
       <header className="flex shrink-0 items-center gap-2.5 border-b border-border bg-raised px-4 py-2.5">
-        <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-lg bg-accent-tint text-accent"><Bot className="size-4" /></span>
+        <SpecsIcon><Bot className="size-5" /></SpecsIcon>
         <h2 id={titleId} tabIndex={-1} className="min-w-0 flex-1 truncate text-label-lg font-semibold tracking-tight outline-none" data-agent-drawer-title="">
           {t('specs.agent.drawer.title')}
         </h2>
@@ -355,7 +358,7 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
       </header>
       {/* GRN-1.3: where the project's Get started run is, while it is under way */}
       {!project.part && <DrawerGetStartedStrip client={client} orgId={project.orgId} projectId={project.projectId} store={store} />}
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 [scrollbar-width:thin]">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-sunken/50 p-3.5 [scrollbar-width:thin]" data-agent-drawer-body="">
         <AskAgent
           store={store}
           place={place}

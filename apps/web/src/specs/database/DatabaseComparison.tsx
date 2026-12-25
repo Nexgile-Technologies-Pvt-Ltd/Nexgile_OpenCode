@@ -7,6 +7,8 @@
  * The platform compares after each new version, after a push and after a repository was connected or disconnected; the
  * last result stays while a new one is made. **Compare again** is for everyone who reads the project.
  */
+import { SpecsIcon } from '../components/SpecsIcon'
+import { SPECS_LIST } from '../components/specs-styles'
 import { useCallback, useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { CodeComparison, CodeImport, ComparedRoutine, DifferentRoutine } from '@nexgile/platform-client'
@@ -45,7 +47,7 @@ export function OpenList<T>({ name, title, note, total, items, open: opened = fa
         {open && (
           <>
             {note && <p className="max-w-3xl text-label-sm text-foreground/70">{note}</p>}
-            <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">{shown.map(row)}</ul>
+            <ul className={SPECS_LIST}>{shown.map(row)}</ul>
             {shown.length < items.length && (
               <SecondaryButton className="self-start" onClick={() => setAll(true)} data-database-show-all="">
                 {t('specs.database.showAll', { count: items.length, shown: formatNumber(items.length) })}
@@ -184,7 +186,7 @@ export function DatabasePanel({ orgId, orgSlug, projectId, projectKey, client }:
     <section aria-labelledby={`${id}-title`} className={`${SPECS_PANEL} min-w-0`} data-database-panel={items.length}>
       {items.some(importIsWorking) && <Again run={() => void reload(true)} />}
       <header className="flex min-w-0 items-start gap-3 px-4 py-3 sm:px-5 sm:py-4">
-        <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent-tint text-accent"><Database className="size-5" /></span>
+        <SpecsIcon><Database className="size-5" /></SpecsIcon>
         <div className="min-w-0">
           <h2 id={`${id}-title`} className="text-xl font-semibold tracking-tight">{t('specs.database.title')}</h2>
           <p className="mt-1 max-w-3xl text-label-sm text-muted-foreground">{t('specs.database.panelIntro')}</p>

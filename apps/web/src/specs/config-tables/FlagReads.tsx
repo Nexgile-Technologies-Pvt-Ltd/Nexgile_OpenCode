@@ -3,6 +3,7 @@
  * reads of a flag whose state nobody knows, and names that are put together while the code runs, which nobody can resolve
  * by reading.
  */
+import { SPECS_LIST } from '../components/specs-styles'
 import { useId, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ConfigTable, SpecProjectDetail } from '@nexgile/platform-client'
@@ -91,7 +92,7 @@ function Report({ answer, asking }: { answer: AnsweredReads; asking: boolean }) 
           <h3 className="text-label-lg font-semibold">{title}</h3>
           <p className="max-w-3xl text-label-sm text-foreground/70">{hint}</p>
         </div>
-        <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">{items}</ul>
+        <ul className={SPECS_LIST}>{items}</ul>
         {more > 0 && <p className="text-label-sm text-foreground/70">{t('specs.configTables.flags.reads.moreNames', { count: more, names: formatNumber(more) })}</p>}
       </div>
     )

@@ -14,6 +14,7 @@
  *
  * Titles and label names are plain text. The list is read again after a change of its own.
  */
+import { SPECS_FILTER_SELECT as SELECT } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
@@ -48,7 +49,6 @@ import { RESULT_KEYS } from './runs-model'
 import { CaseStatusBadge, FIELD, LabelChips, OriginKey, TestsNav, TestsProblemNotice } from './parts'
 
 const SEARCH_SETTLE_MS = 300
-const SELECT = 'h-8 rounded-md border border-border bg-background px-2 text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60'
 /** Roles that may be a case's default assignee (`tests.write`). */
 export const WRITER_ROLES: readonly string[] = ['owner', 'admin', 'editor']
 

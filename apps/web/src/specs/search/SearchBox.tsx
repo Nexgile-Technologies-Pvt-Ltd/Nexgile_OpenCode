@@ -25,6 +25,7 @@ import { Snippet } from './Snippet'
 import { useSpecsSearch, type SpecsSearchState } from './useSpecsSearch'
 
 export interface SearchBoxViewProps {
+  shortcutBadge?: boolean
   value: string
   open: boolean
   /** The chosen option: a result's index, `results.length` for "See all results", -1 for none. */
@@ -62,7 +63,7 @@ function BoxResult({ result }: { result: SpecsSearchResult }) {
 }
 
 /** The box without its data hooks (unit tests render it with `react-dom/server`). */
-export function SearchBoxView({ value, open, active, state, mac, inputRef, onChange, onKeyDown, onFocus, onBlur, onOpen, onSeeAll, onActive }: SearchBoxViewProps) {
+export function SearchBoxView({ value, open, active, state, mac, shortcutBadge, inputRef, onChange, onKeyDown, onFocus, onBlur, onOpen, onSeeAll, onActive }: SearchBoxViewProps) {
   const { t } = useTranslation()
   const id = useId()
   const listId = `${id}-list`
@@ -86,7 +87,7 @@ export function SearchBoxView({ value, open, active, state, mac, inputRef, onCha
         spellCheck={false}
         maxLength={800}
         value={value}
-        placeholder={t('specs.search.box.placeholder', { keys: searchShortcutLabel(mac) })}
+        placeholder={shortcutBadge ? t('specs.search.box.label') : t('specs.search.box.placeholder', { keys: searchShortcutLabel(mac) })}
         aria-expanded={shown}
         aria-controls={listId}
         aria-autocomplete="list"
@@ -99,6 +100,7 @@ export function SearchBoxView({ value, open, active, state, mac, inputRef, onCha
         className="h-10 w-full rounded-lg border border-border bg-raised ps-9 pe-3 text-label-sm text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-accent"
         data-search-input=""
       />
+      {shortcutBadge && !value && <kbd aria-hidden="true" className="pointer-events-none absolute end-3 top-1/2 -translate-y-1/2">{searchShortcutLabel(mac)}</kbd>}
       <p role="status" className="sr-only" data-search-status="">
         {shown ? status : ''}
       </p>
@@ -161,7 +163,7 @@ export function SearchBoxView({ value, open, active, state, mac, inputRef, onCha
 let handedOver: { value: string; open: boolean } | null = null
 
 /** The box, with its search. */
-export function SearchBox({ client = platform }: { client?: SpecsClient }) {
+export function SearchBox({ client = platform, shortcutBadge = false }: { client?: SpecsClient; shortcutBadge?: boolean }) {
   const org = useCurrentOrg()
   const [value, setValue] = useState('')
   const [open, setOpen] = useState(false)
@@ -253,6 +255,7 @@ export function SearchBox({ client = platform }: { client?: SpecsClient }) {
   }
   return (
     <SearchBoxView
+      shortcutBadge={shortcutBadge}
       value={value}
       open={open}
       active={active}
@@ -274,12 +277,12 @@ export function SearchBox({ client = platform }: { client?: SpecsClient }) {
 }
 
 /** The Specs search landmark, embedded in the home header or above the other pages. */
-export function SpecsSearchBar({ client, embedded = false }: { client?: SpecsClient; embedded?: boolean }) {
+export function SpecsSearchBar({ client, embedded = false, shortcutBadge = false }: { client?: SpecsClient; embedded?: boolean; shortcutBadge?: boolean }) {
   const { t } = useTranslation()
   return (
     <div role="search" aria-label={t('specs.search.box.label')} className={embedded ? 'w-full' : 'border-b border-border/50 px-4 py-2'} data-specs-search-bar="">
       <div className={embedded ? 'flex min-w-0 lg:justify-end' : 'mx-auto flex w-full max-w-5xl justify-end'}>
-        <SearchBox {...(client ? { client } : {})} />
+        <SearchBox shortcutBadge={shortcutBadge} {...(client ? { client } : {})} />
       </div>
     </div>
   )

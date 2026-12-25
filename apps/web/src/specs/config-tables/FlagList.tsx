@@ -3,6 +3,7 @@
  * the rules of feature documents that name it. **Changed by the last import** is what somebody looks at after an import: the
  * flags whose state is another one, each with the rules that it touches.
  */
+import { SPECS_LIST } from '../components/specs-styles'
 import { useCallback, useId, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CONFIG_TABLE_LIMITS, FEATURE_FLAG_VIEWS, type FeatureFlag, type FeatureFlags } from '@nexgile/platform-client'
@@ -93,7 +94,7 @@ export function FlagList({ orgId, projectId, version, first, readPage, featurePa
 
 export function Flags({ items, featurePath }: { items: readonly FeatureFlag[]; featurePath(name: string): string }) {
   return (
-    <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
+    <ul className={SPECS_LIST}>
       {items.map((flag) => <Flag key={flag.name} flag={flag} featurePath={featurePath} />)}
     </ul>
   )

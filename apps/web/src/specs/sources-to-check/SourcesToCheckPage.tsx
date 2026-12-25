@@ -22,6 +22,7 @@
  * When somebody else was first, the page says who. The list is read again when a source of the project changes.
  * `?document=<id>` lists one document's sources (the workflow bar's link).
  */
+import { SPECS_LINK } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { REQUIREMENT_SOURCE_LIMITS, type SourceCheckAction, type SourcesToCheck, type SourceToCheck, type SpecProjectDetail } from '@nexgile/platform-client'
@@ -444,7 +445,7 @@ function ToCheck({ org, project, client }: { org: CurrentOrg; project: SpecProje
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="sourcesToCheck">
       <section className="flex min-w-0 flex-col gap-5" aria-labelledby={`${id}-title`} data-sources-to-check-page="">
-        <div className="flex min-w-0 flex-col gap-1">
+        <div className="specs-intro flex min-w-0 flex-col gap-1">
           <h2 id={`${id}-title`} className="text-xl font-semibold tracking-tight">{t('specs.sourcesToCheck.title')}</h2>
           <p className="max-w-3xl text-label-sm text-foreground/70">{t('specs.sourcesToCheck.intro')}</p>
           {owners && (
@@ -452,7 +453,7 @@ function ToCheck({ org, project, client }: { org: CurrentOrg; project: SpecProje
           )}
           {document && (
             <p className="text-label-sm" data-check-document={document}>
-              {t('specs.sourcesToCheck.oneDocument')} <ShellLink href={sourcesToCheckPath(org.slug, project.key)} className="rounded-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" data-check-all="">{t('specs.sourcesToCheck.showAll')}</ShellLink>
+              {t('specs.sourcesToCheck.oneDocument')} <ShellLink href={sourcesToCheckPath(org.slug, project.key)} className={SPECS_LINK} data-check-all="">{t('specs.sourcesToCheck.showAll')}</ShellLink>
             </p>
           )}
         </div>

@@ -140,7 +140,7 @@ function Sets({ org, project, client }: { org: CurrentOrg; project: SpecProjectD
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="questionSets">
       <section aria-labelledby={`${id}-title`} className="flex min-w-0 flex-col gap-5" data-question-sets={state.status}>
-        <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
+        <div className="specs-intro flex min-w-0 flex-wrap items-start justify-between gap-3">
           <div className="flex min-w-0 flex-1 basis-80 flex-col gap-1">
             <h2 id={`${id}-title`} tabIndex={-1} className="text-xl font-semibold tracking-tight outline-none" data-set-heading="">{t('specs.questionSets.title')}</h2>
             <p className="max-w-3xl text-label-sm text-foreground/70">{t('specs.questionSets.intro')}</p>

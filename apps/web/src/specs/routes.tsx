@@ -6,12 +6,14 @@
  *
  * It also registers the `specs.` inbox links (`notification-links.ts`), which `notifications/runtime.ts` imports too.
  */
-import { lazy, Suspense } from 'react'
+import { lazy } from 'react'
 import NotFoundPage from '../shell/NotFoundPage'
 import type { ShellPageProps } from '../shell/routes'
 import { ScrollDialogBodyContext } from '../settings/components/SettingsDialog'
 import './notification-links'
+import './components/segments.css'
 import { SpecsPageContext } from './areas/places'
+import { SpecsPageBoundary } from './components/SpecsPageBoundary'
 import { matchSpecsRoute, type SpecsRoute } from './paths'
 import { SpecsSearchBar } from './search/SearchBox'
 import { AgentDrawerHost } from './agent/chat/AgentDrawer'
@@ -139,7 +141,11 @@ export function SpecsArea({ params }: ShellPageProps) {
       <div className="flex min-h-full min-w-0" data-specs-area="">
         <div className="min-w-0 flex-1">
           {!hasOwnSearch && route.page !== 'notFound' && <SpecsSearchBar />}
-          <SpecsPageContext.Provider value={route.page}><Suspense fallback={null}><SpecsPage route={route} /></Suspense></SpecsPageContext.Provider>
+          <SpecsPageContext.Provider value={route.page}>
+            <SpecsPageBoundary key={'key' in route ? route.key : 'organisation'} route={route}>
+              <SpecsPage route={route} />
+            </SpecsPageBoundary>
+          </SpecsPageContext.Provider>
         </div>
         <AgentDrawerHost />
         <DocumentFileDialogHost place={params['*'] ?? ''} />
@@ -183,9 +189,9 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
     case 'orgControls':
       return <OrgControlsPage />
     case 'compareSystems':
-      return <Suspense fallback={null}><CompareSystemsPage /></Suspense>
+      return <CompareSystemsPage />
     case 'comparison':
-      return <Suspense fallback={null}><ComparisonPage key={route.comparisonId} comparisonId={route.comparisonId} /></Suspense>
+      return <ComparisonPage key={route.comparisonId} comparisonId={route.comparisonId} />
     case 'librarySkill':
       return <LibrarySkillPage key={route.skillId} skillId={route.skillId} />
     case 'sharedDocument':
@@ -219,7 +225,7 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
     case 'feature':
       return <ProjectDocPage key={`${route.key}/features/${route.name}`} projectKey={route.key} name={route.name} tab="features" />
     case 'secondLook':
-      return <Suspense fallback={null}><SecondLookPage key={`${route.key}/features/${route.name}/second-look`} projectKey={route.key} name={route.name} /></Suspense>
+      return <SecondLookPage key={`${route.key}/features/${route.name}/second-look`} projectKey={route.key} name={route.name} />
     case 'designComponent':
       return <DesignComponentPage key={`${route.key}/design/components/${route.name}`} projectKey={route.key} name={route.name} />
     case 'databaseImport':
@@ -251,7 +257,7 @@ function SpecsPage({ route }: { route: SpecsRoute }) {
     case 'automationRun':
       return <AutomationRunPage key={`${route.key}/automations/runs/${route.runId}`} projectKey={route.key} runId={route.runId} />
     case 'items':
-      return <WorkItemsPage key={`${route.key}/${route.view ?? 'table'}`} projectKey={route.key} kind={route.view ?? 'table'} />
+      return <WorkItemsPage key={route.key} projectKey={route.key} kind={route.view ?? 'table'} />
     case 'item':
       return <WorkItemPage key={`${route.key}/${route.itemKey}`} projectKey={route.key} itemKey={route.itemKey} />
     case 'tests':

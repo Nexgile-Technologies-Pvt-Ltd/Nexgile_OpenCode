@@ -199,7 +199,7 @@ function Changes({ org, project, client }: { org: CurrentOrg; project: SpecProje
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="changes">
       <section className="flex min-w-0 flex-col gap-5" aria-labelledby={`${id}-title`} data-change-requests="">
-        <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
+        <div className="specs-intro flex min-w-0 flex-wrap items-start justify-between gap-3">
           <div className="flex min-w-0 flex-1 basis-80 flex-col gap-1">
             <h2 id={`${id}-title`} className="text-xl font-semibold tracking-tight">{t('specs.changes.title')}</h2>
             <p className="max-w-3xl text-label-sm text-foreground/70">{t('specs.changes.intro')}</p>
@@ -215,14 +215,14 @@ function Changes({ org, project, client }: { org: CurrentOrg; project: SpecProje
         </div>
         <SpecsProblemNotice problem={csv.problem} />
         <p role="status" className={said ? 'text-label-sm' : 'sr-only'} data-changes-said="">{said}</p>
-        <div role="group" aria-label={t('specs.changes.filter.label')} className="flex min-w-0 flex-wrap gap-1">
+        <div role="group" aria-label={t('specs.changes.filter.label')} data-specs-segments="filter" className="flex min-w-0 flex-wrap gap-1">
           {STATE_FILTERS.map((s) => (
             <button
               key={s}
               type="button"
               aria-pressed={filter === s}
               onClick={() => setFilter(s)}
-              className={`min-h-9 rounded-lg px-3 py-1.5 text-label-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${filter === s ? 'bg-accent-tint text-accent' : 'text-muted-foreground hover:bg-fill-hover hover:text-foreground'}`}
+              className={`min-h-9 px-3 py-1.5 text-label-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${filter === s ? 'bg-accent-tint text-accent' : 'text-muted-foreground hover:bg-fill-hover hover:text-foreground'}`}
               data-change-filter={s}
             >
               {value ? t('specs.openPoints.filter.count', { state: t(FILTER_KEYS[s]), n: countOf(value.counts, s) }) : t(FILTER_KEYS[s])}

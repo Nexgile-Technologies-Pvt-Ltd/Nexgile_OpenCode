@@ -39,9 +39,10 @@
  * RPO-13: under the answer in which a recovery run ended, the offer to keep its documents in step with the code
  * (`automations/DriftOffer.tsx`), while no automation does; read again each time an answer ends.
  */
+import { SpecsIcon } from '../../components/SpecsIcon'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent, type ReactNode, type Ref, type SyntheticEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Bot } from 'lucide-react'
+import { ArrowUp, Bot, ChevronDown, Info, Paperclip } from 'lucide-react'
 import { AGENT_CHAT_LIMITS, externalUrlHost, testCaseKey, type AgentChat, type AgentChatCitation, type AgentChatDelivery, type AgentChatMessage, type AgentChatModelChoice, type AgentChatProposal, type MentionTargetKind, type PlatformClient, type SkillCategoryName } from '@nexgile/platform-client'
 import { agentChatProposalLinks } from '@nexgile/shared/specs/agent-chat-prompt'
 import { formatBytes, formatNumber } from '../../../format'
@@ -1099,15 +1100,24 @@ export function AskAgentView(props: AskAgentViewProps) {
     <section className={`flex min-w-0 flex-col ${split ? '' : 'gap-4'}`} aria-labelledby={headingId} data-agent-chat="" data-agent-chat-layout={split ? 'split' : 'stack'} {...drop}>
       <header className={split ? 'flex items-start gap-3 border-b border-border p-4 sm:px-5' : 'contents'}>
         {split && (
-          <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent-tint text-accent">
-            <Bot className="size-5" />
-          </span>
+          <SpecsIcon><Bot className="size-5" /></SpecsIcon>
         )}
         <div className={split ? 'min-w-0 flex-1' : 'contents'}>
           <h2 id={headingId} className={split ? 'text-xl font-semibold tracking-tight' : 'sr-only'}>
             {t('specs.agent.chat.title')}
           </h2>
-          <p className={`text-label-sm text-muted-foreground ${split ? 'mt-1' : 'leading-relaxed'}`}>{t(props.part ? 'specs.agent.chat.introPart' : 'specs.agent.chat.intro')}</p>
+          {split ? (
+            <p className="mt-1 text-label-sm text-muted-foreground">{t(props.part ? 'specs.agent.chat.introPart' : 'specs.agent.chat.intro')}</p>
+          ) : (
+            <details className="group text-label-sm text-secondary" data-chat-help="">
+              <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg px-1 py-1 hover:text-accent">
+                <Info aria-hidden className="size-4 text-accent" />
+                {t('specs.agent.drawer.help')}
+                <ChevronDown aria-hidden className="ms-auto size-3.5 group-open:rotate-180" />
+              </summary>
+              <p className="mt-1 rounded-lg border border-border bg-raised p-3 leading-relaxed">{t(props.part ? 'specs.agent.chat.introPart' : 'specs.agent.chat.intro')}</p>
+            </details>
+          )}
         </div>
       </header>
       {split ? (
@@ -1287,8 +1297,8 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
               </p>
             ))}
           </div>
-          <p id={hintId} className={`text-label-sm ${tooLong ? 'text-destructive' : 'text-foreground/65'}`}>
-            {t(tooLong ? 'specs.agent.chat.tooLong' : 'specs.agent.chat.hint', { count: formatNumber(chars, { locale: props.locale }), max: formatNumber(AGENT_CHAT_LIMITS.messageChars, { locale: props.locale }) })}
+          <p id={hintId} className={`text-label-sm ${tooLong ? 'text-destructive' : 'text-foreground/65'}`} data-chat-hint="">
+            {t(tooLong ? 'specs.agent.chat.tooLong' : props.layout === 'split' ? 'specs.agent.chat.hint' : 'specs.agent.drawer.hint', { count: formatNumber(chars, { locale: props.locale }), max: formatNumber(AGENT_CHAT_LIMITS.messageChars, { locale: props.locale }) })}
             {waiting && <> {t('specs.agent.chat.files.wait')}</>}
             {gone && <> {t('specs.agent.chat.refs.removeGone')}</>}
             {offer && !tooLong && <span data-chat-skill-hint="">{` ${t('specs.agent.chat.skills.hint')}`}</span>}
@@ -1305,7 +1315,7 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
                 : `${t('specs.agent.chat.queue.hint')}${!steerable(state) ? ` ${t('specs.agent.chat.queue.steerTextOnly')}` : ''}`}
             </p>
           )}
-          <div className="flex flex-wrap items-start gap-1.5">
+          <div className="flex flex-wrap items-start gap-1.5" data-chat-actions="">
             {queue.on ? (
               <>
                 <PrimaryButton type="submit" className="h-7 px-2 text-label-sm" disabled={!canSend} aria-describedby={`${ids.hintId}-queue`} data-chat-queue="">
@@ -1317,6 +1327,7 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
               </>
             ) : (
               <PrimaryButton type="submit" className="h-7 px-2 text-label-sm" disabled={!canSend} data-chat-send="">
+                {props.layout !== 'split' && <ArrowUp aria-hidden className="size-4" />}
                 {state.busy && !streaming ? t('specs.agent.chat.sending') : t('specs.agent.chat.send')}
               </PrimaryButton>
             )}
@@ -1328,6 +1339,7 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
             {filesOn && (
               <>
                 <SecondaryButton className="h-7 px-2 text-label-sm" onClick={() => fileInput.current?.click()} data-chat-attach="">
+                  {props.layout !== 'split' && <Paperclip aria-hidden className="size-3.5" />}
                   {t('specs.agent.chat.files.attach')}
                 </SecondaryButton>
                 <input
@@ -1362,7 +1374,7 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
               </label>
             )}
             {props.models && props.onChooseModel && (
-              <div className="ml-auto min-w-0 max-w-full">
+              <div className="ml-auto min-w-0 max-w-full" data-chat-model-wrap="">
                 <ModelPicker
                   state={props.models.state}
                   value={props.models.value}

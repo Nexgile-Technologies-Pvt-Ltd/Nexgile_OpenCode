@@ -7,6 +7,7 @@
  * makes targets out of the values (**Suggest targets**), or has the agent ask for the margins. A project without values
  * starts with what is worth measuring for its kind of system, and a file to fill in.
  */
+import { SPECS_LINK as LINK } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Download } from 'lucide-react'
@@ -32,7 +33,6 @@ import { ImportDialog, TargetsDialog } from './dialogs'
 import { canHaveTarget, measurementsProblem, openPlaces, periodWords, valueWords } from './model'
 import { ChangeBadge, NoMonthEnd, SeriesFacts } from './parts'
 
-const LINK = 'rounded-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 const TAG = 'inline-flex w-fit items-center rounded border px-1.5 py-0.5'
 
 interface Place {

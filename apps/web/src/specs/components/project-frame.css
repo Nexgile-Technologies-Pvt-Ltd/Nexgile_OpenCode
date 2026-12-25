@@ -1,0 +1,256 @@
+/* Only project pages inside Specs, below the application header. */
+[data-project-page] {
+  gap: 1rem;
+}
+
+[data-project-page] > :where(section, div, header) {
+  min-width: 0;
+}
+
+/* Use the space left by the Specs drawer, including when it is resized. */
+.specs-project-header {
+  container: project-header / inline-size;
+}
+
+.project-title-row > :is([data-project-key], [data-role], [data-programme-badge]) {
+  min-height: 1.625rem;
+  padding-inline: .625rem;
+  border-radius: var(--radius-md);
+  font-size: .8125rem;
+  font-weight: 500;
+  line-height: 1.25;
+}
+
+.project-title-row > [data-project-key] {
+  border: 1px solid var(--border);
+  background: var(--surface-sunken);
+  color: var(--text-secondary);
+}
+
+.project-title-row > [data-role] {
+  color: var(--accent-text);
+  background: var(--accent-tint);
+  border-color: transparent;
+}
+
+.specs-project-actions [data-specs-search-bar] {
+  width: clamp(16rem, 24cqi, 22rem);
+}
+
+.specs-project-actions kbd {
+  padding: .125rem .375rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  font: 500 .75rem/1.25 var(--font-sans);
+  white-space: nowrap;
+  color: var(--text-secondary);
+}
+
+.specs-project-actions [data-search-input]:placeholder-shown {
+  padding-inline-end: 6.75rem;
+}
+
+.specs-project-actions [data-agent-drawer-toggle] {
+  flex-shrink: 0;
+}
+
+@container project-header (max-width: 60rem) {
+  .specs-project-heading {
+    flex-direction: column;
+    gap: .75rem;
+  }
+
+  .specs-project-actions {
+    width: 100%;
+  }
+
+  .specs-project-actions [data-specs-search-bar] {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .specs-project-actions [data-search-box] {
+    max-width: none;
+  }
+}
+
+@container project-header (max-width: 30rem) {
+  .specs-project-actions kbd {
+    display: none;
+  }
+
+  .specs-project-actions [data-search-input]:placeholder-shown {
+    padding-inline-end: .75rem;
+  }
+
+  .project-title-row > h1 {
+    flex-basis: calc(100% - 3.5rem);
+    font-size: 1.25rem;
+    margin-inline-end: 0;
+  }
+
+  .project-title-row > [data-project-key] {
+    margin-inline-start: 3.25rem;
+  }
+}
+
+@container project-header (max-width: 21rem) {
+  .specs-project-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .specs-project-actions [data-specs-search-bar] {
+    width: 100%;
+  }
+}
+
+[data-project-page] [data-project-tabs] a[aria-current="page"] {
+  font-weight: 600;
+}
+
+/* The same title, description and action layout is used by the lists and their detail pages. */
+.specs-intro {
+  min-width: 0;
+  padding: clamp(1rem, 1.6vw, 1.25rem);
+}
+
+.specs-intro,
+.spec-summary,
+[data-spec-page] :is([data-editor-controls], [data-outline], [data-side-panel]) {
+  border: 1px solid var(--border);
+  border-radius: .875rem;
+  background: var(--surface-raised);
+  box-shadow: var(--lift-1);
+}
+
+[data-project-page] :is([data-spec-list-section], [data-work-item-views]) > :first-child {
+  padding-block-end: 1rem;
+  border-block-end: 1px solid var(--border);
+}
+
+[data-project-page] [data-spec-list-section] [data-specs-empty] {
+  border: 0;
+  box-shadow: none;
+}
+
+[data-project-page] [data-spec-list] thead {
+  background: var(--surface-sunken);
+}
+
+[data-project-page] [data-spec-link] {
+  font-weight: 600;
+  color: var(--accent-text);
+}
+
+[data-project-page] :is([data-spec-row], [data-skill-category-section] li:has(> a), [data-automations-list] > li):hover {
+  background-color: var(--fill-hover);
+}
+
+[data-project-page] [data-work-item-views] > div:first-child a:not([data-view-kind]) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.25rem;
+  padding: .375rem .75rem;
+  border-radius: .5rem;
+  background: var(--accent-tint);
+  color: var(--accent-text);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+[data-project-page] [data-work-item-views] > div:first-child a:not([data-view-kind]):hover {
+  background: var(--accent-tint-strong);
+}
+
+/* Group related views and filters without changing their keyboard or reading order. */
+[data-project-page] :is([data-demands] > nav > ul, [role="group"]:has(> [data-change-filter])) {
+  width: fit-content;
+  max-width: 100%;
+  border: 1px solid var(--border);
+  background: var(--surface-sunken);
+}
+
+[data-project-page] :is(
+  [data-tests-filters], [data-bugs-filters], [data-runs-filters], [data-feedback-filters],
+  [data-demand-filters], [data-history-filters], [data-uses-filters], [data-component-filters]
+) {
+  min-width: 0;
+  gap: .75rem;
+  padding: .875rem;
+  border-radius: .75rem;
+  border: 1px solid var(--border);
+  background: var(--surface-sunken);
+}
+
+[data-project-page] :is([data-tests-bulk-result], [data-feedback-bulk-result]):empty {
+  display: none;
+}
+
+[data-project-page] :is([data-project-settings], [data-project-knowledge], [data-skill-lists], [data-recommended-section]) > :is(header, nav, section) > header,
+[data-project-page] [data-project-settings] > nav > div:first-child,
+[data-project-page] [data-topic-group] > header {
+  background: var(--surface-sunken);
+  border-start-start-radius: inherit;
+  border-start-end-radius: inherit;
+}
+
+[data-project-page] [data-project-settings] > div :where(h2:first-child) {
+  text-wrap: balance;
+  letter-spacing: -.02em;
+}
+
+/* Full-page chat in the Specs project. */
+[data-project-ask] [data-chat-question] {
+  min-height: 7.5rem;
+  padding: .875rem;
+  border-radius: .75rem;
+}
+
+[data-project-ask] [data-chat-form] {
+  gap: .75rem;
+}
+
+[data-project-ask] [data-chat-actions] {
+  gap: .625rem;
+  align-items: center;
+}
+
+[data-project-ask] input[type="checkbox"] {
+  accent-color: var(--accent-solid);
+}
+
+@media (min-width: 48rem) {
+  [data-project-page] [data-spec-list] :is(th, td) {
+    padding: .75rem 1rem;
+    vertical-align: middle;
+  }
+
+  [data-project-page] [data-spec-list] th:first-child {
+    border-start-start-radius: .625rem;
+  }
+
+  [data-project-page] [data-spec-list] th:last-child {
+    border-start-end-radius: .625rem;
+  }
+}
+
+@media (max-width: 47.99rem) {
+  [data-project-page] :is([data-tests-filters], [data-feedback-filters], [data-history-filters], [data-bugs-filters], [data-runs-filters]) {
+    & > :is(label, div) {
+      flex: 1 1 8rem;
+      min-width: 0;
+    }
+
+    & :is(select, input:not([type=checkbox], [type=radio])) {
+      min-width: 0;
+      width: 100%;
+      max-width: 100%;
+    }
+  }
+
+  [data-project-page] :is([data-tests-filters], [data-feedback-filters]) > div:has(input[type=search]) {
+    flex-basis: 100%;
+  }
+}

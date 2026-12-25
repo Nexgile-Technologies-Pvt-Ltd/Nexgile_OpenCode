@@ -11,6 +11,7 @@
  * The page reads the fix again on each event of the project (an accepted suggestion, a merge) and after its own changes.
  * A fix that is gone, or of another project, is WEB-01's not-found page.
  */
+import { SPECS_SIDE as SIDE } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { CloseUrgentFixBody, SpecProjectDetail, UrgentFix, UrgentFixRuleChange } from '@nexgile/platform-client'
@@ -24,7 +25,6 @@ import { platform } from '../../shell/platform'
 import { useSession } from '../../shell/session'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
-import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useQuietRead } from '../feature-rules/useQuietRead'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
@@ -35,7 +35,6 @@ import { CHANGE_KEYS, dayWords, draftPartOf, DRAFT_PART_KEYS, draftSaid, PULL_RE
 import { PullRequestLink, StateBadge } from './parts'
 import { useOwners } from './useOwners'
 
-const SIDE = `${SPECS_PANEL} flex min-w-0 flex-col gap-3 p-4`
 
 function RuleChange({ change, orgSlug, projectKey }: { change: UrgentFixRuleChange; orgSlug: string; projectKey: string }) {
   const { t } = useTranslation()

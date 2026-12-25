@@ -5,6 +5,7 @@
  *
  * The filters are kept in the page and not in its address: the name of a group or a place can be that of a customer.
  */
+import { SPECS_LIST } from '../components/specs-styles'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Download, Globe, Pencil, Plus, Tags, Trash2, Undo2, X } from 'lucide-react'
@@ -155,9 +156,9 @@ function PlacesOf({ org, project, client }: { org: CurrentOrg; project: SpecProj
       {data && matrix && !none && (
         <>
           {data.steps.map((s) => <OpenStep key={s.stepId} step={s} names={matrix.columns.filter((c) => s.places.includes(c.place.id)).map((c) => placeName(c.place, c.n + 1, t))} mayEdit={data.mayEdit} busy={busy} day={day} onAnswer={(answer) => answerStep(s, answer)} />)}
-          <div className="flex w-fit max-w-full flex-wrap gap-1 rounded-md border border-border p-1" role="group" aria-label={t('specs.places.view.label')}>
+          <div data-specs-segments="filter" className="flex w-fit max-w-full flex-wrap gap-1 border border-border" role="group" aria-label={t('specs.places.view.label')}>
             {(['matrix', 'places'] as const).map((v) => (
-              <button key={v} type="button" aria-pressed={view === v} className={`rounded px-3 py-1 text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${view === v ? 'bg-accent-tint font-medium text-accent' : 'hover:bg-foreground/5'}`} onClick={() => setView(v)} data-places-view={v}>
+              <button key={v} type="button" aria-pressed={view === v} className={`px-3 py-1 text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${view === v ? 'bg-accent-tint font-medium text-accent' : 'hover:bg-foreground/5'}`} onClick={() => setView(v)} data-places-view={v}>
                 {t(v === 'matrix' ? 'specs.places.view.matrix' : 'specs.places.view.places')}
               </button>
             ))}
@@ -317,7 +318,7 @@ export function Changes({ changes, mayEdit, busy, onUndo }: { changes: readonly 
   return (
     <section aria-labelledby="places-changes" className="flex min-w-0 flex-col gap-2">
       <h2 id="places-changes" className="text-label-sm font-semibold">{t('specs.places.changes.title')}</h2>
-      <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
+      <ul className={SPECS_LIST}>
         {changes.map((c) => {
           const what = { features: t('specs.places.set.features', n(c.features)), places: t('specs.places.changes.places', n(c.places)) }
           const words = c.state === null ? t('specs.places.changes.step', { step: c.step, ...what }) : t('specs.places.changes.set', { state: cellWords({ state: c.state, since: c.since }, t, day), ...what })

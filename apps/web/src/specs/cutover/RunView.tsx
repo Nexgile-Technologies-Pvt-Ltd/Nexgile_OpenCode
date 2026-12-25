@@ -5,6 +5,7 @@
  * may be held up on the way the page asks again every few seconds itself. When the server cannot be reached the page
  * keeps what it last read, and says how old that is.
  */
+import { SPECS_LIST } from '../components/specs-styles'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, FileText, Flag, Play, Printer, StickyNote, TriangleAlert, Undo2, X } from 'lucide-react'
@@ -189,7 +190,7 @@ function Log({ run, names, clock }: { run: CutoverRun; names: ReadonlyMap<string
       <h3 id="cutover-log" className="text-label-sm font-semibold">{t('specs.cutover.file.log')}</h3>
       {newest.length === 0 && <p className="text-label-sm text-foreground/70">{t('specs.cutover.file.noLog')}</p>}
       {newest.length > 0 && (
-        <ol className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
+        <ol className={SPECS_LIST}>
           {newest.slice(0, rows).map((e) => (
             <li key={e.n} className="min-w-0 px-3 py-2 text-label-sm" data-cutover-entry={e.kind}>
               <p className="text-foreground/70">{clock.full(Date.parse(e.at))} · <span {...nameProps(person(e.by), 100)} /></p>

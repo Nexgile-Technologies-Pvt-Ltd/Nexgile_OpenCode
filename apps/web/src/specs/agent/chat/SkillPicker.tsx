@@ -11,6 +11,7 @@
  */
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent, type Ref, type SyntheticEvent } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Check, Sparkles } from 'lucide-react'
 import type { SkillCategoryName } from '@nexgile/platform-client'
 import { SKILL_CATEGORY_KEYS } from '../../skills/skills-model'
 import { filterSkills, flatSkills, menuMove, slashQueryAt, suggestedSkills, withoutSlash, type ChatSkill, type SkillGroup, type SkillsState, type SlashQuery } from './skill-menu'
@@ -140,6 +141,7 @@ export function SuggestedSkills({ skills, chosen, onChoose }: { skills: readonly
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-1.5" role="group" aria-labelledby={labelId} data-chat-skill-suggestions="">
       <span id={labelId} className="text-label-sm text-foreground/70">
+        <Sparkles aria-hidden className="hidden size-4 shrink-0 text-accent" />
         {t('specs.agent.chat.skills.suggested')}
       </span>
       {skills.map((s) => {
@@ -154,6 +156,7 @@ export function SuggestedSkills({ skills, chosen, onChoose }: { skills: readonly
             className={`max-w-full truncate rounded-full border px-2 py-0.5 text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${on ? 'border-accent bg-accent/10 font-medium' : 'border-border hover:bg-foreground/[0.04]'}`}
             data-chat-skill-suggestion={s.name}
           >
+            {on && <Check aria-hidden className="hidden size-3.5 shrink-0" />}
             {s.title}
           </button>
         )

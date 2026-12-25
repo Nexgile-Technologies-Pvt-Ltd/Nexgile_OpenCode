@@ -9,6 +9,7 @@
  *
  * Names are plain text. The list is read again when the project's event stream says something changed.
  */
+import { SPECS_FILTER_SELECT as SELECT } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { TEST_RUN_STATUSES, TEST_SYSTEMS, type SkippedTestCase, type SpecProjectDetail, type SpecProjectMember, type TestRun, type TestRunListQuery, type TestRunStatus, type TestsAction, type TestSystem } from '@nexgile/platform-client'
@@ -38,7 +39,6 @@ import { CREATED_PERIODS, hasRunFilters, NO_RUN_FILTERS, RUN_STATUS_KEYS, runFil
 import { WRITER_ROLES } from './TestCasesPage'
 
 const SEARCH_SETTLE_MS = 300
-const SELECT = 'h-8 rounded-md border border-border bg-background px-2 text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60'
 
 const CREATED_KEYS: Readonly<Record<CreatedPeriod, string>> = {
   any: 'specs.tests.filters.any',

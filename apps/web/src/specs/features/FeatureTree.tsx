@@ -367,9 +367,9 @@ export function FeatureTreeControls({ view, filter, onView, onFilter, compact = 
     <div className={`flex flex-wrap items-end gap-3 ${compact ? 'flex-col items-stretch gap-2' : ''}`} data-feature-tree-controls="">
       <fieldset className="flex flex-col gap-1">
         <legend className={compact ? 'sr-only' : 'text-label-sm font-medium'}>{t('specs.features.tree.views')}</legend>
-        <div className="inline-flex flex-wrap rounded-md border border-border p-0.5">
+        <div data-specs-segments="compact" className="inline-flex flex-wrap border border-border">
           {(Object.keys(VIEW_KEYS) as FeatureView[]).map((v) => (
-            <label key={v} className={`cursor-pointer rounded-sm px-2 py-1 text-label-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent ${view === v ? 'bg-accent-solid text-on-accent' : 'text-foreground/80 hover:bg-foreground/5'}`}>
+            <label key={v} className={`cursor-pointer px-2 py-1 text-label-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent ${view === v ? 'bg-accent-solid text-on-accent' : 'text-foreground/80 hover:bg-foreground/5'}`}>
               <input type="radio" name={`${id}-view`} value={v} checked={view === v} onChange={() => onView(v)} className="sr-only" data-feature-view={v} />
               {t(VIEW_KEYS[v])}
             </label>

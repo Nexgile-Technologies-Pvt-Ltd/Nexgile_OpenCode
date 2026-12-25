@@ -16,6 +16,7 @@
  * Everything is a button or a field in the order it is read, so the keyboard needs no keys of its own. The focus moves to
  * the heading of what was opened, and back to its button on the way up; how many places are there is read out.
  */
+import { SPECS_LIST } from '../components/specs-styles'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronRight, CircleAlert, ExternalLink } from 'lucide-react'
@@ -176,7 +177,7 @@ export function SiteBrowser({ id, orgId, connection, client, start, error, onCho
         </p>
       )}
       {places.length > 0 && (
-        <ul ref={list} aria-labelledby={id} className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border" data-place-list="">
+        <ul ref={list} aria-labelledby={id} className={SPECS_LIST} data-place-list="">
           {places.map((place) =>
             place.reason !== null && place.kind === 'source' ? (
               <ClosedSource key={place.id} connection={connection} place={place} />

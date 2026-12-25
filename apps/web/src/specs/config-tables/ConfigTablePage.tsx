@@ -8,6 +8,7 @@
  *
  * A table of another project, and one that is gone, is WEB-01's not-found page.
  */
+import { SPECS_LIST } from '../components/specs-styles'
 import { useCallback, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CONFIG_TABLE_LIMITS, type ConfigTable, type ConfigTableDetail, type ConfigTableImport, type ConfigTableImported, type ConfigTableKind, type ConfigTableRow, type SpecProjectDetail } from '@nexgile/platform-client'
@@ -310,7 +311,7 @@ export function Imports({ imports, kind = 'settings' }: { imports: readonly Conf
   return (
     <section aria-labelledby={id} className={`${SPECS_PANEL} flex min-w-0 flex-col gap-3 p-4 sm:p-5`} data-config-imports={imports.length}>
       <h2 id={id} className="text-label-lg font-semibold">{t('specs.configTables.imports.title')}</h2>
-      <ol className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
+      <ol className={SPECS_LIST}>
         {imports.map((item) => <ImportEntry key={item.version} item={item} kind={kind} />)}
       </ol>
     </section>

@@ -2,6 +2,7 @@
  * The form of a set of questions that is not sent yet (SCP-6): what it is called and whom it is for, the introduction,
  * the questions in their order, the people, and the last day of an answer. A new set and a draft share it.
  */
+import { SPECS_LIST } from '../components/specs-styles'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowDown, ArrowUp, Trash2 } from 'lucide-react'
@@ -229,7 +230,7 @@ export function PeopleFields({ people, members, outside, busy, onChange }: Peopl
       <h3 ref={title} id={`${id}-title`} tabIndex={-1} className="text-label-lg font-semibold outline-none" data-set-people-title="">{t('specs.questionSets.people.title')}</h3>
       <p className="text-label-sm text-foreground/70">{t('specs.questionSets.people.hint')}</p>
       {people.length > 0 && (
-        <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border" aria-labelledby={`${id}-title`}>
+        <ul className={SPECS_LIST} aria-labelledby={`${id}-title`}>
           {people.map((p) => (
             <li key={personKey(p)} className="flex min-w-0 flex-wrap items-center justify-between gap-2 px-3 py-2 text-label-sm" data-set-person={personKey(p)}>
               <span className="min-w-0 wrap-anywhere" dir="auto">{nameOf(p)}{p.kind === 'outside' && <span className="text-foreground/70"> · {t('specs.questionSets.people.outside')}</span>}</span>

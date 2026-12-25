@@ -35,11 +35,12 @@ function ItemsController({ org, project, client, exportClient, kind }: { org: Cu
   )
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="items">
-      <ViewsWorkspace org={org} project={project} client={client} exportClient={exportClient} lookups={lookups} onPhasesChanged={reloadPhases} onStatusesChanged={reloadStatuses} kind={kind} phases={phases} headerActions={onPartsOnly(project) ? null : <><ProjectRequestsLink org={org} project={project} /><UrgentFixActions org={org} project={project} client={client} /></>} />
+      {/* Only the view reads its initial filters and subscriptions from the new address. */}
+      <ViewsWorkspace key={kind} org={org} project={project} client={client} exportClient={exportClient} lookups={lookups} onPhasesChanged={reloadPhases} onStatusesChanged={reloadStatuses} kind={kind} phases={phases} headerActions={onPartsOnly(project) ? null : <><ProjectRequestsLink org={org} project={project} /><UrgentFixActions org={org} project={project} client={client} /></>} />
     </ProjectFrame>
   )
 }
 
 export default function WorkItemsPage({ projectKey, client = platform, exportClient = platform, kind = 'table' }: { projectKey: string; client?: SpecsClient; exportClient?: ExportClient; kind?: ViewKind }) {
-  return <WithProject projectKey={projectKey} client={client} render={(org, project) => <ItemsController key={`${org.orgId}:${project.id}:${kind}`} org={org} project={project} client={client} exportClient={exportClient} kind={kind} />} />
+  return <WithProject projectKey={projectKey} client={client} render={(org, project) => <ItemsController key={`${org.orgId}:${project.id}`} org={org} project={project} client={client} exportClient={exportClient} kind={kind} />} />
 }

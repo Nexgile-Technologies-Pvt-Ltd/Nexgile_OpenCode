@@ -3,6 +3,7 @@
  * open, those of the project's programme first; the chosen one is shown whole before its text goes into the document, after
  * the last requirement there. Who may not edit the document, or works in Suggesting, makes a suggestion of it.
  */
+import { SPECS_LIST } from '../components/specs-styles'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { SHARED_REQUIREMENT_LIMITS as L, type AvailableSharedRequirement, type AvailableSharedRequirements, type InsertedSharedRequirement } from '@nexgile/platform-client'
@@ -35,7 +36,7 @@ export function AvailableList({ value, chosen, name, onChoose }: { value: Availa
   return (
     <fieldset className="flex min-w-0 flex-col gap-2">
       <legend className="text-label-sm font-medium">{t('specs.shared.insert.choose')}</legend>
-      <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border" data-shared-available={value.total}>
+      <ul className={SPECS_LIST} data-shared-available={value.total}>
         {value.items.map((item) => (
           <li key={item.id} className="min-w-0">
             <label className="flex min-w-0 cursor-pointer items-start gap-3 px-3 py-2 text-label-sm hover:bg-foreground/5">

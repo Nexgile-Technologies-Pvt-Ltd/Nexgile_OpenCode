@@ -18,6 +18,7 @@
  * (agent.ts). Each change sends the version the page shows: when someone was faster, the page says so and shows the point as
  * it is now. It is read again when someone changes it.
  */
+import { SPECS_LINK, SPECS_SIDE as SIDE } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { createIdempotencyKey, isOddityKind, isSettledPoint, OPEN_POINT_LIMITS, type OpenPoint, type OpenPointDetail, type OpenPointEvent, type OpenPointLink, type OpenPointState, type SpecProjectDetail, type UpdateOpenPointBody } from '@nexgile/platform-client'
@@ -32,7 +33,6 @@ import { platform } from '../../shell/platform'
 import { useSession } from '../../shell/session'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
-import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useProjectEventsOf } from '../design-docs/links-store'
 import { HeldVersion } from '../hooks/held-version'
 import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
@@ -54,7 +54,6 @@ import { TestsOfPoint } from './TestsOfPoint'
 import { AssumptionTexts, DueText, FIELD, OwnerOptions, PersonName, PointKindBadge, PointStateBadge, SideCards, useLinkWords, useMembers, type Members, type Place } from './parts'
 import { RestsOnIt } from './RestsOnIt'
 
-const SIDE = `${SPECS_PANEL} flex min-w-0 flex-col gap-3 p-4`
 /** Lines of the history at first; the earlier ones are one press away. */
 export const HISTORY_SHOWN = 50
 export type PointDialog = 'decide' | 'confirmed' | 'wrong' | 'dismissed' | 'reopened' | 'edit' | 'link' | 'keep' | 'fix' | 'unknown'
@@ -195,7 +194,7 @@ export function PointView({ at, detail, me, rights, members, now, busy, problem,
             {decided.decision && <p className="min-w-0 whitespace-pre-wrap wrap-anywhere text-label" dir="auto" data-point-decision="">{decided.decision}</p>}
             {decided.reason && <p className="min-w-0 whitespace-pre-wrap wrap-anywhere text-label-sm" dir="auto" data-point-reason="">{t('specs.openPoints.because', { reason: decided.reason })}</p>}
             <p className="text-label-sm text-foreground/70">{t('specs.openPoints.page.decidedBy', { name: decided.byName ?? t('specs.members.unnamed'), day: formatDate(decided.at) })}</p>
-            {log && <p className="min-w-0 text-label-sm wrap-anywhere" data-point-log={log.id}>{t('specs.openPoints.log.in')} <ShellLink href={designDocPath(at.orgSlug, at.projectKey, log.name ?? '')} className="rounded-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"><span dir="auto">{log.title}</span></ShellLink></p>}
+            {log && <p className="min-w-0 text-label-sm wrap-anywhere" data-point-log={log.id}>{t('specs.openPoints.log.in')} <ShellLink href={designDocPath(at.orgSlug, at.projectKey, log.name ?? '')} className={SPECS_LINK}><span dir="auto">{log.title}</span></ShellLink></p>}
             {untilKey(point, now) && <p className="text-label-sm"><UntilText point={point} now={now} /></p>}
             {fixing}
             {holding}

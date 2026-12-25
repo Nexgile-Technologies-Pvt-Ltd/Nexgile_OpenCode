@@ -15,9 +15,11 @@
  *
  * Names and descriptions other people chose are React text, never HTML.
  */
+import { SPECS_PANEL } from '../components/specs-styles'
+import { PageLink } from '../components/PageLink'
 import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Archive, CalendarClock, ChevronRight, ClipboardCheck, Clock, FileText, FolderOpen, Gauge, GitCompare, Library, ListChecks, ListTodo, Plug, RotateCcw, Scale, Plus, type LucideIcon } from 'lucide-react'
+import { Archive, CalendarClock, ChevronRight, ClipboardCheck, Clock, FileText, FolderOpen, Gauge, GitCompare, Library, ListChecks, ListTodo, Plug, RotateCcw, Scale, Plus } from 'lucide-react'
 import type { SpecArchivedProjectItem, SpecProjectListItem } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -40,39 +42,6 @@ import { ProgrammesBlock } from '../programmes/ProgrammesBlock'
 import { SpecsSearchBar } from '../search/SearchBox'
 import { SharedWithMe } from '../shares/SharedWithMe'
 import { SPECS_CONFLICT_KEYS, specsProblem, type SpecsProblem } from '../specs-errors'
-
-const iconColors = {
-  accent: 'bg-accent-tint text-accent',
-  success: 'bg-success-tint text-success',
-  neutral: 'bg-sunken text-secondary',
-  info: 'bg-info-tint text-info',
-}
-
-interface PageLinkProps {
-  href: string
-  icon: LucideIcon
-  color: keyof typeof iconColors
-  label: string
-  description: string
-}
-
-function PageLink({ icon: Icon, color, label, description, ...props }: PageLinkProps) {
-  return (
-    <ShellLink
-      {...props}
-      className="group flex min-w-0 items-center gap-3 rounded-xl border border-border bg-raised p-3 shadow-lift-1 transition-colors hover:border-accent/40 hover:bg-accent-tint/30 focus-visible:border-accent 2xl:px-4"
-    >
-      <span className={`grid size-10 shrink-0 place-items-center rounded-xl ${iconColors[color]}`}>
-        <Icon aria-hidden="true" className="size-5" strokeWidth={1.75} />
-      </span>
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5 [overflow-wrap:anywhere]">
-        <span className="text-label font-semibold group-hover:text-accent group-focus-visible:text-accent">{label}</span>
-        <span className="text-label-sm text-muted-foreground">{description}</span>
-      </span>
-      <ChevronRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground group-hover:text-accent group-focus-visible:text-accent motion-safe:transition-transform motion-safe:group-hover:translate-x-0.5 rtl:rotate-180 rtl:motion-safe:group-hover:-translate-x-0.5" />
-    </ShellLink>
-  )
-}
 
 /** SPJ-2's Archived section's state: the row being restored, and a refusal under one row. */
 export interface ArchivedProps {
@@ -121,7 +90,7 @@ export function ArchivedProjects({ snapshot, restoringId, problem, onRestore }: 
   const { t } = useTranslation()
   if (snapshot.status !== 'ready' || snapshot.items.length === 0) return null
   return (
-    <section aria-labelledby="specs-archived-heading" className="rounded-xl border border-border bg-raised shadow-lift-1" data-archived-projects="">
+    <section aria-labelledby="specs-archived-heading" className={SPECS_PANEL} data-archived-projects="">
       <div className="flex items-start gap-3 p-4 sm:px-5">
         <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-sunken text-secondary">
           <Archive aria-hidden="true" className="size-5" />
@@ -277,7 +246,7 @@ export function SpecsHomeView({ orgSlug, orgName, mayCreate, snapshot, now, onRe
         </section>
       )}
       {snapshot.status === 'ready' && projects.length > 0 && (
-        <section aria-labelledby="specs-projects-heading" className="min-w-0 overflow-hidden rounded-xl border border-border bg-raised shadow-lift-1">
+        <section aria-labelledby="specs-projects-heading" className={`min-w-0 overflow-hidden ${SPECS_PANEL}`}>
           <div className={`grid items-center border-b border-border bg-sunken/60 px-4 py-3 text-label-sm font-medium text-muted-foreground ${PROJECT_COLUMNS}`}>
             <div className="flex items-center gap-2">
               <h2 id="specs-projects-heading" className="text-label-lg font-semibold text-foreground">{t('specs.project.home.listLabel')}</h2>

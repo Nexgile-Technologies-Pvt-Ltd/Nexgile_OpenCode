@@ -7,6 +7,7 @@
  * AUTO-2.2: below the list, the **Recommended** automations (`RecommendedSection`) with **Add**; an automation added
  * from one whose version rose says **Update available** in the list.
  */
+import { SpecsIcon } from '../components/SpecsIcon'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { createIdempotencyKey, type Automation, type AutomationsPause, type SpecProjectDetail } from '@nexgile/platform-client'
@@ -86,9 +87,7 @@ export function AutomationsListView({ orgSlug, projectKey, items, orgPause, canM
       <div className={`${SPECS_PANEL} min-w-0`}>
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-5 sm:py-4">
           <div className="flex min-w-0 items-start gap-3">
-            <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent-tint text-accent">
-              <Zap className="size-5" />
-            </span>
+            <SpecsIcon><Zap className="size-5" /></SpecsIcon>
             <div className="min-w-0">
               <h2 id="project-automations-heading" className="text-xl font-semibold tracking-tight">{t('specs.automations.list.label')}</h2>
               <p className="mt-1 text-label-sm text-muted-foreground">{t('specs.automations.intro')}</p>

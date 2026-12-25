@@ -6,6 +6,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Layers3 } from 'lucide-react'
 import type { SpecFeature, SpecProjectDetail } from '@nexgile/platform-client'
 import { nameProps } from '../../shell/display'
 import { ShellLink } from '../components/parts'
@@ -95,7 +96,7 @@ export function SpecFeaturesField({ client, orgId, orgSlug, project, specId, ref
 
   return (
     <div className="flex min-w-0 gap-1.5" data-spec-features-field="">
-      <dt className="shrink-0 text-foreground/70">{t('specs.features.spec.label')}</dt>
+      <dt><Layers3 aria-hidden />{t('specs.features.spec.label')}</dt>
       <dd className="min-w-0">
         <SpecFeaturesValue state={state} orgSlug={orgSlug} projectKey={project.key} mayEdit={mayChangeFeatures(project)} onEdit={() => setEditing(true)} onRetry={() => void load(false)} />
       </dd>

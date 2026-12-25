@@ -11,6 +11,7 @@
  * whoever may edit the project's documents takes it into a cloud workspace of their own. Code of another project, and code
  * that is gone, is WEB-01's not-found page.
  */
+import { SPECS_SECTION as SECTION } from '../components/specs-styles'
 import { useCallback, useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { CodeImportDetail, CodeImportVersion, SpecProjectDetail } from '@nexgile/platform-client'
@@ -25,7 +26,6 @@ import { platform } from '../../shell/platform'
 import { navigateShell, useShellSearch } from '../../shell/router'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
-import { SPECS_PANEL } from '../components/SpecsScreen'
 import { OpenList } from '../database/DatabaseComparison'
 import { Again } from '../database/DatabaseImports'
 import { ImportedFile } from '../database/ImportedFile'
@@ -46,7 +46,6 @@ interface PageProps {
   client: SpecsClient
 }
 
-const SECTION = `${SPECS_PANEL} flex min-w-0 flex-col gap-3 p-4 sm:p-5`
 const SELECT = 'h-9 max-w-full min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
 export default function UploadedCodePage({ projectKey, importId, client = platform }: { projectKey: string; importId: string; client?: SpecsClient }) {

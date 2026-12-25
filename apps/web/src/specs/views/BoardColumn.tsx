@@ -4,6 +4,7 @@
  * narrow strip with its name and count. Without swimlanes the column scrolls on its own and reads its next 50 cards as
  * its end comes into view.
  */
+import { SPECS_LINK } from '../components/specs-styles'
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useDroppable } from '@dnd-kit/core'
@@ -117,7 +118,7 @@ export function MoreCards({ section, onLoadMore }: { section: Section; onLoadMor
     <div ref={ref} className="flex items-center gap-2 px-1 py-1 text-caption text-foreground/70" data-more-cards={section.id}>
       {status === 'loading' && <span>{t('specs.views.loadingMore')}</span>}
       {status !== 'loading' && (
-        <button type="button" onClick={() => onLoadMore(section.id)} className="rounded-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" data-load-more-cards={section.id}>
+        <button type="button" onClick={() => onLoadMore(section.id)} className={SPECS_LINK} data-load-more-cards={section.id}>
           {status === 'error' ? t('specs.views.tryAgain') : section.count === null ? t('specs.views.board.loadMoreUnknown') : t('specs.views.board.loadMore', { count: Math.max(0, section.count - section.items.length) })}
         </button>
       )}

@@ -3,13 +3,13 @@
  * day, and after it, it asks whether the place still holds, until somebody answers. A person who may say so gives the
  * passage days of its own, or takes over those that its words name.
  */
+import { SPECS_LINK_ACTION as LINK } from '../components/specs-styles'
 import { useTranslation } from 'react-i18next'
 import type { KnowledgeValidityBody, RequirementSource } from '@nexgile/platform-client'
 import { DaysForm, FoundDays, ValidityBadge } from '../knowledge/FileValidity'
 import { useRowForm } from '../knowledge/useRowForm'
 import { badgeWords, dayWords } from '../knowledge/validity-model'
 
-const LINK = 'rounded-sm underline underline-offset-2 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
 type Validity = NonNullable<RequirementSource['validity']>
 

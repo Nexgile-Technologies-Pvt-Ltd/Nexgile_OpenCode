@@ -8,6 +8,7 @@
  * The views take their data as props (unit tests render them with `react-dom/server`); `useChecklistState` keeps how
  * the person left the block, and follows another tab of theirs that changes it.
  */
+import { SpecsIcon } from '../components/SpecsIcon'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ProjectChecklistItem } from '@nexgile/platform-client'
@@ -120,7 +121,7 @@ export function ChecklistBlock({ items, place, rights, state, onState, onNewSpec
             className="inline-flex min-h-9 max-w-full items-center gap-2.5 rounded-lg text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             data-checklist-toggle=""
           >
-            <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent-tint text-accent"><ListChecks aria-hidden="true" className="size-4" /></span>
+            <SpecsIcon><ListChecks className="size-4" /></SpecsIcon>
             <span className="min-w-0 break-words">{t('specs.project.checklist.title')}</span>
             <Chevron open={open} />
           </button>

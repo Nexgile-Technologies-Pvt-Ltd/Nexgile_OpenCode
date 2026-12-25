@@ -3,6 +3,7 @@
  * projects are in it, and **New programme** for people who may make projects: who leads a programme may have no role on any
  * project. Nothing shows while the switch is off, nor to somebody who has no programme and could not make one.
  */
+import { SPECS_PANEL } from '../components/specs-styles'
 import { useMemo, useSyncExternalStore, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronRight, Network, Plus } from 'lucide-react'
@@ -25,7 +26,7 @@ export function ProgrammesView({ orgSlug, snapshot, mayCreate, onRetry }: { orgS
   if (snapshot.status === 'loading') return null
   if (items.length === 0 && snapshot.error === null && !mayCreate) return null
   return (
-    <section aria-labelledby="specs-programmes-heading" className="min-w-0 rounded-xl border border-border bg-raised shadow-lift-1" data-programmes={items.length}>
+    <section aria-labelledby="specs-programmes-heading" className={`min-w-0 ${SPECS_PANEL}`} data-programmes={items.length}>
       <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:gap-4 sm:px-5">
         <div className="flex min-w-0 flex-1 items-start gap-3">
           <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-success-tint text-success">

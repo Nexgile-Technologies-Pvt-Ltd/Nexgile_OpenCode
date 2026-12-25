@@ -2,6 +2,7 @@
  * A plan of batch jobs beside the code of a repository (DBR-6): jobs that share a data file and that nothing makes wait for
  * each other, jobs whose code or program is not there, and jobs of the code that the plan does not have.
  */
+import { SPECS_LIST } from '../components/specs-styles'
 import { useId, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ConfigTable, SpecProjectDetail } from '@nexgile/platform-client'
@@ -71,7 +72,7 @@ function Report({ answer, asking }: { answer: AnsweredJobs; asking: boolean }) {
           <h3 className="text-label-lg font-semibold">{title}</h3>
           <p className="max-w-3xl text-label-sm text-foreground/70">{hint}</p>
         </div>
-        <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
+        <ul className={SPECS_LIST}>
           {items.map((item, i) => <li key={i} className="min-w-0 p-3 text-label-sm wrap-anywhere">{item}</li>)}
         </ul>
         {total > items.length && <p className="text-label-sm text-foreground/70">{t('specs.configTables.jobs.code.more', { count: total - items.length, things: formatNumber(total - items.length) })}</p>}

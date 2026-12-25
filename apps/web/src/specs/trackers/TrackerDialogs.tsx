@@ -9,6 +9,7 @@
  *   of programs whose comments are left out. Every ticket is read again here too.
  * - **Remove**: what happens to the copied tickets, with their number; nothing is picked beforehand.
  */
+import { SPECS_LIST } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { createIdempotencyKey, isTrackerKind, TRACKER_LIMITS, trackerName, type KnowledgeConnection, type Tracker, type TrackerChoices, type TrackerCommentReading, type TrackerDetail } from '@nexgile/platform-client'
@@ -147,7 +148,7 @@ export function AddTrackersDialog({ orgId, orgSlug, projectId, trackers, client,
           {choices.status === 'ready' && choices.projects.length === 0 && <p className="text-label-sm" data-tracker-choices-none="">{t(wanted ? 'specs.trackers.add.noMatch' : 'specs.trackers.add.none')}</p>}
           {choices.status === 'ready' && choices.projects.length > 0 && (
             <>
-              <ul aria-label={t('specs.trackers.add.list', { tracker: trackerName(connection?.kind ?? '') })} className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border" data-tracker-choices="">
+              <ul aria-label={t('specs.trackers.add.list', { tracker: trackerName(connection?.kind ?? '') })} className={SPECS_LIST} data-tracker-choices="">
                 {choices.projects.map((project) => {
                   const there = isThere(project.externalId)
                   return (

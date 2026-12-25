@@ -5,6 +5,7 @@
  * and **Next month** (not past the current one). A comment of an answer that used two skills counts for both; one that
  * used none counts under "Without a skill"; a skill deleted since is marked; the total counts each thread once.
  */
+import { SpecsIcon } from '../components/SpecsIcon'
 import { useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SkillRatings } from '@nexgile/platform-client'
@@ -134,15 +135,13 @@ export function SkillRatingsSection({ client, orgId, projectId, now = Date.now }
     <section className={`${SPECS_PANEL} min-w-0`} aria-labelledby={headingId} data-skill-ratings={month}>
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-5 sm:py-4">
         <div className="flex min-w-0 items-start gap-3">
-          <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent-tint text-accent">
-            <ChartColumn className="size-5" />
-          </span>
+          <SpecsIcon><ChartColumn className="size-5" /></SpecsIcon>
           <div className="min-w-0">
             <h2 id={headingId} className="text-xl font-semibold tracking-tight">{t('specs.skills.ratings.heading')}</h2>
             <p className="mt-1 max-w-2xl text-label-sm text-muted-foreground">{t('specs.skills.ratings.intro')}</p>
           </div>
         </div>
-        <div className="flex max-w-full items-center gap-1 rounded-lg border border-border bg-sunken p-0.5">
+        <div data-specs-segments="compact" className="flex max-w-full items-center gap-1 border border-border bg-sunken">
           <SecondaryButton
             className="size-9 shrink-0 !border-0 !bg-transparent !p-0 hover:!bg-fill-hover"
             onClick={() => setMonth(shiftMonth(month, -1))}

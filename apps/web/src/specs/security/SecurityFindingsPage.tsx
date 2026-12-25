@@ -51,7 +51,7 @@ export function FindingsView({ orgSlug, projectKey, list, contact, state, now, o
   const contacts = projectSettingsPath(orgSlug, projectKey, 'security-contacts')
   return (
     <section aria-labelledby={`${id}-h`} className="flex min-w-0 flex-col gap-4" data-security-findings="">
-      <header className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+      <header className="specs-intro flex min-w-0 flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="flex min-w-0 flex-col gap-1">
           <h2 id={`${id}-h`} className="text-xl font-semibold tracking-tight">{t('specs.security.title')}</h2>
           <p className="max-w-3xl text-label-sm text-muted-foreground">

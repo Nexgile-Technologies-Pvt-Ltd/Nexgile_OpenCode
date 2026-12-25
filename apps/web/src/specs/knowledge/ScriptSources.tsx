@@ -3,6 +3,7 @@
  * them but how much their files count; while levels are switched off they are not listed. A row says when the program last
  * went through everything and how many files are gone there: who runs it every night sees here that it still does.
  */
+import { SPECS_LIST } from '../components/specs-styles'
 import { useTranslation } from 'react-i18next'
 import type { KnowledgeSource, KnowledgeTrustLevel } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
@@ -28,7 +29,7 @@ export function ScriptSources({ sources, now, locale, stateOf, onTrust }: Script
     <div className="flex min-w-0 flex-col gap-2" data-knowledge-script-sources="">
       <h3 className="text-label font-medium">{t('specs.knowledge.trust.scripts.title')}</h3>
       <p className="text-label-sm text-foreground/70">{t('specs.knowledge.trust.scripts.intro')}</p>
-      <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
+      <ul className={SPECS_LIST}>
         {sources.map((source) => {
           const { busy = false, problem = null } = stateOf(source)
           return (

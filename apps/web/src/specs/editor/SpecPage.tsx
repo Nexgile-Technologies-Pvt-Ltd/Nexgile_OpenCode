@@ -26,6 +26,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { FileText, Flag, GitFork, Tag } from 'lucide-react'
 import type { Spec, SpecContract, SpecContractList, SpecDocument, SpecProjectDetail } from '@nexgile/platform-client'
 import { flowPhases } from '@nexgile/spec-model/flows'
 import { SPEC_DOC_FILE_NAMES, type SpecDocKind } from '@nexgile/spec-model/types'
@@ -55,7 +56,7 @@ import { DocumentSignatures } from '../signatures/DocumentSignatures'
 import { SpecOverlaps } from '../overlaps/SpecOverlaps'
 import { ImpactTab } from '../impact/ImpactTab'
 import { seesLess, projectAllows } from '../permissions'
-import { RepoSyncStatus } from '../repo/RepoSyncStatus'
+import { RepoSyncStatus, SpecDownload } from '../repo/RepoSyncStatus'
 import { SpecPublicationLine } from '../publishing/SpecPublicationLine'
 import { SpecRequestsField } from '../requests/SpecRequestsField'
 import { useSpecApprovals } from '../approvals/store'
@@ -93,7 +94,7 @@ export function shownDocumentKind(shown: SpecDocKind | null, spec: Pick<Spec, 'w
 /** The `thread` of the address, when it is an id (SPC-05). */
 export { threadOfSearch } from '../comments/model'
 
-const tabClass = (current: boolean) => `inline-block border-b-2 px-3 py-1.5 font-mono text-label-sm no-underline ${current ? 'border-accent font-medium text-foreground' : 'border-transparent text-foreground/70 hover:text-foreground'}`
+const tabClass = (current: boolean) => `inline-flex min-h-9 items-center gap-2 px-3 py-1.5 font-mono text-label-sm no-underline ${current ? 'bg-accent-tint font-semibold text-accent' : 'text-muted-foreground hover:bg-fill-hover hover:text-foreground'}`
 
 type Loaded<T> = { status: 'loading' } | { status: 'ready'; value: T } | { status: 'notFound' } | { status: 'error'; error: unknown }
 
@@ -251,7 +252,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, cl
   const phase = ready && headerPhaseWords(ready, part ? { status: 'error' } : approvals)
   const title = ready ? <span {...nameProps(ready.title, 200)} /> : t('specs.project.spec.loading')
   return (
-    <ProjectFrame orgSlug={org.slug} project={project} current="specs" title={title}>
+    <ProjectFrame orgSlug={org.slug} project={project} current="specs" title={title} specDetails>
       {spec.status === 'loading' && <SkeletonRows rows={6} label={t('specs.project.spec.loading')} />}
       {spec.status === 'error' && <SpecsProblemNotice problem={specsProblem(spec.error)} onRetry={() => void loadSpec(false)} />}
       {/* DOC-2.2: the feature tree in the left rail, this spec marked under the features it changes */}
@@ -260,29 +261,32 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, cl
           <div className="flex flex-col gap-4" data-spec-page={ready.slug}>
             {/* IMP-6: other open specs that change the same rule, feature or file */}
             {!part && <SpecOverlaps client={client} orgId={org.orgId} specId={ready.id} place={{ orgSlug: org.slug, projectKey: project.key }} mayEdit={projectAllows(project, 'document.edit')} refreshKey={`${eventsSeen}:${acted}`} />}
-            <dl className="flex flex-wrap gap-x-6 gap-y-1 text-label-sm">
-              <div className="flex gap-1.5">
-                <dt className="text-foreground/70">{t('specs.project.specs.columnType')}</dt>
-                <dd>{t(TYPE_KEYS[ready.type])}</dd>
-              </div>
-              <div className="flex gap-1.5">
-                <dt className="text-foreground/70">{t('specs.project.specs.columnFlow')}</dt>
-                <dd>
-                  {t(flowWords(ready).flow)}
-                  {flowWords(ready).designLevel && <> ({t(flowWords(ready).designLevel!)})</>}
-                </dd>
-              </div>
-              <div className="flex gap-1.5">
-                <dt className="text-foreground/70">{t('specs.project.specs.columnPhase')}</dt>
-                <dd data-spec-phase={phaseOf(ready)} aria-busy={phase ? undefined : true}>
-                  {phase ? t(phase.key, phase.values) : <span aria-hidden="true" className="inline-block h-3 w-40 animate-pulse rounded bg-foreground/[0.08]" />}
-                </dd>
-              </div>
-              {/* DOC-1: the features the spec changes, with Edit for Editors and above */}
-              <SpecFeaturesField client={client} orgId={org.orgId} orgSlug={org.slug} project={project} specId={ready.id} refreshKey={eventsSeen} />
-              {/* SGN-5: what it needs from other projects */}
-              {!part && <SpecRequestsField org={org} project={project} client={client} spec={{ id: ready.id, title: ready.title }} refreshKey={eventsSeen} />}
-            </dl>
+            <div className="spec-summary">
+              <dl className="grid min-w-0 flex-1 text-label-sm">
+                <div className="flex gap-1.5">
+                  <dt><Tag aria-hidden />{t('specs.project.specs.columnType')}</dt>
+                  <dd>{t(TYPE_KEYS[ready.type])}</dd>
+                </div>
+                <div className="flex gap-1.5">
+                  <dt><GitFork aria-hidden />{t('specs.project.specs.columnFlow')}</dt>
+                  <dd>
+                    {t(flowWords(ready).flow)}
+                    {flowWords(ready).designLevel && <> ({t(flowWords(ready).designLevel!)})</>}
+                  </dd>
+                </div>
+                <div className="flex gap-1.5">
+                  <dt><Flag aria-hidden />{t('specs.project.specs.columnPhase')}</dt>
+                  <dd data-spec-phase={phaseOf(ready)} aria-busy={phase ? undefined : true}>
+                    {phase ? t(phase.key, phase.values) : <span aria-hidden="true" className="inline-block h-3 w-40 animate-pulse rounded bg-foreground/[0.08]" />}
+                  </dd>
+                </div>
+                {/* DOC-1: the features the spec changes, with Edit for Editors and above */}
+                <SpecFeaturesField client={client} orgId={org.orgId} orgSlug={org.slug} project={project} specId={ready.id} refreshKey={eventsSeen} />
+                {/* SGN-5: what it needs from other projects */}
+                {!part && <SpecRequestsField org={org} project={project} client={client} spec={{ id: ready.id, title: ready.title }} refreshKey={eventsSeen} />}
+              </dl>
+              {!part && <SpecDownload orgId={org.orgId} projectId={project.id} specId={ready.id} />}
+            </div>
             {!part && <RepoSyncStatus client={client} orgId={org.orgId} project={project} spec={{ id: ready.id, slug: ready.slug, title: ready.title }} refreshKey={eventsSeen} onChanged={() => afterApproval(false)} actions={
               <ItemActions
                 client={client}
@@ -327,8 +331,8 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, cl
               ? <p className="text-label-sm text-foreground/70" data-specs-empty="documents">{t('specs.project.spec.noDocuments')}</p>
               : (
                   <>
-                    <nav aria-label={t('specs.project.spec.documents')} className="border-b border-border">
-                      <ul className="-mb-px flex flex-wrap gap-1">
+                    <nav aria-label={t('specs.project.spec.documents')} data-specs-segments="spacious" className="border border-border bg-raised shadow-lift-1" data-spec-documents="">
+                      <ul className="flex flex-wrap items-center gap-1">
                         {specDocumentKinds(ready).map(item => (
                           <li key={item}>
                             <ShellLink
@@ -337,7 +341,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, cl
                               data-document-tab={item}
                               className={tabClass(!aside && item === kind)}
                             >
-                              {SPEC_DOC_FILE_NAMES[item]}
+                              <FileText aria-hidden className="size-4" />{SPEC_DOC_FILE_NAMES[item]}
                             </ShellLink>
                           </li>
                         ))}
@@ -364,7 +368,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, cl
                         )}
                         {contracts.status === 'ready' && (contracts.value.mayEdit || addLocked) && (
                           <li>
-                            <button type="button" onClick={() => { setSayLocked(addLocked); setAdding(!addLocked) }} data-add-contract="" className="inline-block rounded-sm border-b-2 border-transparent px-3 py-1.5 text-label-sm text-foreground/70 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-accent">
+                            <button type="button" onClick={() => { setSayLocked(addLocked); setAdding(!addLocked) }} data-add-contract="" className="min-h-9 px-3 text-label-sm font-medium text-accent hover:bg-accent-tint focus-visible:ring-2 focus-visible:ring-accent">
                               {t('specs.contracts.add.action')}
                             </button>
                           </li>
@@ -436,6 +440,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, cl
                     {!aside && doc.status === 'ready' && session && (
                       <div data-spec-document={doc.value.kind}>
                         <SpecDocumentEditor
+                          specDetails
                           key={doc.value.id}
                           orgId={org.orgId}
                           projectId={project.id}

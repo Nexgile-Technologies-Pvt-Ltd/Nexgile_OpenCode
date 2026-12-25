@@ -53,6 +53,7 @@
  * HTML. The page never decides access: the server answers every request, and its error is worded with
  * `knowledgeProblem`.
  */
+import { SPECS_LINK } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type DragEvent, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, FilePlus2, Files, FolderOpen, NotebookPen, UploadCloud } from 'lucide-react'
@@ -530,7 +531,7 @@ export function FileRow(p: FileRowProps) {
                   {p.onCompareVersion && v.comparable && v.version !== p.file.currentVersion && (
                     <button
                       type="button"
-                      className="rounded-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                      className={SPECS_LINK}
                       onClick={() => p.onCompareVersion?.(v.version)}
                       aria-haspopup="dialog"
                       aria-label={t('specs.knowledge.versions.compareOf', { name: p.file.name, version: v.version })}

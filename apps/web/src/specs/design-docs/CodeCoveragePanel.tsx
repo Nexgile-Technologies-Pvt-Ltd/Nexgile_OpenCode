@@ -11,6 +11,7 @@
  * panel says when coverage is paused (`specs.repo_sync` off) or the project has no repository. A project whose releases
  * name code can have a release counted instead (RPO-10): its own documents against the code it names.
  */
+import { SpecsIcon } from '../components/SpecsIcon'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { coveredPercent, type CodeCoverage, type ReleaseCoverageError, type RepositoryCoverage } from '@nexgile/platform-client'
@@ -292,9 +293,7 @@ export function CodeCoveragePanel({ orgId, orgSlug, projectId, projectKey, canMa
     <section aria-labelledby="code-coverage-title" className={`${SPECS_PANEL} min-w-0`} data-code-coverage="">
       <header className="flex flex-wrap items-start justify-between gap-3 px-4 py-3 sm:items-center sm:px-5 sm:py-4">
         <div className="flex min-w-0 items-start gap-3">
-          <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent-tint text-accent">
-            <ChartColumn className="size-5" />
-          </span>
+          <SpecsIcon><ChartColumn className="size-5" /></SpecsIcon>
           <div className="min-w-0">
             <h2 ref={heading} tabIndex={-1} id="code-coverage-title" className="text-xl font-semibold tracking-tight outline-none">{t('specs.designDocs.coverage.title')}</h2>
             <p className="mt-1 max-w-3xl text-label-sm text-muted-foreground">{t('specs.designDocs.coverage.intro')}</p>

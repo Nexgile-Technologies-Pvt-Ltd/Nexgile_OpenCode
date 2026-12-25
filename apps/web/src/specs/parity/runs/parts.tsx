@@ -1,4 +1,5 @@
 /** RPL-6: the pieces of the page of the compared runs: the count of quiet runs, the kinds of differences, the days, the rules. */
+import { SPECS_LIST } from '../../components/specs-styles'
 import { useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Bot, Bug, Check, CircleHelp, Pencil, Trash2 } from 'lucide-react'
@@ -64,7 +65,7 @@ export function GroupList({ groups, mayEdit, busy, ticked, orgSlug, projectKey, 
   const { t } = useTranslation()
   const { day } = useVersionTimes()
   return (
-    <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
+    <ul className={SPECS_LIST}>
       {groups.map((g) => {
         const name = kindName(g, t)
         const where = groupWords(g, t)
@@ -175,7 +176,7 @@ export function RuleList({ rules, day: today, mayEdit, busy, onChange, onDelete 
   const { day } = useVersionTimes()
   const id = useId()
   return (
-    <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
+    <ul className={SPECS_LIST}>
       {rules.map((r, n) => {
         const over = isOver(r, today)
         return (

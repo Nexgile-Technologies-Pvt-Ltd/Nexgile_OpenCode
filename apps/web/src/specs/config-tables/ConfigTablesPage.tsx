@@ -8,6 +8,7 @@
  *
  * Under them, the tables that the code reads like settings (`Candidates.tsx`), each with the query that exports it.
  */
+import { SPECS_LIST } from '../components/specs-styles'
 import { useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ConfigTable, ConfigTableKind, SpecProjectDetail } from '@nexgile/platform-client'
@@ -102,7 +103,7 @@ export function TableList({ items, mayImport, pathOf }: { items: readonly Config
   const { t } = useTranslation()
   if (items.length === 0) return <p className="text-label-sm" data-config-none="">{t(mayImport ? 'specs.configTables.list.none' : 'specs.configTables.list.noneReader')}</p>
   return (
-    <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
+    <ul className={SPECS_LIST}>
       {items.map((table) => (
         <li key={table.id} className="flex min-w-0 flex-col gap-1 p-3 text-label-sm sm:flex-row sm:items-baseline sm:justify-between sm:gap-4" data-config-table={table.name}>
           <p className="min-w-0 wrap-anywhere">

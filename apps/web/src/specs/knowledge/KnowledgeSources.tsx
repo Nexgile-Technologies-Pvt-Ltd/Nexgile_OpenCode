@@ -16,6 +16,7 @@
  *
  * Each source is a `KnowledgeSourceRow`; the server decides every request, and its refusal is worded with `sourceProblem`.
  */
+import { SPECS_LIST } from '../components/specs-styles'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FolderSync, Plus } from 'lucide-react'
@@ -346,7 +347,7 @@ export function KnowledgeSources({ scope, canManage, canDecide, canConnect = fal
         {announcement}
       </p>
       {ready && (
-        <ul ref={list} className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
+        <ul ref={list} className={SPECS_LIST}>
           {sources.map((source) => {
             const row = rows[source.id] ?? {}
             if (isPreview(source)) {

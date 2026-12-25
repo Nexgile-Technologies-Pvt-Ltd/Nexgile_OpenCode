@@ -25,6 +25,7 @@
  * The list is read again when SPC-02's project event stream says something changed, and every minute. A failure
  * reading it shows the Specs sentence with Retry; a quiet read that fails keeps the list and says so under it.
  */
+import { SpecsIcon } from '../components/SpecsIcon'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { MAX_SKILLS_PER_PROJECT, SKILL_CATEGORIES, type SkillSummary, type SpecProjectDetail } from '@nexgile/platform-client'
@@ -161,9 +162,7 @@ export function SkillLists({ orgSlug, projectKey, state, now, mayCreate, mayEdit
         return (
           <section key={category} aria-labelledby={id} className={`${SPECS_PANEL} min-w-0`} data-skill-category-section={category}>
             <header className="flex items-center gap-3 border-b border-border px-4 py-3 sm:px-5">
-              <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent-tint text-accent">
-                <Icon className="size-5" />
-              </span>
+              <SpecsIcon><Icon className="size-5" /></SpecsIcon>
               <div className="min-w-0">
                 <h2 id={id} className="text-xl font-semibold tracking-tight">{t(SKILL_CATEGORY_KEYS[category].label)}</h2>
                 <p className="text-label-sm text-muted-foreground">{t(SKILL_CATEGORY_KEYS[category].hint)}</p>

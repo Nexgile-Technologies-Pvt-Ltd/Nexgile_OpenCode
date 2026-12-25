@@ -7,6 +7,7 @@
  * makes a work item of here. The list is read again every few seconds while the agent works, and when the point or one
  * of the project's documents changes.
  */
+import { SPECS_LINK_WRAP as LINK } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { createIdempotencyKey, isFinalAgentJobStatus, type AgentJobStatus, type OpenPoint, type PointFollowUp, type RestingItem, type RestingPlace, type RestsOnPoint, type WorkItemStatus } from '@nexgile/platform-client'
@@ -25,7 +26,6 @@ import type { SpecsProblem } from '../specs-errors'
 import { pointProblem } from './model'
 import type { Place } from './parts'
 
-const LINK = 'min-w-0 wrap-anywhere rounded-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 /** How often the list is read again while the agent works. */
 export const RESTS_POLL_MS = 4_000
 

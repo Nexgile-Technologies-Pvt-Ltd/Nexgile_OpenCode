@@ -3,6 +3,7 @@
  * quality targets** and the agent ask from, by topic. Every member reads it; Owners and Admins add questions of their
  * own, change the product's words, hide a question and take a change back.
  */
+import { SPECS_LINK } from '../components/specs-styles'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { roleAllows, type PlatformClient, type SpecQualityEntry, type SpecQualityEntryList } from '@nexgile/platform-client'
@@ -49,7 +50,7 @@ function EntryRow({ entry, change, mayManage, busy, problem, onChange, onHide, o
           {entry.usual.map((u) => (
             <li key={u.text} className="wrap-anywhere">
               {t('specs.quality.usual', { text: u.text })}{' '}
-              <a href={u.source.url} target="_blank" rel="noreferrer noopener" className="rounded-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">{u.source.title}</a>
+              <a href={u.source.url} target="_blank" rel="noreferrer noopener" className={SPECS_LINK}>{u.source.title}</a>
             </li>
           ))}
         </ul>

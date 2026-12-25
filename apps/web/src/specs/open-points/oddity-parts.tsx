@@ -2,6 +2,7 @@
  * IMP-7: what looks wrong and somebody relies on (docs/specs/oddities.md), in the list and on the page of its point: who
  * relies on it, the files where the product does it, the test that holds it, and until when it stays.
  */
+import { SPECS_LINK_WRAP as LINK } from '../components/specs-styles'
 import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { isOddityKind, type OpenPoint, type OpenPointCode } from '@nexgile/platform-client'
@@ -18,7 +19,6 @@ import { today } from './model'
 import type { Place } from './parts'
 import { placeWords } from './places'
 
-const LINK = 'min-w-0 wrap-anywhere rounded-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 /** Places named in the list; the others are on the point's page. */
 const SHORT_PLACES = 2
 

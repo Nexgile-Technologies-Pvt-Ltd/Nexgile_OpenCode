@@ -7,6 +7,7 @@
  * Shown to people who may comment, while open points are on. What the project has is read once for each count of
  * questions; when that fails nothing is offered.
  */
+import { SPECS_LINK } from '../components/specs-styles'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { createIdempotencyKey, OPEN_POINT_LIMITS, openQuestionKey, unansweredQuestions, type AgentChatMessage, type KeptQuestions, type PlatformClient } from '@nexgile/platform-client'
@@ -64,7 +65,7 @@ export function KeepQuestionsView({ count, busy, problem, kept, href, onKeep }: 
         {kept && (
           <p data-kept-questions={kept.created.length}>
             {t('specs.openPoints.keep.kept', { count: kept.created.length })}{' '}
-            {href && <ShellLink href={href} className="rounded-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" data-kept-questions-open="">{t('specs.openPoints.keep.open')}</ShellLink>}
+            {href && <ShellLink href={href} className={SPECS_LINK} data-kept-questions-open="">{t('specs.openPoints.keep.open')}</ShellLink>}
           </p>
         )}
       </div>

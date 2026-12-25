@@ -3,6 +3,7 @@
  * from the organisation's documents, in their words. Sharing a source with the project answers it; what can't be answered
  * is put aside. Nothing is shown while nobody asks, except to somebody whom the notification brought here.
  */
+import { SPECS_LIST } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { MessageCircleQuestion } from 'lucide-react'
@@ -99,7 +100,7 @@ export function SourceAsks({ orgId, sources, round, client, onShared }: SourceAs
         {announcement}
       </p>
       {list.asks.length > 0 && (
-        <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
+        <ul className={SPECS_LIST}>
           {list.asks.map((ask) => (
             <SourceAskRow
               key={ask.project.id}

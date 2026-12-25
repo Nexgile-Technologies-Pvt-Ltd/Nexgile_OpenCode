@@ -5,6 +5,7 @@
  */
 import { useRef, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Eye, MessageSquarePlus, PencilLine } from 'lucide-react'
 import { MODE_SHORTCUTS, type ModeOption } from './modes'
 import type { SpecEditorMode } from './registries'
 
@@ -36,9 +37,10 @@ export function ModePicker({ options, mode, onChange, mac }: { options: readonly
   }
 
   return (
-    <div role="radiogroup" aria-label={t('specs.editor.mode.label')} className="inline-flex rounded-md border border-border p-0.5" onKeyDown={onKeyDown} data-mode-picker="">
+    <div role="radiogroup" aria-label={t('specs.editor.mode.label')} data-specs-segments="compact" className="inline-flex border border-border" onKeyDown={onKeyDown} data-mode-picker="">
       {options.map(option => {
         const selected = option.mode === mode
+        const Icon = { editing: PencilLine, suggesting: MessageSquarePlus, viewing: Eye }[option.mode]
         const disabled = option.disabled !== null
         return (
           <button
@@ -59,8 +61,9 @@ export function ModePicker({ options, mode, onChange, mac }: { options: readonly
             onClick={() => {
               if (!disabled) onChange(option.mode)
             }}
-            className={`rounded px-2.5 py-1 text-label-sm ${selected ? 'bg-foreground text-background' : disabled ? 'cursor-not-allowed text-foreground/70' : 'text-foreground/80 hover:bg-foreground/[0.06]'}`}
+            className={`px-2.5 py-1 text-label-sm ${selected ? 'bg-foreground text-background' : disabled ? 'cursor-not-allowed text-foreground/70' : 'text-foreground/80 hover:bg-foreground/[0.06]'}`}
           >
+            <Icon aria-hidden className="hidden size-3.5" />
             {t(MODE_LABEL_KEYS[option.mode])}
             {disabled && <span className="ml-1 text-[0.7rem]">({t('specs.editor.mode.comingSoon')})</span>}
           </button>

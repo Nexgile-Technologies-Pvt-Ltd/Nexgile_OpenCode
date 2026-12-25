@@ -292,9 +292,9 @@ export function TemplatesSettings({ org, project, client, onNotAllowed }: { org:
       {orgAdmin && (
         <fieldset className="flex min-w-0 flex-col gap-2" data-template-scope-picker="">
           <legend className="mb-1.5 text-label-sm font-semibold">{t('specs.project.templates.scope.label')}</legend>
-          <div className="flex w-fit max-w-full flex-wrap gap-1 rounded-lg border border-border bg-sunken p-1">
+          <div data-specs-segments="filter" className="flex w-fit max-w-full flex-wrap gap-1 border border-border bg-sunken">
             {(['project', 'org'] as const).map(value => (
-              <label key={value} className="flex min-h-9 min-w-0 cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-label-sm text-muted-foreground hover:bg-fill-hover has-[:checked]:bg-accent-tint has-[:checked]:font-medium has-[:checked]:text-accent">
+              <label key={value} className="flex min-h-9 min-w-0 cursor-pointer items-center gap-2 px-2.5 py-1.5 text-label-sm text-muted-foreground hover:bg-fill-hover has-[:checked]:bg-accent-tint has-[:checked]:font-medium has-[:checked]:text-accent">
                 <input type="radio" name={`${id}-scope`} value={value} checked={scope === value} onChange={() => setScope(value)} disabled={busy !== null} className="size-4 shrink-0 accent-accent-solid" data-template-scope-option={value} />
                 <span className="min-w-0 wrap-anywhere">{t(value === 'project' ? 'specs.project.templates.scope.project' : 'specs.project.templates.scope.org')}</span>
               </label>

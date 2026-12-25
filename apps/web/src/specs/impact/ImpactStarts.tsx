@@ -3,6 +3,7 @@
  * added. Whoever may edit the spec adds a name, takes one away, and chooses which of several things of a name is meant;
  * each of these has the spec looked at again. A spec with no starting point says how to get some.
  */
+import { SPECS_LIST } from '../components/specs-styles'
 import { useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CODE_USES_LIMITS, IMPACT_LIMITS, type ImpactName, type ImpactReport, type ImpactStart } from '@nexgile/platform-client'
@@ -118,7 +119,7 @@ export function ImpactStarts({ report, busy, onNames }: ImpactStartsProps) {
       {starts.length === 0
         ? <HowToStart mayEdit={onNames !== null} />
         : (
-            <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
+            <ul className={SPECS_LIST}>
               {shown.map((start, i) => <StartRow key={`${start.origin}:${start.name}:${start.repository ?? ''}:${start.lines?.from ?? ''}:${i}`} start={start} partly={report.repositories.length > 0} names={report.names} busy={busy} onNames={onNames && ((names) => void onNames(names))} />)}
             </ul>
           )}

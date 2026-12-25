@@ -8,6 +8,7 @@
  * with **Undo** until the page is left. Undo is at the start of the row and Dismiss at its end, so the second click of a
  * double click lands on nothing.
  */
+import { SpecsIcon } from '../components/SpecsIcon'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Split } from 'lucide-react'
@@ -92,7 +93,7 @@ export function AreaSteps({ areas, place, mayDismiss, onStart, onChange, onDismi
     <section aria-labelledby={`${id}-heading`} className={`${SPECS_PANEL} flex min-w-0 flex-col gap-4 p-4 sm:p-5`} data-home-areas="">
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 items-start gap-3">
-          <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent-tint text-accent"><Split className="size-4" /></span>
+          <SpecsIcon><Split className="size-4" /></SpecsIcon>
           <div className="flex min-w-0 flex-col gap-1">
             <h2 id={`${id}-heading`} className="text-label-lg font-semibold wrap-anywhere">{t('specs.project.areas.title')}</h2>
             <p className="max-w-3xl text-label-sm wrap-anywhere text-muted-foreground">{t('specs.project.areas.detail')}</p>

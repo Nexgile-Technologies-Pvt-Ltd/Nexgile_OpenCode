@@ -3,6 +3,7 @@
  * and kinds of record, and below it each step with its conditions and its way back. Editors change it here; everyone who
  * reads the project reads it, and prints it.
  */
+import { SPECS_LIST } from '../../components/specs-styles'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowDown, FilePlus2, FileText, ListChecks, Pencil, Plus, Printer, Table2, Trash2, TriangleAlert } from 'lucide-react'
@@ -293,7 +294,7 @@ function RecordList({ records, transition, onChange, onDelete }: { records: read
   return (
     <section aria-labelledby="transition-records" className="flex min-w-0 flex-col gap-2" data-print-hide="">
       <h3 id="transition-records" className="text-label-sm font-semibold">{t('specs.transition.records')}</h3>
-      <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
+      <ul className={SPECS_LIST}>
         {records.map((r) => (
           <li key={r.id} className="flex min-w-0 flex-wrap items-center justify-between gap-2 px-3 py-2 text-label-sm" data-transition-kind={r.id}>
             <span className="min-w-0 wrap-anywhere">

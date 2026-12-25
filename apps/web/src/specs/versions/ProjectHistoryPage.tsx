@@ -104,7 +104,7 @@ function ProjectHistory({ org, project, client }: { org: CurrentOrg; project: Sp
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="history">
       <section className="flex min-w-0 flex-col gap-5" aria-labelledby={`${id}-title`} data-project-history="">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="specs-intro flex flex-wrap items-center justify-between gap-3">
           <h2 id={`${id}-title`} className="text-xl font-semibold tracking-tight">{t('specs.versions.timeline.title')}</h2>
           <PastVersionTableButton client={client} orgId={org.orgId} project={project} />
         </div>

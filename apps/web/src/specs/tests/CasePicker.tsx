@@ -6,6 +6,7 @@
  * **Select all** ticks every Active case the filters match, on every page (at most 500, a run's limit), and says how many
  * Draft cases it left out. The picker reads 100 cases a page; **Show more** reads the next.
  */
+import { SPECS_FILTER_SELECT as SELECT } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { TEST_RUN_LIMITS, type TestCaseListFilters, type TestCasePage, type TestCaseSummary } from '@nexgile/platform-client'
@@ -18,7 +19,6 @@ import { CaseStatusBadge, FIELD, LabelChips, TestsProblemNotice } from './parts'
 import { selectAllOf } from './runs-model'
 
 const SEARCH_SETTLE_MS = 300
-const SELECT = 'h-8 rounded-md border border-border bg-background px-2 text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60'
 
 export interface PickerState {
   status: 'loading' | 'ready' | 'error'

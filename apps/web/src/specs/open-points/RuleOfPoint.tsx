@@ -4,6 +4,7 @@
  * the rule's new words. Everything here is the server's answer; the document says what the product does today until a
  * person accepts the new words there.
  */
+import { SPECS_LINK_WRAP as LINK } from '../components/specs-styles'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { OpenPoint, OpenPointBug, RuleFixStage } from '@nexgile/platform-client'
@@ -15,7 +16,6 @@ import { CodeLines } from '../sources/CodeLines'
 import { BugStatusBadge } from '../tests/bug-parts'
 import type { Place } from './parts'
 
-const LINK = 'min-w-0 wrap-anywhere rounded-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 /** Pieces of code at first; the others are one press away. */
 export const CODE_SHOWN = 3
 

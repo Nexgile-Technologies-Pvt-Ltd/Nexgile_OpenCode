@@ -3,6 +3,7 @@
  * cut the server worked out from both. **Take this cut** writes it down; **Take the last cut back** puts everything it
  * moved where it was before.
  */
+import { SPECS_LINK } from '../components/specs-styles'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ScopeBoard, ScopePlan } from '@nexgile/platform-client'
@@ -97,7 +98,7 @@ export function PlanPanel({ board, editable, releasesHref, onPlan, onStale }: Pl
       {isRelease ? (
         <p data-scope-date={plan.until ?? ''}>
           {plan.until ? t('specs.scope.plan.releaseDate', { date: formatDate(plan.until, { timeZone: 'UTC' }) }) : t('specs.scope.plan.releaseNoDate')}{' '}
-          <ShellLink href={releasesHref} className="rounded-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">{t('specs.scope.plan.releaseLink')}</ShellLink>
+          <ShellLink href={releasesHref} className={SPECS_LINK}>{t('specs.scope.plan.releaseLink')}</ShellLink>
         </p>
       ) : (
         !editable && plan.until && <p data-scope-date={plan.until}>{t('specs.scope.plan.readyBy', { date: formatDate(plan.until, { timeZone: 'UTC' }) })}</p>

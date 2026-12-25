@@ -3,6 +3,7 @@
  * say so. Each with the reason, where it is made and read, and a query that a person runs in the customer's database to
  * export it. Nexgile never opens that database itself.
  */
+import { SPECS_LIST } from '../components/specs-styles'
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ConfigTable, ConfigTableCandidate, SpecProjectDetail } from '@nexgile/platform-client'
@@ -92,7 +93,7 @@ export function CandidatesResult({ snapshot, mayImport, pathOf, onImport, onStar
           : t('specs.configTables.candidates.found', { count: items.length + more, found: formatNumber(items.length + more), tables: formatNumber(tables) })}
       </p>
       {items.length > 0 && (
-        <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
+        <ul className={SPECS_LIST}>
           {items.map((candidate) => <Candidate key={`${candidate.name}/${candidate.made?.file ?? ''}`} candidate={candidate} mayImport={mayImport} pathOf={pathOf} onImport={onImport} />)}
         </ul>
       )}

@@ -2,6 +2,7 @@
  * SRC-15: a file's confidentiality labels and what they let happen to it, on its row and its page. Who may change files gives
  * it a label; a less strict one, or none, only an Owner or Admin gives. The labels of its source and of the file itself stay.
  */
+import { SPECS_LINK_ACTION as LINK } from '../components/specs-styles'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { KNOWLEDGE_LABEL_OTHER, type KnowledgeFile, type KnowledgeLabelList } from '@nexgile/platform-client'
@@ -12,7 +13,6 @@ import { TakesContents } from './KnowledgeLabels'
 import { givenLabel, labelName, mayGive, RULES } from './label-model'
 import { rowLine, useFocusWhenFree } from './useRowForm'
 
-const LINK = 'rounded-sm underline underline-offset-2 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
 /** What giving a label came to: done, or the words why not, or of how many files it takes the contents. */
 export type LabelGiven = 'done' | { problem: string } | { takes: number }

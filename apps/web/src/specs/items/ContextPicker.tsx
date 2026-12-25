@@ -4,6 +4,7 @@
  * newest first without words) as buttons. Native controls only, so it works with the keyboard alone: Tab reaches the
  * kind, the words and each result; Enter or Space picks one. Results are read again 250 ms after the words change.
  */
+import { SPECS_SELECT as SELECT } from '../components/specs-styles'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { WorkItemContextTarget, WorkItemContextTargetKind } from '@nexgile/platform-client'
@@ -15,7 +16,6 @@ export type ContextTargetSearch = (kind: WorkItemContextTargetKind, q: string) =
 
 export const PICKER_DEBOUNCE_MS = 250
 
-const SELECT = 'h-8 rounded-md border border-border bg-background px-2 text-label-sm'
 
 export interface ContextPickerViewProps {
   kinds: readonly WorkItemContextTargetKind[]

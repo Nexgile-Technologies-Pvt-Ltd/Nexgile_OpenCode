@@ -4,6 +4,7 @@
  */
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Network } from 'lucide-react'
 import type { ProjectRequestSummary, SpecProjectDetail } from '@nexgile/platform-client'
 import { nameProps } from '../../shell/display'
 import { useFlag } from '../../shell/flags'
@@ -39,7 +40,7 @@ export function SpecRequestsField({ org, project, client, spec, refreshKey }: { 
   if (!on || (requests.length === 0 && !projectAllows(project, 'workItem.write'))) return null
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1" data-spec-requests={requests.length}>
-      <dt className="text-foreground/70">{t('specs.projectRequests.side.asked')}</dt>
+      <dt><Network aria-hidden />{t('specs.projectRequests.side.asked')}</dt>
       <dd className="flex min-w-0 flex-wrap items-center gap-2">
         {requests.map(r => (
           <span key={r.id} className="inline-flex min-w-0 flex-wrap items-center gap-1.5" data-spec-request={r.key}>

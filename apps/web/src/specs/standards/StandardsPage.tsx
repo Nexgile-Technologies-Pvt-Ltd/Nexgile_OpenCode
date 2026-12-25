@@ -7,6 +7,7 @@
  * A rule's words change with its file only. Its level (must or should), the kinds of project it is for and its owner
  * are chosen here, and stay while its number does.
  */
+import { SPECS_LIST, SPECS_SECTION as SECTION } from '../components/specs-styles'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Scale } from 'lucide-react'
@@ -19,7 +20,7 @@ import { platform } from '../../shell/platform'
 import { useShellTitle } from '../../shell/titles'
 import type { PeopleLoad } from '../components/PersonPicker'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
-import { SPECS_PANEL, SpecsScreen } from '../components/SpecsScreen'
+import { SpecsScreen } from '../components/SpecsScreen'
 import { loadOrgPeople } from '../org-people'
 import { orgKnowledgePath } from '../paths'
 import { DecideExceptionDialog, WithdrawExceptionDialog } from './exception-dialogs'
@@ -29,7 +30,6 @@ import { AddStandardsDialog, OwnerDialog, RuleDialog } from './rule-dialogs'
 import { StandardsSettingsForm } from './StandardsSettingsForm'
 
 type Client = Pick<PlatformClient, 'call'>
-const SECTION = `${SPECS_PANEL} flex min-w-0 flex-col gap-3 p-4 sm:p-5`
 
 function RuleRow({ rule, mayManage, onChange }: { rule: StandardRule; mayManage: boolean; onChange(): void }) {
   const { t } = useTranslation()
@@ -105,7 +105,7 @@ function OverviewSections(p: StandardsViewProps & { overview: StandardsOverview 
     overview[name].length > 0 && (
       <section aria-labelledby={`standards-${name}`} className={SECTION} data-standards-overview={name}>
         <h2 id={`standards-${name}`} className="text-lg font-semibold tracking-tight">{t(name === 'requests' ? 'specs.standards.overview.requests' : 'specs.standards.overview.ending')}</h2>
-        <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
+        <ul className={SPECS_LIST}>
           {overview[name].map((e) => <ExceptionCard key={e.id} orgSlug={orgSlug} exception={e} showProject busy={p.busy} onDecide={p.onDecide} onWithdraw={p.onWithdraw} />)}
         </ul>
       </section>
@@ -116,7 +116,7 @@ function OverviewSections(p: StandardsViewProps & { overview: StandardsOverview 
       {overview.mostBroken.length > 0 && (
         <section aria-labelledby="standards-broken" className={SECTION} data-standards-overview="broken">
           <h2 id="standards-broken" className="text-lg font-semibold tracking-tight">{t('specs.standards.overview.mostBroken')}</h2>
-          <ol className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
+          <ol className={SPECS_LIST}>
             {overview.mostBroken.map((row) => (
               <li key={row.rule.id} className="p-3" data-standards-broken={row.rule.number}>
                 <RuleLine rule={row.rule}>
@@ -133,7 +133,7 @@ function OverviewSections(p: StandardsViewProps & { overview: StandardsOverview 
           <h2 id="standards-again" className="text-lg font-semibold tracking-tight">{t('specs.standards.overview.again')}</h2>
           <p className="text-label-sm text-foreground/70">{t('specs.standards.overview.againHint')}</p>
           {overview.again.length > 0 && (
-            <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
+            <ul className={SPECS_LIST}>
               {overview.again.map((d) => {
                 const href = designHref(orgSlug, d.project.key, { ...d.document, specSlug: d.specSlug })
                 return (

@@ -3,6 +3,7 @@
  * changes, and suggestions that already wait in a document. One search finds both; a document offers three ways on:
  * something new in it, the document as a whole, or the suggestions that wait there.
  */
+import { SPECS_LIST } from '../components/specs-styles'
 import { useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ChangeKind, ChangePlaceList, OpenPointDocument } from '@nexgile/platform-client'
@@ -115,7 +116,7 @@ export function PlacesField({ client, orgId, projectId, places, suggestions, doc
       {fault && <p role="alert" className="text-label-sm text-destructive" data-change-fault="places">{fault}</p>}
       <p role="status" className="sr-only">{said}</p>
       {places.length > 0 && (
-        <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
+        <ul className={SPECS_LIST}>
           {places.map((p, i) => {
             const name = nameOf(p)
             return (
@@ -164,7 +165,7 @@ export function PlacesField({ client, orgId, projectId, places, suggestions, doc
       {suggestions.length > 0 && (
         <div className="flex min-w-0 flex-col gap-1.5">
           <h4 className="text-label-sm font-medium">{t('specs.changes.places.suggestions')}</h4>
-          <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
+          <ul className={SPECS_LIST}>
             {suggestions.map((s) => {
               const document = documents.get(s.documentId)
               const words = shownText(s.after || s.before, t) || t('specs.suggestions.panel.noText')

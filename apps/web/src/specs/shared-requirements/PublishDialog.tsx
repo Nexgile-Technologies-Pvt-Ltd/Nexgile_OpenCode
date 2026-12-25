@@ -3,6 +3,7 @@
  * sees the text that others will read, or what is new in it, and is told who reads it from then on: also people who cannot
  * open this project. The same dialog publishes the next version from the page of the requirement.
  */
+import { SPECS_LINK } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { SHARED_REQUIREMENT_LIMITS as L, type SharedRequirement, type SharedRequirements } from '@nexgile/platform-client'
@@ -136,7 +137,7 @@ export default function PublishDialog({ orgId, projectId, orgSlug, projectKey, d
   }, [isBehind, reads, load])
   const isSame = there !== null && there.withdrawn === null && !isBehind && there.draft.state === 'same'
   const fault = unfit ? t(PROBLEM_KEYS[unfit]) : isTouched && !text ? t('specs.shared.publish.missing') : null
-  const link = (sharedId: string, words: ReactNode) => <ShellLink href={sharedRequirementsPath(orgSlug, projectKey, sharedId)} className="rounded-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" data-shared-page="">{words}</ShellLink>
+  const link = (sharedId: string, words: ReactNode) => <ShellLink href={sharedRequirementsPath(orgSlug, projectKey, sharedId)} className={SPECS_LINK} data-shared-page="">{words}</ShellLink>
 
   if (made)
     return (

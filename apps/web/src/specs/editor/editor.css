@@ -1,3 +1,5 @@
+@import "./spec-details.css";
+
 /*
  * The spec editor's document (SPC-03): headings, lists, task lines, meta chips, monospace blocks, the duplicate-id
  * chip and remote carets. Colours come from the shared tokens, so light and dark themes both work; caret label colours

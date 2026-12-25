@@ -10,6 +10,7 @@
  * The file is read again with the import and is not kept. When something else than the person's choice stands in the way,
  * the dialog stays open with everything as it was.
  */
+import { SPECS_LIST } from '../components/specs-styles'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FileUp } from 'lucide-react'
@@ -261,7 +262,7 @@ export function Columns({ id, checked, form, again, disabled, faults, onChange }
       <p className="text-label-sm text-foreground/70">{t(again ? 'specs.configTables.import.columnsHintAgain' : 'specs.configTables.import.columnsHint')}</p>
       {faults.columns && <p id={`${id}-columns`} tabIndex={-1} role="alert" className={FAULT} data-config-fault="columns">{t(faults.columns.key, faults.columns.values)}</p>}
       {faults.key && <p id={`${id}-key`} tabIndex={-1} role="alert" className={FAULT} data-config-fault="key">{t(faults.key.key, faults.key.values)}</p>}
-      <ul className="flex min-w-0 flex-col divide-y divide-border rounded-md border border-border">
+      <ul className={SPECS_LIST}>
         {checked.columns.map((c) => {
           const stored = form.stored.includes(c.name)
           const key = hasColumn(form.key, c.name)

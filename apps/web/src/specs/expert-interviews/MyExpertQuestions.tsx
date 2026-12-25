@@ -3,6 +3,7 @@
  * "Did we understand you?", a sentence at a time. What is typed stays when the page is left for another one, and what is sent
  * is on the server at once, so an interview goes on days later and on another device.
  */
+import { SPECS_LINK } from '../components/specs-styles'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ExpertQuestion, MyExpertQuestions, SpecProjectDetail } from '@nexgile/platform-client'
@@ -176,14 +177,14 @@ export function ExpertQuestions({ client, org, project, mine, mayAnswer, onRules
           <p className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-label-sm">
             <span className="font-medium">{wantsSentences ? t('specs.expertInterviews.understood.left', { count: statements.length }) : done}</span>
             {questions.length > 0 && statements.length > 0 && !again && (
-              <button type="button" className="rounded-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" onClick={() => {
+              <button type="button" className={SPECS_LINK} onClick={() => {
                 acted.current = true
                 setReading(!reading)
               }} data-expert-switch={reading ? 'questions' : 'statements'}>
                 {reading ? t('specs.expertInterviews.understood.back') : t('specs.expertInterviews.understood.open', { count: statements.length })}
               </button>
             )}
-            {onRulesFirst && !again && <button type="button" className="rounded-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" onClick={onRulesFirst} data-expert-rules-first="">{t('specs.expertInterviews.rulesFirst')}</button>}
+            {onRulesFirst && !again && <button type="button" className={SPECS_LINK} onClick={onRulesFirst} data-expert-rules-first="">{t('specs.expertInterviews.rulesFirst')}</button>}
           </p>
         </div>
       )}

@@ -9,6 +9,7 @@
  *
  * `UploadedCodePanel` is the same on the Design page, for everyone who reads the project.
  */
+import { SpecsIcon } from '../components/SpecsIcon'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { CodeImport } from '@nexgile/platform-client'
@@ -141,7 +142,7 @@ export function UploadedCodePanel({ orgId, orgSlug, projectId, projectKey, clien
     <section aria-labelledby={`${id}-title`} className={`${SPECS_PANEL} min-w-0`} data-uploads-panel={items.length}>
       {items.some(importIsWorking) && <Again run={() => void reload(true)} />}
       <header className="flex min-w-0 items-start gap-3 px-4 py-3 sm:px-5 sm:py-4">
-        <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent-tint text-accent"><FolderArchive className="size-5" /></span>
+        <SpecsIcon><FolderArchive className="size-5" /></SpecsIcon>
         <div className="min-w-0">
           <h2 id={`${id}-title`} className="text-xl font-semibold tracking-tight">{t('specs.uploads.title')}</h2>
           <p className="mt-1 max-w-3xl text-label-sm text-muted-foreground">{t('specs.uploads.panelIntro')}</p>
