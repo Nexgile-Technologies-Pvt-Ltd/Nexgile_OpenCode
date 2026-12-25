@@ -365,6 +365,15 @@ describe('the run panel', () => {
     expect(panel([run({ status: 'refused', errorCode: 'folder_not_trusted', workspaceName: null })])).not.toContain('data-run-trust')
   })
 
+  test('a run refused because its threads are paused leads to the workspace that resumes them', () => {
+    const html = panel([run({ status: 'refused', errorCode: 'paused', errorMessage: '"specs-demo" is paused.', threadId: null, finishedAt: '2026-12-03T11:59:00.000Z' })])
+    expect(html).toMatch(new RegExp(`href="/o/acme-dev/agents/w/${WS_A}"[^>]*data-run-resume=""`))
+    expect(textOf(html)).toContain(en('specs.cloudRun.panel.resumeHint'))
+    // not for another end, and not where the workspace is gone
+    expect(panel([run({ status: 'refused', errorCode: 'folder_not_trusted' })])).not.toContain('data-run-resume')
+    expect(panel([run({ status: 'refused', errorCode: 'paused', workspaceName: null })])).not.toContain('data-run-resume')
+  })
+
   test('Stop shows to the person who asked and to an Admin or owner of the project, not to another editor', () => {
     expect(panel([run()])).toContain('data-run-stop=""')
     expect(panel([run()], { me: OTHER, allowed: ALLOWED.editor })).not.toContain('data-run-stop')

@@ -19,7 +19,7 @@ import { nameProps } from '../../shell/display'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
-import { activeRunOf, awaitsPullRequest, canStop, CLOUD_RUN_POLL_MS, costValues, openThreadHref, RUN_STATUS_KEYS, runEndKey, trustHref } from './cloud-run-model'
+import { activeRunOf, awaitsPullRequest, canStop, CLOUD_RUN_POLL_MS, costValues, openThreadHref, resumeHref, RUN_STATUS_KEYS, runEndKey, trustHref } from './cloud-run-model'
 
 /** Who started a run, in words. */
 function requesterWords(run: CloudRun, t: (key: string) => string): string {
@@ -66,6 +66,7 @@ export const CloudRunPanelView = forwardRef<HTMLHeadingElement, CloudRunPanelVie
   const end = runEndKey(run)
   const thread = openThreadHref(orgSlug, run)
   const trust = trustHref(orgSlug, projectKey, run)
+  const resume = resumeHref(orgSlug, run)
   const stop = canStop(run, me, allowed)
   const started = run.startedAt ?? run.createdAt
   const lookingForPr = awaitsPullRequest(run, now)
@@ -108,13 +109,14 @@ export const CloudRunPanelView = forwardRef<HTMLHeadingElement, CloudRunPanelVie
         <div className="flex flex-col gap-1 text-label-sm" data-run-end={run.errorCode ?? 'other'}>
           <p className="font-medium">{t(end)}</p>
           {trust ? <p className="text-foreground/70">{t('specs.cloudRun.panel.trustHint')}</p> : run.errorMessage && <p className="whitespace-pre-line break-words text-foreground/70">{run.errorMessage}</p>}
+          {resume && <p className="text-foreground/70">{t('specs.cloudRun.panel.resumeHint')}</p>}
         </div>
       )}
       {run.status === 'finished' && !run.prUrl && !lookingForPr && run.errorMessage && (
         <p className="whitespace-pre-line break-words text-label-sm" data-run-no-pr="">{t('specs.cloudRun.panel.noPullRequest', { summary: run.errorMessage })}</p>
       )}
       {asks && <p className="text-label-sm" data-run-asks="">{t('specs.cloudRun.panel.needsYou')}</p>}
-      {(thread || stop || trust || review) && (
+      {(thread || stop || trust || resume || review) && (
         <div className="flex flex-wrap gap-2">
           {review && (
             <a href={review} target="_blank" rel="noopener noreferrer" className={`${PRIMARY_BUTTON_CLASS} h-8 px-3 text-label-sm`} data-run-review="">
@@ -122,6 +124,7 @@ export const CloudRunPanelView = forwardRef<HTMLHeadingElement, CloudRunPanelVie
             </a>
           )}
           {trust && <ShellLink href={trust} className="inline-flex h-8 items-center rounded-md border border-border px-3 text-label-sm hover:bg-foreground/5" data-run-trust="">{t('specs.cloudRun.panel.trust')}</ShellLink>}
+          {resume && <ShellLink href={resume} className="inline-flex h-8 items-center rounded-md border border-border px-3 text-label-sm hover:bg-foreground/5" data-run-resume="">{t('specs.cloudRun.panel.openWorkspace')}</ShellLink>}
           {thread && <ShellLink href={thread} className={asks ? `${PRIMARY_BUTTON_CLASS} h-8 px-3 text-label-sm` : 'inline-flex h-8 items-center rounded-md border border-border px-3 text-label-sm hover:bg-foreground/5'} data-run-open-thread="">{t('specs.cloudRun.panel.openThread')}</ShellLink>}
           {stop && (
             <SecondaryButton onClick={() => props.onStop(run)} disabled={stopping} aria-disabled={stopping} data-run-stop="">

@@ -59,8 +59,10 @@ describe('the words of a check', () => {
     expect(words('feature_disabled')).toContain('Agent drafting is turned off')
     expect(words('cost_limit')).toContain('daily cost limit')
     expect(words('jobs_limit')).toContain('daily limit of agent jobs')
-    expect(words('could_not_run:timeout')).toBe('The drift check could not run (timeout).')
-    expect(words('could_not_run:no_verdict')).toBe('The drift check could not run (no_verdict).')
+    expect(words('could_not_run:timeout')).toBe(en('specs.agent.errors.timeout'))
+    expect(words('could_not_run:no_verdict')).toContain('the agent answered without a result')
+    expect(words('could_not_run:target_gone')).toContain('the pull request was closed')
+    expect(words('could_not_run:something_new')).toBe('The drift check could not run (something_new).')
     expect(words('something_new')).toBe('The drift check could not run (something_new).')
     expect(reasonWords(null)).toBeNull()
     for (const reason of ['hourly_limit', 'turned_off', 'responsible_missing', 'github_access_lost', 'github_unavailable', 'feature_disabled', 'cost_limit', 'jobs_limit', 'could_not_run:x', 'urgent_fix', 'urgent_blocked']) {

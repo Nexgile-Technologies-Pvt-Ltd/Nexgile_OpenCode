@@ -7,7 +7,7 @@
  * the GitHub write's `github_access_lost` or `github_unavailable` (SYNC-6, RPO-3.2: GitLab's and Azure DevOps' name their
  * host). A code the app does not know reads "Could not run (<code>)", never a blank.
  */
-import type { DriftCheck, DriftCounts } from '@nexgile/platform-client'
+import { AGENT_JOB_ERRORS, type DriftCheck, type DriftCounts } from '@nexgile/platform-client'
 
 export interface Words {
   key: string
@@ -28,6 +28,13 @@ const REASON_KEYS: Readonly<Record<string, string>> = {
   urgent_blocked: 'specs.drift.urgentBlocked',
 }
 
+/** What ended the agent's part of a check, where the sentence of an agent job would speak of a document. */
+const RUN_REASON_KEYS: Readonly<Record<string, string>> = {
+  ...AGENT_JOB_ERRORS,
+  no_verdict: 'specs.drift.noVerdict',
+  target_gone: 'specs.drift.targetGone',
+}
+
 type Provider = NonNullable<DriftCheck['repository']['provider']>
 
 /** SYNC-6, RPO-3.2: a host's own words when a check's status or comment could not be written there. */
@@ -43,6 +50,7 @@ export function reasonWords(reason: string | null, provider: Provider = 'github'
   const key = HOST_REASON_KEYS[provider]?.[reason] ?? REASON_KEYS[reason]
   if (key) return { key }
   const code = reason.startsWith('could_not_run:') ? reason.slice('could_not_run:'.length) : reason
+  if (code !== reason && Object.hasOwn(RUN_REASON_KEYS, code)) return { key: RUN_REASON_KEYS[code]! }
   return { key: 'specs.drift.couldNotRun', values: { code } }
 }
 

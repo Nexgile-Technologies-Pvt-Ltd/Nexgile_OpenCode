@@ -183,6 +183,11 @@ export function trustHref(orgSlug: string, projectKey: string, run: Pick<CloudRu
   return withReturnTo(workspacePath(orgSlug, run.workspaceId), `${runInCloudHref(orgSlug, projectKey, run.itemKey)}&${CREATED_WORKSPACE_PARAM}=${run.workspaceId}`)
 }
 
+/** Where a run refused for paused threads is put right: the workspace, which offers Resume. Null for any other end. */
+export function resumeHref(orgSlug: string, run: Pick<CloudRun, 'errorCode' | 'workspaceId' | 'workspaceName'>): string | null {
+  return run.errorCode === 'paused' && run.workspaceName !== null ? workspacePath(orgSlug, run.workspaceId) : null
+}
+
 /** An amount in USD as the panel shows it: two decimals, more only below a cent. */
 export function usd(amount: number): string {
   return amount > 0 && amount < 0.01 ? amount.toFixed(4) : amount.toFixed(2)

@@ -77,6 +77,8 @@ workspace reports the cost every 15 seconds.
 - **Trust the repository** shows when a run was refused because nobody trusted the repository in that workspace yet (one
   made by another way, or never opened). It opens the workspace's page, where its owner trusts it, and comes back to the
   dialog.
+- **Open the workspace** shows when a run was refused because the threads of the repository are paused there: press **Resume**
+  in its workstream, then run the item again.
 - "Status is now set by people" means someone changed the item's status during the run: from then on the run leaves the
   status alone but still links the pull request and comments.
 - **Pull request** says "Looking for it…" for the first minute after the run finished: the workspace reports the pull
