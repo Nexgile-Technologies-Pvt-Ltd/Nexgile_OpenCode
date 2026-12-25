@@ -85,6 +85,8 @@ interface Ids {
   releaseId: string
   otherReleaseId: string
   runId: string
+  /** One whose record is deleted. */
+  goneId: string
   caseId: string
   attemptId: string
   troubleId: string
@@ -194,6 +196,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   hasNewerColumns: { call: (tx, ids) => store.hasNewerColumns(tx, ids.runId, 1), answer: null },
   placesOfLooks: { call: (tx, ids) => store.placesOfLooks(tx, ids.runId, 'attempt'), answer: [] },
   listApprovalWords: { call: (tx, ids) => store.listApprovalWords(tx, ids.runId, ['approval']), answer: [] },
+  isRunDeleted: { call: (tx, ids) => store.isRunDeleted(tx, ids.goneId), answer: false },
   isRunMarked: { call: (tx, ids) => store.isRunMarked(tx, ids.runId), answer: false },
   // the record of an area begins with its own number 1
   appendAreaEvent: { call: (tx) => store.appendAreaEvent(tx, () => ({ at, type: 'stop.set', v: 1, actor: { kind: 'system' }, details: {}, digest: 'b'.repeat(64) })).then((e) => [e?.number, e?.previousDigest]), answer: [1, null] },
@@ -312,6 +315,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   addStop: { call: (tx, ids) => store.addStop(tx, { id: 'mine', covers: 'run', target: ids.runId, form: 'end', reason: 'r', by: 'p', at }), answer: undefined },
   lockStops: { call: (tx) => store.lockStops(tx), answer: undefined },
   listOpenStops: { call: (tx) => store.listOpenStops(tx), answer: [] },
+  listEndedStopsOfRelease: { call: (tx, ids) => store.listEndedStopsOfRelease(tx, ids.releaseId, new Date(0)), answer: [] },
   endStop: { call: (tx) => store.endStop(tx, 'stop-of-sales', { by: 'p', reason: 'r', at }), answer: false },
   remindStop: { call: (tx) => store.remindStop(tx, 'stop-of-sales', at), answer: false },
   getStop: { call: (tx) => store.getStop(tx, 'stop-of-sales'), answer: null },
@@ -440,6 +444,8 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
     answer: { isAdded: true },
   },
   getRelease: { call: (tx, ids) => store.getRelease(tx, ids.releaseId), answer: null },
+  holdRelease: { call: (tx, ids) => store.holdRelease(tx, ids.releaseId), answer: null },
+  releaseRevokedAt: { call: (tx, ids) => store.releaseRevokedAt(tx, ids.releaseId), answer: null },
   findRelease: { call: (tx) => store.findRelease(tx, 'refunds', '1.0.0'), answer: null },
   findReleaseByDigest: { call: (tx) => store.findReleaseByDigest(tx, store.sha256('refunds 1.0.0')), answer: null },
   wasReleaseActive: { call: (tx, ids) => store.wasReleaseActive(tx, ids.releaseId), answer: false },
@@ -591,7 +597,8 @@ beforeAll(async () => {
     await store.markAttemptSent(tx, 'attempt', { at, answerBy: at, lateMs: 1 })
     await store.contradictAttempt(tx, 'attempt', { kind: 'more_than_once' })
     await store.appendRunEvent(tx, runId, 'start', () => NEW_EVENT)
-    await store.appendAreaEvent(tx, () => ({ at, type: 'release.activated', v: 1, actor: { kind: 'system' }, details: {}, digest: 'c'.repeat(64) }))
+    await store.appendAreaEvent(tx, () => ({ at, type: 'release.activated', v: 1, actor: { kind: 'system' }, details: { releaseId }, digest: 'c'.repeat(64) }))
+    await store.appendAreaEvent(tx, () => ({ at, type: 'release.revoked', v: 1, actor: { kind: 'system' }, details: { releaseId }, digest: 'd'.repeat(64) }))
     await store.putSecret(tx, { name: 'desk-key', source: 'stored', ciphertext: new Uint8Array([1, 2]), keyId: 'k1', by: 'p', at })
     await store.putSecret(tx, { name: 'free-key', source: 'file', reference: '/run/secrets/x', by: 'p', at })
     await store.putConnection(tx, { name: 'service-desk', kind: 'mcp', settings: { address: 'http://desk.example.com' }, secret: 'desk-key', by: 'p', at })
@@ -622,6 +629,8 @@ beforeAll(async () => {
     await store.addStop(tx, { id: 'over', covers: 'area', form: 'pause', reason: 'r', by: 'p', at })
     await store.putStoppedRun(tx, { runId, step: 'book', stopId: 'over', at })
     await store.endStop(tx, 'over', { by: 'p', reason: 'r', at })
+    await store.addStop(tx, { id: 'over too', covers: 'release', target: releaseId, form: 'end', reason: 'r', by: 'p', at })
+    await store.endStop(tx, 'over too', { by: 'p', reason: 'r', at })
     await store.putTrigger(tx, { id: 'daily', package: 'refunds', workflow: 'refund', kind: 'schedule', settings: { cron: '0 6 * * *' }, nextAt: at, at })
     await store.addRecordList(tx, listWith(2), [{ runId, number: 1, digest: 'a'.repeat(64) }, { runId: 'lost', number: 1, digest: 'b'.repeat(64) }])
     await store.putTrigger(tx, { id: 'form', package: 'refunds', workflow: 'refund', kind: 'event', settings: {}, nextAt: null, at })
@@ -656,7 +665,7 @@ beforeAll(async () => {
   await owner`update runs set record_deleted_by = 7, cleanup_due = 'values', state = 'done', ended_at = ${at} where id = ${goneId}`
   await owner`update trigger_events set run_id = ${runId} where id = 'event-of-sales'`
   await owner`update action_attempts set receipt = 'receipt-of-sales' where id = 'attempt'`
-  ids = { releaseId, otherReleaseId, runId, caseId, attemptId: 'attempt', troubleId }
+  ids = { releaseId, otherReleaseId, runId, goneId, caseId, attemptId: 'attempt', troubleId }
 })
 afterAll(async () => {
   await owner?.close()
@@ -759,7 +768,11 @@ describe('no function reaches a row of another area', () => {
   test('the calls above are real: in their own area the same ids are found', async () => {
     await t.store.inArea('sales', async (tx) => {
       expect((await store.getRun(tx, ids.runId))?.id).toBe(ids.runId)
+      expect([await store.isRunDeleted(tx, ids.runId), await store.isRunDeleted(tx, ids.goneId)]).toEqual([false, true])
       expect((await store.getRelease(tx, ids.releaseId))?.id).toBe(ids.releaseId)
+      expect((await store.holdRelease(tx, ids.releaseId))?.id).toBe(ids.releaseId)
+      expect([await store.wasReleaseActive(tx, ids.releaseId), await store.releaseRevokedAt(tx, ids.releaseId)]).toEqual([true, at])
+      expect((await store.listEndedStopsOfRelease(tx, ids.releaseId, at)).map(({ id }) => id)).toEqual(['over too'])
       expect(await store.listSteps(tx, ids.runId)).toHaveLength(1)
       expect(await store.listReleases(tx)).toHaveLength(2)
       expect(await store.listRunsDeletedBy(tx, 7)).toHaveLength(1)
@@ -772,10 +785,11 @@ describe('no function reaches a row of another area', () => {
       expect(await store.listAttempts(tx, { list: 'loud' })).toHaveLength(1)
       expect(await store.listAttempts(tx, { list: 'run', runId: ids.runId })).toHaveLength(1)
       expect((await store.getCounter(tx, 'counter of sales'))?.reserved).toBe('5')
-      const lists = [store.listRunEvents(tx, ids.runId), store.listAreaEvents(tx), store.listConnections(tx), store.listObservations(tx, ids.runId), store.readForOthers(tx, ids.runId, null), store.listEntryStates(tx, 'refunds'), store.listSourceLooks(tx), store.listEntryFacts(tx, ERP, [INVOICE]), store.listFindings(tx), store.listApprovedPages(tx), store.listSourceAnswers(tx), store.listReleasesInUse(tx), store.listOpenStops(tx), store.listAreaPeople(tx), store.listAccessKeys(tx).then((keys) => keys.filter(({ role }) => role !== 'worker')), store.rolesOf(tx, PERSON), store.listIdentities(tx), store.listAccounts(tx, 'refunds'), store.namesOfAccount(tx, 'desk-of-agent'), store.listPersonAccess(tx, PERSON), store.listAccessQuestions(tx, ACCESS), store.listRecoveries(tx), store.listWaitingActions(tx)]
+      const lists = [store.listRunEvents(tx, ids.runId), store.listConnections(tx), store.listObservations(tx, ids.runId), store.readForOthers(tx, ids.runId, null), store.listEntryStates(tx, 'refunds'), store.listSourceLooks(tx), store.listEntryFacts(tx, ERP, [INVOICE]), store.listFindings(tx), store.listApprovedPages(tx), store.listSourceAnswers(tx), store.listReleasesInUse(tx), store.listOpenStops(tx), store.listAreaPeople(tx), store.listAccessKeys(tx).then((keys) => keys.filter(({ role }) => role !== 'worker')), store.rolesOf(tx, PERSON), store.listIdentities(tx), store.listAccounts(tx, 'refunds'), store.namesOfAccount(tx, 'desk-of-agent'), store.listPersonAccess(tx, PERSON), store.listAccessQuestions(tx, ACCESS), store.listRecoveries(tx), store.listWaitingActions(tx)]
       expect((await Promise.all(lists)).map((list) => list.length)).toEqual(lists.map(() => 1))
       expect([await store.listRunsOfList(tx, 1), await store.listLostRuns(tx)].map((list) => list.length)).toEqual([2, 1])
-      expect(await store.listUnsentEvents(tx, 'record')).toHaveLength(2)
+      expect(await store.listAreaEvents(tx)).toHaveLength(2)
+      expect(await store.listUnsentEvents(tx, 'record')).toHaveLength(3)
       expect(await store.listEventCounts(tx)).toEqual([COUNT])
       expect(await store.readAreaStanding(tx, new Date(at.getTime() + 60_000))).toEqual({
         runs: { running: 1 }, approvals: { waiting: 1, oldest: 60 }, questions: { waiting: 1, oldest: 60 }, unknownActions: { open: 0, oldest: null }, troubles: { 'model.gone': 1 }, scheduleLate: 60, sinceWatch: 60,
