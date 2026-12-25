@@ -30,7 +30,7 @@ interface AskProps {
 const EFFECTS: Readonly<Record<'reversible' | 'compensated' | 'final', string>> = { reversible: 'studio.canvas.effect.reversible', compensated: 'studio.canvas.effect.compensated', final: 'studio.canvas.effect.final' }
 
 /** Who asks when it is not the action of the package. */
-const CHECKS: Readonly<Record<string, string>> = { 'content-check': 'studio.try.ask.byContent', 'documents-check': 'studio.try.ask.byDocuments' }
+const CHECKS: Readonly<Record<string, string>> = { 'content-check': 'studio.try.ask.byContent', 'documents-check': 'studio.try.ask.byDocuments', 'taken-back-check': 'studio.try.ask.byTakenBack' }
 
 /** The frame of a question: marked as a test, so that nobody takes it for real work. */
 function Frame({ ask, title, children }: { ask: TryAsk; title: string; children: ReactNode }) {

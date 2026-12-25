@@ -8,6 +8,7 @@ An approval is for one action with one input. It is bound to a digest (SHA-256) 
 
 - An approval is used **once**. A second action is refused, also when two programs try at the same moment. The same action after a restart gets the same answer; the [ledger](database.md) knows whether it was done.
 - Two steps of a run that ask for exactly the same thing at the same time wait for one answer. The yes is for both, and it happens once.
+- When a person has taken the action back since, a yes of before does not fit any more, and the page says that it [was done before](gateway.md#asked-again-after-it-was-taken-back).
 - When a run asks again for exactly the same after a no, it gets the no of before. An agent cannot wear a person down.
 - When a step asks for something else than before, what it asked for first is taken back.
 - When a run ends, what it asked for is taken back. What a person asks for to [take an action back](gateway.md#taking-an-action-back) stays: that is done after the run as well.

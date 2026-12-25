@@ -110,6 +110,7 @@ function Head({ place, view, times }: { place: InboxPlace; view: Approval; times
           </p>
         )}
       </div>
+      {view.takenBack && <Notice title={t('inbox.takenBack', { who: view.takenBack.person ?? t('inbox.somebody'), at: times.moment(view.takenBack.at) })}>{t('inbox.takenBack.yes')}</Notice>}
       {view.run.isTest && <Notice>{t('runs.head.test')}</Notice>}
     </div>
   )

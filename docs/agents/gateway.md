@@ -55,7 +55,7 @@ The notes of an action are kept with its attempt, so whoever asks for the same w
 
 ## The same work is done once
 
-The package names the fields that say which work it is (`key`). Two requests with the same key are the same work, whichever run, agent or process asks. Ten at the same moment make one call; the others wait for its result. `5` and `5.00` are the same amount. A field of the key counts as it is read, not as it is typed: more spaces, signs that nobody sees and letters of full width make no other key. Capital letters and signs that only look alike do, because some systems tell them apart: when yours does not, let a read give the number that the key uses. When the work failed, the key is free again.
+The package names the fields that say which work it is (`key`). Two requests with the same key are the same work, whichever run, agent or process asks. Ten at the same moment make one call; the others wait for its result. `5` and `5.00` are the same amount. A field of the key counts as it is read, not as it is typed: more spaces, signs that nobody sees and letters of full width make no other key. Capital letters and signs that only look alike do, because some systems tell them apart: when yours does not, let a read give the number that the key uses. When the work failed, the key is free again. When a person has [taken it back](#asked-again-after-it-was-taken-back), it is not done any more, and a person says whether it is done once more.
 
 What happens with a call that got no answer depends on the business system:
 
@@ -127,6 +127,24 @@ An operator, signed in as a person, takes back what an action did. The package n
 - When it needs an approval, somebody else gives it, and the operator asks for the undo again. The yes alone does nothing. A no holds, however often somebody asks. When nobody answered in time, the operator can ask once more.
 
 Both attempts know each other: the second one has the number of the first in `undoes`, and `ledger.undoOf` finds it from the first. Several steps are not taken back together.
+
+### Asked again after it was taken back
+
+A person has undone it on purpose, so it does not count as done, and no agent or workflow does it again by itself. Whoever asks for the same work then waits for the yes of a person, also when the package asks for none:
+
+| Somebody asks for the same key | What they get |
+| --- | --- |
+| Nobody has taken it back | `done`, with the first receipt. With another input it is refused (`key_reused`) |
+| It was taken back, with the same input or another one | `waiting`. After a yes it is done once more, and has a receipt of its own |
+| Somebody is taking it back in this moment | The answer comes when that is over |
+| Nobody knows whether it was taken back | Refused (`unavailable`): nothing is done, and nothing is told as done. Say first [what became of it](console.md#a-result-that-nobody-knows) |
+| Taking it back has failed | `done`: it still stands |
+
+- Those are asked whom the approval of the action names. When it names nobody, the owner of the action is asked, and the operators when no answer comes. The page of the approval says who took it back and when, and `takenBack` of the approval holds it.
+- However many ask, and with however many yeses, it is done once. The business system gets another key than the first time: with the same one, it would answer with what is canceled.
+- A yes is for this one time. When the second one is taken back too, the third needs a yes of its own.
+- The amounts count in the limits each time.
+- Only the undo of a person does this. When another action of the package cancels something, the Runtime does not know that it is about the same work, and the first one still counts as done.
 
 ## Measured
 

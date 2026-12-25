@@ -73,6 +73,8 @@ Below the sentence about an action that its package can [take back](gateway.md#t
 
 It happens once, also after a double click, in two tabs, or when the connection breaks after the click. After the yes of another person the operator comes back and presses the button again. No reason is asked for: the record of the run has the person and the time.
 
+When a run or an agent asks for the same work after that, a person has to say yes first ([gateway.md](gateway.md#asked-again-after-it-was-taken-back)). The page of this approval in the inbox says who took it back and when.
+
 ## Agents
 
 The page **Agents** (`areas/<area>/agents`), for operators, auditors, builders and administrators, lists the agents of the area: who answers for each, whether a stop holds it, how many runs it had today and what they cost, and what is wrong with it. The search finds a name, a package or a person, and stands in the address. Above the list stands everything that is stopped now. [agents.md](agents.md) says what each word and number means.

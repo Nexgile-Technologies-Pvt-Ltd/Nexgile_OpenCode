@@ -354,9 +354,9 @@ export class Gateway implements ActionGateway {
 
   private async change(p: Passage): Promise<ActionResult> {
     const { request, release } = p
-    // Whatever was decided since: what this request did already is told, and never as a refusal
+    // Whatever was decided since: what this request did already is told, and never as a refusal. Unless a person takes it back: then it is not done
     const before = await this.parts.ledger.findRequest(request.scope.areaId, { runId: request.scope.runId, requestKey: request.requestKey, actionId: request.tool.id })
-    if (before && before.state !== 'claimed' && noteOf(before).asked === inputDigest(request.input)) return this.answer(p, await this.outcome(p, before))
+    if (before && before.state !== 'claimed' && noteOf(before).asked === inputDigest(request.input) && !(await this.undoOfDone(p, before))) return this.answer(p, await this.outcome(p, before))
 
     const known = release.tool(request.tool)
     await this.stop(p, known) // 1
@@ -370,12 +370,14 @@ export class Gateway implements ActionGateway {
     await this.right(p, tool)
     await this.personAccess(p, tool)
     await this.worker(p, tool, input.value)
-    const claim = this.claimOf(p, tool, input, who.timeZone) // the key of 7 and the amounts of 10
+    const own = this.claimOf(p, tool, input, who.timeZone) // the key of 7 and the amounts of 10
+    let claim = own
     const isAsked = this.needsApproval(p, tool, input, who.timeZone)
     const reads = await this.documentReads(p)
     // what an agent does itself is not held to any document, also when it was told what a step before has decided
     const hasOpenDocuments = reads.length > 0 && (request.agentId !== null || reads.some(({ isDecided }) => !isDecided))
-    const isHeld = isAsked || input.raisesApproval || hasOpenDocuments
+    let isHeld = isAsked || input.raisesApproval || hasOpenDocuments
+    let takenBack: LedgerAttempt | null = null
     // with nothing between them, the key and the limit are one question to the ledger, which then writes the event too
     const { afterRestore } = p.run
     let looksFirst = isHeld || request.observationIds.length > 0 || afterRestore !== null
@@ -385,8 +387,22 @@ export class Gateway implements ActionGateway {
       p.signal?.throwIfAborted()
       const held = looksFirst ? await this.parts.ledger.find(claim) : null // 7
       if (held) {
-        if (held.kind === 'key_reused') throw new Refused('key_reused', 'This was done before with another input. If it is other work, it needs another key.', { attemptId: held.attempt.attemptId })
         const attempt = held.attempt as LedgerAttempt
+        if (p.first && tookBackOther(attempt, p.first)) {
+          claim = { ...own, key: [...own.key, `undoes ${p.first.attemptId}`] }
+          continue
+        }
+        // A person has undone it on purpose, so no agent does it again by itself, and it is not told as done either
+        const undo = await this.undoOfDone(p, attempt)
+        if (undo?.state === 'done') {
+          if (takenBack === null) await this.noteAsked(p)
+          takenBack = undo
+          isHeld = true
+          claim = againAfter(own, undo)
+          continue
+        }
+        if (undo) throw new Refused('unavailable', 'A person is taking this back, and nobody knows yet whether that has happened. Ask again later.', { attemptId: undo.attemptId })
+        if (held.kind === 'key_reused') throw new Refused('key_reused', 'This was done before with another input. If it is other work, it needs another key.', { attemptId: attempt.attemptId })
         // A claim of this same request that did not leave: the process stopped, or its twin is at work beside this one
         if (!(isOwn(p, attempt) && attempt.state === 'claimed')) {
           const end = await this.outcome(p, attempt)
@@ -397,7 +413,7 @@ export class Gateway implements ActionGateway {
       const ended = afterRestore && (await this.beforeRestore(p, tool, input, claim, policies, afterRestore))
       if (ended) return ended
 
-      const approval = isHeld ? await this.approval(p, tool, input, claim, { isAsked, hasOpenDocuments }) : null // 8
+      const approval = isHeld ? await this.approval(p, tool, input, claim, { isAsked, hasOpenDocuments, takenBack }) : null // 8
       if (approval?.isWaiting) return { kind: 'waiting', approvalId: approval.approvalId }
       const seen = await this.data(p, tool, input.value, reads) // 9
       p.signal?.throwIfAborted()
@@ -595,8 +611,19 @@ export class Gateway implements ActionGateway {
     throw new Refused('not_the_writer', why, { object, holder })
   }
 
-  /** A person has to say yes. `isAsked`: because of the package, and not only of a check of the content or of the documents behind it. */
-  private async approval(p: Passage, tool: PreparedAction, input: CheckedInput, claim: Claim, { isAsked, hasOpenDocuments }: { isAsked: boolean; hasOpenDocuments: boolean }): Promise<{ approvalId: string; digest: string; isWaiting: boolean }> {
+  /** What a person did to take back something that was done, or null. When it is under way, this waits for its end. */
+  private async undoOfDone(p: Passage, attempt: LedgerAttempt): Promise<LedgerAttempt | null> {
+    if (attempt.state !== 'done' || attempt.undoes !== null) return null
+    const undo = await this.parts.ledger.undoOf(p.request.scope.areaId, attempt.attemptId)
+    const end = undo && (await this.outcome(p, undo))
+    return end?.state === 'failed' ? null : end
+  }
+
+  /**
+   * A person has to say yes. `isAsked`: because of the package, and not only of a check of the content, of the documents behind it, or because
+   * somebody has taken the same back before.
+   */
+  private async approval(p: Passage, tool: PreparedAction, input: CheckedInput, claim: Claim, { isAsked, hasOpenDocuments, takenBack }: { isAsked: boolean; hasOpenDocuments: boolean; takenBack: LedgerAttempt | null }): Promise<{ approvalId: string; digest: string; isWaiting: boolean }> {
     const { request } = p
     const money = claim.limits.find((limit) => limit.currency !== null)
     const amount = money ? { value: money.amount, currency: money.currency! } : null
@@ -604,7 +631,7 @@ export class Gateway implements ActionGateway {
     const lost = request.observationIds.filter((_, index) => seen[index] === null)
     if (lost.length > 0) throw new Refused('data_changed', 'What this rests on is not there any more. Read it again.', undefined, lost)
     // With the signs: the same value has the same sign in a case, and nobody has to see it to decide about it
-    const digest = approvalDigest({ scope: request.scope, actionId: tool.id, input: input.shown, amount, seen: seen as string[] })
+    const digest = approvalDigest({ scope: request.scope, actionId: tool.id, input: input.shown, amount, seen: [...(seen as string[]), ...(takenBack ? [`taken back by ${takenBack.attemptId}`] : [])] })
 
     if (request.approvalId !== undefined) {
       const given = await this.parts.approvals.get(request.scope.areaId, request.approvalId)
@@ -624,8 +651,9 @@ export class Gateway implements ActionGateway {
     const asking: ApprovalRequest = {
       scope: request.scope, requestKey: request.requestKey, digest, actionId: tool.id, input: input.shown, title: tool.title, amount, effect: tool.action.effect, observationIds: request.observationIds,
       ...(request.seenBy && { seenBy: request.seenBy }),
-      limits: claim.limits, askedBy: isAsked ? `action:${tool.id}` : input.raisesApproval ? 'content-check' : 'documents-check', ...(hasOpenDocuments && { hasOpenDocuments }), because: isAsked && asks && asks.when !== 'always' ? asks.when : null,
-      together: isAsked && !input.raisesApproval && !hasOpenDocuments && asks?.together && amount?.currency === asks.together.max_amount.currency && compareAmounts(amount.value, String(asks.together.max_amount.amount)) <= 0 ? asks.together.reason : null,
+      limits: claim.limits, askedBy: isAsked ? `action:${tool.id}` : input.raisesApproval ? 'content-check' : hasOpenDocuments ? 'documents-check' : 'taken-back-check', ...(hasOpenDocuments && { hasOpenDocuments }),
+      ...(takenBack && { takenBack: { attemptId: takenBack.attemptId, person: personBehind(takenBack), at: takenBack.changedAt } }), because: isAsked && asks && asks.when !== 'always' ? asks.when : null,
+      together: isAsked && !input.raisesApproval && !hasOpenDocuments && !takenBack && asks?.together && amount?.currency === asks.together.max_amount.currency && compareAmounts(amount.value, String(asks.together.max_amount.amount)) <= 0 ? asks.together.reason : null,
       excluded: [...new Set([...(p.undoes === null ? p.run.startedBy : []), ...(request.forPerson === null ? [] : [request.forPerson])])],
       ownAllowed: asks?.own?.reason ?? null, twoPeople: asks?.people === 2,
       people: { role, standInRole: asks ? (asks.stand_in ?? null) : role === OPERATOR_ROLE ? null : OPERATOR_ROLE, deadline: at(deadlineMs), end: at(asks ? (asks.give_up === undefined ? 2 * deadlineMs : durationMs(asks.give_up)!) : CONTENT_APPROVAL.endMs) },
@@ -1125,6 +1153,21 @@ function undoInput(first: LedgerAttempt, undo: PreparedTool | null): JsonObject 
   const missing = (undo.input.required ?? []).filter((name) => !Object.hasOwn(known, name))
   if (missing.length > 0) throw cannotUndo('missing_field', `To take it back, "${undo.id}" needs ${missing.map((name) => `"${name}"`).join(' and ')}, and neither the input nor the answer of the action has it.`)
   return Object.fromEntries(Object.entries(known).filter(([name]) => Object.hasOwn(undo.input.properties, name)))
+}
+
+/**
+ * The same work once more, after a person has taken it back. Each time has a key of its own: so it is done once, however many ask, and the
+ * business system does not take it for the one that is canceled.
+ */
+const againAfter = (claim: Claim, undo: LedgerAttempt): Claim => ({ ...claim, key: [...claim.key, `again after ${undo.attemptId}`] })
+/**
+ * What has the key of an undo is not always this undo. Two actions that were done after each other can have one key for what takes them back,
+ * such as the number of the invoice. And what was done before an action cannot have taken it back.
+ */
+const tookBackOther = (attempt: LedgerAttempt, first: LedgerAttempt): boolean => (attempt.undoes === null ? attempt.claimedAt < first.claimedAt : attempt.undoes !== first.attemptId)
+const personBehind = (attempt: LedgerAttempt): string | null => {
+  const { by } = noteOf(attempt)
+  return by?.kind === 'person' ? by.id : null
 }
 
 /** The fields that say which work it is, or why they cannot be told. */

@@ -2274,6 +2274,10 @@ export interface ApiRoutes {
       }>
       askedBy: string
       hasOpenDocuments: boolean
+      takenBack: {
+        person: string | null
+        at: string
+      } | null
       because: string | null
       ownAllowed: string | null
       together: string | null
@@ -2460,6 +2464,10 @@ export interface ApiRoutes {
         }>
         askedBy: string
         hasOpenDocuments: boolean
+        takenBack: {
+          person: string | null
+          at: string
+        } | null
         because: string | null
         ownAllowed: string | null
         together: string | null
@@ -2621,6 +2629,10 @@ export interface ApiRoutes {
         }>
         askedBy: string
         hasOpenDocuments: boolean
+        takenBack: {
+          person: string | null
+          at: string
+        } | null
         because: string | null
         ownAllowed: string | null
         together: string | null
@@ -2780,6 +2792,10 @@ export interface ApiRoutes {
         }>
         askedBy: string
         hasOpenDocuments: boolean
+        takenBack: {
+          person: string | null
+          at: string
+        } | null
         because: string | null
         ownAllowed: string | null
         together: string | null

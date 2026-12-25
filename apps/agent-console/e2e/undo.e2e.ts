@@ -114,6 +114,40 @@ test('over the limit of the package: another person says yes in the inbox, and t
   expect(await inLedgerly(bench, refund)).toEqual(['cancelled'])
 })
 
+test('another run asks for the same after it was taken back: who decides reads who took it back and when, in both languages, and with their yes it is booked once more', async ({ context, browser, bench }) => {
+  const refund: Refund = await bench.tell('refund')
+  const page = await open(bench, context, refund, 'Otto Meyer')
+  await settled(page)
+  await button(page).click()
+  await expect(standing(page)).toHaveText(/^Otto Meyer took it back on /)
+
+  const again = { invoice: refund.invoice, amount: '45.00' }
+  const { run, result } = await bench.tell('refundAgain', again)
+  expect(result.kind).toBe('waiting')
+  const english = await browser.newContext({ viewport: { width: 320, height: 640 } })
+  const german = await browser.newContext({ locale: 'de-DE', viewport: { width: 320, height: 640 } })
+  for (const [who, title, yes, why] of [
+    [english, /^This was done before, and Otto Meyer took it back \(.*20\d\d.*\)\.$/, 'If you say yes, it is done once more. Look first at why it was taken back.', 'A person has to say whether this is done once more, because it was taken back before.'],
+    [german, /^Das wurde schon einmal ausgeführt, und Otto Meyer hat es zurückgenommen \(.*20\d\d.*\)\.$/, 'Wenn Sie zustimmen, geschieht es noch einmal. Klären Sie zuerst, warum es zurückgenommen wurde.', 'Ein Mensch muss entscheiden, ob das noch einmal geschieht, weil es schon einmal zurückgenommen wurde.'],
+  ] as const) {
+    await bench.signInAs(who, 'Lena', { finance: ['approver', 'finance-lead'] })
+    const inbox = await who.newPage()
+    await inbox.goto(`${bench.address}/areas/finance/inbox/${result.approvalId}`)
+    await expect(main(inbox).getByText(title)).toBeVisible()
+    await expect(main(inbox).getByText(yes)).toBeVisible()
+    await expect(main(inbox).getByText(why)).toBeVisible()
+    await fits(inbox)
+    await expectAccessible(inbox)
+    if (who === english) continue
+    expect(await inLedgerly(bench, refund)).toEqual(['cancelled'])
+    await settled(inbox)
+    await main(inbox).getByRole('button', { name: /^Book a refund/ }).click()
+    await expect.poll(async () => (await bench.tell('refundAgain', { ...again, run, approval: result.approvalId })).result.kind).toBe('done')
+    expect(await inLedgerly(bench, refund)).toEqual(['cancelled', 'booked'])
+  }
+  await Promise.all([english.close(), german.close()])
+})
+
 test('a no holds, and the page says so in place of a button', async ({ context, bench }) => {
   const refund: Refund = await bench.tell('refund', { amount: '1200.00' })
   const page = await open(bench, context, refund)

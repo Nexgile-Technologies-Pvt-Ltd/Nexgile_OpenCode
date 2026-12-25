@@ -213,6 +213,7 @@ describe('a question of a try', () => {
     for (const part of ['Test', 'May “Book a refund” be done?', 'INV-7', 'It is about EUR 1,200.00.', 'It cannot be taken back.', 'when “amount” is more than 500', 'goes to finance-lead', 'In a try you answer.', 'Yes, do it in the test system', 'No']) expect(words(page), part).toContain(part)
     expect(words(show({ ask: approval({ askedBy: 'content-check', because: null }) }))).toContain('The check of what goes in and out asks for it.')
     expect(words(show({ ask: approval({ askedBy: 'documents-check', because: null }) }))).toContain('It rests on documents, and nothing has held it to what approved ones say.')
+    expect(words(show({ ask: approval({ askedBy: 'taken-back-check', because: null }) }))).toContain('It was done before, and a person took it back.')
     expect(words(show({ ask: approval({ because: null }) }))).toContain('asks for a yes every time')
   })
   test('in its step says once what the action would get', () => {

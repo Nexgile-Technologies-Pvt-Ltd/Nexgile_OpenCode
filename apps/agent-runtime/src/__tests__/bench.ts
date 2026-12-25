@@ -27,7 +27,7 @@ import { activate } from './orders.ts'
 import { addEvents, recordedRun, scopeOf } from './recorded-run.ts'
 import { createInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
-import { LEDGERLY_ENV, newInvoice, refundsIn, refundsOf, withLedgerly } from './undo-things.ts'
+import { LEDGERLY_ENV, newInvoice, refundsIn, refundsOf, withLedgerly, type Refunds } from './undo-things.ts'
 import { FILES as SHOP_FILES, shopWorkflow } from './worker-shop.ts'
 
 /** What the package `bookings` of agent-things.ts needs outside. */
@@ -102,6 +102,8 @@ function nextConsole(): string {
 }
 
 let program: Program | null = null
+/** The runs of `refundAgain`, by their number. */
+const asking = new Map<string, Refunds>()
 const start = async (consoleFolder = CONSOLE_FOLDER) => {
   // The browser asks the real sign-in service, so the Runtime does too
   // The watch would take away each change that a test makes: no source is really another one here
@@ -195,6 +197,12 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     const invoice = await newInvoice(business)
     const { scope, book } = await refundsIn(program!, { isFinal })
     return { run: scope.runId, invoice, receipt: await book(invoice, amount) }
+  },
+  /** Another run asks for a refund of the same invoice, and what the gateway says. With `run` and `approval` it asks once more, after the yes. */
+  async refundAgain({ invoice, amount, run, approval }) {
+    const refunds = (run && asking.get(run)) || (await refundsIn(program!))
+    asking.set(refunds.scope.runId, refunds)
+    return { run: refunds.scope.runId, result: await refunds.ask(invoice, amount, approval) }
   },
   async refundsOf({ invoice }) {
     return refundsOf(business, invoice)

@@ -122,6 +122,56 @@ describe('an action', () => {
   })
 })
 
+describe('an action that was taken back', () => {
+  const decide = (who: TestCaller, id: string, body: object) => call(program, who, 'POST', `/api/v1/areas/finance/approvals/${id}/decide`, body)
+
+  test('with the wrong amount: the right one waits for a person, who reads that it was taken back, and then it stands in Ledgerly once', async () => {
+    const invoiceId = await invoice()
+    const receipt = await refunds.book(invoiceId, '40.00')
+    expect((await undo(receipt)).body.outcome).toBe('done')
+
+    const other = await refundsIn(program)
+    const waiting = await other.ask(invoiceId, '45.00')
+    if (waiting.kind !== 'waiting') throw new Error(JSON.stringify(waiting))
+    expect(inLedgerly(invoiceId)).toEqual(['cancelled'])
+
+    // the package asks nobody for so little. For more it asks a finance lead, so one of them decides about this too
+    const lena = await addPerson(program, 'Lena', { finance: ['finance-lead'] })
+    const { status, body } = await call(program, lena, 'GET', `/api/v1/areas/finance/approvals/${waiting.approvalId}`)
+    expect(status).toBe(200)
+    const { undone } = (await look(receipt)).body
+    expect(body).toMatchObject({ askedBy: 'taken-back-check', takenBack: { person: 'Otto', at: undone.at }, input: { invoiceId, amount: '45.00' }, because: null, you: { may: true } })
+    expect((await decide(lena, waiting.approvalId, { answer: 'yes' })).body).toMatchObject({ outcome: 'taken' })
+    const [{ saw }] = (await call(program, lena, 'GET', `/api/v1/areas/finance/approvals/${waiting.approvalId}`)).body.decisions
+    expect(saw).toContain(`Done before, and taken back by ${otto.id} at `)
+
+    // Ledgerly knows the key of the first call: with it, it would answer with the refund that is canceled
+    const done = await other.ask(invoiceId, '45.00', waiting.approvalId)
+    if (done.kind !== 'done') throw new Error(JSON.stringify(done))
+    expect(inLedgerly(invoiceId)).toEqual(['cancelled', 'booked'])
+    const booked = (business.state() as unknown as { ledgerly: { refunds: Array<{ invoiceId: string; status: string; amount: string }> } }).ledgerly.refunds.find((one) => one.invoiceId === invoiceId && one.status === 'booked')
+    expect(Number(booked!.amount)).toBe(45)
+
+    // the page of each action shows what became of this one
+    expect((await look(receipt)).body).toMatchObject({ state: 'done', undone: { person: 'Otto' } })
+    expect((await look(done.receipt)).body).toMatchObject({ state: 'done', undone: null, you: { mayUndo: true } })
+    expect((await undo(done.receipt)).body.outcome).toBe('done')
+    expect(inLedgerly(invoiceId)).toEqual(['cancelled', 'cancelled'])
+  })
+
+  test('a no holds, and nothing is booked', async () => {
+    const invoiceId = await invoice()
+    expect((await undo(await refunds.book(invoiceId, '40.00'))).body.outcome).toBe('done')
+    const other = await refundsIn(program)
+    const waiting = await other.ask(invoiceId, '40.00')
+    if (waiting.kind !== 'waiting') throw new Error(JSON.stringify(waiting))
+    const lena = await addPerson(program, 'Lena', { finance: ['finance-lead'] })
+    expect((await decide(lena, waiting.approvalId, { answer: 'no', reason: 'The parcel came in time.' })).body).toMatchObject({ outcome: 'taken' })
+    expect(await other.ask(invoiceId, '40.00', waiting.approvalId)).toMatchObject({ kind: 'refused', code: 'approval_refused' })
+    expect(inLedgerly(invoiceId)).toEqual(['cancelled'])
+  })
+})
+
 describe('who may', () => {
   test('an operator takes it back, an auditor looks, and nobody else hears that it is there', async () => {
     const receipt = await refunds.book(await invoice(), '40.00')

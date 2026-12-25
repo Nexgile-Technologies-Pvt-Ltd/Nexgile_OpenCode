@@ -34,12 +34,14 @@ test('a limit says what is left before and after, and that it is not enough', ()
   for (const per of ['hour', 'day', 'week', 'month', 'case']) for (const texts of [en, de]) expect(limitWords(texts, { ...LIMIT, per }).limit).not.toBe('')
 })
 
-test('who asks for a person: the action, a rule, or the check of the content', () => {
+test('who asks for a person: the action, a rule, a check of the Runtime, or that it was taken back before', () => {
   expect(askerOf(en, 'action:book-refund', NAMES)).toBe('The action “Book a refund” asks for a person.')
   expect(askerOf(en, 'rule:who-approves', NAMES)).toBe('The rule “Who approves” asks for a person.')
   expect(askerOf(en, 'action:gone', NAMES)).toBe('The action “gone” asks for a person.')
   expect(askerOf(en, 'content-check', NAMES)).toStartWith('The check of the content')
   expect(askerOf(en, 'documents-check', NAMES)).toStartWith('This rests on documents')
+  expect(askerOf(en, 'taken-back-check', NAMES)).toStartWith('A person has to say')
+  expect(askerOf(de, 'taken-back-check', NAMES)).toStartWith('Ein Mensch muss')
 })
 
 test('a role of the Runtime has its name, and one of a package is read as words', () => {

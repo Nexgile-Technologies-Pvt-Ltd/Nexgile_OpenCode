@@ -32849,6 +32849,7 @@
   "studio.try.ask.back": "Back",
   "studio.try.ask.byContent": "The check of what goes in and out asks for it.",
   "studio.try.ask.byDocuments": "It rests on documents, and nothing has held it to what approved ones say.",
+  "studio.try.ask.byTakenBack": "It was done before, and a person took it back.",
   "studio.try.ask.may": "May “{{action}}” be done?",
   "studio.try.ask.no": "No",
   "studio.try.ask.noFile": "A try takes no file. If the question needs one, stop here.",

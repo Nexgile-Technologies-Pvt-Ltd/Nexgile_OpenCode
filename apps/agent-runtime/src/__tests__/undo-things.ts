@@ -1,7 +1,7 @@
 /** The example `refund` whose refunds can be taken back: `cancel-refund` cancels one in Ledgerly. For the tests of the program and of the Console. */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { JsonObject, RunScope } from '@nexgile/agent-runtime/contracts'
+import type { ActionResult, RunScope } from '@nexgile/agent-runtime/contracts'
 import { openConnections } from '@nexgile/agent-runtime/store/testing'
 import { DEV_LEDGERLY, type FakeBusiness } from '../../../../infra/dev/fake-business.ts'
 import type { Program } from '../program.ts'
@@ -70,7 +70,9 @@ export const refundsOf = (business: FakeBusiness, invoiceId: string): string[] =
 
 export interface Refunds {
   scope: RunScope
-  /** Books a refund for an invoice as the workflow does, and gives its receipt. */
+  /** Asks for a refund of an invoice as the workflow does, once. */
+  ask(invoiceId: string, amount: string, approvalId?: string): Promise<ActionResult>
+  /** Books it, with the yes of a finance lead when it needs one, and gives its receipt. */
   book(invoiceId: string, amount: string): Promise<string>
 }
 
@@ -84,18 +86,22 @@ export async function refundsIn(program: Program, { isFinal = false }: { isFinal
   })
   const scope = await scopeOf(program, await openRun(program, { release: { id: releaseId, package: 'refund' } }))
   await openConnections(runtime.store, 'finance', (await runtime.releases.load('finance', scope.releaseDigest))!)
+  const ask: Refunds['ask'] = (invoiceId, amount, approvalId) =>
+    runtime.gateway.act({
+      scope, requestKey: `book-${invoiceId}`, tool: { kind: 'action', id: 'book-refund' }, input: { invoiceId, amount, reason: 'late' }, agentId: null, forPerson: null, observationIds: [],
+      ...(approvalId !== undefined && { approvalId }),
+    })
   return {
     scope,
+    ask,
     async book(invoiceId, amount) {
-      const input: JsonObject = { invoiceId, amount, reason: 'late' }
-      const request = { scope, requestKey: `book-${invoiceId}`, tool: { kind: 'action' as const, id: 'book-refund' }, input, agentId: null, forPerson: null, observationIds: [] }
-      let result = await runtime.gateway.act(request)
+      let result = await ask(invoiceId, amount)
       if (result.kind === 'waiting') {
         const { approvalId } = result
         const { id: person } = await addPerson(program, 'lead', { finance: ['finance-lead'] })
         const said = await runtime.approvals.decide({ areaId: 'finance', approvalId, person, answer: 'yes', reason: null })
         if (said.kind !== 'taken') throw new Error(JSON.stringify(said))
-        result = await runtime.gateway.act({ ...request, approvalId })
+        result = await ask(invoiceId, amount, approvalId)
       }
       if (result.kind !== 'done') throw new Error(JSON.stringify(result))
       return result.receipt

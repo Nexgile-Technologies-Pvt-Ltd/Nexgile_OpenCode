@@ -46,6 +46,16 @@ test('the limits with what is left of them, and why it asks', () => {
   ])
 })
 
+test('it was done before, and somebody took it back', () => {
+  const takenBack = { attemptId: 'attempt-2', person: 'otto', at: '2027-01-04T09:00:00.000Z' }
+  expect(shownText({ ...request, askedBy: 'taken-back-check', takenBack }).split('\n').slice(3, 6)).toEqual([
+    'Asked for by: taken-back-check',
+    'Done before, and taken back by otto at 2027-01-04T09:00:00.000Z. A yes does it once more.',
+    'Case: case-1',
+  ])
+  expect(shownText({ ...request, takenBack: { ...takenBack, person: null } })).toContain('\nDone before, and taken back at 2027-01-04T09:00:00.000Z.')
+})
+
 test('text from outside cannot begin a line that looks like ours', () => {
   const amounts = shownText(request).split('\n').filter(l => l.startsWith('Amount:'))
   expect(amounts).toEqual(['Amount: 800.00 EUR'])

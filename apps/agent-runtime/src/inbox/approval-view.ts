@@ -65,6 +65,8 @@ export const ApprovalView = z.object({
   askedBy: z.string(),
   /** It rests on documents, and nobody has held what is done to what approved ones say. */
   hasOpenDocuments: z.boolean(),
+  /** The same was done before, and this person has taken it back. A yes does it once more. */
+  takenBack: z.object({ person: z.string().nullable(), at: Time }).nullable(),
   because: z.string().nullable(),
   ownAllowed: z.string().nullable(),
   /** The package lets equal small ones be decided at once, for this reason. */
@@ -179,7 +181,7 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
   return {
     id, state: row.state, values: sight, title: shows ? row.title : '', action: request?.actionId ?? '', takesBack: isUndoKey(row.requestKey), effect: row.effect, amount: shows ? row.amount : null,
     limits: limits.map(limitView), input: request ? (inOrder(action?.input, request.input) as JsonObject) : {}, inputTitles: titlesOf(action?.input), seen: seen.map((one) => ({ ...one, ...readable(pack, one) })),
-    askedBy: row.rule, hasOpenDocuments: request?.hasOpenDocuments ?? false, because: request?.because ?? null, ownAllowed: row.ownAllowed, together: request?.together ?? null,
+    askedBy: row.rule, hasOpenDocuments: request?.hasOpenDocuments ?? false, takenBack: await takenBackOf(runtime, area, request), because: request?.because ?? null, ownAllowed: row.ownAllowed, together: request?.together ?? null,
     peopleNeeded: row.peopleNeeded, role: row.role, standIn: row.standIn, standInAskedAt: row.standInAskedAt, handedOverBy: row.handedOverBy && (names[row.handedOverBy] ?? row.handedOverBy),
     askedAt: row.askedAt, until: row.standInAskedAt === null ? row.deadlineAt : row.endsAt, endsAt: row.endsAt, endedAt: row.endedAt, endedReason: shows ? row.endedReason : null,
     replacedBy: newest?.id ?? null,
@@ -194,6 +196,15 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
     you: rightsOf(row, may, found.decisions.some((d) => d.person === personId && d.answer === 'yes')),
     names: pack ? namesOfPackage(pack, run.workflow) : NO_NAMES,
   }
+}
+
+async function takenBackOf(runtime: Runtime, area: string, request: ApprovalRequest | null): Promise<z.input<typeof ApprovalView>['takenBack']> {
+  if (!request?.takenBack) return null
+  const { person } = request.takenBack
+  const at = new Date(request.takenBack.at)
+  if (person === null) return { person, at }
+  const { people } = await runtime.store.inArea(area, (tx) => namesOfIds(tx, { people: [person] }), 'inbox.taken_back')
+  return { person: people[person] ?? person, at }
 }
 
 /** What a system was asked and what it answered, as the package of the run describes both. */
