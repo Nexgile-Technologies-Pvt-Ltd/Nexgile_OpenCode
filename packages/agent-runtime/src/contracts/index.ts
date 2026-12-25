@@ -22,6 +22,7 @@ export {
   CONTENT_MARKS,
   CONTENT_PLACES,
   CONTENT_RULES,
+  type Checked,
   type ContentAnswer,
   type ContentChecks,
   type ContentFinding,

@@ -1,4 +1,4 @@
-import type { Json } from './json.ts'
+import type { Json, JsonObject } from './json.ts'
 
 /**
  * Where a value is on its way.
@@ -67,6 +67,9 @@ export interface ContentGap {
   by?: string
 }
 
+/** What is left of the type of a value after a check: a text is a text and an object an object, but a card number in it is no number any more. */
+export type Checked<T extends Json> = T extends string ? string : T extends Json[] ? Json[] : T extends JsonObject ? JsonObject : Json
+
 export interface ContentRequest<T extends Json = Json> {
   areaId: string
   /** The signs belong to a case. */
@@ -87,7 +90,7 @@ export interface ContentAnswer<T extends Json = Json> {
    * The only thing that goes on. Whatever the verdict is, a value that the area hides, asks about or refuses is hidden in it, so a caller
    * that forgets the verdict leaks nothing.
    */
-  value: T
+  value: Checked<T>
   found: ContentFinding[]
   marks: ContentMark[]
   /** The case holds something that looks like a hidden order: its next action that changes something waits for a person. */
@@ -99,7 +102,7 @@ export interface ContentAnswer<T extends Json = Json> {
 
 export interface RevealedValue<T extends Json = Json> {
   /** With the true values: for the business system alone, never for a record, a log or a model. */
-  value: T
+  value: Checked<T>
   /** Where a value was put in, and the sign that stood there. This is what the record keeps. */
   revealed: Array<{ path: string; sign: string }>
   /** Signs that this case does not know, or that are not put back. Refuse an action with one: it would write the sign into the system. */
