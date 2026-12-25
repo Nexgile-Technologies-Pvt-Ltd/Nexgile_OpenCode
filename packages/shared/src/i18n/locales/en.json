@@ -10603,6 +10603,8 @@
   "specs.changes.places.changeOf": "Change of {{name}}",
   "specs.changes.places.document": "Document",
   "specs.changes.places.gone": "A document that is no longer there",
+  "specs.changes.places.hidden_one": "And {{count}} change in a document that is not shared with you.",
+  "specs.changes.places.hidden_other": "And {{count}} changes in documents that are not shared with you.",
   "specs.changes.places.hint": "Search a requirement by its words, or a document to add something new or its waiting suggestions.",
   "specs.changes.places.list": "Requirements and documents",
   "specs.changes.places.new": "What is new",

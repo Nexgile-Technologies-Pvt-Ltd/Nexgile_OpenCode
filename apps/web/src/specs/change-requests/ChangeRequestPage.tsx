@@ -57,8 +57,8 @@ import {
   type Field,
   type RequestForm,
 } from './model'
-import { ChangeStateBadge, CostFacts, EffectView, LINK, VerdictList, Words, type ChangesClient, type Place } from './parts'
-import { SuggestionWords, type Documents } from './PlacesField'
+import { ChangedWords, ChangeStateBadge, CostFacts, EffectView, LINK, VerdictList, Words, type ChangesClient, type Place } from './parts'
+import type { Documents } from './PlacesField'
 import { focusField, RequestFields } from './RequestFields'
 
 const BOX = `${SPECS_PANEL} flex min-w-0 flex-col gap-3 p-4 sm:p-5`
@@ -289,14 +289,6 @@ function Draft({ ids, client, detail, effect, at, onSave, onSend, onDelete, onRe
   )
 }
 
-const SUGGESTION_KEYS: Readonly<Record<ChangeRequest['suggestions'][number]['state'], string>> = {
-  pending: 'specs.changes.suggestion.pending',
-  accepted: 'specs.changes.suggestion.accepted',
-  rejected: 'specs.changes.suggestion.rejected',
-  withdrawn: 'specs.changes.suggestion.withdrawn',
-  gone: 'specs.changes.suggestion.gone',
-}
-
 export interface SentViewProps {
   detail: ChangeRequestDetail
   /** Of one that waits: as it is now. */
@@ -358,27 +350,7 @@ export function SentView({ detail, effect, at }: SentViewProps) {
         <Words title={t('specs.changes.form.why')} name="why">{r.why}</Words>
         <Words title={t('specs.changes.form.what')} name="what">{r.what}</Words>
         <Words title={t('specs.changes.form.risk')} name="risk">{r.risk}</Words>
-        {r.places.some((p) => p.words) && (
-          <section className="flex min-w-0 flex-col gap-1">
-            <h3 className="text-label font-semibold">{t('specs.changes.form.places')}</h3>
-            <ul className="flex min-w-0 flex-col gap-1 text-label-sm">
-              {r.places.filter((p) => p.words).map((p, i) => <li key={i} className="min-w-0 wrap-anywhere" dir="auto"><span className="text-foreground/70">{documents.has(p.documentId) ? documentTitle(documents.get(p.documentId)!, t) : t('specs.changes.places.gone')}{p.anchor && ` ${p.anchor}`}: </span>{p.words}</li>)}
-            </ul>
-          </section>
-        )}
-        {r.suggestions.length > 0 && (
-          <section className="flex min-w-0 flex-col gap-1">
-            <h3 className="text-label font-semibold">{t('specs.changes.places.suggestions')}</h3>
-            <ul className="flex min-w-0 flex-col gap-1.5 text-label-sm">
-              {r.suggestions.map((s) => (
-                <li key={s.id} className="flex min-w-0 flex-wrap items-baseline gap-x-2" data-change-suggestion={s.id} data-state={s.state}>
-                  <SuggestionWords before={s.before} after={s.after} />
-                  <span className="text-foreground/70">{t(SUGGESTION_KEYS[s.state])}</span>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
+        <ChangedWords places={r.places} suggestions={r.suggestions} documents={documents} />
       </section>
       <EffectBox title={t(r.state === 'in_review' ? 'specs.changes.effect.title' : 'specs.changes.effect.then')}>
         {r.effect ? <EffectView effect={r.effect} at={at} /> : <p className="text-label-sm">{t('specs.changes.effect.none')}</p>}

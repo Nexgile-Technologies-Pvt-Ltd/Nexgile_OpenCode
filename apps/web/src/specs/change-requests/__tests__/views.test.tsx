@@ -12,8 +12,7 @@ import { en, render, textOf } from '../../__tests__/fixtures'
 import { SentView, type EffectState } from '../ChangeRequestPage'
 import { ChangeRow, QuarterTable, UrgentFixesBeside } from '../ChangeRequestsPage'
 import { Deciders } from '../dialogs'
-import { EffectView, SHOWN, VerdictList } from '../parts'
-import { SuggestionWords } from '../PlacesField'
+import { EffectView, SHOWN, VerdictList, SuggestionWords } from '../parts'
 import { AT, CHECKOUT, detail, effect, FULL, id, PLACE, request, sent } from './fixtures'
 
 const noop = () => undefined
@@ -151,7 +150,7 @@ describe('the outside person', () => {
     const r = sent()
     return GuestChangeRequest.parse({
       id: r.id, key: r.key, projectName: 'Shop', title: r.title, state: 'in_review', decision: null, sentAt: AT, askedBy: r.askedBy, why: r.why, what: r.what, effortDays: r.effortDays, cost: r.cost, newDate: r.newDate, dateStays: false, risk: null,
-      releaseName: 'v1.0', documents: [FULL.documents[0]], hiddenDocuments: 1, totals: FULL.totals, version: 2, verdict: null, ...over,
+      releaseName: 'v1.0', places: [], suggestions: [], hiddenChanges: 0, documents: [FULL.documents[0]], hiddenDocuments: 1, totals: FULL.totals, version: 2, verdict: null, ...over,
     })
   }
   const view = (over: Partial<GuestChangeRequest> = {}) => render(<GuestChangeView request={guest(over)} orgSlug="acme" onDecide={noop} />)
@@ -162,6 +161,16 @@ describe('the outside person', () => {
     expect(text).not.toContain('Refunds')
     expect(hrefs(markup)).toEqual([`/shared/acme/${CHECKOUT.id}`])
     expect(markup).toContain('data-change-action="decide"')
+  })
+  test('reads what changes: the word on a place and the suggestions, and how many more there are elsewhere', () => {
+    const text = textOf(view({
+      what: null,
+      places: [{ documentId: CHECKOUT.id, anchor: '1.1', change: 'changed', words: '14 days become 30' }],
+      suggestions: [{ id: crypto.randomUUID(), documentId: CHECKOUT.id, state: 'pending', before: '24', after: '48' }],
+      hiddenChanges: 2,
+    }))
+    for (const words of ['Checkout: Requirements 1.1: 14 days become 30', en('specs.changes.places.suggestions'), '24', '48', en('specs.changes.places.hidden', { count: 2 })]) expect(text).toContain(words)
+    expect(textOf(view())).not.toContain(en('specs.changes.places.suggestions'))
   })
   test('once decided: their own decision, and no button', () => {
     const markup = view({ state: 'decided', decision: 'refused', verdict: { decision: 'refused', reason: 'Not now.', at: AT } })

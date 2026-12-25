@@ -9,6 +9,7 @@ import { approverName } from '../approvals/model'
 import { nameWords } from '../approvals/name-words'
 import { ShellLink } from '../components/parts'
 import { demandsHref } from '../demands/model'
+import { shownText } from '../editor/shown-text'
 import { STATUS_KEYS } from '../items/model'
 import { specPath, testCasePath, workItemPath } from '../paths'
 import { Fact } from '../releases/parts'
@@ -62,6 +63,58 @@ export function Words({ title, children, name }: { title: string; children: stri
       <h3 className="text-label font-semibold">{title}</h3>
       <p className="min-w-0 max-w-3xl whitespace-pre-wrap wrap-anywhere text-label-sm" dir="auto" data-change-words={name}>{children}</p>
     </section>
+  )
+}
+
+const SUGGESTION_KEYS: Readonly<Record<ChangeRequest['suggestions'][number]['state'], string>> = {
+  pending: 'specs.changes.suggestion.pending',
+  accepted: 'specs.changes.suggestion.accepted',
+  rejected: 'specs.changes.suggestion.rejected',
+  withdrawn: 'specs.changes.suggestion.withdrawn',
+  gone: 'specs.changes.suggestion.gone',
+}
+
+/** What a suggestion takes away and puts in. */
+export function SuggestionWords({ before, after }: { before: string; after: string }) {
+  const { t } = useTranslation()
+  if (!before && !after) return <span>{t('specs.suggestions.panel.noText')}</span>
+  return (
+    <span className="min-w-0 wrap-anywhere" dir="auto">
+      {before && <><span className="sr-only">{t('specs.suggestions.panel.before')} </span><del className="text-foreground/70">{shownText(before, t)}</del> </>}
+      {after && <><span className="sr-only">{t('specs.suggestions.panel.after')} </span><ins className="underline decoration-2 underline-offset-2">{shownText(after, t)}</ins></>}
+    </span>
+  )
+}
+
+/** What a request changes, in its own words: a word on how for a place, and the suggestions it takes over. */
+export function ChangedWords({ places, suggestions, documents, hidden = 0 }: Pick<ChangeRequest, 'places' | 'suggestions'> & { documents: ReadonlyMap<string, OpenPointDocument>; /** How many more there are in documents the reader was not given. */ hidden?: number }) {
+  const { t } = useTranslation()
+  const said = places.filter((p) => p.words)
+  return (
+    <>
+      {said.length > 0 && (
+        <section className="flex min-w-0 flex-col gap-1">
+          <h3 className="text-label font-semibold">{t('specs.changes.form.places')}</h3>
+          <ul className="flex min-w-0 flex-col gap-1 text-label-sm">
+            {said.map((p, i) => <li key={i} className="min-w-0 wrap-anywhere" dir="auto"><span className="text-foreground/70">{documents.has(p.documentId) ? documentTitle(documents.get(p.documentId)!, t) : t('specs.changes.places.gone')}{p.anchor && ` ${p.anchor}`}: </span>{p.words}</li>)}
+          </ul>
+        </section>
+      )}
+      {suggestions.length > 0 && (
+        <section className="flex min-w-0 flex-col gap-1">
+          <h3 className="text-label font-semibold">{t('specs.changes.places.suggestions')}</h3>
+          <ul className="flex min-w-0 flex-col gap-1.5 text-label-sm">
+            {suggestions.map((s) => (
+              <li key={s.id} className="flex min-w-0 flex-wrap items-baseline gap-x-2" data-change-suggestion={s.id} data-state={s.state}>
+                <SuggestionWords before={s.before} after={s.after} />
+                <span className="text-foreground/70">{t(SUGGESTION_KEYS[s.state])}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {hidden > 0 && <p className="text-label-sm text-foreground/70" data-change-hidden-changes={hidden}>{t('specs.changes.places.hidden', { count: hidden })}</p>}
+    </>
   )
 }
 

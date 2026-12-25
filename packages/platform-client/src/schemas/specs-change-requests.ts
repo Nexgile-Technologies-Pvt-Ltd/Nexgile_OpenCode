@@ -398,8 +398,8 @@ export type PhaseChangeRequests = z.infer<typeof PhaseChangeRequests>
 // ---- for an outside person ----
 
 /**
- * What the outside person who decides sees: the request's words, its cost and its effect. Titles only of the documents
- * they were given; the rest of the effect is numbers (`effect.totals`).
+ * What the outside person who decides sees: the request's words, its cost and its effect. Titles, and what changes in a
+ * document, only of those they were given; the rest is numbers (`hiddenChanges`, `hiddenDocuments`, `effect.totals`).
  */
 export const GuestChangeRequest = z.strictObject({
   id: Id,
@@ -418,6 +418,11 @@ export const GuestChangeRequest = z.strictObject({
   dateStays: z.boolean(),
   risk: z.string().max(L.riskChars * 4).nullable(),
   releaseName: z.string().max(400).nullable(),
+  /** What changes in the documents they may see: the places with a word on how, and the suggestions the request takes over. */
+  places: ChangeRequest.shape.places,
+  suggestions: ChangeRequest.shape.suggestions,
+  /** Such places and suggestions in documents they were not given. */
+  hiddenChanges: z.number().int().min(0),
   /** The touched documents they may see, with the requirements that change. */
   documents: ChangeEffect.shape.documents,
   /** Touched documents they were not given. */

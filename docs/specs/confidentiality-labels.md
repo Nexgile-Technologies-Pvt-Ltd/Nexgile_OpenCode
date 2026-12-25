@@ -86,7 +86,7 @@ passages, the pictures, the file's name, what requirements quote from it, and th
 
 - **An answer says what it did not get**: "2 files were left out because of their confidentiality labels." It never says which, since not
   everybody in the chat may know. Only files that the question or its search had to do with are counted.
-- **A person who puts such a file into a question** reads that the agent does not get it, and the question can still be sent.
+- **A person who puts such a file into a question** can still send it. The answer says that the agent did not get the file.
 - **After a stricter rule**, the agent starts without its memory of earlier answers that read the file. The conversation it is given
   says that an answer was left out. People still see these answers in the chat.
 - **Another connection in the same chat**: the agent gets what the new connection may get, and nothing it remembers of the rest.

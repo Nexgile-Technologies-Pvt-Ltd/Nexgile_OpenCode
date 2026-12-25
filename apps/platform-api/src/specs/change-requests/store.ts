@@ -213,7 +213,7 @@ const verdictJson = (v: VerdictRow): ChangeRequestVerdict => ({
 })
 
 const WORDS_CHARS = 400
-async function suggestionsFor(tx: OrgTx, ids: readonly string[]): Promise<ChangeRequestSuggestion[]> {
+export async function suggestionsFor(tx: OrgTx, ids: readonly string[]): Promise<ChangeRequestSuggestion[]> {
   if (ids.length === 0) return []
   const rows = await tx.named('specs.change_requests.suggestions')<{ id: string; documentId: string; status: string; before: string; after: string }>`
     select id, document_id as "documentId", status, left(coalesce(before_text, ''), ${WORDS_CHARS}) as before, left(coalesce(after_text, ''), ${WORDS_CHARS}) as after

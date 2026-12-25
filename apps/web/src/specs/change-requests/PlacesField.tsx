@@ -15,7 +15,7 @@ import type { Choices } from '../sources/choices'
 import { shortened } from '../sources/model'
 import { ChoiceList, useChoices } from '../sources/SourceTarget'
 import { anchorName, CHANGE_KEYS, changeProblem, documentTitle, withPlace, withSuggestions, type FormPlace, type FormSuggestion } from './model'
-import { ChangeKindBadge, type ChangesClient } from './parts'
+import { ChangeKindBadge, SuggestionWords, type ChangesClient } from './parts'
 
 export type Documents = ReadonlyMap<string, OpenPointDocument>
 
@@ -207,17 +207,5 @@ export function PlacesField({ client, orgId, projectId, places, suggestions, doc
         <ChoiceList name="place" searchLabel={t('specs.changes.places.search')} listLabel={t('specs.changes.places.list')} query={query} state={choices.state} empty={t('specs.changes.places.nothing')} fault={null} onQuery={setQuery} onChoose={choose} onRetry={choices.retry} />
       )}
     </section>
-  )
-}
-
-/** What a suggestion takes away and puts in. */
-export function SuggestionWords({ before, after }: { before: string; after: string }) {
-  const { t } = useTranslation()
-  if (!before && !after) return <span>{t('specs.suggestions.panel.noText')}</span>
-  return (
-    <span className="min-w-0 wrap-anywhere" dir="auto">
-      {before && <><span className="sr-only">{t('specs.suggestions.panel.before')} </span><del className="text-foreground/70">{shownText(before, t)}</del> </>}
-      {after && <><span className="sr-only">{t('specs.suggestions.panel.after')} </span><ins className="underline decoration-2 underline-offset-2">{shownText(after, t)}</ins></>}
-    </span>
   )
 }

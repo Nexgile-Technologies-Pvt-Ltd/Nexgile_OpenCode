@@ -47,7 +47,7 @@ import type { SpecsChangeActor } from '../store.ts'
 import { effectSignature, workOutEffect, type EffectEnv } from './effect.ts'
 import { finishInTx, type GateEnv } from './gate.ts'
 import { notifyDecided, notifyTurn, type Asked } from './notify.ts'
-import { outsideDeciders } from './outside.ts'
+import { canReadTheChange, outsideDeciders } from './outside.ts'
 import {
   CHANGE_REQUESTS_FLAG,
   changeRequestSettingsOf,
@@ -391,6 +391,8 @@ export async function sendRequest(env: ChangeRequestsEnv, actor: SpecsChangeActo
       if (body.outsideUserId && (!outside || env.flagEnabled?.('specs.guests', { orgId, userId: actor.userId }) === false)) {
         throw invalid('body.outsideUserId', 'must be a person from outside who approves a document of this project')
       }
+      // suggestions on documents they were not given say nothing to them
+      if (outside && !(await canReadTheChange(tx, outside.id, r))) throw new ApiError('change_request_incomplete', undefined, { details: { missing: ['what'] } })
       const rule = outside ? outsideRule(outside.id) : await ruleOf(tx, (await readSettings(tx, projectId))!)
       if (!outside) {
         const short = shortSteps(rule.steps, (s) => peopleIn(people)(s).map((p) => p.userId), { allowSamePerson: rule.allowSamePerson })[0]

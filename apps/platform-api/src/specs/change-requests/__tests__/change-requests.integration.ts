@@ -843,7 +843,7 @@ describe('a person from outside who decides', () => {
     await item(spec, 'Pay', ['1.1'])
     const { grantId } = await give(spec, P.guest)
     const other = await give(spec, P.otherGuest, 'commenter')
-    const { request, deciders } = await create(projectId, full(spec, { places: [{ documentId: spec.docs.requirements!, anchor: '1.1', change: 'changed' }, { documentId: hidden.docs.requirements!, anchor: '2', change: 'removed' }] }))
+    const { request, deciders } = await create(projectId, full(spec, { places: [{ documentId: spec.docs.requirements!, anchor: '1.1', change: 'changed', words: '14 days' }, { documentId: hidden.docs.requirements!, anchor: '2', change: 'removed', words: 'not theirs to read' }] }))
     // a Commenter approves nothing, so they cannot decide either
     expect(deciders!.outside).toEqual([{ id: P.guest.userId, name: expect.any(String), domain: 'client.test' }])
     for (const outsideUserId of [P.otherGuest.userId, P.viewer.userId, crypto.randomUUID()]) expect((await act(P.editor, request, 'send', { version: request.version, outsideUserId })).status).toBe(400)
@@ -858,6 +858,8 @@ describe('a person from outside who decides', () => {
     const seen = GuestChangeRequest.parse((await asGuest(P.guest, `/${sent.id}`)).body)
     expect([seen.cost, seen.effortDays, seen.hiddenDocuments, seen.verdict]).toEqual([{ amount: 3600, currency: 'EUR' }, 4.5, 1, null])
     expect(seen.documents.map((d) => d.document.id)).toEqual([spec.docs.requirements!])
+    expect([seen.places, seen.hiddenChanges]).toEqual([[{ documentId: spec.docs.requirements!, anchor: '1.1', change: 'changed', words: '14 days' }], 1])
+    expect(JSON.stringify(seen)).not.toContain('not theirs to read')
     expect(JSON.stringify(seen)).not.toContain(hidden.slug)
     expect(JSON.stringify(seen)).not.toContain(P.owner.userId)
     for (const who of [P.otherGuest, P.owner, P.editor, P.outsider]) expect([(await asGuest(who, `/${sent.id}`)).status, (await asGuest(who, `/${sent.id}/decisions`, 'POST', { decision: 'accepted', reason: 'x', version: sent.version })).status]).toEqual([404, 404])
@@ -877,6 +879,25 @@ describe('a person from outside who decides', () => {
     await w.t.admin`update org_guest_grants set ended_at = now() where id in (${grantId}, ${other.grantId})`
     expect((await asGuest(P.guest, `/${sent.id}`)).status).toBe(404)
     expect((await get(sent)).request.verdicts[0]).toMatchObject({ guestDomain: 'client.test', by: { name: expect.any(String) } })
+  })
+
+  test('reads what a request of suggestions alone changes, on the documents they were given; without any of those it needs words', async () => {
+    const projectId = await aProject()
+    const [spec, hidden] = [await aSpec(projectId), await aSpec(projectId)]
+    const guest = await w.signIn(uniqueEmail('dana', 'client.test'))
+    await give(spec, guest)
+    const [theirs, other] = [await suggest(spec, 'five days', 'two days'), await suggest(hidden, 'five days', 'seven weeks')]
+    const ask = async (suggestionIds: string[], what: string | null) => (await create(projectId, full(spec, { places: [], suggestionIds, what }))).request
+    const alone = await ask([other], null)
+    expect(await act(P.editor, alone, 'send', { version: alone.version, outsideUserId: guest.userId })).toMatchObject({ status: 422, body: { error: { code: 'change_request_incomplete', details: { missing: ['what'] } } } })
+    // the project's own people open the document
+    await send(alone)
+    const read = async (sent: { id: string }) => GuestChangeRequest.parse((await asGuest(guest, `/${sent.id}`)).body)
+    const both = await read(await send(await ask([theirs, other], null), { outsideUserId: guest.userId }))
+    expect([both.what, both.suggestions, both.hiddenChanges]).toEqual([null, [{ id: theirs, documentId: spec.docs.requirements!, state: 'pending', before: 'five days', after: 'two days' }], 1])
+    expect(JSON.stringify(both)).not.toContain('seven weeks')
+    const inWords = await read(await send(await ask([other], 'Pay back later.'), { outsideUserId: guest.userId }))
+    expect([inWords.what, inWords.suggestions, inWords.hiddenChanges]).toEqual(['Pay back later.', [], 1])
   })
 })
 

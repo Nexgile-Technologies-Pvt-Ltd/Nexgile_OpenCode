@@ -1,8 +1,8 @@
 /**
  * SCP-3 with SGN-2: a change request decided by one person from outside, a guest of the organisation who approves at
  * least one document of the project now. They see the request they were asked to decide, its cost and its effect: the
- * documents they were given by name, the others as a number, because a guest never learns of a document that was not
- * given to them (docs/adr/0025-guests.md). Once their access ends they see nothing of it any more; what they decided
+ * documents they were given by name and with what changes in them, the others as a number, because a guest never learns of
+ * a document that was not given to them (docs/adr/0025-guests.md). Once their access ends they see nothing of it any more; what they decided
  * stays with the name and the mail domain it was given with.
  */
 import type { OrgTx } from '@nexgile/db'
@@ -12,7 +12,7 @@ import { ApiError } from '../../http/errors.ts'
 import { guestSigner } from '../guests/approvers.ts'
 import type { SpecsChangeActor } from '../store.ts'
 import { decideLocked, requireChangeRequests, type ChangeRequestsEnv } from './service.ts'
-import { keptEffect, requestsWhere, verdictsOf, type ChangeRequestRow } from './store.ts'
+import { keptEffect, requestsWhere, suggestionsFor, verdictsOf, type ChangeRequestRow } from './store.ts'
 
 export interface OutsidePerson {
   id: string
@@ -64,11 +64,22 @@ export async function listForGuest(tx: OrgTx, userId: string): Promise<GuestChan
   }
 }
 
+/** Whether this guest can read what should change: in words, or in a suggestion on a document they were given. */
+export async function canReadTheChange(tx: OrgTx, userId: string, r: ChangeRequestRow): Promise<boolean> {
+  if (r.what) return true
+  const { documents } = await givenTo(tx, userId)
+  return (await suggestionsFor(tx, r.suggestionIds)).some((s) => documents.has(s.documentId))
+}
+
 async function guestJson(tx: OrgTx, userId: string, r: ChangeRequestRow, given: Given): Promise<GuestChangeRequest> {
   const effect = keptEffect(r)
   const projectName = (await projectNames(tx, [r.projectId])).get(r.projectId)
   if (!effect || projectName === undefined) throw new ApiError('not_found')
   const documents = effect.documents.filter((d) => given.documents.has(d.document.id))
+  // a guest reads the suggestions on a document they were given (guests.md), so they may read these here
+  const changes = { places: r.places.filter((p) => p.words), suggestions: await suggestionsFor(tx, r.suggestionIds) }
+  const places = changes.places.filter((p) => given.documents.has(p.documentId))
+  const suggestions = changes.suggestions.filter((s) => given.documents.has(s.documentId))
   const own = ((await verdictsOf(tx, [r.id])).get(r.id) ?? []).find((v) => v.userId === userId)
   return {
     id: r.id,
@@ -87,6 +98,9 @@ async function guestJson(tx: OrgTx, userId: string, r: ChangeRequestRow, given: 
     dateStays: r.dateStays,
     risk: r.risk,
     releaseName: r.releaseName,
+    places,
+    suggestions,
+    hiddenChanges: changes.places.length - places.length + changes.suggestions.length - suggestions.length,
     documents,
     hiddenDocuments: effect.documents.length - documents.length,
     totals: effect.totals,

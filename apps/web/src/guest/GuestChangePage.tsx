@@ -18,7 +18,7 @@ import { useSession } from '../shell/session'
 import { useShellTitle } from '../shell/titles'
 import { DecideDialog } from '../specs/change-requests/dialogs'
 import { changeProblem, DECISION_KEYS, shownState } from '../specs/change-requests/model'
-import { ChangeStateBadge, CostFacts, EffectView, Words, type ChangesClient } from '../specs/change-requests/parts'
+import { ChangedWords, ChangeStateBadge, CostFacts, EffectView, Words, type ChangesClient } from '../specs/change-requests/parts'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../specs/components/parts'
 import { Fact } from '../specs/releases/parts'
 import { useVersionTimes } from '../specs/versions/parts'
@@ -151,6 +151,7 @@ export function GuestChangeView({ request: r, orgSlug, onDecide }: { request: Gu
         <Words title={t('specs.changes.form.why')} name="why">{r.why}</Words>
         <Words title={t('specs.changes.form.what')} name="what">{r.what}</Words>
         <Words title={t('specs.changes.form.risk')} name="risk">{r.risk}</Words>
+        <ChangedWords places={r.places} suggestions={r.suggestions} documents={new Map(r.documents.map((d) => [d.document.id, d.document]))} hidden={r.hiddenChanges} />
       </section>
       <section aria-labelledby="guest-change-effect" className="flex min-w-0 flex-col gap-3" data-change-effect-box="">
         <h2 id="guest-change-effect" className="text-label-lg font-semibold">{t(r.state === 'in_review' ? 'specs.changes.effect.title' : 'specs.changes.effect.then')}</h2>

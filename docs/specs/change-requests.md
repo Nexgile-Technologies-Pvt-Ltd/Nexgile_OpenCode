@@ -55,8 +55,10 @@ then hold for requests, with the rule for its Requirements phase. The rule is ke
 template that changes later changes nothing for requests already on their way.
 
 Whoever sends the request can also ask **one person from outside**: a [guest](guests.md) who is an Approver of a document of
-the project. That person alone decides. They see the request's words, its cost and its effect, the documents they were given
-by name and the others as a number.
+the project. That person alone decides. They see the request's words, its cost and its effect. The documents they were given
+stand there by name, with what changes in them: your words on how, and the suggestions the request takes over. Of the others
+they see only how many there are. So a request whose suggestions all stand on documents they were not given needs **What
+should change** in words before it can be sent to them.
 
 A decision needs a reason. **Accept** counts until every step has its approvals; **Refuse** and **Postpone** by anyone whose
 turn it is end it at once. The people whose turn it is are told, and so are the writer and the sender once it is decided
