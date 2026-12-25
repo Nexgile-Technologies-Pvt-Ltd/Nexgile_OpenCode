@@ -98,6 +98,7 @@ export function UnknownPage({ place, id }: { place: InboxPlace; id: string }) {
                 <LongText text={view.system.message} />
               </OutsideBox>
             )}
+            {view.system.values === 'other_person' && <Notice>{t('inbox.unknown.other_person', { person: visible(view.system.asPerson ?? ''), code: visible(view.system.code) })}</Notice>}
           </Section>
           {view.looks.length > 0 && (
             <Section title={t('inbox.unknown.looks')}>

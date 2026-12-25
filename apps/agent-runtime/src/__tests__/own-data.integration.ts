@@ -143,7 +143,7 @@ describe('a run in the name of Mia, who has no role for values', () => {
     expect(events.filter(({ event }: { event: RunEvent }) => 'problem' in event && event.problem !== null).map(({ event }: { event: { type: string; problem: JsonObject } }) => [event.type, event.problem])).toEqual([
       ['action.refused', { code: 'server_error', by: 'system', message: '' }], ['step.finished', { code: 'server_error', by: null, message: '' }], ['run.finished', { code: 'server_error', by: null, message: '' }],
     ])
-    expect(await wholeOf(run, who.operator)).toContain(OTHERS)
+    expect(await wholeOf(run, who.auditor)).toContain(OTHERS)
   })
 
   test('an agent that a system has refused can repeat what it said: after that nothing it has made is certain, unless it was her own system', async () => {

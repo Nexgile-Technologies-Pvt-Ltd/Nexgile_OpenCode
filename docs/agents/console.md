@@ -173,7 +173,7 @@ When a run waits for the [own account of a person](person-access.md), the questi
 
 ### A result that nobody knows
 
-When a system did not say whether an action happened, and the Runtime cannot ask it, a person has to look there (`inbox/unknown`). The page shows what was sent, with which number the system got it, and what the system said last. The person says "It happened", "It did not happen" or "I cannot tell", and writes where they looked and what they saw. After "I cannot tell" it stays open, and the next person reads the sentence. Operators answer, auditors read. What turned out otherwise later (it happened after all, or twice) stands in the same list until an operator has taken note of it.
+When a system did not say whether an action happened, and the Runtime cannot ask it, a person has to look there (`inbox/unknown`). The page shows what was sent, with which number the system got it, and what the system said last. The person says "It happened", "It did not happen" or "I cannot tell", and writes where they looked and what they saw. After "I cannot tell" it stays open, and the next person reads the sentence. Operators answer, auditors read. When the system was asked with the own access of a person, only this person and auditors read what it said; the others read its code and whose access it was. What turned out otherwise later (it happened after all, or twice) stands in the same list until an operator has taken note of it.
 
 ## Starts
 

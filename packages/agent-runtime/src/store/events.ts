@@ -169,6 +169,8 @@ export interface FailedRequest {
   runId: string
   /** The event that says so. */
   number: number
+  /** The event with what was asked. */
+  asked: number
   requestKey: string
   step: string
   tool: ToolRef
@@ -187,12 +189,13 @@ export async function failedRequests(tx: AreaTx, runId: string): Promise<FailedR
       select id from up where parent_run_id is null
       union all select r.id from runs r join family f on r.parent_run_id = f.id where r.area_id = ${tx.area}
     )
-    select run_id as "runId", number, request_key as "requestKey", asked->>'step' as step, asked->'tool'->>'kind' as kind, asked->'tool'->>'id' as id, asked->>'forPerson' as "forPerson", asked->>'agentId' is not null as "isOfAgent"
+    select run_id as "runId", number, asked_at as asked, request_key as "requestKey", asked->>'step' as step, asked->'tool'->>'kind' as kind, asked->'tool'->>'id' as id, asked->>'forPerson' as "forPerson", asked->>'agentId' is not null as "isOfAgent"
     from (
       select e.run_id, e.number, e.type, e.details->>'requestKey' as request_key,
-        first_value(case when e.type = 'action.asked' then e.details end) over (partition by e.run_id, e.details->>'requestKey' order by e.number) as asked
+        first_value(case when e.type = 'action.asked' then e.details end) over w as asked, first_value(e.number) over w as asked_at
       from run_events e join family f on e.run_id = f.id
       where e.area_id = ${tx.area} and e.type in ('action.asked', 'action.refused', 'action.failed', 'action.unknown')
+      window w as (partition by e.run_id, e.details->>'requestKey' order by e.number)
     ) one
     where type <> 'action.asked' and asked is not null
     order by run_id, number`

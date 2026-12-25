@@ -1056,6 +1056,7 @@
   "inbox.unknown.note.more": "It leaves the list then, and stays in the record.",
   "inbox.unknown.noted": "Somebody has taken note of it.",
   "inbox.unknown.one": "Did “{{action}}” happen?",
+  "inbox.unknown.other_person": "Hidden from you: the system was asked with the access of {{person}}, and only {{person}} and auditors see what it said. Its code is “{{code}}”.",
   "inbox.unknown.saidDone": "The system said that it was done, but its answer could not be read.",
   "inbox.unknown.saw": "Your answer",
   "inbox.unknown.saw.cannot_tell": "I cannot tell",

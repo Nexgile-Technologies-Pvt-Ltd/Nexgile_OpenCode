@@ -3,11 +3,13 @@
  * people said who looked. The ledger holds them (GTW-3); a person answers here.
  */
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
+import { mayQuoteSystem } from '@nexgile/agent-runtime/gateway'
 import type { LedgerAttempt } from '@nexgile/agent-runtime/ledger'
 import { getRelease, getRunFacts, listRuns, namesOfIds, placesOfLooks } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { Id, RunNames, runNames, Time } from '../http/fields.ts'
 import { PackageNames } from '../runs/package-names.ts'
+import { looksAs, type Reader } from '../runs/others-data.ts'
 import { namesOfRun, packageOf } from '../runs/packages.ts'
 import type { Runtime } from '../runtime.ts'
 import { RunOf, runOf } from './run-of.ts'
@@ -41,8 +43,12 @@ export const UnknownView = z.object({
   sentAt: Time.nullable(),
   /** How often it was sent. */
   sent: z.int(),
-  /** What the system says now, as far as it was asked. `at`: when it was asked for the last time. Empty words once a person has said it. */
-  system: z.object({ code: z.string(), message: z.string(), at: Time.nullable(), nextAt: Time.nullable(), saidDone: z.boolean() }),
+  /**
+   * What the system says now, as far as it was asked. `at`: when it was asked for the last time. Empty words once a person has said it.
+   * `asPerson`: with whose own access it was asked. Then its words are for this person and for auditors: `other_person` says that the reader
+   * is neither.
+   */
+  system: z.object({ code: z.string(), message: z.string(), at: Time.nullable(), nextAt: Time.nullable(), saidDone: z.boolean(), asPerson: z.string().nullable(), values: z.enum(['shown', 'other_person']) }),
   /** Who has looked and could not tell, the oldest first. */
   looks: z.array(z.object({ person: z.string(), at: Time, where: z.string(), words: z.string() })),
   /** Who said how it ended. `saw`: where they looked, and their sentence. */
@@ -81,7 +87,7 @@ export async function unknownLines(runtime: Runtime, area: string): Promise<Unkn
   })
 }
 
-export async function unknownView(runtime: Runtime, area: string, id: string, isOperator: boolean): Promise<UnknownView | null> {
+export async function unknownView(runtime: Runtime, area: string, id: string, { isOperator, ...reader }: Reader & { isOperator: boolean }): Promise<UnknownView | null> {
   const { ledger, record, store } = runtime
   const attempt = await ledger.get(area, id)
   // everything else is not a matter for a person, and stands in the run
@@ -98,14 +104,21 @@ export async function unknownView(runtime: Runtime, area: string, id: string, is
   const looks = events.flatMap(({ at, event }) => (event.type === 'action.looked_for' ? [{ person: event.person, at: new Date(at), where: event.where, words: event.words }] : []))
   const said = attempt.settledBy
   const sayer = said?.actor.kind === 'person' ? said.actor.id : null
-  const { people } = await store.inArea(area, (tx) => namesOfIds(tx, { people: [...new Set([...looks.map(({ person }) => person), ...(sayer ? [sayer] : [])])] }), 'inbox.unknown')
-  const { contradiction, problem } = attempt
+  const { contradiction } = attempt
+  // the sentence of a person stands in `answered`
+  const problem = sayer ? null : attempt.problem
+  const forPerson = typeof attempt.note?.forPerson === 'string' ? attempt.note.forPerson : null
+  const asPerson = forPerson !== null && looksAs(await packageOf(runtime, area, found.release), attempt.actionId) !== 'itself' ? forPerson : null
+  const isHidden = !reader.isAuditor && asPerson !== null && asPerson !== reader.person && problem !== null && mayQuoteSystem(problem)
+  const { people } = await store.inArea(area, (tx) => namesOfIds(tx, { people: [...new Set([...looks.map(({ person }) => person), ...[sayer, asPerson].flatMap((one) => one ?? [])])] }), 'inbox.unknown')
   const isNoted = attempt.notedBy !== null
   return {
     id, state: attempt.state, action: attempt.actionId, values: found.valuesDeleted ? 'deleted' : 'shown', input: attempt.input satisfies JsonObject, key: attempt.key,
     sentKey: attempt.keyIsSent ? attempt.sentKey : null, sentAt: attempt.sentAt, sent: attempt.sent,
-    // the sentence of a person stands in `answered`
-    system: { code: sayer ? '' : (problem?.code ?? ''), message: sayer ? '' : (problem?.message ?? ''), at: attempt.lookedAt, nextAt: attempt.lookAt, saidDone: attempt.isAnswered },
+    system: {
+      code: problem?.code ?? '', message: isHidden ? '' : (problem?.message ?? ''), at: attempt.lookedAt, nextAt: attempt.lookAt, saidDone: attempt.isAnswered,
+      asPerson: asPerson && (people[asPerson] ?? asPerson), values: isHidden ? 'other_person' : 'shown',
+    },
     looks: looks.map((look) => ({ ...look, person: people[look.person] ?? look.person })),
     answered: sayer === null ? null : { person: people[sayer] ?? sayer, saw: said!.saw, at: new Date(attempt.changedAt) },
     contradiction: contradiction && { kind: contradiction.kind, message: contradiction.message, at: new Date(contradiction.at), times: contradiction.times, isNoted },

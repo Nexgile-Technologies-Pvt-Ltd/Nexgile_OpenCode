@@ -25429,6 +25429,19 @@
                         },
                         "saidDone": {
                           "type": "boolean"
+                        },
+                        "asPerson": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "values": {
+                          "type": "string",
+                          "enum": [
+                            "shown",
+                            "other_person"
+                          ]
                         }
                       },
                       "required": [
@@ -25436,7 +25449,9 @@
                         "message",
                         "at",
                         "nextAt",
-                        "saidDone"
+                        "saidDone",
+                        "asPerson",
+                        "values"
                       ],
                       "additionalProperties": false
                     },
@@ -26021,6 +26036,19 @@
                             },
                             "saidDone": {
                               "type": "boolean"
+                            },
+                            "asPerson": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "values": {
+                              "type": "string",
+                              "enum": [
+                                "shown",
+                                "other_person"
+                              ]
                             }
                           },
                           "required": [
@@ -26028,7 +26056,9 @@
                             "message",
                             "at",
                             "nextAt",
-                            "saidDone"
+                            "saidDone",
+                            "asPerson",
+                            "values"
                           ],
                           "additionalProperties": false
                         },
@@ -26603,6 +26633,19 @@
                             },
                             "saidDone": {
                               "type": "boolean"
+                            },
+                            "asPerson": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "values": {
+                              "type": "string",
+                              "enum": [
+                                "shown",
+                                "other_person"
+                              ]
                             }
                           },
                           "required": [
@@ -26610,7 +26653,9 @@
                             "message",
                             "at",
                             "nextAt",
-                            "saidDone"
+                            "saidDone",
+                            "asPerson",
+                            "values"
                           ],
                           "additionalProperties": false
                         },

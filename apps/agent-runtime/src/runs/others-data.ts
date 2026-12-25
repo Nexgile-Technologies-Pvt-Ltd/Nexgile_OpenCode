@@ -2,13 +2,15 @@
  * What a run has read with the own access of a person (docs/agents/person-access.md). The business system showed it to them, and may not show
  * it to an operator here. So it is for this person, and for auditors, because the record has to say on what a decision rests. It covers the
  * answer itself, the words with which the system has refused, and what rests on them: the output of a step, why it has failed, the values of a
- * rule, what another read or a helper was asked with, and the output of the run.
+ * rule, what another read or a helper was asked with, the words with which that one was refused, because they can repeat it, and the output of
+ * the run. When nobody knows what became of an action, the read that looks for it can use the own access of a person too: then the same holds
+ * for what the system said to it.
  *
  * What an action was called with stays to be seen: whoever approves it, or finds out what became of it, has to know that. So does the text of a
  * question: it was written for whoever is asked.
  */
 import type { RunEvent, ToolRef } from '@nexgile/agent-runtime/contracts'
-import { changedData } from '@nexgile/agent-runtime/gateway'
+import { changedData, mayQuoteSystem } from '@nexgile/agent-runtime/gateway'
 import { askedAfter, failedRequests, getRunFacts, madeFor, readForOthers, restingOn, rulesWithout } from '@nexgile/agent-runtime/store'
 import { checkTemplate, type ExprReference } from '@nexgile/agent-spec/expr'
 import { walkSteps, type AgentPackage } from '@nexgile/agent-spec/schema'
@@ -35,13 +37,17 @@ const NOTHING: OthersData = { isThere: false, receipts: new Set(), isIn: () => f
 export async function othersDataOf(runtime: Runtime, area: string, runId: string, reader: Reader): Promise<OthersData> {
   if (reader.isAuditor) return NOTHING
   const { store } = runtime
-  const all = await store.inArea(area, async (tx) => ({ read: await readForOthers(tx, runId, reader.person), failed: (await failedRequests(tx, runId)).filter(({ tool, forPerson }) => tool.kind === 'read' && forPerson !== null && forPerson !== reader.person) }), 'runs.others_data')
-  if (all.read.length + all.failed.length === 0) return NOTHING
+  const all = await store.inArea(area, async (tx) => ({ read: await readForOthers(tx, runId, reader.person), failed: await failedRequests(tx, runId) }), 'runs.others_data')
+  const failedForOther = all.failed.filter(({ forPerson }) => forPerson !== null && forPerson !== reader.person)
+  if (all.read.length + failedForOther.length === 0) return NOTHING
   const facts = await store.inArea(area, (tx) => getRunFacts(tx, runId), 'runs.others_data')
   const pack = facts && (await packageOf(runtime, area, facts.release.digest))
   const isOwn = ({ tool }: { tool: ToolRef }) => accessOf(pack, tool.id) !== 'itself'
-  const [own, failed] = [all.read.filter(isOwn), all.failed.filter(isOwn)]
-  if (own.length + failed.length === 0) return NOTHING
+  const [own, failed] = [all.read.filter(isOwn), failedForOther.filter(({ tool }) => tool.kind === 'read').filter(isOwn)]
+  // nobody has heard these words, neither a step nor an agent, so nothing rests on them
+  const looked = new Set(failedForOther.flatMap(({ runId: id, requestKey, tool }) => (id === runId && tool.kind === 'action' && looksAs(pack, tool.id) !== 'itself' ? [requestKey] : [])))
+  const isLook = (event: RunEvent): boolean => event.type === 'action.unknown' && looked.has(event.requestKey) && mayQuoteSystem(event.problem)
+  if (own.length + failed.length === 0) return { ...NOTHING, isIn: isLook }
 
   const receipts = new Set(own.map(({ id }) => id))
   // a workflow gives its values to the ones that it starts and takes theirs. Runs from before #1463 do not say which of them rest on what the
@@ -58,6 +64,8 @@ export async function othersDataOf(runtime: Runtime, area: string, runId: string
   // a step that has failed says why in the words of what it has met, and does not say on what they rest
   const begun = Math.min(first ?? Infinity, here[0]?.number ?? Infinity)
   const refused = new Set(here.map(({ requestKey }) => requestKey))
+  // whoever refuses a read can say again what it was asked with
+  for (const one of all.failed) if (one.runId === runId && one.tool.kind === 'read' && (isAll(one.asked) || questions.has(one.asked))) refused.add(one.requestKey)
   return {
     isThere: true,
     receipts,
@@ -72,7 +80,7 @@ export async function othersDataOf(runtime: Runtime, area: string, runId: string
         case 'action.refused':
         case 'action.failed':
         case 'action.unknown':
-          return refused.has(event.requestKey) || (changedData(event.problem)?.some((receipt) => receipts.has(receipt)) ?? true)
+          return refused.has(event.requestKey) || isLook(event) || (changedData(event.problem)?.some((receipt) => receipts.has(receipt)) ?? true)
         case 'step.finished':
           return isAll(number) || event.observationIds.some((id) => receipts.has(id)) || (event.problem !== null && number > begun)
         case 'rule.decided':
@@ -140,6 +148,11 @@ function openSentences(pack: AgentPackage, { workflow: id, isInner }: { workflow
     if (step.kind === 'end' && checkTemplate(step.message ?? '', {}).references.every(isOpen)) open.add(step.id)
   })
   return open
+}
+
+/** With whose account the Runtime looks whether an action happened. As `accessOf`. */
+export function looksAs(pack: AgentPackage | null, action: string): 'person' | 'itself' | null {
+  return pack && Object.hasOwn(pack.actions, action) ? accessOf(pack, pack.actions[action]!.check.read) : null
 }
 
 /** With whose account a read asks its system. An agent that works for a person can also read with an account of the application. Null: without the package nobody can say it. */

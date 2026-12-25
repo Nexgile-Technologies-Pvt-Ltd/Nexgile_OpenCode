@@ -7,7 +7,7 @@ import { moveRun } from '@nexgile/agent-runtime/store'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, call, type TestCaller } from './callers.ts'
-import { askApproval, readBefore } from './inbox-things.ts'
+import { askApproval, readBefore, unknownResult } from './inbox-things.ts'
 import { installedRelease } from './installed-release.ts'
 import { addEvents, recordedRun, scopeOf } from './recorded-run.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
@@ -39,7 +39,25 @@ call: { method: GET, path: "/mails/{mailId}" }
 input: { type: object, properties: { mailId: { type: string, maxLength: 100 } }, required: [mailId] }
 output: { type: object, properties: { text: { type: string } }, required: [text] }
 `
-  release = { package: 'refund', id: await installedRelease(program, { change: { 'connections.yaml': ['    access: itself\n', '    access: itself\n  mailbox: { kind: http, title: Mailbox, access: person }\n'] }, add: { 'ontology/reads/get-mail.yaml': own } }) }
+  const sends = `id: send-mail
+title: Send a mail
+object: invoice
+connection: mailbox
+state: approved
+source: { kind: service, ref: mailbox }
+owner: role:finance-lead
+valid: { from: 2026-01-01, until: null }
+call: { method: POST, path: /mails, body: { mailId: "\${input.mailId}" } }
+input: { type: object, properties: { mailId: { type: string, maxLength: 100 } }, required: [mailId] }
+effect: final
+undo: null
+key: ["\${input.mailId}"]
+key_sent_as: none
+check: { read: get-mail, expect: "len(\${output.text}) > 0" }
+limit: { max: none, reason: Nothing is counted }
+approval: { when: never, reason: Everybody may }
+`
+  release = { package: 'refund', id: await installedRelease(program, { change: { 'connections.yaml': ['    access: itself\n', '    access: itself\n  mailbox: { kind: http, title: Mailbox, access: person }\n'] }, add: { 'ontology/reads/get-mail.yaml': own, 'ontology/actions/send-mail.yaml': sends } }) }
 }, 30_000)
 afterAll(() => t?.drop())
 
@@ -202,11 +220,11 @@ describe('what is said about data that a run has read with the own access of a p
     await add(
       asked('same', { invoiceId: MAIL }), answered('same', `same-${run}`, INVOICE), ended('same', [read, `same-${run}`]),
       asked('other', { invoiceId: INVOICE }), answered('other', `other-${run}`, INVOICE), ended('other', [`other-${run}`]),
-      asked('broken', { invoiceId: MAIL }), failed('broken', INVOICE), ended('broken', [], { problem: { message: MAIL } }),
+      asked('broken', { invoiceId: MAIL }), failed('broken', MAIL), ended('broken', [], { problem: { message: MAIL } }),
       asked('book', { reason: MAIL }, { action: true }),
     )
     // what an action was called with is for whoever finds out what became of it
-    expect(await told(run, who.operator)).toEqual([`action.done mail-${run}`, 'action.asked same', 'step.finished same', 'action.asked broken', 'step.finished broken'].map((line) => `${line} other_person`))
+    expect(await told(run, who.operator)).toEqual([`action.done mail-${run}`, 'action.asked same', 'step.finished same', 'action.asked broken', 'action.refused', 'step.finished broken'].map((line) => `${line} other_person`))
     const inputs = (await eventsOf(run, who.operator)).flatMap((event) => (event.type === 'action.asked' ? [[event.step, event.input]] : []))
     expect(inputs).toEqual([['before', { invoiceId: INVOICE }], ['read', { mailId: 'm-1' }], ['same', {}], ['other', { invoiceId: INVOICE }], ['broken', {}], ['book', { reason: MAIL }]])
     for (const caller of [who.ivan, who.auditor]) expect(await told(run, caller)).toEqual([])
@@ -256,10 +274,70 @@ describe('what is said about data that a run has read with the own access of a p
     expect(events.find((event) => event.type === 'step.finished' && event.step === 'many')).toMatchObject({ problem: { code: 'items_failed', message: '' }, output: null })
   })
 
+  test('a system that refuses a read can repeat what it was asked with, also one that was asked with the account of the application', async () => {
+    const { run, add, mail } = await begin()
+    await add(asked('before', { invoiceId: INVOICE }), failed('before', INVOICE), ended('before', [], { problem: { message: INVOICE } }))
+    const read = await mail()
+    await add(
+      asked('next', { invoiceId: MAIL }, { isOfAgent: true }), failed('next/tool-1', `There is no ${MAIL}`), ended('next', [read], { output: { text: 'no' } }),
+      asked('other', { invoiceId: INVOICE }, { isOfAgent: true }), failed('other/tool-1', `There is no ${INVOICE}`), ended('other', [], { output: { text: 'no' } }),
+    )
+    expect(await hidden(run)).toEqual([`action.done mail-${run}`, 'action.asked next', 'action.refused tool-1', 'step.finished next'])
+    const refusals = (await eventsOf(run, who.operator)).flatMap((event) => (event.type === 'action.refused' ? [event.problem.message] : []))
+    expect(refusals).toEqual([INVOICE, '', `There is no ${INVOICE}`])
+  })
+
+  describe('when nobody knows what became of an action, and the read that looks for it was refused', () => {
+    const NOT_THERE = `The read "get-mail" gave no answer: There is no ${MAIL}`
+    const lost = async (more: Parameters<typeof unknownResult>[1] = {}) => {
+      const { run, add } = await begin()
+      const id = await unknownResult(program, { run, action: 'send-mail', input: { mailId: 'm-1' }, forPerson: who.ivan.id, problem: { code: 'server_refused', message: NOT_THERE }, ...more })
+      return { run, add, page: async (caller: TestCaller) => (await get(`/unknown-results/${id}`, caller)).body.system as { code: string; message: string; asPerson: string | null; values: string }, id }
+    }
+
+    test('this read asks with the own access of Ivan: an operator reads the code and whose access it was, and what comes after it is there', async () => {
+      const { run, add, page } = await lost()
+      await add(ended('book', [], { problem: { code: 'action_unknown', message: 'Nobody knows.' } }), rule('next', { text: INVOICE }), ended('next', [], { output: { text: INVOICE } }))
+      expect(await hidden(run)).toEqual(['action.unknown'])
+      const events = await eventsOf(run, who.operator)
+      expect(events.find(({ type }) => type === 'action.asked')).toMatchObject({ input: { mailId: 'm-1' }, forPerson: who.ivan.id })
+      expect(events.find(({ type }) => type === 'action.unknown')).toMatchObject({ problem: { code: 'server_refused', message: '' } })
+      expect(await page(who.operator)).toMatchObject({ code: 'server_refused', message: '', asPerson: 'Ivan', values: 'other_person' })
+      for (const caller of [who.ivan, who.auditor]) expect(await page(caller)).toMatchObject({ code: 'server_refused', message: NOT_THERE, asPerson: 'Ivan', values: 'shown' })
+    })
+
+    test('nor in the answer when somebody has looked, and who has looked reads their own words', async () => {
+      const { id, page } = await lost()
+      const { body } = await call(program, who.operator, 'POST', `/api/v1/areas/finance/unknown-results/${id}/answer`, { saw: 'cannot_tell', where: 'the mailbox', words: 'I may not see it.' })
+      expect(body).toMatchObject({ outcome: 'taken', result: { system: { message: '', values: 'other_person' }, looks: [{ words: 'I may not see it.' }] } })
+      expect(JSON.stringify(body)).not.toContain(MAIL)
+      await call(program, who.operator, 'POST', `/api/v1/areas/finance/unknown-results/${id}/answer`, { saw: 'happened', where: 'the mailbox', words: 'It is there.' })
+      expect(await page(who.operator)).toMatchObject({ code: '', message: '', values: 'shown' })
+    })
+
+    test('what the Runtime itself says is for operators', async () => {
+      const { run, page } = await lost({ problem: { code: 'not_shown', message: 'The business system said that it did it, and it does not show it.' } })
+      expect(await told(run, who.operator)).toEqual([])
+      expect(await page(who.operator)).toMatchObject({ code: 'not_shown', message: 'The business system said that it did it, and it does not show it.', asPerson: 'Ivan', values: 'shown' })
+    })
+
+    test('this read asks with the account of the application, for the same person: its words are for operators', async () => {
+      const { run, page } = await lost({ action: 'book-refund', input: { invoiceId: 'INV-1' }, problem: { code: 'server_refused', message: INVOICE } })
+      expect(await told(run, who.operator)).toEqual([])
+      expect(await page(who.operator)).toMatchObject({ code: 'server_refused', message: INVOICE, asPerson: null, values: 'shown' })
+    })
+
+    test('and the package cannot be opened any more: nobody can say whose access it was, so the words are not there', async () => {
+      const { run, page } = await lost({ action: 'not-in-the-package' })
+      expect(await told(run, who.operator)).toEqual(['action.unknown other_person'])
+      expect(await page(who.operator)).toMatchObject({ message: '', asPerson: 'Ivan', values: 'other_person' })
+    })
+  })
+
   test('an agent that has heard such words can repeat them, so everything after it counts', async () => {
     const { run, add } = await begin()
-    await add(ended('before', [], { output: { text: INVOICE } }), asked('assess', { mailId: 'm-1' }, { tool: 'get-mail', isOfAgent: true }), failed('assess/tool-1', MAIL), ended('assess', [], { output: { text: MAIL } }), rule('decide', { text: MAIL }), ended('decide', [], { output: { text: MAIL } }), asked('next', { invoiceId: MAIL }), finished({ text: MAIL }))
-    expect(await hidden(run)).toEqual(['action.refused tool-1', 'step.finished assess', 'rule.decided decide', 'step.finished decide', 'action.asked next', 'run.finished'])
+    await add(ended('before', [], { output: { text: INVOICE } }), asked('assess', { mailId: 'm-1' }, { tool: 'get-mail', isOfAgent: true }), failed('assess/tool-1', MAIL), ended('assess', [], { output: { text: MAIL } }), rule('decide', { text: MAIL }), ended('decide', [], { output: { text: MAIL } }), asked('next', { invoiceId: MAIL }), failed('next', `There is no ${MAIL}`), finished({ text: MAIL }))
+    expect(await hidden(run)).toEqual(['action.refused tool-1', 'step.finished assess', 'rule.decided decide', 'step.finished decide', 'action.asked next', 'action.refused', 'run.finished'])
   })
 
   test('which record has changed before an action, and which field', async () => {

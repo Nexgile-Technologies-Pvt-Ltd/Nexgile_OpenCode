@@ -177,9 +177,20 @@ describe('while the area waits', () => {
   })
 })
 
+const textOf = async (questionId: string) => ((await w.people.questions.get('finance', questionId))!.request as unknown as { text: string }).text
+
 describe('when the business system cannot tell', () => {
   beforeEach(() => {
     w.finance.readsFail = { kind: 'not_sent', code: 'no_connection', message: 'No connection.' }
+  })
+
+  test('operators read what it said, and only the code when it was asked with the own access of a person', async () => {
+    expect(await textOf(await asked(book(scope)))).toContain('\nThe read "get-refund" gave no answer: No connection.\n')
+    w.package.reads['get-refund'] = { ...w.package.reads['get-refund']!, connection: 'own-access' }
+    w.restart()
+    const text = await textOf(await asked(book(await w.newRun(), { amount: '10.00', tool: { kind: 'action', id: 'personal-refund' }, forPerson: 'sam' })))
+    expect(text).toContain('\nThe read "get-refund" does not show whether it happened (no_connection). It asked with the own access of a person, so nothing more is told here.\n')
+    expect(text).not.toContain('No connection.')
   })
 
   test('a person has to say it for each action, also when the area is open again', async () => {
@@ -491,8 +502,6 @@ describe('what a person took back', () => {
   })
 
   describe('and both are missing in the backup', () => {
-    const textOf = async (questionId: string) => ((await w.people.questions.get('finance', questionId))!.request as unknown as { text: string }).text
-
     test('the read shows the number of the refund: it waits for a word of its own, also when the area is open', async () => {
       const request = book(scope)
       booked(request, { status: 'canceled' })

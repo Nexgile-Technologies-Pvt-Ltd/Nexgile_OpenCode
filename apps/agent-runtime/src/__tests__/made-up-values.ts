@@ -1,8 +1,10 @@
 /**
- * For `whose-values.integration.ts`: a package of made-up workflows that hand texts from step to step, the one system that they work with, and
- * the model of its agents, which hands on what it has read too. What the system gives says whose it is: `own-mia-12z` was read with the account
- * of Mia, `app--13z` with that of the application.
+ * For `whose-values.integration.ts`: a package of made-up workflows that hand texts from step to step, the one system that they work with, the
+ * functions of an action worker, and the model of its agents, which hands on what it has read too. What a system gives says whose it is:
+ * `own-mia-12z` was read with the account of Mia, `app--13z` with that of the application or by the worker.
  */
+import { boolean, list, optional, text } from '@nexgile/adk'
+import { defineFunction, FunctionFailure, type WorkerFunction } from '@nexgile/adk/worker'
 import { randomFrom, type Random } from '@nexgile/agent-runtime/testing'
 
 export const WORKFLOWS = 24
@@ -11,7 +13,7 @@ const INNER = 6
 export const DECIDES = /^flow-\d*[0369]$/
 
 /**
- * `own`: read with the own access of this person. `app`: read with the account of the application. `did`: the answer of an action. `said`: a
+ * `own`: read with the own access of this person. `app`: read with the account of the application. `did`: the answer of an action, also when the read that looked for it has brought it. `said`: a
  * person has typed it. `in`: this person has started the run with it. `came`: an event has brought it.
  */
 export interface Marks { own: string; app: string; did: string; said: string; in: string; came: string }
@@ -22,8 +24,29 @@ source: { kind: service, ref: made-up }
 owner: role:shop-lead
 valid: { from: 2026-01-01, until: null }
 `
-const TEXT = '{ type: string, maxLength: 200000 }'
-const GIVES = `{ type: object, properties: { text: ${TEXT}, yes: { type: boolean }, list: { type: array, maxItems: 10, items: { type: object, properties: { text: ${TEXT} }, required: [text] } } }, required: [text, yes, list] }`
+const LONGEST = 200_000
+const TEXT = `{ type: string, maxLength: ${LONGEST} }`
+const GIVES = { type: 'object', properties: { text: { type: 'string', maxLength: LONGEST }, yes: { type: 'boolean' }, list: { type: 'array', maxItems: 10, items: { type: 'object', properties: { text: { type: 'string', maxLength: LONGEST } }, required: ['text'] } } }, required: ['text', 'yes', 'list'] }
+const READS = ['read-mine', 'read-ours', 'read-far']
+const FAILS = ['fail-mine', 'fail-ours', 'fail-far']
+/**
+ * Each with its connection, what it calls there, how it is taken back, and the read that looks for it. The system gives no answer to `lost`:
+ * then `look-mine` shows that `act-late` happened, and nobody knows it of the two others, because their read is refused.
+ */
+const ACTIONS = [
+  ['act-mine', 'mine', 'did', 'undo-mine', 'look-mine'],
+  ['act-ours', 'ours', 'did', 'undo-ours', 'look-ours'],
+  ['act-asked', 'ours', 'did', 'undo-ours', 'look-ours'],
+  ['act-far', 'far', 'did', 'undo-far', 'look-far'],
+  ['act-late', 'mine', 'lost', 'undo-mine', 'look-mine'],
+  ['act-lost-mine', 'mine', 'lost', 'undo-mine', 'fail-mine'],
+  ['act-lost-ours', 'ours', 'lost', 'undo-ours', 'fail-ours'],
+  ['undo-mine', 'mine', 'did', null, 'look-mine'],
+  ['undo-ours', 'ours', 'did', null, 'look-ours'],
+  ['undo-far', 'far', 'did', null, 'look-far'],
+] as const
+/** The functions of the worker, for its key. */
+export const FUNCTIONS = ['things', 'looks', 'fails', 'did']
 
 interface Step { [field: string]: unknown; id: string }
 interface ModelRequest { messages: Array<{ role: string }>; tools?: Array<{ function: { name: string } }> }
@@ -54,20 +77,27 @@ class Maker {
     const id = `s${++this.count}`
     const gives = (field = 'text') => seen.push(`\${steps.${id}.output.${field}}`)
     const text = this.text(seen)
-    const kinds = ['read', 'read', 'read', 'act', 'act', 'rule', 'rule', 'ask', 'wait', 'fails', 'agent', 'agent', ...(depth < 3 ? ['choose', 'parallel', 'each', 'repeat'] : []), ...(this.inner > 0 ? ['workflow'] : [])]
+    const kinds = ['read', 'read', 'read', 'act', 'act', 'lost', 'code', 'rule', 'rule', 'ask', 'wait', 'fails', 'agent', 'agent', ...(depth < 3 ? ['choose', 'parallel', 'each', 'repeat'] : []), ...(this.inner > 0 ? ['workflow'] : [])]
     const step: Step = { id, title: id }
     switch (random.pick(kinds)) {
       case 'read':
-        Object.assign(step, { kind: 'read', read: random.pick(['read-mine', 'read-mine', 'read-ours']), with: { text } })
+        Object.assign(step, { kind: 'read', read: random.pick(['read-mine', ...READS]), with: { text } })
         gives()
         break
       case 'fails': {
         const { steps } = this.list(3, seen, 1)
-        Object.assign(step, { kind: 'read', read: random.pick(['fail-mine', 'fail-ours']), with: { text }, on_failure: random.pick(['continue', { steps, then: 'continue' }, { steps, then: 'stop' }, 'stop']) })
+        Object.assign(step, { kind: 'read', read: random.pick(FAILS), with: { text }, on_failure: random.pick(['continue', { steps, then: 'continue' }, { steps, then: 'stop' }, 'stop']) })
         break
       }
       case 'act':
-        Object.assign(step, { kind: 'action', action: random.pick(['act-mine', 'act-ours', 'act-asked']), with: { n: id, text }, on_failure: 'continue' })
+        Object.assign(step, { kind: 'action', action: random.pick(['act-mine', 'act-ours', 'act-asked', 'act-far']), with: { n: id, text }, on_failure: 'continue' })
+        break
+      case 'lost':
+        Object.assign(step, { kind: 'action', action: random.pick(['act-late', 'act-lost-mine', 'act-lost-ours']), with: { n: id, text }, on_failure: 'continue' })
+        break
+      case 'code':
+        Object.assign(step, { kind: 'code', connection: 'far', function: 'things', version: '1', with: { text }, output: GIVES })
+        gives()
         break
       case 'rule':
         Object.assign(step, { kind: 'rule', rule: 'hands-on', with: { text } })
@@ -92,14 +122,14 @@ class Maker {
         Object.assign(step, { kind: 'parallel', branches: [1, 2].map((branch) => ({ id: `b${branch}${id}`, title: 'Branch', steps: this.list(depth + 1, seen, 2).steps })) })
         break
       case 'each': {
-        const from = { id: `${id}r`, title: 'List', kind: 'read', read: random.pick(['read-mine', 'read-ours']), with: { text } }
+        const from = { id: `${id}r`, title: 'List', kind: 'read', read: random.pick(READS), with: { text } }
         const { steps, seen: inside } = this.list(depth + 1, [...seen, '${item.text}'], 2)
         const last = { id: `${id}l`, title: 'Last', kind: 'rule', rule: 'hands-on', with: { text: this.text(inside) } }
         return { id, title: id, kind: 'parallel', branches: [{ id: `b${id}`, title: 'List', steps: [from, { id: `${id}e`, title: 'Each', kind: 'each', items: `\${steps.${id}r.output.list}`, at_once: 2, max: 10, steps: [...steps, last], output: { text: `\${steps.${id}l.output.text}` } }] }] }
       }
       case 'repeat': {
         const { steps, seen: inside } = this.list(depth + 1, seen, 2)
-        const last = { id: `${id}l`, title: 'Last', kind: 'read', read: random.pick(['read-mine', 'read-ours']), with: { text: this.text(inside) } }
+        const last = { id: `${id}l`, title: 'Last', kind: 'read', read: random.pick(READS), with: { text: this.text(inside) } }
         Object.assign(step, { kind: 'repeat', until: `\${steps.${id}l.output.yes}`, max: 4, steps: [...steps, last], output: { text: `\${steps.${id}l.output.text}` } })
         gives()
         break
@@ -169,9 +199,30 @@ export class MadeUpValues {
     }
     const person = request.headers.get('authorization')?.replace('Bearer token-', '')
     if (person === undefined) return Response.json({ error: 'nobody' }, { status: 401 })
-    const whose = pathname === '/did' ? `did-` : person === 'ours' ? 'app-' : `own-${person}`
+    if (pathname === '/lost') return Response.json({ error: { message: `Something broke: ${this.mark('did-')}` } }, { status: 500 })
+    const whose = pathname === '/did' ? 'did-' : person === 'ours' ? 'app-' : `own-${person}`
     if (pathname === '/fails') return Response.json({ error: { message: `No such thing: ${this.mark(whose)}` } }, { status: 422 })
-    return Response.json({ text: this.mark(whose), yes: this.random.below(2) === 0, list: Array.from({ length: this.random.below(3) }, () => ({ text: this.mark(whose) })) })
+    return Response.json(pathname === '/looks' ? this.looks(whose) : this.things(whose))
+  }
+  /** What shows an action has the field of its answer, for whoever reads that answer, and more that nobody asked for. */
+  private looks(whose: string) {
+    return { ...this.things(whose), text: this.mark('did-') }
+  }
+  private things(whose: string) {
+    return { text: this.mark(whose), yes: this.random.below(2) === 0, list: Array.from({ length: this.random.below(3) }, () => ({ text: this.mark(whose) })) }
+  }
+
+  /** What the action worker offers. */
+  functions(): WorkerFunction[] {
+    const any = text({ maxLength: LONGEST })
+    const output = { text: any, yes: boolean(), list: list({ text: any }, { maxItems: 10 }) }
+    return [
+      // a step hands on nothing when the one before it has failed, and a call that fits no worker waits for one that takes it
+      defineFunction({ name: 'things', version: '1', kind: 'read', input: { text: optional(any) }, output, run: () => this.things('app-') }),
+      defineFunction({ name: 'looks', version: '1', kind: 'read', input: { text: any }, output, run: () => this.looks('app-') }),
+      defineFunction({ name: 'fails', version: '1', kind: 'read', input: { text: any }, output, run: ({ text }) => { throw new FunctionFailure(`No such thing: ${this.mark('app-')} for ${text}`, { again: false }) } }),
+      defineFunction({ name: 'did', version: '1', kind: 'action', input: { n: 'text', text: any }, output: { text: any }, run: () => ({ text: this.mark('did-') }) }),
+    ]
   }
 
   /** A model that hands on: it takes a text that it was given, and gives it to a tool or says it. */
@@ -196,13 +247,13 @@ export class MadeUpValues {
     const files: Record<string, string> = {
       'tests/comes-back.yaml': 'id: comes-back\ntitle: Somebody looks\nworkflow: flow-0\ninput: { case: A-1, text: a }\nmust: true\nexpect: { result: over }\n',
       'models.yaml': 'models:\n  main: { description: Hands on. }\n',
-      'connections.yaml': 'connections:\n  mine: { kind: http, title: Mine, access: person }\n  ours: { kind: http, title: Ours, access: itself }\n',
+      'connections.yaml': 'connections:\n  mine: { kind: http, title: Mine, access: person }\n  ours: { kind: http, title: Ours, access: itself }\n  far: { kind: worker, title: Far, access: itself }\n',
       'policies/all.cedar': 'permit (principal is Person, action, resource);\npermit (principal is Workflow, action, resource);\npermit (principal is Agent, action, resource);\n',
       'ontology/objects/thing.yaml': `id: thing\ntitle: Thing\ndescription: Something.\nkey: [text]\nfields: { text: { type: string } }\n${HEAD}`,
       'ontology/rules/hands-on.yaml': `id: hands-on\ntitle: Hands it on\ninput: { type: object, properties: { text: ${TEXT} }, required: [text] }\noutput: { type: object, properties: { text: ${TEXT} }, required: [text] }\nexpressions: { text: "\${input.text}" }\n${HEAD}`,
     }
-    const reads = 'read:read-mine, read:read-ours, read:fail-mine, read:fail-ours, rule:hands-on'
-    for (const [id, more] of [['clerk', `mode: act\ntools: [${reads}, action:act-mine, action:act-ours, action:act-asked]\nteam: { helpers: [{ agent: looker }] }`], ['looker', `mode: read\ntools: [${reads}]`]] as const) files[`agents/${id}.yaml`] = `id: ${id}
+    const reads = [...[...READS, ...FAILS].map((id) => `read:${id}`), 'rule:hands-on'].join(', ')
+    for (const [id, more] of [['clerk', `mode: act\ntools: [${reads}, ${ACTIONS.flatMap(([id]) => (id.startsWith('act-') ? [`action:${id}`] : [])).join(', ')}]\nteam: { helpers: [{ agent: looker }] }`], ['looker', `mode: read\ntools: [${reads}]`]] as const) files[`agents/${id}.yaml`] = `id: ${id}
 title: ${id}
 role: You hand things on.
 instructions: Hand it on.
@@ -213,25 +264,27 @@ output: { type: object, properties: { text: ${TEXT} }, required: [text] }
 budget: { money: { amount: "5.00", currency: EUR } }
 max_model_calls: 20
 `
-    for (const connection of ['mine', 'ours']) for (const [id, path] of [['read', '/things'], ['fail', '/fails']]) files[`ontology/reads/${id}-${connection}.yaml`] = `id: ${id}-${connection}
+    /** What a call says of the system of this connection: a path, or a function of the worker with the same name. */
+    const callOf = (connection: string, name: string, method: string) => connection === 'far' ? `{ function: ${name}, version: "1" }` : `{ method: ${method}, path: /${name}${method === 'POST' ? ', body: { text: "${input.text}" }' : ''} }`
+    for (const connection of ['mine', 'ours', 'far']) for (const [id, name] of [['read', 'things'], ['look', 'looks'], ['fail', 'fails']] as const) files[`ontology/reads/${id}-${connection}.yaml`] = `id: ${id}-${connection}
 title: ${id} ${connection}
 connection: ${connection}
-call: { method: GET, path: "${path}" }
+call: ${callOf(connection, name, 'GET')}
 input: { type: object, properties: { text: ${TEXT} }, required: [text] }
-output: ${GIVES}
+output: ${JSON.stringify(GIVES)}
 ${HEAD}`
-    for (const [id, connection, undo] of [['act-mine', 'mine', 'undo-mine'], ['act-ours', 'ours', 'undo-ours'], ['act-asked', 'ours', 'undo-ours'], ['undo-mine', 'mine', null], ['undo-ours', 'ours', null]] as const) files[`ontology/actions/${id}.yaml`] = `id: ${id}
+    for (const [id, connection, name, undo, look] of ACTIONS) files[`ontology/actions/${id}.yaml`] = `id: ${id}
 title: ${id}
 object: thing
 connection: ${connection}
-call: { method: POST, path: /did, body: { text: "\${input.text}" } }
+call: ${callOf(connection, name, 'POST')}
 input: { type: object, properties: { n: { type: string, maxLength: 100 }, text: ${TEXT} }, required: [n, text] }
 output: { type: object, properties: { text: ${TEXT} }, required: [text] }
 effect: ${undo ? 'reversible' : 'final'}
 undo: ${undo}
 key: ["\${run.id}", "\${input.n}", "\${input.text}"]
 key_sent_as: none
-check: { read: read-${connection}, expect: "len(\${output.text}) > 0" }
+check: { read: ${look}, expect: "len(\${output.text}) > 0", late: 1s }
 limit: { max: none, reason: Nothing is counted }
 approval: ${id === 'act-asked' ? '{ when: always, by: role:shop-lead, deadline: 5d, stand_in: role:shop-head }' : '{ when: never, reason: Everybody may }'}
 ${HEAD}`

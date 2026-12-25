@@ -803,6 +803,30 @@ test('a result that nobody knows: where to look, three answers, and a sentence',
   void one
 })
 
+test('a result that nobody knows, and the system was asked with the access of a person: only this person and an auditor read what it said', async ({ browser, context, bench }) => {
+  const words = 'The read "get-mail" gave no answer: There is no letter of Ms Rossi.'
+  const reads = await browser.newContext({ locale: 'en-US' })
+  const { page: hers, id: forPerson } = await open(bench, reads, 'operator', '', 'Ivana', [])
+  const { id } = await bench.tell('unknown', { caseKey: 'LOST-5', action: 'send-mail', forPerson, problem: { code: 'server_refused', message: words } })
+  const { page } = await open(bench, context, 'operator', `unknown/${id}`, 'Otto', [])
+  const says = page.getByRole('region', { name: 'What the system says now' })
+  await expect(says).toContainText('Hidden from you: the system was asked with the access of Ivana, and only Ivana and auditors see what it said. Its code is “server_refused”.')
+  await expect(page.getByText('Ms Rossi')).toHaveCount(0)
+  await fits(page)
+  await expectAccessible(page)
+  await page.getByRole('combobox', { name: 'Language' }).selectOption('Deutsch')
+  await expect(page.getByText('Das System wurde mit dem Zugang von Ivana gefragt.')).toBeVisible()
+  // who has looked can say so all the same
+  await expect(page.getByRole('radio')).toHaveCount(3)
+  await hers.goto(place(bench, `unknown/${id}`))
+  await expect(hers.getByRole('region', { name: 'What the system says now' })).toContainText(words)
+  await expect(hers.getByText('Hidden from you')).toHaveCount(0)
+  await bench.signInAs(reads, 'Anna', { finance: ['auditor'] })
+  await hers.reload()
+  await expect(hers.getByRole('region', { name: 'What the system says now' })).toContainText(words)
+  await reads.close()
+})
+
 test('5,000 open entries: the first page comes quickly, and the later ones page by page', async ({ context, bench }) => {
   test.setTimeout(120_000)
   const role = newRole()

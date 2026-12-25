@@ -3,11 +3,12 @@
  * and the steps hand it on in every way that a package knows. Then everybody asks for everything about these runs, while they go on and after
  * their end, and no mark may stand in an answer that is not for whoever asks (docs/agents/database.md, "Who reads what was read").
  */
+import { startWorker, type RunningWorker } from '@nexgile/adk/worker'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, call, type TestCaller } from './callers.ts'
-import { MadeUpValues, type Marks, WORKFLOWS } from './made-up-values.ts'
+import { FUNCTIONS, MadeUpValues, type Marks, WORKFLOWS } from './made-up-values.ts'
 import { activate } from './orders.ts'
 import { createInstallation, quietSignInService, type TestInstallation } from './test-program.ts'
 
@@ -19,6 +20,7 @@ const SEED = Number(process.env.WHOSE_VALUES_SEED ?? 1)
 let t: TestInstallation
 let program: Program
 let values: MadeUpValues
+let worker: RunningWorker
 type Name = 'mia' | 'otto' | 'olga' | 'max' | 'lea' | 'rita' | 'ada' | 'key of an operator' | 'key of an auditor' | 'key of a builder'
 const who = {} as Record<Name, TestCaller>
 
@@ -28,6 +30,7 @@ beforeAll(async () => {
   t = await createInstallation((text) => `${text.replace('    roles:\n      administrator: { people: [owner@acme.test] }\n', `    connections:
       mine: { kind: http, settings: { url: "${url}", sign_in: { person: { authorize_url: "${url}/authorize", token_url: "${url}/token", client_id: agents, client_in: body } } }, secret: { env: CLIENT } }
       ours: { kind: http, settings: { url: "${url}", sign_in: bearer }, secret: { env: ACCOUNT } }
+      far: { kind: worker }
     roles:
       administrator: { people: [owner@acme.test] }
 `)}models:
@@ -41,7 +44,7 @@ network: { noProxy: [127.0.0.1] }
   await activate(program, values.files())
   const admin = await addPerson(program, 'Olivia', { finance: ['administrator'] })
   const until = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10)
-  for (const one of [...[...values.workflows.keys()].map((id) => `workflow/orders/${id}`), 'agent/orders/clerk', 'agent/orders/looker']) expect((await call(program, admin, 'PUT', `${AREA}/identities/${one}`, { sponsor: admin.id, until, connections: { mine: 'mine', ours: 'ours' } })).status).toBe(200)
+  for (const one of [...[...values.workflows.keys()].map((id) => `workflow/orders/${id}`), 'agent/orders/clerk', 'agent/orders/looker']) expect((await call(program, admin, 'PUT', `${AREA}/identities/${one}`, { sponsor: admin.id, until, connections: { mine: 'mine', ours: 'ours', far: 'far' } })).status).toBe(200)
 
   who.mia = await addPerson(program, 'Mia', { finance: ['builder', 'staff'] }) // starts runs, and has no role for values
   who.otto = await addPerson(program, 'Otto', { finance: ['operator', 'staff'] }) // starts runs, and is an operator
@@ -52,8 +55,11 @@ network: { noProxy: [127.0.0.1] }
   who.ada = await addPerson(program, 'Ada', { finance: ['auditor'] })
   for (const role of ['operator', 'auditor', 'builder'] as const) who[`key of ${role === 'builder' ? 'a' : 'an'} ${role}` as Name] = await addKey(program, 'finance', role)
   for (const name of ['mia', 'otto'] as const) await connect(name)
+  const { headers } = await addKey(program, 'finance', 'worker', { worker: { connection: 'far', functions: FUNCTIONS } })
+  worker = startWorker({ address: program.url, key: headers.authorization!.slice(7), connection: 'far', functions: values.functions(), atOnce: 10, log: () => {}, stopsAtSignals: false })
 })
 afterAll(async () => {
+  await worker?.stop()
   await t?.drop()
   await values?.stop()
 })
@@ -69,7 +75,7 @@ async function connect(name: 'mia' | 'otto'): Promise<void> {
   expect([done.status, String(done.body).includes('Your account is connected')]).toEqual([200, true])
 }
 
-/** Everything that waits for these people is answered, and whoever waits for an event gets one. */
+/** Everything that waits for these people is answered, an operator says of some lost actions what became of them, and whoever waits for an event gets one. */
 async function answerAll(): Promise<number> {
   const { status, body } = await call(program, who.olga, 'POST', `${AREA}/events`, { event: 'something-came', key: 'all', value: { text: values.mark('came-') } })
   if (status !== 200) throw new Error(`${status} ${JSON.stringify(body)}`)
@@ -82,6 +88,13 @@ async function answerAll(): Promise<number> {
       if (status !== 200) throw new Error(`${name} ${path}: ${status} ${JSON.stringify(said)}`)
       count++
     }
+  }
+  for (const { id } of (await get('olga', '/unknown-results')).body.results as Array<{ id: string }>) {
+    for (const name of ['olga', 'otto', 'ada'] as const) await look(name, `/unknown-results/${id}`)
+    const saw = values.random.pick(['happened', 'not_happened', 'cannot_tell'])
+    const { status, body } = await call(program, who.olga, 'POST', `${AREA}/unknown-results/${id}/answer`, { saw, where: values.mark('said-olga'), words: values.mark('said-olga') })
+    if (status !== 200) throw new Error(`${id}: ${status} ${JSON.stringify(body)}`)
+    count++
   }
   return count
 }
@@ -99,8 +112,8 @@ function marksAt(body: unknown, at = ''): Array<{ mark: string; at: string }> {
 const OPERATORS: ReadonlySet<Name> = new Set(['otto', 'olga', 'key of an operator'])
 const AUDITORS: ReadonlySet<Name> = new Set(['ada', 'key of an auditor'])
 const ASKED: Readonly<Record<string, readonly Name[]>> = { 'role:shop-lead': ['lea'], 'role:staff': ['mia', 'otto'] }
-/** What an action was called with, which whoever approves it and operators have to know: in the record of the run, and on the page of the approval and of the action. */
-const CALLED_WITH = /^\/runs\/\S+ .*<(action\.asked of a action>\.input|approval\.said>\.saw|approval\.decided>\.(saw|decisions\.saw))\b|^\/approvals\/\S+ (.*<(action\.asked of a action>\.input|approval\.said>\.saw|approval\.decided>\.(saw|decisions\.saw))|\.(earlier\.)?decisions\.saw|\.input|\.changes)\b|^\/actions\/\S+ \.input\b/
+/** What an action was called with, which whoever approves it and operators have to know: in the record of the run, and on the page of the approval, of the action, and of a result that nobody knows. */
+const CALLED_WITH = /^\/runs\/\S+ .*<(action\.asked of a action>\.input|approval\.said>\.saw|approval\.decided>\.(saw|decisions\.saw))\b|^\/approvals\/\S+ (.*<(action\.asked of a action>\.input|approval\.said>\.saw|approval\.decided>\.(saw|decisions\.saw))|\.(earlier\.)?decisions\.saw|\.input|\.changes)\b|^\/actions\/\S+ \.(undo\.)?input\b|^\/unknown-results\/\S+ \.(input|key)\b/
 /** What a run is called by, which the package chooses: a name for lists, for everybody with a role in the area. */
 const NAME = /\.(subject|caseKey)$/
 /** Whoever looks at a decision again sees on what it rests, and nothing else of the run. */
@@ -132,17 +145,19 @@ async function look(name: Name, path: string, asked: string | null = null): Prom
 
 async function lookAt(run: string): Promise<void> {
   const { body } = await get('ada', `/runs/${run}/events`)
-  const [approvals, actions, questions] = [new Set<string>(), new Set<string>(), new Map<string, string>()]
+  const [approvals, actions, unknown, questions] = [new Set<string>(), new Set<string>(), new Set<string>(), new Map<string, string>()]
   for (const { event } of body.events) {
     if (event.approvalId) approvals.add(event.approvalId)
     if (event.type === 'question.asked') questions.set(event.questionId, event.role)
     if (event.type === 'action.done') actions.add(event.receipt)
+    if (event.type === 'action.unknown') unknown.add(event.attemptId)
   }
   for (const name of Object.keys(who) as Name[]) {
     for (const part of ['', '/events', '/agents', '/check', '/export', '/decision', '/decision/page']) await look(name, `/runs/${run}${part}`)
     for (const id of approvals) for (const part of ['', '/now', '/steps', '/alike']) await look(name, `/approvals/${id}${part}`)
     for (const [id, role] of questions) await look(name, `/questions/${id}`, role)
     for (const id of actions) await look(name, `/actions/${id}`)
+    for (const id of unknown) await look(name, `/unknown-results/${id}`)
   }
 }
 
@@ -180,8 +195,8 @@ test('nobody reads a value that is not for them', async () => {
 
   const states = await Promise.all(runs.map(stateOf))
   console.log(`runs ${all.size}, done ${states.filter((state) => state === 'done').length} of ${runs.length}, marks ${values.count}, taken back ${undone.filter((outcome) => outcome === 'done').length}`)
-  const everywhere = ['/runs/…/events', '/runs/…/export', '/runs/…/decision', '/runs/…/decision/page', '/approvals/…', '/approvals/…/steps', '/questions/…', '/actions/…'].map((page) => `ada ${page}`)
-  const inPlaces = ['otto /runs/…/decision', 'olga /runs/…/events', 'olga /actions/…', 'key of an operator /runs/…/export', 'mia /runs/…/events', 'mia /runs/…/export', 'lea /approvals/…', 'rita /runs/…/decision']
+  const everywhere = ['/runs/…/events', '/runs/…/export', '/runs/…/decision', '/runs/…/decision/page', '/approvals/…', '/approvals/…/steps', '/questions/…', '/actions/…', '/unknown-results/…'].map((page) => `ada ${page}`)
+  const inPlaces = ['otto /runs/…/decision', 'olga /runs/…/events', 'olga /actions/…', 'olga /unknown-results/…', 'key of an operator /runs/…/export', 'mia /runs/…/events', 'mia /runs/…/export', 'lea /approvals/…', 'rita /runs/…/decision']
   expect([...everywhere, ...inPlaces].filter((page) => !read.has(page))).toEqual([])
   expect([...found].map(([key, example]) => `${key} (${example})`)).toEqual([])
   expect(t.lines.flatMap((line) => values.marksIn(JSON.stringify(line)).map((mark) => `${line.event} ${mark}`))).toEqual([])

@@ -1056,6 +1056,7 @@
   "inbox.unknown.note.more": "Dann verschwindet es aus der Liste und bleibt im Protokoll.",
   "inbox.unknown.noted": "Jemand hat es zur Kenntnis genommen.",
   "inbox.unknown.one": "Ist „{{action}}“ geschehen?",
+  "inbox.unknown.other_person": "Für Sie verborgen: Das System wurde mit dem Zugang von {{person}} gefragt. Was es gesagt hat, sehen nur {{person}} und die Rolle „Prüfung“. Der Code ist „{{code}}“.",
   "inbox.unknown.saidDone": "Das System hat gesagt, dass es erledigt ist, aber die Antwort war nicht lesbar.",
   "inbox.unknown.saw": "Ihre Antwort",
   "inbox.unknown.saw.cannot_tell": "Ich kann es nicht sagen",

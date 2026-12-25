@@ -3248,6 +3248,8 @@ export interface ApiRoutes {
         at: string | null
         nextAt: string | null
         saidDone: boolean
+        asPerson: string | null
+        values: "shown" | "other_person"
       }
       looks: Array<{
         person: string
@@ -3335,6 +3337,8 @@ export interface ApiRoutes {
           at: string | null
           nextAt: string | null
           saidDone: boolean
+          asPerson: string | null
+          values: "shown" | "other_person"
         }
         looks: Array<{
           person: string
@@ -3419,6 +3423,8 @@ export interface ApiRoutes {
           at: string | null
           nextAt: string | null
           saidDone: boolean
+          asPerson: string | null
+          values: "shown" | "other_person"
         }
         looks: Array<{
           person: string

@@ -404,8 +404,8 @@ export const inboxRoutes = [
 ]
 
 async function unknownOf(ctx: Context, id: string): Promise<UnknownView> {
-  const { roles } = await personHere(ctx)
-  const view = await unknownView(ctx.runtime, ctx.area, id, roles.includes('operator'))
+  const { id: person, roles } = await personHere(ctx)
+  const view = await unknownView(ctx.runtime, ctx.area, id, { person, isAuditor: roles.includes('auditor'), isOperator: roles.includes('operator') })
   if (!view) throw nothing()
   return view
 }

@@ -33,6 +33,13 @@ export const BY_SYSTEM = { by: 'system' } as const
 export const BY_STOP = { by: 'stop' } as const
 export const saidBy = (problem: Problem | null): Json => (typeof problem?.details === 'object' && problem.details !== null && !Array.isArray(problem.details) ? (problem.details.by ?? null) : null)
 
+const SAID_BY_RUNTIME: ReadonlySet<string> = new Set(['not_shown', 'cannot_look', 'release_gone', 'not_written'])
+/**
+ * Whether the reason why nobody knows what became of an action can hold a word of the system that was asked for it, with the `check` of the
+ * action. When this read uses the own access of a person, such a word is for this person and for auditors.
+ */
+export const mayQuoteSystem = ({ code }: Pick<Problem, 'code'>): boolean => !SAID_BY_RUNTIME.has(code)
+
 const FOUND = 'The database came back from a backup, and the business system shows that this was done before.'
 
 /** Names the event of a request within its run. */

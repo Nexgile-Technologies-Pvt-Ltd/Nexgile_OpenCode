@@ -39,7 +39,7 @@ import { notForTests } from '../tries/not-for-tests.ts'
 import { HELD_BACK } from '../workers/index.ts'
 import { isDown, NO_WORKER } from '../store/index.ts'
 import { plainAmounts } from './amounts.ts'
-import { type AttemptNote, askedEvent, askedKey, BY_GATEWAY, BY_STOP, endKey, endOf, MOST_CHANGES, saidBy, stepOf } from './events.ts'
+import { type AttemptNote, askedEvent, askedKey, BY_GATEWAY, BY_STOP, endKey, endOf, mayQuoteSystem, MOST_CHANGES, saidBy, stepOf } from './events.ts'
 import type { Accounts, DocumentRead, GatewayParts, PersonFacts, RunFacts } from './parts.ts'
 import { AccessMissing, Refused, RefusedForNow, WorkerMissing } from './refused.ts'
 import { type Holder, PreparedRelease, type PreparedAction, type PreparedLimit, type PreparedRead, type PreparedTool } from './release.ts'
@@ -815,7 +815,10 @@ export class Gateway implements ActionGateway {
     const since = seen.saw === 'not_happened' && p.undoes === null ? takenBackSince(tool, p.release, { shown, known, input: input.value }) : null
     const saw = seen.saw === 'not_happened' && since?.hasTrace !== true ? 'not_there' : 'unclear'
     if (saw === 'not_there' && (isOpened || p.undoes !== null)) return null
-    const why = [seen.saw === 'said_done' ? '' : seen.message, since?.words ?? ''].filter(Boolean).join(' ')
+    // operators read this
+    const isTheirs = seen.saw === 'unclear' && mayQuoteSystem(seen) && personOf(tool.check.read, forPerson) !== null
+    const said = isTheirs ? `The read "${tool.check.read.id}" does not show whether it happened (${seen.code}). It asked with the own access of a person, so nothing more is told here.` : seen.saw === 'said_done' ? '' : seen.message
+    const why = [said, since?.words ?? ''].filter(Boolean).join(' ')
     // a person does this with their own hand, and looks for themselves
     if (p.undoes !== null) throw new Refused('unavailable', `The database came back from a backup, and nobody can tell now whether this was taken back since then. ${why}`)
 

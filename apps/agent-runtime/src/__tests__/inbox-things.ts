@@ -1,5 +1,5 @@
 /** What waits in an inbox, made through the parts of the program as a run makes it: approvals, questions, and results that nobody knows. */
-import type { ApprovalRequest, JsonObject, QuestionRequest, RunEvent } from '@nexgile/agent-runtime/contracts'
+import type { ApprovalRequest, JsonObject, Problem, QuestionRequest, RunEvent } from '@nexgile/agent-runtime/contracts'
 import { approvalDigest } from '@nexgile/agent-runtime/people'
 import { addObservation } from '@nexgile/agent-runtime/store'
 import type { Program } from '../program.ts'
@@ -73,15 +73,27 @@ export async function askQuestion(program: Program, { run, role = 'approver', st
   return (await program.runtime.questions.ask({ scope, requestKey: 'ask', title: 'Which address is right?', text: 'The letter of the customer has another address than the master data.', form: ADDRESS_FORM, people, ...more })).questionId
 }
 
-/** A refund was sent, and nobody knows whether it happened. With `loud`, a person said no, and it shows that it did happen. */
-export async function unknownResult(program: Program, { area = 'finance', run, input = { invoice_id: 'INV-1', amount: '800.00' }, loud = false }: { area?: string; run?: string; input?: JsonObject; loud?: boolean } = {}): Promise<string> {
+export interface UnknownOptions {
+  area?: string
+  run?: string
+  action?: string
+  input?: JsonObject
+  problem?: Problem
+  /** With whose access it was sent. Then the record of the run has it too, as the gateway writes it. */
+  forPerson?: string
+  /** A person said no, and it shows that it did happen. */
+  loud?: boolean
+}
+
+/** A refund was sent, and nobody knows whether it happened. */
+export async function unknownResult(program: Program, { area = 'finance', run, action = 'book-refund', input = { invoice_id: 'INV-1', amount: '800.00' }, problem = { code: 'timeout', message: 'No answer for 60 seconds.' }, forPerson, loud = false }: UnknownOptions = {}): Promise<string> {
   const { ledger } = program.runtime
   const scope = await scopeOf(program, run ?? (await openRun(program, { area })), area)
-  const claimed = await ledger.claim({ scope, requestKey: 'book', actionId: 'book-refund', key: [crypto.randomUUID()], input, keyIsSent: true, limits: [] })
+  const claimed = await ledger.claim({ scope, requestKey: 'book', actionId: action, key: [crypto.randomUUID()], input, keyIsSent: true, limits: [] }, forPerson === undefined ? {} : { note: { by: { kind: 'system' }, forPerson } })
   if (claimed.kind !== 'claimed') throw new Error(claimed.kind)
   const { attemptId } = claimed.attempt
   await ledger.send(area, attemptId)
-  await ledger.settle(area, attemptId, { state: 'unknown', problem: { code: 'timeout', message: 'No answer for 60 seconds.' } })
+  await ledger.settle(area, attemptId, { state: 'unknown', problem })
   if (loud) {
     await ledger.answer(area, attemptId, { person: 'person-1', saw: 'not_happened', where: 'the list of refunds', words: 'It is not there.' })
     await ledger.saw(area, attemptId, { saw: 'happened', output: { refund: 'R-9' } }, 'check')
