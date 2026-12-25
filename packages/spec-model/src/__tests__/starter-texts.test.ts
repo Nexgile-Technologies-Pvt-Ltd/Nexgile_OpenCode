@@ -131,6 +131,19 @@ describe('the built-in templates and the system design documents', () => {
     }
   });
 
+  test("an own template's {{prefix}} is the prefix the built-in documents beside it have: the small words of the project's language are left out", () => {
+    const own = builtInTemplate('spec-migration-requirements', { ...DEFAULT_REQUIREMENTS_STANDARD, requirementIds: 'stable', language: 'de' });
+    expect(own).toContain('REQ-{{prefix}}-001');
+    for (const [title, language, prefix] of [['Umzug der alten Cluster', 'de', 'UAC'], ['Reprise de la facturation', 'fr', 'RF'], ['Move of the old clusters', 'en', 'MOC']] as const) {
+      const options = { language, starter: 'data_migration', standard: { ...DEFAULT_REQUIREMENTS_STANDARD, requirementIds: 'stable', language } } as const;
+      const requirements = buildStarterDocument('requirements', title, undefined, 'feature', undefined, own, options);
+      expect(requirements).toContain(`### REQ-${prefix}-001:`);
+      // the tasks are the built-in ones, and what they cite is in the requirements
+      expect(buildStarterDocument('tasks', title, undefined, 'feature', undefined, undefined, options)).toContain(`_Requirements: AC-${prefix}-001.1, AC-${prefix}-001.2_`);
+    }
+    expect(buildStarterDocument('design', 'Umzug der alten Cluster', undefined, 'feature', undefined, '{{prefix}}', { language: 'de', idPrefix: 'OLD' })).toBe('OLD');
+  });
+
   test('a system design document has the sections of the English one, and a decision its status and date', () => {
     for (const scope of DESIGN_SCOPES) {
       for (const language of OTHERS) {

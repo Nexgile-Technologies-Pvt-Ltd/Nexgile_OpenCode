@@ -163,6 +163,15 @@ describe("a project's writing standard", () => {
     expect(parseRequirements(docs.requirements!).criteria.map((c) => c.id)).toEqual(['AC-PR-001.1'])
   })
 
+  test("in a project in German an own template's {{prefix}} leaves out the small words, as the built-in documents beside it do", async () => {
+    const projectId = await aProject()
+    await w.call(P.admin, 'PUT', standard(projectId), { ...STABLE_ALL, language: 'de' })
+    const builtIn = await newSpec(projectId, 'Umzug der alten Cluster')
+    expect(builtIn.requirements).toContain('### REQ-UAC-001:')
+    expect((await w.call(P.admin, 'PUT', `${org()}/spec-projects/${projectId}/templates/spec-requirements`, { markdown: '# {{title}}\n\n### REQ-{{prefix}}-001: Zuerst\n' })).status).toBe(200)
+    expect((await newSpec(projectId, 'Ablage der neuen Cluster')).requirements).toBe('# Ablage der neuen Cluster\n\n### REQ-ANC-001: Zuerst\n')
+  })
+
   test('only project admins and owners save it; everyone in the project reads it; another organisation gets 404', async () => {
     const projectId = await aProject()
     const put = (who: Person, body: unknown = STABLE_ALL) => w.call(who, 'PUT', standard(projectId), body)

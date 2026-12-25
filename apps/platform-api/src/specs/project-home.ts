@@ -488,13 +488,15 @@ async function hasWrittenRequirements(tx: OrgTx, projectId: string): Promise<boo
       buildStarterDocument(r.kind, r.title, undefined, r.type, undefined, undefined, { language }),
       ...(r.kind === 'requirements' ? [buildStarterDocument('requirements', r.title, undefined, r.type, undefined, undefined, { standard, language })] : []),
     ])
-    if (template !== undefined) starters.push(buildStarterDocument(r.kind, r.title, undefined, r.type, undefined, template))
+    if (template !== undefined) for (const language of SPEC_LANGUAGES) starters.push(buildStarterDocument(r.kind, r.title, undefined, r.type, undefined, template, { language }))
     if (r.kind === 'requirements') {
       // RPL-2, DSI-7: a spec that moves data, or uses AI, starts with a text of its own
       for (const starter of SPEC_STARTERS) {
         const own = templates.get(specTemplateType('requirements', r.type, undefined, starter))
-        if (own !== undefined) starters.push(buildStarterDocument('requirements', r.title, undefined, r.type, undefined, own, { standard, starter }))
-        for (const language of SPEC_LANGUAGES) starters.push(buildStarterDocument('requirements', r.title, undefined, r.type, undefined, undefined, { standard, language, starter }))
+        for (const language of SPEC_LANGUAGES) {
+          if (own !== undefined) starters.push(buildStarterDocument('requirements', r.title, undefined, r.type, undefined, own, { standard, language, starter }))
+          starters.push(buildStarterDocument('requirements', r.title, undefined, r.type, undefined, undefined, { standard, language, starter }))
+        }
       }
     }
     return hasOwnText(r.markdown, starters)

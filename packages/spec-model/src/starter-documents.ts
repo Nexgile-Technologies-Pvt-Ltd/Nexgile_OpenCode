@@ -16,7 +16,7 @@ import { buildDataMigrationDesign, buildDataMigrationRequirements, buildDataMigr
 import { buildDesignTemplate, type DesignLevel } from './flows.ts';
 import { renderTemplate } from './template-render.ts';
 import { labelled, type SpecLanguage } from './ears-languages.ts';
-import { DEFAULT_REQUIREMENTS_STANDARD, type RequirementsStandard } from './requirement-ids.ts';
+import { DEFAULT_REQUIREMENTS_STANDARD, idPrefixFromName, type RequirementsStandard } from './requirement-ids.ts';
 import { STARTER_TEXTS } from './starter-texts.ts';
 
 /**
@@ -54,9 +54,10 @@ export function buildStarterDocument(
   template?: string,
   options: StarterOptions = {},
 ): string {
-  if (template !== undefined) return renderTemplate(template, { title, description, ...(options.idPrefix ? { prefix: options.idPrefix } : {}) });
-  const intro = description?.trim() || '';
   const language = options.language ?? options.standard?.language ?? 'en';
+  // the prefix the built-in documents beside this one have: without the small words of the project's language
+  if (template !== undefined) return renderTemplate(template, { title, description, prefix: options.idPrefix ?? idPrefixFromName(title, language) });
+  const intro = description?.trim() || '';
   const names = {
     ...(options.standard || language !== 'en' ? { standard: { ...(options.standard ?? DEFAULT_REQUIREMENTS_STANDARD), language } } : {}),
     ...(options.idPrefix ? { idPrefix: options.idPrefix } : {}),
