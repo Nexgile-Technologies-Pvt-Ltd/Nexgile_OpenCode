@@ -294,6 +294,22 @@
       "outcome": "pass",
       "checked": "A second look found 9 of 14 rules again and 3 new ones, all three right against the code; two people took them over at once and the second was told; viewers only read",
       "at": "2026-12-25T00:50:28.999Z"
+    },
+    "specs/measurements": {
+      "outcome": "fixed",
+      "checked": "Ten bad files refused with words, two months of 5 measurements calculated right, four targets with margins, a worse month that reaches Sources to check, a new target in place of the old one, limits changed by hand, the agent's cards and targets; marks stood beside the wrong criterion while a change waited (#1334)",
+      "commit": "72d1cba16",
+      "at": "2026-12-25T01:06:46.843Z"
+    },
+    "specs/quality-targets": {
+      "outcome": "pass",
+      "checked": "Targets, 'Not relevant' with a reason and wrong values in a spec and in the constraints, Checks tab and Approve window name what has no proof, own question added with four refusals, changed by two people at once, hidden, taken back, deleted; the agent asks two topics and suggests both answers",
+      "at": "2026-12-25T01:06:47.988Z"
+    },
+    "specs/feature-flags": {
+      "outcome": "pass",
+      "checked": "CSV, flagd, Unleash and LaunchDarkly files read, two different states refused, changed, gone and new flags after an import again, a rule that names its flag, 4 of 4 places in the code right; the agent's answer about Ollama right in 14 of 14 lines; not seen: a list with more than 50 environments",
+      "at": "2026-12-25T01:06:49.135Z"
     }
   },
   "unreachable": {
@@ -547,6 +563,7 @@
       "specs.agentJobs.list",
       "specs.agentJobs.readiness",
       "specs.agentModels.list",
+      "specs.aiTestSets.list",
       "specs.apiCallers.add",
       "specs.apiCallers.change",
       "specs.apiCallers.deleteLog",
@@ -610,6 +627,7 @@
       "specs.configTables.get",
       "specs.configTables.import",
       "specs.configTables.list",
+      "specs.configTables.remove",
       "specs.contracts.compare",
       "specs.contracts.create",
       "specs.contracts.list",
@@ -654,6 +672,7 @@
       "specs.findings.removePerson",
       "specs.findings.update",
       "specs.goals.document",
+      "specs.goals.get",
       "specs.guests.confirm",
       "specs.guests.endGrant",
       "specs.guests.invite",
@@ -694,6 +713,10 @@
       "specs.knowledgeRemovals.list",
       "specs.knowledgeRemovals.preview",
       "specs.knowledgeShared.asks",
+      "specs.measurements.delete",
+      "specs.measurements.import",
+      "specs.measurements.list",
+      "specs.measurements.suggest",
       "specs.members.list",
       "specs.members.put",
       "specs.members.remove",
@@ -717,6 +740,7 @@
       "specs.programmes.list",
       "specs.projectDocs.create",
       "specs.projectDocs.list",
+      "specs.projectDocs.starterSet",
       "specs.projectDocs.update",
       "specs.projectRequests.list",
       "specs.projects.create",
@@ -728,6 +752,10 @@
       "specs.projects.settings",
       "specs.publication.get",
       "specs.publishTargets.list",
+      "specs.quality.create",
+      "specs.quality.list",
+      "specs.quality.put",
+      "specs.quality.reset",
       "specs.questionSets.create",
       "specs.questionSets.send",
       "specs.rechecks.create",
@@ -801,6 +829,7 @@
       "specs.suggestions.decide",
       "specs.suggestions.list",
       "specs.suggestions.pendingDocuments",
+      "specs.suggestions.register",
       "specs.suggestions.reject",
       "specs.terms.list",
       "specs.testBugs.attachments",
@@ -810,6 +839,7 @@
       "specs.testBugs.list",
       "specs.testBugs.update",
       "specs.testCases.criteria",
+      "specs.topics.get",
       "specs.trackers.list",
       "specs.unusedCode.checkList",
       "specs.unusedCode.get",
