@@ -15,6 +15,7 @@ describe('a term’s fields', () => {
     expect(wordsOf(' client \n\nHTTP client\r\nclient\n')).toEqual(['client', 'HTTP client'])
     // the list shows the words with commas, so people type them so: one "word" with a comma would match nothing
     expect(wordsOf('shadow, digital copy,\nclone')).toEqual(['shadow', 'digital copy', 'clone'])
+    expect(wordsOf('客户，用户、买家')).toEqual(['客户', '用户', '买家'])
     expect(bodyOf({ ...EMPTY_TERM, term: 'customer', exceptions: 'dear client, hello' }).exceptions).toEqual(['dear client, hello'])
     const body = bodyOf({ ...EMPTY_TERM, term: ' customer ', avoid: 'client\npatron', codeName: '  ' })
     expect(body).toMatchObject({ term: 'customer', avoid: ['client', 'patron'], codeName: null, state: 'agreed', language: 'en' })

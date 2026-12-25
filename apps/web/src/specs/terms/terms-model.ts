@@ -46,13 +46,13 @@ export function valuesOfTerm(term: SpecTerm): TermValues {
 }
 
 /**
- * The words of a list as typed: one a line, or several with commas, without the empty lines and a word written twice.
+ * The words of a list as typed: one a line, or several with commas (also the Chinese and Japanese ones), without the empty lines and a word written twice.
  * `phrases` keep their commas.
  */
 export function wordsOf(text: string, phrases = false): string[] {
   const seen = new Set<string>()
   return text
-    .split(phrases ? /\r?\n/ : /\r?\n|,/)
+    .split(phrases ? /\r?\n/ : /\r?\n|[,，、]/)
     .map((line) => line.trim())
     .filter((line) => line !== '' && !seen.has(line) && Boolean(seen.add(line)))
 }

@@ -5,7 +5,9 @@
  *
  * - `findTermUses` finds, in a document's Markdown, the words the list says not to use, with their places.
  *   Whole words only, in the endings of the term's language (English, German, French), never in code, links, quotes,
- *   names or the term's exceptions ("HTTP client"). The checks show each as a hint (`SPEC_TERM`), never an error.
+ *   names or the term's exceptions ("HTTP client"). Chinese, Japanese and the other scripts that put no space between
+ *   words have no whole words to go by: there a term is found wherever its characters stand, and an exception
+ *   ("客户端" for "客户") says where it is another word. The checks show each as a hint (`SPEC_TERM`), never an error.
  * - `terminologyEntries` reads the words a document defines itself (its **Terminology** section), and
  *   `termMeaningDifferences` those it defines otherwise than the list (`SPEC_TERM_MEANING`).
  * - `termsUsedIn` picks the terms that occur in some texts, for the agent's prompts: at most
@@ -70,8 +72,15 @@ export function effectiveTerms<T extends Pick<Term, 'term' | 'language'>>(organi
 
 // ── words and their endings ─────────────────────────────────────────────────
 
-/** A word: letters, marks and digits, joined by hyphens or apostrophes (`client-side` is one word, as `client's` is). */
-const WORD = /[\p{L}\p{M}\p{N}_\u00ad]+(?:[-\u2010\u2011'’][\p{L}\p{M}\p{N}_\u00ad]+)*/gu;
+/** A letter of a script that puts no space between words: Chinese, Japanese, Thai, Lao, Khmer, Burmese. */
+const UNSPACED_LETTER = '(?=[\\p{L}\\p{N}])[\\p{scx=Han}\\p{scx=Hiragana}\\p{scx=Katakana}\\p{Script=Thai}\\p{Script=Lao}\\p{Script=Khmer}\\p{Script=Myanmar}]';
+const UNSPACED = new RegExp(UNSPACED_LETTER, 'u');
+const WORD_LETTERS = `(?:(?!${UNSPACED_LETTER})[\\p{L}\\p{M}\\p{N}_\\u00ad])+`;
+/**
+ * A word: letters, marks and digits, joined by hyphens or apostrophes (`client-side` is one word, as `client's` is). Of
+ * a script without spaces, each letter is a word of its own, so "所有客户" holds the phrase "客户".
+ */
+const WORD = new RegExp(`${UNSPACED_LETTER}\\p{M}*|${WORD_LETTERS}(?:[-\\u2010\\u2011'’]${WORD_LETTERS})*`, 'gu');
 /** French words that drop their vowel before another: `l'abonné` holds the word `abonné`. */
 const ELISION = /^(?:[cdjlmnst]|qu|jusqu|lorsqu|puisqu)['’]/i;
 
@@ -139,8 +148,8 @@ function isFormOf(word: string, found: Base, base: string, language: TermLanguag
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
 const blank = (text: string) => ' '.repeat(text.length);
 
-/** Words inside quotation marks, at most 200 characters of them. */
-const QUOTED = /"[^"]{1,200}"|“[^“”]{1,200}”|„[^„“”]{1,200}[“”]|«[^«»]{1,200}»|»[^«»]{1,200}«|‚[^‚‘’]{1,200}‘/g;
+/** Words inside quotation marks, or the marks of a Chinese title (《客户手册》), at most 200 characters of them. */
+const QUOTED = /"[^"]{1,200}"|“[^“”]{1,200}”|„[^„“”]{1,200}[“”]|«[^«»]{1,200}»|»[^«»]{1,200}«|‚[^‚‘’]{1,200}‘|「[^「」]{1,200}」|『[^『』]{1,200}』|《[^《》]{1,200}》/g;
 
 /** Whether what stands between two spaces is an address, a path, a file name, an email or a mention, not words. */
 function isAddress(chunk: string): boolean {
@@ -149,6 +158,18 @@ function isAddress(chunk: string): boolean {
   if (/^(?:[#@/~]|\.{1,2}\/)./.test(text) || text.includes('@') || text.includes('\\') || text.includes('://')) return true;
   return text.indexOf('/') !== text.lastIndexOf('/') || /[\p{L}\p{N}_]\.[\p{L}\p{N}_]/u.test(text);
 }
+
+/** What stands between two spaces, with the addresses in it blanked out. */
+function withoutAddresses(chunk: string): string {
+  if (!UNSPACED.test(chunk)) return isAddress(chunk) ? blank(chunk) : chunk;
+  // A Chinese sentence has no spaces: "待付款/待发货/已关闭" is no path. Between two of its marks, what has a scheme, starts
+  // as a path or ends as a file is an address as a whole; of the rest only the parts in other letters can be one.
+  return chunk.replace(/[^\u3000-\u303f\uff00-\uffef]+/g, (part) => {
+    if (/:\/\/|^(?:[/~]|\.{1,2}\/)[^/]|\.[a-z][a-z0-9]{0,9}$/i.test(part)) return blank(part);
+    return part.replace(OTHER_LETTERS, (run) => (isAddress(run) ? blank(run) : run));
+  });
+}
+const OTHER_LETTERS = new RegExp(`(?:(?!${UNSPACED_LETTER}).)+`, 'gu');
 
 interface TextLine {
   /** 1-based. */
@@ -199,7 +220,7 @@ function proseLines(markdown: string): TextLine[] {
       // a link's address (its words are read), an autolink, a tag
       .replace(/\]\([^()\s]*(?:\([^()\s]*\)[^()\s]*)?(?:\s+"[^"]*")?\)/g, (m) => `]${blank(m.slice(1))}`)
       .replace(/<[^<>\s][^<>]*>/g, blank)
-      .replace(/[^\s|()[\]]+/g, (m) => (isAddress(m) ? blank(m) : m))
+      .replace(/[^\s|()[\]]+/g, withoutAddresses)
       .replace(QUOTED, blank);
     if (text.trim()) out.push({ number: i + 1, text, heading: /^ {0,3}#{1,6}\s/.test(line) });
   }
@@ -230,8 +251,8 @@ function tokensOf(line: string): Token[] {
   return out;
 }
 
-/** Whether only spaces, the marks of bold and italics, or one slash ("client/server") stand between two words. */
-const together = (line: string, a: Token, b: Token) => /^(?:[ \t\u00a0*_]+|\/)$/.test(line.slice(a.end, b.start));
+/** Whether only spaces, the marks of bold and italics, or one slash ("client/server") stand between two words, or nothing (Chinese). */
+const together = (line: string, a: Token, b: Token) => /^(?:[ \t\u00a0*_]*|\/)$/.test(line.slice(a.end, b.start));
 
 const LEGAL_FORM = /^(?:gmbh|ag|kg|ohg|se|ug|sarl|sas|sa|ltd|llc|inc|plc|bv|nv|srl|spa)$/i;
 /** A word written as names are: a capital, then small letters (so WHEN and SHALL are none). */
@@ -268,7 +289,7 @@ function phraseOf(phrase: string): Pick<Phrase, 'words' | 'literal'> {
   const text = phrase.normalize('NFC').replace(/\u00ad/g, '').trim();
   const tokens = tokensOf(text);
   const words = tokens.map((t) => t.text);
-  const plain = tokens.length > 0 && tokens[0]!.start === 0 && tokens.at(-1)!.end === text.length && tokens.every((t, i) => i === 0 || /^(?:\s+|\/)$/.test(text.slice(tokens[i - 1]!.end, t.start)));
+  const plain = tokens.length > 0 && tokens[0]!.start === 0 && tokens.at(-1)!.end === text.length && tokens.every((t, i) => i === 0 || /^(?:\s*|\/)$/.test(text.slice(tokens[i - 1]!.end, t.start)));
   return { words, literal: plain || tokens.length === 0 ? null : { text: text.toLowerCase(), lead: tokens[0]!.start } };
 }
 
@@ -308,7 +329,8 @@ interface PhraseMatch {
   end: number;
 }
 
-const LETTER = /[\p{L}\p{M}\p{N}_]/u;
+/** A letter that goes on a word it stands beside: not one of a script without spaces ("使用C#开发" holds "C#"). */
+const LETTER = new RegExp(`(?!${UNSPACED_LETTER})[\\p{L}\\p{M}\\p{N}_]`, 'u');
 
 /** Where a phrase with marks of its own stands around the token `at`, or null. */
 function literalAt(line: string, token: Token, { text, lead }: NonNullable<Phrase['literal']>): { start: number; end: number } | null {
@@ -519,7 +541,7 @@ export function withCodeNames(query: string, terms: readonly Term[], maxChars: n
 
 // ── a document's own Terminology section ────────────────────────────────────
 
-const TERMINOLOGY_HEADING = /^(?:terminology|glossary|terms|begriffe|begrifflichkeiten|glossar|terminologie|glossaire|termes)(?![\p{L}\p{N}])/iu;
+const TERMINOLOGY_HEADING = /^(?:terminology|glossary|terms|begriffe|begrifflichkeiten|glossar|terminologie|glossaire|termes|术语表?|词汇表?|名词解释|術語表?|用語集?)(?![\p{L}\p{N}])/iu;
 
 /** A word a document defines itself. */
 export interface TerminologyEntry {
@@ -569,7 +591,7 @@ export function terminologyEntries(markdown: string): TerminologyEntry[] {
       word = parts[0] ?? '';
       meaning = (parts[1] ?? '').replace(/\\\|/g, '|');
     } else {
-      const entry = /^\s*(?:[-*+]\s+|\d+[.)]\s+)?(\*\*[^*]+\*\*|__[^_]+__|[^:—–*_|<>]{1,100}?)\s*(?::|\s[—–-])\s*(.+)$/.exec(line.replace(/^(\s*(?:[-*+]\s+|\d+[.)]\s+)?(?:\*\*|__))([^*_]+):(\*\*|__)/, '$1$2$3:'));
+      const entry = /^\s*(?:[-*+]\s+|\d+[.)]\s+)?(\*\*[^*]+\*\*|__[^_]+__|[^:：—–*_|<>]{1,100}?)\s*(?:[:：]|\s[—–-])\s*(.+)$/.exec(line.replace(/^(\s*(?:[-*+]\s+|\d+[.)]\s+)?(?:\*\*|__))([^*_]+)[:：](\*\*|__)/, '$1$2$3:'));
       if (!entry) continue;
       word = entry[1]!;
       meaning = entry[2]!;

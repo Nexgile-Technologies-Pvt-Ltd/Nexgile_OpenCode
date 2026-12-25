@@ -25916,7 +25916,7 @@
   "specs.terms.form.exceptions": "Phrases that are fine",
   "specs.terms.form.exceptionsHint": "One per line, such as HTTP client. They hold a word not to use and are right as they are.",
   "specs.terms.form.language": "Language",
-  "specs.terms.form.languageHint": "Decides which endings of the word are found, such as plurals.",
+  "specs.terms.form.languageHint": "Decides which endings of the word are found, such as plurals. For any other language, leave English.",
   "specs.terms.form.meaning": "Meaning",
   "specs.terms.form.meaningHint": "One or two sentences. Readers see it at the word.",
   "specs.terms.form.nobody": "Nobody",

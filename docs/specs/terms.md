@@ -12,7 +12,7 @@ words, and the export hands them to your coding agents.
 | Field | What it is for |
 | --- | --- |
 | Term | The word everyone writes, at most 100 characters |
-| Language | English, German or French: which endings of the word are found, such as `customers` or `Kunden` |
+| Language | English, German or French: which endings of the word are found, such as `customers` or `Kunden`. For a word of another language, English does no harm |
 | Meaning | One or two sentences, at most 1,000 characters. Readers see it at the word |
 | Words not to use | One per line or with commas, at most 20. Documents get a hint at them |
 | Phrases that are fine | One per line, at most 20: they hold a word not to use and are right as they are, such as `HTTP client` |
@@ -32,7 +32,7 @@ agent and other people add, change and delete without a reload, except while you
 ## Collecting terms
 
 - **Words your documents define**, under the list, reads the **Terminology** sections of the project's documents (also
-  "Glossary", "Terms", and their German and French names; a list or a table) and shows each word with every meaning and
+  "Glossary", "Terms", and their German, French, Chinese and Japanese names, such as `术语`; a list or a table) and shows each word with every meaning and
   the documents that say it, those with more than one meaning first. **Use this meaning** puts one on the project's
   list, agreed. The documents stay as they are; one that says something else then has a hint.
 - **Ask the agent to collect terms** puts the request in the agent's question box. The agent reads the documents, and
@@ -54,6 +54,10 @@ the endings of the term's language, and leaves alone:
 - quotations, in a quote block or between quotation marks;
 - names: "Acme Client", "Client Services Ltd";
 - the term's own phrases that are fine, and every word that another term of the list allows.
+
+Chinese, Japanese and Thai put no space between their words, so there a word is found wherever its characters stand:
+`客户` in `所有客户都可以领取`. Where the same characters are part of another word, such as `客户端`, put that word under
+"Phrases that are fine". A title between `《` and `》` counts as a quotation.
 
 **Replace** adds a suggestion with the agreed word in the same form (`Clients` becomes `Customers`), which somebody
 accepts or rejects like any other ([suggestions.md](suggestions.md)). People who may suggest see it. A word that already

@@ -345,3 +345,53 @@ describe('speed', () => {
     expect(performance.now() - started).toBeLessThan(1000);
   });
 });
+
+describe('a language without spaces between its words', () => {
+  const guke = term({ id: 'guke', term: '顾客', meaning: '在商城下单的人。', allowed: ['会员'], avoid: ['客户', '用户'], exceptions: ['客户端', '大客户'], codeName: 'ums_member' });
+
+  test('a word is found in the middle of a sentence, with its place', () => {
+    const text = '所有客户都可以领取优惠券，新用户也可以。';
+    const uses = findTermUses(`# 优惠券\n\n${text}\n`, [guke]);
+    expect(uses.map((u) => [u.found, u.replacement, u.line, u.column, u.length])).toEqual([
+      ['客户', '顾客', 3, 3, 2],
+      ['用户', '顾客', 3, 15, 2],
+    ]);
+    expect(text.slice(2, 4)).toBe('客户');
+  });
+
+  test.each([
+    ['a longer word that is right', '客户端的版本和大客户的合同。'],
+    ['code', '字段 `客户` 是必填的。'],
+    ['quotation marks and titles', '“客户”、「客户」和《客户手册》。'],
+    ['an address', '见 https://shop.test/客户/1 或 docs/客户/说明.md。'],
+  ])('%s is left alone', (_, text) => {
+    expect(found(text, [guke])).toEqual([]);
+  });
+
+  test('two slashes in a sentence are no path', () => {
+    expect(found('订单状态（待付款/待发货/已关闭）由客户查看', [guke])).toEqual(['客户']);
+    expect(found('请看docs/api/orders.md，客户在第2节', [guke])).toEqual(['客户']);
+  });
+
+  test('a word in other letters, with or without marks of its own, is found between Chinese words', () => {
+    expect(found('使用C#开发，新VIP用户和 vip 用户', [term({ term: 'Java', avoid: ['C#'] }), term({ term: '金卡会员', avoid: ['VIP用户'] })])).toEqual(['C#', 'VIP用户']);
+    expect(found('订单client列表', [customer])).toEqual(['client']);
+  });
+
+  test('Japanese and Thai too', () => {
+    expect(found('このカスタマーは本人です。', [term({ term: '顧客', avoid: ['カスタマー'] })])).toEqual(['カスタマー']);
+    expect(found('นี่คือลูกค้าของเรา', [term({ term: 'ผู้ซื้อ', avoid: ['ลูกค้า'] })])).toEqual(['ลูกค้า']);
+  });
+
+  test('the reader, the prompts and the search of the code find it too', () => {
+    expect(termPlaces([guke])('每位顾客限领一张')).toEqual([{ termId: 'guke', from: 2, to: 4 }]);
+    expect(termsUsedIn(['每位会员限领一张优惠券'], [guke])).toEqual([guke]);
+    expect(withCodeNames('哪里检查用户的手机号', [guke], 200)).toEqual({ query: '哪里检查用户的手机号 ums_member', names: [{ term: '顾客', codeName: 'ums_member' }] });
+  });
+
+  test('a document\'s own words stand under 术语, with the colon of Chinese', () => {
+    const entries = terminologyEntries('## 术语\n\n- **顾客**：在商城下单的人。\n- **成团：**人数已满。\n团长：发起的人\n\n## 需求\n\n- 其他：不是术语\n');
+    expect(entries.map((e) => [e.term, e.meaning])).toEqual([['顾客', '在商城下单的人。'], ['成团', '人数已满。'], ['团长', '发起的人']]);
+    expect(termMeaningDifferences('## 术语表\n\n- **顾客**：付过款的人\n', [guke]).map((d) => d.meaning)).toEqual(['付过款的人']);
+  });
+});
