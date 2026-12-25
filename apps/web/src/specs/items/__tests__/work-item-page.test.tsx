@@ -125,6 +125,10 @@ describe('the item page', () => {
     const detached = page({ item: workItem({ detachedAt: '2026-12-01T11:00:00.000Z' }) })
     expect(detached).toContain('data-item-field="title"')
     expect(textOf(detached)).toContain(en('specs.workItems.page.detached'))
+    // canceled since: one sentence says so, and none asks to cancel it
+    const both = textOf(page({ item: workItem({ detachedAt: '2026-12-01T11:00:00.000Z', status: 'canceled' }) }))
+    expect(both).toContain(en('specs.workItems.page.canceledNotice'))
+    expect(both).not.toContain(en('specs.workItems.page.detached'))
     // its page offers Cancel or "Put back in tasks.md"
     expect(detached).toContain('data-item-put-back=""')
     expect(textOf(detached)).toContain(en('specs.workItems.page.putBack'))
