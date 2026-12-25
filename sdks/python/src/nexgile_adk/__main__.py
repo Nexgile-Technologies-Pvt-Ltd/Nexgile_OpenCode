@@ -6,12 +6,14 @@ import argparse
 import importlib
 import importlib.util
 import sys
+import traceback
 from io import TextIOWrapper
 from pathlib import Path
 from types import ModuleType
 
 from nexgile_adk.errors import WrongPackage
 from nexgile_adk.package import AgentPackage, build
+from nexgile_adk.part import Place
 
 SOURCE = "a file of Python, or the name of a module; with :name when it holds several packages: refund.py:package"
 
@@ -55,6 +57,16 @@ def package_in(source: str) -> AgentPackage:
     return next(iter(packages.values()))
 
 
+def place_of(error: BaseException) -> Place | None:
+    """The line of the code that the kit refused, or None when no code of a package was at work."""
+    place = None
+    for frame, line in traceback.walk_tb(error.__traceback__):
+        # Python's own frames between this command and the file, such as those of an import
+        if frame.f_globals.get("__package__") != __package__ and not frame.f_code.co_filename.startswith("<frozen "):
+            place = Place(frame.f_code.co_filename, line)
+    return place
+
+
 def main(arguments: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="python -m nexgile_adk", description="Checks a package that is written in Python, and writes its files."
@@ -75,7 +87,8 @@ def main(arguments: list[str] | None = None) -> int:
             return 0
         findings = built.check()
     except WrongPackage as error:
-        print(error, file=sys.stderr)
+        place = place_of(error)
+        print(f"{place}: error: {error}" if place else error, file=sys.stderr)
         return 1
     for finding in findings:
         print(finding)

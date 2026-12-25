@@ -82,6 +82,28 @@ def test_each_finding_leads_to_the_line_of_the_code(folder: Path, capsys: pytest
 
 
 @with_command_line
+def test_what_the_kit_refuses_leads_to_the_line_too(folder: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    code = folder / "refund.py"
+    given = code.read_text("utf-8")
+    for before, after, at, message in [
+        ('money("0.20", "EUR")', "money(0.20, 'EUR')", "money(0.20, 'EUR')", "A float loses digits"),
+        ("verdict.output.allowed, title", "verdict.output.allowed and True, title", "verdict.output.allowed and True", "all_of"),
+        # the function of one line is right, and the kit refuses what it gives
+        ("key=lambda c: [c.run.case_id, c.input.invoiceId]", "key=lambda c: c.input.invoiceId", "book_refund = action(", "A key is a list"),
+    ]:
+        assert before in given
+        code.write_text(given.replace(before, after), "utf-8")
+        sys.modules.pop("refund", None)
+        assert main(["check", "refund.py"]) == 1
+        said = capsys.readouterr()
+        assert said.out == ""
+        assert said.err.startswith(f"{code}:{line_of(code, at)}: error: ")
+        assert message in said.err
+    # nobody's line is wrong here
+    assert main(["check", "none.py"]) == 1
+    assert capsys.readouterr().err == "There is no file none.py.\n"
+
+
 def test_a_warning_is_no_error(folder: Path, capsys: pytest.CaptureFixture[str]) -> None:
     file = folder / "refund.py"
     code = file.read_text("utf-8")
