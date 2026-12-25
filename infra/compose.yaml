@@ -35,6 +35,9 @@ services:
       - archive_command=[ -z "$$(ls -A /var/lib/postgresql/backup/base)" ] || { gzip -c %p > /var/lib/postgresql/backup/wal/%f.gz.part && mv -f /var/lib/postgresql/backup/wal/%f.gz.part /var/lib/postgresql/backup/wal/%f.gz; }
       - -c
       - archive_timeout=300
+      # the browser tests of Studio start real Agent Runtimes on this server, beside the platform and each with pools of its own
+      - -c
+      - max_connections=300
     environment:
       POSTGRES_USER: nexgile
       POSTGRES_PASSWORD: nexgile-dev

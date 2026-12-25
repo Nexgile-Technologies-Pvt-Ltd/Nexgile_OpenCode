@@ -196,6 +196,7 @@ multi-architecture index for `linux/amd64` and `linux/arm64`, so Apple silicon r
 **PostgreSQL.** User `nexgile`, password `nexgile-dev` (local only), database `nexgile`:
 `psql postgres://nexgile:nexgile-dev@127.0.0.1:5442/nexgile`. PLT-02's test harness uses the
 admin URL `TEST_DATABASE_URL` (database `postgres`) to create its own `nexgile_test_*` databases.
+The server takes 300 connections: the browser tests of Studio start Agent Runtimes on it, each with pools of its own.
 
 **Mailpit** catches every email the stack sends (SMTP on 1025, no authentication needed; any
 credentials are accepted). Read them at http://localhost:8025 or through its API
