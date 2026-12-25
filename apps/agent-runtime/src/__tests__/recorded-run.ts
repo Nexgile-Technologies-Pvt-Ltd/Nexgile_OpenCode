@@ -33,9 +33,19 @@ export interface RecordedOptions {
   events?: ReadonlyArray<RunEvent | [Actor, RunEvent]>
   startedBy?: { kind: StarterKind; id: string }
   parentRunId?: string
+  /** A release of `installed-release.ts`, with the workflow `refund`. Without it, one that only has a row. */
+  release?: { id: string; package: string }
   /** It is over: its state is that of its last event. */
   isOver?: boolean
   at?: Date
+}
+
+function rowOfRelease(program: Program, area: string): Promise<string> {
+  const made = releases.get(program) ?? new Map<string, Promise<string>>()
+  releases.set(program, made)
+  // test-runs.ts may have installed the version 1.0.0
+  if (!made.has(area)) made.set(area, addTestRelease(program.runtime.store, area, '1.4.0'))
+  return made.get(area)!
 }
 
 /** Returns the id of the run. */
@@ -43,16 +53,12 @@ export async function recordedRun(program: Program, options: RecordedOptions = {
   const { store, clock } = program.runtime
   const { area = 'finance', startedBy = { kind: 'person', id: 'person-1' }, isOver = true } = options
   const events = options.events ?? refundEvents(startedBy, 'person-2')
-  const made = releases.get(program) ?? new Map<string, Promise<string>>()
-  releases.set(program, made)
-  // test-runs.ts may have installed the version 1.0.0
-  if (!made.has(area)) made.set(area, addTestRelease(store, area, '1.4.0'))
-  const releaseId = await made.get(area)!
+  const { id: releaseId, package: name } = options.release ?? { id: await rowOfRelease(program, area), package: 'refunds' }
   const runId = Bun.randomUUIDv7()
   const at = options.at ?? clock.now()
   const { caseId, digest } = await store.inArea(area, async (tx) => {
-    const taken = await takeCase(tx, { package: 'refunds', workflow: 'refund', key: options.caseKey ?? `INV-${runId}`, caseId: Bun.randomUUIDv7(), runId, until: at, at })
-    await addRun(tx, { id: runId, caseId: taken.caseId, releaseId, package: 'refunds', workflow: 'refund', state: 'running', startedBy, input: { inline: { customer: 'Ada Example' } }, at, ...(options.parentRunId ? { parentRunId: options.parentRunId } : {}) })
+    const taken = await takeCase(tx, { package: name, workflow: 'refund', key: options.caseKey ?? `INV-${runId}`, caseId: Bun.randomUUIDv7(), runId, until: at, at })
+    await addRun(tx, { id: runId, caseId: taken.caseId, releaseId, package: name, workflow: 'refund', state: 'running', startedBy, input: { inline: { customer: 'Ada Example' } }, at, ...(options.parentRunId ? { parentRunId: options.parentRunId } : {}) })
     return { caseId: taken.caseId, digest: (await getRelease(tx, releaseId))!.digest }
   })
   await addEvents(program, { areaId: area, runId, caseId, releaseDigest: digest }, events)

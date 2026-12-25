@@ -2,29 +2,21 @@
  * Runs, for people and for programs (CNS-3): the list with its search, one run, its events, the check of its record, and the export.
  *
  * Everybody with a role in the area reads what happened. The values of a case (what came in, what went out, what a person wrote) go only
- * to those of `VALUES_FOR`: for all others the server empties them before they leave, so no page has to hide anything.
+ * to those of `VALUES_FOR` (`src/runs/may-see.ts`): for all others the server empties them before they leave, so no page has to hide anything.
  */
 import type { RunEvent } from '@nexgile/agent-runtime/contracts'
 import { exportRecords, personalFieldsOf, verifyRecord, withoutPersonal } from '@nexgile/agent-runtime/record'
-import { getRunFacts, listRuns, listWaitsFor, namesOfIds, ROLES, searchRuns, type AreaTx, type Role, type RunSummary, type RunWaitsFor } from '@nexgile/agent-runtime/store'
+import { getRunFacts, listRuns, listWaitsFor, namesOfIds, ROLES, searchRuns, type AreaTx, type RunSummary, type RunWaitsFor } from '@nexgile/agent-runtime/store'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
-import type { Caller } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
 import { Cursor, cursorOf, Id, Search, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import { errorWords } from '../log.ts'
 import type { Runtime } from '../runtime.ts'
+import { maySeeValues } from '../runs/may-see.ts'
 import { namesOfPackage, NO_NAMES, PackageNames } from '../runs/package-names.ts'
-
-/** Who sees the values of the cases of an area. An approver sees those of what they decide, in the inbox. */
-export const VALUES_FOR: readonly Role[] = ['operator', 'auditor']
-
-export function maySeeValues(caller: Caller, area: string): boolean {
-  if (caller.kind === 'nobody') return false
-  const roles: ReadonlySet<string> = caller.kind === 'person' ? (caller.areas.get(area) ?? new Set()) : new Set(caller.area === area ? [caller.role] : [])
-  return VALUES_FOR.some((role) => roles.has(role))
-}
+import { hasDecisionRecord } from './decision.ts'
 
 const STATES = ['queued', 'running', 'waiting', 'paused', 'done', 'failed', 'canceled', 'overdue'] as const
 const State = z.enum(STATES)
@@ -163,6 +155,8 @@ export const runRoutes = [
       values: z.enum(['shown', 'hidden', 'deleted']),
       /** The time for which the area keeps its records is over: the events are gone. */
       recordDeleted: z.boolean(),
+      /** It decided about a person, is over, and the caller may read its decision record. */
+      hasDecisionRecord: z.boolean(),
       names: PackageNames,
     }),
     handle: async ({ runtime, area, caller, params }) => {
@@ -184,6 +178,7 @@ export const runRoutes = [
         lastEventAt: facts.lastEventAt,
         values: facts.valuesDeleted ? ('deleted' as const) : maySeeValues(caller, area) ? ('shown' as const) : ('hidden' as const),
         recordDeleted: facts.recordDeleted,
+        hasDecisionRecord: hasDecisionRecord(pack, run, facts, caller, area),
         names: pack ? namesOfPackage(pack, run.workflow) : NO_NAMES,
       }
     },

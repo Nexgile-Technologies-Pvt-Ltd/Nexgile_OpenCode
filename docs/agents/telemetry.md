@@ -133,6 +133,22 @@ The dashboard is there already, in the folder "Nexgile".
 
 Each line that the program writes to its standard output goes to the collector too: `event` as the text, `level` as the severity, and the other fields as attributes. They are names, ids, codes and times, never a text from a run ([runtime.md](runtime.md#the-log)). The lines go out every five seconds. When the collector is away, 5,000 lines wait in memory. Then the oldest are given up, and `log_lines_given_up` says how many. The standard output has all of them.
 
+## The decision record
+
+A workflow that decides about a person says so in the package, with `decides_about` ([package-format.md](package-format.md)). Each run of it that is over then has a **decision record**: one document for the person about whom was decided. Nothing in it was written by a model for it. It is put together from the record of the run and from the words of the package, each time that somebody opens it.
+
+| Address, below `/api/v1/areas/<area>/runs/<run>` | Gives |
+| --- | --- |
+| `GET /decision` | The document as JSON (`"format": "nexgile.decision-record/v1"`) |
+| `GET /decision/page?language=en` | A page to print or to save as PDF, in English or in German (`de`) |
+
+The page of the run in the [Console](console.md) has a link to it. The first sheet is for the person: what was decided and when, the reasons, who decided (a rule or a person), what an AI did, the data with where each value came from, who can look at the decision again, and how to ask for that. The second sheet is for the people who work here: the run, the release, the names of those who decided, and the last event of the record from which the document was made.
+
+- **Who can read it**: `operator`, `auditor`, and who has the role that the package names for the review (`decides_about.review.by`). Everybody else gets a no that is the same for every run.
+- **Nobody sends it out.** A person gives it to the person about whom was decided. The words of an approval and the values of the case stand in it, so read it before it leaves the house.
+- **It is only as clear as the package.** The person reads the `message` of the `end` step, the title and the description of the rule, the words of its output, the titles of the fields and of the steps, and `review.how`. Write these for somebody outside. The texts of the package stay in its own language, also on the German page.
+- **There is none** while the run goes on (409), after the personal data of the case was deleted, and when the files of the release are gone (404, with the reason).
+
 ## When a receiver is away
 
 The Runtime tries again after a second, then after two, and so on up to once a minute. It says it at once and then once an hour:

@@ -15,6 +15,7 @@ import { CONSOLE_FOLDER } from '../console.ts'
 import type { Program } from '../program.ts'
 import { addKey, addPerson } from './callers.ts'
 import { changedTool } from './changed-tool.ts'
+import { installedRelease } from './installed-release.ts'
 import { addEvents, recordedRun, scopeOf } from './recorded-run.ts'
 import { createInstallation } from './test-program.ts'
 
@@ -81,9 +82,10 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   async endSessions({ id }) {
     await installation.owner`update sign_ins set ended_at = now() where person_id = ${id} and ended_at is null`
   },
-  /** `RecordedOptions` of recorded-run.ts: a run with its events. */
-  async run({ at, ...options }) {
-    return { id: await recordedRun(program!, { ...options, ...(at ? { at: new Date(at) } : {}) }) }
+  /** `RecordedOptions` of recorded-run.ts: a run with its events. `isOfRefund`: of the example "refund", which decides about a person. */
+  async run({ at, isOfRefund, ...options }) {
+    const release = isOfRefund ? { release: { id: await installedRelease(program!), package: 'refund' } } : {}
+    return { id: await recordedRun(program!, { ...options, ...release, ...(at ? { at: new Date(at) } : {}) }) }
   },
   /** More events of a run, and its end when `to` names one. */
   async events({ run, events = [], to }) {

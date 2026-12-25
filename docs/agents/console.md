@@ -39,6 +39,7 @@ One run (`runs/<run>`) has three depths, each with an address of its own:
 - **Live**: the page asks for new events every 1.5 seconds while the run goes on (`src/runs/follow.ts`), and every 30 seconds after its end, because a person can let a failed step go again.
 - **Who sees the values**: `operator` and `auditor`. For everybody else the Runtime leaves them out, and the page says so. After the personal data of a case was deleted, nobody sees them, and their place says that too.
 - **Check the record** reads every event again and says whether it is as it was written ([record.md](record.md)). **Save as a file** gives the whole record as JSON with this check. **For paper or PDF** opens everything on one page, checks the record, and prints.
+- **Decision record**: a run that decided about a person has a link to a page for that person, in English and in German ([telemetry.md](telemetry.md#the-decision-record)). It shows for whoever may read it.
 - **Times** are those of the person's own time zone. When the clocks change during a run, each time says how far it is from UTC.
 - A long run shows its first 200 entries and its last 20, and more on request.
 

@@ -794,6 +794,7 @@ export interface ApiRoutes {
       lastEventAt: string | null
       values: "shown" | "hidden" | "deleted"
       recordDeleted: boolean
+      hasDecisionRecord: boolean
       names: {
         workflows: Record<string, string>
         steps: Record<string, {
@@ -873,6 +874,28 @@ export interface ApiRoutes {
     body: undefined
     answer: unknown
   }
+  /** The decision record of a run that is over, when its workflow decides about a person: what was decided, why, with which data, and how to ask for a review. For an operator, an auditor, and who has the role for the review. */
+  'runs.decision': {
+    params: {
+      area: string
+      run: string
+    }
+    query: undefined
+    body: undefined
+    answer: unknown
+  }
+  /** The same as a page to print. The first part is for the person about whom was decided, the second sheet for the people who work here. */
+  'runs.decision_page': {
+    params: {
+      area: string
+      run: string
+    }
+    query: {
+      language?: "en" | "de"
+    }
+    body: undefined
+    answer: unknown
+  }
   /** Whether the traces of the area hold what goes in and out of its steps now, and until when. */
   'telemetry.content': {
     params: {
@@ -949,6 +972,8 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'runs.events': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/events', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
   'runs.check': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/check', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
   'runs.export': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/export', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
+  'runs.decision': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/decision', roles: ['*'] },
+  'runs.decision_page': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/decision/page', roles: ['*'] },
   'telemetry.content': { method: 'GET', path: '/api/v1/areas/{area}/telemetry/content', roles: ['operator', 'auditor', 'administrator'] },
   'telemetry.show_content': { method: 'PUT', path: '/api/v1/areas/{area}/telemetry/content', roles: ['administrator'] },
   'telemetry.hide_content': { method: 'DELETE', path: '/api/v1/areas/{area}/telemetry/content', roles: ['administrator'] },

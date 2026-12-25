@@ -28,6 +28,15 @@ export interface RouteFixture {
 const at = (path: string) => async () => ({ path })
 const EVERY_ROLE: readonly Role[] = ['builder', 'approver', 'operator', 'auditor', 'administrator']
 
+const decidesFor = new WeakMap<Program, Map<string, Promise<string>>>()
+/** A run whose decision the people with this role look at again. */
+async function decidedRun(program: Program, reviewer = 'finance-head'): Promise<string> {
+  const made = decidesFor.get(program) ?? new Map<string, Promise<string>>()
+  decidesFor.set(program, made)
+  if (!made.has(reviewer)) made.set(reviewer, installedRelease(program, { change: { 'workflows/refund.yaml': ['    by: role:finance-head', `    by: role:${reviewer}`] } }))
+  return recordedRun(program, { release: { id: await made.get(reviewer)!, package: 'refund' } })
+}
+
 export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'health.live': { who: 'anyone', status: 200, request: at('/health/live') },
   'health.ready': { who: 'anyone', status: 200, request: at('/health/ready') },
@@ -110,6 +119,9 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'telemetry.show_content': { who: ['administrator'], keys: false, status: 409, request: async () => ({ path: '/api/v1/areas/finance/telemetry/content', body: { until: '2026-12-31T10:00:00Z', reason: 'A step is slow' } }) },
   'telemetry.hide_content': { who: ['administrator'], keys: false, status: 204, request: at('/api/v1/areas/finance/telemetry/content') },
   'runs.export': { who: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/export` }) },
+  // the route itself lets in who sees the values of the cases, and who has the role for the review: here every role that calls has it
+  'runs.decision': { who: 'any_role', status: 200, request: async (program, roles) => ({ path: `/api/v1/areas/finance/runs/${await decidedRun(program, roles[0])}/decision` }) },
+  'runs.decision_page': { who: 'any_role', status: 200, request: async (program, roles) => ({ path: `/api/v1/areas/finance/runs/${await decidedRun(program, roles[0])}/decision/page?language=de` }) },
   'tools.list_changes': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/tool-changes') },
   'tools.get_change': { who: 'any_role', status: 200, request: async (program) => ({ path: await changedTool(program) }) },
   // whoever is not the owner is refused by the route itself: here every role that calls is one

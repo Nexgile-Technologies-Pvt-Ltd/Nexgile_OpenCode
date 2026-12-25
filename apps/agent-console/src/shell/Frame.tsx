@@ -1,6 +1,6 @@
 /** The frame around every page: the areas, the pages that the roles allow, the language and the way out. */
 import { useId, useRef, type ReactNode } from 'react'
-import { LANGUAGES, type Language } from '../i18n/index.ts'
+import { LANGUAGE_NAMES, LANGUAGES, type Language } from '../i18n/index.ts'
 import { maySee, PAGES, type AreaOfMe } from '../pages/index.ts'
 import { areaPath } from '../state/address.ts'
 import { useConsole, useTexts } from '../state/console.tsx'
@@ -9,8 +9,6 @@ import { Link } from '../ui/Link.tsx'
 import { PRODUCT } from '../ui/product.ts'
 import { Notices } from './Notices.tsx'
 
-/** Each in its own language, so that somebody finds it who cannot read the other one. */
-const LANGUAGE_NAMES: Record<Language, string> = { en: 'English', de: 'Deutsch' }
 const SELECT = 'min-h-8 pointer-coarse:min-h-11 max-w-full min-w-0 truncate rounded-md border border-control bg-paper px-2 text-label'
 
 export function LanguageChoice() {

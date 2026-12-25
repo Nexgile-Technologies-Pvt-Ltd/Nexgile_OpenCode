@@ -10,6 +10,8 @@ import en from './locales/en.json'
 
 export const LANGUAGES = ['en', 'de'] as const
 export type Language = (typeof LANGUAGES)[number]
+/** Each in its own language, so that somebody finds it who cannot read the other one. */
+export const LANGUAGE_NAMES: Readonly<Record<Language, string>> = { en: 'English', de: 'Deutsch' }
 
 type WithoutPlural<K> = K extends `${infer Base}_${'one' | 'other'}` ? Base : K
 /** Every key of the English file; a missing one does not compile. */

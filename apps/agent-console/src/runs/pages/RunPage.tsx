@@ -1,7 +1,7 @@
 /** One run, in three depths: what happened in sentences, the steps, and everything. New steps show by themselves. */
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
-import type { Answer } from '../../api/client.ts'
-import type { TextKey } from '../../i18n/index.ts'
+import { addressOf, type Answer } from '../../api/client.ts'
+import { LANGUAGE_NAMES, LANGUAGES, type TextKey } from '../../i18n/index.ts'
 import type { ConsolePageProps } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useNow, useTexts } from '../../state/console.tsx'
@@ -86,6 +86,7 @@ function useRunEvents(area: string, run: string): Followed {
 /** What it is, how it stands and whom it waits for. */
 function Head({ area, run, times }: { area: string; run: Run; times: Times }) {
   const { t, language } = useTexts()
+  const { address } = useConsole()
   const now = useNow()
   const { startedBy, release, names } = run
   const starter = startedBy.kind === 'workflow' ? <Link to={areaPath(area, 'runs', startedBy.id)} className="underline underline-offset-2">{t('runs.head.otherRun')}</Link> : (startedBy.name ?? startedBy.id)
@@ -97,6 +98,18 @@ function Head({ area, run, times }: { area: string; run: Run; times: Times }) {
     ['runs.head.began', times.moment(run.createdAt)],
     run.endedAt === null ? (run.deadlineAt === null ? null : ['runs.head.deadline', times.moment(run.deadlineAt)]) : ['runs.head.ended', times.moment(run.endedAt)],
     Number(run.costUsd) === 0 ? null : ['runs.head.cost', <Cost usd={run.costUsd} />],
+    !run.hasDecisionRecord
+      ? null
+      : [
+          'runs.head.decision',
+          <span className="flex flex-wrap gap-x-3">
+            {LANGUAGES.map((one) => (
+              <a key={one} href={address.base + addressOf('runs.decision_page', { area, run: run.id }, { language: one })} lang={one} className="underline underline-offset-2">
+                {LANGUAGE_NAMES[one]}
+              </a>
+            ))}
+          </span>,
+        ],
     run.children.length === 0
       ? null
       : [

@@ -190,7 +190,7 @@ The routes are described in [runtime-openapi.json](runtime-openapi.json), which 
 
 ## Reading runs
 
-Everybody with a role of the Runtime in an area reads its runs. The five routes below `/api/v1/areas/<area>/runs`:
+Everybody with a role of the Runtime in an area reads its runs. The routes below `/api/v1/areas/<area>/runs`:
 
 | Route | Gives |
 | --- | --- |
@@ -199,6 +199,7 @@ Everybody with a role of the Runtime in an area reads its runs. The five routes 
 | `GET /runs/<run>/events` | What happened, in its order. To follow a run, ask again with the last number as `after`. When `state` is `done`, `failed` or `canceled` and no event comes, it is over |
 | `GET /runs/<run>/check` | Reads the whole record and says the first event that somebody changed, added or took away. It looks at the signed list with the run on it, and at the copy of that list when `record.copies` is set |
 | `GET /runs/<run>/export` | The record as one JSON file with the result of the check and the digest of each event |
+| `GET /runs/<run>/decision` and `…/decision/page` | For a workflow that decides about a person: the decision with its reasons, as data and as a page to print ([The decision record](telemetry.md#the-decision-record)) |
 
 **Who sees the values of a case.** What came in, what went out, and what people wrote goes to `operator` and `auditor` only. For all others the server leaves these fields empty and says `"values": "hidden"`. They still see who did what, when, and by which rule. `"values": "deleted"` means that the personal data of the case was deleted: nobody can see it any more, and the check of the record still holds.
 

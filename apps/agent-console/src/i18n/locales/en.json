@@ -106,6 +106,7 @@
   "runs.head.children": "Runs that it started",
   "runs.head.cost": "Cost",
   "runs.head.deadline": "Has to be done by",
+  "runs.head.decision": "Decision record",
   "runs.head.deleted": "The personal data of this case was deleted. What happened stays, without the values.",
   "runs.head.ended": "Ended",
   "runs.head.hidden": "Your role reads what happened, but not the values of the case.",

@@ -106,6 +106,7 @@
   "runs.head.children": "Läufe, die er gestartet hat",
   "runs.head.cost": "Kosten",
   "runs.head.deadline": "Muss fertig sein bis",
+  "runs.head.decision": "Nachweis der Entscheidung",
   "runs.head.deleted": "Die persönlichen Daten dieses Vorgangs wurden gelöscht. Was geschah, bleibt, ohne die Werte.",
   "runs.head.ended": "Ende",
   "runs.head.hidden": "Ihre Rolle liest, was geschah, aber nicht die Werte des Vorgangs.",
