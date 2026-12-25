@@ -1,17 +1,21 @@
-/** Who has which role in the area, and for administrators the way to say that somebody has left. */
+/** Who has which role in the area, and for administrators the way to say that somebody has left. In a large area people are looked for by name. */
 import { useId, useRef, useState } from 'react'
 import { ApiError, type Answer } from '../../api/client.ts'
 import type { TextKey } from '../../i18n/index.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
-import { useConsole, useTexts } from '../../state/console.tsx'
+import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
+import { FIELD } from '../../ui/field.ts'
+import { ListField, ListForm, useIsLong } from '../../ui/ListForm.tsx'
+import { ListPages } from '../../ui/ListPages.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
+import { KnownPart } from '../../ui/Page.tsx'
 import { momentIn } from '../../ui/time.ts'
+import { EVERYBODY, peopleQuery, type AskedPeople } from '../asked.ts'
 
-type Known = Answer<'people.list'>
-type Person = Known['people'][number]
+type Person = Answer<'people.list'>['people'][number]
 
 const ROLE_NAMES: Record<string, TextKey> = { builder: 'role.builder', approver: 'role.approver', operator: 'role.operator', auditor: 'role.auditor', administrator: 'role.administrator' }
 
@@ -19,12 +23,16 @@ export interface PeopleProps {
   area: AreaOfMe
   /** Who looks at the page: nobody says of themselves that they have left. */
   me: string
-  known: Known | undefined
-  refresh(): Promise<void>
+  asked: AskedPeople
+  go(to: AskedPeople): void
 }
 
-export function People({ area, me, known, refresh }: PeopleProps) {
+export function People({ area, me, asked, go }: PeopleProps) {
   const { t, language } = useTexts()
+  const known = useAnswer('people.list', { params: { area: area.id }, query: peopleQuery(asked) })
+  const { data, refresh } = known
+  const isAsked = asked.person + asked.role + asked.after !== ''
+  const isLong = useIsLong(isAsked || data?.more === true)
   const heading = useRef<HTMLHeadingElement>(null)
   const [gone, setGone] = useState<string | null>(null)
   const roleName = (role: string): string => (ROLE_NAMES[role] ? t(ROLE_NAMES[role]) : role)
@@ -42,18 +50,42 @@ export function People({ area, me, known, refresh }: PeopleProps) {
       <div role="status" className="mb-3 empty:hidden">
         {gone !== null && <Notice kind="good">{t('access.hasLeft.done', { name: visible(gone) })}</Notice>}
       </div>
-      <ul className="divide-y divide-subtle rounded-lg border bg-paper">
-        {known?.people.map((person) => (
-          <li key={person.id} className="px-4 py-3">
-            <p className="font-medium break-words">{visible(person.name)}</p>
-            {person.email && <p className="text-label break-all text-secondary">{person.email}</p>}
-            <p className="text-label break-words">{person.roles.map(({ role, source }) => (source === 'group' ? t('access.roleFromGroup', { role: roleName(role) }) : roleName(role))).join(', ')}</p>
-            {person.lastSeenAt && <p className="text-label text-secondary">{t('access.lastSeen', { at: momentIn(language, Date.parse(person.lastSeenAt)) })}</p>}
-            {isAdministrator && person.id !== me && <HasLeft area={area.id} person={person} refresh={refresh} onGone={onGone} />}
-          </li>
-        ))}
-      </ul>
-      {known?.more && <p className="mt-2 text-label text-secondary">{t('access.more')}</p>}
+      {isLong && (
+        <ListForm values={{ person: asked.person, role: asked.role }} send={t('runs.list.find')} onSend={({ person = '', role = '' }) => go({ ...EVERYBODY, person, role })}>
+          <ListField label={t('access.people.search')} className="min-w-0 flex-1 basis-64">
+            <input name="person" type="search" maxLength={200} autoComplete="off" className={FIELD} />
+          </ListField>
+          <ListField label={t('access.people.role')} className="basis-48">
+            <select name="role" className={FIELD}>
+              <option value="">{t('access.people.role.any')}</option>
+              {[...new Set([...Object.keys(ROLE_NAMES), ...area.roles, ...(asked.role ? [asked.role] : [])])].map((role) => (
+                <option key={role} value={role}>
+                  {roleName(role)}
+                </option>
+              ))}
+            </select>
+          </ListField>
+        </ListForm>
+      )}
+      <KnownPart known={known}>
+        {data?.people.length === 0 && <Notice>{t('access.people.nobody')}</Notice>}
+        <ul className="divide-y divide-subtle rounded-lg border bg-paper empty:hidden">
+          {data?.people.map((person) => (
+            <li key={person.id} className="px-4 py-3">
+              <p className="font-medium break-words">{visible(person.name)}</p>
+              {person.email && <p className="text-label break-all text-secondary">{person.email}</p>}
+              <p className="text-label break-words">{person.roles.map(({ role, source }) => (source === 'group' ? t('access.roleFromGroup', { role: roleName(role) }) : roleName(role))).join(', ')}</p>
+              {person.lastSeenAt && <p className="text-label text-secondary">{t('access.lastSeen', { at: momentIn(language, Date.parse(person.lastSeenAt)) })}</p>}
+              {isAdministrator && person.id !== me && <HasLeft area={area.id} person={person} refresh={refresh} onGone={onGone} />}
+            </li>
+          ))}
+        </ul>
+        <ListPages
+          label={t('access.people.pages')}
+          back={asked.after ? { text: t('inbox.list.first'), go: () => go({ ...asked, after: '' }) } : null}
+          on={data?.next ? { text: t('agents.list.more'), go: () => go({ ...asked, after: data.next! }) } : null}
+        />
+      </KnownPart>
     </section>
   )
 }

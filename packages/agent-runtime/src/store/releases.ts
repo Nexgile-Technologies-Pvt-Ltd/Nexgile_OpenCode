@@ -136,10 +136,11 @@ export async function holdRelease(tx: AreaTx, releaseId: string): Promise<Releas
   return getRelease(tx, releaseId)
 }
 
-/** How many releases an area keeps, and the space of their archives. Drafts are none. */
-export async function releaseSpace(tx: AreaTx): Promise<{ releases: number; bytes: number }> {
-  const [row] = await sqlOf(tx)<{ releases: number; bytes: string }>`select count(*)::int as releases, coalesce(sum(archive_size), 0)::text as bytes from releases where area_id = ${tx.area} and not is_draft`
-  return { releases: row!.releases, bytes: Number(row!.bytes) }
+/** How many releases an area keeps, the space of their archives, and the names of their packages. Drafts are none. */
+export async function releaseSpace(tx: AreaTx): Promise<{ releases: number; bytes: number; packages: string[] }> {
+  const [row] = await sqlOf(tx)<{ releases: number; bytes: string; packages: string }>`
+    select count(*)::int as releases, coalesce(sum(archive_size), 0)::text as bytes, coalesce(jsonb_agg(distinct package), '[]')::text as packages from releases where area_id = ${tx.area} and not is_draft`
+  return { releases: row!.releases, bytes: Number(row!.bytes), packages: (JSON.parse(row!.packages) as string[]).sort() }
 }
 
 /** The newest first, with the number of open runs on each. Drafts are in no list: whoever tries one knows its run. */

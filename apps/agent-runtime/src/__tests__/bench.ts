@@ -52,6 +52,8 @@ BOOKING_AREAS.push('cellar', 'attic', 'porch', 'yard', 'barn')
 BOOKING_AREAS.push('shed')
 // and that of a start in the name of a person (#1541)
 BOOKING_AREAS.push('stable')
+// and those of the long lists (#1581)
+BOOKING_AREAS.push('stadium', 'theatre', 'library', 'museum')
 /** Of those who answer for agents (#1490): with a second account of the finance system. */
 const TWO_ACCOUNTS = ['cliff', 'cape', 'bay', 'dune']
 BOOKING_AREAS.push(...TWO_ACCOUNTS)
@@ -331,13 +333,35 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     const like = await recordedRun(program!, { area, events: [] })
     const { owner } = installation
     await owner`insert into cases (area_id, id, package, workflow, key, run_id, key_until, created_at)
-      select ${area}, 'many-' || i, 'refunds', 'refund', 'ORDER-' || i, 'many-' || i, now(), '2024-12-01'::timestamptz + i * interval '10 minutes' from generate_series(1, ${count}::int) i`
+      select ${area}, id, 'refunds', 'refund', 'ORDER-' || i, id, now(), '2024-12-01'::timestamptz + i * interval '10 minutes' from generate_series(1, ${count}::int) i cross join lateral (select 'many-' || ${area}::text || '-' || i as id) ids`
     // the checks of the foreign keys are planned with the numbers of now, and not with those of an empty table
     await owner`analyze cases`
     await owner`insert into runs (area_id, id, case_id, release_id, package, workflow, state, started_by_kind, started_by, input, created_at, started_at, ended_at)
       select cases.area_id, cases.run_id, cases.id, runs.release_id, 'refunds', 'refund', 'done', 'event', 'trigger-1', '{}', cases.created_at, cases.created_at, cases.created_at
       from cases, runs where cases.area_id = ${area} and cases.id like 'many-%' and runs.area_id = ${area} and runs.id = ${like}`
     await owner`analyze runs`
+  },
+  /**
+   * So many people with the role `operator`, `Person 0001` and on, so many access keys that are newer than the first one, `Key 0001`, and so
+   * many versions of the package of a release, which stands on the last page of all.
+   */
+  async crowd({ area, people = 0, keys = 0, release, versions = 0 }) {
+    const { owner } = installation
+    await owner.begin(async (sql) => {
+      await sql`insert into people (id, issuer, subject, email, name, created_at, last_seen_at)
+        select ${area} || '-' || i, 'crowd', ${area} || '-' || i, 'person' || i || '@acme.test', 'Person ' || lpad(i::text, 4, '0'), now(), now() from generate_series(1, ${people}::int) i`
+      await sql`insert into area_roles (area_id, person_id, role, source, given_by, given_at) select ${area}, ${area} || '-' || i, 'operator', 'hand', 'test', now() from generate_series(1, ${people}::int) i`
+      // each second one has ended
+      await sql`insert into access_keys (area_id, id, name, key_hash, key_start, role, created_by, created_at, ends_at)
+        select ${area}, ${area} || '-key-' || i, 'Key ' || lpad(i::text, 4, '0'), ${area} || i, 'nxo_' || i, 'operator', 'test', now() - interval '60 days' + i * interval '1 minute', now() + case when i % 2 = 0 then interval '-1 day' else interval '30 days' end from generate_series(1, ${keys}::int) i`
+      if (release) await sql`insert into releases select (jsonb_populate_record(r, jsonb_build_object('id', r.id || '-' || i, 'version', '0.' || i || '.0', 'installed_at', r.installed_at + i * interval '1 minute'))).* from releases r, generate_series(1, ${versions}::int) i where r.id = ${release}`
+    })
+  },
+  /** So many runs that failed three days ago, and one that began before all of them, `ORDER-1`, and is overdue since a moment ago. */
+  async manyFailed({ area, count }) {
+    await DEEDS.manyRuns!({ area, count: count + 1 })
+    await installation.owner`update runs set state = 'failed', ended_at = now() - interval '3 days' where area_id = ${area} and id like 'many-%'`
+    await installation.owner`update runs set state = 'overdue', ended_at = now() where id = ${`many-${area}-1`}`
   },
   /** What an administrator of the database could do to an event. */
   async changeEvent({ run, number, at, details }) {

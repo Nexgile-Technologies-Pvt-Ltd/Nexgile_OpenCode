@@ -2,18 +2,11 @@
 import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 import type { ReleaseState } from './releases.ts'
 import { runsThatFit } from './run-filter.ts'
-import type { RunState } from './runs.ts'
+import type { RunFilter, RunState } from './runs.ts'
 
-export interface RunSearch {
+export interface RunSearch extends Omit<RunFilter, 'ids'> {
   /** The beginning of the key of a case or of what a run is about, in any letters; a whole receipt, or the id of a run. */
   text: string
-  package?: string
-  workflow?: string
-  states?: readonly RunState[]
-  /** The last run of the page before. */
-  before?: { createdAt: Date; id: string }
-  /** At most 200; 50 without it. */
-  limit?: number
 }
 
 /**

@@ -4,7 +4,7 @@
  */
 import { SQL } from 'bun'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { type AreaTx, listApprovalsAlike, listRunRecordEnds, listRuns, type RunFilter, type RunSearch, searchRuns, takeNotices } from '../index.ts'
+import { type AreaTx, listApprovalsAlike, listInbox, listRunRecordEnds, listRuns, type RunFilter, type RunSearch, searchRuns, takeNotices } from '../index.ts'
 import { addHistory, readsInside } from '../testing/history.ts'
 import { addTestRelease, createTestStore, type TestStore } from '../testing/index.ts'
 
@@ -31,6 +31,7 @@ beforeAll(async () => {
     await sql`update runs set listed_count = 3 where id in ('old-5', 'old-600', 'old-39000')`
     // people were asked by the same rule, and have not said anything
     await sql`update approvals set state = 'open', rule = 'large', due_at = ends_at, next_at = ends_at, used_by = null, ended_at = null where id = any(array(select 'approval-old-' || i from generate_series(${RUNS - OPEN_APPROVALS + 1}::int, ${RUNS}::int) i))`
+    await sql`update questions set due_at = ends_at where state = 'open'`
     await sql`insert into notices (area_id, id, person_id, about, about_id, kind, created_at, next_at)
       select 'finance', 'waits-' || person || '-' || i, person, 'approval', 'approval-' || i, 'asked', now(), now() from generate_series(1, 20) i cross join (values ('mia'), ('noah')) as people (person)`
   })
@@ -74,6 +75,34 @@ describe('a page of runs', () => {
     const runs = await readsFew((tx) => listRuns(tx, { states: ['done'], before: last!, limit: 60 }))
     expect(runs.map(({ id }) => id)).toEqual(Array.from({ length: 60 }, (__, i) => `old-${99 - i}`))
   })
+})
+
+test('those that failed since yesterday, however long ago they began', async () => {
+  const yesterday = new Date(Date.now() - 86_400_000)
+  const failed = (more: RunFilter = {}) => readsFew((tx) => listRuns(tx, { states: ['failed', 'overdue'], endedAfter: yesterday, limit: 200, ...more }))
+  expect(await failed()).toEqual([])
+  // one that began first of all has failed just now, and 500 newer ones a week ago
+  await owner`update runs set state = 'failed', ended_at = now() - interval '7 days' where id = any(array(select 'old-' || i from generate_series(39001, 39500) i))`
+  await owner`update runs set state = 'overdue', ended_at = now() where id = 'old-10'`
+  await owner`analyze runs`
+  expect((await failed()).map(({ id }) => id)).toEqual(['old-10'])
+  expect(await failed({ workflow: 'refund', package: 'refunds' })).toHaveLength(1)
+  expect(await readsFew((tx) => searchRuns(tx, { text: 'old-1', states: ['failed', 'overdue'], endedAfter: yesterday }))).toEqual(['old-10'])
+  // nobody has to look at one whose record is deleted already
+  await owner`update runs set record_deleted_by = 1 where id = 'old-10'`
+  expect(await failed()).toEqual([])
+  await owner`update runs set state = 'done', record_deleted_by = null where state in ('failed', 'overdue') and id not in ('old-7', 'old-8', 'old-9')`
+})
+
+test('an inbox with 1,500 entries, and one case in it', async () => {
+  expect(await readsFew((tx) => listInbox(tx, { personId: 'mia', who: ['finance-lead'], limit: 100 }))).toHaveLength(100)
+  const inbox = (search: string) => readsFew((tx) => listInbox(tx, { personId: 'mia', who: ['finance-lead'], search, limit: 100 }))
+  expect((await inbox(`LD-${RUNS}`)).map(({ kind, id }) => `${kind} ${id}`).toSorted()).toEqual([`approval approval-old-${RUNS}`, `question question-old-${RUNS}`])
+  // also the letters in the middle of what it is about
+  expect(await inbox(`Voice OLD-${RUNS - 5}`)).toHaveLength(2)
+  expect(await inbox('old')).toHaveLength(100)
+  expect(await inbox('nothing')).toEqual([])
+  expect(await inbox('%')).toEqual([])
 })
 
 describe('a search', () => {

@@ -82,7 +82,33 @@ describe('the list', () => {
     // a role that the person does not have shows nothing, whatever is asked for
     await askApproval(program, { role: 'somebody-else' })
     expect(await list('role=somebody-else')).toEqual([])
-    for (const query of ['for=you', 'kind=x', 'until=tomorrow', 'after=x', 'limit=0', 'limit=101', 'role=A%20B']) expect([query, (await get(mia, `/inbox?${query}`)).status]).toEqual([query, 400])
+    for (const query of ['for=you', 'kind=x', 'until=tomorrow', 'after=x', 'limit=0', 'limit=101', 'role=A%20B', 'search=', 'search=%20', `search=${'x'.repeat(501)}`, 'search=%00']) expect([query, (await get(mia, `/inbox?${query}`)).status]).toEqual([query, 400])
+  })
+
+  test('finds a case by a part of its key or of what its run is about, or by the id of the run', async () => {
+    const { role, mia } = await approver()
+    const [round, plain] = [await openRun(program, { caseKey: 'Morgenrunde ÄÖÜ 100%' }), await openRun(program, { caseKey: 'INV-4711/a_b' })]
+    const bill = await openRun(program, { parentRunId: round, subject: 'Rechnung 4711 مرحبا' })
+    await askApproval(program, { run: plain, role, title: 'plain' })
+    await askQuestion(program, { run: plain, role, title: 'plain question' })
+    await askApproval(program, { run: bill, role, title: 'bill' })
+    await askApproval(program, { role: newRole(), run: await openRun(program, { caseKey: 'INV-4711 of others' }) })
+    const find = async (search: string, more = '') => titles(await get(mia, `/inbox?search=${encodeURIComponent(search)}${more}`)).toSorted()
+    expect(await find('inv-4711')).toEqual(['plain', 'plain question'])
+    expect(await find(' 4711 ')).toEqual(['bill', 'plain', 'plain question'])
+    expect(await find('4711', '&kind=approval')).toEqual(['bill', 'plain'])
+    expect(await find('4711', '&for=me')).toEqual([])
+    expect(await find('äöü')).toEqual(['bill'])
+    expect(await find('مرحبا')).toEqual(['bill'])
+    expect(await find(plain)).toEqual(['plain', 'plain question'])
+    expect(await find(plain.slice(0, -1))).toEqual([])
+    // no sign means anything but itself
+    for (const [sign, found] of [['100%', ['bill']], ['%', ['bill']], ['a_b', ['plain', 'plain question']], ['a.b', []], ["'", []], ['\\', []], ['.*', []]] as const) expect([sign, await find(sign)]).toEqual([sign, [...found]])
+    // page after page
+    const first = await get(mia, '/inbox?search=4711&limit=2')
+    const second = await get(mia, `/inbox?search=4711&limit=2&after=${encodeURIComponent(first.body.next)}`)
+    expect([...titles(first), ...titles(second)].toSorted()).toEqual(['bill', 'plain', 'plain question'])
+    expect(second.body.next).toBeNull()
   })
 
   test('goes on page by page without a gap, also with the same deadline', async () => {

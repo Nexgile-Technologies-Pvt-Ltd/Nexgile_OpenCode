@@ -2,19 +2,24 @@
 import { WhoAnswers } from '../identities/pages/WhoAnswers.tsx'
 import { Keys } from '../keys/pages/Keys.tsx'
 import { People } from '../people/pages/People.tsx'
-import { useAnswer, useTexts } from '../state/console.tsx'
+import { askedOf, searchFor } from '../people/asked.ts'
+import { areaPath } from '../state/address.ts'
+import { useConsole, usePlace, useTexts } from '../state/console.tsx'
 import { Page } from '../ui/Page.tsx'
 import type { ConsolePageProps } from './index.ts'
 import { TraceContent } from './TraceContent.tsx'
 
 export function Access({ area, me }: ConsolePageProps) {
   const { t } = useTexts()
-  const people = useAnswer('people.list', { params: { area: area.id } })
+  const { address } = useConsole()
+  usePlace()
+  const { people, keys } = askedOf(address.query())
+  const go = (asked: { people?: typeof people; keys?: typeof keys }): void => address.go(areaPath(area.id, 'access') + searchFor(asked.people ?? people, asked.keys ?? keys))
   return (
-    <Page title={t('access.title')} known={people}>
-      <People key={`people-${area.id}`} area={area} me={me.id} known={people.data} refresh={people.refresh} />
+    <Page title={t('access.title')}>
+      <People key={`people-${area.id}`} area={area} me={me.id} asked={people} go={(asked) => go({ people: asked })} />
       <WhoAnswers key={`answers-${area.id}`} area={area} />
-      <Keys key={area.id} area={area} />
+      <Keys key={area.id} area={area} asked={keys} go={(asked) => go({ keys: asked })} />
       <TraceContent area={area} />
     </Page>
   )

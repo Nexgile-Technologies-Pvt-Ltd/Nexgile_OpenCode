@@ -2,7 +2,7 @@
 import type { Clock, JsonObject, Stop } from '../contracts/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import {
-  type ActionsAtStop, addRuntimeStop, addStop, type AreaActor, type AreaTx, countActionsAtStop, countStoppedRuns, endRuntimeStop, endStop, FINAL_RUN_STATES, getPersonInArea, getRelease, getStop, holdRun, listAccessKeys, listAreas, listOpenStops, lockStops, type RunState, type Store,
+  type ActionsAtStop, addRuntimeStop, addStop, type AreaActor, type AreaTx, countActionsAtStop, countStoppedRuns, endRuntimeStop, endStop, FINAL_RUN_STATES, getAccessKey, getPersonInArea, getRelease, getStop, holdRun, listAreas, listOpenStops, lockStops, type RunState, type Store,
 } from '../store/index.ts'
 import { toStop } from './stored-stops.ts'
 
@@ -154,7 +154,7 @@ async function wordFor(tx: AreaTx, who: StoppedBy): Promise<string | null> {
     case 'person':
       return (await getPersonInArea(tx, who.id))?.name ?? null
     case 'access_key':
-      return (await listAccessKeys(tx)).find(({ id }) => id === who.id)?.name ?? null
+      return (await getAccessKey(tx, who.id))?.name ?? null
   }
 }
 

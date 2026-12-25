@@ -166,7 +166,7 @@ describe('people, roles and keys', () => {
       for (const personId of [ada, bo]) expect(await inFinance((tx) => store.giveRole(tx, { personId, role: 'administrator', by: 'settings', at: at(0) }))).toBe(true)
       const answers = await Promise.all([ada, bo].map((personId) => inFinance((tx) => store.takeRole(tx, { personId, role: 'administrator' }))))
       expect(answers.sort()).toEqual(['last', 'taken'])
-      const [left] = await inFinance((tx) => store.listAreaPeople(tx, 'administrator'))
+      const [left] = await inFinance((tx) => store.listAreaPeople(tx, { role: 'administrator' }))
       // one who has the role through a group too is no reason to refuse
       const group = await addPerson(`group-${round}`)
       await asAdmin((tx) => store.setGroupRoles(tx, group, [{ area: 'finance', role: 'administrator' }], at(1)))

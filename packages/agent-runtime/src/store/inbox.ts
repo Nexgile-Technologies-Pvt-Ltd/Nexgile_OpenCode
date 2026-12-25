@@ -6,7 +6,8 @@
  * A list of ids is `= any(array(select …))`: with `in (select …)` PostgreSQL reads every row of the area and compares.
  */
 import type { Json } from '../contracts/json.ts'
-import { all, one, pageSize, sqlOf, type AreaTx } from './internal.ts'
+import type { SqlFragment } from '@nexgile/db/src/sql-tag.ts'
+import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 import { FINAL_RUN_STATES, type RunState } from './runs.ts'
 import { fromColumns, toColumns, type Kept } from './values.ts'
 
@@ -529,6 +530,8 @@ export interface InboxQuestion {
   kinds?: readonly InboxKind[]
   /** Only what ends before this time. */
   until?: Date
+  /** A part of the key of the case or of what its run is about, in any letters, or the id of the run. */
+  search?: string
   /** The last entry of the page before. */
   after?: { until: Date; id: string }
   limit?: number
@@ -544,26 +547,36 @@ export async function listInbox(tx: AreaTx, q: InboxQuestion): Promise<InboxEntr
   const who = JSON.stringify(q.who)
   const [untilTime, afterTime, afterId] = [q.until ?? null, q.after?.until ?? null, q.after?.id ?? '']
   const askedBack = q.withAskedBack === false ? null : q.personId
+  const part = partOf(tx)
+  // One look for each open entry: they are few, so this finds the letters in the middle too, and the search of all runs only the beginning.
+  // With `exists`, PostgreSQL reads all runs of the area and compares
+  const ofCase = (runId: SqlFragment): SqlFragment =>
+    q.search === undefined
+      ? part``
+      : part`and (select strpos(c.search_key, lower(${q.search})) > 0 or strpos(r.search_subject, lower(${q.search})) > 0 or r.id = ${q.search}
+          from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id where r.area_id = ${tx.area} and r.id = ${runId})`
   const approvals = q.kinds !== undefined && !q.kinds.includes('approval') ? [] : await sql<InboxEntry>`
     select 'approval' as kind, id, title, run_id as "runId", role, stand_in_role as "standIn", effect, amount, currency, created_at as "askedAt",
       case when stand_in_asked_at is null then due_at else ends_at end as until, ends_at as "endsAt", stand_in_asked_at is not null as "standInAsked",
       ${q.personId} = any(wanted_by) or (own_allowed is null and ${q.personId} = any(not_by)) as "isOwn",
-      exists (select 1 from decisions d where d.area_id = a.area_id and d.approval_id = a.id and d.person_id = ${q.personId} and d.answer = 'yes') as "hasSaidYes"
+      coalesce((select true from decisions d where d.area_id = a.area_id and d.approval_id = a.id and d.person_id = ${q.personId} and d.answer = 'yes' limit 1), false) as "hasSaidYes"
     from approvals a
     where area_id = ${tx.area} and state = 'open'
       and (role = any(array(select jsonb_array_elements_text(${who}::text::jsonb))) or (stand_in_asked_at is not null and stand_in_role = any(array(select jsonb_array_elements_text(${who}::text::jsonb)))))
       and (${untilTime}::timestamptz is null or case when stand_in_asked_at is null then due_at else ends_at end < ${untilTime}::timestamptz)
       and (${afterTime}::timestamptz is null or (case when stand_in_asked_at is null then due_at else ends_at end, id) > (${afterTime}::timestamptz, ${afterId}))
+      ${ofCase(part`a.run_id`)}
     order by until, id limit ${limit}`
   const questions = q.kinds !== undefined && !q.kinds.includes('question') ? [] : await sql<InboxEntry>`
     select 'question' as kind, id, title, run_id as "runId", role, stand_in_role as "standIn", null as effect, null as amount, null as currency, created_at as "askedAt",
       case when stand_in_asked_at is null then due_at else ends_at end as until, ends_at as "endsAt", stand_in_asked_at is not null as "standInAsked", false as "isOwn", false as "hasSaidYes"
-    from questions
+    from questions q
     where area_id = ${tx.area} and state = 'open'
       and (role = any(array(select jsonb_array_elements_text(${who}::text::jsonb))) or ${askedBack}::text = any(to_people)
         or (stand_in_asked_at is not null and stand_in_role = any(array(select jsonb_array_elements_text(${who}::text::jsonb)))))
       and (${untilTime}::timestamptz is null or case when stand_in_asked_at is null then due_at else ends_at end < ${untilTime}::timestamptz)
       and (${afterTime}::timestamptz is null or (case when stand_in_asked_at is null then due_at else ends_at end, id) > (${afterTime}::timestamptz, ${afterId}))
+      ${ofCase(part`q.run_id`)}
     order by until, id limit ${limit}`
   return [...approvals, ...questions].sort((a, b) => a.until.getTime() - b.until.getTime() || (a.id < b.id ? -1 : 1)).slice(0, limit)
 }

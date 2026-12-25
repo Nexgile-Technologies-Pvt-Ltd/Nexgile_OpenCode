@@ -259,6 +259,9 @@ export interface ApiRoutes {
     }
     query: {
       role?: string
+      search?: string
+      after?: string
+      limit?: number
     }
     body: undefined
     answer: {
@@ -273,6 +276,7 @@ export interface ApiRoutes {
         }>
       }>
       more: boolean
+      next: string | null
     }
   }
   /** Those who have signed in here with an email address, to give them a role. */
@@ -332,7 +336,12 @@ export interface ApiRoutes {
     params: {
       area: string
     }
-    query: undefined
+    query: {
+      search?: string
+      only?: "working"
+      before?: string
+      limit?: number
+    }
     body: undefined
     answer: {
       keys: Array<{
@@ -357,6 +366,7 @@ export interface ApiRoutes {
         revokedAt: string | null
       }>
       more: boolean
+      next: string | null
     }
   }
   /** Makes an access key for a program. The answer has the key, and no later one does. It ends after a year at the latest. A key of the role `worker` names the connection and the functions of its action worker. A key of the role `agent` names the agent of another kit that comes with it to the open door. */
@@ -811,6 +821,7 @@ export interface ApiRoutes {
         releases: number
         bytes: number
       }
+      packages: Array<string>
     }
   }
   /** Installs a release from the bytes of its file, as `nexgile-agents sign` made it. New runs do not take it before it is activated. `error.reason` says why one is refused, such as `unknown_key`. */
@@ -1819,6 +1830,7 @@ export interface ApiRoutes {
       state?: string
       package?: string
       workflow?: string
+      endedWithinHours?: number
       before?: string
       limit?: number
     }
@@ -2218,6 +2230,7 @@ export interface ApiRoutes {
       role?: string
       kind?: "approval" | "question"
       until?: string
+      search?: string
       after?: string
       limit?: number
     }

@@ -125,13 +125,14 @@ export const releaseRoutes = [
     who: { kind: 'roles', roles: ROLES },
     summary: 'The installed releases, the newest first, with the number of their open runs, and the space that all of them take.',
     query: z.object({ package: Id.optional(), /** `active`: only those that new runs take. */ only: z.enum(['active']).optional(), /** `next` of the page before. */ before: Cursor.optional(), limit: z.coerce.number().int().min(1).max(200).default(50) }),
-    answer: z.object({ releases: z.array(Release.extend({ openRuns: z.int() })), next: z.string().nullable(), space: z.object({ releases: z.int(), bytes: z.int() }) }),
+    answer: z.object({ releases: z.array(Release.extend({ openRuns: z.int() })), next: z.string().nullable(), space: z.object({ releases: z.int(), bytes: z.int() }), /** The packages of all of them, by name. */ packages: z.array(Id) }),
     handle: ({ runtime, area, query: { package: name, only, before, limit } }) =>
       runtime.store.inArea(area, async (tx) => {
         const rows = await listReleases(tx, { limit, isActive: only === 'active', ...(name === undefined ? {} : { package: name }), ...(before ? { before: { installedAt: before.at, id: before.id } } : {}) })
         const last = rows.length === limit ? rows.at(-1) : undefined
         const shown = await described(tx, rows)
-        return { releases: shown.map((release, index) => ({ ...release, openRuns: rows[index]!.openRuns })), next: last ? cursorOf(last.installedAt, last.id) : null, space: await releaseSpace(tx) }
+        const { packages, ...space } = await releaseSpace(tx)
+        return { releases: shown.map((release, index) => ({ ...release, openRuns: rows[index]!.openRuns })), next: last ? cursorOf(last.installedAt, last.id) : null, space, packages }
       }, 'releases.list'),
   }),
   route({

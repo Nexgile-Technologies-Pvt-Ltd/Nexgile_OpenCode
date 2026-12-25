@@ -251,9 +251,13 @@ describe('a stop that somebody forgot', () => {
   test('of a key goes to whoever made the key; of somebody who may not take it away, and of the server, to all operators', async () => {
     await t.store.inArea('finance', async tx => {
       for (const [id, by] of [['k-1', 'oma'], ['k-2', 'rita']] as const) await addAccessKey(tx, { id, name: id, hash: id.padEnd(64, '0'), start: id, role: 'operator', by, at: clock.now(), endsAt: new Date(clock.now().getTime() + 90 * DAY) })
+      // a list has 1,000 at most, and these are newer (#1581)
+      const newer = new Date(clock.now().getTime() + 1)
+      for (let n = 0; n < 1000; n++) await addAccessKey(tx, { id: `later-${n}`, name: 'later', hash: `${n}`.padStart(64, '0'), start: 'later', role: 'operator', by: 'rita', at: newer, endsAt: new Date(newer.getTime() + DAY) })
     })
     const byKey = await set({}, { kind: 'access_key', id: 'k-1' })
     const byOther = await set({}, { kind: 'access_key', id: 'k-2' })
+    expect((await switches.list('finance')).map(({ byName }) => byName).toSorted()).toEqual(['k-1', 'k-2'])
     const byNobody = await set({}, { kind: 'person', id: 'left-the-company' })
     const all = await switches.setForAll({ form: 'pause', reason: 'Move.' }, 'root')
     await clock.advance(DAY)

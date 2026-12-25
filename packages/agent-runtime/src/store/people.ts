@@ -1,5 +1,5 @@
 /** Who may do what in an area, and the keys of programs (RTM-9). People and their sign-ins are of the whole Runtime: `admin.ts`. */
-import { all, one, pageSize, sqlOf, type AreaTx } from './internal.ts'
+import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 import type { DoorGrant } from './door.ts'
 import type { WorkerGrant } from './workers.ts'
 
@@ -32,8 +32,19 @@ export interface AreaPerson {
   roles: Array<{ role: string; source: RoleSource }>
 }
 
-/** Everybody who has a role in the area, or this one role, by name. At most 1,000. */
-export async function listAreaPeople(tx: AreaTx, role?: string, limit?: number): Promise<AreaPerson[]> {
+export interface PeopleQuestion {
+  /** Only those who have this role. */
+  role?: string
+  /** A part of the name or of the address, in any letters. */
+  search?: string
+  /** The id of the last one of the page before. */
+  after?: string
+  /** At most 1,000, and so many without it. */
+  limit?: number
+}
+
+/** Everybody who has a role in the area, by name. */
+export async function listAreaPeople(tx: AreaTx, { role, search, after, limit }: PeopleQuestion = {}): Promise<AreaPerson[]> {
   interface Raw {
     id: string
     name: string
@@ -41,11 +52,17 @@ export async function listAreaPeople(tx: AreaTx, role?: string, limit?: number):
     lastSeenAt: Date | null
     roles: string
   }
+  const part = partOf(tx)
+  const wanted = [
+    role === undefined ? part`` : part`and exists (select 1 from area_roles x where x.area_id = ${tx.area} and x.person_id = p.id and x.role = ${role})`,
+    search === undefined ? part`` : part`and (strpos(lower(p.name), lower(${search})) > 0 or strpos(lower(p.email), lower(${search})) > 0)`,
+    // the person stays in the table when they lose their roles, so the page after theirs stays the same
+    after === undefined ? part`` : part`and (lower(p.name), p.id) > (select lower(name), id from people where id = ${after})`,
+  ] as const
   const rows = await sqlOf(tx)<Raw>`
     select p.id, p.name, p.email, p.last_seen_at as "lastSeenAt", jsonb_agg(jsonb_build_object('role', r.role, 'source', r.source) order by r.role, r.source)::text as roles
     from area_roles r join people p on p.id = r.person_id
-    where r.area_id = ${tx.area} and p.deactivated_at is null
-      and (${role ?? null}::text is null or exists (select 1 from area_roles x where x.area_id = ${tx.area} and x.person_id = p.id and x.role = ${role ?? null}))
+    where r.area_id = ${tx.area} and p.deactivated_at is null ${wanted[0]} ${wanted[1]} ${wanted[2]}
     group by p.id order by lower(p.name), p.id limit ${pageSize(limit, 1000, 1000)}`
   return rows.map((row) => ({ ...row, roles: JSON.parse(row.roles) as AreaPerson['roles'] }))
 }
@@ -115,6 +132,9 @@ export interface AccessKeyRow {
 type RawKey = Omit<AccessKeyRow, 'worker' | 'agent'> & { worker: string | null; agent: string | null }
 const toKey = (row: RawKey): AccessKeyRow => ({ ...row, worker: row.worker === null ? null : (JSON.parse(row.worker) as WorkerGrant), agent: row.agent === null ? null : (JSON.parse(row.agent) as DoorGrant) })
 
+const keyColumns = (tx: AreaTx) => partOf(tx)`k.id, k.name, k.key_start as start, k.role, k.worker::text as worker, k.agent::text as agent, k.created_by as "createdBy", p.name as "createdByName",
+  k.created_at as "createdAt", k.ends_at as "endsAt", k.last_used_at as "lastUsedAt", k.revoked_at as "revokedAt", k.revoked_by as "revokedBy"`
+
 /** Keeps a new key by its hash. The key itself is never written. */
 export async function addAccessKey(tx: AreaTx, key: { id: string; name: string; hash: string; start: string; role: KeyRole; worker?: WorkerGrant | null; agent?: DoorGrant | null; by: string; at: Date; endsAt: Date }): Promise<void> {
   await sqlOf(tx)`
@@ -122,11 +142,35 @@ export async function addAccessKey(tx: AreaTx, key: { id: string; name: string; 
     values (${tx.area}, ${key.id}, ${key.name}, ${key.hash}, ${key.start}, ${key.role}, ${key.worker ? JSON.stringify(key.worker) : null}::text::jsonb, ${key.agent ? JSON.stringify(key.agent) : null}::text::jsonb, ${key.by}, ${key.at}, ${key.endsAt})`
 }
 
-/** The newest first, those that ended too. At most 1,000. */
-export async function listAccessKeys(tx: AreaTx, limit?: number): Promise<AccessKeyRow[]> {
+export interface KeysQuestion {
+  /** A part of the name, in any letters, or the beginning of the key as the list shows it. */
+  search?: string
+  /** Only those that still work at this moment. */
+  workingAt?: Date
+  /** The last key of the page before. */
+  before?: { createdAt: Date; id: string }
+  /** At most 1,000, and so many without it. */
+  limit?: number
+}
+
+/** The newest first, those that ended too. */
+export async function listAccessKeys(tx: AreaTx, { search, workingAt, before, limit }: KeysQuestion = {}): Promise<AccessKeyRow[]> {
+  const part = partOf(tx)
+  const wanted = [
+    search === undefined ? part`` : part`and (strpos(lower(k.name), lower(${search})) > 0 or k.key_start ^@ ${search})`,
+    workingAt === undefined ? part`` : part`and k.revoked_at is null and k.ends_at > ${workingAt}`,
+    before === undefined ? part`` : part`and (k.created_at, k.id) < (${before.createdAt}, ${before.id})`,
+  ] as const
   return all(await sqlOf(tx)<RawKey>`
-    select k.id, k.name, k.key_start as start, k.role, k.worker::text as worker, k.agent::text as agent, k.created_by as "createdBy", p.name as "createdByName", k.created_at as "createdAt", k.ends_at as "endsAt", k.last_used_at as "lastUsedAt", k.revoked_at as "revokedAt", k.revoked_by as "revokedBy"
-    from access_keys k left join people p on p.id = k.created_by where k.area_id = ${tx.area} order by k.created_at desc, k.id desc limit ${pageSize(limit, 1000, 1000)}`).map(toKey)
+    select ${keyColumns(tx)}
+    from access_keys k left join people p on p.id = k.created_by where k.area_id = ${tx.area} ${wanted[0]} ${wanted[1]} ${wanted[2]}
+    order by k.created_at desc, k.id desc limit ${pageSize(limit, 1000, 1000)}`).map(toKey)
+}
+
+/** One key, also when it has ended. */
+export async function getAccessKey(tx: AreaTx, keyId: string): Promise<AccessKeyRow | null> {
+  const row = one(await sqlOf(tx)<RawKey>`select ${keyColumns(tx)} from access_keys k left join people p on p.id = k.created_by where k.area_id = ${tx.area} and k.id = ${keyId}`)
+  return row && toKey(row)
 }
 
 /** Ends a key at once. Null: there is no such key, or it was revoked before. */

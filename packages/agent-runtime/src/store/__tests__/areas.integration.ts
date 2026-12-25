@@ -380,6 +380,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   takeEveryRole: { call: (tx) => store.takeEveryRole(tx, PERSON), answer: 'last' },
   addAccessKey: { call: (tx) => store.addAccessKey(tx, { id: 'key-of-sales', name: 'n', hash: 'another hash', start: 'nxa_', role: 'operator', by: 'p', at, endsAt: new Date('2027-01-01') }), answer: undefined },
   listAccessKeys: { call: (tx) => store.listAccessKeys(tx), answer: [] },
+  getAccessKey: { call: (tx) => store.getAccessKey(tx, 'key-of-sales'), answer: null },
   revokeAccessKey: { call: (tx) => store.revokeAccessKey(tx, 'key-of-sales', { by: 'p', at }), answer: null },
   // inbox.ts
   getPersonInArea: { call: (tx) => store.getPersonInArea(tx, PERSON).then((person) => person?.roles), answer: [] },
@@ -467,7 +468,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   wasReleaseActive: { call: (tx, ids) => store.wasReleaseActive(tx, ids.releaseId), answer: false },
   findReleasesOf: { call: (tx) => store.findReleasesOf(tx, [store.sha256('refunds 1.0.0')]), answer: [] },
   releaseForNewRun: { call: (tx) => store.releaseForNewRun(tx, 'refunds'), answer: { kind: 'none' } },
-  releaseSpace: { call: (tx) => store.releaseSpace(tx), answer: { releases: 0, bytes: 0 } },
+  releaseSpace: { call: (tx) => store.releaseSpace(tx), answer: { releases: 0, bytes: 0, packages: [] } },
   // door.ts: the case and the run of an agent of another kit in another area are not there, and its release starts no run here
   openDoorRun: {
     call: (tx, ids) => store.openDoorRun(tx, { package: 'refunds', agent: 'booker', workflow: 'refund', key: `case of ${ids.runId}`, runId: 'mine', caseId: 'mine', releaseId: ids.releaseId, accessKey: 'key-of-sales', at, deadlineAt: null }),

@@ -15,7 +15,7 @@ import { PartOf } from '../runs/pages/PartOf.tsx'
 import { StateMark } from '../runs/pages/StateMark.tsx'
 import { useTimes } from '../runs/pages/useTimes.ts'
 import { areaPath } from '../state/address.ts'
-import { useAnswer, useConsole, useNow, usePlace, useTexts, type Shown } from '../state/console.tsx'
+import { useAnswer, useConsole, usePlace, useTexts, type Shown } from '../state/console.tsx'
 import { Button } from '../ui/Button.tsx'
 import { ErrorNotice } from '../ui/ErrorNotice.tsx'
 import { Link } from '../ui/Link.tsx'
@@ -26,9 +26,9 @@ import type { ConsolePageProps } from './index.ts'
 
 const EVERY = { every: 10_000 }
 /** Longer than this a run that failed does not stand here: nobody can say that they have seen it. */
-const FAILED_MS = 24 * 3_600_000
+const FAILED_HOURS = 24
 const MOST_FAILED = 20
-const FAILED = { state: 'failed,overdue', limit: 200 }
+const FAILED = { state: 'failed,overdue', endedWithinHours: FAILED_HOURS, limit: 200 }
 type Run = Answer<'runs.in_trouble'>['runs'][number]
 type FailedRun = Answer<'runs.list'>['runs'][number]
 
@@ -48,7 +48,6 @@ export function Problems({ area, me }: ConsolePageProps) {
   const tools = useAnswer('tools.list_changes', ofArea, EVERY)
   const sources = useAnswer('sources.list_changes', ofArea, EVERY)
   const stops = useStops(area.id)
-  const now = useNow()
 
   const all = [runs, over, inbox, agents, troubles, tools, sources] as const
   const isAllHere = all.every(({ data, error }) => data !== undefined && error === null)
@@ -58,7 +57,8 @@ export function Problems({ area, me }: ConsolePageProps) {
     at: all.some(({ at }) => at === null) ? null : Math.min(...all.map(({ at }) => at!)),
     error: null,
   }
-  const failed = over.data?.runs.filter(({ endedAt }) => endedAt === null || now - Date.parse(endedAt) < FAILED_MS) ?? []
+  // the last end first: one that began a month ago can have failed just now
+  const failed = (over.data?.runs ?? []).toSorted((a, b) => (b.endedAt ?? '').localeCompare(a.endedAt ?? ''))
   const unknown = inbox.data?.unknown ?? 0
   const unseen = sources.data?.unseen.length ?? 0
   const changes = (sources.data?.changes.length ?? 0) + unseen
@@ -85,7 +85,7 @@ export function Problems({ area, me }: ConsolePageProps) {
             ))}
           </List>
           <p className="mt-2 text-label">
-            <Go to={`${areaPath(area.id, 'runs')}?${new URLSearchParams({ state: FAILED.state }).toString()}`}>{t('problems.failed.all')}</Go>
+            <Go to={`${areaPath(area.id, 'runs')}?${new URLSearchParams({ state: FAILED.state, ended: String(FAILED_HOURS) }).toString()}`}>{t('problems.failed.all')}</Go>
           </p>
         </Part>
         <Part title={t('problems.unknown')} known={inbox} count={unknown}>

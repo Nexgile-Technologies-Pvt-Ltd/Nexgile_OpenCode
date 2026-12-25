@@ -1,12 +1,12 @@
 /** The runs of an area, the newest first, with their search. The address has the search in it, so that "back" and a link come to the same list. */
-import type { FormEvent } from 'react'
 import type { TextKey } from '../../i18n/index.ts'
 import type { ConsolePageProps } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
-import { Button } from '../../ui/Button.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { Link } from '../../ui/Link.tsx'
+import { ListField, ListForm } from '../../ui/ListForm.tsx'
+import { ListPages } from '../../ui/ListPages.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { KnownPart, Page } from '../../ui/Page.tsx'
 import { nameOfRun } from '../name.ts'
@@ -25,48 +25,56 @@ const CHOICES = [
   ['done', 'runs.state.done'],
   ['canceled', 'runs.state.canceled'],
 ] as const satisfies ReadonlyArray<readonly [string, TextKey]>
+/** When they ended, in hours until now. */
+const ENDED = [
+  ['', 'runs.list.ended.any'],
+  ['24', 'runs.list.ended.day'],
+  ['168', 'runs.list.ended.week'],
+] as const satisfies ReadonlyArray<readonly [string, TextKey]>
 
 export function RunList({ area }: Pick<ConsolePageProps, 'area'>) {
   const { t } = useTexts()
   const { address } = useConsole()
   usePlace()
   const asked = address.query()
-  const [search, state, before] = [asked.get('search')?.trim() ?? '', CHOICES.find(([value]) => value === asked.get('state'))?.[0] ?? '', asked.get('before') ?? '']
-  const known = useAnswer('runs.list', { params: { area: area.id }, query: { ...(search && { search }), ...(state && { state }), ...(before && { before }) } }, { every: EVERY_MS })
+  const [search, before] = [asked.get('search')?.trim() ?? '', asked.get('before') ?? '']
+  const oneOf = (choices: ReadonlyArray<readonly [string, TextKey]>, name: string): string => choices.find(([value]) => value === asked.get(name))?.[0] ?? ''
+  const [state, ended] = [oneOf(CHOICES, 'state'), oneOf(ENDED, 'ended')]
+  const known = useAnswer('runs.list', { params: { area: area.id }, query: { ...(search && { search }), ...(state && { state }), ...(ended && { endedWithinHours: Number(ended) }), ...(before && { before }) } }, { every: EVERY_MS })
   const runs = known.data?.runs ?? []
   const times = useTimes(runs.at(-1)?.createdAt, runs[0]?.createdAt)
   const go = (query: Record<string, string>): void => {
     const text = new URLSearchParams(Object.entries(query).filter(([, value]) => value !== '')).toString()
     address.go(areaPath(area.id, 'runs') + (text && `?${text}`))
   }
-  const find = (event: FormEvent<HTMLFormElement>): void => {
-    event.preventDefault()
-    const form = new FormData(event.currentTarget)
-    go({ search: String(form.get('search')).trim(), state: String(form.get('state')) })
-  }
   return (
     <Page title={t('runs.title')}>
-      {/* a new address fills the form anew */}
-      <form key={`${search} ${state}`} role="search" onSubmit={find} className="mb-4 flex max-w-4xl flex-wrap items-end gap-3">
-        <label className="min-w-0 flex-1 basis-64 text-label">
-          <span className="mb-1 block text-secondary">{t('runs.list.search')}</span>
-          <input name="search" type="search" maxLength={200} defaultValue={search} className={FIELD} />
-        </label>
-        <label className="basis-48 text-label">
-          <span className="mb-1 block text-secondary">{t('runs.list.state')}</span>
-          <select name="state" defaultValue={state} className={FIELD}>
+      <ListForm values={{ search, state, ended }} send={t('runs.list.find')} onSend={go} className="max-w-4xl">
+        <ListField label={t('runs.list.search')} className="min-w-0 flex-1 basis-64">
+          <input name="search" type="search" maxLength={200} className={FIELD} />
+        </ListField>
+        <ListField label={t('runs.list.state')} className="basis-48">
+          <select name="state" className={FIELD}>
             {CHOICES.map(([value, name]) => (
               <option key={value} value={value}>
                 {t(name)}
               </option>
             ))}
           </select>
-        </label>
-        <Button type="submit">{t('runs.list.find')}</Button>
-      </form>
+        </ListField>
+        <ListField label={t('runs.list.ended')} className="basis-44">
+          <select name="ended" className={FIELD}>
+            {ENDED.map(([value, name]) => (
+              <option key={value} value={value}>
+                {t(name)}
+              </option>
+            ))}
+          </select>
+        </ListField>
+      </ListForm>
       <KnownPart known={known}>
         {runs.length === 0 ? (
-          <Notice>{t(search || state || before ? 'runs.list.nothing' : 'runs.list.empty')}</Notice>
+          <Notice>{t(search || state || ended || before ? 'runs.list.nothing' : 'runs.list.empty')}</Notice>
         ) : (
           <ul className="max-w-4xl divide-y divide-subtle rounded-lg border bg-paper">
             {runs.map((run) => (
@@ -96,10 +104,11 @@ export function RunList({ area }: Pick<ConsolePageProps, 'area'>) {
             ))}
           </ul>
         )}
-        <nav aria-label={t('runs.list.pages')} className="mt-3 flex gap-3">
-          {before && <Button onClick={() => go({ search, state })}>{t('runs.list.newest')}</Button>}
-          {known.data?.next && <Button onClick={() => go({ search, state, before: known.data!.next! })}>{t('runs.list.older')}</Button>}
-        </nav>
+        <ListPages
+          label={t('runs.list.pages')}
+          back={before ? { text: t('runs.list.newest'), go: () => go({ search, state, ended }) } : null}
+          on={known.data?.next ? { text: t('runs.list.older'), go: () => go({ search, state, ended, before: known.data!.next! }) } : null}
+        />
       </KnownPart>
     </Page>
   )

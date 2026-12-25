@@ -2,6 +2,8 @@
 import type { CallInput } from '../api/client.ts'
 
 export interface Filter {
+  /** A part of a case, or empty. */
+  search: string
   /** Empty for everything; `me` for what names the person; `role` for what waits for any role; `role:finance-lead` for that one. */
   who: string
   /** Empty, `approval` or `question`. */
@@ -18,6 +20,7 @@ const ROLE = /^role:[a-z0-9-]+$/
 export function filterOf(asked: URLSearchParams): Filter {
   const [who, kind, within] = ['who', 'kind', 'within'].map((name) => asked.get(name) ?? '') as [string, string, string]
   return {
+    search: asked.get('search')?.trim() ?? '',
     who: who === 'me' || who === 'role' || ROLE.test(who) ? who : '',
     kind: kind === 'approval' || kind === 'question' ? kind : '',
     within: (WITHIN as readonly string[]).includes(within) ? within : '',
@@ -25,13 +28,14 @@ export function filterOf(asked: URLSearchParams): Filter {
 }
 
 /** `?who=me&within=1`, or nothing. */
-export function searchOf({ who, kind, within }: Filter, after: string | null = null): string {
-  const text = new URLSearchParams(Object.entries({ who, kind, within, after: after ?? '' }).filter(([, value]) => value !== '')).toString()
+export function searchOf({ search, who, kind, within }: Filter, after: string | null = null): string {
+  const text = new URLSearchParams(Object.entries({ search, who, kind, within, after: after ?? '' }).filter(([, value]) => value !== '')).toString()
   return text && `?${text}`
 }
 
-export function queryOf({ who, kind, within }: Filter, after: string | null, now: number): NonNullable<CallInput<'inbox.list'>['query']> {
+export function queryOf({ search, who, kind, within }: Filter, after: string | null, now: number): NonNullable<CallInput<'inbox.list'>['query']> {
   return {
+    ...(search === '' ? {} : { search }),
     ...(who.startsWith('role:') ? { role: who.slice(5) } : who === '' ? {} : { for: who as 'me' | 'role' }),
     ...(kind === '' ? {} : { kind: kind as 'approval' | 'question' }),
     ...(within === '' ? {} : { until: new Date(now + Number(within) * DAY_MS).toISOString() }),

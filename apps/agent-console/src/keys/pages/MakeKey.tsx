@@ -19,7 +19,8 @@ interface Made {
   endsAt: string
 }
 
-export function MakeKey({ area, refresh }: { area: string; refresh(): Promise<void> }) {
+/** `onOpen`: somebody begins to make one. */
+export function MakeKey({ area, refresh, onOpen }: { area: string; refresh(): Promise<void>; onOpen(): void }) {
   const { t } = useTexts()
   const [shows, setShows] = useState<'button' | 'form' | Made>('button')
   // whoever closes the form or the key goes on where they began
@@ -29,7 +30,14 @@ export function MakeKey({ area, refresh }: { area: string; refresh(): Promise<vo
   }, [shows])
   if (shows === 'button') {
     return (
-      <Button autoFocus={wasOpen.current} className="mb-3" onClick={() => setShows('form')}>
+      <Button
+        autoFocus={wasOpen.current}
+        className="mb-3"
+        onClick={() => {
+          setShows('form')
+          onOpen()
+        }}
+      >
         {t('keys.make')}
       </Button>
     )

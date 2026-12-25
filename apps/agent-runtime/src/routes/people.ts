@@ -7,7 +7,7 @@ import { findPeople, getPerson, getPersonInArea, giveRole, listAreaPeople, roles
 import { z } from 'zod'
 import type { Caller } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
-import { Id, RoleName, Time } from '../http/fields.ts'
+import { Id, RoleName, Search, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import type { Runtime } from '../runtime.ts'
 
@@ -40,15 +40,24 @@ export const peopleRoutes = [
     path: '/api/v1/areas/:area/people',
     who: { kind: 'roles', roles: ['administrator', 'auditor'] },
     summary: 'Everybody who has a role in the area, by name, and where each role comes from.',
-    query: z.object({ role: RoleName.optional() }),
+    query: z.object({
+      role: RoleName.optional(),
+      /** A part of the name or of the address, in any letters. */
+      search: Search.optional(),
+      /** `next` of the page before. */
+      after: Id.optional(),
+      limit: z.coerce.number().int().min(1).max(PAGE).default(PAGE),
+    }),
     answer: z.object({
       people: z.array(z.object({ id: Id, name: z.string(), email: z.string().nullable(), lastSeenAt: Time.nullable(), roles: z.array(z.object({ role: RoleName, source: z.enum(['group', 'hand']) })) })),
-      /** There are more people than this list has: ask for one role. */
+      /** There are more people than this list has. */
       more: z.boolean(),
+      next: Id.nullable(),
     }),
     handle: async ({ runtime, area, query }) => {
-      const people = await runtime.store.inArea(area, (tx) => listAreaPeople(tx, query.role, PAGE + 1))
-      return { people: people.slice(0, PAGE), more: people.length > PAGE }
+      const found = await runtime.store.inArea(area, (tx) => listAreaPeople(tx, { ...query, limit: query.limit + 1 }), 'people.list')
+      const [people, more] = [found.slice(0, query.limit), found.length > query.limit]
+      return { people, more, next: more ? people.at(-1)!.id : null }
     },
   }),
   route({

@@ -9,7 +9,7 @@ import { pause } from '../clock/index.ts'
 import { type Clock, type DurableEngine, type Stop, UnknownRun, continueSignal } from '../contracts/index.ts'
 import { addAreaEvent, type StoredRunRecord } from '../record/index.ts'
 import {
-  addNotices, areasWithStops, type AreaTx, type CoveredRun, deleteStoppedRuns, endStop, FINAL_RUN_STATES, getPersonInArea, holdRun, listAccessKeys, listAreas, listCoveredRuns, listIdleStops, listOpenStops,
+  addNotices, areasWithStops, type AreaTx, type CoveredRun, deleteStoppedRuns, endStop, FINAL_RUN_STATES, getAccessKey, getPersonInArea, holdRun, listAreas, listCoveredRuns, listIdleStops, listOpenStops,
   listPeopleFor, listRuntimeStops, listUntoldRuns, lockStops, markToldRun, remindRuntimeStop, remindStop, type RunState, type StoppedPlace, type StopRow, type Store,
 } from '../store/index.ts'
 import { stoppedEvent, toStop } from './stored-stops.ts'
@@ -220,7 +220,7 @@ export class StopKeeper {
 /** The author, or whoever made the access key. When they can do nothing about it any more, or it came from the server, all operators. */
 async function whoIsReminded(tx: AreaTx, { setBy }: Pick<StopRow, 'setBy'>): Promise<string[]> {
   const who = readName(setBy)
-  const author = who.kind === 'person' ? who.id : who.kind === 'access_key' ? (await listAccessKeys(tx)).find(({ id }) => id === who.id)?.createdBy : undefined
+  const author = who.kind === 'person' ? who.id : who.kind === 'access_key' ? (await getAccessKey(tx, who.id))?.createdBy : undefined
   const person = author === undefined ? null : await getPersonInArea(tx, author)
   if (person?.active && person.email !== null && person.roles.includes(OPERATOR)) return [person.id]
   return (await listPeopleFor(tx, { roles: [OPERATOR], people: [] })).map(({ id }) => id)

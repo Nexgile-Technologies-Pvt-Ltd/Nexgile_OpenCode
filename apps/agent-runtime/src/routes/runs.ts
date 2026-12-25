@@ -22,6 +22,7 @@ import { Told, toldOf } from '../runs/told.ts'
 import { hasDecisionRecord } from './decision.ts'
 
 const STATES = ['queued', 'running', 'waiting', 'paused', 'done', 'failed', 'canceled', 'overdue'] as const
+const HOUR_MS = 3_600_000
 const State = z.enum(STATES)
 
 const Run = z.object({
@@ -141,6 +142,8 @@ export const runRoutes = [
       state: z.string().transform((text) => text.split(',')).pipe(z.array(State)).optional(),
       package: Id.optional(),
       workflow: Id.optional(),
+      /** Only those that ended within so many hours, a week at most, and whose record is still there. */
+      endedWithinHours: z.coerce.number().int().min(1).max(168).optional(),
       /** `next` of the page before. */
       before: Cursor.transform(({ at, id }) => ({ createdAt: at, id })).optional(),
       limit: z.coerce.number().int().min(1).max(200).default(50),
@@ -148,8 +151,8 @@ export const runRoutes = [
     answer: z.object({ runs: z.array(Run), next: z.string().nullable() }),
     handle: ({ runtime, area, caller, query }) =>
       runtime.store.inArea(area, async (tx) => {
-        const { search, state: states, package: pack, workflow, before, limit } = query
-        const filter = { package: pack, workflow, states, before, limit }
+        const { search, state: states, package: pack, workflow, endedWithinHours: hours, before, limit } = query
+        const filter = { package: pack, workflow, states, endedAfter: hours === undefined ? undefined : new Date(runtime.clock.now().getTime() - hours * HOUR_MS), before, limit }
         const runs = search === undefined ? await listRuns(tx, filter) : await listRuns(tx, { ids: await searchRuns(tx, { ...filter, text: search }), limit })
         const last = runs.length === limit ? runs.at(-1) : undefined
         return { runs: await described(tx, runs, maySeeValues(caller, area)), next: last ? cursorOf(last.createdAt, last.id) : null }

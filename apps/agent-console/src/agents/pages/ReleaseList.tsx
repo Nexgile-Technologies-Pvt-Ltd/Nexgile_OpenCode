@@ -9,7 +9,10 @@ import { Section } from '../../inbox/pages/parts.tsx'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
+import { FIELD } from '../../ui/field.ts'
 import { Link } from '../../ui/Link.tsx'
+import { ListField, ListForm, useIsLong } from '../../ui/ListForm.tsx'
+import { ListPages } from '../../ui/ListPages.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { KnownPart, Page } from '../../ui/Page.tsx'
@@ -26,9 +29,10 @@ export function ReleaseList({ area, me }: Pick<ConsolePageProps, 'area' | 'me'>)
   const { t } = useTexts()
   const { address } = useConsole()
   usePlace()
-  const before = address.query().get('before') ?? ''
+  const [name, before] = [address.query().get('package') ?? '', address.query().get('before') ?? '']
   const active = useAnswer('releases.list', { params: { area: area.id }, query: { only: 'active', limit: MOST_ACTIVE } }, { every: EVERY_MS })
-  const all = useAnswer('releases.list', { params: { area: area.id }, query: { limit: PAGE, ...(before && { before }) } }, { every: EVERY_MS })
+  const all = useAnswer('releases.list', { params: { area: area.id }, query: { limit: PAGE, ...(name && { package: name }), ...(before && { before }) } }, { every: EVERY_MS })
+  const isLong = useIsLong(name + before !== '' || typeof all.data?.next === 'string')
   const stops = useStops(area.id)
   const refresh = (): void => {
     void active.refresh()
@@ -37,6 +41,12 @@ export function ReleaseList({ area, me }: Pick<ConsolePageProps, 'area' | 'me'>)
   const mayChange = mayChangeReleases(area.roles)
   const shown = all.data?.releases ?? []
   const actives = active.data?.releases ?? []
+  // one that is not there any more can still stand in a link
+  const packages = [...new Set([...(active.data?.packages ?? []), ...(name ? [name] : [])])].toSorted()
+  const go = (query: Record<string, string>): void => {
+    const text = new URLSearchParams(Object.entries(query).filter(([, value]) => value !== '')).toString()
+    address.go(areaPath(area.id, 'releases') + (text && `?${text}`))
+  }
   const [last, first] = [shown.at(-1)?.installedAt, shown[0]?.installedAt]
   const times = useTimes(last, first)
   return (
@@ -59,6 +69,20 @@ export function ReleaseList({ area, me }: Pick<ConsolePageProps, 'area' | 'me'>)
           </KnownPart>
         </Section>
         <Section title={t('agents.releases.all')}>
+          {isLong && (
+            <ListForm values={{ package: name }} send={t('inbox.list.show')} onSend={go}>
+              <ListField label={t('agents.releases.package')} className="min-w-0 basis-64">
+                <select name="package" className={FIELD}>
+                  <option value="">{t('agents.releases.package.any')}</option>
+                  {packages.map((one) => (
+                    <option key={one} value={one}>
+                      {visible(one)}
+                    </option>
+                  ))}
+                </select>
+              </ListField>
+            </ListForm>
+          )}
           <KnownPart known={all}>
             {shown.length === 0 ? (
               <Notice>{t('agents.releases.none')}</Notice>
@@ -78,10 +102,11 @@ export function ReleaseList({ area, me }: Pick<ConsolePageProps, 'area' | 'me'>)
                 ))}
               </ul>
             )}
-            <nav aria-label={t('agents.releases.pages')} className="mt-3 flex gap-3">
-              {before && <Button onClick={() => address.go(areaPath(area.id, 'releases'))}>{t('agents.releases.newest')}</Button>}
-              {all.data?.next && <Button onClick={() => address.go(`${areaPath(area.id, 'releases')}?${new URLSearchParams({ before: all.data!.next! }).toString()}`)}>{t('agents.releases.older')}</Button>}
-            </nav>
+            <ListPages
+              label={t('agents.releases.pages')}
+              back={before ? { text: t('agents.releases.newest'), go: () => go({ package: name }) } : null}
+              on={all.data?.next ? { text: t('agents.releases.older'), go: () => go({ package: name, before: all.data!.next! }) } : null}
+            />
           </KnownPart>
         </Section>
         {mayChange && <Install area={area.id} onDone={refresh} />}

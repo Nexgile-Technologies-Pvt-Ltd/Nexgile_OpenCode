@@ -1,13 +1,13 @@
 /** `areas/<area>/agents`: every agent of the area with who answers for it, its state and what it did today. The address has the search in it. */
-import type { FormEvent } from 'react'
 import type { TextKey } from '../../i18n/index.ts'
 import type { ConsolePageProps } from '../../pages/index.ts'
 import { Dot } from '../../runs/pages/StateMark.tsx'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
-import { Button } from '../../ui/Button.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { Link } from '../../ui/Link.tsx'
+import { ListField, ListForm } from '../../ui/ListForm.tsx'
+import { ListPages } from '../../ui/ListPages.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { KnownPart, Page } from '../../ui/Page.tsx'
@@ -41,11 +41,6 @@ export function AgentList({ area, me }: Pick<ConsolePageProps, 'area' | 'me'>) {
     const text = new URLSearchParams(Object.entries(query).filter(([, value]) => value !== '')).toString()
     address.go(areaPath(area.id, 'agents') + (text && `?${text}`))
   }
-  const find = (event: FormEvent<HTMLFormElement>): void => {
-    event.preventDefault()
-    const form = new FormData(event.currentTarget)
-    go({ search: String(form.get('search')).trim(), only: String(form.get('only')) })
-  }
   const holding = stops.data?.stops ?? []
   return (
     <Page
@@ -60,23 +55,20 @@ export function AgentList({ area, me }: Pick<ConsolePageProps, 'area' | 'me'>) {
           <StopsThatHold area={area} stops={holding} names={new Map([['area:null', area.name]])} onLifted={refresh} />
         </section>
       )}
-      <form key={`${search} ${only}`} role="search" onSubmit={find} className="mb-4 flex max-w-5xl flex-wrap items-end gap-3">
-        <label className="min-w-0 flex-1 basis-64 text-label">
-          <span className="mb-1 block text-secondary">{t('agents.list.search')}</span>
-          <input name="search" type="search" maxLength={200} defaultValue={search} className={FIELD} />
-        </label>
-        <label className="basis-56 text-label">
-          <span className="mb-1 block text-secondary">{t('agents.list.which')}</span>
-          <select name="only" defaultValue={only} className={FIELD}>
+      <ListForm values={{ search, only }} send={t('runs.list.find')} onSend={go} className="max-w-5xl">
+        <ListField label={t('agents.list.search')} className="min-w-0 flex-1 basis-64">
+          <input name="search" type="search" maxLength={200} className={FIELD} />
+        </ListField>
+        <ListField label={t('agents.list.which')} className="basis-56">
+          <select name="only" className={FIELD}>
             {CHOICES.map(([value, name]) => (
               <option key={value} value={value}>
                 {t(name, { count: (value === 'problems' ? data?.withProblems : value === 'stopped' ? data?.stopped : value === 'limits' ? data?.nearLimits : data?.all) ?? 0 })}
               </option>
             ))}
           </select>
-        </label>
-        <Button type="submit">{t('runs.list.find')}</Button>
-      </form>
+        </ListField>
+      </ListForm>
       <KnownPart known={known}>
         {data && (
           <>
@@ -92,10 +84,11 @@ export function AgentList({ area, me }: Pick<ConsolePageProps, 'area' | 'me'>) {
                 </ul>
               </>
             )}
-            <nav aria-label={t('agents.list.pages')} className="mt-3 flex gap-3">
-              {from > 0 && <Button onClick={() => go({ search, only, from: from > PAGE ? String(from - PAGE) : '' })}>{t('agents.list.before')}</Button>}
-              {from + data.agents.length < data.found && <Button onClick={() => go({ search, only, from: String(from + PAGE) })}>{t('agents.list.more')}</Button>}
-            </nav>
+            <ListPages
+              label={t('agents.list.pages')}
+              back={from > 0 ? { text: t('agents.list.before'), go: () => go({ search, only, from: from > PAGE ? String(from - PAGE) : '' }) } : null}
+              on={from + data.agents.length < data.found ? { text: t('agents.list.more'), go: () => go({ search, only, from: String(from + PAGE) }) } : null}
+            />
             <p className="mt-3 text-label text-secondary">{t('agents.zone', { zone: data.timeZone })}</p>
           </>
         )}

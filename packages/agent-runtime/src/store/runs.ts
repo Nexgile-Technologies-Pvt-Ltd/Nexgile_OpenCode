@@ -223,6 +223,8 @@ export interface RunFilter {
   package?: string
   workflow?: string
   states?: readonly RunState[]
+  /** Only those that ended after this time, and whose record is still there. */
+  endedAfter?: Date
   /** The last run of the page before. */
   before?: { createdAt: Date; id: string }
   /** At most 200; 50 without it. */

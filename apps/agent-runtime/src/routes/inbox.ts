@@ -12,7 +12,7 @@ import { FORM_LIMITS, INBOX_REFUSALS, LONGEST_REASON, namesOf, type AnswerProble
 import { countInbox, getPersonInArea, getRunEvent, listInbox, listRuns, type InboxEntry, type PersonInArea } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { HttpError } from '../http/errors.ts'
-import { Cursor, Id, RoleName, RunNames, runNames, Time } from '../http/fields.ts'
+import { Cursor, Id, RoleName, RunNames, runNames, Search, Time } from '../http/fields.ts'
 import { route, type RouteContext } from '../http/routes.ts'
 import { alikeOf, AlikeLine } from '../inbox/alike.ts'
 import { ApprovalView, approvalView } from '../inbox/approval-view.ts'
@@ -117,6 +117,8 @@ export const inboxRoutes = [
       kind: z.enum(['approval', 'question']).optional(),
       /** Only what ends before this time. */
       until: z.iso.datetime().transform((text) => new Date(text)).optional(),
+      /** A part of the key of the case or of what its run is about, in any letters, or the id of the run. */
+      search: Search.optional(),
       /** `next` of the page before. */
       after: Cursor.transform(({ at, id }) => ({ until: at, id })).optional(),
       limit: z.coerce.number().int().min(1).max(100).default(50),
@@ -131,7 +133,7 @@ export const inboxRoutes = [
       })
       const withAskedBack = query.for !== 'role' && query.role === undefined
       return await runtime.store.inArea(area, async (tx) => {
-        const entries = await listInbox(tx, { personId: person.id, who: names, withAskedBack, ...(query.kind ? { kinds: [query.kind] } : {}), until: query.until, after: query.after, limit: query.limit })
+        const entries = await listInbox(tx, { personId: person.id, who: names, withAskedBack, ...(query.kind ? { kinds: [query.kind] } : {}), until: query.until, search: query.search, after: query.after, limit: query.limit })
         const runs = new Map((await listRuns(tx, { ids: [...new Set(entries.map(({ runId }) => runId))], limit: 200 })).map((run) => [run.id, run]))
         const last = entries.length === query.limit ? entries.at(-1) : undefined
         return {

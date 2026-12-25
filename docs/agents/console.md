@@ -27,7 +27,7 @@ The address says which area and which page are open, `<address>/areas/<area>/<pa
 
 ## Runs
 
-The page **Runs** (`areas/<area>/runs`) lists the runs of the area, the newest first: the case, its state, whom or what it waits for, when it began and what its models cost. Beside a person this can be an event of another system, a time, or an action worker that does not take its call, with the time at which the wait ends. The key of an event is there for the roles `operator` and `auditor`, and for nobody when the area hides it. The search finds the beginning of a case, a whole receipt, or the whole number of a run. It stands in the address, so a link comes to the same list.
+The page **Runs** (`areas/<area>/runs`) lists the runs of the area, the newest first: the case, its state, whom or what it waits for, when it began and what its models cost. Beside a person this can be an event of another system, a time, or an action worker that does not take its call, with the time at which the wait ends. The key of an event is there for the roles `operator` and `auditor`, and for nobody when the area hides it. The search finds the beginning of a case, a whole receipt, or the whole number of a run. Beside it stand the state, and when a run ended: in the last 24 hours or 7 days, however long ago it began. All of it stands in the address, so a link comes to the same list.
 
 A run that another run has started for one item of a list is called by [what it is about](interpreter.md#a-run-for-each-of-many), such as the number of an invoice, and beside it stands of which case it is a part. The Inbox and **Problems** call it the same, and the search finds it by both. Its page has a link to the run that started it, and that one lists what it has started.
 
@@ -99,7 +99,7 @@ Each agent has a **level**. **Native**: it runs in this Runtime. **Governed**: a
 
 ## Releases
 
-The page **Releases** (`areas/<area>/releases`), for operators, auditors, builders and administrators, says which release of each package works now, since when, who activated it and why, and which one it replaced. Below stand all that are installed. Operators install one here from a file, or take one that [Studio](connect-studio.md) has released for this Runtime.
+The page **Releases** (`areas/<area>/releases`), for operators, auditors, builders and administrators, says which release of each package works now, since when, who activated it and why, and which one it replaced. Below stand all that are installed, 50 at a time, and with more than that a choice of the package. Operators install one here from a file, or take one that [Studio](connect-studio.md) has released for this Runtime.
 
 One release (`releases/<release>`) shows who signed it, what its tests say, and what stands in the way of activating it here. Then it says what it does that the active one does not, in words and with both values: first what lets the agents do more or lets fewer people look at it, then what lets them do less, and folded in what is only different. For the active release itself, the other one is the release that it replaced.
 
@@ -126,7 +126,7 @@ The page **Problems** (`areas/<area>/problems`), for the same people, is the one
 | Part | What is in it | What somebody does |
 | --- | --- | --- |
 | Runs that hang | Open runs that nobody works on, with a step that fails and is tried again, or with one that takes more than 10 minutes, and what the system said last | [engine.md](engine.md#for-the-operator) has it for each |
-| Runs that failed in the last 24 hours | The older ones are in the list of the runs | Opens the run, where an operator can [try its step again](#trying-a-failed-step-again) |
+| Runs that failed in the last 24 hours | Those that failed or became overdue in this time, the last one first, also when they began weeks ago: 20 of them, and the way to all | Opens the run, where an operator can [try its step again](#trying-a-failed-step-again) |
 | Results that nobody knows | How many | [Looks at the business system](#a-result-that-nobody-knows) |
 | Agents | Those that nobody answers for, without access or model, or near a limit | Opens the agent, which says it in full |
 | What the Runtime has noticed | A connection that fails, a key that is refused, a release that was taken back, and all else that the Runtime writes down for operators, in its own English words below a title | Repairs it, and an operator presses **I have seen it**. When it happens again, it is new again. What happened again while somebody read stays |
@@ -136,7 +136,7 @@ A new code of `addTrouble` needs its title in `src/agents/troubles.ts` and in ea
 
 ## Inbox
 
-The page **Inbox** (`areas/<area>/inbox`) lists what waits for the person, the next deadline first, 50 at a time. The filters stand in the address: asked by name or by one of their roles, approvals or questions, and how near the deadline is. New entries wait behind a button (**Show 2 new entries**), and what somebody else has decided stays in its place and says so, so nothing moves under the eyes. For a person with only a role of a package, such as `finance-lead`, it is the first page. Above the list stand [results that nobody knows](#a-result-that-nobody-knows) [changed tools](#changed-tools) and changed sources of the business map ([map-watch.md](map-watch.md)) that wait for this person.
+The page **Inbox** (`areas/<area>/inbox`) lists what waits for the person, the next deadline first, 50 at a time. The search and the filters stand in the address: a part of the case or of what a run is about, asked by name or by one of their roles, approvals or questions, and how near the deadline is. New entries wait behind a button (**Show 2 new entries**), and what somebody else has decided stays in its place and says so, so nothing moves under the eyes. For a person with only a role of a package, such as `finance-lead`, it is the first page. Above the list stand [results that nobody knows](#a-result-that-nobody-knows), [changed tools](#changed-tools) and changed sources of the business map ([map-watch.md](map-watch.md)) that wait for this person.
 
 An email links to `inbox/<id>`, an approval or a question.
 
@@ -211,6 +211,8 @@ On the page of a run, a read of documents names each document with its owner and
 
 The page **People and keys** (`areas/<area>/access`) is for administrators and auditors. It lists who has which role and when they were here for the last time, and the [access keys](runtime.md#access-keys) of programs: what each one may do, who made it, until when it is valid, and when it was used for the last time.
 
+Both lists have 50 at a time. An area with more has a search above each: for people by a part of the name or the address, and by role; for keys by a part of the name or the beginning of the key, and those that still work alone.
+
 **Somebody has left.** Administrators have the button **Has left** at everybody but themselves. After a second look it takes every role in the area away at once, also those of a group. Close the account at the sign-in service first: whoever can still sign in there and is in a group has its role again ([when somebody leaves](runtime.md#when-somebody-leaves)).
 
 **Make an access key.** Only administrators have the button. They write what the program is called, choose what it may do and the last day, a year from now at the latest. The key works until the end of this day, by the clock of the administrator. Two roles ask for more:
@@ -245,6 +247,7 @@ When two administrators change the same agent, the second is told and sees what 
 | `useConsole().client(id, input)` | `src/state/console.tsx` | One request, for what changes something. It throws `ApiError` when the Runtime says no, and `Unreachable` when no answer came. With `mayHaveHappened` in it, nobody knows whether the change was done: read what holds before you send it again |
 | `useTexts()` | `src/state/console.tsx` | `t(key, values)` and the `language` |
 | `useConsole().address.go(areaPath(area, 'inbox', id))`, `<Link to={…}>` | `src/state/address.ts`, `src/ui/Link.tsx` | To another page |
+| `ListForm`, `ListField`, `ListPages`, `useIsLong` | `src/ui` | A search above a list and the ways to its other pages. What is asked stands in the address. The focus stays in the form after a search, and goes to the heading of the list with another page |
 | `Page`, `Button`, `ButtonLink`, `ReasonDialog`, `Notice`, `ErrorNotice` | `src/ui` | The parts of a page. `Page` shows the heading, the age of old data, and what stands there without an answer |
 
 The routes and their types are in `src/api/routes.ts`, which `bun run openapi` in `apps/agent-runtime` writes together with the [description of the API](runtime-openapi.json).

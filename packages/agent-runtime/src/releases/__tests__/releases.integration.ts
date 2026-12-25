@@ -262,7 +262,7 @@ describe('retire and remove', () => {
     const [page, space] = await inArea(async (tx) => [await listReleases(tx, { package: 'refund', limit: 50 }), await releaseSpace(tx)] as const)
     const listMs = performance.now() - began
     expect(page).toHaveLength(50)
-    expect(space).toEqual({ releases: 501, bytes: 500_000 + archive.length })
+    expect(space).toEqual({ releases: 501, bytes: 500_000 + archive.length, packages: ['refund'] })
     const followed = performance.now()
     expect(await releases.followKeys(area)).toEqual({ takenBack: [], trustedAgain: [] })
     console.log(`[releases] 501 releases: a page and the space in ${listMs.toFixed(1)} ms, the comparison with the keys in ${(performance.now() - followed).toFixed(1)} ms`)

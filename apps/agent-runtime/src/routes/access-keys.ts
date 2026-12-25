@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { choicesForKeys } from '../agents/for-keys.ts'
 import { keyStartOf } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
-import { Id, Name, Time } from '../http/fields.ts'
+import { Cursor, cursorOf, Id, Name, Search, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import { personOf } from './people.ts'
 
@@ -53,10 +53,20 @@ export const accessKeyRoutes = [
     path: '/api/v1/areas/:area/access-keys',
     who: { kind: 'roles', roles: ['administrator', 'auditor'] },
     summary: 'The access keys of the area, the newest first, also those that have ended. Never the key itself.',
-    answer: z.object({ keys: z.array(Key), more: z.boolean() }),
-    handle: async ({ runtime, area }) => {
-      const keys = await runtime.store.inArea(area, (tx) => listAccessKeys(tx, PAGE + 1))
-      return { keys: keys.slice(0, PAGE), more: keys.length > PAGE }
+    query: z.object({
+      /** A part of the name, in any letters, or the first characters of the key. */
+      search: Search.optional(),
+      /** `working`: only those that still work. */
+      only: z.enum(['working']).optional(),
+      /** `next` of the page before. */
+      before: Cursor.transform(({ at, id }) => ({ createdAt: at, id })).optional(),
+      limit: z.coerce.number().int().min(1).max(PAGE).default(PAGE),
+    }),
+    answer: z.object({ keys: z.array(Key), /** There are more keys than this list has. */ more: z.boolean(), next: z.string().nullable() }),
+    handle: async ({ runtime: { store, clock }, area, query: { search, only, before, limit } }) => {
+      const found = await store.inArea(area, (tx) => listAccessKeys(tx, { search, before, workingAt: only && clock.now(), limit: limit + 1 }), 'access_keys.list')
+      const [keys, last] = [found.slice(0, limit), found.length > limit ? found[limit - 1] : undefined]
+      return { keys, more: last !== undefined, next: last ? cursorOf(last.createdAt, last.id) : null }
     },
   }),
   route({

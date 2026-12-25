@@ -102,7 +102,7 @@ export const decisionRoutes = [
       const record = await decisionOf(runtime, area, caller, params.run)
       const { names, reviewers } = await runtime.store.inArea(area, async (tx) => ({
         names: (await namesOfIds(tx, { people: record.people, keys: [] })).people,
-        reviewers: (await listAreaPeople(tx, withoutRole(record.review.role))).map(({ name }) => name),
+        reviewers: (await listAreaPeople(tx, { role: withoutRole(record.review.role) })).map(({ name }) => name),
       }), 'runs.decision')
       return new Response(decisionPage(record, { language: query.language, names, reviewers }), {
         headers: { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': DECISION_PAGE_POLICY },

@@ -1,5 +1,5 @@
 /** What waits for the person, the next deadline first. New entries wait behind a button, so that nothing moves while somebody reads. */
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { nameOfRun } from '../../runs/name.ts'
 import { PartOf } from '../../runs/pages/PartOf.tsx'
 import { useTimes } from '../../runs/pages/useTimes.ts'
@@ -9,6 +9,8 @@ import { useAnswer, useConsole, useNow, usePlace, useTexts } from '../../state/c
 import { Button } from '../../ui/Button.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { Link } from '../../ui/Link.tsx'
+import { ListField, ListForm } from '../../ui/ListForm.tsx'
+import { ListPages } from '../../ui/ListPages.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { KnownPart, Page } from '../../ui/Page.tsx'
 import { visible } from '../../ui/outside.ts'
@@ -31,21 +33,18 @@ export function InboxList({ place }: { place: Pick<InboxPlace, 'area'> }) {
   const after = asked.get('after')
   const go = (next: Filter, from: string | null = null): void => address.go(areaPath(place.area.id, 'inbox') + searchOf(next, from))
   const counted = useAnswer('inbox.count', { params: { area: place.area.id } }, { every: EVERY_MS }).data
-  const find = (event: FormEvent<HTMLFormElement>): void => {
-    event.preventDefault()
-    const form = new FormData(event.currentTarget)
-    go({ who: String(form.get('who')), kind: String(form.get('kind')), within: String(form.get('within')) })
-  }
   const key = searchOf(filter, after)
   const roles = [...new Set([...place.area.roles, ...(filter.who.startsWith('role:') ? [filter.who.slice(5)] : [])])]
   return (
     <Page title={t('inbox.title')}>
       <div className="max-w-4xl">
         <Others place={place} unknown={counted?.unknown ?? 0} />
-        <form key={`form${key}`} onSubmit={find} className="mb-4 flex flex-wrap items-end gap-3">
-          <label className="min-w-0 flex-1 basis-40 text-label">
-            <span className="mb-1 block text-secondary">{t('inbox.list.who')}</span>
-            <select name="who" defaultValue={filter.who} className={FIELD}>
+        <ListForm values={{ ...filter }} send={t('inbox.list.show')} onSend={({ search = '', who = '', kind = '', within = '' }) => go({ search, who, kind, within })}>
+          <ListField label={t('inbox.list.search')} className="min-w-0 flex-1 basis-40">
+            <input name="search" type="search" maxLength={200} className={FIELD} />
+          </ListField>
+          <ListField label={t('inbox.list.who')} className="min-w-0 flex-1 basis-40">
+            <select name="who" className={FIELD}>
               <option value="">{t('inbox.list.who.all')}</option>
               <option value="me">{t('inbox.list.who.me')}</option>
               <option value="role">{t('inbox.list.who.role')}</option>
@@ -55,18 +54,16 @@ export function InboxList({ place }: { place: Pick<InboxPlace, 'area'> }) {
                 </option>
               ))}
             </select>
-          </label>
-          <label className="min-w-0 flex-1 basis-40 text-label">
-            <span className="mb-1 block text-secondary">{t('inbox.list.kind')}</span>
-            <select name="kind" defaultValue={filter.kind} className={FIELD}>
+          </ListField>
+          <ListField label={t('inbox.list.kind')} className="min-w-0 flex-1 basis-32">
+            <select name="kind" className={FIELD}>
               <option value="">{t('inbox.list.kind.all')}</option>
               <option value="approval">{t('inbox.list.kind.approval')}</option>
               <option value="question">{t('inbox.list.kind.question')}</option>
             </select>
-          </label>
-          <label className="min-w-0 flex-1 basis-40 text-label">
-            <span className="mb-1 block text-secondary">{t('inbox.list.within')}</span>
-            <select name="within" defaultValue={filter.within} className={FIELD}>
+          </ListField>
+          <ListField label={t('inbox.list.within')} className="min-w-0 flex-1 basis-32">
+            <select name="within" className={FIELD}>
               <option value="">{t('inbox.list.within.all')}</option>
               {WITHIN.map((days) => (
                 <option key={days} value={days}>
@@ -74,9 +71,8 @@ export function InboxList({ place }: { place: Pick<InboxPlace, 'area'> }) {
                 </option>
               ))}
             </select>
-          </label>
-          <Button type="submit">{t('inbox.list.show')}</Button>
-        </form>
+          </ListField>
+        </ListForm>
         {counted && <p className="mb-2 text-label text-secondary">{counted.waiting >= 1000 ? t('inbox.list.many', { number: 1000 }) : t('inbox.list.waiting', { count: counted.waiting })}</p>}
         <Entries key={`list${key}`} place={place} filter={filter} after={after} go={go} />
       </div>
@@ -109,7 +105,7 @@ function Entries({ place, filter, after, go }: { place: Pick<InboxPlace, 'area'>
         )}
       </div>
       {entries.length === 0 ? (
-        <Notice>{t(isFiltered ? 'inbox.list.nothing' : 'inbox.list.empty')}</Notice>
+        <Notice>{t(filter.search ? 'inbox.list.notFound' : isFiltered ? 'inbox.list.nothing' : 'inbox.list.empty')}</Notice>
       ) : (
         <ul className="divide-y divide-subtle rounded-lg border bg-paper">
           {entries.map(({ entry, isGone }) => (
@@ -121,10 +117,11 @@ function Entries({ place, filter, after, go }: { place: Pick<InboxPlace, 'area'>
           ))}
         </ul>
       )}
-      <nav aria-label={t('inbox.list.pages')} className="mt-3 flex flex-wrap gap-3 empty:hidden">
-        {after !== null && <Button onClick={() => go(filter)}>{t('inbox.list.first')}</Button>}
-        {latest?.next && <Button onClick={() => go(filter, latest.next)}>{t('inbox.list.later')}</Button>}
-      </nav>
+      <ListPages
+        label={t('inbox.list.pages')}
+        back={after === null ? null : { text: t('inbox.list.first'), go: () => go(filter) }}
+        on={latest?.next ? { text: t('inbox.list.later'), go: () => go(filter, latest.next) } : null}
+      />
     </KnownPart>
   )
 }

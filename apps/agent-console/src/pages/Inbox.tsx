@@ -67,7 +67,7 @@ function One({ place, id }: { place: InboxPlace; id: string }) {
 
 /** The first one that this person can do something about, also of those that the filter leaves out when it has no more. */
 async function nextOf(client: Client, area: string, filter: Filter, done: readonly string[]): Promise<string | null> {
-  for (const one of [filter, { who: '', kind: '', within: '' }]) {
+  for (const one of [filter, { search: '', who: '', kind: '', within: '' }]) {
     const { entries } = await client('inbox.list', { params: { area }, query: queryOf(one, null, Date.now()) })
     const next = entries.find(({ id, isOwn, hasSaidYes }) => !isOwn && !hasSaidYes && !done.includes(id))
     if (next) return next.id

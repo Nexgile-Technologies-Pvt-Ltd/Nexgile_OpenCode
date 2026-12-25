@@ -38,17 +38,25 @@ export function Page({ title, known, actions, children }: PageProps) {
   )
 }
 
+export interface KnownPartProps {
+  known: NonNullable<PageProps['known']>
+  /** The page has another part above, which says already that the Runtime does not answer and how old everything is. */
+  isSecond?: boolean
+  children?: ReactNode
+}
+
 /** A part of a page that shows what the Runtime answered: with its age when it is old, and what stands there without an answer. */
-export function KnownPart({ known, children }: { known: NonNullable<PageProps['known']>; children?: ReactNode }) {
+export function KnownPart({ known, isSecond = false, children }: KnownPartProps) {
   const { t, language } = useTexts()
   const { awaySince } = useConnection()
   const now = useNow()
   const { at, error, data } = known
-  const isOld = at !== null && (awaySince !== null || now - at > 3 * EVERY_MS)
+  const isSaid = isSecond && awaySince !== null
+  const isOld = !isSaid && at !== null && (awaySince !== null || now - at > 3 * EVERY_MS)
   return (
     <>
       {isOld && <p className="mb-4 text-label text-secondary">{t('shell.asOf', { time: clockIn(language, at), ago: agoIn(language, now - at) })}</p>}
-      {error ? <ErrorNotice error={error} /> : data === undefined ? <Waiting /> : children}
+      {error ? <ErrorNotice error={error} /> : data !== undefined ? children : isSaid ? null : <Waiting />}
     </>
   )
 }

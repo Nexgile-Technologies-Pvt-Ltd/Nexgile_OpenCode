@@ -1,0 +1,45 @@
+/** Which of the people and which of the access keys somebody wants to see. Both lists stand on one page, so a step in one leaves the other as it is. */
+import type { CallInput } from '../api/client.ts'
+
+export interface AskedPeople {
+  /** A part of the name or of the address, or empty. */
+  person: string
+  /** A role, or empty for everybody. */
+  role: string
+  /** `next` of the page before, or empty. */
+  after: string
+}
+
+export interface AskedKeys {
+  /** A part of the name, the beginning of the key, or empty. */
+  key: string
+  /** `working` for those that still work, or empty. */
+  only: string
+  /** `next` of the page before, or empty. */
+  before: string
+}
+
+export const EVERYBODY: AskedPeople = { person: '', role: '', after: '' }
+export const EVERY_KEY: AskedKeys = { key: '', only: '', before: '' }
+
+/** So many stand on the page at once. */
+const PAGE = 50
+const ROLE = /^[a-z0-9][a-z0-9-]{0,63}$/
+
+/** What somebody writes into the address and nobody knows counts as nothing. */
+export function askedOf(address: URLSearchParams): { people: AskedPeople; keys: AskedKeys } {
+  const read = (name: string): string => address.get(name)?.trim() ?? ''
+  return {
+    people: { person: read('person'), role: ROLE.test(read('role')) ? read('role') : '', after: read('after') },
+    keys: { key: read('key'), only: read('only') === 'working' ? 'working' : '', before: read('before') },
+  }
+}
+
+/** `?person=ada&only=working`, or nothing. */
+export function searchFor(people: AskedPeople, keys: AskedKeys): string {
+  const text = new URLSearchParams(Object.entries({ ...people, ...keys }).filter(([, value]) => value !== '')).toString()
+  return text && `?${text}`
+}
+
+export const peopleQuery = ({ person, role, after }: AskedPeople): NonNullable<CallInput<'people.list'>['query']> => ({ ...(person && { search: person }), ...(role && { role }), ...(after && { after }), limit: PAGE })
+export const keysQuery = ({ key, only, before }: AskedKeys): NonNullable<CallInput<'access_keys.list'>['query']> => ({ ...(key && { search: key }), ...(only && { only: 'working' as const }), ...(before && { before }), limit: PAGE })
