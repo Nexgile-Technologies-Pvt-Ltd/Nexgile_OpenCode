@@ -97,3 +97,5 @@ export const isUndoKey = (requestKey: string): boolean => requestKey.startsWith(
 export const approvalSignal = (approvalId: string): string => `approval:${approvalId}`
 /** The name of the signal that brings the answer to a question to its run. */
 export const questionSignal = (questionId: string): string => `question:${questionId}`
+/** The name of the signal by which a run hears that its call of a function has ended, or that a worker for it is free (ADK-4). */
+export const workerSignal = (callId: string): string => `worker:${callId}`
