@@ -2933,6 +2933,8 @@ export class ThreadRunner {
       tool: request.toolName ?? '',
       ...(request.command ? { command: request.command } : {}),
       ...(request.description ? { description: request.description } : {}),
+      ...(request.arguments ? { arguments: request.arguments } : {}),
+      ...(request.change ? { change: request.change } : {}),
       ...(request.alwaysAsk ? { alwaysAsk: request.alwaysAsk } : {}),
       ...(request.sessionId && request.sessionId !== sessionId ? { sessionId: request.sessionId, ...(request.subtask ? { subtask: request.subtask } : {}) } : {}),
     }))

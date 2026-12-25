@@ -418,6 +418,16 @@ export const threadAskSchema = z.object({
   /** The command, or the file it writes. */
   command: z.string().optional(),
   description: z.string().optional(),
+  /** What a connector's or an API's tool is called with (`permissionArguments`). */
+  arguments: z.array(z.object({ name: z.string(), value: z.string(), more: z.number().optional() })).optional(),
+  /** What a file edit would change (`fileChangePreview`). */
+  change: z.object({
+    lines: z.array(z.object({ kind: z.enum(['added', 'removed', 'same', 'gap']), text: z.string() })),
+    added: z.number(),
+    removed: z.number(),
+    more: z.number().optional(),
+    replaces: z.number().optional(),
+  }).optional(),
   /** The always-ask class (permanent deletion, protected paths): **Allow for this thread** never answers it. */
   alwaysAsk: z.string().optional(),
   /**

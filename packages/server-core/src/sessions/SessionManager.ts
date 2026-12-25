@@ -195,6 +195,8 @@ export class SessionManager implements ISessionManager {
     /** THR-22: what the prompt says, so a thread's ask can be answered from the Overview and its pane */
     command?: string
     description?: string
+    arguments?: import('@nexgile/core/types').PermissionArgument[]
+    change?: import('@nexgile/core/types').PermissionFileChange
     alwaysAsk?: 'deletion' | 'protected_path'
     at?: string
   }> = new Map()
@@ -1267,7 +1269,7 @@ export class SessionManager implements ISessionManager {
     const asks: PendingPermissionAsk[] = []
     for (const [requestId, request] of this.pendingPermissionRequests) {
       if (request.sessionId !== sessionId) continue
-      asks.push({ requestId, type: request.type, toolName: request.toolName, command: request.command, description: request.description, alwaysAsk: request.alwaysAsk, at: request.at })
+      asks.push({ requestId, type: request.type, toolName: request.toolName, command: request.command, description: request.description, arguments: request.arguments, change: request.change, alwaysAsk: request.alwaysAsk, at: request.at })
     }
     asks.push(...computerUse.pendingComputerUseAsks.call(this, sessionId))
     return asks

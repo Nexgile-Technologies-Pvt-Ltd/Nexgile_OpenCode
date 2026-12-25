@@ -44,7 +44,7 @@ export type ThreadAskAnswer = (typeof THREAD_ASK_ANSWERS)[number]
 /** The most asks a row lists; **and N more** opens the thread, whose pane lists every one. */
 export const OVERVIEW_ASKS_SHOWN = 5
 
-/** The longest command or path an ask line keeps. */
+/** The longest command or path an ask's one line keeps. */
 export const ASK_DETAIL_MAX = 200
 
 function cut(text: string): string {
@@ -52,25 +52,34 @@ function cut(text: string): string {
   return line.length > ASK_DETAIL_MAX ? `${line.slice(0, ASK_DETAIL_MAX - 1)}…` : line
 }
 
-/** What an ask line says: an i18n key under `threads.ask.line.*` and its detail. */
-export function threadAskLine(ask: ThreadAsk): { key: string; detail: string } {
+/** An ask's key and what it is about, uncut. */
+function askWords(ask: ThreadAsk): { key: string; whole: string } {
   switch (ask.kind) {
     case 'bash':
-      return { key: 'threads.ask.line.run', detail: cut(ask.command ?? ask.tool) }
+    case 'skill_commands':
+      return { key: 'threads.ask.line.run', whole: ask.command ?? ask.tool }
     case 'file_write':
-      return { key: 'threads.ask.line.edit', detail: cut(ask.command ?? ask.tool) }
+      return { key: 'threads.ask.line.edit', whole: ask.command ?? ask.tool }
     case 'admin_approval':
-      return { key: 'threads.ask.line.admin', detail: cut(ask.command ?? ask.tool) }
+      return { key: 'threads.ask.line.admin', whole: ask.command ?? ask.tool }
     case 'mcp_mutation':
     case 'api_mutation':
-      return { key: 'threads.ask.line.use', detail: cut(ask.tool) }
+      return { key: 'threads.ask.line.use', whole: ask.tool }
     case 'supervised_review':
-      return { key: 'threads.ask.line.review', detail: cut(ask.description ?? ask.tool) }
-    case 'skill_commands':
-      return { key: 'threads.ask.line.run', detail: cut(ask.command ?? ask.tool) }
+      return { key: 'threads.ask.line.review', whole: ask.description ?? ask.tool }
     default:
-      return { key: 'threads.ask.line.other', detail: cut(ask.description || ask.command || ask.tool) }
+      return { key: 'threads.ask.line.other', whole: ask.description || ask.command || ask.tool }
   }
+}
+
+/**
+ * What an ask says: an i18n key under `threads.ask.line.*`, what it is about in one line (`detail`,
+ * for a list of threads), and the same as the agent sent it (`whole`). A card with an **Approve**
+ * button shows `whole`: nobody approves the end of a command they cannot see.
+ */
+export function threadAskLine(ask: ThreadAsk): { key: string; detail: string; whole: string } {
+  const { key, whole } = askWords(ask)
+  return { key, detail: cut(whole), whole }
 }
 
 /** Whether **Allow for this thread** may answer this ask (it never answers the always-ask kinds). */

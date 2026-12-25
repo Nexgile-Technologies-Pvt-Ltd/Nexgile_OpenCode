@@ -7,7 +7,7 @@
  */
 
 import type { Workspace, WorkspaceInfo, ActiveSessionInfo } from '@nexgile/core/types'
-import type { StoredAttachment, AnnotationV1, HookConfirmState, SkillProposalCard } from '@nexgile/core/types'
+import type { StoredAttachment, AnnotationV1, HookConfirmState, PermissionArgument, PermissionFileChange, SkillProposalCard } from '@nexgile/core/types'
 import type { SkillProposalReview } from '@nexgile/shared/skills/proposals/types'
 import type { PermissionMode } from '@nexgile/shared/agent/mode-types'
 import type { ThinkingLevel } from '@nexgile/shared/agent/thinking-levels'
@@ -52,6 +52,10 @@ export interface PendingPermissionAsk {
   toolName?: string
   command?: string
   description?: string
+  /** What a connector's or an API's tool is called with */
+  arguments?: PermissionArgument[]
+  /** What a file edit would change */
+  change?: PermissionFileChange
   alwaysAsk?: string
   at?: string
   /** A sub-task's prompt (`pendingPermissionAsks` with `subtasks`): the sub-task's session, which takes the answer. */

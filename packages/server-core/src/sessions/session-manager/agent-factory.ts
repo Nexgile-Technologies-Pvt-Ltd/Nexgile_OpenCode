@@ -988,6 +988,8 @@ export async function getOrCreateAgent(this: SessionManager, managed: ManagedSes
         autoModeRisk: request.autoModeRisk,
         command: request.command,
         description: request.description,
+        arguments: request.arguments,
+        change: request.change,
         alwaysAsk: request.alwaysAsk,
         at: new Date().toISOString(),
       })

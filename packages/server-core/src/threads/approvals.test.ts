@@ -11,14 +11,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { getThreadApprovals, getThreadReportCallbacks, forgetThreadSessions } from '@nexgile/shared/agent'
 import { createProject, loadProject, loadProjectById, updateProject } from '@nexgile/shared/projects'
-import { appendProjectChatEntry, newThreadsId, readThreadsIndex, updateThreads, type ThreadRecord } from '@nexgile/shared/threads'
+import { appendProjectChatEntry, newThreadsId, readThreadsIndex, updateThreads, type ThreadAsk, type ThreadRecord } from '@nexgile/shared/threads'
 import { threadState } from '@nexgile/shared/threads/state'
 import { DEFAULT_THREADS_SETTINGS } from '@nexgile/shared/threads/settings'
 import type { CreateSessionOptions } from '@nexgile/shared/protocol'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
 import { ThreadRunner, type ThreadRunnerSessions } from './runner'
 
-interface Pending { requestId: string; type?: string; toolName?: string; command?: string; description?: string; alwaysAsk?: string; at?: string; sessionId?: string; subtask?: string }
+interface Pending extends Pick<ThreadAsk, 'arguments' | 'change'> { requestId: string; type?: string; toolName?: string; command?: string; description?: string; alwaysAsk?: string; at?: string; sessionId?: string; subtask?: string }
 
 class FakeSessions {
   readonly created: Array<CreateSessionOptions & { id: string }> = []
@@ -143,6 +143,17 @@ async function startOne(threadSettings?: Parameters<typeof updateProject>[2]['th
 }
 
 describe('approvals from threads', () => {
+  it('keeps what a connector is called with and what an edit changes, so the card can show it', async () => {
+    const project = await startOne({ approvals: { autoMode: false } })
+    const change = { lines: [{ kind: 'added' as const, text: 'const days = 90' }], added: 1, removed: 0 }
+    sessions.ask('s1', { requestId: 'req_1', type: 'mcp_mutation', toolName: 'mcp__chat__post', description: 'MCP: chat/post', arguments: [{ name: 'text', value: 'Done.' }] })
+    sessions.ask('s1', { requestId: 'req_2', type: 'file_write', toolName: 'Write', command: 'src/a.ts', description: 'Write: src/a.ts', change })
+    await settle()
+    const asks = thread(project.slug, 'Tests').asks!
+    expect(asks[0]!.arguments).toEqual([{ name: 'text', value: 'Done.' }])
+    expect(asks[1]!.change).toEqual(change)
+  })
+
   it('a thread asking to run a non-allowed command appears under Needs you and continues after approval', async () => {
     const project = await startOne({ approvals: { autoMode: false } })
     expect(sessions.created[0]!.permissionMode).toBeUndefined()

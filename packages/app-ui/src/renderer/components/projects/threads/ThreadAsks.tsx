@@ -17,6 +17,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { useMessageBox } from '@/hooks/useMessageBox'
 import type { ThreadAsk, ThreadRecord } from '@nexgile/shared/threads/types'
 import { askCoveredByAllowForThread, threadAskLine, threadQuestionNow, type ThreadAskAnswer } from '@nexgile/shared/threads/approvals'
+import { FileChangePreview, PermissionArguments } from '@/components/app-shell/input/structured/PermissionPreviews'
 import { TextWithCode } from './TextWithCode'
 
 interface ThreadAsksProps {
@@ -69,7 +70,9 @@ function ThreadAskLine({ ask, thread, workspaceId, projectSlug }: { ask: ThreadA
           <ShieldQuestion className="size-4 shrink-0 text-info" aria-hidden="true" />
           <span>{t(line.key)}{' '}</span>
         </div>
-        <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-md bg-background px-2.5 py-2 font-mono text-label-sm text-foreground inset-ring inset-ring-border">{line.detail}</pre>
+        <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-md bg-background px-2.5 py-2 font-mono text-label-sm text-foreground inset-ring inset-ring-border">{line.whole}</pre>
+        {ask.arguments && <PermissionArguments list={ask.arguments} />}
+        {ask.change && <FileChangePreview change={ask.change} />}
       </div>
       {ask.subtask && (
         <div className="px-3 pt-1.5 text-label-sm text-secondary" data-testid="thread-ask-subtask">{t('threads.ask.fromSubtask', { mode: ask.subtask })}</div>

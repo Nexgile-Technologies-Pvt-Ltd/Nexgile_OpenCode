@@ -232,6 +232,13 @@ export function shellPaths(command: string, base: string, platform: NodeJS.Platf
     const words = [name, ...argv.slice(1)];
     const readOnly = ((READ_ONLY_COMMANDS.has(name) || /^[gmn]?awk$/.test(name)) && !READ_ONLY_ARGUMENT_INSPECTORS[name]?.(words))
       || ((name === 'sed' || name === 'gsed') && getDangerousSedReason(argv) === null);
+    if ((name === 'gh' || name === 'glab') && argv[1] === 'api') {
+      for (const file of filesApiCallReads(argv.slice(2))) {
+        const abs = shellWordToPath(file, base, platform);
+        if (abs) found.push({ path: abs, access: 'read' });
+      }
+      continue;
+    }
     const copyTarget = name === 'cp' ? copyDestination(argv.slice(1)) : undefined;
     const readByOption = name === 'curl' || name === 'wget' ? filesDownloaderReads(name, argv.slice(1)) : undefined;
     for (const [index, word] of argv.slice(1).entries()) {
@@ -278,6 +285,33 @@ function filesDownloaderReads(name: 'curl' | 'wget', args: string[]): Set<number
     if (DOWNLOADER_READ_OPTIONS[name].has(args[i]!) || DOWNLOADER_READ_LETTERS[name].test(args[i]!)) read.add(++i);
   }
   return read;
+}
+
+/**
+ * The files a `gh api` or `glab api` line reads: `--input <file>` and a field's `@file`. Its other
+ * words are the endpoint and what is asked of it: `gh api /repos/acme/shop` asked as "Writes outside
+ * the connected folders (/repos/acme/shop)", so a thread in the cloud waited on the person for a read.
+ */
+function filesApiCallReads(args: string[]): string[] {
+  const files: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    const [option, inline] = args[i]!.startsWith('--') ? splitAt(args[i]!, '=') : [args[i]!, undefined];
+    if (option === '--input') files.push(inline ?? args[i + 1] ?? '-');
+    else if (option === '--field' || option === '-F') {
+      const value = splitAt(inline ?? args[i + 1] ?? '', '=')[1];
+      if (value?.startsWith('@')) files.push(value.slice(1));
+    } else if (/^-F./.test(option)) {
+      const value = splitAt(option.slice(2), '=')[1];
+      if (value?.startsWith('@')) files.push(value.slice(1));
+    }
+  }
+  // `-` is what the line itself pipes in
+  return files.filter(file => file !== '' && file !== '-');
+}
+
+function splitAt(text: string, sign: string): [string, string | undefined] {
+  const at = text.indexOf(sign);
+  return at === -1 ? [text, undefined] : [text.slice(0, at), text.slice(at + 1)];
 }
 
 /**

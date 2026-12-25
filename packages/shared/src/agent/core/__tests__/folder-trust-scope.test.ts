@@ -269,6 +269,24 @@ describe('folder confinement (CW-41)', () => {
     expect(getFolderScopeViolation('Bash', { command: `mv "${join(outside, 'a.txt')}" ./` }, ctx)).toMatchObject({ access: 'write' });
   });
 
+  // Seen in a cloud run: every look at the Git host waited on the person as a write to "/repos/…"
+  it('takes the endpoint of gh api and glab api for an address, and the files it sends for files', () => {
+    const ctx = { workingDirectory: project, workspaceRootPath };
+    const see = (command: string) => getFolderScopeViolation('Bash', { command }, ctx);
+    for (const command of [
+      "gh api /repos/acme/shop --jq '.full_name,.default_branch' 2>&1 | head", 'gh api -X GET /repos/acme/shop/pulls?state=open',
+      'glab api /projects/12/merge_requests', 'gh api /repos/acme/shop/issues -f title=/etc/hosts', 'gh api /graphql --input -',
+      'gh api repos/acme/shop/contents/a --input body.json',
+    ]) expect({ command, asked: see(command) }).toEqual({ command, asked: null });
+    const secret = join(homeOutside, 'secret.txt');
+    for (const command of [
+      `gh api /gists --input "${secret}"`, `gh api /gists --input="${secret}"`, `gh api /gists -F "text=@${secret}"`,
+      `gh api /gists "-Ftext=@${secret}"`, `glab api /snippets --field "content=@${secret}"`,
+    ]) expect(see(command)).toMatchObject({ access: 'read', folder: homeOutside });
+    // What the line writes is still a write
+    expect(see(`gh api /repos/acme/shop > "${join(homeOutside, 'a.json')}"`)).toMatchObject({ access: 'write', folder: homeOutside });
+  });
+
   // Seen in a workspace: a thread that downloaded with its company's certificate was asked to allow a write to it
   it('counts the files curl and wget only read as read, and what they write as written', () => {
     const ctx = { workingDirectory: project, workspaceRootPath };

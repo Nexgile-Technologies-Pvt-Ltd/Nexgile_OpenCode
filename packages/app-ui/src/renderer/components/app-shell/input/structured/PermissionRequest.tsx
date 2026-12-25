@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Hand, Lock, RefreshCw, Square, TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import type { PermissionFileChange, PermissionRisk } from '@nexgile/core/types'
+import type { PermissionRisk } from '@nexgile/core/types'
 import { COMPUTER_USE_PERMISSION_TYPE, ENTIRE_SCREEN_APP } from '@nexgile/shared/computer-use/types'
 import type { PermissionRequest as PermissionRequestType } from '../../../../../shared/types'
 import type { PermissionResponse } from './types'
@@ -21,6 +21,7 @@ import {
   DecisionSpacer,
   type DecisionTone,
 } from './DecisionCard'
+import { FileChangePreview, PermissionArguments } from './PermissionPreviews'
 
 interface PermissionRequestProps {
   request: PermissionRequestType
@@ -47,41 +48,6 @@ function repeatsCommand(request: PermissionRequestType): boolean {
 function withoutToolName(request: PermissionRequestType): string {
   const raw = ` · ${request.toolName}`
   return request.description.endsWith(raw) ? request.description.slice(0, -raw.length) : request.description
-}
-
-const CHANGE_LINE = {
-  added: { sign: '+', className: 'bg-success/10 text-foreground' },
-  removed: { sign: '−', className: 'bg-destructive/10 text-foreground' },
-  same: { sign: ' ', className: '' },
-  gap: { sign: '⋯', className: 'text-tertiary' },
-} as const
-
-/** What a file edit would change, so that nobody says Yes to an edit they have not seen. */
-function FileChangePreview({ change }: { change: PermissionFileChange }) {
-  const { t } = useTranslation()
-  return (
-    <>
-      {change.replaces !== undefined && (
-        <p className="mt-2 text-label text-info" data-permission-replaces>{t('chat.permissionReplacesFile', { count: change.replaces })}</p>
-      )}
-      {change.lines.length > 0 && (
-        <DecisionPreview
-          className="max-h-52 break-words px-0"
-          region={t('chat.permissionChange', { added: change.added, removed: change.removed })}
-        >
-          {change.lines.map((line, index) => (
-            <div key={index} className={cn('flex px-2.5', CHANGE_LINE[line.kind].className)} data-change-line={line.kind}>
-              <span className="w-4 shrink-0 select-none">{CHANGE_LINE[line.kind].sign}</span>
-              <span className="min-w-0 flex-1">{line.text}</span>
-            </div>
-          ))}
-          {change.more !== undefined && (
-            <p className="px-2.5 pt-1 font-sans text-label-sm text-secondary">{t('chat.permissionMoreLines', { count: change.more })}</p>
-          )}
-        </DecisionPreview>
-      )}
-    </>
-  )
 }
 
 /**
@@ -203,23 +169,7 @@ export function PermissionRequest({ request, onResponse, unstyled = false, onSto
             <DecisionPreview>{request.command}</DecisionPreview>
           )}
           {/* What the tool would be called with */}
-          {request.arguments && request.arguments.length > 0 && (
-            <DecisionPreview className="max-h-48">
-              <dl data-testid="permission-arguments" className="flex flex-col gap-1.5">
-                {request.arguments.map(({ name, value, more }, index) => (
-                  <div key={index}>
-                    <dt className="font-medium text-foreground">{name}</dt>
-                    <dd>
-                      {value === '' ? <span className="italic">{t('chat.permissionArgumentEmpty')}</span> : value}
-                      {more !== undefined && (
-                        <span className="block italic">{t('chat.permissionArgumentMore', { count: more })}</span>
-                      )}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-            </DecisionPreview>
-          )}
+          {request.arguments && <PermissionArguments list={request.arguments} />}
           {request.change && <FileChangePreview change={request.change} />}
         </DecisionDetails>
       </DecisionBody>

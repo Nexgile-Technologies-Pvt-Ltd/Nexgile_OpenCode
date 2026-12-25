@@ -33,9 +33,9 @@ function thread(over: Partial<ThreadRecord> = {}): ThreadRecord {
 
 describe('ask lines', () => {
   it('says what the thread asks, by kind, with a key that exists', () => {
-    expect(threadAskLine(ask())).toEqual({ key: 'threads.ask.line.run', detail: 'npm test' })
-    expect(threadAskLine(ask({ kind: 'file_write', tool: 'Write', command: '/repo/a.ts' }))).toEqual({ key: 'threads.ask.line.edit', detail: '/repo/a.ts' })
-    expect(threadAskLine(ask({ kind: 'mcp_mutation', tool: 'mcp__linear__create_issue', command: undefined }))).toEqual({ key: 'threads.ask.line.use', detail: 'mcp__linear__create_issue' })
+    expect(threadAskLine(ask())).toMatchObject({ key: 'threads.ask.line.run', detail: 'npm test' })
+    expect(threadAskLine(ask({ kind: 'file_write', tool: 'Write', command: '/repo/a.ts' }))).toMatchObject({ key: 'threads.ask.line.edit', detail: '/repo/a.ts' })
+    expect(threadAskLine(ask({ kind: 'mcp_mutation', tool: 'mcp__linear__create_issue', command: undefined }))).toMatchObject({ key: 'threads.ask.line.use', detail: 'mcp__linear__create_issue' })
     expect(threadAskLine(ask({ kind: 'admin_approval', command: 'sudo apt install jq' })).key).toBe('threads.ask.line.admin')
     expect(threadAskLine(ask({ kind: 'other', command: undefined, description: 'Switch to Code mode' })).detail).toBe('Switch to Code mode')
     for (const kind of ['bash', 'file_write', 'mcp_mutation', 'api_mutation', 'admin_approval', 'supervised_review', 'other']) {
@@ -44,8 +44,10 @@ describe('ask lines', () => {
     for (const key of ['threads.ask.approve', 'threads.ask.allowThread', 'threads.ask.deny', 'threads.ask.more_other', 'threads.ask.answerFailed']) expect(en[key]).toBeTruthy()
   })
 
-  it('cuts a long command to one line', () => {
-    const { detail } = threadAskLine(ask({ command: `echo ${'x'.repeat(400)}\nls` }))
+  it('cuts a long command to one line for a list, and keeps the whole of it for the card with Approve', () => {
+    const command = `echo ${'x'.repeat(400)}\nls`
+    const { detail, whole } = threadAskLine(ask({ command }))
+    expect(whole).toBe(command)
     expect(detail.length).toBe(200)
     expect(detail.endsWith('…')).toBe(true)
     expect(detail).not.toContain('\n')
