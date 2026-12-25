@@ -6,10 +6,11 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { answerCodeGraph, CODE_GRAPH_FAILURES, getCodeGraphAccess, resolveCodeGraphRuntime } from '@nexgile/server-core/services/code-graph'
 import type { CodeIndexRoot } from '@nexgile/server-core/services/code-index'
 import { isCodeGraphAvailable } from '@nexgile/shared/code-graph'
+import { findApiCalls } from '@nexgile/shared/codebase-index/api-calls'
 import type { CodeUsesAnswer } from '@nexgile/shared/protocol'
 import { CODE_GRAPH_FEATURE, CODE_GRAPH_FOLDER, startRunnerCodeGraphs, type RunnerCodeGraphOptions, type RunnerCodeGraphs } from '../code-graph.ts'
 import { codeIndexPath } from '../code-index.ts'
@@ -317,6 +318,68 @@ END payroll_api;
       expect(await settings()).toEqual({ state: 'failed', code: 'off' })
     } finally {
       resetDisabledFeatures()
+      await runner.dispose()
+      quiet()
+      rmSync(workspace, { recursive: true, force: true })
+    }
+  }, 90_000)
+})
+
+describe.skipIf(!found.ok)('a web shop in a workspace, read by the engine itself (#1332)', () => {
+  const FILES: Record<string, string> = {
+    'package.json': '{ "dependencies": { "express": "4" }, "devDependencies": { "supertest": "7" } }\n',
+    'src/refunds.ts': 'export function mayRefund(amount: number): boolean {\n  return amount <= 500\n}\n',
+    'src/server.ts': `import express from 'express'
+import { mayRefund } from './refunds'
+export const app = express()
+export function putRefund(req: any, res: any) { res.json({ ok: mayRefund(req.body.amount) }) }
+export function latest(req: any, res: any) { res.json([]) }
+app.put('/refunds/:id', putRefund)
+app.put('/refunds/latest', latest)
+`,
+    'test/refunds.test.ts': `import request from 'supertest'
+const app = 'http://127.0.0.1:3000'
+test('refunds what was paid', async () => {
+  await request(app).put('/refunds/17').send({ amount: 20 }).expect(200)
+})
+test('marks the latest', async () => {
+  await request(app).put('/refunds/latest').expect(200)
+})
+`,
+  }
+
+  it('counts the tests that send a request to the route of a change', async () => {
+    const workspace = realpathSync.native(mkdtempSync(join(tmpdir(), 'runner-shop-')))
+    const quiet = setLogWriters({ debug: () => {}, info: () => {}, warn: () => {}, error: () => {} })
+    const root: CodeIndexRoot = { repository: 'acme-dev/shop', path: codeIndexPath(workspace, 'acme-dev/shop'), defaultBranch: 'main', mountPath: join(workspace, 'acme-dev/shop') }
+    mkdirSync(join(root.mountPath, '.git'), { recursive: true })
+    for (const [path, text] of Object.entries(FILES)) {
+      mkdirSync(dirname(join(root.path, path)), { recursive: true })
+      writeFileSync(join(root.path, path), text)
+    }
+    writeFileSync(join(root.path, '.git'), `gitdir: ${join(root.mountPath, '.git', 'worktrees', 'index')}\n`)
+    const runner = startRunnerCodeGraphs({
+      workspaceRoot: workspace,
+      roots: () => [root],
+      commitOf: () => 'c1',
+      isEnabled: () => true,
+      runtime: found,
+      testCalls: async (_repository, routes, testsOf) => {
+        return await findApiCalls({ files: Object.keys(FILES), read: async path => FILES[path] ?? null, testsOf }, { names: [], servers: [], routes }, [])
+      },
+      overrides: { minFreeBytes: 0, launcher: null, firstBuildWaitMs: 60_000, limits: () => ({ maxRssMb: 1500, heapMb: 700, maxFiles: 1500, timeoutMs: 60_000, env: { NXGRAPH_PARSE_WORKERS: '1' } }), shouldPause: () => false, mustStop: () => false },
+    })!
+    try {
+      runner.indexed(root, 'c1')
+      const ask = async () => await runner.reach({ repository: 'acme-dev/shop', starts: [{ file: 'src/refunds.ts', from: 2 }, { file: 'src/server.ts', from: 5 }] }, workspace)
+      let answer = await ask()
+      for (let i = 0; i < 300 && answer.state === 'building'; i++) {
+        await Bun.sleep(100)
+        answer = await ask()
+      }
+      expect(answer).toMatchObject({ state: 'answered', starts: [{ state: 'found', tests: 1 }, { state: 'found', tests: 1 }], groups: { tests: { total: 1 } } })
+      expect(answer.state === 'answered' && answer.groups.tests.entries.map(test => [test.name, test.line, test.through, test.steps, test.from])).toEqual([['refunds.test.ts', 7, 'PUT /refunds/latest', 1, [0, 1]]])
+    } finally {
       await runner.dispose()
       quiet()
       rmSync(workspace, { recursive: true, force: true })

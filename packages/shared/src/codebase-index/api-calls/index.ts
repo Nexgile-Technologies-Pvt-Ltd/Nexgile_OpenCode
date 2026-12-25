@@ -52,6 +52,11 @@ export interface ApiCallSource {
   read(path: string): Promise<string | null>
   /** No more time. */
   isLate?: () => boolean
+  /**
+   * Look for the tests that call one of the API's first so many routes, and for nothing else. The other routes are there so
+   * that a call of theirs is not taken for one of these; what the other files say of an address counts all the same.
+   */
+  testsOf?: number
 }
 
 const READS_ENVIRONMENT = /process\.env|import\.meta\.env|getenv|environ|GetEnvironmentVariable|@Value|@ConfigProperty|\bENV\b|\benv\(|[cC]onfig/
@@ -162,6 +167,7 @@ export async function findApiCalls(source: ApiCallSource, api: ApiDescription, f
   const byWord = new Map<string, string[]>()
   let defined = 0
   let isCut = false
+  const { testsOf } = source
   const isLate = () => (isCut ||= source.isLate?.() ?? false)
 
   // a word of a route as a part of an address: `/orders/`, `"orders"`, never the word in a sentence
@@ -276,7 +282,7 @@ export async function findApiCalls(source: ApiCallSource, api: ApiDescription, f
   const usedConstants = new Set<string>()
   const usedSettings = new Set<string>()
   for (const path of code) {
-    if (!candidates.has(path) && !named) continue
+    if ((!candidates.has(path) && !named) || (testsOf !== undefined && !isTestPath(path))) continue
     if (isLate()) break
     const text = await source.read(path)
     if (text === null || (!candidates.has(path) && !named!.test(text))) continue
@@ -291,9 +297,9 @@ export async function findApiCalls(source: ApiCallSource, api: ApiDescription, f
     hits.push(...calls)
   }
   // the constant that holds an address is no call where the one that uses it was found
-  const found = hits.filter(h => h.constant === null || !usedConstants.has(h.constant)).map(h => h.call)
+  const found = hits.filter(h => (h.constant === null || !usedConstants.has(h.constant)) && (testsOf === undefined || h.call.route < testsOf)).map(h => h.call)
   // nobody was seen reading it, and yet somebody set the address up
-  for (const s of whole) {
+  for (const s of testsOf === undefined ? whole : []) {
     if (usedSettings.has(`${s.file}:${s.line}`) || found.some(c => c.through && c.through.file === null && c.through.key === s.key)) continue
     const address = addressOf(s.value.replace(/\$\{[^{}]*\}/g, '\u0000'), { isConfigured: true })!
     for (const m of routes.match(address, null)) found.push({ route: m.route, file: s.file, line: s.line, routine: null, how: 'configured', isSure: false, through: { key: s.key, file: s.file, line: s.line }, isTest: false })

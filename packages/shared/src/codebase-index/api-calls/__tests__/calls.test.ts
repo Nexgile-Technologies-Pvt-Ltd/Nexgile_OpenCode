@@ -167,6 +167,20 @@ describe('an address that is put together', () => {
     expect(got.calls.map(c => [label(ORDERS, c.route), c.file, c.isTest])).toEqual([['GET /orders/{orderId}', 'src/test/java/shop/DocTest.java', true]])
   })
 
+  test('looks for the tests of some routes, and does not take a call of another route for one of them (#1332)', async () => {
+    const files: Record<string, string> = {
+      'src/paths.ts': "export const ORDER_PATH = '/orders/'",
+      'src/client.ts': "import { ORDER_PATH } from './paths'\nexport const read = (id: string) => fetch(ORDER_PATH + id)\nexport const search = () => fetch('/orders/search')",
+      'src/orders.test.ts': "import { ORDER_PATH } from './paths'\ntest('reads', async () => {\n  await request(app).get(ORDER_PATH + id)\n})\ntest('searches', async () => {\n  await request(app).get('/orders/search?q=bag')\n})",
+    }
+    const route = (path: string) => ORDERS.routes.find(r => r.path === path && r.method === 'get')!
+    const testsOf = async (path: string, others: string[] = []) =>
+      (await findApiCalls({ files: Object.keys(files), read: async file => files[file] ?? null, testsOf: 1 }, { names: [], servers: [], routes: [path, ...others].map(route) }, [])).calls.map(c => `${c.file}:${c.line}`)
+    expect(await testsOf('/orders/search', ['/orders/{orderId}', '/orders'])).toEqual(['src/orders.test.ts:6'])
+    expect(await testsOf('/orders/{orderId}', ['/orders/search', '/orders'])).toEqual(['src/orders.test.ts:3'])
+    expect(await testsOf('/orders', ['/orders/search', '/orders/{orderId}'])).toEqual([])
+  })
+
   test('a setting named after another service does not make a call sure', async () => {
     expect(await callsIn('a.ts', 'fetch(`${process.env.BILLING_URL}/orders/${id}`)', SETTINGS)).toEqual(['GET /orders/{orderId} configured? :1'])
   })

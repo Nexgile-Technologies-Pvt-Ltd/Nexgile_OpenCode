@@ -29,6 +29,11 @@ const app = express()
 export function postRefund(req: any, res: any) { res.json({ ok: mayRefund(req.body.amount) }) }
 app.post('/refunds', postRefund)
 `,
+  'shop/health.ts': `import express from 'express'
+const health = express()
+export function alive(req: any, res: any) { res.json({}) }
+health.get('/refunds/:id/alive', alive)
+`,
   'old/Limits.java': 'package old;\npublic class Limits {\n  public static final int MAX = 5;\n  public static final int MIN = 1;\n  boolean fits(int n) { return n <= MAX; }\n}\n',
   'old/Order.java': 'package old;\npublic class Order {\n  boolean ok(int n) { return n <= Limits.MAX; }\n  boolean some(int n) { return n >= Limits.MIN; }\n}\n',
   'shop/refund.test.ts': "import { mayRefund } from './refund'\ntest('limit', () => { expect(mayRefund(500)).toBe(true) })\n",
@@ -112,6 +117,17 @@ describe.skipIf(!hasNode)('what a change reaches', () => {
     expect(await tests(1)).toEqual([1, 0, 0, 0, 0, 0])
   }, 60_000)
 
+  it('names the routes that lead to each start, for who can find the tests that send them a request (#1332)', async () => {
+    const starts = [{ file: 'shop/refund.ts', from: 2, to: 4 }, { file: 'shop/limits.ts', from: 1 }, { file: 'shop/refund.ts', from: 5 }, { symbol: 'POST /refunds' }]
+    const routes = async (testSteps?: number) => (await reach({ starts, steps: 5, ...(testSteps ? { testSteps } : {}) })).starts.map(start => start.routes)
+    const POST = 'POST /refunds'
+    expect(await routes()).toEqual([[{ name: POST, steps: 2 }], [{ name: POST, steps: 3 }], [], [{ name: POST, steps: 0 }]])
+    expect(await routes(2)).toEqual([[{ name: POST, steps: 2 }], [], [], [{ name: POST, steps: 0 }]])
+    // the others are named where one leads to a start: a call of theirs is not one of it
+    expect((await reach({ starts: [{ symbol: 'employees' }], steps: 5 })).otherRoutes).toEqual([])
+    expect((await reach({ starts: [{ file: 'shop/refund.ts', from: 2 }], steps: 5 })).otherRoutes).toEqual(['GET /refunds/:id/alive'])
+  }, 60_000)
+
   it('a constant that another file imports, and a field of a class: the routines whose lines name it', async () => {
     const limit = await reach({ starts: [{ file: 'shop/limits.ts', from: 1 }], steps: 5 })
     expect(lines(limit)).toEqual([
@@ -170,6 +186,6 @@ describe.skipIf(!hasNode)('what a change reaches', () => {
   it('answers what is no start, and none, without an error', async () => {
     const odd = { starts: [null, 7, {}, { symbol: '' }, { file: '../../etc/passwd' }, { file: 'shop/refund.ts', from: -1, to: 'x' }] } as unknown as ReachArguments
     expect((await reach(odd)).starts.map(start => start.state)).toEqual(['not_found', 'not_found', 'not_found', 'found'])
-    expect(await reach({ starts: [] })).toEqual({ starts: [], rows: [], more: false })
+    expect(await reach({ starts: [] })).toEqual({ starts: [], rows: [], otherRoutes: [], more: false })
   }, 60_000)
 })

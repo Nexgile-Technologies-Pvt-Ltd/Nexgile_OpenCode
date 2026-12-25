@@ -27,7 +27,8 @@ spec changes. Adding, removing or choosing a name has the spec looked at again a
 
 From the **code graph** of each connected repository, asked once for all starts:
 
-- **Code** that uses a start, or uses such code, up to three steps away; and the **test files** among it;
+- **Code** that uses a start, or uses such code, up to three steps away; and the **test files** among it. A test that sends a
+  request to one of the routes counts as a test of the code behind the route, as near as the route is;
 - **Routes** and **jobs** at the end of the chain, up to five steps away.
 
 A column is told apart from one of the same name in another table: code that uses only the other one is not in the report.

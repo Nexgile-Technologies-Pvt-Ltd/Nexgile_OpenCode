@@ -35,10 +35,12 @@ import {
   runnerLimits,
   runnerMemoryShort,
   setCodeGraphAccess,
+  type AskedRoute,
   type CodeGraphAccess,
   type CodeGraphRuntimeResult,
   type CodeGraphsOptions,
   type CodeUsesQuestion,
+  type RouteTestCalls,
 } from '@nexgile/server-core/services/code-graph'
 import type { CodeIndexRoot } from '@nexgile/server-core/services/code-index'
 import type { SessionManager } from '@nexgile/server-core/sessions'
@@ -60,6 +62,8 @@ export interface RunnerCodeGraphOptions {
   commitOf: (repository: string) => string
   /** RPO-10: the releases whose code is on the disk. A graph of one is made when somebody asks, and goes after a week without a question. */
   releases?: () => CodeIndexRoot[]
+  /** Who calls these routes in a repository's tests, from the code index's files (IMP-2). */
+  testCalls?: (repository: string, routes: AskedRoute[], testsOf: number) => ReturnType<RouteTestCalls>
   /** The chats, once they are there: the memory that their idle agents hold is a build's as well. */
   chats?: () => Pick<SessionManager, 'releaseIdleAgents' | 'idleAgentsMb'> | null
   /** Tests. */
@@ -182,7 +186,8 @@ export function startRunnerCodeGraphs(opts: RunnerCodeGraphOptions): RunnerCodeG
     },
     async reach(request, workspaceRootPath) {
       if (!isOn()) return { state: 'failed', code: 'off' }
-      return await answerCodeReach({ graphs, locate }, { request, folder: opts.workspaceRoot, workspaceRootPath })
+      const { testCalls } = opts
+      return await answerCodeReach({ graphs, locate }, { request, folder: opts.workspaceRoot, workspaceRootPath, ...(testCalls ? { testCalls: (routes, testsOf) => testCalls(request.repository, routes, testsOf) } : {}) })
     },
     async settings(request, workspaceRootPath) {
       if (!isOn()) return { state: 'failed', code: 'off' }

@@ -904,6 +904,11 @@ if (github) {
     roots: () => index.roots(),
     commitOf: repository => index.indexes.commitOf(repository),
     releases: () => g.releases.roots(),
+    // The question has a minute, and the graph answers first
+    testCalls: async (repository, routes, testsOf) => {
+      const answer = await index.indexes.apiCalls({ repository, names: [], servers: [], routes, fields: [] }, { testsOf, readMs: 15_000 })
+      return answer.state === 'answered' ? { calls: answer.calls, isCut: answer.isCut || answer.more > 0 } : null
+    },
     chats: () => chats,
   })
   codeGraph = graph

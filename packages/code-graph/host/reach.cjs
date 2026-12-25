@@ -12,7 +12,9 @@
  * A row is one piece of code that uses a start, itself or through others, with the shortest way to it. What the change
  * starts from is no row. `print` is a digest of the code's own lines without spaces: two answers with the same one are
  * about the same code. `risk` is the engine's own level for what uses the start. `tests` counts the pieces of test code
- * that reach the start within `testSteps`: whether anything would notice that it behaves differently (IMP-2).
+ * that reach the start within `testSteps` (`testedBy`): whether anything would notice that it behaves differently (IMP-2). A test that
+ * sends a request has no link here, so `routes` has the routes that lead to the start as near, for who can find such a test,
+ * and `otherRoutes` those that lead to none: `/items/${id}` in a test calls `/items/{id}`, and never `/items/search`.
  */
 'use strict'
 
@@ -25,6 +27,12 @@ const MAX_STARTS = 200
 /** Things of one start that are listed, and starts that a row names. */
 const MAX_THINGS = 20
 const MAX_FROM = 10
+/** Routes that lead to one start, and the others of the repository. */
+const MAX_ROUTES = 100
+const MAX_OTHER_ROUTES = 2_000
+const MAX_READ_ROUTES = 10_000
+/** Pieces of test code that are named for one start. */
+const MAX_TESTED_BY = 500
 /** After this the starts that are left are not looked at (`late`): the asker waits for 45 s at most. */
 const MAX_MS = 25_000
 /** Files that import one start and are looked through for the routines that name it. */
@@ -133,13 +141,31 @@ function reachOf(entry, view, args, { computeRisk, lookupCommunities }) {
     return { ...found, rows: [...found.rows.filter(row => row.node.kind !== 'file' || !rows.get(row.node.filePath)?.length), ...[...rows.values()].flat()] }
   }
 
+  /** The routes of the program that lead to a start, or that it is, nearest first. */
+  const routesTo = (subjects, uses) => {
+    const routes = new Map()
+    const note = (node, step) => {
+      if (node.kind === 'route' && step <= testSteps && !isTest(node.filePath)) routes.set(node.name, Math.min(step, routes.get(node.name) ?? step))
+    }
+    for (const { thing } of subjects) for (const node of thing.nodes) note(node, 0)
+    for (const { node, step } of uses.values()) note(node, step)
+    return [...routes].map(([name, routeSteps]) => ({ name, steps: routeSteps })).sort((a, b) => a.steps - b.steps || compare(a.name, b.name)).slice(0, MAX_ROUTES)
+  }
+
+  const otherRoutes = answers => {
+    const near = new Set(answers.flatMap(answer => answer.routes.map(route => route.name)))
+    if (near.size === 0) return []
+    const all = nodesOf(db.prepare("SELECT id FROM nodes WHERE kind = 'route' ORDER BY file_path, start_line LIMIT ?").all(MAX_READ_ROUTES))
+    return [...new Set(all.filter(node => !isTest(node.filePath) && !near.has(node.name)).map(node => node.name))].slice(0, MAX_OTHER_ROUTES)
+  }
+
   const starts = (Array.isArray(args.starts) ? args.starts : []).slice(0, MAX_STARTS).filter(start => start && typeof start === 'object')
   const own = new Set()
   /** node id → its nearest use of any start */
   const reached = new Map()
   let more = false
   const answers = starts.map((start, index) => {
-    const answer = { state: 'not_found', things: [], thingsTotal: 0, column: null, matches: [], matchesTotal: 0, direct: 0, total: 0, tests: 0, risk: 'unknown', more: false }
+    const answer = { state: 'not_found', things: [], thingsTotal: 0, column: null, matches: [], matchesTotal: 0, direct: 0, total: 0, tests: 0, testedBy: [], routes: [], risk: 'unknown', more: false }
     if (Date.now() - startedAt > MAX_MS) return { ...answer, state: 'late' }
     const { subjects, all = [] } = subjectsOf(start)
     if (all.length > 1) {
@@ -175,6 +201,7 @@ function reachOf(entry, view, args, { computeRisk, lookupCommunities }) {
       exported: subjects.some(({ thing }) => thing.nodes.some(node => node.isExported === true)),
     })
     more ||= answer.more
+    const tests = [...uses].filter(([id, row]) => row.step <= testSteps && !own.has(id) && isTest(row.node.filePath)).map(([, row]) => row.node)
     const listedThings = listed(subjects.slice(0, MAX_THINGS).map(({ thing }) => thing))
     return {
       ...answer,
@@ -183,7 +210,9 @@ function reachOf(entry, view, args, { computeRisk, lookupCommunities }) {
       thingsTotal: subjects.length,
       direct,
       total: uses.size,
-      tests: [...uses].filter(([id, row]) => row.step <= testSteps && !own.has(id) && isTest(row.node.filePath)).length,
+      tests: tests.length,
+      testedBy: tests.slice(0, MAX_TESTED_BY).map(node => ({ file: node.filePath, name: node.name })),
+      routes: routesTo(subjects, uses),
       risk: risk.level.toLowerCase(),
     }
   })
@@ -220,7 +249,7 @@ function reachOf(entry, view, args, { computeRisk, lookupCommunities }) {
   const words = said(kept)
   // A file that names a start outside of any routine is the line that does, not all of the file
   const extent = ({ node, line }) => (node.kind === 'file' ? { start: line, end: line } : { start: node.startLine, end: Math.max(node.endLine, node.startLine) })
-  return { starts: answers, rows: kept.map((row, at) => ({ ...words[at], ...extent(row), print: printOf(row.node), from: row.from })), more }
+  return { starts: answers, rows: kept.map((row, at) => ({ ...words[at], ...extent(row), print: printOf(row.node), from: row.from })), otherRoutes: otherRoutes(answers), more }
 }
 
 module.exports = { reachOf }

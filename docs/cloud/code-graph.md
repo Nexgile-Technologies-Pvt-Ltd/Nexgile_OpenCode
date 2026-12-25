@@ -69,6 +69,10 @@ start: code and tests up to 3 steps away, routes and jobs up to 5, because they 
 of its own lines, so that a later report can tell whether that code changed, and each start has the engine's level of risk.
 The same graph and the same starts give the same answer. On this repository's API (74,000 symbols, 292,000 links), 50 starts
 took 0.5 to 2.3 seconds; the helper stops looking after 25 seconds and names the starts it did not reach.
+The graph has no link for a test that sends a request, except in a language whose addresses the engine reads itself. So the answer also
+names the routes that lead to each start, and the runner looks for the tests that call them the way "Who calls this API" does
+(`server-core/src/services/code-graph/route-tests.ts`), with the repository's other routes at hand: `/items/${id}` calls
+`/items/{id}`, not `/items/search`. The shop dotnet/eShop took a quarter of a second for this.
 
 **Tables that look like settings.** The Configuration tables page (DBR-2) and the agent ask which tables hold limits, rates and
 switches (`codeGraph:settingTables`, `packages/code-graph/host/settings.cjs`): those that code reads and none writes, and those

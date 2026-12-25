@@ -182,12 +182,18 @@ export interface ReachOfChange {
     total: number
     /** Pieces of test code that use it so, at most `testSteps` away. */
     tests: number
+    /** Which ones, at most 500. */
+    testedBy: Array<{ file: string; name: string }>
+    /** The routes that lead to it as near (0: it is the route), named as the engine does: `GET /orders/{id:int}`. At most 100. */
+    routes: Array<{ name: string; steps: number }>
     /** The engine's level for a change to it. */
     risk: ReachRisk
     more: boolean
   }>
   /** Nearest first, at most 5,000 (`more`: there are others). `from`: the first ten starts it uses, by their place. */
   rows: Array<UsesOfThing['rows'][number] & { start: number; end: number; print: string; from: number[] }>
+  /** The repository's other routes, at most 2,000; none when no route leads to a start. */
+  otherRoutes: string[]
   more: boolean
 }
 

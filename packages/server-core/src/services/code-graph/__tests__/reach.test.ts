@@ -8,7 +8,7 @@ import { answerCodeReach, groupOf } from '../reach.ts'
 
 const manifest = { engineId: 'e', root: '/r', commit: 'c1', file: 'graph-1.db', bytes: 1, files: 2, symbols: 9, links: 9, builtAt: 1_000, checkedAt: 2_000 } satisfies GraphManifest
 const row = (over: Partial<CodeReached>): CodeReached => ({ name: 'x', what: 'function', file: 'src/a.ts', line: 3, start: 1, end: 5, how: 'calls', steps: 1, through: null, in: null, test: false, print: 'p', from: [0], ...over })
-const START = { state: 'found', things: [], thingsTotal: 0, column: null, matches: [], matchesTotal: 0, direct: 1, total: 2, tests: 1, risk: 'low', more: false } satisfies ReachOfChange['starts'][number]
+const START = { state: 'found', things: [], thingsTotal: 0, column: null, matches: [], matchesTotal: 0, direct: 1, total: 2, tests: 1, testedBy: [], routes: [], risk: 'low', more: false } satisfies ReachOfChange['starts'][number]
 
 describe('what a change reaches', () => {
   const asked: Array<{ tool: string; args: Record<string, unknown> }> = []
@@ -19,7 +19,7 @@ describe('what a change reaches', () => {
         files: async () => ['src/a.ts', '.env'],
         ask: async (_root: unknown, _from: string, tool: string, args: Record<string, unknown>) => {
           asked.push({ tool, args })
-          return 'state' in reply ? reply : { state: 'answered', text: JSON.stringify({ starts: [START], rows: [], more: false, ...reply }), manifest, updating: false }
+          return 'state' in reply ? reply : { state: 'answered', text: JSON.stringify({ starts: [START], rows: [], otherRoutes: [], more: false, ...reply }), manifest, updating: false }
         },
       } as unknown as CodeGraphs,
       locate: () => ({ root: { path: '/index/shop', commit: 'c2' }, view: '/nowhere/acme/shop' }),
@@ -41,7 +41,9 @@ describe('what a change reaches', () => {
     const answer = await ask({ rows })
     expect(asked).toEqual([{ tool: 'reach', args: { starts: [{ symbol: 'employees' }, { file: 'src/a.ts', from: 2 }], steps: 5, testSteps: 3, hidden: [1] } }])
     if (answer.state !== 'answered') throw new Error(answer.state)
-    expect(answer).toMatchObject({ graph: { commit: 'c1', files: 2, newer: true }, starts: [START], more: false })
+    expect(answer).toMatchObject({ graph: { commit: 'c1', files: 2, newer: true }, starts: [{ state: 'found', direct: 1, total: 2, tests: 1, risk: 'low' }], more: false })
+    // For this process only
+    for (const own of ['routes', 'testedBy']) expect(answer.starts[0]).not.toHaveProperty(own)
     expect(answer.groups.code.entries.map(entry => entry.name)).toEqual(['w', 'a3', 'a9', 'b1', 'c2'])
     expect(answer.groups).toMatchObject({ code: { total: 5 }, routes: { total: 1, entries: [{ name: 'GET /pay', steps: 4 }] }, jobs: { total: 1, entries: [{ name: 'NIGHT' }] }, tests: { total: 1, entries: [{ name: 'pays' }] } })
     // Where rules' evidence is looked for: no tests, nothing further than the report says

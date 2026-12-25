@@ -59,7 +59,7 @@ import {
 } from '@nexgile/shared/protocol'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import type { HostedFolderIndex } from '../chat-context/hosted-code.ts'
-import { apiCallsIn } from './api-calls.ts'
+import { apiCallsIn, type ApiCallsOptions } from './api-calls.ts'
 import { CHANGES_MAX_STDOUT_BYTES, changesLogArgs, foldersOfChanges, type FolderChanges } from './folder-changes.ts'
 import { budgetOf, FIXED_BUDGET, type CodeIndexRoom } from './room.ts'
 
@@ -421,7 +421,7 @@ export class RepoCodeIndexes {
    * IMP-4: who calls an API, from the files of the repository's index (`api-calls.ts`). A repository that is not there yet
    * gets its job and answers `building`, and one whose clone failed `failed`. A job that moves the files meanwhile has them read once more, from its commit.
    */
-  async apiCalls({ repository, ...asked }: ApiCallsRequest): Promise<ApiCallsAnswer> {
+  async apiCalls({ repository, ...asked }: ApiCallsRequest, options: ApiCallsOptions = {}): Promise<ApiCallsAnswer> {
     const repo = this.repo(repository)
     if (!repo.index && !repo.running && !repo.queued) this.enqueue(repo, { commit: null, full: false, waiters: [] })
     const root = this.rootOf(repository)
@@ -429,7 +429,7 @@ export class RepoCodeIndexes {
       const settled = await this.waitIdle(repo, API_CALLS_WAIT_MS)
       const { commit } = repo
       if (!root || !repo.index || commit === '') return root?.failed ? { state: 'failed', code: 'fetch_failed' } : { state: 'building' }
-      const got = await apiCallsIn({ path: root.path, codeRules: root.codeRules, areas: root.areas?.first }, asked, this.now)
+      const got = await apiCallsIn({ path: root.path, codeRules: root.codeRules, areas: root.areas?.first }, asked, this.now, options)
       if (repo.commit !== commit && again === 0) continue
       return { state: 'answered', commit, files: got.files, isCut: got.isCut, newer: !settled || repo.commit !== commit, calls: got.calls, more: got.more, readers: got.readers }
     }

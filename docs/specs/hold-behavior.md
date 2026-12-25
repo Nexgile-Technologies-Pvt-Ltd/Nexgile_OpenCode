@@ -19,7 +19,8 @@ A rule has a test when one of these is true:
 - A live test case ([tests.md](tests.md)) checks a criterion that changes the rule.
 - The rule is held by hand (see below), and nobody deleted its test case.
 - Tests in the repository reach the routine that the rule's evidence is in ([rule-evidence.md](rule-evidence.md)). The code
-  graph finds them, so the agent's machine must have been awake for the report.
+  graph finds them, so the agent's machine must have been awake for the report. A test that sends a request to a route which
+  leads to the routine counts too (`PUT /api/items/1` through `HttpClient`, `MockMvc`, `supertest` or a framework's test client).
 
 A rule with a test is not listed. When the code could not be looked at, or no code is named for the rule, nobody knows
 whether it has a test. The rule is then listed as **Not known whether it has a test**, and is not chosen at first. Wake the
