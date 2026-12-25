@@ -21,6 +21,10 @@ const ORG = id(100)
 const PROJECT = id(101)
 const TASKS = id(102)
 const tick = (ms = 5) => new Promise((done) => setTimeout(done, ms))
+/** Waits until it is so, however busy the machine is. */
+async function until(isSo: () => boolean): Promise<void> {
+  for (let left = 400; !isSo() && left > 0; left--) await tick()
+}
 const t = (key: string, values?: Record<string, unknown>) => en(key, values)
 const answer = (items: ScopeRequirement[], over: Partial<DocumentScope> = {}): DocumentScope => ({ enabled: true, specSlug: 'refunds', settings: { ...DEFAULT_SCOPE_SETTINGS }, items, ...over })
 /** `text()` has one requirement: this one. */
@@ -186,12 +190,12 @@ describe('the marks in the text', () => {
     expect(at.dispatched()).toBe(0)
     now.value = answer([requirement(['1', 'must', 4, 'M'], FIRST)])
     w.event('scope.changed')
-    await tick(15)
+    await until(() => at.marks().length === 1)
     expect(at.marks()).toEqual(['1'])
     expect(at.labels()).toEqual(['Must · M: Requirement 1, Must · Value 4 · M, 3 days. Open the Scope board.'])
     now.value = answer([])
     w.event('scope.changed')
-    await tick(15)
+    await until(() => at.marks().length === 0)
     expect(at.marks()).toEqual([])
     stop()
     unfollow()
