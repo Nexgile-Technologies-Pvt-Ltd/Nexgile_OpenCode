@@ -120,7 +120,8 @@ describe('hidden values in the database', () => {
     expect(await values.signsFor(ref, list)).toEqual(signs)
     expect((await values.valuesOf(ref, signs)).get(signs[4999]!)).toBe('person.4999@example.com')
     expect(first).toBeLessThan(5000)
-  })
+    // the three together may take longer than the 5 seconds that a test has by itself
+  }, 30_000)
 })
 
 describe('the content checks on the database', () => {

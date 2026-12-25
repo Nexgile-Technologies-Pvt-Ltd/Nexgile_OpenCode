@@ -250,10 +250,11 @@ describe('the sweep', () => {
       let looking = 0
       const all = Promise.withResolvers<void>()
       const slow = { ...bank.tools, async look(...args: Parameters<typeof bank.tools.look>) {
-        const seen = await bank.tools.look(...args)
-        if (++looking === 3) all.resolve()
-        await all.promise
-        return seen
+        // also a look that fails waits for the others: else the last sweep can find nothing due any more
+        return await bank.tools.look(...args).finally(() => {
+          if (++looking === 3) all.resolve()
+          return all.promise
+        })
       } }
       const rounds = await Promise.all([1, 2, 3].map(() => sweepArea(w.ledger, 'finance', async () => slow, options({ patienceMs: 0 }))))
       expect(rounds.map(({ looked }) => looked)).toEqual([1, 1, 1])
