@@ -47,8 +47,9 @@ Owners and admins of the organisation can open every project, so they see each o
   The project, its documents and its roles stay as they are.
 - A project that is archived stays in the programme and says **Archived**.
 
-Both sides have it in their activity and in the audit log. The programme's side does not name who left, and the project's
-side does not name who added it.
+Both sides have it in their activity and in the audit log. There the programme's side does not name who left, and the
+project's side does not name who added it. The project's **Settings > Programmes** name who added it, so that its people
+know whom to ask.
 
 ## What the programme may read
 
