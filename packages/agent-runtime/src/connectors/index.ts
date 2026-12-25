@@ -3,7 +3,7 @@
  * this folder: nothing else calls a business system.
  */
 import type { ToolConnector } from '../contracts/index.ts'
-import { confirmedToolDigests, getConnection, type ConnectionRow, type Store } from '../store/index.ts'
+import { confirmedToolDigests, getConnection, getPersonInArea, type ConnectionRow, type Store } from '../store/index.ts'
 import { createHttpConnector, type HttpConnector } from './http/index.ts'
 import type { PersonAccess } from './person/index.ts'
 import { createMcpConnector, type McpConnector, type McpConnectorOptions } from './mcp/index.ts'
@@ -61,6 +61,7 @@ export function connectorsOf({ store, secretOf, people, toolChanged, fetch, docu
       if (row?.kind !== 'sql' || row.secret === null) return null
       return { settings: row.settings, password: await secretOf(areaId, row.secret) }
     },
+    addressOf: async (areaId, person) => (await store.inArea(areaId, (tx) => getPersonInArea(tx, person), 'connectors.person'))?.email ?? null,
   })
   const connectionsOf = (kind: 'http' | 'mcp' | 'servicenow' | 'sharepoint') => async (areaId: string, name: string, forPerson: string | null) => {
     const row = await rowOf(areaId, name)

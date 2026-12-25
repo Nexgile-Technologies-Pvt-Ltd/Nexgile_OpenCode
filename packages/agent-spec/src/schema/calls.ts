@@ -108,7 +108,7 @@ const where = z
   .optional()
 const behind = DurationSchema.describe('The database is a copy, and what stands in it can be this old: "10m". Every answer says so.').optional()
 const row_rules = z.literal('row_rules')
-const forPerson = 'For a connection of the kind "sql" with the rights of the person: what gives them only their own rows. "row_rules": the database has rules about rows, and the connection tells it the person.'
+const forPerson = 'For a connection of the kind "sql" with the rights of the person: what gives them only their own rows. The database knows a person by the email address with which they sign in. "row_rules": the database has rules about rows, and the connection tells it the person.'
 
 export const TableReadCallSchema = z.strictObject({
   table: columnName.describe('The table or view, with its schema if there is one: "finance.invoices".'),

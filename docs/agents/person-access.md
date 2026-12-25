@@ -55,7 +55,7 @@ connections:
 
 - Ask for as little as the package needs in `scope`. Many services give a token that can be renewed only when it is asked for, often with the scope `offline_access`.
 - The agent or the workflow still needs an [identity](identities.md) that names the connection. The [policies](policies.md) are asked for the agent and for the person.
-- For a database (`sql`), the person is a part of the query instead ([databases.md](databases.md)).
+- For a database (`sql`), nobody connects an account: the email address of the person is a part of the read instead ([databases.md](databases.md#reads-in-the-name-of-a-person)).
 
 ## How a person connects
 

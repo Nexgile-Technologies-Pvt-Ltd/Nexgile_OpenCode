@@ -32,6 +32,11 @@ export interface SqlConnectorOptions {
    * or address works at once. When it rejects, nothing was sent.
    */
   connectionOf(areaId: string, connection: string): Promise<SqlConnection | null>
+  /**
+   * How a database knows the person of a call: by their email address. Null when they have none. It is asked at each read. Without it, the
+   * call already names the person as the database does.
+   */
+  addressOf?(areaId: string, person: string): Promise<string | null>
   now?: () => Date
 }
 
@@ -57,7 +62,7 @@ class OverError extends Error {
   }
 }
 
-export function createSqlConnector({ connectionOf, now = () => new Date() }: SqlConnectorOptions): SqlConnector {
+export function createSqlConnector({ connectionOf, addressOf, now = () => new Date() }: SqlConnectorOptions): SqlConnector {
   const pools = new Map<string, { digest: string; pool: SessionPool }>()
 
   async function poolOf(areaId: string, name: string): Promise<{ pool: SessionPool; settings: SqlSettings; password: string }> {
@@ -84,6 +89,13 @@ export function createSqlConnector({ connectionOf, now = () => new Date() }: Sql
     return { pool, settings, password }
   }
 
+  async function inWordsOfDatabase(call: ToolCall): Promise<string | null> {
+    if (call.forPerson === null || !addressOf) return call.forPerson
+    const address = await addressOf(call.areaId, call.forPerson)
+    if (address === null) throw new SqlFailure('refused', 'no_address', 'A database knows a person by the email address, and the sign-in service gives none for this person, or does not say that it is verified.')
+    return address
+  }
+
   async function read(call: ToolCall, signal?: AbortSignal): Promise<ToolOutcome> {
     const operation = operationOf(call.operation)
     const schema = outputSchemaOf(call.outputSchema)
@@ -98,7 +110,7 @@ export function createSqlConnector({ connectionOf, now = () => new Date() }: Sql
     let hasLeft = false
     try {
       over.signal.throwIfAborted()
-      const { question, person, limit } = questionOf(operation, call)
+      const { question, person, limit } = questionOf(operation, { input: call.input, forPerson: await untilOver(inWordsOfDatabase(call), over.signal) })
       const found = await untilOver(poolOf(call.areaId, call.connection), over.signal)
       password = found.password
       for (let attempt = 1; ; attempt++) {

@@ -1,8 +1,8 @@
 /** Which connector belongs to a connection of an area, with the Runtime's own tables and a real database of a company. */
-import { afterAll, beforeAll, expect, test } from 'bun:test'
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { ToolCall, ToolConnector } from '../../contracts/index.ts'
 import { SecretUnreadable } from '../../secrets/unreadable.ts'
-import { confirmToolChange, deleteConnection, putConnection, putSecret, putToolChange, StoreError, type AreaTx } from '../../store/index.ts'
+import { confirmToolChange, deleteConnection, putConnection, putPerson, putSecret, putToolChange, StoreError, type AreaTx } from '../../store/index.ts'
 import { createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { MemoryConnector } from '../../testing/index.ts'
 import { connectorsOf, type Connectors } from '../index.ts'
@@ -10,7 +10,7 @@ import { callOf as httpCall, closeLedgerly, object, openLedgerly, SIGN_INS, text
 import { GET, digestOf, openWorld, TOKEN, type World } from '../mcp/__tests__/world.ts'
 import { closeServicely, openServicely, signInAs } from '../servicenow/__tests__/world.ts'
 import { callOf as search, closeDocuments, titlesOf, World as Microsoft } from '../sharepoint/__tests__/world.ts'
-import { BY_ID, SECRET, callOf, openShop, type Shop } from '../sql/__tests__/world.ts'
+import { BY_ID, SECRET, callOf, openShop, rows, type Shop } from '../sql/__tests__/world.ts'
 
 const at = new Date('2026-12-04T10:00:00Z')
 const env: Record<string, string> = { WAREHOUSE: SECRET, TOOLS: TOKEN }
@@ -66,6 +66,45 @@ test('each kind has its connector, and a kind that nobody speaks has none', asyn
   expect(await connectors.of('sales', 'functions')).toBeNull()
   expect(await connectors.of('sales', 'nothing')).toBeNull()
   expect(await read('no-secret')).toBe('no_connection')
+})
+
+describe('a read in the name of a person', () => {
+  const [mia, ben, nora] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+  const now = (id: string, email: string | null) => runtime.store.asAdministrator((tx) => putPerson(tx, { id, issuer: 'https://id.example.com', subject: `subject-of-${id}`, email, name: 'Mia Member', at }))
+  const columns = { id: 'id' }
+  const ways: Record<string, Partial<ToolCall>> = {
+    column: { operation: { table: 'shop.open_notes', columns, person: { column: 'owner' }, limit: 10 } },
+    'rules of the database': { operation: { table: 'shop.tickets', columns, person: 'row_rules', order: [{ column: 'id', direction: 'up' }], limit: 100 } },
+    query: { operation: { query: 'select id from shop.open_notes where owner = :for_person', person: 'in_query', limit: 10 } },
+  }
+  const rowsOf = (way: string, forPerson: string) => read('warehouse', { ...ways[way], input: {}, forPerson, outputSchema: rows({ id: { type: 'integer' } }) })
+  beforeAll(async () => {
+    await now(mia, 'mia@acme.test')
+    await now(ben, 'ben@acme.test')
+    await now(nora, null)
+  })
+
+  test.each(Object.keys(ways))('gives the database the address of the person: %s', async (way) => {
+    const [ofMia, ofBen] = [await rowsOf(way, mia), await rowsOf(way, ben)]
+    const owned = async (owner: string) => (await shop.admin.query(`select id from shop.${way === 'rules of the database' ? 'tickets' : 'open_notes'} where owner = $1 order by id`, [owner])).rows
+    expect(ofMia).toEqual(await owned('mia@acme.test'))
+    expect(ofBen).toEqual(await owned('ben@acme.test'))
+    expect([ofMia, ofBen].map((found) => (found as unknown[]).length > 0)).toEqual([true, true])
+  })
+
+  test('is refused before the database is asked when the person has no address, or is nobody', async () => {
+    for (const way of Object.keys(ways)) expect(await rowsOf(way, nora)).toBe('no_address')
+    expect(await rowsOf('column', 'mia@acme.test')).toBe('no_address')
+    // this connection has no password, which nobody has looked for yet
+    expect(await read('no-secret', { ...ways.column, input: {}, forPerson: nora })).toBe('no_address')
+  })
+
+  test('takes the address that the sign-in service gives now', async () => {
+    await now(nora, 'mia@acme.test')
+    expect(await rowsOf('column', nora)).toEqual(await rowsOf('column', mia))
+    await now(nora, null)
+    expect(await rowsOf('column', nora)).toBe('no_address')
+  })
 })
 
 test('another area does not reach the connection', async () => {

@@ -135,7 +135,7 @@ person: { account: mia.member, roles: [role:clerk] }
 - **`account` is their name in the systems for tests.** Before the run starts, the place that makes the systems gives their access for each connection with `sign_in: { person: … }`. So two tests with two names show that each person sees only their own. The names in the made-up service desk are in [the local stack](local-stack.md).
 - **They have agreed already.** The question "Connect your account" does not come in a test, and no page opens.
 - **The access ends as in production.** When the test waits for days, it is renewed at the `token_url` of the settings, if this lies below the `url` of the system. The made-up service desk counts what it gave: name that with `leaveOut: [tokens]` in `test`, or the renewal is a change that no action explains. A service at another address is never asked, because it can be the one for real work: then the first access holds until the end of the test.
-- **In a database** (`sql`), `account` is the person that a [read in the name of a person](databases.md#reads-in-the-name-of-a-person) compares with. All tests can share this database: write its rows for the people of your tests into it.
+- **In a database** (`sql`), `account` is the person that a [read in the name of a person](databases.md#reads-in-the-name-of-a-person) compares with. In production this is the email address, so write one: `mia@example.com`. All tests can share this database: write its rows for the people of your tests into it.
 - **`roles`** are for [policies](policies.md) that ask for them. Without it, the person has none that a policy names.
 - **What `expect.systems` reads there** is what this person sees.
 

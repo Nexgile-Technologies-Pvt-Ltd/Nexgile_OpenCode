@@ -524,6 +524,20 @@ describe('SQL Server', () => {
       expect(ownersOf(await read({ query: 'select id, owner from shop.open_notes where owner = :for_person', person: 'in_query', limit: 10 }, {}, { ...TICKETS, forPerson: ben }))).toEqual([ben])
       expect(await of({}, null)).toEqual([mia, ben])
     })
+
+    test('the Runtime knows the person by an id of its own, and the database by the address', async () => {
+      const people: Record<string, string | null> = { '01a2': mia, '01a3': ben, '01a4': null }
+      const connector = createSqlConnector({ connectionOf: () => Promise.resolve({ settings: shop.settings, password: shop.secret }), addressOf: (_area, person) => Promise.resolve(people[person] ?? null) })
+      const notes = { columns: { id: 'id', owner: 'owner' }, limit: 100 }
+      try {
+        for (const operation of [{ ...notes, table: 'shop.open_notes', person: { column: 'owner' } }, tickets, { query: 'select id, owner from shop.open_notes where owner = :for_person', person: 'in_query', limit: 10 }]) {
+          const seen = await Promise.all(Object.keys(people).map(async (forPerson) => ownersOf(await connector.read(callOf(operation, {}, { ...TICKETS, forPerson })))))
+          expect(seen).toEqual([[mia], [ben], 'refused no_address'])
+        }
+      } finally {
+        connector.close()
+      }
+    })
   })
 
   describe('a database that is not as it was', () => {

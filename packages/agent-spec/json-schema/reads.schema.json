@@ -280,7 +280,7 @@
                   "additionalProperties": false
                 }
               ],
-              "description": "For a connection of the kind \"sql\" with the rights of the person: what gives them only their own rows. \"row_rules\": the database has rules about rows, and the connection tells it the person. { column: OWNER }: only rows whose column holds the person."
+              "description": "For a connection of the kind \"sql\" with the rights of the person: what gives them only their own rows. The database knows a person by the email address with which they sign in. \"row_rules\": the database has rules about rows, and the connection tells it the person. { column: OWNER }: only rows whose column holds the person."
             },
             "order": {
               "maxItems": 20,
@@ -345,7 +345,7 @@
                 "row_rules",
                 "in_query"
               ],
-              "description": "For a connection of the kind \"sql\" with the rights of the person: what gives them only their own rows. \"row_rules\": the database has rules about rows, and the connection tells it the person. \"in_query\": the query itself compares with the parameter \":for_person\", which the Runtime fills in."
+              "description": "For a connection of the kind \"sql\" with the rights of the person: what gives them only their own rows. The database knows a person by the email address with which they sign in. \"row_rules\": the database has rules about rows, and the connection tells it the person. \"in_query\": the query itself compares with the parameter \":for_person\", which the Runtime fills in."
             },
             "limit": {
               "type": "integer",

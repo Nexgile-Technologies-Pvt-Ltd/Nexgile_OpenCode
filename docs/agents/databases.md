@@ -66,6 +66,13 @@ When an agent answers a person, it must see only what this person may see. The d
 | `person: { column: owner }` | The column that holds the person. Only rows with this person are given |
 | `person: in_query` | The query names the person itself, as `:for_person` |
 
+**The person is their email address**, as the sign-in service writes it, such as `mia@example.com`. The Runtime takes one only when the service says that it is verified, or when the settings have [`trustAddresses`](runtime.md#settings).
+
+- When the address changes there, the next read after their next visit uses the new one.
+- For somebody without an address, the read is refused with `no_address`, and the database is not asked.
+- Whether capital letters matter is left to the database, as for every other value. When its column has them in another way, compare in a rule or a query: `lower(owner) = lower(:for_person)`.
+- When your tables know people by a personnel number or a login, use `row_rules` or `in_query`, and get it from the address there: `where holder_no = (select no from hr.people where mail = :for_person)`.
+
 A rule on PostgreSQL:
 
 ```sql

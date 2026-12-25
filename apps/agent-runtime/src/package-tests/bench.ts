@@ -237,7 +237,8 @@ export class ProgramBench implements Bench {
     const needed = [STARTER, ...(person ? [person.account] : []), ...roles.flatMap(peopleWith)]
     const unknown = needed.filter((id) => !people.has(id))
     const known = store.asAdministrator(async (tx) => {
-      for (const id of unknown) await putPerson(tx, { id, issuer: ISSUER, subject: id, email: id.includes('@') ? id : `${id}@tests.test`, name: id, at })
+      // the account of the person is what a database knows them by, also when it is no address
+      for (const id of unknown) await putPerson(tx, { id, issuer: ISSUER, subject: id, email: id === person?.account || id.includes('@') ? id : `${id}@tests.test`, name: id, at })
     }, 'tests.people')
     for (const id of unknown) people.set(id, known)
     await Promise.all([known, ...needed.map((id) => people.get(id))])
