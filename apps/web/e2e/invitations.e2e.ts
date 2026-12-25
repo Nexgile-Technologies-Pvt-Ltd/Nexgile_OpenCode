@@ -201,7 +201,7 @@ test('a revoked or an accepted invitation can no longer be used, and offers no A
 })
 
 test('names that look like markup stay text in the switcher, on /welcome and on /invite', async ({ page, browser, signInAs }) => {
-  const owner = await signInAs(page, 'owner@acme.test')
+  const owner = await signInAs(page, 'owner@acme.test', '/account')
   const hex = randomBytes(4).toString('hex')
   const orgName = '<img src=x onerror=alert(1)>'
   const inviterName = '"><script>alert(1)</script>'

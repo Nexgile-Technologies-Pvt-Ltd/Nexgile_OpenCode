@@ -131,7 +131,7 @@ test.describe('a finished thread', () => {
     const editorId = await addMember(org, 'editor@acme.test', 'editor')
     await addMember(org, 'viewer@acme.test', 'viewer')
     try {
-      await signInAs(page, org.owner.email)
+      await signInAs(page, org.owner.email, '/account')
       // The runner reaches the scripted model at host.docker.internal:4120 only through RUN-09's egress gateway, which
       // lets that development host through when the organisation's allow-list names it (as source-callback.e2e.ts does)
       await asOwner(org, client => client.call('orgs.egress.set', { params: { orgId: org.id }, body: { allowedHosts: ['host.docker.internal'] } }))
