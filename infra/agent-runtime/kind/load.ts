@@ -4,14 +4,16 @@
  * a request had to be sent again. In the meantime the test kills a replica.
  *
  *   bun load.ts <how many refunds> <number of the first invoice>
+ *   bun load.ts refunds <how many> <number of the first invoice>     # only says what is booked for them
  */
 import { z } from 'zod'
 import { DEV_LEDGERLY } from '../../dev/fake-business.ts'
 import { ask, giveAccess, installExample, signIn } from '../compose/ida.ts'
 
-const COUNT = Number(process.argv[2])
+const ONLY_LOOK = process.argv[2] === 'refunds'
+const [COUNT, FIRST] = process.argv.slice(ONLY_LOOK ? 3 : 2).map(Number) as [number, number]
 /** Each load takes invoices of its own, because an invoice that is paid back already is not paid back again. */
-const INVOICES = Array.from({ length: COUNT }, (_, index) => Number(process.argv[3]) + index)
+const INVOICES = Array.from({ length: COUNT }, (_, index) => FIRST + index)
 const SERVICE = process.env.RUNTIME_SERVICE!
 const GIVE_UP_MS = 60_000
 
@@ -39,6 +41,24 @@ async function send(key: string, path: string, init: RequestInit = {}): Promise<
     again += 1
     await Bun.sleep(100)
   }
+}
+
+/** How often the finance system has booked each of these invoices. */
+async function refunds(): Promise<{ booked: number; bookedTwice: number }> {
+  const booked = new Map<string, number>()
+  const Page = z.object({ items: z.array(z.object({ invoiceId: z.string() })), nextCursor: z.string().nullish() })
+  for (let cursor: string | null | undefined = ''; cursor !== null && cursor !== undefined; ) {
+    const response: Response = await fetch(`${process.env.LEDGERLY}/refunds?limit=100${cursor && `&cursor=${encodeURIComponent(cursor)}`}`, { headers: { 'x-api-key': DEV_LEDGERLY.apiKeys.readOnly } })
+    const page: z.infer<typeof Page> = Page.parse(await response.json())
+    for (const { invoiceId } of page.items) if (INVOICES.includes(Number(invoiceId.replace('inv-', '')))) booked.set(invoiceId, (booked.get(invoiceId) ?? 0) + 1)
+    cursor = page.nextCursor
+  }
+  return { booked: booked.size, bookedTwice: [...booked.values()].filter((count) => count > 1).length }
+}
+
+if (ONLY_LOOK) {
+  console.log(`REPORT ${JSON.stringify(await refunds())}`)
+  process.exit()
 }
 
 await signIn('ida@acme.test')
@@ -78,14 +98,5 @@ for (const run of runs) {
 }
 isOver = true
 
-const booked = new Map<string, number>()
-const Page = z.object({ items: z.array(z.object({ invoiceId: z.string() })), nextCursor: z.string().nullish() })
-for (let cursor: string | null | undefined = ''; cursor !== null && cursor !== undefined; ) {
-  const response: Response = await fetch(`${process.env.LEDGERLY}/refunds?limit=100${cursor && `&cursor=${encodeURIComponent(cursor)}`}`, { headers: { 'x-api-key': DEV_LEDGERLY.apiKeys.readOnly } })
-  const page: z.infer<typeof Page> = Page.parse(await response.json())
-  for (const { invoiceId } of page.items) if (INVOICES.includes(Number(invoiceId.replace('inv-', '')))) booked.set(invoiceId, (booked.get(invoiceId) ?? 0) + 1)
-  cursor = page.nextCursor
-}
-
-const report = { runs: new Set(runs).size, states, booked: booked.size, bookedTwice: [...booked.values()].filter((count) => count > 1).length, reads: await reads, sentAgain: again, longestMs: Math.round(longestMs) }
+const report = { runs: new Set(runs).size, states, ...(await refunds()), reads: await reads, sentAgain: again, longestMs: Math.round(longestMs) }
 console.log(`REPORT ${JSON.stringify(report)}`)

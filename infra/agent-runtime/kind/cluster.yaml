@@ -5,3 +5,8 @@ nodes:
   - role: control-plane
   - role: worker
   - role: worker
+# also on a machine that is a container itself and may not say which program ends last when the memory does, such as a workspace in a cloud
+containerdConfigPatches:
+  - |-
+    [plugins."io.containerd.grpc.v1.cri"]
+      restrict_oom_score_adj = true

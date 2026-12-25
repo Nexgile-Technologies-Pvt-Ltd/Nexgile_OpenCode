@@ -61,6 +61,8 @@ The commands are those of [the guide for a cluster](install.md), with the instal
 
 7. From now on it is the operators' turn: [What an operator does](#what-an-operator-does).
 
+Beside the time that your database service needs, this takes about a minute: steps 1 to 6 took 23 seconds with a small database in a cluster of three machines, where [a test](../../infra/tests/agent-runtime-chart.test.ts) does them in this order. The check of a large record takes longer. The area can be opened half a minute after step 6 at the earliest.
+
 Without a cluster, the commands are `bun run apps/agent-runtime/src/main.ts recovery …`, or `docker run … nexgile/agent-runtime:<version> recovery …` with the settings of the Runtime, as for [`migrate`](runtime.md#the-image).
 
 ### When something is missing

@@ -277,6 +277,12 @@ describe.skipIf(CLUSTER === '')(`in the cluster "${CLUSTER}" of kind (NEXGILE_KI
     return JSON.parse(/^REPORT (.*)$/m.exec(words())![1]!)
   }
 
+  /** What the finance system has booked for these invoices. */
+  function refunds(firstInvoice: number, count: number): { booked: number; bookedTwice: number } {
+    const words = mustKubectl(['-n', 'acme', 'exec', 'deployment/company', '--', 'bun', 'load.ts', 'refunds', String(count), String(firstInvoice)])
+    return JSON.parse(/^REPORT (.*)$/m.exec(words)![1]!)
+  }
+
   test('installs in one command, although nobody has rights, no image comes from outside and the network is closed', () => {
     const { status, stdout, stderr } = install()
     expect({ status, stderr: status === 0 ? '' : `${stderr}${kubectl('-n', 'agents', 'describe', 'pods').stdout}` }).toEqual({ status: 0, stderr: '' })
@@ -343,6 +349,61 @@ describe.skipIf(CLUSTER === '')(`in the cluster "${CLUSTER}" of kind (NEXGILE_KI
     console.log('the only replica killed:', JSON.stringify(report))
     expect(report).toMatchObject({ runs: 60, states: { done: 60 }, booked: 60, bookedTwice: 0 })
   }, 400_000)
+
+  test('the restore of docs/agents/restore.md, step by step: the database goes back to the middle of the work, and no refund is booked a second time', async () => {
+    const database = (script: string) => mustKubectl(['-n', 'acme', 'exec', 'deployment/database', '--', 'sh', '-ec', script])
+    const runtime = (...words: string[]) => kubectl('-n', 'agents', 'exec', 'deployment/agents', '--', 'nexgile-agent-runtime', ...words)
+    const open = () => runtime('recovery', 'open', '--area', 'finance', '--reason', 'Compared with the list of refunds.')
+    const times: Record<string, number> = {}
+    const step = async (name: string, work: () => unknown): Promise<void> => {
+      const from = performance.now()
+      await work()
+      times[name] = Math.round((performance.now() - from) / 100) / 10
+    }
+    // the copy is taken while letters come in, and all of them are paid afterwards
+    const before = await load('load-3', 60, 801, () => database('pg_dump --username postgres --format custom --file /var/lib/postgresql/data/copy nexgile_agents'))
+    expect(before).toMatchObject({ runs: 60, states: { done: 60 }, booked: 60, bookedTwice: 0 })
+    await Bun.sleep(11_000)
+
+    await step('1 stop the Runtime', () => {
+      mustKubectl(['-n', 'agents', 'scale', 'deployment/agents', '--replicas', '0'])
+      mustKubectl(['-n', 'agents', 'wait', '--for=delete', 'pod', '-l', 'app.kubernetes.io/component=runtime', '--timeout=90s'])
+    })
+    await step('2 bring back the database', () => database('createdb --username postgres --owner agents_owner restored && pg_restore --username postgres --dbname restored --exit-on-error /var/lib/postgresql/data/copy'))
+    await step('3 name the new database', () => {
+      const url = (login: 'owner' | 'program') => `postgres://agents_${login}:${secrets[login]}@database.acme.svc.cluster.local:5432/restored?sslmode=verify-full`
+      for (const [name, entry] of [['agents-owner', { url: url('owner') }], ['agents-env', { DATABASE_URL: url('program') }]] as const) mustKubectl(['-n', 'agents', 'patch', 'secret', name, '--patch', JSON.stringify({ stringData: entry })])
+    })
+    let looked = ''
+    await step('4 look at it', () => {
+      expect(install({ maintenance: true }).stderr).toBe('')
+      looked = mustKubectl(['-n', 'agents', 'exec', 'deployment/agents', '--', 'nexgile-agent-runtime', 'recovery', 'check'])
+    })
+    expect(looked).toContain('finance: everything is there.')
+    const openRuns = Number(/(\d+) open runs?, of which/.exec(looked)![1])
+    // otherwise the copy was not taken in the middle
+    expect(openRuns).toBeGreaterThan(0)
+    await step('6 start the Runtime', () => expect(install().stderr).toBe(''))
+    expect(runtimes()).toHaveLength(2)
+    expect(mustKubectl(['-n', 'agents', 'logs', '-l', 'app.kubernetes.io/component=runtime', '--tail=-1'])).toContain('database_came_back')
+
+    await step('7 what an operator does', async () => {
+      expect(runtime('recovery', 'status').stdout).toContain('no action leaves: the database came back from a backup')
+      // new work comes in meanwhile, and it waits
+      const after = await load('load-4', 20, 901, () => {
+        expect(database(`psql --username postgres --dbname restored --tuples-only --no-align --command "select count(*) from recovery_questions where saw <> 'not_there'"`).trim()).toBe('0')
+        for (const end = Date.now() + 60_000; open().status !== 0; Bun.sleepSync(2_000)) if (Date.now() > end) throw new Error(`The area could not be opened: ${open().stderr}`)
+      })
+      expect(after).toMatchObject({ runs: 20, states: { done: 20 }, booked: 20, bookedTwice: 0 })
+    })
+    const states = () => database('psql --username postgres --dbname restored --tuples-only --no-align --command "select state, count(*) from runs group by state"').trim()
+    for (const end = Date.now() + 60_000; /running|waiting/.test(states()) && Date.now() < end; ) await Bun.sleep(1_000)
+    expect(states()).toMatch(/^done\|\d+$/)
+    // every invoice of the first time once more: whatever the Runtime forgot, the finance system has each refund once
+    expect(refunds(801, 60)).toEqual({ booked: 60, bookedTwice: 0 })
+    expect(runtime('record', 'check', '--area', 'finance')).toMatchObject({ status: 0 })
+    console.log('the restore of the guide, in seconds:', JSON.stringify({ ...times, openRuns }))
+  }, 600_000)
 
   test('takes everything away again, and leaves the Secrets that it did not make', () => {
     expect(helm('uninstall', 'agents', '--wait').status).toBe(0)
