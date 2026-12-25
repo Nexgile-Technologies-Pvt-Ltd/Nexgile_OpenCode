@@ -1,0 +1,15 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`the same input and seed give these bits on every machine 1`] = `
+{
+  "every": [
+    -0.12941633425,
+    0.12941633425,
+  ],
+  "p": 1,
+  "range": [
+    -0.118771700697,
+    0.121012676182,
+  ],
+}
+`;
