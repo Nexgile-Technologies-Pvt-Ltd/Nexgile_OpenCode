@@ -12,6 +12,7 @@ import { AnswerWaiting } from '../../specs/agent/chat/AnswerWaiting'
 import { cardStanding, type CardAnswers } from '../../specs/agent/chat/questions'
 import { QuestionsCard } from '../../specs/agent/chat/QuestionsCard'
 import { LINK } from '../changes/parts'
+import { GivenDocuments, ReadingLine } from './Documents'
 import { FAILED } from './words'
 
 export interface ConversationProps {
@@ -51,10 +52,11 @@ function Note({ note, versionPath }: { note: StudioAssistantNote } & Pick<Conver
 
 function Answer({ message, isLast, messages, isSending, onAnswer, onGoOn }: { message: StudioChatMessage; isLast: boolean } & Omit<ConversationProps, 'versionPath'>) {
   const { t } = useTranslation()
-  const { id, status, text, error, questions, createdAt } = message
+  const { id, status, text, error, questions, reading, createdAt } = message
   const failed = status === 'failed' ? FAILED[error ?? 'turn_failed'] : null
   return (
     <>
+      {reading && <ReadingLine reading={reading} isWriting={status === 'streaming'} />}
       {text !== '' && <AnswerMarkdown text={text} citations={[]} place={null} />}
       {status === 'streaming' && <AnswerWaiting since={createdAt} />}
       {status === 'canceled' && <p className="text-label-sm text-secondary" data-assistant-stopped="">{t('studio.assistant.stopped')}</p>}
@@ -79,7 +81,7 @@ export function Conversation({ versionPath, ...props }: ConversationProps) {
   return (
     <ol role="list" className="flex min-w-0 flex-col gap-4" data-assistant-messages={messages.length}>
       {messages.map((message) => {
-        const { id, role, status, text, note, answers } = message
+        const { id, role, status, text, note, answers, documents } = message
         // The card above shows them already
         if (answers) return <li key={id} className="sr-only" data-assistant-message="answers">{t('studio.assistant.answered')}</li>
         if (role === 'note') return note && <li key={id} className="min-w-0"><Note note={note} versionPath={versionPath} /></li>
@@ -87,7 +89,7 @@ export function Conversation({ versionPath, ...props }: ConversationProps) {
         return (
           <li key={id} className={`flex min-w-0 flex-col gap-2 ${isPerson ? 'ms-6 rounded-xl border border-border bg-raised px-3 py-2' : ''}`} data-assistant-message={role} data-status={status}>
             <span className="sr-only">{isPerson ? t('studio.assistant.you') : t('studio.assistant.assistant')}</span>
-            {isPerson ? <p dir="auto" className="text-label-sm whitespace-pre-wrap wrap-anywhere">{text}</p> : <div dir="auto" className="flex min-w-0 flex-col gap-2"><Answer message={message} isLast={message === last} {...props} /></div>}
+            {isPerson ? <><p dir="auto" className="text-label-sm whitespace-pre-wrap wrap-anywhere">{text}</p><GivenDocuments documents={documents} /></> : <div dir="auto" className="flex min-w-0 flex-col gap-2"><Answer message={message} isLast={message === last} {...props} /></div>}
           </li>
         )
       })}
@@ -100,7 +102,7 @@ export function liveWords(t: TFunction, messages: readonly StudioChatMessage[], 
   const last = messages.at(-1)
   if (last?.note) return noteWords(t, last.note)
   if (last?.role !== 'assistant') return ''
-  if (last.status === 'streaming') return sentencesOf(last.text, false).at(-1) ?? ''
+  if (last.status === 'streaming') return sentencesOf(last.text, false).at(-1) ?? (last.reading?.rules === null ? t('studio.assistant.documents.live') : '')
   if (last.status === 'failed') return t(FAILED[last.error ?? 'turn_failed'].key)
   if (last.status === 'canceled') return t('studio.assistant.stopped')
   if (last.questions?.length) return t('studio.assistant.live.asks', { count: last.questions.length })

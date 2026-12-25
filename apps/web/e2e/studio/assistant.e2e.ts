@@ -7,11 +7,14 @@
  * - Stopping: within 2 seconds, and what was there stays.
  * - Somebody saves a version meanwhile: the draft is compared with it, and a file that both changed cannot be taken.
  * - A part of a draft is taken, and the rest is thrown away.
+ * - A written procedure as the start: a picture is not taken, a PDF of four pages is read, its rules come with their sentences, and nothing
+ *   is in the project before the person takes the draft.
  * - No AI connection; a viewer; the chat of somebody else; another organisation; the switch off.
  * - The keyboard alone, a phone (320 px), and axe in both themes.
  */
 import type { APIRequestContext, Page } from '@playwright/test'
 import { allMessagesText, lastMessageRole, lastUserText, offeredToolName, toolResultTexts, type FakeResponder, type FakeToolCall, type FakeTurn } from '../../../electron/e2e/support/fake-llm-server.ts'
+import { pdfFile } from '../../../platform-api/src/knowledge/__tests__/pdf-file.ts'
 import { ACTION, change, raisedLimit, refund, WORKFLOW, type TextFiles } from '../../src/studio/changes/__tests__/made-up.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, test } from '../support/fixtures.ts'
@@ -55,8 +58,11 @@ async function expectAccessible(page: Page): Promise<void> {
  * A model that plays the assistant. `steps`: by a word of the person's last message what it does, one turn after the other: a call of a tool
  * by its short name, or its last words.
  */
-function assistant(steps: Record<string, (FakeTurn & { call?: FakeToolCall })[]>): FakeResponder {
+function assistant(steps: Record<string, (FakeTurn & { call?: FakeToolCall })[]>, reader?: (text: string) => FakeTurn): FakeResponder {
   return (body) => {
+    // A document is read by sessions without a tool, before the answer begins
+    const [, piece] = lastUserText(body).split('# What you read')
+    if (reader && piece !== undefined) return reader(piece)
     if (!offeredToolName(body, /propose_package_change$/)) return undefined
     const said = lastUserText(body)
     const step = Object.entries(steps).findLast(([word]) => said.includes(word))?.[1]
@@ -180,6 +186,126 @@ test('from the first sentence to a saved version', async ({ page, org, scriptedM
   await expect(page.locator('[data-step="ask-finance"]')).toBeVisible()
   // What the draft said would wait is what is left to do now: the approval of the owners
   await expect(page.locator('[data-package-findings]')).toHaveAttribute('data-package-findings', String(waiting))
+})
+
+test('files are attached with the picker, by dropping and by pasting, and the ones that cannot be read say why', async ({ page, org, scriptedModel, consoleGuard }) => {
+  test.setTimeout(120_000)
+  await shareModel(page.request, org, await scriptedModel(assistant({})))
+  const project = await makeProject(page.request, org, 'Refund a customer', [])
+  await page.goto(assistantPath(org, project))
+  await expect(page.locator('[data-assistant-attach]')).toBeVisible()
+  const files = page.locator('[data-assistant-document]')
+
+  // A picture is not sent. A scan and a picture that calls itself a PDF come back with the reason
+  consoleGuard.allow(/status of 422/)
+  const picker = page.locator('[data-assistant-files]')
+  await picker.setInputFiles([{ name: 'screen.png', mimeType: 'image/png', buffer: Buffer.from('x') }, { name: 'screen.pdf', mimeType: 'application/pdf', buffer: Buffer.from('not a PDF') }])
+  await expect(page.locator('[data-assistant-document="failed"]')).toHaveCount(2)
+  await expect(page.locator('[data-assistant-documents]')).toContainText(en('studio.assistant.documents.errors.picture'))
+  await expect(page.locator('[data-assistant-documents]')).toContainText(en('studio.assistant.documents.errors.convert_error'))
+  // With the keyboard alone: out with them, and the focus is on the button for others
+  for (const left of [1, 0]) {
+    await page.locator('[data-document-remove]').first().press('Enter')
+    await expect(page.locator('[data-assistant-document]')).toHaveCount(left)
+    await expect(page.locator('[data-assistant-attach]')).toBeFocused()
+  }
+
+  // Dropped and pasted
+  const bring = (type: 'drop' | 'paste', name: string, text: string) => page.evaluate(([type, name, text]) => {
+    const data = new DataTransfer()
+    data.items.add(new File([text!], name!, { type: 'text/plain' }))
+    const target = document.querySelector(type === 'drop' ? '[data-assistant-form]' : '[data-assistant-text]')!
+    target.dispatchEvent(type === 'drop' ? new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: data }) : new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data }))
+  }, [type, name, text] as const)
+  await bring('drop', 'Rückgabe معاملة.txt', 'Returns are refused.')
+  await expect(files).toHaveCount(1)
+  await expect(files.first()).toContainText('Rückgabe معاملة.txt')
+  await expect(files.first()).toContainText('20 characters')
+  await bring('paste', 'gifts.txt', 'Gifts are allowed.')
+  await expect(page.locator('[data-assistant-document="ready"]')).toHaveCount(2)
+  await expect(box(page)).toHaveValue('')
+
+  // More than a chat takes, and what holds a password
+  await picker.setInputFiles([
+    { name: 'secret.txt', mimeType: 'text/plain', buffer: Buffer.from(`Returns are refused.\nAKIA${'IOSFODNN7QWERTYU'}\n`) },
+    ...Array.from({ length: 9 }, (_, n) => ({ name: `rules-${n}.md`, mimeType: 'text/markdown', buffer: Buffer.from(`Returns of type ${n} are refused.`) })),
+  ])
+  await expect(page.locator('[data-assistant-document="ready"]')).toHaveCount(9)
+  await expect(files.filter({ hasText: 'secret.txt' })).toContainText(en('studio.assistant.documents.errors.secret'))
+  await expect(files.last()).toContainText('A chat can have at most 10 documents')
+  await expectAccessible(page)
+  await shot(page, 'files')
+  // The other tab of the person has none of them, and this one has them again
+  await page.reload()
+  await expect(files).toHaveCount(9)
+  await page.goto(assistantPath(org, await makeProject(page.request, org, 'Another one', [])))
+  await expect(page.locator('[data-assistant-attach]')).toBeVisible()
+  await expect(files).toHaveCount(0)
+})
+
+test('a written procedure is the start', async ({ page, org, scriptedModel }) => {
+  test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
+  test.setTimeout(420_000)
+  const RULES = { 'Partial refunds': 'It is at most 40 percent of the invoice amount.', 'Cash': 'Cash is never paid out.' }
+  const lines = Array.from({ length: 60 }, (_, n) => `Clerks write the reason number ${n + 1} into the case, and they close it on the same day.`)
+  const pages = [lines, ['A clerk can give a part of the money back.', RULES['Partial refunds']], ['The money goes back the same way.', RULES.Cash], lines]
+  /** A model that finds the two rules in the piece where they stand, and nothing wrong between them. */
+  const isRead = gate()
+  const reader = (piece: string): FakeTurn => {
+    const blocks = [...piece.matchAll(/^\[(\d+)\] ([\s\S]*?)(?=\n\[\d+\] |$(?![\s\S]))/gm)].map(([, id, text]) => ({ id: Number(id), text: text!.replaceAll(/\s+/g, ' ') }))
+    const rules = Object.entries(RULES).flatMap(([title, quote]) => blocks.filter(({ text }) => text.includes(quote)).map(({ id }) => ({ title, quotes: [{ block: id, quote }], asks: [], gives: null, rows: [], otherwise: null, decides: null, from: null, until: null, unclear: [] })))
+    const isComparison = blocks.length === 0
+    return { content: JSON.stringify(isComparison ? { same: [], against: [], exceptions: [] } : { rules, objects: [], roles: [], dates: [] }), ...(rules.length === 0 && !isComparison && { holdUntil: isRead.promise }) }
+  }
+  const files = refund()
+  const model = await scriptedModel(assistant({
+    'Build the agent': [
+      { call: { name: 'read_documents', arguments: {} } },
+      { call: { name: 'propose_package_change', arguments: { summary: 'The rules of the procedure.', files: [{ path: 'agent-package.yaml', content: files['agent-package.yaml']! }], found: { entries: ['rule/partial-refunds', 'rule/cash'], owner: 'role:finance-head', valid_from: '2026-01-01' } } } },
+      { content: 'Both rules of the procedure are in the draft.' },
+    ],
+  }, reader))
+  await shareModel(page.request, org, model)
+  const project = await makeProject(page.request, org, 'Refund a customer', [])
+  await page.goto(assistantPath(org, project))
+  await expect(page.locator('[data-assistant-attach]')).toBeVisible()
+
+  const picker = page.locator('[data-assistant-files]')
+  await picker.setInputFiles([{ name: 'refunds.pdf', mimeType: 'application/pdf', buffer: Buffer.from(pdfFile(pages.map((page) => ({ lines: page, width: 1_000, height: 1_600 })))) }])
+  await expect(page.locator('[data-assistant-document="ready"]')).toContainText('refunds.pdf')
+  await expect(page.locator('[data-assistant-document="ready"]')).toContainText('4 pages')
+  await expectAccessible(page)
+  await shot(page, 'attached')
+  // It waits for the message, also after a reload
+  await page.reload()
+  await expect(page.locator('[data-assistant-document="ready"]')).toContainText('4 pages')
+  await page.setViewportSize({ width: 320, height: 700 })
+  await expectNoSidewaysScroll(page, 'the attached document at 320 px')
+  await shot(page, 'attached-320')
+  await page.setViewportSize({ width: 1_280, height: 800 })
+
+  await page.locator('[data-assistant-send]').click()
+  await expect(page.locator('[data-given-documents="1"]')).toContainText('refunds.pdf')
+  await expect(page.locator('[data-assistant-message="person"]')).toContainText('Build the agent and its workflow from refunds.pdf. Ask me what is still open.')
+  await expect(page.locator('[data-reading="now"]')).toBeVisible({ timeout: FIRST_ANSWER })
+  await expect(page.locator('[data-assistant-live]')).toHaveText(en('studio.assistant.documents.live'))
+  await expectAccessible(page)
+  await shot(page, 'reading')
+  expect(await versionsOf(page.request, org, project)).toHaveLength(1)
+  isRead.open()
+  await expect(page.locator('[data-reading="done"]')).toHaveText('2 rules were found in the documents.', { timeout: 60_000 })
+  await expect(take(page)).toBeEnabled({ timeout: 60_000 })
+  await expect(answers(page).last()).toContainText('Both rules of the procedure are in the draft.')
+  // The assistant saw each rule with its sentence and its page
+  expect(toolResultTexts(model.requests.at(-1)!.body).join('\n')).toContain(`“${RULES['Partial refunds']}” (refunds.pdf, page 2)`)
+  await shot(page, 'draft-of-procedure')
+  await take(page).click()
+  await expect(page.locator('[data-assistant-saved="2"]')).toBeVisible()
+  const saved = await platformClient(page.request).call('studio.versions.package', { params: { orgId: org.id, projectId: project.id, version: 2 } })
+  const cash = saved.files.find(({ path }) => path === 'ontology/rules/cash.yaml')!.content
+  expect(cash).toContain(RULES.Cash)
+  expect(cash).toContain('state: draft')
+  expect(cash).toContain('page 3')
 })
 
 test('stopping an answer, a part of a draft, and somebody who saves meanwhile', async ({ page, org, addMember, scriptedModel, consoleGuard }) => {

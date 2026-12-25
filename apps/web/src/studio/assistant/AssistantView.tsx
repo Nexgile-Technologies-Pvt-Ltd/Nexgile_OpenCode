@@ -7,6 +7,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { useTranslation } from 'react-i18next'
 import { FileCode, MessageSquareText } from 'lucide-react'
 import type { StudioVersion } from '@nexgile/platform-client'
+import { formatList } from '../../format'
 import { RequestError } from '../../notifications/RequestError'
 import { Notice } from '../../pages/page-parts'
 import { codeOf } from '../../shell/errors'
@@ -20,11 +21,12 @@ import { LINK, Problem, Reading, SCROLLS } from '../changes/parts'
 import { studioProjectPath } from '../paths'
 import type { ProjectViewProps } from '../project/views'
 import { AssistantStore, writtenNow, type AssistantClient } from './assistant-store'
+import { AttachedStore } from './attached'
 import { ChatList, DeleteChat } from './ChatList'
 import { Composer } from './Composer'
 import { Conversation, liveWords } from './Conversation'
 import { Draft, type DraftPlace } from './Draft'
-import { keepUnsent, unsentText } from './unsent'
+import { keepUnsent, keepUnsentDocuments, unsentText } from './unsent'
 import { assistantProblem } from './words'
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
@@ -82,6 +84,11 @@ function Assistant({ project, version, files, read, findings, onReload, client =
     setTexts((all) => ({ ...all, [of ?? '']: next }))
     keepUnsent(project.id, of, next)
   }
+  const attached = useMemo(() => new AttachedStore(client, org.orgId, project.id), [client, org.orgId, project.id])
+  useSyncExternalStore(attached.subscribe, attached.getSnapshot, attached.getSnapshot)
+  useEffect(() => () => attached.leave(), [attached])
+  useEffect(() => attached.open(chatId), [attached, chatId])
+  const waiting = attached.of(chatId)
   const [saved, setSaved] = useState<{ chatId: string; version: StudioVersion; errors: number } | null>(null)
   const pathOfChat = useCallback((id: string | null, place: Readonly<Record<string, string | null | undefined>> = {}) => studioProjectPath(org.slug, project.id, 'assistant', { chat: id, ...place }), [org.slug, project.id])
   const send = async (body: Parameters<AssistantStore['send']>[0]) => {
@@ -92,7 +99,12 @@ function Assistant({ project, version, files, read, findings, onReload, client =
     return true
   }
   const sendText = async () => {
-    if (await send({ text })) setText('', chatId)
+    const given = waiting.flatMap(({ document }) => document ?? [])
+    const documents = given.map(({ id }) => id)
+    const isSent = await send({ text: text.trim() === '' ? t('studio.assistant.documents.message', { documents: formatList(given.map(({ name }) => name)) }) : text, ...(documents.length > 0 && { documents }) })
+    if (!isSent) return
+    setText('', chatId)
+    attached.sent(chatId)
   }
 
   // --- The draft -------------------------------------------------------------------------------------------------------------------------
@@ -148,7 +160,9 @@ function Assistant({ project, version, files, read, findings, onReload, client =
     <div className="flex min-w-0 flex-col gap-2">
       {sending && !sending.silent && <RequestError problem={sending} />}
       {isGone && <div ref={goneLine} tabIndex={-1} className="rounded-md outline-none" data-draft-gone=""><RequestError problem={{ key: 'studio.assistant.errors.draftGone' }} /></div>}
-      <Composer text={text} onText={(next) => setText(next)} isFirst={chatId === null} isWriting={isWriting} isSending={doing === 'send'} isStopping={doing === 'stop'} box={box} onSend={() => void sendText()} onStop={() => void store.stop()} />
+      <Composer text={text} onText={(next) => setText(next)} isFirst={chatId === null} isWriting={isWriting} isSending={doing === 'send'} isStopping={doing === 'stop'} box={box}
+        documents={waiting} onDocuments={(files) => attached.add(chatId, files, messages.reduce((sum, { documents }) => sum + documents.length, 0))} onRemoveDocument={(key) => attached.remove(chatId, key)}
+        onSend={() => void sendText()} onStop={() => void store.stop()} />
     </div>
   ) : <AgentSetupCard client={client} orgId={org.orgId} orgSlug={org.slug} readiness={about.readiness} onChanged={() => store.readAbout()} />)
 
@@ -198,6 +212,7 @@ function Assistant({ project, version, files, read, findings, onReload, client =
               onRemove={async (id) => {
                 await store.remove(id)
                 keepUnsent(project.id, id, '')
+                keepUnsentDocuments(project.id, id, [])
                 navigateShell(pathOfChat(null), { replace: true })
               }}
             />

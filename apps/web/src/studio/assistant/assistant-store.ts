@@ -164,12 +164,12 @@ export class AssistantStore {
 
   private hear({ event, data }: SseEvent): void {
     if (event === 'delta') {
-      const { messageId, seq, offset, text, rounds } = JSON.parse(data) as StudioAnswerDelta
+      const { messageId, seq, offset, text, rounds, reading } = JSON.parse(data) as StudioAnswerDelta
       const known = this.snapshot.chat?.messages.find(({ id }) => id === messageId)
       if (known?.status !== 'streaming') return
       // Words are missing between what the page has and what came: the chat says them all
       if (offset > known.text.length) return void this.readChat()
-      this.keep({ ...known, text: known.text.slice(0, offset) + text, seq, rounds: rounds ?? known.rounds })
+      this.keep({ ...known, text: known.text.slice(0, offset) + text, seq, rounds: rounds ?? known.rounds, reading: reading ?? known.reading })
       if (rounds !== undefined && rounds > known.rounds) void this.readDraft()
     }
     if (event === 'done') {
@@ -235,7 +235,7 @@ export class AssistantStore {
     const { chatId } = this.snapshot
     const sent = await this.act('send', body, (idempotencyKey) =>
       chatId === null
-        ? this.client.call('studio.assistant.start', { params: { orgId: this.orgId, projectId: this.projectId }, body: { text: body.text ?? '' } }, { idempotencyKey })
+        ? this.client.call('studio.assistant.start', { params: { orgId: this.orgId, projectId: this.projectId }, body: { text: body.text ?? '', ...(body.documents && { documents: body.documents }) } }, { idempotencyKey })
         : this.client.call('studio.assistant.send', { params: this.paramsOf(chatId), body }, { idempotencyKey }))
     if (!sent) return null
     const { chat, message, answer } = sent

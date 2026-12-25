@@ -2,8 +2,8 @@
 import type { StudioAnswerError } from '@nexgile/platform-client'
 import { formatDateTime } from '../../format'
 import { codeOf, detailNumber, detailString, isHandledBySession, reasonOf } from '../../shell/errors'
-import { personalDataErrorKey } from '../../specs/personal-data/model'
 import { studioProblem, type StudioProblem } from '../studio-errors'
+import { documentProblem } from './attached'
 
 const BY_CODE: Readonly<Record<string, string>> = {
   turn_in_progress: 'studio.assistant.errors.stillWriting',
@@ -21,10 +21,11 @@ export function assistantProblem(error: unknown): StudioProblem {
   const limit = detailString(error, 'limit')
   if (code === 'limit_reached' && limit === 'studio_chats') return { key: 'studio.assistant.errors.chats', values: { max: detailNumber(error, 'max') ?? '' } }
   if (code === 'limit_reached' && limit === 'studio_assistant_package') return { key: 'studio.assistant.errors.tooLarge' }
+  const documents = documentProblem(error)
+  if (documents) return documents
   const until = detailString(error, 'resetsAt')
   if (code === 'rate_limited' && until) return { key: 'studio.assistant.errors.dayAnswers', values: { max: detailNumber(error, 'limit') ?? '', time: formatDateTime(until) } }
-  const personalData = personalDataErrorKey(error)
-  return personalData ? { key: personalData } : studioProblem(error)
+  return studioProblem(error)
 }
 
 /** `goOn`: the same chat can go on, so the page offers it with one press. */

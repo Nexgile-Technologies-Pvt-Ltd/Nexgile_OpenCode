@@ -6,10 +6,11 @@ import { describe, expect, test } from 'bun:test'
 import type { ComponentProps, ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
-import { STUDIO_ANSWER_ERRORS, STUDIO_ASSISTANT_LIMITS, StudioDraft, type AgentChatQuestion, type StudioChatMessage, type StudioFinding } from '@nexgile/platform-client'
+import { STUDIO_ANSWER_ERRORS, STUDIO_ASSISTANT_LIMITS, StudioDraft, type AgentChatQuestion, type StudioChatDocument, type StudioChatMessage, type StudioFinding } from '@nexgile/platform-client'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { raisedLimit, refund, type TextFiles } from '../../changes/__tests__/made-up'
 import { sideOf } from '../../changes/InPicture'
+import type { Attached } from '../attached'
 import { ChatList } from '../ChatList'
 import { Composer } from '../Composer'
 import { Conversation, liveWords } from '../Conversation'
@@ -24,7 +25,7 @@ const nothing = () => {}
 
 describe('the message box', () => {
   const box = (more: Partial<ComponentProps<typeof Composer>> = {}) =>
-    html(<Composer text="" onText={nothing} isFirst={false} isWriting={false} isSending={false} isStopping={false} box={{ current: null }} onSend={nothing} onStop={nothing} {...more} />)
+    html(<Composer text="" onText={nothing} isFirst={false} isWriting={false} isSending={false} isStopping={false} box={{ current: null }} documents={[]} onDocuments={nothing} onRemoveDocument={nothing} onSend={nothing} onStop={nothing} {...more} />)
   test('of a new chat asks what the agent shall do and has examples, until the person writes', () => {
     expect(words(box({ isFirst: true }))).toContain('What shall the agent do?')
     expect(box({ isFirst: true }).match(/data-assistant-example=""/g)).toHaveLength(3)
@@ -45,6 +46,56 @@ describe('the message box', () => {
     const over = box({ text: `${most}a` })
     expect(over).toContain('aria-invalid="true"')
     expect(words(over)).toContain('20,001 of 20,000 characters. Shorten it to send it.')
+  })
+})
+
+describe('documents', () => {
+  const read: StudioChatDocument = { id: idOf(50), name: 'refunds <v2>.pdf', pages: 1_200, scanned: 2, chars: 5_000 }
+  const box = (documents: Attached[], more: Partial<ComponentProps<typeof Composer>> = {}) =>
+    html(<Composer text="" onText={nothing} isFirst isWriting={false} isSending={false} isStopping={false} box={{ current: null }} documents={documents} onDocuments={nothing} onRemoveDocument={nothing} onSend={nothing} onStop={nothing} {...more} />)
+  const attached = (more: Partial<Attached>): Attached => ({ key: 'd1', name: read.name, state: 'ready', document: read, problem: null, ...more })
+
+  test('the box says what can be attached, and then what waits', () => {
+    expect(words(box([]))).toContain('You can also attach a written procedure: a PDF, a Word file or a text.')
+    const page = box([attached({})])
+    expect(words(page)).toContain('refunds <v2>.pdf 1,200 pages. 2 pages are pictures and were not read.')
+    expect(words(page)).toContain('Send it as it is, and the assistant builds the agent from the documents.')
+    expect(page).toContain('aria-label="Remove refunds &lt;v2&gt;.pdf"')
+    // the examples are for somebody who has nothing yet
+    expect(page).not.toContain('data-assistant-example')
+    expect(words(box([attached({ document: { ...read, pages: null, scanned: 0 } })]))).toContain('.pdf 5,000 characters')
+    expect(words(box([attached({ state: 'reading', document: null })]))).toContain('Reading the file…')
+  })
+  test('one that was not taken says why, and stays until the person takes it out', () => {
+    const page = box([attached({ state: 'failed', document: null, problem: { key: 'studio.assistant.documents.errors.size', values: { max: 20 } } }), attached({ key: 'd2', name: '', state: 'failed', document: null, problem: { key: 'studio.assistant.documents.errors.tooMany', values: { max: 10 } } })])
+    expect(words(page)).toContain('This file is larger than 20 MB.')
+    expect(words(page)).toContain('A chat can have at most 10 documents')
+    expect(page).toContain('aria-label="Close this message"')
+    expect(page.match(/role="alert"/g)).toHaveLength(2)
+  })
+  test('nothing changes while a message is sent', () => {
+    const page = box([attached({})], { isSending: true })
+    expect(page).toMatch(/<button[^>]*disabled=""[^>]*data-assistant-attach/)
+    expect(page).toMatch(/<button[^>]*disabled=""[^>]*data-document-remove/)
+  })
+  test('in the chat: the message has its documents, and the answer says how far it is and what it found', () => {
+    const show = (more: Partial<StudioChatMessage>, status: StudioChatMessage['status'] = 'done') =>
+      html(<Conversation messages={[message(1, 'person', { text: 'Go', documents: [read] }), status === 'streaming' ? writing(2, more) : message(2, 'assistant', { status, ...more })]} isSending={false} versionPath={() => ''} onAnswer={nothing} onGoOn={nothing} />)
+    const reading = show({ reading: { done: 3, of: 12, rules: null } }, 'streaming')
+    expect(words(reading)).toContain('Go refunds <v2>.pdf 1,200 pages.')
+    expect(words(reading)).toContain('Reading the documents: 3 of 12 parts.')
+    expect(reading).toMatch(/role="progressbar" aria-label="The assistant reads the documents."[^>]*aria-valuemax="12"[^>]*aria-valuenow="3"/)
+    expect(words(show({ reading: { done: 12, of: 12, rules: 16 }, text: 'Here.' }))).toMatch(/16 rules were found in the documents\. Here\./)
+    expect(words(show({ reading: { done: 2, of: 2, rules: 0 } }))).toContain('No rule was found in the documents.')
+    const stopped = show({ reading: { done: 3, of: 12, rules: null }, error: 'cost_limit' }, 'failed')
+    expect(words(stopped)).toContain('Only a part of the documents was read: 3 of 12.')
+    expect(stopped).toContain('data-assistant-go-on')
+  })
+  test('a screen reader hears once that the documents are read', () => {
+    const live = (more: Partial<StudioChatMessage>) => liveWords(i18n.t, [writing(2, more)], false)
+    expect([live({ reading: { done: 3, of: 12, rules: null } }), live({ reading: { done: 4, of: 12, rules: null } })]).toEqual(['The assistant reads the documents.', 'The assistant reads the documents.'])
+    expect(live({ reading: { done: 12, of: 12, rules: 2 } })).toBe('')
+    expect(live({ reading: { done: 12, of: 12, rules: 2 }, text: 'I read it. An' })).toBe('I read it.')
   })
 })
 

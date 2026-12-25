@@ -142,6 +142,18 @@ describe('the answer while it is written', () => {
     await settled()
     expect(asked()).toEqual(['draft'])
   })
+  test('how far the documents are read comes before the first word, and stays when the words come', async () => {
+    const { streams, now, asked } = await open({ chat: { chat: summary({ busy: true }), messages: [writing(2, { seq: 1 })] } })
+    const [stream] = streams
+    const last = () => now().chat!.messages.at(-1)!
+    stream!.send('delta', { messageId: idOf(2), seq: 2, offset: 0, text: '', reading: { done: 3, of: 12, rules: null } })
+    await settled()
+    expect([last().text, last().reading]).toEqual(['', { done: 3, of: 12, rules: null }])
+    stream!.send('delta', { messageId: idOf(2), seq: 3, offset: 0, text: '', reading: { done: 12, of: 12, rules: 4 } })
+    stream!.send('delta', { messageId: idOf(2), seq: 4, offset: 0, text: 'Four rules' })
+    await settled()
+    expect([last().text, last().reading, asked()]).toEqual(['Four rules', { done: 12, of: 12, rules: 4 }, []])
+  })
   test('words that are missing in between are read with the chat', async () => {
     const { world, streams, text } = await open()
     world.chat = { chat: summary({ busy: true }), messages: [message(1, 'person'), writing(2, { text: 'The order is paid', seq: 9 })] }
@@ -195,6 +207,12 @@ describe('writing', () => {
     store.open(CHAT)
     await settled()
     expect(now().chat?.messages).toHaveLength(2)
+  })
+  test('documents go with the first message and with a later one', async () => {
+    const { store, calls } = setUp({ start: sent(), send: sent() })
+    await store.send({ text: 'Go', documents: [idOf(50)] })
+    await store.send({ text: 'And this', documents: [idOf(51), idOf(52)] })
+    expect(calls.flatMap(({ route, body }) => (route === 'start' || route === 'send' ? [body] : []))).toEqual([{ text: 'Go', documents: [idOf(50)] }, { text: 'And this', documents: [idOf(51), idOf(52)] }])
   })
   test('a second press sends nothing, and the same words after a lost answer have the same key', async () => {
     const answer = later<unknown>()

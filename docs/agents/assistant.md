@@ -34,6 +34,10 @@ says about personal data in [Knowledge](../specs/knowledge.md) holds here too.
    wrong. It says who is responsible, and from which day a rule holds when the document does not say it.
 4. Nothing is in the project or in the business map before the person takes the draft. A rule is a draft then, and its owner decides.
 
+On the page, a person attaches files with the button under the box, by dropping them on it, or by pasting them. A file is sent as soon as it is
+chosen, one after the other, and what was read waits for the message, also after a reload of the page. A message without words, but with a
+document, asks for the agent and the workflow of the document.
+
 Every answer of the model is kept with the chat (`studio_chat_readings`). When the reading ends early, because the person stopped it, or for
 its cost or its time, the next message goes on where it was, and nothing is asked twice. A second document asks only about itself and about
 how its rules fit to the others.
