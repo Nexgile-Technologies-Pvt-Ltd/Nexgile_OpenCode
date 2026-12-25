@@ -119,8 +119,12 @@ async function scanUncut(page: Page, options: ScanOptions): Promise<AxeViolation
   const violations = await runAxe(page, options)
   // A fade that starts while axe reads the page (a notification's toast arriving or leaving, a control enabled when
   // its data comes) is read halfway too: a contrast finding is read again once the page has settled, and one that
-  // stays is reported
-  if (!violations.some(v => v.id === 'color-contrast')) return violations
+  // stays is reported. A toast lies over the page for some seconds, perhaps one about another test of the same person,
+  // and what looks from under it is measured as too small to press: such a finding is read again once it is gone
+  const toasts = page.locator('[data-sonner-toast]')
+  const isCovered = violations.some(v => v.id === 'target-size') && (await toasts.count()) > 0
+  if (isCovered) await expect(toasts).toHaveCount(0, { timeout: 15_000 }).catch(() => {})
+  if (!isCovered && !violations.some(v => v.id === 'color-contrast')) return violations
   await animationsDone(page)
   return runAxe(page, options)
 }

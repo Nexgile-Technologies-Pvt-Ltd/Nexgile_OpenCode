@@ -487,7 +487,7 @@
   accent-color: var(--accent-solid);
 }
 
-:is(.spec-list-table tbody > tr, [data-theme-row], [data-design-doc], [data-decision], [data-design-component], [data-design-integration], [data-skill-category-section] li:has([data-skill-link])):is(:hover, :focus-within) {
+:is(.spec-list-table tbody > tr, [data-theme-row], [data-design-doc], [data-decision], [data-design-component], [data-design-integration], [data-skill-category-section] li:has(a[data-skill-link])):is(:hover, :focus-within) {
   background-color: var(--fill-hover);
 }
 
