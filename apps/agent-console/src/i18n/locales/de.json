@@ -386,6 +386,7 @@
   "runs.fact.lookedAt": "Nachgesehen in",
   "runs.fact.more_one": "und {{count}} weiterer Wert",
   "runs.fact.more_other": "und {{count}} weitere Werte",
+  "runs.fact.notes": "Zum Ergebnis",
   "runs.fact.output": "Ergebnis",
   "runs.fact.question": "Frage",
   "runs.fact.reason": "Begründung",

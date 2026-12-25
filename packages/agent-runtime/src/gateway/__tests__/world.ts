@@ -41,6 +41,11 @@ export class MadeUpFinance implements ToolConnector {
   readsFail: Exclude<ToolOutcome, { kind: 'done' }> | null = null
   /** What is added to the answer of a refund. */
   words: JsonObject = {}
+  /** What it says about its answers. */
+  notes: string[] = []
+  /** What it says about the answer to a change, when that is something else. */
+  notesOfWrites: string[] | null = null
+  hasMore = false
   version: string | null = null
   isSameRecord: ToolConnector['isSameRecord'] = undefined
   onWrite: () => void | Promise<void> = () => {}
@@ -79,11 +84,11 @@ export class MadeUpFinance implements ToolConnector {
     if (next !== 'says_yes') this.refunds.set(id, refund)
     if (next === 'held') await this.held.promise
     if (next === 'loses_answer') return { kind: 'not_known', code: 'connection_closed', message: 'The connection was closed.' }
-    return this.done({ refundId: refund.refundId, ...this.words })
+    return { ...this.done({ refundId: refund.refundId, ...this.words }), notes: this.notesOfWrites ?? this.notes }
   }
 
-  private done(output: JsonObject): ToolOutcome {
-    return { kind: 'done', output, at: '2027-01-04T09:00:00.000Z', version: this.version, more: false, notes: [] }
+  private done(output: JsonObject): Extract<ToolOutcome, { kind: 'done' }> {
+    return { kind: 'done', output, at: '2027-01-04T09:00:00.000Z', version: this.version, more: this.hasMore, notes: [...this.notes] }
   }
 }
 

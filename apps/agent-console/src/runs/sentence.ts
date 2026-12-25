@@ -93,7 +93,7 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor'>, asked: A
       const request = asked.action(event.requestKey)
       const tool = toolOf(event.requestKey)
       const { receipt } = event
-      const more = [...(request ? askedFacts(request, words) : []), fact('runs.fact.output', event.output), fact('runs.fact.seen', event.saw), fact('runs.fact.approvedBy', event.allowedBy.length > 0 ? event.allowedBy : null)]
+      const more = [...(request ? askedFacts(request, words) : []), fact('runs.fact.output', event.output), fact('runs.fact.notes', event.v === 2 && event.notes.length > 0 ? event.notes : null), fact('runs.fact.seen', event.saw), fact('runs.fact.approvedBy', event.allowedBy.length > 0 ? event.allowedBy : null)]
       if (isRead(event.requestKey)) return say('plain', sentence('runs.story.readDone', { tool }), ...more)
       // a person looked, because nobody knew how an attempt had ended
       if (actor.kind === 'person') return say('good', sentence('runs.story.actionDoneSeen', { who: words.person(actor.id), tool, receipt }), ...more)

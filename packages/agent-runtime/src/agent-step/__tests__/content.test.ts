@@ -43,6 +43,18 @@ const signIn = (text: string, label: string): string => new RegExp(String.raw`\[
 const contentEvents = (record: KeptRecord) =>
   [...record.events.values()].filter((event): event is Extract<RunEvent, { type: 'content.checked' }> => event.type === 'content.checked')
 
+test('what is said about an answer stands behind it, outside of what the system wrote', async () => {
+  const model = new PlayedModel([says('I look.', calls(['get-invoice', { number: 'R-1' }, 'call-1'], ['get-invoice', { number: 'R-2' }, 'call-2'])), says(GOOD)])
+  const notes = ['There is more than this: a limit cut it.', 'The account may not read "work_notes".']
+  const gateway = new PlayedGateway({ 'get-invoice': ({ input }) => ({ kind: 'done', output: { status: 'open' }, receipt: 'seen', ...(input.number === 'R-1' ? { notes } : {}) }) })
+  expect((await runAgentStep(stepRequest({ tools: [readInvoice] }), services(model, gateway))).kind).toBe('done')
+  const [first, second] = model.requests[1]!.messages.slice(-2).map(({ text }) => text)
+  expect(first).toEndWith('\nAbout this answer:\n- There is more than this: a limit cut it.\n- The account may not read "work_notes".')
+  expect(first!.indexOf('"open"')).toBeLessThan(first!.indexOf('About this answer'))
+  expect(second).toContain('"open"')
+  expect(second).not.toContain('About this answer')
+})
+
 describe('what the area hides', () => {
   test('is in none of the texts that the model gets: instructions, tools, input, documents, answers of tools, its own words', async () => {
     const model = new PlayedModel([

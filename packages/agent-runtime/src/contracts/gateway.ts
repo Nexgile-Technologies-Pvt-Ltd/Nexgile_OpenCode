@@ -23,8 +23,12 @@ export interface ActionRequest {
 }
 
 export type ActionResult =
-  /** It happened, and the system says so. For an action, `receipt` is the number of the attempt in the ledger; for a read, of the observation. */
-  | { kind: 'done'; output: Json; receipt: string }
+  /**
+   * It happened, and the system says so. For an action, `receipt` is the number of the attempt in the ledger; for a read, of the observation.
+   * `notes`: what the reader has to know about the answer, in plain words and without a value of it, such as "A limit cut it." or "A rule of
+   * the system changed the field "priority"." Not there when there is nothing to say.
+   */
+  | { kind: 'done'; output: Json; receipt: string; notes?: string[] }
   /**
    * The gateway or the business system said no. Nothing happened. `message` helps an agent to go on and does not quote the policy.
    * `changed`: with `data_changed`, the observations that do not hold any more.

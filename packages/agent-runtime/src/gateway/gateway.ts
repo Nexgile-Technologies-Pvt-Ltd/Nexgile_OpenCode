@@ -21,7 +21,7 @@
 import { evaluate, evaluateCondition, evaluateTemplate, type ExprValues } from '@nexgile/agent-spec/expr'
 import { durationMs, holdsOn, sentData } from '@nexgile/agent-spec/schema'
 import {
-  type ActionGateway, type ActionRequest, type ActionResult, type Actor, type Approval, type ApprovalRequest, type Change, type Claim, type ContentAnswer, isUndoKey, type JsonObject, type LimitUse, notJson, type Principal, type RunScope, type Stop, undoKey,
+  type ActionGateway, type ActionRequest, type ActionResult, type Actor, type Approval, type ApprovalRequest, type Change, type Claim, type ContentAnswer, isUndoKey, type Json, type JsonObject, type LimitUse, notJson, type Principal, type RunScope, type Stop, undoKey,
 } from '../contracts/index.ts'
 import { NO_PERSON_ACCESS, VERSION_CHANGED } from '../connectors/failure.ts'
 import { type AttemptTools, carryOut, compareAmounts, inputDigest, isUsableKey, type LedgerAttempt, resolveAttempt, windowOf } from '../ledger/index.ts'
@@ -231,7 +231,7 @@ export class Gateway implements ActionGateway {
     if (!seen.shown) throw new Refused('content', 'A check of the content refuses the answer of the system, so it cannot be shown.')
     const output = seen.shown.value
     const { observationId } = await this.parts.observations.keep({ scope: request.scope, tool: request.tool, input: p.shown, forPerson: request.forPerson, at: seen.at, version: seen.version, output })
-    return this.end(p, `done/${observationId}`, { type: 'action.done', v: 1, requestKey, receipt: observationId, output, allowedBy, saw: null }, { kind: 'done', output, receipt: observationId })
+    return this.end(p, `done/${observationId}`, { type: 'action.done', v: 2, requestKey, receipt: observationId, output, allowedBy, saw: null, notes: seen.notes }, doneWith(output, observationId, seen.notes))
   }
 
   private async change(p: Passage): Promise<ActionResult> {
@@ -676,7 +676,7 @@ export class Gateway implements ActionGateway {
       if (event) await this.parts.record.append({ scope, eventKey: endKey(requestKey, attemptId, state), actor: p.by, event })
     }
     p.signal?.throwIfAborted()
-    if (state === 'done') return { kind: 'done', output: attempt.output, receipt: attemptId }
+    if (state === 'done') return doneWith(attempt.output, attemptId, attempt.notes)
     // It counted as failed, and it happened after all: only a person can say what follows from that
     if (state === 'unknown' || attempt.contradiction) return { kind: 'unknown', attemptId }
     const { code, message } = attempt.problem ?? { code: 'failed', message: 'It did not happen.' }
@@ -745,6 +745,8 @@ export class Gateway implements ActionGateway {
 }
 
 const isOwn = ({ request }: Pick<Passage, 'request'>, { scope, requestKey }: Pick<LedgerAttempt, 'scope' | 'requestKey'>): boolean => scope.runId === request.scope.runId && requestKey === request.requestKey
+const doneWith = (output: Json, receipt: string, notes: string[]): ActionResult => ({ kind: 'done', output, receipt, ...(notes.length > 0 ? { notes } : {}) })
+
 const noteOf = (attempt: LedgerAttempt): Partial<AttemptNote> => attempt.note as Partial<AttemptNote>
 
 /** What is different, for whoever asked: without the values. */

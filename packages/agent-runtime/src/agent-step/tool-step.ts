@@ -102,7 +102,9 @@ function tell(result: Exclude<ActionResult, { kind: 'unknown' | 'waiting' | 'nee
     case 'done': {
       const text = typeof result.output === 'string' ? result.output : JSON.stringify(result.output, null, 2)
       const keptAs = `${request.tool.kind === 'read' ? 'observation' : 'receipt'} ${result.receipt}`
-      return markAsData(source, shorten(text, `The full text is kept as ${keptAs}.`).text)
+      const data = markAsData(source, shorten(text, `The full text is kept as ${keptAs}.`).text)
+      // these words are ours, so they stand outside of the data
+      return result.notes ? `${data}\nAbout this answer:\n${result.notes.map((note) => `- ${note}`).join('\n')}` : data
     }
     case 'refused':
       return `Refused (${result.code}): ${result.message}\nNothing happened.`

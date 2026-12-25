@@ -136,6 +136,18 @@ exports[`every event has a sentence in every language en 1`] = `
     Result: to Ada Example"
 ,
   
+"action.done: “Invoice” was read.
+    (plain)
+    With: customer Ada Example · amount 300.00
+    Result: to Ada Example
+    About the result: There is more than this: a limit cut it."
+,
+  
+"action.done: “Refund to the customer” was done. Receipt: R-1.
+    (good)
+    With: customer Ada Example · amount 300.00"
+,
+  
 "action.done: “Cancel a refund” took back “R-1”. Receipt: R-2.
     (good)
     With: customer Ada Example · amount 300.00"
@@ -483,6 +495,18 @@ exports[`every event has a sentence in every language de 1`] = `
     (plain)
     Mit: customer Ada Example · amount 300.00
     Ergebnis: to Ada Example"
+,
+  
+"action.done: „Invoice“ wurde gelesen.
+    (plain)
+    Mit: customer Ada Example · amount 300.00
+    Ergebnis: to Ada Example
+    Zum Ergebnis: There is more than this: a limit cut it."
+,
+  
+"action.done: „Refund to the customer“ wurde ausgeführt. Beleg: R-1.
+    (good)
+    Mit: customer Ada Example · amount 300.00"
 ,
   
 "action.done: „Cancel a refund“ hat „R-1“ zurückgenommen. Beleg: R-2.

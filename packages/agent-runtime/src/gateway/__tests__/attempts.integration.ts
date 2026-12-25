@@ -18,7 +18,7 @@ beforeAll(async () => {
 afterAll(() => w.drop())
 beforeEach(async () => {
   Object.assign(w, { stop: () => null, package: refundsPackage() })
-  Object.assign(w.finance, { next: [], readsFail: null, words: {}, version: null, counts: true, onWrite: () => {} })
+  Object.assign(w.finance, { next: [], readsFail: null, words: {}, notes: [], notesOfWrites: null, hasMore: false, version: null, counts: true, onWrite: () => {} })
   w.broken.clear()
   w.people.clock.forward(24 * 3_600_000)
   w.restart()
@@ -97,6 +97,57 @@ describe('the same work at the same moment', () => {
     const results = await Promise.all([one, act(other)])
     expect(results.map(codeOf)).toEqual(['refused invoice_closed', 'done'])
     expect(w.finance.writes).toHaveLength(2)
+  })
+})
+
+describe('what a connector says about an answer', () => {
+  const LOCKED = 'A rule of the system changed the field "status".'
+
+  test('reaches whoever asked, the record, and each one who asks for the same work, also after a restart', async () => {
+    w.finance.notesOfWrites = [LOCKED]
+    const request = book(scope, { invoiceId: 'inv-notes' })
+    const first = await act(request)
+    expect(first).toMatchObject({ kind: 'done', notes: [LOCKED] })
+    expect(await endsOf(request)).toMatchObject([{ type: 'action.done', v: 2, notes: [LOCKED] }])
+    w.finance.notesOfWrites = null
+    w.restart()
+    expect(await act(request)).toEqual(first)
+    const other = book(await w.newRun(), { invoiceId: 'inv-notes' })
+    expect(await act(other)).toEqual(first)
+    expect(await endsOf(other)).toMatchObject([{ type: 'action.done', notes: [LOCKED] }])
+    expect(w.finance.writes).toHaveLength(1)
+  })
+
+  test('comes from the look when the answer was lost, and else only from the answer', async () => {
+    w.finance.notes = ['The data is a copy.']
+    w.finance.next = ['loses_answer']
+    expect(await act(book(scope, { invoiceId: 'inv-lost' }))).toMatchObject({ kind: 'done', notes: ['The data is a copy.'] })
+    w.finance.notesOfWrites = []
+    expect(await act(book(scope, { invoiceId: 'inv-heard' }))).not.toHaveProperty('notes')
+  })
+
+  test('comes with a read too, and a limit that cut it is told first. Nothing to say is nothing', async () => {
+    const ask = (requestKey: string) => act({ ...book(scope), requestKey, tool: { kind: 'read', id: 'get-invoice' }, input: { invoiceId: 'inv-r1' } })
+    w.finance.invoices.set('inv-r1', { invoiceId: 'inv-r1', amount: '10.00' })
+    expect(await ask('read/plain')).toMatchObject({ kind: 'done' })
+    expect(await ask('read/plain-2')).not.toHaveProperty('notes')
+    w.finance.notes = ['The data is a copy.', 'x'.repeat(1_500), ...Array.from({ length: 60 }, (_, i) => `note ${i}`)]
+    w.finance.hasMore = true
+    const result = await ask('read/noted')
+    const { notes } = result as { notes: string[] }
+    expect(notes.slice(0, 2)).toEqual(['There is more than this: a limit cut it.', 'The data is a copy.'])
+    expect(notes[2]).toBe(`${'x'.repeat(1_000)}…`)
+    expect(notes).toHaveLength(50)
+    expect((await w.events(scope.runId)).filter((event) => event.type === 'action.done' && event.requestKey === 'read/noted')).toMatchObject([{ v: 2, notes }])
+  })
+
+  test('stays with an attempt that nobody can prove, for the person who looks', async () => {
+    Object.assign(w.finance, { next: ['says_yes'], notesOfWrites: [LOCKED] })
+    const request = book(scope, { invoiceId: 'inv-unproven' })
+    const result = await act(request)
+    if (result.kind !== 'unknown') throw new Error(codeOf(result))
+    const { attempt } = await w.parts.ledger.answer('finance', result.attemptId, { person: 'otto', saw: 'happened', where: 'the list of refunds', words: 'It is there.' })
+    expect(attempt).toMatchObject({ state: 'done', notes: [LOCKED] })
   })
 })
 

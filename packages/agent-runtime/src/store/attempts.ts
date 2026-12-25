@@ -27,6 +27,8 @@ export interface AttemptRow {
   state: AttemptState
   sent: number
   output: Kept | undefined
+  /** What the reader has to know about the output. */
+  notes: string[]
   problem: Problem | null
   settledBy: SettledBy | null
   /** Who said how an unknown attempt ended, and what they saw. */
@@ -68,6 +70,7 @@ interface Raw {
   output: string | null
   output_digest: string | null
   output_size: string | null
+  notes: string[]
   error: string | null
   settled_by: SettledBy | null
   proof: string | null
@@ -103,6 +106,7 @@ const toAttempt = (r: Raw): AttemptRow => ({
   state: r.state,
   sent: r.sends,
   output: fromColumns(`runs/${r.run_id}`, r.output, r.output_digest, r.output_size),
+  notes: r.notes,
   problem: parsed(r.error),
   settledBy: r.settled_by,
   said: parsed(r.proof),
@@ -248,12 +252,12 @@ export async function markAttemptLooked(tx: AreaTx, id: string, set: { answerBy:
 }
 
 /** The system said that it did it. Its answer is kept until a look shows it. */
-export async function markAttemptAnswered(tx: AreaTx, attempt: { id: string; runId: string }, set: { at: Date; output: Kept; problem?: Problem }): Promise<AttemptRow | null> {
+export async function markAttemptAnswered(tx: AreaTx, attempt: { id: string; runId: string }, set: { at: Date; output: Kept; notes?: readonly string[]; problem?: Problem }): Promise<AttemptRow | null> {
   const output = toColumns(set.output, `runs/${attempt.runId}`)
   return attemptOf(
     await sqlOf(tx)<Raw>`
       update action_attempts set answered_at = ${set.at}, answer_by = ${set.at}, look_at = ${set.at}, output = ${output.json}::text::jsonb, output_digest = ${output.digest}, output_size = ${output.size},
-        error = ${set.problem ? JSON.stringify(set.problem) : null}::text::jsonb
+        notes = ${JSON.stringify(set.notes ?? [])}::text::jsonb, error = ${set.problem ? JSON.stringify(set.problem) : null}::text::jsonb
       where area_id = ${tx.area} and id = ${attempt.id}
       returning *, input::text as input, output::text as output, error::text as error, proof::text as proof, contradiction::text as contradiction, note::text as note`,
   )
@@ -264,6 +268,7 @@ export interface AttemptEnd {
   at: Date
   settledBy: SettledBy | null
   output?: Kept
+  notes?: readonly string[]
   problem?: Problem
   said?: { actor: Actor; saw: string }
   lookAt: Date | null
@@ -276,7 +281,7 @@ export async function endAttempt(tx: AreaTx, attempt: { id: string; runId: strin
       update action_attempts
       set state = ${end.state}, settled_by = ${end.settledBy}, changed_at = ${end.at}, ended_at = ${end.state === 'unknown' ? null : end.at}, looks = 0, look_at = ${end.lookAt},
         output = ${output.json}::text::jsonb, output_digest = ${output.digest}, output_size = ${output.size},
-        error = ${end.problem ? JSON.stringify(end.problem) : null}::text::jsonb, proof = ${end.said ? JSON.stringify(end.said) : null}::text::jsonb
+        notes = ${JSON.stringify(end.notes ?? [])}::text::jsonb, error = ${end.problem ? JSON.stringify(end.problem) : null}::text::jsonb, proof = ${end.said ? JSON.stringify(end.said) : null}::text::jsonb
       where area_id = ${tx.area} and id = ${attempt.id}
       returning *, input::text as input, output::text as output, error::text as error, proof::text as proof, contradiction::text as contradiction, note::text as note`,
   )

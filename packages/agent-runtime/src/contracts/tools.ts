@@ -37,7 +37,10 @@ export type ToolOutcome =
       version: string | null
       /** There is more than what `output` holds: a limit cut it. */
       more: boolean
-      /** What the reader has to know about the answer, in plain words: "The data is a copy and 10 minutes old." */
+      /**
+       * What the reader has to know about the answer, in plain words: "The data is a copy and 10 minutes old." An agent and the record get
+       * them. The words are ours: they name a field when that helps, and never quote a value or a text of the system.
+       */
       notes: string[]
     }
   /** The system answered no, so nothing was changed. */

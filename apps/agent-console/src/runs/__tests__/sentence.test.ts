@@ -11,7 +11,7 @@ import { NAMES, views, wordsFor } from './made-up.ts'
 type EventName = { [T in RunEventType]: `${T} v${Extract<RunEvent, { type: T }>['v']}` }[RunEventType]
 const all = <K extends string>(names: Record<K, true>): K[] => Object.keys(names) as K[]
 const EVENT_NAMES = all<EventName>({
-  'run.started v1': true, 'step.started v1': true, 'step.finished v1': true, 'step.retried v1': true, 'rule.decided v1': true, 'model.called v1': true, 'action.asked v1': true, 'action.done v1': true, 'action.refused v1': true,
+  'run.started v1': true, 'step.started v1': true, 'step.finished v1': true, 'step.retried v1': true, 'rule.decided v1': true, 'model.called v1': true, 'action.asked v1': true, 'action.done v1': true, 'action.done v2': true, 'action.refused v1': true,
   'action.failed v1': true, 'action.unknown v1': true, 'action.looked_for v1': true, 'approval.asked v1': true, 'approval.decided v1': true, 'question.asked v1': true, 'question.answered v1': true, 'content.checked v1': true, 'run.stopped v1': true, 'run.continued v1': true, 'run.finished v1': true,
 })
 const REFUSALS = all<Refusal>({ stopped: true, cannot_undo: true, not_valid: true, not_named: true, no_access: true, not_approved: true, outdated: true, bad_input: true, content: true, not_allowed: true, key_reused: true, approval_refused: true, data_changed: true, over_limit: true, unavailable: true })
@@ -54,6 +54,8 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
   asked('pay'), asked('pay', { agentId: 'letter-reader', forPerson: 'person-1' }), asked('pay', read), asked('pay', { ...read, agentId: 'letter-reader' }),
   { type: 'action.done', v: 1, requestKey: 'pay', receipt: 'R-1', output: { to: 'Ada Example' }, allowedBy: ['small-refund'], saw: null },
   { type: 'action.done', v: 1, requestKey: 'read', receipt: 'O-1', output: { to: 'Ada Example' }, allowedBy: [], saw: null },
+  { type: 'action.done', v: 2, requestKey: 'read', receipt: 'O-1', output: { to: 'Ada Example' }, allowedBy: [], saw: null, notes: ['There is more than this: a limit cut it.'] },
+  { type: 'action.done', v: 2, requestKey: 'pay', receipt: 'R-1', output: null, allowedBy: [], saw: null, notes: [] },
   { type: 'action.done', v: 1, requestKey: 'undo', receipt: 'R-2', output: null, allowedBy: [], saw: null },
   { type: 'action.done', v: 1, requestKey: 'nobody-asked', receipt: 'R-3', output: null, allowedBy: [], saw: null },
   [person, { type: 'action.done', v: 1, requestKey: 'pay', receipt: 'R-1', output: null, allowedBy: [], saw: 'the refund of Ada Example in the list' }],

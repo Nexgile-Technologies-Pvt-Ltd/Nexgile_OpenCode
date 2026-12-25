@@ -123,6 +123,16 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       allowedBy: z.array(name).max(1_000),
       saw: personal(words.nullable()),
     }),
+    2: z.strictObject({
+      type: z.literal('action.done'),
+      v: z.literal(2),
+      requestKey: name,
+      receipt: name,
+      output: personal(json),
+      allowedBy: z.array(name).max(1_000),
+      saw: personal(words.nullable()),
+      notes: z.array(words).max(100),
+    }),
   },
   'action.refused': { 1: z.strictObject({ type: z.literal('action.refused'), v: v1, requestKey: name, problem }) },
   'action.failed': {

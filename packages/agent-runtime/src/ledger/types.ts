@@ -4,10 +4,10 @@ import type { SettledBy } from '../store/index.ts'
 
 /** What somebody saw of the business system. */
 export type Evidence =
-  /** `times` above 1: the system did it more than once. */
-  | { saw: 'happened'; output: Json; times?: number }
+  /** `times` above 1: the system did it more than once. `notes`: what the reader has to know about the output (`ActionResult`). */
+  | { saw: 'happened'; output: Json; times?: number; notes?: string[] }
   /** Only as the answer to a call: the system says that it did it, and a look has to show it. */
-  | { saw: 'said_done'; output: Json }
+  | { saw: 'said_done'; output: Json; notes?: string[] }
   /** `details`: what the caller wants to know about it later. It is kept with the attempt. */
   | { saw: 'not_happened'; code: string; message: string; details?: Json }
   | { saw: 'unclear'; code: string; message: string }
@@ -59,6 +59,8 @@ export interface ClaimOptions {
 
 export interface LedgerAttempt extends Attempt {
   input: JsonObject
+  /** What the reader has to know about `output`. */
+  notes: string[]
   keyIsSent: boolean
   /** What the business system gets as the key. The same for every call with this key. */
   sentKey: string

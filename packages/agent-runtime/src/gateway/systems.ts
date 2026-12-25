@@ -41,13 +41,13 @@ export class Systems {
     const fits = fitData(tool.output, outcome.output)
     if (!fits.ok) return { kind: 'not_known', code: 'wrong_shape', message: `The answer of the system has another shape than the read "${tool.id}" says: ${whereOf(fits.problems)}` }
     const { version, at, notes, more } = outcome
-    return { kind: 'done', output: fits.value, shown: await this.shown(asking, fits.value), version, at, notes: more ? ['There is more than this: a limit cut it.', ...notes] : notes }
+    return { kind: 'done', output: fits.value, shown: await this.shown(asking, fits.value), version, at, notes: wordsFrom(more ? ['There is more than this: a limit cut it.', ...notes] : notes) }
   }
 
   /** The call of an action. */
   async write(asking: Asking, tool: PreparedAction, call: Pick<ToolCall, 'input' | 'forPerson' | 'attemptId' | 'key' | 'expectVersion'>): Promise<Evidence> {
     const outcome = await this.call('write', asking, tool, { ...call, timeoutMs: WRITE_WITHIN_MS })
-    if (outcome.kind === 'done') return { saw: 'said_done', output: await this.answerOf(asking, tool, outcome.output) }
+    if (outcome.kind === 'done') return { saw: 'said_done', output: await this.answerOf(asking, tool, outcome.output), notes: wordsFrom(outcome.notes) }
     const said = { code: outcome.code, message: await this.words(asking, outcome.message) }
     return outcome.kind === 'not_known' ? { saw: 'unclear', ...said } : { saw: 'not_happened', ...said, ...(outcome.kind === 'refused' ? { details: BY_SYSTEM } : {}) }
   }
@@ -70,7 +70,7 @@ export class Systems {
     if (counted && !counted.ok) return unclear('check_failed', `The check of the action cannot count how often it happened: ${counted.problem.message}`)
     const times = Math.max(1, Number(counted?.value ?? 1))
     // the answer to the call says more. When it was lost, the check may hold the same fields
-    return { saw: 'happened', times, output: tool.output && seen.shown ? fitted(tool.output, seen.shown.value) : null }
+    return { saw: 'happened', times, output: tool.output && seen.shown ? fitted(tool.output, seen.shown.value) : null, notes: seen.notes }
   }
 
   /** Whether an action changes the very record that a read gives, by the word of its connector. */
@@ -143,6 +143,11 @@ export class Systems {
 
 /** With whose access a system is called: the person's own, or the account of the connection. The two never mix. */
 export const personOf = (tool: Pick<PreparedRead, 'connection'>, forPerson: string | null): string | null => (tool.connection.access === 'person' ? forPerson : null)
+
+const MOST_NOTES = 50
+const LONGEST_NOTE = 1_000
+/** The notes of a connector, never more than an agent reads. */
+const wordsFrom = (notes: readonly string[]): string[] => notes.slice(0, MOST_NOTES).map((note) => (note.length > LONGEST_NOTE ? `${note.slice(0, LONGEST_NOTE).toWellFormed()}…` : note))
 
 const fitted = (schema: DataSchema, value: Json): Json => {
   const fits = fitData(schema, value)

@@ -31,7 +31,7 @@ When a check could not be made, the code is `unavailable`. An agent reads one se
 
 | Result | Means | What to do |
 | --- | --- | --- |
-| `done` | It happened, and the look showed it. `receipt` is the number of the attempt | |
+| `done` | It happened, and the look showed it. `receipt` is the number of the attempt. `notes` says what the reader has to know about the answer ([below](#notes)) | |
 | `refused` | Nothing happened | An agent can try something else |
 | `waiting` | A person has to say yes | Ask again with the `approvalId` after the signal |
 | `needs_access` | The person for whom it happens has to [connect their account](person-access.md) first. They are asked with the question `questionId`. Nothing left, and nothing counts against a limit | Ask again with the same request after the signal of the question |
@@ -41,6 +41,12 @@ When a check could not be made, the code is `unavailable`. An agent reads one se
 A yes of the business system is not enough: when the look does not show it, the result is `unknown` with the problem `not_shown`. When the look itself fails, it is `unknown` as well, never `failed`.
 
 A request that is sent again after a restart, with the same `requestKey`, gets what became of it, also when a stop or another policy came since. It is never told that something was refused which was done.
+
+### Notes
+
+A connector can say something about its answer: a limit cut it, the account may not read a field, a rule of the system changed a value that was written. These words are in `notes` of the result and in the event `action.done`. An agent reads them behind the answer, under "About this answer:", outside of what is marked as data, because they are ours: they name a field when that helps, and never quote a value or a text of the system. At most 50 are kept, each with at most 1,000 characters.
+
+The notes of an action are kept with its attempt, so whoever asks for the same work later gets them too, also after a restart. When the answer to the call was lost, the notes of the look stand in their place.
 
 ## The same work is done once
 

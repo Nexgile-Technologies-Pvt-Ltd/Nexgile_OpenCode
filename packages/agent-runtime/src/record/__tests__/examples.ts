@@ -22,6 +22,7 @@ export const EXAMPLES: readonly RunEvent[] = [
   },
   { type: 'action.asked', v: 1, requestKey: 'pay/1', step: 'pay', tool: { kind: 'action', id: 'book-refund' }, agentId: 'refund-agent', forPerson: null, input: { customer: 'Ada Example', amount: '300.00' }, undoes: null },
   { type: 'action.done', v: 1, requestKey: 'pay/1', receipt: 'refund-88', output: { id: 'refund-88', to: 'Ada Example' }, allowedBy: ['small-refund', 'approval-1'], saw: 'the refund of Ada Example in the list' },
+  { type: 'action.done', v: 2, requestKey: 'pay/1', receipt: 'refund-88', output: { id: 'refund-88', to: 'Ada Example' }, allowedBy: ['small-refund', 'approval-1'], saw: 'the refund of Ada Example in the list', notes: ['A rule of the system changed the field "to".'] },
   { type: 'action.refused', v: 1, requestKey: 'pay/2', problem },
   { type: 'action.failed', v: 1, requestKey: 'pay/3', attemptId: null, problem, saw: 'no refund for Ada Example' },
   { type: 'action.unknown', v: 1, requestKey: 'pay/4', attemptId: 'attempt-4', problem: { code: 'timeout', message: 'No answer for 60 seconds.' } },

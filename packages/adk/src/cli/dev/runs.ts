@@ -220,8 +220,10 @@ export class Runs {
         return `the rule ${event.rule} says${event.row === null ? '' : ` with the row ${event.row}`}${output()}`
       case 'action.asked':
         return `${event.tool.kind} ${event.tool.id} with ${valueText(event.input)}`
-      case 'action.done':
-        return `done${output()}`
+      case 'action.done': {
+        const { notes = [] } = event as { notes?: string[] }
+        return `done${output()}${notes.length > 0 ? ` (${notes.join(' ')})` : ''}`
+      }
       case 'action.refused':
         return `refused${why()}`
       case 'action.failed':

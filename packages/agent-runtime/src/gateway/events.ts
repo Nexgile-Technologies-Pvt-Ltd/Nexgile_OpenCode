@@ -50,11 +50,11 @@ export const askedEvent = (request: Pick<ActionRequest, 'requestKey' | 'tool' | 
 const stepOf = ({ agentId, requestKey }: Pick<ActionRequest, 'agentId' | 'requestKey'>): string => (agentId === null ? requestKey : requestKey.slice(0, requestKey.lastIndexOf('/')) || requestKey)
 
 /** How an attempt ended, for the request with this key. Null while nobody knows. */
-export function endOf(requestKey: string, a: Pick<LedgerAttempt, 'attemptId' | 'state' | 'output' | 'problem' | 'settledBy'> & { note: Partial<AttemptNote> }): RunEvent | null {
+export function endOf(requestKey: string, a: Pick<LedgerAttempt, 'attemptId' | 'state' | 'output' | 'notes' | 'problem' | 'settledBy'> & { note: Partial<AttemptNote> }): RunEvent | null {
   const problem = a.problem ?? { code: 'not_known', message: 'Nobody knows why.' }
   switch (a.state) {
     case 'done':
-      return { type: 'action.done', v: 1, requestKey, receipt: a.attemptId, output: a.output, allowedBy: a.note.allowedBy ?? [], saw: a.settledBy?.saw ?? null }
+      return { type: 'action.done', v: 2, requestKey, receipt: a.attemptId, output: a.output, allowedBy: a.note.allowedBy ?? [], saw: a.settledBy?.saw ?? null, notes: a.notes }
     case 'unknown':
       return { type: 'action.unknown', v: 1, requestKey, attemptId: a.attemptId, problem }
     case 'failed':
@@ -92,7 +92,7 @@ export function attemptEvents(record: Pick<StoredRunRecord, 'appendIn'>, store: 
       await record.appendIn(tx, { scope, eventKey: askedKey(row.requestKey), actor: by, event })
     }
     if (what !== 'ended' || saidBy(row.problem) === 'gateway') return
-    const event = endOf(row.requestKey, { attemptId: row.id, state: row.state, output: row.output && row.state === 'done' ? await store.load(tx.area, row.output) : null, problem: row.problem, settledBy: row.said, note: row.note as Partial<AttemptNote> })
+    const event = endOf(row.requestKey, { attemptId: row.id, state: row.state, output: row.output && row.state === 'done' ? await store.load(tx.area, row.output) : null, notes: row.notes, problem: row.problem, settledBy: row.said, note: row.note as Partial<AttemptNote> })
     if (event) await record.appendIn(tx, { scope, eventKey: endKey(row.requestKey, row.id, row.state), actor: actorOf(row), event })
   }
 }

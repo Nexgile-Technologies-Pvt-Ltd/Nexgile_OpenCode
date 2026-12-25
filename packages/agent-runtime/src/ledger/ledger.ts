@@ -192,7 +192,7 @@ export class PostgresLedger implements Ledger {
       this.change(areaId, attemptId, 'ledger.answer', async (tx, a, now): Promise<RowResult> => {
         if (a.state !== 'unknown') return { kind: 'same', attempt: a }
         const by = { actor: { kind: 'person', id: said.person } as const, saw: `${said.where}: ${said.words}` }
-        const end = said.saw === 'happened' ? ({ state: 'done', output: a.output ?? { inline: null } } as const) : ({ state: 'failed', problem: { code: 'person_saw_nothing', message: said.words } } as const)
+        const end = said.saw === 'happened' ? ({ state: 'done', output: a.output ?? { inline: null }, notes: a.notes } as const) : ({ state: 'failed', problem: { code: 'person_saw_nothing', message: said.words } } as const)
         return { kind: 'settled', attempt: await this.end(tx, a, now, { ...end, settledBy: 'person', said: by }) }
       }),
     )
@@ -218,7 +218,7 @@ export class PostgresLedger implements Ledger {
    * not fit to the end of an attempt becomes a loud entry.
    */
   async saw(areaId: string, attemptId: string, evidence: Evidence, from: EvidenceFrom, runId?: string): Promise<EvidenceResult> {
-    const output = evidence.saw === 'happened' || evidence.saw === 'said_done' ? await this.keepOutput(areaId, attemptId, evidence.output, runId) : null
+    const output = evidence.saw === 'happened' || evidence.saw === 'said_done' ? { ...(await this.keepOutput(areaId, attemptId, evidence.output, runId)), notes: evidence.notes ?? [] } : null
     return this.wholeResult(
       areaId,
       this.change(areaId, attemptId, 'ledger.saw', async (tx, a, now): Promise<RowResult> => {
@@ -239,7 +239,7 @@ export class PostgresLedger implements Ledger {
         // yes from the system and no from the look: a failure would free the key, and the next call could be the second one
         if (evidence.saw === 'not_happened' && a.answeredAt === null) return this.didNotHappen(tx, a, now, from, evidence)
         const problem = evidence.saw === 'not_happened' ? { code: 'not_shown', message: `The business system said that it did it, and it does not show it: ${evidence.message}` } : evidence
-        return { kind: 'settled', attempt: await this.end(tx, a, now, { state: 'unknown', settledBy: null, problem: problemOf(problem), output: a.output }) }
+        return { kind: 'settled', attempt: await this.end(tx, a, now, { state: 'unknown', settledBy: null, problem: problemOf(problem), output: a.output, notes: a.notes }) }
       }),
     )
   }
@@ -314,6 +314,7 @@ export class PostgresLedger implements Ledger {
       state: r.state,
       sent: r.sent,
       output: r.output && r.state === 'done' ? await this.store.load(areaId, r.output) : null,
+      notes: r.state === 'done' ? r.notes : [],
       problem: r.problem,
       settledBy: r.said,
       claimedAt: r.claimedAt.toISOString(),
@@ -364,7 +365,7 @@ export class PostgresLedger implements Ledger {
     )
   }
 
-  private async happened(tx: AreaTx, a: AttemptRow, now: Date, from: EvidenceFrom, times: number, seen: { output: Kept; problem?: Problem }): Promise<RowResult> {
+  private async happened(tx: AreaTx, a: AttemptRow, now: Date, from: EvidenceFrom, times: number, seen: { output: Kept; problem?: Problem; notes: string[] }): Promise<RowResult> {
     const isOpen = a.state === 'sent' || a.state === 'unknown'
     const kind: ContradictionKind | null = times > 1 ? 'more_than_once' : a.state === 'failed' ? 'happened_after_all' : null
     if (!isOpen && kind === null) return this.lookedAgain(tx, a, now, from)
@@ -372,7 +373,7 @@ export class PostgresLedger implements Ledger {
     if (before?.kind === kind && before.times >= times) return { kind: 'same', attempt: a }
 
     // what the system answered to the call says more than what a look read
-    const output = a.answeredAt !== null && a.output ? { output: a.output, ...(a.state === 'sent' && a.problem ? { problem: a.problem } : {}) } : seen
+    const output = a.answeredAt !== null && a.output ? { output: a.output, notes: a.notes, ...(a.state === 'sent' && a.problem ? { problem: a.problem } : {}) } : seen
     const settled = isOpen ? await this.end(tx, a, now, { state: 'done', settledBy: from, ...output }) : null
     if (kind === null) return { kind: 'settled', attempt: settled! }
     // the limit counts what really left the house, also when that is more than it allows

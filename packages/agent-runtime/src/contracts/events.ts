@@ -115,7 +115,9 @@ interface ActionAsked {
   undoes: string | null
 }
 
-interface ActionDone {
+type ActionDone = ActionDone1 | ActionDone2
+
+interface ActionDone1 {
   type: 'action.done'
   v: 1
   requestKey: string
@@ -125,6 +127,12 @@ interface ActionDone {
   allowedBy: string[]
   /** Filled in when a person said how an unknown attempt ended: what they saw, and where. */
   saw: string | null
+}
+
+interface ActionDone2 extends Omit<ActionDone1, 'v'> {
+  v: 2
+  /** What else was told about the answer (`ActionResult.notes`). */
+  notes: string[]
 }
 
 interface ActionRefused {
@@ -275,7 +283,7 @@ export const RUN_EVENTS = {
   'rule.decided': [1],
   'model.called': [1],
   'action.asked': [1],
-  'action.done': [1],
+  'action.done': [1, 2],
   'action.refused': [1],
   'action.failed': [1],
   'action.unknown': [1],
