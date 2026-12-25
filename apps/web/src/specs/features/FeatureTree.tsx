@@ -376,7 +376,7 @@ export function FeatureTreeControls({ view, filter, onView, onFilter, compact = 
           ))}
         </div>
       </fieldset>
-      <div className={`flex flex-col gap-1 ${compact ? '' : 'min-w-48 flex-1'}`}>
+      <div className={`flex flex-col gap-1 ${compact ? '' : 'min-w-[min(12rem,100%)] flex-1'}`}>
         <label htmlFor={`${id}-filter`} className={compact ? 'sr-only' : 'text-label-sm font-medium'}>
           {t('specs.features.tree.filter')}
         </label>

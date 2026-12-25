@@ -42,6 +42,12 @@ Two features are optional, with a fallback, so they never stop the app:
   `useFieldSizingFallback` sets the box's height from its content after each change, up to the same maximum.
 - The CSS Custom Highlight API marks search matches in a chat. Without it the matches are not highlighted.
 
+## Larger text
+
+Zoom and the browser's own text size both work: the type scale, the spaces and the breakpoints are in rem, so a person who
+asks the browser for a text of 24 px gets every letter half as large again and the layout of a window that is narrower by
+as much. `apps/web/src/__tests__/text-size.test.ts` keeps the type scale in rem.
+
 ## Reporting a problem
 
 Send the browser's name and version, the operating system, the page's address, what you did and what happened. On the

@@ -13,7 +13,9 @@
   /* The window canvas is the navigator surface on every host (no mid-gray chrome, P0-1).
      Electron sets data-vibrancy only when the native window has a vibrancy/Mica material. */
   html {
-    font-size: 16px;
+    /* The text size that the person set in the browser (16px unless they did); sizes and spaces are in rem, and so are
+       the breakpoints, so a larger text gets the layout of a narrower window, as zooming does */
+    font-size: 100%;
     -webkit-text-size-adjust: 100%;
     background: var(--surface-navigator);
   }

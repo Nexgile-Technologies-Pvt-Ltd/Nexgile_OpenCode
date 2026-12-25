@@ -271,7 +271,7 @@ function ExecutionFiltersBar({ filters, people, onFilters }: Pick<TestRunViewPro
   const id = useId()
   return (
     <div className="flex flex-wrap items-end gap-3" role="search" aria-label={t('specs.tests.run.filtersLabel')} data-run-filters="">
-      <div className="flex min-w-48 flex-1 flex-col gap-1">
+      <div className="flex min-w-[min(12rem,100%)] flex-1 flex-col gap-1">
         <label htmlFor={`${id}-q`} className="text-label-sm font-medium">{t('specs.tests.filters.search')}</label>
         <input id={`${id}-q`} type="search" value={filters.q} maxLength={200} placeholder={t('specs.tests.filters.searchHint')} onChange={(event) => onFilters({ ...filters, q: event.target.value })} className={FIELD} data-run-search="" />
       </div>

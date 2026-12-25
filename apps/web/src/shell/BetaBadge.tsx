@@ -10,7 +10,7 @@ export function BetaBadge() {
   const { t } = useTranslation()
   if (!useBetaAllowlist()) return null
   return (
-    <span data-beta-badge="" className="rounded-full border border-border px-2 py-0.5 text-[11px] font-medium leading-4 text-foreground">
+    <span data-beta-badge="" className="rounded-full border border-border px-2 py-0.5 text-[0.6875rem] font-medium leading-4 text-foreground">
       {t('web.beta.badge')}
     </span>
   )

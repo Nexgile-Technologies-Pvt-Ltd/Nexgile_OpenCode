@@ -90,7 +90,7 @@ export function Authors({ version }: { version: Pick<DocumentVersionSummary, 'au
   return (
     <span className="flex items-center" role="img" aria-label={t('specs.versions.authors', { names: names.join(', ') })} title={names.join(', ')} data-version-authors={names.length}>
       {shown.map((name, i) => (
-        <span key={`${name}:${i}`} aria-hidden="true" className="-ml-1 first:ml-0 inline-flex h-5 w-5 items-center justify-center rounded-full border border-background bg-foreground/15 text-[10px] font-medium">
+        <span key={`${name}:${i}`} aria-hidden="true" className="-ml-1 first:ml-0 inline-flex h-5 w-5 items-center justify-center rounded-full border border-background bg-foreground/15 text-[0.625rem] font-medium">
           {initialsOf(name)}
         </span>
       ))}

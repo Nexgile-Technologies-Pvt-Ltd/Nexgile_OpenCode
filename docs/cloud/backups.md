@@ -257,10 +257,12 @@ The stack's PostgreSQL archives its WAL the way the cloud databases keep their t
 locally too (infra/compose.yaml, `infra/dr/providers/local-pitr.ts`):
 
 - Every WAL segment is archived, gzipped, to the `pgbackup` volume (`wal/`), at the latest 5 minutes after it was
-  written (`archive_timeout = 300`, the 5-minute RPO of the first scenario).
+  written (`archive_timeout = 300`, the 5-minute RPO of the first scenario). It starts with the first base backup:
+  before one, a segment is of no use and is not kept, so a stack nobody backs up does not fill the disk.
 - `bun infra/dr/backup-db.ts --env local` takes a base backup (`pg_basebackup` inside the stack's container, with the
   WAL it needs) into the volume's `base/<id>/`, and prunes to 14 days. A restore can reach any time from the end of
-  the oldest kept base backup to now.
+  the oldest kept base backup to now. The archive grows with everything that is written until the next base backup
+  (or `--prune-only`) prunes it.
 - `restore-db.ts --to` first commits one transaction and closes and archives the current WAL file, so the archive holds
   everything up to now. It starts a throwaway PostgreSQL container from the newest base backup that ended before the
   time: the stack's image, no network, the volume read-only, archiving off. That container replays the archive up to

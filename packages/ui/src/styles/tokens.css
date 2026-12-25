@@ -89,15 +89,15 @@
   --selection: color-mix(in srgb, var(--accent-raw) 24%, transparent);
 
   /* 4a ── type: Label roles for UI, Copy roles for reading; whole pixels on a 16px root */
-  --fs-caption: 12px;  --lh-caption: 16px;   /* keycaps, badge counts */
-  --fs-label-sm: 13px; --lh-label-sm: 18px;  /* timestamps, chips, section headers */
-  --fs-label: 14px;    --lh-label: 20px;     /* rows, menus, buttons, tool lines */
-  --fs-label-lg: 15px; --lh-label-lg: 22px;  /* panel and dialog titles, palette input */
-  --fs-copy: 15px;     --lh-copy: 24px;      /* answers, user bubbles, descriptions */
-  --fs-copy-lg: 16px;  --lh-copy-lg: 26px;   /* Pages, compact copy, touch inputs (≥16px: no iOS zoom) */
-  --fs-title: 20px;    --lh-title: 28px;     /* settings and source titles */
-  --fs-display: 30px;  --lh-display: 36px;   /* serif display moments only */
-  --fs-mono: 12px;     --lh-mono: 18px;
+  --fs-caption: 0.75rem;  --lh-caption: 1rem;   /* keycaps, badge counts */
+  --fs-label-sm: 0.8125rem; --lh-label-sm: 1.125rem;  /* timestamps, chips, section headers */
+  --fs-label: 0.875rem;    --lh-label: 1.25rem;     /* rows, menus, buttons, tool lines */
+  --fs-label-lg: 0.9375rem; --lh-label-lg: 1.375rem;  /* panel and dialog titles, palette input */
+  --fs-copy: 0.9375rem;     --lh-copy: 1.5rem;      /* answers, user bubbles, descriptions */
+  --fs-copy-lg: 1rem;  --lh-copy-lg: 1.625rem;   /* Pages, compact copy, touch inputs (≥16px: no iOS zoom) */
+  --fs-title: 1.25rem;    --lh-title: 1.75rem;     /* settings and source titles */
+  --fs-display: 1.875rem;  --lh-display: 2.25rem;   /* serif display moments only */
+  --fs-mono: 0.75rem;     --lh-mono: 1.125rem;
   --tracking-copy: -0.011em;  /* not --tracking-tight: that is Tailwind's tracking-tight (-0.025em) */
   --tracking-title: -0.015em;
   --tracking-display: -0.02em;

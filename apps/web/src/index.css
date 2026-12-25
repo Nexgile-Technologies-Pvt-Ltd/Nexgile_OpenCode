@@ -51,6 +51,11 @@ html {
     cursor: pointer;
   }
 
+  /* A browser makes a fieldset as wide as its longest line that does not break; on a phone it gives way like any box */
+  :where(fieldset) {
+    min-inline-size: 0;
+  }
+
   /* A line with a tick box or a round button is at least 24 px high, so that a finger meets one of them */
   label:has(> input[type="checkbox"], > input[type="radio"]) {
     min-height: 1.5rem;
@@ -87,14 +92,14 @@ html {
  * focus. One breakpoint (WEB-12): below 768px, exactly where the shared app's shell turns compact
  * (`isAutoCompact`: width < 768) and Tailwind's `md:` stops applying; 767.98 keeps a fractional
  * width such as 767.5px (a zoomed page) on the phone side. */
-@media (max-width: 767.98px) {
+@media (max-width: 47.99875rem) {
   :root {
-    --fs-caption: 12px;  --lh-caption: 16px;
-    --fs-label-sm: 13px; --lh-label-sm: 18px;
-    --fs-label: 15px;    --lh-label: 20px;
-    --fs-label-lg: 16px; --lh-label-lg: 22px;
-    --fs-copy: 16px;     --lh-copy: 26px;
-    --fs-mono: 13px;     --lh-mono: 20px;
+    --fs-caption: 0.75rem;  --lh-caption: 1rem;
+    --fs-label-sm: 0.8125rem; --lh-label-sm: 1.125rem;
+    --fs-label: 0.9375rem;    --lh-label: 1.25rem;
+    --fs-label-lg: 1rem; --lh-label-lg: 1.375rem;
+    --fs-copy: 1rem;     --lh-copy: 1.625rem;
+    --fs-mono: 0.8125rem;     --lh-mono: 1.25rem;
   }
 
   /* Utilities set field sizes with classes, so this platform guard needs !important to win */
@@ -102,7 +107,7 @@ html {
   textarea,
   select,
   [contenteditable="true"] {
-    font-size: 16px !important;
+    font-size: max(1rem, 16px) !important;
   }
 }
 

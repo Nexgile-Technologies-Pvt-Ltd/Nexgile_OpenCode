@@ -84,7 +84,7 @@ function Bell({ orgId, memberships, variant }: { orgId: string | null; membershi
         <DropdownMenuTrigger ref={menu.trigger} autoMirrorHoverToOpen={variant === 'topbar'} className={button} aria-label={t('web.notifications.bell.label', { unread: badge ?? 0 })} data-notification-bell="" data-unread={count}>
           <BellIcon />
           {badge && (
-            <span aria-hidden="true" data-notification-badge="" className="absolute -right-0.5 -top-0.5 min-w-4 rounded-full bg-accent-solid px-1 text-center text-[10px] font-semibold leading-4 text-on-accent">
+            <span aria-hidden="true" data-notification-badge="" className="absolute -right-0.5 -top-0.5 min-w-4 rounded-full bg-accent-solid px-1 text-center text-[0.625rem] font-semibold leading-4 text-on-accent">
               {badge}
             </span>
           )}

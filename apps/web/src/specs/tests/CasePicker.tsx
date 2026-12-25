@@ -71,7 +71,7 @@ export function CasePickerView(props: CasePickerViewProps) {
     <fieldset className="flex min-w-0 flex-col gap-2" data-case-picker="">
       <legend className="mb-1 text-label-sm font-medium">{t('specs.tests.picker.legend')}</legend>
       <div className="flex flex-wrap items-end gap-2">
-        <div className="flex min-w-40 flex-1 flex-col gap-1">
+        <div className="flex min-w-[min(10rem,100%)] flex-1 flex-col gap-1">
           <label htmlFor={`${id}-q`} className="text-label-sm text-foreground/70">{t('specs.tests.filters.search')}</label>
           <input id={`${id}-q`} type="search" className={FIELD} value={props.q} maxLength={TEST_RUN_LIMITS.queryChars} placeholder={t('specs.tests.filters.searchHint')} onChange={(event) => props.onQuery(event.target.value)} data-picker-search="" />
         </div>

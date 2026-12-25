@@ -98,7 +98,7 @@ function Filters({ filters, themes, onFilters }: Pick<FeedbackInboxViewProps, 'f
   const id = useId()
   return (
     <div className="flex min-w-0 flex-wrap items-end gap-3 rounded-lg border border-border bg-sunken p-3 [&>div]:max-w-full [&_select]:min-h-11 [&_select]:max-w-full [&_select]:rounded-lg" role="search" aria-label={t('specs.feedback.filters.label')} data-feedback-filters="">
-      <div className="flex min-w-48 flex-1 flex-col gap-1">
+      <div className="flex min-w-[min(12rem,100%)] flex-1 flex-col gap-1">
         <label htmlFor={`${id}-q`} className="text-label-sm font-medium">{t('specs.feedback.filters.search')}</label>
         <input
           id={`${id}-q`}

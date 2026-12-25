@@ -3,7 +3,8 @@
  * `providers/local.ts`:
  *
  * - The stack's PostgreSQL archives every WAL segment, gzipped, to its `pgbackup` volume (`wal/`), at the latest five
- *   minutes after it was written (`archive_mode`, `archive_command` and `archive_timeout` in infra/compose.yaml).
+ *   minutes after it was written (`archive_mode`, `archive_command` and `archive_timeout` in infra/compose.yaml), from
+ *   the first base backup on.
  * - `takeBaseBackup` runs `pg_basebackup` inside the stack's container into `base/<id>/` of the same volume (a gzipped
  *   tar with the WAL it needs) and writes `info.json` with the times it started and finished and its first WAL file.
  * - `restoreToTime` starts a throwaway PostgreSQL container (the stack's image, no network, the volume read-only, its own

@@ -61,9 +61,9 @@ export function CodeList({ code: { items, total, counts }, view, words, offset, 
             onSearch(typed.trim())
           }}
           role="search"
-          className="flex min-w-0 max-w-xl flex-1 flex-wrap items-end gap-2"
+          className="flex min-w-[min(20rem,100%)] max-w-xl flex-1 flex-wrap items-end gap-2"
         >
-          <div className="flex min-w-48 flex-1 flex-col gap-1">
+          <div className="flex min-w-[min(12rem,100%)] flex-1 flex-col gap-1">
             <label htmlFor={`${id}-search`} className="text-label-sm font-medium">{t('specs.unusedCode.code.search')}</label>
             <input id={`${id}-search`} type="search" value={typed} maxLength={UNUSED_CODE_LIMITS.searchChars} autoComplete="off" spellCheck={false} onChange={(event) => setTyped(event.target.value)} className={SPECS_FIELD} data-unused-search="" />
           </div>

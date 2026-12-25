@@ -125,7 +125,7 @@ function Filters({ filters, people, labelNames, variants = [], onFilters }: Pick
   const labels = [...labelNames].sort((a, b) => a[1].localeCompare(b[1]))
   return (
     <div className="flex min-w-0 flex-wrap items-end gap-3 rounded-lg border border-border bg-sunken p-3 [&>div]:max-w-full [&_select]:max-w-full" role="search" aria-label={t('specs.tests.filters.label')} data-tests-filters="">
-      <div className="flex min-w-48 flex-1 flex-col gap-1">
+      <div className="flex min-w-[min(12rem,100%)] flex-1 flex-col gap-1">
         <label htmlFor={`${id}-q`} className="text-label-sm font-medium">{t('specs.tests.filters.search')}</label>
         <input
           id={`${id}-q`}

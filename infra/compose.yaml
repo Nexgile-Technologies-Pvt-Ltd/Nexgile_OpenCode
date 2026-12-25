@@ -18,8 +18,10 @@ services:
     # OPS-06: point-in-time recovery as the cloud databases have it. Every WAL segment is archived, gzipped, to the
     # pgbackup volume (wal/), at the latest 5 minutes after it was written (archive_timeout, the 5-minute RPO);
     # `bun infra/dr/backup-db.ts --env local` takes the base backups (base/) and prunes both to 14 days, and
-    # `bun infra/dr/restore-db.ts --env local --to <time>` restores from them (docs/cloud/backups.md). The entrypoint
-    # first gives the volume to the postgres user, as Docker makes a new volume's folder root's.
+    # `bun infra/dr/restore-db.ts --env local --to <time>` restores from them (docs/cloud/backups.md). A segment is of
+    # use only after a base backup, so none is kept before the first one is there or is being written: a stack nobody
+    # takes a backup of would fill the disk (7 GB in a day of tests). The entrypoint first gives the volume to the
+    # postgres user, as Docker makes a new volume's folder root's.
     entrypoint:
       - /bin/sh
       - -c
@@ -30,7 +32,7 @@ services:
       - -c
       - archive_mode=on
       - -c
-      - archive_command=gzip -c %p > /var/lib/postgresql/backup/wal/%f.gz.part && mv -f /var/lib/postgresql/backup/wal/%f.gz.part /var/lib/postgresql/backup/wal/%f.gz
+      - archive_command=[ -z "$$(ls -A /var/lib/postgresql/backup/base)" ] || { gzip -c %p > /var/lib/postgresql/backup/wal/%f.gz.part && mv -f /var/lib/postgresql/backup/wal/%f.gz.part /var/lib/postgresql/backup/wal/%f.gz; }
       - -c
       - archive_timeout=300
     environment:
