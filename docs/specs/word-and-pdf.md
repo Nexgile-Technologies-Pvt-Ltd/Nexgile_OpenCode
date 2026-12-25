@@ -23,10 +23,10 @@ accepted text and nothing else.
 
 | Choice | In a Word file | In a PDF |
 |---|---|---|
-| **Open comments** | Each open thread as a Word comment on its words, with its answers | A number at the words, which leads to the thread at the end of the file and back |
+| **Open comments** | Each open thread as a Word comment on its words, with its answers | A number at the words, in the order of the text, which leads to the thread at the end of the file and back |
 | **Open suggestions** | Each open suggestion as a tracked change of the person who made it | Added text underlined, deleted text struck through; the first page says so and names who suggested |
 | **Approvals** | A table at the end: who approved each phase or step, when, and with which note | The same |
-| **Sources** | A table at the end: where each requirement comes from, with the quoted words | The same |
+| **Sources** | A table at the end, in the order of the text: where each requirement comes from, with its number and the quoted words | The same |
 
 A parity plan and a switch-over have none of these choices: the file is the whole list.
 
@@ -137,7 +137,7 @@ Limits of what can be found:
 
 - A comment on a picture of a diagram, or in the table of a component, becomes a comment on the whole document.
 - A comment on the title or the contents goes to the heading it names, as **the text changed since**, or to the whole
-  document where there is no such heading.
+  document where there is no such heading, or where the words it is on stand in more than one place.
 - LibreOffice, Google Docs and Word online save such a file differently. LibreOffice 24.2 was tested; a file saved by Word
   itself was not (#1104).
 

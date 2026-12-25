@@ -22,6 +22,8 @@ export interface PdfPage {
   tree: PdfElement[]
   /** The words that are in no element, such as those of a header. */
   outside: string
+  /** Where each run of words and each picture stands, in points from the left and from the bottom. */
+  boxes: { words: string | null; left: number; bottom: number; right: number; top: number }[]
 }
 
 export interface PdfBookmark {
@@ -97,9 +99,10 @@ export const elements = (tree: readonly PdfElement[]): PdfElement[] => tree.flat
 
 function readPage(page: number, target: (link: number) => string | number): PdfPage {
   const text = raw._FPDFText_LoadPage!(page)
-  const at = raw.wasmExports.malloc(8)
+  const at = raw.wasmExports.malloc(16)
   try {
     const count = raw._FPDFText_CountChars!(text)
+    const boxes: PdfPage['boxes'] = []
     // the words of each piece of marked text, in the order they are drawn (Arabic is drawn from the left)
     const marked = new Map<number, string>()
     const read = (object: number) => {
@@ -107,6 +110,10 @@ function readPage(page: number, target: (link: number) => string | number): PdfP
       const id = raw._FPDFPageObj_GetMarkedContentID!(object)
       const words = raw._FPDFPageObj_GetType!(object) === 1 ? wide((to, size) => raw._FPDFTextObj_GetText!(object, text, to, size)) : ''
       marked.set(id, (marked.get(id) ?? '') + words)
+      if ((raw._FPDFPageObj_GetType!(object) === 1 || raw._FPDFPageObj_GetType!(object) === 3) && raw._FPDFPageObj_GetBounds!(object, at, at + 4, at + 8, at + 12)) {
+        const [left, bottom, right, top] = [0, 4, 8, 12].map((i) => new DataView(raw.HEAPU8.buffer).getFloat32(at + i, true)) as [number, number, number, number]
+        boxes.push({ words: raw._FPDFPageObj_GetType!(object) === 1 ? plainText(words) : null, left, bottom, right, top })
+      }
     }
     for (let i = 0; i < raw._FPDFPage_CountObjects!(page); i++) read(raw._FPDFPage_GetObject!(page, i))
 
@@ -143,6 +150,7 @@ function readPage(page: number, target: (link: number) => string | number): PdfP
       links,
       tree,
       outside: plainText(marked.get(-1) ?? ''),
+      boxes,
     }
   } finally {
     raw.wasmExports.free(at)

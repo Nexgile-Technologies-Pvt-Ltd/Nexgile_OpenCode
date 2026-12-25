@@ -9,7 +9,7 @@ import { textWidthOf, type PageSetup } from './page-layout.ts'
 import { pt, str } from './typst.ts'
 
 /** A piece of a header's or footer's line. */
-export type EdgePiece = { type: 'text'; text: string; bold?: boolean; colour?: string } | { type: 'page' } | { type: 'pages' } | { type: 'picture'; file: string; width: number }
+export type EdgePiece = { type: 'text'; text: string; bold?: boolean; colour?: string } | { type: 'page' } | { type: 'pages' } | { type: 'picture'; file: string; width: number; height: number }
 /** A line of a header or a footer: what stands at its left, in its middle and at its right. */
 export type EdgeLine = [EdgePiece[], EdgePiece[], EdgePiece[]]
 
@@ -20,6 +20,9 @@ export interface PdfLook {
   headingColour: string
   header: EdgeLine[]
   footer: EdgeLine[]
+  /** How far a high header and footer stand from the text, in twentieths of a point; without one, 35 percent of the margin. */
+  headerGap?: number
+  footerGap?: number
 }
 
 /** The colour of the text and the headings where no template names another. */
@@ -49,13 +52,34 @@ function edgePiece(piece: EdgePiece): string {
   return `text(${[...look, str(piece.text)].join(', ')})`
 }
 
-/** The lines of a header or a footer; each side takes the room it needs, and a long one goes over more lines. */
+/**
+ * The lines of a header or a footer; each side takes the room it needs, and a long one goes over more lines. Words beside
+ * a logo keep clear of it, which cannot get narrower: they stand in the middle of the page where they fit there, and in
+ * the middle of what the logo leaves free otherwise.
+ */
 function edge(lines: readonly EdgeLine[]): string {
-  const cell = (pieces: readonly EdgePiece[], side: string) => `align(${side}, { ${pieces.map(edgePiece).join('; ')} })`
-  const row = ([left, middle, right]: EdgeLine) =>
-    middle.length > 0 ? `grid(columns: (1fr, auto, 1fr), column-gutter: 8pt, ${cell(left, 'left')}, ${cell(middle, 'center')}, ${cell(right, 'right')})` : right.length > 0 ? `grid(columns: (1fr, auto), column-gutter: 12pt, ${cell(left, 'left')}, ${cell(right, 'right')})` : cell(left, 'left')
+  const words = (pieces: readonly EdgePiece[]) => `{ ${pieces.map(edgePiece).join('; ')} }`
+  const cell = (pieces: readonly EdgePiece[], side: string) => `align(${side}, ${words(pieces)})`
+  const hasLogo = (pieces: readonly EdgePiece[]) => pieces.some((piece) => piece.type === 'picture')
+  const wide = (pieces: readonly EdgePiece[]) => `measure(${words(pieces)}).width`
+  const beside = (pieces: readonly EdgePiece[]) => (hasLogo(pieces) ? wide(pieces) : pieces.length > 0 ? '1fr' : '0pt')
+  const row = ([left, middle, right]: EdgeLine) => {
+    const logo = hasLogo(left) || hasLogo(right)
+    if (middle.length > 0) {
+      const cells = `column-gutter: 8pt, ${cell(left, 'left')}, ${cell(middle, 'center')}, ${cell(right, 'right')}`
+      if (!logo) return `grid(columns: (1fr, auto, 1fr), ${cells})`
+      const fits = `${wide(middle)} + 2 * calc.max(${wide(left)}, ${wide(right)}) + 16pt <= room.width`
+      return `layout(room => grid(columns: if ${fits} { (1fr, auto, 1fr) } else { (${beside(left)}, 1fr, ${beside(right)}) }, ${cells}))`
+    }
+    if (right.length === 0) return cell(left, 'left')
+    const cells = `column-gutter: 12pt, ${cell(left, 'left')}, ${cell(right, 'right')}`
+    if (!hasLogo(left)) return `grid(columns: (1fr, auto), ${cells})`
+    return `layout(room => grid(columns: if ${wide(left)} + ${wide(right)} + 12pt <= room.width { (1fr, auto) } else { (${wide(left)}, 1fr) }, ${cells}))`
+  }
   return `context { set text(size: 9pt, dir: ltr, fill: rgb("#${MUTED}")); set par(leading: 0.5em, spacing: 0.6em); ${lines.map(row).join('; ')} }`
 }
+
+const gap = (twips: number | undefined): string => (twips === undefined ? '35%' : pt(twips))
 
 /** `look.typ`: what every file of the source starts with. `eastAsian`: the language of its Han characters, for the title and the header. */
 export function lookSource(look: PdfLook, eastAsian: 'ja' | 'ko' | 'zh' | null = null): string {
@@ -99,7 +123,7 @@ export function lookSource(look: PdfLook, eastAsian: 'ja' | 'ko' | 'zh' | null =
   set text(font: ${families(eastAsian)}, size: 10.5pt, lang: tag, region: region, dir: dir, kerning: dir == ltr, fill: ink)
   set page(width: ${pt(look.page.width)}, height: ${pt(look.page.height)},
     margin: (top: ${pt(look.page.margins.top)}, right: ${pt(look.page.margins.right)}, bottom: ${pt(look.page.margins.bottom)}, left: ${pt(look.page.margins.left + look.page.margins.gutter)}),
-    header-ascent: 35%, footer-descent: 35%,
+    header-ascent: ${gap(look.headerGap)}, footer-descent: ${gap(look.footerGap)},
     header: ${edge(look.header)},
     footer: ${edge(look.footer)})
   set par(leading: 0.62em, spacing: 0.95em, justify: false)

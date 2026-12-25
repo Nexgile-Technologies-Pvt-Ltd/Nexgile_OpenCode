@@ -21,6 +21,7 @@ import { ATTACHMENT_IMAGE_TYPES, COMMENT_MENTION, DOCUMENT_FILE_LIMITS, isAttach
 import { placeOfPosition, textBlocks, yjsAdapter } from '@nexgile/spec-editor'
 import type { JSONContent } from '@tiptap/core'
 import { isGatedFlow, type SpecFlow } from '@nexgile/spec-model/flows'
+import { compareAnchorIds, kindOfAnchorId, writtenAnchorId } from '@nexgile/spec-model/source-anchors'
 import { commentAuthor } from '@nexgile/shared/specs/comment-author'
 import { ApiError } from '../../http/errors.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
@@ -256,15 +257,24 @@ async function readContent(tx: OrgTx, env: CollectEnv, userId: string, document:
       const found = yjsAdapter.resolveAnchors(live, loaded.kind, ranges.filter((a) => a.type === 'range'))
       const blocks = textBlocks(node)
       let next = 0
-      content.comments = threads.flatMap((thread, i) => {
-        const at = ranges[i]!.type === 'range' ? (found[next++] ?? null) : undefined
-        return commentOf(thread, at, blocks, dates, t) ?? []
-      })
+      content.comments = threads
+        .flatMap((thread, i) => {
+          const at = ranges[i]!.type === 'range' ? (found[next++] ?? null) : undefined
+          return commentOf(thread, at, blocks, dates, t) ?? []
+        })
+        .sort(inTextOrder)
     }
     return { content, revision: loaded.revision, words: node.textBetween(0, node.content.size, '\n'), leftIds: [] }
   } finally {
     live.destroy()
   }
+}
+
+/** Comments in the order in which a reader meets their numbers: those on the whole document first, then by where their words end. */
+export function inTextOrder(a: Pick<DocFileComment, 'place' | 'endPlace' | 'to'>, b: Pick<DocFileComment, 'place' | 'endPlace' | 'to'>): number {
+  const place = (c: typeof a) => c.endPlace ?? c.place ?? -1
+  const end = (c: typeof a) => c.to ?? Number.MAX_SAFE_INTEGER
+  return place(a) - place(b) || end(a) - end(b)
 }
 
 async function openSuggestions(tx: OrgTx, documentId: string, t: Translate): Promise<DocFileChanges> {
@@ -430,5 +440,13 @@ async function sourceRows(tx: OrgTx, userId: string, document: { id: string; pro
     all.push(...page.items)
     cursor = page.nextCursor ?? undefined
   } while (cursor)
-  return all.filter((s) => !without.has(s.anchor)).map((s) => [s.anchorText, sourceKindWord(s.kind, t), s.readable ? [s.name, s.url].filter(Boolean).join('\n') : t('specs.docFiles.file.sources.hidden'), s.quote ?? s.code?.text ?? (s.passageRemovedAt ? t('specs.docFiles.file.sources.removed', { date: dates.format(new Date(s.passageRemovedAt)) }) : '')])
+  return rowsOfSources(all.filter((s) => !without.has(s.anchor)), dates, t)
+}
+
+/** A row for each source, in the order of the document; a requirement begins with its number, as it stands in the text. */
+export function rowsOfSources(sources: readonly RequirementSource[], dates: Intl.DateTimeFormat, t: Translate): string[][] {
+  const named = (s: RequirementSource) => (kindOfAnchorId(s.anchor) === 'heading' ? s.anchorText : `${writtenAnchorId(s.anchor).id} ${s.anchorText}`)
+  const place = (s: RequirementSource) => (s.readable ? [s.name, s.url].filter(Boolean).join('\n') : t('specs.docFiles.file.sources.hidden'))
+  const words = (s: RequirementSource) => s.quote ?? s.code?.text ?? (s.passageRemovedAt ? t('specs.docFiles.file.sources.removed', { date: dates.format(new Date(s.passageRemovedAt)) }) : '')
+  return [...sources].sort((a, b) => compareAnchorIds(a.anchor, b.anchor)).map((s) => [named(s), sourceKindWord(s.kind, t), place(s), words(s)])
 }

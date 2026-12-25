@@ -5,7 +5,7 @@
  */
 import type { DocFileHead } from './content.ts'
 import { attribute, child, children, descendants, parseXml, type XmlElement } from '../knowledge/convert/xml.ts'
-import { A4 } from './page-layout.ts'
+import { A4, type PageSetup } from './page-layout.ts'
 import { builtInEdges, INK, type EdgeLine, type EdgePiece, type PdfLook } from './pdf-look.ts'
 import { pictureOf } from './pictures.ts'
 import { stylesOfTemplate } from './word-styles.ts'
@@ -17,6 +17,9 @@ const RELATIONSHIPS = 'http://schemas.openxmlformats.org/officeDocument/2006/rel
 const EMU_PER_TWIP = 635
 /** Lines of a header or a footer that are taken over: more would leave no room for text. */
 const MOST_LINES = 8
+/** A line of words of a header, and the room between it and the text and the edge of the page, in twentieths of a point. */
+const LINE_HEIGHT = 240
+const EDGE_GAP = 240
 
 /** `file` stores a picture and answers its name in the source. */
 export async function lookOfTemplate(head: DocFileHead, stored: Uint8Array, file: (bytes: Uint8Array, extension: 'png' | 'jpeg') => string): Promise<PdfLook> {
@@ -27,7 +30,25 @@ export async function lookOfTemplate(head: DocFileHead, stored: Uint8Array, file
     return edge ? await linesOf(edge, template, file) : ours[kind]
   }
   const colours = coloursOf(template)
-  return { page: template.page ?? A4, ...colours, header: await lines('header'), footer: await lines('footer') }
+  const [header, footer] = [await lines('header'), await lines('footer')]
+  return { ...withRoomFor(template.page ?? A4, header, footer), ...colours, header, footer }
+}
+
+/** The page, with a wider margin where a header or footer is too high for the template's, as Word makes it. */
+export function withRoomFor(page: PageSetup, header: readonly EdgeLine[], footer: readonly EdgeLine[]): Pick<PdfLook, 'page' | 'headerGap' | 'footerGap'> {
+  const heightOf = (lines: readonly EdgeLine[]) => lines.reduce((sum, line) => sum + Math.max(LINE_HEIGHT, ...line.flat().map((piece) => (piece.type === 'picture' ? piece.height : 0))), 0)
+  const margin = (lines: readonly EdgeLine[], now: number, fromEdge: number) => {
+    const height = heightOf(lines)
+    // by itself it stands 35 percent of the margin from the text
+    return height + EDGE_GAP <= now * 0.65 ? null : Math.max(now, Math.ceil(fromEdge + height + EDGE_GAP))
+  }
+  const top = margin(header, page.margins.top, page.margins.header)
+  const bottom = margin(footer, page.margins.bottom, page.margins.footer)
+  return {
+    page: { ...page, margins: { ...page.margins, ...(top === null ? {} : { top }), ...(bottom === null ? {} : { bottom }) } },
+    ...(top === null ? {} : { headerGap: EDGE_GAP }),
+    ...(bottom === null ? {} : { footerGap: EDGE_GAP }),
+  }
 }
 
 /** The colours of the text and of a first heading, where the styles name one. */
@@ -127,7 +148,11 @@ async function piecesOf(p: XmlElement, edge: Edge, template: WordTemplate, file:
       const picture = target === undefined ? null : await pictureOf(template.media[target] ?? new Uint8Array(0))
       const extent = child(el, 'extent')
       const width = extent ? Number(attribute(extent, 'cx')) / EMU_PER_TWIP : 0
-      if (picture && width > 0) line[side].push({ type: 'picture', file: file(picture.bytes, picture.extension), width: Math.min(width, template.page.width / 2) })
+      if (picture && width > 0) {
+        const high = (width * picture.height) / picture.width
+        const scale = Math.min(1, template.page.width / 2 / width, template.page.height / 5 / high)
+        line[side].push({ type: 'picture', file: file(picture.bytes, picture.extension), width: width * scale, height: high * scale })
+      }
     }
   }
   return line

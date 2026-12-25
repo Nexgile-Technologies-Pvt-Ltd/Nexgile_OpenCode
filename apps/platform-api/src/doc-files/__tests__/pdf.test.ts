@@ -434,6 +434,55 @@ describe("an organisation's Word template", () => {
   })
 })
 
+describe('words beside a logo in the header', () => {
+  const tab = '<w:r><w:tab/></w:r>'
+  const words = '<w:r><w:t>{{title}}</w:t></w:r>'
+  /** The first page's logo and words of a header whose line has both. */
+  const header = async (title: string, runs: (logo: string) => string) => {
+    const logo = /<w:r>.*<\/w:r>/s.exec(picture('rId9'))![0].replaceAll('cx="360000"', 'cx="1440000"')
+    const template = templateFile({ styles: GERMAN_STYLES, header: `<w:p>${runs(logo)}</w:p>`, relationships: [['rId9', 'image', 'media/logo.png']], parts: { 'word/media/logo.png': PIXEL } })
+    const { boxes, width } = (await pdf('# Design\n\ntext', { template, head: { title } })).pages[0]!
+    const drawn = boxes.find((b) => b.words === null)!
+    const said = boxes.filter((b) => b.words?.trim() && b.bottom > drawn.bottom - 6)
+    return { logo: drawn, left: Math.min(...said.map((b) => b.left)), right: Math.max(...said.map((b) => b.right)), width }
+  }
+  const LONG = 'Country rules that every registry of the alliance has to follow from now on: Requirements'
+
+  test('stand in the middle of the page where they fit, and never on the logo', async () => {
+    const short = await header('Design', (logo) => logo + tab + words)
+    expect((short.left + short.right) / 2).toBeCloseTo((short.logo.left + (short.width - short.logo.left)) / 2, 0)
+    const long = await header(LONG, (logo) => logo + tab + words)
+    expect(long.logo.right - long.logo.left).toBeGreaterThan(100)
+    expect(long.left).toBeGreaterThan(long.logo.right)
+    expect(long.right).toBeLessThan(long.width - 30)
+  })
+
+  test('at the right keep clear of a logo at the left, and words at the left of one at the right', async () => {
+    const right = await header(LONG, (logo) => logo + tab + tab + words)
+    expect(right.left).toBeGreaterThan(right.logo.right)
+    const left = await header(LONG, (logo) => words + tab + tab + logo)
+    expect(left.right).toBeLessThan(left.logo.left)
+  })
+})
+
+test('a logo higher than the margin stands whole on the page, and the text begins under it', async () => {
+  // the picture is as high as it is wide: four centimetres, in a margin of two and a half
+  const logo = picture('rId9').replaceAll('360000', '1440000')
+  const template = templateFile({ styles: GERMAN_STYLES, header: logo, footer: logo, relationships: [['rId9', 'image', 'media/logo.png']], parts: { 'word/media/logo.png': PIXEL } })
+  const { boxes, height } = (await pdf(`# Design\n\n${'text\n\n'.repeat(80)}`, { template })).pages[2]!
+  const [foot, head] = boxes.filter((b) => b.words === null).sort((a, b) => a.bottom - b.bottom) as [(typeof boxes)[number], (typeof boxes)[number]]
+  const words = boxes.filter((b) => b.words?.trim())
+  expect(words.length).toBeGreaterThan(5)
+  expect(head.top).toBeLessThanOrEqual(height)
+  expect(Math.max(...words.map((b) => b.top))).toBeLessThan(head.bottom)
+  expect(foot.bottom).toBeGreaterThanOrEqual(0)
+  expect(Math.min(...words.map((b) => b.bottom))).toBeGreaterThan(foot.top)
+  // an ordinary header leaves the template's own margins as they are
+  const plain = await lookOfTemplate(HEAD, templateFile({ styles: GERMAN_STYLES, header: line('Acme') }), () => '/a.png')
+  expect(plain.headerGap).toBeUndefined()
+  expect(plain.page.margins.top).toBe(1440)
+})
+
 describe('what is added to the file at its end', () => {
   test('a catalog that names thousands of headings is read whole', async () => {
     const made = await pdf(Array.from({ length: 1500 }, (_, i) => `# Heading number ${i}`).join('\n\n'), { head: { appendices: [] } })
