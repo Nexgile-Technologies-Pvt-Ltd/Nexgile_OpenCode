@@ -90,6 +90,17 @@ describe('typing a mention', () => {
     expect(mentionTyped(shown, shown.text.length)).toEqual({ start: 24, query: 'ch' })
   })
 
+  test('a Chinese sentence goes on right behind the name', () => {
+    const named = { '张敏 Zhang Min': ANA, 王芳: BEN }
+    const text = '请@张敏 Zhang Min确认，@王芳也看一下'
+    const body = `请@[张敏 Zhang Min](user:${ANA})确认，@[王芳](user:${BEN})也看一下`
+    // before, both names stayed plain text and nobody was told
+    expect(writtenComment({ text, named })).toBe(body)
+    expect(shownComment(body)).toEqual({ text, named })
+    expect(mentionTyped({ text, named }, text.length)).toBeNull()
+    expect(writtenComment({ text: '@王芳s', named })).toBe('@王芳s')
+  })
+
   test('characters left count the trimmed body against the limit', () => {
     expect(charactersLeft('')).toBe(COMMENT_LIMITS.bodyChars)
     expect(charactersLeft('  hi  ')).toBe(COMMENT_LIMITS.bodyChars - 2)

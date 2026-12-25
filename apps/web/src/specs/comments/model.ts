@@ -111,6 +111,13 @@ export function mentionCandidates(people: readonly MentionCandidate[], query: st
     .slice(0, max)
 }
 
+/**
+ * A letter or digit that goes on the name it stands behind: "@Ben" and an "s" would be another name. A letter of a script
+ * without spaces does not: in "@张敏请确认" the next word begins right behind the name.
+ */
+const NAME_GOES_ON = '(?![\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}\\p{Script=Thai}])[\\p{L}\\p{N}_]'
+const goesOn = new RegExp(`^${NAME_GOES_ON}`, 'u')
+
 /** Whom each name written with an `@` in a text box stands for. */
 export type NamedPeople = Readonly<Record<string, string>>
 
@@ -134,8 +141,7 @@ function named(person: MentionCandidate, before: NamedPeople): { mention: string
 export function shownComment(body: string): ShownComment {
   let people: NamedPeople = {}
   const text = body.replace(COMMENT_MENTION, (written, name: string, userId: string, at: number) => {
-    // "@Ben" and an "s" right after it would be another name
-    if (/^[\p{L}\p{N}_]/u.test(body.slice(at + written.length)) || /[\w.]$/.test(body.slice(0, at))) return written
+    if (goesOn.test(body.slice(at + written.length)) || /[\w.]$/.test(body.slice(0, at))) return written
     const shown = named({ userId, name }, people)
     people = shown.named
     return shown.mention
@@ -148,14 +154,14 @@ export function writtenComment({ text, named: people }: ShownComment): string {
   // the longest first: "Ana Silva" is not "Ana" and a word
   const names = Object.keys(people).sort((a, b) => b.length - a.length)
   if (names.length === 0) return text
-  const mention = new RegExp(`(?<![\\w.])@(${names.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})(?![\\p{L}\\p{N}_])`, 'gu')
+  const mention = new RegExp(`(?<![\\w.])@(${names.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})(?!${NAME_GOES_ON})`, 'gu')
   return text.replace(mention, (_, name: string) => commentMention(people[name]!, name))
 }
 
 /** The mention being typed in the box; none behind a name that was picked. */
 export function mentionTyped({ text, named: people }: ShownComment, caret: number): { start: number; query: string } | null {
   const query = mentionQuery(text, caret)
-  if (query && Object.keys(people).some((name) => query.query.startsWith(name) && !/^[\p{L}\p{N}_]/u.test(query.query.slice(name.length)))) return null
+  if (query && Object.keys(people).some((name) => query.query.startsWith(name) && !goesOn.test(query.query.slice(name.length)))) return null
   return query
 }
 

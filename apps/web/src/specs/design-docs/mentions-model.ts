@@ -134,11 +134,12 @@ export function typedAfterAt(text: string, at: number, caret: number): string {
 
 /**
  * Whether `@` typed at `offset` of a block's text starts a mention: at the start of the block or after a space or an
- * opening bracket or quote, so an address (`ana@example.com`) never opens the picker.
+ * opening bracket or quote, so an address (`ana@example.com`) never opens the picker. Chinese, Japanese and Thai put no
+ * space before a word: there it starts one after any of their letters and marks ("见@").
  */
 export function startsMention(textBefore: string): boolean {
   if (textBefore === '') return true
-  return /[\s([{"'“‘]$/u.test(textBefore)
+  return /[\s([{"'“‘\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{Script=Thai}\uff00-\uff0f\uff1a-\uff20\uff3b-\uff40\uff5b-\uff65]$/u.test(textBefore)
 }
 
 /**

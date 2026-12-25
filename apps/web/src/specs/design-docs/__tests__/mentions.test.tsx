@@ -67,7 +67,9 @@ describe('the link @ writes', () => {
 describe('when @ opens the picker', () => {
   test('at the start of a block or after a space or an opening bracket; never inside a word or an address', () => {
     for (const before of ['', 'See ', 'see (', 'a [', '"', 'line\n']) expect(startsMention(before)).toBe(true)
-    for (const before of ['ana', 'ana.b', 'x1', 'NEX-', ')']) expect(startsMention(before)).toBe(false)
+    // Chinese and Japanese put no space before a word
+    for (const before of ['请见', '见（', '规则，', '客户：', 'こちらは', '第2节。']) expect(startsMention(before)).toBe(true)
+    for (const before of ['ana', 'ana.b', 'x1', 'NEX-', ')', '请写信给ana']) expect(startsMention(before)).toBe(false)
   })
 
   const typeAt = (md: string, kind: SpecDocumentKind, at: (doc: ProseMirrorNode) => number, editable = true) => {
