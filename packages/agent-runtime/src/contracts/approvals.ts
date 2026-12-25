@@ -41,6 +41,11 @@ export interface ApprovalRequest {
    * the package does not ask for one. `askedBy` is `documents-check` then.
    */
   hasOpenDocuments?: boolean
+  /**
+   * The same was done before, and a person has taken it back. So a person says whether it is done once more, also when the package does not
+   * ask for one. `askedBy` is `taken-back-check` then. `attemptId`: what took it back.
+   */
+  takenBack?: { attemptId: string; person: string | null; at: Time }
   /** The condition of that rule, as the package has it: `decimal(${input.amount}) > 500`. Null when it asks every time. */
   because?: string | null
   /** Who started it or in whose name it happens. They cannot approve it, unless `ownAllowed` says so. */
