@@ -58,7 +58,7 @@ export const POLICY = '# Refunds\n\nA refund is paid within 14 days.\n\nRefunds 
 const field = (type: string, more: object = {}) => ({ type, ...more })
 export const openapiOf = (change: (file: { paths: Record<string, Record<string, unknown>>; refund: { properties: Record<string, object>; required: string[] }; answer: { properties: Record<string, object> } }) => void = () => {}): string => {
   const refund = { type: 'object', properties: { invoiceId: field('string'), amount: field('string', { format: 'decimal' }), note: field('string') } as Record<string, object>, required: ['invoiceId', 'amount'] }
-  const answer = { type: 'object', properties: { refundId: field('string'), status: field('string', { enum: ['none', 'booked', 'canceled'] }), note: field('string') } as Record<string, object> }
+  const answer = { type: 'object', properties: { refundId: field('string'), status: field('string', { enum: ['none', 'booked', 'canceled'] }), howOften: field('integer'), note: field('string') } as Record<string, object> }
   const invoice = { type: 'object', properties: { invoiceId: field('string'), amount: field('string', { format: 'decimal' }), iban: field('string'), words: field('string') } }
   const gives = (schema: object) => ({ responses: { 200: { description: 'Done', content: { 'application/json': { schema } } } } })
   const inPath = (name: string) => ({ parameters: [{ name, in: 'path', required: true, schema: field('string') }] })

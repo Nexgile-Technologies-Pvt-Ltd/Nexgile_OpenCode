@@ -2,7 +2,7 @@
  * What becomes of a call: two requests at once, a process that stops on the way, an answer that is lost, a system that says
  * yes and does nothing. Two gateways on one database are two workers.
  */
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { ActionRequest, ActionResult, FoundWrite, RunEvent, RunScope, StopQuestion, ToolCall, ToolConnector } from '../../contracts/index.ts'
 import { sweepArea } from '../../ledger/index.ts'
 import { rejection, until } from '../../testing/cases.ts'
@@ -289,6 +289,35 @@ describe('a system that books twice for one call', () => {
     w.finance.next = ['twice']
     expect(await act(book(scope, { amount: '400.00' }))).toMatchObject({ kind: 'done' })
     expect(await contradictions()).toEqual([null])
+  })
+})
+
+describe('what stands around the calls, such as a recording', () => {
+  afterEach(() => {
+    delete w.parts.aroundCalls
+  })
+
+  test('sees each read and each write as the connector gets it, and hears its answer', async () => {
+    const seen: unknown[] = []
+    w.parts.aroundCalls = async (way, call, send) => {
+      const outcome = await send()
+      seen.push([way, call.operation.path, call.connection, outcome.kind])
+      return outcome
+    }
+    expect(codeOf(await act(book(scope, { invoiceId: 'inv-seen' })))).toBe('done')
+    expect(w.finance.writes).toHaveLength(1)
+    expect(seen).toEqual([['write', '/refunds', 'ledgerly', 'done'], ...w.finance.reads.map(({ operation }) => ['read', operation.path, 'ledgerly', 'done'])])
+  })
+
+  test('can answer in the place of the systems: they hear nothing, not even the question what became of a lost call', async () => {
+    let looked = 0
+    w.finance.findWrite = async () => {
+      looked++
+      return { kind: 'not_found' }
+    }
+    w.parts.aroundCalls = async (way) => (way === 'write' ? silence : { kind: 'done', output: { refundId: 'rf-tape', status: 'booked' }, at: '2027-01-04T09:00:00.000Z', version: null, more: false, notes: [] })
+    expect(await act(book(scope, { invoiceId: 'inv-replayed' }))).toMatchObject({ kind: 'done' })
+    expect([w.finance.writes.length, w.finance.reads.length, looked]).toEqual([0, 0, 0])
   })
 })
 

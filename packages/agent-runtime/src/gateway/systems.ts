@@ -57,9 +57,11 @@ export class Systems {
 
   /**
    * Looks for the work of an attempt by its number, when the connector leaves one beside a record. Null: it does not, or nothing is there
-   * now. Then the check of the package decides, because somebody may have taken the number away.
+   * now. Then the check of the package decides, because somebody may have taken the number away. It decides too while something stands around
+   * the calls: a recording would not hold this look, and its replay must not reach the system.
    */
   async find(asking: Asking, tool: PreparedAction, call: WriteCall): Promise<Evidence | null> {
+    if (this.parts.aroundCalls) return null
     const way = await this.wayTo(asking, tool, { ...call, timeoutMs: READ_WITHIN_MS })
     if ('code' in way || !way.connector.findWrite) return null
     const { connector } = way
@@ -130,7 +132,10 @@ export class Systems {
 
   private async call(way: 'read' | 'write', asking: Asking, tool: PreparedRead | PreparedAction, given: WriteCall & Pick<ToolCall, 'timeoutMs'>): Promise<ToolOutcome> {
     const to = await this.wayTo(asking, tool, given)
-    return 'code' in to ? to : this.inTime(asking, tool, to.call, () => to.connector[way](to.call, asking.signal))
+    if ('code' in to) return to
+    const { aroundCalls } = this.parts
+    const send = (): Promise<ToolOutcome> => to.connector[way](to.call, asking.signal)
+    return this.inTime(asking, tool, to.call, () => (aroundCalls ? aroundCalls(way, to.call, send) : send()))
   }
 
   /** The connector and the call as it gets it, or why nothing can be sent. */
