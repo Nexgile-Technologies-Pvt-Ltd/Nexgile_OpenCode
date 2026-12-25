@@ -172,7 +172,7 @@ differences:
 | This file looks like it holds a credential, so it wasn't attached. Remove it and try again. | A key, token or private key was found in a text file or a prototype. The file is deleted. |
 | No more files can be attached here. | 5 per comment, 20 per work item or test case, 10 per execution of a test run, 1 per proof of a control, 100 per screen of a program without source, or 200 images, prototypes and videos per document. |
 | You've uploaded many files in the last hour. Try again later. | 60 uploads per person an hour. |
-| Your organisation's storage is full | The organisation reached its storage quota. |
+| Your organisation's storage has too little space left | The file does not fit into what the organisation's storage quota has left. |
 | Uploads are paused for now. Try again later. | An operator turned uploads off (`cloud.uploads`). Images already there still show. |
 
 ## Exporting to the repository

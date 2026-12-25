@@ -10,7 +10,7 @@
  *   requests either URL; an image of another organisation in pasted HTML is left out of the paste.
  * - AC4, AC5: a Commenter replies to a thread with two images; a Viewer sees both thumbnails. An Editor attaches a
  *   `.log` file to a work item, which is listed on its page and downloads with the same bytes.
- * - AC11, AC14: past the storage quota Insert image shows "Your organisation's storage is full"; with `cloud.uploads`
+ * - AC11, AC14: past the storage quota Insert image shows "Your organisation's storage has too little space left"; with `cloud.uploads`
  *   off for the organisation "Uploads are paused for now", and the image already there still shows. With storage
  *   unreachable from the browser the placeholder says "Upload failed" with Retry and the Owner sees nothing; once it is
  *   reachable, Retry inserts the image once.

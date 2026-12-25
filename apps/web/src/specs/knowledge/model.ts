@@ -9,7 +9,7 @@
  */
 import { isKnowledgeImageType, KNOWLEDGE_CONTENT_TYPES, KNOWLEDGE_EXTENSIONS, KNOWLEDGE_IMAGE_MAX_BYTES, KNOWLEDGE_LOCKED_REASONS, knowledgePasswordAsked, knowledgeTypeOfName, type KnowledgeContentType, type KnowledgeFile, type KnowledgeHit, type OrgRole, type SpecsRole } from '@nexgile/platform-client'
 import { secretLabel } from '@nexgile/shared/artifacts/secret-patterns'
-import { numberFormat } from '../../format'
+import { activeLanguage, numberFormat } from '../../format'
 import { codeOf, detailNumber, detailString, retryAfterOf } from '../../shell/errors'
 import { personalDataErrorKey } from '../personal-data/model'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
@@ -262,7 +262,8 @@ export function knowledgeProblem(error: unknown): SpecsProblem {
   if (code === 'unsupported_media_type') return { key: detailString(error, 'reason') === 'cannot_read_here' ? 'specs.knowledge.errors.cannotReadHere' : 'specs.knowledge.errors.unsupportedType' }
   // DRD-13: one file's password, whoever enters it
   if (code === 'rate_limited' && detailString(error, 'reason') === 'password_tries') return { key: 'specs.knowledge.errors.passwordTries', values: { count: Math.ceil(retryAfterOf(error) / 60) } }
-  if (code === 'quota_exceeded') return { key: 'specs.knowledge.errors.quotaExceeded' }
+  // files added together are taken together: they can be too much for a storage that is far from full
+  if (code === 'quota_exceeded') return { key: 'specs.knowledge.errors.quotaExceeded', values: { free: sizeWords(Math.max(0, (detailNumber(error, 'limit') ?? 0) - (detailNumber(error, 'used') ?? 0)), activeLanguage()) } }
   if (code === 'feature_disabled') {
     const flag = detailString(error, 'flag')
     if (flag === 'specs.knowledge_folders') return { key: 'specs.knowledge.folders.errors.disabled' }

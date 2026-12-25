@@ -300,7 +300,7 @@ describe('attachmentFailure', () => {
       expect(key).toBe(`specs.editor.attachments.${reason}`)
       expect(typeof messages[key]).toBe('string')
     }
-    expect(messages['specs.editor.attachments.quotaExceeded']).toBe("Your organisation's storage is full")
+    expect(messages['specs.editor.attachments.quotaExceeded']).toBe("Your organisation's storage has too little space left")
     expect(messages['specs.editor.attachments.uploadsPaused']).toBe('Uploads are paused for now. Try again later.')
     expect(messages['specs.editor.attachments.stillChecking']).toBe('Still checking this file')
     expect(messages['specs.editor.attachments.uploadFailed']).toBe('Upload failed')

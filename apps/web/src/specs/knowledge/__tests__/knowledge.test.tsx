@@ -182,6 +182,9 @@ describe('the rules and words', () => {
     expect(words(new PlatformApiError({ status: 415, code: 'unsupported_media_type', message: 'x', details: { reason: 'cannot_read_here' } }))).toStartWith("Old Office, OpenDocument and RTF files and saved emails can't be read here now.")
     expect(words(new PlatformApiError({ status: 403, code: 'feature_disabled', message: 'x' }))).toContain('turned off for now')
     expect(knowledgeProblem(new PlatformApiError({ status: 404, code: 'not_found', message: 'x' })).gone).toBe(true)
+    // the plan's storage: what is left of it, since the files can be too much for a storage that is far from full
+    const storage = knowledgeProblem(new PlatformApiError({ status: 402, code: 'quota_exceeded', message: 'x', details: { limitKey: 'storage.bytes.max', limit: 1_000_000, used: 22_528, resetsAt: null } }))
+    expect(en(storage.key, storage.values)).toBe("The organisation's storage has 955 KB left, which is too little for this. Delete files that nobody needs, or change the plan, before uploading.")
     for (const key of Object.values(PICK_KEYS)) expect(en(key, { name: 'a', max: 20, size: '20 MB' })).not.toBe(key)
     expect(en(PICK_KEYS.imageSize, { name: 'huge.png', size: sizeWords(20 * 1024 * 1024, 'en') })).toBe('huge.png is larger than the 20 MB an image may be.')
   })
