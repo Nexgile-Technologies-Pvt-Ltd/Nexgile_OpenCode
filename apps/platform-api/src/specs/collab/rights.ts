@@ -7,10 +7,11 @@
  * turned read-only (`role`), an approved document turns every connection read-only (`locked`; updates still
  * queued are refused by the next group commit, which reloads everyone with 4409), a deleted document closes with
  * 4404, and a person who may edit again (unlocked, promoted) gets write access back. A person removed from the
- * organisation (PLT-04's `onMemberRemoved`) checks every room of the organisation (`org:<org_id>`).
+ * organisation, or with another role in it (PLT-04's `onMemberRemoved` and `onMemberRoleChanged`), checks every room of
+ * the organisation (`org:<org_id>`): whoever only views the organisation only reads in each of its projects.
  */
 import type { Db, OrgTx } from '@nexgile/db'
-import { registerOnMemberRemoved } from '../../modules/orgs/hooks.ts'
+import { registerOnMemberRemoved, registerOnMemberRoleChanged } from '../../modules/orgs/hooks.ts'
 import { documentAccess } from '../authz.ts'
 import type { RoomRights } from './room.ts'
 
@@ -26,7 +27,7 @@ export async function notifyRightsChanged(tx: OrgTx, projectId: string): Promise
   await tx.named('specs.collab.rights.notify')`select pg_notify(${COLLAB_RIGHTS_CHANNEL}, ${projectId})`
 }
 
-/** In the transaction of a change of rights across an organisation (a member removed): every room of it is checked. */
+/** In the transaction of a change of rights across an organisation (a member removed, or their role changed): every room of it is checked. */
 export async function notifyOrgRightsChanged(tx: OrgTx): Promise<void> {
   await tx.named('specs.collab.rights.notify_org')`select pg_notify(${COLLAB_RIGHTS_CHANNEL}, ${`org:${tx.orgId}`})`
 }
@@ -39,11 +40,14 @@ export function parseRightsPayload(payload: string): RightsScope | null {
   return org && UUID.test(org) ? { orgId: org.toLowerCase() } : null
 }
 
-let removeHook: (() => void) | null = null
+let isRegistered = false
 
-/** PLT-04's `onMemberRemoved`: the removed person's open connections are checked once the removal commits (idempotent). */
+/** PLT-04's hooks: the open connections of a member who was removed or has another role are checked once that commits (idempotent). */
 export function registerCollabRightsHooks(): void {
-  removeHook ??= registerOnMemberRemoved('specs.collab.rights', (tx) => notifyOrgRightsChanged(tx))
+  if (isRegistered) return
+  isRegistered = true
+  registerOnMemberRemoved('specs.collab.rights', (tx) => notifyOrgRightsChanged(tx))
+  registerOnMemberRoleChanged('specs.collab.rights', (tx) => notifyOrgRightsChanged(tx))
 }
 
 /** The rights of a room's connected people now: one transaction of the document's organisation. */

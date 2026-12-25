@@ -87,7 +87,8 @@ person finds it under **Shared with me** on the Specs home and opens it at `/o/<
 - It never gives anything on the project: the project, its members, its other documents, its activity and events,
   and the reads across documents (links and backlinks, checks, knowledge links) answer 404 as before. Accepting or
   rejecting a suggestion, resolving others' comments and editing take a project role.
-- An organisation **viewer** counts as **Viewer** whatever the share says, as on a project. Only members of the
+- An organisation **viewer** counts as **Viewer** whatever the share says, as on a project. Whoever is made one while a
+  document is open there can only read it within two seconds, and write again when they are more than a viewer again. Only members of the
   organisation can be given a share (422 `not_org_member`), and someone who leaves the organisation loses it.
 - A document is shared with at most 100 people (422 `limit_reached`, `shares_per_document`).
 - Shared people are not project members: they cannot be mentioned in a comment (422 `mention_not_member`) and get no

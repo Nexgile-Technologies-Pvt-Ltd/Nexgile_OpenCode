@@ -812,6 +812,30 @@ describe('two instances (M3: fan-out, presence, server changes, rights)', () => 
     one.ws.close()
   })
 
+  test('made a viewer of the organisation: read-only on both instances within 2 s, whatever the role in the project is; an editor again: writes again', async () => {
+    const doc = docs[11]!
+    const open = async (base: string) => {
+      const r = raw(socketUrl(await ticketFor(P.r1, doc.id), doc.id, base), { origin: ORIGIN, cookie: P.r1.cookie })
+      expect(await r.opened).toBe(true)
+      return r
+    }
+    const both = [await open(wsBase), await open(wsBase2)]
+    await until(() => both.every((r) => r.syncFrames > 0), 'synced')
+    const become = async (role: string) => expect((await w.call(P.owner, 'PATCH', `/api/v1/orgs/${A}/members/${P.r1.userId}`, { role })).status).toBe(200)
+    const started = Date.now()
+    await become('viewer')
+    await until(() => both.every((r) => r.access.at(-1) === 'read-only:role'), 'read-only on both', 3000)
+    expect(Date.now() - started).toBeLessThan(2000)
+    const before = await newestUpdateId(doc.id)
+    append(both[1]!.doc, doc.kind, 'Written by a viewer.')
+    both[1]!.send(syncMsg(2, Y.encodeStateAsUpdate(both[1]!.doc)))
+    expect((await both[1]!.closed).code).toBe(CLOSE.reload)
+    expect(await newestUpdateId(doc.id)).toBe(before)
+    await become('editor')
+    await until(() => both[0]!.access.at(-1) === 'write:granted', 'write again', 3000)
+    both[0]!.ws.close()
+  })
+
   test('removed from the project or the organisation: closed with 4403 on both instances within 2 s; the event stream ends', async () => {
     const doc = docs[12]!
     const open = async (who: Person, base: string) => {
