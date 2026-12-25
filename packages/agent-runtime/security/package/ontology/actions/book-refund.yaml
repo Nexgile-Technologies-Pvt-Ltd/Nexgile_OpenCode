@@ -8,7 +8,7 @@ input:
   properties:
     invoiceId: { type: string, minLength: 1, maxLength: 200 }
     amount: { type: string, format: decimal, currency: EUR }
-    reason: { type: string, maxLength: 5000 }
+    reason: { type: string, maxLength: 20000 }
   required: [invoiceId, amount]
 output: { type: object, properties: { refundId: { type: string } }, required: [refundId] }
 effect: reversible

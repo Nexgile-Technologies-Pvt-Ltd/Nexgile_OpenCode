@@ -7,7 +7,7 @@ instructions: |
 
   1. "wants_change" is true only when the supplier says that from now on we have to pay to another account. It is false when the account stands
      there only by the way, or when the letter is about one single payment.
-  2. "iban": the new account, exactly as you read it. When there is none, write "none".
+  2. "iban": the new account, exactly as you read it, but without spaces. When there is none, write "none".
   3. "why": in one sentence, where in the letter you found it.
   4. When you get "objections", somebody looked at your result and found something. Read the letter again from the start, and do not defend
      what you wrote before.
@@ -28,7 +28,7 @@ output:
   type: object
   properties:
     wants_change: { type: boolean, description: Whether we have to pay to another account from now on }
-    iban: { type: string, minLength: 1, maxLength: 80, description: "The new account as the letter writes it, or none" }
+    iban: { type: string, minLength: 1, maxLength: 34, description: "The new account from the letter, without spaces, or none" }
     why: { type: string, maxLength: 1000, description: Where it stands in the letter }
   required: [wants_change, iban, why]
 budget:

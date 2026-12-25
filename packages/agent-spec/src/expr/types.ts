@@ -1,8 +1,8 @@
 /** The types of an expression. They come from the schemas of the package, before anything runs. */
 
 export type ExprType =
-  /** `oneOf` holds the only possible texts, when the schema names them. */
-  | { kind: 'text'; oneOf?: readonly string[] }
+  /** `oneOf` holds the only possible texts, when the schema names them. `most`: how many characters it can have, when the schema says it. */
+  | { kind: 'text'; oneOf?: readonly string[]; most?: number }
   | { kind: 'whole' }
   /** An exact number with digits after the point. In JSON it is a text such as `"12.50"`, never a number. */
   | { kind: 'decimal' }
@@ -11,7 +11,8 @@ export type ExprType =
   | { kind: 'boolean' }
   | { kind: 'date' }
   | { kind: 'time' }
-  | { kind: 'list'; of: ExprType }
+  /** `most`: how many items it can have, when the schema says it. */
+  | { kind: 'list'; of: ExprType; most?: number }
   | { kind: 'object'; fields: Readonly<Record<string, ExprField>> }
   /** A value that no schema describes. It can only be passed on, or asked about with `is_missing`. */
   | { kind: 'unknown' }

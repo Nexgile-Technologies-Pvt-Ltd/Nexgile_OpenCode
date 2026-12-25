@@ -10,7 +10,7 @@ import { evaluate } from './evaluate.ts'
 import type { ExprResult, ExprValues } from './evaluate.ts'
 import { notationWarnings } from './notation.ts'
 import type { ExprProblem } from './problem.ts'
-import { whyNotInto } from './schema-types.ts'
+import { whyNotInto, whyTooLong } from './schema-types.ts'
 import { sayType } from './types.ts'
 import type { ExprType, ExprTypes } from './types.ts'
 import type { Json } from './values.ts'
@@ -119,6 +119,8 @@ export function checkValue(json: Json, types: ExprTypes, into?: DataSchema): Val
       found.errors.push(...errors.map((error) => ({ ...error, path })))
       const why = template && schema ? whyNotInto(template.type, schema) : null
       if (why) complain('wrong_type', why, path, value.length)
+      const tooLong = template && schema && !why ? whyTooLong(template.type, schema) : null
+      if (tooLong) found.warnings.push({ code: 'may_be_too_long', message: tooLong, from: 0, to: value.length, path })
       const checked: CheckedValue = template ? { kind: 'template', template } : { kind: 'fixed', json: null }
       // a field that is only this reference is left out when there is no value
       if (isField && template && isAlone(template) && warnings.length > 0) return { checked, type: template.type, mayBeMissing: warnings[0]! }

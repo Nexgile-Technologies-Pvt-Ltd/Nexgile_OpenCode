@@ -45,7 +45,7 @@ describe('FINAL_NOT_LAST', () => {
     // in the other branch
     expect(codes('complaints', swap(COMPLAINT, '        - { id: not-sent,', `      ${unmark('other')}        - { id: not-sent,`))).toEqual([])
     // the reaction to a failure of the letter
-    const reaction = swap(SEND, '      steps:\n        - id: tell', `      steps:\n      ${unmark('undo').replace('input.complaintId', 'input.letterId')}        - id: tell`)
+    const reaction = swap(SEND, '      steps:\n        - id: tell', `      steps:\n      ${unmark('undo').replace('${input.complaintId}', 'inv-1')}        - id: tell`)
     const allowed = swap(POLICY, 'principal == Workflow::"send-answer", action == Action::"send-letter"', 'principal == Workflow::"send-answer", action in [Action::"send-letter", Action::"unmark-invoice"]')
     expect(codes('complaints', reaction, allowed)).toEqual([])
   })

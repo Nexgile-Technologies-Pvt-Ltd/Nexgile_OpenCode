@@ -2,6 +2,7 @@
 import { swap, type Change, type Example } from './example.ts'
 
 const REFUND = 'workflows/refund.yaml'
+const READER = 'agents/letter-reader.yaml'
 const BOOK = 'ontology/actions/book-refund.yaml'
 
 /** Another approval for the action "book-refund". */
@@ -37,6 +38,7 @@ export const EXPRESSION_EXAMPLES: readonly Example[] = [
       invoiceId: \${input.invoiceId}
     on_failure: continue
 `), { file: REFUND, path: 'steps[2].with.status' }),
+  one('may_be_too_long', 'a-long-letter', swap(READER, 'letter: { type: string, maxLength: 20000 }', 'letter: { type: string, maxLength: 5000 }'), { file: REFUND, path: 'steps[0].with.letter' }),
   one('missing', 'a-value-that-is-needed', swap(REFUND, `      amount: \${steps.read-letter.output.amount}
       status: \${steps.invoice.output.status}
 `, `      status: \${steps.invoice.output.status}

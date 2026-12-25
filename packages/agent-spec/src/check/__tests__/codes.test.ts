@@ -41,7 +41,7 @@ test('what the page shows as the repair leaves no finding', () => {
 test('every code has an example, and each safety code has five', () => {
   const inExpressions = {
     empty: 1, too_long: 1, too_deep: 1, unexpected: 1, unfinished: 1, bad_number: 1, bad_text: 1, bad_date: 1, bad_reference: 1, other_notation: 1, mixed_and_or: 1, chained_comparison: 1, unknown_reference: 1, unknown_field: 1, unknown_function: 1,
-    wrong_type: 1, wrong_arguments: 1, wrong_currency: 1, never_equal: 1, bad_pattern: 1, may_be_missing: 1, missing: 1, wrong_value: 1, division_by_zero: 1, endless_number: 1, too_large: 1, too_much_work: 1, bad_time_zone: 1,
+    wrong_type: 1, wrong_arguments: 1, wrong_currency: 1, never_equal: 1, bad_pattern: 1, may_be_missing: 1, may_be_too_long: 1, missing: 1, wrong_value: 1, division_by_zero: 1, endless_number: 1, too_large: 1, too_much_work: 1, bad_time_zone: 1,
   } satisfies Record<ExprCode, 1>
   const ofFiles = Object.keys(FILE_CODES)
   expect(Object.keys(EXPRESSION_CODES).sort()).toEqual(Object.keys(inExpressions).filter((code) => !NEVER_IN_A_CHECK.includes(code as ExprCode)).sort())

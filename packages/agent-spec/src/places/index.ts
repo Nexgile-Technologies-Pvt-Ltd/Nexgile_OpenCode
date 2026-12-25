@@ -38,7 +38,8 @@ interface PlaceBase {
 export type Place = PlaceBase &
   (
     /** `result`: what the place needs. */
-    | { form: 'expression'; text: string; result: ReadonlyArray<ExprType['kind']>; currency?: string }
+    /** `most`: how many items the list may have here. */
+    | { form: 'expression'; text: string; result: ReadonlyArray<ExprType['kind']>; currency?: string; most?: number }
     | { form: 'template'; text: string; result: ReadonlyArray<ExprType['kind']> }
     /** `into`: the shape of the one who receives it. */
     /** `kinds`: what each field can be alone, where no schema says it. */
@@ -216,7 +217,7 @@ class WorkflowPlaces {
         step.branches.forEach((branch, index) => this.list(branch.steps, [...path, 'branches', index, 'steps'], around))
         return
       case 'each': {
-        this.places.push({ form: 'expression', path: [...path, 'items'], text: step.items, types, result: ['list'] })
+        this.places.push({ form: 'expression', path: [...path, 'items'], text: step.items, types, result: ['list'], most: step.max })
         const { type } = checkExpression(step.items, types)
         // what is known about an item of a loop around this one says nothing about the items here
         const there = around.there && new Set([...around.there].filter((name) => !/^\$\{item\b/.test(name)))
@@ -433,6 +434,9 @@ export function checkPlace(place: Place): PlaceCheck {
       const { errors, warnings, references, expression, type } = checkExpression(place.text, place.types, { result: place.result })
       if (type?.kind === 'money' && place.currency !== undefined && type.currency !== null && type.currency !== place.currency) {
         errors.push({ code: 'wrong_currency', message: `This amount is in ${type.currency}, and the limit counts ${place.currency}. Nothing is converted.`, from: 0, to: place.text.length })
+      }
+      if (type?.kind === 'list' && type.most !== undefined && place.most !== undefined && type.most > place.most) {
+        warnings.push({ code: 'may_be_too_long', message: `This list can have ${type.most} items, and "max" is ${place.most}. A longer one stops the run. Write "maxItems: ${place.most}" in the schema where it comes from, or a larger "max".`, from: 0, to: place.text.length })
       }
       return { errors: at(errors), warnings: at(warnings), references, checked: expression && errors.length === 0 ? { form: 'expression', checked: expression } : null }
     }

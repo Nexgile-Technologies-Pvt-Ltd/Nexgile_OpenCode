@@ -8,7 +8,7 @@ export function typeOfData(schema: DataSchema): ExprType {
   switch (schema.type) {
     case 'integer': return { kind: 'whole' }
     case 'boolean': return { kind: 'boolean' }
-    case 'array': return { kind: 'list', of: typeOfData(schema.items) }
+    case 'array': return { kind: 'list', of: typeOfData(schema.items), ...(schema.maxItems !== undefined && { most: schema.maxItems }) }
     case 'object': return {
       kind: 'object',
       fields: Object.fromEntries(Object.entries(schema.properties).map(([name, field]) => [name, fieldOfData(field, schema.required?.includes(name) ?? false)])),
@@ -20,7 +20,8 @@ export function typeOfData(schema: DataSchema): ExprType {
         if (schema.currency !== undefined) return { kind: 'money', currency: schema.currency }
         return schema.currency_field === undefined ? { kind: 'decimal' } : { kind: 'money', currency: null, currencyField: schema.currency_field }
       }
-      return schema.enum ? { kind: 'text', oneOf: schema.enum } : { kind: 'text' }
+      if (schema.enum) return { kind: 'text', oneOf: schema.enum }
+      return { kind: 'text', ...(schema.maxLength !== undefined && { most: schema.maxLength }) }
   }
 }
 
@@ -61,3 +62,25 @@ export function whyNotInto(type: ExprType, schema: DataSchema): string | null {
     default: return type.kind === wanted.kind ? null : wrong()
   }
 }
+
+/**
+ * Why a value of this type can be longer than the schema takes, or null. Only where both say a length: then the value fits as long as it is
+ * short, and the first long one stops the run.
+ */
+export function whyTooLong(type: ExprType, schema: DataSchema): string | null {
+  if (type.kind === 'text' && schema.type === 'string') return tooMany(type.most, schema.maxLength, 'text', 'characters', 'maxLength')
+  if (type.kind === 'list' && schema.type === 'array') return tooMany(type.most, schema.maxItems, 'list', 'items', 'maxItems') ?? within('In its items', whyTooLong(type.of, schema.items))
+  if (type.kind !== 'object' || schema.type !== 'object') return null
+  for (const [name, field] of Object.entries(type.fields)) {
+    const why = Object.hasOwn(schema.properties, name) ? whyTooLong(field.type, schema.properties[name]!) : null
+    if (why) return within(`In its field "${name}"`, why)
+  }
+  return null
+}
+
+const within = (where: string, why: string | null): string | null => why && `${where}: ${why.charAt(0).toLowerCase()}${why.slice(1)}`
+
+const tooMany = (can: number | undefined, taken: number | undefined, what: string, of: string, word: string): string | null =>
+  can === undefined || taken === undefined || can <= taken
+    ? null
+    : `This ${what} can have ${can} ${of}, and only ${taken} are taken here. A longer one stops the run. Write "${word}: ${taken}" in the schema where it comes from, or a larger number in the schema that takes it.`
