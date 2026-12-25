@@ -162,7 +162,11 @@ describe('the sittings', () => {
     expect(text).toContain('300 changes in one sitting')
     expect(text).toContain('Each of its 40 versions')
   })
-  test('of one version is that version', () => {
+  test('of one version is that version, also when others were put together in it', () => {
+    const alone = rows(sitting(9, 9, { changes: 5, before: 2, marks: ['release'], last: version(9, { previous: 2, standsFor: 5 }) }))
+    expect(alone).toContain('data-version="9"')
+    expect(alone).not.toContain('data-sitting="')
+    expect(words(alone)).toContain('5 changes of one sitting were put together here.')
     const text = rows(sitting(3, 3), sitting(2, 2, { last: version(2, { restoredFrom: 1 }) }))
     expect(text).not.toContain('data-sitting="')
     expect(text).not.toContain('aria-expanded')
