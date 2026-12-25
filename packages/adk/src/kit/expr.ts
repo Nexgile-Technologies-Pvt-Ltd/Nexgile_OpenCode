@@ -9,7 +9,7 @@
  */
 import type { DataSchema } from '@nexgile/agent-spec/schema'
 import { placeIn, type CodePlace } from './place.ts'
-import { dataOf, objectOf, type Day, type DecimalText, type FieldSpec, type Holds, type HoldsOf, type Shape } from './data.ts'
+import { dataOf, objectOf, type Day, type DecimalText, type Fields, type FieldSpec, type Holds, type HoldsOf, type Shape } from './data.ts'
 
 // --- What the types say -------------------------------------------------------------------------------------------------------------------
 
@@ -153,8 +153,14 @@ type ExprOfHolds<What> = What extends { kind: 'text'; of: infer Of extends strin
                 ? ObjectExpr<Inside>
                 : never
 
-/** The object that stands for a field of this kind in an expression. */
-export type ExprOf<Spec> = ExprOfHolds<HoldsOf<Spec>>
+/**
+ * The object that stands for a field of this kind in an expression.
+ *
+ * Where the kind is not known, it is a value without a schema, which lets everything through. This is on purpose: when a description has
+ * a mistake at another place, such as a field that is missing, TypeScript checks the functions in it without the kinds of the fields.
+ * With a strict type they would all be marked, and the real mistake would stand at the end of a long message or not at all.
+ */
+export type ExprOf<Spec> = [FieldSpec] extends [Spec] ? UnknownExpr : ExprOfHolds<HoldsOf<Spec>>
 
 /** A fixed value that fits a field of this kind. */
 export type FixedOf<What> = What extends { kind: 'text'; of: infer Of extends string }
@@ -624,8 +630,8 @@ export function largest<T extends NumberLike | DateExpr | TimeExpr>(first: T, ..
 // --- For the functions that build a package ------------------------------------------------------------------------------------------------
 
 /** The object that stands for a value of the case: `root('input', { amount: 'decimal' }, 'the input of the action "book-refund"')`. */
-export function root(path: string, shape: Shape | DataSchema | undefined, of: string): never {
-  const schema = shape === undefined ? undefined : typeof (shape as DataSchema).type === 'string' && ['string', 'integer', 'boolean', 'array', 'object'].includes((shape as DataSchema).type) && isSchema(shape) ? (shape as DataSchema) : objectOf(shape as Shape)
+export function root(path: string, shape: Fields | DataSchema | undefined, of: string): never {
+  const schema = shape === undefined ? undefined : typeof (shape as DataSchema).type === 'string' && ['string', 'integer', 'boolean', 'array', 'object'].includes((shape as DataSchema).type) && isSchema(shape) ? (shape as DataSchema) : objectOf(shape as Fields)
   const inner: Inner = { node: { kind: 'ref', path }, kind: kindOf(schema), schema, of, used: true }
   return term(inner) as never
 }

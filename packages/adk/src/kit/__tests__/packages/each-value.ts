@@ -1,0 +1,154 @@
+/**
+ * Each fixed value and each form of a value that the two packages next to it do not write: every kind of text, every state of an entry,
+ * every way to find a source, every comparison of a table read, every kind of cell in a table of decisions, every fault of a test.
+ * The types of the kit are written by hand. That this file compiles shows that they take each value that the format takes.
+ * It is no sensible process: the format can read it, and its checks find a lot in it (an action on a draft, no policy).
+ */
+import { action, agent, agentPackage, date, dateTime, email, file, link, money, object, read, role, rule, testCase, time, workflow } from '@nexgile/adk'
+
+const LEAD = role('store-lead')
+const OWNED = { owner: LEAD, valid: { from: '2027-01-01', until: null } } as const
+const FOUND = { kind: 'tool', ref: 'stock' } as const
+const PART_ID = { partId: 'text' } as const
+
+export const part = object('part', {
+  key: ['partId'],
+  fields: { partId: 'text', boughtOn: date(), seenAt: dateTime(), opensAt: time(), mail: email(), sheet: file(), count: 'integer', spare: 'boolean' },
+  state: 'draft',
+  ...OWNED,
+  source: { ...FOUND, foundBy: { method: 'key' } },
+})
+
+export const shelf = object('shelf', { key: ['shelfId'], fields: { shelfId: 'text', partId: 'text', cold: 'boolean' }, state: 'outdated', ...OWNED, source: { ...FOUND, foundBy: { method: 'description' } } })
+
+// one link for each word about how many there are on each side, and for each kind of value that says when a link holds
+export const partShelf = link('part-shelf', { from: { object: part, fields: ['partId'] }, to: { object: shelf, fields: ['partId'] }, many: 'to', when: { field: 'spare', equals: true }, state: 'approved', ...OWNED, source: [{ ...FOUND, foundBy: { method: 'person' } }, { kind: 'person', ref: 'The lead of the store' }] })
+export const shelfPart = link('shelf-part', { from: { object: shelf, fields: ['partId'] }, to: { object: part, fields: ['partId'] }, many: 'both', when: { field: 'shelfId', equals: 'a-1' }, state: 'approved', ...OWNED, source: FOUND })
+export const partPart = link('part-part', { from: { object: part, fields: ['partId'] }, to: { object: part, fields: ['partId'] }, many: 'none', state: 'approved', ...OWNED, source: FOUND })
+
+export const hasPart = read('has-part', { connection: 'stock', call: { method: 'HEAD', path: '/parts/{partId}' }, input: PART_ID, output: {}, state: 'approved', ...OWNED, source: [FOUND, { kind: 'code', ref: 'stock' }] })
+
+export const findParts = read('find-parts', {
+  connection: 'warehouse',
+  // every comparison that a read of a table knows
+  call: ({ input }) => ({
+    table: 'store.parts',
+    columns: { partId: 'PART_NO' },
+    where: [
+      { column: 'PART_NO', is: 'not_equals', value: input.partId },
+      { column: 'COUNT', is: 'less', value: 100 },
+      { column: 'COUNT', is: 'at_most', value: 99 },
+      { column: 'COUNT', is: 'more', value: 0 },
+      { column: 'COUNT', is: 'at_least', value: 1 },
+      { column: 'KIND', is: 'one_of', value: ['screw', 'nut'] },
+      { column: 'NAME', is: 'begins_with', value: 'M' },
+      { column: 'SHELF', is: 'is_not_empty' },
+    ],
+    person: 'row_rules',
+    order: [{ column: 'PART_NO', direction: 'up' }],
+    limit: 10,
+  }),
+  input: PART_ID,
+  output: { partId: 'text' },
+  state: 'approved',
+  ...OWNED,
+  source: FOUND,
+})
+
+export const findByQuery = read('find-by-query', { connection: 'warehouse', call: { query: 'select PART_NO as "partId" from store.parts where PART_NO = :partId', person: 'row_rules', limit: 1 }, input: PART_ID, output: { partId: 'text' }, state: 'approved', ...OWNED, source: FOUND })
+
+export const mayOrder = rule('may-order', {
+  input: { spare: 'boolean', count: 'integer', boughtOn: date() },
+  output: { yes: 'boolean' },
+  table: {
+    fits: 'first',
+    rows: [
+      // a cell that is yes or no, a list of numbers, a range of whole numbers, and a range of days
+      { id: 'spare', when: { spare: true, count: [1, 2, 3] }, then: { yes: true } },
+      { id: 'few', when: { spare: [true, false], count: { more: 3, atMost: 9 } }, then: { yes: true } },
+      { id: 'some', when: { count: { atLeast: 10, less: 100 } }, then: { yes: false } },
+      { id: 'new', when: { boughtOn: { more: '2026-12-31', atMost: '2027-12-31' } }, then: { yes: false } },
+      { id: 'old', when: { boughtOn: { atLeast: '2026-01-01', less: '2026-12-31' } }, then: { yes: false } },
+    ],
+    otherwise: { yes: false },
+  },
+  state: 'approved',
+  ...OWNED,
+  source: [FOUND, { kind: 'person', ref: 'The lead of the store' }],
+})
+
+const COMMON = {
+  object: part,
+  connection: 'stock',
+  input: PART_ID,
+  effect: 'final',
+  key: ['${run.caseId}'],
+  keySentAs: 'none',
+  check: { read: hasPart, expect: 'true' },
+  limit: { max: 'none', reason: 'One part more or less does not matter.' },
+  state: 'approved',
+  ...OWNED,
+} as const
+
+export const putPart = action('put-part', { ...COMMON, call: { method: 'PUT', path: '/parts/{partId}' }, approval: { when: 'always', by: LEAD, people: 1, deadline: '1d', standIn: role('store-head') }, source: [FOUND, { kind: 'person', ref: 'The lead of the store' }] })
+export const dropPart = action('drop-part', { ...COMMON, call: { method: 'DELETE', path: '/parts/{partId}' }, approval: { when: 'never', reason: 'It can be put back.' }, source: FOUND })
+export const notePart = action('note-part', { ...COMMON, connection: 'desk', call: ({ input }) => ({ table: 'incident', change: 'create', values: { part: input.partId } }), approval: { when: 'never', reason: 'It is only a note.' }, source: FOUND })
+
+export const keeper = agent('keeper', {
+  role: 'You keep the store of spare parts.',
+  instructions: 'Say with the tool read:has-part whether the part is there.',
+  model: 'main',
+  mode: 'read',
+  tools: [hasPart],
+  input: PART_ID,
+  output: { there: 'boolean' },
+  budget: { money: money('0.10', 'EUR') },
+  maxModelCalls: 5,
+})
+
+export const store = workflow(
+  'store',
+  {
+    timeZone: 'UTC',
+    case: { key: ({ input }) => input.partId },
+    triggers: [
+      { id: 'by-event', kind: 'event', proof: 'signature' },
+      { id: 'at-night', kind: 'schedule', cron: '0 3 * * *', whenMissed: 'never', input: { partId: 'all' } },
+    ],
+    input: PART_ID,
+    deadline: '1d',
+  },
+  (w) => {
+    const with_ = { partId: w.input.partId }
+    w.read('find', findParts, with_)
+    w.read('find-again', findByQuery, with_)
+    w.rule('judge', mayOrder, { spare: true, count: 1, boughtOn: '2026-06-01' })
+    w.agent('keep', keeper, with_)
+    w.action('put', putPart, with_, { onFailure: 'stop' })
+    w.action('drop', dropPart, with_, { onFailure: 'continue' })
+    w.action('note', notePart, with_)
+    w.ask('ask', { to: LEAD, question: 'Is the part there?', form: [{ id: 'there', label: 'There', kind: 'choice', options: [{ value: 'yes', label: 'Yes' }] }], deadline: '1d' })
+    w.end('stored')
+  },
+)
+
+const FAULTS = ['lost_answer', 'late', 'twice', 'error_500', 'limit_429', 'wrong_shape'] as const
+
+export const waits = testCase('waits', {
+  workflow: store,
+  input: { partId: 'p-1' },
+  answers: [{ step: 'put', by: LEAD, answer: 'yes' }],
+  faults: FAULTS.map((fault) => ({ connection: 'stock', fault })),
+  expect: { state: 'waiting' },
+})
+
+export default agentPackage({
+  name: 'each-value',
+  version: '1.0.0',
+  title: 'Each value',
+  description: 'Each fixed value and each form of a value that the format takes.',
+  owner: LEAD,
+  connections: { stock: { kind: 'http', access: 'itself' }, warehouse: { kind: 'sql', access: 'person' }, desk: { kind: 'servicenow', access: 'itself' } },
+  models: { main: { testedWith: 'maker/model-large-1' } },
+  contents: [store, partShelf, shelfPart, partPart, waits],
+})

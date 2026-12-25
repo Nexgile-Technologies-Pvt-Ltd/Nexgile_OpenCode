@@ -8,7 +8,7 @@
  */
 import { formShape, type FormField } from '@nexgile/agent-spec/schema'
 import type { AgentEntry } from './agent.ts'
-import { dataOf, objectOf, type DecimalText, type Day, type Duration, type FieldSpec, type OptionalNames, type Shape } from './data.ts'
+import { dataOf, objectOf, type DecimalText, type Day, type Described, type Duration, type Fields, type FieldSpec, type OptionalNames, type Shape } from './data.ts'
 import { DescriptionError, isGroup, makeEntry, needs, only, said, titleOf, type Compiler, type Entry, type Ref, type Role } from './entry.ts'
 import { conditionText, describing, expressionText, itemsOf, passedOn, root, runRoot, templateText, touch, type AnyExpr, type Condition, type ExprOf, type IntegerExpr, type ListExpr, type ObjectExpr, type RunExpr, type UnknownExpr, type ValueFor } from './expr.ts'
 import type { ActionEntry, ReadEntry, RuleEntry, Sent } from './map.ts'
@@ -176,7 +176,7 @@ export interface StepBuilder<I extends Shape = Shape> {
    * @example
    * w.wait('cool-off', { for: '2d' })
    */
-  wait<const O extends Shape = {}>(id: string, what: ({ for: Duration } | { until: AnyExpr | string } | { event: string; key: AnyExpr | string; deadline: Duration; output?: O }) & StepOptions<I>): Step<ObjectExpr<O>>
+  wait<const O extends Shape = {}>(id: string, what: ({ for: Duration } | { until: AnyExpr | string } | { event: string; key: AnyExpr | string; deadline: Duration; output?: Described<O> }) & StepOptions<I>): Step<ObjectExpr<O>>
   /**
    * Calls a function of the company that only reads or calculates.
    * @example
@@ -208,7 +208,7 @@ export interface WorkflowSpec<I extends Shape> {
   /** What starts it. Without it, only other workflows use it. */
   triggers?: readonly Trigger[]
   /** What is known at the start. */
-  input: I
+  input: Described<I>
   /** After this time the case is overdue: the run ends, and "onFailure" is done. */
   deadline: Duration
   /** What is done when the run fails or is overdue. */
@@ -218,6 +218,8 @@ export interface WorkflowSpec<I extends Shape> {
 }
 
 export interface WorkflowEntry<I extends Shape = Shape> extends Entry<'workflows'> {
+  // named again and first: when an entry of another kind is given, TypeScript then says which kind it is and which one is asked for
+  readonly part: 'workflows'
   readonly input: I
 }
 
@@ -237,7 +239,7 @@ export interface WorkflowEntry<I extends Shape = Shape> extends Entry<'workflows
  * })
  */
 export function workflow<const I extends Shape>(id: string, spec: WorkflowSpec<I>, steps: (steps: StepBuilder<I>) => void | { readonly [name: string]: Sent }): WorkflowEntry<I> {
-  return makeEntry('workflows', id, { input: spec?.input }, (compiler) => {
+  return makeEntry('workflows', id, { input: spec?.input as I }, (compiler) => {
     needs(spec, 'timeZone', 'case', 'input', 'deadline')
     only(spec, 'A workflow', WORKFLOW_FIELDS)
     if (typeof steps !== 'function') throw new DescriptionError('The third argument of workflow() is the function that writes the steps down: (w) => { w.agent(…); w.end(…) }.')
@@ -288,7 +290,7 @@ class Whole {
   private readonly open: Builder[] = []
   constructor(
     readonly id: string,
-    readonly input: Shape,
+    readonly input: Fields,
     readonly compiler: Compiler,
   ) {}
 
@@ -492,7 +494,7 @@ class Builder {
   wait(id: string, what: Record<string, unknown> & StepOptions) {
     if (!isGroup(what)) throw new DescriptionError(`The step "${id}" waits: { for: '2d' }, { until: a moment of the case }, or { event: 'payment', key: …, deadline: '7d' }.`)
     const { for: time, until, event, key, deadline, output, ...options } = what
-    const shape = output === undefined ? undefined : objectOf(output as Shape)
+    const shape = output === undefined ? undefined : objectOf(output as Fields)
     return this.add(id, 'wait', options, () => said({
       for: time,
       until: until === undefined ? undefined : expressionText(until, `"until" of the step "${id}"`),

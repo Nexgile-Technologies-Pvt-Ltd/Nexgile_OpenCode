@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { checkPackage } from '@nexgile/agent-spec/check'
 import { readPackage } from '@nexgile/agent-spec/files'
-import { action, agent, agentPackage, build, decimal, DescriptionError, link, list, money, object, oneOf, optional, person, policy, read, role, rule, skill, text, type BuildProblem, type Built, type ActionEntry, type Contents } from '@nexgile/adk'
+import { action, agent, agentPackage, build, decimal, DescriptionError, fields, link, list, money, object, oneOf, optional, person, policy, read, role, rule, skill, text, type BuildProblem, type Built, type ActionEntry, type Contents } from '@nexgile/adk'
 
 const ENTRY = { state: 'approved', source: { kind: 'service', ref: 'ledgerly' }, owner: role('finance-head'), valid: { from: '2026-01-01', until: null } } as const
 const HEAD = { name: 'refund', version: '1.0.0', title: 'Refund a customer', description: 'A customer asks for money back.', owner: role('finance-head') } as const
@@ -231,6 +231,38 @@ describe('an object', () => {
       owner: 'role:finance-head', valid: { from: '2026-01-01', until: null },
       approved: { by: 'person:mia@acme.test', at: '2027-02-01T08:00:00Z', digest: `sha256:${'b'.repeat(64)}`, tested: true, note: 'Looked at it.' },
     } as never)
+  })
+  test('"personal" and "ignoreChanges" by name write a "false" too: it says that somebody looked', () => {
+    const result = built([object('customer', { key: ['id'], fields: { id: 'text', name: 'text', seen: 'date-time' }, personal: { id: false, name: true }, ignoreChanges: { seen: true, name: false, id: undefined }, ...ENTRY })])
+    expect(result.package.objects.customer!.fields).toEqual({ id: { type: 'string', personal: false }, name: { type: 'string', personal: true, ignore_changes: false }, seen: { type: 'string', format: 'date-time', ignore_changes: true } } as never)
+    expect(messages([object('a', { key: ['id'], fields: { id: 'text' }, personal: { name: true } as never, ...ENTRY })])).toEqual(['The object "a": "personal" names the field "name", and "fields" has no such field. Its fields are: id.'])
+  })
+  test('an input and an output with a title, a description or null for the whole, in every entry that has them', () => {
+    const one = fields({ invoiceId: 'text' }, { title: 'One invoice', description: 'By its number.' })
+    const whole = { type: 'object', title: 'One invoice', description: 'By its number.', properties: { invoiceId: { type: 'string' } }, required: ['invoiceId'] }
+    const answer = fields({ refundId: 'text', amount: decimal({ currency: 'EUR' }) }, { nullable: true })
+    const answered = { type: 'object', nullable: true, properties: { refundId: { type: 'string' }, amount: { type: 'string', format: 'decimal', currency: 'EUR' } }, required: ['refundId', 'amount'] }
+    const look = read('look', { connection: 'ledgerly', call: ({ input }) => ({ method: 'POST', path: '/search', body: { id: input.invoiceId } }), input: one, output: answer, ...ENTRY })
+    const decide = rule('decide', { input: one, output: fields({ allowed: 'boolean' }, { title: 'The verdict' }), expressions: { allowed: ({ input }) => input.invoiceId.isNot('') }, ...ENTRY })
+    const book = action('book', {
+      object: invoice, connection: 'ledgerly', call: { method: 'POST', path: '/refunds' }, input: fields({ invoiceId: 'text', amount: decimal({ currency: 'EUR' }) }, { title: 'A refund' }), output: answer,
+      effect: 'final', key: ({ input }) => [input.invoiceId], keySentAs: 'none', check: { read: look, expect: ({ output }) => output.refundId.isNot('') },
+      limit: { sumOf: 'amount', max: money('5.00', 'EUR'), per: 'day', for: 'area' }, approval: { when: ({ input }) => input.amount.above('1.00'), by: role('a'), deadline: '1h', standIn: role('b') }, ...ENTRY,
+    })
+    const helper = agent('helper', { role: 'You help.', instructions: 'Help.', model: 'main', mode: 'act', tools: [look, decide, book], input: one, output: answer, budget: { money: money('0.10', 'EUR') }, maxModelCalls: 2 })
+    const result = built([helper], { models: { main: {} } })
+    expect(result.package.reads.look).toMatchObject({ input: whole, output: answered, call: { body: { id: '${input.invoiceId}' } } })
+    expect(result.package.rules.decide).toMatchObject({ input: whole, output: { type: 'object', title: 'The verdict', properties: { allowed: { type: 'boolean' } }, required: ['allowed'] }, expressions: { allowed: '${input.invoiceId} != ""' } })
+    expect(result.package.actions.book).toMatchObject({ input: { type: 'object', title: 'A refund', required: ['invoiceId', 'amount'] }, output: answered, key: ['${input.invoiceId}'], limit: { sum_of: '${input.amount}' }, approval: { when: '${input.amount} > 1.00' }, check: { expect: '${output.refundId} != ""' } })
+    expect(result.package.agents.helper).toMatchObject({ input: whole, output: answered })
+    // the fields are known as before: a name that is not there is refused, by the types and when the package is built
+    // @ts-expect-error the input has no such field
+    const wrong = rule('wrong', { input: one, output: { allowed: 'boolean' }, expressions: { allowed: ({ input }) => input.nope.is('') }, ...ENTRY })
+    expect(messages([wrong])).toEqual(['The rule "wrong": There is no field "nope" in the input of the rule "wrong". Its fields are: invoiceId.'])
+    expect(messages([action('a', { object: invoice, connection: 'ledgerly', call: { method: 'POST', path: '/x' }, input: one, effect: 'final', key: ['k'], keySentAs: 'none', check: { read: look, expect: 'true' }, limit: { sumOf: 'amount' as never, max: money('5.00', 'EUR'), per: 'day', for: 'area' }, approval: { when: 'never', reason: 'None.' }, ...ENTRY })]))
+      .toEqual(['The action "a": "limit.sumOf" names the field "amount", and the input has no such field. Its fields are: invoiceId.'])
+    // one field alone is no input
+    expect(messages([rule('r', { input: text() as never, output: { allowed: 'boolean' }, decidedBy: role('a'), ...ENTRY })])).toEqual(["The rule \"r\": The fields of an input or an output are an object of fields: { invoiceId: 'text' }, or fields({ invoiceId: 'text' }, { title: 'One invoice' }). This is one field of the kind text."])
   })
   test('a name that is no field, a missing field and a field of the format are said in one sentence each', () => {
     const base = { key: ['id'], fields: { id: 'text' }, ...ENTRY } as const

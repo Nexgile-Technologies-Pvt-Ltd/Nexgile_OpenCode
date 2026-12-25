@@ -1,5 +1,5 @@
 /** Agents, skills, policies and the head of the package in code. */
-import { objectOf, type Duration, type Shape } from './data.ts'
+import { objectOf, type Described, type Duration, type Shape } from './data.ts'
 import { DescriptionError, headOf, isEntry, isGroup, makeEntry, needs, only, said, type Entry, type Money, type Person, type Ref, type Role } from './entry.ts'
 import type { ActionEntry, ObjectEntry, ReadEntry, RuleEntry } from './map.ts'
 
@@ -25,9 +25,9 @@ interface AgentBase<I extends Shape, O extends Shape> {
   /** Know-how that the model reads when it needs it. */
   skills?: readonly Ref<SkillEntry>[]
   /** What a step gives to the agent. Without it, the agent gets only its instructions. */
-  input?: I
+  input?: Described<I>
   /** The shape of the answer. An answer of another shape is refused. */
-  output: O
+  output: Described<O>
   /** What one step of this agent may cost. The step ends before the call that would pass it. */
   budget: { money: Money; tokens?: number }
   /** The most calls of a model in one step. */
@@ -46,6 +46,8 @@ type Mode = { mode: 'read'; tools: readonly Ref<ReadEntry | RuleEntry>[] } | { m
 export type AgentSpec<I extends Shape, O extends Shape> = AgentBase<I, O> & Mode
 
 export interface AgentEntry<I extends Shape = Shape, O extends Shape = Shape> extends Entry<'agents'> {
+  // named again and first: when an entry of another kind is given, TypeScript then says which kind it is and which one is asked for
+  readonly part: 'agents'
   readonly input: I | undefined
   readonly output: O
 }
@@ -64,7 +66,7 @@ const TOOL_WORDS = { reads: 'read', actions: 'action', rules: 'rule', objects: '
  * })
  */
 export function agent<const I extends Shape = {}, const O extends Shape = Shape>(id: string, spec: AgentSpec<I, O>): AgentEntry<I, O> {
-  return makeEntry('agents', id, { input: spec?.input as I | undefined, output: spec?.output }, (compiler) => {
+  return makeEntry('agents', id, { input: spec?.input as I | undefined, output: spec?.output as O }, (compiler) => {
     needs(spec, 'role', 'instructions', 'model', 'mode', 'tools', 'output', 'budget', 'maxModelCalls')
     only(spec, 'An agent', AGENT_FIELDS)
     const named = (refs: readonly Ref<Entry>[], list: string, ...parts: (keyof typeof TOOL_WORDS)[]) => {

@@ -279,9 +279,22 @@ export function dataOf(spec: FieldSpec): DataSchema {
   return objectOf(spec)
 }
 
+/**
+ * The fields of an input or an output: the fields alone, or `fields({ … }, { title, description, nullable })` when the whole has something
+ * to say about itself.
+ */
+export type Described<S extends Shape> = S | Field<{ kind: 'object'; of: S }, false>
+/** The same for the code of the kit, which does not ask which fields there are. */
+export type Fields = Shape | Field<{ kind: 'object'; of: Shape }>
+
 /** The schema of the format for the fields of an input or an output: an object that takes no other field. */
-export function objectOf(shape: Shape): ObjectData {
-  if (typeof shape !== 'object' || shape === null || Array.isArray(shape) || isField(shape)) throw new ShapeError('The fields of an input or an output are written as an object: { invoiceId: \'text\', amount: \'decimal\' }.')
+export function objectOf(shape: Fields): ObjectData {
+  if (isField(shape)) {
+    const schema = shape[FIELD].schema
+    if (schema.type === 'object') return structuredClone(schema)
+    throw new ShapeError(`The fields of an input or an output are an object of fields: { invoiceId: 'text' }, or fields({ invoiceId: 'text' }, { title: 'One invoice' }). This is one field of the kind ${schema.type === 'string' ? 'text' : schema.type}.`)
+  }
+  if (typeof shape !== 'object' || shape === null || Array.isArray(shape)) throw new ShapeError('The fields of an input or an output are written as an object: { invoiceId: \'text\', amount: \'decimal\' }.')
   const properties: Record<string, DataSchema> = {}
   const required: string[] = []
   for (const [name, spec] of Object.entries(shape)) {

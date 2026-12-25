@@ -1,0 +1,368 @@
+/**
+ * packages/agent-spec/fixtures/v1/everything in TypeScript: every field of the format at least once. It is no sensible process.
+ *
+ * Two things differ from the YAML on purpose, and the test that compares both names them: the kit takes an entry where the format takes a
+ * name, so the object "person" that the link names is here although the YAML does not have it, and what the types rightly refuse is marked.
+ */
+import { action, agent, agentPackage, boolean, decimal, fields, integer, isMissing, link, list, money, not, object, oneOf, optional, person, policy, read, role, rule, skill, testCase, text, uri, workflow, type ActionEntry, type WorkflowEntry } from '@nexgile/adk'
+
+const DIGEST = 'sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
+const [LEAD, HEAD, MIA] = [role('shop-lead'), role('shop-head'), person('mia@acme.test')] as const
+const NOON = '2028-02-29T09:00:00Z'
+const TESTED = { state: 'tested', source: { kind: 'code', ref: 'shop' }, owner: LEAD, valid: { from: '2027-01-01', until: '2027-12-31' } } as const
+const OF_2028 = { state: 'approved', owner: LEAD, valid: { from: '2028-02-29', until: null } } as const
+const NOT_TESTED = { by: MIA, at: NOON, digest: DIGEST, tested: false } as const
+
+// --- The business map ------------------------------------------------------------------------------------------------------------------------
+
+export const order = object('order', {
+  description: 'What a customer has ordered.',
+  table: 'shop.orders',
+  key: ['orderId', 'line'],
+  fields: {
+    // an address that is one of two words
+    orderId: uri({ title: 'Number', description: 'The number.', nullable: false, oneOf: ['a', 'b'], minLength: 1, maxLength: 20 }),
+    price: decimal({ minimum: '0.00', maximum: '9.99', currency: 'EUR', sentAs: 'number' }),
+    other: decimal({ currencyField: 'currency' }),
+    currency: 'text',
+    line: integer({ title: 'Line', description: 'Its place.', nullable: false, oneOf: [1, 2], minimum: 1, maximum: 2 }),
+    open: boolean({ title: 'Open', description: 'Still open.', nullable: false }),
+    tags: list('text', { title: 'Tags', description: 'Words.', nullable: true, minItems: 0, maxItems: 5 }),
+    buyer: fields({ name: 'text' }, { title: 'Buyer', description: 'Who ordered.', nullable: true }),
+  },
+  columns: { orderId: 'ORDER_NO', line: 'LINE_NO', open: 'OPEN', tags: 'TAGS', buyer: 'BUYER' },
+  personal: { orderId: false, line: false, open: false, tags: false, buyer: true },
+  ignoreChanges: { orderId: false, line: false, open: true, tags: true, buyer: false },
+  ...OF_2028,
+  source: [
+    { kind: 'document', ref: 'handbook.pdf', place: 'page 4', quote: 'An order has a number.', digest: DIGEST, readAt: '2027-01-31T14:30:00+01:00', foundBy: { method: 'model', model: 'maker/model-large-1', prompt: 'v3' } },
+    { kind: 'person', ref: 'Mia' },
+  ],
+  approved: { by: MIA, at: NOON, digest: DIGEST, tested: true, note: 'Compared with the handbook.' },
+})
+
+/** Only here: the YAML names this object in its link and does not have it. */
+export const buyer = object('person', { key: ['orderId', 'line'], fields: { orderId: 'text', line: 'integer' }, ...TESTED })
+
+export const orderBuyer = link('order-buyer', {
+  title: 'The buyer of an order',
+  description: 'Who ordered it. The same column names a company when the type is 2.',
+  from: { object: order, fields: ['orderId', 'line'] },
+  to: { object: buyer, fields: ['orderId', 'line'] },
+  many: 'from',
+  // the YAML names a field that the object does not have, and the types say so
+  when: { field: 'type' as never, equals: 1 },
+  ...OF_2028,
+  source: { kind: 'database', ref: 'shop.orders', place: 'orders.buyer', foundBy: { method: 'match', share: 98 } },
+  approved: { by: MIA, at: NOON, digest: DIGEST, tested: true },
+})
+
+export const oneOrder = read('one-order', {
+  description: 'By its number.',
+  object: order,
+  connection: 'finance',
+  call: ({ input, output }) => ({ method: 'POST', path: '/orders/{orderId}/search', query: { lang: 'en' }, headers: { 'Accept-Language': 'en' }, body: { all: true, number: input.orderId }, isError: not(isMissing(output.error)) }),
+  input: { orderId: 'text' },
+  output: { status: 'text', lines: list('text'), error: optional('text') },
+  ...TESTED,
+  approved: NOT_TESTED,
+})
+
+const ORDER_ID = { orderId: optional('text') } as const
+
+export const byTable = read('by-table', {
+  title: 'By a table',
+  connection: 'warehouse',
+  call: ({ input }) => ({
+    table: 'shop.orders',
+    columns: { orderId: 'ORDER_NO' },
+    where: [{ column: 'ORDER_NO', is: 'equals', value: input.orderId }, { column: 'CLOSED_AT', is: 'is_empty' }],
+    person: { column: 'BUYER_MAIL' },
+    order: [{ column: 'ORDER_NO', direction: 'down' }],
+    limit: 1000,
+    behind: '1d',
+  }),
+  input: ORDER_ID,
+  output: list(ORDER_ID),
+  ...TESTED,
+})
+
+export const byQuery = read('by-query', {
+  title: 'By a query',
+  connection: 'warehouse',
+  call: { query: 'select ORDER_NO as "orderId"\nfrom shop.orders where ORDER_NO = :orderId and BUYER_MAIL = :for_person\n', person: 'in_query', limit: 10, behind: '10m' },
+  input: ORDER_ID,
+  output: list(ORDER_ID),
+  ...TESTED,
+})
+
+export const bySearch = read('by-search', {
+  title: 'By a search',
+  connection: 'handbook',
+  call: ({ input }) => ({ search: input.question, limit: 5 }),
+  input: { question: optional('text') },
+  output: list('text'),
+  ...TESTED,
+})
+
+export const lookByFunction = read('look-by-function', { title: 'By a function', connection: 'own', call: { function: 'findOrder', version: '3' }, input: {}, output: 'text', ...TESTED })
+export const lookByTool = read('look-by-tool', { title: 'By a tool', connection: 'tools', call: { tool: 'find_order', digest: DIGEST }, input: {}, output: 'text', ...TESTED })
+
+export const mayClose = rule('may-close', {
+  title: 'May it be closed?',
+  description: 'Only what is paid.',
+  input: { country: optional('text'), amount: optional('decimal'), days: optional('integer') },
+  output: { yes: optional('boolean'), who: optional('text') },
+  table: {
+    fits: 'first',
+    rows: [
+      { id: 'near', when: { country: ['DE', 'AT'], amount: { atLeast: '0.00', less: '10.00' }, days: 3 }, then: { yes: true, who: '${input.country}' }, note: 'From the handbook.' },
+      { id: 'far', when: { country: 'CH', amount: { more: '10.00', atMost: '20.00' }, days: { expr: ({ input }) => input.days.above(5) } }, then: { yes: false } },
+    ],
+    otherwise: { yes: false },
+  },
+  ...TESTED,
+  approved: NOT_TESTED,
+})
+
+export const byWords = rule('by-words', {
+  title: 'By an expression',
+  input: { amount: optional('decimal') },
+  output: { yes: optional('boolean') },
+  expressions: { yes: ({ input }) => input.amount.asDecimal().atMost('500') },
+  ...TESTED,
+})
+
+export const byPerson = rule('by-person', { title: 'By a person', description: 'Whoever knows the customer decides.', input: {}, output: { yes: optional('boolean') }, decidedBy: LEAD, ...TESTED })
+
+export const closeOrder = action('close-order', {
+  title: 'Close an order',
+  description: 'It can be opened again.',
+  object: order,
+  connection: 'finance',
+  call: ({ output }) => ({ method: 'PATCH', path: '/orders/{orderId}', query: { lang: 'en' }, headers: { 'X-Version': '3' }, body: { status: 'closed' }, isError: not(isMissing(output.error)) }),
+  input: { orderId: 'text', amount: optional('decimal') },
+  output: { status: optional('text'), error: optional('text') },
+  effect: 'reversible',
+  // the two actions name each other, so one of them is given as a function
+  undo: () => openOrder,
+  key: ({ input }) => [input.orderId],
+  keySentAs: { field: 'request_id' },
+  check: { read: oneOrder, with: ({ input }) => ({ orderId: input.orderId }), expect: ({ output }) => output.status.is('closed'), late: '15m' },
+  limit: [
+    { sumOf: 'amount', max: money('500.00', 'EUR'), per: 'week', for: 'area' },
+    { countOf: 'actions', max: 20, per: 'hour', for: 'person' },
+  ],
+  approval: { when: 'always', by: LEAD, people: 2, deadline: '4h', standIn: HEAD, giveUp: '24h', own: { reason: 'There are only two people.' }, together: { maxAmount: money('50.00', 'EUR'), reason: 'They are many and small.' } },
+  dependsOn: ['open', 'customer.country'],
+  ...TESTED,
+  approved: NOT_TESTED,
+})
+
+export const openOrder: ActionEntry<{ readonly orderId: 'text' }> = action('open-order', {
+  title: 'Open an order again',
+  object: order,
+  connection: 'desk',
+  call: ({ input }) => ({ table: 'incident', change: 'update', record: input.orderId, values: { state: 2, note: 'Open again' } }),
+  input: { orderId: 'text' },
+  effect: 'compensated',
+  undo: closeOrder,
+  key: ({ run }) => [run.caseId],
+  keySentAs: 'none',
+  check: { read: oneOrder, expect: ({ output }) => output.status.is('open') },
+  limit: { max: 'none', reason: 'It only sets a mark.' },
+  approval: { when: 'never', reason: 'It only sets a mark.' },
+  ...TESTED,
+})
+
+const AMOUNT = { amount: 'decimal' } as const
+
+export const byFunction = action('by-function', {
+  title: 'By a function',
+  object: order,
+  connection: 'own',
+  call: { function: 'closeOrder', version: '3' },
+  input: AMOUNT,
+  effect: 'final',
+  key: ({ run }) => [run.caseId],
+  keySentAs: 'none',
+  check: { read: oneOrder, expect: 'true' },
+  limit: { sumOf: ({ input }) => input.amount, max: money('1.00', 'USD'), per: 'month', for: 'agent' },
+  approval: { when: 'never', reason: 'Nobody has to.' },
+  ...TESTED,
+})
+
+export const byTool = action('by-tool', {
+  title: 'By a tool',
+  object: order,
+  connection: 'tools',
+  call: { tool: 'close_order', digest: DIGEST },
+  input: AMOUNT,
+  effect: 'final',
+  undo: null,
+  key: ['${run.caseId}'],
+  keySentAs: { header: 'X-Request-Id' },
+  check: { read: oneOrder, expect: 'true' },
+  limit: { countOf: 'actions', max: 1, per: 'case', for: 'workflow' },
+  approval: { when: ({ input }) => input.amount.is('1.00'), by: LEAD, deadline: '1m', standIn: HEAD },
+  ...TESTED,
+})
+
+// --- The agent -------------------------------------------------------------------------------------------------------------------------------
+
+export const tidyDesk = skill('tidy-desk', { description: 'How to keep a desk tidy.', body: 'Put things back.\n' })
+
+export const helper = agent('helper', {
+  description: 'Looks and acts.',
+  role: 'You help.',
+  instructions: 'Help.\n\n  With an indented line, 指示, and تعليمات.\n',
+  model: 'main',
+  mode: 'act',
+  tools: [oneOrder, closeOrder, mayClose],
+  knows: [order, mayClose],
+  skills: [tidyDesk],
+  input: fields({ orderId: optional(text({ title: 'Number', description: 'The number of the order.', minLength: 1, maxLength: 20 })) }, { title: 'What it gets', description: 'One order.' }),
+  output: fields(
+    {
+      text: text({ nullable: true }),
+      kind: optional(oneOf('a', 'b')),
+      price: optional(decimal({ minimum: '0.00', maximum: '99.99', currencyField: 'currency', sentAs: 'number' })),
+      fee: optional(decimal({ currency: 'EUR' })),
+      currency: optional('text'),
+      count: optional(integer({ title: 'Count', description: 'How many.', nullable: true, oneOf: [1, 2, 3], minimum: 1, maximum: 3 })),
+      ready: optional(boolean({ title: 'Ready', description: 'Whether it is ready.', nullable: true })),
+      buyer: optional(fields({ name: 'text' }, { title: 'Buyer', description: 'Who ordered.', nullable: true })),
+      lines: optional(list('text', { title: 'Lines', description: 'Its lines.', nullable: true, minItems: 0, maxItems: 9 })),
+    },
+    { nullable: false },
+  ),
+  budget: { money: money('1.00', 'EUR'), tokens: 100_000 },
+  maxModelCalls: 5,
+  maxAnswerTokens: 2000,
+  maxToolCalls: 5,
+  timeout: '10m',
+})
+
+// --- The workflows ---------------------------------------------------------------------------------------------------------------------------
+
+export const aboutAPerson = workflow(
+  'about-a-person',
+  { title: 'Decide about a person', timeZone: 'Europe/Berlin', case: { key: ({ input }) => input.orderId }, input: ORDER_ID, deadline: '1d', decidesAbout: { person: 'the customer', review: { by: HEAD, how: 'Write to us within a month.' } } },
+  (w) => w.end('closed', { id: 'over', message: 'Your order is closed.' }),
+)
+
+const THEN = { description: 'Then.', when: 'true' } as const
+
+// it starts itself as a step, so its type is written out
+export const everything: WorkflowEntry<typeof ORDER_ID> = workflow(
+  'everything',
+  {
+    description: 'Every kind of step, with every field.',
+    timeZone: 'Europe/Berlin',
+    case: { key: ({ input }) => input.orderId, keep: '7d' },
+    triggers: [
+      { id: 'by-hand', title: 'By hand', kind: 'manual', caseKey: '${run.id}', limit: { atOnce: 1, perHour: 10 } },
+      { id: 'by-program', title: 'By a program', kind: 'api', caseKey: '${run.id}', limit: { atOnce: 1 } },
+      { id: 'by-event', title: 'By an event', kind: 'event', proof: 'access_key', caseKey: '${run.id}', limit: { atOnce: 1 } },
+      { id: 'at-night', title: 'At night', kind: 'schedule', cron: '30 2 * * *', timeZone: 'UTC', whenMissed: 'once', input: { orderId: 'all' }, caseKey: '${run.id}', limit: { atOnce: 1 } },
+    ],
+    input: ORDER_ID,
+    deadline: '30d',
+    onFailure: (f) => f.end('failed', { state: 'failed' }),
+  },
+  (w) => {
+    const think = w.agent('think', helper, { orderId: 'a' }, { description: 'First.', after: [], when: 'true', retry: { attempts: 2, wait: '1s', errors: 'any_error' }, timeout: '1m', onFailure: 'continue' })
+    const look = w.read('look', oneOrder, { orderId: 'a' }, { ...THEN, after: [think], retry: { attempts: 2, wait: '1s' }, timeout: '1m', onFailure: 'continue' })
+    const judge = w.rule('judge', mayClose, { country: 'DE' }, { ...THEN, after: [look], onFailure: 'continue' })
+    const close = w.action('close', closeOrder, { orderId: 'a' }, { ...THEN, after: [judge], retry: { attempts: 2, wait: '1s', errors: 'before_effect' }, timeout: '1m', onFailure: { steps: (f) => f.end('sorry'), then: 'continue' } })
+    const ask = w.ask('ask', {
+      ...THEN,
+      after: [close],
+      to: LEAD,
+      question: 'What now?',
+      form: [
+        { id: 'choice', label: 'Choice', help: 'Take one.', required: true, kind: 'choice', options: [{ value: 'x', label: 'The X' }] },
+        { id: 'number', label: 'Number', help: 'Write one.', required: false, kind: 'number', min: '0', max: '9.5' },
+        { id: 'day', label: 'Day', help: 'Take one.', required: false, kind: 'date', min: '2027-01-01', max: '2027-12-31' },
+        { id: 'words', label: 'Words', help: 'Write some.', required: false, kind: 'text', maxLength: 100 },
+        { id: 'file', label: 'File', help: 'Take one.', required: false, kind: 'file', maxBytes: 1_000_000, types: ['application/pdf', 'image/*'] },
+      ],
+      deadline: '1h',
+      standIn: HEAD,
+      giveUp: '3h',
+      onFailure: 'stop',
+    })
+    const fork = w.choose('fork', {
+      ...THEN,
+      after: [ask],
+      branches: { left: { when: 'false', steps: (b) => { b.read('left-look', oneOrder, { orderId: 'a' }, { title: 'Look' }) } } },
+      otherwise: { title: 'Neither', steps: () => {} },
+      onFailure: 'stop',
+    })
+    const both = w.parallel('both', { ...THEN, after: [fork], branches: { up: (b) => { b.read('up-look', oneOrder, { orderId: 'a' }, { title: 'Look' }) } }, atOnce: 1, onFailure: 'stop' })
+    const every = w.each('every', look.output.lines, { ...THEN, after: [both], atOnce: 2, max: 10, onFailure: 'stop' }, (b) => {
+      const one = b.read('every-look', oneOrder, { orderId: 'a' }, { title: 'Look' })
+      return { status: one.output.status }
+    })
+    const again = w.repeat('again', { ...THEN, after: [every], max: 2, onFailure: 'stop' }, (b) => {
+      const one = b.read('again-look', oneOrder, { orderId: 'a' }, { title: 'Look' })
+      return { until: 'true', output: { status: one.output.status } }
+    })
+    w.wait('rest', { ...THEN, after: [again], for: '1h', onFailure: 'stop' })
+    w.wait('morning', { until: ask.output.day })
+    const news = w.wait('news', { event: 'order-paid', key: w.input.orderId, deadline: '2d', output: {} })
+    const compute = w.code('compute', { ...THEN, after: [news], connection: 'own', function: 'sum', version: '1', with: { a: 1 }, output: 'integer', retry: { attempts: 1, wait: '1s' }, timeout: '5s', onFailure: 'stop' })
+    const more = w.workflow('more', () => everything, { orderId: 'b' }, { ...THEN, after: [compute], onFailure: 'stop' })
+    w.end('closed', { id: 'over', description: 'Last.', after: [more], when: 'true', state: 'done', message: `Closed ${w.input.orderId}.` })
+    return { text: think.output.text }
+  },
+)
+
+// --- The tests -------------------------------------------------------------------------------------------------------------------------------
+
+export const all = testCase('all', {
+  title: 'Everything that a test can say',
+  description: 'It would not pass.',
+  workflow: everything,
+  must: false,
+  at: '2027-03-28T01:59:00+01:00',
+  start: { finance: { orders: [] }, desk: { incident: [{ state: 1 }] } },
+  input: { orderId: 'a' },
+  answers: [
+    { step: 'close', by: LEAD, answer: 'none', reason: 'On holiday.', after: '2h' },
+    { step: 'ask', value: { choice: 'x' } },
+  ],
+  faults: [{ connection: 'finance', fault: 'slow', tool: oneOrder, times: 2, delay: '10s' }],
+  expect: {
+    result: 'closed',
+    state: 'overdue',
+    systems: [{ read: oneOrder, with: { orderId: 'a' }, expect: 'true', within: '3s' }],
+    actions: [{ action: closeOrder, times: 0, with: { orderId: 'a' } }],
+    output: [({ output }) => output.text.isNot('')],
+    judge: ['Is the text polite?'],
+    otherChanges: [{ connection: 'finance', place: 'orders.last_seen', reason: 'The system sets it at each read.' }],
+  },
+})
+
+// the YAML leaves out the number of the order, which the action needs: the types say so
+export const oneAction = testCase('one-action', { title: 'The action alone', action: closeOrder, input: { amount: '1.00' } as never, expect: { state: 'failed', actions: [{ action: closeOrder, times: 0 }] } })
+export const oneAgent = testCase('one-agent', { title: 'The agent alone', agent: helper, input: {}, expect: { state: 'done' } })
+export const oneRule = testCase('one-rule', { title: 'The rule alone', rule: mayClose, madeFrom: { digest: DIGEST, test: DIGEST }, input: { country: 'DE', amount: '9.99', days: 3 }, expect: { output: [({ output }) => output.yes.is(true)] } })
+
+export default agentPackage({
+  name: 'everything',
+  version: '2.0.0-draft.1',
+  title: 'كل شيء · 一切 · Everything 🧰',
+  description: 'Every field of the format at least once.\nIt is no sensible process.\n',
+  owner: MIA,
+  connections: {
+    finance: { kind: 'http', title: 'Finance', description: 'Invoices and refunds.', access: 'itself' },
+    tools: { kind: 'mcp', access: 'person' },
+    warehouse: { kind: 'sql', access: 'person' },
+    handbook: { kind: 'sharepoint', access: 'person' },
+    desk: { kind: 'servicenow', access: 'itself' },
+    own: { kind: 'worker', access: 'itself' },
+  },
+  models: { main: { description: 'Does the work.', testedWith: 'maker/model-large-1', reserve: 'small' }, small: { testedWith: 'maker/model-small-1' } },
+  contents: [everything, aboutAPerson, orderBuyer, byTable, byQuery, bySearch, lookByFunction, lookByTool, byWords, byPerson, byFunction, byTool, policy('all', 'permit (principal == Agent::"helper", action, resource);\n'), all, oneAction, oneAgent, oneRule],
+})

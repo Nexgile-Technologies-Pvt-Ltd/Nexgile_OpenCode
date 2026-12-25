@@ -71,7 +71,19 @@ describe('the fields of an input', () => {
     expect(() => objectOf({ a: null as never })).toThrow('This is null.')
     expect(() => objectOf({ a: 5 as never })).toThrow('This is number.')
     expect(() => objectOf('text' as never)).toThrow('The fields of an input or an output are written as an object')
-    expect(() => objectOf(text() as never)).toThrow('The fields of an input or an output are written as an object')
+    expect(() => objectOf(text() as never)).toThrow("The fields of an input or an output are an object of fields: { invoiceId: 'text' }, or fields({ invoiceId: 'text' }, { title: 'One invoice' }). This is one field of the kind text.")
+    expect(() => objectOf(list('text') as never)).toThrow('This is one field of the kind array.')
+  })
+  test('the fields as a whole can have a title, a description, and null as a value', () => {
+    expect(objectOf(fields({ id: 'text', note: optional('text') }, { title: 'One invoice', description: 'By its number.', nullable: false }))).toEqual({
+      type: 'object', title: 'One invoice', description: 'By its number.', nullable: false, properties: { id: { type: 'string' }, note: { type: 'string' } }, required: ['id'],
+    })
+    // without words about the whole it is the same as the fields alone
+    expect(objectOf(fields({ id: 'text' }))).toEqual(objectOf({ id: 'text' }))
+    // a value of its own each time
+    const whole = fields({ id: 'text' }, { title: 'A' })
+    objectOf(whole).title = 'B'
+    expect(objectOf(whole).title).toBe('A')
   })
   test('a name that every object has is a field like any other', () => {
     const shape = objectOf({ constructor: 'text', toString: optional('integer'), __proto__: 'date' } as never)

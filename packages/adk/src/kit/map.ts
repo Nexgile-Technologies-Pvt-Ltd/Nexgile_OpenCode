@@ -1,7 +1,7 @@
 /** The business map in code: objects, links, reads, rules and actions (`ontology/` of a package). */
-import { dataOf, objectOf, type DecimalText, type Duration, type FieldSpec, type HoldsOf, type Shape } from './data.ts'
+import { dataOf, objectOf, type DecimalText, type Described, type Duration, type Fields, type FieldSpec, type HoldsOf, type Shape } from './data.ts'
 import { CIRCLE, DescriptionError, fieldsOf, headOf, isGroup, makeEntry, needs, only, said, type Compiler, type Entry, type EntryFields, type Money, type Ref, type Role, type Sha256 } from './entry.ts'
-import { conditionText, describing, expressionText, passedOn, root, runRoot, templateText, touch, type AnyExpr, type BooleanExpr, type Condition, type DateExpr, type DecimalExpr, type ExprOf, type IntegerExpr, type ObjectExpr, type ReferenceText, type RunExpr, type TextExpr, type TimeExpr, type UnknownExpr, type ValueFor } from './expr.ts'
+import { conditionText, describing, expressionText, passedOn, root, runRoot, templateText, touch, type AnyExpr, type BooleanExpr, type Condition, type DateExpr, type DecimalExpr, type ExprOf, type FixedOf, type IntegerExpr, type ObjectExpr, type ReferenceText, type RunExpr, type TextExpr, type TimeExpr, type UnknownExpr, type ValueFor } from './expr.ts'
 
 const ENTRY_FIELDS = ['title', 'description', 'state', 'source', 'owner', 'valid', 'approved'] as const
 
@@ -44,12 +44,14 @@ export interface ObjectSpec<F extends Shape> extends EntryFields {
   fields: F
   /** For a field, its name in the source, such as "KUNNR". */
   columns?: { readonly [Name in keyof F]?: string }
-  /** The fields that say something about a person, such as a name or an address. */
-  personal?: readonly (keyof F & string)[]
-  /** The fields that change all the time and decide nothing, such as the time of the last look. */
-  ignoreChanges?: readonly (keyof F & string)[]
+  /** The fields that say something about a person, such as a name or an address: a list, or for each field true or false. */
+  personal?: readonly (keyof F & string)[] | { readonly [Name in keyof F]?: boolean }
+  /** The fields that change all the time and decide nothing, such as the time of the last look: a list, or for each field true or false. */
+  ignoreChanges?: readonly (keyof F & string)[] | { readonly [Name in keyof F]?: boolean }
 }
 export interface ObjectEntry<F extends Shape = Shape> extends Entry<'objects'> {
+  // named again and first: when an entry of another kind is given, TypeScript then says which kind it is and which one is asked for
+  readonly part: 'objects'
   readonly fields: F
 }
 
@@ -73,8 +75,11 @@ export function object<const F extends Shape>(id: string, spec: ObjectSpec<F>): 
       return fields[name]!
     }
     for (const [name, column] of Object.entries(spec.columns ?? {})) if (column !== undefined) known(name, 'columns').column = column
-    for (const name of spec.personal ?? []) known(name, 'personal').personal = true
-    for (const name of spec.ignoreChanges ?? []) known(name, 'ignoreChanges').ignore_changes = true
+    // a list names the fields for which it is true. By name, a "false" is written out too: it says that somebody looked.
+    const marks = (given: readonly string[] | { readonly [name: string]: boolean | undefined } | undefined): [string, boolean][] =>
+      Array.isArray(given) ? given.map((name: string) => [name, true]) : Object.entries(given ?? {}).filter((mark): mark is [string, boolean] => mark[1] !== undefined)
+    for (const [name, mark] of marks(spec.personal)) known(name, 'personal').personal = mark
+    for (const [name, mark] of marks(spec.ignoreChanges)) known(name, 'ignoreChanges').ignore_changes = mark
     return { ...headOf(id, spec), ...said({ table: spec.table }), key: [...spec.key], fields, ...fieldsOf(spec) }
   })
 }
@@ -193,7 +198,7 @@ export type ActionCall = HttpCall<'POST' | 'PUT' | 'PATCH' | 'DELETE'> | ToolCal
 /** The call as it is, or a function that gets the input and gives the call, so that fields of the input can be sent. */
 type CallOf<Call, I extends Shape> = Call | ((values: { input: ObjectExpr<I>; output: UnknownExpr }) => Call)
 
-function callOf(given: unknown, input: Shape, of: string, kind: 'read' | 'action'): Record<string, unknown> {
+function callOf(given: unknown, input: Fields, of: string, kind: 'read' | 'action'): Record<string, unknown> {
   const call = typeof given === 'function' ? describing(() => (given as (values: object) => unknown)({ input: root('input', input, `the input of ${of}`), output: root('output', undefined, `the answer to ${of}`) }), touch) : given
   if (!isGroup(call)) throw new DescriptionError(`"call" says how the system is ${kind === 'read' ? 'read' : 'called'}: { method: 'GET', path: '/invoices/{invoiceId}' }, or a function that gets the input and gives that.`)
   const sent = (value: unknown, where: string) => (value === undefined ? undefined : passedOn(value, where))
@@ -229,11 +234,13 @@ export interface ReadSpec<I extends Shape, O extends FieldSpec> extends EntryFie
   /** How the system is read. */
   call: CallOf<ReadCall, I>
   /** What the read needs, such as the number of the invoice. */
-  input: I
+  input: Described<I>
   /** What it gives. Fields that are not named here are left out. */
   output: O
 }
 export interface ReadEntry<I extends Shape = Shape, O extends FieldSpec = FieldSpec> extends Entry<'reads'> {
+  // named again and first: when an entry of another kind is given, TypeScript then says which kind it is and which one is asked for
+  readonly part: 'reads'
   readonly input: I
   readonly output: O
 }
@@ -249,7 +256,7 @@ export interface ReadEntry<I extends Shape = Shape, O extends FieldSpec = FieldS
  * })
  */
 export function read<const I extends Shape, const O extends FieldSpec>(id: string, spec: ReadSpec<I, O>): ReadEntry<I, O> {
-  return makeEntry('reads', id, { input: spec?.input, output: spec?.output }, (compiler) => {
+  return makeEntry('reads', id, { input: spec?.input as I, output: spec?.output }, (compiler) => {
     needs(spec, 'connection', 'call', 'input', 'output')
     only(spec, 'A read', MAP_FIELDS.read)
     const object = spec.object === undefined ? undefined : compiler.use(spec.object, 'object', 'objects').id
@@ -259,24 +266,42 @@ export function read<const I extends Shape, const O extends FieldSpec>(id: strin
 
 // --- Rules --------------------------------------------------------------------------------------------------------------------------------
 
-type Scalar = string | boolean | number
-/** From one value to another: `{ more: '500.00', atMost: '5000.00' }`. */
-export interface Range {
-  more?: DecimalText | number | string
-  atLeast?: DecimalText | number | string
-  less?: DecimalText | number | string
-  atMost?: DecimalText | number | string
-}
-/** One condition of a row: a value, a list of values, a range, or an expression of its own. */
-export type Cell<I extends Shape> = Scalar | readonly Scalar[] | Range | { expr: Condition | ((values: { input: ObjectExpr<I> }) => Condition) }
+type Bound = DecimalText | number | string
+/**
+ * From one value to another: `{ more: '500.00', atMost: '5000.00' }`. One word for each end: "more" or "atLeast" below, "less" or
+ * "atMost" above. Both words for one end do not compile.
+ */
+export type Range = ({ more?: Bound; atLeast?: never } | { more?: never; atLeast?: Bound }) & ({ less?: Bound; atMost?: never } | { less?: never; atMost?: Bound })
+/** A value that a cell compares a field of this kind with: a word of a text, a whole number, an amount in quotes, yes or no, a day. */
+type CellValue<What> = What extends { kind: 'text'; of: infer Of extends string }
+  ? Of
+  : What extends { kind: 'integer' }
+    ? number
+    : What extends { kind: 'decimal' }
+      ? DecimalText | number
+      : What extends { kind: 'boolean' }
+        ? boolean
+        : What extends { kind: 'date' | 'time' }
+          ? string
+          : never
+/**
+ * One condition of a row: a value, a list of values, a range, or an expression of its own. With the kind of the field, only what fits it
+ * compiles: a yes or no for a boolean, a word of the list for a text with fixed values, a range for what has an order.
+ */
+export type Cell<I extends Shape, Spec = FieldSpec> =
+  | CellValue<HoldsOf<Spec>>
+  | readonly CellValue<HoldsOf<Spec>>[]
+  | (HoldsOf<Spec> extends { kind: 'integer' | 'decimal' | 'date' | 'time' } ? Range : never)
+  | { expr: Condition | ((values: { input: ObjectExpr<I> }) => Condition) }
+/** What a row answers for a field of the output: a value of its kind, or a value of the case as "${input.country}". */
+export type Answer<Spec> = FixedOf<HoldsOf<Spec>> | ReferenceText | null
 
-type Fixed = string | number | boolean | null | readonly Fixed[] | { readonly [name: string]: Fixed }
 
 export interface RuleSpec<I extends Shape, O extends Shape> extends EntryFields {
   /** What the rule has to know. */
-  input: I
+  input: Described<I>
   /** What the rule decides. */
-  output: O
+  output: Described<O>
   /** For each field of the output its expression. */
   expressions?: { readonly [Name in keyof O]?: string | ((values: { input: ObjectExpr<I> }) => ExprOf<O[Name]> | string) }
   /** A decision table. */
@@ -287,19 +312,21 @@ export interface RuleSpec<I extends Shape, O extends Shape> extends EntryFields 
       /** The name of the row, so that a run can say which one decided. */
       id: string
       /** For each input that matters its condition. All of them have to be true. */
-      when: { readonly [Name in keyof I]?: Cell<I> }
+      when: { readonly [Name in keyof I]?: Cell<I, I[Name]> }
       /** The output of the rule when this row fits. */
-      then: { readonly [Name in keyof O]?: Fixed }
+      then: { readonly [Name in keyof O]?: Answer<O[Name]> }
       /** A sentence about this row for people. */
       note?: string
     }[]
     /** The output when no row fits. Without it, that is an error. */
-    otherwise?: { readonly [Name in keyof O]?: Fixed }
+    otherwise?: { readonly [Name in keyof O]?: Answer<O[Name]> }
   }
   /** A person decides, because the rule cannot be written down exactly. The description holds its words. */
   decidedBy?: Role
 }
 export interface RuleEntry<I extends Shape = Shape, O extends Shape = Shape> extends Entry<'rules'> {
+  // named again and first: when an entry of another kind is given, TypeScript then says which kind it is and which one is asked for
+  readonly part: 'rules'
   readonly input: I
   readonly output: O
 }
@@ -315,7 +342,7 @@ export interface RuleEntry<I extends Shape = Shape, O extends Shape = Shape> ext
  * })
  */
 export function rule<const I extends Shape, const O extends Shape>(id: string, spec: RuleSpec<I, O>): RuleEntry<I, O> {
-  return makeEntry('rules', id, { input: spec?.input, output: spec?.output }, () => {
+  return makeEntry('rules', id, { input: spec?.input as I, output: spec?.output as O }, () => {
     needs(spec, 'input', 'output')
     only(spec, 'A rule', MAP_FIELDS.rule)
     const values = () => ({ input: root('input', spec.input, `the input of the rule "${id}"`) })
@@ -399,7 +426,7 @@ export interface NoApproval {
   reason: string
 }
 
-type KeyPart = string | TextExpr | IntegerExpr | DecimalExpr | DateExpr | TimeExpr
+type KeyPart = string | TextExpr | IntegerExpr | DecimalExpr | DateExpr | TimeExpr | UnknownExpr
 
 interface ActionBase<I extends Shape, O extends Shape, RI extends Shape, RO extends FieldSpec> extends EntryFields {
   /** The business object that this action changes. */
@@ -409,9 +436,9 @@ interface ActionBase<I extends Shape, O extends Shape, RI extends Shape, RO exte
   /** How the system is called. */
   call: CallOf<ActionCall, I>
   /** What the action needs. A field that is not named here is refused. */
-  input: I
+  input: Described<I>
   /** What the system answers. Fields that are not named here are left out. */
-  output?: O
+  output?: Described<O>
   /** What makes this order the same as another one. The same key is done only once. */
   key: readonly string[] | ((values: { input: ObjectExpr<I>; run: RunExpr }) => readonly KeyPart[])
   /** How the system gets the key, so that it can tell a repeat from a new order. With "none" nothing is repeated by the program. */
@@ -435,12 +462,16 @@ interface ActionBase<I extends Shape, O extends Shape, RI extends Shape, RO exte
   dependsOn?: readonly string[]
 }
 
-/** Nothing takes it back, or another action does. The types ask for that action. */
-type Effect = { effect: 'final'; undo?: null } | { effect: 'reversible' | 'compensated'; undo: Ref<ActionEntry> }
+/** How far an action goes: nothing takes it back ("final"), or another action does. */
+export type EffectKind = 'final' | 'reversible' | 'compensated'
+/** The types ask for the action that takes it back. With "final" there is none. */
+type Undo<E extends EffectKind> = E extends 'final' ? { undo?: null } : { undo: Ref<ActionEntry> }
 
-export type ActionSpec<I extends Shape, O extends Shape, RI extends Shape, RO extends FieldSpec> = ActionBase<I, O, RI, RO> & Effect
+export type ActionSpec<I extends Shape, O extends Shape, RI extends Shape, RO extends FieldSpec, E extends EffectKind = EffectKind> = ActionBase<I, O, RI, RO> & { effect: E } & Undo<E>
 
 export interface ActionEntry<I extends Shape = Shape, O extends Shape = Shape> extends Entry<'actions'> {
+  // named again and first: when an entry of another kind is given, TypeScript then says which kind it is and which one is asked for
+  readonly part: 'actions'
   readonly input: I
   readonly output: O | undefined
 }
@@ -461,8 +492,8 @@ export interface ActionEntry<I extends Shape = Shape, O extends Shape = Shape> e
  *   state: 'approved', source: { kind: 'document', ref: 'refund-policy.pdf' }, owner: role('finance-head'), valid: { from: '2026-01-01', until: null },
  * })
  */
-export function action<const I extends Shape, const O extends Shape = {}, const RI extends Shape = Shape, const RO extends FieldSpec = FieldSpec>(id: string, spec: ActionSpec<I, O, RI, RO>): ActionEntry<I, O> {
-  return makeEntry('actions', id, { input: spec?.input, output: spec?.output as O | undefined }, (compiler) => {
+export function action<const I extends Shape, const O extends Shape = {}, const RI extends Shape = Shape, const RO extends FieldSpec = FieldSpec, const E extends EffectKind = EffectKind>(id: string, spec: ActionSpec<I, O, RI, RO, E>): ActionEntry<I, O> {
+  return makeEntry('actions', id, { input: spec?.input as I, output: spec?.output as O | undefined }, (compiler) => {
     needs(spec, 'connection', 'call', 'input', 'effect', 'key', 'keySentAs', 'check', 'limit', 'approval')
     only(spec, 'An action', MAP_FIELDS.action)
     const of = `the action "${id}"`
@@ -507,7 +538,7 @@ export function action<const I extends Shape, const O extends Shape = {}, const 
   })
 }
 
-function limitOf(limit: unknown, where: string, input: Shape, known: () => object): unknown {
+function limitOf(limit: unknown, where: string, input: Fields, known: () => object): unknown {
   if (!isGroup(limit)) throw new DescriptionError(`"${where}" says how much this action may do: { sumOf: 'amount', max: money('5000.00', 'EUR'), per: 'day', for: 'area' }. Without a limit write { max: 'none', reason: '…' }.`)
   if (limit.max === 'none') return only(limit, 'A limit without a maximum', MAP_FIELDS.noLimit) ?? said({ max: 'none', reason: limit.reason })
   if ('countOf' in limit) return only(limit, 'A limit that counts', MAP_FIELDS.countLimit) ?? said({ count_of: limit.countOf, max: limit.max, per: limit.per, for: limit.for })
@@ -516,7 +547,7 @@ function limitOf(limit: unknown, where: string, input: Shape, known: () => objec
   const max = limit.max as Partial<Money>
   if (!isGroup(max) || typeof max.amount !== 'string' || typeof max.currency !== 'string') throw new DescriptionError(`"${where}.max" is an amount with its currency: money('5000.00', 'EUR').`)
   const { sumOf } = limit
-  const names = Object.keys(input)
+  const names = Object.keys(objectOf(input).properties)
   const sum = typeof sumOf === 'function'
     ? expressionText(describing(() => (sumOf as (values: object) => unknown)(known()), (value) => expressionText(value, `${where}.sumOf`)), `${where}.sumOf`)
     : typeof sumOf === 'string' && !sumOf.includes('${')
