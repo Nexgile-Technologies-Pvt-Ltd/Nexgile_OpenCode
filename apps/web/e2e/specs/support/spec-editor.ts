@@ -208,26 +208,45 @@ async function placeCaretAtEndOf(page: Page, text: string): Promise<void> {
   }, null, { polling: 'raf', timeout: 5_000 })
 }
 
-/** Selects the first `text` in the editor as a mouse selection would (the browser's selection; ProseMirror follows it). */
+/**
+ * Selects the first `text` in the editor as a mouse selection would (the browser's selection; ProseMirror follows it). An editor that has just
+ * got the focus puts the browser's selection back to its own a moment later, on a busy machine before it has read the new one: so it selects
+ * again until the editor has this selection.
+ */
 export async function selectText(page: Page, text: string): Promise<void> {
   await editorContent(page).focus()
-  const found = await page.evaluate((text) => {
-    const root = document.querySelector('[data-spec-editor-content]')!
-    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      const at = node.textContent?.indexOf(text) ?? -1
-      if (at < 0) continue
-      const range = document.createRange()
-      range.setStart(node, at)
-      range.setEnd(node, at + text.length)
-      const selection = window.getSelection()!
-      selection.removeAllRanges()
-      selection.addRange(range)
-      return true
-    }
-    return false
-  }, text)
-  if (!found) throw new Error(`the editor has no text "${text}"`)
+  await expect(async () => {
+    const found = await page.evaluate((text) => {
+      const root = document.querySelector('[data-spec-editor-content]')!
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const at = node.textContent?.indexOf(text) ?? -1
+        if (at < 0) continue
+        const range = document.createRange()
+        range.setStart(node, at)
+        range.setEnd(node, at + text.length)
+        const selection = window.getSelection()!
+        selection.removeAllRanges()
+        selection.addRange(range)
+        return true
+      }
+      return false
+    }, text)
+    expect(found, `the editor has the text "${text}"`).toBe(true)
+    await page.waitForFunction(
+      () => {
+        type Editor = { view: { posAtDOM(node: Node, offset: number): number }; state: { selection: { anchor: number; head: number } } }
+        const editor = (document.querySelector('[data-spec-editor-content]') as (HTMLElement & { editor?: Editor }) | null)?.editor
+        const selection = window.getSelection()
+        if (!selection?.anchorNode || !selection.focusNode || selection.isCollapsed) return false
+        if (!editor) return true
+        const { anchor, head } = editor.state.selection
+        return editor.view.posAtDOM(selection.anchorNode, selection.anchorOffset) === anchor && editor.view.posAtDOM(selection.focusNode, selection.focusOffset) === head
+      },
+      null,
+      { polling: 'raf', timeout: 1_000 },
+    )
+  }).toPass({ timeout: 10_000 })
 }
 
 /** A paste of `html` (and `text`) into the editor, as the browser sends it. */

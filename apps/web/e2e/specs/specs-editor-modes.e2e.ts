@@ -325,12 +325,24 @@ test('AC9: axe finds nothing serious in Editing, Suggesting and Viewing; modes, 
   await expect(editorContent(page)).toBeFocused()
   expect(await page.evaluate(() => window.getSelection()?.anchorNode?.parentElement?.closest('h2')?.textContent ?? null)).toBe('Tasks')
 
-  // forty headings: the outline scrolls in its own box, so the side panel below it stays on the screen
+  // forty headings push the side panel below them off the screen: the column scrolls to it, and with the outline folded it is there at once
   await seedDocument(team, target.documents.design!, Array.from({ length: 40 }, (_, i) => `## Part ${i + 1}\n\nWords.\n`).join('\n'))
   await openDocument(page, team, target, 'design')
   await expect(page.locator('[data-outline] [data-outline-entry]')).toHaveCount(40)
-  await page.locator('[data-outline]').evaluate(outline => outline.scrollIntoView({ block: 'start' }))
-  await expect(page.locator('[data-side-panel-tab="comments"]')).toBeInViewport()
+  const comments = page.locator('[data-side-panel-tab="comments"]')
+  await comments.focus()
+  await expect(comments).toBeInViewport()
+  const fold = page.locator('[data-outline] h2 button')
+  await fold.focus()
+  await expect(fold).toBeInViewport()
+  await expect(fold).toHaveAttribute('aria-expanded', 'true')
+  await page.keyboard.press('Enter')
+  await expect(fold).toHaveAttribute('aria-expanded', 'false')
+  await expect(fold).toBeFocused()
+  await expect(page.locator('[data-outline] [data-outline-entry]').first()).toBeHidden()
+  await expect(comments).toBeInViewport()
+  await expectNoSeriousViolations(page, { include: '[data-editor-sidebar]' })
+  await page.keyboard.press('Enter')
   await page.locator('[data-outline] [data-outline-entry]').last().focus()
   await expect(page.locator('[data-outline] [data-outline-entry]').last()).toBeInViewport()
   // the first press on a page whose text never had the focus goes there, and shows what is below the heading

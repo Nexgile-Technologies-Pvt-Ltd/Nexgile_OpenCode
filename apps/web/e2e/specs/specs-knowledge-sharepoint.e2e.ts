@@ -317,11 +317,12 @@ test('what is copied is changed only after its numbers were confirmed', async ({
 
   await mine.locator('[data-knowledge-review]').click()
   await dialog(page).locator('[data-choose-back]').click()
+  // Said at once: the sync that waited for the numbers follows, and the page says that it ended
+  await expect(page.locator('[data-knowledge-sources-announcement]')).toHaveText(c('kept', { source: nameOf(sp.open.name) }))
   await expect(dialog(page)).toHaveCount(0)
   await expect(mine).toHaveAttribute('data-knowledge-connected-phase', 'synced')
   await expect(mine.locator('[data-knowledge-connected-times]')).toContainText('3 files')
   await expect(mine.locator('[data-knowledge-connected-times]')).not.toContainText('no longer')
-  await expect(page.locator('[data-knowledge-sources-announcement]')).toHaveText(c('kept', { source: nameOf(sp.open.name) }))
 
   await leaveOutOld()
   await dialog(page).locator('[data-choose-start]').click()

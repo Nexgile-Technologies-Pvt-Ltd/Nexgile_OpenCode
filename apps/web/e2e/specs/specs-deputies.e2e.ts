@@ -12,7 +12,7 @@ import type { Locator, Page } from '@playwright/test'
 import { DEFAULT_APPROVAL_POLICY, type NotificationItem } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, guardOf, openShown, openSpec, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, guardOf, openInbox, openShown, openSpec, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 import { seedDocument } from './support/spec-editor.ts'
 
 const EDDIE = 'editor@acme.test'
@@ -60,7 +60,8 @@ async function billing(team: SpecsTeam) {
 
 const inboxItem = async (page: Page, team: SpecsTeam, title: string): Promise<Locator> => {
   const item = page.locator('[data-inbox-item]').filter({ hasText: title }).first()
-  await openShown(page, team, '/inbox', item)
+  await openInbox(page, team)
+  await expect(item).toBeVisible()
   return item
 }
 

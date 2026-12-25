@@ -21,7 +21,7 @@ import type { NotificationItem, SpecCommentThread } from '@nexgile/platform-clie
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { holds } from '../support/waits.ts'
-import { clientOf, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, expect, openInbox, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { editorContent, editorSpec, openDocument, seedDocument, selectText, type EditorSpec } from './support/spec-editor.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -172,8 +172,7 @@ test('AC1: a Commenter comments with Ctrl+Alt+M; an Editor sees it within 1 s, o
   await holds(async () => (await mentions()).length, 1, 1_000, 'one mention notification')
   const [notice] = await mentions()
   expect(JSON.stringify(notice)).not.toContain('Agreed')
-  await owner.goto('/inbox')
-  await owner.locator('select[data-inbox-org]').selectOption({ label: team.org.name })
+  await openInbox(owner, team)
   const link = owner.locator('[data-inbox-item]').filter({ has: owner.locator(`[data-inbox-link][href*="thread=${stored!.id}"]`) }).locator('[data-inbox-link]')
   await expect(link).toHaveAttribute('href', `${specsPaths.spec(team.orgSlug, target.project.key, target.spec.slug, 'requirements')}?thread=${stored!.id}`)
   await link.click()

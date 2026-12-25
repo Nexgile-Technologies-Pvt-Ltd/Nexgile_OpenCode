@@ -24,7 +24,7 @@ import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { shareConnection } from './support/chat-turns.ts'
 import { editorSpec, openDocument } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, apiTokenOf, clientOf, createProject, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -68,8 +68,8 @@ const plan = () => labelledWord(PLAN_SAYS, { id: SECRET_ID, name: 'Strictly conf
 const text = (says: string) => Buffer.from(`# Shop\n\n${says}\n`)
 
 /** What a coding agent of this person gets from the tools of the MCP server. */
-async function askAsAgent<T>(team: SpecsTeam, page: Page, ask: (call: (name: string, args: Record<string, unknown>) => Promise<string>) => Promise<T>): Promise<T> {
-  const { token } = await clientOf(team, page).call('me.apiTokens.create', { params: { orgId: team.orgId }, body: { name: 'SRC-15', scopes: ['specs:read'], expiresInDays: 1 } })
+async function askAsAgent<T>(team: SpecsTeam, email: string, ask: (call: (name: string, args: Record<string, unknown>) => Promise<string>) => Promise<T>): Promise<T> {
+  const token = await apiTokenOf(team, email, ['specs:read'])
   const agent = new Client({ name: 'SRC-15', version: '1.0.0' })
   await agent.connect(new StreamableHTTPClientTransport(new URL('/mcp', stack.web), { requestInit: { headers: { authorization: `Bearer ${token}` } } }))
   try {
@@ -287,7 +287,7 @@ test('an Editor gives a file a stricter label and cannot take it back; people fi
     await viewer.locator('[data-knowledge-search-submit]').click()
     await expect(viewer.locator('[data-knowledge-hit]').filter({ hasText: HOURS })).toBeVisible()
     await expectNoSeriousViolations(viewer)
-    await askAsAgent(team, viewer, async (call) => {
+    await askAsAgent(team, VIEWER, async (call) => {
       expect(await call('search_knowledge', { project: project.key, query: 'opens at nine' })).not.toContain('nine.')
       const read = await call('read_knowledge_file', { fileId: hours })
       expect(read).toContain('kept_by_label')

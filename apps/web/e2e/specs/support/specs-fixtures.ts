@@ -32,11 +32,11 @@
  *   `repo` is `owner/name`, such as the `specs-demo` copy `fakeGithub.installApp` made.
  */
 import type { APIRequestContext, Browser, BrowserContext, Locator, Page, Request } from '@playwright/test'
-import type { CreateSpecProjectRequest, CreateSpecRequest, PlatformClient, Spec, SpecProjectDetail, SpecProjectMember, SpecsRole } from '@nexgile/platform-client'
+import type { ApiTokenScope, CreateSpecProjectRequest, CreateSpecRequest, PlatformClient, Spec, SpecProjectDetail, SpecProjectMember, SpecsRole } from '@nexgile/platform-client'
 import { expect, test as base, type FakeGithubHelpers, type TestOrg } from '../../support/fixtures.ts'
 import { ConsoleGuard } from '../../support/guards.ts'
 import { CUT_IMPORT, loadUntilShown, NETWORK_CHANGED, rescueCutLoads } from '../../support/load.ts'
-import { signInAs } from '../../support/people.ts'
+import { signedInRequestContext, signInAs } from '../../support/people.ts'
 import { platformClient } from '../../support/platform.ts'
 
 export { expect }
@@ -201,6 +201,20 @@ export async function createSpec(team: SpecsTeam, projectId: string, spec: NewSp
   return clientOf(team, options.as).call('specs.specs.create', { params: { orgId: team.orgId, projectId }, body })
 }
 
+/**
+ * A personal API token of somebody of the team, for a day. Making one needs a sign-in within 15 minutes (PLT-14), and the session that a long
+ * run keeps for a person can be older (#820): so they sign in for it, outside the browser.
+ */
+export async function apiTokenOf(team: Pick<SpecsTeam, 'orgId'>, email: string, scopes: ApiTokenScope[]): Promise<string> {
+  const { request } = await signedInRequestContext(email)
+  try {
+    const { token } = await platformClient(request).call('me.apiTokens.create', { params: { orgId: team.orgId }, body: { name: 'A coding agent', scopes, expiresInDays: 1 } })
+    return token
+  } finally {
+    await request.dispose()
+  }
+}
+
 /** The people of a team whose pages have a console guard: the owner and the members. */
 export type GuardedTeam = Partial<Pick<SpecsTeam, 'owner' | 'people'>>
 
@@ -220,6 +234,16 @@ export function guardOf(team: GuardedTeam, page: Page): ConsoleGuard | undefined
  */
 export async function openShown(page: Page, team: GuardedTeam, url: string, ready: Locator): Promise<void> {
   await loadUntilShown(page, () => page.goto(url), ready, { guard: guardOf(team, page) })
+}
+
+/**
+ * The person's inbox with what this team's organisation sent. The page opens on the organisation that the person's session used last, and the
+ * same person works in another test's at the same moment.
+ */
+export async function openInbox(page: Page, team: GuardedTeam & Pick<SpecsTeam, 'orgId'>): Promise<void> {
+  const organisation = page.locator('select[data-inbox-org]')
+  await openShown(page, team, '/inbox', organisation)
+  await organisation.selectOption(team.orgId)
 }
 
 /** `page.reload()` until `ready` shows, the same way as `openShown`. */

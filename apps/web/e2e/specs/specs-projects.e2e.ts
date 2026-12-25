@@ -60,7 +60,7 @@ import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { seedDocument } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, openShown, openSpec, reloadShown, specsPaths, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, openInbox, openShown, openSpec, reloadShown, specsPaths, test, type SpecsTeam, type SpecsTeamBuilder } from './support/specs-fixtures.ts'
 
 const hex = () => randomBytes(3).toString('hex')
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -700,14 +700,12 @@ test('specs inbox items: a comment opens its document with the thread, a work it
     await route.fulfill({ response: answer, json: { ...body, items: [...items, ...body.items] } })
   })
   const link = (subject: string) => page.locator('[data-inbox-item]').filter({ has: page.locator('[data-inbox-subject]', { hasText: subject }) }).locator('[data-inbox-link]')
-  // The inbox opens on the person's current organisation: the test's is chosen in its Organisation filter
-  const openInbox = async () => {
-    await page.goto('/inbox')
-    await page.locator('select[data-inbox-org]').selectOption({ label: team.org.name })
+  const openNotices = async () => {
+    await openInbox(page, team)
     await expect(link('Mentioned in design')).toBeVisible()
   }
 
-  await openInbox()
+  await openNotices()
   await expect(link('Mentioned in design')).toHaveAttribute('href', `${specsPaths.spec(team.orgSlug, 'IN', 'inbox-target', 'design')}?thread=thread_e2e_1`)
   await expect(link('Assigned IN-1')).toHaveAttribute('href', specsPaths.item(team.orgSlug, 'IN', 'IN-1'))
   await expect(link('Bad slug')).toHaveAttribute('href', specsPaths.project(team.orgSlug, 'IN'))
@@ -721,12 +719,12 @@ test('specs inbox items: a comment opens its document with the thread, a work it
   await expect(page.locator('[data-side-panel-tab="comments"]')).toBeVisible()
   await expect(page.locator('[data-comment-thread-view]')).toHaveCount(0)
 
-  await openInbox()
+  await openNotices()
   await link('Assigned IN-1').click()
   await expect(page).toHaveURL(`${stack.web}${specsPaths.item(team.orgSlug, 'IN', 'IN-1')}`)
   await expect(page.locator('[data-work-item]')).toHaveAttribute('data-work-item', 'IN-1')
 
-  await openInbox()
+  await openNotices()
   await link('Bad slug').click()
   await expect(page).toHaveURL(`${stack.web}${specsPaths.project(team.orgSlug, 'IN')}`)
   await expect(page.locator('[data-spec-row="inbox-target"]')).toBeVisible()

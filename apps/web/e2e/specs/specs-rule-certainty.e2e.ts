@@ -20,7 +20,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { stack } from '../support/stack.ts'
 import { en } from '../support/session-checks.ts'
 import { editorContent, seedDocument, storedMarkdown } from './support/spec-editor.ts'
-import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, apiTokenOf, clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -76,7 +76,7 @@ test('RUL-2: read, concluded and confirmed: an agent cannot confirm, a person do
   await expect(viewer.locator('[data-rules-not-confirmed]')).toHaveCount(0)
 
   // a coding agent of the Editor: lines for the limit, a conclusion for the mails; `confirmed` is refused
-  const { token } = await clientOf(team, editor).call('me.apiTokens.create', { params: { orgId }, body: { name: 'RUL-2', scopes: ['specs:read', 'specs:write'], expiresInDays: 1 } })
+  const token = await apiTokenOf(team, EDITOR, ['specs:read', 'specs:write'])
   const agent = new Client({ name: 'RUL-2', version: '1.0.0' })
   await agent.connect(new StreamableHTTPClientTransport(new URL('/mcp', stack.web), { requestInit: { headers: { authorization: `Bearer ${token}` } } }))
   try {

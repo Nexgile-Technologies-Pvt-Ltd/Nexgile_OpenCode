@@ -15,7 +15,7 @@ import type { Page } from '@playwright/test'
 import type { NotificationItem, SpecApprovals } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
-import { clientOf, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, expect, openInbox, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { collabStatus, editorContent, editorSpec, openDocument, seedDocument, untilStored, type EditorSpec } from './support/spec-editor.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -90,8 +90,7 @@ test('E5 to E8: review asked, approved, read-only within 2 s with the approver n
 
   // E6: the request is in the owner's inbox and opens the document; Approve with the keyboard
   await expect.poll(async () => (await notices(team, 'specs.review.requested')).length, { timeout: 15_000 }).toBe(1)
-  await owner.goto('/inbox')
-  await owner.locator('select[data-inbox-org]').selectOption({ label: team.org.name })
+  await openInbox(owner, team)
   const href = specsPaths.spec(team.orgSlug, target.project.key, target.spec.slug, 'requirements')
   const item = owner.locator('[data-inbox-item]').filter({ hasText: en('web.notifications.types.specs.review.requested.title') }).filter({ has: owner.locator(`[data-inbox-link][href="${href}"]`) })
   await expect(item).toHaveCount(1, { timeout: 30_000 })

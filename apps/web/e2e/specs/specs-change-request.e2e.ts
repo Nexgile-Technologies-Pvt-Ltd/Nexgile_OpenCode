@@ -26,7 +26,7 @@ import { en } from '../support/session-checks.ts'
 import { seedDocument, storedMarkdown } from './support/spec-editor.ts'
 import { closeGuests, letIn, sharedPath } from './support/specs-guests.ts'
 import { projectTabs } from './support/project-tabs.ts'
-import { addProjectMember, clientOf, createProject, createSpec, expect, guardOf, openShown, openSpec, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, createProject, createSpec, expect, guardOf, openInbox, openShown, openSpec, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
@@ -417,7 +417,7 @@ test('a deputy decides while the person who decides is away: they read for whom,
 
   // the notice says why it came, and the list whose turn it is
   const asked = eddie.locator('[data-inbox-item]').filter({ hasText: en('web.notifications.types.specs.change_request.waiting.title') })
-  await openShown(eddie, team, '/inbox', asked)
+  await openInbox(eddie, team)
   await expect(asked.locator('[data-inbox-detail]')).toHaveText(en('web.notifications.inbox.standsInFor', { name: 'Adam Admin' }))
   await openShown(eddie, team, changes(team), eddie.locator('[data-change-my-turn]'))
   await eddie.locator('[data-changes-list] a').first().click()
