@@ -82,6 +82,7 @@ Two schemas in the [Runtime's database](database.md), beside the tables of the a
 
 - One process has one engine, because the library has one for each process. A test that starts two programs in one process gives the second one other `parts`.
 - A run that waits stays in memory. 1,000 waiting runs took 218 MB while they began and 140 MB after a restart, the whole process counted. A run with 10,000 steps did them, ten at once, in 4.7 seconds, and went on 1.2 seconds after a restart (4 processors, PostgreSQL on the same machine).
+- Measured with 200 hard stops: 440 runs with 22,000 steps, 791 of them interrupted and done again, no finished step ran twice. With a PostgreSQL that was stopped hard and away for 60 seconds: 20 runs with 800 steps, all ended 5 seconds after it was back, and no step ran twice.
 - A cancel that another process asked for ends a waiting run after at most about a second.
 - After an outage, the library tries again after 1 second, then 2, 4 and so on up to 60. So a run can go on up to a minute after the database is back. `start`, `signal` and `status` wait for the database in the same way.
 - The library's service "Conductor", its automatic upgrade, its sharding and its external stores need a licence of its maker. The engine uses none of them.
