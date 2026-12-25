@@ -9,7 +9,7 @@ You install agents, watch them and stop them. You work in the Console. Many thin
 1. Open **Releases**. Under **New in Studio** stands what your company has released. Press **Install … from Studio**. Without a line to Studio, choose the file that the reviewer gave you.
 2. Open the installed release. It says who signed it, what its tests say, and what it does that the active one does not.
 3. Is something missing, such as a connection or a model? It stands there with its name. An administrator adds it to the [settings](../runtime.md#settings).
-4. Press **Activate**, write why, and confirm. New cases take it from this moment on. Open cases stay with the version with which they began.
+4. Press **Activate …**, write why, and confirm. New cases take it from this moment on. Open cases stay with the version with which they began.
 
 Something is wrong with the new version? **Step back to …** beside the active release takes the one before it, in one click and one confirmation.
 

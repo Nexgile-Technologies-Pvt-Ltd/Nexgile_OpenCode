@@ -314,9 +314,11 @@ A run that hangs or failed is with the runs ([engine.md](engine.md)). What is wr
 
 Both can be asked without a sign-in, and name nothing but the parts. The parts are asked at most every two seconds. When Studio cannot be reached, the program is ready all the same: agents run without it.
 
-At the start the log says `mail_server_does_not_take_emails` when the mail server does not answer or refuses the login, with its code. Emails that wait go out when it is there again. What the emails say is in [approvals.md](approvals.md#emails).
+### The log
 
 The log is one JSON object a line on the standard output. It has ids, routes, times and codes, and never the text of a request, an answer or an error. An answer with an error has a `requestId`, which the log has too.
+
+At the start the log says `mail_server_does_not_take_emails` when the mail server does not answer or refuses the login, with its code. Emails that wait go out when it is there again. What the emails say is in [approvals.md](approvals.md#emails).
 
 The part `watch` looks once an hour at the tools of the MCP servers ([mcp.md](mcp.md)) and at who answers for each agent ([identities.md](identities.md)). It also deletes the [access of people](person-access.md) who were turned off or have no role in the area any more. Once a day it looks at each database, service and document that entries of the business map rest on ([map-watch.md](map-watch.md)). In the log, `tools_changed` says how many entries of packages are not used any more, `entry_confirmed` who said that an entry is still right, and `identities_not_looked_at`, `tools_not_looked_at` and `sources_not_looked_at` that a look failed. The next one comes an hour later, for the sources a minute later.
 

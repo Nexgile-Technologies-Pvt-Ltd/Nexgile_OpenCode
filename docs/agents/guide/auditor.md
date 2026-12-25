@@ -24,7 +24,7 @@ Two things it cannot find: what somebody with every right in the database change
 | | |
 | --- | --- |
 | **For paper or PDF** | One page with everything about the case and the result of the check, to print or to save |
-| **Save as a file** | The whole record as JSON, with the check |
+| **Save as a file for programs (JSON)** | The whole record, with the check |
 | **Decision record** | For a case that decided about a person: a document for that person, in English or in German, with the reasons and without what is not their business. Only a workflow that says that it decides about people has it |
 
 A record holds names. The file is outside of the Runtime then, and yours to protect.

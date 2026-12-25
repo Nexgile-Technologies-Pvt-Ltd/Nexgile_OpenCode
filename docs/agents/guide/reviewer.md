@@ -32,7 +32,7 @@ More: [Releases in Studio](../studio-releases.md), [What a version changes](../c
 
 Press **Sign and publish**. The signature says to every Runtime that your company stands behind exactly these files. From then on nobody can change them, and a repair is a new number.
 
-**The first time**, your organisation needs a key. **Releases** says so and leads to **Signing key**. Give it a name, such as the one of your company. Then:
+**The first time:** your organisation needs a key. **Releases** says so and leads to **Signing key**. Give it a name, such as the one of your company. Then:
 
 - Studio keeps the key, or your company keeps it and signs with its own tool. For real money, keep it yourself.
 - The administrator of the Runtime needs the *public* part of the key, which stands on this page. Their Runtime installs nothing that is signed with a key it does not know.

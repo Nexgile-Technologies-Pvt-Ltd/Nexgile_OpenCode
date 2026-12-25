@@ -13,7 +13,7 @@ You know how the work is done. You write no code. At the end of this page, a tes
 
 The assistant reads the procedure and then asks what it does not say, such as "How much may be paid back in a day?" Choose an answer for each question. If you do not know one, ask the person who does before you go on: your answer becomes a rule.
 
-Then a draft lies beside the conversation, as a picture and in words. Read it. **Take it into the project** when it is what you meant, **Take only a part** when some of it is, or write what is wrong. Nothing is in your project before you take it.
+Then a draft lies beside the conversation, as a picture and in words. Read it. **Take it into the project** when it is what you meant. When only some of it is, choose those files, and the button says **Take 2 of 8 files**. Or write what is wrong. Nothing is in your project before you take it.
 
 ## 2. Read and approve the business map
 
