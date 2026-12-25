@@ -248,6 +248,16 @@ describe('a tool that waits for a person', () => {
     expect(result.messages[2]).toMatchObject({ role: 'tool', isError: true })
   })
 
+  test('waits on when signals came and nobody has decided: they are not counted as people who were asked', async () => {
+    let looked = 0
+    const gateway = new PlayedGateway({ 'book-refund': () => (++looked <= 30 ? { kind: 'waiting', approvalId: 'ap-1' } : { kind: 'done', output: 'booked', receipt: 'attempt-9' }) })
+    const kept = nothingKept()
+    kept.signals.set('approval:ap-1', Array.from({ length: 30 }, () => 'given'))
+    const result = await runAgentStep(stepRequest(), services(new PlayedModel([book, says(GOOD)]), gateway, { ctx: new TestContext(kept) }))
+    expect(result).toMatchObject({ kind: 'done', receipts: ['attempt-9'] })
+    expect(looked).toBe(31)
+  })
+
   test('is not asked without end when every approval is out of date at once', async () => {
     let asked = 0
     const gateway = new PlayedGateway({ 'book-refund': () => ({ kind: 'waiting', approvalId: `ap-${++asked}` }) })

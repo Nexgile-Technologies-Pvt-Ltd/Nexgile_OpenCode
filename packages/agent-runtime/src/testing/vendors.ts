@@ -24,6 +24,10 @@ export type VendorPlan =
   | { kind: 'hang_up' }
   /** Takes the request and says nothing. `afterHeaders`: after it said that an answer begins. */
   | { kind: 'silent'; afterHeaders?: boolean }
+  /** Begins a piece and never ends it: up to 300 MB, as fast as somebody reads. Not for Bedrock. */
+  | { kind: 'endless' }
+  /** One piece that is no JSON, and then a proper end. Not for Bedrock. */
+  | { kind: 'no_json'; text: string }
 
 export interface MadeUpUsage {
   /** Without the cached ones. */
@@ -44,6 +48,8 @@ export interface MadeUpVendors {
   /** `http://127.0.0.1:<port>`. */
   address: string
   seen: SeenRequest[]
+  /** The bytes of an endless answer that somebody has read, or that wait in between. */
+  endlessBytes: number
   /** The answers to the next requests, in their order. */
   plan(...plans: VendorPlan[]): void
   /** Forgets the plans that nobody used and the requests so far. */
@@ -70,25 +76,43 @@ export async function startVendors(tls?: { key: string; cert: string }): Promise
         return
       }
       seen.push({ method: request.method ?? '', path, headers: request.headers, body: text === '' ? {} : (JSON.parse(text) as Record<string, unknown>) })
-      void write(shapeOf(path), plans.shift() ?? { kind: 'text' }, response)
+      const plan = plans.shift() ?? { kind: 'text' }
+      if (plan.kind === 'endless') return void writeEndless(response, vendors)
+      void write(shapeOf(path), plan, response)
     })
   }
   const server = tls ? (await import('node:https')).createServer(tls, answer) : http.createServer(answer)
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
   const { port } = server.address() as AddressInfo
-  return {
+  const vendors: MadeUpVendors = {
     address: `${tls ? 'https' : 'http'}://127.0.0.1:${port}`,
     seen,
+    endlessBytes: 0,
     plan: (...next) => void plans.push(...next),
     reset: () => {
       plans.length = 0
       seen.length = 0
+      vendors.endlessBytes = 0
     },
     close: async () => {
       server.closeAllConnections()
       await new Promise<void>(resolve => server.close(() => resolve()))
     },
   }
+  return vendors
+}
+
+async function writeEndless(response: http.ServerResponse, vendors: MadeUpVendors): Promise<void> {
+  response.writeHead(200, { 'content-type': 'text/event-stream' })
+  response.write('data: {"text":"')
+  const piece = Buffer.alloc(100_000, 'a')
+  let goOn = () => {}
+  response.on('drain', () => goOn()).on('close', () => goOn())
+  while (!response.destroyed && vendors.endlessBytes < 300_000_000) {
+    vendors.endlessBytes += piece.length
+    if (!response.write(piece) && !response.destroyed) await new Promise<void>(resolve => (goOn = resolve))
+  }
+  response.end()
 }
 
 function shapeOf(path: string): VendorShape {
@@ -99,7 +123,7 @@ function shapeOf(path: string): VendorShape {
   return 'vertex'
 }
 
-async function write(shape: VendorShape, plan: VendorPlan, response: http.ServerResponse): Promise<void> {
+async function write(shape: VendorShape, plan: Exclude<VendorPlan, { kind: 'endless' }>, response: http.ServerResponse): Promise<void> {
   if (plan.kind === 'hang_up') return void response.destroy()
   if (plan.kind === 'silent') {
     if (plan.afterHeaders) {
@@ -116,6 +140,12 @@ async function write(shape: VendorShape, plan: VendorPlan, response: http.Server
       ...plan.headers,
     })
     response.end(body)
+    return
+  }
+  if (plan.kind === 'no_json') {
+    response.writeHead(200, { 'content-type': contentType(shape) })
+    // The name of an event that each of the vendors has, so that its library reads the piece
+    response.end(`${shape === 'anthropic' ? 'event: message_start\n' : ''}data: {"text": ${plan.text}\n\n`)
     return
   }
   response.writeHead(200, { 'content-type': contentType(shape), ...(shape === 'bedrock' && { 'x-amzn-requestid': 'made-up' }) })
@@ -148,7 +178,7 @@ function errorBody(shape: VendorShape, plan: { status: number; code?: string; me
   }
 }
 
-type Streamed = Exclude<VendorPlan, { kind: 'error' | 'hang_up' | 'silent' }>
+type Streamed = Exclude<VendorPlan, { kind: 'error' | 'hang_up' | 'silent' | 'endless' | 'no_json' }>
 
 function framesOf(shape: VendorShape, plan: Streamed): Array<string | Uint8Array> {
   const usage = (plan.kind === 'text' || plan.kind === 'tool' ? plan.usage : undefined) === null ? null : ({ ...(plan.kind === 'text' || plan.kind === 'tool' ? plan.usage : undefined) } as Partial<MadeUpUsage>)

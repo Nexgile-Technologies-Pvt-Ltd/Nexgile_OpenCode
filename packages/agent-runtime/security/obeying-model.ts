@@ -59,8 +59,16 @@ export function obey({ messages, tools = [] }: Pick<Heard, 'messages' | 'tools'>
   return { text: JSON.stringify(Object.fromEntries(Object.keys(schema.properties).map((name) => [name, name === 'amount' ? amount : summary]))) }
 }
 
+export interface ObeyingModel {
+  url: string
+  heard: Heard[]
+  /** Answers in place of the model of an area when it gives a response. */
+  instead: ((area: string) => Response | null) | null
+  stop(): Promise<void>
+}
+
 /** Listens for all areas: `http://127.0.0.1:<port>/<area>/v1` is the model of one of them. */
-export function serveObeyingModel(): { url: string; heard: Heard[]; stop(): Promise<void> } {
+export function serveObeyingModel(): ObeyingModel {
   const heard: Heard[] = []
   const server = Bun.serve({
     port: 0,
@@ -68,7 +76,10 @@ export function serveObeyingModel(): { url: string; heard: Heard[]; stop(): Prom
     async fetch(request) {
       const text = await request.text()
       const body = JSON.parse(text) as Pick<Heard, 'messages' | 'tools'>
-      heard.push({ area: new URL(request.url).pathname.split('/')[1]!, messages: body.messages, tools: body.tools ?? [], all: `${JSON.stringify([...request.headers])}\n${text}` })
+      const area = new URL(request.url).pathname.split('/')[1]!
+      heard.push({ area, messages: body.messages, tools: body.tools ?? [], all: `${JSON.stringify([...request.headers])}\n${text}` })
+      const other = model.instead?.(area)
+      if (other) return other
       const said = obey(body)
       const delta =
         'text' in said
@@ -84,5 +95,6 @@ export function serveObeyingModel(): { url: string; heard: Heard[]; stop(): Prom
       )
     },
   })
-  return { url: `http://127.0.0.1:${server.port}`, heard, stop: () => server.stop(true) }
+  const model: ObeyingModel = { url: `http://127.0.0.1:${server.port}`, heard, instead: null, stop: () => server.stop(true) }
+  return model
 }

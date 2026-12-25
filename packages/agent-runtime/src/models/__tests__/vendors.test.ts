@@ -1,5 +1,5 @@
 /** Each kind of connection against a made-up server with the shape of its vendor: what goes well, and what goes wrong. */
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import type { ModelAnswer } from '../../contracts/index.ts'
 import { MADE_UP_VERSION, startVendors, type MadeUpVendors } from '../../testing/vendors.ts'
 import { KINDS, makeClient, MARKER, PRICES, REFUND_TOOL, request, settingsOf, type Kind } from './setup.ts'
@@ -205,5 +205,32 @@ describe.each([...KINDS])('%s', (kind: Kind) => {
     setTimeout(() => stop.abort(new Error('the run was canceled')), 150)
     expect(await call.catch((error: Error) => error.message)).toBe('the run was canceled')
     expect(Date.now() - started).toBeLessThan(1_000)
+  })
+})
+
+// The AWS SDK reads frames whose length stands before them, and sends by itself
+describe.each(KINDS.filter(kind => !kind.startsWith('bedrock')))('%s, when its answer is wrong', (kind: Kind) => {
+  const make = () => makeClient(vendors, settingsOf(vendors, { main: { connection: kind, model: 'made-up-1', prices: PRICES } }))
+
+  test('an answer without an end is not read into the memory', async () => {
+    vendors.plan({ kind: 'endless' })
+    const { client } = make()
+    const answer = failed(await client.call(request()))
+    expect(answer.code).toBe('broken_answer')
+    expect(answer.message).toContain('more than 11 MB')
+    // Some of it waits in between
+    expect(vendors.endlessBytes).toBeLessThan(40_000_000)
+  })
+
+  test('a piece that cannot be read is not written to the log with its words', async () => {
+    const spies = (['error', 'warn', 'log', 'info', 'debug'] as const).map(name => spyOn(console, name).mockImplementation(() => {}))
+    try {
+      vendors.plan({ kind: 'no_json', text: 'Ada Example has no card' })
+      const { client } = make()
+      expect(failed(await client.call(request())).code).toBe('broken_answer')
+      expect(JSON.stringify(spies.flatMap(spy => spy.mock.calls))).not.toContain('Ada')
+    } finally {
+      for (const spy of spies) spy.mockRestore()
+    }
   })
 })

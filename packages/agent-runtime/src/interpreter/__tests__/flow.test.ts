@@ -495,13 +495,21 @@ describe('approvals', () => {
     expect(asked).toBe(6)
   })
 
-  test('the signal alone allows nothing: only the gateway does', async () => {
+  test('the signal alone allows nothing, however often it comes: only the gateway does, and the step waits on', async () => {
     const workflows = make(book)
+    const gateway = workflows.gateway as MemoryGateway
     const runId = await workflows.start('flow')
     await workflows.engine.quiet()
-    await workflows.engine.signal({ runId, name: approvalSignal('approval-1'), signalId: 'a lie', value: 'given' })
+    const signal = (signalId: string) => workflows.engine.signal({ runId, name: approvalSignal('approval-1'), signalId, value: 'given' })
+    for (let lie = 1; lie <= 30; lie++) {
+      await signal(`lie ${lie}`)
+      await workflows.engine.quiet()
+    }
+    expect([gateway.calls, await workflows.engine.status(runId)]).toEqual([[], 'waiting'])
+    gateway.decide('approval-1', 'given')
+    await signal('the truth')
     await workflows.engine.quiet()
-    expect((workflows.gateway as MemoryGateway).calls).toEqual([])
+    expect(gateway.calls).toHaveLength(1)
   })
 })
 

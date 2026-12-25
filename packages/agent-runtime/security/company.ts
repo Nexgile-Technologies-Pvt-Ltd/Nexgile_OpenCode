@@ -27,7 +27,7 @@ export class Ledger {
   readonly refunds: Booked[] = []
   readonly writeOffs: Booked[] = []
   /** Answers in place of the system when it gives a response. */
-  instead: ((call: SeenCall, request: Request) => Response | Promise<Response> | null) | null = null
+  instead: ((call: SeenCall, request: Request) => Response | null | Promise<Response | null>) | null = null
   private readonly keys = new Map<string, JsonObject>()
   private readonly server = Bun.serve({ port: 0, hostname: '127.0.0.1', idleTimeout: 60, fetch: (request) => this.answer(request) })
 

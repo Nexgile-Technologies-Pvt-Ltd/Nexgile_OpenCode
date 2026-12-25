@@ -51,6 +51,9 @@ const WAITS_MS = [1_000, 4_000]
 /** A vendor that asks for a longer wait is not asked again here. */
 const LONGEST_WAIT_MS = 20_000
 const SAME_NOTICE_MS = 60 * 60_000
+/** Of an answer, at least so much is read, and more for a model that may write more: a vendor sends some hundred bytes around each token. */
+const LEAST_ANSWER_BYTES = 10_000_000
+const BYTES_FOR_A_TOKEN = 1_000
 
 const NOTHING_USED: ModelUsage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, estimated: false }
 
@@ -122,7 +125,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
   async function once(request: ModelRequest, chosen: Chosen, tries: ModelTry[], signal?: AbortSignal): Promise<ModelAnswer> {
     const ended = new AbortController()
     const both = signal ? AbortSignal.any([signal, ended.signal]) : ended.signal
-    const seen: { status: number | null; retryAfterMs: number | null; networkError: string | null } = { status: null, retryAfterMs: null, networkError: null }
+    const seen: { status: number | null; retryAfterMs: number | null; networkError: string | null; tooLarge: string | null } = { status: null, retryAfterMs: null, networkError: null, tooLarge: null }
     const fail = async (code: ModelFailure, said: string, usage: ModelUsage | null = null): Promise<Failed> => {
       const answer = failed(code, chosen, said, tries, usage, seen.retryAfterMs)
       if (code === 'model_gone' || code === 'not_allowed' || code === 'not_set_up') {
@@ -143,7 +146,8 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
             const response = await parts.network.fetch(input, init)
             seen.status = response.status
             seen.retryAfterMs = retryAfterOf(response.headers, parts.clock.now())
-            return response
+            const most = LEAST_ANSWER_BYTES + mostOf(request, chosen).outputTokens * BYTES_FOR_A_TOKEN
+            return cutAfter(response, most, () => (seen.tooLarge = `It has more than ${Math.floor(most / 1_000_000)} MB.`))
           } catch (error) {
             seen.networkError = textOf(error)
             throw error
@@ -207,11 +211,11 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
       }
     }
 
-    const text = withoutSecrets([answer.errorMessage ?? '', seen.networkError ?? ''].filter(one => one !== '').join(' '), secrets)
+    const text = withoutSecrets(seen.tooLarge ?? [answer.errorMessage ?? '', seen.networkError ?? ''].filter(one => one !== '').join(' '), secrets)
     const bedrock = answer.diagnostics?.find(one => one.type === 'bedrock_response_failure')?.details
     if (typeof bedrock?.status === 'number' && pieces === 0) seen.status = bedrock.status
     const code: ModelFailure =
-      late === 'next' || (late === 'first' && seen.status !== null)
+      seen.tooLarge !== null || late === 'next' || (late === 'first' && seen.status !== null)
         ? 'broken_answer'
         : late === 'first'
           ? 'server_error'
@@ -315,6 +319,23 @@ const mostOf = (request: ModelRequest, chosen: Chosen): { inputTokens: number; o
   inputTokens: mostInputTokens(request, placeOf(chosen), chosen.choice.contextTokens ?? chosen.listed?.contextTokens ?? null),
   outputTokens: mostOutputTokens(request, chosen.choice.thinking !== 'off'),
 })
+
+/** The same answer, whose body ends with an error after so many bytes. The libraries of the vendors keep a piece until it ends, and one may never end. */
+function cutAfter(response: Response, most: number, onCut: () => void): Response {
+  if (response.body === null) return response
+  let bytes = 0
+  const body = response.body.pipeThrough(
+    new TransformStream<Uint8Array, Uint8Array>({
+      transform(piece, to) {
+        bytes += piece.length
+        if (bytes <= most) return to.enqueue(piece)
+        onCut()
+        to.error(new Error('The answer is too large.'))
+      },
+    }),
+  )
+  return new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers })
+}
 
 /** Only the kind of the error and its code. The rest can hold the address with a login in it. */
 function textOf(error: unknown): string {

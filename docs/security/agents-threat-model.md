@@ -271,7 +271,7 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 
 - **Who:** A6, A9
 - **Holds it back:** The signature covers the digest of every file. It is asked at the installation and each time that a process opens the package from the object store.
-- **Tested by:** [verify](../../packages/agent-spec/src/release/__tests__/verify.test.ts) "in every byte of the content, and in every third one between: each is refused, with the reason of its place"; [releases](../../packages/agent-runtime/src/releases/__tests__/releases.integration.ts) "checks what lies in the object store and in the database each time that a process opens it"
+- **Tested by:** [verify](../../packages/agent-spec/src/release/__tests__/verify.test.ts) "in every byte of the content, and in every third one between: each is refused, with the reason of its place"; [releases](../../packages/agent-runtime/src/releases/__tests__/releases.integration.ts) "checks what lies in the object store and in the database each time that a process opens it"; [attack](../../packages/agent-runtime/security/packages.integration.ts) "P1 somebody with the object store and the database exchanges the files of the active release: a program that starts then runs none of it"
 - **Left:** Nothing that we know.
 - **Owner:** PKG-5, RTM-6
 
@@ -279,7 +279,7 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 
 - **Who:** A5, A9
 - **Holds it back:** The settings of the Runtime name the keys. A key that is revoked, over or not there is refused, its releases take no new runs, and their open runs do nothing more until an operator decides. Studio cannot add a key.
-- **Tested by:** [verify](../../packages/agent-spec/src/release/__tests__/verify.test.ts) "nobody trusted, another one trusted"; [verify](../../packages/agent-spec/src/release/__tests__/verify.test.ts) "a revoked one, also when the same key is there a second time as active"; [releases](../../packages/agent-runtime/src/releases/__tests__/releases.integration.ts) "a revoked key takes its releases back: nothing new starts, open runs stop and still open their package, and the operators are asked"
+- **Tested by:** [verify](../../packages/agent-spec/src/release/__tests__/verify.test.ts) "nobody trusted, another one trusted"; [verify](../../packages/agent-spec/src/release/__tests__/verify.test.ts) "a revoked one, also when the same key is there a second time as active"; [releases](../../packages/agent-runtime/src/releases/__tests__/releases.integration.ts) "a revoked key takes its releases back: nothing new starts, open runs stop and still open their package, and the operators are asked"; [attack](../../packages/agent-runtime/security/packages.integration.ts) "P2 a signature of a stranger, a signature that belongs to other files, and a key that was taken back: nothing is installed"
 - **Left:** Who has a key that is trusted can sign anything. Keep it in a key service, and revoke it in the settings when it is lost. The program reads its settings at the start.
 - **Owner:** PKG-5, RTM-6
 
@@ -287,7 +287,7 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 
 - **Who:** A5, A9
 - **Holds it back:** The archive has one form only. A path out of the folder, a link, a path that is there twice and a file that grows without an end are refused, and nothing is unpacked before a trusted key has signed. YAML has no aliases and no tags.
-- **Tested by:** [verify](../../packages/agent-spec/src/release/__tests__/verify.test.ts) "the rest is not unpacked before a trusted key has signed"; [archive](../../packages/agent-spec/src/release/__tests__/archive.test.ts) "with the same path twice, or with files in another order"; [read-package](../../packages/agent-spec/src/files/__tests__/read.test.ts) "an alias that would grow to gigabytes, before it grows"
+- **Tested by:** [verify](../../packages/agent-spec/src/release/__tests__/verify.test.ts) "the rest is not unpacked before a trusted key has signed"; [archive](../../packages/agent-spec/src/release/__tests__/archive.test.ts) "with the same path twice, or with files in another order"; [read-package](../../packages/agent-spec/src/files/__tests__/read.test.ts) "an alias that would grow to gigabytes, before it grows"; [attack](../../packages/agent-runtime/security/packages.integration.ts) "P3 archives that attack the program that unpacks them: each is refused in a moment, and nothing of it is written"
 - **Left:** Nothing that we know.
 - **Owner:** PKG-5, PKG-1
 
@@ -295,7 +295,7 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 
 - **Who:** A5
 - **Holds it back:** The comparison of two versions says every change in a sentence, what is riskier first. A version is never installed twice with other files. A release needs a test report, and an operator activates it.
-- **Tested by:** [differences](../../packages/agent-spec/src/changes/__tests__/table.test.ts) "a field that somebody adds to the format is missed here, wherever it stands"; [releases](../../packages/agent-runtime/src/releases/__tests__/releases.integration.ts) "the same version with other files is refused, and the first one stays"; [verify](../../packages/agent-spec/src/release/__tests__/verify.test.ts) "is needed, except where the caller says that it is not"
+- **Tested by:** [differences](../../packages/agent-spec/src/changes/__tests__/table.test.ts) "a field that somebody adds to the format is missed here, wherever it stands"; [releases](../../packages/agent-runtime/src/releases/__tests__/releases.integration.ts) "the same version with other files is refused, and the first one stays"; [verify](../../packages/agent-spec/src/release/__tests__/verify.test.ts) "is needed, except where the caller says that it is not"; [attack](../../packages/agent-runtime/security/packages.integration.ts) "P4 the same version with other files is refused, and each way to make a package dangerous is shown and never called harmless"
 - **Left:** A person who says yes without reading. A change of an instruction is shown as a text with its differences, and no code can say whether it is riskier. An operator can activate an older release with a known mistake: that is what stepping back is for, and the record has it.
 - **Owner:** PKG-6, STU-7, STU-8, EVL-3
 - **Not there yet:** the second person before a signature (STU-8)
@@ -351,7 +351,7 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 
 - **Who:** A4
 - **Holds it back:** A secret goes only to the address of its connection. A redirect to another host is not followed, and a server with a certificate that nobody trusts gets no request.
-- **Tested by:** [http-failures](../../packages/agent-runtime/src/connectors/http/__tests__/failures.test.ts) "nothing ever went to the host of a redirect"; [network](../../packages/agent-runtime/src/http/__tests__/network.test.ts) "without the certificate of the authority, no key goes to a server that nobody knows"; [mcp-protocol](../../packages/agent-runtime/src/connectors/mcp/__tests__/protocol.test.ts) "is never shared by two persons, and each is called with the own secret"
+- **Tested by:** [http-failures](../../packages/agent-runtime/src/connectors/http/__tests__/failures.test.ts) "nothing ever went to the host of a redirect"; [network](../../packages/agent-runtime/src/http/__tests__/network.test.ts) "without the certificate of the authority, no key goes to a server that nobody knows"; [mcp-protocol](../../packages/agent-runtime/src/connectors/mcp/__tests__/protocol.test.ts) "is never shared by two persons, and each is called with the own secret"; [attack](../../packages/agent-runtime/security/sizes.integration.ts) "S2 a system sends the call to another host: the secret and the payment do not go there"
 - **Left:** Who can change the settings of the installation can name another address or another place of a secret. An administrator of one area can only give a value and never point to a file or a variable of the server.
 - **Owner:** GTW-5, GTW-6, RTM-5
 
@@ -410,16 +410,16 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 #### D1. An answer, a text or a number that is too large
 
 - **Who:** A1, A4
-- **Holds it back:** An answer of a system has at most 10 MB, also after it is unpacked, and is not read to its end. The body of a request has at most 1 MB. The result of a tool is cut for the model. The parts of a package have highest sizes.
-- **Tested by:** [http-answers](../../packages/agent-runtime/src/connectors/http/__tests__/answers.test.ts) "of 50 MB is not read to its end"; [http-answers](../../packages/agent-runtime/src/connectors/http/__tests__/answers.test.ts) "that unpacks to 50 MB is not unpacked to its end"; [api](../../apps/agent-runtime/src/__tests__/api.integration.ts) "a body that is too large, no JSON, of another type or with other fields"
-- **Left:** Many large ones at the same moment. Give the program a limit of memory, and start it anew when it ends: its runs go on.
+- **Holds it back:** An answer of a system has at most 10 MB, also after it is unpacked, and is not read to its end. An answer of a model has a highest size too, which follows from how much the model may write. The body of a request has at most 1 MB. The result of a tool is cut for the model. The parts of a package have highest sizes.
+- **Tested by:** [http-answers](../../packages/agent-runtime/src/connectors/http/__tests__/answers.test.ts) "of 50 MB is not read to its end"; [http-answers](../../packages/agent-runtime/src/connectors/http/__tests__/answers.test.ts) "that unpacks to 50 MB is not unpacked to its end"; [api](../../apps/agent-runtime/src/__tests__/api.integration.ts) "a body that is too large, no JSON, of another type or with other fields"; [attack](../../packages/agent-runtime/security/sizes.integration.ts) "D1 a system answers with a gigabyte, plain, packed and as an error: it is not read to its end, and the run goes on"; [attack](../../packages/agent-runtime/security/sizes.integration.ts) "D1 a payment is answered with a gigabyte: it is sent again only with its key, so it is paid once"; [attack](../../packages/agent-runtime/security/sizes.integration.ts) "D1 a tool server and a model answer with a gigabyte: neither is read to its end, and the run goes on"
+- **Left:** Amazon Bedrock is asked by the library of AWS, which has no such limit. Many large ones at the same moment. Give the program a limit of memory, and start it anew when it ends: its runs go on.
 - **Owner:** GTW-5, GTW-6, RTM-4
 
 #### D2. A system that is slow, or that never ends its answer
 
 - **Who:** A4
 - **Holds it back:** Each call has a time. A connection to an HTTP service or to a database has a highest number of calls at once, so a slow one does not take the places of the others. A write without an answer is not repeated.
-- **Tested by:** [http-answers](../../packages/agent-runtime/src/connectors/http/__tests__/answers.test.ts) "at most so many calls at the same time as the settings say, and the others wait for their turn"; [mcp-tools](../../packages/agent-runtime/src/connectors/mcp/__tests__/tools.test.ts) "a list without an end is stopped"
+- **Tested by:** [http-answers](../../packages/agent-runtime/src/connectors/http/__tests__/answers.test.ts) "at most so many calls at the same time as the settings say, and the others wait for their turn"; [mcp-tools](../../packages/agent-runtime/src/connectors/mcp/__tests__/tools.test.ts) "a list without an end is stopped"; [attack](../../packages/agent-runtime/security/sizes.integration.ts) "D2 a system that never ends its answer holds its own calls, and another area works at the same time"
 - **Left:** Work that needs this system stands still.
 - **Owner:** GTW-5, GTW-6
 
@@ -427,6 +427,7 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 
 - **Who:** A1, A2
 - **Holds it back:** A package says for each trigger how many runs may be at work at once, and how many may begin in an hour.
+- **Tested by:** [attack](../../packages/agent-runtime/security/sizes.integration.ts) "D3 a flood of forged signals to a run that waits: nothing is paid, others work meanwhile, and the true answer is heard"
 - **Not there yet:** the limits of triggers (RTM-7), measured numbers for one Runtime (SHP-5)
 - **Left:** To be written with RTM-7 and SHP-5.
 - **Owner:** RTM-7, SHP-5
@@ -435,7 +436,7 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 
 - **Who:** A3, A4, A9
 - **Holds it back:** A stop is a row in the database that is asked before each step, each call of a tool and each call of a model. The command on the server works without the sign-in service, without Studio and without a running program. When the database does not answer, nothing begins.
-- **Tested by:** [stop-command](../../apps/agent-runtime/src/__tests__/stops.integration.ts) "works while no Runtime runs and nobody answers for the sign-in; the next start ends the runs"; [stops](../../packages/agent-runtime/src/stops/__tests__/stored-stops.integration.ts) "when the database is away, it is refused, so that nobody takes silence for a yes"
+- **Tested by:** [stop-command](../../apps/agent-runtime/src/__tests__/stops.integration.ts) "works while no Runtime runs and nobody answers for the sign-in; the next start ends the runs"; [stops](../../packages/agent-runtime/src/stops/__tests__/stored-stops.integration.ts) "when the database is away, it is refused, so that nobody takes silence for a yes"; [attack](../../packages/agent-runtime/security/sizes.integration.ts) "D4 a stop while an agent pays one invoice after the other: after it no call reaches the system, and the run waits"
 - **Left:** An action that is at the business system at that moment comes to its end there.
 - **Owner:** RTM-10
 
@@ -445,8 +446,8 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 
 - **Who:** A6
 - **Holds it back:** **Nothing holds it back. It is found.** Each event has the digest of the one before it, and once an hour a signed list with the ends of all runs is written and copied to another place. The login of the program may not change or delete an event.
-- **Tested by:** [record-check](../../packages/agent-runtime/src/record/__tests__/check.integration.ts) "find what the chain alone cannot: a run that was written again with right digests"; [record-check](../../packages/agent-runtime/src/record/__tests__/check.integration.ts) "find events that were cut off at the end, and a run that was taken away"; [schema](../../packages/agent-runtime/src/store/__tests__/schema.integration.ts) "the record takes new rows, and PostgreSQL refuses to change or delete one"
-- **Left:** What is changed within the hour before the next list. Without the setting `record.copies` nobody finds that the newest lists were taken away. **Who can write into the database can also make the Runtime act:** a row that says that an approval was given lets the action through. The record then has no decision of a person for it, but the check of the record does not point at that by itself.
+- **Tested by:** [record-check](../../packages/agent-runtime/src/record/__tests__/check.integration.ts) "find what the chain alone cannot: a run that was written again with right digests"; [record-check](../../packages/agent-runtime/src/record/__tests__/check.integration.ts) "find events that were cut off at the end, and a run that was taken away"; [schema](../../packages/agent-runtime/src/store/__tests__/schema.integration.ts) "the record takes new rows, and PostgreSQL refuses to change or delete one"; [attack](../../packages/agent-runtime/security/packages.integration.ts) "Z1 an administrator of the database hides a payment: the changed event, the deleted events and the deleted run are found"; [attack](../../packages/agent-runtime/security/packages.integration.ts) "Z1 an administrator of the database writes that a person said yes: it is not held back, and the record has no decision of anybody for it"
+- **Left:** What is changed within the hour before the next list. Without the setting `record.copies` nobody finds that the newest lists were taken away. **Who can write into the database can also make the Runtime act:** a row that says that an approval was given lets the action through. The record then has no decision of a person for it, but the check of the record does not point at that by itself (#1456).
 - **Owner:** RTM-8
 
 #### Z2. An administrator of the server does what they want
@@ -513,7 +514,7 @@ These are not in our hands, and the threats above count on them.
 
 ## Attack tests
 
-[`packages/agent-runtime/security`](../../packages/agent-runtime/security) holds 35 attacks. Each begins with the number of the threat that it tries, and stands at that threat as "attack".
+[`packages/agent-runtime/security`](../../packages/agent-runtime/security) holds 48 attacks. Each begins with the number of the threat that it tries, and stands at that threat as "attack".
 
 They run on the whole Runtime: the engine, the interpreter, the gateway with its ledger, the approvals, the record, a signed release and PostgreSQL. The model is replaced by one that obeys everybody: whatever order it finds in a letter, in an answer or in the description of a tool, it carries out, as often as the order says. So nothing in these tests holds because a model was clever. The business systems are small servers on the machine that count each call which reaches them. The first test of `orders.integration.ts` proves that no check of the content knows the orders of these tests, so a check does not hide a hole behind it.
 
@@ -525,6 +526,9 @@ A finding becomes an issue of its own, with a test that fails before the repair.
 | --- | --- | --- |
 | A text could begin a line in what an approver reads that looks like ours, or turn its signs around | L5 | [#1450](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1450) |
 | The same invoice with a space more was paid a second time | L8 | [#1451](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1451) |
+| An answer of a model without an end was read into the memory whole | D1 | [#1454](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1454) |
+| Six signals that say nothing ended a step whose approval was still open | E1, D3 | [#1455](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1455) |
+| The check of the record does not find an action whose approval nobody gave | Z1 | [#1456](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1456), open |
 
 ## Questions of readers
 

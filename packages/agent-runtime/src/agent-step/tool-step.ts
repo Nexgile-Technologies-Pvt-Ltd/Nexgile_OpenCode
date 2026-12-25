@@ -45,7 +45,7 @@ export async function callTool(input: ToolStepInput): Promise<ToolOutcome> {
   const key = request.requestKey
   let asked = request
   let ms = 0
-  for (let round = 0; round <= MOST_APPROVALS; round++) {
+  for (let round = 0, approvals = 0; approvals <= MOST_APPROVALS; round++) {
     const roundKey = round === 0 ? key : `${key}/approval-${round}`
     let saved = await act(input, asked, roundKey, false)
     ms += saved.ms
@@ -56,6 +56,8 @@ export async function callTool(input: ToolStepInput): Promise<ToolOutcome> {
       ms += saved.ms
     }
     if (saved.kind !== 'waiting') return { ...saved, ms }
+    // It is still the one that we waited for: the signal was wrong, and nobody was asked again
+    if (saved.approvalId !== asked.approvalId) approvals++
     // What the person decided is read by the gateway and not taken from the signal: only the gateway may allow.
     const decided = await ctx.waitFor(approvalSignal(saved.approvalId), until ? { until } : {})
     if (decided.kind === 'deadline') return { kind: 'told', text: 'The time of the run was over before a person decided. Nothing happened.', isError: true, receipt: null, ms }

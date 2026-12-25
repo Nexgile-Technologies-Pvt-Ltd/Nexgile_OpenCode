@@ -52,7 +52,7 @@ async function callSystem(run: WorkflowRun, work: Work<ReadStep | ActionStep>): 
     ? { message: 'The action took too long. The ledger holds whether it happened.', again: false }
     : { message: 'The read took too long.', again: true }
   let approval: { waiting: string; retries: number } | null = null
-  for (let round = 0; round <= MOST_APPROVALS; round++) {
+  for (let round = 0, approvals = 0; approvals <= MOST_APPROVALS; round++) {
     const act = async (signal: AbortSignal): Promise<{ output: Json; rests: string[] } | { waiting: string; retries: number } | { anew: true }> => {
       const { value, rests } = input as Extract<typeof input, { value: unknown }>
       const request: ActionRequest = {
@@ -81,7 +81,10 @@ async function callSystem(run: WorkflowRun, work: Work<ReadStep | ActionStep>): 
     const begun = round === 0 ? await run.first(work, input, act, tries) : await run.begin(work, `${name.key}@approval-${round}`, act, tries)
     if (begun === null) return OVERDUE
     if ('output' in begun.value) return { kind: 'done', ...begun.value }
+    const before = approval?.waiting
     approval = 'waiting' in begun.value ? begun.value : null
+    // Still the one that we waited for: the signal was wrong, and nobody was asked again
+    if (approval === null || approval.waiting !== before) approvals++
     if (approval === null) continue
     // What the person decided is read by the gateway and not taken from the signal: only the gateway may allow
     const answer = await run.ctx.waitFor(approvalSignal(approval.waiting), untilOf(frame.deadline))

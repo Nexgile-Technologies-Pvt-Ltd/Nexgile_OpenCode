@@ -3,8 +3,8 @@
  * the interpreter, the agent step, the client of models, the gateway with its ledger, approvals, content checks, stops and the record on
  * PostgreSQL, and the connectors to systems that answer over HTTP. `apps/agent-runtime` puts the same parts together.
  *
- * Made up are only the model, which obeys everybody, the systems of the company, and what is not built yet: the policies (GTW-2) say yes to
- * everything, so that nothing here holds because of them, and the observations (KDL-4) are kept in memory.
+ * Made up are only the model, which obeys everybody, the systems of the company, and what is not built yet: the observations (KDL-4) are kept
+ * in memory. The policy of the package allows everything, so nothing here holds because of a policy.
  */
 import { SQL } from 'bun'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
@@ -21,6 +21,7 @@ import { cancelRun, PROGRAM, registerInterpreter, type InterpreterServices, type
 import { PostgresLedger } from '../src/ledger/index.ts'
 import { createModelClient, dollarsFor, localSecrets, readModelSettings, type ModelSettings } from '../src/models/index.ts'
 import { InboxClockwork, PostgresApprovals, PostgresQuestions } from '../src/people/index.ts'
+import { createPolicyDecider } from '../src/policy/index.ts'
 import { StoredRunRecord, verifyRecord } from '../src/record/index.ts'
 import { StoredReleases } from '../src/releases/index.ts'
 import { testKey, testRelease, type TestReleaseOptions } from '../src/releases/testing/index.ts'
@@ -111,7 +112,7 @@ export class World {
     }
     const gateway = (this.gateway = new Gateway({
       packages: releases, facts, stops, content, approvals, ledger: this.ledger, record, clock, log, observations, connectors: this.connectors,
-      policy: { decide: async () => ({ allowed: true, decidedBy: [{ id: 'all', file: 'policies/all.cedar' }], errors: [] }) },
+      policy: createPolicyDecider({ packages: releases }),
     }))
     const models = createModelClient({
       settings: () => this.models, secrets: localSecrets({}), network: { fetch: (input, init) => fetch(input, init), secrets: [] }, reserveTested: async () => false, stops, clock,
