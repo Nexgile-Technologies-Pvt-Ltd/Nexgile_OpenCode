@@ -107,15 +107,21 @@ export const utf8Bytes = (text: string) => new TextEncoder().encode(text).length
 export const isSkillFolderFile = (fileName: string): boolean => fileName.toLowerCase() === SKILL_FILE.toLowerCase()
 
 /**
- * One file of an upload: `.md` or `.txt`, at most 256 KB, with a name made of its file name. A `SKILL.md` has the name
- * its front matter gives (`text`, the file as read), else the one of its file name too.
+ * Whether the text of an uploaded file may have to give the skill's name: a `SKILL.md`, and a file whose own name has
+ * no letter or digit a skill's name can hold (`价格检查.md`).
+ */
+export const nameMayBeInside = (fileName: string): boolean => isSkillFolderFile(fileName) || (isSkillUploadFileName(fileName) && !skillNameFrom(fileName))
+
+/**
+ * One file of an upload: `.md` or `.txt`, at most 256 KB, with a name made of its file name. Where the name may be
+ * inside (`nameMayBeInside`), the one its front matter gives comes first (`text`, the file as read).
  */
 export function planUpload(file: { name: string; size: number }, text?: string): UploadPlan {
   if (!isSkillUploadFileName(file.name)) return { file: file.name, ok: false, key: 'specs.skills.upload.wrongType' }
   if (file.size > SKILL_MAX_BYTES) return { file: file.name, ok: false, key: 'specs.skills.upload.tooLarge', values: { max: SKILL_MAX_BYTES / 1024 } }
-  const named = isSkillFolderFile(file.name) && text !== undefined ? readSkillFrontMatter(text).name : undefined
+  const named = nameMayBeInside(file.name) && text !== undefined ? readSkillFrontMatter(text).name : undefined
   const own = named ? skillNameFrom(`${named}.md`) : null
-  if (own) return { file: file.name, ok: true, name: own, title: skillTitleFromFileName(`${own}.md`) }
+  if (own) return { file: file.name, ok: true, name: own, title: skillTitleFromFileName(isSkillFolderFile(file.name) ? `${own}.md` : file.name) }
   const name = skillNameFrom(file.name)
   if (!name) return { file: file.name, ok: false, key: 'specs.skills.upload.noName' }
   return { file: file.name, ok: true, name, title: skillTitleFromFileName(file.name) }

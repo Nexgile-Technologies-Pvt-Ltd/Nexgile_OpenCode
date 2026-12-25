@@ -26,7 +26,7 @@ import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import type { SpecsProblem } from '../specs-errors'
 import { Submitter } from '../submission'
-import { checkNewSkill, isLibraryCopy, isSkillFolderFile, libraryCopyProblem, newSkillBody, planUpload, publishProblem, SKILL_CATEGORY_KEYS, skillProblem, TITLE_MAX, uploadBody, withTitle, type NewSkillField, type NewSkillValues, type UploadPlan } from './skills-model'
+import { checkNewSkill, isLibraryCopy, nameMayBeInside, libraryCopyProblem, newSkillBody, planUpload, publishProblem, SKILL_CATEGORY_KEYS, skillProblem, TITLE_MAX, uploadBody, withTitle, type NewSkillField, type NewSkillValues, type UploadPlan } from './skills-model'
 
 /** Files one upload takes (the API lets one person create 30 documents an hour). */
 export const UPLOAD_MAX_FILES = 20
@@ -213,9 +213,9 @@ export function NewSkillDialog({ orgId, projectId, client, onClose, onCreated }:
 /** One file of an upload and what became of it. */
 export type UploadRow = { plan: UploadPlan; file: File | null; state: 'waiting' | 'sending' | 'created' | 'failed' | 'refused' | 'skipped'; problem?: SpecsProblem; created?: ProjectDocumentSummary }
 
-/** The text of each `SKILL.md` among the files, whose name is inside it; undefined for the others and for one that cannot be read. */
+/** The text of each file whose name may be inside it (`nameMayBeInside`); undefined for the others and for one that cannot be read. */
 export const skillFolderTexts = (files: readonly File[]): Promise<Array<string | undefined>> =>
-  Promise.all(files.map((file) => (isSkillFolderFile(file.name) && file.size <= SKILL_MAX_BYTES ? file.text().catch(() => undefined) : undefined)))
+  Promise.all(files.map((file) => (nameMayBeInside(file.name) && file.size <= SKILL_MAX_BYTES ? file.text().catch(() => undefined) : undefined)))
 
 /** The rows of the chosen files: refused before any request, or waiting (at most `UPLOAD_MAX_FILES`). */
 export function uploadRows(files: readonly File[], texts: readonly (string | undefined)[] = []): UploadRow[] {
@@ -291,7 +291,7 @@ export function UploadSkillsDialog({ orgId, projectId, client, onClose, onUpload
   async function choose(event: ChangeEvent<HTMLInputElement>) {
     const files = Array.from(event.target.files ?? [])
     const mine = ++choice.current
-    if (!files.some((file) => isSkillFolderFile(file.name))) return setRows(uploadRows(files))
+    if (!files.some((file) => nameMayBeInside(file.name))) return setRows(uploadRows(files))
     const texts = await skillFolderTexts(files)
     if (open.current && mine === choice.current) setRows(uploadRows(files, texts))
   }

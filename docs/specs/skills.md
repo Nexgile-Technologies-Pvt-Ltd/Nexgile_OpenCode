@@ -2041,11 +2041,12 @@ the name empty: type one.
 
 - The skill's name is made from the file name (`Write API errors.md` becomes `write-api-errors`), its title from the
   file's first `#` heading, else from the file name. A `SKILL.md`, as an export writes it and coding agents keep it, has
-  the name in its front matter, so several of them can be uploaded at once.
+  the name in its front matter, so several of them can be uploaded at once. So has a file whose own name has no letter
+  or digit a skill's name can hold (`价格检查.md` with `name: price-check` becomes `price-check`).
 - The file's text is the skill's text. Its own front matter keeps its description and category; the category chosen
   in the dialog is for the files whose front matter names none. The `name` line is set to the skill's name.
 - Each file is checked before it is sent and refused with a sentence: not `.md` or `.txt`, larger than 256 KB, a file
-  name no skill name can be made from (`---.md`), or a file that could not be read. The others are uploaded.
+  name no skill name can be made from (`---.md`) and no name in its front matter, or a file that could not be read. The others are uploaded.
 - Files are sent one at a time, and the dialog lists each one's result with a link to the skill it made. A name taken
   by another skill, or front matter that is not YAML, refuses that file only. The upload stops at the first refusal
   that every later file would meet too: the project is full, the hourly limit is reached, or the person lost the right

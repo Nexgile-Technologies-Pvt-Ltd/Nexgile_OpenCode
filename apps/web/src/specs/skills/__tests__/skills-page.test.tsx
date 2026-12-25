@@ -399,6 +399,13 @@ describe('Upload skills', () => {
     expect(plans.map((plan, i) => (plan.ok ? uploadBody(plan, texts[i] ?? '', 'general').title : null))).toEqual(['Notes of a release', 'Money rules', 'No front matter', 'Triage'])
     // a name inside that no skill can have leaves the one of the file
     expect(planUpload({ name: 'Skill.MD', size: 10 }, '---\nname: 日本語\n---\n')).toMatchObject({ ok: true, name: 'skill' })
+    // a file name in Chinese gives no name: the front matter's counts, and the title stays the file's
+    const chinese = [new File(['---\nname: price-check\n---\n金额用分计算。'], '价格检查.md'), new File(['金额用分计算。'], '价格检查.md')]
+    const rows = uploadRows(chinese, await skillFolderTexts(chinese))
+    expect(rows.map((row) => row.plan)).toEqual([
+      { file: '价格检查.md', ok: true, name: 'price-check', title: '价格检查' },
+      { file: '价格检查.md', ok: false, key: 'specs.skills.upload.noName' },
+    ])
     // the name inside any other file changes nothing
     expect(planUpload({ name: 'triage.md', size: 10 }, '---\nname: other\n---\n')).toMatchObject({ ok: true, name: 'triage' })
   })
