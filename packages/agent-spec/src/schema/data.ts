@@ -172,7 +172,8 @@ function twice(values: readonly (string | number)[], ctx: Report): void {
  * that gets a value which may be wrong on purpose, such as the input of a test.
  */
 export function withoutLimits(schema: ObjectData): ObjectData {
-  const loose = (one: DataSchema): DataSchema => {
+  const loose = (one: DataSchema): DataSchema => ({ ...withoutItsOwn(one), ...(one.nullable && { nullable: true }) })
+  const withoutItsOwn = (one: DataSchema): DataSchema => {
     switch (one.type) {
       case 'object': return withoutLimits(one)
       case 'array': return { type: 'array', items: loose(one.items) }

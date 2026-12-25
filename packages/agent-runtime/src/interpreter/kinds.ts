@@ -1,6 +1,6 @@
 /** What each kind of step does. `workflow-run.ts` has done its `when` before, and does its `on_failure` after. */
 import {
-  type ActionStep, type AgentStep, type AskStep, type ChooseStep, type CodeStep, type EachStep, type EndStep, fitData, formDetails, formShape, type ObjectData, type ParallelStep, type ReadStep,
+  type ActionStep, type AgentStep, type AskStep, checkData, type ChooseStep, type CodeStep, type EachStep, type EndStep, fitData, formDetails, formShape, type ObjectData, type ParallelStep, type ReadStep,
   type RepeatStep, type Retry, type RuleStep, type Step, type WaitStep, type WorkflowStep,
 } from '@nexgile/agent-spec/schema'
 import { evaluateRule } from '@nexgile/agent-spec/tables'
@@ -191,12 +191,27 @@ const FINAL_FOR_AGENTS: ReadonlySet<string> = new Set([
   'content_refused', 'action_unknown', 'budget_reached', 'too_many_tokens', 'too_many_calls', 'price_unknown', 'not_allowed', 'not_set_up', 'model_gone', 'step_too_large', 'filtered', 'in_circles', 'not_known',
 ])
 
+/**
+ * What a step hands on has to be what the other one takes, as for whoever starts a workflow from outside. Of a hidden value, the true one
+ * counts. Reads, actions, code and exact rules look at their input themselves. Call it in the durable step that begins the work.
+ */
+async function mustFit(run: WorkflowRun, input: Read<JsonObject>, takes: ObjectData | undefined, who: string): Promise<void> {
+  if (takes === undefined) return
+  const { value } = await knownValues(run.services.content, run.scope, (input as { value: JsonObject }).value)
+  const [wrong] = checkData(takes, value)
+  if (wrong) throw new StepProblem('input', `The input does not fit ${who}${wrong.path.length > 0 ? `, at "${wrong.path.join('.')}"` : ''}. ${wrong.message}`)
+}
+
 /** An agent works on its task until it has an answer. Its models and its tools are durable steps of their own. */
 async function agent(run: WorkflowRun, work: Work<AgentStep>): Promise<Done> {
   const { step, name, frame } = work
   const { ctx, services, scope, start } = run
-  const input = run.input(work, run.checked.pkg.agents[step.agent]!.input)
-  const begun = await run.first(work, input, async () => ({ retries: ctx.retries }))
+  const takes = run.checked.pkg.agents[step.agent]!.input
+  const input = run.input(work, takes)
+  const begun = await run.first(work, input, async () => {
+    await mustFit(run, input, takes, `the agent "${step.agent}"`)
+    return { retries: ctx.retries }
+  })
   if (begun === null) return OVERDUE
   const { value, rests } = input as Extract<typeof input, { value: unknown }>
   const budgets = sharedBudgets(budgetsOver(start, run.checked.pkg, ctx.retries), run.checked.pkg, services.agents)
@@ -236,9 +251,11 @@ function mayGoAgain(retry: Retry | undefined, result: Extract<AgentStepResult, {
 async function workflow(run: WorkflowRun, work: Work<WorkflowStep>): Promise<Done> {
   const { step, name, frame } = work
   const { ctx, services, scope, start } = run
-  const given = run.input(work, run.checked.pkg.workflows[step.workflow]!.input)
+  const takes = run.checked.pkg.workflows[step.workflow]!.input
+  const given = run.input(work, takes)
   const input: Read<JsonObject> = start.level >= MOST_LEVELS ? { problem: new StepProblem('too_deep', `A run may stand at most ${MOST_LEVELS} levels deep. This one stands at level ${start.level}, so it starts no other.`) } : given
   const begun = await run.first(work, input, async () => {
+    await mustFit(run, input, takes, `the workflow "${step.workflow}"`)
     const { value } = input as Extract<typeof input, { value: unknown }>
     const runId = await services.runs.start({ parent: { ...start, budgets: budgetsOver(start, run.checked.pkg, ctx.retries) }, key: name.key, workflow: step.workflow, input: value, rests: { input: [...restsOf(input)], because: [...frame.because], ...run.seen(together(restsOf(input), frame.because)) } })
     await services.journal.stepWaits(scope, name)
@@ -285,8 +302,12 @@ async function rule(run: WorkflowRun, work: Work<RuleStep>): Promise<Done> {
     const problem = formProblem(checked.rule.output)
     const asks = (value: JsonObject) => [description ?? title, ...Object.entries(value).map(([field, is]) => `${field}: ${typeof is === 'string' ? is : JSON.stringify(is)}`)].join('\n')
     const text: Read<string> = problem !== null ? { problem: new StepProblem('needs_person', problem) } : 'problem' in input ? input : { value: asks(input.value), rests: input.rests }
+    const mayAsk = async () => {
+      await mayDecide()
+      await mustFit(run, input, checked.rule.input, `the rule "${step.rule}"`)
+    }
     const decided = (output: Json, person: string | null) => ruleDecided(run, work, { by: 'person', row: null, person, input: (input as { value: JsonObject }).value, output: output as JsonObject })
-    return askPerson(run, work, { text, form: checked.rule.output, to: checked.way.role, standIn: null, deadlineMs: RULE_ANSWER_MS, endMs: 2 * RULE_ANSWER_MS }, { mayAsk: mayDecide, decided })
+    return askPerson(run, work, { text, form: checked.rule.output, to: checked.way.role, standIn: null, deadlineMs: RULE_ANSWER_MS, endMs: 2 * RULE_ANSWER_MS }, { mayAsk, decided })
   }
   const { by } = checked.way
   const done = await run.first(work, input, async () => {

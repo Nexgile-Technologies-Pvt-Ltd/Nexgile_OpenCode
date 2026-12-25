@@ -46,6 +46,7 @@ export type Hear = (run: Pick<Followed, 'id' | 'name' | 'workflow' | 'parent'>, 
 
 interface Followed {
   id: string
+  /** The case. A run that a step of another one started has the same case: its name also has its number there, as in `INV-1/2`. */
   name: string
   workflow: string
   /** The run whose step started it. */
@@ -57,6 +58,8 @@ interface Followed {
   began: number
   /** It has steps that start runs. */
   startsOthers: boolean
+  /** How many runs it has started. */
+  inside: number
   /** By the key of a request to a business system, and by the id of a question: the step. */
   steps: Map<string, string>
   /** By the step: what was printed last as its output, or as what went wrong. */
@@ -135,7 +138,9 @@ export class Runs {
       this.known.add(id)
       if (isOld && endedAt !== null) continue
       const parent = startedBy.kind === 'workflow' ? (await this.developer.call<{ parentRunId: string | null }>('/api/v1/areas/:area/runs/:run', { params: { run: id } })).parentRunId : null
-      this.open.set(id, { id, name: cut(caseKey, MOST_OF_A_CASE), workflow, parent, last: 0, isOld, startsOthers: false, began: performance.now(), steps: new Map(), said: new Map() })
+      const outer = parent === null ? undefined : this.open.get(parent)
+      const name = outer ? `${outer.name}/${++outer.inside}` : cut(caseKey, MOST_OF_A_CASE)
+      this.open.set(id, { id, name, workflow, parent, last: 0, isOld, startsOthers: false, inside: 0, began: performance.now(), steps: new Map(), said: new Map() })
     }
   }
 

@@ -208,7 +208,10 @@ export function pointsOf(fields: readonly Field[], expressions: readonly Checked
 
 function pointsOfField({ schema, isRequired }: Field, named: readonly Named[], at: string): Point[] {
   const points = distinct(valuesFor(schema, named, at)).map((point) => (point.kind !== 'wrong' && point.value !== MISSING && checkData(schema, point.value).length > 0 ? { ...point, kind: 'wrong' as const } : point))
-  return [...points, { value: MISSING, kind: isRequired ? 'wrong' : 'missing', note: 'missing' }]
+  if (schema.nullable) points.push({ value: null, kind: 'missing', note: 'nothing (null)' })
+  // one that is needed and may be null cannot be left out: whoever hands it on has null in its place (`writeInto`)
+  if (!(schema.nullable && isRequired)) points.push({ value: MISSING, kind: isRequired ? 'wrong' : 'missing', note: 'missing' })
+  return points
 }
 
 const distinct = (points: readonly Point[]): Point[] => {

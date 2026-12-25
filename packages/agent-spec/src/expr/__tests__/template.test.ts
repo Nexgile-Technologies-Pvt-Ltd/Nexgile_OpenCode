@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import type { DataSchema } from '../../schema/data.ts'
+import { checkData } from '../../schema/data-check.ts'
 import { checkTemplate, checkValue, evaluateTemplate, evaluateValue, typeOfData, whyNotInto, writeInto } from '../index.ts'
 import type { ExprTypes, ExprValues, Json } from '../index.ts'
 
@@ -120,6 +121,23 @@ describe('a value with references', () => {
     expect(check.errors).toEqual([])
     expect(check.warnings.map(({ code, path }) => [code, path])).toEqual([['may_be_missing', ['invoice']]])
     expect(check.warnings[0]!.message).toContain('"invoice" is needed here')
+  })
+
+  test('a field that is needed and may be null is null when there is no value, at every depth, and the check has nothing to say', () => {
+    const inner: DataSchema = { type: 'object', properties: { note: { type: 'string', nullable: true }, other: { type: 'string', nullable: true }, needed: { type: 'string' } }, required: ['note', 'needed'] }
+    const open: DataSchema = { type: 'object', properties: { note: { type: 'string', nullable: true }, inside: inner, all: { type: 'array', items: inner } }, required: ['note', 'inside', 'all'] }
+    const one = { note: '${input.note}', other: '${input.note}', needed: 'a' }
+    const json: Json = { note: '${input.note}', inside: one, all: [one] }
+    expect(checkValue(json, types, open)).toMatchObject({ errors: [], warnings: [] })
+    for (const missing of [values, { ...values, input: { ...(values.input as object), note: null } }]) {
+      const result = fill(json, open, missing) as { ok: true; value: Json }
+      const filled = writeInto(result.value, open)
+      expect(filled).toEqual({ note: null, inside: { note: null, needed: 'a' }, all: [{ note: null, needed: 'a' }] })
+      expect(checkData(open, filled)).toEqual([])
+    }
+    // a field that nobody wrote is still a mistake, and one that may not be null is not made up
+    expect(fill({ inside: one, all: [] }, open)).toEqual({ errors: ['missing at '] })
+    expect(writeInto({ note: 'x' }, inner)).toEqual({ note: 'x' })
   })
 
   test('in a longer text and in a list a missing value stops', () => {

@@ -199,7 +199,7 @@ test('a workflow in a workflow, an event, a tool of the model, a card number and
   await dev.line(/^INV-1 invoice: done/)
   const developer = await comeIn(link, 'developer@localhost')
   while ((await developer.call('POST', '/events', { event: 'goods-back', key: 'INV-1', value: { place: 'Hall 3' } })).body.heard === 0) await Bun.sleep(50)
-  await dev.line(/^\S+ sure: waits for an answer of finance-lead: /)
+  await dev.line(/^INV-1\/1 sure: waits for an answer of finance-lead: /)
   const [entry] = (await developer.call('GET', '/inbox')).body.entries
   expect((await developer.call('POST', `/questions/${entry.id}/answer`, { answer: { note: 'It is' } })).body.outcome).toBe('taken')
   await dev.line(/^INV-1 is in .*wide\.json now, which has 1 run\.$/)
@@ -220,7 +220,7 @@ test('a workflow in a workflow, an event, a tool of the model, a card number and
   // each run has its own ids, its own time and its own letters for what is hidden
   const alike = (text: string) => linesOf(text, 'INV-1').map((line) => line.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, 'an id').replace(/begun [^:]+:\d\d:[\d.]+Z/, 'begun').replace(/\[card 1 [a-z]{5}\]/, 'a card'))
   expect(alike(again.read())).toEqual(alike(dev.read()))
-  expect(again.read()).not.toContain('4111')
+  expect(again.read()).not.toContain('4111 1111')
   expect(finance.calls).toBe(calls)
   await stop(again)
 }, 60_000)

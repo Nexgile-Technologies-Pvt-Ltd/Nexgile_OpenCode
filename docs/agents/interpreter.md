@@ -71,6 +71,10 @@ When an operator lets the failed step go again, the run goes back in the first t
 
 When a run of its own has read the data and this run acts with its output, the step of kind `workflow` is the one that is done once more: it starts a new run. When something in that run can act, a person decides first.
 
+## What a step hands on
+
+What stands in the `with` of a step has to fit the input of the agent, the workflow, the rule, the read or the action that gets it, as if somebody started it from outside: a field that is needed is there, a text is not too long, an amount is not above its `maximum`. The [check of the package](checks.md) sees what does not fit in the file, and the run sees what does not fit in the values. Then the step fails before anybody gets anything, with the code `input` (of a read or an action: `bad_input`), and its `on_failure` is asked. Of a [hidden value](content-checks.md), the true one is compared. A field that is needed and may be null (`nullable: true`) gets `null` when there is no value.
+
 ## The time of a run
 
 `deadline` of the workflow counts from the moment the case was taken. When it is over, no further step begins, whoever was asked is asked no longer, and the run ends as `overdue` after the steps of its `on_failure`, which have no time limit. An action that is at the business system at that moment is not cut off: its result is read and recorded.

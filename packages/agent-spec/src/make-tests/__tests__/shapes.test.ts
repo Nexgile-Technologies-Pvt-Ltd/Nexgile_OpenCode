@@ -1,6 +1,6 @@
 /** Rules that calculate over every kind of field: each made test fits the format, and the rule passes it. */
 import { describe, expect, test } from 'bun:test'
-import { type AgentPackage, type DataSchema, type Rule, TestSchema } from '../../schema/index.ts'
+import { type AgentPackage, checkData, type DataSchema, type Rule, TestSchema, withoutLimits } from '../../schema/index.ts'
 import { makeTests } from '../index.ts'
 import { failure, rule } from './helpers.ts'
 
@@ -34,4 +34,15 @@ describe('a rule that calculates', () => {
       expect(each.description?.trim()).toBe(each.description)
     }
   })
+})
+
+test('a field that may be null has a case with null; one that is needed too has none without it, because the step before writes null there', async () => {
+  const one = rule({ input: object({ n: { ...whole!, nullable: true } as DataSchema }), output: object({ gives: yes! }) as Rule['output'], expressions: { gives: 'is_missing(${input.n})' } })
+  const [made] = await makeTests({ rules: { r: one }, actions: {}, tests: {}, reads: {}, workflows: {}, agents: {}, objects: {} } as unknown as AgentPackage)
+  const ends = made!.tests.map(({ input, expect: wants }) => [input, wants.state])
+  expect(ends).toContainEqual([{ n: null }, 'done'])
+  expect(ends.filter(([input]) => Object.keys(input as object).length === 0)).toEqual([])
+  // whoever writes one by hand can write the same: the check of the package compares it with the rule
+  expect(checkData(withoutLimits(one.input), { n: null })).toEqual([])
+  expect(checkData(withoutLimits(object({ n: whole! })), { n: null })).toHaveLength(1)
 })

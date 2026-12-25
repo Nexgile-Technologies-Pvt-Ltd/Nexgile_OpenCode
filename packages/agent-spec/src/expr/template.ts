@@ -133,7 +133,7 @@ export function checkValue(json: Json, types: ExprTypes, into?: DataSchema): Val
         const isKnown = !shape || Object.hasOwn(shape.properties, name)
         if (!isKnown) complain('unknown_field', `There is no field "${name.slice(0, 60)}" here.`, at)
         const inside = look(item, isKnown ? shape?.properties[name] : undefined, at, true)
-        if (inside.mayBeMissing && shape?.required?.includes(name)) {
+        if (inside.mayBeMissing && shape?.required?.includes(name) && !shape.properties[name]?.nullable) {
           found.warnings.push({ ...inside.mayBeMissing, message: `${String(item).trim()} may be missing, and "${name}" is needed here: then this stops the run. Come here only when it is there: "when: not is_missing(${/^\$\{[^}]*\}/.exec(inside.mayBeMissing.message)![0]})".`, path: at })
         }
         return [name, inside] as const
@@ -155,7 +155,7 @@ export type ValueResult = { ok: true; value: Json } | { ok: false; problem: Valu
 
 /**
  * The value with everything filled in. A field that is only a reference to something missing is left out: whether it may be missing is
- * decided by the schema of the one who receives it. Inside a longer text and in a list a missing value is an error.
+ * decided by the schema of the one who receives it, and `writeInto` writes null where that is what it wants. Inside a longer text and in a list a missing value is an error.
  */
 export function evaluateValue(value: CheckedValue, values: ExprValues): ValueResult {
   switch (value.kind) {
@@ -187,12 +187,17 @@ export function evaluateValue(value: CheckedValue, values: ExprValues): ValueRes
 
 const below = (name: string | number, problem: ValueProblem): ValueResult => ({ ok: false, problem: { ...problem, path: [name, ...problem.path] } })
 
-/** A whole number as the text of an amount, where the schema wants an amount. Everything else stays as it is. */
+/**
+ * A whole number as the text of an amount, where the schema wants an amount, and null for a field without a value that has to be there and
+ * may be null. Everything else stays as it is.
+ */
 export function writeInto(json: Json, schema: DataSchema): Json {
   if (typeof json === 'number' && schema.type === 'string' && schema.format === 'decimal') return String(json)
   if (Array.isArray(json) && schema.type === 'array') return json.map((item) => writeInto(item, schema.items))
   if (typeof json === 'object' && json !== null && !Array.isArray(json) && schema.type === 'object') {
-    return Object.fromEntries(Object.entries(json).map(([name, item]) => [name, Object.hasOwn(schema.properties, name) ? writeInto(item, schema.properties[name]!) : item]))
+    const fields: Array<[string, Json]> = Object.entries(json).map(([name, item]) => [name, Object.hasOwn(schema.properties, name) ? writeInto(item, schema.properties[name]!) : item])
+    for (const name of schema.required ?? []) if (!Object.hasOwn(json, name) && schema.properties[name]?.nullable) fields.push([name, null])
+    return Object.fromEntries(fields)
   }
   return json
 }
