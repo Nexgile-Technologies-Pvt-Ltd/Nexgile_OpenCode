@@ -31566,6 +31566,7 @@
   "studio.map.approvalNotKnown": "The file says that somebody approved this entry, but nobody did so here. It counts as a draft.",
   "studio.map.approvedBy": "{{name}} approved it on {{time}}.",
   "studio.map.approvedSoFar": "{{at}} of {{of}} people approved it: {{names}}.",
+  "studio.map.approvedToo": "Before that, it was approved by: {{names}}.",
   "studio.map.back": "Back to the list",
   "studio.map.blocked": "You can’t approve it as it is:",
   "studio.map.change.asForm": "Back to the form",

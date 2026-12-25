@@ -4,7 +4,7 @@ import type { EntryKind } from '@nexgile/agent-ontology'
 import { REFERENCES, aloneBecause, diffContents, fieldOf, riskOf, withStanding, type EntryContent, type FieldChange, type MapEntry, type OpenPoint } from '@nexgile/agent-ontology/entry'
 import { PACKAGE_PARTS, readPart, type Source } from '@nexgile/agent-spec/schema'
 import {
-  STUDIO_MAP_LIMITS as L, roleAllows, type OrgRole, type StudioMapBlock, type StudioMapChange, type StudioMapEntry, type StudioMapKey, type StudioMapPoint, type StudioMapProblem, type StudioMapSource,
+  STUDIO_MAP_LIMITS as L, roleAllows, type OrgRole, type StudioMapBlock, type StudioMapChange, type StudioMapDecision, type StudioMapEntry, type StudioMapKey, type StudioMapPoint, type StudioMapProblem, type StudioMapSource, type StudioPerson,
 } from '@nexgile/platform-client'
 import { readableKnowledgeFiles } from '../../knowledge/authz.ts'
 import { person } from '../projects/store.ts'
@@ -84,6 +84,24 @@ export function blocksOf(
   if (typeof until === 'string' && until < now.today) blocks.push('last_day_is_over')
   if (now.given.some(({ personId }) => personId === caller.userId)) blocks.push('you_did')
   return blocks
+}
+
+/** The last line of the note in the file when several people had to approve an entry, because the format names one person only. */
+export const alsoApproved = (names: readonly string[]): string => `Also approved by ${names.join(' and ')}.`
+const ALSO_APPROVED = /(?:^|\n)Also approved by (person:\S+(?: and person:\S+)*)\.$/
+
+/**
+ * Who approved the same content before `last` did, and the note without the line about them: the page says people by their names, as everywhere,
+ * and the addresses in the file are for programs. The line says how many they were, and `history` (the last decision first) who.
+ */
+function approvedBefore(note: string, history: readonly StudioMapDecision[], last: StudioMapDecision): { others: Array<StudioPerson | null>; note: string } {
+  const line = ALSO_APPROVED.exec(note)
+  const others: Array<StudioPerson | null> = []
+  for (const { decision, digest, person } of line ? history.slice(history.indexOf(last) + 1) : []) {
+    if (others.length === line![1]!.split(' and ').length) break
+    if (decision === 'approve' && digest === last.digest && (person === null || ![last.person, ...others].some((one) => one?.id === person.id))) others.push(person)
+  }
+  return others.length > 0 ? { others: others.reverse(), note: note.slice(0, line!.index) } : { others, note }
 }
 
 /** `back`: there is an approved content to go back to. `out`: the entry goes. */
@@ -166,6 +184,8 @@ export async function entryJson(tx: OrgTx, projectId: string, key: StudioMapKey,
   const inForce = entry.state === 'approved' || entry.state === 'outdated' ? (entry.approved ? { content: entry.content, approved: entry.approved } : undefined) : entry.inUse
   const history = await decisionsOf(tx, projectId, key, L.history)
   const approver = inForce ? history.find((one) => one.decision === 'approve' && one.digest === inForce.approved.digest && one.version !== null) : undefined
+  const said = inForce?.approved.note ?? ''
+  const { others, note } = approver ? approvedBefore(said, history, approver) : { others: [], note: said }
 
   return {
     ...key, title: titleOf(entry), state: stateOf(row), risk: riskOf(entry), alone: aloneBecause(entry), owner: typeof entry.content.owner === 'string' ? entry.content.owner : null, sources: sourceNames(entry),
@@ -179,7 +199,7 @@ export async function entryJson(tx: OrgTx, projectId: string, key: StudioMapKey,
     checks: entry.checks && entry.checks.digest === row.digest ? { at: entry.checks.at, results: entry.checks.results.map(({ name, outcome, note }) => ({ name, outcome, note: note ?? null })) } : null,
     outdated: entry.outdated ? { at: entry.outdated.at, reason: entry.outdated.reason } : null,
     approved: inForce
-      ? { by: approver?.person ?? null, at: inForce.approved.at, tested: inForce.approved.tested, note: inForce.approved.note ?? null, changes: changesJson(diffContents(visible(inForce.content), visible(entry.content))) }
+      ? { by: approver?.person ?? null, others, at: inForce.approved.at, tested: inForce.approved.tested, note: note || null, changes: changesJson(diffContents(visible(inForce.content), visible(entry.content))) }
       : null,
     approvalNotKnown: row.saysApproved === true && !row.removed && inForce === undefined,
     proposals: (entry.proposals ?? []).map(({ content: other, digest, at, open }) => ({ digest, at, changes: changesJson(diffContents(visible(entry.content), visible(withStanding(other, entry.content)))), open: pointsJson(open) })),

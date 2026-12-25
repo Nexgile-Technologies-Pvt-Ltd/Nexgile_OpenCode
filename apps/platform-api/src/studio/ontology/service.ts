@@ -28,7 +28,7 @@ import {
   type NewDecision, type NewRow,
 } from './store.ts'
 import { UNKNOWN, writersOf } from './writers.ts'
-import { blocksOf, earliestToday, entryJson, mayDecide, nameInPackage, neededFor, ownerPersonOf, problemsOf, rejectMeans, type Caller } from './view.ts'
+import { alsoApproved, blocksOf, earliestToday, entryJson, mayDecide, nameInPackage, neededFor, ownerPersonOf, problemsOf, rejectMeans, type Caller } from './view.ts'
 
 type Decide = z.output<typeof StudioMapDecide>
 /** A person: nothing else decides about the map. */
@@ -216,7 +216,7 @@ async function approvalOf(at: Situation, body: { seen: string; note: string }): 
   // the owner is one of those who approved, whichever way the package writes their address, or a role that the Runtime gives to people
   const id = owner ? (responsible as `person:${string}`) : nameInPackage(caller)
   const others = [...given.map((one) => ({ email: one.email, userId: one.personId })), caller].filter(({ userId }) => userId !== (owner?.id ?? caller.userId)).map(nameInPackage)
-  const note = [body.note, others.length > 0 ? `Also approved by ${others.join(' and ')}.` : ''].filter((part) => part !== '').join('\n')
+  const note = [body.note, others.length > 0 ? alsoApproved(others) : ''].filter((part) => part !== '').join('\n')
   const approved = await approve(row.entry, { by: { kind: 'person', id, roles: [responsible!] }, at: at.at.toISOString(), today, seen: body.seen, ...(note !== '' && { note: note.slice(-L.note) }) })
   if (!approved.ok) throw new Error(`${key.kind}/${key.id}: ${approved.code}`)
   const { writers: _writers, ...rest } = row

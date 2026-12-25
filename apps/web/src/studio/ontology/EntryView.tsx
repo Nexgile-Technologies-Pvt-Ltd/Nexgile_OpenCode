@@ -239,7 +239,7 @@ export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function
 
         {entry.approved && (
           <Section title={t('studio.map.part.approved')} name="approved">
-            <p className="wrap-anywhere">{t('studio.map.approvedBy', { name: entry.approved.by?.name ?? t('studio.map.somebody'), time: formatDateTime(entry.approved.at) })} {entry.approved.note && <span dir="auto">“{entry.approved.note}”</span>}</p>
+            <p className="wrap-anywhere">{t('studio.map.approvedBy', { name: entry.approved.by?.name ?? t('studio.map.somebody'), time: formatDateTime(entry.approved.at) })} {entry.approved.others.length > 0 && t('studio.map.approvedToo', { names: entry.approved.others.map((one) => one?.name ?? t('studio.map.somebody')).join(', ') })} {entry.approved.note && <span dir="auto">“{entry.approved.note}”</span>}</p>
             {sinceApproval && <><p className="font-medium">{t('studio.map.sinceApproval')}</p><Changes lines={sinceApproval} /></>}
           </Section>
         )}

@@ -296,7 +296,7 @@ test('an action of two people that belongs to one of them: anybody with the righ
     await expect(done(theirs)).toContainText(en('studio.map.done.approve', { title: 'Book a refund' }))
   })
   // the file names its owner, and beside them who else approved it
-  expect(await now(page.request, org, project, key)).toMatchObject({ state: 'approved', approved: { by: { name: 'Adam Admin' }, note: expect.stringContaining('Also approved by person:owner@acme.test.') } })
+  expect(await now(page.request, org, project, key)).toMatchObject({ state: 'approved', approved: { by: { name: 'Adam Admin' }, others: [{ name: 'Olivia Owner' }], note: null } })
 })
 
 test('a version from before an approval comes back: the page says what happened, and one press approves the entry again', async ({ page, org }) => {

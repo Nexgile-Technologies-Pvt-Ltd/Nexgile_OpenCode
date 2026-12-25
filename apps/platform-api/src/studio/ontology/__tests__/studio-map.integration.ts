@@ -376,6 +376,8 @@ describe('an action that cannot be taken back', () => {
     const last = await m.approve(id, ACTION, admin)
     expect(last).toMatchObject({ version: 4, entry: { state: 'approved' } })
     expect(parse((await m.file(id, ACTION_FILE))!).approved).toMatchObject({ by: `person:${admin.email}`, note: `Also approved by person:${owner.email}.` })
+    // the file has addresses, for programs; the page has people, and only those whose approval counted
+    expect(last.entry.approved).toMatchObject({ by: { id: admin.userId }, others: [{ id: owner.userId, name: expect.any(String) }], note: null })
     expect((await auditOf(id))['studio.entry.approved']!.map((row) => [row.actor_id, row.details.people])).toEqual([[admin.userId, 1], [owner.userId, 1], [admin.userId, 2]])
   })
 
@@ -393,7 +395,7 @@ describe('an action that cannot be taken back', () => {
     for (const [first, second] of [[admin, owner], [owner, admin]] as const) {
       const { id } = await given()
       expect((await m.approve(id, ACTION, first)).entry).toMatchObject({ state: 'draft', approvals: { needed: 2, given: [{ person: { id: first.userId } }] } })
-      expect((await m.approve(id, ACTION, second)).entry.state).toBe('approved')
+      expect((await m.approve(id, ACTION, second)).entry).toMatchObject({ state: 'approved', approved: { by: { id: second.userId }, others: [{ id: first.userId }], note: null } })
       // the file names the owner, and beside them who approved it too, whoever was the last
       expect(await approvedIn(id)).toMatchObject({ by: `person:${admin.email}`, note: `Also approved by person:${owner.email}.` })
     }
@@ -407,10 +409,24 @@ describe('an action that cannot be taken back', () => {
     const { id: three } = await given(3)
     await m.approve(three, ACTION, owner)
     await m.approve(three, ACTION, admin)
-    expect((await m.approve(three, ACTION, third)).entry.state).toBe('approved')
+    expect((await m.approve(three, ACTION, third)).entry).toMatchObject({ state: 'approved', approved: { by: { id: third.userId }, others: [{ id: owner.userId }, { id: admin.userId }], note: null } })
     expect(await approvedIn(three)).toMatchObject({ by: `person:${admin.email}`, note: `Also approved by person:${owner.email} and person:${third.email}.` })
     // where one is enough, it is the owner
     expect((await m.entry((await given(1)).id, ACTION, owner)).blocks).toEqual(['other_owner'])
+  })
+
+  test('what somebody writes beside an approval stays theirs, also when it sounds like the line about the others', async () => {
+    const { admin, owner } = m.c.members.A
+    const id = await m.project()
+    const approve = async (key: string, note: string, who: typeof owner) => {
+      const now = await m.entry(id, key, who)
+      return (await m.decide(id, key, { decision: 'approve', seen: now.digest!, revision: now.revision, note }, who)).entry.approved
+    }
+    await approve(ACTION, 'I asked the shop.', owner)
+    expect(await approve(ACTION, 'I read the contract.', admin)).toMatchObject({ others: [{ id: owner.userId }], note: 'I read the contract.' })
+    // nobody else approved the rule, whatever this says
+    const claim = `Also approved by person:${owner.email}.`
+    expect(await approve(RULE, claim, admin)).toMatchObject({ by: { id: admin.userId }, others: [], note: claim })
   })
 
   test('two people at the same moment: both count', async () => {

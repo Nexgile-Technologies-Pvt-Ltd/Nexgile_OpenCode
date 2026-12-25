@@ -225,8 +225,8 @@ export const StudioMapEntry = StudioMapItem.extend({
   /** What the automatic checks said about this content. Null: nothing checked it. */
   checks: z.strictObject({ at: Timestamp, results: z.array(z.strictObject({ name: z.string(), outcome: z.enum(['passed', 'failed', 'not_run']), note: z.string().nullable() })) }).nullable(),
   outdated: z.strictObject({ at: Timestamp, reason: z.string() }).nullable(),
-  /** The approval that agents work with: of this content, or of the one before it, with what changed since. */
-  approved: z.strictObject({ by: StudioPerson.nullable(), at: Timestamp, tested: z.boolean(), note: z.string().nullable(), changes: z.array(StudioMapChange).max(L.changes) }).nullable(),
+  /** The approval that agents work with: of this content, or of the one before it, with what changed since. `others`: who approved it before `by` did, where one person was not enough. */
+  approved: z.strictObject({ by: StudioPerson.nullable(), others: z.array(StudioPerson.nullable()).max(L.history), at: Timestamp, tested: z.boolean(), note: z.string().nullable(), changes: z.array(StudioMapChange).max(L.changes) }).nullable(),
   /** The file says that somebody approved it, but nobody did so here. */
   approvalNotKnown: z.boolean(),
   /** What a machine found since a person changed or approved the entry. */

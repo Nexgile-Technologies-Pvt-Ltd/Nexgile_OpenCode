@@ -115,11 +115,18 @@ describe('an entry', () => {
   })
 
   test('approved words in a file that does not say so: what happened, and both ways out of it', () => {
-    const one = entry({ approved: { by: OLIVIA, at: AT, tested: true, note: null, changes: [] }, rejectMeans: 'back' })
+    const one = entry({ approved: { by: OLIVIA, others: [], at: AT, tested: true, note: null, changes: [] }, rejectMeans: 'back' })
     expect(textOf(view(one))).toContain('These words are approved, but the file does not say so any more')
     expect(buttonsOf(decisions(one))).toEqual(['approve', 'change', 'reject', 'give', 'stop', 'note', 'later'])
     // an approved entry and an outdated one say the same words as their approval too, and have sentences of their own
     for (const state of ['approved', 'outdated'] as const) expect(textOf(view({ ...one, state }))).not.toContain('the file does not say so')
+  })
+
+  test('several people who approved it, by their names, also when one of them has left', () => {
+    const mia = { id: IDS.user, name: 'Mia' }
+    const approved = { by: OLIVIA, others: [mia, { id: IDS.acme, name: null }], at: AT, tested: true, note: null, changes: [] }
+    expect(textOf(view(entry({ state: 'approved', approved })))).toContain('Before that, it was approved by: Mia, Somebody who is not here any more.')
+    expect(textOf(view(entry({ state: 'approved', approved: { ...approved, others: [] } })))).not.toContain('Before that')
   })
 
   test('why it cannot be approved, for somebody who decides; one sentence for somebody who does not', () => {
@@ -137,7 +144,7 @@ describe('an entry', () => {
   test('the approved version and what is different since, and what a program found, with what to do about it', () => {
     const base = entry()
     const one = entry({
-      state: 'draft', approved: { by: OLIVIA, at: AT, tested: true, note: null, changes: [{ path: ['title'], before: 'Before', after: base.title }] }, rejectMeans: 'back',
+      state: 'draft', approved: { by: OLIVIA, others: [], at: AT, tested: true, note: null, changes: [{ path: ['title'], before: 'Before', after: base.title }] }, rejectMeans: 'back',
       proposals: [{ digest: DIGEST('b'), at: AT, changes: [{ path: ['title'], before: base.title, after: 'Found words' }], open: [{ kind: 'guess', code: 'x', field: 'title', risk: 'low', text: 'I guessed the title.' }] }],
       approvals: { needed: 2, given: [{ person: OLIVIA, at: AT }] },
     })
@@ -152,7 +159,7 @@ describe('an entry', () => {
 
 describe('the decisions', () => {
   test('of each state: only what can be done then', () => {
-    const approved = { by: OLIVIA, at: AT, tested: true, note: null, changes: [] }
+    const approved = { by: OLIVIA, others: [], at: AT, tested: true, note: null, changes: [] }
     const seen = Object.fromEntries(STUDIO_MAP_STATES.map((state) => [state, buttonsOf(decisions(entry({ state, approved: state === 'draft' || state === 'tested' ? null : approved, blocks: state === 'approved' ? ['nothing_to_approve'] : [] })))]))
     expect(seen).toEqual({
       draft: ['approve', 'change', 'reject', 'give', 'note', 'later'],

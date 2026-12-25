@@ -42,6 +42,8 @@ An entry also needs a source, every field that its kind needs, and a last day th
 **An action that cannot be taken back** (`effect: final`) needs two people. An Admin can set one to three for a project. The same person
 counts once. After any change of the entry, everybody approves it again. In a personal space one person is enough, because nobody else is
 there.
+The file names the owner, or whoever approved last, and says the others in the note of the approval (`Also approved by person:…`), with their
+addresses, because programs read it. The page says all of them by their names, and of somebody who has left only that they are not here any more.
 
 ## What a decision is bound to
 
