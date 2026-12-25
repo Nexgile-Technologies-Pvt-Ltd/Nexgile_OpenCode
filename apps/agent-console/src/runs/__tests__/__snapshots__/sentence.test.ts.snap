@@ -106,7 +106,7 @@ exports[`every event has a sentence in every language en 1`] = `
     (plain)
     What holds: days 14
     What others say: days 30 in “Days for Ada Example”, but another source is closer to this case
-    Approved sources: Returns of Ada Example Owner: “finance lead” · changed on Saturday, 2 January 2027 · approved until Friday, 31 December 2027 · Days for Ada Example Owner: “sales lead”
+    Approved sources: Returns of Ada Example Owner: “finance lead” · version 3.0 · changed on Saturday, 2 January 2027 · approved until Friday, 31 December 2027 · Days for Ada Example Owner: “sales lead” · version 7f
     Found and not used: An old letter to Ada Example Nobody has approved it · An old letter to Ada Example Another version was approved · An old letter to Ada Example It holds for other cases · An old letter to Ada Example It does not hold on this day · An old letter to Ada Example It is a draft · An old letter to Ada Example It could not be read · An old letter to Ada Example There was no room for it"
 ,
   
@@ -114,28 +114,28 @@ exports[`every event has a sentence in every language en 1`] = `
     (plain)
     What holds: days 14
     What others say: days 30 in “Days for Ada Example”, but a person has said that another source is right
-    Approved sources: Returns of Ada Example Owner: “finance lead” · changed on Saturday, 2 January 2027 · approved until Friday, 31 December 2027 · Days for Ada Example Owner: “sales lead”
+    Approved sources: Returns of Ada Example Owner: “finance lead” · version 3.0 · changed on Saturday, 2 January 2027 · approved until Friday, 31 December 2027 · Days for Ada Example Owner: “sales lead” · version 7f
     Found and not used: An old letter to Ada Example Nobody has approved it · An old letter to Ada Example Another version was approved · An old letter to Ada Example It holds for other cases · An old letter to Ada Example It does not hold on this day · An old letter to Ada Example It is a draft · An old letter to Ada Example It could not be read · An old letter to Ada Example There was no room for it"
 ,
   
 "sources.compared: Two approved sources say different things. Their owners are asked which one is right.
     (waiting)
     What others say: days 14 in “Returns of Ada Example” · days 30 in “Days for Ada Example”
-    Approved sources: Returns of Ada Example Owner: “finance lead” · changed on Saturday, 2 January 2027 · approved until Friday, 31 December 2027 · Days for Ada Example Owner: “sales lead”
+    Approved sources: Returns of Ada Example Owner: “finance lead” · version 3.0 · changed on Saturday, 2 January 2027 · approved until Friday, 31 December 2027 · Days for Ada Example Owner: “sales lead” · version 7f
     Found and not used: An old letter to Ada Example Nobody has approved it · An old letter to Ada Example Another version was approved · An old letter to Ada Example It holds for other cases · An old letter to Ada Example It does not hold on this day · An old letter to Ada Example It is a draft · An old letter to Ada Example It could not be read · An old letter to Ada Example There was no room for it"
 ,
   
 "sources.compared: The approved sources do not say it, or not clearly. The answer is “I do not know”, and nothing was guessed.
     (bad)
     What others say: days 14 in “Returns of Ada Example” · days 30 in “Days for Ada Example”
-    Approved sources: Returns of Ada Example Owner: “finance lead” · changed on Saturday, 2 January 2027 · approved until Friday, 31 December 2027 · Days for Ada Example Owner: “sales lead”
+    Approved sources: Returns of Ada Example Owner: “finance lead” · version 3.0 · changed on Saturday, 2 January 2027 · approved until Friday, 31 December 2027 · Days for Ada Example Owner: “sales lead” · version 7f
     Found and not used: An old letter to Ada Example Nobody has approved it · An old letter to Ada Example Another version was approved · An old letter to Ada Example It holds for other cases · An old letter to Ada Example It does not hold on this day · An old letter to Ada Example It is a draft · An old letter to Ada Example It could not be read · An old letter to Ada Example There was no room for it"
 ,
   
 "sources.compared: The answer rests on approved sources. It has only free text, so nobody could compare what they say.
     (plain)
     What others say: days 14 in “Returns of Ada Example” · days 30 in “Days for Ada Example”
-    Approved sources: Returns of Ada Example Owner: “finance lead” · changed on Saturday, 2 January 2027 · approved until Friday, 31 December 2027 · Days for Ada Example Owner: “sales lead”
+    Approved sources: Returns of Ada Example Owner: “finance lead” · version 3.0 · changed on Saturday, 2 January 2027 · approved until Friday, 31 December 2027 · Days for Ada Example Owner: “sales lead” · version 7f
     Found and not used: An old letter to Ada Example Nobody has approved it · An old letter to Ada Example Another version was approved · An old letter to Ada Example It holds for other cases · An old letter to Ada Example It does not hold on this day · An old letter to Ada Example It is a draft · An old letter to Ada Example It could not be read · An old letter to Ada Example There was no room for it"
 ,
   
@@ -201,7 +201,7 @@ exports[`every event has a sentence in every language en 1`] = `
     (plain)
     With: customer Ada Example · amount 300.00
     Result: Ada Example may return it
-    Documents: Letter to Ada Example Nobody has approved it for decisions
+    Documents: Letter to Ada Example Nobody has approved it for decisions · version 1.0
     About the result: There is more than this answer shows."
 ,
   
@@ -209,7 +209,7 @@ exports[`every event has a sentence in every language en 1`] = `
     (plain)
     With: customer Ada Example · amount 300.00
     Result: x
-    Documents: Returns of Ada Example Owner: “finance lead” · changed on Saturday, 2 January 2027 · approved until Friday, 31 December 2027
+    Documents: Returns of Ada Example Owner: “finance lead” · version 2.0 · changed on Saturday, 2 January 2027 · approved until Friday, 31 December 2027
     Found and not used: An old letter to Ada Example Nobody has approved it · An old letter to Ada Example Another version was approved · An old letter to Ada Example It holds for other cases · An old letter to Ada Example It does not hold on this day · An old letter to Ada Example It is a draft · An old letter to Ada Example It could not be read · An old letter to Ada Example There was no room for it"
 ,
   
@@ -348,6 +348,11 @@ exports[`every event has a sentence in every language en 1`] = `
 "question.asked: “service” was asked a question and had until 6 Dec 2026, 10:00 to answer.
     (waiting)
     Question: Which address of Ada Example is right?"
+,
+  
+"question.asked: “it lead” was asked a question, and so were those who stand in, at the same time.
+    (waiting)
+    Question: Which of two approved sources is right?"
 ,
   
 "question.answered: Eddie Editor answered the question.
@@ -664,7 +669,7 @@ exports[`every event has a sentence in every language de 1`] = `
     (plain)
     Was gilt: days 14
     Was andere sagen: days 30 in „Days for Ada Example“, aber eine andere Quelle passt genauer zu diesem Fall
-    Freigegebene Quellen: Returns of Ada Example Verantwortlich: „finance lead“ · geändert am Samstag, 2. Januar 2027 · freigegeben bis Freitag, 31. Dezember 2027 · Days for Ada Example Verantwortlich: „sales lead“
+    Freigegebene Quellen: Returns of Ada Example Verantwortlich: „finance lead“ · Version 3.0 · geändert am Samstag, 2. Januar 2027 · freigegeben bis Freitag, 31. Dezember 2027 · Days for Ada Example Verantwortlich: „sales lead“ · Version 7f
     Gefunden und nicht verwendet: An old letter to Ada Example Niemand hat es freigegeben · An old letter to Ada Example Eine andere Version ist freigegeben · An old letter to Ada Example Es gilt für andere Fälle · An old letter to Ada Example Es gilt an diesem Tag nicht · An old letter to Ada Example Es ist ein Entwurf · An old letter to Ada Example Es konnte nicht gelesen werden · An old letter to Ada Example Es war kein Platz dafür"
 ,
   
@@ -672,28 +677,28 @@ exports[`every event has a sentence in every language de 1`] = `
     (plain)
     Was gilt: days 14
     Was andere sagen: days 30 in „Days for Ada Example“, aber eine Person hat gesagt, dass eine andere Quelle stimmt
-    Freigegebene Quellen: Returns of Ada Example Verantwortlich: „finance lead“ · geändert am Samstag, 2. Januar 2027 · freigegeben bis Freitag, 31. Dezember 2027 · Days for Ada Example Verantwortlich: „sales lead“
+    Freigegebene Quellen: Returns of Ada Example Verantwortlich: „finance lead“ · Version 3.0 · geändert am Samstag, 2. Januar 2027 · freigegeben bis Freitag, 31. Dezember 2027 · Days for Ada Example Verantwortlich: „sales lead“ · Version 7f
     Gefunden und nicht verwendet: An old letter to Ada Example Niemand hat es freigegeben · An old letter to Ada Example Eine andere Version ist freigegeben · An old letter to Ada Example Es gilt für andere Fälle · An old letter to Ada Example Es gilt an diesem Tag nicht · An old letter to Ada Example Es ist ein Entwurf · An old letter to Ada Example Es konnte nicht gelesen werden · An old letter to Ada Example Es war kein Platz dafür"
 ,
   
 "sources.compared: Zwei freigegebene Quellen sagen Verschiedenes. Ihre Verantwortlichen werden gefragt, welche stimmt.
     (waiting)
     Was andere sagen: days 14 in „Returns of Ada Example“ · days 30 in „Days for Ada Example“
-    Freigegebene Quellen: Returns of Ada Example Verantwortlich: „finance lead“ · geändert am Samstag, 2. Januar 2027 · freigegeben bis Freitag, 31. Dezember 2027 · Days for Ada Example Verantwortlich: „sales lead“
+    Freigegebene Quellen: Returns of Ada Example Verantwortlich: „finance lead“ · Version 3.0 · geändert am Samstag, 2. Januar 2027 · freigegeben bis Freitag, 31. Dezember 2027 · Days for Ada Example Verantwortlich: „sales lead“ · Version 7f
     Gefunden und nicht verwendet: An old letter to Ada Example Niemand hat es freigegeben · An old letter to Ada Example Eine andere Version ist freigegeben · An old letter to Ada Example Es gilt für andere Fälle · An old letter to Ada Example Es gilt an diesem Tag nicht · An old letter to Ada Example Es ist ein Entwurf · An old letter to Ada Example Es konnte nicht gelesen werden · An old letter to Ada Example Es war kein Platz dafür"
 ,
   
 "sources.compared: Die freigegebenen Quellen sagen es nicht oder nicht klar. Die Antwort ist „Ich weiß es nicht“, und nichts wurde geraten.
     (bad)
     Was andere sagen: days 14 in „Returns of Ada Example“ · days 30 in „Days for Ada Example“
-    Freigegebene Quellen: Returns of Ada Example Verantwortlich: „finance lead“ · geändert am Samstag, 2. Januar 2027 · freigegeben bis Freitag, 31. Dezember 2027 · Days for Ada Example Verantwortlich: „sales lead“
+    Freigegebene Quellen: Returns of Ada Example Verantwortlich: „finance lead“ · Version 3.0 · geändert am Samstag, 2. Januar 2027 · freigegeben bis Freitag, 31. Dezember 2027 · Days for Ada Example Verantwortlich: „sales lead“ · Version 7f
     Gefunden und nicht verwendet: An old letter to Ada Example Niemand hat es freigegeben · An old letter to Ada Example Eine andere Version ist freigegeben · An old letter to Ada Example Es gilt für andere Fälle · An old letter to Ada Example Es gilt an diesem Tag nicht · An old letter to Ada Example Es ist ein Entwurf · An old letter to Ada Example Es konnte nicht gelesen werden · An old letter to Ada Example Es war kein Platz dafür"
 ,
   
 "sources.compared: Die Antwort beruht auf freigegebenen Quellen. Sie besteht nur aus freiem Text, deshalb konnte niemand vergleichen, was sie sagen.
     (plain)
     Was andere sagen: days 14 in „Returns of Ada Example“ · days 30 in „Days for Ada Example“
-    Freigegebene Quellen: Returns of Ada Example Verantwortlich: „finance lead“ · geändert am Samstag, 2. Januar 2027 · freigegeben bis Freitag, 31. Dezember 2027 · Days for Ada Example Verantwortlich: „sales lead“
+    Freigegebene Quellen: Returns of Ada Example Verantwortlich: „finance lead“ · Version 3.0 · geändert am Samstag, 2. Januar 2027 · freigegeben bis Freitag, 31. Dezember 2027 · Days for Ada Example Verantwortlich: „sales lead“ · Version 7f
     Gefunden und nicht verwendet: An old letter to Ada Example Niemand hat es freigegeben · An old letter to Ada Example Eine andere Version ist freigegeben · An old letter to Ada Example Es gilt für andere Fälle · An old letter to Ada Example Es gilt an diesem Tag nicht · An old letter to Ada Example Es ist ein Entwurf · An old letter to Ada Example Es konnte nicht gelesen werden · An old letter to Ada Example Es war kein Platz dafür"
 ,
   
@@ -759,7 +764,7 @@ exports[`every event has a sentence in every language de 1`] = `
     (plain)
     Mit: customer Ada Example · amount 300.00
     Ergebnis: Ada Example may return it
-    Dokumente: Letter to Ada Example Niemand hat es für Entscheidungen freigegeben
+    Dokumente: Letter to Ada Example Niemand hat es für Entscheidungen freigegeben · Version 1.0
     Zum Ergebnis: There is more than this answer shows."
 ,
   
@@ -767,7 +772,7 @@ exports[`every event has a sentence in every language de 1`] = `
     (plain)
     Mit: customer Ada Example · amount 300.00
     Ergebnis: x
-    Dokumente: Returns of Ada Example Verantwortlich: „finance lead“ · geändert am Samstag, 2. Januar 2027 · freigegeben bis Freitag, 31. Dezember 2027
+    Dokumente: Returns of Ada Example Verantwortlich: „finance lead“ · Version 2.0 · geändert am Samstag, 2. Januar 2027 · freigegeben bis Freitag, 31. Dezember 2027
     Gefunden und nicht verwendet: An old letter to Ada Example Niemand hat es freigegeben · An old letter to Ada Example Eine andere Version ist freigegeben · An old letter to Ada Example Es gilt für andere Fälle · An old letter to Ada Example Es gilt an diesem Tag nicht · An old letter to Ada Example Es ist ein Entwurf · An old letter to Ada Example Es konnte nicht gelesen werden · An old letter to Ada Example Es war kein Platz dafür"
 ,
   
@@ -906,6 +911,11 @@ exports[`every event has a sentence in every language de 1`] = `
 "question.asked: „service“ wurde etwas gefragt und hatte bis 6. Dez. 2026, 10:00 Zeit für eine Antwort.
     (waiting)
     Frage: Which address of Ada Example is right?"
+,
+  
+"question.asked: „it lead“ wurde etwas gefragt, und zur gleichen Zeit auch die Vertretung.
+    (waiting)
+    Frage: Which of two approved sources is right?"
 ,
   
 "question.answered: Eddie Editor hat die Frage beantwortet.

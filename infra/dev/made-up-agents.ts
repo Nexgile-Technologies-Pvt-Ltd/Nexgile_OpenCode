@@ -9,7 +9,7 @@ import { messageText, offeredToolName, type FakeResponder, type FakeTurn } from 
 interface Message { role: string; content: unknown }
 
 /** What the Runtime marked as data in a message, `<data-… source="…">`, read as JSON. */
-function dataIn(messages: readonly Message[]): unknown[] {
+export function dataIn(messages: readonly Message[]): unknown[] {
   return messages.flatMap((message) => [...messageText(message).matchAll(/<(data-[0-9a-f]+) [^>]*>\n([\s\S]*?)\n<\/\1>/g)].map(([, , inner]) => {
     try {
       return JSON.parse(inner!) as unknown

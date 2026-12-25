@@ -1,0 +1,4 @@
+connections:
+  handbook: { kind: sharepoint, title: Handbook, access: person }
+  inventory: { kind: sql, title: Inventory, access: person }
+  desk: { kind: servicenow, title: Service desk, access: itself }

@@ -64,7 +64,7 @@ describe('coming in', () => {
     expect([signedIn.status, signedIn.headers.get('location')]).toEqual([303, '/areas/development/runs?state=waiting'])
     const { body } = await me(browser)
     // an address is the same person in small and large letters
-    expect(body).toMatchObject({ name: 'Colleague', development: true, areas: [{ id: 'development', roles: ['administrator', 'auditor', 'finance-lead'] }] })
+    expect(body).toMatchObject({ name: 'Colleague', email: 'colleague@localhost', development: true, areas: [{ id: 'development', roles: ['administrator', 'auditor', 'finance-lead'] }] })
 
     // the Console's own way to the sign-in, for another person
     const again = await browser.open(`${program.url}/sign-in?to=/inbox`)

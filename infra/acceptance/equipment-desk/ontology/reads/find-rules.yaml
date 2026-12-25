@@ -1,0 +1,17 @@
+id: find-rules
+title: Search the handbook
+connection: handbook
+call: { search: "${input.question}", limit: 5 }
+use: decide
+input: { type: object, properties: { question: { type: string, maxLength: 300 } }, required: [question] }
+output:
+  type: array
+  maxItems: 5
+  items:
+    type: object
+    properties: { title: { type: string }, address: { type: string }, version: { type: string }, place: { type: string }, text: { type: string } }
+    required: [title, address, version, place, text]
+state: approved
+source: { kind: document, ref: handbook }
+owner: role:it-lead
+valid: { from: 2026-01-01, until: null }

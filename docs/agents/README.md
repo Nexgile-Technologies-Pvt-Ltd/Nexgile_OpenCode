@@ -34,7 +34,7 @@ One person can have several roles. Two things always need two people: a release 
 6. An **auditor** reads who decided what, and checks that nobody changed the record.
 7. The procedure changes. What rests on the old sentence is not used any more, until the expert has put the new one into the next version.
 
-The two journeys in [The acceptance](acceptance.md) play all of this from the first to the last step.
+The journeys in [The acceptance](acceptance.md) play all of this from the first to the last step.
 
 ## Words
 

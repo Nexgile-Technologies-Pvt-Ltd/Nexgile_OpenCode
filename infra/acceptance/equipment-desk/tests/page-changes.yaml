@@ -1,0 +1,22 @@
+id: page-changes
+title: The page has a new version while the lead thinks
+workflow: order-equipment
+person: { account: member@acme.test }
+start:
+  handbook:
+    - title: Rules for devices
+      text: |
+        # Phones
+        A phone may cost up to 600 euros. An old phone is replaced after 24 months.
+
+        # Laptops
+        A laptop may cost up to 1500 euros. An old laptop is replaced after 36 months.
+
+        # Monitors
+        A monitor may cost up to 300 euros. An old monitor is replaced after 48 months.
+      version: "3.0"
+      approved: { owner: role:it-lead }
+      changes: [{ after: 1h, version: "4.0", text: A laptop may cost up to 900 euros. }]
+input: { requestId: R-1, kind: laptop, price: "1400.00", country: DE }
+answers: [{ step: order, by: role:it-lead, answer: "yes", after: 2h }]
+expect: { state: failed, actions: [{ action: order-device, times: 0 }] }

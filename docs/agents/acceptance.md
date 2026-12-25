@@ -1,19 +1,22 @@
-# The acceptance: two made-up companies
+# The acceptance: three made-up companies
 
-Many finished parts are not yet a product. So two made-up companies go the whole way with it, from their documents and tables to decided cases, and each way is a test that stays (SHP-6, [#1442](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1442)).
+Many finished parts are not yet a product. So three made-up companies go the whole way with it, from their documents and tables to decided cases, and each way is a test that stays (SHP-6, [#1442](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1442)).
 
 | | Who | What they start with | The test |
 | --- | --- | --- | --- |
 | [Company A](#company-a) | An expert who writes no code | A written procedure for refunds | `apps/web/e2e/studio/journey.e2e.ts` |
 | [Company B](#company-b) | An engineer who writes code | A database and a finance system | `apps/agent-console/e2e/journey.e2e.ts` |
+| [Company C](#company-c) | Employees who ask, and the owners of the rules | A handbook in SharePoint, a list of devices and a service desk | `apps/agent-console/e2e/journey-handbook.e2e.ts` |
 
 ## Run it
 
-**Company B** needs Bun, Node.js 22 and a PostgreSQL 16 on your machine, with an administrator's login in `TEST_DATABASE_URL`.
+**The companies B and C** need Bun, Node.js 22 and a PostgreSQL 16 on your machine, with an administrator's login in `TEST_DATABASE_URL`. Company C also needs `openssl`, for the certificate of its proxy.
 
 ```sh
 bun run --cwd apps/agent-console build
-cd apps/agent-console && bun run test:e2e journey --project=chromium
+cd apps/agent-console
+bun run test:e2e journey.e2e --project=chromium             # company B
+bun run test:e2e journey-handbook --project=chromium        # company C
 ```
 
 **Company A** needs Studio as well, so it needs Docker: [the local stack](../cloud/local-stack.md) with runner containers, because Studio's assistant works in one. Without `TEST_DATABASE_URL` it takes the PostgreSQL of that stack.
@@ -26,11 +29,11 @@ bun run test:e2e:web -- studio/journey --project=chromium --trace off
 bun run cloud:down
 ```
 
-Each test starts a company of its own on free ports (`infra/acceptance/world.ts`): the finance system Ledgerly, the warehouse database Stockly, a sign-in with the [test people](local-stack.md), a model that needs no key, and the Runtime. Company A has the line to Studio too (`infra/acceptance/line.ts`), and it can be cut. To run the Runtime from its image and not from the sources, name the image: `NEXGILE_ACCEPTANCE_IMAGE=<image>`. That needs Docker on Linux.
+Each test starts a company of its own on free ports (`infra/acceptance/world.ts`): the finance system Ledgerly, the warehouse database Stockly, a sign-in with the [test people](local-stack.md), a model that needs no key, and the Runtime. Company A has the line to Studio too (`infra/acceptance/line.ts`), and it can be cut. Company C has a made-up Microsoft and a proxy of the company (`infra/acceptance/handbook.ts`). To run the Runtime from its image and not from the sources, name the image: `NEXGILE_ACCEPTANCE_IMAGE=<image>`. That needs Docker on Linux.
 
 Who did what, and how long it took, is written to `journey-times.md` beside the results of the test.
 
-**What is made up:** the models (a few rules: `infra/dev/made-up-agents.ts` for the agent, `apps/web/e2e/studio/support/refund-desk.ts` for Studio's assistant), the finance system, the data of the warehouse and the people. **What is real:** Studio with its assistant, its checks and its signature, the command line, the kit, the Runtime, the gateway, the Console, PostgreSQL, the worker with the company's function, and the client of the open door.
+**What is made up:** the models (a few rules: `infra/dev/made-up-agents.ts` and `infra/acceptance/handbook.ts` for the agents, `apps/web/e2e/studio/support/refund-desk.ts` for Studio's assistant), the finance system, the service desk, Microsoft with its sign-in and its SharePoint, the data of the warehouse and the people. **What is real:** Studio with its assistant, its checks and its signature, the command line, the kit, the Runtime, the gateway, the Console, PostgreSQL, the worker with the company's function, and the client of the open door.
 
 **In Firefox and in WebKit,** Safari's engine: `--project=firefox` or `--project=webkit`. Where these browsers cannot be installed, they run in Playwright's own container, and the tests on the machine as always. The image has the version of `node_modules/playwright-core`. Whoever knows the address can start programs in the container, so it has a random path and only this machine reaches it.
 
@@ -45,7 +48,7 @@ docker rm -f pw-browsers   # when you are done
 
 **Several companies at the same moment** need room in PostgreSQL: each Runtime opens up to 21 connections, and the tests of a draft as many again. The server of the local stack has 100 in all, and Studio uses 40 of them.
 
-In CI, company A runs in the job "Phase 4 acceptance journey" of `web-e2e.yml`, and company B in `agents-e2e.yml`.
+In CI, company A runs in the job "Phase 4 acceptance journey" of `web-e2e.yml`, and the companies B and C in `agents-e2e.yml`, in three browsers.
 
 ## What was played
 
@@ -58,8 +61,12 @@ On 25 December 2026, on one Linux machine with 4 processors and 16 GB, with the 
 | Company A, slow network, two people at once | 3 of 3 (5.7 minutes) | | |
 | Company B | 3 of 3 (1.7 minutes) | 1 of 1 (1.7 minutes) | 1 of 1 (1.7 minutes) |
 | Company B, slow network, two people at once | 3 of 3 (3.1 minutes) | | |
+| Company C | 3 of 3 (0.9 minutes) | 1 of 1 (1.1 minutes) | 1 of 1 (1.1 minutes) |
+| Company C, slow network, from the sources | 1 of 1 (2.5 minutes) | | |
 
-The image was built from b17e59b7a. Both also passed from the sources in a fresh clone of 17ad53197 (company B: 07156e68) with an empty home folder. Not played: Windows and macOS, a real phone (the finance lead's phone is a window of its size), and a real model.
+The image was built from b17e59b7a, and for company C from 194d4670c. Both also passed from the sources in a fresh clone of 17ad53197 (company B: 07156e68) with an empty home folder. Not played: Windows and macOS, a real phone (the finance lead's phone is a window of its size), and a real model.
+
+Building company C found defects that no test had seen, among them that a run started in the Console never used the accounts of the person ([#1541](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1541)), and that a database was asked for a person whom it could not know ([#1548](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1548)).
 
 Playing on the image and side by side found four defects that no other test had seen, and each has a test now: two runs of `nexgile-agents test` took the same port; the Runtime had no folder for the tests of a draft when its file system is only read; its health check asked at the wrong port; and the report of a test that got no connection to the database spoke in the words of the database.
 
@@ -152,3 +159,43 @@ Mia starts the cases of steps 11, 12 and 15 in the Console, with the form that t
 The seconds are those of the program that plays the people, on one Linux machine with 4 processors, in Chromium. A person needs longer: they read. In step 16 nobody waits at a screen: the package allows 30 seconds for a late answer.
 
 At the end Ledgerly holds each return once, whoever asked for it. The same journey runs a second time on a network where each request of a page takes 300 milliseconds longer, and there Olivia and Eddie say yes at the same moment: one yes counts, and the other person reads that somebody was faster.
+
+## Company C
+
+Employees ask for a phone, a laptop or a monitor. What a device may cost stands in the handbook of the company, in SharePoint. The agent reads it with the account of the employee, so nobody hears of a page that they may not see. The program looks for the devices that the employee has in a database, a rule decides, and the service desk gets the order. The package is `infra/acceptance/equipment-desk`. Nobody but the engineer and the administrator uses a terminal.
+
+| Step | Who | What | Seconds |
+| --- | --- | --- | --- |
+| 1 | Eddie, owner of the handbook | writes the rules for devices in SharePoint | 0.0 |
+| 2 | Mia, engineer | tests the package with documents of its own, and signs it | 8.1 |
+| 3 | Olivia, administrator | trusts the key of the engineer and starts the Runtime | 1.7 |
+| 4 | Olivia, Adam, Eddie and Mia | sign in | 1.2 |
+| 5 | Adam, operator | installs the release on the page, and activates it | 1.5 |
+| 6 | Olivia, administrator | says who answers for the agent and for the workflow | 2.0 |
+| 7 | Eddie, owner of the handbook | connects his account, reads the rules and approves them | 3.2 |
+| 8 | Mia, employee | asks for a phone, and the page says that it happens in her name | 1.5 |
+| 9 | Mia, employee | does not agree at Microsoft, tries again later, and the run goes on by itself | 2.4 |
+| 10 | Mia, employee | asks for a monitor, and gets none, because hers is half a year old | 2.7 |
+| 11 | Mia, employee | asks for a laptop, which her lead has to allow | 1.4 |
+| 12 | Olivia | lowers the limit for laptops in the handbook, while Eddie thinks | 0.0 |
+| 13 | Eddie, IT lead | says yes, and nothing is ordered, because the page is another one now | 1.4 |
+| 14 | Eddie, owner of the handbook | finds the new version in his Inbox, reads it and approves it | 1.1 |
+| 15 | Mia, employee | asks for the same laptop again, and the new rules do not allow it | 2.7 |
+| 16 | Olivia, owner of a page of her own | connects her account, and approves a page that says something else | 3.1 |
+| 17 | Mia, employee | asks for a phone, and two approved pages disagree about its price | 1.4 |
+| 18 | Olivia, one of the two owners | reads both passages in the Inbox and says which one is right, and the run goes on | 6.7 |
+| 19 | Mia, employee | asks for one more phone, and nobody is asked again | 1.4 |
+| 20 | Eddie | reads what Olivia said about his page | 0.1 |
+| 21 | Adam, who may not see the pages | asks for a phone, gets none, and learns nothing of the pages | 2.6 |
+| 22 | Mia | asks for a laptop, and takes the access to her account back while Eddie thinks | 1.4 |
+| 23 | Eddie, IT lead | says yes, and Mia is asked for her account again before anything is ordered | 1.1 |
+| 24 | Mia | agrees again, and the laptop is ordered | 1.3 |
+| 25 | Victor, auditor | reads from which page, in which version and with whose approval it was decided | 0.6 |
+
+**In step 2** the engineer tests the package without any SharePoint: each of the eight tests has its own [documents](tests.md#documents). They are a small phone, a laptop that the lead allows, a monitor that is too new to be replaced, a page that nobody approved, one for another country, one that the employee may not see, two that disagree, and one that changes while the lead thinks.
+
+**The order in step 13** does not go out, although the lead said yes: the gateway looks at the page once more right before it writes, and there is a new version. In step 23 it cannot look, because the employee has taken the access back, so it asks the employee and nobody else.
+
+**What the auditor reads in step 25** stands in the record of the run: both pages with their owners, their versions and the last day of their approval, which one says what, and that Olivia Owner has said which one is right. In the run of step 21 there is nothing of a page, for nobody.
+
+Microsoft is made up, with its sign-in, its search and its rights (`apps/platform-api/test/fakes`). The Runtime reaches it under the real names, through a proxy that opens the encryption as the proxies of companies do. A real SharePoint is on the list of what a person outside the team has to check ([#1445](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1445)).

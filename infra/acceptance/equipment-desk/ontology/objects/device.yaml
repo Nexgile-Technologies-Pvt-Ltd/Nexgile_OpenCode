@@ -1,0 +1,12 @@
+id: device
+title: Device
+description: What an employee works with.
+key: [deviceId]
+fields:
+  deviceId: { type: string, title: Number }
+  kind: { type: string, title: Kind }
+  ageMonths: { type: integer, title: Age in months }
+state: approved
+source: { kind: service, ref: inventory }
+owner: role:it-lead
+valid: { from: 2026-01-01, until: null }

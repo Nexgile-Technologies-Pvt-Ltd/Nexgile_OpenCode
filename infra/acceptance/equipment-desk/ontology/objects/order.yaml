@@ -1,0 +1,12 @@
+id: order
+title: Order
+description: An order of a device at the service desk.
+key: [id]
+fields:
+  id: { type: string, title: Id }
+  requestId: { type: string, title: Number of the request }
+  state: { type: string, title: State }
+state: approved
+source: { kind: service, ref: desk }
+owner: role:it-lead
+valid: { from: 2026-01-01, until: null }

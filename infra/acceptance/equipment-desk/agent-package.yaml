@@ -1,0 +1,6 @@
+format: nexgile.agents/v1
+name: equipment-desk
+version: "0.1.0"
+title: Equipment desk
+description: An employee asks for a device. The agent reads the rules of the company, and the desk orders the device.
+owner: role:it-lead

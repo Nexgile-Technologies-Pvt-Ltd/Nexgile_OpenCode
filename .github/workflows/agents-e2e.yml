@@ -1,5 +1,6 @@
 # The Console of the agent Runtime in Chromium, Firefox and WebKit (CNS-1, docs/agents/console.md): the built Console, served by the
-# real Runtime with a PostgreSQL and the development sign-in. One job per browser, about 3 minutes each.
+# real Runtime with a PostgreSQL and the development sign-in, and the companies B and C of the acceptance (docs/agents/acceptance.md).
+# One job per browser.
 name: Agents end-to-end
 
 on:
@@ -10,7 +11,9 @@ on:
       - "packages/agent-runtime/**"
       - "packages/agent-spec/**"
       - "packages/ui/src/styles/**"
-      - "infra/dev/fake-sign-in.ts"
+      - "packages/adk/**"
+      - "infra/acceptance/**"
+      - "infra/dev/**"
       - "bun.lock"
       - ".github/workflows/agents-e2e.yml"
   push:
@@ -22,7 +25,9 @@ on:
       - "packages/agent-runtime/**"
       - "packages/agent-spec/**"
       - "packages/ui/src/styles/**"
-      - "infra/dev/fake-sign-in.ts"
+      - "packages/adk/**"
+      - "infra/acceptance/**"
+      - "infra/dev/**"
       - "bun.lock"
       - ".github/workflows/agents-e2e.yml"
   workflow_dispatch:

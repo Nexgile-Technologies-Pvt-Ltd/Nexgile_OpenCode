@@ -1,0 +1,16 @@
+id: may-have
+title: When somebody gets a device
+input:
+  type: object
+  properties:
+    price: { type: string, format: decimal, currency: EUR }
+    mostEuros: { type: string, format: decimal, currency: EUR }
+    young: { type: array, maxItems: 10, items: { type: object, properties: { deviceId: { type: string } }, required: [deviceId] }, description: Devices of this kind that are not old enough to be replaced }
+  required: [price, mostEuros, young]
+output: { type: object, properties: { allowed: { type: boolean } }, required: [allowed] }
+expressions:
+  allowed: "decimal(${input.price}) <= decimal(${input.mostEuros}) and len(${input.young}) == 0"
+state: approved
+source: { kind: document, ref: handbook }
+owner: role:it-lead
+valid: { from: 2026-01-01, until: null }

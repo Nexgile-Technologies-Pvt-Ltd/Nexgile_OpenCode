@@ -31,7 +31,7 @@ type Said = ReadonlyArray<Fact | null | Fact[]>
 /** The name of the row that holds when none of the others fits. */
 const OTHERWISE = 'otherwise'
 
-export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor'>, asked: Asked, words: Words): Sentence {
+export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'>, asked: Asked, words: Words): Sentence {
   const { event, actor } = view
   const { fact, facts, sentence } = bound(words)
   const say = (tone: Tone, text: string, ...more: Said): Sentence => ({ text, tone, facts: facts(...more) })
@@ -158,8 +158,11 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor'>, asked: A
       }
       return missing(event)
     }
-    case 'question.asked':
-      return say('waiting', sentence('runs.story.questionAsked', { role: words.role(event.role), deadline: words.times.moment(event.deadline) }), fact('runs.fact.question', event.title))
+    case 'question.asked': {
+      // without any time for the first ones, the others were asked at the same moment: the owners of two pages that disagree
+      const isForAll = Date.parse(event.deadline) - Date.parse(view.at) < 1000
+      return say('waiting', sentence(isForAll ? 'runs.story.questionAskedAll' : 'runs.story.questionAsked', { role: words.role(event.role), deadline: words.times.moment(event.deadline) }), fact('runs.fact.question', event.title))
+    }
     case 'question.answered':
       switch (event.result) {
         case 'answered': return say('good', sentence('runs.story.questionAnswered', { who: words.person(event.person ?? '') }), fact('runs.fact.answer', event.answer))
@@ -201,11 +204,12 @@ const bound = (words: Words) => ({ fact: words.fact.bind(words), facts: words.fa
 /** Titles with what belongs to each: facts whose values have names. */
 const named = (words: Words, label: TextKey, values: Array<{ name: string; value: string }>): Fact | null => (values.length === 0 ? null : { label: words.t(label), values })
 
-/** Whose a source is, and how old: "Owner: Legal · changed on 2 January 2027 · approved until 31 December 2027". */
-function sourceLine({ owner, changedAt, until }: { owner: string | null; changedAt: string | null; until: string | null }, words: Words): string {
+/** Whose a source is, which version was read, and how old it is: "Owner: Legal · version 3.0 · changed on 2 January 2027 · approved until 31 December 2027". */
+function sourceLine({ owner, version, changedAt, until }: { owner: string | null; version: string; changedAt: string | null; until: string | null }, words: Words): string {
   const day = (at: string) => words.times.day(`${at.slice(0, 10)}T12:00:00Z`)
   return [
     owner === null ? words.t('runs.source.notApproved') : words.t('runs.source.owner', { owner: words.role(owner) }),
+    version === 'unknown' ? '' : words.t('runs.source.version', { version }),
     changedAt === null ? '' : words.t('runs.source.changed', { day: day(changedAt) }),
     until === null ? '' : words.t('runs.source.until', { day: day(until) }),
   ].filter((part) => part !== '').join(' · ')
@@ -215,7 +219,7 @@ const notUsedFact = (notUsed: ReadonlyArray<{ title: string; why: LeftOut }>, wo
 /** The documents behind the answer to a read, with owner and date, and those of which nothing is in it. */
 function documentFacts(documents: Extract<EventOf<'action.done'>, { v: 3 }>['documents'], words: Words): Array<Fact | null> {
   return [
-    named(words, 'runs.fact.documents', documents.filter(({ why }) => why === null).map(({ title, changedAt, approval }) => ({ name: title, value: sourceLine({ owner: approval?.owner ?? null, changedAt, until: approval?.until ?? null }, words) }))),
+    named(words, 'runs.fact.documents', documents.filter(({ why }) => why === null).map(({ title, version, changedAt, approval }) => ({ name: title, value: sourceLine({ owner: approval?.owner ?? null, version, changedAt, until: approval?.until ?? null }, words) }))),
     notUsedFact(documents.flatMap(({ title, why }) => (why === null ? [] : [{ title, why }])), words),
   ]
 }

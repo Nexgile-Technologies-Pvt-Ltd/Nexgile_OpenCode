@@ -1,0 +1,11 @@
+id: young-devices
+title: Devices that are too new to be replaced
+object: device
+connection: inventory
+call: { table: it.devices, columns: { deviceId: device_no }, where: [{ column: kind, is: equals, value: "${input.kind}" }, { column: age_months, is: less, value: "${input.months}" }], person: { column: holder }, limit: 10 }
+input: { type: object, properties: { kind: { type: string, maxLength: 20 }, months: { type: integer } }, required: [kind, months] }
+output: { type: array, maxItems: 10, items: { type: object, properties: { deviceId: { type: string } }, required: [deviceId] } }
+state: approved
+source: { kind: service, ref: inventory }
+owner: role:it-lead
+valid: { from: 2026-01-01, until: null }

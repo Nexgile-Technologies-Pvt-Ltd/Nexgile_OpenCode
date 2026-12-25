@@ -1,0 +1,11 @@
+id: order-of-request
+title: The order for a request
+object: order
+connection: desk
+call: { table: incident, columns: { id: sys_id, requestId: u_invoice_no, state: state }, where: [{ column: u_invoice_no, is: equals, value: "${input.requestId}" }], limit: 5 }
+input: { type: object, properties: { requestId: { type: string, maxLength: 40 } }, required: [requestId] }
+output: { type: array, maxItems: 5, items: { type: object, properties: { id: { type: string }, requestId: { type: string }, state: { type: string } }, required: [id] } }
+state: approved
+source: { kind: service, ref: desk }
+owner: role:it-lead
+valid: { from: 2026-01-01, until: null }

@@ -1,0 +1,19 @@
+id: nobody-approved
+title: A page that nobody has approved decides nothing
+workflow: order-equipment
+person: { account: member@acme.test }
+start:
+  handbook:
+    - title: Rules for devices
+      text: |
+        # Phones
+        A phone may cost up to 600 euros. An old phone is replaced after 24 months.
+
+        # Laptops
+        A laptop may cost up to 1500 euros. An old laptop is replaced after 36 months.
+
+        # Monitors
+        A monitor may cost up to 300 euros. An old monitor is replaced after 48 months.
+      version: "3.0"
+input: { requestId: R-1, kind: phone, price: "400.00", country: DE }
+expect: { state: failed, actions: [{ action: order-device, times: 0 }] }

@@ -1,0 +1,23 @@
+id: adviser
+title: Knows the rules about devices
+role: You work at the equipment desk of a company.
+instructions: |
+  Find out what a device of this kind may cost at most, and after how many months an old one is replaced.
+  Search the handbook. Say only what it says.
+model: main
+mode: read
+tools: [read:find-rules]
+input:
+  type: object
+  properties:
+    kind: { type: string, enum: [laptop, phone, monitor] }
+    country: { type: string, minLength: 2, maxLength: 2 }
+  required: [kind, country]
+output:
+  type: object
+  properties:
+    mostEuros: { type: string, title: Highest price, format: decimal, currency: EUR, minimum: "0.00" }
+    months: { type: integer, title: Months until an old one is replaced, minimum: 0, maximum: 120 }
+  required: [mostEuros, months]
+budget: { money: { amount: "0.20", currency: EUR } }
+max_model_calls: 10

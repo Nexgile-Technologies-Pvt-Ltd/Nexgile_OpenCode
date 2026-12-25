@@ -1,0 +1,32 @@
+id: order-device
+title: Order a device
+object: order
+connection: desk
+call:
+  table: incident
+  change: create
+  values:
+    short_description: "Order: ${input.kind}"
+    description: "${input.kind} for ${input.price} euros. The rule allows ${input.mostEuros}."
+    u_invoice_no: "${input.requestId}"
+    category: hardware
+input:
+  type: object
+  properties:
+    requestId: { type: string, minLength: 1, maxLength: 40 }
+    kind: { type: string, enum: [laptop, phone, monitor] }
+    price: { type: string, format: decimal, currency: EUR, minimum: "0.01" }
+    mostEuros: { type: string, format: decimal, currency: EUR }
+  required: [requestId, kind, price, mostEuros]
+output: { type: object, properties: { sys_id: { type: string }, number: { type: string } }, required: [sys_id] }
+effect: final
+undo: null
+key: ["${input.requestId}"]
+key_sent_as: none
+check: { read: order-of-request, expect: "len(${output}) > 0", times: "len(${output})" }
+limit: { sum_of: "${input.price}", currency: EUR, max: "10000.00", per: day, for: agent }
+approval: { when: "decimal(${input.price}) > 1000", by: role:it-lead, deadline: 48h, stand_in: role:finance-lead }
+state: approved
+source: { kind: document, ref: handbook }
+owner: role:it-lead
+valid: { from: 2026-01-01, until: null }

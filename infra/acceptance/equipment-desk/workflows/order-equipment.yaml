@@ -1,0 +1,35 @@
+id: order-equipment
+title: Order a device for an employee
+time_zone: Europe/Berlin
+case: { key: "${input.requestId}" }
+triggers: [{ id: by-hand, kind: manual }]
+input:
+  type: object
+  properties:
+    requestId: { type: string, title: Number of the request, minLength: 1, maxLength: 40 }
+    kind: { type: string, title: Device, enum: [laptop, phone, monitor] }
+    price: { type: string, title: Price, format: decimal, currency: EUR, minimum: "0.01" }
+    country: { type: string, title: Country, minLength: 2, maxLength: 2 }
+  required: [requestId, kind, price, country]
+steps:
+  - { id: rules, title: What the rules say, kind: agent, agent: adviser, with: { kind: "${input.kind}", country: "${input.country}" } }
+  - { id: devices, title: Look for devices that are too new, kind: read, read: young-devices, with: { kind: "${input.kind}", months: "${steps.rules.output.months}" } }
+  - id: decide
+    title: Is it allowed?
+    kind: rule
+    rule: may-have
+    with: { price: "${input.price}", mostEuros: "${steps.rules.output.mostEuros}", young: "${steps.devices.output}" }
+  - id: way
+    title: Allowed or not
+    kind: choose
+    branches:
+      - id: allowed
+        title: The device is ordered
+        when: "${steps.decide.output.allowed}"
+        steps:
+          - { id: order, title: Order the device, kind: action, action: order-device, with: { requestId: "${input.requestId}", kind: "${input.kind}", price: "${input.price}", mostEuros: "${steps.rules.output.mostEuros}" }, on_failure: stop }
+          - { id: ordered, title: The device is ordered, kind: end, result: ordered, message: "Your ${input.kind} is ordered." }
+    otherwise:
+      steps: [{ id: refused, title: Not allowed, kind: end, result: refused, message: "The rules do not allow it." }]
+output: { most: "${steps.rules.output.mostEuros}" }
+deadline: 30d

@@ -99,6 +99,8 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
   { type: 'approval.asked', v: 1, approvalId: 'approval-1', requestKey: 'pay', title: 'Pay back 300 EUR to Ada Example', digest: 'c'.repeat(64), role: 'finance-lead', deadline, askedBy: 'policy-of-the-area' },
   decided('given', ['person-2', 'person-3']), decided('refused', ['person-2']), decided('over', []), decided('withdrawn', []),
   { type: 'question.asked', v: 1, questionId: 'question-1', step: 'ask', title: 'Which address of Ada Example is right?', role: 'service', deadline },
+  // two owners at the same moment: the first one has no time before the other one is asked
+  { type: 'question.asked', v: 1, questionId: 'question-1', step: 'ask', title: 'Which of two approved sources is right?', role: 'it-lead', deadline: '2026-12-04T09:00:00.000Z' },
   { type: 'question.answered', v: 1, questionId: 'question-1', result: 'answered', answer: { address: 'Ada Example, 1 Example Street' }, person: 'person-3' },
   { type: 'question.answered', v: 1, questionId: 'question-1', result: 'over', answer: null, person: null },
   { type: 'question.answered', v: 1, questionId: 'question-1', result: 'withdrawn', answer: null, person: null },
