@@ -1,4 +1,5 @@
 /** What the engine does beside the sentences of `engineTests`: what is dropped, what an operator sees, and what another process does to a run. */
+import { SQL } from 'bun'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { type Json, NothingHappened, NotNow, type StepOptions } from '../../contracts/index.ts'
 import { FolderObjects, PROGRAM_ROLE, StoreError } from '../../store/index.ts'
@@ -338,6 +339,50 @@ test('three programs that make the tables of the library at the same moment do n
     expect(all.map((one) => (one.status === 'rejected' ? String(one.reason) : one.status))).toEqual(['fulfilled', 'fulfilled', 'fulfilled'])
     await migrateEngine({ databaseUrl: ownerUrl })
   } finally {
+    await drop()
+  }
+})
+
+test('a server that cuts idle connections does not take the lock of a long update away, and another program still waits', async () => {
+  const { ownerUrl, drop } = await createTestStore()
+  const sql = new SQL(ownerUrl, { max: 1 })
+  try {
+    await sql`do $$ begin execute format('alter database %I set idle_session_timeout = 1500', current_database()); end $$`
+    const { both } = await sql.begin(async (tx) => {
+      // the first statement of the library waits for this one, as it waits for a large table
+      await tx`create schema agent_engine_dbos`
+      const both = [migrateEngine({ databaseUrl: ownerUrl }), migrateEngine({ databaseUrl: ownerUrl })].map((one) => one.then(() => 'done', String))
+      const until = performance.now() + 4_000
+      while (performance.now() < until) await Promise.all([tx`select 1`, Bun.sleep(200)])
+      expect(await tx`select count(*)::int as holders from pg_locks where locktype = 'advisory' and granted and database = (select oid from pg_database where datname = current_database())`).toEqual([{ holders: 1 }] as never)
+      // boxed: `begin` would wait for an array
+      return { both }
+    })
+    expect(await Promise.all(both)).toEqual(['done', 'done'])
+  } finally {
+    await sql.close()
+    await drop()
+  }
+}, 20_000)
+
+test('when the connection with the lock is lost all the same, the update says so and the process goes on', async () => {
+  const { ownerUrl, drop } = await createTestStore()
+  const sql = new SQL(ownerUrl, { max: 1 })
+  try {
+    const failed = await sql.begin(async (tx) => {
+      await tx`create schema agent_engine_dbos`
+      const update = migrateEngine({ databaseUrl: ownerUrl }).then(() => 'done', (err: Error) => err.message)
+      let cut = 0
+      while (cut === 0) {
+        await Bun.sleep(20)
+        cut = (await tx`select pg_terminate_backend(l.pid) from pg_locks l where l.locktype = 'advisory' and l.granted and l.database = (select oid from pg_database where datname = current_database())`).length
+      }
+      return { update }
+    })
+    expect(await failed.update).toContain('terminating connection')
+    await migrateEngine({ databaseUrl: ownerUrl })
+  } finally {
+    await sql.close()
     await drop()
   }
 })

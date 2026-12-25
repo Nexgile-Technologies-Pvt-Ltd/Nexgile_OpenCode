@@ -41,6 +41,9 @@ export type RunResult =
   | { status: 'failed'; step: string | null; message: string }
   | { status: 'canceled'; reason: string }
 
+/** How often the connection with the lock says something. Below every limit for an idle connection that anybody sets. */
+const LOCK_BEAT_MS = 1_000
+
 /**
  * Makes or changes the library's tables, after `migrateStore` has made ours. For the login of the owner: the program's may not.
  * Two programs may do it at the same moment.
@@ -48,7 +51,13 @@ export type RunResult =
 export async function migrateEngine(options: { databaseUrl: string }): Promise<void> {
   // The library does not expect a second program. The lock goes with its connection, so one that stops leaves nothing behind
   const lock = new Client({ connectionString: options.databaseUrl, application_name: 'agent-engine-migrate' })
+  // Without a listener the event would end the process. The next statement on this connection fails
+  let lost: Error | undefined
+  lock.on('error', (err) => (lost ??= err))
   await lock.connect()
+  // The library works on a connection of its own, for minutes where the tables are large. Servers, poolers and firewalls cut one on which nothing
+  // happens meanwhile, and with it the lock would be gone
+  const beat = setInterval(() => void lock.query('select 1').catch(() => {}), LOCK_BEAT_MS)
   try {
     // Asked again and again instead of waited for: a statement that waits would stop the library where it builds an index `concurrently`
     while (!(await lock.query<{ mine: boolean }>('select pg_try_advisory_lock(hashtext($1)) as mine', [LIBRARY_SCHEMA])).rows[0]!.mine) await Bun.sleep(100)
@@ -63,8 +72,11 @@ export async function migrateEngine(options: { databaseUrl: string }): Promise<v
       if (index) await lock.query(`drop index concurrently ${LIBRARY_SCHEMA}.${HOLDERS_INDEX}`)
       await lock.query(`create index concurrently ${HOLDERS_INDEX} on ${LIBRARY_SCHEMA}.workflow_status (executor_id) where status = 'PENDING' and executor_id <> '${PUT_ASIDE}'`)
     }
+  } catch (err) {
+    throw lost ?? err
   } finally {
-    await lock.end()
+    clearInterval(beat)
+    await lock.end().catch(() => {})
   }
 }
 

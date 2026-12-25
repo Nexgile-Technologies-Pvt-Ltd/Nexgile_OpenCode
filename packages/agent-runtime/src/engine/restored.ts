@@ -21,6 +21,8 @@ const NO_TABLES = new Set(['42P01', '3F000'])
 export async function checkEngine({ databaseUrl, objects }: { databaseUrl: string; objects: ObjectStore }, runIds: readonly string[]): Promise<EngineCheck> {
   const result: EngineCheck = { notKnown: [], lost: [] }
   const client = new Client({ connectionString: databaseUrl, application_name: 'agent-engine-check' })
+  // Without a listener the event would end the process, where the connection breaks while a value is read. The next question on it fails
+  client.on('error', () => {})
   await client.connect()
   try {
     for (let from = 0; from < runIds.length; from += RUNS_AT_ONCE) {

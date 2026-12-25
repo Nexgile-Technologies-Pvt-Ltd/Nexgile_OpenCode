@@ -11,6 +11,8 @@ const SETTINGS = {
   intervalstyle: 'sql_standard',
   timezone: 'Asia/Kathmandu',
   extra_float_digits: '0',
+  // the form of texts before PostgreSQL 9.1, in which a backslash in a query means something
+  standard_conforming_strings: 'off',
   default_transaction_isolation: 'repeatable read',
   // for speed: the server confirms first, and writes to its disk a moment later
   synchronous_commit: 'off',
@@ -58,6 +60,11 @@ test('bytes and times come back as they were written', async () => {
   expect(await customers.inArea('finance', (tx) => store.getPersonAccess(tx, 'mail', 'ada'))).toEqual(read as store.PersonAccessRow)
   // and as a store on a server without such settings reads them
   expect(await t.store.inArea('finance', (tx) => store.getPersonAccess(tx, 'mail', 'ada'))).toEqual(read as store.PersonAccessRow)
+})
+
+test('a query with a backslash means the same: the look at a restored database counts what is encrypted with each key', async () => {
+  await customers.inArea('finance', (tx) => store.putPersonAccess(tx, access('key-1')))
+  expect(await customers.inArea('finance', (tx) => store.countByKey(tx))).toEqual([{ keyId: 'key-1', count: 1 }])
 })
 
 test('a program starts: bytes of a query without a value of its own, which the server sends as a text', async () => {

@@ -269,7 +269,7 @@ export async function openStore(options: OpenStoreOptions): Promise<Store> {
         await raw`
           select set_config('role', ${PROGRAM_ROLE}, true), set_config('agent_runtime.area_id', ${tx.area}, true), set_config('statement_timeout', ${statementTimeout}, true), set_config('jit', 'off', true),
             set_config('bytea_output', 'hex', true), set_config('TimeZone', 'UTC', true), set_config('DateStyle', 'ISO, YMD', true), set_config('IntervalStyle', 'postgres', true), set_config('extra_float_digits', '1', true),
-            set_config('synchronous_commit', case current_setting('synchronous_commit') when 'off' then 'on' else current_setting('synchronous_commit') end, true)`
+            set_config('standard_conforming_strings', 'on', true), set_config('synchronous_commit', case current_setting('synchronous_commit') when 'off' then 'on' else current_setting('synchronous_commit') end, true)`
         bindSql(tx, { sql: createSqlTag(raw, name, options.observer), part: createFragmentTag(raw), setBy: options.setConnections ?? null })
         try {
           return { value: await holding.run(mine, () => work(tx)) }
