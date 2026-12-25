@@ -11,7 +11,7 @@
     "start": "bun src/index.ts",
     "admin": "bun src/admin/cli.ts",
     "specs:search:reindex": "bun scripts/specs-search-reindex.ts",
-    "typecheck": "NODE_OPTIONS=--max-old-space-size=8192 tsc --noEmit",
+    "typecheck": "NODE_OPTIONS=--max-old-space-size=12288 tsc --noEmit",
     "lint": "eslint src/",
     "test": "bun test"
   },
