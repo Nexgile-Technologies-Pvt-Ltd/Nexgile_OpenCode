@@ -42,6 +42,7 @@ At each start the command writes the Runtime's settings to `infra/.data/agents-r
   ```
 
 - **Calls to this machine never go to a proxy.** The settings name `127.0.0.1` and `localhost` under `network.noProxy`, so the Runtime reaches the scripted model and the made-up systems also from a shell that sends everything else to a proxy.
+- **The area `finance` reaches the made-up systems**: Ledgerly through the connection `ledgerly` ([http.md](http.md)), and Stockly with the login that only reads through `stockly` ([databases.md](databases.md)). The command gives their made-up secrets to the Runtime in its environment. The area `support` reaches neither.
 - **Two logins**, as [database.md](database.md) asks: `nexgile` owns the database and brings its tables up to date at each start, and `agent_runtime_program` is the Runtime's own login, which may not change a table. The cluster asks nobody for a password, and takes connections from this machine only.
 - **The key** that encrypts what the Runtime keeps hidden is made on your machine at the first start, in `infra/.data/agents-runtime.key`. It is in no repository. `reset --yes` deletes it together with the database that it belongs to.
 - **Emails** of the inbox become files in `infra/.data/agents-mail`. Large values lie in `infra/.data/agents-objects`.
@@ -306,7 +307,7 @@ NEXGILE_DEV_AGENT_RUNTIME_PORT=4250 NEXGILE_DEV_BUSINESS_PORT=4251 NEXGILE_DEV_A
 
 | It needs | Where the stack has it |
 | --- | --- |
-| The connection `ledgerly` | Ledgerly at http://127.0.0.1:4151/ledgerly, or the Ledgerly of a world |
+| The connection `ledgerly` | The settings give it to the area `finance`: Ledgerly at http://127.0.0.1:4151/ledgerly. A test takes the Ledgerly of a world |
 | The models `main` and `reserve` | The scripted model, which the settings give to both areas |
 | The role `finance-lead` | `owner@acme.test` in the area `finance` |
 

@@ -273,6 +273,58 @@ models:
   })
 })
 
+describe('the business systems of an area', () => {
+  const CONNECTIONS = `    connections:
+      ledger:
+        kind: http
+        settings: { url: https://ledger.example.com/api, sign_in: { header: X-Api-Key }, at_once: 4 }
+        secret: { env: LEDGER_KEY }
+      stock:
+        kind: sql
+        settings: { system: postgresql, host: stock.example.com, database: stock, user: agents }
+        secret: { file: ./stock-password }
+      search:
+        kind: mcp
+        settings: { url: https://tools.example.com/mcp, sign_in: none }
+`
+  const withThem = (change: (text: string) => string = (text) => text) => but('  sales:\n', `${change(CONNECTIONS)}  sales:\n`)
+  const wrong = (from: string, to: string) => {
+    expect(CONNECTIONS).toContain(from)
+    return problems(withThem((text) => text.replace(from, to)))
+  }
+
+  test('are read with the place of their secret, which need not be there, and may be left out', () => {
+    const [finance, sales] = read(withThem()).areas
+    expect(finance!.connections).toEqual([
+      { name: 'ledger', kind: 'http', settings: { url: 'https://ledger.example.com/api', sign_in: { header: 'X-Api-Key' }, at_once: 4 }, secret: { env: 'LEDGER_KEY' } },
+      { name: 'stock', kind: 'sql', settings: { system: 'postgresql', host: 'stock.example.com', database: 'stock', user: 'agents' }, secret: { file: './stock-password' } },
+      { name: 'search', kind: 'mcp', settings: { url: 'https://tools.example.com/mcp', sign_in: 'none' }, secret: null },
+    ])
+    expect(sales!.connections).toEqual([])
+    expect(read(withThem(() => '    connections:\n')).areas[0]!.connections).toEqual([])
+  })
+
+  const field = 'areas.finance.connections'
+  test.each<[string, string, string, string, string]>([
+    ['a name that no package can write', '      ledger:', '      Ledger:', `${field}.Ledger`, 'is not a name that can stand here'],
+    ['a kind that nobody speaks', 'kind: http', 'kind: soap', `${field}.ledger.kind`, 'http, mcp or sql'],
+    ['no kind', '        kind: http\n', '', `${field}.ledger.kind`, 'http, mcp or sql'],
+    ['no settings', '        settings: { url: https://tools.example.com/mcp, sign_in: none }\n', '', `${field}.search.settings`, 'is missing'],
+    ['no address', 'url: https://ledger.example.com/api, ', '', `${field}.ledger.settings.url`, 'is missing'],
+    ['a login in the address', 'https://ledger', 'https://clerk:hidden-word@ledger', `${field}.ledger.settings.url`, 'Take the name and the password out'],
+    ['no encryption', 'https://ledger', 'http://ledger', `${field}.ledger.settings.url`, 'is not encrypted'],
+    ['a setting of another kind', 'at_once: 4', 'port: 4', `${field}.ledger.settings.port`, 'is not a setting'],
+    ['a sign-in that does not exist', '{ header: X-Api-Key }', 'digest', `${field}.ledger.settings.sign_in`, 'bearer'],
+    ['the secret itself', '{ env: LEDGER_KEY }', 'hidden-word', `${field}.ledger.secret`, 'is a secret, so it does not stand in this file: write { env: NAME }'],
+    ['the secret itself in a group', '{ env: LEDGER_KEY }', '{ value: hidden-word }', `${field}.ledger.secret`, 'is a secret'],
+    ['a sign-in without its secret', '        secret: { env: LEDGER_KEY }\n', '', `${field}.ledger.secret`, 'is missing: write { env: NAME }'],
+    ['a database without a password', '        secret: { file: ./stock-password }\n', '', `${field}.stock.secret`, 'is missing'],
+    ['a secret that nobody sends', 'sign_in: none }\n', 'sign_in: none }\n        secret: { env: LEDGER_KEY }\n', `${field}.search.secret`, 'is never sent'],
+  ])('%s', (_, from, to, at, says) => {
+    expect(wrong(from, to)).toMatchObject([{ field: at, line: expect.any(Number), message: expect.stringContaining(says) }])
+  })
+})
+
 describe('a file with many mistakes', () => {
   test('five wrong settings: all five are named at once', () => {
     const text = SOUND.replace('listen: 127.0.0.1:0', 'listen: nowhere').replace('{ env: DB_URL }', '{ env: NOT_SET }').replace('issuer: https:', 'issuer: http:').replace('Europe/Berlin', 'Berlin').replace('areas:\n', 'colour: red\nareas:\n')

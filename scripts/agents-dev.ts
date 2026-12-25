@@ -27,7 +27,8 @@ import { clusterExists, clusterOwner, clusterUrl, connectOnly, ensureDatabases, 
 import { endTree, processMark, stillOurs, type Started } from './agents-dev/processes.ts'
 import { parseEnvFile, portOf } from './cloud-dev/env.ts'
 import { locatePostgres, MIN_POSTGRES_MAJOR, postgresBinCandidates } from './cloud-dev/local-postgres.ts'
-import { installStockly, isStockly, STOCKLY_DATABASE, stocklyUrl } from '../infra/dev/fake-business/stockly.ts'
+import { DEV_LEDGERLY } from '../infra/dev/fake-business/ledgerly.ts'
+import { installStockly, isStockly, STOCKLY_DATABASE, STOCKLY_LOGINS, STOCKLY_PERSON_SETTING, stocklyUrl } from '../infra/dev/fake-business/stockly.ts'
 import { loopbackNoProxy } from './cloud-dev/loopback.ts'
 import { REPO_ROOT } from './cloud-dev/paths.ts'
 import { STACK_PORTS } from './cloud-dev/ports.ts'
@@ -182,6 +183,9 @@ export function signInClient(log: string): { id: string; secret: string } | null
   return id && secret ? { id, secret } : null
 }
 
+/** What the connections of the area `finance` sign in with. All of it is made up and opens nothing but the systems of agents:dev. */
+export const CONNECTION_SECRETS = { AGENTS_LEDGERLY_KEY: DEV_LEDGERLY.apiKeys.clerk, AGENTS_STOCKLY_PASSWORD: STOCKLY_LOGINS.reader.password } as const
+
 /** The name under which the Runtime asks the scripted model. That one answers to every name. */
 export const SCRIPTED_MODEL = 'scripted'
 
@@ -231,6 +235,16 @@ areas:
   finance:
     name: Finance
     timeZone: Europe/Berlin
+    # The made-up systems that agents:dev starts. Only this area reaches them
+    connections:
+      ledgerly:
+        kind: http
+        settings: { url: http://127.0.0.1:${ports.business}/ledgerly, sign_in: { header: X-Api-Key } }
+        secret: { env: AGENTS_LEDGERLY_KEY }
+      stockly:
+        kind: sql
+        settings: { system: postgresql, host: 127.0.0.1, port: ${ports.postgres}, database: ${STOCKLY_DATABASE}, user: ${STOCKLY_LOGINS.reader.name}, tls: off, person_setting: ${STOCKLY_PERSON_SETTING} }
+        secret: { env: AGENTS_STOCKLY_PASSWORD }
     roles:
       administrator: { people: [owner@acme.test, admin@acme.test] }
       operator: { people: [admin@acme.test] }
@@ -369,7 +383,7 @@ function parts(repoRoot: string, dataDir: string, ports: AgentsPorts, database: 
       cmd: [BUN, '--no-env-file', 'apps/agent-runtime/src/main.ts', 'run', '--settings', join(dataDir, RUNTIME_SETTINGS_FILE)],
       cwd: repoRoot,
       // The two addresses that the settings file takes from the environment, and nothing else
-      env: database === null ? {} : { [RUNTIME_DATABASE_VARIABLE]: database.url, ...(database.ownerUrl === null ? {} : { [RUNTIME_DATABASE_OWNER_VARIABLE]: database.ownerUrl }) },
+      env: database === null ? {} : { ...CONNECTION_SECRETS, [RUNTIME_DATABASE_VARIABLE]: database.url, ...(database.ownerUrl === null ? {} : { [RUNTIME_DATABASE_OWNER_VARIABLE]: database.ownerUrl }) },
       // It lets running steps come to their end (docs/agents/runtime.md, "The stop")
       stopMs: 40_000,
     },

@@ -33,6 +33,7 @@ import {
   RUNTIME_LOGIN,
   RUNTIME_SETTINGS_FILE,
   runtimeDatabase,
+  CONNECTION_SECRETS,
   runtimeSettings,
   SCRIPTED_MODEL,
   SIGN_IN_SECRET_VARIABLE,
@@ -357,10 +358,10 @@ describe('what a part gets from the shell', () => {
   })
 
   test('the command and its helpers import nothing of local:dev, of staging or of platform-api', () => {
-    for (const file of ['scripts/agents-dev.ts', 'scripts/agents-dev/cluster.ts', 'scripts/agents-dev/processes.ts', 'scripts/cloud-dev/local-postgres.ts', 'infra/dev/fake-business/stockly.ts']) {
+    for (const file of ['scripts/agents-dev.ts', 'scripts/agents-dev/cluster.ts', 'scripts/agents-dev/processes.ts', 'scripts/cloud-dev/local-postgres.ts', 'infra/dev/fake-business/stockly.ts', 'infra/dev/fake-business/ledgerly.ts']) {
       const imports = [...readFileSync(join(ROOT, file), 'utf8').matchAll(/^import .* from '([^']+)'$/gm)].map(m => m[1] as string)
       expect(imports.length).toBeGreaterThan(0)
-      for (const from of imports) expect(from).toMatch(/^(bun|node:[a-z_/]+|\.\/agents-dev\/[a-z]+\.ts|\.\/[a-z]+\.ts|\.\.?\/cloud-dev\/(env|local-postgres|loopback|paths|ports)\.ts|\.\.\/infra\/dev\/fake-business\/stockly\.ts)$/)
+      for (const from of imports) expect(from).toMatch(/^(bun|node:[a-z_/]+|\.\/agents-dev\/[a-z]+\.ts|\.\/[a-z]+\.ts|\.\.?\/cloud-dev\/(env|local-postgres|loopback|paths|ports)\.ts|\.\.\/infra\/dev\/fake-business\/(stockly|ledgerly)\.ts)$/)
       expect(imports).not.toContain('./local-dev.ts')
     }
     // The file with staging's settings is named in a comment only: nothing reads it
@@ -749,8 +750,21 @@ describe('the settings that the Runtime gets', () => {
     expect(`${SCRIPTED_MODEL}-reserve`).not.toMatch(/^scripted-[0-9a-f]{8}$/)
   })
 
+  test('the area finance reaches the made-up systems of the command, and the area support reaches none', () => {
+    const settings = read(runtimeSettings({ ...ports, business: 4251, postgres: 5543 }, 'a-client'))
+    const [finance, support] = settings.areas
+    expect(finance!.connections).toEqual([
+      { name: 'ledgerly', kind: 'http', settings: { url: 'http://127.0.0.1:4251/ledgerly', sign_in: { header: 'X-Api-Key' } }, secret: { env: 'AGENTS_LEDGERLY_KEY' } },
+      { name: 'stockly', kind: 'sql', settings: { system: 'postgresql', host: '127.0.0.1', port: 5543, database: 'stockly', user: 'stockly_reader', tls: 'off', person_setting: 'stockly.person' }, secret: { env: 'AGENTS_STOCKLY_PASSWORD' } },
+    ])
+    expect(support!.connections).toEqual([])
+    // Each secret that they name is one that the command gives to the Runtime
+    expect(finance!.connections.map(({ secret }) => (secret as { env: string }).env).sort()).toEqual(Object.keys(CONNECTION_SECRETS).sort())
+  })
+
   test('nothing secret stands in the file: no address of a database, no key and no secret of the sign-in', () => {
     const text = runtimeSettings(ports, 'a-client')
+    for (const secret of Object.values(CONNECTION_SECRETS)) expect(text).not.toContain(secret)
     expect(text).not.toContain('postgres://')
     expect(text).not.toContain(key)
     expect(text).not.toContain('a-made-up-word')

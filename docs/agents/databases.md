@@ -19,7 +19,7 @@ grant usage on schema sales to agent_reader;
 grant select (order_no, buyer, amount, status) on sales.orders to agent_reader;
 ```
 
-The connection is encrypted, and the certificate of the database is checked. A certificate of the company's own authority stands in the settings.
+The connection is encrypted, and the certificate of the database is checked. A certificate of the company's own authority stands in the settings. The connection has the kind `sql` in the settings of an area ([runtime.md](runtime.md#settings)), with these `settings`:
 
 ```yaml
 system: postgresql

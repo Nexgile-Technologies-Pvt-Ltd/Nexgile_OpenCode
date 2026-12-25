@@ -14,18 +14,17 @@ import type { Part } from './parts.ts'
 const SWEEP_EVERY_MS = 60_000
 
 /** What the gateway asks that other parts of the program bring. */
-export type OtherParts = Pick<GatewayParts, 'packages' | 'policy' | 'observations' | 'connectors'>
+export type OtherParts = Pick<GatewayParts, 'packages' | 'policy' | 'observations'>
 
 const missing = (what: string) => (): Promise<never> => Promise.reject(new Error(`the Runtime has no ${what} yet`))
 /**
- * Each of these is replaced by the real one when it is built: the installed releases (RTM-6), the policies (GTW-2),
- * the observations (KDL-4) and the connections of the settings (GTW-5). Until then nothing is allowed, because no answer is a no.
+ * Each of these is replaced by the real one when it is built: the installed releases (RTM-6), the policies (GTW-2) and
+ * the observations (KDL-4). Until then nothing is allowed, because no answer is a no.
  */
 export const NOT_BUILT: OtherParts = {
   packages: { load: missing('installed releases') },
   policy: { decide: missing('policies') },
   observations: { keep: missing('observations'), compare: missing('observations') },
-  connectors: { of: async () => null },
 }
 
 export interface GatewayInProgram {
@@ -40,14 +39,15 @@ interface Base {
   approvals: PostgresApprovals
   content: ContentChecks
   stops: Stops
+  connectors: GatewayParts['connectors']
   log: Log
   clock: Clock
 }
 
-export function createGateway({ store, record, approvals, content, stops, log, clock }: Base, others: OtherParts = NOT_BUILT): GatewayInProgram {
+export function createGateway({ store, record, approvals, content, stops, connectors, log, clock }: Base, others: OtherParts = NOT_BUILT): GatewayInProgram {
   const closing = new AbortController()
   const ledger = new PostgresLedger({ store, now: () => clock.now(), onChange: attemptEvents(record, store) })
-  const gateway = new Gateway({ ...others, facts: new StoredFacts(store), stops, content, approvals, ledger, record, clock, log }, { closing: closing.signal })
+  const gateway = new Gateway({ ...others, facts: new StoredFacts(store), stops, connectors, content, approvals, ledger, record, clock, log }, { closing: closing.signal })
   return { gateway, ledger, part: gatewayPart({ gateway, ledger, store, log, clock }, closing) }
 }
 

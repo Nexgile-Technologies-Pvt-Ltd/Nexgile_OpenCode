@@ -8,15 +8,24 @@ Most systems of a company have an HTTP service with JSON. This page says how an 
 
 ## Connect a system
 
+A connection stands in the settings of an area ([runtime.md](runtime.md#settings)), under the name that packages use in their `connections.yaml`:
+
 ```yaml
-url: https://ledger.example.com/api   # what stands in front of each path; also with a port, a path or IPv6
-sign_in:                              # one of these five
-  oauth:
-    token_url: https://login.example.com/oauth2/token
-    client_id: nexgile-agents
-    scope: ledger.write               # when the service wants one; audience is there too
-at_once: 10                           # calls at the same time; without it, 10
-per_second: 20                        # calls that begin within a second; without it, no limit
+areas:
+  finance:
+    connections:
+      ledger:
+        kind: http
+        settings:
+          url: https://ledger.example.com/api   # what stands in front of each path; also with a port, a path or IPv6
+          sign_in:                              # one of the five below
+            oauth:
+              token_url: https://login.example.com/oauth2/token
+              client_id: nexgile-agents
+              scope: ledger.write               # when the service wants one; audience is there too
+          at_once: 10                           # calls at the same time; without it, 10
+          per_second: 20                        # calls that begin within a second; without it, no limit
+        secret: { env: LEDGER_CLIENT_SECRET }   # or { file: /run/secrets/ledger }
 ```
 
 | `sign_in` | What the secret of the connection is | What is sent |

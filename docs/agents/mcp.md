@@ -13,6 +13,8 @@ Only servers over Streamable HTTP work, in the versions `2026-07-28` and `2025-1
 
 ## Settings of a connection
 
+A connection of the kind `mcp` stands in the settings of an area ([runtime.md](runtime.md#settings)), with these `settings`:
+
 ```yaml
 url: https://tools.example.com/mcp
 sign_in: bearer                # or none, or { header: x-api-key }

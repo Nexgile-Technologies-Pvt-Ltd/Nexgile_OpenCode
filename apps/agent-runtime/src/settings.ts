@@ -15,6 +15,7 @@ import { readRuntimeKeys, type RuntimeKeys } from '@nexgile/agent-runtime/record
 import { assertAreaId } from '@nexgile/agent-runtime/store'
 import { isMap, isScalar, LineCounter, parseDocument, type Document } from 'yaml'
 import { z } from 'zod'
+import { connectionsSchema, type ConnectionSettings } from './connectors-part.ts'
 
 export const DEFAULT_PORT = 4150
 export const DEFAULT_SETTINGS = '/etc/nexgile-agents/runtime.yaml'
@@ -33,6 +34,8 @@ export interface AreaSettings {
   recordDays: number | null
   /** What happens with personal data, keys and hidden orders in texts. */
   content: ContentPolicy
+  /** The business systems that its agents and workflows may call, by the names that packages use. */
+  connections: ConnectionSettings[]
   /** By role: one of the five of the Runtime, or a role that a package names. */
   roles: Record<string, RoleHolders>
 }
@@ -251,6 +254,7 @@ function schemas({ folder, env }: SettingsSource) {
     timeZone: z.string().refine(isTimeZone, 'is not a time zone such as Europe/Berlin or UTC'),
     recordDays: z.int().min(1).max(36_500).nullish().transform((v) => v ?? null),
     content,
+    connections: connectionsSchema,
     roles: z.record(z.string(), holders),
   })
 

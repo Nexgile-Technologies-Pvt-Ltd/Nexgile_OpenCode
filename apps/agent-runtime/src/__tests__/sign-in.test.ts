@@ -50,8 +50,8 @@ test('the page after the sign-in is always one of this Runtime', () => {
 describe('roles from the settings', () => {
   const none = { groups: [], people: [] }
   const areas: AreaSettings[] = [
-    { id: 'finance', name: 'Finance', timeZone: 'UTC', recordDays: null, content: DEFAULT_CONTENT_POLICY, roles: { administrator: { groups: ['it'], people: ['Ada@Acme.test'] }, approver: { ...none, groups: ['leads', 'it'] } } },
-    { id: 'sales', name: 'Sales', timeZone: 'UTC', recordDays: null, content: DEFAULT_CONTENT_POLICY, roles: { approver: { ...none, groups: ['Leads'] } } },
+    { id: 'finance', name: 'Finance', timeZone: 'UTC', recordDays: null, content: DEFAULT_CONTENT_POLICY, connections: [], roles: { administrator: { groups: ['it'], people: ['Ada@Acme.test'] }, approver: { ...none, groups: ['leads', 'it'] } } },
+    { id: 'sales', name: 'Sales', timeZone: 'UTC', recordDays: null, content: DEFAULT_CONTENT_POLICY, connections: [], roles: { approver: { ...none, groups: ['Leads'] } } },
   ]
 
   test('groups count as they are written, addresses in any case, and each role comes once', () => {

@@ -74,6 +74,12 @@ areas:
     timeZone: Europe/Berlin
     # ten years
     recordDays: 3650
+    # the business systems, by the names that packages use
+    connections:
+      ledger:
+        kind: http
+        settings: { url: https://ledger.example.com/api, sign_in: { header: X-Api-Key } }
+        secret: { env: LEDGER_KEY }
     roles:
       administrator: { groups: [it-agents], people: [owner@example.com] }
       operator: { groups: [it-agents] }
@@ -116,9 +122,13 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `areas.<id>.timeZone` | yes | Limits "per day" and schedules follow it |
 | `areas.<id>.recordDays` | no | How many days after the end of a run its record is deleted. Without it, records stay for ever |
 | `areas.<id>.content` | no | What happens with card numbers, email addresses, keys and hidden orders in texts ([content-checks.md](content-checks.md#what-an-area-chooses)). Without it, the careful values hold |
+| `areas.<id>.connections.<name>` | no | A business system that agents and workflows of this area may call. A package names it in its `connections.yaml` with the same name, at most 63 small letters, digits and `-`. No other area reaches it |
+| `….kind` | yes | `http` ([http.md](http.md)), `mcp` ([mcp.md](mcp.md)) or `sql` ([databases.md](databases.md)) |
+| `….settings` | yes | Where the system is and how the Runtime signs in, as the page of the kind says |
+| `….secret` | when it signs in, secret | The key, the token or the password. It is read again for each call, so a changed file works at once. A variable of the environment changes with a restart |
 | `areas.<id>.roles` | yes | Who has which role, by group or by email address. At least an administrator |
 
-An area that is taken out of the file is closed at the next start: nothing new starts in it, and its record stays. Several programs on one database must have the same settings.
+An area that is taken out of the file is closed at the next start: nothing new starts in it, and its record stays. A connection that is taken out is gone at the next start, with where its secret is. A secret that cannot be read stops the calls of its connection and not the program; the log says so at the start (`connection_secret_missing`). Several programs on one database must have the same settings.
 
 Your own certificate authority: set `NODE_EXTRA_CA_CERTS` to its PEM file.
 

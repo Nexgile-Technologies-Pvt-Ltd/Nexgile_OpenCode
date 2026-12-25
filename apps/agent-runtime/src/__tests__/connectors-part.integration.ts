@@ -1,0 +1,147 @@
+/** The connections of the settings in the program: in the database without their secrets, and used by its gateway against Ledgerly. */
+import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { rm, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { readPackage } from '@nexgile/agent-spec/files'
+import type { RunScope, ToolCall } from '@nexgile/agent-runtime/contracts'
+import { getSecret, listConnections, listSecrets, putConnection, putSecret, type AreaTx } from '@nexgile/agent-runtime/store'
+import { addTestRun } from '@nexgile/agent-runtime/store/testing'
+import { DEV_LEDGERLY, startFakeBusiness, type FakeBusiness } from '../../../../infra/dev/fake-business.ts'
+import { createConnectors } from '../connectors-part.ts'
+import { createGateway } from '../gateway-part.ts'
+import type { Program } from '../program.ts'
+import type { Runtime } from '../runtime.ts'
+import { createInstallation, type TestInstallation } from './test-program.ts'
+
+const EXAMPLE = join(import.meta.dir, '../../../../packages/agent-runtime/examples/refund')
+let business: FakeBusiness
+let t: TestInstallation
+let running: Program | undefined
+beforeAll(async () => {
+  ;[business, t] = await Promise.all([startFakeBusiness({ port: 0 }), createInstallation()])
+  await writeFile(join(t.folder, 'ledger-key'), `${DEV_LEDGERLY.apiKeys.clerk}\n`)
+})
+afterEach(async () => {
+  await running?.stop()
+  running = undefined
+  t.lines.length = 0
+})
+afterAll(async () => {
+  await t.drop()
+  await business.stop()
+})
+
+const LEDGERLY = () => `      ledgerly: { kind: http, settings: { url: "${business.urls.ledgerly}", sign_in: { header: X-Api-Key } }, secret: { file: ./ledger-key } }\n`
+const TOOLS = '      tools: { kind: mcp, settings: { url: https://tools.example.com/mcp, sign_in: bearer }, secret: { env: TOOLS_TOKEN } }\n'
+/** Without the engine, of which one process can have only one. */
+const start = async (connections: string, env: Record<string, string> = {}): Promise<Runtime> => {
+  await running?.stop()
+  const settings = t.settings((text) => text.replace('  sales:\n', `    connections:\n${connections}  sales:\n`))
+  running = await t.start({ parts: ({ actions }) => [actions], env }, settings)
+  return running.runtime
+}
+const rows = ({ store }: Runtime, area = 'finance') => store.inArea(area, async (tx: AreaTx) => ({ connections: await listConnections(tx), secrets: await listSecrets(tx) }))
+
+const INVOICE: Omit<ToolCall, 'areaId'> = {
+  connection: 'ledgerly',
+  operation: { method: 'GET', path: '/invoices/{id}' },
+  input: { id: 'inv-1001' },
+  outputSchema: { type: 'object', properties: { total: { type: 'string' } }, required: ['total'] },
+  forPerson: null,
+  attemptId: null,
+  key: null,
+  expectVersion: null,
+  timeoutMs: 10_000,
+}
+async function invoice({ connectors }: Pick<Runtime, 'connectors'>, areaId = 'finance'): Promise<string> {
+  const connector = await connectors.of(areaId, 'ledgerly')
+  if (!connector) return 'no connection'
+  const outcome = await connector.read({ ...INVOICE, areaId })
+  return outcome.kind === 'done' ? JSON.stringify(outcome.output) : `${outcome.kind} ${outcome.code}`
+}
+
+test('the database has the settings and where each secret is, and never a secret', async () => {
+  const first = await rows(await start(LEDGERLY() + TOOLS, { TOOLS_TOKEN: 'made-up-token-of-tools' }))
+  expect(first.connections).toMatchObject([
+    { name: 'ledgerly', kind: 'http', settings: { url: business.urls.ledgerly, sign_in: { header: 'X-Api-Key' } }, secret: 'ledgerly', changedBy: 'settings' },
+    { name: 'tools', kind: 'mcp', settings: { url: 'https://tools.example.com/mcp', sign_in: 'bearer' }, secret: 'tools', changedBy: 'settings' },
+  ])
+  expect(first.secrets).toMatchObject([{ name: 'ledgerly', source: 'file', reference: join(t.folder, 'ledger-key'), version: 1 }, { name: 'tools', source: 'environment', reference: 'TOOLS_TOKEN', version: 1 }])
+  const kept = JSON.stringify([await t.owner`select * from connections`, await t.owner`select * from secrets`, t.lines])
+  for (const secret of [DEV_LEDGERLY.apiKeys.clerk, 'made-up-token-of-tools']) expect(kept).not.toContain(secret)
+  expect(await rows(running!.runtime, 'sales')).toEqual({ connections: [], secrets: [] })
+
+  // the same settings change nothing: no new version, and no other time
+  expect(await rows(await start(LEDGERLY() + TOOLS, { TOOLS_TOKEN: 'made-up-token-of-tools' }))).toEqual(first)
+})
+
+test('what changed in the settings changes, what they no longer name goes, and what somebody else put there stays', async () => {
+  const { store } = await start(LEDGERLY() + TOOLS)
+  const at = new Date('2026-12-04T10:00:00Z')
+  await store.inArea('finance', async (tx) => {
+    await putSecret(tx, { name: 'crm', source: 'vault', reference: 'kv/crm', by: 'olivia', at })
+    await putSecret(tx, { name: 'spare', source: 'vault', reference: 'kv/spare', by: 'olivia', at })
+    await putConnection(tx, { name: 'crm', kind: 'servicenow', settings: {}, secret: 'crm', by: 'olivia', at })
+  })
+  const before = await rows(running!.runtime)
+
+  const after = await rows(await start(TOOLS.replace('sign_in: bearer', 'sign_in: { header: X-Token }').replace('TOOLS_TOKEN', 'OTHER_TOKEN')))
+  expect(after.connections).toMatchObject([{ name: 'crm', changedBy: 'olivia' }, { name: 'tools', settings: { sign_in: { header: 'X-Token' } } }])
+  expect(after.connections[0]).toEqual(before.connections[0]!)
+  expect(after.secrets).toMatchObject([{ name: 'crm' }, { name: 'spare' }, { name: 'tools', reference: 'OTHER_TOKEN', version: 2 }])
+  expect(t.lines.filter(({ event }) => event === 'connections_removed')).toMatchObject([{ level: 'warn', area: 'finance', connections: 'ledgerly' }])
+  expect(await invoice(running!.runtime)).toBe('no connection')
+
+  // a connection that signs in with nothing any more leaves no secret behind
+  const none = await rows(await start('      tools: { kind: mcp, settings: { url: https://tools.example.com/mcp, sign_in: none } }\n'))
+  expect(none.connections.find(({ name }) => name === 'tools')).toMatchObject({ secret: null })
+  expect(none.secrets.map(({ name }) => name)).toEqual(['crm', 'spare'])
+})
+
+test('a secret is read for each call: one that is missing stops the connection and not the program', async () => {
+  const runtime = await start(LEDGERLY() + TOOLS)
+  expect(t.lines.filter(({ event }) => event === 'connection_secret_missing')).toMatchObject([{ level: 'warn', field: 'areas.finance.connections.tools.secret', why: 'The variable TOOLS_TOKEN is empty or not set.' }])
+  expect(await invoice(runtime)).toBe('{"total":"480.00"}')
+  // the connection belongs to one area
+  expect(await invoice(runtime, 'sales')).toBe('no connection')
+
+  const file = join(t.folder, 'ledger-key')
+  await writeFile(file, 'made-up-old-key')
+  expect(await invoice(runtime)).toBe('refused sign_in_needed')
+  await rm(file)
+  expect(await invoice(runtime)).toBe('not_sent no_settings')
+  await writeFile(file, DEV_LEDGERLY.apiKeys.clerk)
+  expect(await invoice(runtime)).toBe('{"total":"480.00"}')
+})
+
+test('calls leave through the network of the program, with its proxy and its certificates', async () => {
+  const { settings, store, network, log } = await start(LEDGERLY())
+  const asked: string[] = []
+  const connectors = await createConnectors({ settings, store, log, env: {}, network: { ...network, fetch: (address, init) => (asked.push(String(address)), network.fetch(address, init)) } })
+  expect(await invoice({ connectors })).toBe('{"total":"480.00"}')
+  expect(asked).toEqual([`${business.urls.ledgerly}/invoices/inv-1001`])
+  await connectors.close()
+})
+
+test('the gateway books a refund of the example package in Ledgerly once, however often it is asked', async () => {
+  const runtime = await start(LEDGERLY())
+  const read = readPackage(new Map([...new Bun.Glob('**/*').scanSync(EXAMPLE)].map((file) => [file.replaceAll('\\', '/'), new Uint8Array(readFileSync(join(EXAMPLE, file)))])))
+  if (!read.ok) throw new Error(JSON.stringify(read.problems))
+  const model = read.package.model
+  // the releases, the policies and the observations are still to come; everything else is the program's own
+  const { gateway } = createGateway(runtime, {
+    packages: { load: async () => model },
+    policy: { decide: async () => ({ allowed: true, decidedBy: [{ id: 'refunds-may', file: 'policies/refund.cedar' }], errors: [] }) },
+    observations: { keep: async ({ output: _, ...rest }) => ({ ...rest, observationId: 'obs-1', digest: 'a'.repeat(64) }), compare: async () => ({ kind: 'same', version: null }) },
+  })
+  const runId = await addTestRun(runtime.store, 'finance')
+  const [run] = (await t.owner`select r.case_id as "caseId", l.digest as "releaseDigest" from runs r join releases l on l.id = r.release_id and l.area_id = r.area_id where r.id = ${runId}`) as Array<Pick<RunScope, 'caseId' | 'releaseDigest'>>
+  const book = (requestKey: string) => gateway.act({ scope: { areaId: 'finance', runId, ...run! }, requestKey, tool: { kind: 'action', id: 'book-refund' }, input: { invoiceId: 'inv-1001', amount: '120.00', reason: 'broken' }, agentId: null, forPerson: null, observationIds: [] })
+  const first = await book('book')
+  expect(first).toMatchObject({ kind: 'done', output: { id: expect.any(String) } })
+  expect(await book('book')).toEqual(first)
+  expect(await book('again')).toMatchObject({ kind: 'done' })
+  const { ledgerly } = business.state() as { ledgerly: { refunds: Array<{ invoiceId: string; amount: string }> } }
+  expect(ledgerly.refunds.filter(({ invoiceId }) => invoiceId === 'inv-1001')).toMatchObject([{ amount: '120.00' }])
+})
