@@ -10,7 +10,7 @@ import { type Clock, type DurableEngine, type Stop, UnknownRun, continueSignal }
 import { addAreaEvent, type StoredRunRecord } from '../record/index.ts'
 import {
   addNotices, areasWithStops, type AreaTx, type CoveredRun, deleteStoppedRuns, endStop, FINAL_RUN_STATES, getPersonInArea, holdRun, listAccessKeys, listAreas, listCoveredRuns, listIdleStops, listOpenStops,
-  listPeopleFor, listRuntimeStops, listUntoldRuns, markToldRun, remindRuntimeStop, remindStop, type RunState, type StoppedPlace, type StopRow, type Store,
+  listPeopleFor, listRuntimeStops, listUntoldRuns, lockStops, markToldRun, remindRuntimeStop, remindStop, type RunState, type StoppedPlace, type StopRow, type Store,
 } from '../store/index.ts'
 import { stoppedEvent, toStop } from './stored-stops.ts'
 import { readName } from './switches.ts'
@@ -107,8 +107,12 @@ export class StopKeeper {
         after = runs.at(-1)!.runId
       }
     }
-    for (const stop of await store.inArea(areaId, listIdleStops, 'stops.idle')) {
-      await store.inArea(areaId, (tx) => this.close(tx, stop), 'stops.close')
+    if ((await store.inArea(areaId, listIdleStops, 'stops.idle')).length > 0) {
+      await store.inArea(areaId, async (tx) => {
+        // Asked once more: a run that was over can go on in this moment (`holdRunThatGoesOn`)
+        await lockStops(tx)
+        for (const stop of await listIdleStops(tx)) await this.close(tx, stop)
+      }, 'stops.close')
     }
     return ended
   }

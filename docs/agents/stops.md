@@ -68,7 +68,7 @@ A stop does not hold the clock. The deadline of a run and those of its approvals
 
 ## A key that was revoked
 
-When nobody trusts a [release](releases.md#when-a-key-is-revoked) any more, the program sets a stop for its open runs itself, with the author `server:settings`, and all operators of the area get an email at once. It is a stop like any other: take it away and the runs go on, or end them.
+When nobody trusts a [release](releases.md#when-a-key-is-revoked) any more, the program sets a stop for its open runs itself, with the author `server:settings`, and all operators of the area get an email at once. It is a stop like any other: take it away and the runs go on, or end them. A run that had failed before stops in the same way when somebody lets its step try again.
 
 ## Approvals and questions
 

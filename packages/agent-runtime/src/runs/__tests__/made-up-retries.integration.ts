@@ -7,6 +7,7 @@ import type { Step } from '@nexgile/agent-spec/schema'
 import type { JsonObject } from '../../contracts/index.ts'
 import { expected, type Fate, fateOf, INPUT, type MadeUp, madeUpWorkflow, outsideOf, placeOf, RUN } from '../../interpreter/__tests__/random-workflows.ts'
 import { verifyRecord } from '../../record/index.ts'
+import type { StoppedBy } from '../../stops/index.ts'
 import type { MemoryGateway } from '../../testing/index.ts'
 import { innerRunId } from '../index.ts'
 import { RunsWorld } from './world.ts'
@@ -98,7 +99,7 @@ async function look(run: Playing): Promise<void> {
 }
 
 /** Repairs what the step needs at which the run failed. False: nothing would help. */
-async function repair(run: Playing): Promise<boolean> {
+async function repair(run: Playing, meanwhile: () => Promise<void>): Promise<boolean> {
   const { made, runId, repaired, retries } = run
   const ended = await w.engine.result(runId)
   if (ended?.status !== 'failed' || ended.step === null) return false
@@ -123,6 +124,10 @@ async function repair(run: Playing): Promise<boolean> {
         const inner = innerRunId(runId, own)
         repaired.add(`${RUN}>${key}look`)
         expect(await w.engine.retryStep({ runId: inner, step: 'look', by: 'otto', reason: 'Repaired.' })).toBe('started')
+        while ((await w.engine.result(inner)) === null) {
+          await meanwhile()
+          await Bun.sleep(10)
+        }
         expect((await w.over(inner)).result).toBe('done')
         break
       }
@@ -165,7 +170,7 @@ async function play(seeds: readonly number[], meanwhile: () => Promise<void> = a
     const next: Playing[] = []
     for (const run of open) {
       await look(run)
-      if (run.retries.length < MOST_RETRIES && (await repair(run))) next.push(run)
+      if (run.retries.length < MOST_RETRIES && (await repair(run, meanwhile))) next.push(run)
     }
     open = next
   }
@@ -197,3 +202,28 @@ test('others of them, while the process ends whenever they have come a little fu
     })
   }
 }, 120_000)
+
+test('others of them, while an operator pauses a run, a workflow or the whole area again and again', async () => {
+  const otto: StoppedBy = { kind: 'person', id: 'otto' }
+  const COVERS = ['area', 'run', 'area', 'workflow'] as const
+  let held: { stopId: string; rounds: number } | null = null
+  let count = 0
+  const [before] = (await w.sql`select count(*)::int as n from run_events where type = 'run.stopped'`) as [{ n: number }]
+  await play(Array.from({ length: 50 }, (_, at) => 13_000 + at), async () => {
+    if (held && --held.rounds === 0) {
+      // the stop of a run ends with it
+      expect(await w.switches.lift('finance', held.stopId, 'Repaired.', otto)).toBeOneOf(['lifted', 'over'])
+      held = null
+    } else if (!held) {
+      const [open] = (await w.sql`select id, workflow from runs where ended_at is null order by state = 'running' desc, id limit 1`) as Array<{ id: string; workflow: string }>
+      const covers = COVERS[count++ % COVERS.length]!
+      const result = open && (await w.switches.set('finance', { covers, id: { run: open.id, workflow: open.workflow, area: null }[covers], form: 'pause', reason: 'Odd amounts.' }, otto))
+      if (result?.kind === 'set') held = { stopId: result.stop.stopId, rounds: 2 + (count % 3) }
+    }
+    await w.keeper.round()
+  })
+  const [after] = (await w.sql`select count(*)::int as n from run_events where type = 'run.stopped'`) as [{ n: number }]
+  expect(after.n - before.n).toBeGreaterThan(10)
+  expect(await w.sql`select * from stopped_runs`).toHaveLength(0)
+  expect(w.warnings).toEqual([])
+}, 90_000)

@@ -171,7 +171,9 @@ deadline: 1d
 `
 /** Waits for the word of somebody outside, and decides then. */
 const PATIENT = SHORT.replace('id: short', 'id: patient').replace('steps:\n', 'steps:\n  - { id: word, title: A word from outside, kind: wait, event: go, key: "${input.amount}", deadline: 10d }\n').replace('deadline: 1d\n', 'deadline: 20d\n')
-const FILES = { 'workflows/short.yaml': SHORT, 'workflows/patient.yaml': PATIENT }
+/** Its first step fails each time: no system stands behind the connection. */
+const BROKEN = SHORT.replace('id: short', 'id: broken').replace('steps:\n', 'steps:\n  - { id: look, title: Look at it, kind: read, read: get-invoice, with: { invoiceId: INV-1 } }\n')
+const FILES = { 'workflows/short.yaml': SHORT, 'workflows/patient.yaml': PATIENT, 'workflows/broken.yaml': BROKEN, 'policies/broken.cedar': 'permit (principal == Workflow::"broken", action == Action::"get-invoice", resource);\n' }
 /** The same package with another limit: 10 euros in place of 5,000. */
 const RULE = 'ontology/rules/refund-allowed.yaml'
 const LOW_LIMIT = { [RULE]: new TextDecoder().decode(refundFiles().get(RULE)).replaceAll('5000.00', '10.00') }
@@ -347,6 +349,57 @@ test('a key that is revoked in the settings takes its releases along at the next
   expect((await inFinance((tx) => releaseForNewRun(tx, 'refund'))).kind).toBe('ready')
   expect(RELEASE_KEY.trust.state).toBe('active')
 })
+
+test('a run that had failed before its key was revoked: whoever lets it go on finds it stopped, and an operator decides once', async () => {
+  const id = await activated({ version: '6.5.0', add: FILES })
+  const runId = await start(null, 'broken')
+  await areAll([runId], 'failed')
+  const startWith = (state: string) => t.start({ parts: (base) => [releasesPart(base)], env: {}, clock: quick }, t.settings((text) => text.replace('    releasesFolder: ./drop\n', '') + `releases:\n  keys:\n    - { name: Test, publicKey: { file: ./release-key.pem }, state: ${state} }\n`))
+  const stops = async () => (await call(program, operator, 'GET', '/api/v1/areas/finance/stops')).body.stops
+  const words = async () => (await program.runtime.record.read({ areaId: 'finance', runId, after: 0, limit: 500 })).flatMap(({ event }) => (['step.retried', 'run.stopped', 'run.continued', 'run.finished'].includes(event.type) ? [event.type] : []))
+  /** Until the engine and the row both say that the run is over. */
+  const letGoOn = () => until('the step may run again', async () => (await call(program, operator, 'POST', `/api/v1/areas/finance/runs/${runId}/retry-step`, { step: 'look', reason: 'It answers again.' })).status === 204)
+  const lift = async (stopId: string) => expect((await call(program, operator, 'DELETE', `/api/v1/areas/finance/stops/${stopId}`, { reason: 'I know this one.' })).status).toBe(204)
+
+  // trusted: it goes on at once
+  await letGoOn()
+  await until('it failed again', async () => (await words()).length === 3)
+  await (await startWith('revoked')).stop()
+  // no run was open, so nobody had to decide
+  expect(await stops()).toEqual([])
+
+  await letGoOn()
+  await areAll([runId], 'paused')
+  const [held] = await stops()
+  expect(await stops()).toMatchObject([{ covers: 'release', id, form: 'pause', by: 'server:settings', reason: 'Nobody trusts refund 6.5.0 any more. The key "Test" was revoked.', openRuns: 1, waitingRuns: 1 }])
+  expect((await t.owner`select person_id from notices where about_id = ${held.stopId}`).map((notice: { person_id: string }) => notice.person_id)).toEqual([operator.id])
+  await lift(held.stopId)
+  await areAll([runId], 'failed')
+
+  // this decision counts for the runs of the release from now on
+  await letGoOn()
+  await until('it failed again', async () => (await words()).filter((type) => type === 'run.finished').length === 4)
+  expect(await words()).toEqual(['run.finished', 'step.retried', 'run.finished', 'step.retried', 'run.stopped', 'run.continued', 'run.finished', 'step.retried', 'run.finished'])
+  expect(await stops()).toEqual([])
+
+  // until an operator decides otherwise
+  expect((await call(program, operator, 'POST', '/api/v1/areas/finance/stops', { covers: 'release', id, form: 'end', reason: 'The key was stolen.' })).status).toBe(201)
+  await until('the stop ends itself', async () => (await stops()).length === 0)
+  await letGoOn()
+  await areAll([runId], 'paused')
+  await lift((await stops())[0].stopId)
+  await areAll([runId], 'failed')
+
+  // trusted again, and revoked a second time: what was decided about the first time is over
+  await (await startWith('active')).stop()
+  await (await startWith('revoked')).stop()
+  await letGoOn()
+  await areAll([runId], 'paused')
+  // trusted again: it goes on by itself
+  await (await startWith('active')).stop()
+  await areAll([runId], 'failed')
+  expect(await stops()).toEqual([])
+}, 30_000)
 
 test('the object store is away while a release comes: the answer names it and not the database, the log has the reason, and it works again after', async () => {
   const file = await newRelease({ version: '9.9.9' })

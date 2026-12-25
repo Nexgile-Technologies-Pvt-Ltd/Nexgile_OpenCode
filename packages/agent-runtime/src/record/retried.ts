@@ -1,6 +1,6 @@
 /** "Try this step again" in the record of its run (RTM-2): who said so, and why, before the run goes on. */
 import type { Clock } from '../contracts/index.ts'
-import { areaOfRun, getRelease, getRun, moveRun, startStepsAgain, type Store } from '../store/index.ts'
+import { type AreaTx, areaOfRun, getRun, holdRelease, moveRun, type ReleaseRow, startStepsAgain, type Store } from '../store/index.ts'
 import { NotRecorded, type StoredRunRecord } from './run-record.ts'
 
 export interface StepRetry {
@@ -15,6 +15,14 @@ export interface StepRetry {
   again: readonly string[]
 }
 
+export interface RetryTools {
+  store: Store
+  record: StoredRunRecord
+  clock: Pick<Clock, 'now'>
+  /** In the same transaction, just before the run is an open one again: what has to hold it, because its release was taken back. */
+  beforeItGoesOn?(tx: AreaTx, release: ReleaseRow): Promise<void>
+}
+
 /** The durable step in which a step of the workflow writes that it failed. */
 const FAILED = '@failed'
 
@@ -22,7 +30,7 @@ const FAILED = '@failed'
  * Writes the event, and the run is no longer a failed one, nor are the step and those around it: they go on, also where their beginning
  * stays done. All or nothing; the same retry a second time changes nothing.
  */
-export async function recordRetry(tools: { store: Store; record: StoredRunRecord; clock: Pick<Clock, 'now'> }, retry: StepRetry): Promise<void> {
+export async function recordRetry(tools: RetryTools, retry: StepRetry): Promise<void> {
   const { store, record, clock } = tools
   const { runId, step, by, reason, number, again } = retry
   const areaId = await store.asAdministrator((tx) => areaOfRun(tx, runId), 'record.retried')
@@ -31,8 +39,9 @@ export async function recordRetry(tools: { store: Store; record: StoredRunRecord
     areaId,
     async (tx) => {
       const run = (await getRun(tx, runId))!
-      const { digest } = (await getRelease(tx, run.releaseId))!
-      const scope = { areaId, runId, caseId: run.caseId, releaseDigest: digest }
+      const release = (await holdRelease(tx, run.releaseId))!
+      const scope = { areaId, runId, caseId: run.caseId, releaseDigest: release.digest }
+      if (run.state === 'failed') await tools.beforeItGoesOn?.(tx, release)
       const goesOn = await moveRun(tx, runId, { from: ['failed'], to: 'running', at: clock.now() })
       await record.appendIn(tx, { scope, eventKey: `step.retried:${number}`, actor: { kind: 'person', id: by }, event: { type: 'step.retried', v: 1, step, person: by, reason } })
       if (!goesOn) return

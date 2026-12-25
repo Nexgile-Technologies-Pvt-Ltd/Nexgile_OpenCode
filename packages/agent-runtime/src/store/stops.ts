@@ -49,6 +49,13 @@ export async function getStop(tx: AreaTx, stopId: string): Promise<StopRow | nul
     from stops where id = ${stopId} and (area_id = ${tx.area} or area_id is null)`)
 }
 
+/** The stops of one release since then that are over, the one that ended last first. */
+export async function listEndedStopsOfRelease(tx: AreaTx, releaseId: string, since: Date): Promise<StopRow[]> {
+  return all(await sqlOf(tx)<StopRow>`
+    select id, covers, target, form, allows_reserve as "allowsReserve", reason, set_by as "setBy", set_at as "setAt", reminded_at as "remindedAt", ended_by as "endedBy", ended_at as "endedAt", end_reason as "endReason"
+    from stops where area_id = ${tx.area} and covers = 'release' and target = ${releaseId} and set_at >= ${since} and ended_at is not null order by ended_at desc, id desc`)
+}
+
 /** Ends one stop of the area. Another one that covers the same stays. */
 export async function endStop(tx: AreaTx, stopId: string, end: { by: string; reason: string; at: Date }): Promise<boolean> {
   return (await sqlOf(tx)`update stops set ended_by = ${end.by}, end_reason = ${end.reason}, ended_at = ${end.at} where area_id = ${tx.area} and id = ${stopId} and ended_at is null returning id`).length > 0

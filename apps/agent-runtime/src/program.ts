@@ -11,6 +11,7 @@ import { PageDesk, StoredPages } from '@nexgile/agent-runtime/knowledge'
 import { KeptSecrets } from '@nexgile/agent-runtime/secrets'
 import { StoredStops } from '@nexgile/agent-runtime/stops'
 import { createRecordVerifier, recordRetry, setRecordDays, signersOf, StoredRunRecord } from '@nexgile/agent-runtime/record'
+import { holdRunThatGoesOn } from '@nexgile/agent-runtime/releases'
 import { LogSender } from '@nexgile/agent-runtime/telemetry'
 import type { ConnectorsParts } from '@nexgile/agent-runtime/connectors'
 import type { GatewayParts } from '@nexgile/agent-runtime/gateway'
@@ -243,7 +244,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     await putAreas(settings, store, log, clock)
     await putConnections(settings, store, log, clock.now())
     const record = new StoredRunRecord({ store, clock, keys: settings.encryptionKeys })
-    const engine = createEngine({ settings, objects, log, clock, onRetry: (retry) => recordRetry({ store, record, clock }, retry) })
+    const engine = createEngine({ settings, objects, log, clock, onRetry: (retry) => recordRetry({ store, record, clock, beforeItGoesOn: (tx, release) => holdRunThatGoesOn(tx, clock, release) }, retry) })
     const policies = new Map(settings.areas.map(({ id, content }) => [id, content]))
     const policyOf = (area: string): ContentPolicy => policies.get(area) ?? DEFAULT_CONTENT_POLICY
     const content = createContentChecks({ values: storedHiddenValues({ store, keys: settings.encryptionKeys }), policyOf })

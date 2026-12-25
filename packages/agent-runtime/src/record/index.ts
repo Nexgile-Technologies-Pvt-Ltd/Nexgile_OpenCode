@@ -7,7 +7,7 @@ export { BadEvent, checkEvent, EVENT_FORMS, isKnownForm, personalFieldsOf, witho
 export { areaEventLine, type ExportCount, type ExportOptions, exportRecords, runEventLine } from './export.ts'
 export { type KeptRecords, keepRecords } from './keeper.ts'
 export { RecordLists, type RecordListsOptions, type SignResult } from './lists.ts'
-export { recordRetry, type StepRetry } from './retried.ts'
+export { recordRetry, type RetryTools, type StepRetry } from './retried.ts'
 export { type EventInput, NotRecorded, openCaseKey, openRow, type PreparedEvent, readCaseKey, type RunRecordOptions, StoredRunRecord } from './run-record.ts'
 export { createRecordSigner, createRecordVerifier, type RecordSigner, type RecordVerifier, SIGNING_KEY_BYTES, signersOf } from './signing.ts'
 export { type AreaCheck, type CheckOptions, type RunCheck, verifyArea, verifyRecord } from './verify.ts'

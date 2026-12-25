@@ -2,6 +2,7 @@
 export type { ReleaseChange, ReleaseChanges } from './changes.ts'
 export { connectionsOf, modelsOf, problemsOf } from './check.ts'
 export { ReleaseFolder } from './folder.ts'
+export { holdRunThatGoesOn } from './held-runs.ts'
 export { StoredReleases } from './releases.ts'
 export type { AreaModels, TestsOfRelease, TestsReason } from './tests-of.ts'
 export { LARGEST_RELEASE } from './types.ts'

@@ -130,6 +130,12 @@ export async function releaseForNewRun(tx: AreaTx, packageName: string): Promise
   return { kind: release.state === 'installed' ? 'ready' : 'revoked', release }
 }
 
+/** A release whose state stays as it is until the transaction ends: whoever changes it afterwards sees what was written here. */
+export async function holdRelease(tx: AreaTx, releaseId: string): Promise<ReleaseRow | null> {
+  await sqlOf(tx)`select 1 from releases where area_id = ${tx.area} and id = ${releaseId} for share`
+  return getRelease(tx, releaseId)
+}
+
 /** How many releases an area keeps, and the space of their archives. Drafts are none. */
 export async function releaseSpace(tx: AreaTx): Promise<{ releases: number; bytes: number }> {
   const [row] = await sqlOf(tx)<{ releases: number; bytes: string }>`select count(*)::int as releases, coalesce(sum(archive_size), 0)::text as bytes from releases where area_id = ${tx.area} and not is_draft`
@@ -200,6 +206,12 @@ export async function getActiveRelease(tx: AreaTx, packageName: string): Promise
 /** Whether this release was active here at any time: the record of the area says so. */
 export async function wasReleaseActive(tx: AreaTx, releaseId: string): Promise<boolean> {
   return (await sqlOf(tx)`select 1 from area_events where area_id = ${tx.area} and type = 'release.activated' and details ->> 'releaseId' = ${releaseId} limit 1`).length > 0
+}
+
+/** When this release was taken back the last time, or null. */
+export async function releaseRevokedAt(tx: AreaTx, releaseId: string): Promise<Date | null> {
+  const [row] = await sqlOf(tx)<{ at: Date | null }>`select max(at) as at from area_events where area_id = ${tx.area} and type = 'release.revoked' and details ->> 'releaseId' = ${releaseId}`
+  return row!.at
 }
 
 export async function listActiveReleases(tx: AreaTx): Promise<ActiveRelease[]> {
