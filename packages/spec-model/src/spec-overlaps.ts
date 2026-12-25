@@ -28,16 +28,27 @@ const sameWords = (a: string, b: string): boolean => {
   return words(a) === words(b);
 };
 
+const NUMBER = /\p{N}+(?:[.,]\p{N}+)*/gu;
+/** `1,000` as `1000`. */
+const plainNumbers = (text: string) => text.replace(/(?<=\p{N})[.,'’\u00a0\u202f](?=\p{N}{3}(?!\p{N}))/gu, '');
+/** One sentence with other numbers: `more than 50 items` and `more than 60 items`, wherever in the sentence they stand. */
+function otherNumbers(a: string, b: string): boolean {
+  const [x, y] = [plainNumbers(a), plainNumbers(b)];
+  return (x.match(NUMBER) ?? []).join(' ') !== (y.match(NUMBER) ?? []).join(' ') && sameWords(x.replace(NUMBER, 'x0'), y.replace(NUMBER, 'x0'));
+}
+
 /**
  * What two specs' changes of the same rule say about each other. One that removes it contradicts one that keeps it in
  * other words. Two wordings are compared as two criteria of one document are (`compareCriteria`, the contradiction
  * check): SHALL against SHALL NOT, or two limits for one behaviour, contradict; the same words, or a criterion that says
- * almost the same under the same condition, agree; everything else differs, and a person looks.
+ * almost the same under the same condition, agree; everything else differs, and a person looks. Two criteria of one
+ * document may stand with a limit each in their conditions; as two wordings of one rule only one of them can hold.
  */
 export function compareRuleChanges(a: PlannedRuleChange, b: PlannedRuleChange, language: SpecLanguage = 'en'): RuleChangeVerdict {
   if (a.action === 'remove' || b.action === 'remove') return a.action === b.action ? 'agree' : 'contradict';
   if (!a.wording.trim() || !b.wording.trim()) return 'differ';
   if (sameWords(a.wording, b.wording)) return 'agree';
+  if (otherNumbers(a.wording, b.wording)) return 'contradict';
   const relation = compareCriteria(a.wording, b.wording, language);
   if (relation === 'contradiction' || relation === 'limits') return 'contradict';
   return relation === 'merge' ? 'agree' : 'differ';

@@ -24,6 +24,17 @@ describe('compareRuleChanges', () => {
     expect(both(change('WHEN a refund is approved, THE SYSTEM SHALL pay it to the card within 5 days'), change('WHEN a refund is approved, THE SYSTEM SHALL pay it to the card within 14 days'))).toBe('contradict');
   });
 
+  it('contradicts when the limit stands in the condition, or without a unit', () => {
+    const refuse = (items: string) => change(`IF an order has more than ${items} different items THEN THE shop SHALL refuse the order with the message "at most ${items} different items"`);
+    expect(both(refuse('50'), refuse('60'))).toBe('contradict');
+    expect(both(change('The shop accepts at most 50 different items'), change('The shop accepts at most 60 different items'))).toBe('contradict');
+    expect(both(change('WENN eine Bestellung mehr als 50 Artikel hat, MUSS der Dienst sie ablehnen'), change('WENN eine Bestellung mehr als 60 Artikel hat, MUSS der Dienst sie ablehnen'), 'de')).toBe('contradict');
+    // the same number, written in another way
+    expect(both(refuse('1,000'), refuse('1000'))).not.toBe('contradict');
+    // and more than the number is another one
+    expect(both(refuse('50'), change('IF an order has more than 60 different items THEN THE shop SHALL split it into two orders'))).toBe('differ');
+  });
+
   it('contradicts when one spec removes the rule and the other keeps it; two that remove it agree', () => {
     expect(both(change('Refunds are paid by cheque', 'remove'), change('Refunds are paid by cheque within 5 days'))).toBe('contradict');
     expect(both(change('No more cheques', 'remove'), change('Cheques are gone', 'remove'))).toBe('agree');
