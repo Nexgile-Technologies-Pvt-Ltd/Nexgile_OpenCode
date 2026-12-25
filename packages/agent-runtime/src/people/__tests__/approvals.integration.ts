@@ -1,0 +1,414 @@
+/** Approvals on a real PostgreSQL (GTW-4): used once, bound to one request, decided by who may do it now. */
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import type { Approval, ApprovalRequest } from '../../contracts/index.ts'
+import { approvalDigest, SUBJECT_PARTS, type ApprovalSubject, type SubjectPart } from '../index.ts'
+import { digestOfText, HOUR, peopleWorld, refundRequest, type PeopleWorld } from './world.ts'
+
+let w: PeopleWorld
+beforeAll(async () => {
+  w = await peopleWorld()
+})
+afterAll(() => w?.drop())
+
+const area = { areaId: 'finance' }
+async function asked(change: Partial<ApprovalRequest> = {}): Promise<{ runId: string; request: ApprovalRequest; approval: Approval; id: string }> {
+  const runId = await w.newRun()
+  const request = refundRequest(w, runId, change)
+  const approval = await w.approvals.ask(request)
+  return { runId, request, approval, id: approval.approvalId }
+}
+const decide = (approvalId: string, person: string, answer: 'yes' | 'no' = 'yes', reason: string | null = null) => w.approvals.decide({ ...area, approvalId, person, answer, reason })
+const use = (a: { id: string; request: ApprovalRequest }, change: Partial<{ requestKey: string; digest: string; runId: string; areaId: string }> = {}) =>
+  w.approvals.use({ ...area, approvalId: a.id, runId: a.request.scope.runId, requestKey: a.request.requestKey, digest: a.request.digest, ...change })
+const codeOf = (result: { kind: string; problem?: { code: string } }): string => result.problem?.code ?? result.kind
+
+describe('an approval is used once', () => {
+  test('asked, given and used; the run is told, and every step is in the record', async () => {
+    const a = await asked()
+    expect(a.approval).toEqual({ approvalId: a.id, request: a.request, state: 'open', decisions: [] })
+    expect(await use(a)).toEqual({ kind: 'open' })
+    const given = await decide(a.id, 'ada', 'yes', ' It is right. ')
+    expect(given.kind === 'taken' && [given.approval.state, given.approval.decisions]).toEqual(['given', [{ person: 'ada', answer: 'yes', reason: 'It is right.', wanted: null, at: w.clock.now().toISOString() }]])
+    expect(await w.approvals.get('finance', a.id)).toEqual((given as { approval: Approval }).approval)
+    expect(w.engine.told.filter(s => s.runId === a.runId)).toEqual([{ runId: a.runId, name: `approval:${a.id}`, signalId: `approval:${a.id}:given`, value: 'given' }])
+    expect(await use(a)).toEqual({ kind: 'ok', people: ['ada'] })
+    expect((await w.approvals.get('finance', a.id))!.state).toBe('used')
+    // the same action after a restart gets the same answer, another action does not
+    expect(await use(a)).toEqual({ kind: 'ok', people: ['ada'] })
+    expect(codeOf(await use(a, { requestKey: 'refund/2' }))).toBe('used_before')
+
+    const events = await w.events(a.runId)
+    expect(events.map(e => e.type)).toEqual(['approval.asked', 'approval.decided'])
+    expect(events[1]!.actor).toEqual({ kind: 'person', id: 'ada' })
+    // person, time, rule and the text that was seen
+    expect(events[1]!.details).toMatchObject({ result: 'given', people: ['ada'], askedBy: 'refund-above-500', decisions: [{ person: 'ada', at: w.clock.now().toISOString() }] })
+    expect(events[1]!.details.saw).toContain('Amount: 800.00 EUR')
+    const [row] = await w.sql`select saw, seen_digest, role, as_stand_in from decisions where approval_id = ${a.id}`
+    expect(row).toEqual({ saw: events[1]!.details.saw, seen_digest: digestOfText(row.saw), role: 'finance-lead', as_stand_in: false })
+  })
+
+  test('two workers that use it for different actions at the same moment: exactly one gets it', async () => {
+    for (let round = 0; round < 5; round++) {
+      const a = await asked()
+      await decide(a.id, 'ada')
+      const results = await Promise.all(Array.from({ length: 8 }, (_, i) => use(a, { requestKey: `refund/${i}` })))
+      expect(results.map(codeOf).sort()).toEqual(['ok', ...Array.from({ length: 7 }, () => 'used_before')])
+    }
+  })
+
+  test('not for another run, another area, or an id that nobody gave', async () => {
+    const a = await asked()
+    await decide(a.id, 'ada')
+    expect(codeOf(await use(a, { runId: await w.newRun() }))).toBe('not_found')
+    expect(codeOf(await use(a, { areaId: 'sales' }))).toBe('not_found')
+    expect(codeOf(await use({ ...a, id: 'none' }))).toBe('not_found')
+    expect(await w.approvals.get('sales', a.id)).toBeNull()
+    expect(codeOf(await w.approvals.decide({ areaId: 'sales', approvalId: a.id, person: 'ada', answer: 'yes', reason: null }))).toBe('not_found')
+  })
+
+  describe('one changed part of what was approved, and it does not fit any more', () => {
+    const scope = { areaId: 'finance', runId: 'run-1', caseId: 'case-1', releaseDigest: 'a'.repeat(64) }
+    const subject: ApprovalSubject = { scope, actionId: 'book-refund', input: { invoiceId: 'INV-4711', amount: '800.00' }, amount: { value: '800.00', currency: 'EUR' }, seen: ['1'.repeat(64)] }
+    const changes: Record<SubjectPart, Partial<ApprovalSubject>> = {
+      action: { actionId: 'book-credit' },
+      input: { input: { invoiceId: 'INV-4712', amount: '800.00' } },
+      release: { scope: { ...scope, releaseDigest: 'b'.repeat(64) } },
+      case: { scope: { ...scope, caseId: 'case-2' } },
+      amount: { amount: { value: '800.01', currency: 'EUR' } },
+      seen: { seen: ['2'.repeat(64)] },
+    }
+    test.each(Object.entries(changes))('%s', async (_part, change) => {
+      const a = await asked({ digest: approvalDigest(subject) })
+      await decide(a.id, 'ada')
+      const changed = await use(a, { digest: approvalDigest({ ...subject, ...change }) })
+      expect(codeOf(changed)).toBe('changed')
+      expect((changed as { problem: { message: string } }).problem.message).toContain('needs a new approval')
+      // it was not used up by the attempt
+      expect((await use(a)).kind).toBe('ok')
+    })
+    test('and every part has a line above', () => {
+      expect(Object.keys(changes).sort()).toEqual([...SUBJECT_PARTS].sort())
+    })
+  })
+})
+
+describe('asking', () => {
+  test('again after a restart gives the same one, however it stands', async () => {
+    const a = await asked()
+    expect((await w.approvals.ask(a.request)).approvalId).toBe(a.id)
+    await decide(a.id, 'ada')
+    expect(await w.approvals.ask(a.request)).toMatchObject({ approvalId: a.id, state: 'given' })
+    await use(a)
+    expect(await w.approvals.ask(a.request)).toMatchObject({ approvalId: a.id, state: 'used' })
+    expect(await w.sql`select count(*)::int as n from approvals where run_id = ${a.runId}`).toEqual([{ n: 1 }] as never)
+    expect(await w.notices(a.id)).toEqual(['asked ada', 'asked ben'])
+  })
+
+  test('eight workers at the same moment ask one time', async () => {
+    const runId = await w.newRun()
+    const request = refundRequest(w, runId)
+    const ids = (await Promise.all(Array.from({ length: 8 }, () => w.approvals.ask(request)))).map(a => a.approvalId)
+    expect(new Set(ids).size).toBe(1)
+    expect((await w.events(runId)).map(e => e.type)).toEqual(['approval.asked'])
+  })
+
+  test('for something else in the same step takes the first one back, open or given', async () => {
+    for (const given of [false, true]) {
+      const a = await asked()
+      if (given) await decide(a.id, 'ada')
+      const b = await w.approvals.ask({ ...a.request, digest: digestOfText('300.00') })
+      expect(b).toMatchObject({ state: 'open' })
+      expect(b.approvalId).not.toBe(a.id)
+      expect(await w.approvals.get('finance', a.id)).toMatchObject({ state: 'withdrawn' })
+      expect(codeOf(await use(a))).toBe('withdrawn')
+      expect(codeOf(await decide(a.id, 'ben'))).toBe('late')
+      // and back to the first: that is a new question to the people
+      const c = await w.approvals.ask(a.request)
+      expect(c.approvalId).not.toBe(a.id)
+      expect(c.state).toBe('open')
+    }
+  })
+
+  test('for the same thing from another step gets the no of before, but never a used yes', async () => {
+    const a = await asked()
+    await decide(a.id, 'ada', 'no', 'The invoice is paid already.')
+    const again = await w.approvals.ask({ ...a.request, requestKey: 'refund/2' })
+    expect(again).toMatchObject({ approvalId: a.id, state: 'refused' })
+    expect(codeOf(await use(a))).toBe('said_no')
+
+    const b = await asked()
+    await decide(b.id, 'ada')
+    await use(b)
+    expect(await w.approvals.ask({ ...b.request, requestKey: 'refund/2' })).toMatchObject({ state: 'open' })
+  })
+
+  test('a large input is kept beside the rows and comes back whole', async () => {
+    const a = await asked({ input: { note: 'ä'.repeat(100_000) }, title: 'Refund for \u0000 and \ud83d' })
+    expect(await w.approvals.get('finance', a.id)).toEqual(a.approval)
+    expect((await w.sql`select request is null as is_apart from approvals where id = ${a.id}`)[0]).toEqual({ is_apart: true })
+    expect((await decide(a.id, 'ada')).kind).toBe('taken')
+  })
+
+  test('nobody has the role: the operators hear it at once', async () => {
+    const a = await asked({ people: { ...refundRequest(w, 'x').people, role: 'role:nobody-has-it' } })
+    expect(await w.notices(a.id)).toEqual(['nobody otto'])
+    // and only who started it has it: that is nobody too
+    const b = await asked({ people: { ...refundRequest(w, 'x').people, role: 'role:support' } })
+    expect(await w.notices(b.id)).toEqual(['nobody otto'])
+    // two are needed, and there is one
+    const c = await asked({ twoPeople: true, people: { ...refundRequest(w, 'x').people, role: 'role:finance-head' } })
+    expect(await w.notices(c.id)).toEqual(['asked cora', 'nobody otto'])
+  })
+
+  test('a named person', async () => {
+    const a = await asked({ people: { ...refundRequest(w, 'x').people, role: 'person:Cora@acme.test', standInRole: null } })
+    expect(await w.notices(a.id)).toEqual(['asked cora'])
+    expect(codeOf(await decide(a.id, 'ada'))).toBe('not_asked')
+    expect((await decide(a.id, 'cora')).kind).toBe('taken')
+  })
+
+  test('when the event cannot be written, nothing was asked', async () => {
+    const runId = await w.newRun()
+    w.record.isDown = true
+    try {
+      expect(w.approvals.ask(refundRequest(w, runId))).rejects.toThrow('cannot be written')
+      await w.approvals.ask(refundRequest(w, runId)).catch(() => {})
+    } finally {
+      w.record.isDown = false
+    }
+    expect((await w.sql`select (select count(*)::int from approvals where run_id = ${runId}) as approvals, (select count(*)::int from notices where about_id in (select id from approvals where run_id = ${runId})) as notices`)[0]).toEqual({ approvals: 0, notices: 0 })
+  })
+})
+
+describe('who may decide', () => {
+  test('a person who lost the role while it was open cannot, and one who got it can', async () => {
+    const a = await asked()
+    await w.take('ada', 'finance-lead')
+    try {
+      expect(codeOf(await decide(a.id, 'ada'))).toBe('not_asked')
+      expect(await w.approvals.get('finance', a.id)).toMatchObject({ state: 'open', decisions: [] })
+      await w.give('nils', 'finance-lead')
+      expect((await decide(a.id, 'nils')).kind).toBe('taken')
+    } finally {
+      await w.give('ada', 'finance-lead')
+      await w.take('nils', 'finance-lead')
+    }
+  })
+
+  test('who started it cannot, unless the package allows it with a reason, which is kept', async () => {
+    const a = await asked()
+    expect(codeOf(await decide(a.id, 'sam'))).toBe('own')
+    const b = await asked({ ownAllowed: 'Only one person works in the evening.' })
+    expect((await decide(b.id, 'sam')).kind).toBe('taken')
+    expect((await w.sql`select own_reason from decisions where approval_id = ${b.id}`)[0]).toEqual({ own_reason: 'Only one person works in the evening.' })
+  })
+
+  test('nobody without an account, or with one that is turned off', async () => {
+    const a = await asked()
+    expect(codeOf(await decide(a.id, 'nobody'))).toBe('not_here')
+    expect(codeOf(await decide(a.id, 'nils'))).toBe('not_asked')
+    await w.sql`update people set deactivated_at = now() where id = 'ben'`
+    try {
+      expect(codeOf(await decide(a.id, 'ben'))).toBe('not_here')
+    } finally {
+      await w.sql`update people set deactivated_at = null where id = 'ben'`
+    }
+  })
+
+  test('the stand-in only from the deadline on, and the first one still then', async () => {
+    const a = await asked()
+    expect(codeOf(await decide(a.id, 'cora'))).toBe('not_yet')
+    w.clock.forward(48 * HOUR)
+    expect((await decide(a.id, 'cora')).kind).toBe('taken')
+    expect((await w.sql`select role, as_stand_in from decisions where approval_id = ${a.id}`)[0]).toEqual({ role: 'finance-head', as_stand_in: true })
+    const b = await asked()
+    w.clock.forward(50 * HOUR)
+    expect((await decide(b.id, 'ada')).kind).toBe('taken')
+  })
+
+  test('after the last end it is over: no answer is a no, also when nothing looked at it in time', async () => {
+    const alone = { role: 'role:finance-lead', standInRole: null, deadline: new Date(w.clock.at + 48 * HOUR).toISOString(), end: new Date(w.clock.at + 48 * HOUR).toISOString() }
+    const a = await asked({ people: alone })
+    const b = await asked({ people: alone })
+    w.clock.forward(48 * HOUR)
+    const late = await decide(a.id, 'ada')
+    expect(late.kind === 'late' && late.approval.state).toBe('over')
+    expect(codeOf(await use(a))).toBe('nobody_answered')
+    expect(w.engine.told.filter(s => s.runId === a.runId).map(s => s.value)).toEqual(['over'])
+    expect(codeOf(await use(b))).toBe('nobody_answered')
+    expect((await w.events(b.runId)).at(-1)).toMatchObject({ type: 'approval.decided', actor: { kind: 'system' }, details: { result: 'over', people: [] } })
+  })
+
+  test('a stand-in who was not asked in time, because no program was there, gets the whole time from now on', async () => {
+    const a = await asked()
+    w.clock.forward(200 * HOUR)
+    expect(await use(a)).toEqual({ kind: 'open' })
+    expect(await w.notices(a.id)).toEqual(['asked ada', 'asked ben', 'stand_in cora'])
+    w.clock.forward(47 * HOUR)
+    expect((await decide(a.id, 'cora')).kind).toBe('taken')
+    const b = await asked()
+    w.clock.forward(200 * HOUR)
+    await use(b)
+    w.clock.forward(48 * HOUR)
+    expect(codeOf(await use(b))).toBe('nobody_answered')
+  })
+
+  test('two people: the second one has to be another one', async () => {
+    const a = await asked({ twoPeople: true })
+    expect(await decide(a.id, 'ada')).toMatchObject({ kind: 'taken', approval: { state: 'open', decisions: [{ person: 'ada' }] } })
+    expect(await decide(a.id, 'ada')).toMatchObject({ kind: 'taken', approval: { state: 'open', decisions: [{ person: 'ada' }] } })
+    expect(codeOf(await decide(a.id, 'ada', 'no', 'Oh no.'))).toBe('said_before')
+    expect(codeOf(await use(a))).toBe('open')
+    expect(await decide(a.id, 'ben')).toMatchObject({ kind: 'taken', approval: { state: 'given' } })
+    expect(await use(a)).toEqual({ kind: 'ok', people: ['ada', 'ben'] })
+    const b = await asked({ twoPeople: true })
+    await decide(b.id, 'ada')
+    expect(await decide(b.id, 'ben', 'no', 'Too much.')).toMatchObject({ kind: 'taken', approval: { state: 'refused' } })
+  })
+
+  test('two people at the same moment give it together, and one person twice does not', async () => {
+    for (let round = 0; round < 5; round++) {
+      const a = await asked({ twoPeople: true })
+      await Promise.all([decide(a.id, 'ada'), decide(a.id, 'ada')])
+      expect((await w.approvals.get('finance', a.id))!).toMatchObject({ state: 'open', decisions: [{ person: 'ada' }] })
+      const b = await asked({ twoPeople: true })
+      await Promise.all([decide(b.id, 'ada'), decide(b.id, 'ben')])
+      expect((await w.approvals.get('finance', b.id))!.state).toBe('given')
+    }
+  })
+})
+
+describe('a no', () => {
+  test('needs a reason, and can say what the person wants instead', async () => {
+    const a = await asked()
+    expect(codeOf(await decide(a.id, 'ada', 'no', '  '))).toBe('reason_missing')
+    const no = await w.approvals.decide({ ...area, approvalId: a.id, person: 'ada', answer: 'no', reason: 'Half of it.', wanted: { invoiceId: 'INV-4711', amount: '400.00' } })
+    expect(no).toMatchObject({ kind: 'taken', approval: { state: 'refused', decisions: [{ answer: 'no', reason: 'Half of it.', wanted: { amount: '400.00' } }] } })
+    // the run asks anew, with another digest, and who wanted it does not approve it
+    const b = await w.approvals.ask({ ...a.request, digest: digestOfText('400.00'), wantedBy: ['ada'] })
+    expect(b.state).toBe('open')
+    expect(codeOf(await decide(b.approvalId, 'ada'))).toBe('wanted')
+    expect((await decide(b.approvalId, 'ben')).kind).toBe('taken')
+    // with a reason of the package too
+    const c = await asked({ wantedBy: ['ada'], excluded: ['ada'], ownAllowed: 'x' })
+    expect(codeOf(await decide(c.id, 'ada'))).toBe('wanted')
+  })
+
+  test('is refused with a yes that wants something else, with a text that cannot be kept, or with one that is too long', async () => {
+    const a = await asked()
+    expect(codeOf(await w.approvals.decide({ ...area, approvalId: a.id, person: 'ada', answer: 'yes', reason: null, wanted: { amount: '1' } }))).toBe('wanted_with_yes')
+    expect(codeOf(await decide(a.id, 'ada', 'no', 'a\u0000b'))).toBe('bad_character')
+    expect(codeOf(await decide(a.id, 'ada', 'no', 'x'.repeat(2_001)))).toBe('too_long')
+    expect(codeOf(await w.approvals.decide({ ...area, approvalId: a.id, person: 'ada', answer: 'no', reason: 'x', wanted: { a: 'a\u0000' } }))).toBe('wanted_unusable')
+    expect(codeOf(await w.approvals.decide({ ...area, approvalId: a.id, person: 'ada', answer: 'no', reason: 'x', wanted: { a: 'x'.repeat(70_000) } }))).toBe('wanted_unusable')
+    expect((await decide(a.id, 'ada', 'no', `${'😀'.repeat(1_990)} "'; drop`)).kind).toBe('taken')
+  })
+
+  test('and a yes at the same moment: the first counts, the other one hears it', async () => {
+    const states = new Set<string>()
+    for (let round = 0; round < 10; round++) {
+      const a = await asked()
+      const both = await Promise.all(round % 2 ? [decide(a.id, 'ada'), decide(a.id, 'ben', 'no', 'No.')] : [decide(a.id, 'ben', 'no', 'No.'), decide(a.id, 'ada')])
+      expect(both.map(r => r.kind).sort()).toEqual(['late', 'taken'])
+      const now = (await w.approvals.get('finance', a.id))!
+      for (const r of both) expect((r as { approval: Approval }).approval.state).toBe(now.state)
+      expect(now.decisions).toHaveLength(1)
+      states.add(now.state)
+      expect(w.engine.told.filter(s => s.runId === a.runId).map(s => s.value)).toEqual([now.state])
+    }
+    expect([...states].every(s => s === 'given' || s === 'refused')).toBe(true)
+  })
+})
+
+describe('taken back', () => {
+  test('a run that is canceled while two approvals and a question wait: all go, and nobody tells the run', async () => {
+    const a = await asked()
+    const b = await w.approvals.ask({ ...a.request, requestKey: 'refund/2', digest: digestOfText('other') })
+    await decide(b.approvalId, 'ada')
+    w.engine.told.length = 0
+    await w.approvals.withdraw('finance', a.runId, 'The run was canceled.')
+    for (const id of [a.id, b.approvalId]) expect(await w.approvals.get('finance', id)).toMatchObject({ state: 'withdrawn' })
+    expect(codeOf(await decide(a.id, 'ada'))).toBe('late')
+    expect(codeOf(await w.approvals.use({ ...area, approvalId: b.approvalId, runId: a.runId, requestKey: 'refund/2', digest: digestOfText('other') }))).toBe('withdrawn')
+    expect(w.engine.told).toEqual([])
+    const before = await w.events(a.runId)
+    await w.approvals.withdraw('finance', a.runId, 'The run was canceled.')
+    expect(await w.events(a.runId)).toEqual(before)
+    expect(before.map(e => e.details.result ?? 'asked')).toEqual(['asked', 'asked', 'given', 'withdrawn', 'withdrawn'])
+  })
+
+  test('a request that comes after the end of its run is over from the beginning', async () => {
+    const runId = await w.newRun()
+    await w.sql`update runs set state = 'canceled', ended_at = now() where id = ${runId}`
+    const a = await w.approvals.ask(refundRequest(w, runId))
+    expect(a.state).toBe('withdrawn')
+    expect(await w.notices(a.approvalId)).toEqual([])
+    expect(codeOf(await decide(a.approvalId, 'ada'))).toBe('late')
+  })
+})
+
+describe('given to the stand-in before the deadline', () => {
+  test('by the approver, or by who started it', async () => {
+    const a = await asked()
+    w.clock.forward(HOUR)
+    expect((await w.approvals.handOver({ ...area, approvalId: a.id, person: 'ada' })).kind).toBe('taken')
+    expect(await w.notices(a.id)).toEqual(['asked ada', 'asked ben', 'stand_in cora'])
+    expect((await w.approvals.handOver({ ...area, approvalId: a.id, person: 'ben' })).kind).toBe('taken')
+    const [row] = await w.sql`select handed_over_by, ends_at from approvals where id = ${a.id}`
+    expect([row.handed_over_by, row.ends_at.toISOString()]).toEqual(['ada', a.request.people.end])
+    expect((await decide(a.id, 'cora')).kind).toBe('taken')
+    const b = await asked()
+    expect((await w.approvals.handOver({ ...area, approvalId: b.id, person: 'sam' })).kind).toBe('taken')
+    expect(codeOf(await decide(b.id, 'sam'))).toBe('own')
+  })
+
+  test('not by others, and not without a stand-in', async () => {
+    const a = await asked()
+    for (const person of ['otto', 'nils']) expect(codeOf(await w.approvals.handOver({ ...area, approvalId: a.id, person }))).toBe('not_asked')
+    expect(codeOf(await w.approvals.handOver({ ...area, approvalId: a.id, person: 'cora' }))).toBe('not_yet')
+    const b = await asked({ people: { ...a.request.people, standInRole: null } })
+    expect(codeOf(await w.approvals.handOver({ ...area, approvalId: b.id, person: 'ada' }))).toBe('no_stand_in')
+  })
+})
+
+describe('the run hears how it ended', () => {
+  test('later, when the engine did not answer; the decision holds', async () => {
+    const a = await asked()
+    w.engine.isDown = true
+    try {
+      expect(await decide(a.id, 'ada')).toMatchObject({ kind: 'taken', approval: { state: 'given' } })
+    } finally {
+      w.engine.isDown = false
+    }
+    expect(w.warnings.at(-1)).toEqual({ event: 'people.signal_failed', details: { about: 'approval', id: a.id, error: 'Error' } })
+    expect((await w.sql`select signal_due from approvals where id = ${a.id}`)[0]).toEqual({ signal_due: true })
+    // the next touch sends it
+    expect((await decide(a.id, 'ben')).kind).toBe('late')
+    expect(w.engine.told.filter(s => s.runId === a.runId)).toHaveLength(1)
+    expect((await w.sql`select signal_due from approvals where id = ${a.id}`)[0]).toEqual({ signal_due: false })
+  })
+
+  test('an action without a run of the engine has nobody to tell', async () => {
+    const a = await asked()
+    w.engine.unknown = true
+    try {
+      expect((await decide(a.id, 'ada')).kind).toBe('taken')
+    } finally {
+      w.engine.unknown = false
+    }
+    expect((await w.sql`select signal_due from approvals where id = ${a.id}`)[0]).toEqual({ signal_due: false })
+  })
+})
+
+test('a decision that the record cannot take is no decision', async () => {
+  const a = await asked()
+  w.record.isDown = true
+  try {
+    expect(decide(a.id, 'ada')).rejects.toThrow('cannot be written')
+    await decide(a.id, 'ada').catch(() => {})
+  } finally {
+    w.record.isDown = false
+  }
+  expect(await w.approvals.get('finance', a.id)).toMatchObject({ state: 'open', decisions: [] })
+  expect((await decide(a.id, 'ada')).kind).toBe('taken')
+})

@@ -246,8 +246,8 @@ describe('the rights of the program', () => {
       // `areas` is the area; a stop may be of the whole Runtime
       expect([table.name, table.first_key]).toEqual([table.name, table.name === 'areas' || table.name === 'stops' ? 'id' : 'area_id'])
     }
-    expect(tables.filter((x) => !x.can_update).map((x) => x.name)).toEqual(['area_events', 'decisions', 'hidden_values', 'program_versions', 'run_events', 'schema_migrations'])
-    expect(tables.filter((x) => x.can_delete).map((x) => x.name)).toEqual(['area_roles', 'connections', 'entry_states', 'hidden_values', 'observations', 'releases', 'secrets', 'sign_ins', 'trigger_events'])
+    expect(tables.filter((x) => !x.can_update).map((x) => x.name)).toEqual(['area_events', 'decisions', 'hidden_values', 'program_versions', 'question_files', 'run_events', 'schema_migrations'])
+    expect(tables.filter((x) => x.can_delete).map((x) => x.name)).toEqual(['area_roles', 'connections', 'entry_states', 'hidden_values', 'notices', 'observations', 'question_files', 'releases', 'secrets', 'sign_ins', 'trigger_events'])
     expect(tables.filter((x) => x.can_truncate)).toEqual([])
     // a foreign key to a row of an area holds the area, so that it cannot point into another one
     const keys = (await owner`

@@ -1,23 +1,40 @@
 /**
  * Who may decide a request. Pure: the caller reads the person's roles as they are at this moment, inside the transaction that writes the
  * decision, and never takes them from a session.
+ *
+ * A package names whom it asks as `role:finance-lead` or `person:mia@acme.test`. Inside, a role is its bare name and a person keeps the
+ * prefix (`whoOf`), so that no role can have the name of a person.
  */
-import type { NotBecause, NotBy, Who } from './types.ts'
+
+/** `role:finance-lead` and `finance-lead` are the same; a person is known by an id or an email address, and addresses do not differ by case. */
+export const whoOf = (named: string): string => (named.startsWith('role:') ? named.slice('role:'.length) : named.startsWith('person:') ? named.toLowerCase() : named)
+
+/** Every name under which a person can be asked in this area. Without any role here a person is nobody here, also when a package names them. */
+export function namesOf(person: PersonNow): string[] {
+  if (person.roles.length === 0) return []
+  return [...person.roles, `person:${person.id}`.toLowerCase(), ...(person.email === null ? [] : [`person:${person.email}`.toLowerCase()])]
+}
 
 export interface Asked {
-  by: Who
-  standIn: Who | null
+  /** As `whoOf` gives it. */
+  role: string
+  standInRole: string | null
   /** Whether the stand-in was asked: at the deadline, or earlier because somebody gave the request to them. */
   standInAsked: boolean
-  notBy: ReadonlyArray<NotBy>
-  ownAllowed: { reason: string } | null
+  /** Who started it or in whose name it happens. */
+  excluded: ReadonlyArray<string>
+  /** The reason with which the package lets them approve it all the same, or null. */
+  ownAllowed: string | null
+  /** Who wanted exactly this instead of an earlier request. */
+  wantedBy: ReadonlyArray<string>
 }
 
 export interface PersonNow {
   id: string
   /** Has an account here and was not turned off. */
   active: boolean
-  /** The roles of the area as the package names them, without `role:`. */
+  email: string | null
+  /** The roles that the person has in the area now. */
   roles: ReadonlyArray<string>
 }
 
@@ -25,14 +42,10 @@ export type MayNot =
   | 'not_here' // no account in this Runtime, or turned off
   | 'not_asked' // has not the role, or has it no more
   | 'not_yet' // the stand-in, before the deadline
-  | NotBecause
+  | 'own' // started it, or it happens in their name
+  | 'wanted' // wanted exactly this instead of an earlier request
 
-export type MayDecide = { may: true; as: Who; ownReason: string | null } | { may: false; why: MayNot }
-
-/** Whether `who` means this person. */
-export function meansPerson(who: Who, person: PersonNow): boolean {
-  return who.startsWith('person:') ? who.slice('person:'.length) === person.id : person.roles.includes(who.slice('role:'.length))
-}
+export type MayDecide = { may: true; role: string; ownReason: string | null } | { may: false; why: MayNot }
 
 /**
  * The order matters for the sentence that the person reads: "this is not for you" comes before "you started it", so that nobody learns
@@ -40,22 +53,14 @@ export function meansPerson(who: Who, person: PersonNow): boolean {
  */
 export function mayDecide(asked: Asked, person: PersonNow): MayDecide {
   if (!person.active) return { may: false, why: 'not_here' }
-  const first = meansPerson(asked.by, person)
-  const second = asked.standIn !== null && meansPerson(asked.standIn, person)
+  const names = namesOf(person)
+  const first = names.includes(asked.role)
+  const second = asked.standInRole !== null && names.includes(asked.standInRole)
   if (!first && !second) return { may: false, why: 'not_asked' }
   if (!first && !asked.standInAsked) return { may: false, why: 'not_yet' }
-  const as = first ? asked.by : asked.standIn!
-  const mine = asked.notBy.filter(n => n.person === person.id)
-  // What a person wanted instead is their own request now: no package can allow them to approve it alone
-  if (mine.some(n => n.because === 'changed')) return { may: false, why: 'changed' }
-  if (mine.length > 0 && asked.ownAllowed === null) return { may: false, why: mine[0]!.because }
-  return { may: true, as, ownReason: mine.length > 0 ? asked.ownAllowed!.reason : null }
-}
-
-/**
- * Whether enough people can decide at all. `candidates` are those of the role that is asked now. With fewer than needed the operator is
- * told at once, because waiting for the deadline changes nothing.
- */
-export function enoughPeople(asked: Asked, candidates: ReadonlyArray<PersonNow>, needed: number): boolean {
-  return new Set(candidates.filter(c => mayDecide(asked, c).may).map(c => c.id)).size >= needed
+  // What a person wanted instead is their own request now: no package can allow them to approve it
+  if (asked.wantedBy.includes(person.id)) return { may: false, why: 'wanted' }
+  const own = asked.excluded.includes(person.id)
+  if (own && asked.ownAllowed === null) return { may: false, why: 'own' }
+  return { may: true, role: first ? asked.role : asked.standInRole!, ownReason: own ? asked.ownAllowed : null }
 }

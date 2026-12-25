@@ -1,13 +1,14 @@
 import { describe, expect, test } from 'bun:test'
-import { changedParts, digestOf, subjectDigests, SUBJECT_PARTS, wholeDigest, type ApprovalSubject, type Json, type SubjectPart } from '../index.ts'
+import type { Json } from '../../contracts/index.ts'
+import { approvalDigest, changedParts, digestOf, subjectDigests, SUBJECT_PARTS, type ApprovalSubject, type SubjectPart } from '../index.ts'
 
+const scope = { areaId: 'finance', runId: 'run-1', caseId: 'case-1', releaseDigest: 'a'.repeat(64) }
 const subject: ApprovalSubject = {
+  scope,
   actionId: 'book-refund',
   input: { invoiceId: 'INV-4711', amount: '500.00', lines: ['a', 'b'] },
-  releaseDigest: 'a'.repeat(64),
-  caseId: 'case-1',
   amount: { value: '500.00', currency: 'EUR' },
-  seen: 'b'.repeat(64),
+  seen: ['b'.repeat(64)],
 }
 
 describe('the digest of a value', () => {
@@ -36,22 +37,22 @@ describe('what an approval is bound to', () => {
   test('the same request fits, also when its input was read back with its keys in another order', () => {
     const again = subjectDigests({ ...subject, input: { lines: ['a', 'b'], amount: '500.00', invoiceId: 'INV-4711' } })
     expect(changedParts(approved, again)).toEqual([])
-    expect(wholeDigest(again)).toBe(wholeDigest(approved))
+    expect(approvalDigest({ ...subject, input: { lines: ['a', 'b'], amount: '500.00', invoiceId: 'INV-4711' } })).toBe(approvalDigest(subject))
   })
 
   const changes: Record<SubjectPart, Partial<ApprovalSubject>> = {
     action: { actionId: 'book-credit' },
     input: { input: { invoiceId: 'INV-4711', amount: '500.00', lines: ['a', 'b', 'c'] } },
-    release: { releaseDigest: 'c'.repeat(64) },
-    case: { caseId: 'case-2' },
+    release: { scope: { ...scope, releaseDigest: 'c'.repeat(64) } },
+    case: { scope: { ...scope, caseId: 'case-2' } },
     amount: { amount: { value: '500.01', currency: 'EUR' } },
-    seen: { seen: null },
+    seen: { seen: [] },
   }
 
   test.each([...SUBJECT_PARTS])('another %s does not fit, and the answer names this part only', part => {
-    const now = subjectDigests({ ...subject, ...changes[part] })
-    expect(changedParts(approved, now)).toEqual([part])
-    expect(wholeDigest(now)).not.toBe(wholeDigest(approved))
+    const now = { ...subject, ...changes[part] }
+    expect(changedParts(approved, subjectDigests(now))).toEqual([part])
+    expect(approvalDigest(now)).not.toBe(approvalDigest(subject))
   })
 
   test('the currency belongs to the amount, and 500.0 is not 500.00', () => {
@@ -59,10 +60,14 @@ describe('what an approval is bound to', () => {
     expect(changedParts(approved, subjectDigests({ ...subject, amount: { value: '500.0', currency: 'EUR' } }))).toEqual(['amount'])
   })
 
+  test('the run is not a part: a second run of the same case may ask the same, and is asked anew by its own request', () => {
+    expect(approvalDigest({ ...subject, scope: { ...scope, runId: 'run-2' } })).toBe(approvalDigest(subject))
+  })
+
   test('a value that moves from one part to another does not fit', () => {
-    const one = subjectDigests({ ...subject, caseId: 'x', seen: null })
-    const two = subjectDigests({ ...subject, caseId: null, seen: 'x' })
-    expect(changedParts(one, two)).toEqual(['case', 'seen'])
-    expect(one.case).not.toBe(two.seen)
+    const one = subjectDigests({ ...subject, actionId: 'x', scope: { ...scope, caseId: 'y' } })
+    const two = subjectDigests({ ...subject, actionId: 'y', scope: { ...scope, caseId: 'x' } })
+    expect(changedParts(one, two)).toEqual(['action', 'case'])
+    expect(one.action).not.toBe(two.case)
   })
 })

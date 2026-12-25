@@ -1,126 +1,155 @@
 /**
- * The form of a question and the check of its answer. The checked answer becomes the output of the step, so nothing goes through that the
- * form does not name: a field too many is refused, not dropped.
+ * The form of a question and the check of its answer. The form is the `answer` of an `ask` step: the fields of an object of the package. The
+ * checked answer becomes the output of the step, so nothing goes through that the form does not name: a field too many is refused, not
+ * dropped. A field that may be left out is missing in the answer, as everywhere in a package.
  *
  * Every problem is found at once, with the field it belongs to: the page shows each sentence beside its field.
  */
-import { compareDecimal, isDecimal } from './decimal.ts'
-import type { Answer, AnswerFile, AnswerValue, FormField } from './types.ts'
+import { compareDecimals, dateProblem, decimalProblem, momentProblem, timeOfDayProblem, type DataSchema, type ObjectData } from '@nexgile/agent-spec/schema'
+import type { Json, JsonObject } from '../contracts/index.ts'
 
 export const FORM_LIMITS = {
   fields: 30,
-  options: 200,
   /** Characters of a text answer when the form names no smaller number. */
   text: 20_000,
-  /** Bytes of a file when the form names no smaller number: 50 MB. */
+  /** Bytes of a file: 50 MB. */
   fileBytes: 50 * 1024 * 1024,
   fileName: 200,
 } as const
 
-export type ProblemCode =
-  | 'unknown_field'
-  | 'missing'
-  | 'wrong_kind'
-  | 'not_an_option'
-  | 'not_a_number'
-  | 'not_a_date'
-  | 'too_small'
-  | 'too_large'
-  | 'too_long'
-  | 'bad_character'
-  | 'empty_file'
-  | 'file_type'
+export type AnswerProblemCode = 'unknown_field' | 'missing' | 'wrong_kind' | 'not_an_option' | 'not_possible' | 'too_small' | 'too_large' | 'too_short' | 'too_long' | 'bad_character' | 'file_unknown'
 
-export interface Problem {
+export interface AnswerProblem {
   field: string
-  code: ProblemCode
+  code: AnswerProblemCode
   message: string
 }
+type Found = Omit<AnswerProblem, 'field'>
 
-export type Checked = { ok: true; answer: Answer } | { ok: false; problems: Problem[] }
-
-// PostgreSQL refuses the null byte in text and jsonb. The other control characters have no meaning in an answer, except tab and line ends.
-const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/
-
-/** A day that exists, as `2026-02-28`. */
-export function isDay(text: string): boolean {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text)
-  if (m === null) return false
-  const date = new Date(`${text}T00:00:00Z`)
-  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === text && Number(m[1]) >= 1
+/** A file that this person has given for a field of this question already. */
+export interface GivenFile {
+  id: string
+  field: string
 }
 
-const megabytes = (bytes: number) => (bytes < 1024 * 1024 ? `${Math.ceil(bytes / 1024)} KB` : `${Math.floor((bytes / 1024 / 1024) * 10) / 10} MB`)
+export type Checked = { ok: true; answer: JsonObject } | { ok: false; problems: AnswerProblem[] }
 
-/** Whether a file may be an answer to this field, before its bytes are kept. Returns null when it may. */
-export function fileProblem(field: Extract<FormField, { kind: 'file' }>, file: { type: string; bytes: number }): Omit<Problem, 'field'> | null {
-  const most = Math.min(field.maxBytes ?? FORM_LIMITS.fileBytes, FORM_LIMITS.fileBytes)
-  if (file.bytes === 0) return { code: 'empty_file', message: 'This file is empty. Choose the file again.' }
-  if (file.bytes > most) return { code: 'too_large', message: `This file is larger than ${megabytes(most)}.` }
-  if (field.types !== undefined && field.types.length > 0 && !field.types.includes(file.type)) {
-    return { code: 'file_type', message: `This kind of file is not accepted here. Accepted: ${field.types.join(', ')}.` }
+/** What a person cannot fill in with this form, or null. A question that nobody can answer is refused when it is asked. */
+export function formProblem(form: unknown): string | null {
+  const schema = form as ObjectData | null
+  if (typeof schema !== 'object' || schema === null || schema.type !== 'object' || typeof schema.properties !== 'object' || schema.properties === null) return 'The form of a question is an object with fields.'
+  const fields = Object.entries(schema.properties)
+  if (fields.length === 0) return 'The form of a question has no field.'
+  if (fields.length > FORM_LIMITS.fields) return `The form of a question has at most ${FORM_LIMITS.fields} fields.`
+  for (const [name, field] of fields) {
+    if (field.type === 'object') return `The field "${name}" holds other fields. A form is flat.`
+    if (field.type === 'array' && !isManyChoices(field)) return `The field "${name}" is a list. A form can only offer a list of choices ("enum").`
   }
   return null
 }
 
-const isFile = (v: unknown): v is AnswerFile =>
-  typeof v === 'object' && v !== null && typeof (v as AnswerFile).file === 'string' && typeof (v as AnswerFile).name === 'string' &&
-  typeof (v as AnswerFile).type === 'string' && Number.isInteger((v as AnswerFile).bytes)
+const isManyChoices = (field: DataSchema): field is Extract<DataSchema, { type: 'array' }> & { items: { type: 'string'; enum: string[] } } =>
+  field.type === 'array' && field.items.type === 'string' && field.items.enum !== undefined
 
-function valueProblem(field: FormField, value: unknown): Omit<Problem, 'field'> | null {
-  if (field.kind === 'file') {
-    return isFile(value) ? fileProblem(field, value) : { code: 'wrong_kind', message: 'Choose a file.' }
+/** The fields of a form that take a file. */
+export const isFileField = (form: ObjectData, name: string): boolean => {
+  const field = Object.hasOwn(form.properties, name) ? form.properties[name] : undefined
+  return field?.type === 'string' && field.format === 'file'
+}
+
+// PostgreSQL refuses the null byte in jsonb. The other control characters have no meaning in an answer, except tab and line ends.
+const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/
+/** Half of a character of two: it cannot be written down as UTF-8. */
+const HALF = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/
+
+/** Characters as a person counts them: an emoji outside the first plane is one, not two. */
+const lengthOf = (text: string, most: number) => (text.length <= most ? text.length : [...text].length)
+
+const option = (values: ReadonlyArray<string | number>, value: unknown): Found | null =>
+  values.includes(value as string | number) ? null : { code: 'not_an_option', message: 'Choose one of the answers of the list.' }
+
+function valueProblem(name: string, field: DataSchema, value: unknown, files: ReadonlyArray<GivenFile>): Found | null {
+  switch (field.type) {
+    case 'boolean':
+      return typeof value === 'boolean' ? null : { code: 'wrong_kind', message: 'Say yes or no.' }
+    case 'integer':
+      if (typeof value !== 'number' || !Number.isSafeInteger(value)) return { code: 'wrong_kind', message: 'Write a whole number.' }
+      if (field.enum) return option(field.enum, value)
+      if (field.minimum !== undefined && value < field.minimum) return { code: 'too_small', message: `The smallest number here is ${field.minimum}.` }
+      if (field.maximum !== undefined && value > field.maximum) return { code: 'too_large', message: `The largest number here is ${field.maximum}.` }
+      return null
+    case 'array': {
+      if (!isManyChoices(field) || !Array.isArray(value)) return { code: 'wrong_kind', message: 'Choose from the list.' }
+      if (new Set(value).size !== value.length) return { code: 'not_an_option', message: 'One answer is there twice.' }
+      if (field.minItems !== undefined && value.length < field.minItems) return { code: 'too_short', message: `Choose at least ${field.minItems}.` }
+      if (field.maxItems !== undefined && value.length > field.maxItems) return { code: 'too_long', message: `Choose at most ${field.maxItems}.` }
+      return value.map(v => option(field.items.enum, v)).find(p => p !== null) ?? null
+    }
+    case 'object':
+      return { code: 'wrong_kind', message: 'A form is flat.' }
+    case 'string':
+      break
   }
   if (typeof value !== 'string') {
-    const hint = field.kind === 'number' ? ' Send a number as text, such as "0.10".' : ''
-    return { code: 'wrong_kind', message: `This has to be text.${hint}` }
+    return { code: 'wrong_kind', message: field.format === 'decimal' ? 'Send the number as text, such as "0.10".' : 'This has to be text.' }
   }
-  switch (field.kind) {
-    case 'choice':
-      return field.options.some(o => o.value === value) ? null : { code: 'not_an_option', message: 'Choose one of the answers of the list.' }
-    case 'number':
-      if (!isDecimal(value)) return { code: 'not_a_number', message: 'Write a number such as 1250.50, with a point and without spaces.' }
-      if (field.min !== undefined && compareDecimal(value, field.min) < 0) return { code: 'too_small', message: `The smallest number here is ${field.min}.` }
-      if (field.max !== undefined && compareDecimal(value, field.max) > 0) return { code: 'too_large', message: `The largest number here is ${field.max}.` }
+  if (field.enum) return option(field.enum, value)
+  switch (field.format) {
+    case 'file':
+      return files.some(f => f.id === value && f.field === name) ? null : { code: 'file_unknown', message: 'This file is not here any more. Choose it again.' }
+    case 'decimal': {
+      const problem = decimalProblem(value)
+      if (problem !== null) return { code: 'not_possible', message: problem }
+      if (field.minimum !== undefined && compareDecimals(value, field.minimum) < 0) return { code: 'too_small', message: `The smallest number here is ${field.minimum}.` }
+      if (field.maximum !== undefined && compareDecimals(value, field.maximum) > 0) return { code: 'too_large', message: `The largest number here is ${field.maximum}.` }
       return null
+    }
     case 'date':
-      if (!isDay(value)) return { code: 'not_a_date', message: 'Write a day that exists, such as 2027-02-28.' }
-      if (field.min !== undefined && value < field.min) return { code: 'too_small', message: `The earliest day here is ${field.min}.` }
-      if (field.max !== undefined && value > field.max) return { code: 'too_large', message: `The latest day here is ${field.max}.` }
-      return null
-    case 'text': {
-      if (CONTROL.test(value)) return { code: 'bad_character', message: 'This text holds a character that cannot be saved. Write it again.' }
+    case 'date-time':
+    case 'time': {
+      const problem = (field.format === 'date' ? dateProblem : field.format === 'time' ? timeOfDayProblem : momentProblem)(value)
+      return problem === null ? null : { code: 'not_possible', message: problem }
+    }
+    case 'email':
+      return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) && value.length <= 320 ? null : { code: 'not_possible', message: 'Write an email address, such as mia@example.com.' }
+    case 'uri':
+      return URL.canParse(value) && value.length <= 2000 ? null : { code: 'not_possible', message: 'Write a whole address, such as https://example.com/page.' }
+    case undefined: {
+      if (CONTROL.test(value) || HALF.test(value)) return { code: 'bad_character', message: 'This text holds a character that cannot be saved. Write it again.' }
       const most = Math.min(field.maxLength ?? FORM_LIMITS.text, FORM_LIMITS.text)
-      // Characters as a person counts them: an emoji outside the first plane is one, not two
-      const length = value.length <= most ? value.length : [...value].length
-      return length > most ? { code: 'too_long', message: `This text has ${length} characters. At most ${most} fit.` } : null
+      const length = lengthOf(value, most)
+      if (length > most) return { code: 'too_long', message: `This text has ${length} characters. At most ${most} fit.` }
+      if (field.minLength !== undefined && [...value].length < field.minLength) return { code: 'too_short', message: `At least ${field.minLength} characters are needed.` }
+      return null
     }
   }
 }
 
-const isEmpty = (field: FormField, value: unknown) => value === undefined || value === null || (typeof value === 'string' && (field.kind === 'text' ? value.trim() === '' : value === ''))
+const isPlainText = (field: DataSchema) => field.type === 'string' && field.format === undefined && field.enum === undefined
+/** Nothing was said: no value, an empty one, or a text of spaces only. */
+const isEmpty = (field: DataSchema, value: unknown) =>
+  value === undefined || value === null || (typeof value === 'string' && (isPlainText(field) ? value.trim() : value) === '') || (Array.isArray(value) && value.length === 0)
 
-/** Checks what a person sent against the form. The answer has every field of the form; one that was left out is null. */
-export function checkAnswer(form: ReadonlyArray<FormField>, sent: unknown): Checked {
+/** Checks what a person sent against the form. */
+export function checkAnswer(form: ObjectData, sent: unknown, files: ReadonlyArray<GivenFile> = []): Checked {
   if (typeof sent !== 'object' || sent === null || Array.isArray(sent)) {
     return { ok: false, problems: [{ field: '', code: 'wrong_kind', message: 'An answer is an object with the fields of the form.' }] }
   }
-  const given = new Map(Object.entries(sent))
-  const problems: Problem[] = []
-  const fields: Array<[string, AnswerValue]> = []
-  for (const field of form) {
-    const value = given.get(field.id)
-    given.delete(field.id)
+  const given = new Map<string, unknown>(Object.entries(sent))
+  const problems: AnswerProblem[] = []
+  const fields: Array<[string, Json]> = []
+  for (const [name, field] of Object.entries(form.properties)) {
+    const value = given.get(name)
+    given.delete(name)
     if (isEmpty(field, value)) {
-      if (field.required) problems.push({ field: field.id, code: 'missing', message: 'This needs an answer.' })
-      fields.push([field.id, null])
+      if (form.required?.includes(name)) problems.push({ field: name, code: 'missing', message: 'This needs an answer.' })
       continue
     }
-    const problem = valueProblem(field, value)
-    if (problem !== null) problems.push({ field: field.id, ...problem })
-    fields.push([field.id, isFile(value) ? { file: value.file, name: value.name, type: value.type, bytes: value.bytes } : (value as string)])
+    const problem = valueProblem(name, field, value, files)
+    if (problem !== null) problems.push({ field: name, ...problem })
+    else fields.push([name, value as Json])
   }
   for (const field of given.keys()) problems.push({ field, code: 'unknown_field', message: 'The question has no such field.' })
-  // `fromEntries` makes own fields, also for a field with the id `__proto__`
+  // `fromEntries` makes own fields, also for one with the name `__proto__`
   return problems.length > 0 ? { ok: false, problems } : { ok: true, answer: Object.fromEntries(fields) }
 }

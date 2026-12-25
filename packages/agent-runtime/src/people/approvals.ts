@@ -1,0 +1,280 @@
+/**
+ * Approvals on PostgreSQL (GTW-4). What holds, whatever happens at the same moment:
+ *
+ * - An approval is bound to one digest and is used for one action. Two workers that use it go one after the other, by the hold on its row.
+ * - No answer is never a yes: after the last end it is `over`, also when the clockwork was late.
+ * - Whether a person may decide is read when they decide, in the same transaction.
+ * - The decision, its event in the run record and the emails are one transaction. The signal to the run follows, and is sent again until the
+ *   engine has it.
+ */
+import type { Approval, ApprovalRequest, Approvals, Json, JsonObject } from '../contracts/index.ts'
+import {
+  addApproval, addDecision, addQuestion, getApproval, getPersonInArea, getQuestion, listDecisions, listLiveApprovals, listOpenQuestions, listQuestionsAbout, lockApprovalsLike,
+  lockInboxOfRun, moveApproval, sha256, useApproval, type ApprovalRow, type AreaTx, type DecisionRow, type Kept, type PersonInArea,
+} from '../store/index.ts'
+import { askedOf, askFirst, askStandIn, finishApproval, finishQuestion, scopeOf, stepApproval, toDecision, votesOf } from './change.ts'
+import { OPERATOR_ROLE, type PeopleDeps } from './deps.ts'
+import { LONGEST_REASON, MAY_NOT, NOT_FOUND, refused, sentenceProblem, type Refused } from './refusals.ts'
+import { shownText, type AskedBack } from './shown.ts'
+import { tellRun } from './signals.ts'
+import { nextStep, planHandedOver, planOf } from './times.ts'
+import { mayDecide, whoOf, type MayDecide } from './who.ts'
+
+/** How often people can ask back about one approval. */
+export const MOST_ASKED_BACK = 20
+/** Of the input that a person wants instead, as JSON. */
+const LARGEST_WANTED = 64 * 1024
+const REQUEST_CHANGED = 'The request has changed.'
+const NOBODY_ANSWERED = 'Nobody answered in time. That is a no.'
+
+type Found = { row: ApprovalRow; votes: DecisionRow[] }
+type Answered = { kind: 'taken'; approval: Approval } | { kind: 'late'; approval: Approval } | Refused
+
+export class PostgresApprovals implements Approvals {
+  constructor(private readonly deps: PeopleDeps) {}
+
+  async ask(request: ApprovalRequest): Promise<Approval> {
+    const { areaId, runId } = request.scope
+    const kept = await this.deps.store.keep(areaId, `runs/${runId}`, request as unknown as Json)
+    const found = await this.deps.store.inArea(areaId, async tx => {
+      const now = this.deps.clock.now()
+      const { isOver } = await lockInboxOfRun(tx, runId)
+      const known = await lockApprovalsLike(tx, { runId, requestKey: request.requestKey, digest: request.digest })
+      const same = known.find(row => row.digest === request.digest && answersFor(row, request.requestKey))
+      if (same) return await this.found(tx, same)
+      // The same step asks for something else now: what was asked before can lead to nothing any more
+      for (const row of known) {
+        if (row.requestKey === request.requestKey && (row.state === 'open' || row.state === 'given')) await finishApproval(this.deps, tx, row, 'withdrawn', REQUEST_CHANGED, now)
+      }
+
+      const id = Bun.randomUUIDv7()
+      const plan = planOf(now, { deadline: new Date(request.people.deadline), end: new Date(request.people.end), hasStandIn: request.people.standInRole !== null })
+      await addApproval(
+        tx,
+        {
+          ...plan, id, runId, requestKey: request.requestKey, digest: request.digest, rule: request.askedBy, title: request.title,
+          effect: request.effect, amount: request.amount, request: kept, role: whoOf(request.people.role), standIn: request.people.standInRole === null ? null : whoOf(request.people.standInRole),
+          peopleNeeded: request.twoPeople ? 2 : 1, notBy: request.excluded, ownAllowed: request.ownAllowed ?? null, wantedBy: request.wantedBy ?? [], askedAt: now, lastStep: null,
+          standInAskedAt: null,
+        },
+        // A cancel was first: it is there for the record, and nobody sees it
+        isOver ? { state: 'withdrawn', reason: 'The run is over.' } : undefined,
+      )
+      const row = (await getApproval(tx, id))!
+      if (isOver) return { row, votes: [] }
+      await this.deps.record.append(tx, {
+        scope: scopeOf(tx, row),
+        eventKey: `approval.asked:${id}`,
+        actor: { kind: 'system' },
+        event: {
+          type: 'approval.asked', v: 1, approvalId: id, requestKey: row.requestKey, title: row.title, digest: row.digest, role: request.people.role,
+          deadline: row.deadlineAt.toISOString(), askedBy: row.rule,
+        },
+      })
+      await askFirst(tx, 'approval', row, now)
+      return { row, votes: [] }
+    }, 'approvals.ask')
+    return await this.toApproval(areaId, found)
+  }
+
+  async get(areaId: string, approvalId: string): Promise<Approval | null> {
+    const found = await this.read(areaId, approvalId)
+    return found && (await this.toApproval(areaId, found))
+  }
+
+  async decide(input: { areaId: string; approvalId: string; person: string; answer: 'yes' | 'no'; reason: string | null; wanted?: JsonObject | null }): Promise<Answered> {
+    const { areaId, approvalId, answer } = input
+    const wanted = input.wanted ?? null
+    const reason = input.reason?.trim() || null
+    if (answer === 'no' && reason === null) return refused('reason_missing', 'A no needs a reason, so that the others can go on.')
+    const bad = reason === null ? null : sentenceProblem(reason)
+    if (bad) return bad
+    if (answer === 'yes' && wanted !== null) return refused('wanted_with_yes', 'A yes is for exactly what is shown. Say no, and what you want instead.')
+    const wantedText = JSON.stringify(wanted)
+    if (wantedText.length > LARGEST_WANTED || wantedText.includes('\\u0000')) return refused('wanted_unusable', 'What you want instead is too large, or holds a character that cannot be saved.')
+
+    return await this.change(input, async (tx, row, now, request) => {
+      const may = await this.mayDecide(tx, row, input.person)
+      // Who is not asked learns nothing more, not even that it was decided
+      if (!may.may && (may.why === 'not_here' || may.why === 'not_asked')) return refused(may.why, MAY_NOT[may.why])
+      if (row.state !== 'open') return { kind: 'late', row }
+      if (!may.may) return refused(may.why, MAY_NOT[may.why])
+      const before = votesOf(await listDecisions(tx, row.id))
+      if (before.some(d => d.person === input.person)) {
+        // Only the first yes of two can be here: every other decision ends the approval
+        return answer === 'yes' ? { kind: 'taken', row } : refused('said_before', 'You said yes already. A decision cannot be taken back.')
+      }
+      const saw = shownText(request, await this.askedBack(tx, row.id))
+      await addDecision(tx, {
+        id: Bun.randomUUIDv7(), approvalId: row.id, person: input.person, answer, reason, wanted, role: may.role, ownReason: may.ownReason, saw, seenDigest: sha256(saw),
+        asStandIn: may.role !== row.role, at: now,
+      })
+      if (answer === 'no') return { kind: 'taken', row: await finishApproval(this.deps, tx, row, 'refused', reason, now) }
+      if (before.length + 1 < row.peopleNeeded) return { kind: 'taken', row }
+      return { kind: 'taken', row: await finishApproval(this.deps, tx, row, 'given', null, now) }
+    })
+  }
+
+  /** The approver gives it to the stand-in before the deadline. The last end stays. */
+  async handOver(input: { areaId: string; approvalId: string; person: string }): Promise<Answered> {
+    return await this.change(input, async (tx, row, now) => {
+      const may = await this.mayDecide(tx, row, input.person)
+      // Who started it cannot decide it, and may give it away: that is what they should do
+      if (!may.may && may.why !== 'own' && may.why !== 'wanted') return refused(may.why, MAY_NOT[may.why])
+      if (row.state !== 'open') return { kind: 'late', row }
+      if (row.standIn === null) return refused('no_stand_in', 'The package names nobody who stands in here.')
+      if (row.standInAskedAt !== null) return { kind: 'taken', row }
+      const handed: ApprovalRow = { ...row, ...planHandedOver(row, now), lastStep: 'stand_in', standInAskedAt: now, handedOverBy: input.person }
+      await moveApproval(tx, row.id, { ...handed, nextAt: nextStep(handed, 'stand_in')!.at, at: now, handedOverBy: input.person })
+      await askStandIn(tx, 'approval', handed, now)
+      return { kind: 'taken', row: handed }
+    })
+  }
+
+  /**
+   * An approver wants to know more before they decide. The people who started the run answer; when a schedule or an event did, the operators.
+   * The clock goes on: one that stops could be stopped for ever.
+   */
+  async askBack(input: { areaId: string; approvalId: string; person: string; question: string }): Promise<Answered> {
+    const text = input.question.trim()
+    if (text === '') return refused('question_missing', 'Write what you want to know.')
+    const bad = sentenceProblem(text)
+    if (bad) return bad
+    return await this.change(input, async (tx, row, now) => {
+      const may = await this.mayDecide(tx, row, input.person)
+      if (!may.may && (may.why === 'not_here' || may.why === 'not_asked')) return refused(may.why, MAY_NOT[may.why])
+      if (row.state !== 'open') return { kind: 'late', row }
+      if (!may.may) return refused(may.why, MAY_NOT[may.why])
+      const earlier = await listQuestionsAbout(tx, row.id)
+      if (earlier.length >= MOST_ASKED_BACK) return refused('too_many_questions', `At most ${MOST_ASKED_BACK} questions are possible here. Say yes or no now.`)
+      const id = Bun.randomUUIDv7()
+      const starters = row.notBy.filter(person => person !== input.person)
+      await addDecision(tx, {
+        id: Bun.randomUUIDv7(), approvalId: row.id, person: input.person, answer: 'ask_back', reason: text, wanted: null, role: may.role, ownReason: may.ownReason, saw: '', seenDigest: sha256(''),
+        asStandIn: may.role !== row.role, at: now,
+      })
+      const plan = planOf(now, { deadline: row.endsAt, end: row.endsAt, hasStandIn: false })
+      await addQuestion(tx, {
+        ...plan, id, runId: row.runId, requestKey: `about:${row.id}:${id}`, title: row.title, request: { inline: { title: row.title, text, form: ASKED_BACK_FORM } }, role: starters.length > 0 ? null : OPERATOR_ROLE,
+        toPeople: starters.length > 0 ? starters : null, standIn: null, about: { approvalId: row.id, askedBy: input.person }, askedAt: now, lastStep: null, standInAskedAt: null,
+      })
+      await askFirst(tx, 'question', (await getQuestion(tx, { id }))!, now)
+      return { kind: 'taken', row }
+    })
+  }
+
+  async use(input: { areaId: string; approvalId: string; runId: string; requestKey: string; digest: string }): Promise<{ kind: 'ok'; people: string[] } | { kind: 'open' } | Refused> {
+    return await this.deps.store.inArea(input.areaId, tx => this.useIn(tx, input), 'approvals.use')
+  }
+
+  /** `use` inside the transaction that also claims the key of the action, so that neither is there without the other. */
+  async useIn(tx: AreaTx, input: { approvalId: string; runId: string; requestKey: string; digest: string }): Promise<{ kind: 'ok'; people: string[] } | { kind: 'open' } | Refused> {
+    const now = this.deps.clock.now()
+    const held = await getApproval(tx, input.approvalId, 'wait')
+    if (held === null || held.runId !== input.runId) return refused('not_found', 'There is no such approval for this run.')
+    if (held.digest !== input.digest) return refused('changed', 'What was approved is not what is asked for now. It needs a new approval.')
+    const row = await stepApproval(this.deps, tx, held, now)
+    switch (row.state) {
+      case 'open':
+        return { kind: 'open' }
+      case 'given':
+      case 'used':
+        // The same action after a restart gets it again: the ledger knows whether it was done
+        if (row.state === 'used' && row.usedByKey !== input.requestKey) return refused('used_before', 'This approval was used already. Each action needs its own.')
+        if (row.state === 'given') await useApproval(tx, row.id, { requestKey: input.requestKey, at: now })
+        return { kind: 'ok', people: votesOf(await listDecisions(tx, row.id)).map(d => d.person) }
+      case 'refused':
+        return refused('said_no', `A person said no: ${row.endedReason ?? ''}`)
+      case 'over':
+        return refused('nobody_answered', NOBODY_ANSWERED)
+      case 'withdrawn':
+        return refused('withdrawn', row.endedReason ?? 'The request was taken back.')
+    }
+  }
+
+  async withdraw(areaId: string, runId: string, reason: string): Promise<void> {
+    await this.deps.store.inArea(areaId, async tx => {
+      const now = this.deps.clock.now()
+      await lockInboxOfRun(tx, runId)
+      for (const id of await listLiveApprovals(tx, runId)) {
+        const row = await getApproval(tx, id, 'wait')
+        if (row?.state === 'open' || row?.state === 'given') await finishApproval(this.deps, tx, row, 'withdrawn', reason, now)
+      }
+      for (const id of await listOpenQuestions(tx, runId)) {
+        const row = await getQuestion(tx, { id }, 'wait')
+        if (row?.state === 'open') await finishQuestion(this.deps, tx, row, { state: 'withdrawn', reason }, now)
+      }
+    }, 'inbox.withdraw')
+  }
+
+  /** What was asked back, with the answers. */
+  private async askedBack(tx: AreaTx, approvalId: string): Promise<AskedBack[]> {
+    return (await listQuestionsAbout(tx, approvalId)).map(q => ({
+      asked: textOf(q.request),
+      askedBy: q.askedByName ?? '',
+      answer: q.answer === undefined ? null : textOf(q.answer),
+      answeredBy: q.answeredBy?.name ?? null,
+    }))
+  }
+
+  /** Holds the row, does what is due, then `work`; and tells the run when that ended it. */
+  private async change(
+    input: { areaId: string; approvalId: string },
+    work: (tx: AreaTx, row: ApprovalRow, now: Date, request: ApprovalRequest) => Promise<{ kind: 'taken' | 'late'; row: ApprovalRow } | Refused>,
+  ): Promise<Answered> {
+    // The request never changes, so it is read before the row is held: it may lie in the object store
+    const found = await this.read(input.areaId, input.approvalId)
+    if (found === null) return NOT_FOUND
+    const request = await this.requestOf(input.areaId, found.row)
+    const result = await this.deps.store.inArea(input.areaId, async tx => {
+      const now = this.deps.clock.now()
+      const row = await stepApproval(this.deps, tx, (await getApproval(tx, input.approvalId, 'wait'))!, now)
+      const done = await work(tx, row, now, request)
+      return { done, row: done.kind === 'refused' ? row : done.row, votes: votesOf(await listDecisions(tx, row.id)) }
+    }, 'approvals.change')
+    if (result.row.signalDue) await tellRun(this.deps, input.areaId, 'approval', input.approvalId)
+    return result.done.kind === 'refused' ? result.done : { kind: result.done.kind, approval: toApproval(request, result) }
+  }
+
+  private async mayDecide(tx: AreaTx, row: ApprovalRow, personId: string): Promise<MayDecide> {
+    const person: PersonInArea | null = await getPersonInArea(tx, personId)
+    return person === null ? { may: false, why: 'not_here' } : mayDecide(askedOf(row), person)
+  }
+
+  private async read(areaId: string, approvalId: string): Promise<Found | null> {
+    return await this.deps.store.inArea(areaId, async tx => {
+      const row = await getApproval(tx, approvalId)
+      return row && (await this.found(tx, row))
+    }, 'approvals.get')
+  }
+
+  private async found(tx: AreaTx, row: ApprovalRow): Promise<Found> {
+    return { row, votes: votesOf(await listDecisions(tx, row.id)) }
+  }
+
+  private async requestOf(areaId: string, row: ApprovalRow): Promise<ApprovalRequest> {
+    return (await this.deps.store.load(areaId, row.request)) as unknown as ApprovalRequest
+  }
+
+  private async toApproval(areaId: string, found: Found): Promise<Approval> {
+    return toApproval(await this.requestOf(areaId, found.row), found)
+  }
+}
+
+const toApproval = (request: ApprovalRequest, found: Found): Approval => ({ approvalId: found.row.id, request, state: found.row.state, decisions: found.votes.map(toDecision) })
+
+/** Of a question that was asked back, or of its answer. Both are short enough to stand in their row. */
+const textOf = (kept: Kept): string => ('inline' in kept ? String((kept.inline as { text?: Json }).text ?? '') : '')
+
+/** An answer to a question that an approver asked back is one text. */
+const ASKED_BACK_FORM: Json = { type: 'object', properties: { text: { type: 'string', title: 'Answer', maxLength: LONGEST_REASON } }, required: ['text'] }
+
+/**
+ * Whether what is known answers a request with the same digest. The same request (after a restart) always gets what it had. Another request
+ * of the run for exactly the same thing joins an open approval, and gets the no of before: an agent cannot wear a person down by asking
+ * again. A used one answers only its own request, and one that was taken back or that nobody answered may be asked again.
+ */
+function answersFor(row: ApprovalRow, requestKey: string): boolean {
+  if (row.requestKey === requestKey) return row.endedReason !== REQUEST_CHANGED
+  return row.state === 'open' || row.state === 'given' || row.state === 'refused'
+}

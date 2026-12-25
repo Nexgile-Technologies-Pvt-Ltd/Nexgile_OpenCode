@@ -1,0 +1,134 @@
+/**
+ * What changes an open approval or question: its end, and the steps of the clockwork. Both kinds go the same way through time; each function
+ * works inside the transaction of its caller, which holds the row.
+ */
+import type { ApprovalDecision, Json, JsonObject, RunScope } from '../contracts/index.ts'
+import {
+  addNotices, endApproval, endQuestion, listDecisions, listPeopleFor, moveApproval, moveQuestion,
+  type ApprovalRow, type AreaTx, type DecisionRow, type InboxKind, type Kept, type NoticeKind, type OfRun, type PersonInArea, type QuestionRow,
+} from '../store/index.ts'
+import { OPERATOR_ROLE, type PeopleDeps } from './deps.ts'
+import { stepDue } from './times.ts'
+import { mayDecide, type Asked } from './who.ts'
+
+export const scopeOf = (tx: AreaTx, row: OfRun & { runId: string }): RunScope => ({ areaId: tx.area, runId: row.runId, caseId: row.caseId, releaseDigest: row.releaseDigest })
+
+export const askedOf = (row: Pick<ApprovalRow, 'role' | 'standIn' | 'standInAskedAt' | 'notBy' | 'ownAllowed' | 'wantedBy'>): Asked => ({
+  role: row.role,
+  standInRole: row.standIn,
+  standInAsked: row.standInAskedAt !== null,
+  excluded: row.notBy,
+  ownAllowed: row.ownAllowed,
+  wantedBy: row.wantedBy,
+})
+
+/** A question asks for knowledge and not for a permission: who started the run may answer it. */
+export const askedOfQuestion = (row: Pick<QuestionRow, 'role' | 'standIn' | 'standInAskedAt'>): Asked => ({
+  role: row.role ?? '', standInRole: row.standIn, standInAsked: row.standInAskedAt !== null, excluded: [], ownAllowed: null, wantedBy: [],
+})
+
+/** Everybody whom these names mean (`whoOf`), as they are now. */
+export async function peopleNamed(tx: AreaTx, names: ReadonlyArray<string>): Promise<PersonInArea[]> {
+  const isPerson = (name: string) => name.startsWith('person:')
+  return await listPeopleFor(tx, { roles: names.filter(n => !isPerson(n)), people: names.filter(isPerson).map(n => n.slice('person:'.length)) })
+}
+
+export const votesOf = (rows: ReadonlyArray<DecisionRow>): DecisionRow[] => rows.filter(d => d.answer === 'yes' || d.answer === 'no')
+
+export const toDecision = (d: DecisionRow): ApprovalDecision => ({ person: d.person, answer: d.answer as 'yes' | 'no', reason: d.reason, wanted: d.wanted as JsonObject | null, at: d.at.toISOString() })
+
+async function tellOperators(tx: AreaTx, on: { about: InboxKind; id: string }, kind: NoticeKind, now: Date): Promise<void> {
+  await addNotices(tx, on, kind, (await peopleNamed(tx, [OPERATOR_ROLE])).map(p => p.id), now)
+}
+
+/** Those of the names who may decide this approval at the moment and have not said yes yet. */
+async function canDecide(tx: AreaTx, row: ApprovalRow, names: ReadonlyArray<string>): Promise<PersonInArea[]> {
+  const votes = new Set(votesOf(await listDecisions(tx, row.id)).map(d => d.person))
+  return (await peopleNamed(tx, names)).filter(p => !votes.has(p.id) && mayDecide(askedOf(row), p).may)
+}
+
+/** The people hear that it waits. With fewer than are needed, waiting for the deadline changes nothing: the operators hear it at once. */
+export async function askFirst(tx: AreaTx, kind: InboxKind, row: ApprovalRow | QuestionRow, now: Date): Promise<void> {
+  const on = { about: kind, id: row.id }
+  const people = 'peopleNeeded' in row ? await canDecide(tx, row, [row.role]) : await answerers(tx, row, row.role === null ? [] : [row.role])
+  await addNotices(tx, on, 'asked', people.map(p => p.id), now)
+  if (people.length < ('peopleNeeded' in row ? row.peopleNeeded : 1)) await tellOperators(tx, on, 'nobody', now)
+}
+
+async function answerers(tx: AreaTx, row: QuestionRow, names: ReadonlyArray<string>): Promise<PersonInArea[]> {
+  return await peopleNamed(tx, [...names, ...(row.toPeople ?? []).map(id => `person:${id}`)])
+}
+
+/** The stand-in is asked. When that brings nobody new (the same person, or nobody has the role), the operators hear it. */
+export async function askStandIn(tx: AreaTx, kind: InboxKind, row: ApprovalRow | QuestionRow, now: Date): Promise<void> {
+  const on = { about: kind, id: row.id }
+  const who = (name: string | null) => (name === null ? Promise.resolve([]) : 'peopleNeeded' in row ? canDecide(tx, row, [name]) : answerers(tx, row, [name]))
+  const standIns = await who(row.standIn)
+  const before = new Set((await who(row.role)).map(p => p.id))
+  await addNotices(tx, on, 'stand_in', standIns.map(p => p.id), now)
+  if (standIns.every(p => before.has(p.id))) await tellOperators(tx, on, 'nobody_else', now)
+}
+
+/** Ends an approval with its event. The run hears of it afterwards (`tellRun`), unless it took the approval back itself. */
+export async function finishApproval(deps: PeopleDeps, tx: AreaTx, row: ApprovalRow, state: 'given' | 'refused' | 'over' | 'withdrawn', reason: string | null, now: Date): Promise<ApprovalRow> {
+  await endApproval(tx, row.id, { state, reason, at: now })
+  const votes = votesOf(await listDecisions(tx, row.id))
+  const last = votes.at(-1)
+  await deps.record.append(tx, {
+    scope: scopeOf(tx, row),
+    eventKey: `approval.decided:${row.id}:${state}`,
+    actor: last && (state === 'given' || state === 'refused') ? { kind: 'person', id: last.person } : { kind: 'system' },
+    event: {
+      type: 'approval.decided', v: 1, approvalId: row.id, requestKey: row.requestKey, result: state, people: votes.map(d => d.person), reason, askedBy: row.rule,
+      decisions: votes.map(toDecision), saw: last?.saw ?? '',
+    },
+  })
+  return { ...row, state, endedAt: row.endedAt ?? now, endedReason: reason, signalDue: state !== 'withdrawn' }
+}
+
+export async function finishQuestion(deps: PeopleDeps, tx: AreaTx, row: QuestionRow, end: { state: 'answered' | 'over' | 'withdrawn'; reason: string | null; answer?: Kept; value?: Json; person?: PersonInArea }, now: Date): Promise<QuestionRow> {
+  await endQuestion(tx, row, { state: end.state, reason: end.reason, answer: end.answer, at: now })
+  // What an approver asked back is a part of the approval, and its event has the whole of it
+  if (row.about === null) {
+    await deps.record.append(tx, {
+      scope: scopeOf(tx, row),
+      eventKey: `question.answered:${row.id}`,
+      actor: end.person ? { kind: 'person', id: end.person.id } : { kind: 'system' },
+      event: { type: 'question.answered', v: 1, questionId: row.id, result: end.state, answer: end.value ?? null, person: end.person?.id ?? null },
+    })
+  }
+  return {
+    ...row, state: end.state, answer: end.answer, answeredBy: end.person ? { id: end.person.id, name: end.person.name } : null, endedAt: now, endedReason: end.reason,
+    signalDue: end.state !== 'withdrawn' && row.about === null,
+  }
+}
+
+const NOBODY = 'Nobody answered in time.'
+
+/** Does the due step of an open approval, if there is one, and gives the row as it is then. */
+export async function stepApproval(deps: PeopleDeps, tx: AreaTx, row: ApprovalRow, now: Date): Promise<ApprovalRow> {
+  const due = row.state === 'open' ? stepDue(row, now) : null
+  if (due === null) return row
+  if (due.nextAt === null) return await finishApproval(deps, tx, due.row, 'over', NOBODY, now)
+  await moveApproval(tx, row.id, { ...due.row, nextAt: due.nextAt, at: now })
+  if (due.step === 'stand_in') await askStandIn(tx, 'approval', due.row, now)
+  else await remind(tx, 'approval', row.id, await canDecide(tx, due.row, namesAskedNow(due.row)), now)
+  return due.row
+}
+
+export async function stepQuestion(deps: PeopleDeps, tx: AreaTx, row: QuestionRow, now: Date): Promise<QuestionRow> {
+  const due = row.state === 'open' ? stepDue(row, now) : null
+  if (due === null) return row
+  if (due.nextAt === null) return await finishQuestion(deps, tx, due.row, { state: 'over', reason: NOBODY }, now)
+  await moveQuestion(tx, row.id, { ...due.row, nextAt: due.nextAt, at: now })
+  if (due.step === 'stand_in') await askStandIn(tx, 'question', due.row, now)
+  else await remind(tx, 'question', row.id, await answerers(tx, due.row, namesAskedNow(due.row)), now)
+  return due.row
+}
+
+const namesAskedNow = (row: { role: string | null; standIn: string | null; standInAskedAt: Date | null }): string[] =>
+  [row.role, row.standInAskedAt === null ? null : row.standIn].filter(name => name !== null)
+
+async function remind(tx: AreaTx, about: InboxKind, id: string, people: ReadonlyArray<PersonInArea>, now: Date): Promise<void> {
+  await addNotices(tx, { about, id }, 'remind', people.map(p => p.id), now)
+}

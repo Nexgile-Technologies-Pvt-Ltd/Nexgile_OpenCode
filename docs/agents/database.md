@@ -68,8 +68,10 @@ An area is a part of the company with its own agents, people, connections and li
 | `area_events` | The record of the area: activations, roles, keys, stops | Program, **only added** | Always |
 | `action_attempts` | The ledger: each action in a business system, its key, its state, its proof | Gateway | With their run |
 | `limit_counters`, `limit_reservations` | What each limit has reserved and spent in each window | Gateway | With the attempts |
-| `approvals`, `questions` | What waits for a person, and until when | Gateway, interpreter | With their run |
-| `decisions` | What a person answered, and the digest of what they saw | Inbox, **only added** | With their run |
+| `approvals`, `questions` | What waits for a person, and until when; how it ended; whether the run has heard it | Gateway, interpreter, inbox | With their run |
+| `question_files` | Files in an answer: name, type, digest, who gave them. The bytes lie in the object store | Inbox | With their run |
+| `notices` | Who still has to hear by email that something waits. No text and no amount | Inbox | 30 days after the email |
+| `decisions` | What a person answered, in which role, and the text that they saw | Inbox, **only added** | With their run |
 | `observations` | What an agent read: the question, the digest of the answer, where the encrypted answer lies | Gateway | The row with its run, the answer as long as the area says |
 | `case_signs` | The letters and the last numbers of the signs that stand in place of hidden values in a case ([content checks](content-checks.md)) | Content checks | Always, so that no value gets the sign of an older one |
 | `hidden_values` | What these signs stand for, encrypted. The key is never in this database | Content checks | Until the personal data of the case is deleted. Rows are only added and deleted |

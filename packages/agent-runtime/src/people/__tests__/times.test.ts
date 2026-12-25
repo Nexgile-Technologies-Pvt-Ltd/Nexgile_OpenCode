@@ -1,12 +1,13 @@
 import { describe, expect, test } from 'bun:test'
-import { dueNow, nextStep, planAskedLate, planHandedOver, planOf, stepsOf } from '../index.ts'
+import { deadlinesOf, dueNow, nextStep, planAskedLate, planHandedOver, planOf, stepsOf } from '../index.ts'
 
 const HOUR = 3_600_000
 const asked = new Date('2027-01-04T09:00:00Z')
 const after = (hours: number) => new Date(asked.getTime() + hours * HOUR)
+const planFor = (hours: number, hasStandIn: boolean) => planOf(asked, { ...deadlinesOf(asked, hours * HOUR, hasStandIn), hasStandIn })
 
 describe('a deadline of 48 hours', () => {
-  const plan = planOf(asked, 48 * HOUR, true)
+  const plan = planFor(48, true)
 
   test('reminder after 24, stand-in after 48, their reminder after 72, the last end after 96', () => {
     expect(stepsOf(plan)).toEqual([
@@ -18,7 +19,7 @@ describe('a deadline of 48 hours', () => {
   })
 
   test('without a stand-in the deadline is the last end', () => {
-    expect(stepsOf(planOf(asked, 48 * HOUR, false))).toEqual([
+    expect(stepsOf(planFor(48, false))).toEqual([
       { step: 'remind', at: after(24) },
       { step: 'end', at: after(48) },
     ])
@@ -40,11 +41,12 @@ describe('a deadline of 48 hours', () => {
     const early = planHandedOver(plan, after(10))
     expect(early).toEqual({ ...plan, deadlineAt: after(10), remindStandInAt: after(53) })
     expect(planHandedOver(plan, after(60))).toEqual(plan)
+    expect(planHandedOver(planFor(48, false), after(10))).toEqual(planFor(48, false))
   })
 })
 
 describe('the program was off', () => {
-  const plan = planOf(asked, 48 * HOUR, true)
+  const plan = planFor(48, true)
 
   test('a reminder that was missed is not sent when the stand-in is due', () => {
     expect(dueNow(plan, null, after(50))).toBe('stand_in')
@@ -62,10 +64,16 @@ describe('the program was off', () => {
   })
 
   test('without a stand-in it ends', () => {
-    expect(dueNow(planOf(asked, 48 * HOUR, false), null, after(120))).toBe('end')
+    expect(dueNow(planFor(48, false), null, after(120))).toBe('end')
   })
 })
 
 test.each([0, -1, 59_999, 366 * 24 * HOUR + 1, 60_000.5, Number.NaN])('a deadline of %p milliseconds is refused', ms => {
-  expect(() => planOf(asked, ms, false)).toThrow(RangeError)
+  expect(() => deadlinesOf(asked, ms, false)).toThrow(RangeError)
+})
+
+test('another part may name a last end of its own', () => {
+  expect(stepsOf(planOf(asked, { deadline: after(10), end: after(12), hasStandIn: true })).map(s => s.at)).toEqual([after(5), after(10), after(11), after(12)])
+  expect(() => planOf(asked, { deadline: after(10), end: after(9), hasStandIn: true })).toThrow('comes before the deadline')
+  expect(() => planOf(asked, { deadline: new Date('tomorrow'), end: after(9), hasStandIn: true })).toThrow('not a time')
 })
