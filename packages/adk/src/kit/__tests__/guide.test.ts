@@ -26,8 +26,10 @@ describe('the guide for TypeScript', () => {
 
   test('its code is the code of the example: every block stands there word for word, and the first six are the whole first file', () => {
     const shown = blocks('ts')
-    expect(shown.length).toBe(9)
+    expect(shown.length).toBe(10)
     expect(shown[6]).toBe(script.trim())
+    expect(shown[7]).toBe(read('packages/adk/examples/first-agent/shop.ts').trim())
+    expect(blocks('yaml')).toEqual([read('packages/adk/examples/first-agent/.nexgile-dev.yaml').trim()])
     let from = 0
     for (const block of shown.slice(0, 6)) {
       const at = code.indexOf(block, from)
@@ -41,10 +43,10 @@ describe('the guide for TypeScript', () => {
     expect(code.slice(0, code.indexOf(shown[0]!)).trim()).toMatch(/^\/\*\*[\s\S]*\*\/$/)
     // the two blocks of the next step stand in its file, in this order
     const next = read('packages/adk/examples/first-agent/src/next-step.ts')
-    expect(shown[7]).toStartWith('// A read as a step of its own')
-    expect(shown[8]).toStartWith('// The workflow reads by itself now')
-    expect(next.indexOf(shown[7]!)).toBeGreaterThan(0)
-    expect(next.indexOf(shown[8]!)).toBeGreaterThan(next.indexOf(shown[7]!))
+    expect(shown[8]).toStartWith('// A read as a step of its own')
+    expect(shown[9]).toStartWith('// The workflow reads by itself now')
+    expect(next.indexOf(shown[8]!)).toBeGreaterThan(0)
+    expect(next.indexOf(shown[9]!)).toBeGreaterThan(next.indexOf(shown[8]!))
   })
 
   test('the example builds to nine files, and the checks of the format find nothing in it', () => {
@@ -65,7 +67,11 @@ describe('the guide for TypeScript', () => {
     const said = blocks('sh').flatMap((block) => block.split('\n')).flatMap((line) => (/^bun .*# (.+)$/.exec(line) ?? []).slice(1))
 
     test('the guide shows the commands with what they print', () => {
-      expect(said).toEqual(['first-agent 1.0.0: 9 files, no findings.', '.nexgile/first-agent-1.0.0.tar.gz', '9 files in .nexgile/package'])
+      expect(said).toEqual(['first-agent 1.0.0: 9 files, no findings.', '.nexgile/first-agent-1.0.0.tar.gz', '9 files in .nexgile/package',
+        // apps/agent-runtime/src/__tests__/guide-typescript.integration.ts runs these three
+        'The shop is open: http://127.0.0.1:4180/shops/mine/orders/A-17', 'until Ctrl+C', '1 test: 1 passed, 0 failed, 0 could not run.'])
+      // from today on, the entries of its map hold: a read that does not hold yet is refused in every run
+      expect(Date.parse(/valid: \{ from: '([^']+)', until: null \}/.exec(guide)![1]!)).toBeLessThan(Date.now())
       expect(existsSync(join(EXAMPLE, 'package.json'))).toBe(true)
       expect(JSON.parse(read('packages/adk/examples/first-agent/package.json')).nexgile).toEqual({ entry: 'src/index.ts' })
     })
@@ -187,7 +193,7 @@ describe('the guide for TypeScript', () => {
     const dev = read('packages/adk/src/cli/commands/dev.ts')
     expect(dev).toContain("words: '[folder]'")
     expect(dev).toContain('--run')
-    expect(guide).toContain('`nexgile-agents dev --run sent-order`')
+    expect(guide).toContain('main.ts dev --run sent-order ')
   })
 })
 

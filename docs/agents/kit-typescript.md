@@ -2,7 +2,7 @@
 
 The kit `@nexgile/adk` lets you write an [agent package](package-format.md) as code, with types, completion and tests. It describes a package and runs nothing: `build()` writes the same files that Studio writes, and the check, the signature and the Runtime work on those files as on any other package. There is the same kit [for Python](../../sdks/python/README.md).
 
-This page builds a first agent in five steps, and then adds a decision to it. It takes about half an hour.
+This page builds a first agent in five steps, runs and tests it, and then adds a decision to it. It takes about half an hour.
 
 ## Before you begin
 
@@ -20,7 +20,7 @@ import { agent, agentPackage, money, object, oneOf, policy, read, role, testCase
 
 const SUPPORT = role('support-lead')
 /** What every entry of the business map says: who approved it for use, who is responsible, and from when it holds. */
-const APPROVED = { state: 'approved', owner: SUPPORT, valid: { from: '2027-01-01', until: null }, source: { kind: 'service', ref: 'shop' } } as const
+const APPROVED = { state: 'approved', owner: SUPPORT, valid: { from: '2026-01-01', until: null }, source: { kind: 'service', ref: 'shop' } } as const
 ```
 
 Every entry of the business map says four things, and `APPROVED` says them once for all: its `state` (only an approved entry may lead to an action), its `owner` (a role or a person; a role is a name of yours, and which person has it is decided where the package runs), the days on which it is `valid`, and its `source` (where you know it from; `ref` names the service, the table or the document).
@@ -85,15 +85,15 @@ export const whereIsMyOrder = workflow(
 )
 ```
 
-**4. A test** starts the workflow with an order that the shop is said to have, and says how the run has to end. `start` names what each business system holds, by the name of its connection. A test does not say what the model answers: it says what has to be true at the end.
+**4. A test** starts the workflow with an order that the shop is said to have, and says how the run has to end. `start` names what each business system holds, by the name of its connection. A test does not say word for word what the model answers: it says what has to be true at the end. Here the answer has to name the city. Only the shop knows it, so an agent that has not looked fails the test.
 
 ```ts
 // 4. A test: with this order in the shop, the run ends as "answered".
 export const sentOrder = testCase('sent-order', {
   workflow: whereIsMyOrder,
-  start: { shop: { orders: [{ orderId: 'A-17', status: 'sent', city: 'Köln' }] } },
+  start: { shop: { orders: [{ orderId: 'A-17', status: 'sent', city: 'Hamburg' }] } },
   input: { orderId: 'A-17', question: 'Where is my order?' },
-  expect: { result: 'answered' },
+  expect: { result: 'answered', output: [({ output }) => output.answer.contains('Hamburg')] },
 })
 ```
 
@@ -166,6 +166,86 @@ if (findings.some(({ severity }) => severity === 'error')) process.exit(1)
 bun build.ts                           # 9 files in .nexgile/package
 ```
 
+## Run it and test it
+
+So far nothing has run. For that, the agent needs a shop to ask, a model that answers, and a Runtime.
+
+**The shop.** Yours is a real service one day. For now, the file `shop.ts` of the example is one:
+
+```ts
+/** A small made-up shop. It says where an order is, and makes a shop of its own for each test. Start it with: bun shop.ts */
+interface Order {
+  orderId: string
+  status: 'packed' | 'sent' | 'delivered'
+  city: string
+}
+
+const ADDRESS = 'http://127.0.0.1:4180'
+/** The orders of each shop: "mine" is there from the start, the others belong to a test. */
+const shops = new Map<string, Order[]>([['mine', [{ orderId: 'A-17', status: 'sent', city: 'Hamburg' }]]])
+
+Bun.serve({
+  hostname: '127.0.0.1',
+  port: 4180,
+  routes: {
+    // the read "get-order" asks this
+    '/shops/:shop/orders/:id': ({ params }) => {
+      const order = shops.get(params.shop)?.find(({ orderId }) => orderId === params.id)
+      return order ? Response.json(order) : Response.json({ error: 'There is no such order.' }, { status: 404 })
+    },
+    // "nexgile-agents test" asks for a shop with the orders of a test, looks into it before and after, and takes it away
+    '/tests': {
+      POST: async (request) => {
+        const { start } = (await request.json()) as { start: { shop?: { orders: Order[] } } }
+        const id = crypto.randomUUID()
+        shops.set(id, start.shop?.orders ?? [])
+        return Response.json({ id, url: `${ADDRESS}/shops/${id}`, urls: { shop: `${ADDRESS}/shops/${id}` } })
+      },
+    },
+    '/shops/:shop/_dev/state': ({ params }) => Response.json({ shop: { orders: shops.get(params.shop) ?? [] } }),
+    '/shops/:shop/_dev/settle': { POST: () => Response.json({}) },
+    '/tests/:id': { DELETE: ({ params }) => Response.json({ gone: shops.delete(params.id) }) },
+  },
+})
+console.log(`The shop is open: ${ADDRESS}/shops/mine/orders/A-17`)
+```
+
+The first route is the one that the read `get-order` calls. The others are for tests: each test gets a shop of its own, with the orders that stand under its `start`, so tests never see what another one did. [Test an agent](tests.md#what-makes-a-system-for-each-test) says what each has to answer.
+
+**Where it is.** A package says only the name `shop`. Where the shop is on your machine stands in the file `.nexgile-dev.yaml` beside `package.json`:
+
+```yaml
+# Where the systems of the package are on this machine. It is no part of the package.
+connections:
+  shop:
+    kind: http
+    settings: { url: "http://127.0.0.1:4180/shops/mine", sign_in: none }
+    test: { worlds: "http://127.0.0.1:4180/tests", system: shop }
+```
+
+**The model and the Runtime.** You need the key of a model, or [a model on your machine](dev.md#models), and a PostgreSQL 16: Docker is enough, and without it `NEXGILE_DEV_DATABASE` holds the address of [one that you have](dev.md#the-database). The Runtime comes from this checkout:
+
+```sh
+(cd ../../../../apps/agent-console && bun run build)      # once: the pages of the Runtime
+export NEXGILE_DEV_PROGRAM="$PWD/../../../../apps/agent-runtime/src/main.ts"
+export ANTHROPIC_API_KEY=...                              # or OPENAI_API_KEY
+```
+
+Then open the shop in one terminal, and work in another one:
+
+```sh
+bun shop.ts                                               # The shop is open: http://127.0.0.1:4180/shops/mine/orders/A-17
+```
+
+```sh
+bun ../../src/cli/main.ts dev --run sent-order            # until Ctrl+C
+bun ../../src/cli/main.ts test                            # 1 test: 1 passed, 0 failed, 0 could not run.
+```
+
+[`dev`](dev.md) asks the agent the question of the test, shows each step, and does so again after each file that you save. It also opens the [Console](console.md). [`test`](tests.md) runs every test of the package, each with a shop of its own, and compares what is true at the end with what the test expects.
+
+Take the line of the policy out and save: the check says at once that nothing allows the read. Write another city into the `start` of the test, and the answer names that one.
+
 ## The next step: a decision in a run
 
 An order that has arrived needs no agent. The second file of the example, `src/next-step.ts`, adds a workflow that looks the order up itself, as a step, and then decides:
@@ -205,12 +285,7 @@ The workflow uses the read itself now, so a policy has to allow that to the work
 export const supportSteps = policy('support-steps', 'permit (principal == Workflow::"where-is-it-now", action == Action::"get-order", resource);\n')
 ```
 
-The file exports version 1.1.0 of the package, with both workflows and a test for each way through the new one. To try it, name `src/next-step.ts` as the `entry` in `package.json`.
-
-## Run it
-
-- [`nexgile-agents dev`](dev.md) runs a package on your machine, with a model and a database: `nexgile-agents dev --run sent-order` in the folder of the project starts a run with the input of that test, and again after each saved file.
-- [`nexgile-agents test`](tests.md) runs every test of the package, and compares what is true in the business systems at the end with what the test expects.
+The file exports version 1.1.0 of the package, with both workflows and a test for each way through the new one. To try it, name `src/next-step.ts` as the `entry` in `package.json`. Then `test` runs three tests, and all of them pass with the same shop.
 
 ## When something is wrong
 
@@ -238,3 +313,4 @@ For the same reason an `if` or a loop of JavaScript decides while the package is
 - A workflow is not free code with `await`. It is data, so that the canvas can show it and the Runtime can continue it after a stop.
 - A time such as `'2 d'` compiles, because TypeScript lets a blank through there. `build()` refuses it.
 - What a test says under `start` below the name of the connection is not compared with the reads of the package. A field that is written wrong there shows only when the test runs.
+- It does not start your systems. For its tests, each one has to be there, as the shop of this page is.

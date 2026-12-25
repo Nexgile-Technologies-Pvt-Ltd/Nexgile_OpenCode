@@ -1,0 +1,6 @@
+# Where the systems of the package are on this machine. It is no part of the package.
+connections:
+  shop:
+    kind: http
+    settings: { url: "http://127.0.0.1:4180/shops/mine", sign_in: none }
+    test: { worlds: "http://127.0.0.1:4180/tests", system: shop }

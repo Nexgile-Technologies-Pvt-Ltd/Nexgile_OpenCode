@@ -172,4 +172,4 @@ def test_the_package_of_the_readme(folder: Path, capsys: pytest.CaptureFixture[s
     code = (ROOT / "README.md").read_text("utf-8").split("```python\n")[1].split("```")[0]
     (folder / "hello.py").write_text(code, encoding="utf-8")
     assert main(["check", "hello.py"]) == 0, capsys.readouterr().out
-    assert capsys.readouterr().out == "4 files, 0 errors, 0 warnings.\n"
+    assert capsys.readouterr().out == "5 files, 0 errors, 0 warnings.\n"

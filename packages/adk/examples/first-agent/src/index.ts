@@ -8,7 +8,7 @@ import { agent, agentPackage, money, object, oneOf, policy, read, role, testCase
 
 const SUPPORT = role('support-lead')
 /** What every entry of the business map says: who approved it for use, who is responsible, and from when it holds. */
-const APPROVED = { state: 'approved', owner: SUPPORT, valid: { from: '2027-01-01', until: null }, source: { kind: 'service', ref: 'shop' } } as const
+const APPROVED = { state: 'approved', owner: SUPPORT, valid: { from: '2026-01-01', until: null }, source: { kind: 'service', ref: 'shop' } } as const
 
 // 1. The business map: what an order is, and how to read one.
 export const order = object('order', {
@@ -59,9 +59,9 @@ export const whereIsMyOrder = workflow(
 // 4. A test: with this order in the shop, the run ends as "answered".
 export const sentOrder = testCase('sent-order', {
   workflow: whereIsMyOrder,
-  start: { shop: { orders: [{ orderId: 'A-17', status: 'sent', city: 'Köln' }] } },
+  start: { shop: { orders: [{ orderId: 'A-17', status: 'sent', city: 'Hamburg' }] } },
   input: { orderId: 'A-17', question: 'Where is my order?' },
-  expect: { result: 'answered' },
+  expect: { result: 'answered', output: [({ output }) => output.answer.contains('Hamburg')] },
 })
 
 // 5. The policy and the package: who may use what, the name, the systems and models by name, and what belongs to it.

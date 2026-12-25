@@ -2,13 +2,18 @@
 
 Describe an agent package in Python 3.11 or later: the agents, what they may read and change, the rules and the workflow. And run [your own functions](#your-own-functions) as steps of it. A package describes and runs nothing. The kit writes its files, byte for byte the same ones as [Studio](../../docs/agents/projects.md) and the TypeScript side, so there is one [format](../../docs/agents/package-format.md), one [check](../../docs/agents/checks.md) and one Runtime for all.
 
-It needs nothing outside the standard library. The kit is not on PyPI yet.
+It needs nothing outside the standard library. The kit is not on PyPI yet, so install it from a checkout of this repository, in the folder of your project:
+
+```sh
+python3 -m venv .venv && . .venv/bin/activate      # on Windows: py -m venv .venv, then .venv\Scripts\activate
+pip install ~/nexgile/sdks/python                  # where your checkout is
+```
 
 ## A small package
 
 ```python
 # hello.py
-from nexgile_adk import Steps, agent, agent_package, data, model, money, role, start, workflow
+from nexgile_adk import Steps, agent, agent_package, data, model, money, role, start, testing, workflow
 
 reader = agent(
     "letter-reader",
@@ -40,17 +45,32 @@ def sort_letter(w: Steps):
         w.end("other", message=f"The letter is about {letter.output.topic}.")
 
 
+broken_lamp = testing.package_test(
+    "broken-lamp",
+    sort_letter,
+    input={"letterId": "L-1", "letter": "The lamp arrived broken. I want my money back."},
+    expect=testing.expect(result="refund"),
+)
+
 package = agent_package(
-    "sort-letters", version="0.1.0", description="Says what a letter is about.", owner=role("customer-service"), parts=[sort_letter]
+    "sort-letters",
+    version="0.1.0",
+    description="Says what a letter is about.",
+    owner=role("customer-service"),
+    parts=[sort_letter, broken_lamp],
 )
 ```
 
 ```sh
 python -m nexgile_adk check hello.py               # every mistake, with the line of the Python code
-python -m nexgile_adk write hello.py dist/hello    # the files, for `nexgile-agents build`, `sign` and `install`
+python -m nexgile_adk write hello.py dist/hello    # the files of the package
+
+nexgile-agents dev dist/hello --run broken-lamp    # runs it on this machine, and again after each `write`, until Ctrl+C
+nexgile-agents test dist/hello                     # 1 test: 1 passed, 0 failed, 0 could not run.
+nexgile-agents build dist/hello                    # one archive. `sign` and `install` take the folder and the release in the same way
 ```
 
-`check` asks the command line [`nexgile-agents`](../../docs/agents/command-line.md): there is no second check in Python. When the command is not in the `PATH`, the variable `NEXGILE_AGENTS` says where the file `nexgile-agents.mjs` is.
+[`nexgile-agents`](../../docs/agents/command-line.md) is the command line of the kit, one file that you build from the checkout as its page says. `check` asks it too, because there is no second check in Python. When the command is not in the `PATH`, and an alias is not, the variable `NEXGILE_AGENTS` says where the file `nexgile-agents.mjs` is. [`dev`](../../docs/agents/dev.md) and [`test`](../../docs/agents/tests.md) need a model and a database: the two pages say which.
 
 [examples/refund](examples/refund/refund.py) is a whole package: an agent, a rule as a table, an action with its limit and its approval, a workflow with a question to a person, and two tests.
 
