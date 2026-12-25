@@ -107,7 +107,7 @@ describe('TLS to the database (production)', () => {
     expect(await p.exited).toBe(1)
     const fatal = p.entries().find((e) => e.level === 'fatal')
     expect(fatal?.event).toBe('config_invalid')
-    expect(fatal?.problems).toEqual(['DATABASE_URL: must set sslmode=require or sslmode=verify-full in production'])
+    expect(fatal?.problems).toEqual(['DATABASE_URL - must set sslmode=require or sslmode=verify-full in production'])
     expect(p.lines.join('\n')).not.toContain(password)
   }, 20_000)
 
