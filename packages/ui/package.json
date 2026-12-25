@@ -43,6 +43,7 @@
     "./motion": "./src/motion/index.ts",
     "./utils": "./src/lib/utils.ts",
     "./focus-soon": "./src/lib/focus-soon.ts",
+    "./focus-when-gone": "./src/lib/focus-when-gone.ts",
     "./sanitize-inline-svg": "./src/lib/sanitize-inline-svg.ts",
     "./pdf-options": "./src/lib/pdf-options.ts",
     "./artifacts/thumbnail-source": "./src/components/artifacts/gallery/thumbnail-source.ts",

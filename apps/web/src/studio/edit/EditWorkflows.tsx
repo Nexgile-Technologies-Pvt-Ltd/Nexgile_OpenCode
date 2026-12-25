@@ -399,7 +399,7 @@ export default function EditWorkflows({ project, version, files: saved, findings
               {notes}
               <div className="flex min-w-0 flex-1 flex-col min-[50rem]:min-h-0 min-[50rem]:flex-row">
                 <div className="flex flex-1 flex-col items-center gap-2 px-4 py-12 text-center" data-no-workflow="">
-                  <h2 className="text-label-lg font-semibold">{t('studio.canvas.noWorkflowTitle')}</h2>
+                  <h2 tabIndex={-1} className="text-label-lg font-semibold outline-none">{t('studio.canvas.noWorkflowTitle')}</h2>
                   <p className="max-w-md text-label text-secondary">{t('studio.canvas.noWorkflow')}</p>
                   <PrimaryButton onClick={() => setMaking({ part: 'workflows', problem: null })} disabled={isLocked} className="my-1" data-first-workflow="">{t('studio.edit.firstWorkflow')}</PrimaryButton>
                   <ShellLink href={studioProjectPath(org.slug, project.id, 'assistant')} className={LINK} data-to-assistant="">{t('studio.canvas.toAssistant')}</ShellLink>

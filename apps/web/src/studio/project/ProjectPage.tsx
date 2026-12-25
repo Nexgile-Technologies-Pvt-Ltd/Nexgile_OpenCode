@@ -58,7 +58,7 @@ export function OpenProjectView({ open, view, orgSlug, mayEdit, onReload, histor
           </nav>
         )}
       </header>
-      <Suspense fallback={<LoadingRows label={t('studio.project.loading')} className="p-4" />}>
+      <Suspense fallback={<LoadingRows label={t('studio.project.loading')} className="p-4" data-view-loads="" />}>
         <View project={project} version={version} files={files} read={read} findings={findings} mayEdit={mayEdit} onReload={onReload} history={history} />
       </Suspense>
     </>

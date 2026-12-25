@@ -360,7 +360,7 @@ export function TableEditor({ project, version, file, files, begun, openRow, may
         <section aria-labelledby={`${id}-title`} className="flex min-w-0 flex-1 flex-col bg-background min-[50rem]:min-h-0">
           <header className="flex min-w-0 flex-col gap-1 px-3 py-2 sm:px-4">
             {back}
-            <h2 id={`${id}-title`} dir="auto" className="text-label font-semibold wrap-anywhere">{rule.title}</h2>
+            <h2 id={`${id}-title`} tabIndex={-1} dir="auto" className="text-label font-semibold outline-none wrap-anywhere">{rule.title}</h2>
             {rule.description && <p dir="auto" className="max-w-3xl text-secondary wrap-anywhere">{rule.description}</p>}
             {isNewTable ? <p className="text-secondary" data-new-table-words="">{t('studio.tables.new.notSaved')}</p> : (
               <p className="flex flex-wrap gap-x-4 gap-y-1">

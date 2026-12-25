@@ -55,7 +55,7 @@ export default function GitView({ project, version, findings, mayEdit, onReload 
   return (
     <div className={SCROLLS} data-git-view="" data-ready={git ? '' : undefined}>
       <div className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-4">
-        <h2 className="text-label-lg font-semibold">{t('studio.git.title')}</h2>
+        <h2 tabIndex={-1} className="text-label-lg font-semibold outline-none">{t('studio.git.title')}</h2>
         {error !== null && <Problem error={error} onRetry={() => void store.read()} />}
         {!git && error === null && <Reading text={t('studio.git.reading')} />}
         {git && !connection && (

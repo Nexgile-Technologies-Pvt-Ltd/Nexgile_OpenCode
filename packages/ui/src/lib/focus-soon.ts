@@ -8,8 +8,12 @@
 /** How long the page may take to show it. */
 const DRAWN_WITHIN_MS = 5_000
 
+/** What has the focus only because what had it is gone (`keepFocusIn`). */
+let standIn: HTMLElement | null = null
+export const standInFor = (instead: HTMLElement | null): HTMLElement | null => (standIn = instead)
+
 /** Nothing has the focus: what had it is gone, or was locked. */
-export const isFocusLost = (): boolean => document.activeElement === null || document.activeElement === document.body
+export const isFocusLost = (): boolean => document.activeElement === null || document.activeElement === document.body || document.activeElement === standIn
 
 /** What got the focus back by itself (`installFocusAfterLock`), until something else has it. */
 let givenBack: HTMLElement | null = null
@@ -18,7 +22,7 @@ let givenBack: HTMLElement | null = null
  * Gives the focus to what `find` names, as soon as that is there and takes it. It gives up when the person goes on
  * (a key, a press) or when something else moved the focus.
  */
-export function focusSoon(find: () => HTMLElement | null | undefined): void {
+export function focusSoon(find: () => HTMLElement | null | undefined, options?: FocusOptions): void {
   const had = document.activeElement
   const until = performance.now() + DRAWN_WITHIN_MS
   let frame = 0
@@ -30,7 +34,7 @@ export function focusSoon(find: () => HTMLElement | null | undefined): void {
   const look = () => {
     if (!isFocusLost() && document.activeElement !== had && document.activeElement !== givenBack) return stop()
     const target = find()
-    target?.focus()
+    target?.focus(options)
     if ((target && document.activeElement === target) || performance.now() > until) return stop()
     frame = requestAnimationFrame(look)
   }

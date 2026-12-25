@@ -190,7 +190,7 @@ export function VersionList({ client, orgId, orgSlug, projectId, newest }: ListP
   return (
     <div className={SCROLLS} data-version-list="">
       <div className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-4">
-        <h2 className="text-label-lg font-semibold">{t('studio.changes.versions.title')}</h2>
+        <h2 tabIndex={-1} className="text-label-lg font-semibold outline-none">{t('studio.changes.versions.title')}</h2>
         {newest > 1 && <ChoosePair key={newest} newest={newest} pair={{ from: newest - 1, to: newest }} onCompare={(pair) => navigateShell(context.pathOf(pair))} />}
         <Paged pages={pages}>
           {(sittings) => <SittingRows sittings={sittings} {...context} openWith={({ first, last }) => <EachVersion {...list} {...context} first={first} last={last.version} />} />}

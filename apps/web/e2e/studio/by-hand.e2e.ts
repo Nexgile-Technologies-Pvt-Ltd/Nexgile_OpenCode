@@ -5,6 +5,7 @@
  * - The refund example from an empty project. Then two people approve the entries of the business map, and the check has nothing to say.
  * - Things of the example "everything", which has every field of the format, each beside the rest of its package. `NEXGILE_E2E_ALL_FIELDS=1`
  *   makes all 30 of them (about eight minutes), and otherwise those with the most kinds of fields: run it after a change of the forms.
+ * - With the keyboard alone, the focus stays in the form when an entry is added, renamed, moved and taken away.
  */
 import { filePath, partOfPath, type PartName } from '@nexgile/agent-spec/schema'
 import { lookAt, type PackageFiles } from '@nexgile/agent-spec/files'
@@ -112,6 +113,76 @@ test('a person makes the refund example from an empty project with the canvas al
   await expect(page.getByText('Book the refund').first()).toBeVisible()
   await expect(page.getByText(/to repair in this package/)).toHaveCount(0)
   await page.screenshot({ path: test.info().outputPath('approved.png') })
+})
+
+test('with the keyboard, the focus stays at the place of a change', async ({ page, org }) => {
+  const files = example('refund')
+  const project = await makeProject(page.request, org, 'Refund a customer', files)
+  await page.goto(projectPath(org, project))
+  const hand = new ByHand(page, packageOf(files))
+  const field = (path: string) => page.locator(`[data-field="${path}"]`)
+  const entry = (path: string) => page.locator(`[data-entry="${path}"]`)
+  const lengthOf = (path: string) => expect(field(path).locator('[data-list]').first())
+
+  await hand.open('agents', 'letter-reader')
+  const [tools, addTool] = [field('tools'), field('tools').locator('[data-add]')]
+  await addTool.press('Enter')
+  await expect(field('tools.1').locator('select')).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(addTool).toBeFocused()
+  await page.keyboard.press('Enter')
+  await field('tools.1').locator('select').selectOption('read:get-refund')
+  await lengthOf('tools').toHaveAttribute('data-list', '2')
+  await expect(addTool, 'the next one can be added at once').toBeFocused()
+  await tools.locator('[data-entry-take]').last().press('Enter')
+  await lengthOf('tools').toHaveAttribute('data-list', '1')
+  await expect(addTool).toBeFocused()
+
+  // Words
+  await entry('output.properties.reason').locator('[data-open-entry]').press('Enter')
+  const words = 'output.properties.reason.enum'
+  for (const [index, word] of ['lost', 'stolen'].entries()) {
+    await (index === 0 ? field(words).locator('[data-add]').press('Enter') : page.keyboard.press('Enter'))
+    await expect(field(`${words}.${4 + index}`).locator('textarea')).toBeFocused()
+    await page.keyboard.type(word)
+    await page.keyboard.press('Control+Enter')
+    await lengthOf(words).toHaveAttribute('data-list', String(5 + index))
+    await expect(field(words).locator('[data-add]')).toBeFocused()
+  }
+  // A field that need not be there: the button that brings it back
+  await field('timeout').locator('[data-take]').press('Enter')
+  await expect(page.locator('[data-more-field="timeout"]')).toBeFocused()
+
+  // A new name, and on to its value with Tab. Somebody else can have the old name then
+  await hand.open('workflows', 'refund')
+  const nameIn = (path: string) => field(path).locator('input').first()
+  await nameIn('output.refundId').fill('refund')
+  await page.keyboard.press('Tab')
+  await expect(field('output.refund').locator(':is(input, textarea)').nth(1)).toBeFocused()
+  await nameIn('output.refund').fill('number')
+  await page.keyboard.press('Enter')
+  await expect(nameIn('output.number')).toBeFocused()
+  await field('output').locator('[data-new-name]').fill('refundId')
+  await page.keyboard.press('Enter')
+  await expect(field('output').locator('[data-named]')).toHaveAttribute('data-named', '2')
+  await expect(nameIn('output.refundId')).toHaveValue('refundId')
+  await expect(nameIn('output.number')).toHaveValue('number')
+  await field('output.refundId').locator('[data-entry-take]').press('Enter')
+  await expect(field('output').locator('[data-new-name]')).toBeFocused()
+
+  // The focus goes with an entry that is moved
+  await entry('triggers.1').locator('[data-entry-up]').press('Enter')
+  await expect(entry('triggers.0')).toContainText('from-mailbox')
+  await expect(entry('triggers.0').locator('[data-entry-down]')).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(entry('triggers.1')).toContainText('from-mailbox')
+  await expect(entry('triggers.1').locator('[data-entry-up]')).toBeFocused()
+
+  await expect(page.locator('[data-save-state]')).toHaveAttribute('data-save-state', 'saved')
+  const made = await newest(page, org, project)
+  expect(says(made, 'agents/letter-reader.yaml')).toMatchObject({ tools: ['read:get-invoice'], output: { properties: { reason: { enum: ['broken', 'late', 'wrong-item', 'other', 'lost', 'stolen'] } } } })
+  expect(says(made, 'agents/letter-reader.yaml')).not.toHaveProperty('timeout')
+  expect(Object.keys(says(made, 'workflows/refund.yaml').output as object)).toEqual(['number'])
 })
 
 // --- Every field of the format ----------------------------------------------------------------------------------------------------------

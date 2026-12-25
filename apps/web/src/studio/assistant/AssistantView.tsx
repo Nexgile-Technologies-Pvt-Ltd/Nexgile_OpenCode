@@ -171,7 +171,7 @@ function Assistant({ project, version, files, read, findings, onReload, client =
       <div className={SCROLLS} data-studio-assistant="" data-ready={about ? '' : undefined}>
         <div className="mx-auto flex w-full max-w-3xl min-w-0 flex-col gap-6">
           <div className="flex min-w-0 flex-col gap-1">
-            <h2 className="text-label-lg font-semibold">{t('studio.assistant.title')}</h2>
+            <h2 tabIndex={-1} className="text-label-lg font-semibold outline-none">{t('studio.assistant.title')}</h2>
             <p className="text-label">{t('studio.assistant.intro')}</p>
           </div>
           {aboutError !== null && <Problem error={aboutError} onRetry={() => void store.readAbout()} />}
@@ -204,7 +204,7 @@ function Assistant({ project, version, files, read, findings, onReload, client =
         <div className="flex min-w-0 items-start gap-2 border-b border-border px-3 py-2 sm:px-4">
           <div className="min-w-0 flex-1">
             <ShellLink href={pathOfChat(null)} className={LINK} data-all-chats="">{t('studio.assistant.allChats')}</ShellLink>
-            <h2 dir="auto" className="line-clamp-2 text-label-sm font-semibold wrap-anywhere">{summary?.title ?? t('studio.assistant.title')}</h2>
+            <h2 tabIndex={-1} dir="auto" className="line-clamp-2 text-label-sm font-semibold outline-none wrap-anywhere">{summary?.title ?? t('studio.assistant.title')}</h2>
           </div>
           {summary && (
             <DeleteChat

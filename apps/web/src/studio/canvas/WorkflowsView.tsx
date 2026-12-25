@@ -38,7 +38,7 @@ function ReadWorkflows({ project, files, read, findings }: ProjectViewProps) {
   if (!shown) {
     return (
       <div className="flex flex-1 flex-col items-center gap-2 px-4 py-12 text-center" data-no-workflow="">
-        <h2 className="text-label-lg font-semibold">{t('studio.canvas.noWorkflowTitle')}</h2>
+        <h2 tabIndex={-1} className="text-label-lg font-semibold outline-none">{t('studio.canvas.noWorkflowTitle')}</h2>
         <p className="max-w-md text-label text-secondary">{t('studio.canvas.noWorkflow')}</p>
         <InCode hrefOf={hrefOfLine}><Findings findings={findings} /></InCode>
       </div>

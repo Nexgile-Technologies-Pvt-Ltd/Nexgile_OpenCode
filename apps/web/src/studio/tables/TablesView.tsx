@@ -56,7 +56,7 @@ export default function TablesView({ project, version, files, read, findings, ma
       <div className="mx-auto flex w-full max-w-4xl min-w-0 flex-col gap-4 text-label">
         <div className="flex min-w-0 flex-wrap items-start gap-x-4 gap-y-2">
           <div className="flex min-w-0 flex-1 basis-72 flex-col gap-1">
-            <h2 className="font-semibold">{t('studio.tables.title')}</h2>
+            <h2 tabIndex={-1} className="font-semibold outline-none">{t('studio.tables.title')}</h2>
             <p className="text-secondary">{t('studio.tables.about')}</p>
           </div>
           {mayEdit && <PrimaryButton onClick={() => setMaking(true)} data-new-table=""><Plus aria-hidden="true" className="size-4 shrink-0" />{t('studio.tables.new.open')}</PrimaryButton>}

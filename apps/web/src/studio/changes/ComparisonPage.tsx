@@ -63,7 +63,7 @@ export function ComparisonPage({ client, orgId, orgSlug, projectId, pair: { from
     <div className="flex min-w-0 flex-1 flex-col min-[50rem]:min-h-0" data-comparison={`${from ?? 0}-${to}`} data-comparison-form={form} data-ready={comparison ? '' : undefined}>
       <div className="flex min-w-0 flex-col gap-2 border-b border-border bg-background px-3 py-3 sm:px-4">
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <h2 className="text-label-lg font-semibold">{from === null ? t('studio.changes.title.whole', { version: to }) : t('studio.changes.title.pair', { from, to })}</h2>
+          <h2 tabIndex={-1} className="text-label-lg font-semibold outline-none">{from === null ? t('studio.changes.title.whole', { version: to }) : t('studio.changes.title.pair', { from, to })}</h2>
           <nav aria-label={t('studio.changes.form.label')} className="flex min-w-0 flex-wrap gap-1">
             {FORMS.map((name) => {
               const { label, icon: Icon } = VIEWS[name]

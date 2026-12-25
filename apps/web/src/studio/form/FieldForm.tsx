@@ -4,12 +4,13 @@
  * What is written and what has to be there is shown, everything else is offered below as "More". Nothing is filled in for the person, and a
  * field that this version does not know is shown and stays as it is. Each finished change is one call of `onSet`.
  */
-import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowDown, ArrowUp, ChevronRight, CircleHelp, Plus, X } from 'lucide-react'
 import { formAt, isSettled, isWord, newEntry, textOfValue, valueInWay, waysOfEntry, type FormField } from '@nexgile/agent-spec/forms'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
 import { FIELD_NAME_PATTERN, ID_PATTERN, type Json, type PartName, type StepPath } from '@nexgile/agent-spec/schema'
+import { focusSoon, isFocusLost } from '@nexgile/ui/focus-soon'
 import { FOCUS } from '../changes/parts'
 import { AnyInput, ChoiceInput, CONTROL, NumberInput, TextInput, type ControlProps } from './inputs'
 import { partWord } from '../edit/things'
@@ -93,6 +94,13 @@ function useFocusOn() {
   return { root, focusOn: (path: StepPath) => { wanted.current = keyOf(path) } }
 }
 
+/**
+ * What had the focus may be gone after a change: the focus goes to the last thing in the group that `what` names then. A group inside this
+ * one has such things too, and stands before its own.
+ */
+const whenLost = (group: RefObject<HTMLElement>, what: string) =>
+  focusSoon(() => (isFocusLost() ? [...(group.current?.querySelectorAll<HTMLElement>(what) ?? [])].at(-1) : null))
+
 export interface FieldFormProps extends FormContext {
   /** The place that is shown: a step, or a whole file. */
   field: FormField
@@ -115,7 +123,7 @@ export function FieldForm({ field, title, first, last, opened, ...context }: Fie
 
 // --- One field -------------------------------------------------------------------------------------------------------------------------
 
-function Row({ field, group, isOpened = false }: { field: FormField; group?: FormField; isOpened?: boolean }) {
+function Row({ field, group, isOpened = false, onTaken }: { field: FormField; group?: FormField; isOpened?: boolean; onTaken?(): void }) {
   const { t } = useTranslation()
   const keyOf = useKeyOf()
   const form = useForm()
@@ -142,7 +150,7 @@ function Row({ field, group, isOpened = false }: { field: FormField; group?: For
           </button>
         )}
         {(canTake || (isOpened && field.value !== undefined && !field.isRequired)) && !form.disabled && (
-          <button type="button" aria-label={t('studio.form.take', { name: label })} title={t('studio.form.take', { name: label })} onClick={() => form.onSet(field.path, undefined, label)} className={`${SMALL} ms-auto`} data-take="">
+          <button type="button" aria-label={t('studio.form.take', { name: label })} title={t('studio.form.take', { name: label })} onClick={() => { form.onSet(field.path, undefined, label); onTaken?.() }} className={`${SMALL} ms-auto`} data-take="">
             <X aria-hidden="true" className="size-3.5" />
           </button>
         )}
@@ -289,9 +297,11 @@ function Fields({ field, fields, first = [], last = [], opened: atOnce = [] }: {
     if (holdsSteps(one)) onSet(one.path, { steps: [] }, labelOf(one, field))
     focusOn(one.path)
   }
+  // An empty field that stays, or the button that brings it back
+  const onTaken = (one: FormField) => whenLost(root, `[data-field="${CSS.escape(keyOf(one.path))}"] :is(input, select, textarea), [data-more-field="${CSS.escape(String(one.name))}"]`)
   return (
     <div ref={root} className="flex min-w-0 flex-col gap-3">
-      {all.filter(isShown).map((one) => (one.isUnknown ? <Unknown key={keyOf(one.path)} field={one} /> : <Row key={keyOf(one.path)} field={one} group={field} isOpened={opened.has(keyOf(one.path))} />))}
+      {all.filter(isShown).map((one) => (one.isUnknown ? <Unknown key={keyOf(one.path)} field={one} /> : <Row key={keyOf(one.path)} field={one} group={field} isOpened={opened.has(keyOf(one.path))} onTaken={() => onTaken(one)} />))}
       {more.length > 0 && !disabled && (
         <div className="flex min-w-0 flex-wrap gap-1.5" role="group" aria-label={t('studio.form.more')} data-more="">
           {more.map((one) => (
@@ -357,16 +367,21 @@ function List({ field, input, label }: { field: FormField; input: Extract<FormFi
   const [open, setOpen] = useState<number | null>(null)
   const [isAdding, setIsAdding] = useState(false)
   const isFull = input.most !== undefined && items.length >= input.most
+  /** To the button for the next one. A list that is full has none. */
+  const toNext = () => whenLost(root, '[data-add], [data-entry-take]')
   const take = (index: number) => {
     onSet([...path, index], undefined, label)
     setOpen(null)
-    focusOn(path)
+    toNext()
   }
   const move = (index: number, by: 1 | -1) => {
     const moved = [...values]
     moved.splice(index + by, 0, ...moved.splice(index, 1))
     onSet(path, moved, label)
     setOpen(open === index ? index + by : open)
+    // The focus goes with it, so that a second press moves the same one again
+    const heading = `[data-entry="${CSS.escape(keyOf([...path, index + by]))}"] > div:first-child`
+    focusSoon(() => root.current?.querySelector<HTMLElement>(`${heading} > [data-entry-${by < 0 ? 'up' : 'down'}]:enabled`) ?? root.current?.querySelector<HTMLElement>(`${heading} > :is([data-entry-up], [data-entry-down]):enabled`))
   }
   const add = (way?: string) => {
     onSet(next, newEntry(files, file, path, way), label)
@@ -395,8 +410,8 @@ function List({ field, input, label }: { field: FormField; input: Extract<FormFi
           : <div key={index} className="flex min-w-0 items-start gap-1" data-field={keyOf(item.path)}><div className="min-w-0 flex-1"><Single field={item} label={`${label}: ${index + 1}`} /></div>{buttons(index, name)}</div>
       })}
       {isAdding && !isOfGroups && (
-        <div data-field={keyOf(next)} onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); setIsAdding(false); focusOn(path) } }}>
-          <NewSimple path={path} index={items.length} label={t('studio.form.addTo', { name: label })} onDone={() => setIsAdding(false)} />
+        <div data-field={keyOf(next)} onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); setIsAdding(false); toNext() } }}>
+          <NewSimple path={path} index={items.length} label={t('studio.form.addTo', { name: label })} onDone={() => { setIsAdding(false); toNext() }} />
         </div>
       )}
       {!disabled && !isFull && !isAdding && (
@@ -455,6 +470,9 @@ function Named({ field, input, label }: { field: FormField; input: Extract<FormF
   const [open, setOpen] = useState<string | null>(null)
   const [name, setName] = useState('')
   const [wrong, setWrong] = useState<string | null>(null)
+  /** What an entry is for the page: it stays the same one under its new name, with the focus and what is just written in it. */
+  const keys = useRef(new Map<string, string>())
+  const keyOfEntry = (one: string) => keys.current.get(one) ?? one
   /** Why this cannot be a name here, or null. */
   const problemOf = (wanted: string, own?: string): string | null =>
     !NAME_FORMS[input.form].test(wanted) ? t(`studio.form.nameForm.${input.form}`) : wanted !== own && Object.hasOwn(values, wanted) ? t('studio.form.nameTaken', { name: wanted }) : null
@@ -474,6 +492,8 @@ function Named({ field, input, label }: { field: FormField; input: Extract<FormF
     if (problemOf(to, from)) return false
     if (onSet(path, Object.fromEntries(Object.entries(values).map(([one, value]) => [one === from ? to : one, value])), label) === false) return false
     if (open === from) setOpen(to)
+    // Another one can have the name that is free now
+    keys.current.set(to, keyOfEntry(from)).set(from, `${from}\u0000${keys.current.size}`)
     return true
   }
   return (
@@ -483,12 +503,12 @@ function Named({ field, input, label }: { field: FormField; input: Extract<FormF
         const isGroup = one.ways.length > 0 || one.input.kind === 'group' || one.input.kind === 'open'
         const own = String(one.name)
         // The fields of an input are there or not, and have their names from what gets them
-        if (!one.isFree && !isGroup) return <Row key={own} field={one} group={field} />
-        const take = !disabled && one.isFree && one.value !== undefined && <button type="button" aria-label={t('studio.form.takeEntry', { name: own })} title={t('studio.form.takeEntry', { name: own })} onClick={() => { onSet(one.path, undefined, label); focusOn(path) }} className={SMALL} data-entry-take=""><X aria-hidden="true" className="size-3.5" /></button>
+        if (!one.isFree && !isGroup) return <Row key={keyOfEntry(own)} field={one} group={field} />
+        const take = !disabled && one.isFree && one.value !== undefined && <button type="button" aria-label={t('studio.form.takeEntry', { name: own })} title={t('studio.form.takeEntry', { name: own })} onClick={() => { onSet(one.path, undefined, label); whenLost(root, '[data-new-name]') }} className={SMALL} data-entry-take=""><X aria-hidden="true" className="size-3.5" /></button>
         const naming = one.isFree && <NameOfEntry name={own} disabled={disabled} problemOf={problemOf} onRename={(to) => rename(own, to)} />
-        if (!isGroup) return <div key={own} className="flex min-w-0 items-end gap-1" data-field={keyOf(one.path)}><div className="w-2/5 min-w-0">{naming}</div><div className="min-w-0 flex-1"><Single field={one} label={own} /></div>{take}</div>
+        if (!isGroup) return <div key={keyOfEntry(own)} className="flex min-w-0 items-end gap-1" data-field={keyOf(one.path)}><div className="w-2/5 min-w-0">{naming}</div><div className="min-w-0 flex-1"><Single field={one} label={own} /></div>{take}</div>
         return (
-          <Entry key={own} path={one.path} title={one.title ?? own} about={one.way ? wayWord(t, one.ways.map((way) => way.id), one.way, one.path) : undefined} isOpen={open === own} onOpen={(isOpen) => setOpen(isOpen ? own : null)} buttons={take}>
+          <Entry key={keyOfEntry(own)} path={one.path} title={one.title ?? own} about={one.way ? wayWord(t, one.ways.map((way) => way.id), one.way, one.path) : undefined} isOpen={open === own} onOpen={(isOpen) => setOpen(isOpen ? own : null)} buttons={take}>
             <div className="flex min-w-0 flex-col gap-3" data-field={keyOf(one.path)}>{naming}{one.ways.length > 0 ? <Row field={{ ...one, title: labelOf({ ...one, title: undefined, isFree: false, name: 'type', path: [...one.path, 'type'] }) }} /> : <Input field={one} label={own} />}</div>
           </Entry>
         )

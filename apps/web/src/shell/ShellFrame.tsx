@@ -9,10 +9,12 @@
  * WEB-12: landmarks `header`, `nav` (the products', the organisation switcher's, and each settings page's own) and `main#main`, and a
  * "Skip to main content" link before them, which moves focus into `main`. WEB-01 focuses a page's heading when the page
  * shows, so that a screen reader names it; Tab from there would pass the link, which comes before the header. While the
- * page's heading still has the focus, Tab goes to the link instead, as it does from the page's start.
+ * page's heading still has the focus, Tab goes to the link instead, as it does from the page's start. A heading that has the
+ * focus because something below it is gone (`keepFocusIn`) is no page's start.
  */
 import { type ReactNode, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
+import { keepFocusIn, STAND_IN } from '@nexgile/ui/focus-when-gone'
 import { UpdatedBanner } from '../legal/UpdatedBanner'
 import { BetaBadge } from './BetaBadge'
 import { HelpMenu } from './HelpMenu'
@@ -23,12 +25,15 @@ export function ShellFrame({ children, headerEnd }: { children: ReactNode; heade
   const { t } = useTranslation()
   const productName = t('web.shell.productName')
   const skip = useRef<HTMLAnchorElement>(null)
+  const main = useRef<HTMLElement>(null)
   useEffect(dismissSelectOnScroll, [])
+  // After an answer that took the place of a form, or a link to another view, the focus is at what is there now
+  useEffect(() => keepFocusIn(main.current!), [])
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if (event.key !== 'Tab' || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey || event.defaultPrevented) return
       const active = document.activeElement
-      if (active?.tagName !== 'H1' || !document.getElementById('main')?.contains(active)) return
+      if (active?.tagName !== 'H1' || active.hasAttribute(STAND_IN) || !document.getElementById('main')?.contains(active)) return
       event.preventDefault()
       skip.current?.focus()
     }
@@ -74,7 +79,7 @@ export function ShellFrame({ children, headerEnd }: { children: ReactNode; heade
         </div>
       </header>
       <UpdatedBanner />
-      <main id="main" tabIndex={-1} className="min-h-0 flex-1 overflow-auto outline-none">{children}</main>
+      <main ref={main} id="main" tabIndex={-1} className="min-h-0 flex-1 overflow-auto outline-none">{children}</main>
     </div>
   )
 }

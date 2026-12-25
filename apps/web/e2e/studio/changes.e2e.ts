@@ -7,6 +7,7 @@
  * - 30 changes: the raised limit is in view without scrolling. 200 files: open in under 2 seconds. 500 changes, and a text of 20,000 characters.
  * - 60 changes of one person are one line that opens (#1505), and two people who take turns get lines of their own, also more than one page of them.
  * - A phone (320 px) and a browser at 200%; a viewer; another organisation.
+ * - With the keyboard, a link leads to the heading of what it shows.
  */
 import type { APIRequestContext, Page } from '@playwright/test'
 import type { StudioSaved } from '@nexgile/platform-client'
@@ -228,6 +229,33 @@ async function openingMs(page: Page, version: number): Promise<number> {
     document.querySelector<HTMLElement>(`[data-what-changed="${version}"]`)!.click()
   }), version)
 }
+
+test('with the keyboard, each way between the versions leads to the heading of what is there then', async ({ page, org }) => {
+  const first = refund()
+  const project = await makeProject(page.request, org, 'Refund a customer', list(first))
+  await save(page.request, org, project, 1, first, raisedLimit(first))
+  await page.goto(versionsPath(org, project))
+  const heading = (name: string) => page.getByRole('heading', { level: 2, name, exact: true })
+  const versions = heading(en('studio.changes.versions.title'))
+  await openSitting(page, '1-2')
+  // By its number, from the list to what the version changed, turned round, and back
+  await page.locator('[data-what-changed="2"]').press('Enter')
+  await expect(heading(en('studio.changes.title.pair', { from: 1, to: 2 }))).toBeFocused()
+  await page.locator('[data-swap]').press('Enter')
+  await expect(heading(en('studio.changes.title.pair', { from: 2, to: 1 }))).toBeFocused()
+  await page.locator('[data-all-versions]').press('Enter')
+  await expect(versions).toBeFocused()
+  await page.locator('[data-choose-version="to"]').press('Enter')
+  await expect(heading(en('studio.changes.title.pair', { from: 1, to: 2 }))).toBeFocused()
+  // Another view of the same: the way there stays, and keeps the focus
+  await page.locator('[data-comparison-view="files"]').press('Enter')
+  await expect(page.locator('[data-changed-file]')).toHaveCount(1)
+  await expect(page.locator('[data-comparison-view="files"]')).toBeFocused()
+  await page.goBack()
+  await page.goBack()
+  await expect(versions).toBeVisible()
+  await expect(versions).toBeFocused()
+})
 
 test('30 changes: the raised limit is there without scrolling. 200 files open in under 2 seconds', async ({ page, org }) => {
   const project = await makeProject(page.request, org, '30 changes', list(refund()))
