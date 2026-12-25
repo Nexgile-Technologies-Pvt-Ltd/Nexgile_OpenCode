@@ -525,6 +525,18 @@ describe('suggest_knowledge_change', () => {
     })
   })
 
+  test('a further item of a list is an item of its own, not words of the one before it', async () => {
+    const note = await noteOf(f.project.id, 'Steps.md', '# Steps\n\n1. Page the engineer.\n2. Write the report.\n', true)
+    const item = { file: note.id, kind: 'insert', quote: { exact: '2. Write the report.' }, note: 'One step more' }
+    await as(f.people.editor, CLIENTS.notes, async (c) => {
+      const taken = await call(c, 'suggest_knowledge_change', { ...item, text: '\n2. Tell the customer.' })
+      expect([codeOf(taken), messageOf(taken)]).toEqual(['invalid_input', expect.stringContaining('Number the new one 3')])
+      const made = ok(await call(c, 'suggest_knowledge_change', { ...item, text: '\n3. Tell the customer.' })).structuredContent.suggestion
+      const [row] = (await w.t.admin`select after_text from spec_suggestions where id = ${made.id}`) as Array<{ after_text: string }>
+      expect(row!.after_text).toBe('Tell the customer.')
+    })
+  })
+
   test('on a note written before KB-3: its document is made from its text first, then the suggestion is on it', async () => {
     const note = await noteOf(f.project.id, 'Old handbook.md', '# Old handbook\n\nShip on Tuesdays.\n', false)
     expect(note.documentId).toBeNull()

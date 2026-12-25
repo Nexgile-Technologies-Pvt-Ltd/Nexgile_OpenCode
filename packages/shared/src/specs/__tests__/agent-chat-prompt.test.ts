@@ -963,6 +963,9 @@ describe('agentChatDocumentSections (AGT-2.2)', () => {
     expect(agentChatDocumentSections('# Billing service\n\nWhat it does.\n\n## Overview\n\nx\n\n## Components\n\ny')).toEqual(['What it does.', '## Overview\n\nx', '## Components\n\ny']);
     expect(agentChatDocumentSections('\n# Billing service\n\n## Overview\n\nx')).toEqual(['## Overview\n\nx']);
     expect(agentChatDocumentSections('# Only a title')).toEqual([]);
+    // a note starts empty: nothing else holds its title
+    expect(agentChatDocumentSections('# Runbook\n\n## Before\n\nx', undefined, { keepTitle: true })).toEqual(['# Runbook', '## Before\n\nx']);
+    expect(agentChatDocumentSections('# Only a title', undefined, { keepTitle: true })).toEqual(['# Only a title']);
     // no title: a lone section, and the first of several
     expect(agentChatDocumentSections('## Overview\n\n### Detail\n\nx')).toEqual(['## Overview', '### Detail\n\nx']);
     expect(agentChatDocumentSections('# One\nx\n# Two\ny')).toEqual(['# One\nx', '# Two\ny']);

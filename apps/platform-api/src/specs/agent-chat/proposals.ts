@@ -510,6 +510,7 @@ const codeProposed = (code: ProposalCode, connected: ReadonlySet<string>): Check
  * the document in order, as the person's chat agent. A section that cannot be placed is skipped; a refusal of the
  * suggestions service (a limit, a pause, the kill switch, the document gone) skips the rest. TRC-1: `sources` of the
  * text go with the section that holds their place (`kind`: the document's); `sourcesLeft` counts those that did not.
+ * `keepTitle`: the document is empty, so the title the text begins with goes into it too.
  */
 export async function suggestSections(
   suggestions: SuggestionsEnv,
@@ -519,8 +520,9 @@ export async function suggestSections(
   markdown: string,
   log: (reason: string) => void,
   named: { kind: SpecDocumentKind; sources: readonly SourceOfText[] } | null = null,
+  options: { keepTitle?: boolean } = {},
 ): Promise<{ ids: string[]; skipped: number; sourcesLeft: number }> {
-  const sections = agentChatDocumentSections(markdown, AGENT_CHAT_LIMITS.sectionsPerDocument)
+  const sections = agentChatDocumentSections(markdown, AGENT_CHAT_LIMITS.sectionsPerDocument, options)
   const sources = named && named.sources.length > 0 ? sourcesByPart(named.sources, sections, named.kind) : null
   const ids: string[] = []
   let skipped = 0

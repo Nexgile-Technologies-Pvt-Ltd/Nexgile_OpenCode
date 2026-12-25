@@ -483,8 +483,9 @@ function frontMatterLines(lines: readonly string[]): number {
  * the document has already: it is left out. Text before the first such heading is a section of its own; blank sections
  * are left out. At most `max` sections: the rest joins the last one.
  * Front matter is no section: the document has its own, with what the proposal says of its kind, scope and language.
+ * `keepTitle`: the document has none yet (a knowledge note starts empty), so the title is a section too.
  */
-export function agentChatDocumentSections(markdown: string, max: number = Number.POSITIVE_INFINITY): string[] {
+export function agentChatDocumentSections(markdown: string, max: number = Number.POSITIVE_INFINITY, { keepTitle = false }: { keepTitle?: boolean } = {}): string[] {
   const lines = markdown.replace(/\r\n?/g, '\n').split('\n');
   lines.splice(0, frontMatterLines(lines));
   const levels: Array<number | null> = [];
@@ -511,7 +512,7 @@ export function agentChatDocumentSections(markdown: string, max: number = Number
   const lone = used.filter((l) => l === top).length === 1 && levels[firstLine] === top;
   if (lone) {
     const deeper = used.filter((l) => l > top);
-    if (top === 1) lines[firstLine] = '';
+    if (top === 1 && !keepTitle) lines[firstLine] = '';
     if (deeper.length > 0) top = Math.min(...deeper);
   }
   const sections: string[] = [];

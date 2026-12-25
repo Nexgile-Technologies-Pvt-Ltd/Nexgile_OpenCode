@@ -106,8 +106,15 @@ export const createKnowledgeNoteTool = defineSpecsTool('create_knowledge_note', 
   }
   const documentId = file.documentId
   if (!documentId) throw new McpToolFailure('unavailable', 'The note was made without its document: try suggest_knowledge_change on it.')
-  const { ids, skipped } = await suggestSections(suggestionsEnvOf(deps), changeActorOf(ctx), found.org.id, documentId, input.markdown, (reason) =>
-    ctx.log.info('A section of a coding agent note was not suggested', { event: 'mcp.knowledge_note_section_skipped', reason }),
+  const { ids, skipped } = await suggestSections(
+    suggestionsEnvOf(deps),
+    changeActorOf(ctx),
+    found.org.id,
+    documentId,
+    input.markdown,
+    (reason) => ctx.log.info('A section of a coding agent note was not suggested', { event: 'mcp.knowledge_note_section_skipped', reason }),
+    null,
+    { keepTitle: true },
   )
   const url = knowledgeNoteUrl(deps, found.org.slug, documentId)
   const left = skipped > 0 ? ` ${skipped} section${skipped === 1 ? ' was' : 's were'} not suggested (a limit or a section that cannot be placed).` : ''
