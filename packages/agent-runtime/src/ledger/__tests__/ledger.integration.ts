@@ -271,6 +271,25 @@ describe('the end of an attempt', () => {
     expect(await w.ledger.settle('finance', c.attemptId, { state: 'done', output: null }, by)).toMatchObject({ state: 'done', settledBy: by })
   })
 
+  test('a call that has left is not given back: another worker sent it meanwhile, so the key and the amount stay taken', async () => {
+    const l = limit('100.00')
+    const claim = refund({ limits: [l] })
+    const a = await sent(claim)
+    const problem = { code: 'stopped', message: 'A person stopped it.' }
+    expect(await w.ledger.giveBack('finance', a.attemptId, problem)).toMatchObject({ state: 'sent', problem: null })
+    expect(await w.ledger.claim(claim)).toMatchObject({ kind: 'exists', attempt: { attemptId: a.attemptId, state: 'sent' } })
+    expect(await used(l)).toBe('100 reserved, 0 spent')
+    await w.ledger.settle('finance', a.attemptId, { state: 'done', output: null })
+    expect((await w.ledger.giveBack('finance', a.attemptId, problem)).state).toBe('done')
+    expect(await used(l)).toBe('0 reserved, 100 spent')
+  })
+
+  test('nothing can be seen of a call that never left', async () => {
+    const a = claimed(await w.ledger.claim(refund()))
+    for (const from of ['answer', 'check'] as const) await expect(w.ledger.saw('finance', a.attemptId, NOT_THERE, from)).rejects.toThrow(LedgerRefused)
+    expect((await w.ledger.get('finance', a.attemptId))!.state).toBe('claimed')
+  })
+
   test('an answer that proves nothing leaves it open; a look too early that shows nothing is no proof', async () => {
     const l = limit('100.00')
     const a = await sent(refund({ limits: [l] }))
@@ -411,6 +430,16 @@ describe('the end of an attempt', () => {
     })
   })
 
+  test('the system says that it did it, and that answer cannot be kept: a look that finds the work later does not hide that', async () => {
+    const noRoom = w.newLedger({ store: { ...w.t.store, keep: () => Promise.reject(new Error('the bucket is full')) } })
+    const a = await sent(refund())
+    expect(await noRoom.saw('finance', a.attemptId, { saw: 'said_done', output: { refund: 'rf-1' }, notes: ['booked twice in the list'] }, 'answer')).toMatchObject({ kind: 'same', attempt: { state: 'sent', isAnswered: true, output: null, notes: [] } })
+    expect(await w.ledger.saw('finance', a.attemptId, { saw: 'happened', output: { found: 'rf-1' } }, 'check')).toMatchObject({
+      kind: 'settled',
+      attempt: { state: 'done', output: null, notes: ['booked twice in the list'], problem: { code: 'output_not_kept' } },
+    })
+  })
+
   test('every kind of JSON value comes back as it was', async () => {
     for (const output of [null, true, 0, 'text', '"quoted"', '{"a":1}', [], {}, [[1], { a: null }]]) {
       const a = await sent(refund({ input: { value: output } }))
@@ -453,6 +482,57 @@ describe('what a stopped process leaves behind', () => {
     expect(await used(l)).toBe('0 reserved, 0 spent')
     await expect(w.ledger.send('finance', a.attemptId)).rejects.toThrow(LedgerRefused)
   })
+
+  test('the old claims are found and ended one after the other: one that is sent in between keeps its key, and one that cannot be ended is named and not counted', async () => {
+    const world = await ledgerWorld()
+    try {
+      const l = limit('100.00')
+      const ids: string[] = []
+      for (let i = 0; i < 4; i++) {
+        ids.push(claimed(await world.ledger.claim(refund({ limits: [l] }))).attemptId)
+        world.clock.forward(1)
+      }
+      world.clock.forward(10 * MINUTE)
+      // the last one is young
+      ids.push(claimed(await world.ledger.claim(refund())).attemptId)
+      const failures: Array<[string, string]> = []
+      let looks = 0
+      const inArea: typeof world.t.store.inArea = async (...args) => {
+        const found = await world.t.store.inArea(...args)
+        if (looks++ === 0) await world.ledger.send('finance', ids[1]!)
+        return found
+      }
+      const sweep = world.newLedger({
+        store: { ...world.t.store, inArea },
+        onChange: async (_, { attempt }) => {
+          if (attempt.id === ids[2]) throw new Error('the record is full')
+        },
+      })
+      expect(await sweep.endStaleClaims('finance', 10 * MINUTE, { onFailure: (id, err) => failures.push([id, String(err)]) })).toBe(2)
+      expect(await Promise.all(ids.map(async (id) => (await world.ledger.get('finance', id))!.state))).toEqual(['failed', 'sent', 'claimed', 'failed', 'claimed'])
+      expect(failures).toEqual([[ids[2]!, 'Error: the record is full']])
+      expect((await world.ledger.used('finance', l)).reserved).toBe('200')
+    } finally {
+      await world.drop()
+    }
+  })
+
+  test('after a database came back from a backup nobody knows whether an old claim left: it counts as sent, and is looked for at once', async () => {
+    const world = await ledgerWorld()
+    try {
+      const l = limit('100.00')
+      const claim = refund({ limits: [l] })
+      const { attemptId } = claimed(await world.ledger.claim(claim))
+      world.clock.forward(10 * MINUTE + 1)
+      expect(await world.ledger.endStaleClaims('finance', 10 * MINUTE, { mayHaveLeft: true })).toBe(1)
+      expect(await world.ledger.get('finance', attemptId)).toMatchObject({ state: 'sent', sent: 1, answerBy: world.clock.now(), problem: null })
+      expect(await world.ledger.due('finance')).toEqual([attemptId])
+      expect((await world.ledger.claim(claim)).kind).toBe('exists')
+      expect((await world.ledger.used('finance', l)).reserved).toBe('100')
+    } finally {
+      await world.drop()
+    }
+  })
 })
 
 describe('the database holds it too', () => {
@@ -490,6 +570,31 @@ describe('the database holds it too', () => {
     await expect(strict.settle('finance', a.attemptId, { state: 'done', output: null })).rejects.toThrow('the record is full')
     expect((await w.ledger.get('finance', a.attemptId))!.state).toBe('sent')
     expect(await used(l)).toBe('100 reserved, 0 spent')
+  })
+
+  test('each change is told once, with the attempt as it is after it; what changes nothing is not told', async () => {
+    const told: string[] = []
+    const teller = w.newLedger({
+      onChange: async (_, change) => {
+        told.push(`${change.what} ${change.attempt.state} ${change.attempt.sent}`)
+      },
+    })
+    const claim = refund({ keyIsSent: true })
+    const { attemptId } = claimed(await teller.claim(claim, { note: { place: 'step-2' } }))
+    await teller.claim(claim)
+    await teller.send('finance', attemptId, { answerWithinMs: 30_000 })
+    await teller.send('finance', attemptId, { answerWithinMs: 30_000 })
+    await teller.saw('finance', attemptId, UNCLEAR, 'check')
+    w.clock.forward(30_000 + LATE_ANSWER_MS)
+    await teller.saw('finance', attemptId, UNCLEAR, 'check')
+    const { saw: _, ...looked } = said
+    await teller.cannotTell('finance', attemptId, looked)
+    await teller.answer('finance', attemptId, { ...said, saw: 'not_happened' })
+    await teller.answer('finance', attemptId, said)
+    for (let i = 0; i < 2; i++) await teller.saw('finance', attemptId, { saw: 'happened', output: 'rf-1' }, 'check')
+    expect(told).toEqual(['claimed claimed 0', 'sent sent 1', 'sent sent 2', 'ended unknown 2', 'looked_for unknown 2', 'ended failed 2', 'contradicted failed 2'])
+    // the note is for whoever goes on with it, from the first moment to the last
+    expect((await w.ledger.get('finance', attemptId))!.note).toEqual({ place: 'step-2' })
   })
 })
 

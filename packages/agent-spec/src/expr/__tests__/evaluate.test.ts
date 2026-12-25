@@ -65,6 +65,26 @@ describe('a value that is not what the package says is an error, and never becom
   })
 })
 
+describe('the currency of a result', () => {
+  const types: ExprTypes = { input: object({ a: { kind: 'money', currency: null, currencyField: 'c' }, c: text, b: { kind: 'money', currency: null, currencyField: 'd' }, d: text }) }
+  const values = { input: { a: '10.00', c: 'EUR', b: '5.00', d: 'USD' } }
+
+  test.each([
+    ['${input.a}', '10.00'], ['-${input.a}', '-10.00'], ['${input.a} * 3', '30.00'], ['3 * ${input.a}', '30.00'], ['${input.a} / 4', '2.50'],
+    ['${input.a} + ${input.a}', '20.00'], ['${input.a} - ${input.a}', '0.00'], ['round(${input.a} / 3, 2)', '3.33'], ['min(${input.a}, ${input.a} * 2)', '10.00'], ['max(${input.a}, ${input.a} * 2)', '20.00'],
+  ])('%s is an amount in euros, and cannot be compared with dollars', (source, value) => {
+    expect(run(source, types, values)).toMatchObject({ ok: true, value, type: { kind: 'money' }, currency: 'EUR' })
+    for (const both of [`(${source}) < ${'${input.b}'}`, `${'${input.b}'} == (${source})`, `(${source}) + ${'${input.b}'}`]) expect(run(both, types, values)).toMatchObject({ ok: false, problem: { code: 'wrong_currency' } })
+  })
+
+  test('how many times an amount fits into another is a number, and so is the number of an amount', () => {
+    for (const [source, value] of [['${input.a} / (${input.a} * 2)', '0.50'], ['decimal(${input.a})', '10.00']] as const) {
+      const result = run(source, types, values)
+      expect(result).toEqual({ ok: true, value, type: { kind: 'decimal' } })
+    }
+  })
+})
+
 describe('a step without a result', () => {
   const types: ExprTypes = { steps: { 'read-invoice': { type: object({ total: decimal }), optional: true } } }
   test('skipped: is_missing is true, everything else is an error with the name of the step', () => {
