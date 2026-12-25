@@ -470,7 +470,7 @@ describe('the real process', () => {
 
       const slowStarted = Date.now()
       const slow = fetch(`http://127.0.0.1:${publicPort}/api/v1/test/slow?ms=2000`)
-      await Bun.sleep(150)
+      await p.waitFor((e) => e.event === 'slow_started', 5000)
 
       const signalled = Date.now()
       p.kill('SIGTERM')
@@ -514,7 +514,8 @@ describe('the real process', () => {
       processes.push(p)
       const { publicPort } = await p.waitForListening()
       const slow = fetch(`http://127.0.0.1:${publicPort}/api/v1/test/slow?ms=10000`).catch(() => null)
-      await Bun.sleep(200)
+      // the request has to be there, or the process has nothing to wait for and exits 0
+      await p.waitFor((e) => e.event === 'slow_started', 5000)
       p.kill('SIGTERM')
       await p.waitFor((e) => e.event === 'shutdown_started', 2000)
       const second = Date.now()

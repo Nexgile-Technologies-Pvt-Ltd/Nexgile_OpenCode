@@ -2,7 +2,7 @@
  * The real platform-api process (`main()`, signals, shutdown) with extra test routes and a test job kind, for
  * test/server.test.ts and the `*.integration.ts` tests. Run it from apps/platform-api.
  *
- * - `GET /api/v1/test/slow?ms=<n>` answers `{ ok: true }` after n milliseconds.
+ * - `GET /api/v1/test/slow?ms=<n>` writes the line `slow_started` and answers `{ ok: true }` after n milliseconds.
  * - `GET /api/v1/test/db-sleep?s=<n>` runs `select pg_sleep(n)` in a transaction (pool and statement timeouts).
  * - `GET /api/v1/test/limited` is limited to 10 requests per caller address per 60 s (shared rate limits).
  * - `POST /api/v1/test/audited` is audited as `org.updated` (the audit hook writes audit_events through PLT-10's AuditSink).
@@ -39,6 +39,7 @@ const slowHandler: HandlerDef = {
   rateLimit: { key: 'ip', limit: 1000, windowSeconds: 60 },
   audit: null,
   handle: async (_ctx, input) => {
+    console.info(JSON.stringify({ event: 'slow_started' }))
     await Bun.sleep((input.query as { ms: number }).ms)
     return { ok: true }
   },
