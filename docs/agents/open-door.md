@@ -85,6 +85,8 @@ One request of a customer, one letter, one ticket: that is a case. Your program 
 
 **Without the header, each call is a case of its own.** The run ends with the answer, or stays open while it waits for an approval. Nothing was read in the run of an action, so no action is checked against what the agent saw before.
 
+**An action that is done once for each case needs the header.** The package says what makes an action the same as an earlier one: its key. Most keys are made of the input, such as the number of the invoice, and then a call without the header is done once like every other. A key that names the case or the run, such as `${run.caseId}` of "close the month", has nothing to hold on to without the header: every call would be a new case, and the same call a second time would close the month a second time. So such an action is refused without the header (`bad_input`), and its description in the list of tools says that it needs one. A model cannot set a header. The program around it has to.
+
 ## Answers
 
 Each answer of a tool has a `state`, as text and as structured content:
@@ -93,12 +95,15 @@ Each answer of a tool has a `state`, as text and as structured content:
 | --- | --- | --- |
 | `done` | It is done, or it was done before with the same input. `output` is the result | Go on |
 | `waits_for_approval` | A person has to say yes first. Nothing has happened. `approvalId` names the request | Ask later with the tool `state_of_approval`. When the person has said yes, that call does the action and gives its result |
-| `refused` | A rule says no: `code` and `message` say which, such as `over_limit`, `stopped`, `data_changed` | Do not try it another way. Tell a person |
+| `refused` | A rule says no, and this call did nothing: `code` and `message` say which rule, such as `over_limit`, `stopped`, `data_changed` | Do not try it another way. Tell a person |
 | `needs_access` | An account that the call needs is not connected. Nothing has happened | Ask again later with the same input |
-| `failed` | Nothing happened. `code` and `message` say why | You may ask again |
-| `unknown` | The call left and no answer came. Nobody can say whether it happened. A person looks at it | Do not ask for it again, and do not try it another way |
+| `failed` | This call did nothing. `code` and `message` say why | You may ask again |
+| `not_known_yet` | The Runtime could not check now, for example because its database did not answer. This call did nothing, or nobody looked at what it did. **An earlier call for the same may have done it** | Do not tell anybody that it did not happen. Ask for the same again later: it is done at most once, and that call says how it stands |
+| `unknown` | The call left and no answer came. Nobody can say yet whether it happened. A person looks at it | Do not try it another way. Ask for the same again later to hear how it ended: nothing is sent a second time |
 
-`refused`, `failed` and `unknown` are marked as errors of the tool (`isError`), so a kit shows them to the model as such.
+`refused`, `failed`, `not_known_yet` and `unknown` are marked as errors of the tool (`isError`), so a kit shows them to the model as such.
+
+Only `done` says that something happened, and only `failed` and `refused` say that this call did nothing. `refused` says nothing about an earlier call either: when your program sends no case id and a stop holds, a call that was done before the stop is refused like a new one. With a case id, the same call again always gets the first result.
 
 **The same call again does nothing twice.** The same tool with the same input in the same case is the same request, however often it comes and in whatever order its fields stand. So when your kit gives up after its own timeout and tries again, the action is done once and both calls get the same answer.
 

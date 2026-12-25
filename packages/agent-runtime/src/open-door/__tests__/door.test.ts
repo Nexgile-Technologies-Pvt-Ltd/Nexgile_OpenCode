@@ -1,7 +1,9 @@
 /** The open door (ADK-7), in front of the gateway double: what an agent of another kit sees, and what becomes of its calls. */
 import { describe, expect, test } from 'bun:test'
-import { isCaseId, MOST_CASE_ID, requestKeyOf, type DoorAnswer, type OutsideAgent } from '../door.ts'
-import { CLERK, DIGEST, refund, world } from './world.ts'
+import { isCaseId, MAY_HAVE_HAPPENED, MOST_CASE_ID, NEEDS_CASE, requestKeyOf, type DoorAnswer, type OutsideAgent } from '../door.ts'
+import { CLERK, DIGEST, NOT_CHECKED, refund, world } from './world.ts'
+
+const UNKNOWN = 'Nobody can say yet whether this happened. A person looks at it. Do not ask for it in another way. Ask for the same again later to hear how it ended: nothing is sent a second time.'
 
 describe('what an outside agent sees', () => {
   test('the reads and actions that its file names, with the words and the schema of the package', async () => {
@@ -128,8 +130,56 @@ describe('a call', () => {
     w.next = 'refused'
     expect(await w.door.call(CLERK, { tool: 'book-refund', input: refund('inv-1', '10.00'), caseId: 'c' })).toMatchObject({ state: 'refused', code: 'invoice_closed' })
     w.next = 'not_known'
-    expect(await w.door.call(CLERK, { tool: 'book-refund', input: refund('inv-2', '10.00'), caseId: 'c' })).toEqual({ state: 'unknown', message: 'Nobody can say whether this happened. A person looks at it. Do not ask for it again.' })
+    expect(await w.door.call(CLERK, { tool: 'book-refund', input: refund('inv-2', '10.00'), caseId: 'c' })).toEqual({ state: 'unknown', message: UNKNOWN })
     expect(await w.door.call(CLERK, { tool: 'get-invoice', input: { invoiceId: 'inv-99' }, caseId: 'c' })).toEqual({ state: 'refused', code: 'not_found', message: 'There is no such invoice.' })
+  })
+
+  test('the gateway could not check: the answer never says that nothing happened, because an earlier call may have done it (#1465)', async () => {
+    const w = world()
+    const call = { tool: 'book-refund', input: refund('inv-1', '10.00'), caseId: 'c' }
+    const first = await w.door.call(CLERK, call)
+    expect(first).toMatchObject({ state: 'done' })
+    // the kit asks again after its timeout, and in this moment the ledger does not answer
+    w.cannotCheck = true
+    const second = await w.door.call(CLERK, call)
+    expect(second).toEqual({ state: 'not_known_yet', code: 'unavailable', message: `${NOT_CHECKED} ${MAY_HAVE_HAPPENED}` })
+    // not the words for "proven that nothing happened", which an agent would tell its user about a refund that is booked
+    expect(second.state).not.toBe('failed')
+    expect(second.state).not.toBe('refused')
+    expect(MAY_HAVE_HAPPENED).toBe('If you asked for the same before, it may have happened then. Only the same call again says how it stands: it is done at most once.')
+    // later the same call gives the first answer, and the money left once
+    w.cannotCheck = false
+    expect(await w.door.call(CLERK, call)).toEqual(first)
+    expect(w.booked).toEqual([refund('inv-1', '10.00')])
+  })
+
+  test('the gateway could not check a call that was never made: the same state, and asking again does it once', async () => {
+    const w = world()
+    w.cannotCheck = true
+    const call = { tool: 'book-refund', input: refund('inv-1', '10.00'), caseId: null }
+    expect(await w.door.call(CLERK, call)).toMatchObject({ state: 'not_known_yet', code: 'unavailable' })
+    expect(w.booked).toEqual([])
+    // the run of a call without a case does not stay open for it
+    expect(w.runs.runs.map(({ isOpen }) => isOpen)).toEqual([false])
+    w.cannotCheck = false
+    expect(await w.door.call(CLERK, call)).toMatchObject({ state: 'done' })
+    expect(w.booked.length).toBe(1)
+  })
+
+  test('nobody knows whether it happened: the words say how to hear the end, and the same call again sends nothing (#1465)', async () => {
+    const w = world()
+    w.next = 'not_known'
+    const call = { tool: 'book-refund', input: refund('inv-2', '10.00'), caseId: 'c' }
+    const first = await w.door.call(CLERK, call)
+    expect(first).toEqual({ state: 'unknown', message: UNKNOWN })
+    expect(UNKNOWN).toContain('Ask for the same again later to hear how it ended')
+    expect(UNKNOWN).toContain('Do not ask for it in another way')
+    expect(UNKNOWN).not.toContain('Do not ask for it again')
+    // following the words is safe: the same call again is the same answer, and the system is not asked a second time
+    expect(await w.door.call(CLERK, call)).toEqual(first)
+    expect(await w.door.call(CLERK, call)).toEqual(first)
+    expect(w.gateway.calls.filter(({ kind }) => kind === 'action').length).toBe(1)
+    expect(w.booked.length).toBe(1)
   })
 
   test('a stop holds at the next call, and after it the calls go on', async () => {
@@ -141,6 +191,55 @@ describe('a call', () => {
     expect(w.booked.length).toBe(1)
     w.stop(false)
     expect((await w.door.call(CLERK, { tool: 'book-refund', input: refund('inv-2', '10.00'), caseId: 'c' })).state).toBe('done')
+  })
+})
+
+describe('an action that is done once for each case (#1465)', () => {
+  /** The key of the action is the case, as "close the month" has it: the same case never does it twice. */
+  const onceForEachCase = () => {
+    const w = world()
+    w.pkg.actions['book-refund'] = { ...w.pkg.actions['book-refund']!, key: ['${run.caseId}'] }
+    return w
+  }
+
+  test('without a case id it is refused before anything begins, with words for the one who can change it, and twice is twice refused', async () => {
+    const w = onceForEachCase()
+    for (const _ of [1, 2]) {
+      expect(await w.door.call(CLERK, { tool: 'book-refund', input: refund('inv-1', '10.00'), caseId: null })).toEqual({ state: 'refused', code: 'bad_input', message: NEEDS_CASE })
+    }
+    expect(NEEDS_CASE).toBe('This is done once for each case, and this call names no case. Nothing has happened. The program that calls these tools has to send the id of the case with each request.')
+    // no run began, and the gateway was not asked: nothing is there that a second call could double
+    expect(w.runs.runs).toEqual([])
+    expect(w.gateway.requests).toEqual([])
+    expect(w.booked).toEqual([])
+  })
+
+  test('with a case id it goes to the gateway, and a read needs no case', async () => {
+    const w = onceForEachCase()
+    expect(await w.door.call(CLERK, { tool: 'book-refund', input: refund('inv-1', '10.00'), caseId: 'ticket-1' })).toMatchObject({ state: 'done' })
+    expect(await w.door.call(CLERK, { tool: 'get-invoice', input: { invoiceId: 'inv-1' }, caseId: null })).toMatchObject({ state: 'done' })
+    expect(w.booked.length).toBe(1)
+  })
+
+  test('the list says which tool needs a case: a key with something of the run in it, in each way to write it', async () => {
+    const w = world()
+    const needs = async (key: string[]) => {
+      w.pkg.actions['book-refund'] = { ...w.pkg.actions['book-refund']!, key }
+      return (await w.door.tools(CLERK)).map(({ name, needsCase }) => [name, needsCase])
+    }
+    expect(await needs(['${input.invoiceId}'])).toEqual([['get-invoice', false], ['book-refund', false]])
+    for (const key of [['${run.caseId}'], ['${run.id}'], ['${ run.caseId }'], ['${input.invoiceId}', '${run.caseId}'], ['month-${run.startedAt}'], ['${input.invoiceId}/${run.id}']]) {
+      expect(await needs(key)).toEqual([['get-invoice', false], ['book-refund', true]])
+    }
+    // a field of the input that only sounds like it is none
+    expect(await needs(['${input.run}', '${input.run.caseId}', '${input.runner.id}', 'run.caseId', '$ {run.caseId}'])).toEqual([['get-invoice', false], ['book-refund', false]])
+  })
+
+  test('a wrong case id is said first, and a tool that the agent does not have stays "not named"', async () => {
+    const w = onceForEachCase()
+    expect(await w.door.call(CLERK, { tool: 'book-refund', input: refund('inv-1', '10.00'), caseId: 'two\nlines' })).toMatchObject({ state: 'refused', code: 'bad_input', message: expect.stringContaining('one line') })
+    w.pkg.agents['refund-clerk']!.tools = ['read:get-invoice']
+    expect(await w.door.call(CLERK, { tool: 'book-refund', input: refund('inv-1', '10.00'), caseId: null })).toMatchObject({ state: 'refused', code: 'not_named' })
   })
 })
 

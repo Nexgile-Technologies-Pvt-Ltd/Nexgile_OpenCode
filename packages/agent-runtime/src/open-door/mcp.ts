@@ -18,11 +18,19 @@ export const CLOSE_TOOL = 'close_case'
 /** The most bytes of one request. The input of a tool is a small object; a larger body is refused before it is read as JSON. */
 export const MOST_BODY_BYTES = 1024 * 1024
 
+/** Beside the description of an action that is done once for each case, in a list that was asked for without a case. */
+const SAYS_NEEDS_CASE = 'It is done once for each case, so it is refused without one: the request has to carry the header Nexgile-Case with the id of the case.'
+
+/** For an error inside the door. Nobody looked at where it came from, so the words leave open what this call and an earlier one did. */
+export const NOT_ANSWERED = 'This could not be answered now, and it may have happened. Ask for the same again later to hear how it stands: it is done at most once.'
+
 const INSTRUCTIONS = [
   'These tools read and change business systems. Each call is checked, counted against limits and written down.',
-  'Every answer has a "state". "done": it happened. "refused": nothing happened, and "message" says why; do not try the same again.',
+  'Every answer has a "state". "done": it happened. "refused": a rule said no, and this call did nothing; "message" says why. Do not try to get the same in another way.',
   `"waits_for_approval": a person has to say yes first; nothing has happened. Ask with the tool ${APPROVAL_TOOL} later, not more often than once a minute.`,
-  '"failed": nothing happened, and you may ask again. "unknown": nobody knows whether it happened; do not ask again, a person looks at it.',
+  '"failed": this call did nothing, and you may ask again.',
+  '"not_known_yet": it could not be checked now. It may have happened, in this call or in an earlier one for the same, so do not say that it did not. Ask for the same again later: it is done at most once.',
+  '"unknown": nobody knows yet whether it happened, and a person looks at it. Do not ask for it in another way. Ask for the same again later to hear how it ended.',
 ].join(' ')
 
 export interface DoorHandlerOptions {
@@ -50,7 +58,8 @@ export function createDoorHandler(door: OpenDoor, { version, onError }: DoorHand
       return shown(await ask())
     } catch (error) {
       onError?.(error instanceof Error ? error : new Error(String(error)))
-      return shown({ state: 'failed', code: 'unavailable', message: 'This could not be answered now. Ask for the same again later: it is done at most once.' })
+      // the error may have come after the gateway did it, or while an earlier call was looked up: never "nothing happened"
+      return shown({ state: 'not_known_yet', code: 'unavailable', message: NOT_ANSWERED })
     }
   }
   const handler = createMcpHandler(
@@ -64,7 +73,7 @@ export function createDoorHandler(door: OpenDoor, { version, onError }: DoorHand
       for (const tool of await door.tools(agent)) {
         server.registerTool(
           tool.name,
-          { title: tool.title, description: tool.description, inputSchema: fromJsonSchema<JsonObject>(tool.input, anything), annotations: { readOnlyHint: tool.ref.kind === 'read' } },
+          { title: tool.title, description: caseId === null && tool.needsCase ? `${tool.description} ${SAYS_NEEDS_CASE}` : tool.description, inputSchema: fromJsonSchema<JsonObject>(tool.input, anything), annotations: { readOnlyHint: tool.ref.kind === 'read' } },
           (input, ctx) => answered(() => door.call(agent, { tool: tool.name, input: input ?? {}, caseId }, ctx.mcpReq.signal)),
         )
       }
@@ -117,6 +126,6 @@ function shown(answer: DoorAnswer) {
     content: [{ type: 'text' as const, text: JSON.stringify(answer) }],
     structuredContent: answer as unknown as Record<string, unknown>,
     // "waits_for_approval" and "needs_access" are no errors: nothing went wrong, a person is asked
-    isError: answer.state === 'refused' || answer.state === 'failed' || answer.state === 'unknown',
+    isError: answer.state === 'refused' || answer.state === 'failed' || answer.state === 'not_known_yet' || answer.state === 'unknown',
   }
 }

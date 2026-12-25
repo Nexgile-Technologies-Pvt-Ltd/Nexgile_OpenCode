@@ -79,14 +79,19 @@ export interface World {
   hasDoor: boolean
   /** What the made-up system does with the next booking. */
   next: 'refused' | 'not_known' | null
+  /** The gateway cannot look into its ledger now, as when the database does not answer: it refuses every booking with its words for that. */
+  cannotCheck: boolean
 }
+
+/** The words of the real gateway when a check could not be made (`gateway.ts`, `unavailable`). */
+export const NOT_CHECKED = 'A check could not be made, so nothing was done now. Try it again later.'
 
 /** A limit of 1,000 euros a day for the agent, and a person above 500 euros: as `ontology/actions/book-refund.yaml` of the example says. */
 export function world(): World {
   const clock = new ManualClock()
   const runs = new MemoryDoorRuns()
   let stop: Stop | null = null
-  const w = { pkg: examplePackage(), refunded: new Map<string, string>([['inv-1', '0.00'], ['inv-2', '0.00'], ['inv-3', '0.00'], ['inv-4', '0.00']]), booked: [] as JsonObject[], hasDoor: true, next: null as World['next'] }
+  const w = { pkg: examplePackage(), refunded: new Map<string, string>([['inv-1', '0.00'], ['inv-2', '0.00'], ['inv-3', '0.00'], ['inv-4', '0.00']]), booked: [] as JsonObject[], hasDoor: true, next: null as World['next'], cannotCheck: false }
   const gateway = new MemoryGateway({
     clock,
     stops: { covering: async () => stop },
@@ -102,7 +107,7 @@ export function world(): World {
     actions: {
       'book-refund': {
         key: ['invoiceId'],
-        refuses: ({ input }) => (typeof input.invoiceId === 'string' && typeof input.amount === 'string' && /^\d+\.\d\d$/.test(input.amount) && typeof input.reason === 'string' && Object.keys(input).length === 3 ? null : 'bad_input'),
+        refuses: ({ input }) => (w.cannotCheck ? { code: 'unavailable', message: NOT_CHECKED } : typeof input.invoiceId === 'string' && typeof input.amount === 'string' && /^\d+\.\d\d$/.test(input.amount) && typeof input.reason === 'string' && Object.keys(input).length === 3 ? null : 'bad_input'),
         needsApproval: (input) => Number(input.amount) > 500,
         limits: (input) => [{ counter: 'book-refund/agent:refund-clerk/day', amount: input.amount as string, max: '1000.00', currency: 'EUR', per: 'day', timeZone: 'Europe/Berlin' }],
         run: (input) => {

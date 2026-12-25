@@ -8,6 +8,7 @@
  * This file knows nothing about MCP. `./mcp.ts` puts it behind an MCP server.
  */
 import { createHash } from 'node:crypto'
+import { parseExpression } from '@nexgile/agent-spec/expr'
 import { whyNotInUse, type Action, type AgentPackage, type Read } from '@nexgile/agent-spec/schema'
 import type { ActionGateway, ActionResult, ApprovalState, Clock, Json, JsonObject, RunScope, ToolRef } from '../contracts/index.ts'
 import { canonicalJson } from '../ledger/key.ts'
@@ -93,17 +94,24 @@ export interface DoorTool {
   description: string
   /** The schema of the input, as the package has it. */
   input: JsonObject
+  /**
+   * The key of this action names something of its run, such as `${run.caseId}`: it is done once for each case. Without a case id each
+   * call would be a case of its own, and the same call a second time would be done a second time. So it is refused then.
+   */
+  needsCase: boolean
 }
 
 /**
  * What a call gives. It is the result of the gateway in words for a program that we did not write.
  *
  * - `done`: it happened. `receipt` is its number in the ledger, or of what was seen.
- * - `refused`: nothing happened, and `message` says what helps to go on.
+ * - `refused`: a rule said no, and this call did nothing. `message` says what helps to go on.
  * - `waits_for_approval`: a person has to say yes. Ask with `approvalId` later; nothing is held open until then.
  * - `needs_access`: a person has to connect their account first.
- * - `failed`: proven that nothing happened. It can be asked again.
- * - `unknown`: nobody can say whether it happened. A person looks. Do not ask again.
+ * - `failed`: proven that this call did nothing. It can be asked again.
+ * - `not_known_yet`: it could not be checked now. An earlier call for the same may have done it, and after an error inside the door this
+ *   call may have: only the same call again, later, says how it stands. It never means that nothing happened.
+ * - `unknown`: nobody can say whether it happened. A person looks. The same call again later says how it ended, and sends nothing again.
  */
 export type DoorAnswer =
   | { state: 'done'; output: Json; receipt: string; notes?: string[] }
@@ -111,10 +119,20 @@ export type DoorAnswer =
   | { state: 'waits_for_approval'; approvalId: string; message: string }
   | { state: 'needs_access'; message: string }
   | { state: 'failed'; code: string; message: string }
+  | { state: 'not_known_yet'; code: string; message: string }
   | { state: 'unknown'; message: string }
 
 /** The answer when the door itself says no, before anything reaches the gateway. */
 const noDoor = (): DoorAnswer => ({ state: 'refused', code: 'not_valid', message: 'This agent has no access here now.' })
+
+/** For an action that is done once for each case, when the call names none. The program around the agent has to change, not the agent. */
+export const NEEDS_CASE = 'This is done once for each case, and this call names no case. Nothing has happened. The program that calls these tools has to send the id of the case with each request.'
+
+/**
+ * What is added to the words of the gateway when it could not check. Its own words say that nothing was done now, and an agent that asked
+ * before must not read that as "it did not happen".
+ */
+export const MAY_HAVE_HAPPENED = 'If you asked for the same before, it may have happened then. Only the same call again says how it stands: it is done at most once.'
 
 /** The longest id of a case that an agent may send. */
 export const MOST_CASE_ID = 200
@@ -148,6 +166,8 @@ export class OpenDoor {
     // the same words as for a tool that is there and not named for this agent: nobody learns from the answer what else the package has
     if (!tool) return { state: 'refused', code: 'not_named', message: `There is no tool "${call.tool}" for you.` }
     if (call.caseId !== null && !isCaseId(call.caseId)) return { state: 'refused', code: 'bad_input', message: `The id of a case is one line of at most ${MOST_CASE_ID} characters.` }
+    // before a run begins: a call without a case would be a case of its own, and a second call a second case with a second key
+    if (call.caseId === null && tool.needsCase) return { state: 'refused', code: 'bad_input', message: NEEDS_CASE }
     const run = await this.parts.runs.open(agent, release, call.caseId)
     if (!run) return { state: 'refused', code: 'case_taken', message: 'Somebody else works on the case with this id. Take another id for yours.' }
     const requestKey = requestKeyOf(tool.ref, call.input)
@@ -220,7 +240,20 @@ function toolsOf(agent: OutsideAgent, { pkg, today }: DoorRelease): DoorTool[] {
     title: entry.title,
     description: entry.description ?? entry.title,
     input: entry.input as unknown as JsonObject,
+    needsCase: ref.kind === 'action' && (entry as Action).key.some(namesTheRun),
   }))
+}
+
+/**
+ * True for a part of a key that names the run or its case: `${run.caseId}`, `${run.id}`, `${run.startedAt}`. Each reference is read with
+ * the parser of the package, as the gateway reads it, so `${input.run}` is none. A part that cannot be read is left to the gateway.
+ */
+function namesTheRun(part: string): boolean {
+  for (const [reference] of part.matchAll(/\$\{[^}]*\}/g)) {
+    const parsed = parseExpression(reference)
+    if (parsed.ok && parsed.expr.kind === 'reference' && parsed.expr.reference.root === 'run') return true
+  }
+  return false
 }
 
 function answerOf(result: ActionResult): DoorAnswer {
@@ -228,6 +261,8 @@ function answerOf(result: ActionResult): DoorAnswer {
     case 'done':
       return { state: 'done', output: result.output, receipt: result.receipt, ...(result.notes && result.notes.length > 0 ? { notes: result.notes } : {}) }
     case 'refused':
+      // the gateway could not look into its ledger, or may not send now: it says nothing about an earlier call for the same
+      if (result.code === 'unavailable') return { state: 'not_known_yet', code: result.code, message: `${result.message} ${MAY_HAVE_HAPPENED}` }
       return { state: 'refused', code: result.code, message: result.message }
     case 'waiting':
       return { state: 'waits_for_approval', approvalId: result.approvalId, message: 'A person has to say yes first. Nothing has happened yet. Ask later how it stands, with this approvalId.' }
@@ -238,6 +273,6 @@ function answerOf(result: ActionResult): DoorAnswer {
     case 'needs_worker':
       return { state: 'failed', code: 'no_worker', message: 'The program of the customer that does this is not there now. Nothing has happened. Ask again later with the same input.' }
     case 'unknown':
-      return { state: 'unknown', message: 'Nobody can say whether this happened. A person looks at it. Do not ask for it again.' }
+      return { state: 'unknown', message: 'Nobody can say yet whether this happened. A person looks at it. Do not ask for it in another way. Ask for the same again later to hear how it ended: nothing is sent a second time.' }
   }
 }

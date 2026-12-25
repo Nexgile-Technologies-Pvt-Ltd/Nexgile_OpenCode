@@ -9,7 +9,7 @@ import { refundsPackage } from '../../gateway/__tests__/package.ts'
 import { StoredJournal } from '../../runs/index.ts'
 import { activateRelease, addAccessKey, deactivateRelease, openDoorRun, setReleaseState, sha256 } from '../../store/index.ts'
 import { addTestRun } from '../../store/testing/index.ts'
-import type { DoorAnswer, OpenDoor, OutsideAgent } from '../door.ts'
+import { MAY_HAVE_HAPPENED, NEEDS_CASE, type DoorAnswer, type OpenDoor, type OutsideAgent } from '../door.ts'
 import { createStoredDoor, MOST_SEEN, type StoredDoor } from '../stored.ts'
 
 const RELEASE_ID = 'finance-refunds-1.0.0'
@@ -64,9 +64,14 @@ beforeEach(async () => {
   w.restart()
   w.finance.writes.length = 0
   w.finance.reads.length = 0
+  openDoor()
+})
+
+/** The door in front of the gateway as it is now. Again after `w.restart()`, which makes a new gateway. */
+function openDoor(): void {
   stored = createStoredDoor({ store: w.people.t.store, gateway: w.gateway, approvals: w.people.approvals, journal, releases: { load: async () => w.package }, clock: w.people.clock })
   door = stored.door
-})
+}
 
 describe('the refund task', () => {
   test('a small refund goes through, a large one waits for a person and is done after the yes, and one above the limit of the day is refused', async () => {
@@ -285,6 +290,112 @@ describe('a case', () => {
     expect(asked[0]!.length).toBe(MOST_SEEN)
     // the newest ones, the oldest of them first
     expect([asked[0]![0], asked[0]!.at(-1)]).toEqual([`seen-${caseId}-${String(MOST_SEEN).padStart(4, '0')}`, `seen-${caseId}-0001`])
+  })
+})
+
+describe('what the second look found (#1465)', () => {
+  /** The words of the gateway when a check could not be made. */
+  const NOT_CHECKED = 'A check could not be made, so nothing was done now. Try it again later.'
+
+  test('an action that is done once for each case is refused without a case id, however often, and with one it is done once', async () => {
+    // "close the month" has no input, and its key is the case: `key: ['${run.caseId}']`
+    w.package.agents['refund-agent']!.tools.push('action:close-month')
+    w.restart()
+    openDoor()
+    expect((await door.tools(CLERK)).map(({ name, needsCase }) => [name, needsCase])).toEqual([['get-invoice', false], ['get-refund', false], ['book-refund', false], ['book-small-refund', false], ['send-letter', false], ['personal-refund', false], ['close-month', true]])
+    const before = (await doorRuns()).length
+    // a kit that sends the call again after its own timeout: without a case, each call would be a case of its own and close the month again
+    for (const _ of [1, 2]) expect(await door.call(CLERK, { tool: 'close-month', input: {}, caseId: null })).toEqual({ state: 'refused', code: 'bad_input', message: NEEDS_CASE })
+    expect(w.finance.writes.length).toBe(0)
+    expect((await doorRuns()).length).toBe(before)
+
+    const { caseId } = fresh()
+    const first = await door.call(CLERK, { tool: 'close-month', input: {}, caseId })
+    expect(first).toMatchObject({ state: 'done', receipt: expect.any(String) })
+    expect(await door.call(CLERK, { tool: 'close-month', input: {}, caseId })).toEqual(first)
+    expect(w.finance.writes.length).toBe(1)
+    // another case is another month to close
+    const other = await door.call(CLERK, { tool: 'close-month', input: {}, caseId: fresh().caseId })
+    expect(other.state === 'done' && first.state === 'done' && other.receipt !== first.receipt).toBe(true)
+    expect(w.finance.writes.length).toBe(2)
+  })
+
+  test('a refund that is booked, asked again while the ledger does not answer: "not known yet", and later the first answer', async () => {
+    const { invoiceId, caseId } = fresh()
+    const call = { tool: 'book-refund', input: refund(invoiceId, '120.00'), caseId }
+    const first = await door.call(CLERK, call)
+    expect(first).toMatchObject({ state: 'done' })
+    w.broken.add('ledger')
+    const again = await door.call(CLERK, call)
+    // "refused" and "failed" tell the agent that nothing happened, and the money has left
+    expect(again).toEqual({ state: 'not_known_yet', code: 'unavailable', message: `${NOT_CHECKED} ${MAY_HAVE_HAPPENED}` })
+    w.broken.clear()
+    expect(await door.call(CLERK, call)).toEqual(first)
+    expect(w.finance.writes.length).toBe(1)
+    // the run of the case is open through all of it
+    expect((await doorRuns(caseId)).map(({ state }) => state)).toEqual(['running'])
+  })
+
+  test('the same without a case id: the run of the call ends, and the same call later hears that it is done', async () => {
+    const { invoiceId } = fresh()
+    const call = { tool: 'book-refund', input: refund(invoiceId, '120.00'), caseId: null }
+    const first = await door.call(CLERK, call)
+    expect(first).toMatchObject({ state: 'done', output: { refundId: `rf-${invoiceId}` } })
+    w.broken.add('ledger')
+    expect(await door.call(CLERK, call)).toEqual({ state: 'not_known_yet', code: 'unavailable', message: `${NOT_CHECKED} ${MAY_HAVE_HAPPENED}` })
+    expect((await doorRuns('call %')).at(-1)!.state).not.toBe('running')
+    w.broken.clear()
+    expect(await door.call(CLERK, call)).toMatchObject({ state: 'done', output: { refundId: `rf-${invoiceId}` } })
+    expect(w.finance.writes.length).toBe(1)
+  })
+
+  test('the ledger does not answer at the first call: nothing leaves, and the same call later books once', async () => {
+    const { invoiceId, caseId } = fresh()
+    const call = { tool: 'book-refund', input: refund(invoiceId, '120.00'), caseId }
+    w.broken.add('ledger')
+    expect(await door.call(CLERK, call)).toMatchObject({ state: 'not_known_yet', code: 'unavailable' })
+    expect(w.finance.writes.length).toBe(0)
+    w.broken.clear()
+    expect(await door.call(CLERK, call)).toMatchObject({ state: 'done' })
+    expect(w.finance.writes.length).toBe(1)
+  })
+
+  test('the answer of the business system is lost: "unknown" says how to hear the end, the same call again sends nothing, and after a person looked it says done', async () => {
+    const { invoiceId, caseId } = fresh()
+    const call = { tool: 'book-refund', input: refund(invoiceId, '120.00'), caseId }
+    // the refund is booked, and from then on the finance system is silent: the gateway cannot read whether it is there
+    w.finance.onWrite = () => void (w.finance.readsFail = { kind: 'not_known', code: 'timeout', message: 'No answer.' })
+    const first = await door.call(CLERK, call)
+    expect(first).toEqual({ state: 'unknown', message: 'Nobody can say yet whether this happened. A person looks at it. Do not ask for it in another way. Ask for the same again later to hear how it ended: nothing is sent a second time.' })
+    // the agent does what the words say
+    expect(await door.call(CLERK, call)).toEqual(first)
+    expect(w.finance.writes.length).toBe(1)
+    // an operator looks into the finance system and says what they saw
+    w.finance.readsFail = null
+    const run = (await doorRuns(caseId)).at(-1)!
+    const [attempt] = (await w.people.sql`select id from action_attempts where area_id = 'finance' and run_id = ${run.id} and state = 'unknown'`) as Array<{ id: string }>
+    await w.parts.ledger.answer('finance', attempt!.id, { person: 'otto', saw: 'happened', where: 'the list of refunds', words: 'It is there.' })
+    expect(await door.call(CLERK, call)).toEqual({ state: 'done', output: { refundId: `rf-${invoiceId}` }, receipt: attempt!.id })
+    expect(w.finance.writes.length).toBe(1)
+    expect(await eventsOf(run.id)).toEqual(['run.started', 'action.asked', 'action.unknown', 'action.done'])
+  })
+})
+
+describe('what "refused" says about an earlier call', () => {
+  test('with a case id the same call again gets the first result, also while a stop holds; without one it is refused like a new call, and nothing leaves twice', async () => {
+    const [named, bare] = [fresh(), fresh()]
+    const inCase = { tool: 'book-refund', input: refund(named.invoiceId, '120.00'), caseId: named.caseId }
+    const alone = { tool: 'book-refund', input: refund(bare.invoiceId, '120.00'), caseId: null }
+    const first = await door.call(CLERK, inCase)
+    expect(first).toMatchObject({ state: 'done' })
+    expect(await door.call(CLERK, alone)).toMatchObject({ state: 'done' })
+    w.stop = () => STOP
+    expect(await door.call(CLERK, inCase)).toEqual(first)
+    // the guide says so: "refused" is about this call, and this call did nothing
+    expect(await door.call(CLERK, alone)).toMatchObject({ state: 'refused', code: 'stopped' })
+    w.stop = () => null
+    expect(await door.call(CLERK, alone)).toMatchObject({ state: 'done', output: { refundId: `rf-${bare.invoiceId}` } })
+    expect(w.finance.writes.length).toBe(2)
   })
 })
 

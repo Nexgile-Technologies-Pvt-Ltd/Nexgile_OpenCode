@@ -7,8 +7,9 @@ import { Client as OlderClient } from '@modelcontextprotocol/sdk/client/index.js
 import { StreamableHTTPClientTransport as OlderTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { afterEach, describe, expect, test } from 'bun:test'
 import type { JsonObject } from '../../contracts/index.ts'
-import { APPROVAL_TOOL, CASE_HEADER, CLOSE_TOOL, createDoorHandler, MOST_BODY_BYTES } from '../mcp.ts'
-import { CLERK, refund, world, type World } from './world.ts'
+import { MAY_HAVE_HAPPENED, NEEDS_CASE } from '../door.ts'
+import { APPROVAL_TOOL, CASE_HEADER, CLOSE_TOOL, createDoorHandler, MOST_BODY_BYTES, NOT_ANSWERED } from '../mcp.ts'
+import { CLERK, NOT_CHECKED, refund, world, type World } from './world.ts'
 
 /** A made-up access key. The real ones are checked by the Runtime's program; here the test server stands for it. */
 const KEY = 'made-up-key-of-the-clerk'
@@ -138,6 +139,46 @@ for (const kind of Object.keys(CLIENTS)) {
       expect(w.booked.length).toBe(1)
     })
 
+    test('an action that is done once for each case: without the header the list says so and the call is refused, with it it is done once (#1465)', async () => {
+      const { w, url, errors } = served()
+      w.pkg.actions['book-refund'] = { ...w.pkg.actions['book-refund']!, key: ['${run.caseId}'] }
+      const words = w.pkg.actions['book-refund']!.description!
+      const none = await speaker(kind, url)
+      const [read, action] = await none.list()
+      expect(action!.description).toBe(`${words} It is done once for each case, so it is refused without one: the request has to carry the header Nexgile-Case with the id of the case.`)
+      expect(CASE_HEADER).toBe('nexgile-case')
+      // a read is read again in every case, so nothing is added to its words
+      expect(read!.description).toBe('Gives one invoice by its id, with its total and what was paid back already.')
+      for (const _ of [1, 2]) {
+        const refused = await none.call('book-refund', refund('inv-1', '120.00'))
+        expect([answerOf(refused), refused.isError]).toEqual([{ state: 'refused', code: 'bad_input', message: NEEDS_CASE }, true])
+      }
+      expect([w.booked, w.gateway.requests, w.runs.runs]).toEqual([[], [], []])
+
+      const named = await speaker(kind, url, 'month-end-12')
+      expect((await named.list())[1]!.description).toBe(words)
+      const answers = [await named.call('book-refund', refund('inv-1', '120.00')), await named.call('book-refund', refund('inv-1', '120.00'))]
+      expect(answers.map((answer) => answerOf(answer))).toEqual([{ state: 'done', output: { id: 'rf-1' }, receipt: expect.any(String) }, { state: 'done', output: { id: 'rf-1' }, receipt: expect.any(String) }])
+      expect(w.booked.length).toBe(1)
+      expect(errors).toEqual([])
+    })
+
+    test('the kit asks again while the gateway cannot check: "not known yet", and never that nothing happened (#1465)', async () => {
+      const { w, url } = served()
+      const client = await speaker(kind, url, 'case-1')
+      const first = answerOf(await client.call('book-refund', refund('inv-1', '120.00')))
+      expect(first).toMatchObject({ state: 'done' })
+      w.cannotCheck = true
+      const again = await client.call('book-refund', refund('inv-1', '120.00'))
+      expect(answerOf(again)).toEqual({ state: 'not_known_yet', code: 'unavailable', message: `${NOT_CHECKED} ${MAY_HAVE_HAPPENED}` })
+      // an error for the kit: no result came. What the agent reads says that it may have happened
+      expect(again.isError).toBe(true)
+      expect(again.content[0]!.text).toContain('it may have happened')
+      w.cannotCheck = false
+      expect(answerOf(await client.call('book-refund', refund('inv-1', '120.00')))).toEqual(first)
+      expect(w.booked.length).toBe(1)
+    })
+
     test('the header says the case: the calls of one case share a run, and without it each call has its own', async () => {
       const { w, url } = served()
       const first = await speaker(kind, url, 'refund 17')
@@ -220,6 +261,13 @@ describe('the wire', () => {
     expect(greeting.status).toBe(200)
     expect(greeting.headers.get('mcp-session-id')).toBeNull()
     expect((await said(greeting)).result).toMatchObject({ protocolVersion: '2025-11-25', serverInfo: { name: 'nexgile-open-door', version: '0.0.0-test' }, capabilities: { tools: { listChanged: false } }, instructions: expect.stringContaining('waits_for_approval') })
+    // what the server tells every agent about its answers: only "done" says that it happened, and nothing says "nothing happened" about a call that may have (#1465)
+    const { instructions } = (await said(await post(url, JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'initialize', params: { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'by-hand', version: '1' } } })))).result as { instructions: string }
+    expect(instructions).toContain('"not_known_yet": it could not be checked now. It may have happened, in this call or in an earlier one for the same, so do not say that it did not. Ask for the same again later: it is done at most once.')
+    expect(instructions).toContain('"unknown": nobody knows yet whether it happened, and a person looks at it. Do not ask for it in another way. Ask for the same again later to hear how it ended.')
+    expect(instructions).toContain('"refused": a rule said no, and this call did nothing')
+    expect(instructions).toContain('"failed": this call did nothing, and you may ask again.')
+    expect(instructions).not.toMatch(/nothing happened|do not ask again/i)
     for (const method of ['GET', 'DELETE']) {
       const answer = await fetch(url, { method, headers: { authorization: `Bearer ${KEY}`, accept: 'text/event-stream' } })
       expect([method, answer.status]).toEqual([method, 405])
@@ -313,13 +361,28 @@ describe('the wire', () => {
       const answer = await send()
       const text = await answer.text()
       expect(text).not.toContain('made-up-secret')
-      expect(messageIn(answer, text).result).toMatchObject({ isError: true, structuredContent: { state: 'failed', code: 'unavailable', message: 'This could not be answered now. Ask for the same again later: it is done at most once.' } })
+      // not "failed", which says that nothing happened: nobody looked at where the error came from
+      expect(messageIn(answer, text).result).toMatchObject({ isError: true, structuredContent: { state: 'not_known_yet', code: 'unavailable', message: NOT_ANSWERED } })
     }
+    expect(NOT_ANSWERED).toBe('This could not be answered now, and it may have happened. Ask for the same again later to hear how it stands: it is done at most once.')
     expect(errors).toEqual([secret, secret])
     // the same request later is answered, and done once
     w.gateway.act = act
     expect((await said(await newer(url, 'tools/call', { name: 'book-refund', arguments: refund('inv-1', '10.00') }))).result).toMatchObject({ structuredContent: { state: 'done' } })
     expect(w.booked.length).toBe(1)
+
+    // an error after the gateway did it: the refund is booked, and the answer must not say that nothing happened (#1465)
+    const close = w.runs.close.bind(w.runs)
+    w.runs.close = async () => {
+      throw secret
+    }
+    const lost = (await said(await newer(url, 'tools/call', { name: 'book-refund', arguments: refund('inv-2', '20.00') }))).result!
+    expect(lost).toMatchObject({ isError: true, structuredContent: { state: 'not_known_yet', code: 'unavailable', message: NOT_ANSWERED } })
+    expect(w.booked.length).toBe(2)
+    w.runs.close = close
+    // the agent asks for the same again, as the words say: it hears that it is done, and no second refund leaves
+    expect((await said(await newer(url, 'tools/call', { name: 'book-refund', arguments: refund('inv-2', '20.00') }))).result).toMatchObject({ structuredContent: { state: 'done', output: { id: 'rf-2' } } })
+    expect(w.booked.length).toBe(2)
 
     // also when the list of tools cannot be made: no list, no words of the error, and no empty list that looks like "you have no tools"
     w.hasDoor = false
