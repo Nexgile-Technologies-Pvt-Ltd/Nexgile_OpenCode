@@ -10,7 +10,7 @@
 import { type Approval, type ApprovalRequest, type Approvals, isUndoKey, type Json, type JsonObject } from '../contracts/index.ts'
 import { limitsLeft } from '../ledger/index.ts'
 import {
-  addApproval, addDecision, addQuestion, getApproval, getQuestion, listLiveApprovals, listOpenQuestions, listDecisions, listQuestionsAbout, lockApprovalsLike,
+  addApproval, addDecision, addQuestion, getApproval, getQuestion, holdLiveInbox, holdQuestionsAbout, listDecisions, listQuestionsAbout, lockApprovalsLike,
   lockInboxOfRun, moveApproval, noteNothingDone, sha256, unsaveableIn, useApproval, type ApprovalRow, type AreaTx, type DecisionRow, type Kept, type PersonInArea,
 } from '../store/index.ts'
 import { stopIn } from '../stops/index.ts'
@@ -233,9 +233,9 @@ export class PostgresApprovals implements Approvals {
     await this.deps.store.inArea(areaId, async tx => {
       const now = this.deps.clock.now()
       await lockInboxOfRun(tx, runId)
-      const live = { approvals: await listLiveApprovals(tx, runId), questions: await listOpenQuestions(tx, runId) }
+      const live = await holdLiveInbox(tx, runId)
       for (const id of live.approvals) {
-        const row = await getApproval(tx, id, 'wait')
+        const row = await getApproval(tx, id)
         if ((row?.state !== 'open' && row?.state !== 'given') || isUndoKey(row.requestKey)) continue
         // Why nothing was done after the yes says more than that the run ended with it. Without a reason, who said yes has heard nothing yet
         const why = row.state === 'given' ? row.endedReason : null
@@ -243,7 +243,7 @@ export class PostgresApprovals implements Approvals {
         if (row.state === 'given' && why === null) await tellYes(tx, row, now)
       }
       for (const id of live.questions) {
-        const row = await getQuestion(tx, { id }, 'wait')
+        const row = await getQuestion(tx, { id })
         if (row?.state === 'open') await finishQuestion(this.deps, tx, row, { state: 'withdrawn', reason }, now)
       }
     }, 'inbox.withdraw')
@@ -271,6 +271,7 @@ export class PostgresApprovals implements Approvals {
     const result = await this.deps.store.inArea(input.areaId, async tx => {
       const now = this.deps.clock.now()
       const held = (await getApproval(tx, input.approvalId, 'wait'))!
+      await holdQuestionsAbout(tx, held.id)
       const row = await stepApproval(this.deps, tx, held, now)
       const done = await work(tx, row, now, request)
       return { done, row: done.kind === 'refused' ? row : done.row, votes: votesOf(await listDecisions(tx, row.id)) }

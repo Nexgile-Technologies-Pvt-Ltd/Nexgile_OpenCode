@@ -124,4 +124,6 @@ await new InboxClockwork(deps, { mail }).run(signal) // reminders, stand-ins, en
 - `fileMailer(folder)` writes each email as a file, for a developer's machine.
 - `listInbox` and `countInbox` of the store give what waits for a person. `namesOf(person)` gives the names under which a person can be asked.
 
+What this page says is also written down as a small model without a database, `src/people/__tests__/plain-inbox.ts`. `any-order.integration.ts` beside it does everything in random order, also two things at the same moment and while the mail server, the engine or the record does not answer, and compares each step with the model. Who changes a rule here changes both.
+
 Measured on 25 December 2026 on a virtual machine with 4 processors, PostgreSQL 16 on the same machine with `fsync` off (`src/people/__tests__/many.integration.ts`), with 5,000 open approvals for one person beside 50,000 closed ones: the first page of the list 12 ms, the number 8 ms, a decision 16 ms, a round of the clockwork with 5,000 reminders 9 seconds and one email for each person.

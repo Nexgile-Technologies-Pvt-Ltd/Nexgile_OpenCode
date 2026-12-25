@@ -383,6 +383,8 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   addApproval: { call: (tx, ids) => store.addApproval(tx, approvalIn(ids.runId, 'new')), answer: 'refused' },
   lockApprovalsLike: { call: (tx, ids) => store.lockApprovalsLike(tx, { runId: ids.runId, requestKey: 'refund/1', digest: 'x' }), answer: [] },
   getApproval: { call: async (tx) => [await store.getApproval(tx, 'approval'), await store.getApproval(tx, 'approval', 'wait'), await store.getApproval(tx, 'approval', 'skip')], answer: [null, null, null] },
+  holdLiveInbox: { call: (tx, ids) => store.holdLiveInbox(tx, ids.runId), answer: { approvals: [], questions: [] } },
+  holdQuestionsAbout: { call: (tx) => store.holdQuestionsAbout(tx, 'approval'), answer: undefined },
   listLiveApprovals: { call: (tx, ids) => store.listLiveApprovals(tx, ids.runId), answer: [] },
   moveApproval: { call: (tx) => store.moveApproval(tx, 'approval', { ...WAITS, nextAt: new Date('2030-01-01'), at }), answer: undefined },
   endApproval: { call: (tx) => store.endApproval(tx, 'approval', { state: 'given', reason: null, at }), answer: undefined },

@@ -1,0 +1,441 @@
+/**
+ * The inbox as `docs/agents/approvals.md` describes it, in memory and with nothing that makes it fast or safe: one thing after the other, and
+ * nothing stops in the middle. `any-order.integration.ts` compares the real one with it.
+ *
+ * It shares no code with the real one. Where the page leaves a choice open, the sentence here says which one the Runtime has made.
+ */
+import { HOUR, MINUTE } from './world.ts'
+
+export interface PlainPerson {
+  id: string
+  roles: string[]
+  active: boolean
+  /** `none`: no address is known. `refused`: the mail server does not take it. */
+  mail: 'takes' | 'refused' | 'none'
+}
+
+/** An approval, or a question. */
+export interface Thing {
+  kind: 'approval' | 'question'
+  id: string
+  run: string
+  key: string
+  digest: string
+  retries: number
+  /** A role, `person:<id>`, or null when only `people` are asked. */
+  role: string | null
+  standIn: string | null
+  people: string[]
+  /** The approval that a person asked back about, and who. */
+  about: { approval: string; person: string } | null
+  /** How many have to say yes. */
+  needs: number
+  startedBy: string[]
+  ownAllowed: boolean
+  wantedBy: string[]
+  half: number
+  turn: number
+  standInHalf: number | null
+  end: number
+  reminded: boolean
+  standInAsked: boolean
+  standInReminded: boolean
+  state: 'open' | 'given' | 'refused' | 'over' | 'withdrawn' | 'used' | 'answered'
+  reason: string | null
+  yes: string[]
+  usedBy: string | null
+  /** The run has not heard the end yet. */
+  runWaits: boolean
+}
+
+export type Word = 'asked' | 'remind' | 'stand_in' | 'answered' | 'nobody' | 'nobody_else' | 'not_done'
+export interface PlainNotice {
+  about: string
+  word: Word
+  person: string
+  /** What the email leads to: `about`, or the approval when somebody had asked back. */
+  leadsTo: string
+  state: 'waits' | 'sent' | 'not_needed' | 'refused' | 'given_up' | 'no_address'
+  nextAt: number
+  tries: number
+  endedAt: number | null
+}
+
+export interface Shape {
+  role: string
+  standIn: string | null
+  hours: number
+  needs: number
+  startedBy: string[]
+  ownAllowed: boolean
+  wantedBy: string[]
+}
+export interface PlainMail {
+  to: string
+  lines: Array<{ id: string; word: Word; until: number | null }>
+}
+
+const middle = (from: number, to: number): number => from + Math.floor((to - from) / 2)
+
+export class PlainInbox {
+  now = 0
+  engineAnswers = true
+  people: PlainPerson[] = []
+  runs: Record<string, { isOver: boolean; events: string[]; heard: string[] }> = {}
+  things: Thing[] = []
+  notices: PlainNotice[] = []
+
+  copy(): PlainInbox {
+    const { now, engineAnswers, people, runs, things, notices } = this
+    return Object.assign(new PlainInbox(), structuredClone({ now, engineAnswers, people, runs, things, notices }))
+  }
+
+  thing = (id: string): Thing => this.things.find((one) => one.id === id)!
+  private person = (id: string): PlainPerson => this.people.find((one) => one.id === id)!
+
+  // ---- who
+
+  may(thing: Thing, personId: string): 'yes' | 'not_here' | 'not_asked' | 'not_yet' | 'own' | 'wanted' {
+    const person = this.person(personId)
+    if (!person.active) return 'not_here'
+    if (person.roles.length === 0) return 'not_asked'
+    if (thing.people.includes(personId)) return 'yes'
+    const is = (name: string | null) => name === `person:${personId}` || (name !== null && person.roles.includes(name))
+    if (!is(thing.role)) {
+      if (!is(thing.standIn)) return 'not_asked'
+      if (!thing.standInAsked) return 'not_yet'
+    }
+    if (thing.wantedBy.includes(personId)) return 'wanted'
+    return thing.startedBy.includes(personId) && !thing.ownAllowed ? 'own' : 'yes'
+  }
+
+  /** Those who can answer it now, of whom these names mean. */
+  private answerers(thing: Thing, names: Array<string | null>): string[] {
+    return this.people
+      .filter(({ id, active, roles }) => active && roles.length > 0 && (names.some((name) => name === `person:${id}` || (name !== null && roles.includes(name))) || thing.people.includes(id)))
+      .map(({ id }) => id)
+      .filter((id) => this.may(thing, id) === 'yes' && !thing.yes.includes(id))
+  }
+
+  /** What stands in the list of this person. What they started stands there too, although they cannot approve it. */
+  listOf({ id, roles }: PlainPerson): string[] {
+    const isOneOf = (name: string | null) => name === `person:${id}` || (name !== null && roles.includes(name))
+    return this.things.filter((one) => one.state === 'open' && (isOneOf(one.role) || (one.standInAsked && isOneOf(one.standIn)) || one.people.includes(id))).map((one) => one.id)
+  }
+
+  // ---- what people hear
+
+  private tell(about: Thing, word: Word, people: string[], leadsTo = about.id): void {
+    for (const person of people) {
+      if (this.notices.some((one) => one.about === about.id && one.word === word && one.person === person)) continue
+      this.notices.push({ about: about.id, word, person, leadsTo, state: 'waits', nextAt: this.now, tries: 0, endedAt: null })
+    }
+  }
+
+  private operators = (): string[] => this.people.filter(({ active, roles }) => active && roles.includes('operator')).map(({ id }) => id)
+  private tellOperators = (about: Thing, word: Word) => this.tell(about, word, this.operators())
+
+  private askFirst(thing: Thing): void {
+    const people = this.answerers(thing, [thing.role])
+    this.tell(thing, 'asked', people)
+    if (people.length < thing.needs) this.tellOperators(thing, 'nobody')
+  }
+
+  private askStandIn(thing: Thing): void {
+    const [first, second] = [this.answerers(thing, [thing.role]), this.answerers(thing, [thing.standIn])]
+    this.tell(thing, 'stand_in', second)
+    if (second.every((id) => first.includes(id))) this.tellOperators(thing, 'nobody_else')
+    else if (new Set([...first, ...second]).size < thing.needs - thing.yes.length) this.tellOperators(thing, 'nobody')
+  }
+
+  private remind(thing: Thing): void {
+    const people = this.answerers(thing, [thing.role, thing.standInAsked ? thing.standIn : null])
+    this.tell(thing, 'remind', people)
+    if (people.length < thing.needs - thing.yes.length) this.tellOperators(thing, 'nobody')
+  }
+
+  /** People come and go while something waits. Whoever can answer it now hears it, when they have not heard of it in one way or another. */
+  private tellWhoCan(thing: Thing): void {
+    if (thing.state !== 'open') return
+    if (thing.people.length > 0) {
+      if (thing.people.some((id) => this.isHere(id))) return
+      Object.assign(thing, { people: [], role: 'operator' })
+      return this.tellOperators(thing, 'asked')
+    }
+    const [first, all] = [this.answerers(thing, [thing.role]), this.answerers(thing, [thing.role, thing.standInAsked ? thing.standIn : null])]
+    const without = (people: string[], words: Word[]) => people.filter((person) => !this.notices.some((one) => one.about === thing.id && one.person === person && words.includes(one.word)))
+    for (const person of without(all, ['asked', 'stand_in', 'remind'])) this.tell(thing, first.includes(person) ? 'asked' : 'stand_in', [person])
+    if (all.length < thing.needs - thing.yes.length) this.tell(thing, 'nobody', without(this.operators(), ['nobody', 'nobody_else']))
+  }
+
+  /** Whoever has no role in the area any more has left, as far as the area knows. */
+  private isHere(id: string): boolean {
+    const { active, roles } = this.person(id)
+    return active && roles.length > 0
+  }
+
+  // ---- time
+
+  /** What is due happens when somebody looks: the clockwork, or whoever decides. After a long time without a look, only the last thing. */
+  look(thing: Thing): void {
+    if (thing.state !== 'open') return
+    if (thing.standIn !== null && !thing.standInAsked) {
+      if (this.now >= thing.turn) {
+        thing.standInAsked = true
+        // asked so late that less than half of their time is left: they have the whole time from now on
+        if (this.now >= thing.standInHalf!) {
+          thing.end = this.now + (thing.end - thing.turn)
+          thing.standInHalf = middle(this.now, thing.end)
+        }
+        this.askStandIn(thing)
+      } else if (this.now >= thing.half && !thing.reminded) {
+        thing.reminded = true
+        this.remind(thing)
+      }
+      return
+    }
+    const half = thing.standInAsked ? thing.standInHalf! : thing.half
+    const was = thing.standInAsked ? 'standInReminded' : 'reminded'
+    if (this.now >= thing.end) this.finish(thing, 'over', 'Nobody answered in time.')
+    else if (this.now >= half && !thing[was]) {
+      thing[was] = true
+      this.remind(thing)
+    }
+  }
+
+  private finish(thing: Thing, state: Thing['state'], reason: string | null): void {
+    thing.state = state
+    thing.reason = reason
+    thing.runWaits = state !== 'withdrawn' && thing.about === null
+    if (thing.about === null) this.runs[thing.run]!.events.push(`${thing.kind === 'approval' ? 'decided' : 'answered'} ${thing.id} ${state}`)
+    for (const back of this.things) {
+      if (back.about?.approval === thing.id && back.state === 'open') Object.assign(back, { state: 'withdrawn', reason: 'The approval is closed.' })
+    }
+  }
+
+  private tellRun(thing: Thing): void {
+    if (!thing.runWaits || !this.engineAnswers) return
+    thing.runWaits = false
+    this.runs[thing.run]!.heard.push(`${thing.id} ${thing.state === 'used' ? 'given' : thing.state}`)
+  }
+
+  /** One round of the clockwork, without the emails. */
+  round(): void {
+    for (const thing of [...this.things]) this.look(thing)
+    for (const thing of this.things) this.tellRun(thing)
+    for (const thing of this.things) this.tellWhoCan(thing)
+  }
+
+  // ---- what runs and people do. Each gives what they hear
+
+  askApproval(asked: { run: string; key: string; digest: string; retries: number } & Shape, newId: string): string {
+    const { run, key, digest, retries } = asked
+    const { isOver, events } = this.runs[run]!
+    const known = this.things.filter((one) => one.kind === 'approval' && one.run === run && (one.key === key || one.digest === digest)).reverse()
+    const same = known.find((one) => {
+      if (one.digest !== digest) return false
+      const ledNowhere = one.state === 'refused' || one.state === 'over' || one.state === 'withdrawn'
+      if (ledNowhere && one.retries < retries) return false
+      // another step joins what is open or decided. One yes is for one action, and what nobody answered may be asked again
+      return one.key === key ? one.reason !== 'The request has changed.' : one.state === 'open' || one.state === 'given' || one.state === 'refused'
+    })
+    if (same) return `${same.state} ${same.id}`
+    for (const one of known) {
+      if (one.key !== key || (one.state !== 'open' && one.state !== 'given')) continue
+      const wasGiven = one.state === 'given'
+      this.finish(one, 'withdrawn', 'The request has changed.')
+      if (wasGiven) this.tell(one, 'not_done', one.yes)
+    }
+    const thing = this.newThing('approval', newId, asked, asked)
+    if (isOver) return `${thing.state} ${thing.id}`
+    events.push(`asked ${thing.id}`)
+    this.askFirst(thing)
+    return `open ${thing.id}`
+  }
+
+  askQuestion(asked: { run: string; key: string } & Pick<Shape, 'role' | 'standIn' | 'hours'>, newId: string): string {
+    const known = this.things.find((one) => one.kind === 'question' && one.run === asked.run && one.key === asked.key)
+    if (known) return `${known.state} ${known.id}`
+    const thing = this.newThing('question', newId, { ...asked, digest: '', retries: 0 }, { ...asked, needs: 1, startedBy: [], ownAllowed: false, wantedBy: [] })
+    if (thing.state !== 'open') return `${thing.state} ${thing.id}`
+    this.runs[asked.run]!.events.push(`asked ${thing.id}`)
+    this.askFirst(thing)
+    return `open ${thing.id}`
+  }
+
+  private newThing(kind: Thing['kind'], newId: string, { run, key, digest, retries }: Pick<Thing, 'run' | 'key' | 'digest' | 'retries'>, { hours, startedBy, ...shape }: Shape): Thing {
+    // the real one had this already, and that is no new one: then the two do not agree
+    const id = this.things.some((one) => one.id === newId) ? `${newId}, asked anew` : newId
+    const { isOver } = this.runs[run]!
+    const turn = this.now + hours * HOUR
+    const end = shape.standIn === null ? turn : turn + hours * HOUR
+    const thing: Thing = {
+      kind, id, run, key, digest, retries, ...shape, startedBy, people: [], about: null, half: middle(this.now, turn), turn, standInHalf: shape.standIn === null ? null : middle(turn, end), end,
+      reminded: false, standInAsked: false, standInReminded: false, state: isOver ? 'withdrawn' : 'open', reason: isOver ? 'The run is over.' : null, yes: [], usedBy: null, runWaits: false,
+    }
+    this.things.push(thing)
+    return thing
+  }
+
+  decide(id: string, person: string, answer: 'yes' | 'no'): string {
+    const thing = this.thing(id)
+    this.look(thing)
+    const heard = this.decided(thing, person, answer)
+    this.tellRun(thing)
+    return heard
+  }
+
+  private decided(thing: Thing, person: string, answer: 'yes' | 'no'): string {
+    const may = this.may(thing, person)
+    if (may === 'not_here' || may === 'not_asked') return may
+    if (thing.state !== 'open') return 'late'
+    if (may !== 'yes') return may
+    if (thing.yes.includes(person)) return answer === 'yes' ? 'taken' : 'said_before'
+    if (answer === 'yes') thing.yes.push(person)
+    const more = thing.needs - thing.yes.length
+    this.runs[thing.run]!.events.push(`said ${thing.id} ${person} ${answer} ${answer === 'no' ? 0 : more}`)
+    if (answer === 'no') this.finish(thing, 'refused', `${person} says no.`)
+    else if (more === 0) this.finish(thing, 'given', null)
+    return 'taken'
+  }
+
+  handOver(id: string, person: string): string {
+    const thing = this.thing(id)
+    this.look(thing)
+    const heard = this.handedOver(thing, person)
+    this.tellRun(thing)
+    return heard
+  }
+
+  private handedOver(thing: Thing, person: string): string {
+    const may = this.may(thing, person)
+    // who started it cannot decide it, and may give it away
+    if (may !== 'yes' && may !== 'own' && may !== 'wanted') return may
+    if (thing.state !== 'open') return 'late'
+    if (thing.standIn === null) return 'no_stand_in'
+    if (thing.standInAsked) return 'taken'
+    Object.assign(thing, { turn: this.now, standInHalf: middle(this.now, thing.end), standInAsked: true })
+    this.askStandIn(thing)
+    return 'taken'
+  }
+
+  askBack(id: string, person: string, newId: string): string {
+    const thing = this.thing(id)
+    this.look(thing)
+    const may = this.may(thing, person)
+    let heard = 'taken'
+    if (may === 'not_here' || may === 'not_asked') heard = may
+    else if (thing.state !== 'open') heard = 'late'
+    else if (may !== 'yes') heard = may
+    else if (this.things.filter((one) => one.about?.approval === id).length >= 20) heard = 'too_many_questions'
+    else {
+      const people = thing.startedBy.filter((one) => one !== person && this.isHere(one))
+      const back = this.newThing('question', newId, { run: thing.run, key: `about ${thing.id}`, digest: '', retries: 0 }, { role: '', standIn: null, hours: 0, needs: 1, startedBy: [], ownAllowed: false, wantedBy: [] })
+      Object.assign(back, { about: { approval: thing.id, person }, people, role: people.length > 0 ? null : 'operator', state: 'open', reason: null, half: middle(this.now, thing.end), turn: thing.end, end: thing.end })
+      this.askFirst(back)
+    }
+    this.tellRun(thing)
+    return heard
+  }
+
+  answer(id: string, person: string, fits: boolean): string {
+    const thing = this.thing(id)
+    this.look(thing)
+    const may = this.may(thing, person)
+    let heard = 'taken'
+    if (may !== 'yes') heard = may
+    else if (thing.state !== 'open') heard = 'late'
+    else if (!fits) heard = 'answer_refused'
+    else {
+      this.finish(thing, 'answered', null)
+      if (thing.about) this.tell(thing, 'answered', [thing.about.person], thing.about.approval)
+    }
+    this.tellRun(thing)
+    return heard
+  }
+
+  /** The Runtime ends a question that nobody can answer any more. */
+  endQuestion(id: string): string {
+    const thing = this.thing(id)
+    if (thing.state === 'open') this.finish(thing, 'over', 'Nobody can answer it.')
+    this.tellRun(thing)
+    return 'ended'
+  }
+
+  use(id: string, run: string, key: string, digest: string): string {
+    const thing = this.thing(id)
+    if (thing.run !== run) return 'not_found'
+    if (thing.digest !== digest) return 'changed'
+    this.look(thing)
+    if (thing.state === 'used') return thing.usedBy === key ? 'ok' : 'used_before'
+    if (thing.state === 'given') {
+      Object.assign(thing, { state: 'used', usedBy: key, reason: null })
+      return 'ok'
+    }
+    return { open: 'open', refused: 'said_no', over: 'nobody_answered', withdrawn: 'withdrawn', answered: '' }[thing.state]
+  }
+
+  notDone(id: string, run: string, key: string, byAnother: boolean): string {
+    const thing = this.thing(id)
+    if (thing.state === 'given' && thing.run === run && thing.key === key) {
+      thing.reason = byAnother ? 'There is no room.' : 'Nothing was done. There is no room.'
+      if (!byAnother) this.tell(thing, 'not_done', thing.yes)
+    }
+    return 'noted'
+  }
+
+  endRun(run: string): string {
+    this.runs[run]!.isOver = true
+    for (const thing of this.things.filter((one) => one.run === run)) {
+      if (thing.state === 'given') {
+        const { reason } = thing
+        this.finish(thing, 'withdrawn', reason ?? 'The run was stopped.')
+        if (reason === null) this.tell(thing, 'not_done', thing.yes)
+      } else if (thing.state === 'open') this.finish(thing, 'withdrawn', 'The run was stopped.')
+    }
+    return 'ended'
+  }
+
+  // ---- emails
+
+  /** Whether the person can still do something about it. */
+  isNeeded({ word, person, leadsTo }: PlainNotice): boolean {
+    const [thing, { active, roles }] = [this.thing(leadsTo), this.person(person)]
+    if (!active) return false
+    // they think that it was done
+    if (word === 'not_done') return thing.state !== 'used' && roles.length > 0
+    if (thing.state !== 'open') return false
+    return word === 'nobody' || word === 'nobody_else' ? roles.includes('operator') : this.may(thing, person) === 'yes' && !thing.yes.includes(person)
+  }
+
+  dueOf(person: string): PlainNotice[] {
+    const mine = this.notices.filter((one) => one.person === person)
+    // one email in ten minutes
+    if (mine.some(({ state, endedAt }) => state === 'sent' && endedAt! > this.now - 10 * MINUTE)) return []
+    return mine.filter(({ state, nextAt }) => state === 'waits' && nextAt <= this.now)
+  }
+
+  /** What a mail server gets that answers. */
+  mails(): PlainMail[] {
+    const mails: PlainMail[] = []
+    for (const { id: to, mail } of this.people) {
+      const due = this.dueOf(to)
+      const needed = due.filter((one) => this.isNeeded(one))
+      for (const one of due) {
+        one.tries++
+        one.endedAt = this.now
+        one.state = !needed.includes(one) ? 'not_needed' : mail === 'none' ? 'no_address' : mail === 'refused' ? 'refused' : 'sent'
+      }
+      if (needed.length === 0 || mail !== 'takes') continue
+      const lines = new Map<string, PlainMail['lines'][number]>()
+      // the last word about a thing
+      for (const { leadsTo, word } of needed) {
+        const { standInAsked, turn, end } = this.thing(leadsTo)
+        const until = word === 'not_done' ? null : standInAsked || word === 'nobody' || word === 'nobody_else' ? end : turn
+        lines.set(leadsTo, { id: leadsTo, word, until })
+      }
+      mails.push({ to, lines: [...lines.values()] })
+    }
+    return mails
+  }
+}

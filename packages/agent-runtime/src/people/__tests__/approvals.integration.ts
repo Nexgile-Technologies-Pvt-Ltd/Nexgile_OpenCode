@@ -1,9 +1,10 @@
 /** Approvals on a real PostgreSQL (GTW-4): used once, bound to one request, decided by who may do it now. */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { type Approval, type ApprovalRequest, undoKey } from '../../contracts/index.ts'
-import { addStop, endStop } from '../../store/index.ts'
+import { addStop, type AreaTx, endStop, getApproval, getQuestion } from '../../store/index.ts'
+import { scopeOf } from '../change.ts'
 import { approvalDigest, SUBJECT_PARTS, type ApprovalSubject, type SubjectPart } from '../index.ts'
-import { digestOfText, HOUR, peopleWorld, refundRequest, type PeopleWorld } from './world.ts'
+import { digestOfText, HOUR, peopleWorld, reasonQuestion, refundRequest, type PeopleWorld } from './world.ts'
 
 let w: PeopleWorld
 beforeAll(async () => {
@@ -567,4 +568,45 @@ test('a decision that the record cannot take is no decision', async () => {
   }
   expect(await w.approvals.get('finance', a.id)).toMatchObject({ state: 'open', decisions: [] })
   expect((await decide(a.id, 'ada')).kind).toBe('taken')
+})
+
+describe('two at the same moment do not wait for each other', () => {
+  /**
+   * Somebody holds a row, and writes into the record of the run once `other` has come as far as it can without them: as each decision does.
+   * When `other` holds the record by then, the database has to end one of the two.
+   */
+  async function besides(approvalId: string, hold: (tx: AreaTx) => Promise<unknown>, other: () => Promise<unknown>): Promise<void> {
+    const begun = Promise.withResolvers<void>()
+    const waits = async () => ((await w.sql`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`) as unknown[]).length > 0
+    const first = w.t.store.inArea('finance', async tx => {
+      await hold(tx)
+      begun.resolve()
+      while (!(await waits())) await Bun.sleep(5)
+      await w.record.appendIn(tx, { scope: scopeOf(tx, (await getApproval(tx, approvalId))!), eventKey: 'test:first', actor: { kind: 'system' }, event: { type: 'step.retried', v: 1, step: 'pay', person: 'otto', reason: 'So.' } })
+    }, 'test.first')
+    await begun.promise
+    await Promise.all([first, other()])
+  }
+
+  test('the run ends while people are at two of its approvals and at a question', async () => {
+    const a = await asked()
+    const more = [await w.approvals.ask({ ...a.request, requestKey: 'refund/2', digest: digestOfText('2') }), await w.approvals.ask({ ...a.request, requestKey: 'refund/3', digest: digestOfText('3') })]
+    const { questionId } = await w.questions.ask(reasonQuestion(w, a.runId))
+    await besides(a.id, tx => getApproval(tx, more[1]!.approvalId, 'wait'), () => w.approvals.withdraw('finance', a.runId, 'The run was stopped.'))
+    const states = (await w.sql`select state from approvals where run_id = ${a.runId} union all select state from questions where id = ${questionId}`) as Array<{ state: string }>
+    expect(states.map(({ state }) => state)).toEqual(Array.from({ length: 4 }, () => 'withdrawn'))
+
+    const b = await asked()
+    const second = await w.questions.ask(reasonQuestion(w, b.runId))
+    await besides(b.id, tx => getQuestion(tx, { id: second.questionId }, 'wait'), () => w.approvals.withdraw('finance', b.runId, 'The run was stopped.'))
+    expect((await w.approvals.get('finance', b.id))!.state).toBe('withdrawn')
+  })
+
+  test('an approver decides while somebody answers what was asked back', async () => {
+    const a = await asked()
+    await w.approvals.askBack({ ...area, approvalId: a.id, person: 'ada', question: 'Is there a photo?' })
+    const [question] = (await w.sql`select id from questions where about_approval = ${a.id}`) as [{ id: string }]
+    await besides(a.id, tx => getQuestion(tx, question, 'wait'), () => decide(a.id, 'ada'))
+    expect((await w.approvals.get('finance', a.id))!.state).toBe('given')
+  })
 })

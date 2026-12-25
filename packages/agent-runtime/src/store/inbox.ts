@@ -342,6 +342,22 @@ async function listQuestionsWhere(tx: AreaTx, by: { id?: string; approvalId?: st
   return rows.map(toQuestion)
 }
 
+/**
+ * Holds everything of a run that is live, until the transaction ends. Whoever ends more than one of them does this first: each end writes into
+ * the record of the run, and whoever decides one holds that and then waits for the record. In another order the two would wait for each other.
+ */
+export async function holdLiveInbox(tx: AreaTx, runId: string): Promise<{ approvals: string[]; questions: string[] }> {
+  const sql = sqlOf(tx)
+  const approvals = await sql<{ id: string }>`select id from approvals where area_id = ${tx.area} and run_id = ${runId} and state in ('open', 'given') order by id for update`
+  const questions = await sql<{ id: string }>`select id from questions where area_id = ${tx.area} and run_id = ${runId} and state = 'open' order by id for update`
+  return { approvals: approvals.map((row) => row.id), questions: questions.map((row) => row.id) }
+}
+
+/** Holds what was asked back about an approval and has no answer yet: the end of the approval ends it. For the same reason, before anything is written into the record. */
+export async function holdQuestionsAbout(tx: AreaTx, approvalId: string): Promise<void> {
+  await sqlOf(tx)`select id from questions where area_id = ${tx.area} and about_approval = ${approvalId} and state = 'open' order by id for update`
+}
+
 export async function listOpenQuestions(tx: AreaTx, runId: string): Promise<string[]> {
   return (await sqlOf(tx)<{ id: string }>`select id from questions where area_id = ${tx.area} and run_id = ${runId} and state = 'open' order by id`).map(row => row.id)
 }
