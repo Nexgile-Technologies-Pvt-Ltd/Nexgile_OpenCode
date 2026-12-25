@@ -274,8 +274,12 @@ export function initialsOf(name: string): string {
   return letters.map(w => Array.from(w)[0]?.toUpperCase() ?? '').join('') || '?'
 }
 
+/** The assignee as shown: null for nobody, `formerName` for a person who left. */
+export const shownAssignee = (item: Partial<Pick<WorkItem, 'assigneeId' | 'assigneeName' | 'assigneeFormer'>>, formerName: string): string | null =>
+  item.assigneeId ? (item.assigneeFormer ? formerName : item.assigneeName ?? formerName) : null
+
 export function chipParts(item: Pick<WorkItem, 'key' | 'status' | 'assigneeId' | 'assigneeName' | 'assigneeFormer'>, formerName: string): ChipParts {
-  const name = item.assigneeId ? (item.assigneeFormer ? formerName : item.assigneeName ?? formerName) : null
+  const name = shownAssignee(item, formerName)
   return { key: item.key, status: item.status, statusKey: STATUS_KEYS[item.status], assignee: name ? { name, initials: initialsOf(name) } : null }
 }
 

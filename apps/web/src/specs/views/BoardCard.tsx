@@ -8,7 +8,7 @@ import { useTranslation } from 'react-i18next'
 import type { WorkItemListItem } from '@nexgile/platform-client'
 import { nameProps } from '../../shell/display'
 import { ShellLink } from '../components/parts'
-import { PR_STATE_KEYS, PRIORITY_KEYS, STATUS_KEYS } from '../items/model'
+import { PR_STATE_KEYS, PRIORITY_KEYS, shownAssignee, STATUS_KEYS } from '../items/model'
 import { workItemPath } from '../paths'
 import { projectKeyOf } from './cells'
 import { prStateOf, waitingOn } from './model/board-model'
@@ -32,6 +32,7 @@ export function CardFace({ item, orgSlug }: { item: WorkItemListItem; orgSlug: s
   const { t } = useTranslation()
   const waits = waitingOn(item)
   const pr = prStateOf(item)
+  const assignee = shownAssignee(item, t('specs.workItems.formerMember'))
   return (
     <>
       <div className="flex min-w-0 items-baseline justify-between gap-2">
@@ -52,7 +53,7 @@ export function CardFace({ item, orgSlug }: { item: WorkItemListItem; orgSlug: s
         </p>
       )}
       <div className="flex flex-wrap items-center gap-1.5 text-caption text-foreground/70">
-        {item.assigneeName ? <span data-card-assignee="" {...nameProps(item.assigneeName)} /> : <span>{t('specs.workItems.unassigned')}</span>}
+        {assignee ? <span data-card-assignee="" {...nameProps(assignee)} /> : <span>{t('specs.workItems.unassigned')}</span>}
         {(item.labels ?? []).map((l) => (
           <span key={l.name} className="rounded-sm bg-foreground/5 px-1.5" data-card-label="">
             {l.name}

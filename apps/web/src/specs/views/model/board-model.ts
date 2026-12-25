@@ -39,7 +39,7 @@ export const BOARD_FOLDED: Readonly<Record<BoardField, readonly string[]>> = { s
  * What a card shows, besides what its column and lane need. Every field `BoardCard` reads must be here: a card's
  * change is read again with these fields (the store's recheck), and a field left out vanishes from the card then.
  */
-export const CARD_FIELDS: readonly WorkItemQueryField[] = ['title', 'status', 'blockedReason', 'priority', 'assigneeId', 'assigneeName', 'labels', 'pullRequests', 'waitsFor', 'orderKey', 'phaseId', 'specId', 'taskRef', 'detachedAt']
+export const CARD_FIELDS: readonly WorkItemQueryField[] = ['title', 'status', 'blockedReason', 'priority', 'assigneeId', 'assigneeName', 'assigneeFormer', 'labels', 'pullRequests', 'waitsFor', 'orderKey', 'phaseId', 'specId', 'taskRef', 'detachedAt']
 
 export function boardField(group: WorkItemGroupField | null | undefined): BoardField {
   return group && (BOARD_FIELDS as readonly string[]).includes(group) ? (group as BoardField) : 'status'
@@ -147,6 +147,7 @@ export function shownOf(change: Partial<MoveWorkItemBody>, names: { assigneeName
   if (change.assigneeId !== undefined) {
     out.assigneeId = change.assigneeId
     out.assigneeName = change.assigneeId === null ? null : (names.assigneeName ?? null)
+    out.assigneeFormer = false
   }
   if (change.phaseId !== undefined) out.phaseId = change.phaseId
   return out

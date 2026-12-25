@@ -9,6 +9,7 @@ import type { ProjectEvent, ProjectEventsStatus } from '@nexgile/spec-editor/col
 import { en, ORG_ID, PROJECT_ID, project, render, textOf } from '../../__tests__/fixtures'
 import { matchSpecsRoute, myWorkPath } from '../../paths'
 import { onProjectEvent } from '../../versions/store'
+import { CardFace } from '../BoardCard'
 import { bulkSetOf, EMPTY_BULK } from '../BulkBar'
 import { exportProblem } from '../ExportCsv'
 import { SpecsProblemNotice } from '../../components/parts'
@@ -90,6 +91,16 @@ function table(rows: ReturnType<typeof rowsOf>, more: Partial<Parameters<typeof 
     />,
   )
 }
+
+describe('a card of the board', () => {
+  test('an item of somebody who left says so, and is not called unassigned', () => {
+    const card = (more: Partial<WorkItemListItem>) => textOf(render(<CardFace item={item(1, more)} orgSlug="acme-dev" />))
+    expect(card({ assigneeId: OTHER, assigneeName: null, assigneeFormer: true })).toContain(en('specs.workItems.formerMember'))
+    expect(card({ assigneeId: OTHER, assigneeName: null, assigneeFormer: true })).not.toContain(en('specs.workItems.unassigned'))
+    expect(card({ assigneeId: ME, assigneeName: 'Dana Owner', assigneeFormer: false })).toContain('Dana Owner')
+    expect(card({ assigneeId: null, assigneeName: null })).toContain(en('specs.workItems.unassigned'))
+  })
+})
 
 describe('the table', () => {
   test('rows keep SPC-10\'s markers, link to their items, read titles as text, and name a former member', () => {

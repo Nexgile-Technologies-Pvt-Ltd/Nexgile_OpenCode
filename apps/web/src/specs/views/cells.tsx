@@ -12,7 +12,7 @@ import type { UpdateWorkItemBody, WorkItemLabel, WorkItemListItem, WorkItemPrior
 import { WORK_ITEM_PRIORITIES, WORK_ITEM_TYPES } from '@nexgile/platform-client'
 import { nameProps, shortName } from '../../shell/display'
 import { ShellLink } from '../components/parts'
-import { ITEM_TYPE_KEYS, parseLabels, PR_STATE_KEYS, PRIORITY_KEYS, setInJira } from '../items/model'
+import { ITEM_TYPE_KEYS, parseLabels, PR_STATE_KEYS, PRIORITY_KEYS, setInJira, shownAssignee } from '../items/model'
 import { statusChange, statusChoices, statusLabel, statusValue } from '../items/statuses'
 import { InJira } from '../items/ticket'
 import { specPath, workItemPath } from '../paths'
@@ -189,7 +189,7 @@ function Value({ column, item }: { column: TableColumnId; item: WorkItemListItem
       )
     }
     case 'assignee': {
-      const name = item.assigneeId ? (item.assigneeFormer ? t('specs.workItems.formerMember') : item.assigneeName ?? t('specs.workItems.formerMember')) : null
+      const name = shownAssignee(item, t('specs.workItems.formerMember'))
       if (!can('assignee')) return name ? <span className="block truncate" {...nameProps(name)} /> : <span className="text-foreground/70">{t('specs.workItems.unassigned')}</span>
       const choices = a.lookups.assignees ?? a.lookups.people
       const known = choices.some((p) => p.userId === item.assigneeId)

@@ -97,8 +97,8 @@ describe('the move', () => {
 
   test('the card shows the change at once: a person moved to Unassigned loses the name; a new person takes theirs', () => {
     expect(shownOf({ status: 'blocked', blockedReason: 'Waiting for the API key' })).toEqual({ status: 'blocked', blockedReason: 'Waiting for the API key' })
-    expect(shownOf({ assigneeId: null }, { assigneeName: 'Ana' })).toEqual({ assigneeId: null, assigneeName: null })
-    expect(shownOf({ assigneeId: 'u-ana' }, { assigneeName: 'Ana' })).toEqual({ assigneeId: 'u-ana', assigneeName: 'Ana' })
+    expect(shownOf({ assigneeId: null }, { assigneeName: 'Ana' })).toEqual({ assigneeId: null, assigneeName: null, assigneeFormer: false })
+    expect(shownOf({ assigneeId: 'u-ana' }, { assigneeName: 'Ana' })).toEqual({ assigneeId: 'u-ana', assigneeName: 'Ana', assigneeFormer: false })
     expect(shownOf({})).toEqual({})
   })
 
@@ -182,5 +182,7 @@ describe('the fields a card reads', () => {
     const shown = [...new Set([...source.matchAll(/\bitem\.(\w+)/g)].map((m) => m[1]!))].filter((f) => !always.has(f))
     expect(shown).toContain('blockedReason')
     expect(shown.filter((f) => !(CARD_FIELDS as readonly string[]).includes(f))).toEqual([])
+    // and what `shownAssignee` reads for it
+    expect(CARD_FIELDS).toEqual(expect.arrayContaining(['assigneeId', 'assigneeName', 'assigneeFormer']))
   })
 })

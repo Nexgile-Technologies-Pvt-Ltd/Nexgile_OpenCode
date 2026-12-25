@@ -91,6 +91,7 @@ import {
   PRIORITY_KEYS,
   reapply,
   setInJira,
+  shownAssignee,
   SOURCE_KEYS,
   sourceWords,
   STATUS_KEYS,
@@ -289,7 +290,7 @@ export function WorkItemView(props: WorkItemViewProps) {
   const locale = i18n.language || 'en'
   const names = useMemo(() => new Map(people.map(p => [p.userId, p.displayName])), [people])
   const person = useCallback((userId: string) => names.get(userId) ?? null, [names])
-  const assigneeName = item.assigneeId ? (item.assigneeFormer ? t('specs.workItems.formerMember') : item.assigneeName ?? t('specs.workItems.formerMember')) : null
+  const assigneeName = shownAssignee(item, t('specs.workItems.formerMember'))
   const id = (name: string) => `${uid}-${name}`
   /** What a field that the ticket sets is described by, and nothing for the others. */
   const described = (name: WorkItemTicketField) => (setInJira(item, name) ? { 'aria-describedby': id(`${name}-jira`) } : {})
