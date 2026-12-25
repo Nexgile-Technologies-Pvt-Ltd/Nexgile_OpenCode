@@ -85,7 +85,7 @@ Prices are US dollars for one million tokens, written as text, so that nothing i
 - **`above` gives other prices for a long input:** `above: [{ inputTokens: 200000, input: "6.00", output: "22.50" }]`. They hold for the whole call when all its input, also from the cache, is longer.
 - **Before a call, the highest possible cost is known.** One token is counted for each byte, which no usual vendor exceeds, and the most expensive rate that the call can reach. What the vendor counted in an earlier answer of the same conversation is not estimated again. When the reserve may answer, its price counts too.
 - **Budgets in another currency.** A package may write a budget in euros. `exchangeRates` says what one euro is worth in US dollars. It is only used for limits, it is not looked up anywhere, and without it an agent with such a budget does not start.
-- **No price is known:** an agent with a limit of money does not start, and says for which model the price is missing. An agent without such a limit runs, and its record says that the cost is unknown.
+- **No price is known:** the step of the agent fails with `price_unknown` before the first call, because each agent has a limit for its money. A model that costs nothing, such as one on your own machines, has the price `"0"` in the settings.
 - **The vendor sends no numbers, or an answer breaks off:** the highest possible number counts, and the record marks it as an estimate.
 
 ## When a model does not answer

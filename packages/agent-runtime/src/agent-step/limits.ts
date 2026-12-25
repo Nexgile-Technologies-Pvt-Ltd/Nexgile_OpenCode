@@ -71,7 +71,7 @@ export function limitForModelCall(use: StepUse, limits: StepLimits, highest: Hig
         code: 'price_unknown',
         message:
           'The step has a money limit, and nobody has set a price for its model. ' +
-          'Set the price of the model in the settings, or take the money limit out of the agent.',
+          'Set the price of the model in the settings. For a model that costs nothing it is "0".',
       }
     }
     if (use.cost + highest.cost > moneyToBillionths(limits.costUsd)) {

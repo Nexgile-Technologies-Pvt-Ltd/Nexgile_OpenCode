@@ -205,6 +205,26 @@ describe('what a run cost is the same everywhere', () => {
     expect((await w.steps(runId)).filter(({ costUsd }) => costUsd !== '0').map(({ key }) => key)).toEqual(['assess'])
   }, 30_000)
 
+  test('with a call for which nobody had set a price: it adds nothing, and each place that can say so says it', async () => {
+    const own = since()
+    const { hangs, now } = hanging()
+    const runId = await w.start(flow(LETTER))
+    await hangs
+    // no agent makes such a call today, because each has a limit for its money. The record can hold one all the same
+    const { caseId } = await w.row(runId)
+    const releaseDigest = [...w.packages.keys()].at(-1)!
+    await w.record.append({
+      scope: { areaId: 'finance', runId, caseId, releaseDigest }, eventKey: 'letter/unpriced', actor: { kind: 'agent', id: 'letter-reader' },
+      event: { type: 'model.called', v: 1, step: 'letter', role: 'main', model: { connection: 'own', model: 'without-a-price', version: null }, usage: { input: 10, output: 5, cacheRead: 0, cacheWrite: 0, estimated: false }, costUsd: null, failure: null },
+    })
+    spent.push('0')
+    now()
+    expect(await w.over(runId)).toMatchObject({ result: 'done' })
+    await agree(runId, own())
+    const [, reader] = await w.t.store.inArea('finance', (tx) => whoAskedWhom(tx, runId))
+    expect([reader!.calls, reader!.callsWithoutPrice]).toEqual([3, 1])
+  }, 30_000)
+
   test('of a cheap model, whose calls cost less than a millionth', async () => {
     const own = since()
     says((_request, place) => (place < 3 ? LOOK : OVER), { prices: { input: '0.0001', output: '0.0003' } })
@@ -301,7 +321,7 @@ test('all runs together: Cost, Studio and the system of the customer have the sa
   // what was begun again was brought to its end too
   expect([...(await w.sql`select r.state, s.key, s.attempt, s.state as step from runs r join run_steps s on s.area_id = r.area_id and s.run_id = r.id where r.ended_at is not null and s.ended_at is null`)]).toEqual([])
   expect(sum(rows.map(({ run }) => run.costUsd))).toBe(all)
-  expect(page.total).toMatchObject({ costUsd: all, calls: spent.length, runs: rows.filter(({ run }) => run.costUsd !== '0').length })
+  expect(page.total).toMatchObject({ costUsd: all, calls: spent.length, callsWithoutPrice: 1, runs: rows.filter(({ run }) => run.costUsd !== '0').length })
   for (const part of [page.days, page.agents, page.workflows, page.models]) {
     expect(sum(part.map(({ costUsd }) => costUsd))).toBe(all)
     expect(part.reduce((calls, one) => calls + one.calls, 0)).toBe(spent.length)
