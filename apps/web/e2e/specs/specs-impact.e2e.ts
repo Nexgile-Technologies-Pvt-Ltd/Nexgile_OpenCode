@@ -170,7 +170,9 @@ test('IMP-1: the Impact tab without the agent: how to add starting points, marks
   consoleGuard.allow(/\/phases\/design\/approve/)
   await page.locator('[data-approve-confirm]').click()
   await expect(page.locator('[data-specs-problem="specs.approvals.errors.impact"]')).toContainText(/Nobody has looked at \d+ entr/)
-  await page.keyboard.press('Escape')
+  // its link leads to the list, so the dialog does not stay on top of it
+  await notice.locator('[data-approve-impact-link]').click()
+  await expect(page.locator('[data-settings-dialog="approve-phase"]')).toHaveCount(0)
 
   // every group at once, taken back, and again
   for (const name of IMPACT_GROUPS) {

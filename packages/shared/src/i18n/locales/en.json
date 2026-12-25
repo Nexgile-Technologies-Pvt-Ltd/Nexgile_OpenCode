@@ -12222,7 +12222,7 @@
   "specs.contracts.approval.breaking_one": "{{count}} breaking change",
   "specs.contracts.approval.breaking_other": "{{count}} breaking changes",
   "specs.contracts.approval.comparing": "comparing with the last approved version…",
-  "specs.contracts.approval.first": "first approval, nothing to compare with",
+  "specs.contracts.approval.first": "first approval, no approved version to compare with",
   "specs.contracts.approval.moreChanges_one": "and {{count}} more change",
   "specs.contracts.approval.moreChanges_other": "and {{count}} more changes",
   "specs.contracts.approval.noBreaking": "no breaking changes",

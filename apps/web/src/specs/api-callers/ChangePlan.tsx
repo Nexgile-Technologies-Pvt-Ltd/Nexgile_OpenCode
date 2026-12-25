@@ -26,8 +26,12 @@ export const PLAN_KEYS = {
   unknown: 'specs.apiCallers.plan.unknown',
 } as const satisfies Record<ApiPlanAnswer['state'], string>
 
-/** One name each line, each once. */
-export const toldOf = (text: string): string[] => [...new Set(text.split('\n').map((line) => line.trim()).filter(Boolean))]
+/** One name each line, each once: two that differ in capitals only are the same. */
+export const toldOf = (text: string): string[] => {
+  const names = new Map<string, string>()
+  for (const line of text.split('\n').map((l) => l.trim())) if (line && !names.has(line.toLowerCase())) names.set(line.toLowerCase(), line)
+  return [...names.values()]
+}
 
 /** Those whom the changes touch, for a plan that nobody wrote yet. */
 export function whomTouched(callers: ApiChangeCallers | null): string[] {

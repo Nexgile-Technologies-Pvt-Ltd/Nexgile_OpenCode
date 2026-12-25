@@ -2,7 +2,7 @@
  * The settings pages' dialog (WEB-07): a native `<dialog>` opened with `showModal()`, as WEB-04's delete dialog. The
  * browser keeps the focus inside and the page behind inert; when it closes the focus goes back to the button that
  * opened it, or near it when its row is gone (`focusPlace`). Escape and clicks on the backdrop cancel it unless an action is running (`busy`). A double click on its last
- * button presses nothing on the page behind it.
+ * button presses nothing on the page behind it. A link in it to a page of the app closes it.
  *
  * The dialog is rendered at the end of `<body>`, so one dialog can open another (a workspace's Secrets tab opens Add
  * secret) without a form inside a form; its submit and Escape stop there and never reach the dialog under it.
@@ -71,6 +71,11 @@ export function SettingsDialog({ title, description, children, actions, onClose,
         event.preventDefault()
         event.stopPropagation()
         if (!busy) onClose()
+      }}
+      onClick={(event) => {
+        // The app is at the link's page now. Mostly the dialog went with the page before; one tab of a page leaves it to the next
+        if (busy || !event.defaultPrevented || (event.target as Element).closest<HTMLAnchorElement>('a[href]')?.href !== window.location.href) return
+        setTimeout(() => { if (ref.current) onClose() })
       }}
       className={`${DIALOG_SURFACE} ${wide === 'xl' ? 'max-w-5xl' : wide === 'lg' ? 'max-w-2xl' : wide ? 'max-w-lg' : 'max-w-md'} ${scroll ? 'overflow-hidden' : ''}`}
     >

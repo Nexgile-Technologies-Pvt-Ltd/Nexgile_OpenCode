@@ -855,7 +855,8 @@ that somebody may rely on: `what` is `keep`, `fix`, `unknown` or empty (nobody d
 `apis` (IMP-4, [api-callers.md](api-callers.md#a-change-that-breaks-somebody)) has the spec's API contracts, compared now with what clients
 have, also while `report` is null: how many changes are `breaking`, how many calls `inside` the connected code break, how many
 `maybe` do, and how many callers `outside` use a route that changes, the first changes with their `route`, and the `plan` (`state`, `version`, `due`,
-`told`). `isKnown` is false while nobody looked for callers: then the numbers say nothing. It is empty with `group`, and while
+`told`). `isKnown` is false while nobody looked for callers: then the numbers say nothing. `unsearched` counts
+the breaking changes of routes that the code was not searched for. It is empty with `group`, and while
 `specs.api_callers` is off.
 
 The person's rights count now: what they may not open is only counted (`hidden`). The list comes from the code graph and

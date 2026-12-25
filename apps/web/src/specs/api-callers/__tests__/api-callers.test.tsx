@@ -228,6 +228,7 @@ describe('the plan for breaking changes', () => {
     expect(whomTouched(known(Array.from({ length: 80 }, (_, i) => touched({ calls: calls([`@${i}`]) }))))).toHaveLength(API_CALLER_LIMITS.planTold)
     expect(whomTouched(null)).toEqual([])
     expect(toldOf(' a \n\n b\na\n')).toEqual(['a', 'b'])
+    expect(toldOf('Deck team\n#deck\ndeck TEAM')).toEqual(['Deck team', '#deck'])
   })
 })
 
