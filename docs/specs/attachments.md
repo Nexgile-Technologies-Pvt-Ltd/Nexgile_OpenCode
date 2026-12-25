@@ -100,7 +100,8 @@ differences:
 
 - Under the reply box, **Attach** adds files to your reply: up to 5, each up to 10 MB, images, PDFs and text files
   (`.txt`, `.md`, `.csv`, `.json`, `.log`). The reply is posted first, then its files are attached to it.
-- Images show as thumbnails under the comment and open full size; other files show their name and size and download.
+- Images show as thumbnails under the comment; a click opens one large, with **Download** below it. Other files show their name
+  and size and download.
 - Everyone who can read the document sees them. Commenters can attach files to their own comments.
 - A text file may be written in UTF-8 or, as Excel saves a CSV file in many countries, in Windows-1252. It is kept as it is. A
   UTF-16 file is refused.

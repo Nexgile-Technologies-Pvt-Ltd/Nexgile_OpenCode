@@ -1,36 +1,67 @@
 /**
  * A comment's attachments (SPC-17 step 6): what the thread shows under a comment, and **Attach** in the reply box.
  *
- * - Images show as thumbnails that open the image; other files as their name and size, which download them. Both go
- *   to the attachment's URL, which answers only people who may read the document (the thread payload lists ready
- *   attachments only).
+ * - Images show as thumbnails that open the image in a dialog; other files as their name and size, which download them.
+ *   Both use the attachment's URL, which answers only people who may read the document (the thread payload lists ready
+ *   attachments only) and always as a download: a link to an image would save it and leave an empty tab.
  * - A reply is posted first and its files are then attached to it (an attachment always belongs to a comment that
  *   exists and is its uploader's own): at most `ATTACHMENT_LIMITS.perComment` (5), each up to 10 MB, images, PDFs and
  *   text files. A file that does not go through is named with its sentence, with Retry.
  */
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ATTACHMENT_CONTENT_TYPES, ATTACHMENT_LIMITS, isAttachmentImageType, type AttachmentSummary } from '@nexgile/platform-client'
 import { formatAttachmentBytes } from '@nexgile/shared/protocol'
 import { SecondaryButton } from '../../pages/page-parts'
+import { SettingsDialog } from '../../settings/components/SettingsDialog'
 
 /** The file picker's `accept` for comment and work item attachments (`.log` is text). */
 export const FILE_ACCEPT = [...ATTACHMENT_CONTENT_TYPES, '.md', '.csv', '.json', '.log', '.txt'].join(',')
 
+/** An image of a comment at its full size, as far as the window allows, with a link that downloads it. */
+export function CommentImageDialog({ image, onClose }: { image: AttachmentSummary; onClose(): void }) {
+  const { t } = useTranslation()
+  const [failed, setFailed] = useState(false)
+  return (
+    <SettingsDialog
+      name="comment-image"
+      wide="xl"
+      title={image.name}
+      onClose={onClose}
+      actions={
+        <>
+          <a href={image.url} className="self-center text-label-sm underline underline-offset-2" aria-label={t('specs.comments.attachments.download', { name: image.name })} data-comment-image-download="">
+            {t('specs.comments.attachments.downloadShort')}
+          </a>
+          <SecondaryButton onClick={onClose}>{t('specs.comments.attachments.close')}</SecondaryButton>
+        </>
+      }
+    >
+      {failed ? (
+        <p role="alert" className="text-label-sm text-destructive" data-comment-image-failed="">{t('specs.workItems.attachments.previewFailed')}</p>
+      ) : (
+        <img src={image.url} alt={image.name} className="max-h-[70vh] max-w-full self-center rounded border border-border object-contain" onError={() => setFailed(true)} data-comment-image="" />
+      )}
+    </SettingsDialog>
+  )
+}
+
 export function CommentAttachmentList({ attachments }: { attachments: readonly AttachmentSummary[] }) {
   const { t } = useTranslation()
+  const [opened, setOpened] = useState<string | null>(null)
   if (attachments.length === 0) return null
   const images = attachments.filter((a) => isAttachmentImageType(a.contentType))
   const files = attachments.filter((a) => !isAttachmentImageType(a.contentType))
+  const shown = images.find((a) => a.id === opened)
   return (
     <div className="flex flex-col gap-1.5" data-comment-attachments="">
       {images.length > 0 && (
         <ul className="flex flex-wrap gap-1.5" aria-label={t('specs.comments.attachments.images')}>
           {images.map((a) => (
             <li key={a.id}>
-              <a href={a.url} target="_blank" rel="noopener noreferrer" className="block rounded border border-border outline-none focus-visible:ring-2 focus-visible:ring-accent" data-comment-attachment={a.id}>
+              <button type="button" onClick={() => setOpened(a.id)} className="block rounded border border-border outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-label={t('specs.comments.attachments.open', { name: a.name })} aria-haspopup="dialog" data-comment-attachment={a.id}>
                 <img src={a.url} alt={a.name} loading="lazy" decoding="async" className="h-20 max-w-[10rem] rounded object-cover" width={a.width ?? undefined} height={a.height ?? undefined} />
-              </a>
+              </button>
             </li>
           ))}
         </ul>
@@ -47,6 +78,7 @@ export function CommentAttachmentList({ attachments }: { attachments: readonly A
           ))}
         </ul>
       )}
+      {shown && <CommentImageDialog image={shown} onClose={() => setOpened(null)} />}
     </div>
   )
 }

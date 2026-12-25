@@ -287,6 +287,11 @@ test('AC4, AC5: a Commenter replies with two images and a Viewer sees both thumb
   await expect(thumbnails.nth(0)).toHaveAttribute('alt', 'light.png')
   await expect(thumbnails.nth(1)).toHaveAttribute('alt', 'dark.png')
   await expect.poll(() => thumbnails.evaluateAll(list => list.every(i => (i as HTMLImageElement).complete && (i as HTMLImageElement).naturalWidth === 40)), { timeout: 15_000 }).toBe(true)
+  // a click opens the image in the page; it does not save the file
+  await viewer.getByRole('button', { name: 'Open light.png' }).click()
+  await expect(viewer.getByRole('dialog', { name: 'light.png' }).locator('[data-comment-image]')).toBeVisible()
+  await viewer.keyboard.press('Escape')
+  await expect(viewer.getByRole('dialog', { name: 'light.png' })).toHaveCount(0)
   await expect(viewer.locator(`[data-comment-thread-view="${thread.id}"] [data-comment-attach]`)).toHaveCount(0)
 
   // AC5: the Editor attaches a log to a work item from its page

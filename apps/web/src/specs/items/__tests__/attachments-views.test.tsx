@@ -49,6 +49,9 @@ describe('a comment with attachments', () => {
     expect(html).toContain(`src="${shot.url}"`)
     expect(html).toContain('alt="login.png"')
     expect(html).toContain('loading="lazy"')
+    // the address of an attachment is a download: a link on an image would save it and leave an empty tab
+    expect(html).not.toContain(`href="${shot.url}"`)
+    expect(html).toMatch(/<button type="button"[^>]*aria-label="Open login.png"/)
     expect(html).toContain(`href="${log.url}"`)
     expect(html).toContain('aria-label="Download server.log"')
     expect(textOf(html)).toContain('5 KB')
