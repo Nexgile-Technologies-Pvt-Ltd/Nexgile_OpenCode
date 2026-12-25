@@ -20,13 +20,14 @@ Is it your first one? Then build the first agent of [Write an agent package in T
 
 ```sh
 export ORDERS_DATABASE_URL=postgres://...    # a login that can only read
-nexgile-agents map draft my-agent --from-sql ORDERS_DATABASE_URL --choose 'sales.*' --owner role:finance-lead
+nexgile-agents map draft my-agent --from-sql ORDERS_DATABASE_URL --choose 'sales.*' --owner role:finance-lead --from-day 2027-01-01
 nexgile-agents map check my-agent --from-sql ORDERS_DATABASE_URL       # holds the drafts against the real rows
+nexgile-agents keygen ~/keys/mine.pem        # once: your private key, and mine.pem.pub for everybody
 nexgile-agents map approve my-agent --by person:mia@acme.test --key-file ~/keys/mine.pem
 nexgile-agents map types my-agent --typescript src/map.ts
 ```
 
-A draft is a file with `state: draft`, and what nobody could know stands on top of it as a question. Whoever knows the business reads each entry and approves it: that can be the [expert](expert.md), at your terminal. Only approved entries become types.
+A draft is a file with `state: draft`, and what nobody could know stands on top of it as a question. Whoever knows the business reads each entry and approves it: that can be the [expert](expert.md), at your terminal. An approval needs the owner and the first day of an entry: `--owner` and `--from-day` write them into each draft. Only approved entries become types.
 
 More: [From a database to typed code](../map-to-code.md), [a service with OpenAPI](../drafts-from-openapi.md).
 
@@ -58,8 +59,8 @@ The report says which [rules](../test-report.md) it keeps. With helpers in a tea
 ## 5. Sign it
 
 ```sh
-nexgile-agents keygen ~/keys/mine.pem        # once
-nexgile-agents diff refund-1.0.0.release.tar.gz my-agent    # what the change means, the riskier parts first
+nexgile-agents keygen ~/keys/mine.pem        # once, when you have no key yet
+nexgile-agents diff my-agent-0.9.0.release.tar.gz my-agent    # what the change means, the riskier parts first
 nexgile-agents sign my-agent --released-by person:mia@acme.test --key-file ~/keys/mine.pem --report report.json
 ```
 
