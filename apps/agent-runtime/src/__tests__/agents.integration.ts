@@ -77,8 +77,13 @@ test('an agent is shown with who answers for it, where it works and what it may 
 })
 
 test('what it did, what it used of its limit and what it cost are those of the ledger and of the record', async () => {
-  const runs = [await book('mail', 'A-1', '400.00'), await book('phone', 'A-2', '99.50')]
-  for (const id of runs) await isOver(id)
+  const runs: string[] = []
+  // one after the other, so that the last one is the last
+  for (const [workflow, invoiceId, amount] of [['mail', 'A-1', '400.00'], ['phone', 'A-2', '99.50']] as const) {
+    const id = await book(workflow, invoiceId, amount)
+    runs.push(id)
+    await isOver(id)
+  }
   expect(outside.booked).toEqual(new Map([['A-1', '400.00'], ['A-2', '99.50']]))
 
   const agent = await booker()
@@ -111,7 +116,8 @@ test('after a stop the actions that were at work are counted, and then how they 
   await stopped({ covers: 'agent', id: 'refund-booker' }, async (stopId) => {
     const actions = async () => (await get('stops')).stops.find((stop: any) => stop.stopId === stopId).actions
     expect(await actions()).toEqual({ running: 1, done: 0, failed: 0, unknown: 0 })
-    expect(await booker()).toMatchObject({ state: 'stopped', stops: [stopId], openRuns: 1, actions: [{ state: 'sent' }, {}, {}] })
+    expect(await booker()).toMatchObject({ state: 'stopped', stops: [stopId], openRuns: 1, workflows: [{ id: 'mail', openRuns: 0 }, { id: 'phone', openRuns: 0 }, { id: 'shop', openRuns: 1 }], actions: [{ state: 'sent' }, {}, {}] })
+    expect(await get('agents')).toMatchObject({ openRuns: 1, stopped: 1, withProblems: 0 })
     answer()
     await until('the action has ended', async () => (await actions()).running === 0)
     expect(await actions()).toEqual({ running: 0, done: 1, failed: 0, unknown: 0 })

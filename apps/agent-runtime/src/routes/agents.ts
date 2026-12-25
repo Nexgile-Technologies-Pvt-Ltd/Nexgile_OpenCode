@@ -28,8 +28,8 @@ const Agent = z.object({
   level: z.enum(['native']),
   /** The active one. When the package has none any more: the newest with an open run. */
   release: z.object({ id: Id, version: z.string(), isActive: z.boolean() }),
-  /** Where it works. */
-  workflows: z.array(Named),
+  /** Where it works, also those in which another agent asks it. */
+  workflows: z.array(Named.extend({ openRuns: z.number() })),
   sponsor: z.object({ id: Id, name: z.string(), /** False: this person has no access to the area any more. */ isHere: z.boolean() }).nullable(),
   /** The last day on which it may work. */
   until: z.string().nullable(),
@@ -47,9 +47,9 @@ const Agent = z.object({
 
 const shown = ({ one: { agent, pkg, release, workflows }, identity, state, stops, today: { runs, costUsd, callsWithoutPrice }, openRuns, problems }: AgentOverview): z.input<typeof Agent> => ({
   package: release.package, packageTitle: pkg.manifest.title, id: agent.id, title: agent.title, level: 'native',
-  release: { id: release.id, version: release.version, isActive: release.isActive }, workflows,
+  release: { id: release.id, version: release.version, isActive: release.isActive }, workflows: workflows.map((one) => ({ ...one, openRuns: openRuns.get(one.id) ?? 0 })),
   sponsor: identity && { id: identity.sponsor, name: identity.sponsorName, isHere: identity.sponsorIsHere }, until: identity?.until ?? null,
-  state, stops: stops.map(({ stopId }) => stopId), today: { runs, costUsd, callsWithoutPrice }, openRuns, problems,
+  state, stops: stops.map(({ stopId }) => stopId), today: { runs, costUsd, callsWithoutPrice }, openRuns: [...openRuns.values()].reduce((sum, open) => sum + open, 0), problems,
 })
 
 const Limit = z.object({
@@ -160,14 +160,16 @@ export const agentRoutes = [
       all: z.number(),
       withProblems: z.number(),
       stopped: z.number(),
+      /** Runs of the area that are not over. */
+      openRuns: z.number(),
     }),
     async handle({ runtime, area, query: { search, only, from, limit } }) {
-      const { day, timeZone, agents } = await overviewOf(runtime, area)
+      const { day, timeZone, agents, openRuns } = await overviewOf(runtime, area)
       const words = search?.toLowerCase().split(/\s+/) ?? []
       const hasProblem = ({ problems }: AgentOverview) => problems.length > 0
       const isStopped = ({ state }: AgentOverview) => state !== 'active'
       const found = agents.filter((one) => (only === undefined || (only === 'problems' ? hasProblem : isStopped)(one)) && matches(words, one))
-      return { day, timeZone, agents: found.slice(from, from + limit).map(shown), found: found.length, all: agents.length, withProblems: agents.filter(hasProblem).length, stopped: agents.filter(isStopped).length }
+      return { day, timeZone, agents: found.slice(from, from + limit).map(shown), found: found.length, all: agents.length, withProblems: agents.filter(hasProblem).length, stopped: agents.filter(isStopped).length, openRuns }
     },
   }),
   route({
@@ -177,7 +179,7 @@ export const agentRoutes = [
     who: WHO,
     summary: 'One agent: what its package lets it do, its limits with how much of them is used, and its last actions.',
     params: z.object({ area: z.string(), package: Id, agent: Id }),
-    answer: z.object({ day: z.string(), timeZone: z.string(), agent: OneAgent }),
+    answer: z.object({ day: z.string(), timeZone: z.string(), /** Runs of the area that are not over. */ openRuns: z.number(), agent: OneAgent }),
     async handle({ runtime, area, params }) {
       const { overview, found } = await agentOf(runtime, area, params.package, params.agent)
       const { one, identity } = found
@@ -186,7 +188,7 @@ export const agentRoutes = [
       const actions = await runtime.store.inArea(area, (tx) => listAgentActions(tx, { package: params.package, id: agent.id }, { since, limit: MOST_ACTIONS }), 'agents.actions')
       const model = runtime.settings.models.areas[area]?.[agent.model]
       return {
-        day: overview.day, timeZone: overview.timeZone,
+        day: overview.day, timeZone: overview.timeZone, openRuns: overview.openRuns,
         agent: {
           ...shown(found),
           description: agent.description ?? null, mode: agent.mode,

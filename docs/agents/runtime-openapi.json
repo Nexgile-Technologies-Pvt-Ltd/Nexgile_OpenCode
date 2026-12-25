@@ -3852,11 +3852,15 @@
                                 },
                                 "title": {
                                   "type": "string"
+                                },
+                                "openRuns": {
+                                  "type": "number"
                                 }
                               },
                               "required": [
                                 "id",
-                                "title"
+                                "title",
+                                "openRuns"
                               ],
                               "additionalProperties": false
                             }
@@ -3985,6 +3989,9 @@
                     },
                     "stopped": {
                       "type": "number"
+                    },
+                    "openRuns": {
+                      "type": "number"
                     }
                   },
                   "required": [
@@ -3994,7 +4001,8 @@
                     "found",
                     "all",
                     "withProblems",
-                    "stopped"
+                    "stopped",
+                    "openRuns"
                   ],
                   "additionalProperties": false
                 }
@@ -4129,6 +4137,9 @@
                     "timeZone": {
                       "type": "string"
                     },
+                    "openRuns": {
+                      "type": "number"
+                    },
                     "agent": {
                       "type": "object",
                       "properties": {
@@ -4189,11 +4200,15 @@
                               },
                               "title": {
                                 "type": "string"
+                              },
+                              "openRuns": {
+                                "type": "number"
                               }
                             },
                             "required": [
                               "id",
-                              "title"
+                              "title",
+                              "openRuns"
                             ],
                             "additionalProperties": false
                           }
@@ -4775,6 +4790,7 @@
                   "required": [
                     "day",
                     "timeZone",
+                    "openRuns",
                     "agent"
                   ],
                   "additionalProperties": false

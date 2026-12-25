@@ -485,6 +485,7 @@ export interface ApiRoutes {
         workflows: Array<{
           id: string
           title: string
+          openRuns: number
         }>
         sponsor: {
           id: string
@@ -506,6 +507,7 @@ export interface ApiRoutes {
       all: number
       withProblems: number
       stopped: number
+      openRuns: number
     }
   }
   /** One agent: what its package lets it do, its limits with how much of them is used, and its last actions. */
@@ -520,6 +522,7 @@ export interface ApiRoutes {
     answer: {
       day: string
       timeZone: string
+      openRuns: number
       agent: {
         package: string
         packageTitle: string
@@ -534,6 +537,7 @@ export interface ApiRoutes {
         workflows: Array<{
           id: string
           title: string
+          openRuns: number
         }>
         sponsor: {
           id: string

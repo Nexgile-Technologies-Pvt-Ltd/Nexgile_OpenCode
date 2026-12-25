@@ -41,7 +41,8 @@ export interface AgentOverview {
   state: AgentState
   stops: OpenStop[]
   today: Pick<Cost, 'runs' | 'costUsd' | 'callsWithoutPrice'>
-  openRuns: number
+  /** Of each of its workflows, by the id. */
+  openRuns: ReadonlyMap<string, number>
   problems: AgentProblem[]
 }
 
@@ -50,6 +51,8 @@ export interface AreaOverview {
   /** Today in the time zone of the area. */
   day: string
   agents: AgentOverview[]
+  /** Of all workflows of the area. */
+  openRuns: number
   limits: UsedLimits
 }
 
@@ -155,13 +158,14 @@ export async function overviewOf(runtime: Pick<Runtime, 'store' | 'releases' | '
 
   return {
     timeZone: numbers.timeZone, day: numbers.day, limits: numbers.limits,
+    openRuns: [...numbers.open.values()].reduce((sum, open) => sum + open, 0),
     agents: agents.map((one) => {
       const key = keyOf(one.release.package, one.agent.id)
       const identity = answering.get(key) ?? null
       return {
         one, identity, ...stoppedBy(one, stops, models, identity?.connections),
         today: costs.get(key) ?? NOTHING,
-        openRuns: one.workflows.reduce((sum, { id }) => sum + (numbers.open.get(keyOf(one.release.package, id)) ?? 0), 0),
+        openRuns: new Map(one.workflows.map(({ id }) => [id, numbers.open.get(keyOf(one.release.package, id)) ?? 0])),
         problems: problemsOf(one, identity),
       }
     }),
