@@ -454,7 +454,7 @@ describe('the organisation of the person', () => {
   test('has Studio turned off: the same, and the others go on', async () => {
     const [runs, waits, other] = [await running(a), await start(a), await start(b)]
     const off = new StudioLinkService({
-      db: w.t.db, auditSink: w.deps.auditSink, logger: createCapturingLogger({ env: 'test', version: 'test' }).logger, now: () => w.clock.now, enabled: (orgId) => orgId !== a.orgId,
+      db: w.t.db, auditSink: w.deps.auditSink, logger: createCapturingLogger({ env: 'test', version: 'test' }).logger, now: () => w.clock.now, keepers: {}, enabled: (orgId) => orgId !== a.orgId,
       encryptForOrg: (tx, ctx, plain) => w.deps.keys.encryptForOrg(tx, ctx, plain), decryptForOrg: (tx, ctx, value) => w.deps.keys.decryptForOrg(tx, ctx, value),
     })
     const me = { orgId: home.orgId, runtimeId: program.id, publicKey: program.publicKey, digest: '', isOurs: true }
