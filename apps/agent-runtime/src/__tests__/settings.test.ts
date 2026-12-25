@@ -70,6 +70,25 @@ describe('settings without a mistake', () => {
   })
 })
 
+describe('the record', () => {
+  test('stays for ever and has no copies, unless the settings say something else', () => {
+    const plain = read(SOUND)
+    expect([plain.record, plain.areas.map((area) => area.recordDays)]).toEqual([{ copies: null }, [null, null]])
+    const set = read(but('areas:\n  finance:\n', 'record:\n  copies: { folder: ./lists }\nareas:\n  finance:\n    recordDays: 3650\n'))
+    expect(set.record).toEqual({ copies: { kind: 'folder', folder: join(folder, 'lists') } })
+    expect(set.areas.map((area) => area.recordDays)).toEqual([3650, null])
+  })
+
+  test('has its copies in another place than the values', () => {
+    const says = 'is the same place as "objects"'
+    expect(problems(but('areas:\n', 'record:\n  copies: { folder: ./x/../objects/ }\nareas:\n'))).toMatchObject([{ field: 'record.copies', message: expect.stringContaining(says) }])
+    const bucket = (prefix: string) => `{ bucket: b, prefix: ${prefix}, accessKeyId: { env: DB_URL }, secretAccessKey: { env: DB_URL } }`
+    const both = (one: string, other: string) => but('  folder: ./objects', `  s3: ${bucket(one)}\nrecord:\n  copies:\n    s3: ${bucket(other)}`)
+    expect(problems(both('a', 'a/'))).toMatchObject([{ field: 'record.copies' }])
+    expect(problems(both('a', 'b'))).toEqual([])
+  })
+})
+
 describe('the mail server', () => {
   const SMTP = "  smtp: { url: { env: SMTP_URL }, from: 'Agents <agents@example.com>' }"
   const smtp = (url: string, change: (text: string) => string = (text) => text) => ({ text: change(but('  folder: ./mail', SMTP)), env: { ...ENV, SMTP_URL: url } })
@@ -126,6 +145,9 @@ describe('one wrong setting', () => {
     ['a session longer than a week', '  clientId: agents', '  clientId: agents\n  sessionHours: 169', 'signIn.sessionHours', 'has to be 168 or less'],
     ['two object stores', '  folder: ./objects', '  folder: ./objects\n  s3: { bucket: b, accessKeyId: { env: DB_URL }, secretAccessKey: { env: DB_URL } }', 'objects', 'needs "folder" or "s3", and not both'],
     ['no object store', '  folder: ./objects', '  {}', 'objects', 'needs "folder" or "s3", and not both'],
+    ['two places for the copies', 'areas:', 'record: { copies: {} }\nareas:', 'record.copies', 'needs "folder" or "s3", and not both'],
+    ['no day for the records', '    name: Sales', '    name: Sales\n    recordDays: 0', 'areas.sales.recordDays', 'has to be 1 or more'],
+    ['a part of a day', '    name: Sales', '    name: Sales\n    recordDays: 1.5', 'areas.sales.recordDays', 'has to be'],
     ['a time zone that does not exist', 'Europe/Berlin', 'Europe/Berlinn', 'areas.finance.timeZone', 'is not a time zone'],
     ['a shift for a time zone', 'Europe/Berlin', "'+01:00'", 'areas.finance.timeZone', 'is not a time zone'],
     ['an area with a capital', '  sales:', '  Sales:', 'areas.Sales', 'is not the id of an area'],

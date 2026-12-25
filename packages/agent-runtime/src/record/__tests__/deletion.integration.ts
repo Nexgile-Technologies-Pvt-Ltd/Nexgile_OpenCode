@@ -31,7 +31,7 @@ import {
   startStep,
   takeCase,
 } from '../../store/index.ts'
-import { CaseIsOpen, cleanUp, type DeletionOptions, deleteOldRecords, deletePersonalData } from '../deletion.ts'
+import { CaseIsOpen, cleanUp, type DeletionOptions, deleteOldRecords, deletePersonalData, type ForgettingEngine } from '../deletion.ts'
 import { keepRecords } from '../keeper.ts'
 import { RecordLists } from '../lists.ts'
 import { createRecordSigner, createRecordVerifier } from '../signing.ts'
@@ -50,7 +50,7 @@ let copiesFolder: string
 let copies: FolderObjects
 let check: CheckOptions
 let forgotten: string[]
-let options: DeletionOptions
+let options: DeletionOptions & { engine: ForgettingEngine }
 beforeEach(async () => {
   w = await recordWorld({ connections: 10 })
   // the database goes by its own clock
@@ -491,7 +491,7 @@ describe('the time that records stay', () => {
       scopes.push(scope)
     }
     w.clock.at = Date.now()
-    await keepRecords({ store: w.t.store, clock: w.clock, signer, copies }, 'sales')
+    await keepRecords({ ...options, signer, copies }, 'sales')
     await new RecordLists({ store: w.t.store, clock: w.clock, signer, copies }).sign('finance')
     const counts = await Promise.all(Array.from({ length: 6 }, () => deleteOldRecords(options, 'finance', { most: 7 })))
     expect(counts.reduce((sum, count) => sum + count, 0)).toBe(40)

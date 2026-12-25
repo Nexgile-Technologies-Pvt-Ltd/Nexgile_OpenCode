@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Json, KeptEvent, RunScope } from '../../contracts/index.ts'
+import { PostgresLedger } from '../../ledger/index.ts'
 import { addRun, type AreaTx, destroyCaseKey, getRun, startStep } from '../../store/index.ts'
 import { BadEvent } from '../event-schemas.ts'
 import { NotRecorded, StoredRunRecord } from '../run-record.ts'
@@ -121,7 +122,7 @@ describe('together with other rows', () => {
 
   test('when the database refuses the event, what it speaks of does not happen', async () => {
     const scope = await w.newRun()
-    await w.sql.unsafe(`create function refuse_events() returns trigger language plpgsql as $$ begin raise exception 'no events today'; end $$`)
+    await w.sql.unsafe(`create or replace function refuse_events() returns trigger language plpgsql as $$ begin raise exception 'no events today'; end $$`)
     await w.sql.unsafe('create trigger refuse_events before insert on run_events for each row execute function refuse_events()')
     let isDone = false
     const act = async () => {
@@ -144,6 +145,39 @@ describe('together with other rows', () => {
     await act()
     expect(isDone).toBe(true)
     expect([await stepsOf(scope), (await all(scope)).map((event) => event.number)]).toEqual([1, [1]])
+  })
+
+  test('with the real ledger: an action whose event cannot be written has no attempt, so nobody calls the business system', async () => {
+    const scope = await w.newRun()
+    const calls: string[] = []
+    const ledger = new PostgresLedger({
+      store: w.t.store,
+      now: w.clock.now,
+      onChange: async (tx, { what, attempt }) => {
+        if (what === 'claimed') await w.record.appendIn(tx, { ...step(scope, 'pay'), eventKey: `claimed:${attempt.id}` })
+      },
+    })
+    const act = async () => {
+      const claimed = await ledger.claim({ scope, requestKey: 'pay/1', actionId: 'book-refund', key: [scope.runId], input: { amount: '10' }, keyIsSent: true, limits: [{ counter: 'refunds', per: 'day', timeZone: 'UTC', amount: '10', currency: 'EUR', max: '10' }] })
+      if (claimed.kind !== 'claimed') return claimed.kind
+      await ledger.send('finance', claimed.attempt.attemptId)
+      calls.push(claimed.attempt.attemptId)
+      return 'called'
+    }
+    await w.sql.unsafe(`create or replace function refuse_events() returns trigger language plpgsql as $$ begin raise exception 'no events today'; end $$`)
+    await w.sql.unsafe('create trigger refuse_events before insert on run_events for each row execute function refuse_events()')
+    try {
+      expect(await act().catch((err: unknown) => err instanceof Error)).toBe(true)
+      expect(calls).toEqual([])
+      // nothing holds the key or the limit
+      for (const table of ['action_attempts', 'limit_reservations']) expect([table, await w.sql.unsafe(`select 1 from ${table}`)]).toEqual([table, []] as never)
+    } finally {
+      await w.sql.unsafe('drop trigger refuse_events on run_events')
+    }
+    expect(await act()).toBe('called')
+    expect((await all(scope)).map((event) => event.number)).toEqual([1])
+    expect(await act()).toBe('exists')
+    expect(calls).toHaveLength(1)
   })
 
   test('when the transaction fails after the event, there is no event and no gap', async () => {

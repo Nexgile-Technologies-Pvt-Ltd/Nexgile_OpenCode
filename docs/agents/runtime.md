@@ -15,6 +15,7 @@ bun run apps/agent-runtime/src/main.ts <command> [--settings <file>]
 | `run` | Starts the Runtime. It ends at SIGTERM or Ctrl+C |
 | `check` | Reads the settings and says everything that is wrong with them. Changes nothing |
 | `migrate` | Brings the tables up to date, with the login of the database's owner |
+| `record` | Checks and exports the record of the runs, and deletes the personal data of a case: [record.md](record.md) |
 | `version` | Prints the version |
 
 Without `--settings` it takes the file that `NEXGILE_AGENTS_SETTINGS` names, else `/etc/nexgile-agents/runtime.yaml`. It ends with 2 when a setting is wrong, and with 1 when something else is. All wrong settings are named at once, each with its field and its line. No message holds a value.
@@ -50,6 +51,11 @@ mail:
     url: { env: AGENTS_MAIL_URL }
     from: Agents <agents@example.com>
 
+# Another place than "objects", for the signed lists of the record
+record:
+  copies:
+    s3: { bucket: audit, region: eu-central-1, accessKeyId: { env: AUDIT_KEY_ID }, secretAccessKey: { env: AUDIT_KEY } }
+
 studio:
   address: https://app.example.com
 
@@ -57,6 +63,8 @@ areas:
   finance:
     name: Finance
     timeZone: Europe/Berlin
+    # ten years
+    recordDays: 3650
     roles:
       administrator: { groups: [it-agents], people: [owner@example.com] }
       operator: { groups: [it-agents] }
@@ -78,6 +86,7 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `objects.folder` | one of the two | A folder. With several programs it has to be one that all of them see |
 | `objects.s3` | one of the two | `bucket`, `region`, `endpoint`, `prefix`, and the secrets `accessKeyId` and `secretAccessKey` |
 | `encryptionKeys` | yes, each `key` is a secret | What the database keeps encrypted can only be read with them. The first one encrypts, the others open what is older. For a new key put it first and leave the old ones. Keep a copy apart from the copies of the database |
+| `record.copies` | no | Another place for the signed lists of the [record](record.md): `folder` or `s3`, as in `objects`. Take one that the administrators of the database cannot change. Without it, somebody who takes the newest lists away is not found |
 | `signIn.issuer`, `signIn.clientId` | yes | From your sign-in service |
 | `signIn.clientSecret` | no, secret | Left out for a client that proves itself by PKCE alone |
 | `signIn.scopes` | no | `[openid, profile, email, offline_access]` |
@@ -92,6 +101,7 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `studio.address` | no | Where releases come from. Without it, packages are installed as files |
 | `areas.<id>` | at least one | A part of the company with its own agents, people, connections and limits. The id never changes; it has small letters, digits and `-` |
 | `areas.<id>.timeZone` | yes | Limits "per day" and schedules follow it |
+| `areas.<id>.recordDays` | no | How many days after the end of a run its record is deleted. Without it, records stay for ever |
 | `areas.<id>.roles` | yes | Who has which role, by group or by email address. At least an administrator |
 
 An area that is taken out of the file is closed at the next start: nothing new starts in it, and its record stays. Several programs on one database must have the same settings.

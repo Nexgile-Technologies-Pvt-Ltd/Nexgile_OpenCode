@@ -14,6 +14,7 @@ import { RouteTable, type Route } from './http/routes.ts'
 import { createInbox } from './inbox-part.ts'
 import { errorWords, jsonLog, type Log } from './log.ts'
 import { startParts, STOP_MS, stopParts, type Part } from './parts.ts'
+import { recordPart } from './record-part.ts'
 import { ROUTES } from './routes/index.ts'
 import type { Runtime } from './runtime.ts'
 import { SessionChecks } from './sign-in/checks.ts'
@@ -38,10 +39,10 @@ export interface ProgramOptions {
   routes?: readonly Route[]
 }
 
-export type PartsBase = Pick<Runtime, 'settings' | 'store' | 'record' | 'engine' | 'approvals' | 'questions' | 'log' | 'clock'> & { inbox: Part }
+export type PartsBase = Pick<Runtime, 'settings' | 'store' | 'record' | 'engine' | 'approvals' | 'questions' | 'log' | 'clock'> & { inbox: Part; recordKeeper: Part }
 
 /** What works by itself, in the order in which it starts. */
-const partsOf = ({ engine, inbox, clock }: PartsBase): Part[] => [enginePart(engine, clock), inbox]
+const partsOf = ({ engine, inbox, recordKeeper, clock }: PartsBase): Part[] => [enginePart(engine, clock), inbox, recordKeeper]
 
 export interface Program {
   readonly runtime: Runtime
@@ -51,7 +52,7 @@ export interface Program {
   stop(): Promise<string[]>
 }
 
-function objectsOf(settings: ObjectSettings): ObjectStore {
+export function objectsOf(settings: ObjectSettings): ObjectStore {
   if (settings.kind === 'folder') return new FolderObjects(settings.folder)
   const { kind: _, ...options } = settings
   return new S3Objects(options)
@@ -87,7 +88,7 @@ async function openDatabase(settings: Settings, objects: ObjectStore, waitMs: nu
 /** The areas as the settings name them. One that they no longer name is closed: nothing new starts there, and its record stays. */
 async function putAreas(settings: Settings, store: Store, log: Log, at: Date): Promise<void> {
   const closed = await store.asAdministrator(async (tx) => {
-    for (const { id, name, timeZone } of settings.areas) await putArea(tx, { id, name, timeZone, at })
+    for (const { id, name, timeZone, recordDays } of settings.areas) await putArea(tx, { id, name, timeZone, settings: recordDays === null ? {} : { recordDays }, at })
     const gone = (await listAreas(tx)).filter((area) => area.closedAt === null && !settings.areas.some(({ id }) => id === area.id))
     for (const { id } of gone) await closeArea(tx, id, at)
     return gone.map(({ id }) => id)
@@ -111,7 +112,8 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const { origin, path } = settings.address
     const service = new SignInService(settings.signIn, { clock, fetch: options.fetch ?? fetch, redirectUri: `${origin}${path}/sign-in/callback` })
     const checks = new SessionChecks({ settings, store, clock, log, service })
-    const parts = [...(options.parts ?? partsOf)({ settings, store, record, engine, approvals, questions, inbox, log, clock }), checks]
+    const recordKeeper = recordPart({ settings, store, engine, log, clock }, settings.record.copies && objectsOf(settings.record.copies))
+    const parts = [...(options.parts ?? partsOf)({ settings, store, record, engine, approvals, questions, inbox, recordKeeper, log, clock }), checks]
     const runtime: Runtime = { settings, store, record, engine, approvals, questions, signIn: { service, checks }, clock, log, version: VERSION, parts, stopping: false }
     await startParts(runtime.parts, log, clock)
 

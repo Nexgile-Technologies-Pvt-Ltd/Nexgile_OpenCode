@@ -1,0 +1,97 @@
+# The record of the runs
+
+The record says what every run did: who or what did it, when, on which release of the package, and by which rule. This page is for the people who have to rely on it: auditors, the people who protect personal data, and administrators. It says what the record shows, how to check it, how long it stays, and what cannot be found with it.
+
+The rows are described in [database.md](database.md), and the settings in [runtime.md](runtime.md).
+
+## What is in it
+
+Each run has a list of events, numbered from 1 without a gap. An event has its time, who did it (a person, an agent, a workflow, a schedule or the Runtime), the digest of the release, what happened, and the digest of the event before it. Each area has a list of its own for what no run did: activations, roles, keys, stops, and deletions of records.
+
+- An action in a business system and its event are written together or not at all. When the event cannot be written, the action does not start.
+- The order is the number, not the time: the clock of a machine can go backwards.
+- Passwords and keys are replaced by `[REDACTED]` before an event is written. See to it all the same that business systems do not put a secret into an ordinary field: only names such as `password` and the usual forms of keys are known.
+- What a person wrote or is called is encrypted with a key of the case: inputs, outputs, reasons, questions and answers. The key of the case is itself encrypted with `encryptionKeys`, which are not in the database.
+
+## Who can change it
+
+| Who | Can |
+| --- | --- |
+| The Runtime | Add events. PostgreSQL refuses it every change and every deletion, except the two deletions below, which the database checks by itself |
+| An administrator of the database | Change every row. The check finds it |
+| Who has `encryptionKeys` as well, and can write where the copies are | Everything, and nobody finds it. Give these to different people |
+
+Once an hour, the Runtime writes a **signed list**: the number and the digest of the last event of each run that changed, and of the area. Each list names the digest of the list before it. The lists are signed with a key that is made from `encryptionKeys`, and with the setting `record.copies` each one is copied to another place. Before it signs, the Runtime checks what is new. A record that is wrong comes on no list; it stands in the log as `record_is_wrong` and among the troubles of the area.
+
+For `record.copies`, take a bucket or a folder that the administrators of the database cannot write to. A bucket that keeps every version (object lock) is best.
+
+## Check it
+
+```sh
+bun run apps/agent-runtime/src/main.ts record check --area finance
+bun run apps/agent-runtime/src/main.ts record check --area finance --run 0193…
+```
+
+It reads every event, computes the digests again, and compares the ends with the lists, their signatures and their copies. It ends with 0 when all is right, and with 1 when something is not. Then it names the first wrong event of each run:
+
+```
+Run 0193…, event 17: it was changed after it was written.
+```
+
+| It finds | |
+| --- | --- |
+| An event that was changed, taken away or added | Always, unless the digests of all later events were made again too |
+| The same, with all digests made again | When a signed list names the run |
+| A run that was taken away with all its events | When a signed list names the run |
+| Lists that were changed or taken away | Always for one in the middle. For the newest ones only with `record.copies` |
+| Bytes in the object store that are gone or were changed | Always |
+
+**What it does not find:** an event that somebody with every right in the database adds or changes before the next list is signed, so within the last hour. The check says how many events are on no list yet.
+
+An auditor who may not see the settings takes the public key once from an administrator (`record key`) and gives it to the check: `--public-key <key>`. The copies can be checked without the Runtime: each is a file of JSON with `list`, `digest` (SHA-256 of `list` as JSON with sorted names and without spaces), `key` and `signature` (Ed25519, over the text `nexgile.record-list/1 <digest>`).
+
+## Export it
+
+```sh
+bun run apps/agent-runtime/src/main.ts record export --area finance --out finance.jsonl
+```
+
+It writes one JSON object a line: the signed lists, the events of the area, and each run with its events. `--run` takes one run alone. Personal data is left out, and the line says so; with `--with-personal-data` it is in the file. The file is written as it is read, so its size does not matter to the memory. A file that is there is never replaced.
+
+## How long it stays
+
+Without a setting, for ever. With `recordDays` in the settings of an area, the record of a run is deleted that many days after the end of the run: its events, steps, inputs, outputs, approvals, questions and files. Look up how long the law wants you to keep them before you set it.
+
+- The database checks it by its own clock, so a program with a wrong clock deletes nothing too early. A run that is open, or that is on no signed list yet, stays.
+- One event of the area says how many records were deleted and holds a digest over them. So the check tells a deletion after its time from one that somebody did by hand.
+- What stays of the run: when it was, on which release, how it ended, what it cost, and the keys of its actions. With them, no action is ever done a second time.
+
+## Delete the personal data of one case
+
+When a person asks for it:
+
+```sh
+bun run apps/agent-runtime/src/main.ts record forget --area finance --case 0193… --reason "Request 17"
+```
+
+It destroys the key of the case and empties every value of its runs: inputs, outputs, what was read, asked, answered and given as a reason, the files, and what the engine kept. **It cannot be undone.** A case with an open run is refused: end the run first.
+
+The events stay, and the check still passes: who decided, when, by which rule and how it ended. Do not write a name into `--reason`; it stays in the record of the area.
+
+It does not reach what is outside of the Runtime:
+
+- copies of the database and of the object store from before. Set how long you keep them. The key of the case is in old copies of the database, so they can still be read together with `encryptionKeys`;
+- the business systems, and emails that were sent;
+- exports with personal data.
+
+The names of employees who approved or started something stay in the record, because saying who did it is its purpose.
+
+## For developers
+
+`@nexgile/agent-runtime/record` writes and reads it.
+
+- `StoredRunRecord.append` writes one event. To write it together with other rows, call `appendIn(tx, …)`, or `prepare` before the transaction and `add` in it. Call it **last** in the transaction: it holds the row of the run until the end.
+- An event is named by its `eventKey`. The same name is written once, so a step that is done again after a restart does not tell its story twice.
+- For the area, call `addAreaEvent(tx, clock, …)` and not the function of the store, which wants a digest.
+- A new type of event, or a new version of one, needs its form in `event-schemas.ts`, which also says which of its fields are personal, and an example: `bun src/record/__tests__/store-examples.ts` adds it. The examples that are there never change: they are what customers have in their databases.
+- A new table or column with a value of a case has to be emptied when the case is forgotten. `deletion.integration.ts` finds one that is not.

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import manifest from '../../package.json'
 import { main } from '../main.ts'
+import { RECORD_USAGE } from '../record-command.ts'
 import { DEFAULT_PORT } from '../settings.ts'
 import { ENV, SOUND } from './sound-settings.ts'
 
@@ -25,9 +26,24 @@ describe('the program', () => {
   })
 
   test('refuses a command that it does not know, and no command, and says which there are', async () => {
-    expect(await run(['fly'])).toEqual({ code: 2, out: [], err: ['Unknown command "fly". There are: run, check, migrate, version'] })
-    expect(await run([])).toEqual({ code: 2, out: [], err: ['Name a command: run, check, migrate, version'] })
+    expect(await run(['fly'])).toEqual({ code: 2, out: [], err: ['Unknown command "fly". There are: run, check, migrate, record, version'] })
+    expect(await run([])).toEqual({ code: 2, out: [], err: ['Name a command: run, check, migrate, record, version'] })
     for (const args of [['run', '--setting', 'x'], ['run', '--settings'], ['check', 'x'], ['check', '--settings', 'x', 'y']]) expect(await run(args)).toMatchObject({ code: 2, err: [`Usage: ${args[0]} [--settings <file>]`] })
+  })
+
+  test('record: refuses what it does not know or what lacks something, and says how it is used', async () => {
+    const wrong = [[], ['fly'], ['toString'], ['check'], ['check', '--area', ''], ['check', '--area'], ['check', '--area', 'finance', '--out', 'x'], ['check', 'finance'], ['export', '--area', 'finance'], ['forget', '--area', 'finance', '--case', 'c'], ['key', '--area', 'finance']]
+    for (const args of wrong) expect([args, await run(['record', ...args])]).toEqual([args, { code: 2, out: [], err: [RECORD_USAGE] }])
+  })
+
+  test('record key: prints the public key of the settings, the same each time, and never the key itself', async () => {
+    const path = file(SOUND)
+    const { code, out, err } = await run(['record', 'key', '--settings', path], ENV)
+    expect({ code, err }).toEqual({ code: 0, err: [] })
+    expect(Buffer.from(out[0]!, 'base64')).toHaveLength(32)
+    expect(await run(['record', 'key'], { ...ENV, NEXGILE_AGENTS_SETTINGS: path })).toEqual({ code, out, err })
+    expect((await run(['record', 'key', '--settings', path], { ...ENV, ENCRYPTION_KEY: Buffer.alloc(32, 8).toString('base64') })).out).not.toEqual(out)
+    expect(out[0]).not.toBe(ENV.ENCRYPTION_KEY)
   })
 
   test('its port is not one of the local stack', () => {

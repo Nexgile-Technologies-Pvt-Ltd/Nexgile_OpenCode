@@ -64,7 +64,7 @@ An area is a part of the company with its own agents, people, connections and li
 | `cases` | One piece of business work: its key, its newest run, the key of its personal data | Program | Always. The key of its personal data goes with the record of its last run, and its name in the business when it holds back no second start any more |
 | `runs` | A run: release, start, state, input, output, cost of the models | Program | Its values as long as the area says. When it was, on which release and how it ended stay |
 | `run_steps` | Each step of a run with its attempts, input, output, state and times | Program | With their run |
-| `run_events` | The record of a run: what happened, in order, each with the digest of the event before it | Program, **only added** | With their run |
+| `run_events` | The [record](record.md) of a run: what happened, in order, each with the digest of the event before it | Program, **only added** | With their run |
 | `area_events` | The record of the area: activations, roles, keys, stops | Program, **only added** | Always |
 | `record_lists`, `record_list_runs` | Once an hour a signed list of the last event of each run that changed, and of the area's record. The key that signs is never in this database | Program, **only added** | Always |
 | `action_attempts` | The ledger: each action in a business system, its key, its state, its proof | Gateway | Its values with their run. The key stays, so that no action is ever done a second time |

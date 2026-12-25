@@ -4,7 +4,8 @@
  * Runtime.
  */
 
-import { createHash, createPrivateKey, createPublicKey, type KeyObject, sign, verify } from 'node:crypto'
+import { createHash, createPrivateKey, createPublicKey, hkdfSync, type KeyObject, sign, verify } from 'node:crypto'
+import type { RuntimeKeys } from './case-keys.ts'
 
 /** What stands before the 32 bytes of a key in the usual form of a file (RFC 8410). */
 const PRIVATE_FORM = Buffer.from('302e020100300506032b657004220420', 'hex')
@@ -33,6 +34,14 @@ export function createRecordSigner(privateKey: Uint8Array): RecordSigner {
   const key = createPrivateKey({ key: Buffer.concat([PRIVATE_FORM, withLength(privateKey)]), format: 'der', type: 'pkcs8' })
   const publicKey = new Uint8Array(createPublicKey(key).export({ format: 'der', type: 'spki' }).subarray(PUBLIC_FORM.length))
   return { keyId: keyIdOf(publicKey), publicKey, sign: (text) => new Uint8Array(sign(null, Buffer.from(text), key)) }
+}
+
+/** The signers that belong to the keys of the installation, the current one first. The others only say what they signed before. */
+export function signersOf({ current, keys }: RuntimeKeys): [RecordSigner, ...RecordSigner[]] {
+  // a key of its own, so that a signature says nothing about the key that encrypts
+  const signerOf = (key: Uint8Array) => createRecordSigner(new Uint8Array(hkdfSync('sha256', key, new Uint8Array(0), 'record lists: sign', SIGNING_KEY_BYTES)))
+  const older = [...keys].filter(([name]) => name !== current)
+  return [signerOf(keys.get(current)!), ...older.map(([, key]) => signerOf(key))]
 }
 
 /** `publicKeys`: of the current key and of those before it, because old lists keep their signature. */

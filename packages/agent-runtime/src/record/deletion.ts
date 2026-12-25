@@ -47,8 +47,11 @@ export function recordDaysOf(settings: Json): number | null {
 export interface DeletionOptions {
   store: Store
   clock: Pick<Clock, 'now'>
-  /** The engine keeps inputs and results of its own. `false`: the run is not over there. */
-  engine?: { forget(runId: string): Promise<boolean> }
+}
+
+/** The engine keeps inputs and results of its own. `false`: the run is not over there. */
+export interface ForgettingEngine {
+  forget(runId: string): Promise<boolean>
 }
 
 /** Deletes the records whose time is over, at most `most` runs with each event. Returns how many runs. */
@@ -100,9 +103,11 @@ export class CaseIsOpen extends Error {
 /**
  * Deletes the personal data of a case: the key that opens it in the events, and the values of its runs. What happened
  * stays: who decided, when, by which rule. It cannot be undone. Returns the runs, or null when there is no such case.
+ *
+ * Without the engine, large values and what the engine keeps go with the next `cleanUp` of the program.
  */
-export async function deletePersonalData(options: DeletionOptions, areaId: string, caseId: string, by: { actor: AreaActor; reason: string }): Promise<string[] | null> {
-  const { store, clock } = options
+export async function deletePersonalData(options: DeletionOptions & { engine?: ForgettingEngine }, areaId: string, caseId: string, by: { actor: AreaActor; reason: string }): Promise<string[] | null> {
+  const { store, clock, engine } = options
   const answer = await store.inArea(
     areaId,
     async (tx: AreaTx) => {
@@ -114,7 +119,7 @@ export async function deletePersonalData(options: DeletionOptions, areaId: strin
     'record.forget',
   )
   if (answer === 'open') throw new CaseIsOpen(`A run of the case ${JSON.stringify(caseId)} is not over. End it first.`)
-  if (answer) await cleanUp(options, areaId)
+  if (answer && engine) await cleanUp({ store, clock, engine }, areaId)
   return answer
 }
 
@@ -122,7 +127,7 @@ export async function deletePersonalData(options: DeletionOptions, areaId: strin
  * Deletes what deleted runs and cases left in the object store and in the engine. After a stop the next call goes on. A run
  * that the engine has not left yet waits for the next call. Returns how many runs are clean now.
  */
-export async function cleanUp({ store, clock, engine }: DeletionOptions, areaId: string): Promise<number> {
+export async function cleanUp({ store, clock, engine }: DeletionOptions & { engine: ForgettingEngine }, areaId: string): Promise<number> {
   await store.inArea(areaId, (tx) => deleteOldCaseKeys(tx, clock.now()), 'record.clean-up')
   let count = 0
   for (let after = ''; ; ) {
@@ -130,7 +135,7 @@ export async function cleanUp({ store, clock, engine }: DeletionOptions, areaId:
     if (due.length === 0) return count
     for (const { runId, what } of due) {
       after = runId
-      if (engine && !(await engine.forget(runId))) continue
+      if (!(await engine.forget(runId))) continue
       const inputs = await store.inArea(areaId, (tx) => listTriggerEventsOf(tx, runId), 'record.clean-up')
       for (const id of inputs) await store.objects.deleteUnder(`${areaId}/inputs/${id}/`)
       await store.objects.deleteUnder(`${areaId}/runs/${runId}/`)

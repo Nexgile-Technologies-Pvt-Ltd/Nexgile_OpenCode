@@ -25,6 +25,8 @@ export interface AreaSettings {
   id: string
   name: string
   timeZone: string
+  /** For how many days after its end the record of a run stays. Null: for ever. */
+  recordDays: number | null
   /** By role: one of the five of the Runtime, or a role that a package names. */
   roles: Record<string, RoleHolders>
 }
@@ -56,6 +58,8 @@ export interface Settings {
   objects: ObjectSettings
   /** What the database keeps encrypted: new things with the current key, and the others only open old ones. */
   encryptionKeys: RuntimeKeys
+  /** Where the signed lists of the record are copied to: a place that the administrator of the database cannot change. */
+  record: { copies: ObjectSettings | null }
   signIn: SignInSettings
   /** Null: nobody gets an email. The inbox shows everything all the same. */
   mail: MailSettings | null
@@ -167,9 +171,18 @@ function schemas({ folder, env }: SettingsSource) {
   const list = (item: z.ZodType<string>) => z.array(item).max(200).default([])
   const holders = z.strictObject({ groups: list(text()), people: list(z.string().max(320).regex(EMAIL, 'is not an email address')) }).refine((v) => v.groups.length + v.people.length > 0, 'names nobody: write "groups", "people" or both')
 
+  /** A folder or a bucket. */
+  const place = z
+    .strictObject({
+      folder: text(1000).transform(at).optional(),
+      s3: z.strictObject({ bucket: text(), region: text(100).optional(), endpoint: Web.optional(), prefix: z.string().regex(/^[A-Za-z0-9_-][A-Za-z0-9._-]*(?:\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*\/?$/, 'is not a folder in the bucket, such as nexgile/agents').optional(), accessKeyId: secret(), secretAccessKey: secret() }).optional(),
+    })
+    .transform((v): ObjectSettings => (v.s3 ? { kind: 's3', ...v.s3 } : { kind: 'folder', folder: v.folder! }))
+
   const area = z.strictObject({
     name: text(200),
     timeZone: z.string().refine(isTimeZone, 'is not a time zone such as Europe/Berlin or UTC'),
+    recordDays: z.int().min(1).max(36_500).nullish().transform((v) => v ?? null),
     roles: z.record(z.string(), holders),
   })
 
@@ -187,12 +200,8 @@ function schemas({ folder, env }: SettingsSource) {
         return { host: host!.replace(/^\[|\]$/g, ''), port: Number(port) }
       }),
     database: z.strictObject({ url: databaseUrl, ownerUrl: databaseUrl.optional(), connections: z.int().min(2).max(200).default(10) }).transform((v) => ({ ...v, ownerUrl: v.ownerUrl ?? null })),
-    objects: z
-      .strictObject({
-        folder: text(1000).transform(at).optional(),
-        s3: z.strictObject({ bucket: text(), region: text(100).optional(), endpoint: Web.optional(), prefix: z.string().regex(/^[A-Za-z0-9_-][A-Za-z0-9._-]*(?:\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*\/?$/, 'is not a folder in the bucket, such as nexgile/agents').optional(), accessKeyId: secret(), secretAccessKey: secret() }).optional(),
-      })
-      .transform((v): ObjectSettings => (v.s3 ? { kind: 's3', ...v.s3 } : { kind: 'folder', folder: v.folder! })),
+    objects: place,
+    record: z.strictObject({ copies: place.optional() }).nullish().transform((v) => ({ copies: v?.copies ?? null })),
     encryptionKeys: z
       .array(z.strictObject({ id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/, 'is not a name: small letters, digits and "-", at most 63'), key: secret((key) => (/^[A-Za-z0-9+/]{43}=$/.test(key) ? null : 'is not 32 random bytes as base64: make it with "openssl rand -base64 32"')) }))
       .max(20)
@@ -266,10 +275,13 @@ function lineOf(doc: Document, lines: LineCounter, path: ReadonlyArray<PropertyK
 
 const isGroup = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 
+const placeOf = (place: ObjectSettings): string => (place.kind === 'folder' ? place.folder : `${place.endpoint ?? ''} ${place.bucket}/${place.prefix ?? ''}`).replace(/\/+$/, '')
+
 /** What the schemas cannot say beside other mistakes: the names that somebody chose, and fields that belong together. */
 function checkNames(given: Record<string, unknown>, problem: (path: string[], message: string) => void): void {
-  const { objects, mail, areas } = given
+  const { objects, record, mail, areas } = given
   if (isGroup(objects) && 'folder' in objects === 's3' in objects) problem(['objects'], 'needs "folder" or "s3", and not both')
+  if (isGroup(record) && isGroup(record.copies) && 'folder' in record.copies === 's3' in record.copies) problem(['record', 'copies'], 'needs "folder" or "s3", and not both')
   if (isGroup(mail) && 'folder' in mail === 'smtp' in mail) problem(['mail'], 'needs "smtp" or "folder", and not both')
   if (!isGroup(areas)) return
   if (Object.keys(areas).length === 0) problem(['areas'], 'needs at least one area')
@@ -318,8 +330,12 @@ export function parseSettings(text: string, source: SettingsSource): Settings {
     }
   }
   checkNames(given, problem)
+  const settings = found as unknown as Settings
+  if (problems.length === 0 && settings.record.copies && placeOf(settings.record.copies) === placeOf(settings.objects)) {
+    problem(['record', 'copies'], 'is the same place as "objects": it has to be another one, which the administrator of the database cannot change')
+  }
   if (problems.length > 0) throw new SettingsError(problems)
-  return found as unknown as Settings
+  return settings
 }
 
 export function readSettings(path: string, env: Record<string, string | undefined>): Settings {

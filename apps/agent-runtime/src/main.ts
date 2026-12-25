@@ -5,6 +5,7 @@
  *     bun run src/main.ts run        starts the Runtime, until it is told to stop (SIGTERM, Ctrl+C)
  *     bun run src/main.ts check      reads the settings and says everything that is wrong with them
  *     bun run src/main.ts migrate    brings the tables of the database up to date, with the login of its owner
+ *     bun run src/main.ts record     checks and exports the record, and deletes the personal data of a case (record-command.ts)
  *     bun run src/main.ts version    prints the version
  *
  * Each takes `--settings <file>`, or the file that NEXGILE_AGENTS_SETTINGS names, or /etc/nexgile-agents/runtime.yaml. It ends with 2 when a
@@ -13,6 +14,7 @@
 import { migrateEngine } from '@nexgile/agent-runtime/engine'
 import { migrateStore, StoreError } from '@nexgile/agent-runtime/store'
 import { startProgram, type Program } from './program.ts'
+import { readRecordCommand, RECORD_USAGE, recordCommand } from './record-command.ts'
 import { DEFAULT_SETTINGS, readSettings, SettingsError } from './settings.ts'
 import { VERSION } from './version.ts'
 
@@ -21,7 +23,7 @@ export interface Output {
   err(text: string): void
 }
 
-const COMMANDS = 'run, check, migrate, version'
+const COMMANDS = 'run, check, migrate, record, version'
 
 /** Aborted when the program is told to stop. A second time ends it at once. */
 function untilStopped(): AbortSignal {
@@ -38,17 +40,23 @@ export async function main(args: string[], output: Output, env: Record<string, s
     output.out(VERSION)
     return 0
   }
-  if (command !== 'run' && command !== 'check' && command !== 'migrate') {
+  const record = command === 'record' ? readRecordCommand(rest) : null
+  if (command === 'record' && !record) {
+    output.err(RECORD_USAGE)
+    return 2
+  }
+  if (!record && command !== 'run' && command !== 'check' && command !== 'migrate') {
     output.err(command === undefined ? `Name a command: ${COMMANDS}` : `Unknown command ${JSON.stringify(command)}. There are: ${COMMANDS}`)
     return 2
   }
-  const [flag, path = env.NEXGILE_AGENTS_SETTINGS || DEFAULT_SETTINGS] = rest
-  if (rest.length > 2 || (flag !== undefined && (flag !== '--settings' || rest.length < 2))) {
+  const [flag, path = env.NEXGILE_AGENTS_SETTINGS || DEFAULT_SETTINGS] = !record ? rest : record.settings === undefined ? [] : ['--settings', record.settings]
+  if (!record && (rest.length > 2 || (flag !== undefined && (flag !== '--settings' || rest.length < 2)))) {
     output.err(`Usage: ${command} [--settings <file>]`)
     return 2
   }
   try {
     const settings = readSettings(path, env)
+    if (record) return await recordCommand(record, settings, output)
     if (command === 'check') {
       output.out(`${path}: every setting can be read. ${settings.areas.length} ${settings.areas.length === 1 ? 'area' : 'areas'}: ${settings.areas.map((area) => area.id).join(', ')}.`)
       return 0
