@@ -216,6 +216,8 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
       server = Bun.serve({
         hostname: settings.listen.host,
         port: settings.listen.port,
+        // else Bun lets a second program listen at the same port, and each gets a part of the requests
+        reusePort: false,
         development: false,
         idleTimeout: 60,
         async fetch(request) {

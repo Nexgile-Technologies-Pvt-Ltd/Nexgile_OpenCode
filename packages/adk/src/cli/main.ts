@@ -23,7 +23,16 @@ async function ask(question: string): Promise<string> {
   }
 }
 
-const around: Surroundings = { cwd: process.cwd(), env: process.env, ask: process.stdin.isTTY && process.stderr.isTTY ? ask : null, windows: process.platform === 'win32' }
+const told = new AbortController()
+function untilStopped(): AbortSignal {
+  // the types of Bun leave the signals out
+  const signals = process as NodeJS.EventEmitter
+  // SIGHUP: the window of the terminal was closed. The second time ends it at once
+  if (signals.listenerCount('SIGHUP') === 0) for (const name of ['SIGINT', 'SIGTERM', 'SIGHUP']) signals.on(name, () => (told.signal.aborted ? process.exit(EXIT.stopped) : told.abort()))
+  return told.signal
+}
+
+const around: Surroundings = { cwd: process.cwd(), env: process.env, ask: process.stdin.isTTY && process.stderr.isTTY ? ask : null, windows: process.platform === 'win32', untilStopped }
 // "nexgile-agents check | head": the reader has seen enough, and that is no error
 for (const stream of [process.stdout, process.stderr]) stream.on('error', (err: NodeJS.ErrnoException) => { if (err.code !== 'EPIPE') throw err })
 // not `process.exit`: what was printed may still be on its way into a pipe

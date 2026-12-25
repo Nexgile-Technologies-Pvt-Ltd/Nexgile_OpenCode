@@ -58,7 +58,7 @@ async function released(folder: string): Promise<void> {
   if (!signed.ok) throw new Error('The example package could not be signed')
   put(folder, 'refund.release.tar.gz', signed.archive)
 }
-const filesIn = (folder: string): Map<string, Uint8Array> => readFolder(folder, { cwd: folder, env: {}, ask: null, windows: false }).files
+const filesIn = (folder: string): Map<string, Uint8Array> => readFolder(folder, { cwd: folder, env: {}, ask: null, windows: false, untilStopped: () => new AbortController().signal }).files
 
 function higherLimit(folder: string): void {
   refund(join(folder, 'before'))
@@ -85,6 +85,9 @@ export const EXIT_CASES: ExitCase[] = [
   { command: 'init', exit: 0, says: 'an empty folder', args: ['init', 'mine'], reads: 'mine/agent-package.yaml' },
   { command: 'init', exit: 1, says: 'a file that is there', args: ['init'], make: (folder) => writeFileSync(join(folder, 'models.yaml'), 'x'), reads: 'models.yaml is there already' },
   { command: 'init', exit: 2, says: 'a name that cannot be', args: ['init', 'x', '--name', 'Größe'], reads: '"Größe" cannot be the name of a package' },
+  { command: 'dev', exit: 0, says: 'a folder in which it never ran', args: ['dev', '--forget'], make: refund, reads: 'There is nothing to delete: "dev" has kept nothing for this folder.' },
+  { command: 'dev', exit: 1, says: 'a mistake in its settings', args: ['dev'], make: (folder) => (refund(folder), put(folder, '.nexgile-dev.yaml', 'model: small\n')), reads: /^\.nexgile-dev\.yaml:1:1 wrong_setting model: There is no such setting here\./m },
+  { command: 'dev', exit: 2, says: 'no package', args: ['dev'], reads: 'There is no package in .: it has no agent-package.yaml. "nexgile-agents init" makes one.' },
   { command: 'check', exit: 0, says: 'the example package', args: ['check'], make: refund, reads: 'refund 1.0.0: 14 files, no findings.' },
   { command: 'check', exit: 1, says: 'a mistake', args: ['check'], make: broken, reads: /^models\.yaml:2:11 unknown_field models\.main\.size: /m },
   { command: 'check', exit: 2, says: 'no such folder', args: ['check', 'nowhere'], reads: 'There is no folder nowhere.' },

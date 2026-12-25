@@ -37,7 +37,7 @@ const stream = (...parts: Array<string | Uint8Array>) => async (response: Server
 }
 const json = (status: number, body: unknown, headers = {}) => (response: ServerResponse) => void response.writeHead(status, { 'content-type': 'application/json', ...headers }).end(typeof body === 'string' ? body : JSON.stringify(body))
 const ask = (env: Record<string, string> = {}, key?: string) =>
-  openModel({ words: [], options: { model: 'm', 'model-service': `http://127.0.0.1:${port}/v1`, ...(key ? { 'model-key': key } : {}) }, lists: {}, switches: new Set() }, { cwd: '.', env, ask: null, windows: false }, async (ms) => void waited.push(ms))!
+  openModel({ words: [], options: { model: 'm', 'model-service': `http://127.0.0.1:${port}/v1`, ...(key ? { 'model-key': key } : {}) }, lists: {}, switches: new Set() }, { cwd: '.', env, ask: null, windows: false, untilStopped: () => new AbortController().signal }, async (ms) => void waited.push(ms))!
     .model.ask({ instructions: 'Read.', text: 'Größe ≤ 5 €', answer: { type: 'object' }, maxOutputTokens: 100 })
 const good = stream(event(words('{"a":1}', 'stop')))
 

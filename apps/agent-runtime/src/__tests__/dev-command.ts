@@ -1,0 +1,120 @@
+/** `nexgile-agents dev` as somebody has it in a terminal: a process of its own, which starts this program and a database of its own on the server of the tests. */
+import { spawn, type ChildProcess } from 'node:child_process'
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { SQL } from 'bun'
+import { TestBrowser } from './browser.ts'
+
+export interface Dev {
+  /** Everything that the person has read so far. */
+  read(): string
+  /** Waits until a line fits that came after the last one that was waited for, and gives it with its groups. */
+  line(wanted: RegExp, ms?: number): Promise<RegExpExecArray>
+  process: ChildProcess
+  /** The exit code, or null when a signal ended it. */
+  ended: Promise<number | null>
+}
+
+export interface DevFolders {
+  root: string
+  /** The built command line. */
+  command: string
+  /** A folder with the package of `init`. */
+  init(name: string): string
+  /** Runs a command to its end. */
+  call(args: string[], env?: Record<string, string | undefined>): Promise<{ exit: number | null; error: string }>
+  start(folder: string, options?: string[], env?: Record<string, string | undefined>): Dev
+  /** The databases and logins of these folders that are still on the server. */
+  left(): Promise<string[]>
+  remove(): Promise<void>
+}
+
+export async function devFolders(): Promise<DevFolders> {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'agents dev ü ')))
+  const built = Bun.spawnSync(['bun', resolve(import.meta.dir, '../../../../packages/adk/scripts/build.ts'), join(root, '.command')])
+  const command = built.stdout.toString().trim()
+  if (!built.success || command === '') throw new Error(built.stderr.toString())
+  const inherited = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^NEXGILE_|proxy|_API_KEY$|^TEST_/i.test(name)))
+  const own = { ...inherited, NEXGILE_DEBUG: '1', NEXGILE_DEV_PROGRAM: resolve(import.meta.dir, '../main.ts'), NEXGILE_DEV_DATABASE: process.env.TEST_DATABASE_URL }
+  const running = new Set<ChildProcess>()
+  const ids = new Set<string>()
+  const begin = (args: string[], env: Record<string, string | undefined> = {}): { child: ChildProcess; texts: { all: string }; ended: Promise<number | null> } => {
+    const child = spawn('node', [command, ...args], { cwd: root, env: { ...own, ...env } as NodeJS.ProcessEnv, stdio: ['ignore', 'pipe', 'pipe'] })
+    running.add(child)
+    const texts = { all: '' }
+    for (const stream of [child.stdout, child.stderr]) stream.setEncoding('utf8').on('data', (text: string) => (texts.all += text))
+    return { child, texts, ended: new Promise((done) => child.on('close', (exit) => (running.delete(child), done(exit)))) }
+  }
+  const remember = (folder: string): void => {
+    const keys = join(folder, '.nexgile/dev/keys.json')
+    if (existsSync(keys)) ids.add((JSON.parse(readFileSync(keys, 'utf8')) as { id: string }).id)
+  }
+  const server = async <T>(use: (sql: SQL) => Promise<T>): Promise<T> => {
+    const sql = new SQL(process.env.TEST_DATABASE_URL!, { max: 1 })
+    return use(sql).finally(() => sql.close())
+  }
+  return {
+    root,
+    command,
+    init(name) {
+      const { success, stderr } = Bun.spawnSync(['node', command, 'init', name], { cwd: root })
+      if (!success) throw new Error(stderr.toString())
+      return join(root, name)
+    },
+    async call(args, env) {
+      const { texts, ended } = begin(args, env)
+      return { exit: await ended, error: texts.all }
+    },
+    start(folder, options = [], env) {
+      const { child, texts, ended } = begin(['dev', folder, ...options], env)
+      let from = 0
+      let isOver = false
+      void ended.then(() => (isOver = true))
+      return {
+        process: child,
+        ended,
+        read: () => texts.all,
+        async line(wanted, ms = 60_000) {
+          for (const end = performance.now() + ms; ; await Bun.sleep(5)) {
+            // before the look, so that the last words of a process are read
+            const isLast = isOver || performance.now() > end
+            const found = new RegExp(wanted, 'm').exec(texts.all.slice(from))
+            if (found) {
+              from += found.index + found[0].length
+              remember(folder)
+              return found
+            }
+            if (isLast) throw new Error(`Nobody has read ${wanted}:\n${texts.all}`)
+          }
+        },
+      }
+    },
+    left: () => server(async (sql) => ((await sql`select datname as name from pg_database where datname like 'nexgile\_dev\_%' union all select rolname from pg_roles where rolname like 'nexgile\_dev\_%'`) as Array<{ name: string }>).map(({ name }) => name).filter((name) => ids.has(name.slice('nexgile_dev_'.length)))),
+    async remove() {
+      for (const child of running) child.kill('SIGKILL')
+      await server(async (sql) => {
+        for (const id of ids) {
+          await sql.unsafe(`drop database if exists nexgile_dev_${id} with (force)`)
+          await sql.unsafe(`drop role if exists nexgile_dev_${id}`)
+        }
+      })
+      rmSync(root, { recursive: true, force: true })
+    },
+  }
+}
+
+/** Opens the link that `dev` printed, and becomes one of the people. */
+export async function comeIn(link: string, email: string): Promise<{ call(method: string, path: string, body?: unknown, headers?: Record<string, string>): Promise<{ status: number; body: any }> }> {
+  const { origin } = new URL(link)
+  const browser = new TestBrowser({ origin })
+  await browser.open(link)
+  await browser.send(`${origin}/sign-in/development`, { method: 'POST', body: new URLSearchParams({ person: email }) })
+  return {
+    async call(method, path, body, headers = {}) {
+      const response = await browser.send(`${origin}/api/v1/areas/development${path}`, { method, headers: { ...(body === undefined ? {} : { 'content-type': 'application/json' }), ...headers }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) })
+      const text = await response.text()
+      return { status: response.status, body: text === '' ? null : JSON.parse(text) }
+    },
+  }
+}

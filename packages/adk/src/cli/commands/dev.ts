@@ -1,0 +1,262 @@
+import { existsSync, rmSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import type { Call, Command, Result, Surroundings } from '../command.ts'
+import { hold } from '../dev/lock.ts'
+import { containerOf, DATABASE_VARIABLE, forgetIn, serverOf, useDocker, useServer, type Database } from '../dev/database.ts'
+import { Deployer, NotDeployed, readSource, type Source } from '../dev/deploy.ts'
+import { openDocker } from '../dev/docker.ts'
+import { signIn } from '../dev/people.ts'
+import { hasPlace, openPlace, type Place } from '../dev/place.ts'
+import { openProgram, portFor, PROGRAM_OPTIONS, type Running } from '../dev/program.ts'
+import { DEV_FILE, modelRoles, MODEL_OPTIONS, ownModel, PEOPLE, readDevFile, runtimeSettings, type DevFile } from '../dev/settings.ts'
+import { watchFolder } from '../dev/watch.ts'
+import { CommandError, EXIT, wrongUse } from '../exit.ts'
+import { countFindings, sayFinding, sayHidden, type Finding } from '../findings.ts'
+import { readFolder, shown } from '../folder.ts'
+import { count } from '../text.ts'
+
+const problem = (code: string, message: string): CommandError => new CommandError(EXIT.problem, code, message)
+const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+
+export const dev: Command = {
+  name: 'dev',
+  summary: 'Run the package of a folder on this machine, and again after each change',
+  words: '[folder]',
+  options: {
+    ...MODEL_OPTIONS,
+    settings: { value: '<file>', says: `Models and business systems. Without it: ${DEV_FILE} in the folder, if it is there.` },
+    database: { value: '<variable>', says: `The name of the variable with the address of a PostgreSQL 16. Without it: ${DATABASE_VARIABLE}, or else a container of Docker.` },
+    ...PROGRAM_OPTIONS,
+    port: { value: '<number>', says: 'Where the Runtime answers on this machine. Without it: 4170, or the next one that is free.' },
+    forget: { says: 'Delete the runs, the database and the keys that "dev" keeps for this folder, and end.' },
+  },
+  more: `It starts the same Runtime as in production, in a mode for development: only this machine reaches it, and every run is a test. The link
+that it prints opens the Console, as one of three made-up people. Whoever starts a run cannot approve what it does: another one does.
+
+A saved file is checked and in use for the next run. With an error in the package, new runs stay with the last good state.
+Runs and answers are still there at the next start. They are in a database, and in .nexgile/dev, which is no part of the package.`,
+  examples: [
+    { line: 'ANTHROPIC_API_KEY=... nexgile-agents dev', says: 'Runs the package in this folder, with a small model of Anthropic.' },
+    { line: 'nexgile-agents dev refund --model qwen3 --model-service http://127.0.0.1:11434/v1', says: 'With a model on this machine, without a key and without cost.' },
+    { line: 'nexgile-agents dev --database MY_POSTGRES', says: 'Without Docker: MY_POSTGRES has the address of a PostgreSQL 16 on this machine.' },
+  ],
+  exits: {
+    0: 'You ended it with Ctrl+C, and everything is stopped. Or --forget has deleted what was kept.',
+    1: `The database or the Runtime does not start, or ended by itself, or the settings have a mistake at the start. The message says what to do.`,
+    2: 'Wrong use, or there is no package in the folder.',
+  },
+  async run(call, around) {
+    const { folder: given, files } = readFolder(call.words[0], around)
+    if (!files.has('agent-package.yaml')) throw wrongUse(`There is no package in ${shown(given, around.cwd)}: it has no agent-package.yaml. "nexgile-agents init" makes one.`)
+    if (call.switches.has('forget') && !hasPlace(given)) return { exit: EXIT.ok, json: { folder: shown(given, around.cwd) }, notes: ['There is nothing to delete: "dev" has kept nothing for this folder.'] }
+    const stop = around.untilStopped()
+    const place = await openPlace(given, around)
+    const letGo = await hold(place.keys.id, around.windows)
+    if (letGo === null) throw problem('runs_already', `"dev" works in ${shown(given, around.cwd)} already, in another window. End it there with Ctrl+C.`)
+    try {
+      if (call.switches.has('forget')) return await forget(call, place, around)
+      return await new Development(call, given, place, around, stop).run()
+    } finally {
+      letGo()
+    }
+  },
+}
+
+async function forget({ options }: Call, place: Place, around: Surroundings): Promise<Result> {
+  const server = serverOf(options.database, around)
+  if (around.ask) {
+    const answer = await around.ask('Delete them? Type yes: ', [`The runs, the database and the keys of ${shown(place.folder, around.cwd)}`])
+    if (answer.trim().toLowerCase() !== 'yes') throw problem('not_wanted', 'Nothing was deleted.')
+  }
+  if (server) await forgetIn(server, place)
+  else {
+    const docker = await openDocker(place.keys.id, around.env, () => {}, around.untilStopped())
+    const name = containerOf(place, 'database')
+    await docker.remove(name)
+    const { exit, error } = await docker.ask(['volume', 'rm', '--force', name])
+    if (exit !== 0) throw problem('not_deleted', `Docker could not delete the volume ${name}: ${error.trim()}`)
+  }
+  rmSync(place.root, { recursive: true, force: true })
+  return { exit: EXIT.ok, json: { folder: shown(place.folder, around.cwd) }, notes: ['Deleted. The next "nexgile-agents dev" begins anew.'] }
+}
+
+/** One use of the command, from its start to Ctrl+C. */
+class Development {
+  private readonly tell: (line: string) => void
+  /** What has to end, in the order in which it began. */
+  private readonly ends: Array<() => void | Promise<void>> = []
+  private readonly settingsPath: string
+  /** Roles of models that a state of the package needed. One that it needs no more stays: nobody restarts for that. */
+  private readonly roles = new Set<string>()
+  private port = 0
+  private active: string | null = null
+  private wasReady = false
+  private changes = 0
+
+  constructor(
+    private readonly call: Call,
+    private readonly folder: string,
+    private readonly place: Place,
+    private readonly around: Surroundings,
+    private readonly stop: AbortSignal,
+  ) {
+    this.tell = around.tell ?? (() => {})
+    this.settingsPath = call.options.settings === undefined ? join(folder, DEV_FILE) : resolve(around.cwd, call.options.settings)
+  }
+
+  async run(): Promise<Result> {
+    try {
+      const result = await this.work()
+      if (result) return result
+    } catch (err) {
+      // whatever fails after Ctrl+C fails because of it
+      if (!this.stop.aborted) throw err
+    } finally {
+      if (this.wasReady) this.tell('Stopping ...')
+      for (const end of this.ends.reverse()) await end()
+    }
+    return { exit: EXIT.ok, json: { folder: shown(this.folder, this.around.cwd), address: this.address, changes: this.changes }, notes: ['Everything is stopped. The next "nexgile-agents dev" goes on with these runs.'] }
+  }
+
+  private get address(): string {
+    return `http://127.0.0.1:${this.port}`
+  }
+
+  /** Returns when it was stopped, or with what is wrong at the start. */
+  private async work(): Promise<Result | null> {
+    const { call, around, place, stop } = this
+    // before the first look at the files, so that no change is lost
+    const watching = watchFolder(this.folder, [this.settingsPath], stop)
+    this.ends.push(() => watching.close())
+    let source = await readSource(this.folder, around)
+    let file = this.readSettings()
+    if (file.findings.length > 0) return { exit: EXIT.problem, json: {}, findings: file.findings }
+    const model = ownModel(call, around)
+    const program = openProgram(call.options.program, place, around)
+    const server = serverOf(call.options.database, around)
+    this.port = await portFor(call.options.port, place.state.port)
+
+    let database: Database | null = null
+    const settingsWith = (of: DevFile) => {
+      for (const role of source.package ? modelRoles(source.package) : []) this.roles.add(role)
+      return runtimeSettings(place, of, { port: this.port, database: database ?? { ownerUrl: 'postgres://not-yet', programUrl: 'postgres://not-yet' }, model, roles: this.roles.size === 0 && model ? ['main'] : [...this.roles], around })
+    }
+    /** What the Runtime does not take, as findings in the file. */
+    const wrongIn = async (of: DevFile): Promise<Finding[]> => {
+      const { text, env } = settingsWith(of)
+      return (await program.check(text, env)).map(({ field, message }) => of.findingFor(field, message) ?? { file: of.name, code: 'wrong_setting', severity: 'error', place: field, message })
+    }
+    // both take a second or more
+    const [begun, wrong] = await Promise.allSettled([server ? useServer(server, place) : useDocker(await openDocker(place.keys.id, around.env, this.tell, stop), place, around.env, pause, stop), wrongIn(file)])
+    if (begun.status === 'fulfilled') {
+      database = begun.value
+      this.ends.push(() => begun.value.stop())
+    }
+    if (wrong.status === 'rejected') throw wrong.reason
+    if (wrong.value.length > 0) return { exit: EXIT.problem, json: {}, findings: wrong.value }
+    if (begun.status === 'rejected') throw begun.reason
+
+    let running: Running | null = null
+    let settings = settingsWith(file)
+    this.ends.push(async () => running?.stop())
+    const start = async (): Promise<void> => {
+      for (;;) {
+        try {
+          running = await program.start(settings.text, settings.env, this.address, stop)
+          return
+        } catch (err) {
+          // another folder took it in the same moment
+          if (!(err instanceof CommandError && err.code === 'port_taken') || call.options.port !== undefined) throw err
+          this.port = await portFor(undefined, undefined)
+          settings = settingsWith(file)
+        }
+      }
+    }
+    await start()
+    this.wasReady = true
+    place.keep({ ...place.state, port: this.port })
+    this.tell(`Database: ${begun.value.says}`)
+    this.tell(`Runtime: ${this.address}, ${program.says}. Its log is ${place.show('runtime.log')}`)
+    if (model) this.tell(`Model: ${model.says}`)
+
+    const [developer, ...others] = await Promise.all(PEOPLE.map((email) => signIn(this.address, place.keys.development, email, around.env)))
+    const deployer = new Deployer(place, [developer!, ...others], file.name)
+    await this.bring(deployer, source, null)
+    this.tell(`Open ${this.address}/sign-in/development?key=${place.keys.development}`)
+    this.tell('A saved file is in use for the next run. Ctrl+C ends everything.')
+
+    while (!stop.aborted) {
+      const since = await Promise.race([watching.next(), begun.value.gone, running!.gone])
+      if (stop.aborted) break
+      if (typeof since === 'string') throw problem('ended', since)
+      const next = await this.again(source, file)
+      if (next === null) continue
+      const isOther = next.source.state !== source.state
+      ;({ source, file } = next)
+      const wanted = settingsWith(file)
+      if (wanted.text !== settings.text) {
+        const problems = [...file.findings, ...(file.findings.length === 0 ? await wrongIn(file) : [])]
+        if (problems.length > 0) {
+          this.tellFindings(problems, 'The Runtime goes on with the settings of before')
+          if (!isOther) continue
+        } else {
+          settings = wanted
+          this.tell('The settings are others now. The Runtime starts again ...')
+          await running!.stop()
+          await start()
+          this.tell(`The Runtime is back, after ${seconds(since)}.`)
+        }
+      }
+      // what could not be active before may be so with other settings
+      await this.bring(deployer, source, since)
+    }
+    return null
+  }
+
+  private readSettings(): DevFile {
+    return readDevFile(this.folder, this.call.options.settings, this.around)
+  }
+
+  /** The files after a change, or null when nothing is different, or they cannot be read. */
+  private async again(source: Source, file: DevFile): Promise<{ source: Source; file: DevFile } | null> {
+    if (!existsSync(this.folder)) throw problem('no_folder', `The folder ${shown(this.folder, this.around.cwd)} is gone.`)
+    try {
+      const next = { source: await readSource(this.folder, this.around), file: this.readSettings() }
+      return next.source.state === source.state && next.file.state === file.state ? null : next
+    } catch (err) {
+      if (!(err instanceof CommandError)) throw err
+      this.tell(err.message)
+      return null
+    }
+  }
+
+  /** Makes this state of the files the active one, if it can be. `since`: when somebody saved it. */
+  private async bring(deployer: Deployer, source: Source, since: number | null): Promise<void> {
+    const stays = this.active === null ? 'Nothing is active yet' : `New runs still take ${this.active}`
+    if (!source.package) return this.tellFindings(source.findings, stays, sayHidden(source.hidden), countFindings(source.findings, source.hidden))
+    const { name } = source.package.manifest
+    const after = since === null ? '' : `, after ${seconds(since)}`
+    try {
+      if (await deployer.isActive(source)) {
+        this.active = `${name} ${this.place.state.active!.version}`
+        this.tell(`${this.active} is active, as before.`)
+        return
+      }
+      this.active = `${name} ${(await deployer.deploy(source, since === null ? 'nexgile-agents dev was started' : 'A file was saved')).version}`
+      this.changes++
+      for (const finding of source.findings) for (const line of sayFinding(finding)) this.tell(line)
+      this.tell(`${this.active} is active${after}: ${count(source.files.size, 'file')}, ${countFindings(source.findings, source.hidden)}.`)
+    } catch (err) {
+      if (!(err instanceof NotDeployed) && !(err instanceof CommandError)) throw err
+      for (const line of err instanceof NotDeployed ? err.lines : [err.message]) this.tell(line)
+      this.tell(`${stays}.`)
+    }
+  }
+
+  private tellFindings(findings: readonly Finding[], stays: string, hidden: string[] = [], counted = countFindings(findings)): void {
+    for (const line of [...findings.flatMap(sayFinding), ...hidden]) this.tell(line)
+    this.tell(`${counted}. ${stays}.`)
+  }
+}
+
+const seconds = (since: number): string => `${((performance.now() - since) / 1000).toFixed(1)} s`

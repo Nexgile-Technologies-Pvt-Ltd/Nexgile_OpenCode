@@ -215,7 +215,7 @@ When the sign-in service does not answer, whoever is signed in goes on with the 
 
 ### Development
 
-`nexgile-agents dev` starts the Runtime on a laptop with `development` in its settings. It is the same program with the same checks. What is different:
+[`nexgile-agents dev`](dev.md) starts the Runtime on a laptop with `development` in its settings. It is the same program with the same checks. What is different:
 
 ```yaml
 address: http://127.0.0.1:4170
@@ -225,11 +225,14 @@ development:
   key: { env: DEVELOPMENT_KEY }
   # without it: developer@localhost, colleague@localhost and second-colleague@localhost
   people: { kim@localhost: Kim, lee@localhost: Lee }
+  # true: it also stops when its standard input ends, so that it never outlives the program that started it
+  endsWithInput: false
 ```
 
 - **It is reached from this machine alone.** With any other address in `listen` or `address` it does not start.
 - **There is no sign-in service**, and `signIn` is refused. Who opens `<address>/sign-in/development?key=<key>` picks which of the `people` they are. The roles of an area name them by address, as everybody else. A program sends `person` and `key` as a form to the same address and gets the cookie of a session. Without the key, nobody is told who there is.
 - **Everything is a test.** Every area takes a release without a test report, and lets an agent without an identity use its connections, as with `forTests`. `GET /api/v1/me` says `"development": true`.
+- **It stops within five seconds**, not 30. What is not done then goes on at the next start.
 - **The rules for people hold.** Who starts a run may not approve what it does. That is why there are three people.
 - **It takes only a database of its own:** an empty one, or one that it made itself. The database of a Runtime in which people work, and one with the tables of another program, are refused before anything in them changes. `database.ownerUrl` is needed. A Runtime without `development` refuses the database of one with it.
 

@@ -1,0 +1,90 @@
+/**
+ * The programs that `dev` starts. Each ends when its standard input ends, so none is left over when `dev` itself is killed. They are in a
+ * group of their own: Ctrl+C in the terminal reaches `dev` alone, which stops them one after the other.
+ */
+import { spawn, type ChildProcess } from 'node:child_process'
+import { closeSync, openSync } from 'node:fs'
+import type { Surroundings } from '../command.ts'
+
+export interface Ended {
+  exit: number | null
+  out: string
+  error: string
+  /** The program was not there. */
+  isMissing: boolean
+}
+
+/** More than any answer that is read here. */
+const MOST = 1_000_000
+
+/** Runs a program to its end. It never throws. */
+export function runToEnd(file: string, args: readonly string[], env: Surroundings['env'], { signal, input }: { signal?: AbortSignal; input?: string } = {}): Promise<Ended> {
+  return new Promise((resolve) => {
+    let [out, error] = ['', '']
+    const child = spawn(file, args, { env, stdio: ['pipe', 'pipe', 'pipe'], detached: process.platform !== 'win32', windowsHide: true })
+    const stop = () => void child.kill()
+    signal?.addEventListener('abort', stop, { once: true })
+    child.stdout.setEncoding('utf8').on('data', (text: string) => (out = (out + text).slice(-MOST)))
+    child.stderr.setEncoding('utf8').on('data', (text: string) => (error = (error + text).slice(-MOST)))
+    const end = (exit: number | null, isMissing = false) => {
+      signal?.removeEventListener('abort', stop)
+      resolve({ exit, out, error, isMissing })
+    }
+    child.on('error', (err: NodeJS.ErrnoException) => end(null, err.code === 'ENOENT'))
+    child.on('close', (exit) => end(exit))
+    child.stdin.on('error', () => {})
+    child.stdin.end(input)
+    if (signal?.aborted) stop()
+  })
+}
+
+export interface Child {
+  /** With the exit code, or null when a signal ended it or it never began. */
+  ended: Promise<number | null>
+  hasEnded(): boolean
+  /** Asks it to end, and ends it by force after so many milliseconds. */
+  stop(ms: number): Promise<void>
+}
+
+/** Starts a program that goes on. What it prints goes into the file. */
+export function startChild(file: string, args: readonly string[], { env, cwd, log }: { env: Surroundings['env']; cwd?: string; log: string }): Child {
+  const to = openSync(log, 'a')
+  let child: ChildProcess
+  try {
+    child = spawn(file, args, { env, ...(cwd === undefined ? {} : { cwd }), stdio: ['pipe', to, to], detached: process.platform !== 'win32', windowsHide: true })
+  } finally {
+    closeSync(to)
+  }
+  let isOver = false
+  const ended = new Promise<number | null>((resolve) => {
+    const end = (exit: number | null) => ((isOver = true), resolve(exit))
+    child.on('error', () => end(null))
+    child.on('exit', end)
+  })
+  child.stdin!.on('error', () => {})
+  const isDone = (ms: number) => {
+    let timer: ReturnType<typeof setTimeout>
+    return Promise.race([ended.then(() => true), new Promise<boolean>((resolve) => (timer = setTimeout(resolve, ms, false)))]).finally(() => clearTimeout(timer))
+  }
+  return {
+    ended,
+    hasEnded: () => isOver,
+    async stop(ms) {
+      child.stdin!.end()
+      if (await isDone(ms)) return
+      // its whole group: a program that it has started would stay
+      const kill = (signal: NodeJS.Signals) => {
+        try {
+          if (process.platform === 'win32') child.kill(signal)
+          else process.kill(-child.pid!, signal)
+        } catch {
+          // it ended in this moment
+        }
+      }
+      kill('SIGTERM')
+      if (await isDone(2_000)) return
+      kill('SIGKILL')
+      await ended
+    },
+  }
+}

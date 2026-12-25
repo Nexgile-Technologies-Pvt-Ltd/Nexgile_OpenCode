@@ -481,6 +481,7 @@ describe('development', () => {
         { email: 'colleague@localhost', name: 'Colleague' },
         { email: 'second-colleague@localhost', name: 'Second colleague' },
       ],
+      endsWithInput: false,
     })
     expect(settings.areas.map(({ forTests }) => forTests)).toEqual([true])
     expect(read(dev('  key: { env: DEVELOPMENT_KEY }', '  key: { env: DEVELOPMENT_KEY }\n  people: { kim@localhost: Kim }')).development!.people).toEqual([{ email: 'kim@localhost', name: 'Kim' }])

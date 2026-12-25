@@ -1,0 +1,177 @@
+/** The Runtime of a folder: a program of this machine that Bun runs, or an image of Docker. */
+import { closeSync, existsSync, openSync, readFileSync, statSync } from 'node:fs'
+import { createServer } from 'node:net'
+import { request } from 'node:http'
+import { resolve } from 'node:path'
+import type { Option, Surroundings } from '../command.ts'
+import { CommandError, EXIT, wrongUse } from '../exit.ts'
+import { shown } from '../folder.ts'
+import type { NewFile } from '../whole-file.ts'
+import { writeWhole } from '../whole-file.ts'
+import { runToEnd, startChild } from './child.ts'
+import type { Place } from './place.ts'
+
+export const PROGRAM_OPTIONS: Record<string, Option> = {
+  program: { value: '<file>', says: 'The Runtime as a program for Bun: apps/agent-runtime/src/main.ts in its repository. Without it: NEXGILE_DEV_PROGRAM.' },
+}
+const PROGRAM_VARIABLE = 'NEXGILE_DEV_PROGRAM'
+const LOG = 'runtime.log'
+const SETTINGS = 'runtime.yaml'
+const READY_MS = 90_000
+/** A part of the Runtime, such as the folder of its files, may be away for so long. */
+const DOWN_MS = 5_000
+/** Its own limit is five seconds. */
+const STOP_MS = 12_000
+
+const problem = (code: string, message: string): CommandError => new CommandError(EXIT.problem, code, message)
+
+/** One field of its settings that the Runtime does not take. */
+export interface WrongSetting {
+  field: string
+  message: string
+}
+
+export interface Running {
+  /** Settles when it is gone although nobody stopped it. */
+  gone: Promise<string>
+  stop(): Promise<void>
+}
+
+export interface Program {
+  says: string
+  /** What is wrong with these settings. Nothing is started. */
+  check(text: string, env: Record<string, string>): Promise<WrongSetting[]>
+  /** Starts it, and returns when it answers. */
+  start(text: string, env: Record<string, string>, address: string, signal: AbortSignal): Promise<Running>
+}
+
+/** `field (line 3): what is wrong`, as the Runtime prints it. The lines are those of a file that nobody has written by hand. */
+function wrongSettings(error: string): WrongSetting[] {
+  return error.split('\n').slice(1).flatMap((line) => {
+    const [, field, message] = /^(\S.*?)(?: \(line \d+\))?: (.+)$/.exec(line) ?? []
+    return field === undefined || message === undefined ? [] : [{ field, message }]
+  })
+}
+
+export function openProgram(given: string | undefined, place: Place, around: Surroundings): Program {
+  const file = given ?? around.env[PROGRAM_VARIABLE]
+  if (!file) throw wrongUse(`Say where the Runtime is: --program apps/agent-runtime/src/main.ts, or the variable ${PROGRAM_VARIABLE}.`)
+  const path = resolve(around.cwd, file)
+  if (!existsSync(path) || !statSync(path).isFile()) throw wrongUse(`There is no program ${shown(path, around.cwd)}. The Runtime begins with apps/agent-runtime/src/main.ts in its repository.`)
+  const bun = process.versions.bun ? process.execPath : 'bun'
+  const write = (name: string, text: string) => writeWhole([{ path: place.path(name), bytes: new TextEncoder().encode(text), secret: true } satisfies NewFile], 'replace', () => place.show(name))
+  const log = place.path(LOG)
+
+  /** What it wrote since a place in its log: the last thing that went wrong. */
+  const whyEnded = (from: number, exit: number | null): string => {
+    const text = readFileSync(log).subarray(from).toString('utf8').trim()
+    const wrong = exit === 2 ? wrongSettings(text.slice(text.search(/^.*settings? (?:is|are) wrong\.$/m))) : []
+    if (wrong.length > 0) return `The Runtime does not start. ${wrong.map(({ field, message }) => `${field}: ${message}`).join('. ')}.`
+    const lines = text.split('\n')
+    const events = lines.flatMap((line) => {
+      try {
+        return [JSON.parse(line) as { level?: string; message?: string; event?: string; code?: string }]
+      } catch {
+        return []
+      }
+    })
+    const last = events.findLast(({ level }) => level === 'error')
+    const words = last ? [last.event, last.message ?? last.code].filter(Boolean).join(': ') : (lines.at(-1) ?? '')
+    return `The Runtime ended by itself${exit === null ? '' : ` with ${exit}`}${words === '' ? '' : `: ${words.slice(0, 500)}`}. All of its log is in ${place.show(LOG)}.`
+  }
+
+  return {
+    says: `the program ${shown(path, around.cwd)}`,
+    async check(text, env) {
+      await write('runtime.next.yaml', text)
+      const { exit, error, isMissing } = await runToEnd(bun, [path, 'check', '--settings', place.path('runtime.next.yaml')], { ...around.env, ...env })
+      if (isMissing) throw problem('no_bun', 'The Runtime runs with Bun 1.4.4 or later, and there is no Bun on this machine: https://bun.com/docs/installation')
+      if (exit === 0) return []
+      const wrong = wrongSettings(error)
+      if (exit !== 2 || wrong.length === 0) throw problem('runtime_failed', `The Runtime could not read its settings: ${error.trim().split('\n').at(-1)?.slice(0, 500) ?? `it ended with ${exit}`}`)
+      return wrong
+    },
+    async start(text, env, address, signal) {
+      await write(SETTINGS, text)
+      closeSync(openSync(log, 'a', 0o600))
+      const from = statSync(log).size
+      const child = startChild(bun, [path, 'run', '--settings', place.path(SETTINGS)], { env: { ...around.env, ...env }, log })
+      let isStopped = false
+      const stop = async () => {
+        isStopped = true
+        await child.stop(STOP_MS)
+      }
+      const end = performance.now() + READY_MS
+      let downSince: number | null = null
+      for (;;) {
+        const down = await partsDown(address, place.keys.development)
+        if (down?.length === 0) break
+        downSince = down === null ? null : (downSince ?? performance.now())
+        if (child.hasEnded()) {
+          const why = whyEnded(from, await child.ended)
+          throw problem(/the port \d+ is taken/.test(why) ? 'port_taken' : 'runtime_failed', why)
+        }
+        const isDown = downSince !== null && performance.now() - downSince > DOWN_MS
+        if (signal.aborted || isDown || performance.now() > end) {
+          await stop()
+          if (down?.includes('objects') && /"part":"objects".*"code":"full"/.test(readFileSync(log).subarray(from).toString('utf8'))) throw problem('disk_full', `The disk with ${place.show('')} is full. Make room and start again.`)
+          throw problem('runtime_failed', `The Runtime is not ready${isDown ? `: ${down!.join(' and ')} cannot be used` : ` after ${READY_MS / 1000} seconds`}. Its log is in ${place.show(LOG)}.`)
+        }
+        await new Promise((resolve) => setTimeout(resolve, 50))
+      }
+      return { gone: child.ended.then((exit) => (isStopped ? new Promise<string>(() => {}) : whyEnded(from, exit))), stop }
+    },
+  }
+}
+
+const ask = (address: string): Promise<{ status: number; text: string } | null> =>
+  new Promise((resolve) => {
+    const asked = request(address, { timeout: 5_000 }, (response) => {
+      let text = ''
+      response.setEncoding('utf8').on('data', (part: string) => (text += part))
+      response.on('end', () => resolve({ status: response.statusCode!, text }))
+      response.on('error', () => resolve(null))
+    })
+    asked.on('timeout', () => asked.destroy())
+    asked.on('error', () => resolve(null))
+    asked.end()
+  })
+
+/** What of the Runtime cannot be used now: nothing when it is ready, and null when it does not answer. */
+async function partsDown(address: string, key: string): Promise<string[] | null> {
+  // another folder's can have taken the port in the same moment, and it does not know this key
+  if ((await ask(`${address}/sign-in/development?key=${key}`))?.status !== 303) return null
+  const health = await ask(`${address}/health/ready`)
+  if (health === null) return null
+  if (health.status === 200) return []
+  try {
+    const { parts } = JSON.parse(health.text) as { parts?: Record<string, string> }
+    const down = Object.entries(parts ?? {}).filter(([, state]) => state !== 'ok').map(([name]) => name)
+    return down.length > 0 ? down : null
+  } catch {
+    return null
+  }
+}
+
+const isFree = (port: number): Promise<boolean> =>
+  new Promise((resolve) => {
+    const server = createServer()
+    server.once('error', () => resolve(false))
+    server.listen(port, '127.0.0.1', () => server.close(() => resolve(true)))
+  })
+
+export const DEFAULT_PORT = 4170
+const PORTS = 50
+
+/** The port that was asked for, or that of the last time, or the next free one: two folders at once have two of them. */
+export async function portFor(given: string | undefined, before: number | undefined): Promise<number> {
+  if (given !== undefined) {
+    const port = Number(given)
+    if (!/^\d{1,5}$/.test(given) || port < 1 || port > 65_535) throw wrongUse('--port is a number from 1 to 65535.')
+    if (!(await isFree(port))) throw problem('port_taken', `The port ${port} is taken by another program. Give another one with --port, or none: then "dev" takes one that is free.`)
+    return port
+  }
+  if (before !== undefined && (await isFree(before))) return before
+  for (let port = DEFAULT_PORT; port < DEFAULT_PORT + PORTS; port++) if (await isFree(port)) return port
+  throw problem('port_taken', `Every port from ${DEFAULT_PORT} to ${DEFAULT_PORT + PORTS - 1} is taken. Give one that is free with --port.`)
+}

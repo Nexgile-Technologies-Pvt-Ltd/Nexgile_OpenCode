@@ -284,6 +284,18 @@ describe('as a program of its own', () => {
     expect(errors).toBe('')
   }, 30_000)
 
+  test('a second one at the same port says so and ends: else each would get a part of the requests', async () => {
+    const path = join(t.folder, 'first.yaml')
+    writeFileSync(path, SOUND)
+    const alone = await startAlone(path)
+    const second = join(t.folder, 'second.yaml')
+    const { host } = new URL(alone.url)
+    writeFileSync(second, SOUND.replace('listen: 127.0.0.1:0', `listen: ${host}`))
+    const child = Bun.spawn(['bun', resolve(import.meta.dir, '../main.ts'), 'run', '--settings', second], { env: { ...process.env, ...t.env }, stdout: 'ignore', stderr: 'pipe' })
+    expect({ exit: await child.exited, error: await new Response(child.stderr).text() }).toEqual({ exit: 2, error: `${second}: a setting is wrong.\nlisten: the port ${host.split(':')[1]} is taken by another program\n` })
+    expect((await alone.stop()).code).toBe(0)
+  }, 30_000)
+
   test('two on one database: both are ready and know the same session, and one goes on when the other stops', async () => {
     const path = join(t.folder, 'two.yaml')
     writeFileSync(path, SOUND)

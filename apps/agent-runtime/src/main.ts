@@ -34,9 +34,18 @@ export interface Output {
 
 const COMMANDS = 'run, check, migrate, record, stops, studio, draft-map, try-read, try-models, version'
 
+/** In development nobody waits for the end of long work: an open run goes on at the next start. */
+const DEVELOPMENT_STOP_MS = 5_000
+
 /** Aborted when the program is told to stop. A second time ends it at once. */
-function untilStopped(): AbortSignal {
+function untilStopped(endsWithInput = false): AbortSignal {
   const told = new AbortController()
+  if (endsWithInput) {
+    for (const event of ['end', 'close', 'error']) process.stdin.once(event, () => told.abort())
+    process.stdin.resume()
+    // else a program that could not start would stay until then
+    process.stdin.unref()
+  }
   const signals = process as unknown as { on(event: 'SIGTERM' | 'SIGINT', listener: () => void): void }
   for (const name of ['SIGTERM', 'SIGINT'] as const) signals.on(name, () => (told.signal.aborted ? process.exit(1) : told.abort()))
   return told.signal
@@ -94,10 +103,10 @@ export async function main(args: string[], output: Output, env: Record<string, s
       return 0
     }
     // before the start: a stop that comes during it is not lost
-    const told = untilStopped()
+    const told = untilStopped(settings.development?.endsWithInput)
     let program: Program
     try {
-      program = await startProgram(settings, { signal: told, env })
+      program = await startProgram(settings, { signal: told, env, ...(settings.development ? { stopMs: DEVELOPMENT_STOP_MS } : {}) })
     } catch (err) {
       if (told.aborted) return 0
       throw err

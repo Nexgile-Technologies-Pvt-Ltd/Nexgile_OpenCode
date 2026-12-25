@@ -24,7 +24,7 @@ export async function openDatabase(url: string, name: string): Promise<OpenedDat
 }
 
 /** The driver takes `require` as `verify-full`, and prints a warning about that at every start. */
-function withPlainMode(url: string): string {
+export function withPlainMode(url: string): string {
   const address = new URL(url)
   if (!address.searchParams.has('uselibpqcompat') && ['prefer', 'require', 'verify-ca'].includes(address.searchParams.get('sslmode') ?? '')) address.searchParams.set('sslmode', 'verify-full')
   return address.href

@@ -24,7 +24,7 @@ export async function typeInto(cwd: string, args: string[], answers: ReadonlyArr
     if (answer === null) throw new CommandError(EXIT.stopped, 'stopped', 'Stopped.')
     return typeof answer === 'string' ? answer : answer(question)
   }
-  const exit = await run(args, { cwd, env: { NEXGILE_DEBUG: '1', ...env }, ask, windows: false }, { out: (text) => (out += text), error: (text) => (error += text) })
+  const exit = await run(args, { cwd, env: { NEXGILE_DEBUG: '1', ...env }, ask, windows: false, untilStopped: () => new AbortController().signal }, { out: (text) => (out += text), error: (text) => (error += text) })
   if (left.length > 0) throw new Error(`${left.length} answers were not asked for: ${out}${error}`)
   return { exit, out, error, asked }
 }

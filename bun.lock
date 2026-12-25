@@ -385,10 +385,10 @@
         "@nexgile/agent-spec": "workspace:*",
         "pg": "8.16.3",
         "tedious": "20.6.0",
+        "yaml": "^2.8.2",
       },
       "devDependencies": {
         "@types/pg": "8.15.5",
-        "yaml": "^2.8.2",
       },
     },
     "packages/agent-ontology": {

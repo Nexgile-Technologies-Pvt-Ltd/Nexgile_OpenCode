@@ -6,7 +6,7 @@ import { readFolder } from '../folder.ts'
 
 /** Writes into the files of a package that a person has approved these entries, for a test that needs approved ones. */
 export async function approveFiles(folder: string, fits: (key: string) => boolean): Promise<void> {
-  const { files } = readFolder(folder, { cwd: folder, env: {}, ask: null, windows: false })
+  const { files } = readFolder(folder, { cwd: folder, env: {}, ask: null, windows: false, untilStopped: () => new AbortController().signal })
   const joined = await joinFiles(files, EMPTY_DISK, '2026-12-25T00:00:00Z')
   if (!joined.ok) throw new Error(JSON.stringify(joined.problems))
   for (const entry of joined.disk.map.entries) {

@@ -48,7 +48,7 @@ describe('the help', () => {
 
   test('wrong use names what is wrong, and never repeats a value that may be a secret', async () => {
     const calls: Array<[string[], string]> = [
-      [[], 'Name a command: init, check, build'],
+      [[], 'Name a command: init, dev, check, build'],
       [['--wrong'], 'Name a command'],
       [['map', 'darft'], 'There is no command "map darft". There are: map draft'],
       [['chekc'], 'There is no command "chekc"'],

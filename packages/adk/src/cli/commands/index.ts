@@ -3,6 +3,7 @@ import type { Command } from '../command.ts'
 import { activate } from './activate.ts'
 import { build } from './build.ts'
 import { check } from './check.ts'
+import { dev } from './dev.ts'
 import { diff } from './diff.ts'
 import { init } from './init.ts'
 import { install } from './install.ts'
@@ -21,4 +22,4 @@ import { testsMake } from './tests-make.ts'
 import { verify } from './verify.ts'
 import { version } from './version.ts'
 
-export const COMMANDS: readonly Command[] = [init, check, build, diff, mapDraft, mapCheck, mapApprove, mapApprovals, mapTypes, testsMake, keygen, sign, verify, install, activate, releases, runs, stop, stops, stopsLift, version]
+export const COMMANDS: readonly Command[] = [init, dev, check, build, diff, mapDraft, mapCheck, mapApprove, mapApprovals, mapTypes, testsMake, keygen, sign, verify, install, activate, releases, runs, stop, stops, stopsLift, version]

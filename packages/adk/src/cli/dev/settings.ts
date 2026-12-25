@@ -1,0 +1,219 @@
+/**
+ * The settings of the Runtime of one folder. Most of them are always the same. What a run needs beside its package, a model and the
+ * addresses of business systems, comes from `.nexgile-dev.yaml` beside the package, in the words of the settings of a Runtime
+ * (docs/agents/runtime.md), or from a key of a vendor in the environment.
+ */
+import { existsSync, readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { isMap, isScalar, isSeq, LineCounter, parseDocument, type Document, type Node } from 'yaml'
+import type { AgentPackage } from '@nexgile/agent-spec/schema'
+import type { Call, Option, Surroundings } from '../command.ts'
+import { fileError, wrongUse } from '../exit.ts'
+import type { Finding } from '../findings.ts'
+import { shown } from '../folder.ts'
+import { addressOf } from '../http.ts'
+import type { Database } from './database.ts'
+import type { Place } from './place.ts'
+
+export const DEV_FILE = '.nexgile-dev.yaml'
+export const AREA = 'development'
+
+/** Three, because who starts a run may not approve what it does, and an action can need the yes of two. They are those of the Runtime. */
+export const PEOPLE = ['developer@localhost', 'colleague@localhost', 'second-colleague@localhost'] as const
+/** Everybody may do everything here. The rules that hold for one person in one run hold all the same. */
+const ROLES = ['administrator', 'operator', 'builder', 'approver', 'auditor']
+
+export const MODEL_OPTIONS: Record<string, Option> = {
+  model: { value: '<name>', says: 'The model that answers, as its service calls it. Without it: a small one of the vendor whose key is there.' },
+  'model-service': { value: '<address>', says: 'A service that speaks like the API of OpenAI, such as http://127.0.0.1:11434/v1. Its calls count as free.' },
+  'model-key': { value: '<variable>', says: 'The name of the variable with your key for this service. Without it, no key is sent.' },
+}
+
+/** Small and cheap ones: whoever wants another says so. */
+const VENDORS = [
+  { variable: 'ANTHROPIC_API_KEY', model: 'claude-haiku-5-5', connection: { kind: 'anthropic', key: { env: 'ANTHROPIC_API_KEY' } } },
+  { variable: 'OPENAI_API_KEY', model: 'gpt-6-luna', connection: { kind: 'openai-compatible', address: 'https://api.openai.com/v1', key: { env: 'OPENAI_API_KEY' }, api: 'responses' } },
+] as const
+
+/**
+ * What one unit is about worth in US dollars, rounded down, so that a budget is rather too small than too large. Good enough for trying a
+ * package; a Runtime in which people work has the rates that somebody wrote there.
+ */
+const ROUGH_RATES: Record<string, string> = { AUD: '0.6', CAD: '0.7', CHF: '1', CNY: '0.13', CZK: '0.04', DKK: '0.14', EUR: '1', GBP: '1.2', HUF: '0.0025', INR: '0.01', JPY: '0.006', NOK: '0.09', NZD: '0.5', PLN: '0.25', SEK: '0.09', SGD: '0.7' }
+
+type Group = Record<string, unknown>
+const isGroup = (value: unknown): value is Group => typeof value === 'object' && value !== null && !Array.isArray(value)
+
+/** A model for each role that has none in the file. */
+export interface OwnModel {
+  connection: Group
+  model: string
+  prices?: Group
+  /** For people. */
+  says: string
+}
+
+export function ownModel({ options }: Pick<Call, 'options'>, { env }: Surroundings): OwnModel | null {
+  const { model, 'model-service': service, 'model-key': variable } = options
+  if (service === undefined) {
+    if (variable !== undefined) throw wrongUse('--model-key belongs to --model-service. The keys of Anthropic and OpenAI are taken from ANTHROPIC_API_KEY and OPENAI_API_KEY.')
+    const vendor = VENDORS.find((one) => env[one.variable])
+    if (vendor) return { connection: vendor.connection, model: model ?? vendor.model, says: `${model ?? vendor.model}, with the key in ${vendor.variable}` }
+    if (model !== undefined) throw wrongUse('--model needs a key in ANTHROPIC_API_KEY or OPENAI_API_KEY, or the address of a service: --model-service http://127.0.0.1:11434/v1.')
+    return null
+  }
+  if (model === undefined) throw wrongUse('--model-service needs the name of a model there: --model <name>.')
+  const { href, host } = addressOf(service, '--model-service', { address: 'http://127.0.0.1:11434/v1', key: 'the key', how: 'give the name of a variable with the key: --model-key <variable>', what: 'a service' })
+  if (variable !== undefined && !/^[a-z_]\w*$/i.test(variable)) throw wrongUse('--model-key takes the name of a variable. The key itself would stay in the history of the shell.')
+  if (variable !== undefined && !env[variable]) throw wrongUse(`The variable ${variable} is empty or not set. It has your key for ${host}.`)
+  return { connection: { kind: 'openai-compatible', address: href, key: variable === undefined ? 'none' : { env: variable } }, model, prices: { input: '0', output: '0' }, says: `${model} at ${host}` }
+}
+
+/** The names that this file may have at its top, and below `models`. What is in them, the Runtime checks. */
+const FIELDS = ['connections', 'content', 'models', 'network', 'secrets', 'timeZone']
+const MODEL_FIELDS = ['connections', 'exchangeRates', 'roles']
+
+export interface DevFile {
+  /** As people see it. */
+  name: string
+  value: Group
+  findings: Finding[]
+  /** Its text, to see whether it is another one. */
+  state: string
+  /** Where a field of the Runtime's settings stands in this file. Null: `dev` itself has written it. */
+  findingFor(field: string, message: string): Finding | null
+}
+
+export function readDevFile(folder: string, given: string | undefined, { cwd }: Surroundings): DevFile {
+  const path = given === undefined ? resolve(folder, DEV_FILE) : resolve(cwd, given)
+  const name = shown(path, cwd)
+  if (!existsSync(path)) {
+    if (given !== undefined) throw wrongUse(`There is no file ${name}.`)
+    return { name, value: {}, findings: [], state: '', findingFor: () => null }
+  }
+  let text: string
+  try {
+    text = readFileSync(path, 'utf8')
+  } catch (err) {
+    throw fileError(err, name, 'read')
+  }
+  const lines = new LineCounter()
+  const document = parseDocument(text, { lineCounter: lines, prettyErrors: false, logLevel: 'error' })
+  const at = (offset: number, place: string, message: string, code = 'wrong_setting'): Finding => {
+    const { line, col } = lines.linePos(offset)
+    return { file: name, line, column: col, code, severity: 'error', place, message }
+  }
+  // the words of the library can repeat a part of the text, and that may be a key in the wrong place
+  const findings = document.errors.slice(0, 5).map(({ pos: [offset], code }) => at(offset, '', code === 'DUPLICATE_KEY' ? 'The same setting is there twice.' : `This is no YAML (${code.toLowerCase().replaceAll('_', ' ')}).`))
+  const read: unknown = findings.length > 0 ? null : document.toJS({ maxAliasCount: 100 })
+  const value = isGroup(read) ? read : {}
+  const say = (place: string, message: string) => findings.push(at(offsetOf(document, place), place, message))
+  if (findings.length === 0 && read !== null && !isGroup(read)) say('', `This file has no settings. Possible are ${FIELDS.join(', ')}.`)
+  const check = (group: Group, before: string, known: readonly string[]) => {
+    for (const field of Object.keys(group)) if (!known.includes(field)) say(`${before}${field}`, `There is no such setting here. Possible are ${known.join(', ')}.`)
+  }
+  check(value, '', FIELDS)
+  if (isGroup(value.models)) check(value.models, 'models.', MODEL_FIELDS)
+  else if ((value.models ?? null) !== null) say('models', `This is a group with ${MODEL_FIELDS.join(', ')}.`)
+  return {
+    name, value, findings,
+    state: text,
+    findingFor(field, message) {
+      const own = ownName(field)
+      return own !== null && Object.hasOwn(value, own.split('.', 1)[0]!) ? at(offsetOf(document, own), own, message) : null
+    },
+  }
+}
+
+/** The name in this file of a field in the settings of the Runtime. */
+function ownName(field: string): string | null {
+  if (field.startsWith(`areas.${AREA}.`)) return field.slice(`areas.${AREA}.`.length)
+  if (field.startsWith(`models.areas.${AREA}`)) return `models.roles${field.slice(`models.areas.${AREA}`.length)}`
+  return /^(?:models|network|secrets)\b/.test(field) ? field : null
+}
+
+/** Where a field begins, or the nearest group around it. A name can have a dot in it. */
+function offsetOf(document: Document, field: string): number {
+  let node: unknown = document.contents
+  let offset = 0
+  for (let rest = field; rest !== ''; ) {
+    let name: string
+    if (isSeq(node)) {
+      name = rest.split('.', 1)[0]!
+      node = node.items[Number(name)]
+      offset = (node as Node | undefined)?.range?.[0] ?? offset
+    } else {
+      const pair = isMap(node) && node.items.find(({ key }) => isScalar(key) && `${rest}.`.startsWith(`${String(key.value)}.`))
+      if (!pair || !isScalar(pair.key)) return offset
+      name = String(pair.key.value)
+      node = pair.value
+      offset = pair.key.range?.[0] ?? offset
+    }
+    rest = rest.slice(name.length + 1)
+  }
+  return offset
+}
+
+/** `{ file: ./key.txt }` is meant from this file on, and the settings of the Runtime lie somewhere else. */
+function wholePaths(value: unknown, from: string): unknown {
+  if (Array.isArray(value)) return value.map((item) => wholePaths(item, from))
+  if (!isGroup(value)) return value
+  const names = Object.keys(value)
+  if (names.length === 1 && names[0] === 'file' && typeof value.file === 'string') return { file: resolve(from, value.file) }
+  return Object.fromEntries(Object.entries(value).map(([name, item]) => [name, name === 'certificates' && Array.isArray(item) ? item.map((path) => (typeof path === 'string' ? resolve(from, path) : path)) : wholePaths(item, from)]))
+}
+
+/** The roles of models that the agents of a package need. One that only stands in for another can stay empty: the same model would be away at the same time. */
+export const modelRoles = (pkg: AgentPackage): string[] => [...new Set(Object.values(pkg.agents).map(({ model }) => model))].sort()
+
+export interface RuntimeSettings {
+  text: string
+  /** The secrets that `dev` made. */
+  env: Record<string, string>
+  /** Roles of the package for which there is no model. */
+  withoutModel: string[]
+}
+
+export function runtimeSettings(place: Place, file: DevFile, { port, database, model, roles, around }: { port: number; database: Pick<Database, 'ownerUrl' | 'programUrl'>; model: OwnModel | null; roles: readonly string[]; around: Surroundings }): RuntimeSettings {
+  const { keys } = place
+  const own = wholePaths(file.value, dirname(resolve(around.cwd, file.name))) as Group
+  // what is no group goes on as it is: the Runtime says what is wrong with it
+  const beside = (value: unknown, more: Group): unknown => ((value ?? null) === null ? more : isGroup(value) ? { ...more, ...value } : value)
+  const models = isGroup(own.models) ? own.models : {}
+  const chosen = isGroup(models.roles) ? models.roles : {}
+  const missing = roles.filter((role) => !Object.hasOwn(chosen, role))
+  const name = 'from-dev'
+  const address = `http://127.0.0.1:${port}`
+  const settings = {
+    address,
+    listen: `127.0.0.1:${port}`,
+    database: { url: { env: 'NEXGILE_DEV_PROGRAM_URL' }, ownerUrl: { env: 'NEXGILE_DEV_OWNER_URL' } },
+    objects: { folder: './objects' },
+    encryptionKeys: [{ id: 'dev', key: { env: 'NEXGILE_DEV_ENCRYPTION_KEY' } }],
+    development: { key: { env: 'NEXGILE_DEV_KEY' }, endsWithInput: true },
+    mail: { folder: './mail' },
+    releases: { keys: [{ name: 'dev', publicKey: keys.signing.public_key }] },
+    ...(own.network === undefined ? {} : { network: own.network }),
+    ...(own.secrets === undefined ? {} : { secrets: own.secrets }),
+    models: {
+      exchangeRates: beside(models.exchangeRates, ROUGH_RATES),
+      connections: beside(models.connections, model && missing.length > 0 ? { [name]: model.connection } : {}),
+      areas: { [AREA]: beside(models.roles, model ? Object.fromEntries(missing.map((role) => [role, { connection: name, model: model.model, ...(model.prices ? { prices: model.prices } : {}) }])) : {}) },
+    },
+    areas: {
+      [AREA]: {
+        name: 'Development',
+        timeZone: own.timeZone ?? new Intl.DateTimeFormat().resolvedOptions().timeZone,
+        ...(own.content === undefined ? {} : { content: own.content }),
+        ...(own.connections === undefined ? {} : { connections: own.connections }),
+        roles: Object.fromEntries(ROLES.map((role) => [role, { people: PEOPLE }])),
+      },
+    },
+  }
+  return {
+    // each JSON is YAML too
+    text: `${JSON.stringify(settings, null, 2)}\n`,
+    env: { NEXGILE_DEV_PROGRAM_URL: database.programUrl, NEXGILE_DEV_OWNER_URL: database.ownerUrl, NEXGILE_DEV_ENCRYPTION_KEY: keys.encryption, NEXGILE_DEV_KEY: keys.development },
+    withoutModel: model ? [] : missing,
+  }
+}
