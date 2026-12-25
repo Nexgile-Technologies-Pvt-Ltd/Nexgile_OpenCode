@@ -512,6 +512,8 @@
   "agents.stop.effect.count.pause_one": "{{count}} offener Lauf wartet, wo er ist, und geht weiter, wenn der Stopp aufgehoben wird. Neue warten vor ihrem ersten Schritt.",
   "agents.stop.effect.count.pause_other": "{{count}} offene Läufe warten, wo sie sind, und gehen weiter, wenn der Stopp aufgehoben wird. Neue warten vor ihrem ersten Schritt.",
   "agents.stop.effect.model": "Aufrufe dieses Modells warten, und mit ihnen die Schritte, die es brauchen, bei jedem Agenten.",
+  "agents.stop.effect.run.end": "Er wird jetzt beendet, und das lässt sich nicht zurücknehmen.",
+  "agents.stop.effect.run.pause": "Er wartet, wo er ist, und geht weiter, wenn der Stopp aufgehoben wird.",
   "agents.stop.effect.runs.end": "Seine offenen Läufe werden jetzt beendet, und das lässt sich nicht zurücknehmen. Neue warten vor ihrem ersten Schritt.",
   "agents.stop.effect.runs.pause": "Seine offenen Läufe warten, wo sie sind, und gehen weiter, wenn der Stopp aufgehoben wird. Neue warten vor ihrem ersten Schritt.",
   "agents.stop.effect.tool": "Schritte, die dieses Werkzeug benutzen, warten. Ein Agent liest, dass er es gerade nicht benutzen darf, und kann ohne es weitergehen.",

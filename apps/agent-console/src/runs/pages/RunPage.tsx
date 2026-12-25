@@ -1,7 +1,10 @@
 /** One run, in its depths: what happened in sentences, the steps, the agents, and everything. New steps show by themselves. */
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { StopButton } from '../../agents/pages/StopButton.tsx'
+import { maySetStops, StopsThatHold, useStops } from '../../agents/pages/StopsThatHold.tsx'
+import { coveredBy, type StopTarget } from '../../agents/words.ts'
 import { addressOf, type Answer } from '../../api/client.ts'
-import { LANGUAGE_NAMES, LANGUAGES, type TextKey } from '../../i18n/index.ts'
+import { LANGUAGE_NAMES, LANGUAGES, type TextKey, type Texts } from '../../i18n/index.ts'
 import { maySee, type AreaOfMe, type ConsolePageProps } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useNow, useTexts } from '../../state/console.tsx'
@@ -34,8 +37,10 @@ const EVERY_MS = 3000
 const QUIET_MS = 10 * 60_000
 
 export function RunPage({ area, me, run: id, depth }: Pick<ConsolePageProps, 'area' | 'me'> & { run: string; depth: string }) {
-  const { t, language } = useTexts()
+  const texts = useTexts()
+  const { t, language } = texts
   const params = { area: area.id, run: id }
+  const stops = useStops(area.id)
   const [isOver, setOver] = useState(false)
   const known = useAnswer('runs.get', { params }, isOver ? {} : { every: EVERY_MS })
   const followed = useRunEvents(area.id, id)
@@ -47,11 +52,28 @@ export function RunPage({ area, me, run: id, depth }: Pick<ConsolePageProps, 'ar
     if (followed.state !== null) void refresh()
   }, [followed.state])
   const isPrint = depth === 'print'
+  const isOpen = run !== undefined && run.endedAt === null
+  const names = new Map(run && [[`run:${run.id}`, run.caseKey], [`workflow:${run.workflow}`, run.names.workflows[run.workflow] ?? run.workflow], ['area:null', area.name]])
+  // those of its agents, tools and models hold it only when it comes to them
+  const holding = isOpen ? (stops.data?.stops ?? []).filter(({ covers, id: of }) => covers === 'runtime' || names.has(`${covers}:${of}`)) : []
+  const changed = (): void => {
+    void stops.refresh()
+    void refresh()
+  }
   const times = useTimes(run?.createdAt, run?.lastEventAt ?? run?.endedAt ?? run?.createdAt)
   return (
-    <Page title={run?.caseKey ?? t('runs.one')} known={known}>
+    <Page
+      title={run?.caseKey ?? t('runs.one')}
+      known={known}
+      actions={isOpen && !isPrint && maySetStops(area.roles) && <StopButton area={area.id} me={me} targets={targetsOf(texts, run, names)} stops={stops} onStopped={changed} />}
+    >
       {run && (
         <>
+          {holding.length > 0 && (
+            <section aria-label={t('agents.stops.ofAgent')} className="mb-6">
+              <StopsThatHold area={area} stops={holding} names={names} onLifted={changed} />
+            </section>
+          )}
           <Head area={area.id} run={run} times={times} />
           {isPrint ? <p className="mt-4 text-label text-secondary">{t('runs.printed', { who: me.name, at: momentIn(language, Date.now()) })}</p> : <Depths area={area.id} run={id} depth={depth} />}
           {followed.error ? <ErrorNotice error={followed.error} /> : <Told area={area} run={run} followed={followed} times={times} depth={depth} />}
@@ -60,6 +82,12 @@ export function RunPage({ area, me, run: id, depth }: Pick<ConsolePageProps, 'ar
       )}
     </Page>
   )
+}
+
+/** The run itself first, then what else goes the same way. */
+function targetsOf(texts: Texts, { id, workflow }: Run, names: ReadonlyMap<string, string>): [StopTarget, StopTarget, StopTarget] {
+  const target = (covers: StopTarget['covers'], of: string | null): StopTarget => ({ covers, id: of, name: coveredBy(texts, { covers, id: of }, names), openRuns: null })
+  return [target('run', id), target('workflow', workflow), target('area', null)]
 }
 
 function useRunEvents(area: string, run: string): Followed {

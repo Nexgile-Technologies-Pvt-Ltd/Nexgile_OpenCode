@@ -37,6 +37,8 @@ export interface RecordedOptions {
   release?: { id: string; package: string }
   /** It is over: its state is that of its last event. */
   isOver?: boolean
+  /** `done` without it. */
+  end?: 'done' | 'failed'
   at?: Date
 }
 
@@ -51,7 +53,7 @@ function rowOfRelease(program: Program, area: string): Promise<string> {
 /** Returns the id of the run. */
 export async function recordedRun(program: Program, options: RecordedOptions = {}): Promise<string> {
   const { store, clock } = program.runtime
-  const { area = 'finance', startedBy = { kind: 'person', id: 'person-1' }, isOver = true } = options
+  const { area = 'finance', startedBy = { kind: 'person', id: 'person-1' }, isOver = true, end = 'done' } = options
   const events = options.events ?? refundEvents(startedBy, 'person-2')
   const { id: releaseId, package: name } = options.release ?? { id: await rowOfRelease(program, area), package: 'refunds' }
   const runId = Bun.randomUUIDv7()
@@ -62,7 +64,7 @@ export async function recordedRun(program: Program, options: RecordedOptions = {
     return { caseId: taken.caseId, digest: (await getRelease(tx, releaseId))!.digest }
   })
   await addEvents(program, { areaId: area, runId, caseId, releaseDigest: digest }, events)
-  if (isOver) await store.inArea(area, (tx) => moveRun(tx, runId, { from: ['running'], to: 'done', at, output: { inline: null } }))
+  if (isOver) await store.inArea(area, (tx) => moveRun(tx, runId, { from: ['running'], to: end, at, ...(end === 'done' ? { output: { inline: null } } : { error: { code: 'step_failed', message: 'It failed.', step: 'book' } }) }))
   return runId
 }
 

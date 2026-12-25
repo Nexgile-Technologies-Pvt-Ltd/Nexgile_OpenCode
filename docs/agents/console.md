@@ -41,6 +41,7 @@ One run (`runs/<run>`) has four depths, each with an address of its own:
 - **Live**: the page asks for new events every 1.5 seconds while the run goes on (`src/runs/follow.ts`), and every 30 seconds after its end, because a person can let a failed step go again.
 - **Who sees the values**: `operator` and `auditor`. For everybody else the Runtime leaves them out, and the page says so. An operator does not see what was read with the own access of another person ([the rule](database.md#who-reads-what-was-read)). After the personal data of a case was deleted, nobody sees them, and their place says that too.
 - **Check the record** reads every event again and says whether it is as it was written ([record.md](record.md)). **Save as a file** gives the whole record as JSON with this check. **For paper or PDF** opens everything on one page, checks the record, and prints.
+- **Stop**: for operators, while the run is open. It holds or ends this one run; its workflow and the whole area are in the same list. What holds the run now stands above everything. It works as [on the pages about agents](#agents).
 - **Decision record**: a run that decided about a person has a link to a page for that person, in English and in German ([telemetry.md](telemetry.md#the-decision-record)). It shows for whoever may read it.
 - **Times** are those of the person's own time zone. When the clocks change during a run, each time says how far it is from UTC.
 - A long run shows its first 200 entries and its last 20, and more on request.
@@ -61,7 +62,7 @@ The page **Agents** (`areas/<area>/agents`), for operators, auditors, builders a
 
 One agent (`agents/<package>/<agent>`) shows what it may do, in sentences made from the package and never by a model: what each tool changes, what takes that back, who has to say yes, and how much of each limit is used. Below stand its workflows and its last actions.
 
-**Stop** is red and stands at the right of the heading on every page about agents, for operators. It needs one click, a reason and one confirmation:
+**Stop** is red and stands at the right of the heading on every page about agents, releases, cost and problems, and on that of an open run, for operators. It needs one click, a reason and one confirmation:
 
 - The dialog begins with what the page is about. Another part, such as one tool, one workflow or the whole area, is chosen from a list; nobody has to type a name.
 - It says before what becomes of the open runs, and that an action which is at a business system now is not called back.
@@ -101,7 +102,7 @@ The page **Problems** (`areas/<area>/problems`), for the same people, is the one
 | Part | What is in it | What somebody does |
 | --- | --- | --- |
 | Runs that hang | Open runs that nobody works on, with a step that fails and is tried again, or with one that takes more than 10 minutes, and what the system said last | [engine.md](engine.md#for-the-operator) has it for each |
-| Runs that failed in the last 24 hours | Without test runs. The older ones are in the list of the runs | Opens the run |
+| Runs that failed in the last 24 hours | The older ones are in the list of the runs | Opens the run |
 | Results that nobody knows | How many | [Looks at the business system](#a-result-that-nobody-knows) |
 | Agents | Those that nobody answers for, without access or model, or near a limit | Opens the agent, which says it in full |
 | What the Runtime has noticed | A connection that fails, a key that is refused, a release that was taken back, and all else that the Runtime writes down for operators, in its own English words below a title | Repairs it, and an operator presses **I have seen it**. When it happens again, it is new again. What happened again while somebody read stays |
@@ -131,7 +132,7 @@ An email links to `inbox/<id>`, an approval or a question.
 - **The button says what happens**, such as "Book the refund: EUR 800.00". It is red when the action cannot be undone. A decision cannot be taken back, and the page says so before.
 - **No** needs a reason, and can carry the values that the person wants instead. **Ask first** puts a question to who started the run. **Give it to the stand-in** is there before the deadline.
 - **Several at once** only when the package has `approval.together`: at most 50, each in a list with its amount and what is different. A person ticks each of them. There is no "select all".
-- **After a decision the next one opens**, with a sentence about the last one. A page takes no decision in its first 0.7 seconds, so the second click of a double click never decides the next request.
+- **After a decision the next one opens**, with a sentence about the last one. A page takes no decision in its first 0.7 seconds, so the second click of a double click never decides the next request. The buttons stay off until the next page is there.
 - **The page asks every 5 seconds what holds.** When somebody else was faster, or the time is over, or the run does not need it any more, it says so and has no buttons. When people said yes and a rule or a limit refused the action all the same, it says that nothing was done, and why.
 - **No answer to the click**: the page says that nobody knows whether it arrived, asks the Runtime, and takes no second click until it knows.
 

@@ -56,8 +56,7 @@ export function Problems({ area, me }: ConsolePageProps) {
     at: all.some(({ at }) => at === null) ? null : Math.min(...all.map(({ at }) => at!)),
     error: null,
   }
-  // a test that fails is looked at by whoever began it
-  const failed = over.data?.runs.filter(({ endedAt, isTest }) => !isTest && (endedAt === null || now - Date.parse(endedAt) < FAILED_MS)) ?? []
+  const failed = over.data?.runs.filter(({ endedAt }) => endedAt === null || now - Date.parse(endedAt) < FAILED_MS) ?? []
   const unknown = inbox.data?.unknown ?? 0
   const unseen = sources.data?.unseen.length ?? 0
   const changes = (sources.data?.changes.length ?? 0) + unseen

@@ -202,6 +202,41 @@ test('an answer that is lost after the Runtime has stopped it: the page finds th
   await expect(dialog(page)).toHaveCount(0)
 })
 
+test('one run is stopped from its own page, first to wait and then for good; an auditor finds no button there', async ({ browser, bench }) => {
+  await bench.tell('bookings', { area: 'heath', sponsor: 'Paula Sponsor' })
+  const { runId } = await bench.tell('book', { area: 'heath', invoiceId: 'INV-heath', isHeld: true })
+  const [operator, auditor] = await Promise.all([browser.newContext(), browser.newContext()])
+  const at = `${bench.address}/areas/heath/runs/${runId}`
+  const page = await open(bench, operator, 'heath', at)
+  const other = await open(bench, auditor, 'heath', at, ['auditor'], 'Ada Auditor')
+  await expect(h1(other)).toHaveText('INV-heath')
+  await expect(main(other).getByRole('button', { name: 'Stop', exact: true })).toHaveCount(0)
+
+  await main(page).getByRole('button', { name: 'Stop', exact: true }).click()
+  await expect(dialog(page).getByRole('heading')).toHaveText('Stop the run “INV-heath”?')
+  await expect(dialog(page)).toContainText('It waits where it is, and goes on when the stop is taken away.')
+  await expect(dialog(page).getByRole('combobox', { name: 'What' }).getByRole('option')).toHaveText(['the run “INV-heath”', 'the workflow “Refund by mail”', 'everything in the area “Heath”'])
+  await dialog(page).getByRole('button', { name: 'Go back' }).click()
+  await stop(page, 'The wrong customer')
+  await expect(holds(page)).toContainText(/Stopped: the run “INV-heath”.*The wrong customer.*1 is still running/s)
+  await expect(holds(other)).toContainText('The wrong customer')
+  await expect(main(other).getByRole('button', { name: /Stop|Let it go on/ })).toHaveCount(0)
+  await expectAccessible(page)
+
+  await main(page).getByRole('button', { name: 'Stop', exact: true }).click()
+  await dialog(page).getByRole('radio', { name: 'End the open runs' }).check()
+  await expect(dialog(page)).toContainText('It is ended now, and that cannot be taken back.')
+  await dialog(page).getByLabel('Why?').fill('For good')
+  await dialog(page).getByRole('button', { name: 'Stop now' }).click()
+  await expect(dialog(page)).toHaveCount(0)
+  await bench.tell('letAnswer')
+  await expect(main(page).getByText('Broken off', { exact: true }).first()).toBeVisible({ timeout: 20_000 })
+  // over: there is nothing to stop, and nothing holds it
+  await expect(main(page).getByRole('button', { name: 'Stop', exact: true })).toHaveCount(0)
+  await expect(holds(page)).toHaveCount(0)
+  await Promise.all([operator, auditor].map((context) => context.close()))
+})
+
 test('two operators at the same moment: both stops are listed, and it goes on only after both are taken away', async ({ browser, bench }) => {
   await bench.tell('bookings', { area: 'station', sponsor: 'Paula Sponsor' })
   const contexts = await Promise.all([browser.newContext(), browser.newContext()])

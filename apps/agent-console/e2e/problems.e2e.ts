@@ -66,13 +66,17 @@ test('changed tools, outdated entries and results that nobody knows, each with t
   await bench.tell('changedSource', { area: 'orchard', id: 'bill-1' })
   await bench.tell('changedSource', { area: 'orchard', id: 'bill-2', state: 'asked', until: '2027-03-01T10:00:00Z' })
   await bench.tell('unknown', { area: 'orchard' })
+  const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString()
+  await bench.tell('run', { area: 'orchard', caseKey: 'INV-yesterday', end: 'failed', at: hoursAgo(23) })
+  await bench.tell('run', { area: 'orchard', caseKey: 'INV-older', end: 'failed', at: hoursAgo(25) })
   const page = await open(bench, context, 'orchard')
   await expect(region(page, 'Changed tools')).toContainText('1 tool is not the approved one any more, and is not used.')
   await expect(region(page, 'Changed sources')).toContainText('2 entries of the business map rest on a source that has changed.')
+  await expect(region(page, 'Runs that failed in the last 24 hours').getByRole('listitem')).toHaveText([/^INV-yesterday/])
   await expect(region(page, 'Results that nobody knows')).toContainText('1 result that nobody knows')
   await expect(main(page).getByText(NONE)).toHaveCount(0)
   await expectAccessible(page)
-  for (const [link, heading] of [['To the changed tools', 'Changed tools'], ['To the changed sources', 'Changed sources'], ['To the results that nobody knows', 'Results that nobody knows']] as const) {
+  for (const [link, heading] of [['To the changed tools', 'Changed tools'], ['To the changed sources', 'Changed sources'], ['To the results that nobody knows', 'Results that nobody knows'], ['To all runs that failed', 'Runs']] as const) {
     await main(page).getByRole('link', { name: link }).click()
     await expect(h1(page)).toHaveText(heading)
     await page.goBack()

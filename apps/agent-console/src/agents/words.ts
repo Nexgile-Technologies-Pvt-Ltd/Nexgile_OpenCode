@@ -78,6 +78,7 @@ export const canEnd = ({ covers }: Pick<StopTarget, 'covers'>): boolean => !['to
 /** What happens to the runs that are open, before the person confirms it. */
 export function effectOf({ t }: Texts, { covers, openRuns }: StopTarget, form: OpenStop['form']): string {
   if (covers === 'tool' || covers === 'connection' || covers === 'model') return t(`agents.stop.effect.${covers}`)
+  if (covers === 'run') return t(`agents.stop.effect.run.${form}`)
   if (covers === 'agent') return t(`agents.stop.effect.agent.${form}`, { count: openRuns ?? 0 })
   return openRuns === null ? t(`agents.stop.effect.runs.${form}`) : t(`agents.stop.effect.count.${form}`, { count: openRuns })
 }

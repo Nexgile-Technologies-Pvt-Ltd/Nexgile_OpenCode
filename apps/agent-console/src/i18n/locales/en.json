@@ -512,6 +512,8 @@
   "agents.stop.effect.count.pause_one": "{{count}} open run waits where it is, and goes on when the stop is taken away. New ones wait before their first step.",
   "agents.stop.effect.count.pause_other": "{{count}} open runs wait where they are, and go on when the stop is taken away. New ones wait before their first step.",
   "agents.stop.effect.model": "Calls of this model wait, and with them the steps that need it, in every agent.",
+  "agents.stop.effect.run.end": "It is ended now, and that cannot be taken back.",
+  "agents.stop.effect.run.pause": "It waits where it is, and goes on when the stop is taken away.",
   "agents.stop.effect.runs.end": "Its open runs are ended now, and that cannot be taken back. New ones wait before their first step.",
   "agents.stop.effect.runs.pause": "Its open runs wait where they are, and go on when the stop is taken away. New ones wait before their first step.",
   "agents.stop.effect.tool": "Steps that use this tool wait. An agent reads that it may not use it now, and may go on without it.",
