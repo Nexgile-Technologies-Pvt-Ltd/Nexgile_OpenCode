@@ -200,6 +200,7 @@ import {
   uniqueFilename,
   writeStorageState,
 } from './profiles'
+import { pictureOfPage } from './page-picture'
 import { saveNamedScreenshot, screenshot as takeScreenshot, screenshotRegion as takeScreenshotRegion } from './screenshots'
 import { BrowserSitePolicyCheck, type SitePolicySource } from './site-policy'
 import { checkUploadPaths, type UploadRules } from './uploads'
@@ -2258,14 +2259,7 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
   private async pagePicture(instance: HeadlessInstance, box: { maxWidth: number; maxHeight: number }, quality: number): Promise<Buffer | null> {
     const live = instance.live
     if (!live || live.page.isClosed()) return null
-    const viewport = await live.cdp.getViewportMetrics()
-    if (!(viewport.width > 0 && viewport.height > 0)) return null
-    const scale = Math.min(1, box.maxWidth / viewport.width, box.maxHeight / viewport.height)
-    return withTimeout(
-      live.cdp.captureClip({ x: viewport.scrollX, y: viewport.scrollY, width: viewport.width, height: viewport.height, scale }, { format: 'jpeg', quality }),
-      5_000,
-      'timed out',
-    )
+    return (await pictureOfPage(live.page, box, quality)).image
   }
 
   /** A chat's step files: its screenshots, recordings and traces. */
@@ -2479,19 +2473,9 @@ export class HeadlessBrowserPaneManager implements IBrowserPanelHost, IBrowserLi
     const live = instance.live
     if (!live || !instance.url || instance.url === 'about:blank') return
     try {
-      const viewport = await live.cdp.getViewportMetrics()
-      const scale = Math.min(BROWSER_STEP_THUMBNAIL.width / viewport.width, BROWSER_STEP_THUMBNAIL.height / viewport.height, 1)
-      const image = await withTimeout(
-        live.cdp.captureClip({ x: viewport.scrollX, y: viewport.scrollY, width: viewport.width, height: viewport.height, scale }, { format: 'jpeg', quality: 70 }),
-        5_000,
-        'timed out',
-      )
+      const { image, width, height } = await pictureOfPage(live.page, { maxWidth: BROWSER_STEP_THUMBNAIL.width, maxHeight: BROWSER_STEP_THUMBNAIL.height }, 70)
       if (!this.instances.has(instance.id)) return
-      instance.steps.setThumbnail(stepId, {
-        data: image.toString('base64'),
-        width: Math.max(1, Math.round(viewport.width * scale)),
-        height: Math.max(1, Math.round(viewport.height * scale)),
-      })
+      instance.steps.setThumbnail(stepId, { data: image.toString('base64'), width, height })
     } catch (error) {
       this.log.info(`[browser-host] no thumbnail for step ${stepId}: ${error instanceof Error ? error.message : String(error)}`)
     }

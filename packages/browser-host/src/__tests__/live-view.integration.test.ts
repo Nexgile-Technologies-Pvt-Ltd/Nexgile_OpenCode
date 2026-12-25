@@ -63,6 +63,9 @@ const PAGE = `<!doctype html><html><head><title>Live view</title><style>body{mar
 <script>let n = 0; setInterval(() => { document.getElementById('tick').textContent = String(++n) }, 30)</script>
 </body></html>`
 
+/** A page that paints once: green to its last pixel, so a frame that shows less than the whole page is not green in its corner. */
+const STILL_PAGE = `<!doctype html><html><head><title>Still</title><style>body{margin:0;background:#fff} main{width:100vw;height:100vh;background:#00a000}</style></head><body><main><a href="/still/next">Next</a></main></body></html>`
+
 let server: ReturnType<typeof Bun.serve>
 let origin = ''
 let manager: HeadlessBrowserPaneManager
@@ -129,7 +132,7 @@ describeChromium('the live view on Chromium (RUN-14)', () => {
     server = Bun.serve({
       hostname: '127.0.0.1',
       port: 0,
-      fetch: () => new Response(PAGE, { headers: { 'content-type': 'text/html; charset=utf-8' } }),
+      fetch: request => new Response(new URL(request.url).pathname.startsWith('/still') ? STILL_PAGE : PAGE, { headers: { 'content-type': 'text/html; charset=utf-8' } }),
     })
     origin = `http://127.0.0.1:${server.port}`
     manager = new HeadlessBrowserPaneManager({
@@ -272,6 +275,43 @@ describeChromium('the live view on Chromium (RUN-14)', () => {
     expect(jpegSize(fitted.data)).toEqual({ width: 1280, height: 800 })
     manager.unwatch(id, caller('a'))
   }, 30_000)
+
+  test('the small picture of each step does not show in the live view: every frame is the whole page, also the last one', async () => {
+    const id = await openPage('chat-steps')
+    const judge = await browsers.at(-1)!.newPage()
+    await manager.navigate(id, `${origin}/still`)
+    await manager.watch(id, {}, caller('a'))
+    await waitFor(() => framesOf('a', id).length >= 1)
+    let stop = false
+    const watching = (async () => { while (!stop) await watchFor('a', id, 50) })()
+    const seen: string[] = []
+    for (let step = 0; step < 12; step++) {
+      const from = framesOf('a', id).length
+      const started = await manager.browserStepAsync('chat-steps', undefined, { op: 'start', command: ['navigate', `${origin}/still/${step}`] })
+      await manager.navigate(id, `${origin}/still/${step}`)
+      await manager.browserStepAsync('chat-steps', undefined, { op: 'finish', id: started!.id, command: ['navigate', `${origin}/still/${step}`], startedAt: Date.now(), ok: true })
+      await sleep(step % 2 ? 700 : 60)
+      for (const { frame } of framesOf('a', id).slice(from)) {
+        // Text, not a function: what it uses are the page's own globals, which this package's types do not have
+        seen.push(await judge.evaluate<string>(`(async () => {
+          const image = await createImageBitmap(await (await fetch('data:image/jpeg;base64,${frame.data}')).blob())
+          const context = new OffscreenCanvas(image.width, image.height).getContext('2d')
+          context.drawImage(image, 0, 0)
+          const [red, green] = context.getImageData(image.width - 10, image.height - 10, 1, 1).data
+          return image.width + 'x' + image.height + (green > 120 && red < 60 ? ' whole' : ' not whole')
+        })()`))
+      }
+    }
+    stop = true
+    await watching
+    // The frames of a shrunk page came as 240 x 150, some of them with the page in a corner of the picture
+    expect([...new Set(seen)]).toEqual(['1280x800 whole'])
+    // And the steps have their pictures
+    const steps = () => manager.inspect(id)!.steps.list()
+    await waitFor(() => steps().every(step => step.thumbnail))
+    expect(steps().at(-1)!.thumbnail).toMatchObject({ width: 240, height: 150 })
+    manager.unwatch(id, caller('a'))
+  }, 60_000)
 
   test('a watched page is never parked; once nobody watches, it parks when idle (C35)', async () => {
     const id = await openPage('chat-park')

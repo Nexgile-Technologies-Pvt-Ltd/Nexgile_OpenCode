@@ -348,7 +348,8 @@ describeChromium('the headless browser host on Chromium (RUN-06)', () => {
       expect({ link, url: shown().url, loading: shown().isLoading }).toEqual({ link, url: `${origin}/spa?to=${closed}`, loading: false })
     }
     await manager.shutdown()
-  })
+  // The waits alone are 4 s, so a busy machine went over bun's 5 s, and the Chromium of the tests after it was gone
+  }, 20_000)
 
   test('a load that is stopped, replaced or answered without a page is a note, not an error', async () => {
     const id = await manager.createForSessionAsync('chat-stopped')
