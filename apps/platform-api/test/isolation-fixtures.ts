@@ -3552,6 +3552,23 @@ function studioReleaseFixture(request: { state?: 'asked' | 'approved' | 'publish
   }
 }
 
+/** STU-8: a fixture of a route of the tests of a project of A in a connected Runtime of A, which run now. */
+function studioTestRunFixture(request: { stop?: true } = {}): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aStudioProject(ctx)
+      const [run, runtimeId, name] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), `a-secret-test-runtime-${++n}`]
+      const db = ctx.world.t.admin
+      await db`insert into studio_runtimes (id, org_id, name, public_key, paired_at, version, last_seen_at) values (${runtimeId}, ${A(ctx)}, ${name}, ${'A'.repeat(43)}, now(), '1.0.0', now())`
+      await db`
+        insert into studio_runtime_orders (id, org_id, runtime_id, kind, link, area, project_id, project_version, order_encrypted, created_by, created_at, expires_at)
+        values (${run}, ${A(ctx)}, ${runtimeId}, 'tests', 1, 'try-out', ${p.projectId}, 2, 'a sealed order', ${ctx.members.A.owner.userId}, now(), now() + interval '15 minutes')`
+      const make = (orgId: string): FixtureRequest => (request.stop ? { params: { orgId, projectId: p.projectId, testRunId: run } } : { params: { orgId, projectId: p.projectId }, body: { version: 2, runtimeId, area: 'try-out' } })
+      return { input: make(A(ctx)), ids: [...p.ids, run, runtimeId, name], mixed: make(B(ctx)) }
+    },
+  }
+}
+
 /** STU-8: a fixture of a route of the keys that sign A's releases. */
 function studioSigningFixture(body?: unknown): IsolationFixture {
   return {
@@ -5876,6 +5893,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.releases.takeBack': studioReleaseFixture({ ofRelease: true, body: { words: 'By B' } }),
   'studio.releases.file': studioReleaseFixture({ ofRelease: true }),
   'studio.releases.addReport': studioReleaseFixture({ body: { content: 'e30=' } }),
+  'studio.releases.runTests': studioTestRunFixture(),
+  'studio.releases.stopTests': studioTestRunFixture({ stop: true }),
   'studio.releases.allow': studioReleaseFixture({ ofReport: true, body: { rule: 'must_pass', words: 'By B', until: '2030-01-01' } }),
   'studio.signing.get': studioSigningFixture(),
   'studio.signing.setKey': studioSigningFixture({ heldBy: 'studio', name: 'Of B', instead: null }),

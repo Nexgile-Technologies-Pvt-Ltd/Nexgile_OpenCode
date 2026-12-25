@@ -1,0 +1,47 @@
+/** Where the tests of a draft can run, and how the last run of them is (STU-8, #1470). What starts and ends one is in `test-runs.ts`. */
+import type { OrgTx } from '@nexgile/db'
+import { STUDIO_RELEASE_LIMITS as L, STUDIO_RUNTIME_LIMITS, type StudioTestPlace, type StudioTestRun } from '@nexgile/platform-client'
+import { person } from '../projects/store.ts'
+import { readOrder, type OrderFailure } from '../runtimes/orders.ts'
+import type { ReleaseEnv } from './env.ts'
+
+type Env = Pick<ReleaseEnv, 'now' | 'decryptForOrg'>
+
+/** The areas for tests of connected Runtimes whose settings take `tests`. */
+export async function placesOf({ now }: Pick<Env, 'now'>, tx: OrgTx): Promise<StudioTestPlace[]> {
+  const since = new Date(now() - STUDIO_RUNTIME_LIMITS.silentMinutes * 60_000)
+  return await tx.named('studio.test_runs.places')<StudioTestPlace>`
+    select r.id as "runtimeId", r.name, a.value->>'id' as area, coalesce(r.last_seen_at, r.paired_at) >= ${since} as "isThere"
+    from studio_runtimes r cross join lateral jsonb_array_elements(r.said->'areas') a
+    where r.org_id = ${tx.orgId} and r.public_key is not null and r.said->'takes' ? 'tests' and (a.value->>'isTest')::boolean
+    order by lower(r.name), r.id, area limit ${L.testPlaces}`
+}
+
+/** Why there is no report, when no answer came. */
+const WHY: Partial<Record<OrderFailure, string>> = {
+  not_taken: 'The Runtime did not take the tests within 15 minutes. Look whether its program runs and reaches Studio, and start them again.',
+  lost: 'The program of the Runtime stopped while the tests ran, again and again, and none came back with a report. Its log says more.',
+  key_taken_back: 'The Runtime was disconnected before the tests were over.',
+}
+
+export async function runOf(env: Env, tx: OrgTx, projectId: string, id: string): Promise<StudioTestRun | null> {
+  const found = await readOrder(env.decryptForOrg, tx, id)
+  if (!found || found.order.projectId !== projectId || found.order.kind !== 'tests') return null
+  const { order, answer } = found
+  const [names] = await tx.named('studio.test_runs.names')<{ runtime: string; person: string | null }>`
+    select r.name as runtime, u.display_name as person from studio_runtimes r left join users u on u.id = ${order.createdBy} where r.org_id = ${tx.orgId} and r.id = ${order.runtimeId}`
+  return {
+    id, version: order.version, runtime: { id: order.runtimeId, name: names!.runtime }, area: order.area,
+    startedBy: person(order.createdBy, names!.person), startedAt: order.createdAt.toISOString(),
+    state: order.state === 'taken' ? 'running' : order.state,
+    takenAt: order.takenAt?.toISOString() ?? null, endedAt: order.endedAt?.toISOString() ?? null,
+    message: order.state !== 'failed' ? null : answer && 'failed' in answer ? answer.message : (WHY[order.failed!] ?? 'The Runtime could not run the tests.'),
+  }
+}
+
+/** The run that somebody started last, of whatever version. */
+export async function lastRun(env: Env, tx: OrgTx, projectId: string): Promise<StudioTestRun | null> {
+  const [last] = await tx.named('studio.test_runs.last')<{ id: string }>`
+    select id from studio_runtime_orders where org_id = ${tx.orgId} and project_id = ${projectId} and kind = 'tests' order by created_at desc, id desc limit 1`
+  return last ? runOf(env, tx, projectId, last.id) : null
+}

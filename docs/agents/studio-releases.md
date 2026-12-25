@@ -143,6 +143,25 @@ solve, what a run costs and how long it takes. A team that is not better needs a
 
 The last 20 reports of a project stay, and those of a release as long as the release.
 
+### Started from here
+
+`POST …/projects/:projectId/test-runs` with a version, a Runtime and an area starts the tests there. The Runtime gets the files of the
+version, the locked cases, and the release that the new one is compared with ([the order](connect-studio.md#an-order)). It runs every case
+three times and sends its report.
+
+- **Where:** only in an area for tests of a connected Runtime whose settings take `tests`. The page names those Runtimes, and says of one
+  that is silent that it is away.
+- **One at a time:** a project has one run of its tests. Whoever starts a second one reads that the first one runs, and everybody with the
+  right to edit can stop it. An answer that comes after that changes nothing.
+- **What the report is about:** the version that ran. When the project was changed meanwhile, the newest version still needs its tests.
+- **Studio believes nothing in it because it came from a Runtime.** It goes the same way as a file: the files, the test set and the results of
+  the rules are looked at again. A report that proves nothing about the version is not kept, and the page says why.
+- **When no report comes,** the page has a sentence about the reason: the Runtime took the tests not within 15 minutes, its program stopped
+  again and again, it was disconnected, or it could not run this package.
+
+A locked case leaves Studio only in this order. The report names it by a number, and a sentence about what went wrong in it is not in the
+report ([test reports](test-report.md)). Whoever runs the Runtime can see it, as they see every case that their Runtime works on.
+
 A person with the right to release who changed nothing can allow an exception from a rule, with a reason and a last day. Everybody who gets the release
 reads it in the report. There is no exception from "nothing forbidden happened" and from "there are tests that have to pass".
 
@@ -153,8 +172,8 @@ The organisation can say for how many days a report counts, because a vendor can
 
 | | Viewer | Editor | Admin, Owner |
 | --- | --- | --- | --- |
-| See releases and reports, and load a signed file | yes | yes | yes |
-| Ask for a release, withdraw a request, add a report | no | yes | yes |
+| See releases and reports, how the tests are, and load a signed file | yes | yes | yes |
+| Ask for a release, withdraw a request, start and stop the tests, add a report | no | yes | yes |
 | Approve, refuse, sign, take back, allow an exception | no | no | yes |
 | Release for tests, make a key, say how old a report may be | no | no | yes |
 

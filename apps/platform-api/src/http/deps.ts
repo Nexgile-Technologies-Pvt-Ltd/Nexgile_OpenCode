@@ -46,6 +46,7 @@ import { createRelayMetrics } from '../relay/metrics.ts'
 import { GIT_RELAY_FLAG } from '../relay/git.ts'
 import { RELAY_FLAG, RelayService } from '../relay/service.ts'
 import { RELEASES } from '../studio/releases/list.ts'
+import { reportKeeper } from '../studio/releases/test-runs.ts'
 import { STUDIO_FLAG, StudioLinkService } from '../studio/runtimes/link-service.ts'
 import { createStudioLinkMetrics } from '../studio/runtimes/metrics.ts'
 import type { ConnectorRegistry } from '../knowledge/connectors/connector.ts'
@@ -358,6 +359,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
       now,
       enabled: (orgId) => flags.isEnabled(STUDIO_FLAG, { orgId }),
       releases: RELEASES,
+      keepers: { tests: reportKeeper({ audit: auditSink, now, queue: createJobQueue(ownDb) }) },
       metrics: createStudioLinkMetrics(metrics.registry),
     })
   const knowledgeConnections: ConnectionDeps = overrides.knowledgeConnections ?? {

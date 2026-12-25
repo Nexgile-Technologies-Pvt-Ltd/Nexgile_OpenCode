@@ -9,6 +9,7 @@ const STEPS: Readonly<Record<Exclude<StudioReleaseRefusal, 'not_open'>, string>>
   not_ready: 'studio.releases.refused.notReady', newer_version: 'studio.releases.refused.newerVersion', outdated: 'studio.releases.refused.outdated',
   already_asked: 'studio.releases.refused.alreadyAsked', report_changed: 'studio.releases.refused.reportChanged', key_changed: 'studio.releases.refused.keyChanged',
   no_key: 'studio.releases.refused.noKey', signature: 'studio.releases.refused.signature', someone_has_to_say: 'studio.releases.refused.someoneHasToSay',
+  tests_running: 'studio.releases.refused.testsRunning', no_place: 'studio.releases.refused.noPlace',
 }
 /** What is wrong with a file or a text that a person gave, and with who they are. */
 const REASONS: Readonly<Record<string, string>> = {

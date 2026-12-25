@@ -196,6 +196,8 @@ const COVERED_ELSEWHERE: Partial<Record<RouteId, string>> = {
   'studio.releases.takeBack': 'src/studio/releases/__tests__/signing.integration.ts (every answer parsed with its schema)',
   'studio.releases.file': 'src/studio/releases/__tests__/signing.integration.ts (every answer parsed with its schema)',
   'studio.releases.addReport': 'src/studio/releases/__tests__/needs.integration.ts (every answer parsed with its schema)',
+  'studio.releases.runTests': 'src/studio/releases/__tests__/test-runs.integration.ts (every answer parsed with its schema)',
+  'studio.releases.stopTests': 'src/studio/releases/__tests__/test-runs.integration.ts (every answer parsed with its schema)',
   'studio.releases.allow': 'src/studio/releases/__tests__/needs.integration.ts (every answer parsed with its schema)',
   'studio.signing.get': 'src/studio/releases/__tests__/signing.integration.ts (every answer parsed with its schema)',
   'studio.signing.setKey': 'src/studio/releases/__tests__/signing.integration.ts (every answer parsed with its schema)',

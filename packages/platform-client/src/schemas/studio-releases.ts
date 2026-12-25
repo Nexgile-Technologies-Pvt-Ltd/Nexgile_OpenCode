@@ -19,6 +19,8 @@
  * POST   /projects/:projectId/releases/:releaseId/take-back        studio.releases.takeBack    studio.runtime.manage
  * GET    /projects/:projectId/releases/:releaseId/file             studio.releases.file        studio.project.view
  * POST   /projects/:projectId/test-reports                         studio.releases.addReport   studio.package.edit
+ * POST   /projects/:projectId/test-runs                            studio.releases.runTests    studio.package.edit     in a connected Runtime, whose report is kept
+ * POST   /projects/:projectId/test-runs/:testRunId/stop            studio.releases.stopTests   studio.package.edit
  * POST   /projects/:projectId/test-reports/:reportId/exceptions    studio.releases.allow       studio.release.approve  a second person, signed in lately
  * GET    /signing                                                  studio.signing.get          studio.project.view
  * POST   /signing/key                                              studio.signing.setKey       studio.runtime.manage   signed in lately
@@ -48,6 +50,8 @@ export const STUDIO_RELEASE_LIMITS = {
   entries: 100,
   cases: 200,
   editors: 100,
+  /** Areas for tests of connected Runtimes that the page offers. */
+  testPlaces: 50,
   /** The name of a signing key, and older keys that the page shows. */
   keyName: 100,
   keys: 50,
@@ -135,6 +139,33 @@ export const StudioTestReport = z.strictObject({
   ranIn: z.string(),
 })
 export type StudioTestReport = z.infer<typeof StudioTestReport>
+
+// ── tests in a connected Runtime ─────────────────────────────────────────────
+
+/** An area for tests of a connected Runtime whose settings take the tests of a draft (docs/agents/connect-studio.md). */
+export const StudioTestPlace = z.strictObject({ runtimeId: Id, name: z.string(), area: z.string(), /** False: nothing was heard of the Runtime for a while. */ isThere: z.boolean() })
+export type StudioTestPlace = z.infer<typeof StudioTestPlace>
+
+/** `waiting`: the Runtime has not taken them yet; `running`; `done`: the report is kept; `failed`: there is no report, and `message` says why; `stopped`: by a person. */
+export const STUDIO_TEST_RUN_STATES = ['waiting', 'running', 'done', 'failed', 'stopped'] as const
+export type StudioTestRunState = (typeof STUDIO_TEST_RUN_STATES)[number]
+
+export const StudioTestRun = z.strictObject({
+  id: Id,
+  /** The version of the project whose tests run. The report is about its files, also when the project was changed meanwhile. */
+  version: ProjectVersion,
+  runtime: z.strictObject({ id: Id, name: z.string() }),
+  area: z.string(),
+  startedBy: StudioPerson.nullable(),
+  startedAt: Timestamp,
+  state: z.enum(STUDIO_TEST_RUN_STATES),
+  /** When the Runtime took them. */
+  takenAt: Timestamp.nullable(),
+  endedAt: Timestamp.nullable(),
+  /** Why there is no report, in the words of the Runtime or of Studio. */
+  message: z.string().nullable(),
+})
+export type StudioTestRun = z.infer<typeof StudioTestRun>
 
 // ── what a release needs ─────────────────────────────────────────────────────
 
@@ -228,6 +259,8 @@ export const StudioReleasePage = z.strictObject({
   editors: StudioReleaseEditors,
   /** The newest report about exactly these files. */
   report: StudioTestReport.nullable(),
+  /** Where the tests can run, and the last run of them in a connected Runtime, of whatever version. */
+  tests: z.strictObject({ places: z.array(StudioTestPlace).max(L.testPlaces), last: StudioTestRun.nullable() }),
   /** The requests that wait for somebody, also one that is outdated: one for the real work and one that is only for tests at most, in this order. */
   open: z.array(StudioRelease).max(2),
   /** What the caller may do. */
@@ -257,7 +290,7 @@ export const StudioReleaseDetails = z.strictObject({
 export type StudioReleaseDetails = z.infer<typeof StudioReleaseDetails>
 
 /** 409 of a step, `details`. `needs`: what is missing, for `not_ready`. */
-export const STUDIO_RELEASE_REFUSALS = ['not_ready', 'newer_version', 'outdated', 'already_asked', 'not_open', 'report_changed', 'key_changed', 'no_key', 'signature', 'someone_has_to_say'] as const
+export const STUDIO_RELEASE_REFUSALS = ['not_ready', 'newer_version', 'outdated', 'already_asked', 'not_open', 'report_changed', 'key_changed', 'no_key', 'signature', 'someone_has_to_say', 'tests_running', 'no_place'] as const
 export type StudioReleaseRefusal = (typeof STUDIO_RELEASE_REFUSALS)[number]
 export const StudioReleaseConflict = z.strictObject({
   reason: z.enum(STUDIO_RELEASE_REFUSALS),
@@ -266,6 +299,8 @@ export const StudioReleaseConflict = z.strictObject({
   release: StudioRelease.optional(),
   /** The newest version of the project. */
   version: ProjectVersion.optional(),
+  /** The tests that run already, for `tests_running`. */
+  testRun: StudioTestRun.optional(),
 })
 export type StudioReleaseConflict = z.infer<typeof StudioReleaseConflict>
 
@@ -360,6 +395,12 @@ export const STUDIO_RELEASE_ROUTES = {
     id: 'studio.releases.addReport', method: 'POST', path: `${PROJECT}/test-reports`, params: ProjectParams, body: z.strictObject({ content: Base64(L.reportBytes) }), response: StudioTestReport, status: 201, idempotency: 'supported',
     maxBodyBytes: L.requestBytes, ...session,
   }),
+  'studio.releases.runTests': defineRoute({
+    id: 'studio.releases.runTests', method: 'POST', path: `${PROJECT}/test-runs`, params: ProjectParams,
+    /** `version`: the version of the project that the person saw. */
+    body: z.strictObject({ version: ProjectVersion, runtimeId: Id, area: z.string().min(1).max(63) }), response: StudioTestRun, status: 201, idempotency: 'supported', ...session,
+  }),
+  'studio.releases.stopTests': defineRoute({ id: 'studio.releases.stopTests', method: 'POST', path: `${PROJECT}/test-runs/:testRunId/stop`, params: z.strictObject({ orgId: Id, projectId: Id, testRunId: Id }), response: StudioTestRun, ...session }),
   'studio.releases.allow': defineRoute({
     id: 'studio.releases.allow', method: 'POST', path: `${PROJECT}/test-reports/:reportId/exceptions`, params: ReportParams,
     body: z.strictObject({ rule: z.enum(STUDIO_TEST_RULES), words: Words, until: z.iso.date() }), response: StudioTestReport, status: 201, idempotency: 'supported', ...session,

@@ -1394,8 +1394,10 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.releases.list` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/releases) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | STU-8 |
 | `studio.releases.page` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/release) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | STU-8 |
 | `studio.releases.refuse` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/releases/:releaseId/refuse) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | STU-8 |
+| `studio.releases.runTests` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/test-runs) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | STU-8 |
 | `studio.releases.sign` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/releases/:releaseId/sign) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | STU-8 |
 | `studio.releases.statement` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/releases/:releaseId/statement) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | STU-8 |
+| `studio.releases.stopTests` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/test-runs/:testRunId/stop) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | STU-8 |
 | `studio.releases.takeBack` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/releases/:releaseId/take-back) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | STU-8 |
 | `studio.releases.withdraw` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/releases/:releaseId/withdraw) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | STU-8 |
 | `studio.runtimes.create` (POST /api/v1/orgs/:orgId/studio/runtimes) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-12 |

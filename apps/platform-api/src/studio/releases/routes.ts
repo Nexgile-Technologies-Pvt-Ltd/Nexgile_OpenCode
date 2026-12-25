@@ -15,6 +15,7 @@ import { actorOf } from '../projects/routes.ts'
 import type { ReleaseEnv } from './env.ts'
 import { setKey, signingOf, updateSigning } from './keys.ts'
 import { allow, approve, askFor, detailsOf, fileOfRelease, keepReport, pageOf, refuse, releasesOf, sign, statementToSign, takeBack, withdraw, type ReleaseActor } from './service.ts'
+import { runTests, stopTests } from './test-runs.ts'
 
 /** Each of them checks the whole package. */
 const PAGES: RateLimitRule = { key: 'user', limit: 120, windowSeconds: 60 }
@@ -25,6 +26,7 @@ const EDIT = { action: 'studio.package.edit', orgFrom: 'params.orgId' } as const
 const APPROVE = { action: 'studio.release.approve', orgFrom: 'params.orgId' } as const
 const MANAGE = { action: 'studio.runtime.manage', orgFrom: 'params.orgId' } as const
 const OWN_ROWS = { none: 'writes its own studio.release.*, studio.test_report.* or studio.signing.* audit row in the transaction of the change (none when nothing changed)' } as const
+const ORDER_ROWS = { none: 'writes its own studio.runtime.ordered or studio.runtime.order_stopped audit row in the transaction of the change (none when nothing changed)' } as const
 
 const GZIP = 'application/gzip'
 
@@ -74,6 +76,8 @@ export function studioReleaseHandlers(deps: AppDeps): Handlers<typeof STUDIO_REL
       authz: EDIT, rateLimit: CHANGES, audit: OWN_ROWS,
       handle: (ctx, { params, body }) => keepReport(env, orgScope(ctx).tx, actorOf(ctx), params.projectId, { bytes: new Uint8Array(Buffer.from(body.content, 'base64')), source: 'file' }),
     },
+    'studio.releases.runTests': { authz: EDIT, rateLimit: CHANGES, audit: ORDER_ROWS, handle: (ctx, { params, body }) => runTests(env, orgScope(ctx).tx, actorOf(ctx), params.projectId, body) },
+    'studio.releases.stopTests': { authz: EDIT, rateLimit: CHANGES, audit: ORDER_ROWS, handle: (ctx, { params }) => stopTests(env, orgScope(ctx).tx, actorOf(ctx), params.projectId, params.testRunId) },
     'studio.releases.allow': {
       authz: APPROVE, rateLimit: CHANGES, audit: OWN_ROWS,
       handle(ctx, { params, body }) {

@@ -19,7 +19,7 @@
 import type { Db, OrgTx } from '@nexgile/db'
 import {
   STUDIO_LINK_HEADERS, STUDIO_LINK_LIMITS as L, StudioLinkOrder, studioLinkSignedText,
-  type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkNews, type StudioLinkNumbers, type StudioLinkPair, type StudioLinkPaired, type StudioLinkRefusal, type StudioLinkReleases, type StudioLinkTold, type TryProgress,
+  type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkNews, type StudioLinkNumbers, type StudioLinkOrderKind, type StudioLinkPair, type StudioLinkPaired, type StudioLinkRefusal, type StudioLinkReleases, type StudioLinkTold, type TryProgress,
 } from '@nexgile/agent-spec/studio-link'
 import { STUDIO_RUNTIME_LIMITS, STUDIO_TRY_LIMITS } from '@nexgile/platform-client'
 import type { AuditSink } from '../../audit/sink.ts'
@@ -34,7 +34,7 @@ import { readFiles } from '../projects/store.ts'
 import { packageReading } from '../reading/index.ts'
 import { endTry, saidTo, storeProgress } from '../tries/told.ts'
 import { failLent, homeOf, keepLent, lentOrders, takeLent, type LentOrder } from './ours.ts'
-import { ANSWER_LABEL, failOpenOrders, LEASE_MS, ORDER_LABEL, STUDIO_LINK_CHANNEL, tellRuntime, tellWaiting, TRIES } from './orders.ts'
+import { ANSWER_LABEL, failOpenOrders, LEASE_MS, ORDER_LABEL, STUDIO_LINK_CHANNEL, tellRuntime, tellWaiting, TRIES, type OrderKeepers } from './orders.ts'
 import { digestOfList, NO_RELEASES, type ReleaseList } from './releases.ts'
 import { storeNumbers, storeSaid } from './store.ts'
 
@@ -59,6 +59,8 @@ export interface StudioLinkDeps {
   now(): number
   enabled(orgId: string): boolean
   releases?: ReleaseList
+  /** What becomes of the answers to each kind of order. Left out: they are stored as they came. */
+  keepers?: OrderKeepers
   metrics?: { asked(result: 'news' | 'nothing'): void; refused(reason: string): void; answered(kind: string, result: string): void }
 }
 
@@ -394,20 +396,22 @@ export class StudioLinkService {
 
   /** What came of an order. A second answer changes nothing, and neither does one for an order that was stopped. */
   async answer(me: SignedIn, orderId: string, answer: StudioLinkAnswer): Promise<void> {
-    const { now, encryptForOrg } = this.deps
-    const failed = 'failed' in answer ? answer.failed : null
-    const kind = await this.withOrderOf(me, orderId, 'studio.link.answer', async (tx, runtimeId) => {
-      const [order] = await tx.named('studio.link.answered')<{ kind: string; state: string }>`
-        select kind, state from studio_runtime_orders where org_id = ${tx.orgId} and runtime_id = ${runtimeId} and id = ${orderId} for update`
+    const { now, encryptForOrg, keepers } = this.deps
+    const done = await this.withOrderOf(me, orderId, 'studio.link.answer', async (tx, runtimeId) => {
+      const [order] = await tx.named('studio.link.answered')<{ id: string; kind: StudioLinkOrderKind; state: string; projectId: string; version: number; createdBy: string | null }>`
+        select id, kind, state, project_id as "projectId", project_version as version, created_by as "createdBy" from studio_runtime_orders
+        where org_id = ${tx.orgId} and runtime_id = ${runtimeId} and id = ${orderId} for update`
       if (!order) throw new ApiError('not_found', 'There is no such order.')
       if (order.state !== 'taken') return null
-      const encrypted = packEncrypted(await encryptForOrg(tx, { label: ANSWER_LABEL, id: orderId }, JSON.stringify(answer)))
+      const kept = (await keepers?.[order.kind]?.(tx, order, answer)) ?? answer
+      const failed = 'failed' in kept ? kept.failed : null
+      const encrypted = packEncrypted(await encryptForOrg(tx, { label: ANSWER_LABEL, id: orderId }, JSON.stringify(kept)))
       await tx.named('studio.link.answer')`
         update studio_runtime_orders set state = ${failed ? 'failed' : 'done'}, failed = ${failed}, answer_encrypted = ${encrypted}, taken_until = null, ended_at = ${new Date(now())} where org_id = ${tx.orgId} and id = ${orderId}`
       if (order.kind === 'try') await endTry(tx, orderId, answer)
       await tellWaiting(tx, [orderId])
-      return order.kind
+      return { kind: order.kind, failed }
     })
-    if (kind) this.deps.metrics?.answered(kind, failed ?? 'done')
+    if (done) this.deps.metrics?.answered(done.kind, done.failed ?? 'done')
   }
 }

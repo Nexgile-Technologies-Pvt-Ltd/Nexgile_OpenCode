@@ -1,7 +1,7 @@
 /** STU-12: the messages between a Runtime and Studio: those of the first programs, those of a newer one, and what has no place in them. */
 import { describe, expect, test } from 'bun:test'
 import {
-  readOrder, STUDIO_LINK_HEADERS, STUDIO_LINK_LIMITS as L, STUDIO_LINK_VERSION, StudioLinkAnswer, StudioLinkAsk, StudioLinkNews, StudioLinkNumbers, StudioLinkOrder, StudioLinkPair, StudioLinkPaired, StudioLinkReleases, studioLinkSignedText,
+  readOrder, STUDIO_LINK_HEADERS, STUDIO_LINK_LIMITS as L, STUDIO_LINK_VERSION, StudioLinkAnswer, StudioLinkAsk, StudioLinkNews, StudioLinkNumbers, StudioLinkOrder, StudioLinkPair, StudioLinkPaired, StudioLinkReleases, studioLinkSignedText, StudioLinkTested,
 } from '@nexgile/agent-spec/studio-link'
 import first from './messages-1.json'
 
@@ -41,6 +41,19 @@ describe('a newer program on the other side', () => {
 
 test('there are two orders, and none that approves, stops, activates or reads anything', () => {
   expect(StudioLinkOrder.options.map((option) => option.shape.do.value)).toEqual(['try', 'tests'])
+})
+
+test('the tests of a draft come with the cases that are not in it, and with the release that they are compared with', () => {
+  const [, , order] = first.news.orders
+  const { version, digest, file } = first.news.releases.releases[0]!
+  const locked = [{ id: 'case-17', workflow: 'refund', input: { amount: '10.00' }, expect: { result: 'booked' } }]
+  const more = { ...order, locked, before: { version, digest, file } }
+  expect(readOrder(more).order).toEqual(more as never)
+  // whatever else is known of that release stays out
+  expect(readOrder({ ...more, before: { ...more.before, state: 'published' } }).order).toEqual(more as never)
+  for (const wrong of [{ locked: ['case-17'] }, { before: { version, digest } }, { times: 21 }]) expect(readOrder({ ...more, ...wrong }).order).toBeNull()
+  expect(StudioLinkTested.parse({ report: '{}', of: 'more' })).toEqual({ report: '{}' })
+  expect(StudioLinkTested.safeParse({ passed: true }).success).toBe(false)
 })
 
 describe('what has no place in what a Runtime tells', () => {

@@ -42,6 +42,13 @@ export const ANSWER_LABEL = 'studio-answer'
 /** Why an order failed: what the Runtime said, or `not_taken` and `lost`, when no Runtime asked for it or none came back with it. */
 export type OrderFailure = StudioLinkFailure | 'not_taken' | 'lost' | 'key_taken_back'
 
+/**
+ * What Studio does with what an order brought, before the answer is stored: the answer that comes back is stored in its place. It runs in
+ * the transaction of the answer, for an order that somebody still waits for.
+ */
+export type OrderKeeper = (tx: OrgTx, order: Pick<OrderState, 'id' | 'projectId' | 'version' | 'createdBy'>, answer: StudioLinkAnswer) => Promise<StudioLinkAnswer>
+export type OrderKeepers = { [K in StudioLinkOrderKind]?: OrderKeeper }
+
 export interface OrderEnv {
   audit: AuditSink
   now(): number
@@ -92,7 +99,8 @@ export async function makeOrder(env: OrderEnv, tx: OrgTx, actor: StudioActor, or
   const orderId = Bun.randomUUIDv7()
   const text = JSON.stringify(StudioLinkOrder.parse({ ...work, id: orderId, link: LINK_OF[work.do] }))
   if (Buffer.byteLength(text) > STUDIO_LINK_LIMITS.orderBytes) {
-    throw new ApiError('limit_reached', `The input is too large: a try can have at most ${STUDIO_LINK_LIMITS.orderBytes / 1024 / 1024} MB.`, { details: { limit: 'studio_order_bytes', max: STUDIO_LINK_LIMITS.orderBytes } })
+    const what = work.do === 'try' ? 'The input is too large: a try' : 'The locked cases of this project are too large: one order'
+    throw new ApiError('limit_reached', `${what} can have at most ${STUDIO_LINK_LIMITS.orderBytes / 1024 / 1024} MB.`, { details: { limit: 'studio_order_bytes', max: STUDIO_LINK_LIMITS.orderBytes } })
   }
   const encrypted = packEncrypted(await env.encryptForOrg(tx, { label: ORDER_LABEL, id: orderId }, text))
   await tx.named('studio.orders.insert')`

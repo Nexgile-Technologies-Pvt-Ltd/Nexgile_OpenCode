@@ -221,8 +221,16 @@ export const StudioLinkOrder = z.discriminatedUnion('do', [
     /** Begins at a step: what an earlier try of the same draft did before it is taken over. `input`: what this step gets in place of its own. */
     from: z.object({ order: Uuid, step: Id, input: z.record(z.string(), z.unknown()).optional() }).optional(),
   }),
-  /** The tests of a draft (EVL-1). `tests` null: all of them. `times`: how often each one runs. */
-  z.object({ do: z.literal('tests'), ...order, tests: z.array(Id).max(10_000).nullable(), times: z.int().min(1).max(20) }),
+  /**
+   * The tests of a draft (EVL-1), for the report that a release needs. `tests` null: all of them. `times`: how often each one runs. `locked`:
+   * cases of the project that are not in its package, in the form of a file of `tests/`; the report names each by a number only. `before`:
+   * the release that runs the same cases for the comparison. The Runtime fetches it as it fetches every release.
+   */
+  z.object({
+    do: z.literal('tests'), ...order, tests: z.array(Id).max(10_000).nullable(), times: z.int().min(1).max(20),
+    locked: z.array(z.record(z.string(), z.unknown())).max(10_000).optional(),
+    before: StudioLinkRelease.pick({ version: true, digest: true, file: true }).optional(),
+  }),
 ])
 export type StudioLinkOrder = z.infer<typeof StudioLinkOrder>
 export type StudioLinkOrderKind = StudioLinkOrder['do']
@@ -267,3 +275,7 @@ export const StudioLinkAnswer = z.union([
   z.object({ result: z.record(z.string(), z.unknown()) }),
 ])
 export type StudioLinkAnswer = z.infer<typeof StudioLinkAnswer>
+
+/** What `tests` brings: the text of the report (docs/agents/test-report.md), also when the tests failed. */
+export const StudioLinkTested = z.object({ report: z.string().min(1) })
+export type StudioLinkTested = z.infer<typeof StudioLinkTested>

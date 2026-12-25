@@ -69,6 +69,8 @@ export interface ReleasesWorld {
   approved(files?: StudioFileInput[]): Promise<string>
   /** The same, with tests that passed: only the request is missing. */
   ready(files?: StudioFileInput[]): Promise<string>
+  /** Two settled cases of a set of the rule `refund-allowed`, which only who approves may read. */
+  lockedCases(id: string): Promise<PackageTest[]>
   addReport(id: string, options?: ReportOptions, who?: Person): Promise<StudioTestReport>
   page(id: string, who?: Person): Promise<StudioReleasePage>
   /** What is missing now, by its code. */
@@ -119,6 +121,17 @@ export async function releasesWorld(tag: string): Promise<ReleasesWorld> {
       const id = await world.approved(files)
       await world.addReport(id)
       return id
+    },
+    async lockedCases(id) {
+      const sets = `${base}/projects/${id}/tests`
+      const { id: set } = (await ok(m.w.call(A.admin, 'POST', `${sets}/sets`, { title: 'Last year', tests: { kind: 'rule', id: 'refund-allowed' } }), 201)) as { id: string }
+      const reading = { input: { amount: { column: 'Amount' }, status: { column: 'Status' } }, decision: { allowed: { column: 'Allowed' } }, writing: { decimal: '.', days: 'ymd' }, personal: {} }
+      const content = Buffer.from('Amount;Status;Allowed\n1200.00;paid;true\n6000.00;paid;false\n').toString('base64')
+      const { read } = (await ok(m.w.call(A.admin, 'POST', `${sets}/sets/${set}/past/look`, { content, reading }))) as { read: { seen: unknown } }
+      await ok(m.w.call(A.admin, 'POST', `${sets}/sets/${set}/past`, { content, reading, seen: read.seen }))
+      const { cases } = (await ok(m.w.call(A.admin, 'GET', `${sets}/sets/${set}/cases`))) as { cases: Array<{ id: string }> }
+      await ok(m.w.call(A.admin, 'POST', `${sets}/sets/${set}/locks`, { cases: cases.map((one) => one.id), locked: true }))
+      return ((await ok(m.w.call(A.admin, 'GET', `${sets}/files?part=locked`))) as { tests: PackageTest[] }).tests
     },
     async addReport(id, options = {}, who = A.editor) {
       const report = await reportOf((await world.files(id)).files, { at: new Date(m.w.clock.now - 3_600_000), ...options })

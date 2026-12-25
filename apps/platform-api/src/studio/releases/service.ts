@@ -23,7 +23,7 @@ import { POLICY, roleAllows } from '../../authz/policy.ts'
 import { ApiError } from '../../http/errors.ts'
 import { approvedHere } from '../ontology/catch-up.ts'
 import { callerOf, nameInPackage } from '../ontology/view.ts'
-import { holdProject, openProject, type StudioActor } from '../projects/service.ts'
+import { holdProject, openProject, type StudioActor, type StudioEnv } from '../projects/service.ts'
 import { filesOf, person, readFiles, type ProjectRow } from '../projects/store.ts'
 import { releaseApprovalOf, requireSecondPerson } from '../rights.ts'
 import { releasesChanged } from '../runtimes/releases.ts'
@@ -37,6 +37,7 @@ import {
   setReviewed, setTakenBack, setWithdrawn, statementOf, type Published, type ReleaseRow, type ReportRow,
 } from './store.ts'
 import type { Looked, ShownReport, Texts } from './tasks.ts'
+import { lastRun, placesOf } from './test-runs-view.ts'
 import { releaseThreads } from './threads.ts'
 
 /** Somebody who is signed in, with their role in the organisation. */
@@ -50,7 +51,7 @@ const CLOCK_MS = 10 * 60_000
 /** The number of a draft can have 275 characters, and a detail of the audit log 200. */
 const short = <T extends object>(details: T): T => ('version' in details && typeof details.version === 'string' ? { ...details, version: details.version.slice(0, 200) } : details)
 
-function record<A extends AuditAction>(env: ReleaseEnv, tx: OrgTx, actor: StudioActor, action: A, projectId: string, details: AuditDetailsOf<A>): Promise<void> {
+function record<A extends AuditAction>(env: StudioEnv, tx: OrgTx, actor: StudioActor, action: A, projectId: string, details: AuditDetailsOf<A>): Promise<void> {
   return env.audit.record({ orgId: tx.orgId, actor: actor.audit, action, target: { type: 'studio_project', id: projectId }, outcome: 'success', ...actor.meta, details: short(details) }, tx)
 }
 
@@ -151,6 +152,7 @@ export async function pageOf(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, pr
     before: beforeJson(editors.before),
     editors: editors.json,
     report: report?.shown ?? null,
+    tests: { places: await placesOf(env, tx), last: await lastRun(env, tx, projectId) },
     open: open.toSorted((a, b) => Number(a.forTests) - Number(b.forTests)).map((row) => releaseJson(row, digest)),
     may: {
       ask: mayEdit(actor.role), askForTests: mayManage(actor.role), addReport: mayEdit(actor.role),
@@ -376,11 +378,12 @@ const refuseReport = (reason: string, message: string): ApiError => new ApiError
 /** What only time or a rule says against a report. It is kept and shown: what failed is worth a look. */
 const KEPT: ReadonlySet<string> = new Set(['failed', 'too_old', 'too_old_here'])
 
-/** Keeps a report about the newest version. `orderId`: a connected Runtime ran the tests. */
+/** Keeps a report about the newest version. `order`: a connected Runtime ran the tests, of the version of that time. */
 export async function keepReport(
-  env: ReleaseEnv, tx: OrgTx, actor: StudioActor, projectId: string, { bytes, source, orderId = null }: { bytes: Uint8Array; source: StudioReportSource; orderId?: string | null },
+  env: StudioEnv, tx: OrgTx, actor: StudioActor, projectId: string, { bytes, source, order }: { bytes: Uint8Array; source: StudioReportSource; order?: { id: string; version: number } },
 ): Promise<StudioTestReport> {
-  const project = await holdProject(tx, projectId)
+  const newest = await holdProject(tx, projectId)
+  const project = order ? { ...newest, version: order.version } : newest
   if (bytes.length > L.reportBytes) throw refuseReport('too_large', `A test report has at most ${L.reportBytes / 1024 / 1024} MB.`)
   const digest = await digestOf(tx, project)
   const looked = await releaseThreads().run({ task: 'look', files: await textsOf(tx, project), digest, report: bytes, locked: (await casesAsTests(tx, project)).locked, now: env.now() })
@@ -389,7 +392,7 @@ export async function keepReport(
   const shown = looked.report!
   if (shown.exceptions.length > 0) throw refuseReport('has_exceptions', 'This report has an exception in it already. Add the report as the tests gave it: a person with the right to release gives the exception here.')
   if (Date.parse(shown.testedAt) > env.now() + CLOCK_MS) throw refuseReport('from_the_future', `The tests ran on ${shown.testedAt.slice(0, 16).replace('T', ' ')} UTC, which is in the future. Look at the clock of the machine that ran them.`)
-  const row: ReportRow = { id: Bun.randomUUIDv7(), digest, source, orderId, addedBy: actor.userId, addedByName: null, addedAt: new Date(env.now()), report: bytes }
+  const row: ReportRow = { id: Bun.randomUUIDv7(), digest, source, orderId: order?.id ?? null, addedBy: actor.userId, addedByName: null, addedAt: new Date(env.now()), report: bytes }
   await insertReport(tx, projectId, row)
   await record(env, tx, actor, 'studio.test_report.added', projectId, { reportId: row.id, projectVersion: project.version, digest, source, result: shown.result })
   const days = await reportDays(tx)
