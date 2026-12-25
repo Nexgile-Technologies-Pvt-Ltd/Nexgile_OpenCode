@@ -6,3 +6,12 @@
  */
 export { isChangedByHand, makeTests, MOST_FOR_ONE, oldTests, remakeTests } from './make.ts'
 export type { Made, MakeTestsOptions, OldTests, Remade } from './make.ts'
+export { CHARACTER_SETS, LARGEST_PAST_FILE, MOST_PAST_ROWS, readPastFile, SEPARATORS } from './past/read-file.ts'
+export type { CharacterSet, PastFile, PastRow, ReadFile, ReadFileOptions, Separator, Unusable, UnusableCode } from './past/read-file.ts'
+export { guessWriting, type Writing } from './past/read-cell.ts'
+export { checkReading, PAST_KINDS, PastReadingSchema, proposeReading, testedOf } from './past/reading.ts'
+export type { From, PastReading, ReadingProblem, Tested } from './past/reading.ts'
+export { PERSONAL_COLUMNS } from './past/personal.ts'
+export type { PersonalColumn, PersonalFinder, PersonalHit } from './past/personal.ts'
+export { dayOfTest, readPastCases, testOfPastCase } from './past/cases.ts'
+export type { Differs, PastCase, PastCases, PastQuestion } from './past/cases.ts'

@@ -1,4 +1,4 @@
-# Tests that a rule makes itself
+# Tests that a rule makes itself, and tests from past cases
 
 A test set begins with work that nobody has time for. Much of it can be written by a program: a rule knows its own edges, and a limit
 knows exactly where it ends. `nexgile-agents tests make` writes these cases as files of the [package](package-format.md#tests) (EVL-4,
@@ -76,3 +76,53 @@ somebody approves it.
 **A test by hand is never touched.** A made test that you have changed is yours from then on, without any other sign: the command leaves it
 alone, and says when the rule behind it has changed. Take `made_from` out of the file when you do not want to hear that any more. To have
 the made one back, delete the file.
+
+# Tests from past cases
+
+A company has settled such cases for years, and its people know more than the rule says. A table of those cases, with what went in and what
+somebody decided, becomes tests. `readPastFile` and `readPastCases` of `packages/agent-spec/src/make-tests/past` read it. They ask no model.
+
+## The file
+
+CSV or JSON, up to 20 MB, 10,000 rows and 200 columns.
+
+| What | How it is read |
+| --- | --- |
+| Separator | `,` `;` a tab or a bar: found out from the first rows, or the line `sep=;` of Excel. A person can name it |
+| Character set | UTF-8 and UTF-16, with or without a mark at the start. Everything else is read as Windows-1252; for another one (1250, 1251, …) a person names it |
+| A cell with quotation marks | It may hold separators, line breaks and doubled quotation marks. A mark that is never closed costs its own line, not the rest of the file |
+| JSON | A list, an object that holds one list, or one case in each line. The fields of an inner object have names with dots: `customer.country` |
+| A formula, or an error such as `#REF!` | Nothing is ever calculated: the row is not used, and says why. `="00123"`, with which programs protect leading zeros, is read as `00123` |
+| Amounts and days | A person confirms how the file writes them: `1.234,56` or `1,234.56`, `31.12.2026` or `12/31/2026`. A proposal is made from the values. An amount in another currency than that of the field is refused |
+
+**Each row that gives no case has a reason**, with its line in the file and its column: `broken`, `empty`, `formula`, `not_readable`,
+`does_not_fit` or `older_rule`. No row is left out in silence.
+
+## What a person says about it
+
+Which rule, agent or workflow decides such cases now; which column holds which field, what the words of the table mean (`"genehmigt"` is
+`true`), what the business systems held at that time, the day of the decision, and which columns hold personal data. A first proposal comes
+from the names of the columns.
+
+## Personal data
+
+It is replaced before anything is stored, in three ways:
+
+1. **The columns that a person names** are replaced as a whole. The same value is looked for in every text of the row, also as "Miller, Jane"
+   and "Mr. Miller". One person has one made-up name in the whole file, so a rule that compares the customer with the payer still does.
+2. **What has a shape** is found by the finder that the caller gives: email addresses, account, card and telephone numbers and more.
+3. **What may still be a name** in free text is only shown: after a greeting, before the end of a letter, two words with capital letters. No
+   pattern finds every name, so a person looks at the cases before they are kept. In a script without capital letters nothing is
+   found, and it says so.
+
+The made-up values come from ranges that nobody has. A value that the decision needs, such as a day of birth in a field for a day, is not
+replaced, and a note names the column. A message about an unusable row may quote its cell: show it to the person who uploaded the file, and
+do not store it.
+
+## What the people of then decided
+
+- **An older rule.** A case from before the first day of today's rule, or after its last one, is left out with the reason `older_rule`. A
+  person can say that the rule was the same before somebody wrote it down (`same_since`).
+- **The same input twice.** With the same decision it is one case. With two decisions it is a question for the owner of the cases.
+- **Today's rule decides otherwise.** The case says which row decides now and what. The person of then may have been wrong, or the rule is:
+  somebody says who was right, and the test expects that.
