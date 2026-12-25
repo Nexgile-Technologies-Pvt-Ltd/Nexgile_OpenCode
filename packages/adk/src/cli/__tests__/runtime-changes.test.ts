@@ -87,7 +87,7 @@ describe('install', () => {
   test('a proxy that takes no large request says so in HTML: what to change, and not that this is no Runtime', async () => {
     writeFileSync(join(cli.folder, 'large.tar.gz'), new Uint8Array(3_000_000).fill(0x1f))
     const proxy = createServer((request, response) => {
-      if (request.method === 'GET') return void fetch(`http://127.0.0.1:${double.port}${request.url}`, { headers: { authorization: request.headers.authorization! } }).then(async (answer) => response.writeHead(answer.status).end(await answer.text()))
+      if (request.method === 'GET') return void Bun.fetch(`http://127.0.0.1:${double.port}${request.url}`, { headers: { authorization: request.headers.authorization! } }).then(async (answer) => response.writeHead(answer.status).end(await answer.text()))
       // as nginx does it: the answer comes before the body was read, and the rest of the body is read all the same. Who closes at once
       // instead takes the answer away from a client that is still sending
       response.writeHead(413, { 'content-type': 'text/html', connection: 'close' }).write('<h1>413 Request Entity Too Large</h1>')
