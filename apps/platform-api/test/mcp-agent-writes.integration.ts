@@ -442,9 +442,9 @@ describe('GRN-1.2: suggestions on every product document', () => {
     const turn = await turnOf(f.people.editor)
     const made = await withTurn(turn, async (c) => {
       const ids: string[] = []
-      // a quote is the text of one table cell at most: the whole example row is not found (the skill replaces cell by cell)
+      // a whole row can be quoted, and only a row takes its place (the skill replaces cell by cell)
       const row = await call(c, 'suggest_spec_change', { document: byName.get('measures')!.id, kind: 'replace', quote: { exact: '| _Name a measure._ | _Its value now._ | _The value to reach._ | _Where the number comes from._ |' }, text: 'x', note: 'n' })
-      expect(codeOf(row)).toBe('anchor_not_found')
+      expect([codeOf(row), messageOf(row)]).toEqual(['invalid_input', expect.stringContaining('row')])
       for (const [name, exact, text] of HINTS) {
         const res = await call(c, 'suggest_spec_change', { document: byName.get(name)!.id, kind: 'replace', quote: { exact }, text, note: 'From the neighbour interviews' })
         expect({ name, error: res.isError ? res.structuredContent : null }).toEqual({ name, error: null })
