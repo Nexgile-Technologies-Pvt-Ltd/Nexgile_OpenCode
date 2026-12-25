@@ -237,6 +237,25 @@ describe('words that only look like what the analysis asks about', () => {
       expect([other, messages(doc('Pause a contract', '', owner, other))]).toEqual([other, []]);
   });
 
+  it('a limit is covered by what is refused past it, and by the limits of another requirement', () => {
+    const beyond = 'Requirement 1 names a limit or quantity but no criterion says what happens at or beyond it.';
+    const most = 'THE system SHALL allow at most 2 pauses a year';
+    expect(messages(doc('How often', '', most, refusal))).toEqual([beyond]);
+    expect(messages(doc('How often', '', most, 'IF a contract has had 2 pauses in a year THEN THE system SHALL refuse a third pause'))).toEqual([]);
+    expect(messages(doc('How often', '', most, 'IF a contract is paused THEN THE system SHALL refuse the second pause'))).toEqual([]);
+    // a refusal of something else says nothing of the limit
+    expect(messages(doc('How often', '', most, 'IF a contract has ended THEN THE system SHALL refuse a pause'))).toEqual([beyond]);
+    expect(messages(doc('At the counter', '', 'WHEN a cashier enters a pause THEN THE system SHALL apply the same checks and limits as for a pause asked for in the app', refusal))).toEqual([]);
+    expect(messages(doc('At the counter', '', 'WHEN a cashier enters a pause THEN THE system SHALL apply the limits', refusal))).toEqual([
+      'Requirement 1 takes user input but no criterion says what happens with invalid, empty or oversized input.',
+      beyond,
+    ]);
+    const german = (...criteria: string[]) =>
+      messages(`---\nlanguage: de\n---\n# Anforderungsdokument: x\n\n## Anforderungen\n\n### Anforderung 1: Wie oft\n\n**User Story:** Als Kunde möchte ich pausieren, damit ich nichts bezahle\n\n#### Akzeptanzkriterien\n\n${criteria.map((c, i) => `${i + 1}. ${c}`).join('\n')}\n`).filter((m) => m.includes('limit'));
+    expect(german('DAS System MUSS höchstens zwei Pausen im Jahr erlauben')).toEqual([beyond]);
+    expect(german('DAS System MUSS höchstens zwei Pausen im Jahr erlauben', 'FALLS ein Vertrag schon zweimal pausierte, DANN MUSS das System eine dritte Pause in diesem Jahr ablehnen')).toEqual([]);
+  });
+
   it('"support" is vague as what a system does, not as the name of a team', () => {
     const vague = (text: string) => messages(doc('Pause a contract', '', text, refusal)).filter((m) => m.includes('vague'));
     expect(vague('WHEN a pause cannot end THEN THE system SHALL notify the support team')).toEqual([]);

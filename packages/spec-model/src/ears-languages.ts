@@ -329,7 +329,8 @@ const en: EarsLanguage = {
     edgeCases: {
       'invalid-input': {
         when: /\b(input|enter|enters|type|types|form|field|submit|upload|import|paste|password|name|value|email (?:address|field))(?:es|s)?\b/i,
-        covered: /\b(invalid|malformed|wrong|incorrect|empty|blank|missing|too long|too short|exceeds?|format|valid(ate|ation)?|unknown|not found|match(?:es)? no|(?:does|do) not (?:match|exist))\b/i,
+        // "apply the same checks as for a pause asked for in the app": another requirement says what they are
+        covered: /\b(invalid|malformed|wrong|incorrect|empty|blank|missing|too long|too short|exceeds?|format|valid(ate|ation)?|unknown|not found|match(?:es)? no|(?:does|do) not (?:match|exist)|the same (?:[\w-]+ (?:and|or) )?(?:checks|validations?|rules))\b/i,
         suggestion: 'IF the <input> is empty or invalid THEN THE system SHALL <reject it with a message>',
       },
       failure: {
@@ -347,7 +348,8 @@ const en: EarsLanguage = {
       },
       limits: {
         when: /\b(limit|limits|maximum|minimum|max|min|size|length|quota|up to|at most|at least|no more than)\b/i,
-        covered: /\b(exceed(s|ed)?|over|above|below|more than|less than|greater than|fewer than|reach(es)?|at the limit|boundary|too (large|many|long)|(?:has|have) passed|elapse[sd]?|expire[sd]?)\b/i,
+        // "refuse a third pause" is what happens past two; "under the same limits" are another requirement's
+        covered: /\b(exceed(s|ed)?|over|above|below|more than|less than|greater than|fewer than|reach(es)?|at the limit|boundary|too (large|many|long)|(?:has|have) passed|elapse[sd]?|expire[sd]?|(?:refuse|reject|deny|decline|block)s? (?:an?|any|every|the) (?:second|third|fourth|fifth|sixth|further|additional|another|extra|\d+(?:st|nd|rd|th))|the same (?:[\w-]+ (?:and|or) )?limits)\b/i,
         suggestion: 'IF the <quantity> exceeds <limit> THEN THE system SHALL <response>',
       },
       permissions: {
@@ -494,7 +496,7 @@ const de: EarsLanguage = {
       },
       limits: {
         when: stem('grenz|limit|maximal|höchstens|mindestens|minimal|größe|länge|kontingent|bis zu|nicht mehr als'),
-        covered: stem('überschreit|überschritten|übersteig|unterschreit|unterschritten|mehr als|weniger als|(?:größer|kleiner|länger|kürzer) als|erreicht|zu (?:groß|viele|lang)|abgelaufen|verstrichen'),
+        covered: stem('überschreit|überschritten|übersteig|unterschreit|unterschritten|mehr als|weniger als|(?:größer|kleiner|länger|kürzer) als|erreicht|zu (?:groß|viele|lang)|abgelaufen|verstrichen|(?:zweite|dritte|vierte|fünfte|weitere|zusätzliche)[nrsm]? [^.;]{1,60}(?:ablehn|abweis|verweiger|zurückweis)|(?:dieselben|die gleichen) (?:[\\p{L}-]+ und )?grenz'),
         suggestion: 'FALLS <die Menge> <die Grenze> überschreitet, DANN MUSS das System <Reaktion>',
       },
       permissions: {
@@ -640,7 +642,7 @@ const fr: EarsLanguage = {
       },
       limits: {
         when: word("limites?|maximums?|minimums?|maximale?s?|minimale?s?|tailles?|longueurs?|quotas?|jusqu['’]à|au plus|au moins|pas plus de"),
-        covered: word("dépass(?:e|ent|er|é|ée)|excède(?:nt)?|plus (?:de|grande?|longue?) que|plus de|moins de|supérieure?s? à|inférieure?s? à|attein(?:t|te|dre)|trop (?:grande?s?|longs?|longues?|nombreux|de)|écoulée?s?|expirée?s?"),
+        covered: word("dépass(?:e|ent|er|é|ée)|excède(?:nt)?|plus (?:de|grande?|longue?) que|plus de|moins de|supérieure?s? à|inférieure?s? à|attein(?:t|te|dre)|trop (?:grande?s?|longs?|longues?|nombreux|de)|écoulée?s?|expirée?s?|(?:refuse|rejette|refuser|rejeter) (?:une?|toute?) (?:deuxième|troisième|quatrième|cinquième|autre|nouvelle?)|les mêmes (?:[\\p{L}-]+ et )?limites"),
         suggestion: 'SI <la quantité> dépasse <la limite>, ALORS le système DOIT <réponse>',
       },
       permissions: {
