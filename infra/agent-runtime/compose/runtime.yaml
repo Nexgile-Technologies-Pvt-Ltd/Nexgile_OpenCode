@@ -1,0 +1,49 @@
+# The settings of the Runtime in ../compose.yaml. docs/agents/runtime.md explains each field. Secrets are files in the volume of the
+# Runtime's keys, which prepare.ts makes at the first start.
+address: http://127.0.0.1:4150
+database:
+  url: { file: /keys/database-url }
+objects:
+  folder: /var/lib/nexgile-agents/values
+encryptionKeys:
+  - { id: trial-1, key: { file: /keys/encryption-key } }
+signIn:
+  issuer: http://127.0.0.1:4152
+  clientId: nexgile-agents
+  clientSecret: { file: /keys/sign-in-secret }
+mail:
+  # each email becomes a file: docker compose -f infra/agent-runtime/compose.yaml exec runtime ls /var/lib/nexgile-agents/mail
+  folder: /var/lib/nexgile-agents/mail
+models:
+  # A made-up model of this trial (model.ts). For a real one: docs/agents/models.md
+  connections:
+    made-up: { kind: openai-compatible, address: http://127.0.0.1:4153/v1, key: none }
+  # the budget of the example's agent is in euros, and prices of models are in US dollars
+  exchangeRates: { EUR: "1.10" }
+  areas:
+    finance:
+      main: { connection: made-up, model: made-up-1, prices: { input: "0", output: "0" } }
+      reserve: { connection: made-up, model: made-up-2, prices: { input: "0", output: "0" } }
+releases:
+  keys:
+    - { name: This trial, publicKey: { file: /keys/release.pub } }
+areas:
+  finance:
+    name: Finance
+    timeZone: Europe/Berlin
+    # takes a package without a test report. An area with real work does not have this
+    forTests: true
+    connections:
+      ledgerly:
+        kind: http
+        settings: { url: http://127.0.0.1:4151/ledgerly, sign_in: { header: X-Api-Key } }
+        secret: { file: /keys/ledgerly-key }
+    roles:
+      administrator: { people: [ida@acme.test] }
+      operator: { people: [ida@acme.test] }
+      builder: { people: [ida@acme.test] }
+      approver: { people: [lena@acme.test, hugo@acme.test] }
+      auditor: { people: [olga@acme.test] }
+      # the roles that the example asks for
+      finance-lead: { people: [lena@acme.test] }
+      finance-head: { people: [hugo@acme.test] }

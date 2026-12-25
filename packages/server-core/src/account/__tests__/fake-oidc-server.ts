@@ -220,7 +220,8 @@ export async function startFakeOidcServer(options: FakeOidcOptions = {}): Promis
         } catch {
           return json(res, 400, { error: 'invalid_request', error_description: 'redirect_uri is not a URL' })
         }
-        if (!/^(localhost|127\.0\.0\.1)$/.test(target.hostname)) return json(res, 400, { error: 'invalid_request', error_description: 'redirect_uri must be loopback' })
+        // Back to this machine, or to the machine of the issuer itself (a test in a cluster has no loopback)
+        if (!['localhost', '127.0.0.1', new URL(issuer).hostname].includes(target.hostname)) return json(res, 400, { error: 'invalid_request', error_description: 'redirect_uri must be loopback' })
         if (params.get('client_id') !== clientId) return json(res, 400, { error: 'unauthorized_client' })
         let who = user
         if (people && !deny) {

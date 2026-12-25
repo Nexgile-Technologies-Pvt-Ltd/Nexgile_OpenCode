@@ -24,7 +24,8 @@
     "security/**/*",
     "scripts/**/*",
     "../../infra/load/agents/*.ts",
-    "../../infra/load/__tests__/agents*.ts"
+    "../../infra/load/__tests__/agents*.ts",
+    "../../infra/agent-runtime/**/*.ts"
   ],
   "exclude": [
     "node_modules",

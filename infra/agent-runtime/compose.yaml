@@ -1,0 +1,124 @@
+# The Runtime on one machine, to try it out: with a database, and with a made-up company: a sign-in service, a finance system and a
+# model that needs no key. The refund example runs at the start. For real work take the chart (./chart) and docs/agents/install.md.
+#
+#   docker compose -f infra/agent-runtime/compose.yaml up        # from a clone of the repository; the first time it builds the image
+#   open http://127.0.0.1:4150 and sign in as ida@acme.test
+#   docker compose -f infra/agent-runtime/compose.yaml logs runtime   # "up" shows the words of the other programs only
+#   docker compose -f infra/agent-runtime/compose.yaml down -v   # takes everything away, the data too
+#
+# Everything is made up and stays on this machine: each key and password is made at the first start, and lies in volumes that only this trial has.
+name: nexgile-agents-try
+
+x-runtime: &runtime
+  image: ${NEXGILE_AGENTS_IMAGE:-nexgile/agent-runtime:dev}
+  # as docs/agents/install.md asks for: no right of the system, and nothing to write but its own folder
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges]
+
+# The programs of the company are the ones that the repository's own tests use. They run with the Bun of the same image, so the first start
+# needs the repository and Docker, and nothing else.
+x-company: &company
+  image: ${NEXGILE_AGENTS_IMAGE:-nexgile/agent-runtime:dev}
+  working_dir: /app/infra/agent-runtime/compose
+  healthcheck: { disable: true }
+  volumes:
+    - &programs ./compose:/app/infra/agent-runtime/compose:ro
+    - &systems ../dev:/app/infra/dev:ro
+    - ../../packages/server-core/src/account/__tests__:/app/packages/server-core/src/account/__tests__:ro
+    - ../../packages/ui/src/styles:/app/packages/ui/src/styles:ro
+    - keys-runtime:/keys/runtime:ro
+
+services:
+  # Makes the keys and passwords, once. As root, because a new volume belongs to it
+  prepare:
+    <<: *company
+    build: { context: ../.., dockerfile: infra/Dockerfile.agent-runtime }
+    entrypoint: [bun, prepare.ts]
+    user: root
+    volumes:
+      - *programs
+      - *systems
+      - keys-runtime:/keys/runtime
+      - keys-database:/keys/database
+      - keys-company:/keys/company
+
+  # The sign-in service, the finance system Ledgerly and the model. The Runtime shares the network of this container: a browser and the
+  # Runtime have to reach the sign-in service under one address, and without encryption the Runtime calls this machine only
+  company:
+    <<: *company
+    attach: false
+    entrypoint: [bun, company.ts]
+    init: true
+    ports:
+      - "127.0.0.1:4150:4150" # the Runtime with its Console
+      - "127.0.0.1:4152:4152" # the page of the sign-in service, with a list of the people
+    healthcheck:
+      test: [CMD, bun, -e, "fetch('http://127.0.0.1:4152/.well-known/openid-configuration').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 2s
+      retries: 30
+    depends_on:
+      prepare: { condition: service_completed_successfully }
+
+  database:
+    attach: false
+    # as in infra/Dockerfile.backup
+    image: postgres:16@sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
+    environment: { POSTGRES_PASSWORD_FILE: /keys/postgres-password }
+    volumes:
+      - ./compose/logins.sh:/docker-entrypoint-initdb.d/logins.sh:ro
+      - keys-database:/keys:ro
+      - rows:/var/lib/postgresql/data
+    healthcheck:
+      # over the network: while it makes the logins, it listens on its socket only
+      test: [CMD, pg_isready, -h, 127.0.0.1, -d, nexgile_agents]
+      interval: 2s
+      retries: 60
+    depends_on:
+      prepare: { condition: service_completed_successfully }
+
+  # Brings the tables up to date with the login of their owner, which the Runtime itself never gets
+  migrate:
+    <<: *runtime
+    entrypoint: [sh, -c, 'NEXGILE_AGENTS_DATABASE_OWNER_URL="$$(cat /owner/owner-url)" exec nexgile-agent-runtime migrate']
+    healthcheck: { disable: true }
+    volumes:
+      - &settings ./compose/runtime.yaml:/etc/nexgile-agents/runtime.yaml:ro
+      - &keys keys-runtime:/keys:ro
+      - keys-database:/owner:ro
+    depends_on:
+      database: { condition: service_healthy }
+
+  runtime:
+    <<: *runtime
+    attach: false
+    network_mode: service:company
+    stop_grace_period: 40s
+    volumes:
+      - *settings
+      - *keys
+      - values:/var/lib/nexgile-agents
+    depends_on:
+      company: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+
+  # Installs the example "refund" as Ida would, and sends the letters of three customers
+  letters:
+    <<: *company
+    entrypoint: [bun, letters.ts]
+    network_mode: service:company
+    volumes:
+      - *programs
+      - *systems
+      - ../../apps/agent-runtime/src/__tests__/browser.ts:/app/apps/agent-runtime/src/__tests__/browser.ts:ro
+      - ../../packages/agent-runtime/examples:/app/packages/agent-runtime/examples:ro
+      - keys-company:/keys/company:ro
+    depends_on:
+      runtime: { condition: service_healthy }
+
+volumes:
+  keys-company:
+  keys-database:
+  keys-runtime:
+  rows:
+  values:
