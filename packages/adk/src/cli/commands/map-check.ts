@@ -1,15 +1,20 @@
-import { checkMap, databasesOf, reportOn, sayReport, withResults, type AnsweredRecords, type Looks } from '@nexgile/agent-ontology/checks'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { checkMap, databasesOf, reportOn, RESULTS_FORMAT, resultsFile, sayReport, withResults, type AnsweredRecords, type Looks } from '@nexgile/agent-ontology/checks'
 import { keyOf, reviewRank, type BusinessMap, type CheckResult, type MapEntry } from '@nexgile/agent-ontology/entry'
 import { bytesOfDraft, type PackageFiles } from '@nexgile/agent-spec/files'
 import { LARGEST_PAST_FILE, readPastFile, type PastFile } from '@nexgile/agent-spec/make-tests'
 import { digestOf, pathOf } from '../../map/state.ts'
 import type { Call, Command, Option, Result, Surroundings } from '../command.ts'
 import { aboutAccount, databaseFrom } from '../database.ts'
-import { CommandError, EXIT, wrongUse } from '../exit.ts'
+import { CommandError, EXIT, fileError, wrongUse } from '../exit.ts'
+import { shown } from '../folder.ts'
 import { entryIn, readMapFolder, today } from '../map-folder.ts'
 import { readNamed } from '../named-file.ts'
 import { processesIn } from '../process.ts'
 import { compareText, count } from '../text.ts'
+import { writeWhole } from '../whole-file.ts'
+import { assertBeside } from './build.ts'
 
 /**
  * Systems that reads and actions call. This package has no connectors, so only the program of the Runtime brings them: its command
@@ -59,6 +64,8 @@ export const mapCheckWith = (calls?: SystemCalls): Command => ({
     ...calls?.options,
     entry: { value: '<entry>', many: true, says: 'Only this one, such as link/customer-of-order, or the path of its file.' },
     report: { value: '<workflow>', many: true, says: 'Say whether the data of this process is ready for an agent, on one page. Without a workflow, name its objects: object/order.' },
+    results: { value: '<file>', says: 'Write the results of this call for a project of Studio too. Then --without-examples holds, because this file is for others.' },
+    'with-examples': { says: 'With --results: write the keys of a few rows all the same.' },
     'without-examples': { says: 'Write no key and no value of a row, only how many there are.' },
   },
   more: `Nothing in the database changes. What was found stands in .nexgile-map.json, with the keys of a few rows but no personal data. A draft for\nwhich every check has passed gets the state "tested", and still needs its approval. What cannot be checked stays a draft. The list has the\norder of a review: what can do the most harm comes first. Each check is explained in docs/agents/map-checks.md.${calls ? `\n${calls.more}` : ''}`,
@@ -66,6 +73,7 @@ export const mapCheckWith = (calls?: SystemCalls): Command => ({
     { line: `${calls?.typed ?? 'nexgile-agents map check'} shop --from-sql ORDERS_DATABASE_URL`, says: 'Is each key a key, and does each link find its other side?' },
     { line: `${calls?.typed ?? 'nexgile-agents map check'} shop --cases refunds-2026.csv`, says: 'What do the rules say to the cases of last year, and what did people decide?' },
     { line: `${calls?.typed ?? 'nexgile-agents map check'} shop --from-sql ORDERS_DATABASE_URL --report refund`, says: 'Is the data of the process "refund" ready for an agent?' },
+    { line: `${calls?.typed ?? 'nexgile-agents map check'} shop --from-sql ORDERS_DATABASE_URL --results results.json`, says: 'Writes a file that somebody takes in on the page of the business map in Studio.' },
     ...(calls?.examples ?? []),
   ],
   exits: { 0: 'Nothing speaks against an entry. Some may be not known.', 1: 'A check has failed, or a file cannot be read.', 2: 'Wrong use, or a file, a folder, a variable or an entry that is not there.', 3: 'The database does not let this account in.', 4: 'The database cannot be reached.' },
@@ -83,14 +91,18 @@ export const mapCheck = mapCheckWith()
 
 /** `knowsSystems`: this program can call systems, also when nobody named one. */
 async function checkWith(systems: OpenedSystems | null, { words, options, lists, switches }: Call, around: Surroundings, knowsSystems: boolean): Promise<Result> {
-  const { 'from-sql': variable, name, cases: file } = options
+  const { 'from-sql': variable, name, cases: file, results: forStudio } = options
   if (variable === undefined && file === undefined && !systems) throw wrongUse(`Say what to check with: --from-sql <variable> for objects and links, --cases <file> for rules, ${knowsSystems ? '--connection <name>=<file> for reads and actions, or several of them' : 'or both'}.`)
   if (name !== undefined && variable === undefined) throw wrongUse('--name belongs to --from-sql.')
+  if (switches.has('with-examples') && forStudio === undefined) throw wrongUse('--with-examples belongs to --results. Without --results, the examples are always written.')
+  if (switches.has('with-examples') && switches.has('without-examples')) throw wrongUse('--with-examples and --without-examples do not go together.')
+  const examples = forStudio === undefined ? !switches.has('without-examples') : switches.has('with-examples')
   const database = variable === undefined ? null : databaseFrom(variable, name, around)
   const cases = file === undefined ? undefined : casesIn(file, around)
   const at = new Date().toISOString()
   const read = await readMapFolder(words[0], around, at)
   if (!read.ok) return { exit: EXIT.problem, json: {}, findings: read.findings }
+  if (forStudio !== undefined) refusePlace(forStudio, read.folder.folder, around)
   const { map } = read.folder.disk
 
   const processes = lists.report ? processesIn(lists.report, read.folder.files, map) : []
@@ -106,7 +118,7 @@ async function checkWith(systems: OpenedSystems | null, { words, options, lists,
   // first the calls: their answers are the records of the objects that have no database
   const called = systems ? await systems.check({ map, files: read.folder.files, only, report }) : null
   const look = (databases: Parameters<typeof checkMap>[0]['databases']): Promise<Looks> =>
-    checkMap({ map, databases, today: today(), only, examples: !switches.has('without-examples'), report, ...(cases ? { cases } : {}), ...(called ? { records: called.records } : {}) })
+    checkMap({ map, databases, today: today(), only, examples, report, ...(cases ? { cases } : {}), ...(called ? { records: called.records } : {}) })
   const [others, rights] = database ? await database.use(async (opened) => [await look(new Map([[database.name, opened]])), await aboutAccount(opened)] as const) : [await look(new Map()), []]
   const looks: Looks = new Map([...others, ...(called?.looks ?? [])])
 
@@ -128,6 +140,10 @@ async function checkWith(systems: OpenedSystems | null, { words, options, lists,
   const changed = await folder.write(files, { ...folder.disk, map: next, written })
 
   const checked = next.entries.filter((entry) => looks.has(keyOf(entry)) && entry !== before.get(keyOf(entry)))
+  if (forStudio !== undefined) {
+    const file = resultsFile(new Map(checked.map((entry) => [keyOf(entry), looks.get(keyOf(entry))!])), 'map-check', at)
+    await writeWhole([{ path: resolve(around.cwd, forStudio), bytes: new TextEncoder().encode(`${JSON.stringify(file, null, 1)}\n`) }], 'replace', (path) => shown(path, around.cwd))
+  }
   const found = checked.sort((a, b) => reviewRank(a) - reviewRank(b) || compareText(a.content.title, b.content.title)).map((entry) => {
     const { object, link, rule } = looks.get(keyOf(entry))!
     const results = entry.checks!.results
@@ -138,7 +154,7 @@ async function checkWith(systems: OpenedSystems | null, { words, options, lists,
   const reports = processes.map((process) => reportOn(process, next, looks, today()))
   return {
     exit: bad > 0 ? EXIT.problem : EXIT.ok,
-    json: { written: changed.map(folder.show), passed: good, failed: bad, not_known: open, entries: found, ...(reports.length > 0 ? { reports } : {}) },
+    json: { written: changed.map(folder.show), ...(forStudio !== undefined && { results: shown(resolve(around.cwd, forStudio), around.cwd) }), passed: good, failed: bad, not_known: open, entries: found, ...(reports.length > 0 ? { reports } : {}) },
     // who asks for the page of a process wants to give it to somebody. What each check said is in the file
     lines: reports.length > 0 ? reports.flatMap((one, index) => [...(index > 0 ? [''] : []), ...sayReport(one)]) : found.flatMap(({ file: place, title, outcome, results }) => {
       const says = results.filter((one) => one.outcome !== 'passed' || one.note !== undefined)
@@ -151,6 +167,19 @@ async function checkWith(systems: OpenedSystems | null, { words, options, lists,
       ...rights,
     ],
   }
+}
+
+/** What would cost somebody a file, or spoil the package, is said before the checks, which can take minutes. */
+function refusePlace(word: string, folder: string, around: Surroundings): void {
+  assertBeside(folder, resolve(around.cwd, word), around, 'this file')
+  let there: string
+  try {
+    there = readFileSync(resolve(around.cwd, word), 'utf8')
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return
+    throw fileError(err, word, 'read')
+  }
+  if (!there.slice(0, 100).includes(RESULTS_FORMAT)) throw new CommandError(EXIT.problem, 'not_ours', `${word} is there, and this command has not written it. Choose another place, or delete the file.`)
 }
 
 /** The entries that can be checked with what was given. Asking for one that cannot, or for nothing at all, is wrong use. */

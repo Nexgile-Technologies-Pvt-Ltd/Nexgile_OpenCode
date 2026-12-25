@@ -98,7 +98,7 @@ export async function checkMap(options: CheckOptions): Promise<Looks> {
     if (name === undefined) return await lookAtRecords(object)
     const { result, table } = tables.get(name)!.get(id)!
     if (!table) return { results: [result], numbers: NO_NUMBERS }
-    const look = await checkObject(object, table, databases.get(name)!.rows, today)
+    const look = await checkObject(object, table, databases.get(name)!.rows, today, options.examples)
     return { ...look, results: [result, ...look.results] }
   }
   const lookAtRecords = async (object: EntryContent): Promise<ObjectLook> => {
@@ -106,7 +106,7 @@ export async function checkMap(options: CheckOptions): Promise<Looks> {
     if (!answers) return { results: [notRun('table', NO_DATABASE)], numbers: NO_NUMBERS }
     const found = recordTable(object, answers)
     if (!found) return { results: [notRun('records', 'No read gave a record of it with its key.')], numbers: NO_NUMBERS }
-    const look = await checkObject(found.object, found.table, shown(found.rows), today)
+    const look = await checkObject(found.object, found.table, shown(found.rows), today, options.examples)
     return { ...look, results: [passed('records'), ...look.results] }
   }
   const lookAtLink = async ({ content }: MapEntry): Promise<LinkLook> => {

@@ -1,10 +1,12 @@
 /** `nexgile-agents map check` on a real PostgreSQL, with the made-up company Stockly. On a real SQL Server: `command-line-map.container.ts`. */
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
 import { SQL } from 'bun'
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { entryDigest, keyOf, type MapEntry } from '@nexgile/agent-ontology/entry'
 import { createTestDatabase, type TestDatabase } from '@nexgile/db/src/testing.ts'
 import { installStockly, STOCKLY_WRONG, stocklyUrl } from '../../../../infra/dev/fake-business/stockly.ts'
+import { main } from '../main.ts'
 import { buildMapCommand, type MapCommand } from './map-command.ts'
 
 // each call starts the program in Node.js, and a test makes up to seven of them
@@ -117,6 +119,31 @@ test('--without-examples writes how many rows are wrong, and not which', async (
   expect(out).toMatch(/find no partner\./)
   expect(out).not.toContain('such as')
   expect(command.files()['.nexgile-map.json']).not.toMatch(/rows[^"]*such as/)
+})
+
+test('--results writes them for Studio: how many rows are wrong, and neither which nor the day of the newest one', async () => {
+  const place = join(command.folder, '../results.json')
+  const { exit, out } = await check(...STOCKLY, '--results', place)
+  expect(exit).toBe(1)
+  const text = readFileSync(place, 'utf8')
+  const { entries } = JSON.parse(text) as { entries: { kind: string; id: string; digest: string; results: { name: string; outcome: string; note?: string }[] }[] }
+  const map = JSON.parse(command.files()['.nexgile-map.json']!) as { entries: { kind: string; content: { id: string }; checks?: { digest: string } }[] }
+  expect(entries.map(({ kind, id, digest }) => `${kind}/${id} ${digest}`).toSorted()).toEqual(map.entries.map(({ kind, content, checks }) => `${kind}/${content.id} ${checks!.digest}`).toSorted())
+  expect(text).toContain('3 of 300 rows (1%) find no partner.')
+  expect(text).toMatch(/The newest row is more than \d years old \(\\"AEDAT\\"\)/)
+  for (const word of [/such as/, /SH-\d/i, /2023-11-30/, /@[a-z.-]+\.test/]) expect(text + out).not.toMatch(word)
+})
+
+test('what draft-map gave to Studio is what map draft writes into the folder, so the results fit there', async () => {
+  const place = join(command.folder, '../map.json')
+  expect(await main(['draft-map', '--database', 'STOCKLY', '--name', 'stockly', '--tables', '*', '--out', place], { out: () => {}, err: () => {} }, { STOCKLY: url })).toBe(0)
+  const drafts = (JSON.parse(readFileSync(place, 'utf8')) as { entries: MapEntry[] }).entries
+  const { entries } = JSON.parse(readFileSync(join(command.folder, '../results.json'), 'utf8')) as { entries: { kind: string; id: string; digest: string }[] }
+  const checked = new Map(entries.map(({ kind, id, digest }) => [`${kind}/${id}`, digest]))
+  const differs = await Promise.all(drafts.map(async (draft) => (checked.get(keyOf(draft)) === (await entryDigest(draft)) ? [] : [keyOf(draft)])))
+  expect(drafts.length).toBeGreaterThan(50)
+  // the two that the tests above have changed by hand
+  expect(differs.flat().toSorted()).toEqual([linesKey, 'object/warehouse'].toSorted())
 })
 
 test('rules are tried on past cases, in the same call or alone', async () => {

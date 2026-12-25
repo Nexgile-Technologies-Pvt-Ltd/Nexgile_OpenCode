@@ -30,9 +30,9 @@ export const NO_NUMBERS: ObjectNumbers = { rows: null, all: false, empty: {}, ne
 
 /**
  * `table` is what the database says about it now. Every column of the object is there: that is asked before (`places.ts`). The object comes
- * from `withPersonalMarks`: what it marks as personal is never shown.
+ * from `withPersonalMarks`: what it marks as personal is never shown. `examples` false: no value of a row is in the results, also not its day.
  */
-export async function checkObject(object: EntryContent, table: TableDescription, rows: RowQuestions, today: string): Promise<ObjectLook> {
+export async function checkObject(object: EntryContent, table: TableDescription, rows: RowQuestions, today: string, examples = true): Promise<ObjectLook> {
   const fields = fieldsAt(object)
   const times = timeColumns(table)
   const asked = [...times.written, ...times.other]
@@ -48,7 +48,7 @@ export async function checkObject(object: EntryContent, table: TableDescription,
   // a day that is not the time of the row can only show that the table is in use
   const age = written ?? (other && !isOld(other.day) ? other : null)
   const numbers: ObjectNumbers = { rows: looked, all, empty: shares, newest: age }
-  return { results: [key, checkFields(fields, table, { looked, all, empty, same }), ...(age ? [checkAge(age, isOld(age.day) && !keepsOldRows(table), looked, today)] : [])], numbers }
+  return { results: [key, checkFields(fields, table, { looked, all, empty, same }), ...(age ? [checkAge(age, isOld(age.day) && !keepsOldRows(table), looked, today, examples)] : [])], numbers }
 }
 
 async function checkKey(object: EntryContent, fields: readonly FieldAt[], table: TableDescription, rows: RowQuestions): Promise<Checked> {
@@ -98,10 +98,11 @@ function checkFields(fields: readonly FieldAt[], table: TableDescription, { look
   return wrong.length > 0 ? failed('fields', [...wrong, ...findings.filter(({ fields: [name], code }) => code !== 'mostly_empty' || !wrong.some((one) => one.fields[0] === name))], notes || undefined) : passed('fields', findings, notes || undefined)
 }
 
-function checkAge(newest: { day: string; in: string }, isStale: boolean, looked: number, today: string): Checked {
+function checkAge(newest: { day: string; in: string }, isStale: boolean, looked: number, today: string, examples: boolean): Checked {
   if (!isStale) return passed('age')
   const years = Math.floor(daysBetween(newest.day, today) / 365.25)
-  return passed('age', [{ code: 'stale', fields: [newest.in], count: looked, of: looked, text: `The newest row is of ${newest.day} (${quote(newest.in)}), more than ${years <= 1 ? 'a year' : `${years} years`} ago. Does anybody still use this?` }])
+  const old = `more than ${years <= 1 ? 'a year' : `${years} years`}`
+  return passed('age', [{ code: 'stale', fields: [newest.in], count: looked, of: looked, text: `The newest row is ${examples ? `of ${newest.day} (${quote(newest.in)}), ${old} ago` : `${old} old (${quote(newest.in)})`}. Does anybody still use this?` }])
 }
 
 export const noRows = (table: TableDescription): string =>

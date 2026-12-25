@@ -24,7 +24,7 @@ const order = entry('object', { id: 'order', title: 'Order', table: 'public.orde
 const customer = entry('object', { id: 'customer', title: 'Customer', table: 'public.customers', key: ['id'], fields: { id: { type: 'string' }, name: text } })
 const link = (more: object = {}) => entry('link', { id: 'customer-of-order', title: 'Customer of the order', from: { object: 'order', fields: ['customer'] }, to: { object: 'customer', fields: ['id'] }, many: 'from', ...more })
 const mapOf = (...entries: MapEntry[]): BusinessMap => ({ entries, removed: [] })
-const look = async (said: Said, entries = [order, customer, link()], reader: DatabaseReader = memoryDatabase(SHOP)) => checkMap({ map: mapOf(...entries), databases: new Map([['shop', { reader, rows: rowsThat(said) }]]), today: TODAY })
+const look = async (said: Said, entries = [order, customer, link()], reader: DatabaseReader = memoryDatabase(SHOP), more: { examples?: boolean } = {}) => checkMap({ map: mapOf(...entries), databases: new Map([['shop', { reader, rows: rowsThat(said) }]]), today: TODAY, ...more })
 const resultsOf = async (key: string, said: Said) => Object.fromEntries((await look(said)).get(key)!.results.map(({ name, outcome, note }) => [name, note === undefined ? outcome : `${outcome}: ${note}`]))
 
 describe('where the lines are', () => {
@@ -53,6 +53,11 @@ describe('where the lines are', () => {
     expect(await at('2025-12-24', '2026-12-24')).toEqual(['changed_at', 'The newest row is of 2025-12-24 '])
     expect(await at(null, '2026-12-24')).toEqual(['wanted_on', null])
     expect(await at(null, '1999-01-01')).toEqual([null, null])
+  })
+  test('without examples the age of a table is said, and not the day of its newest row', async () => {
+    const at = async (day: string) => (await look({ fill: { newest: [day, null] } }, undefined, undefined, { examples: false })).get('object/order')!.results.find(({ name }) => name === 'age')!.note
+    expect(await at('2025-12-24')).toBe('The newest row is more than a year old ("changed_at"). Does anybody still use this?')
+    expect(await at('2020-01-31')).toBe('The newest row is more than 6 years old ("changed_at"). Does anybody still use this?')
   })
   test('an empty part of the key is told, and a key of the table of which one part may be empty is counted', async () => {
     const nameless = { ...customer, content: { ...customer.content, key: ['id', 'name'] } }

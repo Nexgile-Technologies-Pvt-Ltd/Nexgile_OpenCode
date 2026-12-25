@@ -65,6 +65,18 @@ test('a map that is wrong about the system: the file stays a draft and the comma
   expect(stateOf('reads/get-invoice')).toBe('draft')
 })
 
+test('--results writes what the reads and the action say too, for a project of Studio, and no value of a record', async () => {
+  edit('refund/ontology/reads/get-invoice.yaml', 'path: "/invoices/{invoiceId}"', 'path: "/bills/{invoiceId}"')
+  const { code } = await check(...LEDGERLY, ...INPUTS, ...CASES, '--results', join(root, 'results.json'))
+  expect(code).toBe(1)
+  const { format, entries } = JSON.parse(read('results.json')) as { format: string; entries: { kind: string; id: string; results: { name: string; outcome: string }[] }[] }
+  expect(format).toBe('nexgile.map-checks/1')
+  expect(Object.fromEntries(entries.map(({ kind, id, results }) => [`${kind}/${id}`, results.map(({ name, outcome }) => `${name} ${outcome}`).at(kind === 'object' ? 0 : -1)]))).toMatchObject({
+    'read/get-invoice': 'answer failed', 'read/list-invoices': 'answer passed', 'action/book-refund': 'call not_run', 'rule/refund-allowed': 'other rules passed', 'object/invoice': expect.any(String),
+  })
+  for (const word of ['cus-1001', 'inv-1001', '480.00', '20.00', KEY, world.urls.ledgerly]) expect(read('results.json')).not.toContain(word)
+})
+
 test('the report about the process is a page for a person, and nothing else is printed', async () => {
   const { code, out } = await check(...LEDGERLY, ...INPUTS, ...CASES, '--report', 'refund')
   expect(code).toBe(0)
