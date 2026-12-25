@@ -82,12 +82,14 @@ test('60 of them side by side', async () => {
 test('30 of them, while the process ends whenever they have come a little further', async () => {
   let last = 0
   let stops = 0
-  await play(Array.from({ length: 30 }, (_, at) => 9_100 + at), async () => {
-    const [{ steps }] = (await w.sql`select count(*)::int as steps from agent_engine.steps`) as [{ steps: number }]
-    if (steps < last + 15) return
-    last = steps
-    stops++
-    await w.restart()
-  })
-  expect(stops).toBeGreaterThan(10)
-}, 60_000)
+  // On a busy machine they come further between two looks, and the process ends less often: then 30 others follow
+  for (let first = 9_100; stops <= 10; first += 30) {
+    await play(Array.from({ length: 30 }, (_, at) => first + at), async () => {
+      const [{ steps }] = (await w.sql`select count(*)::int as steps from agent_engine.steps`) as [{ steps: number }]
+      if (steps < last + 15) return
+      last = steps
+      stops++
+      await w.restart()
+    })
+  }
+}, 120_000)
