@@ -1,0 +1,218 @@
+/**
+ * The Runtime's database: `migrateStore` makes and changes its tables, `openStore` opens it for the program.
+ *
+ * Two logins (docs/agents/database.md): the owner of the database, who migrates, and the program's, which is the role
+ * `nexgile_agents` or a member of it. Every transaction works as that role, so the program can neither change the schema nor
+ * change the record, whatever its login may do beside it.
+ *
+ * Every transaction is in one area (`inArea`) or in all of them (`asAdministrator`, for the functions of `admin.ts` alone).
+ */
+import { SQL } from 'bun'
+import { resolve } from 'node:path'
+import { sqlState } from '@nexgile/db/src/errors.ts'
+import { ensureDatabase, pad, planMigrations, readMigrationFiles, runMigrations, type AppliedMigration, type MigrationEvent } from '@nexgile/db/src/migrate.ts'
+import { PoolGate } from '@nexgile/db/src/pool-gate.ts'
+import { createSqlTag, type QueryObserver } from '@nexgile/db/src/sql-tag.ts'
+import { StoreError, storeError } from './errors.ts'
+import { bindSql, unbindSql, type AdminTx, type AreaTx } from './internal.ts'
+import type { ObjectStore } from './objects.ts'
+import { keepValue, loadValue, type Json, type Kept, type Owner } from './values.ts'
+
+export const STORE_MIGRATIONS_DIR = resolve(import.meta.dir, '../../migrations')
+export const PROGRAM_ROLE = 'nexgile_agents'
+/** How long work waits for a free connection before it fails with `busy`. */
+export const ACQUIRE_TIMEOUT_MS = 5000
+
+const AREA_ID = /^[a-z][a-z0-9-]{0,62}$/
+
+/** `area` itself, when it can be the id of an area. */
+export function assertAreaId(area: string): string {
+  if (typeof area !== 'string' || !AREA_ID.test(area)) throw new TypeError('the id of an area has lower-case letters, digits and hyphens, begins with a letter and has at most 63 characters')
+  return area
+}
+
+export interface MigrateStoreOptions {
+  /** The owner's address of the database. A secret. */
+  url: string
+  /** The version of this program, which a program that is older will name. */
+  version: string
+  /** Make the database when it is missing (a developer's machine and tests). */
+  createDatabase?: boolean
+  migrationsDir?: string
+  report?(event: MigrationEvent): void
+}
+
+/** Applies the migrations that are missing. Two programs may do it at the same moment: one waits. Returns what it applied. */
+export async function migrateStore(options: MigrateStoreOptions): Promise<string[]> {
+  const dir = options.migrationsDir ?? STORE_MIGRATIONS_DIR
+  if (options.createDatabase) {
+    await ensureDatabase(options.url).catch((err: unknown) => {
+      throw storeError(err, 'create database')
+    })
+  }
+  const problems: string[] = []
+  const report = (event: MigrationEvent): void => {
+    // the Runtime does not search by meaning in its own database
+    if (event.event === 'vector_missing') return
+    if (event.level === 'error') problems.push(event.msg.replace(/^error: /, ''))
+    options.report?.(event)
+  }
+  // `production`: no database, no extension and no password of platform-api's development set-up is made
+  const result = await runMigrations({ url: options.url, dir, env: 'production', report })
+  if (result.code !== 0) {
+    const text = problems.join('; ') || 'unknown error'
+    throw new StoreError(text.includes('cannot connect') ? 'unreachable' : 'refused', `The tables of the database could not be brought up to date: ${text}`)
+  }
+  if (result.applied.length > 0) {
+    const sql = new SQL(options.url, { max: 1, connectionTimeout: 10 })
+    try {
+      for (const file of result.applied) await sql`insert into program_versions (migration, version) values (${Number(file.slice(0, 4))}, ${options.version}) on conflict (migration) do nothing`
+    } catch (err) {
+      throw storeError(err, 'program_versions')
+    } finally {
+      await sql.close().catch(() => {})
+    }
+  }
+  return result.applied
+}
+
+export interface OpenStoreOptions {
+  /** The program's address of the database. A secret. */
+  url: string
+  objects: ObjectStore
+  /** Connections at once (default 10). */
+  connections?: number
+  acquireTimeoutMs?: number
+  /** A statement that runs longer is canceled (default 15 s). */
+  statementTimeoutMs?: number
+  /** Accept a login that owns the tables or is a superuser: a developer's machine and tests. */
+  allowOwner?: boolean
+  migrationsDir?: string
+  observer?: QueryObserver & {
+    onPool?(inUse: number, waiting: number): void
+  }
+}
+
+export interface Store {
+  readonly objects: ObjectStore
+  /** Runs `work` in one transaction that sees this area alone. When `work` fails, nothing of it stays. */
+  inArea<T>(area: string, work: (tx: AreaTx) => Promise<T>, name?: string): Promise<T>
+  /** Runs `work` in one transaction over all areas. Only for what has no area yet: sign-in, keys, schedules, the list of areas. */
+  asAdministrator<T>(work: (tx: AdminTx) => Promise<T>, name?: string): Promise<T>
+  /** Keeps a value of a run before the transaction that names it (`values.ts`). */
+  keep(area: string, owner: Owner, value: Json): Promise<Kept>
+  /** The value again. Fails with `value_lost` when its bytes are gone or were changed. */
+  load(area: string, kept: Kept): Promise<Json>
+  /** One question to the database on a connection of its own, for the health check. */
+  ping(): Promise<void>
+  close(): Promise<void>
+}
+
+/** Whether this program and the tables fit, on a connection of its own. */
+async function checkTables(url: string, options: OpenStoreOptions): Promise<void> {
+  const files = readMigrationFiles(options.migrationsDir ?? STORE_MIGRATIONS_DIR)
+  const sql = new SQL(url, { max: 1, connectionTimeout: 5, idleTimeout: 1 })
+  try {
+    const [login] = (await sql`
+      select session_user::text as name, r.rolsuper as is_super,
+        exists (select 1 from pg_tables where schemaname = 'public' and tableowner = session_user) as is_owner,
+        exists (select 1 from pg_roles where rolname = ${PROGRAM_ROLE}) as has_role,
+        to_regclass('public.schema_migrations') is not null as has_tables
+      from pg_roles r where r.rolname = session_user`) as Array<{ name: string; is_super: boolean; is_owner: boolean; has_role: boolean; has_tables: boolean }>
+    if (!login!.has_role || !login!.has_tables) throw new StoreError('older_database', 'The database has no tables of the Runtime yet. Run the migrations with the login of its owner first.')
+    if (!options.allowOwner && (login!.is_super || login!.is_owner)) {
+      throw new StoreError('wrong_login', `The login ${JSON.stringify(login!.name)} ${login!.is_super ? 'is a superuser' : 'owns the tables'}, so nothing would keep the program from changing the record. Give the program a login of its own: a member of ${PROGRAM_ROLE}.`)
+    }
+    const state = await sql.begin(async (tx) => {
+      await tx`select set_config('role', ${PROGRAM_ROLE}, true)`
+      const [role] = (await tx`select rolsuper or rolbypassrls as sees_all from pg_roles where rolname = current_user`) as Array<{ sees_all: boolean }>
+      const applied = (await tx`select id, name, sha256 from schema_migrations order by id`) as AppliedMigration[]
+      const known = await tx`select to_regclass('public.program_versions') is not null as there`
+      const versions = known[0]?.there ? ((await tx`select migration, version from program_versions order by migration`) as Array<{ migration: number; version: string }>) : []
+      return { seesAll: role?.sees_all === true, applied, versions }
+    })
+    if (state.seesAll) throw new StoreError('wrong_login', `The role ${PROGRAM_ROLE} is a superuser or passes by row-level security. Take that from it: the areas would not be kept apart.`)
+    // nothing of this repository's list of edited migrations belongs to these tables
+    const plan = planMigrations(files, state.applied, {})
+    const newest = plan.unknown.at(-1)
+    if (newest) {
+      const version = state.versions.findLast((v) => v.migration <= newest.id)?.version
+      const own = files.at(-1)
+      throw new StoreError(
+        'newer_database',
+        `This database was changed by a newer version of the Runtime: it has migration ${pad(newest.id)}_${newest.name}, and this program knows them up to ${own ? pad(own.id) : 'none'}. Start ${version ? `version ${version}` : 'the newer version'} or later, or go back to a copy of the database from before the update.`,
+      )
+    }
+    if (plan.changed.length > 0) throw new StoreError('older_database', `This database holds another form of the migration ${plan.changed.map((f) => f.file).join(', ')} than this program.`)
+    if (plan.pending.length > 0) throw new StoreError('older_database', `The database lacks ${plan.pending.map((f) => f.file).join(', ')}. Run the migrations with the login of its owner first.`)
+  } catch (err) {
+    // 42501 insufficient_privilege: the login is no member of the role
+    if (sqlState(err) === '42501') throw new StoreError('wrong_login', `The login of the program may not work as ${PROGRAM_ROLE}. Make it a member: grant ${PROGRAM_ROLE} to <login>.`, { cause: err })
+    throw storeError(err, 'open')
+  } finally {
+    await sql.close().catch(() => {})
+  }
+}
+
+export async function openStore(options: OpenStoreOptions): Promise<Store> {
+  await checkTables(options.url, options)
+  const connections = options.connections ?? 10
+  const statementTimeout = String(options.statementTimeoutMs ?? 15_000)
+  const pool = new SQL(options.url, { max: connections, idleTimeout: 60, connectionTimeout: 5, maxLifetime: 1800 })
+  const pingSql = new SQL(options.url, { max: 1, idleTimeout: 60, connectionTimeout: 2 })
+  const gate = new PoolGate(connections, options.acquireTimeoutMs ?? ACQUIRE_TIMEOUT_MS, (inUse, waiting) => options.observer?.onPool?.(inUse, waiting))
+  const { objects } = options
+  let closed = false
+
+  async function run<Tx extends AreaTx | AdminTx, T>(tx: Tx, name: string, work: (tx: Tx) => Promise<T>): Promise<T> {
+    if (closed) throw new StoreError('closed', 'The store is closed.')
+    let release: (() => void) | undefined
+    try {
+      release = await gate.acquire(name)
+      // boxed: Bun's begin() takes an array that its function returns for queries to wait for
+      const box = (await pool.begin(async (raw) => {
+        await raw`select set_config('role', ${PROGRAM_ROLE}, true), set_config('agent_runtime.area_id', ${tx.area}, true), set_config('statement_timeout', ${statementTimeout}, true), set_config('jit', 'off', true)`
+        bindSql(tx, createSqlTag(raw, name, options.observer))
+        try {
+          return { value: await work(tx) }
+        } finally {
+          unbindSql(tx)
+        }
+      })) as { value: T }
+      return box.value
+    } catch (err) {
+      throw storeError(err, name)
+    } finally {
+      release?.()
+    }
+  }
+
+  return {
+    objects,
+    async inArea<T>(area: string, work: (tx: AreaTx) => Promise<T>, name = 'area') {
+      return run<AreaTx, T>({ area: assertAreaId(area) }, name, work)
+    },
+    async asAdministrator<T>(work: (tx: AdminTx) => Promise<T>, name = 'admin') {
+      return run<AdminTx, T>({ area: '*' }, name, work)
+    },
+    async keep(area, owner, value) {
+      return keepValue(objects, assertAreaId(area), owner, value)
+    },
+    async load(area, kept) {
+      return loadValue(objects, assertAreaId(area), kept)
+    },
+    async ping() {
+      if (closed) throw new StoreError('closed', 'The store is closed.')
+      try {
+        await pingSql`select 1`
+      } catch (err) {
+        throw storeError(err, 'ping')
+      }
+    },
+    async close() {
+      if (closed) return
+      closed = true
+      await Promise.allSettled([pool.close({ timeout: 5 }), pingSql.close({ timeout: 1 })])
+    },
+  }
+}

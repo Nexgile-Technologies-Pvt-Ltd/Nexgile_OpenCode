@@ -1,0 +1,62 @@
+/**
+ * What can go wrong between the Runtime and its database, as one error with a code. The message says what to do and holds
+ * no address, no password and no value of a row: PostgreSQL's own message can quote a row, so it is only the `cause`.
+ */
+import { DbUnavailableError, isConnectionError, sqlState } from '@nexgile/db/src/errors.ts'
+
+export type StoreProblem =
+  /** Every connection of the pool is in use, and none became free in time. */
+  | 'busy'
+  /** The database does not answer. */
+  | 'unreachable'
+  /** A statement ran longer than the limit and was canceled. */
+  | 'too_slow'
+  /** The disk of the database is full: nothing was written. */
+  | 'full'
+  /** The store was closed. */
+  | 'closed'
+  /** A newer version of the Runtime has changed this database. */
+  | 'newer_database'
+  /** This database lacks migrations of this version. */
+  | 'older_database'
+  /** The login may do too much or too little. */
+  | 'wrong_login'
+  /** A rule of a table refused a row; `rule` names it. */
+  | 'refused'
+  /** Bytes in the object store are gone or are not the ones that were kept. */
+  | 'value_lost'
+
+export class StoreError extends Error {
+  override readonly name = 'StoreError'
+  constructor(
+    readonly code: StoreProblem,
+    message: string,
+    options: { cause?: unknown; rule?: string } = {},
+  ) {
+    super(message, options.cause === undefined ? undefined : { cause: options.cause })
+    this.rule = options.rule
+  }
+  /** The name of the constraint that refused a row. */
+  readonly rule: string | undefined
+}
+
+/** `err` as a StoreError. Errors that are not the database's pass through unchanged. `work` names the transaction. */
+export function storeError(err: unknown, work: string): unknown {
+  if (err instanceof StoreError) return err
+  if (err instanceof DbUnavailableError) {
+    if (err.reason === 'pool_timeout') return new StoreError('busy', `Every connection to the database is in use (${work}). Raise the number of connections, or look for work that holds one too long.`, { cause: err })
+    if (err.reason === 'statement_timeout') return new StoreError('too_slow', `The database took too long and the statement was canceled (${work}).`, { cause: err })
+    return new StoreError('unreachable', `The database does not answer (${work}).`, { cause: err })
+  }
+  if (isConnectionError(err)) return new StoreError('unreachable', `The database does not answer (${work}).`, { cause: err })
+  const state = sqlState(err)
+  if (!state) return err
+  if (state === '57014') return new StoreError('too_slow', `The database took too long and the statement was canceled (${work}).`, { cause: err })
+  // 53100 disk_full; 53300 too_many_connections is a server that has no room for one more
+  if (state === '53100') return new StoreError('full', `The disk of the database is full (${work}). Nothing was written.`, { cause: err })
+  if (state === '53300') return new StoreError('busy', `The database server takes no more connections (${work}).`, { cause: err })
+  if (state === '42501') return new StoreError('refused', `The database refused ${work}: the program has no right to it.`, { cause: err })
+  const rule = (err as { constraint?: unknown }).constraint
+  if (state.startsWith('23')) return new StoreError('refused', `The database refused ${work}${typeof rule === 'string' && rule ? `: rule ${rule}` : ''}.`, { cause: err, rule: typeof rule === 'string' && rule ? rule : undefined })
+  return new StoreError('refused', `The database refused ${work} (SQLSTATE ${state}).`, { cause: err })
+}

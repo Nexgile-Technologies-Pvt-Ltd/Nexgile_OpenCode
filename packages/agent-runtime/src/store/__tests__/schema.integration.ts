@@ -1,0 +1,259 @@
+/** The tables themselves (RTM-1): the migration, the rights of the program's role, the conventions, and which databases it opens. */
+import { SQL } from 'bun'
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { migrationStatus, readMigrationFiles } from '@nexgile/db/src/migrate.ts'
+import { checkExpandContract } from '@nexgile/db/src/migration-rules.ts'
+import { createTestDatabase, startTcpProxy, type TestDatabase } from '@nexgile/db/src/testing.ts'
+import { withCredentials } from '@nexgile/db/src/url.ts'
+import { FolderObjects, listAreas, migrateStore, openStore, PROGRAM_ROLE, STORE_MIGRATIONS_DIR, StoreError, type StoreProblem } from '../index.ts'
+import { addTestRelease, addTestRun, createTestStore, type TestStore } from '../testing/index.ts'
+
+const objects = new FolderObjects(join(tmpdir(), 'nexgile-agents-unused'))
+const folders: string[] = []
+afterAll(() => {
+  for (const folder of folders) rmSync(folder, { recursive: true, force: true })
+})
+
+async function problemOf(work: Promise<unknown>): Promise<StoreError> {
+  try {
+    await work
+  } catch (err) {
+    if (err instanceof StoreError) return err
+    throw err
+  }
+  throw new Error('it was not refused')
+}
+const codeOf = async (work: Promise<unknown>): Promise<StoreProblem> => (await problemOf(work)).code
+
+/** An empty database for one test. */
+async function withEmptyDatabase(work: (database: TestDatabase) => Promise<void>): Promise<void> {
+  const database = await createTestDatabase({ migrate: false, report: false })
+  try {
+    await work(database)
+  } finally {
+    await database.drop()
+  }
+}
+
+/** The migrations of the Runtime and one more. */
+function newerMigrations(sql: string): string {
+  const folder = mkdtempSync(join(tmpdir(), 'nexgile-agents-migrations-'))
+  folders.push(folder)
+  cpSync(STORE_MIGRATIONS_DIR, folder, { recursive: true })
+  const next = String(readMigrationFiles(folder).length + 1).padStart(4, '0')
+  writeFileSync(join(folder, `${next}_from_the_future.sql`), sql)
+  return folder
+}
+
+describe('the migration', () => {
+  test('runs on an empty database, says so, and a second run changes nothing', () =>
+    withEmptyDatabase(async ({ url }) => {
+      const files = readMigrationFiles(STORE_MIGRATIONS_DIR).map((f) => f.file)
+      const lines: string[] = []
+      expect(await migrateStore({ url, version: '1.0.0', report: (e) => lines.push(e.msg) })).toEqual(files)
+      const sql = new SQL(url, { max: 1 })
+      const shape = async () => ({
+        columns: await sql`select table_name, column_name, data_type, is_nullable, column_default from information_schema.columns where table_schema = 'public' order by 1, 2`,
+        applied: await sql`select id, name, sha256, applied_at from schema_migrations order by id`,
+        versions: await sql`select migration, version, at from program_versions order by migration`,
+      })
+      const before = await shape()
+      lines.length = 0
+      expect(await migrateStore({ url, version: '2.0.0', report: (e) => lines.push(e.msg) })).toEqual([])
+      expect(lines).toEqual(['nothing to apply'])
+      expect(await shape()).toEqual(before)
+      await sql.close()
+
+      const status: string[] = []
+      const result = await migrationStatus({ url, dir: STORE_MIGRATIONS_DIR, print: (l) => status.push(l) })
+      expect(result.pending).toEqual([])
+      expect(status).toEqual(files.map((f) => `applied ${f}`))
+    }))
+
+  test('two programs that start at the same moment on an empty database both open it', () =>
+    withEmptyDatabase(async ({ url }) => {
+      const start = async (version: string) => {
+        const applied = await migrateStore({ url, version })
+        const store = await openStore({ url, objects, allowOwner: true, connections: 2 })
+        const areas = await store.asAdministrator((tx) => listAreas(tx))
+        await store.close()
+        return { applied: applied.length, areas }
+      }
+      const starts = await Promise.all(['1.0.0', '1.0.1', '1.0.2', '1.0.3'].map(start))
+      expect(starts.map((s) => s.applied).sort()).toEqual([0, 0, 0, readMigrationFiles(STORE_MIGRATIONS_DIR).length])
+      expect(starts.every((s) => s.areas.length === 0)).toBe(true)
+    }))
+
+  test('keeps the rules for additive migrations', () => {
+    expect(checkExpandContract(readMigrationFiles(STORE_MIGRATIONS_DIR)).problems).toEqual([])
+  })
+
+  test('runs with an owner that is no superuser', () =>
+    withEmptyDatabase(async ({ url, name }) => {
+      const admin = new SQL(url, { max: 1 })
+      const owner = `nexgile_test_owner_${name.slice(-12)}`
+      const program = `nexgile_test_program_${name.slice(-12)}`
+      try {
+        await admin.unsafe(`create role ${owner} login password 'owner-password' createrole`)
+        await admin.unsafe(`create role ${program} login password 'program-password'`)
+        // as an installation where the role exists already and the owner may give it away
+        await admin.unsafe(`do $$ begin create role ${PROGRAM_ROLE} nologin; exception when duplicate_object then null; end $$`)
+        await admin.unsafe(`grant ${PROGRAM_ROLE} to ${owner} with admin option`)
+        await admin.unsafe(`alter database ${name} owner to ${owner}`)
+        await admin.unsafe(`alter schema public owner to ${owner}`)
+        const ownerUrl = withCredentials(url, { user: owner, password: 'owner-password' })
+        const programUrl = withCredentials(url, { user: program, password: 'program-password' })
+        await migrateStore({ url: ownerUrl, version: '1.0.0' })
+
+        // the program's login is no member of the role yet
+        const refused = await problemOf(openStore({ url: programUrl, objects }))
+        expect(refused.code).toBe('wrong_login')
+        expect(refused.message).toContain(`grant ${PROGRAM_ROLE} to`)
+        // the owner is no login for the program: it could change the record
+        expect(await codeOf(openStore({ url: ownerUrl, objects }))).toBe('wrong_login')
+        expect(await codeOf(openStore({ url, objects }))).toBe('wrong_login')
+
+        await admin.unsafe(`grant ${PROGRAM_ROLE} to ${program}`)
+        const store = await openStore({ url: programUrl, objects })
+        expect(await store.asAdministrator((tx) => listAreas(tx))).toEqual([])
+        await store.close()
+      } finally {
+        await admin.unsafe(`reassign owned by ${owner} to current_user`).catch(() => {})
+        await admin.unsafe(`drop owned by ${owner}, ${program}`).catch(() => {})
+        await admin.unsafe(`drop role if exists ${owner}, ${program}`)
+        await admin.close()
+      }
+    }))
+})
+
+describe('which databases the program opens', () => {
+  test('an empty one: it says that the migrations have to run', () =>
+    withEmptyDatabase(async ({ url }) => {
+      const problem = await problemOf(openStore({ url, objects, allowOwner: true }))
+      expect(problem.code).toBe('older_database')
+      expect(problem.message).toContain('Run the migrations')
+    }))
+
+  test('a newer one (after a step back): it refuses and names the version it needs', () =>
+    withEmptyDatabase(async ({ url }) => {
+      await migrateStore({ url, version: '1.4.0' })
+      await migrateStore({ url, version: '1.5.0', migrationsDir: newerMigrations('create table from_the_future (id int)') })
+      const problem = await problemOf(openStore({ url, objects, allowOwner: true }))
+      expect(problem.code).toBe('newer_database')
+      expect(problem.message).toMatch(/migration \d{4}_from_the_future/)
+      expect(problem.message).toContain('Start version 1.5.0 or later')
+    }))
+
+  test('one that lacks a migration: it names the file', () =>
+    withEmptyDatabase(async ({ url }) => {
+      await migrateStore({ url, version: '1.4.0' })
+      const problem = await problemOf(openStore({ url, objects, allowOwner: true, migrationsDir: newerMigrations('select 1') }))
+      expect(problem.code).toBe('older_database')
+      expect(problem.message).toContain('_from_the_future.sql')
+    }))
+
+  test('one that does not answer: no address and no password in the message', async () => {
+    const proxy = startTcpProxy({ host: '127.0.0.1', port: 1 })
+    const { port } = proxy
+    proxy.stop()
+    const problem = await problemOf(openStore({ url: `postgres://someone:hidden-word@127.0.0.1:${port}/nexgile_agents`, objects }))
+    expect(problem.code).toBe('unreachable')
+    expect(problem.message).not.toContain('hidden-word')
+    expect(problem.message).not.toContain(String(port))
+    const migrating = await problemOf(migrateStore({ url: `postgres://someone:hidden-word@127.0.0.1:${port}/nexgile_agents`, version: '1.0.0' }))
+    expect(migrating.code).toBe('unreachable')
+    expect(migrating.message).not.toContain('hidden-word')
+  })
+})
+
+describe('the rights of the program', () => {
+  let t: TestStore
+  let owner: SQL
+  beforeAll(async () => {
+    t = await createTestStore()
+    owner = new SQL(t.ownerUrl, { max: 2 })
+    const releaseId = await addTestRelease(t.store, 'finance')
+    const runId = await addTestRun(t.store, 'finance', { releaseId })
+    await owner`insert into run_events (area_id, run_id, number, at, type, v, actor_kind, release_digest, details, hash) values ('finance', ${runId}, 1, now(), 'run.started', 1, 'system', 'x', '{}', ${Buffer.alloc(32)})`
+    await owner`insert into area_events (area_id, number, at, type, v, actor_kind, hash) values ('finance', 1, now(), 'release.activated', 1, 'system', ${Buffer.alloc(32)})`
+  })
+  afterAll(async () => {
+    await owner?.close()
+    await t?.drop()
+  })
+
+  /** Runs one statement as the program does, over all areas. The SQLSTATE when PostgreSQL refuses it. */
+  const asProgram = async (statement: string): Promise<string> => {
+    try {
+      await owner.begin(async (tx) => {
+        await tx`select set_config('role', ${PROGRAM_ROLE}, true), set_config('agent_runtime.area_id', '*', true)`
+        await tx.unsafe(statement)
+      })
+      return 'done'
+    } catch (err) {
+      return String((err as { errno?: unknown }).errno)
+    }
+  }
+
+  test('the record takes new rows, and PostgreSQL refuses to change or delete one', async () => {
+    for (const table of ['run_events', 'area_events', 'decisions']) {
+      expect([table, await asProgram(`update ${table} set at = now()`)]).toEqual([table, '42501'])
+      expect([table, await asProgram(`delete from ${table}`)]).toEqual([table, '42501'])
+      expect([table, await asProgram(`truncate ${table}`)]).toEqual([table, '42501'])
+      expect([table, await asProgram(`select * from ${table}`)]).toEqual([table, 'done'])
+    }
+    expect((await owner`select count(*)::int as n from run_events`)[0].n).toBe(1)
+    // nor by the run that the events hang on, nor by making room for another first event
+    expect(await asProgram('delete from runs')).toBe('42501')
+    expect(await asProgram(`insert into run_events select area_id, run_id, number, at, 'run.changed', v, actor_kind, actor_id, release_digest, details, details_digest, details_size, private, previous_hash, hash from run_events`)).toBe('23505')
+  })
+
+  test('the schema: no table is made, changed or dropped', async () => {
+    for (const statement of [
+      'create table mine (id int)',
+      'alter table runs add column mine int',
+      'drop table run_events',
+      'alter table run_events disable row level security',
+      'drop policy one_area on runs',
+      'grant update on run_events to nexgile_agents',
+      'create index mine on runs (id)',
+      'create schema mine',
+      'insert into schema_migrations (id, name, sha256, duration_ms) values (999, \'x\', \'x\', 1)',
+      "insert into program_versions (migration, version) values (999, 'x')",
+    ]) {
+      const outcome = await asProgram(statement)
+      // a grant without the right to give it is only a warning in PostgreSQL
+      if (statement.startsWith('grant')) expect((await owner`select has_table_privilege(${PROGRAM_ROLE}, 'run_events', 'update') as yes`)[0].yes).toBe(false)
+      else expect([statement, outcome]).toEqual([statement, '42501'])
+    }
+  })
+
+  test('each table of an area holds the area in its keys, is held to one area, and gives no right that is not meant', async () => {
+    const tables = (await owner`
+      select c.relname as name, c.relrowsecurity and c.relforcerowsecurity as guarded,
+        exists (select 1 from pg_policies p where p.tablename = c.relname and p.policyname = 'one_area' and p.qual like '%agent_runtime.area_id%' and p.with_check like '%agent_runtime.area_id%') as has_policy,
+        (select a.attname from pg_index i join pg_attribute a on a.attrelid = c.oid and a.attnum = i.indkey[0] where i.indrelid = c.oid and i.indisprimary) as first_key,
+        exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attname = 'area_id' and not a.attisdropped) as has_area,
+        has_table_privilege(${PROGRAM_ROLE}, c.oid, 'update') as can_update, has_table_privilege(${PROGRAM_ROLE}, c.oid, 'delete') as can_delete, has_table_privilege(${PROGRAM_ROLE}, c.oid, 'truncate') as can_truncate
+      from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' order by 1`) as Array<{ name: string; guarded: boolean; has_policy: boolean; first_key: string; has_area: boolean; can_update: boolean; can_delete: boolean; can_truncate: boolean }>
+    const ofTheRuntime = ['people', 'program_versions', 'schema_migrations', 'sign_ins']
+    expect(tables.filter((x) => !x.has_area && x.name !== 'areas').map((x) => x.name)).toEqual(ofTheRuntime)
+    for (const table of tables.filter((x) => !ofTheRuntime.includes(x.name))) {
+      expect([table.name, table.guarded, table.has_policy]).toEqual([table.name, true, true])
+      // `areas` is the area; a stop may be of the whole Runtime
+      expect([table.name, table.first_key]).toEqual([table.name, table.name === 'areas' || table.name === 'stops' ? 'id' : 'area_id'])
+    }
+    expect(tables.filter((x) => !x.can_update).map((x) => x.name)).toEqual(['area_events', 'decisions', 'program_versions', 'run_events', 'schema_migrations'])
+    expect(tables.filter((x) => x.can_delete).map((x) => x.name)).toEqual(['area_roles', 'connections', 'entry_states', 'observations', 'releases', 'secrets', 'sign_ins', 'trigger_events'])
+    expect(tables.filter((x) => x.can_truncate)).toEqual([])
+    // a foreign key to a row of an area holds the area, so that it cannot point into another one
+    const keys = (await owner`
+      select con.conrelid::regclass::text as "from", con.confrelid::regclass::text as "to", pg_get_constraintdef(con.oid) as def
+      from pg_constraint con where con.contype = 'f' and con.connamespace = 'public'::regnamespace`) as Array<{ from: string; to: string; def: string }>
+    expect(keys.filter((k) => !['areas', 'people'].includes(k.to) && !k.def.startsWith('FOREIGN KEY (area_id,'))).toEqual([])
+    expect(keys.length).toBeGreaterThan(20)
+  })
+})
