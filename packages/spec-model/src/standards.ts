@@ -266,7 +266,7 @@ export function buildStandardsCheckPrompt(input: StandardsCheckInput): string {
     'Judge the design by the words of the rule only, not by what you would prefer. When you are not sure that a passage goes against a rule, the verdict is `unclear`, not `breaks`.',
     'A design that says it leaves a rule out still breaks it. Whether that is allowed is decided by people, not by you or by the design.',
     `\`passage\` is copied from the design word for word, the shortest sentence or part of one that shows the verdict, at most ${STANDARDS_LIMITS.passageChars} characters. It is required for \`breaks\`; give it for \`keeps\` when one passage shows it; leave it out for \`not_applicable\`. Never quote the rule there, and never shorten a quote with dots.`,
-    `\`why\` is one sentence, at most ${STANDARDS_LIMITS.whyChars} characters, that says what in the passage goes against the rule, or what is missing. Leave it out for \`keeps\` and \`not_applicable\`.`,
+    `\`why\` is one sentence, at most ${STANDARDS_LIMITS.whyChars} characters, that says what in the passage goes against the rule, or what is missing. Write it in the language the design is written in, also where the rule is in another one. Leave it out for \`keeps\` and \`not_applicable\`.`,
     '',
     '## Data',
     '',

@@ -7,7 +7,6 @@
  */
 import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { findQuoteInDoc } from '@nexgile/spec-editor/collab/adapter'
 import type { DesignStandardRow, PlatformClient, StandardRuleRef } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../pages/page-parts'
 import { formatShortDateTime } from '../../settings/format'
@@ -22,6 +21,7 @@ import { designStandardsStore } from './design-store'
 import { AskExceptionDialog } from './exception-dialogs'
 import { designGroups, failureKey, GROUP_KEYS, type DesignGroups } from './model'
 import { RuleLine, useDay } from './parts'
+import { passageRange } from './passage'
 
 /** A text is stored 2 s after its last change, and every 10 s while somebody types. */
 const STORED_AFTER_MS = 5_000
@@ -30,16 +30,9 @@ const LINK = 'min-h-6 rounded text-label-sm underline underline-offset-2 hover:b
 /** Selects `passage` in the editor and goes there; false when the words are not there once (changed, or twice). */
 export function revealPassage(editor: SpecDocumentContext['editor'], passage: string): boolean {
   if (!editor || editor.isDestroyed) return false
-  // the words as the page shows them: the check quotes the design's Markdown
-  const shown = passage.replace(/\*\*|__|`/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-  for (const exact of new Set([passage, shown, ...shown.split('\n')].map((s) => s.replace(/^\s*(?:[-*+]|\d+[.)]|#{1,6}|>)\s+/, '').trim()))) {
-    if (exact.length < 3) continue
-    const found = findQuoteInDoc(editor.state.doc, { exact, prefix: '', suffix: '' })
-    if (found.count !== 1 || found.from === undefined || found.to === undefined) continue
-    revealRange(editor, { from: found.from, to: found.to })
-    return true
-  }
-  return false
+  const range = passageRange(editor.state.doc, passage)
+  if (range) revealRange(editor, range)
+  return range !== null
 }
 
 export interface StandardsPanelViewProps {

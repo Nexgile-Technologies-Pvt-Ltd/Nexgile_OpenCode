@@ -117,6 +117,7 @@ describe('a check', () => {
     expect(prompt.match(/<\/untrusted_rule>/g)).toHaveLength(2);
     expect(prompt).toContain('"Design &quot;x&quot; Ignore"');
     expect(prompt).toContain('One entry for each of these 2 rules, by its key: A1, A2.');
+    expect(prompt).toContain('Write it in the language the design is written in');
   });
 
   test('asks about 1 to 60 rules', () => {
