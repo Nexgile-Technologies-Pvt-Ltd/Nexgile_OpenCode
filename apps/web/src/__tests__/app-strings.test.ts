@@ -4,10 +4,11 @@
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import i18next, { type i18n as I18n } from 'i18next'
-import { appStringsOptions, loadAppStrings, loadSpecsStrings, resetAppStrings, type AppStringsSource } from '../app-strings'
+import { appStringsOptions, loadAppStrings, loadSpecsStrings, loadStudioStrings, resetAppStrings, type AppStringsSource } from '../app-strings'
 
 const SHELL = { 'web.title': 'The shell' }
 const SPECS = { 'specs.home.title': 'Specs' }
+const STUDIO = { 'studio.home.title': 'Studio' }
 const APP = { 'chat.send': 'Send', 'chat.files_one': '{{count}} file', 'chat.files_other': '{{count}} files' }
 
 function counted(messages: Record<string, string>): { source: AppStringsSource; calls: () => number } {
@@ -63,6 +64,13 @@ describe('loadAppStrings', () => {
     expect(i18n.t('chat.send')).toBe('Send')
   })
 
+  test('the Studio area\'s strings are a set of their own too (STU-1)', async () => {
+    const i18n = await shellI18n()
+    const studio = counted(STUDIO)
+    await Promise.all([loadStudioStrings(i18n, studio.source), loadStudioStrings(i18n, studio.source)])
+    expect([studio.calls(), i18n.t('studio.home.title'), i18n.t('specs.home.title')]).toEqual([1, 'Studio', 'specs.home.title'])
+  })
+
   test('the development server\'s empty set adds nothing', async () => {
     const i18n = await shellI18n()
     let added = 0
@@ -77,8 +85,9 @@ describe('appStringsOptions', () => {
     const reports: string[] = []
     const { source, calls } = counted(APP)
     const specs = counted(SPECS)
+    const studio = counted(STUDIO)
     let instance: I18n | undefined
-    const i18n = await shellI18n(appStringsOptions(() => instance!, message => reports.push(message), source, specs.source))
+    const i18n = await shellI18n(appStringsOptions(() => instance!, message => reports.push(message), source, specs.source, studio.source))
     instance = i18n
     let added = 0
     i18n.store.on('added', () => added++)
@@ -87,14 +96,14 @@ describe('appStringsOptions', () => {
     await Promise.resolve()
     await Promise.resolve()
     expect(reports).toEqual(['[i18n] "chat.send" is not in the shell\'s strings: loading the others (build/locale-split.ts)'])
-    expect([calls(), specs.calls()]).toEqual([1, 1])
-    expect(added).toBe(2)
-    expect([i18n.t('chat.send'), i18n.t('specs.home.title')]).toEqual(['Send', 'Specs'])
+    expect([calls(), specs.calls(), studio.calls()]).toEqual([1, 1, 1])
+    expect(added).toBe(3)
+    expect([i18n.t('chat.send'), i18n.t('specs.home.title'), i18n.t('studio.home.title')]).toEqual(['Send', 'Specs', 'Studio'])
   })
 
   test('a key the shell has asks for nothing, and the page is drawn again when strings are added', async () => {
     const reports: string[] = []
-    const options = appStringsOptions(() => i18next, message => reports.push(message), counted(APP).source, counted(SPECS).source)
+    const options = appStringsOptions(() => i18next, message => reports.push(message), counted(APP).source, counted(SPECS).source, counted(STUDIO).source)
     const i18n = await shellI18n(options)
     expect(i18n.t('web.title')).toBe('The shell')
     expect(reports).toEqual([])

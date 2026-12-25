@@ -34,6 +34,9 @@ const RESERVED: Array<[path: string, name: string, params: Record<string, string
   ['/o/acme/settings/billing', 'orgSettings', { orgSlug: 'acme', page: 'billing' }],
   ['/o/acme/specs', 'specs', { orgSlug: 'acme', '*': '' }],
   ['/o/acme/specs/items/42/edit', 'specs', { orgSlug: 'acme', '*': 'items/42/edit' }],
+  ['/o/acme/studio', 'studio', { orgSlug: 'acme', '*': '' }],
+  ['/o/studio/studio/', 'studio', { orgSlug: 'studio', '*': '' }],
+  ['/o/studio', 'orgHome', { orgSlug: 'studio' }],
   ['/oauth/consent', 'oauthConsent', {}],
   ['/oauth/error', 'oauthError', {}],
   ['/f/org-1/tok-2', 'feedbackForm', { orgId: 'org-1', token: 'tok-2' }],
@@ -187,6 +190,16 @@ describe('navigateShell', () => {
     expect(fake.entries).toEqual(['/', '/o/acme/agents'])
     expect(currentPath()).toBe('/o/acme/agents')
     expect(told).toBe(1)
+  })
+
+  test('moving to the address already shown adds no entry, so Back leaves the page after a double click', () => {
+    navigateShell('/o/acme/studio')
+    navigateShell('/o/acme/studio')
+    expect(fake.entries).toEqual(['/', '/o/acme/studio'])
+    navigateShell('/o/acme/studio?tab=tests')
+    navigateShell('/o/acme/studio?tab=tests')
+    navigateShell('/o/acme/studio')
+    expect(fake.entries).toEqual(['/', '/o/acme/studio', '/o/acme/studio?tab=tests', '/o/acme/studio'])
   })
 
   test('with replace, changes the current entry instead', () => {

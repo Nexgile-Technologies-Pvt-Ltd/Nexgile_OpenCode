@@ -10,9 +10,12 @@
  *   their frame reports (`FRAME_REPORTS_GLOBAL`, WEB-13);
  * - a staging or production build (`NEXGILE_ENV`) must not set `NEXGILE_WEB_PUBLIC_DEV_ENDPOINT_HOSTS`, the local
  *   stack's model addresses the AI connection form accepts (WEB-06);
+ * - no code and no string of Studio (STU-1) is in what the app loads at its start: `studioAtStart`;
  * - `dist/bundle-report.json` records the initial JavaScript and CSS of the shell entry and of the
  *   shared app's lazy chunk group, in bytes and gzip bytes (WEB-12 enforces budgets on it).
  */
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import type { Plugin } from 'vite'
 import type { OutputBundle, OutputChunk } from 'rollup'
@@ -25,6 +28,8 @@ export const PENDING_CALLS_GLOBAL_TEXT = '__nexgileWebPendingCalls'
 
 /** `FRAME_REPORTS_GLOBAL` of `src/host/frames.ts` (WEB-13): development and test builds only. */
 export const FRAME_REPORTS_GLOBAL_TEXT = '__nexgileWebFrameReports'
+
+const LOCALE_FILE = resolve(__dirname, '../../../packages/shared/src/i18n/locales/en.json')
 
 const ELECTRON_SOURCE = '/apps/electron/src/'
 const ELECTRON_RESOURCES = '/apps/electron/resources/'
@@ -67,6 +72,8 @@ export interface BundleReport {
   appLocales: BundleSizes
   /** The Specs area's strings, which load with the area's page and with no other. */
   specsLocales: BundleSizes
+  /** The Studio area's strings, which load with the area's page and with no other (STU-1). */
+  studioLocales: BundleSizes
 }
 
 function sizesOf(bundle: OutputBundle, fileNames: Iterable<string>): BundleSizes {
@@ -87,6 +94,7 @@ function sizesOf(bundle: OutputBundle, fileNames: Iterable<string>): BundleSizes
 const isLocaleChunk = (fileName: string) => /(?:^|\/)locale-[a-z-]+-[\w-]+\.js$/.test(fileName)
 
 const isSpecsLocale = (fileName: string) => /(?:^|\/)locale-en-specs-/.test(fileName)
+const isStudioLocale = (fileName: string) => /(?:^|\/)locale-en-studio-/.test(fileName)
 
 /** A chunk and everything it imports statically, as file names (locale chunks left out). */
 function staticClosure(bundle: OutputBundle, start: OutputChunk): Set<string> {
@@ -132,9 +140,37 @@ export function bundleReport(bundle: OutputBundle, appModule = '/packages/app-ui
     shell: { js: sizesOf(bundle, shellChunks), css: sizesOf(bundle, shellCss) },
     app: { js: sizesOf(bundle, appChunks), css: sizesOf(bundle, cssOf(bundle, appChunks).filter(name => !shellCss.has(name))) },
     locales: sizesOf(bundle, localeChunks.filter(name => startLocales.has(name))),
-    appLocales: sizesOf(bundle, localeChunks.filter(name => !startLocales.has(name) && !isSpecsLocale(name))),
+    appLocales: sizesOf(bundle, localeChunks.filter(name => !startLocales.has(name) && !isSpecsLocale(name) && !isStudioLocale(name))),
     specsLocales: sizesOf(bundle, localeChunks.filter(name => !startLocales.has(name) && isSpecsLocale(name))),
+    studioLocales: sizesOf(bundle, localeChunks.filter(name => !startLocales.has(name) && isStudioLocale(name))),
   }
+}
+
+const STUDIO_SOURCE = '/apps/web/src/studio/'
+/** A name that begins with `studio.`, as a string in a chunk (the locale chunks hold their JSON inside a string literal). */
+const STUDIO_NAME = /["'`](studio\.[\w.]+)/g
+/** The keys of Studio's own texts. A right (`studio.project.view`) or the switch (`studio.enabled`) is not one: the shell knows both. */
+const studioTexts = (): string[] => Object.keys(JSON.parse(readFileSync(LOCALE_FILE, 'utf8')) as Record<string, string>).filter(key => key.startsWith('studio.'))
+
+/**
+ * What of the Studio area (STU-1) the page loads before anybody opens it: its modules in the start's chunks, and a chunk of
+ * the start (its strings included) that names one of its texts, whole or by the beginning of its key. Empty in a good build.
+ */
+export function studioAtStart(bundle: OutputBundle, texts: readonly string[] = studioTexts()): string[] {
+  const chunks = Object.values(bundle).filter((item): item is OutputChunk => item.type === 'chunk')
+  const entry = chunks.find(chunk => chunk.isEntry)
+  if (!entry) return []
+  const start = staticClosure(bundle, entry)
+  for (const name of [...start]) {
+    const item = bundle[name]
+    if (item?.type === 'chunk') for (const locale of item.imports.filter(isLocaleChunk)) start.add(locale)
+  }
+  return chunks.filter(chunk => start.has(chunk.fileName)).flatMap((chunk) => {
+    const modules = chunk.moduleIds.map(normalise).filter(id => id.includes(STUDIO_SOURCE)).map(id => `${id} (in ${chunk.fileName})`)
+    const key = [...chunk.code.matchAll(STUDIO_NAME)].map(match => match[1]!)
+      .find(name => texts.some(text => text === name || text.startsWith(name.endsWith('.') ? name : `${name}_`)))
+    return key ? [...modules, `the text ${key} (in ${chunk.fileName})`] : modules
+  })
 }
 
 /** The `NEXGILE_ENV` values of builds people use: the local stack's addresses never reach them (WEB-06). */
@@ -191,6 +227,10 @@ export function webBuildGuards(options: WebBuildGuardOptions = {}): Plugin {
       const frameReports = chunksWithDevRunnerMarker(bundle, FRAME_REPORTS_GLOBAL_TEXT)
       if (frameReports.length > 0) {
         this.error(`The frame reports of development builds are in a production chunk (${frameReports.join(', ')}): keep them behind \`import.meta.env.DEV\` (src/host/frames.ts).`)
+      }
+      const early = studioAtStart(bundle)
+      if (early.length > 0) {
+        this.error(`Studio is in what the app loads at its start: ${early.join(', ')}. Only its own area may import it (src/shell/routes.tsx loads it when it is opened).`)
       }
       this.emitFile({
         type: 'asset',

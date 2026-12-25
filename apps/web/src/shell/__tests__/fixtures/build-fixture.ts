@@ -10,7 +10,7 @@
  * for each `?url` import (no fixture draws a PDF). The legal
  * pages' texts (OPS-14) are Vite's virtual module `virtual:nexgile-legal-documents` (build/legal-documents.ts): the build
  * gets an empty set of pages, and none of the guides for administrators either (SRC-2, `virtual:nexgile-guides`). The texts
- * that a build keeps out of the first page (`virtual:nexgile-locale-en-app` and `-specs`) are empty: here one set has all.
+ * that a build keeps out of the first page (`virtual:nexgile-locale-en-app`, `-specs` and `-studio`) are empty: here one set has all.
  */
 const [entry, outdir] = process.argv.slice(2)
 if (!entry || !outdir) {
@@ -45,7 +45,7 @@ const built = await Bun.build({
   }, {
     name: 'stub-strings',
     setup(build) {
-      build.onResolve({ filter: /^virtual:nexgile-locale-en-(?:app|specs)$/ }, args => ({ path: args.path, namespace: 'strings-stub' }))
+      build.onResolve({ filter: /^virtual:nexgile-locale-en-(?:app|specs|studio)$/ }, args => ({ path: args.path, namespace: 'strings-stub' }))
       build.onLoad({ filter: /.*/, namespace: 'strings-stub' }, () => ({ contents: 'export default {}', loader: 'js' }))
     },
   }, {

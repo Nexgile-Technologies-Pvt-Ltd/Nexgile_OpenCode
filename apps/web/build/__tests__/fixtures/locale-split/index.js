@@ -10,6 +10,8 @@ globalThis.fixture = {
   page: () => import('./page.js').then(module => module.pageTitle),
   specs: () => import('./specs.js').then(module => module.area),
   specsStrings: () => import('virtual:nexgile-locale-en-specs').then(module => module.default),
+  studio: () => import('./studio.js').then(module => module.area),
+  studioStrings: () => import('virtual:nexgile-locale-en-studio').then(module => module.default),
   app: () => import('./app.js').then(module => module.only),
   appStrings: () => import('virtual:nexgile-locale-en-app').then(module => module.default),
 }

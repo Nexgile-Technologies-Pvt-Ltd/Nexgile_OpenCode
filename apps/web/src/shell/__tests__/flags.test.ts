@@ -2,7 +2,8 @@
  * OPS-16 step 3 in the web app: the flags a page reads come from `flags.org` inside an organisation
  * and `flags.me` outside one, on the real client with a mocked `fetch`; they are read when a page
  * first needs them and every 60 s while one does; a key the answer lacks, an answer not received
- * yet and a failed read all count as on; the Specs area and new workspaces carry their flags.
+ * yet and a failed read all count as on; the Specs area and new workspaces carry their flags. A flag that is off by default
+ * (STU-1's Studio) is waited for instead, and a key that the answer lacks is off.
  */
 import { describe, expect, test } from 'bun:test'
 import { FLAG_KEYS } from '@nexgile/platform-client'
@@ -126,13 +127,61 @@ describe('FlagsStore', () => {
   })
 })
 
+describe('readOffByDefault (STU-1)', () => {
+  test('waits for the first answer, then says what the platform said; a key the answer lacks is off', async () => {
+    let flags: Record<string, boolean> = { 'studio.enabled': true }
+    const { store, tick } = setup(() => ({ status: 200, body: { flags } }))
+    let changes = 0
+    store.subscribe(() => changes++)
+    expect(store.readOffByDefault(IDS.acme, 'studio.enabled')).toBe('wait')
+    const stop = store.watch(IDS.acme)
+    expect(store.readOffByDefault(IDS.acme, 'studio.enabled')).toBe('wait')
+    await settle()
+    expect([store.readOffByDefault(IDS.acme, 'studio.enabled'), changes]).toEqual(['on', 1])
+    flags = { 'studio.enabled': false }
+    await tick()
+    expect([store.readOffByDefault(IDS.acme, 'studio.enabled'), changes]).toEqual(['off', 2])
+    // an older platform-api does not know the flag
+    flags = { 'specs.enabled': true }
+    await tick()
+    expect(store.readOffByDefault(IDS.acme, 'studio.enabled')).toBe('off')
+    // another organisation was not asked yet
+    expect(store.readOffByDefault(IDS.beta, 'studio.enabled')).toBe('wait')
+    stop()
+  })
+
+  test('a first read that fails does not leave the page waiting; the next answer counts', async () => {
+    let fail = true
+    const { store, tick } = setup(() => (fail ? errorAnswer(500, 'internal') : { status: 200, body: { flags: { 'studio.enabled': false } } }))
+    let changes = 0
+    store.subscribe(() => changes++)
+    const stop = store.watch(IDS.acme)
+    await settle()
+    expect([store.readOffByDefault(IDS.acme, 'studio.enabled'), changes]).toEqual(['on', 1])
+    // the product switch shows nothing it was not told
+    expect(store.isSetOn(IDS.acme, 'studio.enabled')).toBe(false)
+    await tick()
+    expect(changes).toBe(1)
+    fail = false
+    await tick()
+    expect(store.readOffByDefault(IDS.acme, 'studio.enabled')).toBe('off')
+    fail = true
+    await tick()
+    expect(store.readOffByDefault(IDS.acme, 'studio.enabled')).toBe('off')
+    stop()
+  })
+})
+
 describe('the routes a flag gates', () => {
-  test('the Specs area is specs.enabled and a new workspace is cloud.workspace.create; no other page has a flag yet', () => {
+  test('the Specs area is specs.enabled, Studio studio.enabled and a new workspace cloud.workspace.create; no other page has a flag yet', () => {
     const flagged = SHELL_ROUTES.filter(r => r.flag).map(r => [r.name, r.flag])
     expect(flagged).toEqual([
       ['agentsNew', 'cloud.workspace.create'],
       ['specs', 'specs.enabled'],
+      ['studio', 'studio.enabled'],
     ])
+    // Studio is off by default, so its page waits for the answer
+    expect(SHELL_ROUTES.filter(r => r.flagOffByDefault).map(r => r.name)).toEqual(['studio'])
     for (const r of SHELL_ROUTES) if (r.flag) expect(FLAG_KEYS as readonly string[]).toContain(r.flag)
   })
 })

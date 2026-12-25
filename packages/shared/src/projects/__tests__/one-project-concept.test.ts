@@ -162,6 +162,8 @@ describe('the UI says "project" only for an OpenCode Project (NAM-05)', () => {
   const isGitLabKey = (key: string) => key.startsWith('web.settings.git.gitlab.');
   // SGN-10: the email that invites somebody from outside to a whole Specs project says so, and not which (the address may be mistyped)
   const isGuestInvitationKey = (key: string) => key.startsWith('web.notifications.email.guest.invitation_received.');
+  // STU-1 (#1402), ADR 0033: a project of Studio holds the versions of business agents; only the web app has the area
+  const isStudioKey = (key: string) => key.startsWith('studio.');
   /** A sentence that calls something a project (a cloud provider's "project ID" is that provider's word, not ours). */
   const saysProject = (value: string) => /\bprojects?\b(?!\s+ID\b)/i.test(value);
 
@@ -189,7 +191,7 @@ describe('the UI says "project" only for an OpenCode Project (NAM-05)', () => {
   it('no other screen calls something a project', () => {
     const offenders = Object.entries(en)
       .filter(([, value]) => saysProject(value))
-      .filter(([key]) => !isProjectArea(key) && !PROJECT_KEYS.has(key) && !key.startsWith('settings.memory.') && !key.startsWith('settings.threads.') && !isSpecsAreaKey(key) && !isJiraKey(key) && !isFigmaKey(key) && !isChatKey(key) && !isPublishingKey(key) && !isGuestInvitationKey(key) && !isAzureKey(key) && !isBitbucketKey(key) && !isGitLabKey(key))
+      .filter(([key]) => !isProjectArea(key) && !PROJECT_KEYS.has(key) && !key.startsWith('settings.memory.') && !key.startsWith('settings.threads.') && !isSpecsAreaKey(key) && !isStudioKey(key) && !isJiraKey(key) && !isFigmaKey(key) && !isChatKey(key) && !isPublishingKey(key) && !isGuestInvitationKey(key) && !isAzureKey(key) && !isBitbucketKey(key) && !isGitLabKey(key))
       .map(([key, value]) => `${key}: ${value}`);
     expect(offenders).toEqual([]);
   });
@@ -205,6 +207,8 @@ describe('the UI says "project" only for an OpenCode Project (NAM-05)', () => {
     const texts = desktopFiles.map(file => ({ file, text: readFileSync(join(repo, file), 'utf-8') }));
     expect(texts.filter(({ text }) => /['"`]specs\./.test(text)).length).toBeGreaterThan(10);
     expect(desktopSpecProjectStrings(texts, en)).toEqual([]);
+    // STU-1: Studio's strings, which say it too, are the web app's alone
+    expect(texts.filter(({ text }) => /['"`]studio\./.test(text)).map(({ file }) => file)).toEqual([]);
   });
 
   it('every Specs string may say "project" in the web app, but HND-03\'s desktop strings only for an OpenCode Project (#797)', () => {

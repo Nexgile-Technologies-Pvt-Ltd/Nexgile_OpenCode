@@ -372,22 +372,23 @@ export function homeOrgFor(session: ShellSession): Membership | null {
   return current ?? [...pool].sort((a, b) => a.name.localeCompare(b.name) || a.slug.localeCompare(b.slug))[0]!
 }
 
-/** What `/` knows besides the session (ACC-1, `product-area.ts`): the last product used, and whether Specs is on. */
+/** What `/` knows besides the session (ACC-1, `product-area.ts`): the last product used, and whether a product is on. */
 export interface HomeChoice {
-  lastArea?: (orgId: string) => 'agents' | 'specs' | null
-  specsOn?: (orgId: string) => boolean
+  lastArea?: (orgId: string) => 'agents' | 'specs' | 'studio' | null
+  areaOn?: (orgId: string, area: 'specs' | 'studio') => boolean
 }
 
 /**
  * Where `/` sends a signed-in person (step 3): `/welcome` without an organisation or without a name (an identity
  * provider that sends none), which asks for it, else the home organisation's
- * (`homeOrgFor`) Agents home, or its Specs home when the person last used Specs there and `specs.enabled` is on
- * (ACC-1).
+ * (`homeOrgFor`) Agents home, or its Specs or Studio home when the person last used it there and its flag is on
+ * (ACC-1, STU-1).
  */
 export function homePathFor(session: ShellSession, home: HomeChoice = {}): string {
   const org = homeOrgFor(session)
   if (!org || !session.user.displayName?.trim()) return '/welcome'
-  const area = home.lastArea?.(org.orgId) === 'specs' && (home.specsOn?.(org.orgId) ?? true) ? 'specs' : 'agents'
+  const last = home.lastArea?.(org.orgId) ?? 'agents'
+  const area = last !== 'agents' && (home.areaOn?.(org.orgId, last) ?? true) ? last : 'agents'
   return `/o/${encodeURIComponent(org.slug)}/${area}`
 }
 

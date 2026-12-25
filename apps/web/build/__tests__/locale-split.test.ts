@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test'
 import { resolve } from 'node:path'
 import { runInNewContext } from 'node:vm'
 import { build, type Rollup } from 'vite'
-import { APP_BOUNDARIES, localeSplitChunk, SPECS_BOUNDARIES, namedAs, shellModules, splitMessages, webLocaleSplit, type GraphModule } from '../locale-split'
+import { APP_BOUNDARIES, localeSplitChunk, SPECS_BOUNDARIES, STUDIO_BOUNDARIES, namedAs, shellModules, splitMessages, webLocaleSplit, type GraphModule } from '../locale-split'
 
 const FIXTURE = resolve(import.meta.dir, 'fixtures/locale-split')
 
@@ -75,6 +75,15 @@ describe('splitMessages', () => {
     expect(Object.keys(parts.app)).toEqual(['common.save', 'specs.shared', 'specs.unnamed'])
   })
 
+  test('Studio\'s keys are a set of their own, beside the Specs area\'s; a key that both name is in both', () => {
+    const messages = { 'common.save': 'Save', 'specs.a': 'A', 'studio.a': 'S', 'studio.both': 'Both', 'studio.app': 'App', 'studio.unnamed': 'By nobody', 'web.title': 'The shell' }
+    const parts = splitMessages(messages, ["t('web.title')"], ["t('specs.a'); t('studio.both')"], ["t('studio.app')"], ["t('common.save'); t('studio.a'); t('studio.both'); t('studio.app')"])
+    expect(Object.keys(parts.shell)).toEqual(['web.title'])
+    expect(Object.keys(parts.studio)).toEqual(['common.save', 'studio.a', 'studio.both', 'studio.app'])
+    expect(Object.keys(parts.specs)).toEqual(['specs.a', 'studio.both'])
+    expect(Object.keys(parts.app)).toEqual(['common.save', 'studio.app', 'studio.unnamed'])
+  })
+
   test('code that only looks like a key (a property path, a sentence) names nothing', () => {
     const { shell } = splitMessages(MESSAGES, ['props.current.view; const note = "See the docs."; a.b.c()'])
     expect(Object.keys(shell)).toEqual([])
@@ -105,6 +114,13 @@ describe('shellModules', () => {
     ])
     expect([...shellModules(withSpecs, ['/repo/apps/web/src/main.tsx'])].sort()).toEqual(['/repo/apps/web/src/account.tsx', '/repo/apps/web/src/main.tsx', '/repo/apps/web/src/specs/deputies.tsx'])
     expect(SPECS_BOUNDARIES).toEqual(['/apps/web/src/specs/routes.tsx', '/apps/web/src/guest/GuestPages.tsx'])
+    expect(STUDIO_BOUNDARIES).toEqual(['/apps/web/src/studio/routes.tsx'])
+    const withStudio = new Map<string, GraphModule>([
+      ['/repo/apps/web/src/main.tsx', { importedIds: [], dynamicallyImportedIds: ['/repo/apps/web/src/studio/routes.tsx'] }],
+      ['/repo/apps/web/src/studio/routes.tsx', { importedIds: ['/repo/apps/web/src/studio/home.tsx'], dynamicallyImportedIds: [] }],
+      ['/repo/apps/web/src/studio/home.tsx', { importedIds: [], dynamicallyImportedIds: [] }],
+    ])
+    expect([...shellModules(withStudio, ['/repo/apps/web/src/main.tsx'])]).toEqual(['/repo/apps/web/src/main.tsx'])
   })
 
   test('the mount modules are the workspace page\'s and a creation tab\'s', () => {
@@ -118,7 +134,7 @@ describe('webLocaleSplit in a real build', () => {
       configFile: false,
       logLevel: 'silent',
       root: FIXTURE,
-      plugins: [webLocaleSplit({ localeFile: resolve(FIXTURE, 'locales/en.json'), boundaries: ['/locale-split/app.js'], specsBoundaries: ['/locale-split/specs.js'] })],
+      plugins: [webLocaleSplit({ localeFile: resolve(FIXTURE, 'locales/en.json'), boundaries: ['/locale-split/app.js'], specsBoundaries: ['/locale-split/specs.js'], studioBoundaries: ['/locale-split/studio.js'] })],
       build: {
         write: false,
         minify: false,
@@ -136,17 +152,19 @@ describe('webLocaleSplit in a real build', () => {
   test('the shell\'s chunk holds the keys the shell and its lazy page name; the app\'s chunk the rest; the entry loads only the shell\'s', async () => {
     const output = await run()
     const chunks = output.output.filter((item): item is Rollup.OutputChunk => item.type === 'chunk')
-    const shell = chunks.find(chunk => /^assets\/locale-en-[\w-]+\.js$/.test(chunk.fileName) && !/locale-en-(?:app|specs)-/.test(chunk.fileName))
+    const shell = chunks.find(chunk => /^assets\/locale-en-[\w-]+\.js$/.test(chunk.fileName) && !/locale-en-(?:app|specs|studio)-/.test(chunk.fileName))
     const specs = chunks.find(chunk => chunk.fileName.includes('locale-en-specs'))
+    const studio = chunks.find(chunk => chunk.fileName.includes('locale-en-studio'))
     const app = chunks.find(chunk => chunk.fileName.includes('locale-en-app'))
     expect(shell).toBeDefined()
     expect(app).toBeDefined()
     expect(Object.keys(messagesOf(shell!))).toEqual(['model.fast', 'model.slow', 'page.title', 'web.chats_one', 'web.chats_other', 'web.title', 'web.titles.settings.ai', 'web.titles.settings.members'])
     expect(Object.keys(messagesOf(specs!))).toEqual(['specs.area', 'specs.both'])
     expect(Object.keys(messagesOf(app!))).toEqual(['app.only', 'app.files_one', 'app.files_other', 'specs.both'])
+    expect(Object.keys(messagesOf(studio!))).toEqual(['studio.area'])
     const entry = chunks.find(chunk => chunk.isEntry)!
     expect(entry.imports).toContain(shell!.fileName)
-    for (const later of [specs!, app!]) {
+    for (const later of [specs!, studio!, app!]) {
       expect(entry.imports).not.toContain(later.fileName)
       expect(entry.dynamicImports).toContain(later.fileName)
     }

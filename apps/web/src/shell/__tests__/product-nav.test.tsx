@@ -2,10 +2,10 @@
  * ACC-1: the product switch in the shell's header (`ProductNav.tsx`) and the last product used (`product-area.ts`).
  *
  * - `productAreaOf`: Agents for the Agents home and everything under it (New workspace, a workspace, its creation
- *   tab), Specs for every Specs page, neither for settings or pages outside an organisation.
+ *   tab), Specs for every Specs page, Studio for every Studio page (STU-1), none for settings or pages outside an organisation.
  * - `productNavTarget`: the switch shows only signed in, on a page of an organisation the person belongs to.
  * - `ProductLinks`, rendered on the server with the real English strings: the current link per product with
- *   `aria-current="page"`, Specs hidden when the flag's answer says off, the slug encoded in the links.
+ *   `aria-current="page"`, Specs hidden when the flag's answer says off, Studio unless it says on, the slug encoded in the links.
  * - The flag's own rule that the switch relies on: Specs shows while the organisation's flags are not read yet.
  * - The stored last product: per person and organisation, written only when it changes, and a storage that throws.
  * - `rootPathFor`: the flags are read first only when Specs is stored and the organisation's answer is missing.
@@ -70,8 +70,13 @@ describe('productAreaOf', () => {
       expect(productAreaOf(path), path).toBe('specs')
     }
   })
+  test('Studio for every Studio page, also in an organisation whose short name is an area', () => {
+    for (const path of ['/o/acme-dev/studio', '/o/acme-dev/studio/', '/o/acme-dev/studio/p/orders', '/o/studio/studio', '/o/specs/studio']) expect(productAreaOf(path), path).toBe('studio')
+    expect([productAreaOf('/o/studio/agents'), productAreaOf('/o/studio/specs/p/NC'), productAreaOf('/o/studio/settings/general'), productAreaOf('/o/studio')]).toEqual(['agents', 'specs', null, null])
+    expect(orgSlugOfPath('/o/studio/studio')).toBe('studio')
+  })
   test('neither for settings, the account, the inbox, sign-in and look-alike addresses', () => {
-    for (const path of ['/o/acme-dev/settings/general', '/o/acme-dev', '/account', '/inbox', '/sign-in', '/', '/o/acme-dev/agentsx', '/o/acme-dev/specsx', '/x/o/acme-dev/specs']) {
+    for (const path of ['/o/acme-dev/settings/general', '/o/acme-dev', '/account', '/inbox', '/sign-in', '/', '/o/acme-dev/agentsx', '/o/acme-dev/specsx', '/o/acme-dev/studios', '/studio', '/x/o/acme-dev/specs']) {
       expect(productAreaOf(path), path).toBeNull()
     }
   })
@@ -116,6 +121,15 @@ describe('ProductLinks', () => {
   test('Specs hidden when the flag says off; Agents stays', () => {
     expect(links(render({ slug: 'acme-dev', current: 'agents', specsOn: false })).map(l => l.area)).toEqual(['agents'])
   })
+  test('Studio third, only when its flag is on', () => {
+    expect(links(render({ slug: 'studio', current: 'studio', specsOn: true, studioOn: true }))).toEqual([
+      { area: 'agents', href: '/o/studio/agents', current: false, text: words['web.shell.products.agents']! },
+      { area: 'specs', href: '/o/studio/specs', current: false, text: words['web.shell.products.specs']! },
+      { area: 'studio', href: '/o/studio/studio', current: true, text: 'Studio' },
+    ])
+    expect(links(render({ slug: 'acme-dev', current: 'agents', specsOn: false, studioOn: true })).map(l => l.area)).toEqual(['agents', 'studio'])
+    for (const studioOn of [false, undefined]) expect(links(render({ slug: 'acme-dev', current: 'studio', specsOn: true, ...(studioOn === undefined ? {} : { studioOn }) })).map(l => l.area)).toEqual(['agents', 'specs'])
+  })
   test('the slug is encoded in the links', () => {
     expect(links(render({ slug: 'a b', current: null, specsOn: true })).map(l => l.href)).toEqual(['/o/a%20b/agents', '/o/a%20b/specs'])
   })
@@ -155,6 +169,8 @@ describe('the last product used', () => {
     expect(lastAreaOf(OTHER_USER, ACME.orgId, storage)).toBeNull()
     rememberArea(USER.id, ACME.orgId, 'agents', storage)
     expect(lastAreaOf(USER.id, ACME.orgId, storage)).toBe('agents')
+    rememberArea(USER.id, ACME.orgId, 'studio', storage)
+    expect(lastAreaOf(USER.id, ACME.orgId, storage)).toBe('studio')
   })
   test('a value that is not a product, missing storage, and storage that throws read as none', () => {
     const storage = new MemoryStorage()
@@ -169,14 +185,15 @@ describe('the last product used', () => {
 })
 
 describe('orgHomePathFor: where /o/<slug> goes', () => {
-  const flags = (isOn: boolean) => ({ hasAnswer: () => true, load: async () => {}, isOn: () => isOn }) as unknown as FlagsStore
+  const flags = (isOn: boolean) => ({ hasAnswer: () => true, load: async () => {}, isOn: () => isOn, isSetOn: () => isOn }) as unknown as FlagsStore
 
   test('the product last used in that organisation, whichever organisation the session is in; Agents when none is known or Specs is off', async () => {
-    const area = (of: 'agents' | 'specs' | null, isOn = true) => orgHomePathFor(USER.id, BETA, { lastArea: (_user, orgId) => (orgId === BETA.orgId ? of : 'specs'), flags: flags(isOn) })
+    const area = (of: 'agents' | 'specs' | 'studio' | null, isOn = true) => orgHomePathFor(USER.id, BETA, { lastArea: (_user, orgId) => (orgId === BETA.orgId ? of : 'specs'), flags: flags(isOn) })
     expect(await area('specs')).toBe('/o/beta/specs')
     expect(await area('agents')).toBe('/o/beta/agents')
     expect(await area(null)).toBe('/o/beta/agents')
     expect(await area('specs', false)).toBe('/o/beta/agents')
+    expect([await area('studio'), await area('studio', false)]).toEqual(['/o/beta/studio', '/o/beta/agents'])
   })
 })
 
@@ -192,6 +209,7 @@ describe('rootPathFor: where / goes', () => {
         if (onLoad[scope]) values.set(scope, onLoad[scope]!)
       },
       isOn: (scope: string, key: string) => values.get(scope)?.[key] !== false,
+      isSetOn: (scope: string, key: string) => values.get(scope)?.[key] === true,
     }
   }
 
@@ -201,6 +219,20 @@ describe('rootPathFor: where / goes', () => {
     expect(on.loads).toEqual([ACME.orgId])
     const off = fakeFlags({}, { [ACME.orgId]: { 'specs.enabled': false } })
     expect(await rootPathFor(SESSION, { lastArea: () => 'specs', flags: off })).toBe('/o/acme-dev/agents')
+  })
+  test('Studio stored (STU-1): back to it while its flag is on; Agents when it is off now or the answer does not name it; Studio when the flags cannot be read', async () => {
+    const to = async (answer: Record<string, boolean> | null) => {
+      const flags = fakeFlags({}, answer ? { [ACME.orgId]: answer } : {})
+      const path = await rootPathFor(SESSION, { lastArea: () => 'studio', flags })
+      expect(flags.loads).toEqual([ACME.orgId])
+      return path
+    }
+    expect(await to({ 'studio.enabled': true })).toBe('/o/acme-dev/studio')
+    expect(await to({ 'studio.enabled': false, 'specs.enabled': true })).toBe('/o/acme-dev/agents')
+    expect(await to({ 'specs.enabled': true })).toBe('/o/acme-dev/agents')
+    expect(await to(null)).toBe('/o/acme-dev/studio')
+    // on for another organisation only
+    expect(await rootPathFor(SESSION, { lastArea: () => 'studio', flags: fakeFlags({ [ACME.orgId]: {}, [BETA.orgId]: { 'studio.enabled': true } }) })).toBe('/o/acme-dev/agents')
   })
   test('somebody without an organisation who is a guest of one (SGN-2.2) goes to what it shared with them; a member never asks; no answer goes on to /welcome', async () => {
     const nobody: ShellSession = { user: USER, memberships: [], currentOrgId: null }

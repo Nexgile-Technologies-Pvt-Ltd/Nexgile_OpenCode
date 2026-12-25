@@ -51,6 +51,7 @@ export const ROUTE_TITLE_KEYS: Readonly<Record<ShellRouteName | 'notFound', stri
   orgHome: null,
   orgSettingsHome: null,
   specs: 'web.titles.specs',
+  studio: 'web.titles.studio',
   oauthConsent: 'web.titles.oauthConsent',
   oauthError: 'web.titles.oauthError',
   feedbackForm: 'web.titles.feedback',

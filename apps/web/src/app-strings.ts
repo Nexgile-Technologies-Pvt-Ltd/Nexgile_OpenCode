@@ -1,10 +1,10 @@
 /**
- * The strings the web build keeps out of the shell's locale chunk (WEB-12, `build/locale-split.ts`): the shared app's and
- * the Specs area's.
+ * The strings the web build keeps out of the shell's locale chunk (WEB-12, `build/locale-split.ts`): the shared app's,
+ * the Specs area's and the Studio area's.
  *
  * - `loadAppStrings` adds the app's to i18next, once. The workspace page waits for it before it mounts the shared app.
- * - `loadSpecsStrings` adds the Specs area's. The route table waits for it with the area's page.
- * - `appStringsOptions` makes a key the shell asks for and does not have load both, and shows it once they are
+ * - `loadSpecsStrings` and `loadStudioStrings` add an area's. The route table waits for it with the area's page.
+ * - `appStringsOptions` makes a key the shell asks for and does not have load all of them, and shows it once they are
  *   in (`bindI18nStore: 'added'` renders the page again). Such a key is a gap in the split, so it is logged as an
  *   error: the end-to-end tests' console guard fails on it.
  *
@@ -17,11 +17,13 @@ export type AppStringsSource = () => Promise<{ default: Record<string, string> }
 
 const appBuild: AppStringsSource = () => import('virtual:nexgile-locale-en-app')
 const specsBuild: AppStringsSource = () => import('virtual:nexgile-locale-en-specs')
+const studioBuild: AppStringsSource = () => import('virtual:nexgile-locale-en-studio')
 
-const loading = new Map<'app' | 'specs', Promise<void>>()
+type StringsSet = 'app' | 'specs' | 'studio'
+const loading = new Map<StringsSet, Promise<void>>()
 
 /** Adds a set of strings to `i18n` (English, the one locale), once; a failed load is tried again on the next call. */
-function load(which: 'app' | 'specs', i18n: I18n, source: AppStringsSource): Promise<void> {
+function load(which: StringsSet, i18n: I18n, source: AppStringsSource): Promise<void> {
   const under = loading.get(which)
   if (under) return under
   const started = source().then(({ default: messages }) => {
@@ -36,6 +38,7 @@ function load(which: 'app' | 'specs', i18n: I18n, source: AppStringsSource): Pro
 
 export const loadAppStrings = (i18n: I18n, source: AppStringsSource = appBuild): Promise<void> => load('app', i18n, source)
 export const loadSpecsStrings = (i18n: I18n, source: AppStringsSource = specsBuild): Promise<void> => load('specs', i18n, source)
+export const loadStudioStrings = (i18n: I18n, source: AppStringsSource = studioBuild): Promise<void> => load('studio', i18n, source)
 
 /** Forgets the loads (tests). */
 export function resetAppStrings(): void {
@@ -46,7 +49,7 @@ export function resetAppStrings(): void {
  * The i18next options of the web app: a key missing from the shell's strings loads the others, and the page is drawn
  * again when they arrive.
  */
-export function appStringsOptions(getI18n: () => I18n, report: (message: string) => void, app: AppStringsSource = appBuild, specs: AppStringsSource = specsBuild): InitOptions {
+export function appStringsOptions(getI18n: () => I18n, report: (message: string) => void, app: AppStringsSource = appBuild, specs: AppStringsSource = specsBuild, studio: AppStringsSource = studioBuild): InitOptions {
   const reported = new Set<string>()
   return {
     saveMissing: true,
@@ -56,6 +59,7 @@ export function appStringsOptions(getI18n: () => I18n, report: (message: string)
       report(`[i18n] "${key}" is not in the shell's strings: loading the others (build/locale-split.ts)`)
       loadAppStrings(getI18n(), app).catch(() => undefined)
       loadSpecsStrings(getI18n(), specs).catch(() => undefined)
+      loadStudioStrings(getI18n(), studio).catch(() => undefined)
     },
     react: { bindI18nStore: 'added' },
   }

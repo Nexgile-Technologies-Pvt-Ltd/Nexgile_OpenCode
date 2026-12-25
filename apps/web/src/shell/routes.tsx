@@ -10,7 +10,7 @@
 import { lazy, type ComponentType, type LazyExoticComponent } from 'react'
 import { i18n } from '@nexgile/shared/i18n'
 import type { FlagKey } from '@nexgile/platform-client'
-import { loadSpecsStrings } from '../app-strings'
+import { loadSpecsStrings, loadStudioStrings } from '../app-strings'
 import { DEV_RUNNER_PATH } from '../../build/dev-proxy'
 import { GUEST_INVITE_PATH } from '../guest/paths'
 
@@ -19,7 +19,7 @@ import { GUEST_INVITE_PATH } from '../guest/paths'
  * route pattern and the release), which is how on-call filters the web's errors per feature;
  * later issues report with their own area.
  */
-export const SHELL_AREAS = ['shell', 'auth', 'agents', 'workspace', 'settings', 'account', 'files', 'security', 'frames', 'specs'] as const
+export const SHELL_AREAS = ['shell', 'auth', 'agents', 'workspace', 'settings', 'account', 'files', 'security', 'frames', 'specs', 'studio'] as const
 export type ShellArea = (typeof SHELL_AREAS)[number]
 
 export type ShellRouteName =
@@ -48,6 +48,7 @@ export type ShellRouteName =
   | 'orgSettingsHome'
   | 'orgSettings'
   | 'specs'
+  | 'studio'
   | 'oauthConsent'
   | 'oauthError'
   | 'feedbackForm'
@@ -80,6 +81,8 @@ export interface ShellRouteDefinition {
    * organisation), `FlagGate` shows `web.flags.disabled` instead of the page.
    */
   flag?: FlagKey
+  /** The flag is off by default: the page waits for the platform's answer before it shows (`FlagGate`). */
+  flagOffByDefault?: boolean
 }
 
 const PlaceholderPage = lazy(() => import('./PlaceholderPage'))
@@ -100,6 +103,11 @@ const WorkspaceCreationPage = lazy(() => import('../cloud/agents/WorkspacePage')
 /** The Specs area with its strings, which the build keeps out of the shell's (build/locale-split.ts). */
 const SpecsArea = lazy(async () => {
   const [page] = await Promise.all([import('../specs/routes'), loadSpecsStrings(i18n)])
+  return page
+})
+/** The Studio area (STU-1) with its strings: neither is in what the shell loads at its start (build/guards.ts holds that). */
+const StudioArea = lazy(async () => {
+  const [page] = await Promise.all([import('../studio/routes'), loadStudioStrings(i18n)])
   return page
 })
 /** A guest's pages show documents with the Specs area's parts, and need its strings. */
@@ -160,6 +168,8 @@ export const SHELL_ROUTES: readonly ShellRouteDefinition[] = [
   { name: 'orgSettings', pattern: '/o/:orgSlug/settings/:page', page: lazy(() => import('../settings/OrgSettingsPage')), signIn: true, area: 'settings' },
   // SPC-16's Specs area: the rest of the address is the area's own (specs/routes.tsx)
   { name: 'specs', pattern: '/o/:orgSlug/specs/*', page: SpecsArea, signIn: true, area: 'specs', flag: 'specs.enabled' },
+  // STU-1's Studio area: the rest of the address is the area's own (studio/routes.tsx)
+  { name: 'studio', pattern: '/o/:orgSlug/studio/*', page: StudioArea, signIn: true, area: 'studio', flag: 'studio.enabled', flagOffByDefault: true },
   // HND-06: an app's OAuth sign-in asks the signed-in person; the error page needs no session
   { name: 'oauthConsent', pattern: '/oauth/consent', page: lazy(() => import('../oauth/ConsentPage')), signIn: true, area: 'auth' },
   { name: 'oauthError', pattern: '/oauth/error', page: lazy(() => import('../oauth/OAuthErrorPage')), signIn: false, area: 'auth' },

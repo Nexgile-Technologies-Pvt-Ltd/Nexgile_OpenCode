@@ -99,9 +99,13 @@ export function currentPath(): string {
   return normalisePath(window.location.pathname)
 }
 
-/** Moves to `path` (a path with an optional query and fragment) without reloading the page. */
+/**
+ * Moves to `path` (a path with an optional query and fragment) without reloading the page. Moving to the address already
+ * shown, such as with the second click of a double click, adds no entry: Back would otherwise seem to do nothing.
+ */
 export function navigateShell(path: string, opts: { replace?: boolean } = {}): void {
-  if (opts.replace) window.history.replaceState(window.history.state, '', path)
+  const { pathname, search, hash } = window.location
+  if (opts.replace || path === `${pathname}${search}${hash}`) window.history.replaceState(window.history.state, '', path)
   else window.history.pushState(null, '', path)
   window.dispatchEvent(new Event(PATH_CHANGE))
 }

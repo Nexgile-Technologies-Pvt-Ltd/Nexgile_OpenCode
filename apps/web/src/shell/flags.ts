@@ -34,6 +34,8 @@ export class FlagsStore {
   private readonly values = new Map<FlagScope, Readonly<Partial<Record<FlagKey, boolean>>>>()
   private readonly watchers = new Map<FlagScope, { count: number; timer: unknown }>()
   private readonly loading = new Map<FlagScope, Promise<void>>()
+  /** The scopes whose first load failed: nothing is known of them. */
+  private readonly unanswered = new Set<FlagScope>()
   private readonly listeners = new Set<() => void>()
   private version = 0
   private readonly every: (fn: () => void, ms: number) => unknown
@@ -70,6 +72,16 @@ export class FlagsStore {
     return this.values.has(scope)
   }
 
+  /**
+   * What a page behind a flag that is off by default does (`FlagGate`): `wait` until the platform was asked once, then
+   * `on` or `off` as it said (a key it does not name is off), and `on` when it could not be asked: the page then says
+   * itself what is wrong.
+   */
+  readOffByDefault(scope: FlagScope, key: FlagKey): 'wait' | 'on' | 'off' {
+    if (!this.values.has(scope)) return this.unanswered.has(scope) ? 'on' : 'wait'
+    return this.isSetOn(scope, key) ? 'on' : 'off'
+  }
+
   /** Reads `scope` now (one request at a time per scope). */
   load(scope: FlagScope): Promise<void> {
     const running = this.loading.get(scope)
@@ -83,6 +95,10 @@ export class FlagsStore {
         if (!before || JSON.stringify(before) !== JSON.stringify(next)) this.changed()
       } catch (error) {
         this.deps.warn?.(`[flags] ${scope === 'me' ? 'GET /api/v1/me/flags' : 'GET /api/v1/orgs/:orgId/flags'} failed; keeping the last answer`, error)
+        if (!this.values.has(scope) && !this.unanswered.has(scope)) {
+          this.unanswered.add(scope)
+          this.changed()
+        }
       } finally {
         this.loading.delete(scope)
       }
@@ -130,4 +146,23 @@ export function useFlag(key: FlagKey, orgId: string | null, store: FlagsStore = 
   useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot)
   useEffect(() => store.watch(scope), [store, scope])
   return store.isOn(scope, key)
+}
+
+/**
+ * Whether the platform said `key` is on for the person in the organisation (`isSetOn`): for what must not show, not even
+ * for a moment, while a flag that is off by default is off (STU-1's Studio in the product switch).
+ */
+export function useSetFlag(key: FlagKey, orgId: string | null, store: FlagsStore = flagsStore): boolean {
+  const scope: FlagScope = orgId ?? 'me'
+  useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot)
+  useEffect(() => store.watch(scope), [store, scope])
+  return store.isSetOn(scope, key)
+}
+
+/** `readOffByDefault` of `key` for the person, loaded and kept fresh while the component shows. */
+export function useFlagOffByDefault(key: FlagKey, orgId: string | null, store: FlagsStore = flagsStore): 'wait' | 'on' | 'off' {
+  const scope: FlagScope = orgId ?? 'me'
+  useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot)
+  useEffect(() => store.watch(scope), [store, scope])
+  return store.readOffByDefault(scope, key)
 }

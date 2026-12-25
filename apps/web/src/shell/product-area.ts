@@ -1,32 +1,42 @@
 /**
- * The two products of an organisation, Agents and Specs (ACC-1): which one a page belongs to, the last one a person
- * used in each organisation, and where `/` sends them because of it.
+ * The products of an organisation, Agents, Specs (ACC-1) and Studio (STU-1): which one a page belongs to, the last one
+ * a person used in each organisation, and where `/` sends them because of it.
  *
  * - `productAreaOf(path)`: `agents` for `/o/<slug>/agents` and everything under it (a workspace and its creation tab
- *   included), `specs` for `/o/<slug>/specs/…`; null for any other page (settings, the account, sign-in).
+ *   included), `specs` for `/o/<slug>/specs/…`, `studio` for `/o/<slug>/studio/…`; null for any other page (settings, the
+ *   account, sign-in).
  * - The last product is kept per person and organisation in this browser's `localStorage`
- *   (`nexgile.lastArea.<userId>.<orgId>`: `agents` or `specs`, no other data). Two people who share a browser each keep
+ *   (`nexgile.lastArea.<userId>.<orgId>`: `agents`, `specs` or `studio`, no other data). Two people who share a browser each keep
  *   their own. Storage that is missing or refuses only loses the convenience: `/` then opens the Agents home.
- * - `rootPathFor(session)`: `/` opens the home organisation's Specs home when the person last used Specs there and
- *   `specs.enabled` is on for that organisation, else its Agents home (`homePathFor`). With Specs stored and the
- *   organisation's flags not read yet, it reads them first (one `GET /api/v1/orgs/:orgId/flags`); a read that fails
- *   counts as on, as every flag of the web app does (`flags.ts`). Someone who belongs to no organisation and is a
+ * - `rootPathFor(session)`: `/` opens the home organisation's Specs or Studio home when the person last used it there and
+ *   its flag (`AREA_FLAGS`) is on for that organisation, else its Agents home (`homePathFor`). With one of them stored
+ *   and the organisation's flags not read yet, it reads them first (one `GET /api/v1/orgs/:orgId/flags`); a read that fails
+ *   counts as on, as every flag of the web app does (`flags.ts`), and Studio, which is off by default, is off as well
+ *   when the answer does not name it. Someone who belongs to no organisation and is a
  *   guest of one (SGN-2.2) goes to what it shared with them instead of `/welcome`.
  * - `orgHomePathFor(userId, org)`: the same choice for one organisation, for its short address `/o/<slug>`.
  */
 import { guestOrgs, type GuestOrgsStore } from '../guest/orgs'
 import { guestHomePath, guestSlugOfPath } from '../guest/paths'
+import type { FlagKey } from '@nexgile/platform-client'
 import { flagsStore, type FlagsStore } from './flags'
 import { homeOrgFor, homePathFor, type ShellSession } from './session'
 
-export type ProductArea = 'agents' | 'specs'
+export const PRODUCT_AREAS = ['agents', 'specs', 'studio'] as const
+export type ProductArea = (typeof PRODUCT_AREAS)[number]
+/** The products that a flag can turn off; Agents is always there. */
+export type FlaggedArea = Exclude<ProductArea, 'agents'>
 
-const AREA_PATH = /^\/o\/[^/]+\/(agents|specs)(?:\/|$)/
+const AREA_FLAGS: Readonly<Record<FlaggedArea, FlagKey>> = { specs: 'specs.enabled', studio: 'studio.enabled' }
 
-/** The product the page at `path` belongs to, or null when it belongs to neither. */
+const isArea = (value: string | null | undefined): value is ProductArea => PRODUCT_AREAS.some(area => area === value)
+
+const AREA_PATH = /^\/o\/[^/]+\/([^/]+)(?:\/|$)/
+
+/** The product the page at `path` belongs to, or null when it belongs to none. */
 export function productAreaOf(path: string): ProductArea | null {
   const area = AREA_PATH.exec(path)?.[1]
-  return area === 'agents' || area === 'specs' ? area : null
+  return isArea(area) ? area : null
 }
 
 /** The organisation slug of an organisation page (`/o/<slug>/…`), decoded; null elsewhere or when it does not decode. */
@@ -69,7 +79,7 @@ function safeStorage(): AreaStorage | null {
 export function lastAreaOf(userId: string, orgId: string, storage: AreaStorage | null = safeStorage()): ProductArea | null {
   try {
     const value = storage?.getItem(lastAreaKey(userId, orgId)) ?? null
-    return value === 'agents' || value === 'specs' ? value : null
+    return isArea(value) ? value : null
   } catch {
     return null
   }
@@ -85,9 +95,21 @@ export function rememberArea(userId: string, orgId: string, area: ProductArea, s
   }
 }
 
+type AreaFlags = Pick<FlagsStore, 'hasAnswer' | 'load' | 'isOn' | 'isSetOn'>
+
+/**
+ * Whether the organisation has the product. Specs is on unless the platform said it is off; Studio is off by default, so
+ * an answer must say that it is on. Without any answer (the read failed) both count as on, and the page itself says
+ * what is wrong.
+ */
+function areaIsOn(flags: AreaFlags, orgId: string, area: FlaggedArea): boolean {
+  const flag = AREA_FLAGS[area]
+  return area === 'studio' && flags.hasAnswer(orgId) ? flags.isSetOn(orgId, flag) : flags.isOn(orgId, flag)
+}
+
 export interface RootPathDeps {
   lastArea?: (userId: string, orgId: string) => ProductArea | null
-  flags?: Pick<FlagsStore, 'hasAnswer' | 'load' | 'isOn'>
+  flags?: AreaFlags
   guests?: Pick<GuestOrgsStore, 'load'>
 }
 
@@ -95,9 +117,9 @@ export interface RootPathDeps {
 export async function orgHomePathFor(userId: string, org: { orgId: string; slug: string }, deps: RootPathDeps = {}): Promise<string> {
   const flags = deps.flags ?? flagsStore
   let area = (deps.lastArea ?? lastAreaOf)(userId, org.orgId) ?? 'agents'
-  if (area === 'specs') {
+  if (area !== 'agents') {
     if (!flags.hasAnswer(org.orgId)) await flags.load(org.orgId)
-    if (!flags.isOn(org.orgId, 'specs.enabled')) area = 'agents'
+    if (!areaIsOn(flags, org.orgId, area)) area = 'agents'
   }
   return `/o/${encodeURIComponent(org.slug)}/${area}`
 }
@@ -112,6 +134,6 @@ export async function rootPathFor(session: ShellSession, deps: RootPathDeps = {}
   const flags = deps.flags ?? flagsStore
   const org = homeOrgFor(session)
   const stored = org ? (deps.lastArea ?? lastAreaOf)(session.user.id, org.orgId) : null
-  if (org && stored === 'specs' && !flags.hasAnswer(org.orgId)) await flags.load(org.orgId)
-  return homePathFor(session, { lastArea: () => stored, specsOn: orgId => flags.isOn(orgId, 'specs.enabled') })
+  if (org && stored !== null && stored !== 'agents' && !flags.hasAnswer(org.orgId)) await flags.load(org.orgId)
+  return homePathFor(session, { lastArea: () => stored, areaOn: (orgId, area) => areaIsOn(flags, orgId, area) })
 }

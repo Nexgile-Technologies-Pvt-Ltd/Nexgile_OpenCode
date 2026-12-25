@@ -45,7 +45,7 @@ function reportShellCrash(routes: readonly ShellRouteDefinition[], error: unknow
 export function guardPage(definition: ShellRouteDefinition, params: Record<string, string>, page: ReactNode): ReactNode {
   let content = page
   // Inside `OrgRoute`, so an organisation page's flag is read for that organisation
-  if (definition.flag) content = <FlagGate flag={definition.flag}>{content}</FlagGate>
+  if (definition.flag) content = <FlagGate flag={definition.flag} offByDefault={definition.flagOffByDefault ?? false}>{content}</FlagGate>
   // WEB-12: the route's title, inside OrgRoute for the organisation's name; a page's own title wins (titles.ts)
   content = <><ShellTitle titleKey={ROUTE_TITLE_KEYS[definition.name]} />{content}</>
   const orgPage = definition.pattern === ORG_PATTERN_PREFIX || definition.pattern.startsWith(`${ORG_PATTERN_PREFIX}/`)

@@ -1,14 +1,14 @@
 /**
- * Small pieces the Specs pages share (SPC-16): a link that moves within the shell without a reload, an error with
+ * Small pieces the Specs pages share (SPC-16): the shell's link, an error with
  * Retry, skeleton rows that hold the list's place while it loads (no layout shift), and the role words.
  */
-import type { AnchorHTMLAttributes, ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SpecsRole } from '@nexgile/platform-client'
 import { RequestError } from '../../notifications/RequestError'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
-import { navigateShell } from '../../shell/router'
 import type { SpecsProblem } from '../specs-errors'
+
+export { ShellLink } from '../../shell/ShellLink'
 
 export const ROLE_KEYS: Record<SpecsRole, string> = {
   owner: 'specs.members.role.owner',
@@ -16,25 +16,6 @@ export const ROLE_KEYS: Record<SpecsRole, string> = {
   editor: 'specs.members.role.editor',
   commenter: 'specs.members.role.commenter',
   viewer: 'specs.members.role.viewer',
-}
-
-/** A same-origin link of the shell: a plain click moves without a reload; Ctrl, Cmd, Shift or a middle click open a tab. */
-export function ShellLink({ href, onClick, children, className = '', ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { href: string; children: ReactNode }) {
-  return (
-    <a
-      href={href}
-      className={`rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${className}`}
-      onClick={(event) => {
-        onClick?.(event)
-        if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
-        event.preventDefault()
-        navigateShell(href)
-      }}
-      {...rest}
-    >
-      {children}
-    </a>
-  )
 }
 
 /** An error's sentence, with Retry when `onRetry` is given. A 401 (`silent`) shows nothing. */

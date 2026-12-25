@@ -7,7 +7,7 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { build, type Rollup } from 'vite'
-import { bundleReport, chunksWithDevRunnerMarker, DEV_RUNNER_MARKER_TEXT, devEndpointHostsProblem, findForbiddenWebModules, webBuildGuards } from '../guards'
+import { bundleReport, chunksWithDevRunnerMarker, DEV_RUNNER_MARKER_TEXT, devEndpointHostsProblem, findForbiddenWebModules, studioAtStart, webBuildGuards } from '../guards'
 
 const FIXTURES = resolve(import.meta.dir, 'fixtures')
 
@@ -62,11 +62,12 @@ describe('chunksWithDevRunnerMarker', () => {
 describe('bundleReport', () => {
   test('the shell entry and its static imports, the app group, the locale chunk loaded at start on its own line, and the app\'s locale chunk', () => {
     const bundle = {
-      'assets/index.js': chunk('assets/index.js', 'entry'.repeat(10), { isEntry: true, imports: ['assets/shared.js', 'assets/locale-en-Abc123.js'], dynamicImports: ['assets/locale-en-app-Def456.js', 'assets/locale-en-specs-Ghi789.js'] }),
+      'assets/index.js': chunk('assets/index.js', 'entry'.repeat(10), { isEntry: true, imports: ['assets/shared.js', 'assets/locale-en-Abc123.js'], dynamicImports: ['assets/locale-en-app-Def456.js', 'assets/locale-en-specs-Ghi789.js', 'assets/locale-en-studio-Jkl012.js'] }),
       'assets/shared.js': chunk('assets/shared.js', 'shared'),
       'assets/locale-en-Abc123.js': chunk('assets/locale-en-Abc123.js', 'locale'.repeat(100)),
       'assets/locale-en-app-Def456.js': chunk('assets/locale-en-app-Def456.js', 'app-locale'.repeat(50), { isDynamicEntry: true }),
       'assets/locale-en-specs-Ghi789.js': chunk('assets/locale-en-specs-Ghi789.js', 'specs-locale'.repeat(10), { isDynamicEntry: true }),
+      'assets/locale-en-studio-Jkl012.js': chunk('assets/locale-en-studio-Jkl012.js', 'studio-locale', { isDynamicEntry: true }),
       'assets/AppRoot.js': chunk('assets/AppRoot.js', 'app'.repeat(20), {
         isDynamicEntry: true,
         imports: ['assets/shared.js', 'assets/app-vendor.js'],
@@ -83,7 +84,36 @@ describe('bundleReport', () => {
     expect(report.appLocales.files).toEqual(['assets/locale-en-app-Def456.js'])
     expect(report.appLocales.bytes).toBe(500)
     expect(report.specsLocales.files).toEqual(['assets/locale-en-specs-Ghi789.js'])
+    expect(report.studioLocales.files).toEqual(['assets/locale-en-studio-Jkl012.js'])
     expect(report.shell.js.gzipBytes).toBeGreaterThan(0)
+  })
+})
+
+describe('studioAtStart (STU-1)', () => {
+  const bundle = (over: Record<string, Partial<Rollup.OutputChunk> & { code?: string }> = {}) => {
+    const chunks: Record<string, Rollup.OutputChunk> = {
+      'assets/index.js': chunk('assets/index.js', "t('web.titles.studio'); on('studio.enabled'); may('studio.project.view')", { isEntry: true, imports: ['assets/shared.js', 'assets/locale-en-Abc123.js'], dynamicImports: ['assets/studio.js', 'assets/locale-en-studio-Jkl012.js'], moduleIds: ['/repo/apps/web/src/main.tsx'] }),
+      'assets/shared.js': chunk('assets/shared.js', 'shared'),
+      'assets/locale-en-Abc123.js': chunk('assets/locale-en-Abc123.js', String.raw`JSON.parse("{\"web.titles.studio\":\"Studio\"}")`),
+      'assets/studio.js': chunk('assets/studio.js', "t('studio.home.title')", { isDynamicEntry: true, moduleIds: ['/repo/apps/web/src/studio/routes.tsx'] }),
+      'assets/locale-en-studio-Jkl012.js': chunk('assets/locale-en-studio-Jkl012.js', String.raw`JSON.parse("{\"studio.home.title\":\"Studio\"}")`, { isDynamicEntry: true }),
+    }
+    for (const [name, change] of Object.entries(over)) chunks[name] = { ...chunks[name]!, ...change }
+    return chunks as unknown as Rollup.OutputBundle
+  }
+
+  test('nothing while Studio is only in its own chunks; its switch, its rights and its place in the menu are the shell\'s', () => {
+    expect(studioAtStart(bundle())).toEqual([])
+  })
+
+  test('a module of Studio in a chunk of the start is named, and so is a text of Studio in the start\'s code or strings', () => {
+    expect(studioAtStart(bundle({ 'assets/shared.js': { moduleIds: ['/repo/apps/web/src/studio/paths.ts'] } }))).toEqual(['/repo/apps/web/src/studio/paths.ts (in assets/shared.js)'])
+    expect(studioAtStart(bundle({ 'assets/index.js': { code: 't("studio.home.title")' } }))).toEqual(['the text studio.home.title (in assets/index.js)'])
+    expect(studioAtStart(bundle({ 'assets/locale-en-Abc123.js': { code: String.raw`JSON.parse("{\"studio.home.title\":\"Studio\"}")` } }))).toEqual(['the text studio.home.title (in assets/locale-en-Abc123.js)'])
+    expect(studioAtStart(bundle({ 'assets/index.js': { code: 't(`studio.home.${id}`)' } }))).toEqual(['the text studio.home. (in assets/index.js)'])
+    expect(studioAtStart(bundle({ 'assets/index.js': { code: "t('studio.count')" } }), ['studio.count_one', 'studio.count_other'])).toEqual(['the text studio.count (in assets/index.js)'])
+    // Studio imported statically by the entry
+    expect(studioAtStart(bundle({ 'assets/index.js': { imports: ['assets/studio.js'] } }))).toEqual(['/repo/apps/web/src/studio/routes.tsx (in assets/studio.js)', 'the text studio.home.title (in assets/studio.js)'])
   })
 })
 

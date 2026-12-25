@@ -1,0 +1,139 @@
+/**
+ * The start page of Studio, `/o/:orgSlug/studio` (STU-1): what Studio is for, that nothing was made in it yet, and what the
+ * person may do there, as `GET …/studio` says for their role. It also says when no release could be approved: whoever
+ * edited a version cannot approve its release, so an organisation with one owner or admin needs another one, and a personal
+ * space has nobody else.
+ *
+ * Studio turned off while the page is open: the call answers 403 `feature_disabled`, the page says so, and the tab's flags are
+ * read again, which takes Studio out of the product switch.
+ */
+import { useEffect, useMemo, useSyncExternalStore, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Bot, Check, Minus } from 'lucide-react'
+import { roleAllows, type StudioAction, type StudioHome } from '@nexgile/platform-client'
+import { RequestError } from '../notifications/RequestError'
+import { Notice, SecondaryButton } from '../pages/page-parts'
+import { settingsPath } from '../settings/registry'
+import { FeatureDisabledPage } from '../shell/FlagGate'
+import { flagsStore } from '../shell/flags'
+import { useCurrentOrg } from '../shell/OrgRoute'
+import { usePageHeadingFocus } from '../shell/page-heading'
+import { platform } from '../shell/platform'
+import { ShellLink } from '../shell/ShellLink'
+import { StudioHomeStore, type StudioClient, type StudioHomeSnapshot } from './home-store'
+import { studioProblem } from './studio-errors'
+
+/** The rights in the order of the work, each with its sentence. */
+const RIGHTS = Object.entries({
+  'studio.project.view': 'studio.home.rights.view',
+  'studio.project.create': 'studio.home.rights.create',
+  'studio.package.edit': 'studio.home.rights.edit',
+  'studio.entry.approve': 'studio.home.rights.approveEntry',
+  'studio.release.approve': 'studio.home.rights.approveRelease',
+  'studio.runtime.manage': 'studio.home.rights.manageRuntime',
+} satisfies Record<StudioAction, string>) as [StudioAction, string][]
+
+export interface StudioHomeViewProps {
+  snapshot: StudioHomeSnapshot
+  orgSlug: string
+  /** Whether the person may invite a second owner or admin (the Members page is theirs). */
+  mayInvite: boolean
+  onRetry(): void
+}
+
+function Rights({ home }: { home: StudioHome }) {
+  const { t } = useTranslation()
+  return (
+    <section aria-labelledby="studio-rights-heading" className="rounded-xl border border-border bg-raised p-4 shadow-lift-1 sm:p-5" data-studio-rights="">
+      <h2 id="studio-rights-heading" className="text-label-lg font-semibold">{t('studio.home.rights.title')}</h2>
+      <ul className="mt-3 flex flex-col gap-2">
+        {RIGHTS.map(([action, key]) => {
+          const has = home.actions.includes(action)
+          const Icon = has ? Check : Minus
+          return (
+            <li key={action} className={`flex min-w-0 items-start gap-2 text-label ${has ? '' : 'text-muted-foreground'}`} data-studio-right={action} data-has={has}>
+              <Icon aria-hidden="true" className={`mt-0.5 size-4 shrink-0 ${has ? 'text-success' : ''}`} />
+              <span className="min-w-0 [overflow-wrap:anywhere]">
+                <span className="sr-only">{has ? t('studio.home.rights.yes') : t('studio.home.rights.no')} </span>
+                {t(key)}
+              </span>
+            </li>
+          )
+        })}
+      </ul>
+    </section>
+  )
+}
+
+/** Why no release could be approved here; nothing while one could. */
+function ApprovalNote({ home, orgSlug, mayInvite }: { home: StudioHome; orgSlug: string; mayInvite: boolean }) {
+  const { t } = useTranslation()
+  if (home.releaseApproval === 'possible') return null
+  return (
+    <div data-studio-approval={home.releaseApproval}>
+      <Notice tone="info">
+        {home.releaseApproval === 'personal_space' ? t('studio.home.approval.personalSpace') : t('studio.home.approval.oneApprover')}
+        {home.releaseApproval === 'one_approver' && mayInvite && (
+          <> <ShellLink href={settingsPath(orgSlug, 'members')} className="font-medium text-accent underline">{t('studio.home.approval.invite')}</ShellLink></>
+        )}
+      </Notice>
+    </div>
+  )
+}
+
+function Problem({ error, reading, onRetry }: { error: unknown; reading: boolean; onRetry(): void }): ReactNode {
+  const { t } = useTranslation()
+  const problem = studioProblem(error)
+  if (problem.silent) return null
+  return (
+    <div className="flex flex-col items-start gap-2" data-studio-problem={problem.key}>
+      <RequestError problem={problem} />
+      <SecondaryButton onClick={onRetry} disabled={reading}>{t('common.retry')}</SecondaryButton>
+    </div>
+  )
+}
+
+export function StudioHomeView({ snapshot, orgSlug, mayInvite, onRetry }: StudioHomeViewProps) {
+  const { t } = useTranslation()
+  const heading = usePageHeadingFocus()
+  const { home, error, reading } = snapshot
+  const mayCreate = home?.actions.includes('studio.project.create') === true
+  return (
+    <div className="mx-auto flex w-full max-w-4xl flex-col gap-5 px-4 py-6 font-sans text-foreground sm:px-6 sm:py-8" data-studio-home="" data-ready={home ? '' : undefined}>
+      <header className="flex min-w-0 flex-col gap-1.5">
+        <h1 ref={heading} tabIndex={-1} className="text-title font-semibold outline-none">{t('studio.home.title')}</h1>
+        <p className="max-w-2xl text-label text-muted-foreground">{t('studio.home.intro')}</p>
+      </header>
+      {error !== null && <Problem error={error} reading={reading} onRetry={onRetry} />}
+      {!home && error === null && <p role="status" className="text-label text-muted-foreground">{t('studio.home.loading')}</p>}
+      {home && (
+        <>
+          <section aria-labelledby="studio-empty-heading" className="flex flex-col items-center gap-3 rounded-2xl border border-border bg-raised px-4 py-6 text-center shadow-lift-1 sm:px-8 sm:py-10" data-studio-empty="">
+            <span className="grid size-12 place-items-center rounded-2xl border border-accent/15 bg-accent-tint text-accent">
+              <Bot aria-hidden="true" className="size-6" strokeWidth={1.75} />
+            </span>
+            <div className="flex max-w-md flex-col gap-2">
+              <h2 id="studio-empty-heading" className="text-label-lg font-semibold">{t('studio.home.emptyTitle')}</h2>
+              <p className="text-label text-muted-foreground">{mayCreate ? t('studio.home.emptyCreate') : t('studio.home.emptyView')}</p>
+            </div>
+          </section>
+          <ApprovalNote home={home} orgSlug={orgSlug} mayInvite={mayInvite} />
+          <Rights home={home} />
+        </>
+      )}
+    </div>
+  )
+}
+
+export default function StudioHomePage({ client = platform }: { client?: StudioClient }) {
+  const org = useCurrentOrg()
+  const store = useMemo(() => new StudioHomeStore(client, org.orgId), [client, org.orgId])
+  const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
+  useEffect(() => void store.read(), [store])
+  const switchedOff = snapshot.error !== null && studioProblem(snapshot.error).switchedOff === true
+  useEffect(() => {
+    if (switchedOff) void flagsStore.load(org.orgId)
+  }, [switchedOff, org.orgId])
+  if (switchedOff) return <FeatureDisabledPage flag="studio.enabled" />
+  return <StudioHomeView snapshot={snapshot} orgSlug={org.slug} mayInvite={!org.personal && roleAllows(org.role, 'member.invite')} onRetry={() => void store.read()} />
+}
