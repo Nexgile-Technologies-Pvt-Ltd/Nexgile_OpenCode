@@ -183,6 +183,36 @@ describe('activate', () => {
     expect((await events()).at(-1)!.details).toMatchObject({ version: '1.0.0', before: { version: '1.1.0' }, reason: 'The new one books twice.' })
   })
 
+  test('two people bring back the same retired release at the same moment: it is active, and it starts runs', async () => {
+    await connect()
+    const { release } = await installed(await testRelease(key))
+    for (let round = 0; round < 15; round++) {
+      await releases.retire({ areaId: area, releaseId: release.id, ...by })
+      const results = await Promise.all([undefined, null, null].map((instead) => releases.activate({ areaId: area, releaseId: release.id, ...(instead === null && { instead }), ...by })))
+      expect(results.map(({ kind }) => kind)).toEqual(['active', 'active', 'active'])
+      expect(await inArea((tx) => releaseForNewRun(tx, 'refund'))).toMatchObject({ kind: 'ready', release: { state: 'installed' } })
+    }
+  })
+
+  test('deleted while somebody installs or activates it: each of them hears what is true, and no file stays without a release', async () => {
+    await connect()
+    const archive = await testRelease(key)
+    for (let round = 0; round < 25; round++) {
+      const { release } = await installed(archive)
+      const [removed, again, active] = await Promise.all([
+        releases.remove({ areaId: area, releaseId: release.id, ...by }), install(archive), round % 2 === 0 ? releases.activate({ areaId: area, releaseId: release.id, ...by }) : null,
+      ])
+      expect(again).toMatchObject({ kind: 'installed', release: { version: '1.0.0', state: 'installed' } })
+      expect([removed.kind, active?.kind ?? null]).toBeOneOf([['removed', null], ['removed', 'refused'], ['refused', 'active']])
+      const there = await inArea((tx) => listReleases(tx))
+      expect([there.length, await objects()]).toBeOneOf([[0, 0], [1, 1]])
+      for (const { id } of there) {
+        await releases.retire({ areaId: area, releaseId: id, ...by })
+        await releases.remove({ areaId: area, releaseId: id, ...by })
+      }
+    }
+  })
+
   test.each([['', 'Say why'], ['   ', 'Say why'], ['x'.repeat(1001), 'too long'], ['a\u0000b', 'cannot be saved']])('a reason %p changes nothing', async (reason, says) => {
     await connect()
     const { release } = await installed(await testRelease(key))
@@ -318,6 +348,66 @@ describe('keys', () => {
     expect(await after.followKeys(area)).toEqual({ takenBack: [], trustedAgain: [] })
   })
 
+  test('a company changes its key: the same files, signed with the next one before the old one is revoked, and nothing stops', async () => {
+    await connect()
+    const [old, next] = [await testKey('Old'), await testKey('Next')]
+    const during = releasesWith([old.trust, next.trust])
+    const { release } = await installed(await testRelease(old), during)
+    await during.activate({ areaId: area, releaseId: release.id, ...by })
+    await addTestRun(t.store, area, { releaseId: release.id })
+    const newer = await testRelease(next, { signedAt: new Date('2026-12-28T10:00:00Z') })
+    // two pipelines at the same moment, and the watched folder finds both files after each start
+    const both = await Promise.all([installed(newer, during), installed(newer, during)])
+    expect(both).toMatchObject(Array(2).fill({ isNew: false, release: { id: release.id, state: 'installed', signer: 'Next', signedAt: new Date('2026-12-28T10:00:00Z') } }))
+    for (const file of [await testRelease(old), newer]) expect((await installed(file, during)).release.signer).toBe('Next')
+    expect((await events()).filter(({ type }) => type === 'release.signed_again')).toMatchObject([{ actor: MIA, details: { releaseId: release.id, signer: 'Next' } }])
+
+    const after = releasesWith([{ ...old.trust, state: 'revoked' }, next.trust])
+    expect(await after.followKeys(area)).toEqual({ takenBack: [], trustedAgain: [] })
+    expect(await inArea((tx) => releaseForNewRun(tx, 'refund'))).toMatchObject({ kind: 'ready' })
+    expect((await after.open(area, release.digest)).manifest.version).toBe('1.0.0')
+    expect(await stops()).toEqual([])
+    // it was the wrong one: the file with the old key counts again when that is the one that is trusted
+    const back = releasesWith([old.trust, { ...next.trust, state: 'revoked' }])
+    expect((await back.followKeys(area)).takenBack).toHaveLength(1)
+    expect(await installed(await testRelease(old), back)).toMatchObject({ release: { id: release.id, state: 'installed', signer: 'Old' } })
+    expect(await stops()).toEqual([])
+  })
+
+  test('one that Studio took back, or that a person has retired, is not brought back by its key', async () => {
+    await connect()
+    const [active, unused] = [(await installed(await testRelease(key))).release, (await installed(await testRelease(key, { version: '1.1.0' }))).release]
+    await releases.activate({ areaId: area, releaseId: active.id, ...by })
+    await releases.retire({ areaId: area, releaseId: unused.id, actor: MIA, reason: 'It books twice.' })
+    const revoked = releasesWith([{ ...key.trust, state: 'revoked' }])
+    expect((await revoked.followKeys(area)).takenBack).toHaveLength(2)
+    expect((await revoked.takeBack(area, [active.digest])).map(({ id }) => id)).toEqual([active.id])
+    expect(await revoked.takeBack(area, [active.digest])).toEqual([])
+    expect(await inArea((tx) => releaseForNewRun(tx, 'refund'))).toEqual({ kind: 'none' })
+    // nobody trusts its key, whatever Studio says
+    expect(await revoked.activate({ areaId: area, releaseId: active.id, ...by })).toMatchObject({ kind: 'refused', reason: 'release_revoked' })
+    expect((await inArea((tx) => getRelease(tx, active.id)))!.state).toBe('revoked')
+
+    expect((await releases.followKeys(area)).trustedAgain.map(({ version, state }) => `${version} ${state}`).sort()).toEqual(['1.0.0 retired', '1.1.0 retired'])
+    const states = Object.fromEntries((await inArea((tx) => listReleases(tx))).map(({ version, state, stateReason }) => [version, [state, stateReason]]))
+    expect(states).toEqual({ '1.0.0': ['retired', 'It was taken back in Studio.'], '1.1.0': ['retired', 'It books twice.'] })
+    expect((await events()).filter(({ type }) => type === 'release.retired')).toHaveLength(2)
+    expect(await releases.activate({ areaId: area, releaseId: unused.id, ...by })).toMatchObject({ kind: 'active', release: { state: 'installed' } })
+  })
+
+  test('a key is revoked at the moment in which somebody activates its release: it never takes a run', async () => {
+    await connect()
+    const { release } = await installed(await testRelease(key))
+    const revoked = releasesWith([{ ...key.trust, state: 'revoked' }])
+    for (let round = 0; round < 30; round++) {
+      await releases.followKeys(area)
+      await releases.retire({ areaId: area, releaseId: release.id, ...by })
+      await Promise.all([revoked.followKeys(area), releases.activate({ areaId: area, releaseId: release.id, ...by }), round % 3 === 0 && releases.retire({ areaId: area, releaseId: release.id, ...by })])
+      expect((await inArea((tx) => getRelease(tx, release.id)))!.state).toBe('revoked')
+      expect((await inArea((tx) => releaseForNewRun(tx, 'refund'))).kind).not.toBe('ready')
+    }
+  })
+
   test('a key that is gone from the settings counts like a revoked one, and one that comes back is trusted again', async () => {
     const { release } = await installed(await testRelease(key))
     const idle = (await installed(await testRelease(key, { version: '1.2.0' }))).release
@@ -347,10 +437,11 @@ describe('keys', () => {
     expect(await activeId()).toBeNull()
     expect((await events()).at(-1)).toMatchObject({ type: 'release.retired', details: { releaseId: release.id, wasActive: true } })
     expect((await inArea((tx) => listTroubles(tx))).find(({ code }) => code === 'release.taken_back')!.message).toBe('refund 1.0.0 was taken back in Studio. Nothing new starts with it. No run of it is open. Activate another version.')
-    // when the key is trusted again, the release may be used, and is not active by itself
+    // when the key is trusted again, it is one that was taken back: not active by itself, and an operator can activate it
     await releases.followKeys(area)
-    expect(await inArea((tx) => getRelease(tx, release.id))).toMatchObject({ state: 'installed' })
+    expect(await inArea((tx) => getRelease(tx, release.id))).toMatchObject({ state: 'retired', stateReason: 'It was taken back in Studio.' })
     expect(await activeId()).toBeNull()
+    expect(await releases.activate({ areaId: area, releaseId: release.id, ...by })).toMatchObject({ kind: 'active' })
   })
 
   test.each([['retire', 'installed'], ['activate', 'installed'], ['activate', 'retired']] as const)('a key that is revoked while somebody presses "%s" at a release that is %s: it stays revoked', async (press, state) => {

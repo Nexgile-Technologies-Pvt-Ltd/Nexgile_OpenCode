@@ -73,6 +73,14 @@ const toRelease = (row: RawRelease): ReleaseRow => ({
   isDraft: row.is_draft,
 })
 
+/**
+ * Whoever changes a release of this area at the same moment waits for the end of this transaction: what is read about releases after it stays true
+ * until then. Call it first. A run that starts or goes on does not take it; it holds the row of its release.
+ */
+export async function lockReleases(tx: AreaTx): Promise<void> {
+  await sqlOf(tx)`select pg_advisory_xact_lock(hashtextextended(${`releases:${tx.area}`}, 0))`
+}
+
 /** Installs a release. The version that is there already is answered instead: with another digest it is another package. */
 export async function addRelease(tx: AreaTx, release: NewRelease): Promise<{ isAdded: true } | { isAdded: false; there: ReleaseRow }> {
   const rows = await sqlOf(tx)`
@@ -170,19 +178,18 @@ export async function listReleasesInUse(tx: AreaTx): Promise<ReleaseInUse[]> {
  * False: there is no such release, or this is its state already, or `from` is not. A person says from which state they lead it to another one:
  * at that very moment its key may be revoked, and what they do must not take that away.
  */
-export async function setReleaseState(tx: AreaTx, releaseId: string, state: ReleaseState, reason: string, from: ReleaseState | null = null): Promise<boolean> {
+export async function setReleaseState(tx: AreaTx, releaseId: string, state: ReleaseState, reason: string | null, from: ReleaseState | null = null): Promise<boolean> {
   return (await sqlOf(tx)`
     update releases set state = ${state}, state_reason = ${reason}
     where area_id = ${tx.area} and id = ${releaseId} and state <> ${state} and (${from}::text is null or state = ${from}) returning id`).length > 0
 }
 
-/** The same files with the signature of another key, after the first one was revoked. */
-export async function signReleaseAgain(tx: AreaTx, releaseId: string, signed: Pick<NewRelease, 'signer' | 'signedAt' | 'statement' | 'archive' | 'keyIds'>): Promise<boolean> {
-  const rows = await sqlOf(tx)`
+/** The same files with another signature. Its state is another question. */
+export async function signReleaseAgain(tx: AreaTx, releaseId: string, signed: Pick<NewRelease, 'signer' | 'signedAt' | 'statement' | 'archive' | 'keyIds'>): Promise<void> {
+  await sqlOf(tx)`
     update releases set signer = ${signed.signer}, signed_at = ${signed.signedAt}, statement = ${JSON.stringify(signed.statement)}::text::jsonb, archive_digest = ${signed.archive.digest}, archive_size = ${signed.archive.size},
-      key_ids = array(select jsonb_array_elements_text(${JSON.stringify(signed.keyIds)}::text::jsonb)), state = 'installed', state_reason = null
-    where area_id = ${tx.area} and id = ${releaseId} and state = 'revoked' returning id`
-  return rows.length > 0
+      key_ids = array(select jsonb_array_elements_text(${JSON.stringify(signed.keyIds)}::text::jsonb))
+    where area_id = ${tx.area} and id = ${releaseId}`
 }
 
 /** Deletes a release that no run ever used and that is not active. False: it is needed, or not there. */
@@ -212,6 +219,14 @@ export async function getActiveRelease(tx: AreaTx, packageName: string): Promise
 /** Whether this release was active here at any time: the record of the area says so. */
 export async function wasReleaseActive(tx: AreaTx, releaseId: string): Promise<boolean> {
   return (await sqlOf(tx)`select 1 from area_events where area_id = ${tx.area} and type = 'release.activated' and details ->> 'releaseId' = ${releaseId} limit 1`).length > 0
+}
+
+/** Why this release was retired, or null when nobody has retired it since it was installed or activated: for one whose state says something else. */
+export async function whyRetired(tx: AreaTx, releaseId: string): Promise<string | null> {
+  const [last] = await sqlOf(tx)<{ type: string; reason: string | null }>`
+    select type, details ->> 'reason' as reason from area_events
+    where area_id = ${tx.area} and type in ('release.activated', 'release.retired') and details ->> 'releaseId' = ${releaseId} order by number desc limit 1`
+  return last?.type === 'release.retired' ? (last.reason ?? '') : null
 }
 
 /** When this release was taken back the last time, or null. */

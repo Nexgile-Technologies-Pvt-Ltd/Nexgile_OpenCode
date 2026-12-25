@@ -417,3 +417,54 @@ test('the object store is away while a release comes: the answer names it and no
   }
   expect(await call(program, server, 'POST', at, file)).toMatchObject({ status: 201 })
 })
+
+test('a company changes its key while cases wait: nothing stops, and each case ends as the release says that it began with; two people step back at once', async () => {
+  const mine = { first: { version: '8.6.0', add: FILES }, second: { version: '8.7.0', add: { ...FILES, ...LOW_LIMIT } } }
+  const first = await activated(mine.first)
+  const old = [await start(null, 'patient', '81.00'), await start(null, 'patient', '82.00')]
+  const second = await activated(mine.second)
+  const young = [await start(null, 'patient', '83.00')]
+  await areAll([...old, ...young], 'waiting')
+  const revoked = async () => ((await call(program, operator, 'GET', '/api/v1/areas/finance/troubles')).body.troubles as any[]).filter(({ code, about }) => code === 'release.revoked' && [first, second].includes(about.release))
+
+  // 1. the new key beside the old one
+  const next = await testKey('Next')
+  await writeFile(join(t.folder, 'next-key.pem'), next.trust.public_key)
+  const startWith = async (old: string) => {
+    await program.stop()
+    program = await t.start({ env: {}, clock: quick, connectionsIn: 'database' }, t.settings((text) => `${text}releases:\n  keys:\n    - { name: Test, publicKey: { file: ./release-key.pem }, state: ${old} }\n    - { name: Next, publicKey: { file: ./next-key.pem } }\n`))
+  }
+  await startWith('active')
+  // 2. the same files with it, also by a pipeline that sends them twice. The one with the old key comes once more, and changes nothing
+  const signedAt = new Date('2026-12-28T10:00:00Z')
+  for (const [id, options] of [[first, mine.first], [second, mine.second]] as const) {
+    for (const file of [await testRelease(next, { ...options, signedAt }), await testRelease(next, { ...options, signedAt }), await newRelease(options)]) {
+      expect(await call(program, server, 'POST', at, file)).toMatchObject({ status: 200, body: { release: { id, signer: 'Next', state: 'installed' } } })
+    }
+  }
+  expect((await events()).filter(({ type, details }) => type === 'release.signed_again' && [first, second].includes(String(details.releaseId)))).toHaveLength(2)
+  // 3. nobody trusts the old one any more
+  await startWith('revoked')
+  expect(await revoked()).toEqual([])
+  expect((await call(program, operator, 'GET', '/api/v1/areas/finance/stops')).body.stops).toEqual([])
+  expect(await call(program, server, 'POST', at, await newRelease({ version: '8.8.0' }))).toMatchObject({ status: 400, body: { error: { reason: 'key_revoked' } } })
+  // Studio takes the active one back while its case waits: nothing new starts, and the case goes on. An operator can bring it back
+  const { digest } = (await call(program, operator, 'GET', `${at}/${second}`)).body
+  expect(await program.runtime.releases.takeBack('finance', [digest])).toMatchObject([{ id: second }])
+  expect((await call(program, operator, 'GET', `${at}/${second}`)).body).toMatchObject({ state: 'retired', isActive: false, openRuns: 1 })
+  for (const amount of ['81.00', '83.00']) expect(await sayGo(amount, `go-${amount}`)).toBe(1)
+  await areAll([old[0]!, ...young], 'done')
+  expect([await rowOf(old[0]!), await rowOf(young[0]!)]).toEqual(['paid', 'too-much'])
+
+  expect(await call(program, operator, 'POST', `${at}/${second}/activate`, { reason: 'It is right here.' })).toMatchObject({ status: 200, body: { release: { isActive: true } } })
+
+  // then it is wrong all the same, and two people bring the old one back, which somebody has retired
+  expect((await call(program, operator, 'POST', `${at}/${first}/retire`, { reason: 'Old' })).status).toBe(200)
+  const back = await Promise.all([1, 2].map(() => call(program, operator, 'POST', `${at}/${first}/activate`, { reason: 'The new one pays too little.', instead: second })))
+  expect(back.map(({ status, body }) => [status, body.release.version, body.release.isActive])).toEqual(Array(2).fill([200, '8.6.0', true]))
+  const again = await start(null)
+  expect(await sayGo('82.00', 'go-82.00')).toBe(1)
+  await areAll([again, old[1]!], 'done')
+  expect([await rowOf(again), await rowOf(old[1]!)]).toEqual(['paid', 'paid'])
+  expect((await rowsOf([...old, ...young, again])).map(({ releaseId }) => releaseId)).toEqual([first, first, second, first])
+}, 60_000)

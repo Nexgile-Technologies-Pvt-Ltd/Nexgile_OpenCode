@@ -158,15 +158,15 @@ export async function markToldRun(tx: AreaTx, { runId, step, stopId }: StoppedPl
 }
 
 /**
- * Stops that hold although nothing is left that they could stop: the one run is over, or every run of a release that was taken back. Such a
- * release gets no new ones; one that is trusted does, so its stop stays.
+ * Stops that hold although nothing is left that they could stop: the one run is over, or every run of a release that was taken back, or
+ * the release is deleted. A release that is trusted gets new runs, so its stop stays.
  */
 export async function listIdleStops(tx: AreaTx): Promise<Array<Pick<StopRow, 'id' | 'covers' | 'target'>>> {
   return all(await sqlOf(tx)<Pick<StopRow, 'id' | 'covers' | 'target'>>`
     select id, covers, target from stops s
     where area_id = ${tx.area} and ended_at is null and case covers
       when 'run' then exists (select 1 from runs r where r.area_id = s.area_id and r.id = s.target and r.ended_at is not null)
-      when 'release' then exists (select 1 from releases v where v.area_id = s.area_id and v.id = s.target and v.state = 'revoked')
+      when 'release' then not exists (select 1 from releases v where v.area_id = s.area_id and v.id = s.target and v.state <> 'revoked')
         and not exists (select 1 from runs r where r.area_id = s.area_id and r.release_id = s.target and r.ended_at is null)
       else false
     end

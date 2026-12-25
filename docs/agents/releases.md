@@ -88,7 +88,19 @@ Every release carries the [report of its tests](test-report.md). When somebody a
 - **The reserve model** answers only for a release whose report has a [passed part with exactly this model](test-report.md#a-reserve-model).
 - An area with `forTests` asks none of this, except for the reserve model.
 
+When the tests of a version that is installed here are too old, let them run again, [sign the same files again](#sign-the-same-files-again) with the new report, and install that file. It needs no new version.
+
 Two things the Runtime cannot see: a case that was added after the release was made, and a new model that the vendor gives out under the old name. The second is why tests count for 90 days only.
+
+## Sign the same files again
+
+The files of a version never change, and its signature can. Install a release with the same files and another signature, in any of the four ways. It takes the place of the one that is there when it was signed later, or when nobody trusts the key of the old one any more. The release keeps its id, its place as the active one, its state and its runs, and the record has the event `release.signed_again`. An earlier file that comes once more, for example from the watched folder after a start of the program, changes nothing.
+
+There are two reasons to do it. One is a report of new tests. The other is a new key. In this order, no run stops:
+
+1. Write the new key into `releases.keys`, and leave the old one as it is. Start each program of the Runtime again. A program that does not know the new key yet cannot open what is signed with it.
+2. Sign each release that is active, that has open runs, or that you may step back to, with the new key, and install these files. `GET /releases` shows the `signer` of each one.
+3. Write `state: revoked` to the old key, and start the programs again. What nobody has signed with the new key stops now, as the next section says.
 
 ## When a key is revoked
 
@@ -98,8 +110,8 @@ Write `state: revoked` to the key, or take it out of the settings, and start the
 - **Its open runs stop** before their next step, and an operator decides. All operators of the area get an email at once. The program sets one [stop](stops.md) of the release, so there is one decision for all of its runs: take the stop away (`DELETE /stops/<stop>` with a reason) and they go on to their end with the release that they began with, or end them with a stop of the form `end`, `{ "covers": "release", "id": "<release>", "form": "end", "reason": "…" }`. To end only some, cancel these first. What a run has done can be [taken back](gateway.md#taking-an-action-back) meanwhile.
 - **A run that had failed before** is not open, so it asks nobody. When an operator lets its step [try again](console.md#trying-a-failed-step-again), it is an open one again and stops in the same way, unless an operator has let the runs of this release go on since the key was revoked. When the last word was to end them, or the stop ended by itself with the last open run, an operator decides again.
 - With several signatures, one trusted key is enough.
-- **The same files, signed with another key,** are installed like a new release, and the old one goes on with its id, its place as the active one and its runs (`release.signed_again`). Its stop is taken away. So a stolen key costs one more signature, and not a new version.
-- A key that is trusted again brings its releases back (`release.trusted_again`), and their runs go on. A stop that a person has set stays.
+- **[The same files, signed with another key](#sign-the-same-files-again),** bring the release back with everything that belongs to it, and the program takes its stop away. So a stolen key costs one more signature, and not a new version.
+- A key that is trusted again brings its releases back (`release.trusted_again`), and their runs go on. Each is what it was before: one that was retired is a retired one. A stop that a person has set stays.
 - A key whose `validUntil` is over takes nothing back.
 
 Pages and records of old runs stay readable: the names of their steps come from the release that was installed, whose files are held to its digest.
@@ -123,4 +135,4 @@ Below `/api/v1/areas/<area>`, described in [runtime-openapi.json](runtime-openap
 
 ## For developers
 
-`StoredReleases` in `packages/agent-runtime/src/releases` does all of this. A run opens its package with `open(areaId, digest)`, which checks the archive against its digests each time that a process reads it, keeps it, and waits while the database or the object store is away. The gateway and the pages take `load`, which answers null in place of an error for people. `releaseForNewRun` of the store says which release a new run takes, and holds it until the transaction ends.
+`StoredReleases` in `packages/agent-runtime/src/releases` does all of this. Whatever changes a release takes `lockReleases` first, so there is one after the other in each area; a start holds only the rows of the release that it takes. `any-order.integration.ts` does all of this in random order and holds it against `plain-releases.ts`, which says what this page says. A run opens its package with `open(areaId, digest)`, which checks the archive against its digests each time that a process reads it, keeps it, and waits while the database or the object store is away. The gateway and the pages take `load`, which answers null in place of an error for people. `releaseForNewRun` of the store says which release a new run takes, and holds it until the transaction ends.

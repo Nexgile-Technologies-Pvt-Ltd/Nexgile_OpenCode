@@ -318,6 +318,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   // stops.ts
   addStop: { call: (tx, ids) => store.addStop(tx, { id: 'mine', covers: 'run', target: ids.runId, form: 'end', reason: 'r', by: 'p', at }), answer: undefined },
   lockStops: { call: (tx) => store.lockStops(tx), answer: undefined },
+  lockReleases: { call: (tx) => store.lockReleases(tx), answer: undefined },
   listOpenStops: { call: (tx) => store.listOpenStops(tx), answer: [] },
   listEndedStopsOfRelease: { call: (tx, ids) => store.listEndedStopsOfRelease(tx, ids.releaseId, new Date(0)), answer: [] },
   endStop: { call: (tx) => store.endStop(tx, 'stop-of-sales', { by: 'p', reason: 'r', at }), answer: false },
@@ -466,6 +467,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   findRelease: { call: (tx) => store.findRelease(tx, 'refunds', '1.0.0'), answer: null },
   findReleaseByDigest: { call: (tx) => store.findReleaseByDigest(tx, store.sha256('refunds 1.0.0')), answer: null },
   wasReleaseActive: { call: (tx, ids) => store.wasReleaseActive(tx, ids.releaseId), answer: false },
+  whyRetired: { call: (tx, ids) => store.whyRetired(tx, ids.otherReleaseId), answer: null },
   findReleasesOf: { call: (tx) => store.findReleasesOf(tx, [store.sha256('refunds 1.0.0')]), answer: [] },
   releaseForNewRun: { call: (tx) => store.releaseForNewRun(tx, 'refunds'), answer: { kind: 'none' } },
   releaseSpace: { call: (tx) => store.releaseSpace(tx), answer: { releases: 0, bytes: 0, packages: [] } },
@@ -501,7 +503,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   countActionsAtStop: { call: (tx) => store.countActionsAtStop(tx, { covers: 'area', target: '', setAt: at }), answer: { running: 0, done: 0, failed: 0, unknown: 0 } },
   listReleasesInUse: { call: (tx) => store.listReleasesInUse(tx), answer: [] },
   listReleases: { call: (tx) => store.listReleases(tx), answer: [] },
-  signReleaseAgain: { call: (tx, ids) => store.signReleaseAgain(tx, ids.releaseId, { signer: 's', signedAt: at, statement: {}, archive: { digest: store.sha256('y'), size: 1 }, keyIds: [] }), answer: false },
+  signReleaseAgain: { call: (tx, ids) => store.signReleaseAgain(tx, ids.releaseId, { signer: 's', signedAt: at, statement: {}, archive: { digest: store.sha256('y'), size: 1 }, keyIds: [] }), answer: undefined },
   deactivateRelease: { call: (tx, ids) => store.deactivateRelease(tx, ids.releaseId), answer: false },
   setReleaseState: { call: (tx, ids) => store.setReleaseState(tx, ids.releaseId, 'revoked', 'x'), answer: false },
   deleteRelease: { call: (tx, ids) => store.deleteRelease(tx, ids.otherReleaseId), answer: false },
@@ -616,6 +618,7 @@ beforeAll(async () => {
     await store.appendRunEvent(tx, runId, 'start', () => NEW_EVENT)
     await store.appendAreaEvent(tx, () => ({ at, type: 'release.activated', v: 1, actor: { kind: 'system' }, details: { releaseId }, digest: 'c'.repeat(64) }))
     await store.appendAreaEvent(tx, () => ({ at, type: 'release.revoked', v: 1, actor: { kind: 'system' }, details: { releaseId }, digest: 'd'.repeat(64) }))
+    await store.appendAreaEvent(tx, () => ({ at, type: 'release.retired', v: 1, actor: { kind: 'system' }, details: { releaseId: otherReleaseId, reason: 'It books twice.' }, digest: 'e'.repeat(64) }))
     await store.putSecret(tx, { name: 'desk-key', source: 'stored', ciphertext: new Uint8Array([1, 2]), keyId: 'k1', by: 'p', at })
     await store.putSecret(tx, { name: 'free-key', source: 'file', reference: '/run/secrets/x', by: 'p', at })
     await store.putConnection(tx, { name: 'service-desk', kind: 'mcp', settings: { address: 'http://desk.example.com' }, secret: 'desk-key', by: 'p', at })
@@ -793,6 +796,7 @@ describe('no function reaches a row of another area', () => {
       expect((await store.getRelease(tx, ids.releaseId))?.id).toBe(ids.releaseId)
       expect((await store.holdRelease(tx, ids.releaseId))?.id).toBe(ids.releaseId)
       expect([await store.wasReleaseActive(tx, ids.releaseId), await store.releaseRevokedAt(tx, ids.releaseId)]).toEqual([true, at])
+      expect([await store.whyRetired(tx, ids.otherReleaseId), await store.whyRetired(tx, ids.releaseId)]).toEqual(['It books twice.', null])
       expect((await store.listEndedStopsOfRelease(tx, ids.releaseId, at)).map(({ id }) => id)).toEqual(['over too'])
       expect(await store.listSteps(tx, ids.runId)).toHaveLength(1)
       expect(await store.listReleases(tx)).toHaveLength(2)
@@ -810,8 +814,8 @@ describe('no function reaches a row of another area', () => {
       const lists = [store.listRunEvents(tx, ids.runId), store.listConnections(tx), store.listObservations(tx, ids.runId), store.readForOthers(tx, ids.runId, null), store.listEntryStates(tx, 'refunds'), store.listSourceLooks(tx), store.listEntryFacts(tx, ERP, [INVOICE]), store.listFindings(tx), store.listApprovedPages(tx), store.listSourceAnswers(tx), store.listReleasesInUse(tx), store.listOpenStops(tx), store.listAreaPeople(tx), store.listAccessKeys(tx).then((keys) => keys.filter(({ role }) => role !== 'worker')), store.rolesOf(tx, PERSON), store.listIdentities(tx), store.listAccounts(tx, 'refunds'), store.namesOfAccount(tx, 'desk-of-agent'), store.listPersonAccess(tx, PERSON), store.listAccessQuestions(tx, ACCESS), store.listRecoveries(tx), store.listWaitingActions(tx)]
       expect((await Promise.all(lists)).map((list) => list.length)).toEqual(lists.map(() => 1))
       expect([await store.listRunsOfList(tx, 1), await store.listLostRuns(tx)].map((list) => list.length)).toEqual([2, 1])
-      expect(await store.listAreaEvents(tx)).toHaveLength(2)
-      expect(await store.listUnsentEvents(tx, 'record')).toHaveLength(3)
+      expect(await store.listAreaEvents(tx)).toHaveLength(3)
+      expect(await store.listUnsentEvents(tx, 'record')).toHaveLength(4)
       expect(await store.listEventCounts(tx)).toEqual([COUNT])
       expect(await store.readAreaStanding(tx, new Date(at.getTime() + 60_000))).toEqual({
         runs: { running: 1 }, approvals: { waiting: 1, oldest: 60 }, questions: { waiting: 1, oldest: 60 }, unknownActions: { open: 0, oldest: null }, troubles: { 'model.gone': 1 }, scheduleLate: 60, sinceWatch: 60,

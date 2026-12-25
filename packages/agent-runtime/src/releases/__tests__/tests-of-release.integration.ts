@@ -110,6 +110,24 @@ describe('what time does to the tests', () => {
     expect(await activate(old.id)).toMatchObject({ kind: 'active', warnings: [] })
   })
 
+  test('new tests of the same files come with a later signature: it is active again with them, and the operators read no more of the old ones', async () => {
+    const [active, never] = [await install({ tested: { parts: [part(), madeUpPart(pkg, { main: 'made-up-small' }, TESTED, { reserveFor: 'main', results: oneRun({ result: 'failed' }) })] } }), await install({ version: '1.1.0' })]
+    await activate(active.id)
+    const reserve = () => releases.reserveTested({ areaId: area, releaseDigest: active.digest, model: 'made-up-small' })
+    expect(await reserve()).toBe(false)
+    later(91)
+    expect(await activate(never.id)).toMatchObject({ kind: 'refused', reasons: [{ code: 'too_old' }] })
+    const [again, signedAt] = [later(90), later(91)]
+    const parts = [madeUpPart(pkg, { main: 'made-up' }, again), madeUpPart(pkg, { main: 'made-up-small' }, again, { reserveFor: 'main' })]
+    expect(await install({ signedAt, tested: { parts, madeAt: again } })).toMatchObject({ id: active.id, signedAt })
+    expect(await install({ version: '1.1.0', signedAt, tested: { parts, madeAt: again } })).toMatchObject({ id: never.id })
+    expect(await releases.lookAtTests(area)).toEqual([])
+    expect(await reserve()).toBe(true)
+    expect(await activate(never.id)).toMatchObject({ kind: 'active', warnings: [] })
+    // the first file once more, as a watched folder has it: the later one stays
+    expect(await install({ version: '1.1.0' })).toMatchObject({ signedAt })
+  })
+
   test('stepping back does not help when the area has another model now', async () => {
     const [old, young] = [await install(), await install({ version: '1.1.0', models: { main: 'made-up-next' } })]
     await activate(old.id)

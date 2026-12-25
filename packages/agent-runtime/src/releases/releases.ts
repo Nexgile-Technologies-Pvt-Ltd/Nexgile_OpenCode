@@ -13,7 +13,7 @@ import { CannotRun, type Releases } from '../interpreter/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import {
   activateRelease, addRelease, addTrouble, type AreaActor, type AreaTx, countOpenRuns, deactivateRelease, deleteRelease, findRelease, findReleaseByDigest, getActiveRelease, getRelease, hasTrouble, isAway, listActiveReleases, listConnections, listReleases,
-  listReleasesInUse, type NewRelease, releaseForNewRun, type ReleaseRow, setReleaseState, sha256, signReleaseAgain, wasReleaseActive,
+  listReleasesInUse, lockReleases, lockStops, type NewRelease, releaseForNewRun, type ReleaseRow, setReleaseState, sha256, signReleaseAgain, wasReleaseActive, whyRetired,
 } from '../store/index.ts'
 import { readReport, type TestReportFile, withDecisions } from '@nexgile/agent-spec/test-report'
 import { followRelease } from '../triggers/rows.ts'
@@ -36,7 +36,7 @@ type OpenedRelease = Pick<Verified, 'package' | 'report'>
 export class StoredReleases implements Releases {
   /** By area and digest. What is behind a digest never changes. */
   private readonly kept = new Map<string, Promise<AgentPackage>>()
-  /** By area, digest and model: whether the tests passed with this model as the reserve. */
+  /** By area, digest, archive and model: whether the tests passed with this model as the reserve. */
   private readonly keptReserves = new Map<string, Promise<boolean>>()
   /** To know a key again, whatever became of it: a release that was right when it was installed stays readable. */
   private readonly everyKey: TrustedKey[]
@@ -76,43 +76,55 @@ export class StoredReleases implements Releases {
     const problems = problemsOf(read.package)
     if (problems.length > 0) return refuse('package_invalid', `This release is signed, but it cannot run here: ${problems[0]!.file}: ${problems[0]!.message}`, { problems, name, version })
 
-    const there = await store.inArea(areaId, (tx) => findRelease(tx, name, version), 'releases.find')
-    const known = there ?? (await this.add(input, read))
-    if (known !== null) {
-      if (known.digest !== digest) return refuse('version_taken', `${name} ${version} is installed already, with other files. A version never changes: give this one a new number.`, { name, version })
-      return { kind: 'installed', isNew: false, release: known.state === 'revoked' ? await this.signedAgain(input, read, known) : known, missing: await this.missingIn(areaId, read.package.model) }
+    for (;;) {
+      const there = await store.inArea(areaId, (tx) => findRelease(tx, name, version), 'releases.find')
+      const { isNew, release } = there ? { isNew: false, release: there } : await this.add(input, read)
+      if (release.digest !== digest) return refuse('version_taken', `${name} ${version} is installed already, with other files. A version never changes: give this one a new number.`, { name, version })
+      const now = isNew || !countsMore(read, release) ? release : await this.signedAgain(input, read, release)
+      // Null: somebody has deleted it in this moment, so it is a new one
+      if (now) return { kind: 'installed', isNew, release: now, missing: await this.missingIn(areaId, read.package.model) }
     }
-    const release = (await store.inArea(areaId, (tx) => findRelease(tx, name, version), 'releases.find'))!
-    return { kind: 'installed', isNew: true, release, missing: await this.missingIn(areaId, read.package.model) }
   }
 
-  /** The release that is there already when somebody else was faster, or null. */
-  private async add({ areaId, archive, actor, from }: Parameters<StoredReleases['install']>[0], read: Verified): Promise<ReleaseRow | null> {
+  /** `isNew: false`: somebody else was faster. */
+  private async add({ areaId, archive, actor, from }: Parameters<StoredReleases['install']>[0], read: Verified): Promise<{ isNew: boolean; release: ReleaseRow }> {
     const { store, clock } = this.options
     const { name, version, digest, format } = read.statement
     const id = Bun.randomUUIDv7()
     const signed = await this.keepArchive(areaId, id, archive, read)
     const release: NewRelease = { id, package: name, version, digest, format, ...signed, needsConnections: connectionsOf(read.package.model), installedBy: nameOf(actor, from), installedAt: clock.now() }
-    const there = await store.inArea(areaId, async (tx) => {
+    const result = await store.inArea(areaId, async (tx) => {
+      await lockReleases(tx)
       const added = await addRelease(tx, release)
-      if (!added.isAdded) return added.there
+      if (!added.isAdded) return { isNew: false, release: added.there }
       await addAreaEvent(tx, clock, { type: 'release.installed', v: 1, actor, details: { releaseId: id, package: name, version, digest, signer: signed.signer, keyIds: [...signed.keyIds], releasedBy: read.statement.released_by, from } })
-      return null
+      return { isNew: true, release: (await getRelease(tx, id))! }
     }, 'releases.install')
-    if (there) await store.objects.deleteUnder(folderOf(areaId, id))
-    return there
+    if (!result.isNew) await store.objects.deleteUnder(folderOf(areaId, id))
+    return result
   }
 
-  private async signedAgain({ areaId, archive, actor, from }: Parameters<StoredReleases['install']>[0], read: Verified, { id }: ReleaseRow): Promise<ReleaseRow> {
+  /**
+   * The same files with a signature that counts more than the one that is there: with a key that is trusted, or made later. It can bring the
+   * report of new tests too. The release keeps its id, its place as the active one and its runs. Null: it is not there any more.
+   */
+  private async signedAgain({ areaId, archive, actor, from }: Parameters<StoredReleases['install']>[0], read: Verified, { id }: ReleaseRow): Promise<ReleaseRow | null> {
     const { store, clock } = this.options
     const signed = await this.keepArchive(areaId, id, archive, read)
-    return store.inArea(areaId, async (tx) => {
-      if (await signReleaseAgain(tx, id, signed)) {
-        await addAreaEvent(tx, clock, { type: 'release.signed_again', v: 1, actor, details: { releaseId: id, signer: signed.signer, keyIds: [...signed.keyIds], from } })
-        await letRunsGoOn(tx, clock, id, `The same files are signed with another key: ${signed.signer}.`)
-      }
+    const result = await store.inArea(areaId, async (tx) => {
+      await lockReleases(tx)
+      const before = await getRelease(tx, id)
+      if (!before) return null
+      if (!countsMore(read, before)) return before
+      await signReleaseAgain(tx, id, signed)
+      if (before.state === 'revoked') await trustAgain(tx, id)
+      await lockStops(tx)
+      await addAreaEvent(tx, clock, { type: 'release.signed_again', v: 1, actor, details: { releaseId: id, signer: signed.signer, keyIds: [...signed.keyIds], from } })
+      await letRunsGoOn(tx, clock, id, `The same files are signed with another key: ${signed.signer}.`)
       return (await getRelease(tx, id))!
     }, 'releases.install')
+    if (!result) await store.objects.deleteUnder(folderOf(areaId, id))
+    return result
   }
 
   private async keepArchive(areaId: string, releaseId: string, archive: Uint8Array, { statement, signed_by: keys }: Verified) {
@@ -132,49 +144,63 @@ export class StoredReleases implements Releases {
     const reason = by.reason.trim()
     const bad = reasonProblem(reason)
     if (bad) return bad
-    const [release, active, wasActive] = await store.inArea(areaId, async (tx) => {
-      const found = await releaseNamed(tx, releaseId)
-      return [found, found && (await getActiveRelease(tx, found.package)), found !== null && (await wasReleaseActive(tx, releaseId))] as const
-    }, 'releases.find')
-    if (!release) return NOT_FOUND
-    if (release.state === 'revoked') return refusedAsRevoked(release)
-    let pkg: AgentPackage
-    try {
-      pkg = await this.open(areaId, release.digest)
-    } catch (error) {
-      if (error instanceof CannotRun) return { kind: 'refused', reason: 'release_unusable', message: error.message }
-      throw error
+    for (;;) {
+      const [release, active, wasActive] = await store.inArea(areaId, async (tx) => {
+        const found = await releaseNamed(tx, releaseId)
+        return [found, found && (await getActiveRelease(tx, found.package)), found !== null && (await wasReleaseActive(tx, releaseId))] as const
+      }, 'releases.find')
+      if (!release) return NOT_FOUND
+      if (release.state === 'revoked') return refusedAsRevoked(release)
+      let pkg: AgentPackage
+      try {
+        pkg = await this.open(areaId, release.digest)
+      } catch (error) {
+        if (!(error instanceof CannotRun)) throw error
+        // Its files are away also when somebody deletes it at this moment
+        return (await store.inArea(areaId, (tx) => getRelease(tx, releaseId), 'releases.find')) ? { kind: 'refused', reason: 'release_unusable', message: error.message } : NOT_FOUND
+      }
+      // Pressed twice: what is active already is not asked for its tests again
+      const isAsked = active?.releaseId !== releaseId
+      const tests = isAsked ? await this.tests(areaId, release.digest, wasActive) : null
+      try {
+        return await this.activateIn(areaId, { release, pkg, instead, isAsked, refusals: tests?.reasons ?? [], warnings: tests?.warnings ?? [] }, { actor: by.actor, reason })
+      } catch (error) {
+        if (!(error instanceof ChangedMeanwhile)) throw error
+      }
     }
-    const before = instead === undefined ? (active?.releaseId ?? null) : instead
-    // Pressed twice: what is active already is not asked for its tests again
-    const tests = active?.releaseId === releaseId ? null : await this.tests(areaId, release.digest, wasActive)
-    const [refusals, warnings] = [tests?.reasons ?? [], tests?.warnings ?? []]
+  }
 
+  private activateIn(
+    areaId: string, { release, pkg, instead, isAsked, refusals, warnings }: { release: ReleaseRow; pkg: AgentPackage; instead: string | null | undefined; isAsked: boolean; refusals: TestsReason[]; warnings: TestsReason[] }, by: By,
+  ): Promise<ActivateResult> {
+    const { store, clock } = this.options
+    const { id: releaseId } = release
+    const { reason } = by
     return store.inArea(areaId, async (tx): Promise<ActivateResult> => {
+      await lockReleases(tx)
+      const there = await getRelease(tx, releaseId)
+      if (!there) return NOT_FOUND
+      if (there.state === 'revoked') return refusedAsRevoked(there)
       const missing = await this.missingOf(tx, pkg)
       if (missing.connections.length > 0) return { kind: 'refused', reason: 'missing_connections', names: missing.connections, message: `This release needs ${listed(missing.connections, 'the connection', 'the connections')}, which this area does not have. Set ${missing.connections.length === 1 ? 'it' : 'them'} up first.` }
       if (missing.models.length > 0) return { kind: 'refused', reason: 'missing_models', names: missing.models, message: `The settings of this area name no model for ${listed(missing.models, 'the role', 'the roles')}, which this release uses.` }
-      if (refusals.length > 0) return { kind: 'refused', reason: 'tests_not_passed', reasons: refusals, message: `The tests of ${release.package} ${release.version} do not allow it here. ${refusals.map(({ message }) => message).join(' ')}` }
       // Pressed twice, or two people wanted the same
-      const isThere = async (): Promise<ActivateResult> => ({ kind: 'active', release: (await getRelease(tx, releaseId))!, before: release, missing, warnings: [] })
-      if ((await getActiveRelease(tx, release.package))?.releaseId === releaseId) return isThere()
-      // One that was retired comes back: in a hurry, nobody has to look for a second button
-      const wasRetired = await setReleaseState(tx, releaseId, 'installed', reason, 'retired')
-      const result = await activateRelease(tx, { releaseId, instead: before, by: by.actor.kind === 'system' ? 'system' : by.actor.id, reason, at: clock.now() })
-      if (!result.isActive) {
-        // The other one was faster by a moment
-        if (result.activeReleaseId === releaseId) return isThere()
-        const found = await getRelease(tx, releaseId)
-        if (!found) return NOT_FOUND
-        // Its key was revoked since the look at the beginning
-        if (found.state === 'revoked') return refusedAsRevoked(found)
-        const now = result.activeReleaseId === null ? null : await getRelease(tx, result.activeReleaseId)
-        // It was retired and stays so: nothing of this transaction may hold
-        if (wasRetired) await setReleaseState(tx, releaseId, 'retired', release.stateReason ?? '')
-        return { kind: 'refused', reason: 'another_is_active', active: now, message: now ? `Somebody else has activated ${now.package} ${now.version} in the meantime. Look at it, and decide again.` : 'Somebody else has changed the active release in the meantime. Look at it, and decide again.' }
-      }
-      await followRelease(tx, release.package, pkg, clock.now())
+      const before = (await getActiveRelease(tx, release.package))?.releaseId ?? null
+      if (before === releaseId) return { kind: 'active', release: there, before: there, missing, warnings: [] }
+      // It was the active one a moment ago, or it came with another report meanwhile
+      if (!isAsked || there.archive.digest !== release.archive.digest) throw new ChangedMeanwhile()
+      if (refusals.length > 0) return { kind: 'refused', reason: 'tests_not_passed', reasons: refusals, message: `The tests of ${release.package} ${release.version} do not allow it here. ${refusals.map(({ message }) => message).join(' ')}` }
       const previous = before === null ? null : await getRelease(tx, before)
+      // Who does not say which one was active on their page takes the place of any
+      if (instead !== undefined && instead !== before) {
+        return { kind: 'refused', reason: 'another_is_active', active: previous, message: previous ? `Somebody else has activated ${previous.package} ${previous.version} in the meantime. Look at it, and decide again.` : 'Somebody else has changed the active release in the meantime. Look at it, and decide again.' }
+      }
+      // One that was retired comes back: in a hurry, nobody has to look for a second button
+      if (there.state === 'retired') await setReleaseState(tx, releaseId, 'installed', reason, 'retired')
+      const result = await activateRelease(tx, { releaseId, instead: before, by: by.actor.kind === 'system' ? 'system' : by.actor.id, reason, at: clock.now() })
+      // A version of this program from before `lockReleases` works beside this one, and has changed something since the look above
+      if (!result.isActive) throw new ChangedMeanwhile()
+      await followRelease(tx, release.package, pkg, clock.now())
       await addAreaEvent(tx, clock, {
         type: 'release.activated', v: 1, actor: by.actor,
         details: { releaseId, package: release.package, version: release.version, digest: release.digest, before: previous && { releaseId: previous.id, version: previous.version }, reason, ...(warnings.length > 0 && { tests: warnings.map(({ code }) => code) }) },
@@ -190,6 +216,7 @@ export class StoredReleases implements Releases {
     const bad = reasonProblem(reason)
     if (bad) return bad
     return store.inArea(areaId, async (tx): Promise<RetireResult> => {
+      await lockReleases(tx)
       const release = await releaseNamed(tx, releaseId)
       if (!release) return NOT_FOUND
       if (release.state === 'revoked') return refusedAsRevoked(release)
@@ -203,8 +230,8 @@ export class StoredReleases implements Releases {
     const wasActive = await deactivateRelease(tx, release.id)
     if (wasActive) await followRelease(tx, release.package, null, clock.now())
     const openRuns = await countOpenRuns(tx, release.id)
-    // Another program may be faster. One whose key is revoked stays so, and only is not the active one any more
-    if ((await setReleaseState(tx, release.id, 'retired', reason, 'installed')) || wasActive) {
+    // One that nobody trusts any more stays so: the event says that it is a retired one when somebody trusts it again (`trustAgain`)
+    if (release.state === 'revoked' ? (await whyRetired(tx, release.id)) === null : await setReleaseState(tx, release.id, 'retired', reason, 'installed')) {
       await addAreaEvent(tx, clock, { type: 'release.retired', v: 1, actor, details: { releaseId: release.id, package: release.package, version: release.version, wasActive, openRuns, reason } })
     }
     return { wasActive, openRuns }
@@ -219,6 +246,7 @@ export class StoredReleases implements Releases {
     const { store, clock } = this.options
     const wereActive: ReleaseRow[] = []
     await store.inArea(areaId, async (tx) => {
+      await lockReleases(tx)
       for (const digest of digests) {
         const release = await findReleaseByDigest(tx, digest)
         if (!release) continue
@@ -242,6 +270,7 @@ export class StoredReleases implements Releases {
     const bad = reasonProblem(reason)
     if (bad) return bad
     const result = await store.inArea(areaId, async (tx): Promise<RemoveResult> => {
+      await lockReleases(tx)
       const release = await releaseNamed(tx, releaseId)
       if (!release) return NOT_FOUND
       if (!(await deleteRelease(tx, releaseId))) {
@@ -274,7 +303,9 @@ export class StoredReleases implements Releases {
 
   /** Whether this release may use `model` while its main model is away: only when its tests passed with it. */
   async reserveTested({ areaId, releaseDigest: digest, model }: { areaId: string; releaseDigest: string; model: string }): Promise<boolean> {
-    const name = JSON.stringify([areaId, digest, model])
+    // New tests of the same files come in another archive
+    const release = await this.options.store.inArea(areaId, (tx) => findReleaseByDigest(tx, digest), 'releases.find')
+    const name = JSON.stringify([areaId, digest, release?.archive.digest ?? null, model])
     let known = this.keptReserves.get(name)
     if (!known) {
       known = this.opened(areaId, digest).then((opened) => opened !== null && passedWith({ report: opened.report, package: opened.package.model, digest, now: this.options.clock.now() }, model))
@@ -337,12 +368,17 @@ export class StoredReleases implements Releases {
     const { trusted, revoked } = await this.keyIds()
     const changed = { takenBack: [] as ReleaseRow[], trustedAgain: [] as ReleaseRow[] }
     await store.inArea(areaId, async (tx) => {
-      for (const release of await allReleases(tx)) {
+      await lockReleases(tx)
+      const different = (await allReleases(tx)).flatMap((release) => {
         const isTrusted = release.keyIds.some((id) => trusted.has(id))
-        if (isTrusted === (release.state !== 'revoked')) continue
-        const why = isTrusted ? `The key "${release.signer}" is trusted again.` : release.keyIds.some((id) => revoked.has(id)) ? `The key "${release.signer}" was revoked.` : `The key "${release.signer}" is no longer in the settings.`
-        // Another program that starts at the same time was faster
-        if (!(await setReleaseState(tx, release.id, isTrusted ? 'installed' : 'revoked', why))) continue
+        if (isTrusted === (release.state !== 'revoked')) return []
+        return [{ release, isTrusted, why: isTrusted ? `The key "${release.signer}" is trusted again.` : release.keyIds.some((id) => revoked.has(id)) ? `The key "${release.signer}" was revoked.` : `The key "${release.signer}" is no longer in the settings.` }]
+      })
+      if (different.length === 0) return
+      // The rows of the releases first, then the stops, then the record: a run that goes on in this moment takes them in this order too
+      for (const { release, isTrusted, why } of different) await (isTrusted ? trustAgain(tx, release.id) : setReleaseState(tx, release.id, 'revoked', why))
+      await lockStops(tx)
+      for (const { release, isTrusted, why } of different) {
         const openRuns = await countOpenRuns(tx, release.id)
         await addAreaEvent(tx, clock, { type: isTrusted ? 'release.trusted_again' : 'release.revoked', v: 1, actor: { kind: 'system' }, details: { releaseId: release.id, package: release.package, version: release.version, reason: why, openRuns } })
         if (isTrusted) await letRunsGoOn(tx, clock, release.id, why)
@@ -351,7 +387,7 @@ export class StoredReleases implements Releases {
           const open = openRuns === 0 ? 'No run of it is open.' : `${openRuns === 1 ? '1 run of it is open and waits' : `${openRuns} runs of it are open and wait`} for an operator: take the stop away to let them go on, or end them.`
           await addTrouble(tx, { code: 'release.revoked', about: { release: release.id, package: release.package, version: release.version }, message: `${why} Nothing new starts with ${release.package} ${release.version}. ${open}`, at: clock.now() })
         }
-        changed[isTrusted ? 'trustedAgain' : 'takenBack'].push({ ...release, state: isTrusted ? 'installed' : 'revoked', stateReason: why })
+        changed[isTrusted ? 'trustedAgain' : 'takenBack'].push((await getRelease(tx, release.id))!)
       }
     }, 'releases.follow_keys')
     return changed
@@ -508,6 +544,18 @@ async function allReleases(tx: AreaTx): Promise<ReleaseRow[]> {
     if (page.length < 200) return found
   }
 }
+
+/** Whether this file takes the place of the one that is there: the signature that was made last counts, and any that is trusted when the other one is not. */
+const countsMore = ({ statement }: Verified, { state, signedAt }: ReleaseRow): boolean => state === 'revoked' || Date.parse(statement.time) > signedAt.getTime()
+
+/** As it was before nobody trusted it: one that was retired is a retired one again. */
+async function trustAgain(tx: AreaTx, releaseId: string): Promise<void> {
+  const why = await whyRetired(tx, releaseId)
+  await setReleaseState(tx, releaseId, why === null ? 'installed' : 'retired', why)
+}
+
+/** What was read before is not true any more: nothing is written, and it is read again. */
+class ChangedMeanwhile extends Error {}
 
 const NOT_FOUND: Refused = { kind: 'refused', reason: 'not_found', message: 'There is no such release in this area.' }
 

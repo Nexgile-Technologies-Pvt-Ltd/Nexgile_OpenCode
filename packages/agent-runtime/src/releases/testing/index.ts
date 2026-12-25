@@ -38,6 +38,7 @@ export interface TestReleaseOptions {
   models?: Record<string, string>
   /** What else that report says. */
   tested?: Partial<Omit<ReportInput, 'package' | 'digest'>>
+  signedAt?: Date
 }
 
 /**
@@ -66,7 +67,7 @@ export const madeUpPart = (pkg: Pick<AgentPackage, 'tests'>, models: Record<stri
 })
 
 /** One file, as `nexgile-agents sign` makes it. */
-export async function testRelease(keys: TestKey | TestKey[], { files: of = refundFiles(), version = '1.0.0', change = {}, add = {}, report, models, tested }: TestReleaseOptions = {}): Promise<Uint8Array> {
+export async function testRelease(keys: TestKey | TestKey[], { files: of = refundFiles(), version = '1.0.0', change = {}, add = {}, report, models, tested, signedAt = new Date('2026-12-20T10:00:00Z') }: TestReleaseOptions = {}): Promise<Uint8Array> {
   const files = new Map(of)
   const replace = (path: string, from: string | RegExp, to: string) => {
     const text = decoder.decode(files.get(path))
@@ -81,7 +82,7 @@ export async function testRelease(keys: TestKey | TestKey[], { files: of = refun
   for (const [path, text] of Object.entries(add)) files.set(path, encoder.encode(text))
   const made = async () => await madeUpReport(files, models, tested)
   const tests = report === null ? null : report === undefined ? await made() : encoder.encode(typeof report === 'string' ? report : report(JSON.parse(decoder.decode(await made())) as TestReportFile))
-  const signed = await signRelease({ files, ...(tests && { report: tests }), released_by: 'person:mia@acme.test', time: new Date('2026-12-20T10:00:00Z'), signers: [keys].flat().map(({ signer }) => signer) })
+  const signed = await signRelease({ files, ...(tests && { report: tests }), released_by: 'person:mia@acme.test', time: signedAt, signers: [keys].flat().map(({ signer }) => signer) })
   if (!signed.ok) throw new Error(JSON.stringify(signed.problems))
   return signed.archive
 }

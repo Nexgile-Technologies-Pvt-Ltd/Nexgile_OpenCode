@@ -94,7 +94,7 @@ more: they changed nothing in the package, and signed in lately.
 | `failed` | A rule is broken, and nobody allowed it |
 | `exception_ended` | The last day of an exception is over |
 | `one_agent_missing` | Several agents work on a case, and the report does not say how one agent alone does it: an older program ran the tests |
-| `too_old` | The tests ran more than 90 days ago. A vendor can change a model behind the same name, so the tests run again |
+| `too_old` | The tests ran more than 90 days ago. A vendor can change a model behind the same name, so the tests run again. Their report comes in with [the same files, signed again](releases.md#sign-the-same-files-again) |
 
 **Stepping back** to a release that was active here before: the last three are then warnings, because whoever steps back has a worse problem.
 

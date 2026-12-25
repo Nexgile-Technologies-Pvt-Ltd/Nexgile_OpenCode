@@ -192,9 +192,10 @@ function Outcome({ area, state }: { area: string; state: Omit<ReturnType<typeof 
       {isBusy && <p className="text-label">{t('agents.install.busy')}</p>}
       {done && (
         <Notice kind="good" title={t('agents.install.done', { release: `${visible(done.release.package)} ${done.release.version}` })}>
-          <p>{t('agents.install.done.more')}</p>
+          {/* The same files once more, such as with a new signature: a release that works stays the active one */}
+          <p>{t(done.release.isActive ? 'agents.install.done.active' : 'agents.install.done.more')}</p>
           <Link to={areaPath(area, 'releases', done.release.id)} className="font-medium underline underline-offset-2">
-            {t('agents.install.done.go')}
+            {t(done.release.isActive ? 'agents.install.done.look' : 'agents.install.done.go')}
           </Link>
         </Notice>
       )}

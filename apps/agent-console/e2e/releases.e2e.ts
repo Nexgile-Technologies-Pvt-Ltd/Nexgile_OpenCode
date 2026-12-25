@@ -156,6 +156,17 @@ test('a file: none chosen, one that is no release, a real one, and the way from 
   await expect(region(page, 'What it does that the active one does not')).toContainText('Limit')
   await expect(region(page, 'Release')).toContainText('Installed by')
   await expect(region(page, 'Release')).toContainText('Otto Meyer')
+
+  // the same file again when it works already: the page does not ask to activate it
+  await main(page).getByRole('button', { name: /^Activate/ }).click()
+  await confirm(page, 'Looked at it', 'Activate now')
+  await expect(region(page, 'Release')).toContainText('Looked at it')
+  await page.goto(`${bench.address}/areas/hill/releases`)
+  await file.setInputFiles({ name: 'bookings.release.tar.gz', mimeType: 'application/gzip', buffer: Buffer.from(base64, 'base64') })
+  await button.click()
+  await expect(install).toContainText(/bookings 1\.0\.\d+ is installed.*It is the active one already: new runs work with it\./s)
+  await expect(install.getByRole('link', { name: 'See this release' })).toBeVisible()
+  await expect(install).not.toContainText('activate it')
 })
 
 test('what stands in the way is said before the button is pressed, and after it too', async ({ context, bench }) => {

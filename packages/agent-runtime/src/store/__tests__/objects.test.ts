@@ -157,6 +157,13 @@ for (const [name, objects] of stores) {
   })
 }
 
+test('something is written into a folder that is deleted at this moment: both come to their end', async () => {
+  const objects = new FolderObjects(folder)
+  for (let i = 0; i < 300; i++) await Promise.all([objects.put(`finance/releases/r4/${i % 3}`, bytes(`${i}`)), objects.deleteUnder('finance/releases/r4/')])
+  await objects.put('finance/releases/r4/last', bytes('last'))
+  expect(await objects.get('finance/releases/r4/last')).not.toBeNull()
+})
+
 test('a folder holds no half file, and what a stopped program left is not counted as a value', async () => {
   const root = join(folder, 'halves')
   const objects = new FolderObjects(root)

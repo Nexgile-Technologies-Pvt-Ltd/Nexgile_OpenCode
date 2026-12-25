@@ -62,6 +62,10 @@ const NO_ROOM: ReadonlySet<unknown> = new Set(['ENOSPC', 'EDQUOT'])
 /** What Windows and some shared disks say to a wish that they cannot fulfil for a folder. PostgreSQL goes on there too. */
 const NOT_FOR_FOLDERS: ReadonlySet<unknown> = new Set(['EISDIR', 'EINVAL', 'EBADF', 'EPERM', 'EACCES', 'ENOTSUP'])
 
+const FOLDER_WENT: ReadonlySet<unknown> = new Set(['ENOENT', 'EEXIST'])
+/** How often something is written again when its folder is deleted meanwhile. */
+const MOST_TRIES = 5
+
 /** Waits until the names in a folder are on the disk. */
 async function syncNames(folder: string): Promise<void> {
   try {
@@ -95,6 +99,18 @@ export class FolderObjects implements ObjectStore {
 
   async put(key: string, bytes: Uint8Array): Promise<void> {
     const path = this.pathOf(assertKey(key))
+    for (let tries = 1; ; tries++) {
+      try {
+        return await this.write(path, bytes)
+      } catch (err) {
+        if (NO_ROOM.has(errorCode(err))) throw new StoreError('full', 'The disk of the object store is full. Nothing was written.', { cause: err, objectStore: String(errorCode(err)) })
+        // `deleteUnder` took the folder away between two of the steps, or while it was made
+        if (!FOLDER_WENT.has(errorCode(err)) || tries === MOST_TRIES) throw folderAway('written', err)
+      }
+    }
+  }
+
+  private async write(path: string, bytes: Uint8Array): Promise<void> {
     // a reader never sees half a file, and the bytes are on the disk before a row names them
     const making = `${path}.${randomUUID()}.part`
     try {
@@ -115,8 +131,7 @@ export class FolderObjects implements ObjectStore {
       }
     } catch (err) {
       await rm(making, { force: true }).catch(() => {})
-      if (NO_ROOM.has(errorCode(err))) throw new StoreError('full', 'The disk of the object store is full. Nothing was written.', { cause: err, objectStore: String(errorCode(err)) })
-      throw folderAway('written', err)
+      throw err
     }
   }
 
