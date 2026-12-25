@@ -1,0 +1,22 @@
+/**
+ * The expressions of a package: conditions, limits, rules and the values that a step hands on. docs/agents/expressions.md describes them
+ * for the person who writes a rule.
+ *
+ *   const { expression, errors } = checkExpression('decimal(${input.amount}) > 500', { input }, { result: 'boolean' })
+ *   if (expression) evaluateCondition(expression, { input: { amount: '612.40' } })   // { ok: true, value: true }
+ */
+export { checkExpression } from './check.ts'
+export type { CheckedExpression, ExprCheck, ExprCheckOptions, ExprReference } from './check.ts'
+export { evaluate, evaluateCondition } from './evaluate.ts'
+export type { ConditionResult, ExprResult, ExprValues, StepResult } from './evaluate.ts'
+export { FUNCTION_NAMES, functionOf } from './functions.ts'
+export { MAX_EXPRESSION_DEPTH, MAX_EXPRESSION_LENGTH, parseExpression } from './parse.ts'
+export type { Parsed } from './parse.ts'
+export type { ExprCode, ExprProblem } from './problem.ts'
+export { decide } from './table.ts'
+export type { Decision, DecisionRow, DecisionTable } from './table.ts'
+export { writeReference } from './tree.ts'
+export type { Expr, LiteralType, Reference, Spot } from './tree.ts'
+export { sayType } from './types.ts'
+export type { ExprField, ExprType, ExprTypes } from './types.ts'
+export type { Json } from './values.ts'

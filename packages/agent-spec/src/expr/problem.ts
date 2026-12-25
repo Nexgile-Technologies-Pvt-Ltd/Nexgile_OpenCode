@@ -1,0 +1,96 @@
+/** What is wrong with an expression, and where. The code stays the same between versions, the sentence may get better. */
+
+export type ExprCode =
+  // how it is written
+  | 'empty'
+  | 'too_long'
+  | 'too_deep'
+  | 'unexpected'
+  | 'unfinished'
+  | 'bad_number'
+  | 'bad_text'
+  | 'bad_date'
+  | 'bad_reference'
+  | 'mixed_and_or'
+  | 'chained_comparison'
+  // names
+  | 'unknown_reference'
+  | 'unknown_field'
+  | 'unknown_function'
+  // types
+  | 'wrong_type'
+  | 'wrong_arguments'
+  | 'wrong_currency'
+  | 'never_equal'
+  | 'bad_pattern'
+  | 'may_be_missing'
+  // while it is evaluated
+  | 'missing'
+  | 'wrong_value'
+  | 'division_by_zero'
+  | 'endless_number'
+  | 'too_large'
+  | 'too_much_work'
+  | 'bad_time_zone'
+
+export interface ExprProblem {
+  code: ExprCode
+  /** One or two sentences that say what is wrong and what to write instead. */
+  message: string
+  /** The place in the text: the first character, and the one after the last. Counted as JavaScript counts a string. */
+  from: number
+  to: number
+}
+
+/** Thrown inside this folder only. `parseExpression`, `checkExpression` and `evaluate` catch it and give the problem back as a value. */
+export class ExprError extends Error {
+  constructor(
+    readonly code: ExprCode,
+    message: string,
+    readonly from: number,
+    readonly to: number,
+  ) {
+    super(message)
+    this.name = 'ExprError'
+  }
+
+  get problem(): ExprProblem {
+    return { code: this.code, message: this.message, from: this.from, to: this.to }
+  }
+}
+
+/** A text of the expression as a message shows it: in quotes, on one line, and never longer than 60 characters. */
+export function shown(text: string): string {
+  const line = text.replace(/\s+/gu, ' ')
+  const short = Array.from(line)
+  return `"${short.length > 60 ? `${short.slice(0, 57).join('')}...` : line}"`
+}
+
+/** The name that was probably meant: at most two letters away, and never more than a third of the word. */
+export function closest(name: string, names: Iterable<string>): string | null {
+  let best: string | null = null
+  let bestDistance = Math.min(2, Math.floor(name.length / 3)) + 1
+  for (const candidate of names) {
+    if (candidate.toLowerCase() === name.toLowerCase()) return candidate
+    if (Math.abs(candidate.length - name.length) >= bestDistance || candidate.length > 100) continue
+    const distance = editDistance(name.toLowerCase(), candidate.toLowerCase())
+    if (distance < bestDistance) [best, bestDistance] = [candidate, distance]
+  }
+  return best
+}
+
+/** Letters to add, take away or change, and two neighbours that changed places count as one. */
+function editDistance(a: string, b: string): number {
+  let before: number[] = []
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i)
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i]
+    for (let j = 1; j <= b.length; j++) {
+      const isSwapped = i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]
+      next.push(Math.min(row[j]! + 1, next[j - 1]! + 1, row[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1), isSwapped ? before[j - 2]! + 1 : Infinity))
+    }
+    before = row
+    row = next
+  }
+  return row[b.length]!
+}

@@ -1,0 +1,696 @@
+{
+  "about": "The expressions of docs/agents/expressions.md with their results: the same in Bun, in Node.js, in a browser and for the Python kit (ADK-5). `gives` is the result, `refused` the code of the first mistake of the check, `fails` the code of the error while it is evaluated, and `at` the part of the text that is marked.",
+  "types": {
+    "input": {
+      "kind": "object",
+      "fields": {
+        "country": {
+          "type": {
+            "kind": "text",
+            "oneOf": [
+              "DE",
+              "AT",
+              "CH",
+              "US"
+            ]
+          }
+        },
+        "amount": {
+          "type": {
+            "kind": "text"
+          }
+        },
+        "total": {
+          "type": {
+            "kind": "decimal"
+          }
+        },
+        "tax": {
+          "type": {
+            "kind": "decimal"
+          }
+        },
+        "quantity": {
+          "type": {
+            "kind": "whole"
+          }
+        },
+        "rate": {
+          "type": {
+            "kind": "decimal"
+          }
+        },
+        "paid": {
+          "type": {
+            "kind": "boolean"
+          }
+        },
+        "price": {
+          "type": {
+            "kind": "money",
+            "currency": "EUR"
+          }
+        },
+        "discount": {
+          "type": {
+            "kind": "money",
+            "currency": "EUR"
+          }
+        },
+        "dollars": {
+          "type": {
+            "kind": "money",
+            "currency": "USD"
+          }
+        },
+        "fee": {
+          "type": {
+            "kind": "money",
+            "currency": null
+          }
+        },
+        "invoiceDate": {
+          "type": {
+            "kind": "date"
+          }
+        },
+        "dueDate": {
+          "type": {
+            "kind": "date"
+          }
+        },
+        "sentAt": {
+          "type": {
+            "kind": "time"
+          }
+        },
+        "note": {
+          "type": {
+            "kind": "text"
+          },
+          "optional": true
+        },
+        "limit": {
+          "type": {
+            "kind": "decimal"
+          },
+          "optional": true
+        },
+        "composed": {
+          "type": {
+            "kind": "text"
+          }
+        },
+        "decomposed": {
+          "type": {
+            "kind": "text"
+          }
+        },
+        "empty": {
+          "type": {
+            "kind": "text"
+          }
+        },
+        "tags": {
+          "type": {
+            "kind": "list",
+            "of": {
+              "kind": "text"
+            }
+          }
+        },
+        "amounts": {
+          "type": {
+            "kind": "list",
+            "of": {
+              "kind": "decimal"
+            }
+          }
+        },
+        "fees": {
+          "type": {
+            "kind": "list",
+            "of": {
+              "kind": "money",
+              "currency": null
+            }
+          }
+        },
+        "days": {
+          "type": {
+            "kind": "list",
+            "of": {
+              "kind": "date"
+            }
+          }
+        },
+        "nothing": {
+          "type": {
+            "kind": "list",
+            "of": {
+              "kind": "decimal"
+            }
+          }
+        },
+        "lines": {
+          "type": {
+            "kind": "list",
+            "of": {
+              "kind": "object",
+              "fields": {
+                "id": {
+                  "type": {
+                    "kind": "text"
+                  }
+                },
+                "amount": {
+                  "type": {
+                    "kind": "decimal"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "customer": {
+          "type": {
+            "kind": "object",
+            "fields": {
+              "name": {
+                "type": {
+                  "kind": "text"
+                }
+              },
+              "group": {
+                "type": {
+                  "kind": "text",
+                  "oneOf": [
+                    "gold",
+                    "silver"
+                  ]
+                }
+              },
+              "address": {
+                "type": {
+                  "kind": "object",
+                  "fields": {
+                    "city": {
+                      "type": {
+                        "kind": "text"
+                      }
+                    },
+                    "zip": {
+                      "type": {
+                        "kind": "text"
+                      },
+                      "optional": true
+                    }
+                  }
+                },
+                "optional": true
+              }
+            }
+          }
+        },
+        "free": {
+          "type": {
+            "kind": "unknown"
+          }
+        },
+        "large": {
+          "type": {
+            "kind": "decimal"
+          }
+        },
+        "iban": {
+          "type": {
+            "kind": "text"
+          }
+        },
+        "unit-price": {
+          "type": {
+            "kind": "decimal"
+          }
+        }
+      }
+    },
+    "output": {
+      "kind": "object",
+      "fields": {
+        "status": {
+          "type": {
+            "kind": "text",
+            "oneOf": [
+              "booked",
+              "open"
+            ]
+          }
+        }
+      }
+    },
+    "steps": {
+      "read-invoice": {
+        "type": {
+          "kind": "object",
+          "fields": {
+            "status": {
+              "type": {
+                "kind": "text"
+              }
+            },
+            "amount": {
+              "type": {
+                "kind": "text"
+              }
+            },
+            "score": {
+              "type": {
+                "kind": "decimal"
+              }
+            }
+          }
+        }
+      },
+      "check-fraud": {
+        "type": {
+          "kind": "object",
+          "fields": {
+            "ok": {
+              "type": {
+                "kind": "boolean"
+              }
+            },
+            "reason": {
+              "type": {
+                "kind": "text"
+              },
+              "optional": true
+            }
+          }
+        },
+        "optional": true
+      }
+    },
+    "item": {
+      "kind": "object",
+      "fields": {
+        "id": {
+          "type": {
+            "kind": "text"
+          }
+        },
+        "amount": {
+          "type": {
+            "kind": "decimal"
+          }
+        }
+      }
+    }
+  },
+  "values": {
+    "input": {
+      "country": "DE",
+      "amount": "612.40",
+      "total": "5000.00",
+      "tax": 0.19,
+      "quantity": 3,
+      "rate": "1.08345678",
+      "paid": true,
+      "price": {
+        "amount": "19.99",
+        "currency": "EUR"
+      },
+      "discount": {
+        "amount": "5.00",
+        "currency": "EUR"
+      },
+      "dollars": {
+        "amount": "19.99",
+        "currency": "USD"
+      },
+      "fee": {
+        "amount": "2.50",
+        "currency": "EUR"
+      },
+      "invoiceDate": "2027-02-01",
+      "dueDate": "2027-03-03",
+      "sentAt": "2027-03-27T23:30:00Z",
+      "note": null,
+      "composed": "Café",
+      "decomposed": "Café",
+      "empty": "",
+      "tags": [
+        "urgent",
+        "vip",
+        "Café"
+      ],
+      "amounts": [
+        "0.1",
+        "0.2",
+        0.3
+      ],
+      "fees": [
+        {
+          "amount": "1.00",
+          "currency": "EUR"
+        },
+        {
+          "amount": "1.00",
+          "currency": "USD"
+        }
+      ],
+      "days": [
+        "2027-05-01",
+        "2026-12-31"
+      ],
+      "nothing": [],
+      "lines": [
+        {
+          "id": "a",
+          "amount": "1"
+        }
+      ],
+      "customer": {
+        "name": "  Ada GmbH ",
+        "group": "gold"
+      },
+      "free": {
+        "x": 1
+      },
+      "large": "999999999999999999.999999",
+      "iban": "DE89 3704 0044 0532 0130 00",
+      "unit-price": "7.5"
+    },
+    "output": {
+      "status": "booked"
+    },
+    "steps": {
+      "read-invoice": {
+        "output": {
+          "status": "open",
+          "amount": "612.4",
+          "score": 0.87
+        }
+      },
+      "check-fraud": {
+        "skipped": true
+      }
+    },
+    "item": {
+      "id": "line-7",
+      "amount": "12.50"
+    },
+    "index": 0,
+    "run": {
+      "id": "run-1",
+      "caseId": "case-9",
+      "startedAt": "2027-03-27T23:30:00Z",
+      "timeZone": "Europe/Berlin"
+    }
+  },
+  "cases": [
+    {"id": "number-1", "text": "0.1 + 0.2 == 0.3", "gives": true},
+    {"id": "number-2", "text": "0.1 + 0.2", "gives": "0.3"},
+    {"id": "number-3", "text": "1 + 2", "gives": 3},
+    {"id": "number-4", "text": "7 / 2", "gives": "3.5"},
+    {"id": "number-5", "text": "6 / 2", "gives": "3"},
+    {"id": "number-6", "text": "6 / 2 == 3", "gives": true},
+    {"id": "number-7", "text": "10 / 4", "gives": "2.5"},
+    {"id": "number-8", "text": "10.00 / 4", "gives": "2.50"},
+    {"id": "number-9", "text": "1 / 3 * 3 == 1", "gives": true},
+    {"id": "number-10", "text": "10 / 3 > 3.33", "gives": true},
+    {"id": "number-11", "text": "10 / 3", "fails": "endless_number", "at": "10 / 3"},
+    {"id": "number-12", "text": "round(10 / 3, 2)", "gives": "3.33"},
+    {"id": "number-13", "text": "2 + 3 * 4", "gives": 14},
+    {"id": "number-14", "text": "(2 + 3) * 4", "gives": 20},
+    {"id": "number-15", "text": "10 - 3 - 2", "gives": 5},
+    {"id": "number-16", "text": "100 / 10 / 5", "gives": "2"},
+    {"id": "number-17", "text": "-5 + 3", "gives": -2},
+    {"id": "number-18", "text": "-(2 + 3)", "gives": -5},
+    {"id": "number-19", "text": "5 - -3", "gives": 8},
+    {"id": "number-20", "text": "5.00 == 5", "gives": true},
+    {"id": "number-21", "text": "0.05 * 100", "gives": "5.00"},
+    {"id": "number-22", "text": "1.10 * 1.10", "gives": "1.21"},
+    {"id": "number-23", "text": "0.001 + 1000000", "gives": "1000000.001"},
+    {"id": "number-24", "text": "1 / 0", "refused": "division_by_zero", "at": "0"},
+    {"id": "number-25", "text": "1 / (${input.quantity} - 3)", "fails": "division_by_zero", "at": "(${input.quantity} - 3)"},
+    {"id": "number-26", "text": "9007199254740991 + 0", "gives": 9007199254740991},
+    {"id": "number-27", "text": "9007199254740992 + 0", "fails": "too_large", "at": "9007199254740992 + 0"},
+    {"id": "number-28", "text": "decimal(9007199254740993)", "gives": "9007199254740993"},
+    {"id": "number-29", "text": "1 / 8", "gives": "0.125"},
+    {"id": "number-30", "text": "0 * -1", "gives": 0},
+    {"id": "number-31", "text": "2 * 0.5 == 1", "gives": true},
+    {"id": "number-32", "text": "3 > 2.999999999999999999", "gives": true},
+    {"id": "money-1", "text": "${input.large} + 0.000001", "gives": "1000000000000000000.000000"},
+    {"id": "money-2", "text": "${input.large} - 0.000001", "gives": "999999999999999999.999998"},
+    {"id": "money-3", "text": "${input.large} < 1000000000000000000", "gives": true},
+    {"id": "money-4", "text": "${input.large} + ${input.large}", "gives": "1999999999999999999.999998"},
+    {"id": "money-5", "text": "round(${input.large}, 2)", "gives": "1000000000000000000.00"},
+    {"id": "money-6", "text": "round(123456789012345678.123455, 5)", "gives": "123456789012345678.12346"},
+    {"id": "money-7", "text": "123456789012345678.123456 == 123456789012345678.123457", "gives": false},
+    {"id": "money-8", "text": "123456789012345678.123456 * 100", "gives": "12345678901234567812.345600"},
+    {"id": "money-9", "text": "${input.price} + ${input.discount}", "gives": {"amount": "24.99", "currency": "EUR"}},
+    {"id": "money-10", "text": "${input.price} > ${input.discount}", "gives": true},
+    {"id": "money-11", "text": "${input.price} == ${input.dollars}", "refused": "wrong_currency", "at": "${input.price} == ${input.dollars}"},
+    {"id": "money-12", "text": "${input.price} + ${input.dollars}", "refused": "wrong_currency"},
+    {"id": "money-13", "text": "${input.price} > 19.98", "gives": true},
+    {"id": "money-14", "text": "${input.price} - 20", "gives": {"amount": "-0.01", "currency": "EUR"}},
+    {"id": "money-15", "text": "${input.price} * 3", "gives": {"amount": "59.97", "currency": "EUR"}},
+    {"id": "money-16", "text": "round(${input.price} * ${input.tax}, 2)", "gives": {"amount": "3.80", "currency": "EUR"}},
+    {"id": "money-17", "text": "${input.price} / ${input.price}", "gives": "1.00"},
+    {"id": "money-18", "text": "${input.price} * ${input.price}", "refused": "wrong_type"},
+    {"id": "money-19", "text": "5 / ${input.price}", "refused": "wrong_type"},
+    {"id": "money-20", "text": "${input.fee} < ${input.price}", "gives": true},
+    {"id": "money-21", "text": "${input.fee} == ${input.dollars}", "fails": "wrong_currency", "at": "${input.fee} == ${input.dollars}"},
+    {"id": "money-22", "text": "${input.fee} > 2", "refused": "wrong_currency"},
+    {"id": "money-23", "text": "${input.fee.currency} == \"EUR\" and ${input.fee.amount} > 2", "gives": true},
+    {"id": "money-24", "text": "max(${input.fees})", "fails": "wrong_currency"},
+    {"id": "money-25", "text": "max(${input.price}, ${input.discount})", "gives": {"amount": "19.99", "currency": "EUR"}},
+    {"id": "money-26", "text": "one_of(${input.price}, ${input.dollars})", "refused": "wrong_currency", "at": "${input.dollars}"},
+    {"id": "money-27", "text": "${input.price.currency} == \"USD\"", "refused": "never_equal"},
+    {"id": "money-28", "text": "contains(${input.fees}, ${input.price})", "fails": "wrong_currency"},
+    {"id": "money-29", "text": "-${input.price}", "gives": {"amount": "-19.99", "currency": "EUR"}},
+    {"id": "round-1", "text": "round(0.125, 2)", "gives": "0.13"},
+    {"id": "round-2", "text": "round(-0.125, 2)", "gives": "-0.13"},
+    {"id": "round-3", "text": "round(2.5)", "gives": 3},
+    {"id": "round-4", "text": "round(-2.5)", "gives": -3},
+    {"id": "round-5", "text": "round(3.5)", "gives": 4},
+    {"id": "round-6", "text": "round(1.005, 2)", "gives": "1.01"},
+    {"id": "round-7", "text": "round(2.675, 2)", "gives": "2.68"},
+    {"id": "round-8", "text": "round(1234.5, 0)", "gives": "1235"},
+    {"id": "round-9", "text": "round(0.0000005, 6)", "gives": "0.000001"},
+    {"id": "round-10", "text": "round(5, 2)", "gives": "5.00"},
+    {"id": "round-11", "text": "round(1.5, 7)", "refused": "wrong_arguments", "at": "7"},
+    {"id": "round-12", "text": "round(1.5, -1)", "refused": "wrong_arguments", "at": "-1"},
+    {"id": "round-13", "text": "round(1.5, 1.5)", "refused": "wrong_type", "at": "1.5"},
+    {"id": "round-14", "text": "round(1.55, ${input.quantity})", "gives": "1.550"},
+    {"id": "round-15", "text": "round(1.5, ${input.quantity} * 3)", "fails": "wrong_value"},
+    {"id": "round-16", "text": "round(${input.amount}, 2)", "refused": "wrong_type", "at": "${input.amount}"},
+    {"id": "round-17", "text": "round(decimal(${input.amount}), 1)", "gives": "612.4"},
+    {"id": "round-18", "text": "round(${input.total})", "gives": 5000},
+    {"id": "type-1", "text": "\"5\" > 3", "refused": "wrong_type", "at": "\"5\" > 3"},
+    {"id": "type-2", "text": "5 == \"5\"", "refused": "wrong_type"},
+    {"id": "type-3", "text": "${input.amount} > 500", "refused": "wrong_type", "at": "${input.amount} > 500"},
+    {"id": "type-4", "text": "decimal(${input.amount}) > 500", "gives": true},
+    {"id": "type-5", "text": "\"a\" < \"b\"", "refused": "wrong_type"},
+    {"id": "type-6", "text": "true > false", "refused": "wrong_type"},
+    {"id": "type-7", "text": "true == true", "gives": true},
+    {"id": "type-8", "text": "true and 1", "refused": "wrong_type", "at": "1"},
+    {"id": "type-9", "text": "not \"x\"", "refused": "wrong_type", "at": "\"x\""},
+    {"id": "type-10", "text": "not true", "gives": false},
+    {"id": "type-11", "text": "\"a\" + \"b\"", "refused": "wrong_type", "at": "\"a\""},
+    {"id": "type-12", "text": "${input.invoiceDate} + 30", "refused": "wrong_type", "at": "${input.invoiceDate}"},
+    {"id": "type-13", "text": "${input.invoiceDate} == \"2027-02-01\"", "refused": "wrong_type"},
+    {"id": "type-14", "text": "${input.invoiceDate} == 2027-02-01", "gives": true},
+    {"id": "type-15", "text": "${input.sentAt} > ${input.invoiceDate}", "refused": "wrong_type"},
+    {"id": "type-16", "text": "${input.tags} == \"urgent\"", "refused": "wrong_type"},
+    {"id": "type-17", "text": "${input.customer} == ${input.customer}", "refused": "wrong_type"},
+    {"id": "type-18", "text": "${input.free} == 1", "refused": "wrong_type"},
+    {"id": "type-19", "text": "${input.free}", "gives": {"x": 1}},
+    {"id": "type-20", "text": "${input.free.x}", "refused": "unknown_field"},
+    {"id": "type-21", "text": "${input.amount.value}", "refused": "unknown_field"},
+    {"id": "type-22", "text": "${input.country} == \"GB\"", "refused": "never_equal"},
+    {"id": "type-23", "text": "${input.country} != \"AT\"", "gives": true},
+    {"id": "type-24", "text": "${input.country} == \"DE\" and ${input.nope} == \"x\" and \"5\" > 3", "refused": "unknown_field", "at": "${input.nope}"},
+    {"id": "type-25", "text": "${input.quantity} == 3.0", "gives": true},
+    {"id": "type-26", "text": "decimal(true)", "refused": "wrong_type", "at": "true"},
+    {"id": "text-1", "text": "${input.composed} == ${input.decomposed}", "gives": true},
+    {"id": "text-2", "text": "${input.decomposed} == \"Café\"", "gives": true},
+    {"id": "text-3", "text": "contains(${input.composed}, \"Café\")", "gives": true},
+    {"id": "text-4", "text": "len(${input.decomposed})", "gives": 4},
+    {"id": "text-5", "text": "len(${input.composed}) == len(${input.decomposed})", "gives": true},
+    {"id": "text-6", "text": "len(\"😀你ا\")", "gives": 3},
+    {"id": "text-7", "text": "\"Straße\" == \"STRASSE\"", "gives": false},
+    {"id": "text-8", "text": "lower(\"ÄRZTE\")", "gives": "ärzte"},
+    {"id": "text-9", "text": "lower(\"İ\")", "gives": "i̇"},
+    {"id": "text-10", "text": "trim(${input.customer.name})", "gives": "Ada GmbH"},
+    {"id": "text-11", "text": "trim(${input.customer.name}) == \"Ada GmbH\"", "gives": true},
+    {"id": "text-12", "text": "${input.customer.name} == \"Ada GmbH\"", "gives": false},
+    {"id": "text-13", "text": "contains(\"Refund\", \"refund\")", "gives": false},
+    {"id": "text-14", "text": "contains(lower(\"Refund\"), \"refund\")", "gives": true},
+    {"id": "text-15", "text": "contains(\"abc\", \"\")", "refused": "wrong_arguments", "at": "\"\""},
+    {"id": "text-16", "text": "starts_with(${input.iban}, \"DE89\")", "gives": true},
+    {"id": "text-17", "text": "ends_with(${input.iban}, \"00\")", "gives": true},
+    {"id": "text-18", "text": "starts_with(${input.empty}, \"x\")", "gives": false},
+    {"id": "text-19", "text": "len(${input.empty})", "gives": 0},
+    {"id": "text-20", "text": "\"it\\'s\" == 'it\\'s'", "gives": true},
+    {"id": "text-21", "text": "\"a\\\\b\"", "gives": "a\\b"},
+    {"id": "text-22", "text": "\"a\\nb\" == \"a b\"", "gives": false},
+    {"id": "text-23", "text": "lower(5)", "refused": "wrong_type", "at": "5"},
+    {"id": "text-24", "text": "contains(5, 5)", "refused": "wrong_type"},
+    {"id": "text-25", "text": "\"line\\tend\"", "gives": "line\tend"},
+    {"id": "list-1", "text": "contains(${input.tags}, \"vip\")", "gives": true},
+    {"id": "list-2", "text": "contains(${input.tags}, \"VIP\")", "gives": false},
+    {"id": "list-3", "text": "contains(${input.tags}, \"Café\")", "gives": true},
+    {"id": "list-4", "text": "contains(${input.amounts}, 0.3)", "gives": true},
+    {"id": "list-5", "text": "contains(${input.amounts}, 0.30)", "gives": true},
+    {"id": "list-6", "text": "contains(${input.amounts}, \"0.3\")", "refused": "wrong_type", "at": "\"0.3\""},
+    {"id": "list-7", "text": "len(${input.tags})", "gives": 3},
+    {"id": "list-8", "text": "max(${input.amounts})", "gives": "0.3"},
+    {"id": "list-9", "text": "min(${input.amounts}) == 0.1", "gives": true},
+    {"id": "list-10", "text": "min(${input.nothing})", "fails": "missing"},
+    {"id": "list-11", "text": "len(${input.nothing}) > 0 and min(${input.nothing}) > 0", "gives": false},
+    {"id": "list-12", "text": "max(${input.days})", "gives": "2027-05-01"},
+    {"id": "list-13", "text": "max(${input.tags})", "refused": "wrong_type", "at": "${input.tags}"},
+    {"id": "list-14", "text": "${input.lines.amount}", "refused": "unknown_field"},
+    {"id": "list-15", "text": "${input.tags}", "gives": ["urgent", "vip", "Café"]},
+    {"id": "list-16", "text": "min(3, 1, 2)", "gives": 1},
+    {"id": "list-17", "text": "max(1, 2.5)", "gives": "2.5"},
+    {"id": "list-18", "text": "max(1)", "refused": "wrong_arguments", "at": "1"},
+    {"id": "list-19", "text": "min(1, \"2\")", "refused": "wrong_type", "at": "\"2\""},
+    {"id": "one-of-1", "text": "one_of(${input.country}, \"DE\", \"AT\")", "gives": true},
+    {"id": "one-of-2", "text": "one_of(${input.country}, \"AT\", \"CH\")", "gives": false},
+    {"id": "one-of-3", "text": "one_of(${input.country}, \"DE\", \"XX\")", "refused": "never_equal", "at": "\"XX\""},
+    {"id": "one-of-4", "text": "one_of(${input.quantity}, 1, 2, 3)", "gives": true},
+    {"id": "one-of-5", "text": "one_of(${input.quantity}, \"3\")", "refused": "wrong_type", "at": "\"3\""},
+    {"id": "one-of-6", "text": "one_of(${input.amount}, ${input.tags})", "refused": "wrong_arguments", "at": "${input.tags}"},
+    {"id": "one-of-7", "text": "one_of(${input.country})", "refused": "wrong_arguments"},
+    {"id": "one-of-8", "text": "one_of(${input.invoiceDate}, 2027-02-01, 2027-02-02)", "gives": true},
+    {"id": "convert-1", "text": "number(\"42\") + 1", "gives": 43},
+    {"id": "convert-2", "text": "number(\"-7\")", "gives": -7},
+    {"id": "convert-3", "text": "number(\"4.2\")", "fails": "wrong_value"},
+    {"id": "convert-4", "text": "number(\"4.0\")", "gives": 4},
+    {"id": "convert-5", "text": "number(\"abc\")", "refused": "wrong_arguments", "at": "\"abc\""},
+    {"id": "convert-6", "text": "number(${input.empty})", "fails": "wrong_value"},
+    {"id": "convert-7", "text": "number(${input.iban})", "fails": "wrong_value", "at": "number(${input.iban})"},
+    {"id": "convert-8", "text": "decimal(\"0.10\")", "gives": "0.10"},
+    {"id": "convert-9", "text": "decimal(\"007.50\")", "gives": "7.50"},
+    {"id": "convert-10", "text": "decimal(\"1,000.00\")", "refused": "wrong_arguments"},
+    {"id": "convert-11", "text": "decimal(\"1e5\")", "refused": "wrong_arguments"},
+    {"id": "convert-12", "text": "decimal(\" 5\")", "refused": "wrong_arguments"},
+    {"id": "convert-13", "text": "decimal(\"+5\")", "refused": "wrong_arguments"},
+    {"id": "convert-14", "text": "decimal(\"٥\")", "refused": "wrong_arguments"},
+    {"id": "convert-15", "text": "decimal(${input.quantity})", "gives": "3"},
+    {"id": "convert-16", "text": "number(${input.total})", "gives": 5000},
+    {"id": "convert-17", "text": "decimal(${input.customer.name})", "fails": "wrong_value"},
+    {"id": "convert-18", "text": "${input.tax}", "gives": "0.19"},
+    {"id": "convert-19", "text": "${input.rate} * 100", "gives": "108.34567800"},
+    {"id": "convert-20", "text": "decimal(${input.note})", "fails": "missing", "at": "${input.note}"},
+    {"id": "date-1", "text": "days_between(${input.invoiceDate}, ${input.dueDate})", "gives": 30},
+    {"id": "date-2", "text": "days_between(${input.dueDate}, ${input.invoiceDate})", "gives": -30},
+    {"id": "date-3", "text": "days_between(2028-02-28, 2028-03-01)", "gives": 2},
+    {"id": "date-4", "text": "days_between(2027-02-28, 2027-03-01)", "gives": 1},
+    {"id": "date-5", "text": "days_between(2100-02-28, 2100-03-01)", "gives": 1},
+    {"id": "date-6", "text": "days_between(2000-02-28, 2000-03-01)", "gives": 2},
+    {"id": "date-7", "text": "today()", "gives": "2027-03-28"},
+    {"id": "date-8", "text": "today() == 2027-03-28", "gives": true},
+    {"id": "date-9", "text": "days_between(${input.sentAt}, today())", "gives": 0},
+    {"id": "date-10", "text": "days_between(2027-03-27, 2027-03-29)", "gives": 2},
+    {"id": "date-11", "text": "days_between(2027-03-27T23:30:00Z, 2027-03-28T22:30:00Z)", "gives": 1},
+    {"id": "date-12", "text": "days_between(2027-03-28T00:30:00+01:00, 2027-03-28T23:30:00+02:00)", "gives": 0},
+    {"id": "date-13", "text": "days_between(2027-10-30T22:30:00Z, 2027-10-31T22:30:00Z)", "gives": 0},
+    {"id": "date-14", "text": "days_between(${input.invoiceDate}, today()) > 30", "gives": true},
+    {"id": "date-15", "text": "2027-02-30", "refused": "bad_date", "at": "2027-02-30"},
+    {"id": "date-16", "text": "2028-02-29", "gives": "2028-02-29"},
+    {"id": "date-17", "text": "2027-02-29", "refused": "bad_date"},
+    {"id": "date-18", "text": "days_between(\"2027-01-01\", today())", "refused": "wrong_type", "at": "\"2027-01-01\""},
+    {"id": "date-19", "text": "2027-03-28T01:30:00+01:00 == 2027-03-28T00:30:00Z", "gives": true},
+    {"id": "date-20", "text": "2027-03-28T01:30:00", "refused": "bad_date"},
+    {"id": "date-21", "text": "${input.sentAt} == ${run.startedAt}", "gives": true},
+    {"id": "date-22", "text": "${run.startedAt} < 2027-03-28T00:00:00Z", "gives": true},
+    {"id": "date-23", "text": "min(${input.dueDate}, ${input.invoiceDate})", "gives": "2027-02-01"},
+    {"id": "date-24", "text": "today(1)", "refused": "wrong_arguments"},
+    {"id": "date-25", "text": "days_between(1899-12-31, 1900-01-01)", "gives": 1},
+    {"id": "date-26", "text": "2027-03-28T00:00:00.000000001Z > 2027-03-28T00:00:00Z", "gives": true},
+    {"id": "missing-1", "text": "is_missing(${input.note})", "gives": true},
+    {"id": "missing-2", "text": "is_missing(${input.country})", "gives": false},
+    {"id": "missing-3", "text": "is_missing(${input.empty})", "gives": false},
+    {"id": "missing-4", "text": "${input.note} == \"x\"", "fails": "missing", "at": "${input.note}"},
+    {"id": "missing-5", "text": "is_missing(${input.note}) or ${input.note} == \"x\"", "gives": true},
+    {"id": "missing-6", "text": "not is_missing(${input.limit}) and ${input.limit} > 5", "gives": false},
+    {"id": "missing-7", "text": "is_missing(${steps.check-fraud.output})", "gives": true},
+    {"id": "missing-8", "text": "is_missing(${steps.check-fraud.output.ok})", "gives": true},
+    {"id": "missing-9", "text": "${steps.check-fraud.output.ok}", "fails": "missing", "at": "${steps.check-fraud.output.ok}"},
+    {"id": "missing-10", "text": "${steps.check-fraud.output}", "fails": "missing"},
+    {"id": "missing-11", "text": "not ${steps.check-fraud.output.ok}", "fails": "missing"},
+    {"id": "missing-12", "text": "is_missing(${input.customer.address.zip})", "gives": true},
+    {"id": "missing-13", "text": "${input.customer.address.city} == \"Bonn\"", "fails": "missing", "at": "${input.customer.address.city}"},
+    {"id": "missing-14", "text": "is_missing(5)", "refused": "wrong_arguments", "at": "5"},
+    {"id": "missing-15", "text": "is_missing(${input.nope})", "refused": "unknown_field", "at": "${input.nope}"},
+    {"id": "missing-16", "text": "false and ${input.limit} > 5", "gives": false},
+    {"id": "missing-17", "text": "true or ${input.limit} > 5", "gives": true},
+    {"id": "missing-18", "text": "${input.limit} > 5 and false", "fails": "missing", "at": "${input.limit}"},
+    {"id": "reference-1", "text": "${steps.read-invoice.output.status}", "gives": "open"},
+    {"id": "reference-2", "text": "decimal(${steps.read-invoice.output.amount}) == decimal(${input.amount})", "gives": true},
+    {"id": "reference-3", "text": "${steps.read-invoice.output.score} >= 0.87", "gives": true},
+    {"id": "reference-4", "text": "${output.status} == 'booked'", "gives": true},
+    {"id": "reference-5", "text": "${item.amount} * 2", "gives": "25.00"},
+    {"id": "reference-6", "text": "${index}", "gives": 0},
+    {"id": "reference-7", "text": "${index} == 0", "gives": true},
+    {"id": "reference-8", "text": "${run.id}", "gives": "run-1"},
+    {"id": "reference-9", "text": "${run.caseId}", "gives": "case-9"},
+    {"id": "reference-10", "text": "${ input.country }", "gives": "DE"},
+    {"id": "reference-11", "text": "${input.unit-price}", "gives": "7.5"},
+    {"id": "reference-12", "text": "${steps.unknown.output}", "refused": "unknown_reference"},
+    {"id": "reference-13", "text": "${steps.read-invoice.status}", "refused": "bad_reference"},
+    {"id": "reference-14", "text": "${inputs.country}", "refused": "bad_reference"},
+    {"id": "reference-15", "text": "${input..country}", "refused": "bad_reference"},
+    {"id": "reference-16", "text": "${run.token}", "refused": "bad_reference"},
+    {"id": "reference-17", "text": "${index.x}", "refused": "bad_reference"},
+    {"id": "reference-18", "text": "${input.country", "refused": "unfinished"},
+    {"id": "reference-19", "text": "$input.country", "refused": "unexpected", "at": "$"},
+    {"id": "written-1", "text": "", "refused": "empty"},
+    {"id": "written-2", "text": "   ", "refused": "empty"},
+    {"id": "written-3", "text": "true and false or true", "refused": "mixed_and_or"},
+    {"id": "written-4", "text": "(true and false) or true", "gives": true},
+    {"id": "written-5", "text": "true or true and false", "refused": "mixed_and_or"},
+    {"id": "written-6", "text": "not true == false", "gives": true},
+    {"id": "written-7", "text": "1 < 2 < 3", "refused": "chained_comparison"},
+    {"id": "written-8", "text": "1 = 1", "refused": "unexpected", "at": "="},
+    {"id": "written-9", "text": "true && false", "refused": "unexpected", "at": "&&"},
+    {"id": "written-10", "text": "TRUE", "refused": "unexpected", "at": "TRUE"},
+    {"id": "written-11", "text": "1,000 > 5", "refused": "bad_number"},
+    {"id": "written-12", "text": "1e3", "refused": "bad_number", "at": "1e3"},
+    {"id": "written-13", "text": ".5", "refused": "unexpected", "at": "."},
+    {"id": "written-14", "text": "5.", "refused": "bad_number", "at": "5."},
+    {"id": "written-15", "text": "(1 + 2", "refused": "unfinished"},
+    {"id": "written-16", "text": "1 + 2)", "refused": "unexpected", "at": ")"},
+    {"id": "written-17", "text": "null", "refused": "unexpected", "at": "null"},
+    {"id": "written-18", "text": "country", "refused": "unexpected", "at": "country"},
+    {"id": "written-19", "text": "\"open", "refused": "unfinished"},
+    {"id": "written-20", "text": "“DE”", "refused": "unexpected", "at": "“"},
+    {"id": "written-21", "text": "\"${input.country}\"", "refused": "bad_text"},
+    {"id": "written-22", "text": "foo(1)", "refused": "unknown_function", "at": "foo(1)"},
+    {"id": "written-23", "text": "one_off(1, 1)", "refused": "unknown_function"},
+    {"id": "written-24", "text": "1 2", "refused": "unexpected", "at": "2"},
+    {"id": "written-25", "text": "\n  1\n  +\t2 ", "gives": 3},
+    {"id": "written-26", "text": "2 ≥ 1", "refused": "unexpected", "at": "≥"},
+    {"id": "written-27", "text": "not not true", "gives": true},
+    {"id": "matches-1", "text": "matches(${input.iban}, \"^[A-Z]{2}[0-9]{2}( ?[A-Z0-9]{1,4})+$\")", "gives": true},
+    {"id": "matches-2", "text": "matches(\"DE12345\", \"^\\d+$\")", "gives": false},
+    {"id": "matches-3", "text": "matches(\"12345\", \"^\\\\d{5}$\")", "gives": true},
+    {"id": "matches-4", "text": "matches(\"a.b\", \"^a\\.b$\")", "gives": true},
+    {"id": "matches-5", "text": "matches(\"axb\", \"^a\\.b$\")", "gives": false},
+    {"id": "matches-6", "text": "matches(\"Café\", \"^Caf.$\")", "gives": true},
+    {"id": "matches-7", "text": "matches(${input.decomposed}, \"^Café$\")", "gives": true},
+    {"id": "matches-8", "text": "matches(\"x\", \"(a)\\1\")", "refused": "bad_pattern"},
+    {"id": "matches-9", "text": "matches(\"x\", \"(?=a)\")", "refused": "bad_pattern"},
+    {"id": "matches-10", "text": "matches(\"x\", \"[\")", "refused": "bad_pattern"},
+    {"id": "matches-11", "text": "matches(\"x\", ${input.iban})", "refused": "bad_pattern", "at": "${input.iban}"},
+    {"id": "matches-12", "text": "matches(\"colour\", \"colou?r\")", "gives": true},
+    {"id": "matches-13", "text": "matches(\"\", \"^$\")", "gives": true},
+    {"id": "matches-14", "text": "matches(\"a\\nb\", \"^b\")", "gives": false},
+    {"id": "matches-15", "text": "matches(\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa!\", \"^(a+)+$\")", "gives": false},
+    {"id": "matches-16", "text": "matches(\"😀\", \"^.$\")", "gives": true}
+  ]
+}

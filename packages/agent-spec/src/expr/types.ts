@@ -1,0 +1,59 @@
+/** The types of an expression. They come from the schemas of the package, before anything runs. */
+
+export type ExprType =
+  /** `oneOf` holds the only possible texts, when the schema names them. */
+  | { kind: 'text'; oneOf?: readonly string[] }
+  | { kind: 'whole' }
+  /** An exact number with digits after the point. In JSON it is a text such as `"12.50"`, or a number. */
+  | { kind: 'decimal' }
+  /** `currency: null` when only the value says it. In JSON it is `{ "amount": "12.50", "currency": "EUR" }`, or the text `"12.50"` when the type names the currency. */
+  | { kind: 'money'; currency: string | null }
+  | { kind: 'boolean' }
+  | { kind: 'date' }
+  | { kind: 'time' }
+  | { kind: 'list'; of: ExprType }
+  | { kind: 'object'; fields: Readonly<Record<string, ExprField>> }
+  /** A value that no schema describes. It can only be passed on, or asked about with `is_missing`. */
+  | { kind: 'unknown' }
+
+export interface ExprField {
+  type: ExprType
+  /** True when a valid value may leave it out: a field that is not required, a step that may be skipped. */
+  optional?: boolean
+}
+
+/** What an expression may refer to at its place in the package. What is left out here is an error in the expression. */
+export interface ExprTypes {
+  input?: ExprType
+  /** Only for the `check` of an action, and where a step looks at its own result. */
+  output?: ExprType
+  /** The results of the steps that are finished before, by their id. */
+  steps?: Readonly<Record<string, ExprField>>
+  /** Only inside `each`. `${index}` is known when this is. */
+  item?: ExprType
+}
+
+export const TEXT: ExprType = { kind: 'text' }
+export const WHOLE: ExprType = { kind: 'whole' }
+export const DECIMAL: ExprType = { kind: 'decimal' }
+export const BOOLEAN: ExprType = { kind: 'boolean' }
+export const DATE: ExprType = { kind: 'date' }
+export const TIME: ExprType = { kind: 'time' }
+
+export const isNumber = (type: ExprType): boolean => type.kind === 'whole' || type.kind === 'decimal'
+
+/** The type in the words of a message: "a text", "an amount in EUR". */
+export function sayType(type: ExprType): string {
+  switch (type.kind) {
+    case 'text': return 'a text'
+    case 'whole': return 'a whole number'
+    case 'decimal': return 'a number'
+    case 'money': return type.currency ? `an amount in ${type.currency}` : 'an amount of money'
+    case 'boolean': return 'true or false'
+    case 'date': return 'a date'
+    case 'time': return 'a time'
+    case 'list': return 'a list'
+    case 'object': return 'an object'
+    case 'unknown': return 'a value without a known type'
+  }
+}

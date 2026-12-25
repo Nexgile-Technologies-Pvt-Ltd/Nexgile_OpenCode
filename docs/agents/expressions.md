@@ -1,0 +1,123 @@
+# Expressions in an agent package
+
+An expression is a short formula in a file of a package. Conditions (`when`, `until`), the `check`, `limit` and `approval` of an action, and the rows of a decision table are expressions. This page is for the person who writes a rule and for the developer who evaluates one.
+
+```expr
+decimal(${input.amount}) > 500 and ${input.country} == "DE"
+```
+
+The code is `packages/agent-spec/src/expr`. The result is a value or an error with its place in the text, and never a guess. The same expression with the same values gives the same result in the Runtime, in Studio and in a test.
+
+## Values from the case
+
+Values stand inside `${ }`. Everything else stands around them.
+
+| Reference | Is |
+| --- | --- |
+| `${input.<field>}` | A field of the input: of the workflow in a step, of the action in an action |
+| `${steps.<id>.output}`, `${steps.<id>.output.<field>}` | The result of a step that is finished before |
+| `${output.<field>}` | The answer of the business system. Only in the `check` of an action |
+| `${item}`, `${item.<field>}`, `${index}` | Inside `each`: the item, and its place in the list from 0 |
+| `${run.id}`, `${run.caseId}`, `${run.startedAt}` | The run, its case, and when it started |
+
+A field of an object in an object is written with another point: `${input.customer.group}`. A list has no fields; use `each` to look at its items. A reference inside quotes is an error, because it would stay as it is written.
+
+## Values that you write
+
+| Kind | Example |
+| --- | --- |
+| Text | `"DE"` or `'DE'`. A quote inside is `\"`, a backslash is `\\` |
+| Whole number, number | `500`, `499.90`. No comma, no `1e5` |
+| True or false | `true`, `false` |
+| Date | `2027-03-31`, without quotes |
+| Time | `2027-03-31T09:30:00+02:00`, always with its zone, or `Z` for UTC |
+
+## Signs
+
+| Sign | Does |
+| --- | --- |
+| `==` `!=` | The same, not the same. Capital letters count. `é` is the same as one or as two characters |
+| `<` `<=` `>` `>=` | For numbers, amounts, dates and times. Texts have no order |
+| `+` `-` `*` `/` | For numbers and amounts |
+| `and` `or` `not` | From left to right: the right side is only looked at when the left side did not decide |
+
+`and` next to `or` needs brackets: `(a or b) and c`. A comparison has two sides: write `a < b and b < c`.
+
+## Functions
+
+| Function | Does |
+| --- | --- |
+| `contains(text, part) or contains(list, value)` | True when the text holds the part, or the list holds the value. Capital letters count: write lower(…) around both when they should not. |
+| `starts_with(text, part)` | True when the text begins with the part. |
+| `ends_with(text, part)` | True when the text ends with the part. |
+| `matches(text, "pattern")` | True when the pattern is found in the text. "^" and "$" stand for its start and its end: "^[A-Z]{2}[0-9]+$" fits the whole text. |
+| `lower(text)` | The text in small letters, the same in every language. |
+| `trim(text)` | The text without spaces and line ends at its start and its end. |
+| `len(text) or len(list)` | The number of characters of a text, or of items of a list. |
+| `number(text)` | The whole number that the text holds, for example number("42"). Everything else is an error, never 0. |
+| `decimal(text)` | The number that the text holds, exactly: decimal("0.10"). Everything else is an error, never 0. |
+| `round(number) or round(number, digits)` | Rounds to a whole number, or to 0 to 6 digits after the point. A half goes away from zero: round(0.125, 2) is 0.13. |
+| `min(a, b, …) or min(list)` | The smallest of several numbers, amounts, dates or times, or of a list. |
+| `max(a, b, …) or max(list)` | The largest of several numbers, amounts, dates or times, or of a list. |
+| `days_between(start, end)` | How many days the end is after the start, by the calendar: below zero when it is before. A time counts as the day it falls on in the time zone of the workflow. |
+| `today()` | The date on which the run started, in the time zone of the workflow. It stays the same when a run is continued on another day. |
+| `one_of(value, a, b, …)` | True when the value is one of those that follow: one_of(${input.country}, "DE", "AT"). |
+| `is_missing(${input.field})` | True when there is no value: the field is not there or is null, or its step was skipped. An empty text is a value. |
+
+A pattern of `matches` may hold characters, `.`, `[a-z]`, `[^a-z]`, `\d \D \w \W \s \S \t \n \r`, `( )`, `|`, `*`, `+`, `?`, `{2}`, `{2,}`, `{2,5}`, `^` and `$`. It cannot point back to a bracket or look around, and it is written in the package and never taken from a value. Its time grows with the length of the text and not faster, whatever the pattern is. A text above 10,000 characters is an error.
+
+## Types do not change by themselves
+
+`"5" > 3` is an error when the package is checked. Write what you mean:
+
+```expr
+decimal("5") > 3
+```
+
+A whole number may stand where a number is expected. Nothing else is converted. If a schema names the possible texts of a field (`enum`), a comparison with another text is an error too, because it would never be true.
+
+## Money
+
+- An amount is text in JSON (`"612.40"`), so that no digit is lost. `decimal(…)` reads it exactly. `0.1 + 0.2 == 0.3` is true.
+- Up to 40 digits before and 30 after the point are exact. A longer number is an error.
+- `10 / 3` has no end. It can be compared and calculated with, but as a result it is an error: write `round(10 / 3, 2)`.
+- `round` works as on an invoice: a half goes away from zero.
+- An amount with a currency cannot be compared with one in another currency, and nothing is converted.
+
+## A value that is missing
+
+A field that is not there, a field that is `null` and the result of a step that was skipped are missing. Using one stops the run with an error. Ask first:
+
+```expr
+not is_missing(${input.limit}) and ${input.limit} > 500
+```
+
+`checkExpression` warns about a value that may be missing and that nobody asked about. An empty text is not missing.
+
+## Days
+
+`today()` is the day on which the run started, in the time zone of the workflow. It is the same when a run is continued a week later. `days_between` counts days of the calendar, also when a day has 23 or 25 hours.
+
+```expr
+days_between(${input.invoiceDate}, today()) <= 30
+```
+
+## Limits
+
+An expression has at most 2,000 characters and brackets nested 50 deep.
+
+## For developers
+
+```ts
+import { checkExpression, evaluateCondition } from '@nexgile/agent-spec/expr'
+
+const input = { kind: 'object', fields: { amount: { type: { kind: 'text' } } } } as const
+const { expression, errors, warnings, references } = checkExpression('decimal(${input.amount}) > 500', { input }, { result: 'boolean' })
+if (expression) evaluateCondition(expression, { input: { amount: '612.40' } }) // { ok: true, value: true }
+```
+
+- `checkExpression` never throws. Each error has a `code`, a sentence and its place (`from`, `to`). `references` names every reference with its type.
+- `evaluate` and `evaluateCondition` take only an expression that was checked, and never throw. They look at no clock and no network. A message never holds the value of a field, because it may be about a person.
+- A result with digits after the point is text, a whole number is a number, and an amount is `{ "amount": "5.00", "currency": "EUR" }`.
+- `decide` evaluates a decision table: rows of conditions and results, where exactly one row fits or the first one decides.
+- `packages/agent-spec/src/expr/__tests__/cases.json` lists expressions with their results. Bun, Node.js and Chromium run the same list, and another implementation has to give the same.
