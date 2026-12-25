@@ -247,25 +247,33 @@ export class WorkerExchange {
   async alive(key: WorkerKey, text: string): Promise<NotWanted | null> {
     const ticket = ticketOf(text)
     if (!ticket) return 'unknown'
-    const { store, clock } = this.deps
-    const at = clock.now()
-    const heard = await store.inArea(key.area, async (tx) => {
+    let heard = await this.hear(key, ticket, null)
+    // The answer needs a connection to the database of its own, so nobody asks while holding one: many workers that begin at once would
+    // take all of them, and wait for one more
+    if (typeof heard === 'object' && heard !== null) heard = await this.hear(key, ticket, { isStopped: (await this.deps.stopped({ areaId: key.area, connection: heard.begins })) != null })
+    if (typeof heard === 'object') return null
+    if (heard !== 'stopped') return heard
+    await this.ended(key.area, ticket.id)
+    return 'canceled'
+  }
+
+  /** Null: it is noted. A call that begins with this connection changes nothing as long as `known` does not say whether a person holds it back. */
+  private hear(key: WorkerKey, ticket: Ticket, known: { isStopped: boolean } | null): Promise<NotWanted | 'stopped' | { begins: string } | null> {
+    const at = this.deps.clock.now()
+    return this.deps.store.inArea(key.area, async (tx) => {
       const call = await holdCall(tx, ticket, key.id, at)
       if (typeof call === 'string') return call
-      if (call.isNew && (await this.deps.stopped({ areaId: key.area, connection: call.connection })) != null) {
+      if (call.isNew && !known) return { begins: call.connection }
+      if (call.isNew && known?.isStopped) {
         const error: CallError = { code: HELD_BACK, message: 'A person has stopped this system.', again: true, nothingHappened: true }
         await endCall(tx, ticket, key.id, { at, error })
         await tellWorkers(tx, { by: this.me, ended: [call.id] })
-        return { ...call, isStopped: true }
+        return 'stopped'
       }
       await hearOfCall(tx, call.id, at)
       await touchWorker(tx, key.id, call.worker, at)
-      return { ...call, isStopped: false }
+      return null
     }, 'workers.alive')
-    if (typeof heard === 'string') return heard
-    if (!heard.isStopped) return null
-    await this.ended(key.area, ticket.id)
-    return 'canceled'
   }
 
   /** The worker gives the end. The same once more is taken and changes nothing. Null: taken. */

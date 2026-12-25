@@ -329,6 +329,14 @@ describe('nobody wants it any more', () => {
   })
 })
 
+test('more workers begin at the same moment than the program has connections to its database: none waits for another', async () => {
+  const { x, key } = await fresh()
+  const calls = await Promise.all(Array.from({ length: 60 }, async () => (await w.ask(x, BOOK), (await w.next(x, key, [BOOK]))!)))
+  const began = performance.now()
+  expect(await Promise.all(calls.map(({ ticket }) => x.alive(key, ticket)))).toEqual(calls.map(() => null))
+  expect(performance.now() - began).toBeLessThan(3_000)
+}, 20_000)
+
 describe('a worker that waits', () => {
   test('gets a call at once, also one that another program was asked for', async () => {
     const { x, key } = await fresh()

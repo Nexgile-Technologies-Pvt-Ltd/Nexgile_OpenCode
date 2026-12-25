@@ -68,18 +68,27 @@ export class WorkersWorld {
             return 'taken' as const
           },
         },
+        // both need the database, as those of the program do
         secretOf: async (area, name) => {
+          await this.look(area)
           const value = this.secrets.get(`${area}/${name}`)
           if (value === undefined) throw new SecretUnreadable('not_there', 'It is not there.')
           return value
         },
-        stopped: async ({ connection }) => (this.stopped.has(connection!) ? { stopId: 'stop-1' } : null),
+        stopped: async ({ areaId, connection }) => {
+          await this.look(areaId)
+          return this.stopped.has(connection!) ? { stopId: 'stop-1' } : null
+        },
         log: { warn: (event) => void this.warnings.push(event) },
       },
       times,
     )
     this.exchanges.push(made)
     return made
+  }
+
+  private look(area: string): Promise<unknown> {
+    return this.store.inArea(area, (tx) => getRun(tx, 'nobody'))
   }
 
   forward(ms: number): void {
