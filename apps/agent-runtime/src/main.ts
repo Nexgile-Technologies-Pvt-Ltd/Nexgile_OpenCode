@@ -1,32 +1,88 @@
 /**
- * The agent Runtime as a program. What it does is in `packages/agent-runtime`; this folder only reads the settings, connects the parts,
+ * The agent Runtime as a program. What it does is in `packages/agent-runtime`; this folder reads the settings, connects the parts,
  * and opens the port.
  *
+ *     bun run src/main.ts run        starts the Runtime, until it is told to stop (SIGTERM, Ctrl+C)
+ *     bun run src/main.ts check      reads the settings and says everything that is wrong with them
+ *     bun run src/main.ts migrate    brings the tables of the database up to date, with the login of its owner
  *     bun run src/main.ts version    prints the version
  *
- * `run` comes with the parts that it connects (#1367 and the issues after it).
+ * Each takes `--settings <file>`, or the file that NEXGILE_AGENTS_SETTINGS names, or /etc/nexgile-agents/runtime.yaml. It ends with 2 when a
+ * setting is wrong, and with 1 when something else is. docs/agents/runtime.md is the guide.
  */
+import { migrateStore, StoreError } from '@nexgile/agent-runtime/store'
+import { startProgram, type Program } from './program.ts'
+import { DEFAULT_SETTINGS, readSettings, SettingsError } from './settings.ts'
 import { VERSION } from './version.ts'
-
-/** The port of the Runtime on a developer's machine, and the one it takes without a setting. */
-export const DEFAULT_PORT = 4150
 
 export interface Output {
   out(text: string): void
   err(text: string): void
 }
 
+const COMMANDS = 'run, check, migrate, version'
+
+/** Aborted when the program is told to stop. A second time ends it at once. */
+function untilStopped(): AbortSignal {
+  const told = new AbortController()
+  const signals = process as unknown as { on(event: 'SIGTERM' | 'SIGINT', listener: () => void): void }
+  for (const name of ['SIGTERM', 'SIGINT'] as const) signals.on(name, () => (told.signal.aborted ? process.exit(1) : told.abort()))
+  return told.signal
+}
+
 /** Runs one command; the answer is the exit code. */
-export function main(args: string[], output: Output): number {
-  const [command] = args
+export async function main(args: string[], output: Output, env: Record<string, string | undefined> = process.env): Promise<number> {
+  const [command, ...rest] = args
   if (command === 'version') {
     output.out(VERSION)
     return 0
   }
-  output.err(command === undefined ? 'Name a command: version' : `Unknown command ${JSON.stringify(command)}. There is: version`)
-  return 2
+  if (command !== 'run' && command !== 'check' && command !== 'migrate') {
+    output.err(command === undefined ? `Name a command: ${COMMANDS}` : `Unknown command ${JSON.stringify(command)}. There are: ${COMMANDS}`)
+    return 2
+  }
+  const [flag, path = env.NEXGILE_AGENTS_SETTINGS || DEFAULT_SETTINGS] = rest
+  if (rest.length > 2 || (flag !== undefined && (flag !== '--settings' || rest.length < 2))) {
+    output.err(`Usage: ${command} [--settings <file>]`)
+    return 2
+  }
+  try {
+    const settings = readSettings(path, env)
+    if (command === 'check') {
+      output.out(`${path}: every setting can be read. ${settings.areas.length} ${settings.areas.length === 1 ? 'area' : 'areas'}: ${settings.areas.map((area) => area.id).join(', ')}.`)
+      return 0
+    }
+    if (command === 'migrate') {
+      if (!settings.database.ownerUrl) throw new SettingsError([{ field: 'database.ownerUrl', message: 'is missing: only the owner of the database can change its tables' }])
+      const applied = await migrateStore({ url: settings.database.ownerUrl, programUrl: settings.database.url, version: VERSION })
+      output.out(applied.length === 0 ? 'The tables are up to date.' : `Brought up to date: ${applied.join(', ')}`)
+      return 0
+    }
+    // before the start: a stop that comes during it is not lost
+    const told = untilStopped()
+    let program: Program
+    try {
+      program = await startProgram(settings, { signal: told })
+    } catch (err) {
+      if (told.aborted) return 0
+      throw err
+    }
+    if (!told.aborted) await new Promise((resolve) => told.addEventListener('abort', resolve, { once: true }))
+    await program.stop()
+    return 0
+  } catch (err) {
+    if (err instanceof SettingsError) {
+      output.err(`${path}: ${err.problems.length === 1 ? 'a setting is' : `${err.problems.length} settings are`} wrong.\n${err.message}`)
+      return 2
+    }
+    if (err instanceof StoreError) {
+      output.err(err.message)
+      return err.code === 'wrong_login' ? 2 : 1
+    }
+    throw err
+  }
 }
 
 if (import.meta.main) {
-  process.exitCode = main(process.argv.slice(2), { out: text => console.log(text), err: text => console.error(text) })
+  process.exitCode = await main(process.argv.slice(2), { out: (text) => console.log(text), err: (text) => console.error(text) })
 }

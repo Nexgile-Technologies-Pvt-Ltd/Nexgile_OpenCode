@@ -1,0 +1,142 @@
+/**
+ * Starts the Runtime from its settings and stops it in order. The order at the start: database, areas, parts, port. At the stop the
+ * other way round, so that the port answers as long as something still works.
+ */
+import type { Clock } from '@nexgile/agent-runtime/contracts'
+import { systemClock } from '@nexgile/agent-runtime/clock'
+import { closeArea, FolderObjects, listAreas, migrateStore, openStore, putArea, S3Objects, StoreError, type ObjectStore, type Store } from '@nexgile/agent-runtime/store'
+import { keyCaller } from './http/caller.ts'
+import { requestHandler } from './http/handler.ts'
+import { RouteTable, type Route } from './http/routes.ts'
+import { errorWords, jsonLog, type Log } from './log.ts'
+import { startParts, STOP_MS, stopParts, type Part } from './parts.ts'
+import { ROUTES } from './routes/index.ts'
+import type { Runtime } from './runtime.ts'
+import { SettingsError, type ObjectSettings, type Settings } from './settings.ts'
+import { VERSION } from './version.ts'
+
+export interface ProgramOptions {
+  log?: Log
+  clock?: Clock
+  /** How long the start waits for a database that does not answer yet: with containers, everything starts at once. */
+  waitForDatabaseMs?: number
+  /** Ends the wait for the database. */
+  signal?: AbortSignal
+  /** How long running work may go on after the program was told to stop. */
+  stopMs?: number
+  /** More parts and routes, for tests. */
+  parts?: (base: { settings: Settings; store: Store; log: Log; clock: Clock }) => Part[]
+  routes?: readonly Route[]
+}
+
+export interface Program {
+  readonly runtime: Runtime
+  /** Where it listens, `http://127.0.0.1:4150`. */
+  readonly url: string
+  /** Stops it. Returns the names of the parts that did not come to their end in time. Can be called again. */
+  stop(): Promise<string[]>
+}
+
+function objectsOf(settings: ObjectSettings): ObjectStore {
+  if (settings.kind === 'folder') return new FolderObjects(settings.folder)
+  const { kind: _, ...options } = settings
+  return new S3Objects(options)
+}
+
+/** Which field of the settings a problem of the store belongs to. */
+function asSettingsProblem(err: unknown, field: string): unknown {
+  return err instanceof StoreError && (err.code === 'wrong_login' || err.code === 'unreachable') ? new SettingsError([{ field, message: err.message }]) : err
+}
+
+async function openDatabase(settings: Settings, objects: ObjectStore, waitMs: number, log: Log, clock: Clock, signal?: AbortSignal): Promise<Store> {
+  const { url, ownerUrl, connections } = settings.database
+  const end = clock.now().getTime() + waitMs
+  let field = 'database.url'
+  for (;;) {
+    try {
+      if (ownerUrl) {
+        field = 'database.ownerUrl'
+        const applied = await migrateStore({ url: ownerUrl, programUrl: url, version: VERSION })
+        if (applied.length > 0) log.info('database_migrated', { migrations: applied.join(', ') })
+      }
+      field = 'database.url'
+      return await openStore({ url, objects, connections })
+    } catch (err) {
+      if (!(err instanceof StoreError && err.code === 'unreachable') || clock.now().getTime() >= end) throw asSettingsProblem(err, field)
+      log.warn('database_does_not_answer', { waits: true })
+      await clock.waitUntil(new Date(clock.now().getTime() + 1000), signal)
+    }
+  }
+}
+
+/** The areas as the settings name them. One that they no longer name is closed: nothing new starts there, and its record stays. */
+async function putAreas(settings: Settings, store: Store, log: Log, at: Date): Promise<void> {
+  const closed = await store.asAdministrator(async (tx) => {
+    for (const { id, name, timeZone } of settings.areas) await putArea(tx, { id, name, timeZone, at })
+    const gone = (await listAreas(tx)).filter((area) => area.closedAt === null && !settings.areas.some(({ id }) => id === area.id))
+    for (const { id } of gone) await closeArea(tx, id, at)
+    return gone.map(({ id }) => id)
+  }, 'areas')
+  if (closed.length > 0) log.warn('areas_closed', { areas: closed.join(', ') })
+}
+
+export async function startProgram(settings: Settings, options: ProgramOptions = {}): Promise<Program> {
+  const { log = jsonLog(), clock = systemClock, waitForDatabaseMs = 60_000, stopMs = STOP_MS } = options
+  const table = new RouteTable(options.routes ?? ROUTES)
+  const objects = objectsOf(settings.objects)
+  await objects.check().catch((err: unknown) => {
+    throw asSettingsProblem(err, settings.objects.kind === 'folder' ? 'objects.folder' : 'objects.s3')
+  })
+  const store = await openDatabase(settings, objects, waitForDatabaseMs, log, clock, options.signal)
+  try {
+    await putAreas(settings, store, log, clock.now())
+    const runtime: Runtime = { settings, store, clock, log, version: VERSION, parts: options.parts?.({ settings, store, log, clock }) ?? [], stopping: false }
+    await startParts(runtime.parts, log, clock)
+
+    let running = 0
+    const answer = requestHandler(runtime, table, async (request) => (await keyCaller(runtime, request.headers.get('authorization'))) ?? { kind: 'nobody' })
+    let server: ReturnType<typeof Bun.serve>
+    try {
+      server = Bun.serve({
+        hostname: settings.listen.host,
+        port: settings.listen.port,
+        development: false,
+        idleTimeout: 60,
+        async fetch(request) {
+          running++
+          try {
+            return await answer(request)
+          } finally {
+            running--
+          }
+        },
+      })
+    } catch (err) {
+      await stopParts(runtime.parts, clock.now(), log, clock)
+      const code = (err as { code?: unknown }).code
+      throw new SettingsError([{ field: 'listen', message: code === 'EADDRINUSE' ? `the port ${settings.listen.port} is taken by another program` : `the program cannot listen there (${String(code ?? 'unknown error')})` }])
+    }
+    log.info('listening', { host: settings.listen.host, port: server.port, version: VERSION, areas: settings.areas.length })
+
+    let stopped: Promise<string[]> | undefined
+    const stop = async (): Promise<string[]> => {
+      const deadline = new Date(clock.now().getTime() + stopMs)
+      runtime.stopping = true
+      log.info('stopping', { deadline: deadline.toISOString() })
+      // the port goes on to answer in the meantime: /health/ready says no, and people see the end of what they do
+      const late = await stopParts(runtime.parts, deadline, log, clock)
+      void server.stop(false)
+      const end = performance.now() + 5000
+      while (running > 0 && performance.now() < end) await Bun.sleep(20)
+      await server.stop(true)
+      await store.close()
+      log.info('stopped', { late: late.join(', ') || null })
+      return late
+    }
+    return { runtime, url: `http://${settings.listen.host.includes(':') ? `[${settings.listen.host}]` : settings.listen.host}:${server.port}`, stop: () => (stopped ??= stop()) }
+  } catch (err) {
+    log.error('start_failed', errorWords(err))
+    await store.close()
+    throw err
+  }
+}

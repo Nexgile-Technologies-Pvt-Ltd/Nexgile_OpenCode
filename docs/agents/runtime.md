@@ -1,0 +1,105 @@
+# The Runtime as a program
+
+The Runtime runs agent packages in the customer's own cloud. This page is for the people who install and run it: its settings, how it starts and stops, and how to see whether it works. Its database is described in [database.md](database.md).
+
+It needs PostgreSQL 16 or later, a folder or a bucket for large values, and a sign-in service that speaks OpenID Connect. It does not need Nexgile Studio to be reachable.
+
+## Commands
+
+```sh
+bun run apps/agent-runtime/src/main.ts <command> [--settings <file>]
+```
+
+| Command | What it does |
+| --- | --- |
+| `run` | Starts the Runtime. It ends at SIGTERM or Ctrl+C |
+| `check` | Reads the settings and says everything that is wrong with them. Changes nothing |
+| `migrate` | Brings the tables up to date, with the login of the database's owner |
+| `version` | Prints the version |
+
+Without `--settings` it takes the file that `NEXGILE_AGENTS_SETTINGS` names, else `/etc/nexgile-agents/runtime.yaml`. It ends with 2 when a setting is wrong, and with 1 when something else is. All wrong settings are named at once, each with its field and its line. No message holds a value.
+
+## Settings
+
+```yaml
+# Where people open the Runtime, with the path if there is one
+address: https://tools.example.com/agents
+# Where the program listens. Put a proxy with a certificate in front of it
+listen: 0.0.0.0:4150
+
+database:
+  url: { env: AGENTS_DATABASE_URL }
+  # The owner of the tables. With it, each start brings the tables up to date. Leave it out to run "migrate" yourself
+  ownerUrl: { env: AGENTS_DATABASE_OWNER_URL }
+  connections: 10
+
+objects:
+  folder: /var/lib/nexgile-agents
+
+# 32 random bytes: openssl rand -base64 32
+encryptionKey: { env: AGENTS_ENCRYPTION_KEY }
+
+signIn:
+  issuer: https://sign-in.example.com
+  clientId: nexgile-agents
+  clientSecret: { env: AGENTS_CLIENT_SECRET }
+
+studio:
+  address: https://app.example.com
+
+areas:
+  finance:
+    name: Finance
+    timeZone: Europe/Berlin
+    roles:
+      administrator: { groups: [it-agents], people: [owner@example.com] }
+      operator: { groups: [it-agents] }
+      approver: { groups: [finance-leads] }
+      auditor: { groups: [internal-audit] }
+      # a role that a package asks for: "approval by role:finance-lead"
+      finance-lead: { groups: [finance-leads] }
+```
+
+A **secret** never stands in the file. Write `{ env: NAME }` for a variable of the environment, or `{ file: /path }` for a file, as containers mount them.
+
+| Setting | Must | Meaning |
+| --- | --- | --- |
+| `address` | yes | The address in the browser. `http://` only for this machine. The proxy may cut the path off or leave it |
+| `listen` | no | Address and port, `127.0.0.1:4150` without it |
+| `database.url` | yes, secret | The program's login. It is refused when it is a superuser or owns the tables, because then nothing protects the record |
+| `database.ownerUrl` | no, secret | The owner's login. It also gives the program's login the role `nexgile_agents` |
+| `database.connections` | no | At most this many at once (10) |
+| `objects.folder` | one of the two | A folder. With several programs it has to be one that all of them see |
+| `objects.s3` | one of the two | `bucket`, `region`, `endpoint`, `prefix`, and the secrets `accessKeyId` and `secretAccessKey` |
+| `encryptionKey` | yes, secret | What the database keeps encrypted can only be read with it. Keep a copy apart from the copies of the database |
+| `signIn.issuer`, `signIn.clientId` | yes | From your sign-in service |
+| `signIn.clientSecret` | no, secret | Left out for a client that proves itself by PKCE alone |
+| `signIn.scopes` | no | `[openid, profile, email, offline_access]` |
+| `signIn.groupsClaim` | no | The claim with the groups (`groups`) |
+| `signIn.trustAddresses` | no | `true`: an email address counts although the service does not say that it is verified. Only for a service in which nobody can choose their own address |
+| `signIn.sessionHours` | no | How long a session lasts (12) |
+| `studio.address` | no | Where releases come from. Without it, packages are installed as files |
+| `areas.<id>` | at least one | A part of the company with its own agents, people, connections and limits. The id never changes; it has small letters, digits and `-` |
+| `areas.<id>.timeZone` | yes | Limits "per day" and schedules follow it |
+| `areas.<id>.roles` | yes | Who has which role, by group or by email address. At least an administrator |
+
+An area that is taken out of the file is closed at the next start: nothing new starts in it, and its record stays. Several programs on one database must have the same settings.
+
+Your own certificate authority: set `NODE_EXTRA_CA_CERTS` to its PEM file.
+
+## Is it working?
+
+| Address | Answers |
+| --- | --- |
+| `/health/live` | 200 as long as the program lives. Start it anew when it does not answer |
+| `/health/ready` | 200 when the database, the object store and the engine answer; else 503, with the name of the part that is `down`. 503 too while the program stops |
+
+Both can be asked without a sign-in, and name nothing but the parts. The parts are asked at most every two seconds. When Studio cannot be reached, the program is ready all the same: agents run without it.
+
+The log is one JSON object a line on the standard output. It has ids, routes, times and codes, and never the text of a request, an answer or an error. An answer with an error has a `requestId`, which the log has too.
+
+## The stop
+
+At SIGTERM the program takes no new work, says so at `/health/ready`, and gives running steps 30 seconds to come to their end. What is not done then goes on in another program on the same database, or at the next start. Give it 40 seconds before you kill it (`stop_grace_period: 40s` in Docker Compose, `terminationGracePeriodSeconds: 40` in Kubernetes). A second SIGTERM ends it at once.
+
+It waits up to 60 seconds for a database that does not answer yet, so everything may start at the same time.

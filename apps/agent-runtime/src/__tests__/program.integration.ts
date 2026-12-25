@@ -1,0 +1,269 @@
+/** The start, the health and the stop of the program, on a real database. */
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { renameSync, rmSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { z } from 'zod'
+import { listAreas } from '@nexgile/agent-runtime/store'
+import { startTcpProxy } from '@nexgile/db/src/testing.ts'
+import { route } from '../http/routes.ts'
+import type { Part } from '../parts.ts'
+import { ROUTES } from '../routes/index.ts'
+import { SOUND } from './sound-settings.ts'
+import { createInstallation, settingsError, type TestInstallation } from './test-program.ts'
+
+let t: TestInstallation
+beforeAll(async () => {
+  t = await createInstallation()
+})
+afterAll(() => t.drop())
+
+const ready = async (url: string) => {
+  const response = await fetch(`${url}/health/ready`)
+  return { status: response.status, ...((await response.json()) as { ready: boolean; stopping: boolean; parts: Record<string, string> }) }
+}
+/** The next answer that is not the kept one of a moment before. */
+async function readyUntil(url: string, wanted: (state: Awaited<ReturnType<typeof ready>>) => boolean) {
+  const end = Date.now() + 15_000
+  for (;;) {
+    const state = await ready(url)
+    if (wanted(state) || Date.now() > end) return state
+    await Bun.sleep(100)
+  }
+}
+
+describe('the start', () => {
+  test('on an empty database: makes the tables, gives the program its role, puts the areas, and is ready', async () => {
+    const program = await t.start()
+    expect(await ready(program.url)).toEqual({ status: 200, ready: true, stopping: false, parts: { database: 'ok', objects: 'ok' } })
+    expect((await program.runtime.store.asAdministrator((tx) => listAreas(tx))).map(({ id, name, timeZone, closedAt }) => [id, name, timeZone, closedAt])).toEqual([
+      ['finance', 'Finance', 'Europe/Berlin', null],
+      ['sales', 'Sales', 'America/New_York', null],
+    ])
+    expect(t.lines.map((line) => line.event)).toContain('database_migrated')
+    expect(t.lines.find((line) => line.event === 'listening')).toMatchObject({ level: 'info', areas: 2 })
+    await program.stop()
+  })
+
+  test('with an address of Studio that nobody answers: it starts and is ready', async () => {
+    const program = await t.start({}, t.settings((text) => text.replace('https://studio.example.com', 'http://127.0.0.1:1')))
+    expect(await ready(program.url)).toMatchObject({ status: 200, ready: true })
+    await program.stop()
+  })
+
+  test('an area that left the settings is closed, and comes back with them', async () => {
+    const one = await t.start({}, t.settings((text) => text.slice(0, text.indexOf('  sales:'))))
+    const closed = async (program: typeof one) => (await program.runtime.store.asAdministrator((tx) => listAreas(tx))).filter((area) => area.closedAt).map((area) => area.id)
+    expect(await closed(one)).toEqual(['sales'])
+    await one.stop()
+    const two = await t.start()
+    expect(await closed(two)).toEqual([])
+    await two.stop()
+  })
+
+  test('two programs on an empty database at the same moment: both are ready', async () => {
+    const fresh = await createInstallation()
+    try {
+      const programs = await Promise.all([fresh.start(), fresh.start()])
+      for (const program of programs) expect(await ready(program.url)).toMatchObject({ status: 200, ready: true })
+      expect(fresh.lines.filter((line) => line.event === 'database_migrated')).toHaveLength(1)
+    } finally {
+      await fresh.drop()
+    }
+  })
+
+  test('waits for a database that comes later', async () => {
+    const target = new URL(t.env.DB_URL!)
+    const free = startTcpProxy({ host: target.hostname, port: Number(target.port) })
+    const { port } = free
+    free.stop()
+    const through = (url: string) => Object.assign(new URL(url), { host: `127.0.0.1:${port}` }).toString()
+    const settings = { ...t.settings(), database: { url: through(t.env.DB_URL!), ownerUrl: through(t.env.DB_OWNER_URL!), connections: 5 } }
+    const starting = t.start({ waitForDatabaseMs: 20_000 }, settings)
+    while (!t.lines.some((line) => line.event === 'database_does_not_answer')) await Bun.sleep(20)
+    const proxy = startTcpProxy({ host: target.hostname, port: Number(target.port) }, port)
+    try {
+      const program = await starting
+      expect(await ready(program.url)).toMatchObject({ status: 200 })
+      await program.stop()
+    } finally {
+      proxy.stop()
+    }
+  })
+})
+
+describe('a setting that shows its mistake only when it is used', () => {
+  test('names the field', async () => {
+    const base = t.settings()
+    const nobody = Object.assign(new URL(t.env.DB_URL!), { username: 'nobody_here', password: 'hidden-word' }).toString()
+    const nowhere = 'postgres://a:hidden-word@127.0.0.1:1/agents'
+    writeFileSync(join(t.folder, 'a-file'), '')
+    const busy = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: () => new Response() })
+    const cases: Array<[string, typeof base]> = [
+      ['SettingsError: database.url: The database refuses the login', { ...base, database: { ...base.database, ownerUrl: null, url: nobody } }],
+      ['SettingsError: database.ownerUrl: ', { ...base, database: { ...base.database, ownerUrl: nobody } }],
+      ['SettingsError: database.url: The login "postgres" is a superuser', { ...base, database: { ...base.database, ownerUrl: null, url: t.env.DB_OWNER_URL! } }],
+      ['SettingsError: database.url: The database does not answer', { ...base, database: { ...base.database, ownerUrl: null, url: nowhere } }],
+      ['SettingsError: objects.folder: ', { ...base, objects: { kind: 'folder', folder: join(t.folder, 'a-file', 'objects') } }],
+      ['SettingsError: objects.s3: ', { ...base, objects: { kind: 's3', bucket: 'b', endpoint: 'http://127.0.0.1:1', accessKeyId: 'a', secretAccessKey: 'hidden-word' } }],
+      [`SettingsError: listen: the port ${busy.port} is taken`, { ...base, listen: { host: '127.0.0.1', port: busy.port! } }],
+    ]
+    try {
+      for (const [says, settings] of cases) {
+        const message = await settingsError(t.start({}, settings))
+        expect(message).toStartWith(says)
+        expect(message).not.toContain('hidden-word')
+      }
+    } finally {
+      await busy.stop(true)
+    }
+    expect(JSON.stringify(t.lines)).not.toContain('hidden-word')
+  }, 60_000)
+})
+
+describe('/health/ready', () => {
+  test('says no while the database does not answer, and yes again after it; /health/live goes on to say yes', async () => {
+    const target = new URL(t.env.DB_URL!)
+    const proxy = startTcpProxy({ host: target.hostname, port: Number(target.port) })
+    const url = Object.assign(new URL(t.env.DB_URL!), { host: `127.0.0.1:${proxy.port}` }).toString()
+    const program = await t.start({}, { ...t.settings(), database: { url, ownerUrl: null, connections: 5 } })
+    expect(await ready(program.url)).toMatchObject({ status: 200 })
+    proxy.stop()
+    expect(await readyUntil(program.url, (state) => !state.ready)).toMatchObject({ status: 503, ready: false, parts: { database: 'down', objects: 'ok' } })
+    expect(await (await fetch(`${program.url}/health/live`)).json()).toEqual({ live: true })
+    const again = startTcpProxy({ host: target.hostname, port: Number(target.port) }, proxy.port)
+    try {
+      expect(await readyUntil(program.url, (state) => state.ready)).toMatchObject({ status: 200, parts: { database: 'ok' } })
+      await program.stop()
+    } finally {
+      again.stop()
+    }
+  }, 60_000)
+
+  test('says no when the object store cannot be written, or a part has a problem, or a part does not answer', async () => {
+    let engine: () => Promise<void> = async () => {}
+    const part: Part = { name: 'engine', start: async () => {}, check: () => engine(), stop: async () => {} }
+    const program = await t.start({ parts: () => [part] })
+    expect(await ready(program.url)).toMatchObject({ status: 200, parts: { database: 'ok', objects: 'ok', engine: 'ok' } })
+    engine = () => Promise.reject(new Error('hidden-word'))
+    expect(await readyUntil(program.url, (state) => !state.ready)).toMatchObject({ status: 503, parts: { engine: 'down', database: 'ok' } })
+    engine = () => new Promise(() => {})
+    const silent = () => t.lines.some((line) => line.event === 'part_is_down' && line.part === 'engine' && line.code === 'timeout')
+    expect(await readyUntil(program.url, silent)).toMatchObject({ status: 503, parts: { engine: 'down', database: 'ok' } })
+    engine = async () => {}
+    expect(await readyUntil(program.url, (state) => state.ready)).toMatchObject({ status: 200 })
+    // root may write everywhere, so the folder becomes something that is no folder
+    const objects = join(t.folder, 'objects')
+    renameSync(objects, `${objects}.away`)
+    writeFileSync(objects, '')
+    expect(await readyUntil(program.url, (state) => !state.ready)).toMatchObject({ status: 503, parts: { objects: 'down', engine: 'ok' } })
+    rmSync(objects)
+    renameSync(`${objects}.away`, objects)
+    expect(await readyUntil(program.url, (state) => state.ready)).toMatchObject({ status: 200 })
+    await program.stop()
+    expect(JSON.stringify(t.lines)).not.toContain('hidden-word')
+  }, 60_000)
+
+  test('many who ask at once are one question to the parts', async () => {
+    let asked = 0
+    const program = await t.start({ parts: () => [{ name: 'engine', start: async () => {}, check: async () => void asked++, stop: async () => {} }] })
+    await Promise.all(Array.from({ length: 50 }, () => ready(program.url)))
+    expect(asked).toBe(1)
+    await program.stop()
+  })
+})
+
+describe('the stop', () => {
+  test('takes no new work, lets what runs come to its end, and answers in the meantime', async () => {
+    const events: string[] = []
+    let finish = () => {}
+    const work = new Promise<void>((resolve) => (finish = resolve))
+    const part: Part = {
+      name: 'engine',
+      start: async () => void events.push('started'),
+      stop: async () => {
+        events.push('takes no new work')
+        await work
+        events.push('work is done')
+      },
+    }
+    const program = await t.start({ parts: () => [part] })
+    const stopping = program.stop()
+    // it is not ready any more, and it still answers
+    expect(await ready(program.url)).toMatchObject({ status: 503, ready: false, stopping: true })
+    expect((await fetch(`${program.url}/health/live`)).status).toBe(200)
+    expect(events).toEqual(['started', 'takes no new work'])
+    finish()
+    expect(await stopping).toEqual([])
+    expect(events).toEqual(['started', 'takes no new work', 'work is done'])
+    expect(await fetch(`${program.url}/health/live`).then(() => 'answers', () => 'closed')).toBe('closed')
+  })
+
+  test('ends at the deadline when a part does not, and says which', async () => {
+    const program = await t.start({ stopMs: 200, parts: () => [{ name: 'slow', start: async () => {}, stop: () => new Promise(() => {}) }, { name: 'quick', start: async () => {}, stop: async () => {} }] })
+    const began = performance.now()
+    expect(await program.stop()).toEqual(['slow'])
+    expect(performance.now() - began).toBeLessThan(6000)
+    expect(await program.stop()).toEqual(['slow'])
+  }, 15_000)
+
+  test('a request that is being answered gets its answer', async () => {
+    let go = () => {}
+    const wait = new Promise<void>((resolve) => (go = resolve))
+    let began = () => {}
+    const begun = new Promise<void>((resolve) => (began = resolve))
+    const slow = route({ id: 'test.slow', method: 'GET', path: '/slow', who: { kind: 'anyone', why: 'a test' }, summary: 'Slow', answer: z.object({ done: z.boolean() }), handle: async () => { began(); await wait; return { done: true } } })
+    const program = await t.start({ routes: [...ROUTES, slow] })
+    const answer = fetch(`${program.url}/slow`)
+    await begun
+    const stopping = program.stop()
+    go()
+    expect(await (await answer).json()).toEqual({ done: true })
+    await stopping
+  })
+
+  test('a part that fails to start stops those before it, and the program does not start', async () => {
+    const events: string[] = []
+    const good: Part = { name: 'good', start: async () => void events.push('started'), stop: async () => void events.push('stopped') }
+    const bad: Part = { name: 'bad', start: () => Promise.reject(new Error('it does not start')), stop: async () => void events.push('never') }
+    expect(await settingsError(t.start({ parts: () => [good, bad] }))).toBe('Error: it does not start')
+    expect(events).toEqual(['started', 'stopped'])
+  })
+})
+
+describe('as a program of its own', () => {
+  test('starts, is ready, and ends with 0 at SIGTERM; the log is JSON without a secret', async () => {
+    const path = join(t.folder, 'runtime.yaml')
+    writeFileSync(path, SOUND)
+    const child = Bun.spawn(['bun', resolve(import.meta.dir, '../main.ts'), 'run', '--settings', path], { env: { ...process.env, ...t.env }, stdout: 'pipe', stderr: 'pipe' })
+    const reader = child.stdout.getReader()
+    let text = ''
+    while (!text.includes('"listening"')) {
+      const { value, done } = await reader.read()
+      if (done) throw new Error(`it ended: ${await new Response(child.stderr).text()}`)
+      text += new TextDecoder().decode(value)
+    }
+    const { port } = JSON.parse(text.split('\n').find((line) => line.includes('"listening"'))!) as { port: number }
+    expect(await ready(`http://127.0.0.1:${port}`)).toMatchObject({ status: 200, ready: true })
+    child.kill('SIGTERM')
+    expect(await child.exited).toBe(0)
+    for (;;) {
+      const { value, done } = await reader.read()
+      if (done) break
+      text += new TextDecoder().decode(value)
+    }
+    const events = text.trim().split('\n').map((line) => (JSON.parse(line) as { event: string }).event)
+    expect(events.at(-1)).toBe('stopped')
+    expect(text).not.toContain('made-up-password')
+    expect(await new Response(child.stderr).text()).toBe('')
+  }, 30_000)
+
+  test('ends with 2 at a wrong setting, and names it', async () => {
+    const path = join(t.folder, 'wrong.yaml')
+    writeFileSync(path, SOUND.replace('Europe/Berlin', 'Berlin').replace('listen: 127.0.0.1:0', 'listen: nowhere'))
+    const child = Bun.spawn(['bun', resolve(import.meta.dir, '../main.ts'), 'run', '--settings', path], { env: { ...process.env, ...t.env }, stdout: 'pipe', stderr: 'pipe' })
+    expect(await child.exited).toBe(2)
+    const text = await new Response(child.stderr).text()
+    expect(text).toContain('listen (line 3): is not an address with a port')
+    expect(text).toContain('areas.finance.timeZone (line 19): is not a time zone')
+  }, 30_000)
+})

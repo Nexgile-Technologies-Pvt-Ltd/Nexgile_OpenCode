@@ -1,0 +1,132 @@
+/**
+ * The table of routes. Every route says in it who may call it and in which area; the server answers no route that is not in the
+ * table, and the OpenAPI file is made from it. To add one: write it with `route` in a file of `src/routes`, add that to
+ * `src/routes/index.ts`, and give it a line in `src/__tests__/route-fixtures.ts`, which says who may call it a second time.
+ */
+import { ROLES, type Role } from '@nexgile/agent-runtime/store'
+import type { z } from 'zod'
+import type { Runtime } from '../runtime.ts'
+import type { Caller } from './caller.ts'
+
+export type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+
+/** Who may call a route. */
+export type Who =
+  /** No sign-in is asked for. `why` says what makes that safe. */
+  | { kind: 'anyone'; why: string }
+  /** Whoever is signed in, and every access key: the route tells of the caller alone. */
+  | { kind: 'signed_in' }
+  /** One of these roles in the area that the path names as `:area`. `people`: an access key may not. */
+  | { kind: 'roles'; roles: readonly Role[]; people?: true }
+
+export interface RouteContext<Params = Record<string, string>, Query = unknown, Body = unknown> {
+  runtime: Runtime
+  request: Request
+  /** The number of this request, which the log and an error message have too. */
+  requestId: string
+  caller: Caller
+  /** The area of the path. An empty text for a route without one. */
+  area: string
+  params: Params
+  query: Query
+  body: Body
+}
+
+export interface Route {
+  /** `access_keys.create`: the same for ever, because clients are made from it. */
+  id: string
+  method: Method
+  /** `/api/v1/areas/:area/access-keys`. */
+  path: string
+  who: Who
+  /** One sentence for the API's description. */
+  summary: string
+  params?: z.ZodType
+  query?: z.ZodType
+  body?: z.ZodType
+  /** The largest body in bytes (1 MB). */
+  maxBody?: number
+  /** What it answers as JSON; what the schema does not name is never sent. Null: nothing (204). `own`: the route makes the whole answer. */
+  answer: z.ZodType | { own: string } | null
+  /** The status of an answer in JSON (200). */
+  status?: 200 | 201
+  handle(ctx: RouteContext<any, any, any>): Promise<unknown>
+}
+
+type Of<Schema, Otherwise> = Schema extends z.ZodType ? z.output<Schema> : Otherwise
+
+/** A line of the table, with the types of its request. */
+export function route<P extends z.ZodType | undefined = undefined, Q extends z.ZodType | undefined = undefined, B extends z.ZodType | undefined = undefined, A extends z.ZodType | { own: string } | null = null>(
+  line: Omit<Route, 'params' | 'query' | 'body' | 'answer' | 'handle'> & {
+    params?: P
+    query?: Q
+    body?: B
+    answer: A
+    handle(ctx: RouteContext<Of<P, Record<string, string>>, Of<Q, undefined>, Of<B, undefined>>): Promise<A extends z.ZodType ? z.input<A> : A extends null ? void : Response>
+  },
+): Route {
+  return line as Route
+}
+
+const segments = (path: string): string[] => path.split('/').slice(1)
+const isParam = (segment: string): boolean => segment.startsWith(':')
+
+/** What is wrong with the table. The program does not start with a wrong one. */
+export function routeProblems(routes: readonly Route[]): string[] {
+  const problems: string[] = []
+  const ids = new Set<string>()
+  const shapes = new Map<string, string>()
+  for (const { id, method, path, who } of routes) {
+    const say = (what: string) => problems.push(`${id || '(no id)'}: ${what}`)
+    if (!/^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)*$/.test(id)) say('its id is not like access_keys.create')
+    if (ids.has(id)) say('there are two with this id')
+    ids.add(id)
+    if (!/^(?:\/(?::[a-z][A-Za-z]*|[a-z0-9][a-z0-9.-]*))+$/.test(path)) say(`its path ${path} is not like /api/v1/areas/:area/runs`)
+    const shape = `${method} ${segments(path).map((s) => (isParam(s) ? ':' : s)).join('/')}`
+    if (shapes.has(shape)) say(`has the path of ${shapes.get(shape)}`)
+    shapes.set(shape, id)
+    const inArea = /^\/api\/v1\/areas\/:area(?:\/|$)/.test(path)
+    if (path.includes(':area') !== inArea) say('names its area in another place than /api/v1/areas/:area')
+    if (!who) say('does not say who may call it')
+    else if (who.kind === 'roles') {
+      if (!inArea) say('has roles, but no area in its path')
+      if (who.roles.length === 0 || who.roles.some((role) => !ROLES.includes(role))) say('names no role, or one that does not exist')
+    } else if (inArea) say('has an area in its path, but does not name the roles')
+    else if (who.kind === 'anyone' && who.why.trim() === '') say('is open to anyone without a reason')
+  }
+  return problems
+}
+
+export interface Match {
+  route: Route
+  params: Record<string, string>
+}
+
+/** Finds the route of a path. A path without a parameter wins over one with. */
+export class RouteTable {
+  private readonly lines: Array<{ route: Route; segments: string[] }>
+
+  constructor(readonly routes: readonly Route[]) {
+    const problems = routeProblems(routes)
+    if (problems.length > 0) throw new Error(`The table of routes is wrong:\n${problems.join('\n')}`)
+    const params = (parts: string[]) => parts.map((s) => (isParam(s) ? '1' : '0')).join('')
+    this.lines = routes.map((r) => ({ route: r, segments: segments(r.path) })).sort((a, b) => (params(a.segments) < params(b.segments) ? -1 : 1))
+  }
+
+  /** The route; or the methods that the path does have; or null when there is no such path. */
+  find(method: string, path: string): Match | { allow: string[] } | null {
+    const given = segments(path)
+    const allow = new Set<string>()
+    for (const { route, segments: wanted } of this.lines) {
+      if (wanted.length !== given.length || !wanted.every((segment, i) => (isParam(segment) ? given[i] !== '' : segment === given[i]))) continue
+      if (route.method !== method) {
+        allow.add(route.method)
+        continue
+      }
+      const params: Record<string, string> = {}
+      for (const [i, segment] of wanted.entries()) if (isParam(segment)) params[segment.slice(1)] = given[i]!
+      return { route, params }
+    }
+    return allow.size > 0 ? { allow: [...allow] } : null
+  }
+}

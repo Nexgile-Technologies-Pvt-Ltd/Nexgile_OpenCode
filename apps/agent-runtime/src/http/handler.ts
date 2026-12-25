@@ -1,0 +1,116 @@
+/** Answers one request: finds its route, asks who calls and whether they may, reads what was sent, and calls the route. */
+import type { z } from 'zod'
+import { errorWords } from '../log.ts'
+import type { Runtime } from '../runtime.ts'
+import { MAX_BODY, readJson } from './body.ts'
+import { authorize, type Caller } from './caller.ts'
+import { HTTP_ERRORS, HttpError, httpError } from './errors.ts'
+import type { Route, RouteTable } from './routes.ts'
+
+/** Says who calls. Throws `not_signed_in` for an access key that does not hold; a session that is over is `nobody`. */
+export type Identify = (request: Request) => Promise<Caller>
+
+const SAFE_HEADERS: Record<string, string> = {
+  'cache-control': 'no-store',
+  'content-security-policy': "default-src 'none'; frame-ancestors 'none'",
+  'referrer-policy': 'no-referrer',
+  'x-content-type-options': 'nosniff',
+}
+
+/** The headers that every answer has, unless the route has set its own. */
+function finish(response: Response, runtime: Runtime, requestId: string): Response {
+  const { headers } = response
+  for (const [name, value] of Object.entries(SAFE_HEADERS)) if (!headers.has(name)) headers.set(name, value)
+  if (runtime.settings.address.secure) headers.set('strict-transport-security', 'max-age=31536000')
+  if (runtime.stopping) headers.set('connection', 'close')
+  headers.set('x-request-id', requestId)
+  return response
+}
+
+/** `value` as the schema wants it; else 400 with each field that is wrong. */
+function check(schema: z.ZodType | undefined, value: unknown, what: string): unknown {
+  if (!schema) return undefined
+  const read = schema.safeParse(value)
+  if (read.success) return read.data
+  const fields = read.error.issues.slice(0, 20).map((issue) => ({ field: issue.path.map(String).join('.') || what, message: issue.message }))
+  throw new HttpError('bad_request', `The ${what} of the request is wrong: ${fields.map((f) => `${f.field}: ${f.message}`).join('; ')}`, { fields })
+}
+
+export function errorResponse(error: HttpError, requestId: string): Response {
+  const { fields, headers } = error.more
+  return Response.json({ error: { code: error.code, message: error.message, ...(fields ? { fields } : {}), requestId } }, { status: HTTP_ERRORS[error.code], headers })
+}
+
+/** The path below the address of this Runtime. A proxy in front may have cut its own part of the path off, or not. */
+function pathBelow(pathname: string, base: string): string {
+  if (base === '') return pathname
+  if (pathname === base) return '/'
+  return pathname.startsWith(`${base}/`) ? pathname.slice(base.length) : pathname
+}
+
+/**
+ * A browser sends the session with requests that another site has made, too. So a request that changes something with a session
+ * has to come from a page of this Runtime. Programs with an access key are no browser.
+ */
+function assertOwnPage(request: Request, runtime: Runtime): void {
+  const origin = request.headers.get('origin')
+  if (origin === null ? request.headers.get('sec-fetch-site') !== 'same-origin' : origin !== runtime.settings.address.origin) {
+    throw new HttpError('forbidden', 'This request came from another site, or the address in the settings is not the one that the browser shows.')
+  }
+}
+
+async function answerRoute(route: Route, request: Request, runtime: Runtime, requestId: string, caller: Caller, rawParams: Record<string, string>, url: URL): Promise<Response> {
+  let decoded: Record<string, string>
+  try {
+    decoded = Object.fromEntries(Object.entries(rawParams).map(([name, value]) => [name, decodeURIComponent(value)]))
+  } catch {
+    throw new HttpError('bad_request', 'The path of the request is not valid.')
+  }
+  const area = decoded.area ?? ''
+  authorize(route, caller, area)
+  if (caller.kind === 'person' && route.method !== 'GET') assertOwnPage(request, runtime)
+  const ctx = {
+    runtime,
+    request,
+    requestId,
+    caller,
+    area,
+    params: route.params ? check(route.params, decoded, 'path') : decoded,
+    query: check(route.query, Object.fromEntries(url.searchParams), 'query'),
+    body: route.body ? check(route.body, await readJson(request, route.maxBody ?? MAX_BODY), 'body') : undefined,
+  }
+  const result = await route.handle(ctx as Parameters<Route['handle']>[0])
+  if (route.answer === null) return new Response(null, { status: 204 })
+  if ('own' in route.answer) return result as Response
+  // through the schema: a field that it does not name does not leave
+  return Response.json(route.answer.parse(result), { status: route.status ?? 200 })
+}
+
+export function requestHandler(runtime: Runtime, table: RouteTable, identify: Identify): (request: Request) => Promise<Response> {
+  return async (request) => {
+    const began = performance.now()
+    const requestId = Bun.randomUUIDv7()
+    let routeId = 'none'
+    let caller: Caller = { kind: 'nobody' }
+    let response: Response
+    try {
+      const url = new URL(request.url)
+      const found = table.find(request.method === 'HEAD' ? 'GET' : request.method, pathBelow(url.pathname, runtime.settings.address.path))
+      if (!found) throw new HttpError('not_found', 'There is nothing at this address.')
+      if ('allow' in found) throw new HttpError('method_not_allowed', `This address takes ${found.allow.join(', ')}.`, { headers: { allow: found.allow.join(', ') } })
+      const { route, params } = found
+      routeId = route.id
+      if (route.who.kind !== 'anyone') caller = await identify(request)
+      response = await answerRoute(route, request, runtime, requestId, caller, params, url)
+    } catch (err) {
+      const error = httpError(err)
+      if (error.code === 'internal' || error.code === 'unavailable') runtime.log.error('request_failed', { request: requestId, route: routeId, ...errorWords(err) })
+      response = errorResponse(error, requestId)
+    }
+    // a health check comes every few seconds, and says itself when it is bad
+    if (!routeId.startsWith('health.')) {
+      runtime.log.info('request', { request: requestId, route: routeId, method: request.method, status: response.status, ms: Math.round(performance.now() - began), caller: caller.kind, ...(caller.kind === 'nobody' ? {} : { callerId: caller.id }) })
+    }
+    return finish(response, runtime, requestId)
+  }
+}

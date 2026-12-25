@@ -1,0 +1,133 @@
+import { describe, expect, test } from 'bun:test'
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { parseSettings, SettingsError, type SettingsProblem } from '../settings.ts'
+import { ENV, SOUND } from './sound-settings.ts'
+
+const folder = mkdtempSync(join(tmpdir(), 'agent-runtime-settings-'))
+const read = (text: string, env: Record<string, string | undefined> = ENV) => parseSettings(text, { folder, env })
+
+function problems(text: string, env?: Record<string, string | undefined>): SettingsProblem[] {
+  try {
+    read(text, env)
+  } catch (err) {
+    if (err instanceof SettingsError) {
+      expect(err.message).not.toContain('hidden-word')
+      return err.problems
+    }
+    throw err
+  }
+  return []
+}
+/** The settings with one line in place of another. */
+const but = (from: string, to: string): string => {
+  expect(SOUND).toContain(from)
+  return SOUND.replace(from, to)
+}
+
+describe('settings without a mistake', () => {
+  test('are read, with their defaults', () => {
+    const settings = read(SOUND)
+    expect(settings).toMatchObject({
+      address: { origin: 'https://tools.example.com', path: '/agents', secure: true },
+      listen: { host: '127.0.0.1', port: 0 },
+      database: { url: ENV.DB_URL, ownerUrl: ENV.DB_OWNER_URL, connections: 10 },
+      objects: { kind: 'folder', folder: join(folder, 'objects') },
+      signIn: { issuer: 'https://sign-in.example.com', clientId: 'agents', clientSecret: 'hidden-word', scopes: ['openid', 'profile', 'email', 'offline_access'], groupsClaim: 'groups', trustAddresses: false, sessionHours: 12 },
+      studio: { address: 'https://studio.example.com' },
+    })
+    expect(settings.encryptionKey).toEqual(new Uint8Array(32).fill(7))
+    expect(settings.areas.map(({ id, roles }) => [id, Object.keys(roles)])).toEqual([['finance', ['administrator', 'approver', 'finance-lead']], ['sales', ['administrator']]])
+    expect(settings.areas[0]!.roles.approver).toEqual({ groups: ['finance-leads'], people: [] })
+  })
+
+  test('the port, Studio, the owner and the client secret may be left out', () => {
+    const settings = read(SOUND.replace('listen: 127.0.0.1:0\n', '').replace(/studio:\n.*\n/, '').replace(/ {2}ownerUrl.*\n/, '').replace(/ {2}clientSecret.*\n/, ''))
+    expect(settings.listen).toEqual({ host: '127.0.0.1', port: 4150 })
+    expect(settings.studio).toBeNull()
+    expect(settings.database.ownerUrl).toBeNull()
+    expect(settings.signIn.clientSecret).toBeNull()
+  })
+
+  test('an address of this machine may be http, and has no path with a slash at its end', () => {
+    expect(read(but('https://tools.example.com/agents', 'http://127.0.0.1:4150/')).address).toEqual({ origin: 'http://127.0.0.1:4150', path: '', secure: false })
+    expect(read(but('https://tools.example.com/agents', 'https://tools.example.com/a/b//')).address.path).toBe('/a/b')
+    expect(read(but('listen: 127.0.0.1:0', "listen: '[::1]:4150'")).listen).toEqual({ host: '::1', port: 4150 })
+  })
+
+  test('a secret can be in a file, beside the settings or elsewhere, and its last line break is no part of it', () => {
+    writeFileSync(join(folder, 'client-secret'), 'from a file\n')
+    expect(read(but('{ env: CLIENT_SECRET }', '{ file: client-secret }')).signIn.clientSecret).toBe('from a file')
+    expect(read(but('{ env: CLIENT_SECRET }', `{ file: ${JSON.stringify(join(folder, 'client-secret'))} }`)).signIn.clientSecret).toBe('from a file')
+  })
+
+  test('a bucket in place of a folder', () => {
+    const s3 = '  s3: { bucket: agents, endpoint: https://s3.example.com, region: eu-1, prefix: nexgile/, accessKeyId: { env: DB_URL }, secretAccessKey: { env: CLIENT_SECRET } }'
+    expect(read(but('  folder: ./objects', s3)).objects).toEqual({ kind: 's3', bucket: 'agents', endpoint: 'https://s3.example.com', region: 'eu-1', prefix: 'nexgile/', accessKeyId: ENV.DB_URL!, secretAccessKey: 'hidden-word' })
+  })
+})
+
+describe('one wrong setting', () => {
+  const cases: Array<[what: string, from: string, to: string, field: string, says: string]> = [
+    ['a setting that does not exist', 'address:', 'port: 4150\naddress:', 'port', 'is not a setting'],
+    ['one inside a group', '  clientId: agents', '  clientId: agents\n  client: x', 'signIn.client', 'is not a setting'],
+    ['a missing one', 'address: https://tools.example.com/agents\n', '', 'address', 'is missing'],
+    ['a missing one inside a group', '  issuer: https://sign-in.example.com\n', '', 'signIn.issuer', 'is missing'],
+    ['an empty one', '  clientId: agents', '  clientId: ""', 'signIn.clientId', 'is empty'],
+    ['a number for a text', '  clientId: agents', '  clientId: 5', 'signIn.clientId', 'has to be a text'],
+    ['a text for a number', '  ownerUrl:', '  connections: many\n  ownerUrl:', 'database.connections', 'has to be a number'],
+    ['a number that is too large', '  ownerUrl:', '  connections: 1000\n  ownerUrl:', 'database.connections', 'has to be 200 or less'],
+    ['an address without https', 'https://tools.example.com/agents', 'http://tools.example.com/agents', 'address', 'has to begin with https://'],
+    ['an address with a password', 'https://tools.example.com/agents', 'https://a:hidden-word@tools.example.com', 'address', 'has to begin with https://'],
+    ['an address with a question mark', 'https://sign-in.example.com', 'https://sign-in.example.com/?tenant=1', 'signIn.issuer', 'has to begin with https://'],
+    ['no port', 'listen: 127.0.0.1:0', 'listen: 127.0.0.1', 'listen', 'is not an address with a port'],
+    ['a port that cannot be', 'listen: 127.0.0.1:0', 'listen: 127.0.0.1:70000', 'listen', 'is not an address with a port'],
+    ['a secret in the file', '{ env: DB_URL }', 'postgres://program:hidden-word@db.example.com/agents', 'database.url', 'is a secret, so it does not stand in this file'],
+    ['a secret without its variable', '{ env: CLIENT_SECRET }', '{ env: NOT_SET }', 'signIn.clientSecret', 'the variable "NOT_SET" is not set'],
+    ['a secret without its file', '{ env: CLIENT_SECRET }', '{ file: not-there }', 'signIn.clientSecret', 'the file "not-there" cannot be read (ENOENT)'],
+    ['another database', '{ env: DB_URL }', '{ env: CLIENT_SECRET }', 'database.url', 'is not an address that begins with postgres://'],
+    ['a key that is too short', '{ env: ENCRYPTION_KEY }', '{ env: CLIENT_SECRET }', 'encryptionKey', 'is not 32 random bytes as base64'],
+    ['no scope openid', '  clientId: agents', '  clientId: agents\n  scopes: [email]', 'signIn.scopes', 'needs "openid"'],
+    ['two object stores', '  folder: ./objects', '  folder: ./objects\n  s3: { bucket: b, accessKeyId: { env: DB_URL }, secretAccessKey: { env: DB_URL } }', 'objects', 'needs "folder" or "s3", and not both'],
+    ['no object store', '  folder: ./objects', '  {}', 'objects', 'needs "folder" or "s3", and not both'],
+    ['a time zone that does not exist', 'Europe/Berlin', 'Europe/Berlinn', 'areas.finance.timeZone', 'is not a time zone'],
+    ['a shift for a time zone', 'Europe/Berlin', "'+01:00'", 'areas.finance.timeZone', 'is not a time zone'],
+    ['an area with a capital', '  sales:', '  Sales:', 'areas.Sales', 'is not the id of an area'],
+    ['a role with a space', '      finance-lead:', '      finance lead:', 'areas.finance.roles.finance lead', 'is not a role'],
+    ['a role for nobody', '{ groups: [sales-admins] }', '{ groups: [] }', 'areas.sales.roles.administrator', 'names nobody'],
+    ['a person without an address', 'owner@acme.test', 'owner', 'areas.finance.roles.administrator.people.0', 'is not an email address'],
+    ['an area without an administrator', '      administrator: { groups: [sales-admins] }', '      auditor: { groups: [sales-admins] }', 'areas.sales.roles.administrator', 'is missing: without an administrator'],
+  ]
+  test.each(cases)('%s', (_, from, to, field, says) => {
+    const found = problems(but(from, to))
+    expect(found.map((p) => p.field)).toEqual([field])
+    expect(found[0]!.message).toContain(says)
+  })
+
+  test('names the line, and for a missing one the line of its group', () => {
+    expect(problems(but('  clientId: agents', '  clientId: 5'))[0]!.line).toBe(12)
+    expect(problems(but('  clientId: agents\n', ''))[0]!).toMatchObject({ field: 'signIn.clientId', line: 10 })
+    expect(problems(but('address: https://tools.example.com/agents\n', ''))[0]!.line).toBeUndefined()
+  })
+})
+
+describe('a file with many mistakes', () => {
+  test('five wrong settings: all five are named at once', () => {
+    const text = SOUND.replace('listen: 127.0.0.1:0', 'listen: nowhere').replace('{ env: DB_URL }', '{ env: NOT_SET }').replace('issuer: https:', 'issuer: http:').replace('Europe/Berlin', 'Berlin').replace('areas:\n', 'colour: red\nareas:\n')
+    expect(problems(text).map((p) => p.field).sort()).toEqual(['areas.finance.timeZone', 'colour', 'database.url', 'listen', 'signIn.issuer'])
+  })
+
+  test('five wrong settings in the same group', () => {
+    const text = SOUND.replace('  finance:', '  Finance:').replace('name: Finance', 'name: 1').replace('Europe/Berlin', 'Berlin').replace('approver: { groups: [finance-leads] }', 'approver: {}').replace('finance-lead: { groups: [finance-leads] }', 'Lead: { groups: [5] }')
+    expect(problems(text).map((p) => p.field).sort()).toEqual(['areas.Finance', 'areas.Finance.name', 'areas.Finance.roles.Lead', 'areas.Finance.roles.Lead.groups.0', 'areas.Finance.roles.approver', 'areas.Finance.timeZone'])
+  })
+
+  test('an empty file, and one that is no YAML', () => {
+    expect(problems('')).toEqual([{ field: 'the file', message: 'has no settings' }])
+    expect(problems('- a\n- b')).toEqual([{ field: 'the file', message: 'has no settings' }])
+    expect(problems('a: [hidden-word')).toMatchObject([{ field: 'the file', line: 1, message: expect.stringContaining('is not valid YAML') }])
+    expect(problems(`${SOUND}listen: 127.0.0.1:1\n`)).toMatchObject([{ field: 'the file', message: 'has the same setting twice' }])
+    expect(problems('{}').map((p) => p.field)).toEqual(['address', 'database', 'objects', 'encryptionKey', 'signIn', 'areas', 'objects'].slice(0, 6))
+  })
+})

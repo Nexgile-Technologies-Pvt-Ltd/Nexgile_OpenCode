@@ -8,6 +8,7 @@
   "main": "src/main.ts",
   "scripts": {
     "start": "bun run src/main.ts run",
+    "openapi": "bun run scripts/openapi.ts",
     "typecheck": "tsc --noEmit",
     "test": "bun test src",
     "lint": "eslint src/"
@@ -16,6 +17,9 @@
     "@nexgile/agent-ontology": "workspace:*",
     "@nexgile/agent-runtime": "workspace:*",
     "@nexgile/agent-spec": "workspace:*",
-    "@nexgile/db": "workspace:*"
+    "@nexgile/db": "workspace:*",
+    "jose": "^6.0.0",
+    "yaml": "^2.8.2",
+    "zod": "4.6.7"
   }
 }

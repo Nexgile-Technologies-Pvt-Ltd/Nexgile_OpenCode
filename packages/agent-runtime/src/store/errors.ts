@@ -55,6 +55,9 @@ export function storeError(err: unknown, work: string): unknown {
   // 53100 disk_full; 53300 too_many_connections is a server that has no room for one more
   if (state === '53100') return new StoreError('full', `The disk of the database is full (${work}). Nothing was written.`, { cause: err })
   if (state === '53300') return new StoreError('busy', `The database server takes no more connections (${work}).`, { cause: err })
+  // 28000, 28P01: no such login or a wrong password; 3D000: no such database
+  if (state.startsWith('28')) return new StoreError('wrong_login', 'The database refuses the login: its name or its password is wrong, or it may not come from here.', { cause: err })
+  if (state === '3D000') return new StoreError('wrong_login', 'The server has no database of this name.', { cause: err })
   if (state === '42501') return new StoreError('refused', `The database refused ${work}: the program has no right to it.`, { cause: err })
   const rule = (err as { constraint?: unknown }).constraint
   if (state.startsWith('23')) return new StoreError('refused', `The database refused ${work}${typeof rule === 'string' && rule ? `: rule ${rule}` : ''}.`, { cause: err, rule: typeof rule === 'string' && rule ? rule : undefined })

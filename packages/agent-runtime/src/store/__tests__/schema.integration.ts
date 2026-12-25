@@ -116,7 +116,19 @@ describe('the migration', () => {
         expect(await codeOf(openStore({ url: ownerUrl, objects }))).toBe('wrong_login')
         expect(await codeOf(openStore({ url, objects }))).toBe('wrong_login')
 
-        await admin.unsafe(`grant ${PROGRAM_ROLE} to ${program}`)
+        // a wrong password is a problem of the login, for both of them, and is not repeated in the message
+        const wrongUrl = withCredentials(url, { user: 'nobody_here', password: 'hidden-word' })
+        for (const attempt of [() => openStore({ url: wrongUrl, objects }), () => migrateStore({ url: wrongUrl, version: '1.0.0' })]) {
+          const problem = await problemOf(attempt())
+          expect(problem.code).toBe('wrong_login')
+          expect(problem.message).not.toContain('hidden-word')
+        }
+
+        // the owner gives the role to the program's login, and it is no harm to do it again
+        for (let time = 1; time <= 2; time++) expect(await migrateStore({ url: ownerUrl, version: '1.0.0', programUrl })).toEqual([])
+        const missing = await problemOf(migrateStore({ url: ownerUrl, version: '1.0.0', programUrl: withCredentials(url, { user: 'nobody_here', password: 'x' }) }))
+        expect(missing.code).toBe('wrong_login')
+        expect(missing.message).toContain('There is no login "nobody_here"')
         const store = await openStore({ url: programUrl, objects })
         expect(await store.asAdministrator((tx) => listAreas(tx))).toEqual([])
         await store.close()

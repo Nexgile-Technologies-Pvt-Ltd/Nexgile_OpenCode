@@ -39,8 +39,27 @@ export interface MigrateStoreOptions {
   version: string
   /** Make the database when it is missing (a developer's machine and tests). */
   createDatabase?: boolean
+  /** The program's address of the database: its login gets the role of the program, when it is not a member yet. A secret. */
+  programUrl?: string
   migrationsDir?: string
   report?(event: MigrationEvent): void
+}
+
+/** Lets the program's login work as the program's role. The owner may do that, because it made the role. */
+async function giveProgramRole(ownerUrl: string, programUrl: string): Promise<void> {
+  const name = decodeURIComponent(URL.parse(programUrl)?.username ?? '')
+  const sql = new SQL(ownerUrl, { max: 1, connectionTimeout: 10 })
+  try {
+    const [login] = (await sql`select rolsuper or pg_has_role(rolname, ${PROGRAM_ROLE}, 'set') as may from pg_roles where rolname = ${name}`) as Array<{ may: boolean }>
+    if (!login) throw new StoreError('wrong_login', `There is no login ${JSON.stringify(name)} on the server of the database. Make it: create role … login password '…'.`)
+    if (!login.may) await sql.unsafe((await sql`select format('grant %I to %I', ${PROGRAM_ROLE}::text, ${name}::text) as grant`)[0].grant)
+  } catch (err) {
+    // 42501: the role was made by somebody else, who has to give it
+    if (sqlState(err) === '42501') throw new StoreError('wrong_login', `The login ${JSON.stringify(name)} is no member of ${PROGRAM_ROLE}, and the owner of the database may not change that. As an administrator of the server: grant ${PROGRAM_ROLE} to <login>.`, { cause: err })
+    throw storeError(err, 'grant')
+  } finally {
+    await sql.close().catch(() => {})
+  }
 }
 
 /** Applies the migrations that are missing. Two programs may do it at the same moment: one waits. Returns what it applied. */
@@ -62,7 +81,8 @@ export async function migrateStore(options: MigrateStoreOptions): Promise<string
   const result = await runMigrations({ url: options.url, dir, env: 'production', report })
   if (result.code !== 0) {
     const text = problems.join('; ') || 'unknown error'
-    throw new StoreError(text.includes('cannot connect') ? 'unreachable' : 'refused', `The tables of the database could not be brought up to date: ${text}`)
+    const code = text.includes('cannot connect') ? 'unreachable' : /SQLSTATE (?:28|3D000)/.test(text) ? 'wrong_login' : 'refused'
+    throw new StoreError(code, `The tables of the database could not be brought up to date: ${text}`)
   }
   if (result.applied.length > 0) {
     const sql = new SQL(options.url, { max: 1, connectionTimeout: 10 })
@@ -74,6 +94,7 @@ export async function migrateStore(options: MigrateStoreOptions): Promise<string
       await sql.close().catch(() => {})
     }
   }
+  if (options.programUrl) await giveProgramRole(options.url, options.programUrl)
   return result.applied
 }
 

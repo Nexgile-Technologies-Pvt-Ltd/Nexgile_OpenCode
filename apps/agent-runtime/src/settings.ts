@@ -1,0 +1,303 @@
+/**
+ * The settings of one Runtime: a YAML file, and the environment for what is secret. `docs/agents/runtime.md` explains each field to
+ * the people who run it.
+ *
+ * All problems are found at once, each with the name of its field and its line. No message holds a value: a password that somebody
+ * wrote into the wrong field would stand in a log.
+ */
+import { readFileSync } from 'node:fs'
+import { dirname, isAbsolute, resolve } from 'node:path'
+import { assertAreaId, ROLES } from '@nexgile/agent-runtime/store'
+import { isMap, isScalar, LineCounter, parseDocument, type Document } from 'yaml'
+import { z } from 'zod'
+
+export const DEFAULT_PORT = 4150
+export const DEFAULT_SETTINGS = '/etc/nexgile-agents/runtime.yaml'
+
+/** Who has a role through the settings: groups of the sign-in service, and people by their address. */
+export interface RoleHolders {
+  groups: string[]
+  people: string[]
+}
+
+export interface AreaSettings {
+  id: string
+  name: string
+  timeZone: string
+  /** By role: one of the five of the Runtime, or a role that a package names. */
+  roles: Record<string, RoleHolders>
+}
+
+export interface SignInSettings {
+  issuer: string
+  clientId: string
+  clientSecret: string | null
+  scopes: string[]
+  groupsClaim: string
+  trustAddresses: boolean
+  sessionHours: number
+}
+
+export type ObjectSettings =
+  | { kind: 'folder'; folder: string }
+  | { kind: 's3'; bucket: string; region?: string; endpoint?: string; prefix?: string; accessKeyId: string; secretAccessKey: string }
+
+export interface Settings {
+  /** Where people open this Runtime: `https://tools.example.com/agents`, without a slash at the end. */
+  address: { origin: string; path: string; secure: boolean }
+  listen: { host: string; port: number }
+  database: { url: string; ownerUrl: string | null; connections: number }
+  objects: ObjectSettings
+  /** 32 bytes. What the Runtime encrypts in its database, it encrypts with keys made from this one. */
+  encryptionKey: Uint8Array
+  signIn: SignInSettings
+  /** Nexgile Studio, where releases come from. Null: packages are installed as files. */
+  studio: { address: string } | null
+  areas: AreaSettings[]
+}
+
+/** What is wrong with a field. `line` is missing when it is no matter of a line, such as a file that is not there. */
+export interface SettingsProblem {
+  field: string
+  line?: number
+  message: string
+}
+
+export class SettingsError extends Error {
+  override readonly name = 'SettingsError'
+  constructor(readonly problems: SettingsProblem[]) {
+    super(problems.map(sayProblem).join('\n'))
+  }
+}
+
+export function sayProblem({ field, line, message }: SettingsProblem): string {
+  return `${field}${line === undefined ? '' : ` (line ${line})`}: ${message}`
+}
+
+/** Where the settings read from: the folder for paths in them, and the environment for secrets. */
+export interface SettingsSource {
+  folder: string
+  env: Record<string, string | undefined>
+}
+
+const isLoopback = (host: string): boolean => host === 'localhost' || host === '[::1]' || /^127(?:\.\d{1,3}){3}$/.test(host)
+
+/** An address of the web without a name, a password, a query or a fragment; http only for this machine. */
+function webAddress(value: string): URL | null {
+  const url = URL.parse(value)
+  if (!url || url.username || url.password || /[?#]/.test(value)) return null
+  return url.protocol === 'https:' || (url.protocol === 'http:' && isLoopback(url.hostname)) ? url : null
+}
+const NOT_WEB = 'has to begin with https://, and has no name, password, "?" or "#" in it (http:// only for 127.0.0.1 and localhost)'
+const Web = z.string().max(500).refine((value) => webAddress(value) !== null, NOT_WEB)
+
+/** One of the five roles, or one that a package names, as `role:finance-lead` without `role:`. */
+const ROLE = /^[a-z0-9][a-z0-9-]{0,63}$/
+const LISTEN = /^(\[[0-9a-f:.]+\]|[a-z0-9][a-z0-9.-]*):(\d{1,5})$/i
+const EMAIL = /^[^\s@]+@[^\s@]+$/
+
+const isAreaId = (id: string): boolean => {
+  try {
+    return assertAreaId(id) === id
+  } catch {
+    return false
+  }
+}
+
+function isTimeZone(zone: string): boolean {
+  // a fixed shift such as +01:00 has no summer time, so "per day" would be wrong half of the year
+  if (zone !== 'UTC' && !/^[A-Za-z_]+\/[A-Za-z0-9_+\-/]+$/.test(zone)) return false
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: zone })
+    return true
+  } catch {
+    return false
+  }
+}
+
+function schemas({ folder, env }: SettingsSource) {
+  const at = (path: string) => (isAbsolute(path) ? path : resolve(folder, path))
+  /** `{ env: NAME }` or `{ file: path }`; its text. */
+  const secret = (check?: (text: string) => string | null) =>
+    z
+      .custom<string | { env: string } | { file: string }>()
+      .transform((value, ctx): string => {
+        const refuse = (message: string) => {
+          ctx.addIssue({ code: 'custom', message, input: undefined })
+          return z.NEVER
+        }
+        if (value === undefined || value === null) return refuse('is missing')
+        const place = z.union([z.strictObject({ env: z.string().min(1) }), z.strictObject({ file: z.string().min(1) })]).safeParse(value)
+        if (!place.success) return refuse('is a secret, so it does not stand in this file: write { env: NAME } for a variable of the environment, or { file: /path } for a file')
+        let text: string | undefined
+        if ('env' in place.data) {
+          text = env[place.data.env]
+          if (!text) return refuse(`the variable ${JSON.stringify(place.data.env)} is not set in the environment`)
+        } else {
+          try {
+            text = readFileSync(at(place.data.file), 'utf8').replace(/\r?\n$/, '')
+          } catch (err) {
+            return refuse(`the file ${JSON.stringify(place.data.file)} cannot be read (${(err as NodeJS.ErrnoException).code ?? 'unknown error'})`)
+          }
+          if (!text) return refuse(`the file ${JSON.stringify(place.data.file)} is empty`)
+        }
+        const wrong = check?.(text)
+        return wrong ? refuse(wrong) : text
+      })
+
+  const databaseUrl = secret((text) => (/^postgres(?:ql)?:$/.test(URL.parse(text)?.protocol ?? '') ? null : 'is not an address that begins with postgres://'))
+  const text = (max = 300) => z.string().trim().min(1).max(max)
+  const list = (item: z.ZodType<string>) => z.array(item).max(200).default([])
+  const holders = z.strictObject({ groups: list(text()), people: list(z.string().max(320).regex(EMAIL, 'is not an email address')) }).refine((v) => v.groups.length + v.people.length > 0, 'names nobody: write "groups", "people" or both')
+
+  const area = z.strictObject({
+    name: text(200),
+    timeZone: z.string().refine(isTimeZone, 'is not a time zone such as Europe/Berlin or UTC'),
+    roles: z.record(z.string(), holders),
+  })
+
+  return {
+    address: Web.transform((value) => {
+      const url = webAddress(value)!
+      return { origin: url.origin, path: url.pathname.replace(/\/+$/, ''), secure: url.protocol === 'https:' }
+    }),
+    listen: z
+      .string()
+      .refine((v) => Number(LISTEN.exec(v)?.[2] ?? -1) <= 65_535 && LISTEN.test(v), 'is not an address with a port, such as 0.0.0.0:4150')
+      .default(`127.0.0.1:${DEFAULT_PORT}`)
+      .transform((v) => {
+        const [, host, port] = LISTEN.exec(v)!
+        return { host: host!.replace(/^\[|\]$/g, ''), port: Number(port) }
+      }),
+    database: z.strictObject({ url: databaseUrl, ownerUrl: databaseUrl.optional(), connections: z.int().min(2).max(200).default(10) }).transform((v) => ({ ...v, ownerUrl: v.ownerUrl ?? null })),
+    objects: z
+      .strictObject({
+        folder: text(1000).transform(at).optional(),
+        s3: z.strictObject({ bucket: text(), region: text(100).optional(), endpoint: Web.optional(), prefix: z.string().regex(/^[A-Za-z0-9_-][A-Za-z0-9._-]*(?:\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*\/?$/, 'is not a folder in the bucket, such as nexgile/agents').optional(), accessKeyId: secret(), secretAccessKey: secret() }).optional(),
+      })
+      .transform((v): ObjectSettings => (v.s3 ? { kind: 's3', ...v.s3 } : { kind: 'folder', folder: v.folder! })),
+    encryptionKey: secret((key) => (/^[A-Za-z0-9+/]{43}=$/.test(key) ? null : 'is not 32 random bytes as base64: make it with "openssl rand -base64 32"')).transform((key) => new Uint8Array(Buffer.from(key, 'base64'))),
+    signIn: z
+      .strictObject({
+        issuer: Web.transform((v) => v.replace(/\/+$/, '')),
+        clientId: text(),
+        /** Missing for a client without one, which then proves itself by PKCE alone. */
+        clientSecret: secret().optional(),
+        scopes: z.array(z.string().regex(/^[\x21\x23-\x5b\x5d-\x7e]+$/, 'is not a scope')).max(30).default(['openid', 'profile', 'email', 'offline_access']).refine((v) => v.includes('openid'), 'needs "openid"'),
+        groupsClaim: text(200).default('groups'),
+        trustAddresses: z.boolean().default(false),
+        sessionHours: z.int().min(1).max(168).default(12),
+      })
+      .transform((v): SignInSettings => ({ ...v, clientSecret: v.clientSecret ?? null })),
+    studio: z.strictObject({ address: Web.transform((v) => v.replace(/\/+$/, '')) }).nullish().transform((v) => v ?? null),
+    areas: z.record(z.string(), area).transform((areas) => Object.entries(areas).map(([id, v]): AreaSettings => ({ id, ...v }))),
+  }
+}
+
+const KINDS: Record<string, string> = { string: 'a text', number: 'a number', int: 'a whole number', boolean: 'true or false', array: 'a list', object: 'a group of settings', record: 'a group of settings' }
+
+/** Zod's issue in our words. Never with the value. */
+function wordsOf(issue: z.core.$ZodIssue): string {
+  switch (issue.code) {
+    case 'invalid_type':
+      return issue.message === MISSING ? MISSING : `has to be ${KINDS[issue.expected] ?? issue.expected}`
+    case 'too_small':
+      return issue.origin === 'string' ? 'is empty' : `has to be ${String(issue.minimum)} or more`
+    case 'too_big':
+      return issue.origin === 'string' ? `is longer than ${String(issue.maximum)} characters` : issue.origin === 'array' ? `has more than ${String(issue.maximum)} entries` : `has to be ${String(issue.maximum)} or less`
+    default:
+      return issue.message
+  }
+}
+const MISSING = 'is missing'
+
+/** The line of a field; for one that is missing, the line of the group that it belongs to. */
+function lineOf(doc: Document, lines: LineCounter, path: ReadonlyArray<PropertyKey>): number | undefined {
+  for (let length = path.length; length > 0; length--) {
+    let node: unknown = doc.contents
+    let start: number | undefined
+    for (const [index, name] of path.slice(0, length).entries()) {
+      if (isMap(node)) {
+        const pair = node.items.find((item) => isScalar(item.key) && String(item.key.value) === String(name))
+        start = pair && isScalar(pair.key) ? pair.key.range?.[0] : undefined
+        node = pair?.value
+      } else {
+        node = doc.getIn(path.slice(0, index + 1), true)
+        start = (node as { range?: [number, number, number] } | undefined)?.range?.[0]
+      }
+      if (start === undefined) break
+    }
+    if (start !== undefined) return lines.linePos(start).line
+  }
+  return undefined
+}
+
+const isGroup = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
+
+/** What the schemas cannot say beside other mistakes: the names that somebody chose, and fields that belong together. */
+function checkNames(given: Record<string, unknown>, problem: (path: string[], message: string) => void): void {
+  const { objects, areas } = given
+  if (isGroup(objects) && 'folder' in objects === 's3' in objects) problem(['objects'], 'needs "folder" or "s3", and not both')
+  if (!isGroup(areas)) return
+  if (Object.keys(areas).length === 0) problem(['areas'], 'needs at least one area')
+  for (const [id, area] of Object.entries(areas)) {
+    if (!isAreaId(id)) problem(['areas', id], 'is not the id of an area: it begins with a small letter and has small letters, digits and "-", at most 63')
+    if (!isGroup(area) || !isGroup(area.roles)) continue
+    for (const role of Object.keys(area.roles)) if (!ROLE.test(role)) problem(['areas', id, 'roles', role], 'is not a role: small letters, digits and "-", at most 64')
+    if (!('administrator' in area.roles)) problem(['areas', id, 'roles', 'administrator'], 'is missing: without an administrator nobody could give a role in this area')
+  }
+}
+
+/** Reads the text of a settings file. Throws a `SettingsError` with everything that is wrong. */
+export function parseSettings(text: string, source: SettingsSource): Settings {
+  const lines = new LineCounter()
+  // YAML 1.2: "no" and "off" stay words, and a key that is there twice is an error
+  const doc = parseDocument(text, { lineCounter: lines, prettyErrors: false })
+  if (doc.errors.length > 0) {
+    // the parser's own message can quote the text
+    throw new SettingsError(doc.errors.slice(0, 20).map((err) => ({ field: 'the file', line: lines.linePos(err.pos[0]).line, message: err.code === 'DUPLICATE_KEY' ? 'has the same setting twice' : `is not valid YAML (${err.code.toLowerCase().replaceAll('_', ' ')})` })))
+  }
+  let value: unknown
+  try {
+    value = doc.toJS({ maxAliasCount: 100 })
+  } catch {
+    throw new SettingsError([{ field: 'the file', message: 'is not valid YAML (its aliases do not end)' }])
+  }
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new SettingsError([{ field: 'the file', message: 'has no settings' }])
+
+  const given = value as Record<string, unknown>
+  const known = schemas(source)
+  const problems: SettingsProblem[] = []
+  const problem = (path: ReadonlyArray<PropertyKey>, message: string) => problems.push({ field: path.map(String).join('.'), line: lineOf(doc, lines, path), message })
+  for (const name of Object.keys(given)) if (!(name in known)) problem([name], 'is not a setting')
+
+  // each part for itself, so that a mistake in one does not hide those in another
+  const found: Record<string, unknown> = {}
+  for (const [name, schema] of Object.entries(known)) {
+    const read = schema.safeParse(given[name], { error: (issue) => (issue.code === 'invalid_type' && issue.input === undefined ? MISSING : undefined) })
+    if (read.success) found[name] = read.data
+    else {
+      for (const issue of read.error.issues) {
+        const path = [name, ...issue.path]
+        if (issue.code === 'unrecognized_keys') for (const key of issue.keys) problem([...path, key], 'is not a setting')
+        else problem(path, wordsOf(issue))
+      }
+    }
+  }
+  checkNames(given, problem)
+  if (problems.length > 0) throw new SettingsError(problems)
+  return found as unknown as Settings
+}
+
+export function readSettings(path: string, env: Record<string, string | undefined>): Settings {
+  let text: string
+  try {
+    text = readFileSync(path, 'utf8')
+  } catch (err) {
+    throw new SettingsError([{ field: path, message: `cannot be read (${(err as NodeJS.ErrnoException).code ?? 'unknown error'})` }])
+  }
+  return parseSettings(text, { folder: dirname(resolve(path)), env })
+}
+
+/** Whether `role` is one of the five that the Runtime itself knows. */
+export const isRuntimeRole = (role: string): role is (typeof ROLES)[number] => (ROLES as readonly string[]).includes(role)

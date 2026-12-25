@@ -114,7 +114,7 @@ Errors of the store have a code. Their text holds no address, no password and no
 
 ## Measured
 
-On 25 December 2026, on a virtual machine with 4 processors, PostgreSQL 16.13 on the same machine with `fsync` off, by `src/store/__tests__/speed.integration.ts`:
+On 25 December 2026, on a virtual machine with 4 processors, PostgreSQL 16.16 on the same machine with `fsync` off, by `src/store/__tests__/speed.integration.ts`:
 
 - 1,000 runs with 20 steps each, written by ten at once with two transactions for each step: 6 to 7 seconds.
 - The last 50 runs of an area with about 33,800 runs, 100,000 in the table: 2 to 5 milliseconds, from the index `runs_list_idx`.

@@ -1,0 +1,39 @@
+/** What a route answers when it cannot do what was asked: always `{ "error": { "code", "message" } }`. */
+import { StoreError } from '@nexgile/agent-runtime/store'
+
+/** The status of each code. A program reads the code; the message is for a person. */
+export const HTTP_ERRORS = {
+  bad_request: 400,
+  not_signed_in: 401,
+  forbidden: 403,
+  not_found: 404,
+  method_not_allowed: 405,
+  conflict: 409,
+  too_large: 413,
+  wrong_type: 415,
+  internal: 500,
+  unavailable: 503,
+} as const
+export type HttpErrorCode = keyof typeof HTTP_ERRORS
+
+export class HttpError extends Error {
+  override readonly name = 'HttpError'
+  constructor(
+    readonly code: HttpErrorCode,
+    message: string,
+    /** `fields`: what is wrong with a request, by the name of its field. */
+    readonly more: { fields?: Array<{ field: string; message: string }>; headers?: Record<string, string> } = {},
+  ) {
+    super(message)
+  }
+}
+
+/** The answer to an error that a route threw. What is not ours is `internal`, without a word of its text. */
+export function httpError(err: unknown): HttpError {
+  if (err instanceof HttpError) return err
+  if (err instanceof StoreError) {
+    if (err.code === 'busy' || err.code === 'unreachable' || err.code === 'too_slow' || err.code === 'closed') return new HttpError('unavailable', 'The Runtime cannot reach its database now. Try again in a moment.', { headers: { 'retry-after': '5' } })
+    if (err.code === 'full') return new HttpError('unavailable', 'The disk of the database or of the object store is full. Nothing was changed.')
+  }
+  return new HttpError('internal', 'Something went wrong in the Runtime. The log has the details under this number.')
+}
