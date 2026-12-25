@@ -151,7 +151,7 @@ describe('after a break', () => {
 describe('with a model', () => {
   const settings = (more = '', prices = 'prices: { input: "3.00", output: "15.00" }') => {
     const path = join(folder, 'models.yaml')
-    writeFileSync(path, `models:\n  connections:\n    own:\n      kind: openai-compatible\n      address: ${vendors.address}/v1\n      key: { variable: MODEL_KEY }\n${more}  areas:\n    sales:\n      main: { connection: own, model: made-up-1, ${prices} }\n`)
+    writeFileSync(path, `models:\n  connections:\n    own:\n      kind: openai-compatible\n      address: ${vendors.address}/v1\n      key: { env: MODEL_KEY }\n${more}  areas:\n    sales:\n      main: { connection: own, model: made-up-1, ${prices} }\n`)
     return ['--models', path, '--area', 'sales']
   }
 

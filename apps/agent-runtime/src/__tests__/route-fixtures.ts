@@ -5,7 +5,7 @@
  * A new route: `request` makes what the route acts on in the area `finance` and returns the call. It runs before every call, so each has
  * fresh things. `status` is what somebody gets who may.
  */
-import type { Role } from '@nexgile/agent-runtime/store'
+import { addTrouble, type Role } from '@nexgile/agent-runtime/store'
 import type { Program } from '../program.ts'
 import { addKey, addPerson } from './callers.ts'
 import { recordedRun } from './recorded-run.ts'
@@ -68,6 +68,17 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
     keys: false,
     status: 204,
     request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await failedTestRun(program)}/retry-step`, body: { step: 'book', reason: 'The bank answers again' } }),
+  },
+  'troubles.list': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/troubles?withNoted=true') },
+  'troubles.note': {
+    who: ['operator'],
+    keys: false,
+    status: 204,
+    request: async ({ runtime }) => {
+      const about = { connection: 'claude', model: crypto.randomUUID() }
+      const { id, times } = await runtime.store.inArea('finance', (tx) => addTrouble(tx, { code: 'model.model_gone', about, message: 'It is gone.', at: runtime.clock.now() }))
+      return { path: `/api/v1/areas/finance/troubles/${id}/note`, body: { times } }
+    },
   },
   'runs.list': { who: EVERY_ROLE, status: 200, request: at('/api/v1/areas/finance/runs?search=INV&state=running,done') },
   'runs.get': { who: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}` }) },

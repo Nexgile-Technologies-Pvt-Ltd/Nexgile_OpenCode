@@ -1,9 +1,12 @@
 /** What the routes and the parts of the program share. */
-import type { Clock, ContentChecks } from '@nexgile/agent-runtime/contracts'
+import type { Clock, ContentChecks, ModelClient } from '@nexgile/agent-runtime/contracts'
 import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
+import type { Network } from '@nexgile/agent-runtime/http'
 import type { PostgresApprovals, PostgresQuestions } from '@nexgile/agent-runtime/people'
 import type { CheckOptions, StoredRunRecord } from '@nexgile/agent-runtime/record'
+import type { StoredStops } from '@nexgile/agent-runtime/stops'
 import type { Store } from '@nexgile/agent-runtime/store'
+import type { Workflows } from './interpreter-part.ts'
 import type { Log } from './log.ts'
 import type { Part } from './parts.ts'
 import type { Settings } from './settings.ts'
@@ -23,6 +26,14 @@ export interface Runtime {
   readonly questions: PostgresQuestions
   /** Looks at every text before it goes on, with the rules of its area. */
   readonly content: ContentChecks
+  /** Which stop holds for something that is about to begin. */
+  readonly stops: StoredStops
+  /** The way to the outside, with the company's proxy and certificates: for every call that leaves the program. */
+  readonly network: Network
+  /** The models that the settings give each area. */
+  readonly models: ModelClient
+  /** What reaches the runs of workflows from outside: events, and the end by a person. */
+  readonly workflows: Workflows
   /** The company's sign-in service, and the part that asks it again about people who are signed in. */
   readonly signIn: { readonly service: SignInService; readonly checks: SessionChecks }
   readonly clock: Clock

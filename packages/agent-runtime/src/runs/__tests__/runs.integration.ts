@@ -176,10 +176,12 @@ describe('a person lets a failed step go again', () => {
     expect((await w.steps(runId)).filter(({ key }) => key === 'bad').map(({ attempt, state }) => [attempt, state])).toEqual([[1, 'failed'], [2, 'done']])
     expect((await w.row(runId)).error).toBeNull()
     const events = (await w.events(runId)).map(event => ('step' in event ? `${event.type} ${event.step}${'result' in event ? ` ${event.result}` : ''}` : `${event.type}${'result' in event ? ` ${event.result}` : ''}`))
-    expect(events.slice(events.indexOf('step.finished bad failed'))).toEqual([
-      'step.finished bad failed', ...events.filter(event => event.endsWith(' beside done')).slice(events.indexOf('step.finished beside done') > events.indexOf('step.finished bad failed') ? 0 : 1), 'step.finished all failed', 'run.finished failed',
+    // "beside" ends before or after "bad", as it happens
+    expect(events.slice(events.indexOf('step.finished bad failed')).filter(event => !event.includes(' beside'))).toEqual([
+      'step.finished bad failed', 'step.finished all failed', 'run.finished failed',
       'step.retried bad', 'step.started bad', 'step.finished bad done', 'step.finished all done', 'step.started after', 'step.finished after done', 'run.finished done',
     ])
+    expect(events.filter(event => event.includes(' beside'))).toEqual(['step.started beside', 'step.finished beside done'])
   }, 30_000)
 
   test('a question that nobody answered is asked anew', async () => {
@@ -244,7 +246,7 @@ describe('a cancel', () => {
     expect(await w.cancel(runId, 'The customer has called.')).toBe(true)
     expect((await w.questions.get('finance', question.questionId))!.state).toBe('withdrawn')
     expect(await w.questions.answer({ areaId: 'finance', questionId: question.questionId, person: 'lea', answer: { why: 'Late.' } })).toMatchObject({ kind: 'late' })
-    expect(await w.waits.tell({ areaId: 'finance', event: 'paid', key: 'R-5', value: {}, eventId: 'e-9' })).toBe(0)
+    expect(await w.sql`select * from event_waits where run_id = ${inner}`).toHaveLength(0)
     for (const id of [runId, inner]) {
       expect(await w.over(id)).toEqual({ result: 'canceled', output: null, problem: { code: 'canceled', message: 'The customer has called.' } })
       expect((await w.steps(id)).every(({ state }) => state === 'canceled')).toBe(true)

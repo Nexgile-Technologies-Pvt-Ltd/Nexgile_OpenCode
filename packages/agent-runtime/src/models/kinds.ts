@@ -75,7 +75,7 @@ export async function vendorCall(
   const model: Model<Api> = {
     id: chosen.model,
     // Some adapters look at the name when the id is an ARN or a name of the customer's own
-    name: chosen.known_as ?? chosen.model,
+    name: chosen.knownAs ?? chosen.model,
     api: apiOf(connection),
     // Never the bare name of a vendor: Pi would then look for that vendor's variables in the environment
     provider: `runtime:${name}`,
@@ -84,8 +84,8 @@ export async function vendorCall(
     input: ['text'],
     // The costs are counted here and not by Pi, which does it with floating point numbers
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
-    contextWindow: chosen.context_tokens ?? listed?.contextTokens ?? DEFAULT_CONTEXT_TOKENS,
-    maxTokens: chosen.max_output_tokens ?? listed?.maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS,
+    contextWindow: chosen.contextTokens ?? listed?.contextTokens ?? DEFAULT_CONTEXT_TOKENS,
+    maxTokens: chosen.maxOutputTokens ?? listed?.maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS,
     ...(listed?.thinkingLevelMap && { thinkingLevelMap: listed.thinkingLevelMap }),
     ...(listed?.compat && { compat: listed.compat as never }),
   }
@@ -136,7 +136,7 @@ export async function vendorCall(
           ...options,
           apiKey: key,
           // Set here, so that variables of the same name in the environment of the program change nothing
-          env: { AZURE_OPENAI_BASE_URL: connection.address, AZURE_OPENAI_API_VERSION: connection.api_version },
+          env: { AZURE_OPENAI_BASE_URL: connection.address, AZURE_OPENAI_API_VERSION: connection.apiVersion },
         },
         factsOf: responsesFacts,
         secrets: [key],
@@ -153,11 +153,11 @@ export async function vendorCall(
         bearer = await tools.secrets.read(access.key)
         secrets.push(bearer)
       } else if (access !== 'machine') {
-        env.AWS_ACCESS_KEY_ID = await tools.secrets.read(access.access_key_id)
-        env.AWS_SECRET_ACCESS_KEY = await tools.secrets.read(access.secret_access_key)
+        env.AWS_ACCESS_KEY_ID = await tools.secrets.read(access.accessKeyId)
+        env.AWS_SECRET_ACCESS_KEY = await tools.secrets.read(access.secretAccessKey)
         secrets.push(env.AWS_ACCESS_KEY_ID, env.AWS_SECRET_ACCESS_KEY)
-        if (access.session_token) {
-          env.AWS_SESSION_TOKEN = await tools.secrets.read(access.session_token)
+        if (access.sessionToken) {
+          env.AWS_SESSION_TOKEN = await tools.secrets.read(access.sessionToken)
           secrets.push(env.AWS_SESSION_TOKEN)
         }
       }
@@ -172,7 +172,7 @@ export async function vendorCall(
       }
     }
     case 'google-vertex': {
-      const account = connection.access === 'machine' ? null : await tools.secrets.read(connection.access.service_account)
+      const account = connection.access === 'machine' ? null : await tools.secrets.read(connection.access.serviceAccount)
       const token = await tools.google.token(account, tools.signal)
       const path = vertexPath(connection.project, connection.location, chosen.model)
       return {

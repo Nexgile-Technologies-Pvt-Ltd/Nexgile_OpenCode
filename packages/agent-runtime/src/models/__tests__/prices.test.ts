@@ -100,8 +100,8 @@ describe('cost of a call', () => {
 
   test('the settings of the customer: a cached token without a price of its own costs as much as any other', () => {
     const reading = readModelSettings({
-      connections: { c: { kind: 'anthropic', key: { variable: 'KEY' } } },
-      areas: { finance: { main: { connection: 'c', model: 'm', prices: { input: '1.10', output: '5', above: [{ input_tokens: 10, input: '2', output: '6', cache_read: '0.2' }] } } } },
+      connections: { c: { kind: 'anthropic', key: { env: 'KEY' } } },
+      areas: { finance: { main: { connection: 'c', model: 'm', prices: { input: '1.10', output: '5', above: [{ inputTokens: 10, input: '2', output: '6', cacheRead: '0.2' }] } } } },
     })
     if (!reading.ok) throw new Error(JSON.stringify(reading.problems))
     expect(ownPrices(reading.settings.areas.finance!.main!)).toEqual({
@@ -118,7 +118,7 @@ describe('the list that comes with the program', () => {
     if (!reading.ok) throw new Error(JSON.stringify(reading.problems))
     return reading.settings.connections.c!
   }
-  const key = { variable: 'KEY' }
+  const key = { env: 'KEY' }
 
   /** Models of the list itself, so that a newer Pi with other models does not break the test. */
   const firstPriced = async (provider: 'anthropic' | 'openai' | 'amazon-bedrock' | 'google-vertex') => {

@@ -285,6 +285,42 @@ export interface ApiRoutes {
     }
     answer: null
   }
+  /** What somebody has to repair in this area beside its runs, the newest first, 100 at most. */
+  'troubles.list': {
+    params: {
+      area: string
+    }
+    query: {
+      withNoted?: "true" | "false"
+    }
+    body: undefined
+    answer: {
+      troubles: Array<{
+        id: string
+        code: string
+        about: Record<string, string>
+        message: string
+        firstAt: string
+        lastAt: string
+        times: number
+        notedBy: string | null
+        notedAt: string | null
+      }>
+      more: boolean
+    }
+  }
+  /** Says that a person has seen it. When it happens again, it is new again. */
+  'troubles.note': {
+    params: {
+      area: string
+      trouble: string
+    }
+    query: undefined
+    body: {
+      times: number
+    }
+    answer: null
+  }
   /** The runs of the area, the newest first. `search` finds the beginning of the key of a case, a whole receipt, or the id of a run. */
   'runs.list': {
     params: {
@@ -482,6 +518,8 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'access_keys.revoke': { method: 'DELETE', path: '/api/v1/areas/{area}/access-keys/{key}', roles: ['administrator'] },
   'runs.in_trouble': { method: 'GET', path: '/api/v1/areas/{area}/runs/in-trouble', roles: ['builder', 'operator', 'auditor', 'administrator'] },
   'runs.retry_step': { method: 'POST', path: '/api/v1/areas/{area}/runs/{run}/retry-step', roles: ['operator'] },
+  'troubles.list': { method: 'GET', path: '/api/v1/areas/{area}/troubles', roles: ['builder', 'operator', 'auditor', 'administrator'] },
+  'troubles.note': { method: 'POST', path: '/api/v1/areas/{area}/troubles/{trouble}/note', roles: ['operator'] },
   'runs.list': { method: 'GET', path: '/api/v1/areas/{area}/runs', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
   'runs.get': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
   'runs.events': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/events', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },

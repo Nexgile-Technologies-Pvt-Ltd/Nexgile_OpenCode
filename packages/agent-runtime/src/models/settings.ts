@@ -12,13 +12,13 @@ const ID = /^[a-z0-9][a-z0-9-]{0,63}$/
 const id = z.string().regex(ID, 'use small letters, digits and "-", at most 64 characters')
 
 /** Where a key lies. A stored secret (GTW-7) becomes a third form. */
-export type KeyPlace = { variable: string } | { file: string }
+export type KeyPlace = { env: string } | { file: string }
 const keyPlace = z.union(
   [
-    z.strictObject({ variable: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,199}$/, 'use the name of an environment variable') }),
+    z.strictObject({ env: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,199}$/, 'use the name of an environment variable') }),
     z.strictObject({ file: z.string().min(1).max(4096) }),
   ],
-  { error: 'say where the key lies: { variable: NAME } or { file: /path }. Never write a key into the settings' },
+  { error: 'say where the key lies: { env: NAME } or { file: /path }. Never write a key into the settings' },
 )
 
 const address = z.string().max(2000).superRefine((text, context) => {
@@ -43,8 +43,8 @@ const address = z.string().max(2000).superRefine((text, context) => {
 const seconds = z.number().int().min(1).max(3600)
 const common = {
   /** Seconds until the first piece of an answer, and between two pieces. */
-  first_answer_within: seconds.default(120),
-  next_piece_within: seconds.default(120),
+  firstAnswerWithin: seconds.default(120),
+  nextPieceWithin: seconds.default(120),
 }
 
 const connection = z.discriminatedUnion(
@@ -53,13 +53,13 @@ const connection = z.discriminatedUnion(
     z.strictObject({
       kind: z.literal('openai-compatible'),
       address,
-      key: z.union([keyPlace, z.literal('none')], { error: 'use { variable: NAME }, { file: /path }, or none for a server that asks for no key' }),
+      key: z.union([keyPlace, z.literal('none')], { error: 'use { env: NAME }, { file: /path }, or none for a server that asks for no key' }),
       /** `chat` is /chat/completions, which every such server has. `responses` is /responses. */
       api: z.enum(['chat', 'responses']).default('chat'),
       ...common,
     }),
     z.strictObject({ kind: z.literal('anthropic'), address: address.default('https://api.anthropic.com'), key: keyPlace, ...common }),
-    z.strictObject({ kind: z.literal('azure-openai'), address, key: keyPlace, api_version: z.string().min(1).max(40).default('v1'), ...common }),
+    z.strictObject({ kind: z.literal('azure-openai'), address, key: keyPlace, apiVersion: z.string().min(1).max(40).default('v1'), ...common }),
     z.strictObject({
       kind: z.literal('amazon-bedrock'),
       region: z.string().regex(/^[a-z]{2}(-[a-z]+)+-\d$/, 'use the name of an AWS region, such as eu-central-1'),
@@ -70,9 +70,9 @@ const connection = z.discriminatedUnion(
         [
           z.literal('machine'),
           z.strictObject({ key: keyPlace }),
-          z.strictObject({ access_key_id: keyPlace, secret_access_key: keyPlace, session_token: keyPlace.optional() }),
+          z.strictObject({ accessKeyId: keyPlace, secretAccessKey: keyPlace, sessionToken: keyPlace.optional() }),
         ],
-        { error: 'use machine, { key: … } for a Bedrock key, or { access_key_id: …, secret_access_key: … }' },
+        { error: 'use machine, { key: … } for a Bedrock key, or { accessKeyId: …, secretAccessKey: … }' },
       ),
       ...common,
     }),
@@ -81,8 +81,8 @@ const connection = z.discriminatedUnion(
       project: z.string().regex(/^[a-z][a-z0-9.:-]{3,99}$/, 'use the id of a Google Cloud project'),
       location: z.string().regex(/^[a-z]+(-[a-z]+\d+)?$/, 'use a Google Cloud location, such as europe-west4 or global'),
       address: address.optional(),
-      access: z.union([z.literal('machine'), z.strictObject({ service_account: keyPlace })], {
-        error: 'use machine, or { service_account: … } for the JSON key of a service account',
+      access: z.union([z.literal('machine'), z.strictObject({ serviceAccount: keyPlace })], {
+        error: 'use machine, or { serviceAccount: … } for the JSON key of a service account',
       }),
       ...common,
     }),
@@ -93,10 +93,10 @@ export type ConnectionSettings = z.output<typeof connection>
 export type ConnectionKind = ConnectionSettings['kind']
 
 const price = z.string({ error: 'write a price as text, such as "2.50"' }).refine(isDecimal, 'write a price such as "2.50"')
-const rates = { input: price, output: price, cache_read: price.optional(), cache_write: price.optional() }
+const rates = { input: price, output: price, cacheRead: price.optional(), cacheWrite: price.optional() }
 const prices = z.strictObject({
   ...rates,
-  above: z.array(z.strictObject({ input_tokens: z.number().int().min(1), ...rates })).max(10).default([]),
+  above: z.array(z.strictObject({ inputTokens: z.number().int().min(1), ...rates })).max(10).default([]),
 })
 
 const tokens = z.number().int().min(1).max(100_000_000)
@@ -105,11 +105,11 @@ const choice = z.strictObject({
   /** The name that is sent to the vendor: a model, a deployment, an ARN. */
   model: z.string().min(1).max(2048).refine(text => !hasControlCharacter(text) && text.trim() === text, 'use a name without spaces around it'),
   /** The vendor's usual name, when `model` is a name of the customer's own: finds the start prices and the sizes. */
-  known_as: z.string().min(1).max(200).optional(),
+  knownAs: z.string().min(1).max(200).optional(),
   /** In US dollars for one million tokens. Without it, the list that comes with the program gives a start. */
   prices: prices.optional(),
-  context_tokens: tokens.optional(),
-  max_output_tokens: tokens.optional(),
+  contextTokens: tokens.optional(),
+  maxOutputTokens: tokens.optional(),
   thinking: z.enum(['off', 'low', 'medium', 'high']).default('off'),
 })
 export type ModelChoice = z.output<typeof choice>
@@ -119,10 +119,10 @@ const roles = z.record(id, choice)
 const RATE = 'write what one unit is worth in US dollars as text, such as "1.08"'
 const rate = z.string({ error: RATE }).regex(/^\d{1,6}(\.\d{1,9})?$/, RATE).refine(text => /[1-9]/.test(text), 'a currency is worth more than nothing')
 
-const modelSettings = z
+export const modelSettings = z
   .strictObject({
     /** What one unit of a currency is worth in US dollars. A package may name its budgets in the customer's currency, and prices are in dollars. */
-    exchange_rates: z.record(z.string().regex(/^[A-Z]{3}$/, 'use the three letters of a currency, such as EUR').refine(name => name !== 'USD', 'prices are in US dollars already'), rate).default({}),
+    exchangeRates: z.record(z.string().regex(/^[A-Z]{3}$/, 'use the three letters of a currency, such as EUR').refine(name => name !== 'USD', 'prices are in US dollars already'), rate).default({}),
     connections: z.record(id, connection),
     /** Area, then role. */
     areas: z.record(id, roles),
@@ -166,7 +166,7 @@ export function readModelSettings(value: unknown, under = 'models'): SettingsRea
 
 /** What one unit of a currency is worth in US dollars, or null when nobody wrote it down. For `agentRequests` of the agent step. */
 export const dollarsFor =
-  ({ exchange_rates: rates }: Pick<ModelSettings, 'exchange_rates'>) =>
+  ({ exchangeRates: rates }: Pick<ModelSettings, 'exchangeRates'>) =>
   (currency: string): string | null =>
     Object.hasOwn(rates, currency) ? rates[currency]! : null
 
@@ -189,13 +189,13 @@ export function problemsOf(issue: z.core.$ZodIssue, under: string): SettingsProb
 export function ownPrices(chosen: ModelChoice): ModelPrices | null {
   if (!chosen.prices) return null
   const { above, ...base } = chosen.prices
-  const of = (from: { input: string; output: string; cache_read?: string | undefined; cache_write?: string | undefined }) => ({
+  const of = (from: { input: string; output: string; cacheRead?: string | undefined; cacheWrite?: string | undefined }) => ({
     input: from.input,
     output: from.output,
-    cacheRead: from.cache_read ?? from.input,
-    cacheWrite: from.cache_write ?? from.input,
+    cacheRead: from.cacheRead ?? from.input,
+    cacheWrite: from.cacheWrite ?? from.input,
   })
-  return { ...of(base), above: above.map(tier => ({ inputTokens: tier.input_tokens, ...of(tier) })), from: 'settings' }
+  return { ...of(base), above: above.map(tier => ({ inputTokens: tier.inputTokens, ...of(tier) })), from: 'settings' }
 }
 
 function hasControlCharacter(text: string): boolean {

@@ -68,7 +68,7 @@ async function work(settings: RealWorkerSettings): Promise<void> {
     maxInterruptions: 1_000,
   })
   const reading = readModelSettings({
-    exchange_rates: { EUR: '1.10' },
+    exchangeRates: { EUR: '1.10' },
     connections: { own: { kind: 'openai-compatible', address: settings.model, key: 'none' } },
     areas: { finance: { main: { connection: 'own', model: 'made-up', prices: { input: '3.00', output: '15.00' } } } },
   })

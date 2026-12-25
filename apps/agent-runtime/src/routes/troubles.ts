@@ -1,0 +1,58 @@
+/** What an operator has to repair beside the runs, such as a model that its vendor has taken away. One entry for each thing that is wrong. */
+import { listTroubles, noteTrouble } from '@nexgile/agent-runtime/store'
+import { z } from 'zod'
+import { HttpError } from '../http/errors.ts'
+import { Id, Time } from '../http/fields.ts'
+import { route } from '../http/routes.ts'
+import { personOf } from './people.ts'
+
+const MOST = 100
+
+export const troubleRoutes = [
+  route({
+    id: 'troubles.list',
+    method: 'GET',
+    path: '/api/v1/areas/:area/troubles',
+    who: { kind: 'roles', roles: ['builder', 'operator', 'auditor', 'administrator'] },
+    summary: `What somebody has to repair in this area beside its runs, the newest first, ${MOST} at most.`,
+    query: z.object({ withNoted: z.enum(['true', 'false']).optional() }),
+    answer: z.object({
+      troubles: z.array(
+        z.object({
+          id: Id,
+          /** Such as `model.model_gone`. */
+          code: z.string(),
+          /** What it is about, by its names. */
+          about: z.record(z.string(), z.string()),
+          message: z.string(),
+          firstAt: Time,
+          lastAt: Time,
+          times: z.number(),
+          notedBy: z.string().nullable(),
+          notedAt: Time.nullable(),
+        }),
+      ),
+      more: z.boolean(),
+    }),
+    handle: async ({ runtime, area, query }) => {
+      const troubles = await runtime.store.inArea(area, (tx) => listTroubles(tx, { withNoted: query.withNoted === 'true', limit: MOST + 1 }), 'troubles.list')
+      return { troubles: troubles.slice(0, MOST), more: troubles.length > MOST }
+    },
+  }),
+  route({
+    id: 'troubles.note',
+    method: 'POST',
+    path: '/api/v1/areas/:area/troubles/:trouble/note',
+    who: { kind: 'roles', roles: ['operator'], people: true },
+    summary: 'Says that a person has seen it. When it happens again, it is new again.',
+    params: z.object({ area: z.string(), trouble: Id }),
+    /** `times` as the list showed it: what happened again meanwhile stays new. */
+    body: z.strictObject({ times: z.int().min(1) }),
+    answer: null,
+    handle: async ({ runtime, area, params, body, caller }) => {
+      const { id: by } = personOf(caller)
+      const isNoted = await runtime.store.inArea(area, (tx) => noteTrouble(tx, params.trouble, { by, at: runtime.clock.now(), times: body.times }), 'troubles.note')
+      if (!isNoted) throw new HttpError('conflict', 'It has happened again, or somebody has seen it already. Read the list again.')
+    },
+  }),
+]

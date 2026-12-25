@@ -3,6 +3,7 @@
  * that a changed key works without a restart. GTW-7 (#1384) puts the customer's key services behind the same interface.
  */
 import { readFile } from 'node:fs/promises'
+import { resolve } from 'node:path'
 import type { KeyPlace } from './settings.ts'
 
 export interface SecretSource {
@@ -17,17 +18,18 @@ export class SecretMissing extends Error {
   }
 }
 
-export function localSecrets(env: Record<string, string | undefined> = process.env): SecretSource {
+/** A file is looked for from `folder` on, where the settings lie that name it. */
+export function localSecrets(env: Record<string, string | undefined> = process.env, folder = '.'): SecretSource {
   return {
     async read(place) {
-      if ('variable' in place) {
-        const value = env[place.variable]?.trim()
-        if (!value) throw new SecretMissing(`The variable ${place.variable} is empty or not set.`)
+      if ('env' in place) {
+        const value = env[place.env]?.trim()
+        if (!value) throw new SecretMissing(`The variable ${place.env} is empty or not set.`)
         return value
       }
       let text: string
       try {
-        text = await readFile(place.file, 'utf8')
+        text = await readFile(resolve(folder, place.file), 'utf8')
       } catch {
         throw new SecretMissing(`The file ${place.file} cannot be read.`)
       }

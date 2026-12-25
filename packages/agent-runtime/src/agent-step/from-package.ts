@@ -220,7 +220,7 @@ function limitsOf(agent: Agent, dollarsFor: AgentRequestOptions['dollarsFor']): 
         code: 'price_unknown',
         message:
           `The budget of this agent is in ${currency}, and models have their prices in US dollars. ` +
-          `Write into the settings what one ${currency} is worth in US dollars: models.exchange_rates.${currency}.`,
+          `Write into the settings what one ${currency} is worth in US dollars: models.exchangeRates.${currency}.`,
       }
     : null
   return {

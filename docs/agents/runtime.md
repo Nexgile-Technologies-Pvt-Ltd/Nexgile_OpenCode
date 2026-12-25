@@ -106,6 +106,8 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `mail.smtp.from` | with a server | The sender: `agents@example.com` or `Agents <agents@example.com>` |
 | `mail.smtp.requireTls` | no | `true`: a server that cannot encrypt gets nothing. `false` only for a server on the same machine or in the same closed network |
 | `mail.folder` | no | In place of `smtp`: each email becomes a file in this folder, for trying the Runtime out |
+| `network` | no | The company's proxy and its own certificate authorities, for every call that leaves the program ([models.md](models.md#proxy-and-certificates)) |
+| `models` | no | The connections to models, and which model each area has for `main`, `reserve` and `judge` ([models.md](models.md#settings)). Without it, steps that ask an agent fail |
 | `studio.address` | no | Where releases come from. Without it, packages are installed as files |
 | `telemetry.record` | no | Every new event of the record as a line of JSON to your own system: to `url`, or into `file` ([telemetry.md](telemetry.md#the-record-as-a-stream)) |
 | `areas.<id>` | at least one | A part of the company with its own agents, people, connections and limits. The id never changes; it has small letters, digits and `-` |
@@ -177,6 +179,15 @@ Everybody with a role of the Runtime in an area reads its runs. The five routes 
 | `GET /runs/<run>/export` | The record as one JSON file with the result of the check and the digest of each event |
 
 **Who sees the values of a case.** What came in, what went out, and what people wrote goes to `operator` and `auditor` only. For all others the server leaves these fields empty and says `"values": "hidden"`. They still see who did what, when, and by which rule. `"values": "deleted"` means that the personal data of the case was deleted: nobody can see it any more, and the check of the record still holds.
+
+## What an operator has to repair
+
+A run that hangs or failed is with the runs ([engine.md](engine.md)). What is wrong beside them, such as a model that its vendor has taken away, or a key that is refused, is an entry of its area:
+
+| Route, below `/api/v1/areas/<area>` | What it does |
+| --- | --- |
+| `GET /troubles` | The entries that nobody has seen yet, the newest first, each with what it is about and how often it happened. `withNoted=true` shows the others too |
+| `POST /troubles/<id>/note` | An operator has seen it. `times` is the number that the list showed: when it happened again meanwhile, the entry stays. When it happens later, it is new again |
 
 ## Is it working?
 

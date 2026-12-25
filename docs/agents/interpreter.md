@@ -1,0 +1,90 @@
+# How a workflow runs
+
+A workflow of an [agent package](package-format.md#workflows) is a file with steps. The interpreter is the one program that does them, with the same meaning on a laptop, in a test and in production. This page says what happens to a step in each case, for those who write workflows, those who run them and those who change the code.
+
+The code is in `packages/agent-runtime/src/interpreter`. It runs on the [durable engine](engine.md) under the name `workflow@1`. What it writes into PostgreSQL is in `packages/agent-runtime/src/runs`.
+
+## The order of the steps
+
+- Without `after`, a step waits for the step above it in the same list. With `after`, it waits for exactly the steps that it names; `after: []` waits for none. So steps that do not wait for each other run side by side.
+- A step begins when all steps that it waits for are over: done, skipped, or failed with an `on_failure` that goes on.
+- `when` is asked at that moment. When it is false, the step is skipped, which counts as over. The steps after it begin, and can ask with `is_missing(steps.<id>.output)`.
+- **What runs side by side never cuts off its neighbour.** When a step fails or an `end` is reached, the steps beside it come to their own end, and what comes after them does not begin. So the result does not depend on which of two was faster.
+- When several of them stop the list, the one that counts is: the time of the run is over, before a failure, before an `end`; among the same kind, the one that stands first in the file.
+
+## What each kind does
+
+| Kind | Done when | Failed when |
+| --- | --- | --- |
+| `read` | The gateway gave the data, in the shape that the package says | The gateway or the system refused, or was not there after all attempts |
+| `action` | The business system has done it. While a person decides, the step waits | It was refused, by a rule, a limit, a person or the system (`approval_refused` when nobody answered in time), or nobody knows whether it happened |
+| `agent` | The answer has the shape of the agent's `output` | A limit was reached, or the answer was wrong again after the repairs. `retry` starts the agent anew |
+| `rule` | The rule was decided. A rule with `decided_by` that has no answer of its own asks this role, for 2 days | No row fits, or nobody answered |
+| `ask` | A person answered. After `deadline` the stand-in is asked once more | Nobody answered: `no_answer` |
+| `code` | The function of the customer gave a result in the shape of `output` | It failed, or its result has another shape |
+| `wait` | The time has come, or the event with this `key` | No event until `deadline`: `no_event`. An empty key: `empty_key` |
+| `choose` | The steps of the first branch whose `when` is true, or of `otherwise`, are over | A step inside failed, or nothing fits and there is no `otherwise`: `no_branch` |
+| `parallel` | The steps of all branches are over, at most `at_once` branches at a time | A step inside failed: `inside_failed` |
+| `each` | The steps are over for each item, at most `at_once` at a time. The results have the order of the list | At least one item failed: `items_failed`. The others are done all the same, and the output says for each one what happened. More items than `max`: `too_many_items`, before the first one |
+| `repeat` | `until` was true after a round | It was still false after `max` rounds: `max_reached` |
+| `workflow` | The other run is done. It is a run of its own, on the same release and in the same case | The other run failed. Runs inside runs go 5 levels deep, then: `too_deep` |
+| `end` | Always: the run ends here with `result`, as `done` or `failed` | |
+
+An event that comes before the step waits for it is heard by nobody. Let the event start a workflow, or begin the wait beside the step that causes the event.
+
+## When a step fails
+
+1. `retry` gives it more attempts, only for errors where another attempt may go better and nothing was changed outside. A refusal is never tried again. An action that took too long is never tried again either, because it may have happened.
+2. Then `on_failure`: `continue` goes on without the result, `stop` (the usual) stops the list, and steps of its own do something first and then go on or stop. An expression that uses the result of a failed or skipped step without asking for it fails with a sentence that names the step.
+3. A step that stopped the list inside of `parallel`, `each`, `repeat` or `choose` fails that step too, and its `on_failure` is asked next. So a failure goes outwards until somebody handles it.
+4. When nobody does, the steps in `on_failure` of the workflow run, and the run ends as `failed`. When these steps fail too, the first failure is the one that is shown.
+
+A person with the role operator can let the failed step of a run go again ([engine.md](engine.md#for-the-operator)). The run goes on from there, what was done stays done, and a question, a refused approval or an event is asked and waited for anew.
+
+## The time of a run
+
+`deadline` of the workflow counts from the moment the case was taken. When it is over, no further step begins, whoever was asked is asked no longer, and the run ends as `overdue` after the steps of its `on_failure`, which have no time limit. An action that is at the business system at that moment is not cut off: its result is read and recorded.
+
+## Cancel
+
+A cancel ends the run at once: no step begins, open questions and approvals disappear from the inbox, the runs that it started are canceled too, and the record gets its last event. An action that is at the business system comes to its end there, and the ledger knows it.
+
+## What a page and the record show
+
+- Each step has a key: its id, and in a loop the number of the item or the round. `book/3/2` is the step `book` in the second round of the third item.
+- The rows of the steps and the events of the [record](record.md) are written in the same transaction: `step.started`, `step.finished` with `done`, `failed`, `skipped` or `canceled`, and `rule.decided` with the row that decided.
+- A run is `waiting` when every open step waits for a person, an event, a time or another run. An agent that waits for an approval of its own action does not count as waiting.
+- What agents cost is counted for their step and the run. The cost of a run inside a run is with that one.
+
+## Stops of the process
+
+After a stop, the run goes on from the step at which it was. A step that was done and not written down is done again; for an action the gateway and its ledger see to it that it happens once. What was written down first is what the next steps read, so a read that gives something else the second time changes nothing.
+
+## For developers
+
+```ts
+import { cancelRun, PROGRAM, registerInterpreter, type RunStart } from '@nexgile/agent-runtime/interpreter'
+import { StoredEventWaits, StoredInnerRuns, StoredJournal } from '@nexgile/agent-runtime/runs'
+import { MemoryWorkflows } from '@nexgile/agent-runtime/testing'
+```
+
+- `next.ts` decides which steps begin. It has no clock, no input and no output, and the scope test keeps it so.
+- The program connects the parts in `apps/agent-runtime/src/interpreter-part.ts`: `runtime.workflows.events.tell(…)` brings an event to the runs that wait for it, and `runtime.workflows.cancel(…)` ends a run.
+- To start a run, write its row in the state `queued` first, with `deadline_at`, then `engine.start({ runId, program: PROGRAM, input })`, with a `RunStart` as the input.
+- `MemoryWorkflows` plays a workflow with everything in memory and a clock that jumps, for tests of packages and of this folder.
+- A change that gives an open run other steps, another order of waits or another meaning of a result needs `workflow@2` beside `workflow@1`. A step more, with a key of its own, does not.
+
+| Tests | What they show |
+| --- | --- |
+| `src/interpreter/__tests__` | Every kind with success, failure, skip, cancel and a stop at each place; 1,000 made-up workflows against a second, plain reading of their steps; 100 of them with a stop after every step |
+| `src/runs/__tests__` | The same on the real engine and PostgreSQL, with the process ending again and again, retries by a person, cancels, approvals and events |
+| `bun test ./packages/agent-runtime/src/interpreter` | No database is needed |
+| `TEST_DATABASE_URL=… bun run test:platform agent-runtime/src/runs` | Needs a PostgreSQL of the machine |
+
+Measured on 25 December 2026 on a machine with 4 cores and Linux:
+
+| What | Time |
+| --- | --- |
+| The interpreter's own time for 200 steps without a wait | 18 to 37 milliseconds |
+| 200 steps one after the other, with the engine, the rows and the record in PostgreSQL on the same machine | 1.5 to 2.1 seconds |
+| `each` over 1,000 items, 10 at once, with the same | 7 seconds |

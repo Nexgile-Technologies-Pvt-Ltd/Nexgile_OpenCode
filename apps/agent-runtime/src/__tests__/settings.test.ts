@@ -225,6 +225,45 @@ describe('one wrong setting', () => {
   })
 })
 
+describe('the network and the models', () => {
+  const MODELS = `network:
+  proxy: http://proxy.example.com:3128
+  noProxy: [.internal.example.com]
+models:
+  connections:
+    claude: { kind: anthropic, key: { env: CLAUDE_KEY } }
+  areas:
+    finance:
+      main: { connection: claude, model: made-up }
+`
+  const wrong = (from: string, to: string) => {
+    expect(MODELS).toContain(from)
+    return problems(SOUND + MODELS.replace(from, to))
+  }
+
+  test('are read with their defaults, and may be left out', () => {
+    const settings = read(SOUND + MODELS)
+    expect(settings.folder).toBe(folder)
+    expect(settings.network).toEqual({ proxy: 'http://proxy.example.com:3128', noProxy: ['.internal.example.com'], certificates: [] })
+    expect(settings.models.connections.claude).toMatchObject({ kind: 'anthropic', address: 'https://api.anthropic.com', key: { env: 'CLAUDE_KEY' } })
+    expect(settings.models.areas.finance!.main).toMatchObject({ connection: 'claude', model: 'made-up', thinking: 'off' })
+    expect(read(SOUND)).toMatchObject({ network: { noProxy: [], certificates: [] }, models: { connections: {}, areas: {} } })
+    expect(read(`${SOUND}models:\nnetwork:\n`).models).toEqual({ exchangeRates: {}, connections: {}, areas: {} })
+  })
+
+  test('a mistake in them is told with its field and its line, like every other one, and never with a value', () => {
+    expect(wrong('{ env: CLAUDE_KEY }', 'hidden-word')).toEqual([{ field: 'models.connections.claude.key', line: 37, message: expect.stringContaining('say where the key lies: { env: NAME } or { file: /path }') }])
+    expect(wrong('kind: anthropic, ', '')).toMatchObject([{ field: 'models.connections.claude.kind', message: expect.stringContaining('openai-compatible, anthropic') }])
+    expect(wrong('connection: claude, ', '')).toMatchObject([{ field: 'models.areas.finance.main.connection', message: 'is missing' }])
+    expect(wrong('connection: claude', 'connection: gpt')).toMatchObject([{ field: 'models.areas.finance.main.connection', line: 40, message: 'there is no connection "gpt"' }])
+    expect(wrong('model: made-up', 'model: made-up, prices: { input: 3, output: "15" }')).toMatchObject([{ field: 'models.areas.finance.main.prices.input', message: 'write a price as text, such as "2.50"' }])
+    expect(wrong('model: made-up', 'model: made-up, modell: x')).toMatchObject([{ field: 'models.areas.finance.main.modell', message: 'is not a setting' }])
+    expect(wrong('    finance:', '    marketing:')).toMatchObject([{ field: 'models.areas.marketing', line: 39, message: 'is no area of "areas"' }])
+    expect(wrong('http://proxy', 'http://name:hidden-word@proxy')).toMatchObject([{ field: 'network.proxy', message: expect.stringContaining('"proxyLogin"') }])
+    expect(wrong('[.internal.example.com]', "['a b']")).toMatchObject([{ field: 'network.noProxy.0', message: 'use the name of a host, or .example.com for all below it' }])
+  })
+})
+
 describe('a file with many mistakes', () => {
   test('five wrong settings: all five are named at once', () => {
     const text = SOUND.replace('listen: 127.0.0.1:0', 'listen: nowhere').replace('{ env: DB_URL }', '{ env: NOT_SET }').replace('issuer: https:', 'issuer: http:').replace('Europe/Berlin', 'Berlin').replace('areas:\n', 'colour: red\nareas:\n')

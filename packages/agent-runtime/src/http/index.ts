@@ -14,12 +14,12 @@ export const networkSettings = z.strictObject({
   /** Without it, the variables HTTPS_PROXY, HTTP_PROXY and NO_PROXY of the environment hold. */
   proxy: z
     .url({ protocol: /^https?$/, error: 'use an address such as http://proxy.example.com:3128' })
-    .refine(text => !URL.canParse(text) || (new URL(text).username === '' && new URL(text).password === ''), 'take the name and the password out of the address and use "proxy_login"')
+    .refine(text => !URL.canParse(text) || (new URL(text).username === '' && new URL(text).password === ''), 'take the name and the password out of the address and use "proxyLogin"')
     .optional(),
   /** Where "name:password" for the proxy lies. */
-  proxy_login: z.union([z.strictObject({ variable: z.string().min(1) }), z.strictObject({ file: z.string().min(1) })]).optional(),
+  proxyLogin: z.union([z.strictObject({ env: z.string().min(1) }), z.strictObject({ file: z.string().min(1) })]).optional(),
   /** Hosts that are reached without the proxy: a name, or `.example.com` for all below it. */
-  no_proxy: z.array(z.string().regex(/^[^\s,]+$/)).max(500).default([]),
+  noProxy: z.array(z.string().regex(/^[^\s,]+$/, 'use the name of a host, or .example.com for all below it')).max(500).default([]),
   /** PEM files with certificate authorities that are trusted beside the usual ones. */
   certificates: z.array(z.string().min(1)).max(50).default([]),
 })
@@ -36,7 +36,7 @@ export interface Network {
 export interface NetworkInput {
   settings: NetworkSettings
   /** Reads a secret by its place (`models/secrets.ts`). */
-  secret(place: { variable: string } | { file: string }): Promise<string>
+  secret(place: { env: string } | { file: string }): Promise<string>
   readFile(path: string): Promise<string>
   /** Only tests pass another one: Bun's `fetch` and the AWS SDK read the environment of the process. */
   env?: Record<string, string | undefined>
@@ -52,22 +52,22 @@ export async function openNetwork(input: NetworkInput): Promise<Network> {
 
   if (settings.proxy !== undefined) {
     const proxy = new URL(settings.proxy)
-    if (settings.proxy_login) {
-      const login = await input.secret(settings.proxy_login)
+    if (settings.proxyLogin) {
+      const login = await input.secret(settings.proxyLogin)
       const colon = login.indexOf(':')
-      if (colon < 1) throw new NetworkProblem('network.proxy_login', 'write the login of the proxy as name:password')
+      if (colon < 1) throw new NetworkProblem('network.proxyLogin', 'write the login of the proxy as name:password')
       proxy.username = encodeURIComponent(login.slice(0, colon))
       proxy.password = encodeURIComponent(login.slice(colon + 1))
       secrets.push(login, login.slice(colon + 1), proxy.password)
     }
     setBoth(env, 'HTTPS_PROXY', proxy.href)
     setBoth(env, 'HTTP_PROXY', proxy.href)
-    setBoth(env, 'NO_PROXY', [...new Set([...ALWAYS_DIRECT, ...settings.no_proxy])].join(','))
-  } else if (settings.proxy_login) {
-    throw new NetworkProblem('network.proxy_login', 'there is a login and no proxy: set network.proxy too')
-  } else if (settings.no_proxy.length > 0) {
+    setBoth(env, 'NO_PROXY', [...new Set([...ALWAYS_DIRECT, ...settings.noProxy])].join(','))
+  } else if (settings.proxyLogin) {
+    throw new NetworkProblem('network.proxyLogin', 'there is a login and no proxy: set network.proxy too')
+  } else if (settings.noProxy.length > 0) {
     const known = (env.NO_PROXY ?? env.no_proxy ?? '').split(',').map(host => host.trim()).filter(host => host !== '')
-    setBoth(env, 'NO_PROXY', [...new Set([...ALWAYS_DIRECT, ...known, ...settings.no_proxy])].join(','))
+    setBoth(env, 'NO_PROXY', [...new Set([...ALWAYS_DIRECT, ...known, ...settings.noProxy])].join(','))
   }
 
   if (settings.certificates.length === 0) return { fetch: (url, init) => fetch(url, init), secrets }
@@ -80,7 +80,8 @@ export async function openNetwork(input: NetworkInput): Promise<Network> {
   tls.setDefaultCACertificates(trusted)
   return {
     // Bun's fetch does not read the defaults of Node's TLS
-    fetch: (url, init) => fetch(url, { ...init, tls: { ca: trusted } } as RequestInit),
+    // A caller who names an authority of its own trusts that one alone
+    fetch: (url, init) => fetch(url, { ...init, tls: { ca: trusted, ...(init as { tls?: object } | undefined)?.tls } } as RequestInit),
     secrets,
   }
 }

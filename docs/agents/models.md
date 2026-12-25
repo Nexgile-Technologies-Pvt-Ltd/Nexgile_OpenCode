@@ -6,19 +6,21 @@ A package never names a model. Its `models.yaml` names roles, such as `main`, `r
 
 ## Settings
 
+They stand in the settings file of the Runtime ([runtime.md](runtime.md#settings)).
+
 ```yaml
 network:
   proxy: http://proxy.example.com:3128        # without it, HTTPS_PROXY and NO_PROXY of the environment hold
-  proxy_login: { variable: PROXY_LOGIN }      # its value is name:password
-  no_proxy: [.internal.example.com]
+  proxyLogin: { env: PROXY_LOGIN }      # its value is name:password
+  noProxy: [.internal.example.com]
   certificates: [/etc/nexgile/company-ca.pem] # trusted beside the usual authorities
 
 models:
-  exchange_rates: { EUR: "1.08", CHF: "1.15" } # what one unit is worth in US dollars
+  exchangeRates: { EUR: "1.08", CHF: "1.15" } # what one unit is worth in US dollars
   connections:
     claude:
       kind: anthropic
-      key: { variable: ANTHROPIC_API_KEY }
+      key: { env: ANTHROPIC_API_KEY }
     own-server:
       kind: openai-compatible
       address: http://models.internal.example.com:8000/v1
@@ -41,15 +43,16 @@ models:
       main:
         connection: aws
         model: arn:aws:bedrock:eu-central-1:000000000000:application-inference-profile/example
-        prices: { input: "3.00", output: "15.00", cache_read: "0.30", cache_write: "3.75" }
-        context_tokens: 200000
+        prices: { input: "3.00", output: "15.00", cacheRead: "0.30", cacheWrite: "3.75" }
+        contextTokens: 200000
       reserve:
         connection: own-server
         model: example/large-model:latest
         prices: { input: "0.40", output: "0.80" }
 ```
 
-- A key is never in the settings, only the name of a variable or of a file. It is read again for each call, so a changed file counts for the next call, also of runs that are open. The variables of a program change only with a restart.
+- A key is never in the settings, only the name of a variable or of a file; a file is looked for from the folder of the settings on. It is read again for each call, so a changed file counts for the next call, also of runs that are open. The variables of a program change only with a restart.
+- A key that is not there does not stop the program, because people go on to decide and to stop. The log names the field (`model_key_missing`), and the first call that needs the key makes an entry for the operators.
 - All mistakes are listed at once, each with its field, such as `models.areas.finance.main.prices.input`.
 - The prices and names above are examples.
 
@@ -61,7 +64,7 @@ models:
 | `amazon-bedrock` | The region, and as `model` an id, a profile or an ARN. `address` only for a private endpoint | `access: machine` takes the role of the machine or the container |
 | `google-vertex` | The project and the location. Models with Google's own API only (Gemini) | `access: machine` takes the service account of the machine |
 
-More fields of a model: `thinking` (`off`, `low`, `medium`, `high`), `max_output_tokens`, and `known_as`, the vendor's usual name when `model` is a name of the customer's own. More fields of a connection: `first_answer_within` and `next_piece_within`, in seconds, 120 each.
+More fields of a model: `thinking` (`off`, `low`, `medium`, `high`), `maxOutputTokens`, and `knownAs`, the vendor's usual name when `model` is a name of the customer's own. More fields of a connection: `firstAnswerWithin` and `nextPieceWithin`, in seconds, 120 each.
 
 When `AWS_BEARER_TOKEN_BEDROCK` is set in the environment of the program, the AWS client takes it before any access key of the settings. Leave it out if you do not want that.
 
@@ -70,10 +73,10 @@ When `AWS_BEARER_TOKEN_BEDROCK` is set in the environment of the program, the AW
 Prices are US dollars for one million tokens, written as text, so that nothing is rounded.
 
 - **The customer's price wins.** Without one, the list that comes with the program gives a start. It can be old. A price of 0 in that list means that nobody wrote one down, and counts as unknown. A `"0"` in the settings counts as free.
-- **Tokens from the vendor's cache are counted apart.** Without a `cache_read` or `cache_write`, they cost as much as any other input.
-- **`above` gives other prices for a long input:** `above: [{ input_tokens: 200000, input: "6.00", output: "22.50" }]`. They hold for the whole call when all its input, also from the cache, is longer.
+- **Tokens from the vendor's cache are counted apart.** Without a `cacheRead` or `cacheWrite`, they cost as much as any other input.
+- **`above` gives other prices for a long input:** `above: [{ inputTokens: 200000, input: "6.00", output: "22.50" }]`. They hold for the whole call when all its input, also from the cache, is longer.
 - **Before a call, the highest possible cost is known.** One token is counted for each byte, which no usual vendor exceeds, and the most expensive rate that the call can reach. What the vendor counted in an earlier answer of the same conversation is not estimated again. When the reserve may answer, its price counts too.
-- **Budgets in another currency.** A package may write a budget in euros. `exchange_rates` says what one euro is worth in US dollars. It is only used for limits, it is not looked up anywhere, and without it an agent with such a budget does not start.
+- **Budgets in another currency.** A package may write a budget in euros. `exchangeRates` says what one euro is worth in US dollars. It is only used for limits, it is not looked up anywhere, and without it an agent with such a budget does not start.
 - **No price is known:** an agent with a limit of money does not start, and says for which model the price is missing. An agent without such a limit runs, and its record says that the cost is unknown.
 - **The vendor sends no numbers, or an answer breaks off:** the highest possible number counts, and the record marks it as an estimate.
 
@@ -93,7 +96,7 @@ Prices are US dollars for one million tokens, written as text, so that nothing i
 
 Every request that was sent is in the record with its model, also the ones that failed. The version that the vendor names in its answer is kept with it.
 
-An entry for the operators is one row in the table `troubles` for each connection and model. When the same happens again, the row counts it. An operator takes note of it; when it happens after that, it is new again.
+An entry for the operators is one row in the table `troubles` for each connection and model. When the same happens again, the row counts it. An operator takes note of it; when it happens after that, it is new again. [runtime.md](runtime.md#what-an-operator-has-to-repair) has the routes.
 
 ## Keys stay inside
 
@@ -112,6 +115,7 @@ import { createModelClient, localSecrets, readModelSettings, tellOperators } fro
 import { networkSettings, openNetwork } from '@nexgile/agent-runtime/http'
 ```
 
+- In the program, `runtime.models` is the client and `runtime.network.fetch` the way to the outside (`apps/agent-runtime/src/models-part.ts`). Use this `fetch` for every call that leaves the program.
 - `createModelClient(parts)` gives the `ModelClient` of the contracts. Vendors are reached only through Pi's adapters (`@earendil-works/pi-ai`).
 - `packages/agent-runtime/src/testing/vendors.ts` starts made-up vendors on this machine: all five kinds, with each failure. Use it for a test that needs a real connection, and `ScriptedModel` for all others.
 - Tests: `bun test ./packages/agent-runtime/src/models ./packages/agent-runtime/src/http`.

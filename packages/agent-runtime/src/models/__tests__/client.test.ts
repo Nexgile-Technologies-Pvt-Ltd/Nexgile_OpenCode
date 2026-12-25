@@ -134,14 +134,14 @@ describe('repeats', () => {
   })
 
   test('nothing answers at the address', async () => {
-    const answer = (await makeClient(vendors, settingsOf(vendors, { main: { ...main, connection: 'nobody' } }, { nobody: { kind: 'anthropic', address: 'http://127.0.0.1:1', key: { variable: 'CLAUDE_KEY' } } })).client.call(request())) as Failed
+    const answer = (await makeClient(vendors, settingsOf(vendors, { main: { ...main, connection: 'nobody' } }, { nobody: { kind: 'anthropic', address: 'http://127.0.0.1:1', key: { env: 'CLAUDE_KEY' } } })).client.call(request())) as Failed
     expect(answer.code).toBe('no_connection')
     expect(answer.tries).toHaveLength(3)
   })
 
   test.each(KINDS.filter(kind => !kind.startsWith('bedrock')))('%s: a vendor that says nothing', async kind => {
     vendors.plan({ kind: 'silent' }, { kind: 'silent' }, { kind: 'silent' })
-    const slow = { ...connections(vendors)[kind], first_answer_within: 1, next_piece_within: 1 }
+    const slow = { ...connections(vendors)[kind], firstAnswerWithin: 1, nextPieceWithin: 1 }
     const started = Date.now()
     const answer = (await makeClient(vendors, settingsOf(vendors, { main: { ...main, connection: 'slow' } }, { slow })).client.call(request())) as Failed
     expect(answer.code).toBe('server_error')
@@ -152,7 +152,7 @@ describe('repeats', () => {
 
   test('a vendor that begins an answer and then says nothing: it can cost something, so it is not repeated', async () => {
     vendors.plan({ kind: 'silent', afterHeaders: true })
-    const slow = { ...connections(vendors).anthropic, first_answer_within: 1 }
+    const slow = { ...connections(vendors).anthropic, firstAnswerWithin: 1 }
     const answer = (await makeClient(vendors, settingsOf(vendors, { main: { ...main, connection: 'slow' } }, { slow })).client.call(request())) as Failed
     expect(answer.code).toBe('broken_answer')
     expect(answer.usage?.estimated).toBe(true)
@@ -222,7 +222,7 @@ describe('keys', () => {
   })
 
   test.each([
-    ['a variable that is not set', { variable: 'NOBODY_SET_THIS' }, 'The variable NOBODY_SET_THIS is empty or not set.'],
+    ['a variable that is not set', { env: 'NOBODY_SET_THIS' }, 'The variable NOBODY_SET_THIS is empty or not set.'],
     ['a file that is not there', { file: '/does/not/exist' }, 'The file /does/not/exist cannot be read.'],
   ])('%s', async (_name, key, said) => {
     const settings = settingsOf(vendors, { main: { ...main, connection: 'no-key' } }, { 'no-key': { ...connections(vendors).anthropic, key } })
@@ -445,9 +445,9 @@ describe('odd answers', () => {
 test('localSecrets reads again each time and never says a value', async () => {
   const env: Record<string, string> = { KEY: ' one ' }
   const secrets = localSecrets(env)
-  expect(await secrets.read({ variable: 'KEY' })).toBe('one')
+  expect(await secrets.read({ env: 'KEY' })).toBe('one')
   env.KEY = 'two'
-  expect(await secrets.read({ variable: 'KEY' })).toBe('two')
+  expect(await secrets.read({ env: 'KEY' })).toBe('two')
   const empty = join(folder, 'empty')
   await writeFile(empty, '\n')
   expect(secrets.read({ file: empty })).rejects.toThrow('is empty')

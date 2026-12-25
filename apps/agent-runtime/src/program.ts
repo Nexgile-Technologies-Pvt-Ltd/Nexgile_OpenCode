@@ -6,6 +6,7 @@ import type { Clock } from '@nexgile/agent-runtime/contracts'
 import { createContentChecks, DEFAULT_CONTENT_POLICY, storedHiddenValues } from '@nexgile/agent-runtime/content-checks'
 import { systemClock } from '@nexgile/agent-runtime/clock'
 import { migrateEngine } from '@nexgile/agent-runtime/engine'
+import { StoredStops } from '@nexgile/agent-runtime/stops'
 import { createRecordVerifier, recordRetry, signersOf, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { closeArea, FolderObjects, listAreas, migrateStore, openStore, putArea, S3Objects, StoreError, type ObjectStore, type Store } from '@nexgile/agent-runtime/store'
 import { CONSOLE_FOLDER, openConsole } from './console.ts'
@@ -14,8 +15,10 @@ import { keyCaller } from './http/caller.ts'
 import { requestHandler } from './http/handler.ts'
 import { RouteTable, type Route } from './http/routes.ts'
 import { createInbox } from './inbox-part.ts'
+import { connectInterpreter } from './interpreter-part.ts'
 import { cleaning } from './cleaning.ts'
 import { errorWords, jsonLog, type Log } from './log.ts'
+import { createModels, openOutside, type Environment } from './models-part.ts'
 import { startParts, STOP_MS, stopParts, type Part } from './parts.ts'
 import { recordPart } from './record-part.ts'
 import { ROUTES } from './routes/index.ts'
@@ -32,8 +35,10 @@ export interface ProgramOptions {
   clock?: Clock
   /** How long the start waits for a database that does not answer yet: with containers, everything starts at once. */
   waitForDatabaseMs?: number
-  /** How the sign-in service is reached. */
+  /** How the sign-in service is reached: the way of all other calls, with the proxy of the settings. */
   fetch?: Fetch
+  /** Where the names of variables in the settings are looked for, each time that one is needed. */
+  env?: Environment
   /** Ends the wait for the database. */
   signal?: AbortSignal
   /** How long running work may go on after the program was told to stop. */
@@ -45,7 +50,7 @@ export interface ProgramOptions {
   consoleFolder?: string
 }
 
-export type PartsBase = Pick<Runtime, 'settings' | 'store' | 'record' | 'engine' | 'approvals' | 'questions' | 'content' | 'log' | 'clock'> & { inbox: Part; recordKeeper: Part }
+export type PartsBase = Pick<Runtime, 'settings' | 'store' | 'record' | 'engine' | 'approvals' | 'questions' | 'content' | 'stops' | 'network' | 'models' | 'workflows' | 'log' | 'clock'> & { inbox: Part; recordKeeper: Part }
 
 /** What works by itself, in the order in which it starts. The systems that hear of events come before anything that makes one. */
 const partsOf = (base: PartsBase): Part[] => [telemetryPart(base), enginePart(base.engine, base.clock), base.inbox, base.recordKeeper, cleaning(base)]
@@ -103,8 +108,9 @@ async function putAreas(settings: Settings, store: Store, log: Log, at: Date): P
 }
 
 export async function startProgram(settings: Settings, options: ProgramOptions = {}): Promise<Program> {
-  const { log = jsonLog(), clock = systemClock, waitForDatabaseMs = 60_000, stopMs = STOP_MS } = options
+  const { log = jsonLog(), clock = systemClock, waitForDatabaseMs = 60_000, stopMs = STOP_MS, env = process.env } = options
   const table = new RouteTable(options.routes ?? ROUTES)
+  const network = await openOutside(settings, env)
   const objects = objectsOf(settings.objects)
   await objects.check().catch((err: unknown) => {
     throw asSettingsProblem(err, settings.objects.kind === 'folder' ? 'objects.folder' : 'objects.s3')
@@ -117,14 +123,17 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const { part: inbox, approvals, questions } = createInbox({ settings, store, record, engine, log, clock })
     const policies = new Map(settings.areas.map(({ id, content }) => [id, content]))
     const content = createContentChecks({ values: storedHiddenValues({ store, keys: settings.encryptionKeys }), policyOf: (area) => policies.get(area) ?? DEFAULT_CONTENT_POLICY })
+    const stops = new StoredStops(store)
+    const models = await createModels({ settings, env, network, store, stops, clock, log })
+    const workflows = connectInterpreter({ settings, store, record, engine, approvals, questions, content, models, stops, clock })
     const { origin, path } = settings.address
-    const service = new SignInService(settings.signIn, { clock, fetch: options.fetch ?? fetch, redirectUri: `${origin}${path}/sign-in/callback` })
+    const service = new SignInService(settings.signIn, { clock, fetch: options.fetch ?? network.fetch, redirectUri: `${origin}${path}/sign-in/callback` })
     const checks = new SessionChecks({ settings, store, clock, log, service })
     const copies = settings.record.copies && objectsOf(settings.record.copies)
     const recordKeeper = recordPart({ settings, store, engine, log, clock }, copies)
     const recordCheck = { store, verifier: createRecordVerifier(signersOf(settings.encryptionKeys).map(({ publicKey }) => publicKey)), ...(copies ? { copies } : {}) }
-    const parts = [...(options.parts ?? partsOf)({ settings, store, record, engine, approvals, questions, content, inbox, recordKeeper, log, clock }), checks]
-    const runtime: Runtime = { settings, store, record, recordCheck, engine, approvals, questions, content, signIn: { service, checks }, clock, log, version: VERSION, parts, stopping: false }
+    const parts = [...(options.parts ?? partsOf)({ settings, store, record, engine, approvals, questions, content, stops, network, models, workflows, inbox, recordKeeper, log, clock }), checks]
+    const runtime: Runtime = { settings, store, record, recordCheck, engine, approvals, questions, content, stops, network, models, workflows, signIn: { service, checks }, clock, log, version: VERSION, parts, stopping: false }
     await startParts(runtime.parts, log, clock)
 
     const consoleFiles = openConsole(options.consoleFolder ?? CONSOLE_FOLDER, { basePath: settings.address.path, version: VERSION })

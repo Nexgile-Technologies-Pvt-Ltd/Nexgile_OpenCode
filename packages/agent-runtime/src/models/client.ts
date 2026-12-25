@@ -164,7 +164,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     const counted = { usage: 'none' as 'none' | 'input' | 'all', version: null as string | null }
     let pieces = 0
     let late: 'first' | 'next' | null = null
-    let timer = watch('first', chosen.connection.first_answer_within)
+    let timer = watch('first', chosen.connection.firstAnswerWithin)
     let answer: AssistantMessage
     try {
       const context = normalizeContext(toPi(request, { ...placeOf(chosen), api: vendor.model.api, provider: vendor.model.provider }))
@@ -177,7 +177,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
         onProviderStreamEvent: piece => {
           pieces++
           clearTimeout(timer)
-          timer = watch('next', chosen.connection.next_piece_within)
+          timer = watch('next', chosen.connection.nextPieceWithin)
           const facts = vendor.factsOf(piece)
           if (facts.usage !== 'none') counted.usage = facts.usage
           counted.version ??= facts.version
@@ -221,7 +221,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
               begun: pieces > 0 && (answer.content.length > 0 || counted.usage !== 'none'),
             })
     record(code)
-    const within = late === 'first' ? chosen.connection.first_answer_within : chosen.connection.next_piece_within
+    const within = late === 'first' ? chosen.connection.firstAnswerWithin : chosen.connection.nextPieceWithin
     // The vendor did work as soon as it sent a piece of an answer, and it may count that work
     const paid = code === 'broken_answer' || (code === 'filtered' && pieces > 0)
     return fail(code, late ? `Nothing came for ${within} seconds.` : text, paid ? usage : null)
@@ -275,7 +275,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     const choice = area && Object.hasOwn(area, role) ? area[role]! : null
     if (!choice) return null
     const connection = settings.connections[choice.connection]!
-    const listed = await listedModel(connection, choice.known_as ?? choice.model)
+    const listed = await listedModel(connection, choice.knownAs ?? choice.model)
     return { connectionId: choice.connection, connection, choice, listed, prices: ownPrices(choice) ?? listed?.prices ?? null }
   }
 
@@ -310,7 +310,7 @@ const placeOf = (chosen: Chosen): { connection: string; model: string } => ({ co
 const nameOf = (chosen: Chosen, version: string | null): ModelName => ({ ...placeOf(chosen), version })
 
 const mostOf = (request: ModelRequest, chosen: Chosen): { inputTokens: number; outputTokens: number } => ({
-  inputTokens: mostInputTokens(request, placeOf(chosen), chosen.choice.context_tokens ?? chosen.listed?.contextTokens ?? null),
+  inputTokens: mostInputTokens(request, placeOf(chosen), chosen.choice.contextTokens ?? chosen.listed?.contextTokens ?? null),
   outputTokens: mostOutputTokens(request, chosen.choice.thinking !== 'off'),
 })
 

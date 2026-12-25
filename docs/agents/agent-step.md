@@ -44,7 +44,7 @@ Each limit is checked before a call, with the most that this call can cost.
 
 **The budget has to hold for one whole answer.** The highest cost of a call counts every byte of the messages as one token, and `max_answer_tokens` as written. An agent with a small budget, an expensive model and long answers ends with `budget_reached` before its first call. The message has both numbers.
 
-**Budgets in another currency.** Models have their prices in US dollars. For a budget in euros, write what one euro is worth into the settings: `exchange_rates: { EUR: "1.08" }` in the [settings of the models](models.md#settings). It is not looked up anywhere, so that a run costs the same tomorrow. Without it the step ends with `price_unknown`, and the message names the field.
+**Budgets in another currency.** Models have their prices in US dollars. For a budget in euros, write what one euro is worth into the settings: `exchangeRates: { EUR: "1.08" }` in the [settings of the models](models.md#settings). It is not looked up anywhere, so that a run costs the same tomorrow. Without it the step ends with `price_unknown`, and the message names the field.
 
 ## The answer
 

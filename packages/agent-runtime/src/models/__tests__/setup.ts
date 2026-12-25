@@ -36,17 +36,17 @@ export function madeUpEnv(vendors: MadeUpVendors): Record<string, string> {
 export function connections(vendors: MadeUpVendors): Record<Kind, Record<string, unknown>> {
   const { address } = vendors
   return {
-    chat: { kind: 'openai-compatible', address: `${address}/v1`, key: { variable: 'CHAT_KEY' } },
-    responses: { kind: 'openai-compatible', address: `${address}/v1`, api: 'responses', key: { variable: 'CHAT_KEY' } },
-    anthropic: { kind: 'anthropic', address, key: { variable: 'CLAUDE_KEY' } },
-    azure: { kind: 'azure-openai', address: `${address}/openai/v1`, key: { variable: 'AZURE_KEY' } },
-    bedrock: { kind: 'amazon-bedrock', region: 'eu-central-1', address, access: { key: { variable: 'BEDROCK_KEY' } } },
-    'bedrock-keys': { kind: 'amazon-bedrock', region: 'eu-central-1', address, access: { access_key_id: { variable: 'AWS_ID' }, secret_access_key: { variable: 'AWS_SECRET' } } },
-    vertex: { kind: 'google-vertex', project: 'made-up-project', location: 'europe-west4', address, access: { service_account: { variable: 'GOOGLE_ACCOUNT' } } },
+    chat: { kind: 'openai-compatible', address: `${address}/v1`, key: { env: 'CHAT_KEY' } },
+    responses: { kind: 'openai-compatible', address: `${address}/v1`, api: 'responses', key: { env: 'CHAT_KEY' } },
+    anthropic: { kind: 'anthropic', address, key: { env: 'CLAUDE_KEY' } },
+    azure: { kind: 'azure-openai', address: `${address}/openai/v1`, key: { env: 'AZURE_KEY' } },
+    bedrock: { kind: 'amazon-bedrock', region: 'eu-central-1', address, access: { key: { env: 'BEDROCK_KEY' } } },
+    'bedrock-keys': { kind: 'amazon-bedrock', region: 'eu-central-1', address, access: { accessKeyId: { env: 'AWS_ID' }, secretAccessKey: { env: 'AWS_SECRET' } } },
+    vertex: { kind: 'google-vertex', project: 'made-up-project', location: 'europe-west4', address, access: { serviceAccount: { env: 'GOOGLE_ACCOUNT' } } },
   }
 }
 
-export const PRICES = { input: '3.00', output: '15.00', cache_read: '0.30', cache_write: '3.75' }
+export const PRICES = { input: '3.00', output: '15.00', cacheRead: '0.30', cacheWrite: '3.75' }
 
 export function settingsOf(vendors: MadeUpVendors, roles: Record<string, Record<string, unknown>>, more: Record<string, Record<string, unknown>> = {}): ModelSettings {
   const all: Record<string, Record<string, unknown>> = { ...connections(vendors), ...more }

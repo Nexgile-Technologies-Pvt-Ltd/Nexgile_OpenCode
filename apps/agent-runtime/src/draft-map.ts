@@ -192,7 +192,7 @@ async function openModel(path: string, area: string, env: Record<string, string 
   const secrets = localSecrets(env)
   const network_ = await openNetwork({ settings: net.data, secret: (place) => secrets.read(place), readFile: (one) => readFile(one, 'utf8'), env })
   const client = createModelClient({ settings: () => read.settings, secrets, network: network_, reserveTested: async () => false, stops: { covering: async () => null }, tell: async () => {}, clock: systemClock })
-  const prices = choice.prices ?? (await listedModel(read.settings.connections[choice.connection]!, choice.known_as ?? choice.model))?.prices
+  const prices = choice.prices ?? (await listedModel(read.settings.connections[choice.connection]!, choice.knownAs ?? choice.model))?.prices
   return { model: draftModel(client, area, signal), name: choice.model, price: prices ? { input: prices.input, output: prices.output, currency: 'USD' } : null }
 }
 

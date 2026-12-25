@@ -78,7 +78,7 @@ export async function main(args: string[], output: Output, env: Record<string, s
     const told = untilStopped()
     let program: Program
     try {
-      program = await startProgram(settings, { signal: told })
+      program = await startProgram(settings, { signal: told, env })
     } catch (err) {
       if (told.aborted) return 0
       throw err

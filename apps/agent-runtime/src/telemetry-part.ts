@@ -3,6 +3,7 @@
  * up. The program works on, says in its log and in its problems that the other one is away, and sends everything later.
  */
 import type { Clock } from '@nexgile/agent-runtime/contracts'
+import type { Network } from '@nexgile/agent-runtime/http'
 import { addTrouble, putReceivers, type ReceiverName, type Store } from '@nexgile/agent-runtime/store'
 import { Follower, recordStream, type Receiver } from '@nexgile/agent-runtime/telemetry'
 import { errorWords, type Log } from './log.ts'
@@ -11,9 +12,9 @@ import type { Settings } from './settings.ts'
 
 const WORDS: Record<ReceiverName, string> = { record: 'the stream of the record' }
 
-export function telemetryPart({ settings, store, log, clock }: { settings: Settings; store: Store; log: Log; clock: Clock }): Part {
+export function telemetryPart({ settings, network, store, log, clock }: { settings: Settings; network: Network; store: Store; log: Log; clock: Clock }): Part {
   const { record } = settings.telemetry
-  const receivers: Receiver[] = record ? [recordStream({ store, to: record.to, keys: record.personalData ? settings.encryptionKeys : null })] : []
+  const receivers: Receiver[] = record ? [recordStream({ store, send: network.fetch, to: record.to, keys: record.personalData ? settings.encryptionKeys : null })] : []
   const program = crypto.randomUUID()
   const followers = receivers.map(
     (receiver) =>

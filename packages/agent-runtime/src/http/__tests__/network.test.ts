@@ -81,13 +81,13 @@ beforeEach(() => {
 
 /** The usual addresses of the vendors, where they have one. */
 const CONNECTIONS: Record<(typeof KINDS)[number], Record<string, unknown>> = {
-  chat: { kind: 'openai-compatible', address: 'https://models.example.test/v1', key: { variable: 'CHAT_KEY' } },
-  responses: { kind: 'openai-compatible', address: 'https://models.example.test/v1', api: 'responses', key: { variable: 'CHAT_KEY' } },
-  anthropic: { kind: 'anthropic', key: { variable: 'CLAUDE_KEY' } },
-  azure: { kind: 'azure-openai', address: 'https://models.example.test/openai/v1', key: { variable: 'AZURE_KEY' } },
-  bedrock: { kind: 'amazon-bedrock', region: 'eu-central-1', access: { key: { variable: 'BEDROCK_KEY' } } },
-  'bedrock-keys': { kind: 'amazon-bedrock', region: 'eu-central-1', access: { access_key_id: { variable: 'AWS_ID' }, secret_access_key: { variable: 'AWS_SECRET' } } },
-  vertex: { kind: 'google-vertex', project: 'made-up-project', location: 'europe-west4', access: { service_account: { variable: 'GOOGLE_ACCOUNT' } } },
+  chat: { kind: 'openai-compatible', address: 'https://models.example.test/v1', key: { env: 'CHAT_KEY' } },
+  responses: { kind: 'openai-compatible', address: 'https://models.example.test/v1', api: 'responses', key: { env: 'CHAT_KEY' } },
+  anthropic: { kind: 'anthropic', key: { env: 'CLAUDE_KEY' } },
+  azure: { kind: 'azure-openai', address: 'https://models.example.test/openai/v1', key: { env: 'AZURE_KEY' } },
+  bedrock: { kind: 'amazon-bedrock', region: 'eu-central-1', access: { key: { env: 'BEDROCK_KEY' } } },
+  'bedrock-keys': { kind: 'amazon-bedrock', region: 'eu-central-1', access: { accessKeyId: { env: 'AWS_ID' }, secretAccessKey: { env: 'AWS_SECRET' } } },
+  vertex: { kind: 'google-vertex', project: 'made-up-project', location: 'europe-west4', access: { serviceAccount: { env: 'GOOGLE_ACCOUNT' } } },
 }
 
 type Printed = Record<string, { kind: string; code?: string; message: string | { text: string } }>
@@ -108,7 +108,7 @@ async function callAll(network: unknown, connections: Record<string, unknown> = 
 }
 
 describe.skipIf(!openssl)('a proxy with a login that opens TLS with its own certificate', () => {
-  const network = () => ({ proxy: proxyAddress, proxy_login: { variable: 'PROXY_LOGIN' }, certificates: [join(dir, 'ca.pem')] })
+  const network = () => ({ proxy: proxyAddress, proxyLogin: { env: 'PROXY_LOGIN' }, certificates: [join(dir, 'ca.pem')] })
 
   test('every kind of vendor answers through it, at its usual address', async () => {
     const { answers, all } = await callAll(network())
@@ -132,8 +132,8 @@ describe.skipIf(!openssl)('a proxy with a login that opens TLS with its own cert
     expect(vendors.seen).toHaveLength(0)
   }, 60_000)
 
-  test('a host in no_proxy is reached without it', async () => {
-    const { answers } = await callAll({ ...network(), no_proxy: ['127.0.0.1'] }, { direct: { ...CONNECTIONS.chat, address: `${vendors.address}/v1` }, 'direct-bedrock': { ...CONNECTIONS.bedrock, address: vendors.address }, chat: CONNECTIONS.chat })
+  test('a host in noProxy is reached without it', async () => {
+    const { answers } = await callAll({ ...network(), noProxy: ['127.0.0.1'] }, { direct: { ...CONNECTIONS.chat, address: `${vendors.address}/v1` }, 'direct-bedrock': { ...CONNECTIONS.bedrock, address: vendors.address }, chat: CONNECTIONS.chat })
     expect([answers.direct!.kind, answers['direct-bedrock']!.kind, answers.chat!.kind]).toEqual(['answer', 'answer', 'answer'])
     expect(asked.map(one => one.host)).toEqual(['models.example.test:443'])
   }, 60_000)
@@ -162,7 +162,7 @@ describe('openNetwork', () => {
 
   test('writes the proxy in capitals and in small letters, and never sends the calls of the machine to it', async () => {
     const env: Record<string, string | undefined> = { NO_PROXY: 'old.example.test' }
-    const { secrets } = await open({ proxy: 'http://proxy.example.test:3128', proxy_login: { variable: 'X' }, no_proxy: ['.internal.example.test'] }, {}, env)
+    const { secrets } = await open({ proxy: 'http://proxy.example.test:3128', proxyLogin: { env: 'X' }, noProxy: ['.internal.example.test'] }, {}, env)
     expect(env.HTTPS_PROXY).toBe(`http://runtime:${encodeURIComponent(PASSWORD)}@proxy.example.test:3128/`)
     for (const name of ['https_proxy', 'HTTP_PROXY', 'http_proxy']) expect(env[name]).toBe(env.HTTPS_PROXY!)
     expect(env.no_proxy).toBe(env.NO_PROXY!)
@@ -178,12 +178,25 @@ describe('openNetwork', () => {
     expect(tls.getCACertificates('default')).toHaveLength(before)
   })
 
+  test.skipIf(!openssl)('the certificates of the settings count for every call, and a caller who names an authority of its own trusts that one alone', async () => {
+    const before = tls.getCACertificates('default')
+    try {
+      const { fetch } = await open({ certificates: ['ca'] }, { ca: readFileSync(join(dir, 'ca.pem'), 'utf8') })
+      const call = async (init?: object) => (await fetch(`${vendors.address}/v1/chat/completions`, { method: 'POST', body: '{}', ...init })).ok
+      expect(await call()).toBe(true)
+      expect(await call({ tls: {} })).toBe(true)
+      await expect(call({ tls: { ca: tls.rootCertificates[0] } })).rejects.toThrow()
+    } finally {
+      tls.setDefaultCACertificates(before)
+    }
+  })
+
   const fieldOf = (work: Promise<unknown>) => work.then(() => 'none', (error: unknown) => (error instanceof NetworkProblem ? `${error.field}: ${error.message}` : String(error)))
 
   test('each mistake names its field and never the login', async () => {
-    expect(await fieldOf(open({ proxy_login: { variable: 'X' } }))).toStartWith('network.proxy_login: ')
-    const noColon = await fieldOf(open({ proxy: 'http://proxy.example.test', proxy_login: { variable: 'X' } }, { login: 'MARKER-only' }))
-    expect(noColon).toStartWith('network.proxy_login: ')
+    expect(await fieldOf(open({ proxyLogin: { env: 'X' } }))).toStartWith('network.proxyLogin: ')
+    const noColon = await fieldOf(open({ proxy: 'http://proxy.example.test', proxyLogin: { env: 'X' } }, { login: 'MARKER-only' }))
+    expect(noColon).toStartWith('network.proxyLogin: ')
     expect(noColon).not.toContain('MARKER')
     expect(await fieldOf(open({ certificates: ['/a.pem'] }))).toBe('network.certificates.0: the file /a.pem cannot be read')
     expect(await fieldOf(open({ certificates: ['/a.pem'] }, { '/a.pem': 'not a certificate' }))).toStartWith('network.certificates.0: ')
@@ -197,7 +210,7 @@ describe('openNetwork', () => {
     for (const proxy of ['http://name:word@proxy.example.test', 'socks5://proxy.example.test', 'proxy.example.test:3128', '']) {
       expect([proxy, networkSettings.safeParse({ proxy }).success]).toEqual([proxy, false])
     }
-    expect(networkSettings.safeParse({ no_proxy: ['a,b'] }).success).toBe(false)
+    expect(networkSettings.safeParse({ noProxy: ['a,b'] }).success).toBe(false)
     expect(networkSettings.safeParse({ proxyy: 'http://proxy.example.test' }).success).toBe(false)
   })
 })

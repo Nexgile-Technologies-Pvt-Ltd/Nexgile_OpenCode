@@ -1,11 +1,11 @@
 /** What the journal keeps when a call comes twice, late or in another order than one thinks. */
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
-import type { Json, RunScope } from '../../contracts/index.ts'
+import { type Json, type RunScope, UnknownRun } from '../../contracts/index.ts'
 import { flow } from '../../interpreter/__tests__/made-up.ts'
 import type { RunEnding, StepEnding, StepName } from '../../interpreter/index.ts'
 import { addRun, getRun, sha256, takeCase } from '../../store/index.ts'
 import { addTestRelease } from '../../store/testing/index.ts'
-import { innerRunId, RunIsOver } from '../index.ts'
+import { innerRunId, RunIsOver, StoredEventWaits } from '../index.ts'
 import { RunsWorld } from './world.ts'
 
 let w: RunsWorld
@@ -77,11 +77,13 @@ test('two that end the same step at once: one is written, and both are given it'
 test('after the end of the run nothing begins, waits or ends any more, and it is not canceled', async () => {
   await begin()
   await stepBegins('open')
+  await w.waits.expect({ scope, step: 'open', event: 'paid', key: 'R-8', until: w.clock.now() })
   await w.journal.runEnds(scope, runEnding({ result: 'failed', problem: { code: 'refused', message: 'No.', details: { step: 'open' } } }))
   const before = await types()
   for (const late of [() => stepBegins('late'), () => w.journal.stepWaits(scope, name('open')), () => w.journal.stepEnds(scope, ending('open')), () => begin()]) await expect(late()).rejects.toBeInstanceOf(RunIsOver)
   expect(await w.journal.runIsCanceled('finance', scope.runId, 'Late.')).toBe(false)
   expect(await types()).toEqual(before)
+  expect(await w.sql`select * from event_waits where run_id = ${scope.runId}`).toHaveLength(0)
   expect(await w.journal.resultOf('finance', scope.runId)).toEqual({ result: 'failed', output: null, problem: { code: 'refused', message: 'No.', details: { step: 'open' } } })
 })
 
@@ -156,6 +158,31 @@ test('another area sees nothing of it and changes nothing', async () => {
   await expect(w.journal.stepBegins(other, { ...name('look'), input: null })).rejects.toThrow('There is no run')
   expect(await state()).toBe('running')
   expect(await types()).toEqual(['run.started'])
+})
+
+test('an event goes to every step that waits, also when the engine has forgotten one of the runs or one is just over', async () => {
+  const told: string[] = []
+  const engine = {
+    signal: async ({ name }: { name: string }) => {
+      if (name === 'event:forgotten') throw new UnknownRun(scope.runId)
+      if (name === 'event:over') return 'run_over' as const
+      told.push(name)
+      return 'taken' as const
+    },
+  }
+  const waits = new StoredEventWaits({ store: w.t.store, engine, clock: w.clock })
+  const wait = { scope, event: 'paid', key: 'R-7', until: new Date(w.clock.now().getTime() + 1_000) }
+  for (const step of ['forgotten', 'over', 'one', 'two', 'one']) await waits.expect({ ...wait, step })
+  const event = { areaId: 'finance', event: 'paid', key: 'R-7', value: null, eventId: 'e-1' }
+  expect(await waits.tell(event)).toBe(2)
+  expect(told.sort()).toEqual(['event:one', 'event:two'])
+  await waits.forget({ scope, step: 'one' })
+  expect(await waits.tell(event)).toBe(1)
+  // Any other error is no answer: whoever has the event brings it again
+  const away = new StoredEventWaits({ store: w.t.store, engine: { signal: () => Promise.reject(new Error('The database is away')) }, clock: w.clock })
+  await expect(away.tell(event)).rejects.toThrow('away')
+  await w.journal.runIsCanceled('finance', scope.runId, 'Over.')
+  expect(await waits.tell(event)).toBe(0)
 })
 
 test('the id of an inner run is the same each time, another one for every step, and has the form of a UUID', () => {

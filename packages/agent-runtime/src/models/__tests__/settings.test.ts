@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { dollarsFor, readModelSettings } from '../settings.ts'
 
-const key = { variable: 'KEY' }
+const key = { env: 'KEY' }
 const problems = (value: unknown): string[] => {
   const reading = readModelSettings(value)
   return reading.ok ? [] : reading.problems.map(problem => `${problem.field}: ${problem.message}`)
@@ -20,7 +20,7 @@ describe('settings of the models', () => {
     }
     const reading = readModelSettings({ connections, areas: { finance: { main: { connection: 'own', model: 'llama' } }, empty: {} } })
     if (!reading.ok) throw new Error(JSON.stringify(reading.problems))
-    expect(reading.settings.connections.own).toMatchObject({ api: 'chat', first_answer_within: 120, next_piece_within: 120 })
+    expect(reading.settings.connections.own).toMatchObject({ api: 'chat', firstAnswerWithin: 120, nextPieceWithin: 120 })
     expect(reading.settings.areas.finance!.main).toMatchObject({ thinking: 'off' })
   })
 
@@ -54,8 +54,8 @@ describe('settings of the models', () => {
 
   test('what a currency is worth is a text above zero, for each currency but the dollar', () => {
     const wrong = { EUR: 1.08, CHF: '0.00', GBP: '1,2', euro: '1', USD: '1' }
-    expect(problems({ exchange_rates: wrong, connections: {}, areas: {} }).map(line => line.split(': ')[0]!).sort()).toEqual(['CHF', 'EUR', 'GBP', 'USD', 'euro'].map(name => `models.exchange_rates.${name}`))
-    const reading = readModelSettings({ exchange_rates: { EUR: '1.08' }, connections: {}, areas: {} })
+    expect(problems({ exchangeRates: wrong, connections: {}, areas: {} }).map(line => line.split(': ')[0]!).sort()).toEqual(['CHF', 'EUR', 'GBP', 'USD', 'euro'].map(name => `models.exchangeRates.${name}`))
+    const reading = readModelSettings({ exchangeRates: { EUR: '1.08' }, connections: {}, areas: {} })
     if (!reading.ok) throw new Error(JSON.stringify(reading.problems))
     expect(['EUR', 'CHF', 'constructor'].map(dollarsFor(reading.settings))).toEqual(['1.08', null, null])
   })
@@ -71,12 +71,12 @@ describe('settings of the models', () => {
     const lines = [
       ...withConnection({ kind: 'anthropic', key: 'sk-MARKER' }),
       ...withConnection({ kind: 'anthropic', key: { value: 'sk-MARKER' } }),
-      ...withConnection({ kind: 'amazon-bedrock', region: 'eu-central-1', access: { access_key_id: 'AKIAMARKER', secret_access_key: key } }),
+      ...withConnection({ kind: 'amazon-bedrock', region: 'eu-central-1', access: { accessKeyId: 'AKIAMARKER', secretAccessKey: key } }),
       ...withConnection({ kind: 'openai-compatible', address: 'https://name:MARKER@models.example.test', key }),
       ...withConnection({ kind: 'openai-compatible', address: 'https://models.example.test/v1?key=MARKER', key }),
     ]
     expect(lines).toHaveLength(5)
-    expect(lines[0]).toBe('models.connections.c.key: say where the key lies: { variable: NAME } or { file: /path }. Never write a key into the settings')
+    expect(lines[0]).toBe('models.connections.c.key: say where the key lies: { env: NAME } or { file: /path }. Never write a key into the settings')
     expect(lines.join('\n')).not.toContain('MARKER')
   })
 
@@ -86,7 +86,7 @@ describe('settings of the models', () => {
     for (const wrong of ['-1', '1,50', '1e3', '', 'free']) expect(price({ input: wrong, output: '10' })).toEqual(['models.areas.finance.main.prices.input: write a price such as "2.50"'])
     expect(price({ input: '1' })).toHaveLength(1)
     expect(price({ input: '0', output: '0' })).toEqual([])
-    expect(price({ input: '1', output: '1', above: [{ input_tokens: 0, input: '1', output: '1' }] })[0]).toStartWith('models.areas.finance.main.prices.above.0.input_tokens: ')
+    expect(price({ input: '1', output: '1', above: [{ inputTokens: 0, input: '1', output: '1' }] })[0]).toStartWith('models.areas.finance.main.prices.above.0.inputTokens: ')
   })
 
   test('odd names of models: an ARN and a long name go through, spaces and control characters do not', () => {

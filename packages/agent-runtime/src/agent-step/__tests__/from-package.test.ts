@@ -126,7 +126,7 @@ describe('the limits', () => {
 
   test('in a currency whose worth nobody wrote down stop the step before its first call, and say what to do', () => {
     const { blocked } = requestFor(input(changed({ budget: { money: { amount: '3.00', currency: 'CHF' } } }))).agent.limits
-    expect(blocked).toEqual({ code: 'price_unknown', message: expect.stringContaining('models.exchange_rates.CHF') })
+    expect(blocked).toEqual({ code: 'price_unknown', message: expect.stringContaining('models.exchangeRates.CHF') })
   })
 
   test.each([

@@ -9,6 +9,8 @@ import { readFileSync } from 'node:fs'
 import { dirname, isAbsolute, resolve } from 'node:path'
 import { parseContentPolicy, type ContentPolicy } from '@nexgile/agent-runtime/content-checks'
 import { CONTENT_KINDS, CONTENT_MARKS, CONTENT_PLACES, CONTENT_RULES } from '@nexgile/agent-runtime/contracts'
+import { networkSettings, type NetworkSettings } from '@nexgile/agent-runtime/http'
+import { modelSettings, type ModelSettings } from '@nexgile/agent-runtime/models'
 import { readRuntimeKeys, type RuntimeKeys } from '@nexgile/agent-runtime/record'
 import { assertAreaId } from '@nexgile/agent-runtime/store'
 import { isMap, isScalar, LineCounter, parseDocument, type Document } from 'yaml'
@@ -68,6 +70,8 @@ export interface TelemetrySettings {
 }
 
 export interface Settings {
+  /** Where the file with the settings lies: a file that they name is looked for from here on. */
+  folder: string
   /** Where people open this Runtime: `https://tools.example.com/agents`, without a slash at the end. */
   address: { origin: string; path: string; secure: boolean }
   listen: { host: string; port: number }
@@ -83,6 +87,10 @@ export interface Settings {
   /** Nexgile Studio, where releases come from. Null: packages are installed as files. */
   studio: { address: string } | null
   telemetry: TelemetrySettings
+  /** How every call to the outside goes: the company's proxy, and its own certificate authorities. */
+  network: NetworkSettings
+  /** The connections to models, and which model each area has for each role that a package names. */
+  models: ModelSettings
   areas: AreaSettings[]
 }
 
@@ -281,6 +289,8 @@ function schemas({ folder, env }: SettingsSource) {
       .transform((v): MailSettings | null => (!v ? null : v.smtp ? { kind: 'smtp', ...v.smtp } : { kind: 'folder', folder: v.folder! })),
     studio: z.strictObject({ address: Web.transform((v) => v.replace(/\/+$/, '')) }).nullish().transform((v) => v ?? null),
     telemetry: z.strictObject({ record: recordStream.nullish() }).nullish().transform((v): TelemetrySettings => ({ record: v?.record ?? null })),
+    network: networkSettings.nullish().transform((v) => v ?? networkSettings.parse({})),
+    models: modelSettings.nullish().transform((v): ModelSettings => v ?? modelSettings.parse({ connections: {}, areas: {} })),
     areas: z.record(z.string(), area).transform((areas) => Object.entries(areas).map(([id, v]): AreaSettings => ({ id, ...v }))),
   }
 }
@@ -291,7 +301,7 @@ const KINDS: Record<string, string> = { string: 'a text', number: 'a number', in
 function wordsOf(issue: z.core.$ZodIssue): string {
   switch (issue.code) {
     case 'invalid_type':
-      return issue.message === MISSING ? MISSING : `has to be ${KINDS[issue.expected] ?? issue.expected}`
+      return issue.message.startsWith('Invalid input') ? `has to be ${KINDS[issue.expected] ?? issue.expected}` : issue.message
     case 'too_small':
       return issue.origin === 'string' ? 'is empty' : `has to be ${String(issue.minimum)} or more`
     case 'too_big':
@@ -331,12 +341,13 @@ const placeOf = (place: ObjectSettings): string => (place.kind === 'folder' ? pl
 
 /** What the schemas cannot say beside other mistakes: the names that somebody chose, and fields that belong together. */
 function checkNames(given: Record<string, unknown>, problem: (path: string[], message: string) => void): void {
-  const { objects, record, mail, areas } = given
+  const { objects, record, mail, models, areas } = given
   if (isGroup(objects) && 'folder' in objects === 's3' in objects) problem(['objects'], 'needs "folder" or "s3", and not both')
   if (isGroup(record) && isGroup(record.copies) && 'folder' in record.copies === 's3' in record.copies) problem(['record', 'copies'], 'needs "folder" or "s3", and not both')
   if (isGroup(mail) && 'folder' in mail === 'smtp' in mail) problem(['mail'], 'needs "smtp" or "folder", and not both')
   if (!isGroup(areas)) return
   if (Object.keys(areas).length === 0) problem(['areas'], 'needs at least one area')
+  if (isGroup(models) && isGroup(models.areas)) for (const id of Object.keys(models.areas)) if (!Object.hasOwn(areas, id)) problem(['models', 'areas', id], 'is no area of "areas"')
   for (const [id, area] of Object.entries(areas)) {
     if (!isAreaId(id)) problem(['areas', id], 'is not the id of an area: it begins with a small letter and has small letters, digits and "-", at most 63')
     if (!isGroup(area) || !isGroup(area.roles)) continue
@@ -382,7 +393,7 @@ export function parseSettings(text: string, source: SettingsSource): Settings {
     }
   }
   checkNames(given, problem)
-  const settings = found as unknown as Settings
+  const settings = { folder: source.folder, ...found } as unknown as Settings
   if (problems.length === 0 && settings.record.copies && placeOf(settings.record.copies) === placeOf(settings.objects)) {
     problem(['record', 'copies'], 'is the same place as "objects": it has to be another one, which the administrator of the database cannot change')
   }

@@ -79,7 +79,8 @@ test('it signs, copies and deletes what is too old at its start; the commands ch
   expect(t.lines.find((line) => line.event === 'record_kept')).toMatchObject({ area: 'finance', lists: 2, copied: 2, deletedRuns: 1 })
   expect(await readdir(join(t.folder, 'lists/finance/record-lists'))).toHaveLength(2)
   expect(await program.stop()).toEqual([])
-  expect(t.lines.filter((line) => line.level !== 'info')).toEqual([])
+  // On a machine without the built Console, the program says so
+  expect(t.lines.filter((line) => line.level !== 'info' && line.event !== 'no_console')).toEqual([])
 
   expect(await command('check', '--area', 'finance')).toEqual({ code: 0, out: ['Runs: 2. Records deleted after their time: 1.', 'Events: 1 of runs, 1 of the area. Signed lists: 2. On no list yet: 0.', NOTHING_WRONG], err: [] })
   expect(await command('check', '--area', 'finance', '--run', old.runId)).toEqual({ code: 0, out: ['The record of this run was deleted after its time.', NOTHING_WRONG], err: [] })
