@@ -221,7 +221,17 @@ test('a question, a no with its reason, and again from a step with another input
   await field(page, 'amount').fill('a lot')
   await startButton(page).click()
   await expect(field(page, 'amount')).toBeFocused()
-  await field(page, 'amount').fill('120.00')
+  // five thousand, or five: nobody but the person knows
+  await field(page, 'amount').fill('5.000')
+  await startButton(page).click()
+  await expect(page.getByText('"5.000" can mean 5.0000 or 5000. Write one of the two.')).toBeVisible()
+  await field(page, 'amount').fill('120,00 $')
+  await startButton(page).click()
+  await expect(page.getByText('"120,00 $" is in $, and this field is in EUR.')).toBeVisible()
+  // what was understood stands there as soon as the person goes on
+  await field(page, 'amount').fill('120,00\u00a0€')
+  await field(page, 'amount').blur()
+  await expect(field(page, 'amount')).toHaveValue('120.00')
   await expectAccessible(page)
   await shot(page, 'again-from')
   await startButton(page).click()

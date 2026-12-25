@@ -59,7 +59,7 @@ export function askedIn(message: string): string | null {
 const ANSWERS: ReadonlyArray<readonly [RegExp, (found: string) => string]> = [
   [/\b(?:but it|Here) has to be (an? (?:list|text|whole number|group of fields)|true or false)\b/, (kind) => `write ${kind}`],
   [/(?:^|\. )It is one of (".+")\.$/s, (values) => `write one of ${values}`],
-  [/^This is not one of the possible values: (.+)\.$/s, (values) => `write one of ${values}`],
+  [/^This .*?\bis not one of the possible values: (.+)\.$/s, (values) => `write one of ${values}`],
   [/^This is less than (\S+)\.$/, (least) => `write at least ${least}`],
   [/^This is more than (\S+)\.$/, (most) => `write at most ${most}`],
   [/\bhas to be ((?:longer|more|another) .+?)\.?$/, (what) => `make it ${what}`],

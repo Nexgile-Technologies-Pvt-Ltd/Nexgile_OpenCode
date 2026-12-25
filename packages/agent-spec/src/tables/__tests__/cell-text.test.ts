@@ -48,8 +48,11 @@ describe('a condition', () => {
     expect(cell('500', euro)).toBe('500')
     expect(cell('-12.50', euro)).toBe('-12.50')
     expect(cell('EUR 500.00', euro)).toBe('500.00')
-    expect(cell('$ 5', euro)).toBe('5')
+    expect(cell('$ 5', { ...euro, currency: 'USD' })).toBe('5')
     expect(cell('500 USD', euro)).toContain('is in USD, and this field is in EUR')
+    // a sign belongs to several countries, but not to all
+    for (const [sign, said] of [['$', '$'], ['£', '£'], ['¥', 'JPY or CNY']]) expect(cell(`500 ${sign}`, euro)).toContain(`is in ${said}, and this field is in EUR`)
+    for (const [text, currency] of [['$500', 'USD'], ['500 $', 'CAD'], ['¥500', 'CNY'], ['¥500', 'JPY'], ['£500', 'GBP']] as const) expect([text, cell(text, { ...euro, currency })]).toEqual([text, '500'])
     expect(cell('7', whole)).toBe(7)
     expect(cell('7.5', whole)).toBe('wrong: "7.5" is no whole number.')
     expect(cell('yes', yesNo)).toBe(true)
@@ -174,6 +177,39 @@ describe('a condition', () => {
     expect(value('["Zone\u00a01"]', { type: 'array', items: text })).toEqual(['Zone\u00a01'])
   })
 
+  test('copied from Word, a web page or a PDF, it means what a person sees in it', () => {
+    for (const same of ['DE\u200b', '\ufeffDE', 'D\u00adE', '\u200eDE', 'DE\u00a0', '“DE”', '„DE“', '”DE”', '«DE»', '«\u00a0DE\u00a0»', '»DE«', '‚DE‘', '‘DE’', '‹DE›', "'DE'"]) expect([same, cell(same, text)]).toEqual([same, 'DE'])
+    for (const blank of ['\u00a0', '\u202f', '\u2009', '\u3000']) expect(cell(`New${blank}York`, text)).toBe('New York')
+    expect(cell('München'.normalize('NFD'), text)).toBe('München')
+    expect(cell('zurück\u200b'.normalize('NFD'), { type: 'string', enum: ['Zurück'] })).toBe('Zurück')
+    expect(cell('zurück', { type: 'string', enum: ['Zurück'.normalize('NFD')] })).toBe('Zurück'.normalize('NFD'))
+    for (const same of ['5\u200b', '\u200e5', '5\u00a0€']) expect([same, cell(same, euro)]).toEqual([same, '5'])
+    expect(cell('1\u2009200,50\u00a0€', euro)).toBe('1200.50')
+    expect(cell('>\u202f500\u200b', euro)).toEqual({ more: '500' })
+    expect(cell('paid\u000bopen', status)).toEqual(['paid', 'open'])
+    for (const same of ['31\u201112\u20112026', '31. 12. 2026', '31.\u00a012.\u00a02026', '31.12. 2026']) expect([same, cell(same, day)]).toEqual([same, '2026-12-31'])
+    expect(cell('1. 1. 2026 – 31. 12. 2026', day)).toEqual({ at_least: '2026-01-01', at_most: '2026-12-31' })
+    // in a text it is a sign as any other
+    expect(cell('A\u20112', text)).toBe('A\u20112')
+    // letters and pictures that need such a sign keep it
+    for (const own of ['می‌خواهم', '👩‍👩‍👧']) expect(cell(own, text)).toBe(own)
+  })
+
+  test('a list in the marks of a text program, with a comma inside them', () => {
+    expect(cell('„a, b“, „c“', text)).toEqual(['a, b', 'c'])
+    expect(cell('“a, b”; “c”', text)).toEqual(['a, b', 'c'])
+    expect(cell('« a, b », « c »', text)).toEqual(['a, b', 'c'])
+    expect(cell('„a, b“', text)).toBe('a, b')
+    expect(cell('not („a, b“, „c“)', text)).toEqual({ expr: "not one_of(${input.x}, 'a, b', 'c')" })
+    // an apostrophe opens and closes nothing
+    expect(cell('O’Brien, D’Arcy', text)).toEqual(['O’Brien', 'D’Arcy'])
+    expect(cell('’s, it’s', text)).toEqual(['’s', 'it’s'])
+    expect(cell("rock 'n' roll, 'n'", text)).toEqual(["rock 'n' roll", 'n'])
+    expect(cell('„a, b', text)).toEqual(['„a', 'b'])
+    expect(cell('“a” or “b”', text)).toBe('“a” or “b”')
+    expect(cell('’', text)).toBe('’')
+  })
+
   test('an expression is one with a reference in it, or behind "expr:"', () => {
     expect(cell('${input.x} > 3 and ${input.x} != 7', whole)).toEqual({ expr: '${input.x} > 3 and ${input.x} != 7' })
     expect(cell('expr: true', whole)).toEqual({ expr: 'true' })
@@ -216,6 +252,16 @@ describe('a result', () => {
   })
 })
 
+test('a result has no sign that nobody sees, and keeps its quotation marks', () => {
+  // a blank that keeps a line together stays in a text that people read
+  expect(value('The in\u00advoice\u00a0is paid.\u200b', text)).toBe('The invoice\u00a0is paid.')
+  expect(value('He said “no”.', text)).toBe('He said “no”.')
+  expect(value('„DE“', text)).toBe('„DE“')
+  expect(value('“paid”\u200b', status)).toBe('paid')
+  expect(value('31.\u00a012.\u00a02026', day)).toBe('2026-12-31')
+  expect(value('31\u201112\u20112026, 01\u201101\u20112027', { type: 'array', items: day as never })).toEqual(['2026-12-31', '2027-01-01'])
+})
+
 describe('what is written is read again as the same', () => {
   const cells: ReadonlyArray<readonly [DataSchema, readonly (Cell | null)[]]> = [
     [text, ['DE', 'any', 'ANY', '-', 'not paid', 'not (x)', '!= x', '"', '""', '"a"', 'a "b" c', 'a, b', 'a; b', 'two\nlines', ' x ', '=1+1', "'=x", '${input.x}', 'expr: x', '„a“', ['a, b', 'c', 'any'], ['x'], { expr: '${input.x} != "DE"' }, { expr: 'not one_of(${input.x}, "DE", "a, b")' }, { expr: 'one_of(${input.x}, "DE")' }, { expr: 'true' }]],
@@ -242,7 +288,7 @@ describe('what is written is read again as the same', () => {
   })
 
   test('random values and lists of them, out of the signs that mean something', () => {
-    const signs = ['DE', ' ', ',', ';', '"', "'", '(', ')', 'not ', 'any', '-', '>', '=', '!=', '5', '1.234', '\n', '${', '}', 'expr:', '“', '”', '„', '..', ' to ', '[', ']', '\\', '\u00a0', '*']
+    const signs = ['DE', ' ', ',', ';', '"', "'", '(', ')', 'not ', 'any', '-', '>', '=', '!=', '5', '1.234', '\n', '${', '}', 'expr:', '“', '”', '„', '..', ' to ', '[', ']', '\\', '\u00a0', '*', '‘', '’', '‚', '«', '»', '\u200b', '\u2009', 'u\u0308']
     let seed = 7
     const random = (max: number) => (seed = (seed * 48_271) % 2_147_483_647) % max
     const one = () => Array.from({ length: 1 + random(4) }, () => signs[random(signs.length)]!).join('')

@@ -10,7 +10,7 @@ export interface TypedCase {
 
 /** A field that nobody filled in is not there. */
 export function caseOf(fields: readonly Field[], typed: Readonly<Record<string, string>>): TypedCase {
-  const filled = fields.filter(({ id }) => (typed[id] ?? '').trim() !== '').map(({ id, type }) => [id, typedValue(type, typed[id]!)] as const)
+  const filled = fields.filter(({ id }) => (typed[id] ?? '').trim() !== '').map((field) => [field.id, typedValue(field, typed[field.id]!)] as const)
   return { input: fromPlaces(filled.filter(([, value]) => value !== undefined)), wrong: new Set(filled.filter(([, value]) => value === undefined).map(([id]) => id)) }
 }
 

@@ -2,6 +2,7 @@
  * The functions of an expression, each with its check and its work. Nothing else can be called: a name is looked up in this list and
  * nowhere else.
  */
+import { written } from '../signs/index.ts'
 import { compare, isWhole, parseExact, round, wholeNumber } from './number.ts'
 import { MAX_MATCHED_LENGTH, Pattern, PatternError } from './pattern.ts'
 import { DATE, DECIMAL, BOOLEAN, TEXT, WHOLE, isNumber, sayType } from './types.ts'
@@ -80,8 +81,8 @@ export function whyNeverEqual(type: ExprType, other: Expr): string | null {
   if (type.kind !== 'text' || !type.oneOf || other.kind !== 'literal' || other.type !== 'text') return null
   const text = other.value as string
   if (type.oneOf.some((one) => normal(one) === text)) return null
-  const few = type.oneOf.slice(0, 8).map((one) => `"${one}"`).join(', ')
-  return `This value is never "${text}". It is one of ${few}${type.oneOf.length > 8 ? ` and ${type.oneOf.length - 8} more` : ''}.`
+  const few = type.oneOf.slice(0, 8).map((one) => `"${written(one)}"`).join(', ')
+  return `This value is never "${written(text)}". It is one of ${few}${type.oneOf.length > 8 ? ` and ${type.oneOf.length - 8} more` : ''}.`
 }
 
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)

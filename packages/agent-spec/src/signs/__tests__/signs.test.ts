@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { lookAlikes, nameOfSign, partsOf, written } from '../index.ts'
+import { asSeen, lookAlikes, nameOfSign, nameWritten, partsOf, written } from '../index.ts'
 
 describe('signs that nobody sees', () => {
   test('each sign that a browser draws as nothing is written out, wherever it stands', () => {
@@ -73,4 +73,18 @@ describe('letters that look like Latin ones', () => {
     for (const text of ['\u041c\u043e\u0441\u043a\u0432\u0430', '\u041e\u041e\u041e \u00ab\u0420\u043e\u043c\u0430\u0448\u043a\u0430\u00bb, \u0441\u0447\u0451\u0442 100', '\u041a\u0438\u0457\u0432', '\u0391\u03b8\u03ae\u03bd\u03b1', 'ACME GmbH', '', '\u03bc = 5 \u03a9'])
       expect(lookAlikes(text)).toEqual([])
   })
+})
+
+test('a text as a person sees it: signs, blanks, ends of a line and letters of two signs', () => {
+  expect(asSeen('New\u00a0York')).toBe('New York')
+  expect(asSeen('1\u2009200\u202f€')).toBe('1 200 €')
+  expect(asSeen('\ufeffDE\u200b, D\u00adE')).toBe('DE, DE')
+  expect(asSeen('Zurück'.normalize('NFD'))).toBe('Zurück'.normalize('NFC'))
+  expect(asSeen('one\u000btwo\r\nthree\u2028four\rfive\ttab')).toBe('one\ntwo\nthree\nfour\nfive\ttab')
+  for (const kept of ['می‌خواهم 👩‍👩‍👧', 'שלום \u200f(5)', 'ภาษา\u200bไทย', '葛\u{e0100}']) expect(asSeen(kept)).toBe(kept)
+})
+
+test('a name shows its blanks too', () => {
+  expect(nameWritten('\u00a0rounds\u200b of 5')).toBe('[U+00A0]rounds[U+200B] of 5')
+  expect(written('\u00a0rounds')).toBe('\u00a0rounds')
 })

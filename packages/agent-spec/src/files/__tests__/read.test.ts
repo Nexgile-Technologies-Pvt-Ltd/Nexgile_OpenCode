@@ -67,6 +67,22 @@ describe('a problem has its file, its line and its column', () => {
     expect(onlyMessage(smallest({ 'agents/reader.yaml': 'id: reader\ntitle: Reader: the first\n' }))).toContain('second ": "')
   })
 
+  test('blanks and quotation marks that a web page or Word has made: at the sign, by its name', () => {
+    const blank = (code: string) => `Here stands ${code}, which looks like a blank or like nothing and is none for a program. Write the blank again with the keyboard.`
+    const said = (text: string) => { const files = smallest({ 'agents/reader.yaml': text }); return [spotsOf(files), onlyMessage(files)] }
+    expect(said('id: reader\nbudget:\n\u00a0\u00a0money: 1\n  rounds: 2\n')).toEqual([['agents/reader.yaml:3:1 wrong_value'], blank('U+00A0')])
+    expect(said('id: reader\nmode:\u00a0read\ntitle: Reader\n')).toEqual([['agents/reader.yaml:2:6 wrong_value'], blank('U+00A0')])
+    expect(said('id: reader\nmode:\u200b read\ntitle: Reader\n')).toEqual([['agents/reader.yaml:2:6 wrong_value'], blank('U+200B')])
+    // in the first column it is no mistake of the form: then the name of the field shows it
+    const { problems } = readPackage(smallest({ 'agents/reader.yaml': reader.replace('mode: read', '\u00a0mode: read') }))
+    expect(problems.map(({ message }) => message)).toContainEqual(expect.stringContaining('There is no field "[U+00A0]mode" here.'))
+    const marks = 'Here stands “, as Word writes a quotation mark. Write straight quotes: "…".'
+    expect(said('id: reader\ntools: [“a: b, {c}” d]\n')).toEqual([['agents/reader.yaml:2:9 wrong_value'], marks])
+    // where the mark is right, and something else is wrong
+    expect(said('id: reader\ntitle: “Reader”: the first\n')[1]).toContain('second ": "')
+    expect(said('id: reader\ntitle: “Reader”\n  role: You read.\n')[1]).toStartWith('The indentation of this line')
+  })
+
   test('columns are counted as a person counts them, also with a byte order mark and Windows line ends', () => {
     const text = `\uFEFF${reader.replace('mode: read', '"mode": "😀"')}`.replaceAll('\n', '\r\n')
     const line = reader.slice(0, reader.indexOf('mode:')).split('\n').length

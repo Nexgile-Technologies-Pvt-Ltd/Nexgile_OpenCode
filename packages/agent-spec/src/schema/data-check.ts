@@ -8,6 +8,7 @@
  */
 import type { DataSchema, TextData } from './data.ts'
 import { compareDecimals } from './data.ts'
+import { nameOfSign, nameWritten, strangeIn, written } from '../signs/index.ts'
 import { characterCount, isBuiltInName } from './text.ts'
 import { DECIMAL_PATTERN, dateProblem, decimalProblem, decimalSuggestion, momentProblem, timeOfDayProblem, type Json } from './values.ts'
 
@@ -31,7 +32,11 @@ const kindOf = (value: unknown): string => (value === null ? 'nothing (null)' : 
 const wanted: Record<DataSchema['type'], string> = { string: 'a text', integer: 'a whole number', boolean: 'true or false', array: 'a list', object: 'a group of fields' }
 
 function textProblemOf(schema: TextData, value: string): string | null {
-  if (schema.enum && !schema.enum.includes(value)) return `This is not one of the possible values: ${schema.enum.slice(0, 20).map((choice) => `"${choice}"`).join(', ')}${schema.enum.length > 20 ? ' and more' : ''}.`
+  if (schema.enum && !schema.enum.includes(value)) {
+    // two texts that look the same, and one of them holds a sign more
+    const [strange] = strangeIn(value)
+    return `${strange ? `This has a sign in it that nobody sees (${nameOfSign(strange.sign)}), and is` : 'This is'} not one of the possible values: ${schema.enum.slice(0, 20).map((choice) => `"${written(choice)}"`).join(', ')}${schema.enum.length > 20 ? ' and more' : ''}.`
+  }
   const count = characterCount(value)
   if (schema.minLength !== undefined && count < schema.minLength) return `This text has ${count} characters. At least ${schema.minLength} are needed.`
   if (schema.maxLength !== undefined && count > schema.maxLength) return `This text has ${count} characters. At most ${schema.maxLength} are possible.`
@@ -113,7 +118,7 @@ function look(schema: DataSchema, value: unknown, path: (string | number)[], wor
         result[name] = look(field, fields[name], [...path, name], work)
       }
       if (work.way !== 'fit') {
-        for (const name of Object.keys(fields)) if (!Object.hasOwn(schema.properties, name)) report('unknown_field', `There is no field "${name.slice(0, 60)}" here.`, [...path, name])
+        for (const name of Object.keys(fields)) if (!Object.hasOwn(schema.properties, name)) report('unknown_field', `There is no field "${nameWritten(name.slice(0, 60))}" here.`, [...path, name])
       }
       return result
     }

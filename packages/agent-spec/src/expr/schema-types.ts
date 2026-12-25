@@ -1,5 +1,6 @@
 /** From the shape of an input or an output (`DataSchema` of the package) to the type of an expression, and back to whether it fits. */
 import type { DataSchema } from '../schema/data.ts'
+import { written } from '../signs/index.ts'
 import { wider } from './functions.ts'
 import { isNumber, sayType } from './types.ts'
 import type { ExprField, ExprType } from './types.ts'
@@ -129,7 +130,7 @@ export function whyNotInto(type: ExprType, schema: DataSchema): string | null {
     case 'text': {
       if (type.kind === 'whole' || type.kind === 'boolean' || type.kind === 'list' || type.kind === 'object') return wrong()
       const never = type.kind === 'text' && wanted.oneOf && type.oneOf?.find((one) => !wanted.oneOf!.includes(one))
-      return never ? `"${never.slice(0, 60)}" is not one of the possible values: ${wanted.oneOf!.slice(0, 20).map((one) => `"${one}"`).join(', ')}.` : null
+      return never ? `"${written(never.slice(0, 60))}" is not one of the possible values: ${wanted.oneOf!.slice(0, 20).map((one) => `"${written(one)}"`).join(', ')}.` : null
     }
     case 'decimal': return type.kind === 'decimal' || type.kind === 'whole' || type.kind === 'money' ? null : wrong(type.kind === 'text' ? ' Write "format: decimal" in the schema where it comes from.' : '')
     case 'money':

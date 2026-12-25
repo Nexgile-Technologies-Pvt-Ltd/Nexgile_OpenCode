@@ -5,8 +5,10 @@
 import { FUNCTION_NAMES, functionOf, whyNeverEqual, whyNotComparable, wider } from './functions.ts'
 import type { CheckedArg } from './functions.ts'
 import { parseExpression } from './parse.ts'
+import { nameOfSign, written } from '../signs/index.ts'
 import { closest, shown } from './problem.ts'
 import type { ExprCode, ExprProblem } from './problem.ts'
+import { amountsLikeThousands } from './thousands.ts'
 import { writeReference } from './tree.ts'
 import type { Expr, Reference, Spot } from './tree.ts'
 import { BOOLEAN, DECIMAL, TEXT, TIME, WHOLE, isNumber, sayType } from './types.ts'
@@ -70,6 +72,8 @@ interface Found {
   holder?: ExprType
 }
 
+/** Every blank but the one of the keyboard. */
+const ODD_BLANK = /[^\P{Zs} ]/u
 const NOTHING: ReadonlySet<string> = new Set()
 const NOTHING_KNOWN: Known = { whenTrue: NOTHING, whenFalse: NOTHING }
 
@@ -99,7 +103,9 @@ class Checker {
 
   check(expr: Expr, there: ReadonlySet<string>): Part {
     switch (expr.kind) {
-      case 'literal': return this.plain({ kind: expr.type })
+      case 'literal':
+        if (expr.type === 'text') this.oddBlank(expr.value, expr)
+        return this.plain({ kind: expr.type })
       case 'reference': return this.plain(this.reference(expr.reference, expr, there))
       case 'not': {
         const of = this.check(expr.of, there)
@@ -136,6 +142,13 @@ class Checker {
       }
       case 'call': return this.call(expr, there)
     }
+  }
+
+  /** Word and web pages put blanks of another width into a text. It looks the same, and is another text. For signs that nobody sees the package has a check of its own. */
+  private oddBlank(text: string, at: Spot): void {
+    const [blank] = ODD_BLANK.exec(text) ?? []
+    if (blank === undefined) return
+    this.warnings.push({ code: 'odd_blank', message: `The text ${shown(written(text))} has another blank than the one of the keyboard (${nameOfSign(blank)}), and fits only a text that has it too. Write it again with the keyboard.`, from: at.from, to: at.to })
   }
 
   /** The name that was probably meant. Only for the first mistakes, because it is compared with every name of a schema. */
@@ -382,6 +395,7 @@ export function checkTree(expr: Expr, text: string, types: ExprTypes, options: E
   }
   const { errors, warnings, references } = checker
   const mayBeMissing = expr.kind === 'reference' ? checker.missing.get(writeReference(expr.reference)) : undefined
+  for (const { at, message } of amountsLikeThousands(expr, ({ reference }) => checker.found.get(writeReference(reference)))) warnings.push({ code: 'like_thousands', message, from: at.from, to: at.to })
   errors.sort((a, b) => a.from - b.from || a.to - b.to)
   return { type, references, errors, warnings, expression: type && errors.length === 0 ? { text, expr, type, types: checker.found } : null, known, ...(mayBeMissing && { mayBeMissing }) }
 }

@@ -10,7 +10,7 @@ import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { pictureOf } from '../../canvas/picture'
 import { example } from '../../edit/__tests__/examples'
 import { FieldForm } from '../FieldForm'
-import { withLastBreak } from '../inputs'
+import { takenText, withLastBreak } from '../inputs'
 
 setupI18n()
 
@@ -85,6 +85,14 @@ test('a value with fixed words can come from an earlier step, and one that does 
   if (!empty.ok) throw new Error(empty.problem.message)
   const [words, values] = [...partOf(htmlOf(FLOW, DECIDE, {}, empty.files)).matchAll(/<select[^>]*>.*?<\/select>/g)].map(([select]) => select)
   expect([[...words!.matchAll(/<option value="(\w+)"/g)].map(([, word]) => word), values!.includes('data-value-choice')]).toEqual([['open', 'paid', 'refunded'], true])
+})
+
+test('a copy from Word or a PDF leaves the signs behind that nobody sees', () => {
+  expect(takenText(' \ufeffBook a\u200b re\u00adfund\u200b ', 'Refund', 'line')).toBe('Book a refund')
+  expect(takenText('One\u200b\nTwo \u2060\n', 'One\n', 'lines')).toBe('One\nTwo\n')
+  expect(takenText('permit(principal,\u200b action, resource);\n', '', 'whole')).toBe('permit(principal, action, resource);\n')
+  // letters and pictures that need such a sign keep it
+  expect(takenText('👩‍👩‍👧 می‌خواهم', '', 'line')).toBe('👩‍👩‍👧 می‌خواهم')
 })
 
 test('several lines end with a line break, and one line keeps the end that it had', () => {

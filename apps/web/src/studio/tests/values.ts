@@ -2,14 +2,15 @@
 import { written } from '@nexgile/agent-spec/signs'
 import type { TFunction } from 'i18next'
 import { fieldPlaces, testedOf, type FieldPlace } from '@nexgile/agent-spec/make-tests'
-import type { AgentPackage } from '@nexgile/agent-spec/schema'
+import type { AgentPackage, DataSchema } from '@nexgile/agent-spec/schema'
+import { readResult } from '@nexgile/agent-spec/tables'
 import type { StudioTested } from '@nexgile/platform-client'
 import { formatDateTime } from '../../format'
 import { dayWords, numberWords } from '../words'
 
 export type Fields = Readonly<Record<string, unknown>>
 /** What is needed of a field to show or to type its value. */
-export type Field = Pick<FieldPlace, 'id' | 'title' | 'type' | 'values'>
+export type Field = Pick<FieldPlace, 'id' | 'title' | 'type' | 'values' | 'currency'>
 
 /** The fields of the cases and of the decisions. Empty when the newest version has no such rule, agent or workflow, or cannot be read. */
 export function fieldsOf(model: unknown, tests: StudioTested): { input: Field[]; decision: Field[] } {
@@ -60,13 +61,39 @@ export const decisionWords = (t: TFunction, decision: Fields, fields: readonly F
     return t('studio.tests.value.named', { name: field?.title ?? place, value: valueWords(t, value, field?.type) })
   }).join(', ')
 
+type Typed = Pick<Field, 'type' | 'currency'>
+const MEASURED: Readonly<Record<string, (currency: string | undefined) => DataSchema>> = {
+  integer: () => ({ type: 'integer' }),
+  decimal: (currency) => ({ type: 'string', format: 'decimal', ...(currency !== undefined && { currency }) }),
+  date: () => ({ type: 'string', format: 'date' }),
+}
+
+/** A number, an amount or a day, read as a cell of a decision table is: `1.200,50 €` is 1200.50, and `1.234` can be two amounts. Null: the field holds something else. */
+function readMeasured({ type, currency }: Typed, text: string): ReturnType<typeof readResult> | null {
+  const schema = MEASURED[type]?.(currency)
+  return schema && text.trim() !== '' ? readResult(text, schema) : null
+}
+
+/** What can mean two things, or is in another currency. Null for the rest: that it is no number needs no more than the words of the field. */
+export function whyNotTyped(field: Typed, text: string): string | null {
+  const read = readMeasured(field, text)
+  return read && !read.ok && (read.code === 'unclear' || / is in .+, and this field is in /.test(read.message)) ? read.message : null
+}
+
+/** What stands in the field when the person leaves it: what was understood of a number, an amount or a day. */
+export function understood(field: Typed, text: string): string {
+  const read = readMeasured(field, text)
+  return read?.ok ? asTyped(read.value) : text
+}
+
 /** What somebody typed or chose, as the value of its field. Undefined for what does not fit. */
-export function typedValue(type: string, text: string): unknown {
+export function typedValue(field: Typed, text: string): unknown {
+  const measured = readMeasured(field, text)
+  if (measured) return measured.ok ? measured.value : undefined
+  const { type } = field
+  if (type in MEASURED) return undefined
   switch (type) {
     case 'boolean': return text === 'true' ? true : text === 'false' ? false : undefined
-    case 'integer': return /^-?\d{1,15}$/.test(text.trim()) ? Number(text) : undefined
-    case 'decimal': return /^-?\d+(?:\.\d+)?$/.test(text.trim()) ? text.trim() : undefined
-    case 'date': return DAY.test(text.trim()) ? text.trim() : undefined
     case 'array':
     case 'object':
       try {

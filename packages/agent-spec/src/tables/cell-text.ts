@@ -7,7 +7,11 @@
  *   not (DE, AT)   != DE        every other value
  *   >= 1000 and < 5000          from one end to another, also `[1000, 5000)`, `1000 - 5000`, `1000..5000`, `from 1000 to less than 5000`
  *   ${input.a} > ${input.b}     an expression; one without `${` begins with `expr:`
- *   "any"                       in quotation marks: exactly this text
+ *   "any"                       in straight quotation marks: exactly this text, with every sign in it
+ *   „any“ «any» ‚any‘           in those of a text program: this text
+ *
+ * A cell means what a person sees in it. Whoever copies it from Word, a web page or a PDF gets signs with it that nobody sees, blanks of
+ * another width and other quotation marks, and none of them makes it another value.
  *
  * What can mean two things is never guessed: `1.234` is a thousand in one country and one and a bit in another, and `03/04/2027` is a day
  * in April or in March. The answer is then a sentence that says how to write each of them.
@@ -18,6 +22,7 @@ import { plainDay, plainNumber, readCell, type Writing } from '../make-tests/pas
 import type { DataSchema, ListData } from '../schema/data.ts'
 import { checkData } from '../schema/data-check.ts'
 import type { Cell, Range } from '../schema/rules.ts'
+import { asSeen, withoutStrange } from '../signs/index.ts'
 import { lineOf } from './axes.ts'
 
 export type { Writing } from '../make-tests/past/read-cell.ts'
@@ -55,11 +60,18 @@ function eachOf(texts: readonly string[], schema: DataSchema, writing: Partial<W
 const WRITINGS: readonly Writing[] = (['.', ','] as const).flatMap((decimal) => (['ymd', 'dmy', 'mdy'] as const).map((days) => ({ decimal, days })))
 /** `1.234`: either a thousand or three digits after the point. */
 const THREE_BEHIND = /^([+-]?)(\d{1,3})[.,](\d{3})$/
-/** Text programs make other marks of the straight ones. */
-const QUOTED = /^(?:"((?:[^"]|"")*)"|[“„]([^“”"]*)[“”])$/
-const insideOf = (text: string): string | null => {
-  const found = QUOTED.exec(text)
-  return found && (found[1]?.replaceAll('""', '"') ?? found[2]!)
+/** Text programs make other marks of the straight ones, and each country has its own: the mark that opens, and those that can close it. */
+const MARKS: Readonly<Record<string, string>> = { '“': '”“', '„': '“”', '”': '”', '«': '»', '»': '«»', '‘': '’', '‚': '‘’', '’': '’', '‹': '›', '›': '‹›', "'": "'" }
+const STRAIGHT = /^"((?:[^"]|"")*)"$/
+/** The text between two quotation marks, or null. With a blank beside each mark, as in French: `« DE »`. */
+function insideOf(text: string): string | null {
+  const straight = STRAIGHT.exec(text)
+  if (straight) return straight[1]!.replaceAll('""', '"')
+  const closing = text.length > 1 ? MARKS[text[0]!] : undefined
+  if (!closing?.includes(text.at(-1)!)) return null
+  const inside = text.slice(1, -1)
+  // “a” or “b” is no single text
+  return [...inside].some((sign) => sign === text[0] || sign === text.at(-1)) ? null : inside.trim()
 }
 
 /** `value` of a field that is no list. The text is trimmed and not empty. */
@@ -68,7 +80,7 @@ function readValue(text: string, schema: DataSchema, writing: Partial<Writing>):
   const isText = schema.type === 'string' && lineOf(schema) === null
   if (isText) {
     const value = inside ?? unprotected(text)
-    const same = inside !== null || !schema.enum ? value : (schema.enum.find((one) => one === value) ?? schema.enum.find((one) => one.toLowerCase() === value.toLowerCase()) ?? value)
+    const same = inside !== null || !schema.enum ? value : (schema.enum.find((one) => one === value) ?? schema.enum.find((one) => one.normalize('NFC').toLowerCase() === value.toLowerCase()) ?? value)
     return fitting(schema.format === 'time' && /^\d:/.test(same) ? `0${same}` : same, schema)
   }
   const plain = (inside ?? text).trim()
@@ -120,8 +132,8 @@ function writeScalar(value: Scalar, schema: DataSchema): string {
 
 // --- Several values ---------------------------------------------------------------------------------------------------------------------
 
-/** The marks that end a text in quotation marks, by the one that begins it. */
-const CLOSING: Readonly<Record<string, string>> = { '"': '"', '“': '“”', '„': '“”' }
+/** Here a value begins: at the start, or behind a sign that divides two. */
+const BEGINS = /(?:^|[,;\n])\s*$/
 
 /**
  * Cuts a text at one of the signs, but not inside quotation marks. They count where a value begins with one that is closed later: in
@@ -129,22 +141,33 @@ const CLOSING: Readonly<Record<string, string>> = { '"': '"', '“': '“”', '
  */
 function pieces(text: string, isCut: (sign: string, next: string) => boolean): string[] {
   const all = ['']
-  let closing = ''
+  let isOpen = false
   for (let at = 0; at < text.length; at++) {
     const [sign, next] = [text[at]!, text[at + 1] ?? '']
-    if (closing === '' && isCut(sign, next)) {
+    if (!isOpen && isCut(sign, next)) {
       all.push('')
       continue
     }
-    if (closing === '"' && sign === '"' && next === '"') all[all.length - 1] += text[at++]!
-    else if (closing.includes(sign)) closing = ''
-    else if (closing === '' && /(?:^|[,;\n])\s*$/.test(all.at(-1)!)) {
-      const marks = CLOSING[sign] ?? ''
-      if ([...marks].some((mark) => text.includes(mark, at + 1))) closing = marks
+    if (isOpen && sign === '"' && next === '"') all[all.length - 1] += text[at++]!
+    else if (isOpen && sign === '"') isOpen = false
+    else if (!isOpen && (sign === '"' || MARKS[sign] !== undefined) && BEGINS.test(all.at(-1)!)) {
+      if (sign === '"') isOpen = text.includes('"', at + 1)
+      else {
+        const end = endOfMarks(text, at)
+        all[all.length - 1] += text.slice(at, end)
+        at = end
+      }
     }
-    all[all.length - 1] += sign
+    all[all.length - 1] += text[at]!
   }
   return all.map((piece) => piece.trim()).filter((piece) => piece !== '')
+}
+
+/** Where the marks of a text program end that begin here: the next one that closes them and has nothing of the value behind it. `start`: there is none, and this one is an apostrophe. */
+function endOfMarks(text: string, start: number): number {
+  const closing = MARKS[text[start]!]!
+  for (let at = start + 1; at < text.length; at++) if (closing.includes(text[at]!) && /^\s*(?:$|[,;\n])/.test(text.slice(at + 1))) return at
+  return start
 }
 
 function listOf(text: string, schema: DataSchema): string[] {
@@ -157,8 +180,16 @@ function listOf(text: string, schema: DataSchema): string[] {
 
 // --- Conditions -------------------------------------------------------------------------------------------------------------------------
 
-/** A blank that keeps a line together is a blank like others, but in quotation marks every sign counts. */
-const plainOf = (text: string): string => text.replaceAll(/"(?:[^"]|"")*"|\u00a0/g, (one) => (one === '\u00a0' ? ' ' : one)).trim()
+/** Straight quotation marks where a value begins: in them every sign counts. */
+const EXACT = /(?<=^|[\s,;([])"(?:[^"]|"")*"/g
+/** The text of a cell as a person sees it. In a number and a day, Word's hyphen that never ends a line is a hyphen. */
+function plainOf(text: string, schema: DataSchema): string {
+  const seen = (part: string): string => (isOnLine(schema) ? asSeen(part).replace(/[\u2010\u2011]/g, '-') : asSeen(part))
+  let [plain, at] = ['', 0]
+  for (const { 0: exact, index } of text.matchAll(EXACT)) [plain, at] = [plain + seen(text.slice(at, index)) + exact, index + exact.length]
+  return (plain + seen(text.slice(at))).trim()
+}
+const isOnLine = (schema: DataSchema): boolean => lineOf(schema.type === 'array' ? schema.items : schema) !== null
 
 const ANY = new Set(['any', '*', '-', '–', '—'])
 const NOT = /^not\s*\(([\s\S]*)\)$/i
@@ -166,12 +197,12 @@ const NOT_EQUAL = /^(?:!=|<>|≠)\s*([\s\S]+)$/
 
 /** A condition of a row. An empty cell is a mistake until the person says "any". */
 export function readCondition(name: string, text: string, schema: DataSchema, { writing = {} }: ReadCellOptions = {}): ReadCondition {
-  const plain = plainOf(text)
+  const plain = plainOf(text, schema)
   if (plain === '') return wrong('Write a condition, or "any" when this input can be anything.', 'empty')
   if (ANY.has(plain.toLowerCase())) return { ok: true, cell: null }
   const formula = /^expr:\s*([\s\S]*)$/i.exec(plain)
   if (formula) return formula[1] === '' ? wrong('Write an expression after "expr:".') : { ok: true, cell: { expr: formula[1]! } }
-  if (plain.includes('${') && listOf(plain, schema).some((piece) => piece.includes('${') && !QUOTED.test(piece))) return { ok: true, cell: { expr: plain } }
+  if (plain.includes('${') && listOf(plain, schema).some((piece) => piece.includes('${') && insideOf(piece) === null)) return { ok: true, cell: { expr: plain } }
   if (schema.type === 'array' || schema.type === 'object') return wrong(`Only an expression can ask about a ${schema.type === 'array' ? 'list' : 'group of fields'}, such as "${schema.type === 'array' ? `contains(\${input.${name}}, 'x')` : `\${input.${name}.field} == 'x'`}".`)
 
   const except = NOT.exec(plain)?.[1] ?? NOT_EQUAL.exec(plain)?.[1]
@@ -321,14 +352,16 @@ function exceptOf(name: string, text: string, schema: DataSchema): string | null
 
 /** What a row gives for one field. An empty cell gives nothing. A text with `${…}` in it takes the values of the case. */
 export function readResult(text: string, schema: DataSchema, { writing = {} }: ReadCellOptions = {}): ReadResult {
-  const plain = plainOf(text)
+  const plain = plainOf(text, schema)
   if (plain === '') return { ok: true, value: undefined }
   if (plain === 'null' && schema.nullable) return { ok: true, value: null }
   if (schema.type === 'array') return readList(plain, text.trim(), schema, writing)
   if (schema.type === 'object') return readJson(text.trim(), 'a group of fields as JSON, such as { "name": "x" }')
-  if (plain.includes('${')) return { ok: true, value: text.trim() }
+  // a blank that keeps a line together stays in a text that people read
+  const whole = withoutStrange(text).normalize('NFC').trim()
+  if (plain.includes('${')) return { ok: true, value: whole }
   // the whole cell is the text: a comma or a sign in it means nothing
-  if (schema.type === 'string' && lineOf(schema) === null && !schema.enum) return fitting(unprotected(text.trim()), schema)
+  if (schema.type === 'string' && lineOf(schema) === null && !schema.enum) return fitting(unprotected(whole), schema)
   return readValue(plain, schema, writing)
 }
 

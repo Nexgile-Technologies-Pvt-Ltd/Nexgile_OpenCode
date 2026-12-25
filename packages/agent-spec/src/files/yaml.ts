@@ -37,9 +37,29 @@ function documentOf(text: string): Document.Parsed {
 
 const quoted = (text: string) => JSON.stringify(text)
 
+/** Where the form of a file needs a blank or a quotation mark: at the start of a line, or behind a sign of YAML. There stand others that a web page or Word has made. */
+const COPIED = /(?:^|[:,[{-])[ ]*(?:([^\P{Zs} ]|[\u200B\uFEFF\u2060])|([“”„«»‘’]))/gmu
+
+/** The first blank or quotation mark in these lines that looks right and is none for YAML. */
+function sayCopied(text: string, from: number, to: number): { message: string; offset: number; isMark: boolean } | null {
+  COPIED.lastIndex = from === 0 ? 0 : text.lastIndexOf('\n', from - 1) + 1
+  const found = COPIED.exec(text)
+  const end = text.indexOf('\n', to)
+  if (!found || (end >= 0 && found.index > end)) return null
+  const sign = found[1] ?? found[2]!
+  const offset = found.index + found[0].length - sign.length
+  if (found[2]) return { offset, isMark: true, message: `Here stands ${sign}, as Word writes a quotation mark. Write straight quotes: "…".` }
+  return { offset, isMark: false, message: `Here stands U+${sign.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}, which looks like a blank or like nothing and is none for a program. Write the blank again with the keyboard.` }
+}
+
+/** For these there are words of their own, and a quotation mark in the line may be right. */
+const SAID: ReadonlySet<string> = new Set(['MULTIPLE_DOCS', 'TAB_AS_INDENT', 'MULTILINE_IMPLICIT_KEY', 'BLOCK_AS_IMPLICIT_KEY', 'BAD_INDENT', 'BLOCK_IN_FLOW'])
+
 /** The words for the mistakes that people make. All others get the words of the library. */
 function sayError(error: YAMLError, text: string): { message: string; offset: number } {
   const [from, to] = error.pos
+  const copied = sayCopied(text, from, to)
+  if (copied && (!copied.isMark || !SAID.has(error.code))) return copied
   const part = text.slice(from, to)
   const line = part.lastIndexOf('\n')
   switch (error.code) {

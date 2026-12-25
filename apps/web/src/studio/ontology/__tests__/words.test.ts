@@ -172,6 +172,10 @@ describe('the form', () => {
     expect([typedAs(5, ' 12 '), typedAs(5, '-3'), typedAs(5, '1.5'), typedAs(5, ''), typedAs(5, '1e3'), typedAs(5, '9'.repeat(20)), typedAs(5, '１２')]).toEqual([{ value: 12 }, { value: -3 }, null, null, null, null, null])
     expect([typedAs(null, ''), typedAs(null, '2027-01-01'), typedAs('a', ''), typedAs('5', '6')]).toEqual([{ value: null }, { value: '2027-01-01' }, { value: '' }, { value: '6' }])
   })
+
+  test('a copy from Word or a PDF leaves the signs behind that nobody sees', () => {
+    expect([typedAs('DE', 'D\u00adE\u200b'), typedAs(5, '\u200e12\u200b'), typedAs(null, '2027-01-01\ufeff'), typedAs('a', 'New\u00a0York ')]).toEqual([{ value: 'DE' }, { value: 12 }, { value: '2027-01-01' }, { value: 'New\u00a0York ' }])
+  })
 })
 
 describe('why a decision was refused', () => {

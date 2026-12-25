@@ -2,6 +2,7 @@
 import { parseDay } from '../../expr/dates.ts'
 import type { DataSchema } from '../../schema/data.ts'
 import type { Json } from '../../schema/values.ts'
+import { asSeen } from '../../signs/index.ts'
 import type { UnusableCode } from './read-file.ts'
 
 /** How the file writes numbers and days. A person confirms it, because 1.234 and 03/04/2026 are two things each. */
@@ -41,7 +42,8 @@ export function readCell(cell: Json | undefined, schema: DataSchema, writing: Wr
   if (typeof cell !== 'string') return fromJson(cell, schema)
   const read = textOf(cell)
   if (!('text' in read)) return read
-  const text = read.text.trim()
+  // signs that nobody sees are no part of a number, a day or a word of a list. A free text stays as the file has it.
+  const text = asSeen(read.text).trim()
   // what a program puts around numbers so that they stand right beside Hebrew or Arabic
   const figures = text.replace(DIRECTION, '').trim()
   if (text === '') return { value: undefined }
@@ -58,7 +60,7 @@ export function readCell(cell: Json | undefined, schema: DataSchema, writing: Wr
     case 'array':
     case 'object':
       try {
-        return { value: JSON.parse(text) as Json }
+        return { value: JSON.parse(read.text) as Json }
       } catch {
         return wrong('not_readable', `This field needs a ${schema.type === 'array' ? 'list' : 'group of fields'}, and a cell holds one value.`)
       }
@@ -67,12 +69,12 @@ export function readCell(cell: Json | undefined, schema: DataSchema, writing: Wr
 
 function readText(text: string, whole: string, schema: Extract<DataSchema, { type: 'string' }>, writing: Writing): CellValue {
   if (schema.enum) {
-    const same = schema.enum.find((one) => one === text) ?? schema.enum.find((one) => one.toLowerCase() === text.toLowerCase())
+    const same = schema.enum.find((one) => one === text) ?? schema.enum.find((one) => one.normalize('NFC').toLowerCase() === text.toLowerCase())
     return same === undefined ? wrong('not_readable', `${shown(text)} is none of: ${schema.enum.slice(0, 10).join(', ')}. Say what it means.`) : { value: same }
   }
   if (schema.format === 'decimal') {
     const { amount, currencies } = withoutCurrency(text)
-    if (currencies !== null && schema.currency !== undefined && !currencies.includes(schema.currency)) return wrong('not_readable', `${shown(text)} is in ${currencies.join(' or ')}, and this field is in ${schema.currency}.`)
+    if (currencies !== null && schema.currency !== undefined && !currencies.includes(schema.currency)) return wrong('not_readable', `${shown(text)} is in ${nameOf(currencies)}, and this field is in ${schema.currency}.`)
     const number = plainNumber(amount, writing)
     return number === null ? wrong('not_readable', `${shown(text)} is no amount in the form ${writing.decimal === ',' ? '1.234,56' : '1,234.56'}.`) : { value: number }
   }
@@ -103,17 +105,20 @@ function fromJson(value: Json, schema: DataSchema): CellValue {
 }
 
 /**
- * What stands beside an amount in place of the three letters, and what it can mean: a yen and a yuan have the same sign, and four countries
- * write "kr". A dollar sign alone is read as nothing: too many countries have one.
+ * What stands beside an amount in place of the three letters, and what it can mean: a yen and a yuan have the same sign, four countries
+ * write "kr", and many have a dollar. Nobody with a euro has one, so `$` still says something.
  */
-const SIGNS: ReadonlyMap<string, readonly string[] | null> = new Map([
-  ['$', null], ['us$', ['USD']], ['a$', ['AUD']], ['c$', ['CAD']], ['ca$', ['CAD']], ['nz$', ['NZD']], ['s$', ['SGD']], ['hk$', ['HKD']], ['mx$', ['MXN']], ['r$', ['BRL']],
-  ['€', ['EUR']], ['euro', ['EUR']], ['£', ['GBP']], ['e£', ['EGP']], ['fr', ['CHF']], ['kr', ['SEK', 'NOK', 'DKK', 'ISK']], ['zł', ['PLN']], ['kč', ['CZK']], ['ft', ['HUF']], ['lei', ['RON', 'MDL']], ['лв', ['BGN']],
+const SIGNS: ReadonlyMap<string, readonly string[]> = new Map([
+  ['$', 'USD ARS AUD BBD BMD BND BSD BZD CAD CLP COP CUP DOP FJD GYD HKD JMD KYD LRD MXN NAD NZD SBD SGD SRD TTD TWD UYU XCD'.split(' ')], ['us$', ['USD']], ['a$', ['AUD']], ['c$', ['CAD']], ['ca$', ['CAD']], ['nz$', ['NZD']], ['s$', ['SGD']], ['hk$', ['HKD']], ['mx$', ['MXN']], ['r$', ['BRL']],
+  ['€', ['EUR']], ['euro', ['EUR']], ['£', 'GBP EGP FKP GIP LBP SDG SHP SSP SYP'.split(' ')], ['e£', ['EGP']], ['fr', ['CHF']], ['kr', ['SEK', 'NOK', 'DKK', 'ISK']], ['zł', ['PLN']], ['kč', ['CZK']], ['ft', ['HUF']], ['lei', ['RON', 'MDL']], ['лв', ['BGN']],
   ['₽', ['RUB']], ['₴', ['UAH']], ['₺', ['TRY']], ['tl', ['TRY']], ['₪', ['ILS']], ['r', ['ZAR']], ['₦', ['NGN']],
   ['₹', ['INR']], ['rs', ['INR', 'PKR', 'LKR', 'NPR']], ['¥', ['JPY', 'CNY']], ['￥', ['JPY', 'CNY']], ['円', ['JPY']], ['元', ['CNY', 'TWD']], ['₩', ['KRW']], ['₫', ['VND']], ['฿', ['THB']], ['₱', ['PHP']], ['rp', ['IDR']],
 ])
 /** `undefined`: these letters are no currency. */
-const currenciesOf = (mark: string): readonly string[] | null | undefined => (/^[A-Z]{3}$/.test(mark) ? [mark] : SIGNS.get(mark.toLowerCase().replace(/\.$/, '')))
+const currenciesOf = (mark: string): readonly string[] | undefined => (/^[A-Z]{3}$/.test(mark) ? [mark] : SIGNS.get(mark.toLowerCase().replace(/\.$/, '')))
+
+/** Those of a sign, as they are said to a person: by their letters, or by the sign when it has too many of them. */
+const nameOf = (currencies: readonly string[]): string => (currencies.length < 5 ? currencies.join(' or ') : ([...SIGNS].find(([, all]) => all === currencies)?.[0] ?? currencies.join(' or ')))
 
 interface Amount {
   amount: string
@@ -135,9 +140,9 @@ function withoutCurrency(text: string): Amount {
   const behind = /^(.*[\d)-])\s*([^\d\s()+−-]+)$/u.exec(amount)
   const last = behind ? currenciesOf(behind[2]!) : undefined
   if (last === undefined) return { amount, currencies }
-  const both = currencies === null || last === null ? (currencies ?? last) : currencies.filter((one) => last!.includes(one))
+  const both = currencies?.filter((one) => last.includes(one)) ?? last
   // two that are not the same: nobody can say which one is meant
-  return both?.length === 0 ? { amount: text, currencies: null } : { amount: behind![1]!, currencies: both }
+  return both.length === 0 ? { amount: text, currencies: null } : { amount: behind![1]!, currencies: both }
 }
 
 const DIRECTION = /[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g
@@ -197,7 +202,7 @@ export function guessWriting(cells: Iterable<Json | undefined>): Writing & { isS
   const short: ShortDay[] = []
   for (const cell of cells) {
     if (typeof cell !== 'string') continue
-    const text = cell.replace(DIRECTION, '').trim()
+    const text = asSeen(cell).replace(DIRECTION, '').trim()
     const day = DAY.exec(text)
     if (day) {
       const [, first, second, third] = day as unknown as ShortDay

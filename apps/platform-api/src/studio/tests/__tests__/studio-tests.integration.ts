@@ -92,7 +92,7 @@ describe('a file of settled cases', () => {
       first: [['1.200,00', 'bezahlt', 'ja', '15.02.2027', 'Maja Lindqvist'], ['6.000,00', 'bezahlt', 'ja', '16.02.2027', 'Tomás Reyes'], ['10,00', 'offen', 'nein', '17.02.2027', 'Maja Lindqvist']],
       words: [['1.200,00', '6.000,00', '10,00'], ['bezahlt', 'offen'], ['ja', 'nein'], ['15.02.2027', '16.02.2027', '17.02.2027'], ['Maja Lindqvist', 'Tomás Reyes']],
     })
-    expect(first.fields.input).toEqual([{ id: 'amount', title: 'amount', type: 'decimal', required: true, values: [] }, { id: 'status', title: 'status', type: 'string', required: true, values: ['open', 'paid', 'refunded'] }])
+    expect(first.fields.input).toEqual([{ id: 'amount', title: 'amount', type: 'decimal', currency: 'EUR', required: true, values: [] }, { id: 'status', title: 'status', type: 'string', required: true, values: ['open', 'paid', 'refunded'] }])
     expect(first).toMatchObject({ sure: { decimal: true, days: true }, problems: [], read: null })
     expect((first.proposal as { writing: unknown }).writing).toEqual({ decimal: ',', days: 'dmy' })
 

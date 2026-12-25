@@ -178,6 +178,11 @@ describe('from a spreadsheet and back', () => {
     expect(after.rows[3]).toEqual({ id: 'new-one', cells: ['IT', '> 9', '', '', ''], note: '' })
     // a first row that only looks a little like names is a row
     expect(paste(columns, draft, { row: 0, column: 0 }, [['amount', 'DE', 'x']]).hadHead).toBe(false)
+    // from a table in Word: the names of the columns and of the rows have signs that nobody sees too
+    const word = paste(columns, draft, { row: 0, column: 0 }, readSheet('Amo\u00adunt\u200b\tLand\u00a0\tId\tNote\n<\u00a01\u2009500,00\t„FR“\u200b\tsmall\u200b\tas\u00a0agreed\u200b\n> 9\tIT\t\u200bnew-one\tx'))
+    expect([word.hadHead, word.rows]).toEqual([true, ['small', 'new-one']])
+    const small = word.draft.rows.find(({ id }) => id === 'small')!
+    expect([small.cells[0], small.cells[1], small.note].sort()).toEqual(['< 1500.00', 'FR', 'as agreed'].sort())
   })
 
   test('an empty cell of the paste is a mistake too, a formula stays text, and cells beside the table are counted', () => {

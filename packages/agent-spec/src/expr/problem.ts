@@ -28,6 +28,8 @@ export type ExprCode =
   | 'may_be_too_long'
   | 'never_filled'
   | 'too_many_values'
+  | 'odd_blank'
+  | 'like_thousands'
   // while it is evaluated
   | 'missing'
   | 'wrong_value'

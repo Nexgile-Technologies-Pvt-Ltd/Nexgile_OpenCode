@@ -201,7 +201,7 @@ export const StudioPastSample = z.strictObject({
 export type StudioPastSample = z.infer<typeof StudioPastSample>
 
 /** The id of a field in an object names the objects around it: `customer.country`. `values`: what it can be, when these are given. */
-export const StudioPastField = Named.extend({ type: z.string(), required: z.boolean(), values: z.array(z.string()) })
+export const StudioPastField = Named.extend({ type: z.string(), required: z.boolean(), values: z.array(z.string()), currency: z.string().optional() })
 export type StudioPastField = z.infer<typeof StudioPastField>
 
 export const StudioPastLooked = z.strictObject({

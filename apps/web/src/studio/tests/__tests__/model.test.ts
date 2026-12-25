@@ -7,7 +7,7 @@ import { namesIn } from '../FileCases'
 import { CASE_LISTS, placeOf, queryOf } from '../place'
 import { testsProblem } from '../problems'
 import { formOf, readingOf, startPlaces, wordsToExplain, wrongIn, type ReadingForm } from '../reading-form'
-import { asTyped, decisionWords, fieldsOf, fromPlaces, placesIn, typedValue, valueWords } from '../values'
+import { asTyped, decisionWords, fieldsOf, fromPlaces, placesIn, typedValue, understood, valueWords, whyNotTyped } from '../values'
 import { looked, REFUND_MODEL, SET } from './made-up'
 
 setupI18n()
@@ -53,10 +53,25 @@ describe('values', () => {
   test('typed: what does not fit is nothing, and never another value', () => {
     const cases: Array<[type: string, text: string, value: unknown]> = [
       ['integer', '12', 12], ['integer', ' -3 ', -3], ['integer', '1.5', undefined], ['integer', '1e3', undefined], ['integer', '9999999999999999', undefined], ['decimal', '1200.50', '1200.50'], ['decimal', '1,200', undefined], ['decimal', '.5', undefined],
-      ['date', '2027-02-15', '2027-02-15'], ['date', '15.02.2027', undefined], ['boolean', 'true', true], ['boolean', 'yes', undefined], ['array', '[1]', [1]], ['array', '{}', undefined], ['object', '{"a":1}', { a: 1 }], ['object', 'null', undefined], ['object', '{', undefined], ['string', '', ''], ['string', ' x ', ' x '],
+      ['date', '2027-02-15', '2027-02-15'], ['date', '15.02.2027', '2027-02-15'], ['date', '2027-02-30', undefined], ['boolean', 'true', true], ['boolean', 'yes', undefined], ['array', '[1]', [1]], ['array', '{}', undefined], ['object', '{"a":1}', { a: 1 }], ['object', 'null', undefined], ['object', '{', undefined], ['string', '', ''], ['string', ' x ', ' x '],
     ]
-    for (const [type, text, value] of cases) expect(typedValue(type, text), `${type} ${text}`).toEqual(value)
-    for (const [type, , value] of cases) if (value !== undefined) expect(typedValue(type, asTyped(value))).toEqual(value)
+    for (const [type, text, value] of cases) expect(typedValue({ type }, text), `${type} ${text}`).toEqual(value)
+    for (const [type, , value] of cases) if (value !== undefined) expect(typedValue({ type }, asTyped(value))).toEqual(value)
+  })
+  test('typed or copied as people write it: read as a cell of a decision table is, and the field shows what was understood', () => {
+    const euro = { type: 'decimal', currency: 'EUR' }
+    const cases: Array<[field: { type: string; currency?: string }, text: string, understood: string]> = [
+      [euro, '1.200,50 €', '1200.50'], [euro, '1,200.50', '1200.50'], [euro, 'EUR 1 200,50', '1200.50'], [euro, '1200.50\u200b', '1200.50'], [{ type: 'decimal' }, '0.125', '0.125'],
+      [{ type: 'integer' }, '1.200', '1200'], [{ type: 'integer' }, '\u221212', '-12'], [{ type: 'date' }, '31.12.2026', '2026-12-31'],
+    ]
+    for (const [field, text, value] of cases) expect([text, understood(field, text), asTyped(typedValue(field, text)), whyNotTyped(field, text)]).toEqual([text, value, value, null])
+    // what can mean two things, and what is no value: the text stays, with a sentence
+    for (const [field, text, why] of [
+      [euro, '5.000', '"5.000" can mean 5.0000 or 5000. Write one of the two.'], [euro, '5 USD', '"5 USD" is in USD, and this field is in EUR.'], [euro, '$5', '"$5" is in $, and this field is in EUR.'], [euro, 'five', null],
+      [{ type: 'date' }, '03/04/2027', '"03/04/2027" can mean 2027-04-03 or 2027-03-04. Write one of the two.'], [{ type: 'integer' }, '1.5', null],
+    ] as const) expect([understood(field, text), typedValue(field, text), whyNotTyped(field, text)]).toEqual([text, undefined, why])
+    // a text is a text, whatever it looks like
+    for (const type of ['string', 'time', 'boolean', 'array']) expect([understood({ type }, ' 1.200,50 €'), whyNotTyped({ type }, ' 1.200,50 €')]).toEqual([' 1.200,50 €', null])
   })
 })
 

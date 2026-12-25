@@ -173,7 +173,7 @@ function Decide({ client, params, one, fields, withRule, describedBy, place, onD
   const [isTouched, setTouched] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
-  const values = asked.map((field) => [field.id, (typed[field.id] ?? '') === '' ? undefined : typedValue(field.type, typed[field.id]!)] as const)
+  const values = asked.map((field) => [field.id, (typed[field.id] ?? '') === '' ? undefined : typedValue(field, typed[field.id]!)] as const)
   const isWrong = (field: string) => isTouched && chosen === 'other' && values.find(([name]) => name === field)?.[1] === undefined
 
   const save = async () => {

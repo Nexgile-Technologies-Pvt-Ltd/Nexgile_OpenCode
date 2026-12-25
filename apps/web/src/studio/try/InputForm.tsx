@@ -6,7 +6,7 @@ import { formatBytes } from '../../format'
 import { Notice, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { FOCUS } from '../changes/parts'
 import { FIELD, LABEL } from '../tests/parts'
-import type { Field } from '../tests/values'
+import { understood, type Field } from '../tests/values'
 import { asJson, draftOf, LARGEST_INPUT, LONGEST_TYPED, type InputDraft, type ReadInput, type Wrong } from './input'
 import { wrongWords } from './words'
 
@@ -132,7 +132,7 @@ function InputField({ id, field, value, wrong, disabled, onChange }: { id: strin
       ) : isText || isList ? (
         <textarea {...common} dir={isList ? 'ltr' : 'auto'} rows={linesOf(value)} value={value} onChange={change} className={`${FIELD} w-full resize-y py-1.5`} />
       ) : (
-        <input {...common} type={KINDS[type] ?? 'text'} inputMode={type === 'integer' ? 'numeric' : type === 'decimal' ? 'decimal' : undefined} dir="auto" autoComplete="off" value={value} onChange={change} className={`${FIELD} h-9 w-full`} />
+        <input {...common} type={KINDS[type] ?? 'text'} inputMode={type === 'integer' ? 'numeric' : type === 'decimal' ? 'decimal' : undefined} dir="auto" autoComplete="off" value={value} onBlur={() => { if (understood(field, value) !== value) onChange(understood(field, value)) }} onChange={change} className={`${FIELD} h-9 w-full`} />
       )}
       {wrong && <p id={`${id}-wrong`} className="text-label-sm text-destructive wrap-anywhere">{wrongWords(t, wrong, type)}</p>}
     </div>

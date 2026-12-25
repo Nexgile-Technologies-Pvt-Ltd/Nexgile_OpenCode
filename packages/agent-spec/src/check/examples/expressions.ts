@@ -66,6 +66,8 @@ export const EXPRESSION_EXAMPLES: readonly Example[] = [
       invoiceId: \${input.invoiceId}
     on_failure: continue
 `), { file: REFUND, path: 'steps[2].with.status' }),
+  one('like_thousands', 'five-and-not-five-thousand', approval('decimal(${input.amount}) > 5.000'), AT_APPROVAL),
+  one('odd_blank', 'a-blank-of-word', approval("decimal(${input.amount}) > 500 or ${input.invoiceId} == 'INV\u00a07'"), AT_APPROVAL),
   one('may_be_too_long', 'a-long-letter', swap(READER, 'letter: { type: string, maxLength: 20000 }', 'letter: { type: string, maxLength: 5000 }'), { file: REFUND, path: 'steps[0].with.letter' }),
   {
     code: 'never_filled', name: 'a-column-is-missing', base: 'refund', at: { file: CUSTOMER, path: 'call.columns' },

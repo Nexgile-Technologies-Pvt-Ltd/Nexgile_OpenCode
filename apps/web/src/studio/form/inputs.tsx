@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { textOfValue, valueOfText, type TextForm } from '@nexgile/agent-spec/forms'
 import type { Json } from '@nexgile/agent-spec/schema'
+import { withoutStrange } from '@nexgile/agent-spec/signs'
 import { FOCUS } from '../changes/parts'
 
 export const CONTROL = `w-full min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm ${FOCUS} aria-invalid:border-destructive disabled:opacity-60`
@@ -47,6 +48,12 @@ export interface TextInputProps extends ControlProps {
 /** Several lines end with a line break, as a file does. One line has it only where it stood before, so that a new word changes no other line. */
 export const withLastBreak = (text: string, before: string): string => (text !== '' && (text.includes('\n') || before.endsWith('\n')) ? `${text}\n` : text)
 
+/** What a field takes of the text in it. A copy from Word or a PDF brings signs along that nobody sees, and none of them is taken. */
+export function takenText(draft: string, before: string, form: TextForm | 'whole'): string {
+  const seen = withoutStrange(draft)
+  return form === 'whole' ? seen : form === 'lines' ? withLastBreak(seen.replace(/\s+$/, ''), before) : seen.trim()
+}
+
 export function TextInput({ id, value, form, example = EXAMPLES[form], most, isLong: isWhole = false, label, describedBy, isWrong, disabled, onCommit }: TextInputProps) {
   const { t } = useTranslation()
   /** What was written, and what the field said when the person began. */
@@ -69,7 +76,7 @@ export function TextInput({ id, value, form, example = EXAMPLES[form], most, isL
     if (draft === null) return
     // The field as it is now, for an answer that is refused
     setWritten({ text: draft, from: value })
-    const text = isWhole ? draft : form === 'lines' ? withLastBreak(draft.replace(/\s+$/, ''), value) : draft.trim()
+    const text = takenText(draft, value, isWhole ? 'whole' : form)
     if (text !== value && onCommit(text) === false) return
     setDraft(null)
   }

@@ -80,6 +80,7 @@ A whole number may stand where a number is expected. Nothing else is converted. 
 
 - An amount is a text in JSON (`"612.40"`), so that no digit is lost. A JSON number is refused. `decimal(…)` reads it exactly. `0.1 + 0.2 == 0.3` is true.
 - Up to 40 digits before and 30 after the point are exact. A longer number is an error.
+- `5.000` is five, and not five thousand as in half of Europe. Beside an amount of money the check warns about it (`like_thousands`), also in a limit, a budget and a row of a table. `5000.00` and `5.0000` are clear. `0.125` is too, and so are the currencies with three digits after the point, such as KWD.
 - `10 / 3` has no end. It can be compared and calculated with, but as a result it is an error: write `round(10 / 3, 2)`.
 - `round` works as on an invoice: a half goes away from zero.
 - When the schema says the currency of a field (`currency`, or `currency_field` for a field beside it), an amount cannot be compared with or added to one in another currency. Nothing is converted. An amount in EUR may be compared with a plain number: `${input.total} > 500`. The number then counts as an amount in EUR, also in the result: `min(${input.total}, 500)` is an amount in EUR, whichever of the two it is. If only the run knows the currency, compare it first: `${input.currency} == "EUR" and decimal(${input.total}) > 500`.

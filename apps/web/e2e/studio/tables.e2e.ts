@@ -209,6 +209,29 @@ test('a table comes from a spreadsheet and goes back into one', async ({ page, o
   await expect(page.locator('[data-written-how]')).toHaveCount(0)
 })
 
+test('a table from Word means what a person sees, and a file with a sign that nobody sees has a finding', async ({ page, org }) => {
+  const imports = tableWith(
+    'duty', 'country: { type: string }, amount: { type: string, format: decimal, currency: EUR }, shipped: { type: string, format: date }', ['country', 'amount', 'shipped'],
+    'by: { type: string }', ['{ id: only, when: { country: "DE\\u200b" }, then: { by: team } }'],
+  )
+  const project = await makeProject(page.request, org, 'From Word', [imports, approvers(ROWS)])
+  await page.goto(tablesPath(org, project, { rule: 'duty' }))
+  await checked(page)
+  // what came in a file stays as it is until somebody writes there, and in quotation marks it is seen that it is no plain text
+  expect((await cells(page, 'only'))[0]).toBe('"DE\u200b"')
+  await active(page).focus()
+  await paste(page, ['DE\u200b\t<\u00a01\u2009234,50\u00a0€\t> 31.\u00a012.\u00a02026\tte\u00adam', '„Trinidad, Tobago“, «\u00a0New\u00a0York\u00a0»\tany\t31\u201112\u20112026\tteam\u200b'].join('\r\n'))
+  await checked(page)
+  expect((await cells(page, 'only')).slice(0, 4)).toEqual(['DE', '< 1234.50', '> 2026-12-31', 'team'])
+  expect((await cells(page, 'row-1')).slice(0, 4)).toEqual(['"Trinidad, Tobago", New York', 'any', '2026-12-31', 'team'])
+  await expect(editor(page)).toHaveAttribute('data-table-errors', '0')
+  await saveBar(page).click()
+  await saved(page, 2)
+  const file = (await filesOf(page, org, project)).files.get('ontology/rules/duty.yaml')!
+  expect(file).toMatch(/^[\x20-\x7e\n]*$/)
+  expect(file).not.toContain('\\u')
+})
+
 test('holes, overlaps and rows that never decide have a way to them; a list and a second result', async ({ page, org }) => {
   const overlapping = [
     '{ id: small, when: { amount: { less: "1000.00" } }, then: { by: team } }',

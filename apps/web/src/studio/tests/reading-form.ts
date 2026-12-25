@@ -73,23 +73,25 @@ export function formOf({ proposal, fields }: Pick<StudioPastLooked, 'proposal' |
 /** The fields whose value was typed and does not fit: `input.amount`. */
 export function wrongIn(form: ReadingForm, fields: StudioPastLooked['fields']): string[] {
   return (['input', 'decision'] as const).flatMap((part) =>
-    fields[part].flatMap(({ id, type }) => {
+    fields[part].flatMap((field) => {
+      const { id } = field
       const source = form[part][id]
-      return source?.from === 'always' && typedValue(type, source.always) === undefined ? [`${part}.${id}`] : []
+      return source?.from === 'always' && typedValue(field, source.always) === undefined ? [`${part}.${id}`] : []
     }))
 }
 
 export function readingOf(form: ReadingForm, fields: StudioPastLooked['fields'], file: Pick<StudioPastLooked['file'], 'columns' | 'words'>): Record<string, unknown> {
   const sources = (part: 'input' | 'decision') =>
-    Object.fromEntries(fields[part].flatMap(({ id, type }): Array<[id: string, from: Record<string, unknown>]> => {
+    Object.fromEntries(fields[part].flatMap((field): Array<[id: string, from: Record<string, unknown>]> => {
+      const { id } = field
       const source = form[part][id]
       if (!source || source.from === 'nowhere') return []
-      if (source.from === 'always') return [[id, { always: typedValue(type, source.always) }]]
+      if (source.from === 'always') return [[id, { always: typedValue(field, source.always) }]]
       if (source.column === '') return []
       // the words of another column that was chosen before mean nothing here
       const there = new Set(file.words[file.columns.indexOf(source.column)])
       const words = Object.entries(source.words).flatMap(([word, typed]) => {
-        const value = typed === '' || !there.has(word) ? undefined : typedValue(type, typed)
+        const value = typed === '' || !there.has(word) ? undefined : typedValue(field, typed)
         return value === undefined ? [] : [[word, value]]
       })
       return [[id, { column: source.column, ...(words.length > 0 && { words: Object.fromEntries(words) }) }]]

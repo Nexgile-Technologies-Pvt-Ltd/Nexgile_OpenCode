@@ -6,7 +6,7 @@ import { formatNumber } from '../../format'
 import { RequestError } from '../../notifications/RequestError'
 import { Notice } from '../../pages/page-parts'
 import { testsProblem } from './problems'
-import { placesIn, valueWords, type Field, type Fields } from './values'
+import { placesIn, understood, valueWords, whyNotTyped, type Field, type Fields } from './values'
 
 export const FIELD = 'min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label outline-none focus-visible:ring-2 focus-visible:ring-accent aria-[invalid]:border-destructive'
 export const LABEL = 'text-label-sm font-medium text-secondary'
@@ -83,9 +83,12 @@ export function ValueField({ id, field, value, onChange, disabled, isWrong = fal
           {choices.map(([one, words]) => <option key={one} value={one}>{words}</option>)}
         </select>
       ) : (
-        <input {...common} type={field.type === 'date' ? 'date' : 'text'} dir="auto" value={value} onChange={(event) => onChange(event.target.value)} className={`${FIELD} h-9 w-full`} />
+        <input
+          {...common} type={field.type === 'date' ? 'date' : 'text'} dir="auto" value={value} onChange={(event) => onChange(event.target.value)}
+          onBlur={() => { if (understood(field, value) !== value) onChange(understood(field, value)) }} className={`${FIELD} h-9 w-full`}
+        />
       )}
-      {isWrong && <p id={`${id}-wrong`} className="text-label-sm text-destructive">{t(`studio.tests.wrong.${['integer', 'decimal', 'date'].includes(field.type) ? field.type : 'value'}`)}</p>}
+      {isWrong && <p id={`${id}-wrong`} className="text-label-sm text-destructive wrap-anywhere">{whyNotTyped(field, value) ?? t(`studio.tests.wrong.${['integer', 'decimal', 'date'].includes(field.type) ? field.type : 'value'}`)}</p>}
     </div>
   )
 }

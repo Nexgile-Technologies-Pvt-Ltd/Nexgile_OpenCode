@@ -4,7 +4,7 @@
  */
 import { checkData, type DataProblem, type ObjectData } from '@nexgile/agent-spec/schema'
 import { isGroup as isRecord, isText, isTyped } from '../unsent'
-import { asTyped, fromPlaces, placesIn, typedValue, type Field, type Fields } from '../tests/values'
+import { asTyped, fromPlaces, placesIn, typedValue, whyNotTyped, type Field, type Fields } from '../tests/values'
 
 export type InputDraft =
   | { as: 'fields'; typed: Readonly<Record<string, string>> }
@@ -36,6 +36,12 @@ function withGroups(schema: ObjectData, value: Fields): Fields {
   return all
 }
 
+/** Why a text is no value of its field: in the words of the package, when it has some. */
+const wrongAbout = (field: Field, text: string): Wrong => {
+  const said = whyNotTyped(field, text)
+  return said === null ? { why: 'kind' } : { text: said }
+}
+
 function valueOf(schema: ObjectData, fields: readonly Field[], draft: InputDraft): { value: unknown } | { ok: false; fields: Map<string, Wrong>; other: Wrong[] } {
   switch (draft.as) {
     case 'file': return { value: draft.value }
@@ -47,9 +53,9 @@ function valueOf(schema: ObjectData, fields: readonly Field[], draft: InputDraft
       }
     case 'fields': {
       // A field that nobody filled in is not there
-      const filled = fields.filter(({ id }) => (draft.typed[id] ?? '').trim() !== '').map(({ id, type }) => [id, typedValue(type, draft.typed[id]!)] as const)
+      const filled = fields.filter(({ id }) => (draft.typed[id] ?? '').trim() !== '').map((field) => [field.id, typedValue(field, draft.typed[field.id]!)] as const)
       const wrong = filled.filter(([, value]) => value === undefined)
-      if (wrong.length > 0) return { ok: false, fields: new Map(wrong.map(([id]) => [id, { why: 'kind' }])), other: [] }
+      if (wrong.length > 0) return { ok: false, fields: new Map(wrong.map(([id]) => [id, wrongAbout(fields.find((field) => field.id === id)!, draft.typed[id]!)])), other: [] }
       return { value: withGroups(schema, fromPlaces(filled)) }
     }
   }
@@ -91,7 +97,7 @@ export function draftOf(fields: readonly Field[], value: unknown, name: string):
 export function asJson(fields: readonly Field[], draft: InputDraft): string {
   if (draft.as === 'json') return draft.text
   if (draft.as === 'file') return JSON.stringify(draft.value, null, 2)
-  const filled = fields.filter(({ id }) => (draft.typed[id] ?? '').trim() !== '').map(({ id, type }) => [id, typedValue(type, draft.typed[id]!)] as const)
+  const filled = fields.filter(({ id }) => (draft.typed[id] ?? '').trim() !== '').map((field) => [field.id, typedValue(field, draft.typed[field.id]!)] as const)
   return JSON.stringify(fromPlaces(filled.filter(([, value]) => value !== undefined)), null, 2)
 }
 

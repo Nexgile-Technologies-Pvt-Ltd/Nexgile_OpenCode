@@ -9,6 +9,7 @@ import type { DataSchema } from '../schema/data.ts'
 import { PACKAGE_LIMITS } from '../schema/limits.ts'
 import { type Cell, type Row, RowSchema, type Rule, type Table } from '../schema/rules.ts'
 import { guessWriting } from '../make-tests/past/read-cell.ts'
+import { asSeen, nameOfSign, strangeIn } from '../signs/index.ts'
 import { numbersIn, readCondition, readResult, writeCondition, writeResult, type Writing } from './cell-text.ts'
 import { type CheckedRule, checkRule, type RuleProblem } from './rule.ts'
 import { columnsIn, columnsOf, newNames, sidesOf, type TableColumn, withNames } from './columns.ts'
@@ -83,6 +84,9 @@ const isSameType = (one: DataSchema | undefined, other: DataSchema): boolean => 
   const typeOf = ({ title: _title, description: _description, ...type }: DataSchema) => JSON.stringify(type)
   return one !== undefined && (one === other || typeOf(one) === typeOf(other))
 }
+
+/** All texts in a value. */
+const textsIn = (value: unknown): string => (typeof value === 'string' ? value : typeof value === 'object' && value !== null ? Object.values(value).map(textsIn).join('\n') : '')
 
 /** Stands for a condition with a mistake: the check of the table then takes its row as one that may fit. */
 const UNKNOWN: Cell = { expr: '' }
@@ -165,6 +169,13 @@ export function readDraft(rule: RuleWithTable, draft: TableDraft, options: Table
   }
   errors.forEach((problem) => place(problem, 'error'))
   warnings.forEach((problem) => place(problem, 'warning'))
+  // the check of the package refuses such a file by its line, and here is the cell
+  for (const [row, { when, then }] of [...judged.rows.entries(), ...(otherwise ? [['otherwise', { when: {}, then: otherwise }] as const] : [])]) {
+    columns.forEach(({ kind, name }, column) => {
+      const [strange] = strangeIn(textsIn(kind === 'input' ? own<Json>(when, name) : own(then, name)))
+      if (strange && !mistakes.some((one) => one.row === row && one.column === column)) mistakes.push({ row, column, severity: 'warning', code: 'wrong', message: `Here is a sign that nobody sees (${nameOfSign(strange.sign)}), and with it this is another text. Write it again with the keyboard.` })
+    })
+  }
   const isRight = problem === null && mistakes.every(({ severity }) => severity !== 'error')
   const check = checkTable({ input, table: judged }, options)
   // a condition that nobody could read is a mistake already, and none that calculates
@@ -242,7 +253,8 @@ function headOf(columns: readonly TableColumn[], cells: readonly string[]): (num
  * columns in its first row, each column goes to its own place, and a row with a name that the table knows takes the place of that row.
  */
 export function paste(columns: readonly TableColumn[], draft: TableDraft, at: { row: number; column: number }, sheet: ReadonlyArray<readonly string[]>, { writing = {} }: PasteOptions = {}): Pasted {
-  const head = headOf(columns, sheet[0] ?? [])
+  // the names of the columns and of the rows come from the same document as the cells
+  const head = headOf(columns, (sheet[0] ?? []).map(asSeen))
   const lines = head ? sheet.slice(1) : sheet
   // the note stands to the right of the last column
   const beside = (place: number): number | 'note' | null => (place < columns.length ? place : place === columns.length ? NOTE : null)
@@ -257,12 +269,12 @@ export function paste(columns: readonly TableColumn[], draft: TableDraft, at: { 
   const changed: string[] = []
   const idAt = head?.indexOf(ID) ?? -1
   const places = new Map(rows.map(({ id }, index) => [id, index]))
-  const fresh = newRowIds(rows.map(({ id }) => id).concat(idAt < 0 ? [] : lines.map((cells) => cells[idAt] ?? '')), lines.length)
+  const fresh = newRowIds(rows.map(({ id }) => id).concat(idAt < 0 ? [] : lines.map((cells) => asSeen(cells[idAt] ?? '').trim())), lines.length)
   let leftOut = 0
   let unclear = 0
   let next = head && idAt >= 0 ? rows.length : Math.min(at.row, rows.length)
   lines.forEach((cells) => {
-    const given = idAt < 0 ? '' : (cells[idAt] ?? '').trim()
+    const given = idAt < 0 ? '' : asSeen(cells[idAt] ?? '').trim()
     const known = places.get(given)
     const place = known ?? next++
     const id = known !== undefined ? given : (rows[place]?.id ?? (given === '' ? fresh.shift()! : given))
@@ -272,7 +284,7 @@ export function paste(columns: readonly TableColumn[], draft: TableDraft, at: { 
     cells.forEach((cell, index) => {
       const to = placeOf(index)
       if (to === null) leftOut += cell.trim() === '' ? 0 : 1
-      else if (to === 'note') note = cell.trim()
+      else if (to === 'note') note = asSeen(cell).trim()
       else if (to !== 'id') {
         texts[to] = tidied(columns[to]!, cell, way)
         if (isUnclear(columns[to]!, cell, way)) unclear++

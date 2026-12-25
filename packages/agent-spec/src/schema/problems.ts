@@ -6,6 +6,7 @@
  */
 import { z } from 'zod'
 import { PACKAGE_LIMITS } from './limits.ts'
+import { nameWritten } from '../signs/index.ts'
 
 export type ProblemPath = (string | number)[]
 
@@ -125,7 +126,7 @@ function unknownFieldSentence(name: string, known: readonly string[]): string {
   const hint = Object.hasOwn(UNKNOWN_FIELD_HINTS, name) ? ` ${UNKNOWN_FIELD_HINTS[name]}` : ''
   const near = hint ? undefined : nearest(name, known)
   const fields = !hint && !near && known.length > 0 ? ` Possible here: ${known.join(', ')}.` : ''
-  return `There is no field "${shorten(name).replace(/\s/g, ' ')}" here.${near ? ` Did you mean "${near}"?` : ''}${hint}${fields}`
+  return `There is no field "${nameWritten(shorten(name)).replace(/\s/g, ' ')}" here.${near ? ` Did you mean "${near}"?` : ''}${hint}${fields}`
 }
 
 type Issue = z.core.$ZodIssue

@@ -20,11 +20,24 @@ describe('amounts', () => {
   test.each([['1,234.56', '1234.56'], ['1234.5', '1234.5'], ['1.234', '1.234'], ['1,234', '1234'], ['1.234,56', null], ['12,34', null]])('%s with a dot', (text, expected) => expect(plainNumber(text, US)).toBe(expected))
 
   test('with a currency: the one of the field, none, and another one', () => {
-    for (const text of ['1.234,56 €', '€ 1.234,56', 'EUR 1.234,56', '1.234,56 EUR', '$ 1.234,56', ' 1.234,56 ']) expect(value(text, AMOUNT)).toBe('1234.56')
+    for (const text of ['1.234,56 €', '€ 1.234,56', 'EUR 1.234,56', '1.234,56 EUR', ' 1.234,56 ']) expect(value(text, AMOUNT)).toBe('1234.56')
     expect(value('-€5,00', AMOUNT)).toBe('-5.00')
     expect(value('CHF 12,00', AMOUNT)).toBe('not_readable: "CHF 12,00" is in CHF, and this field is in EUR.')
-    expect(value('12,00 £', AMOUNT)).toBe('not_readable: "12,00 £" is in GBP, and this field is in EUR.')
+    expect(value('12,00 £', AMOUNT)).toBe('not_readable: "12,00 £" is in £, and this field is in EUR.')
+    // many countries have a dollar, and those with the euro have none
+    expect(value('$ 1.234,56', AMOUNT)).toBe('not_readable: "$ 1.234,56" is in $, and this field is in EUR.')
+    for (const currency of ['USD', 'AUD', undefined]) expect(value('$ 1.234,56', { type: 'string', format: 'decimal', ...(currency && { currency }) })).toBe('1234.56')
     expect(value('viel', AMOUNT)).toBe('not_readable: "viel" is no amount in the form 1.234,56.')
+  })
+
+  test('signs that nobody sees are no part of a number, a day or a word of a list, and a free text keeps them', () => {
+    expect(value('\ufeff1.234,56\u200b', AMOUNT)).toBe('1234.56')
+    expect(value('31.\u00a012.\u00a02026\u200e', { type: 'string', format: 'date' })).toBe('2026-12-31')
+    expect(value('zurück\u200b'.normalize('NFD'), { type: 'string', enum: ['Zurück'] })).toBe('Zurück')
+    expect(value('ja\u200b', { type: 'boolean' })).toBe(true)
+    // what the business system wrote is the case that is tested
+    expect(value('DE\u200b', { type: 'string' })).toBe('DE\u200b')
+    expect(value('["a\u00a0b"]', { type: 'array', items: { type: 'string' } })).toEqual(['a\u00a0b'])
   })
 
   test('a number of a JSON file, and one whose digits are lost', () => {
@@ -121,6 +134,7 @@ describe('formulas are never worked out, and never kept as a value', () => {
 test('how a file writes numbers and days is proposed, and it says when no value tells', () => {
   expect(guessWriting(['1.234,56', '7,00', '31.12.2026', 'text'])).toEqual({ decimal: ',', days: 'dmy', isSure: { decimal: true, days: true } })
   expect(guessWriting(['1,234.56', '12/31/2026'])).toEqual({ decimal: '.', days: 'mdy', isSure: { decimal: true, days: true } })
+  expect(guessWriting(['1.234,56\u200b', '31.\u00a012.\u00a02026\ufeff'])).toEqual({ decimal: ',', days: 'dmy', isSure: { decimal: true, days: true } })
   expect(guessWriting(['1.234', '03/04/2026'])).toEqual({ decimal: '.', days: 'ymd', isSure: { decimal: false, days: false } })
   expect(guessWriting(['7,50', '7.50']).isSure.decimal).toBe(false)
   expect(guessWriting([12, null, undefined, '2026-01-02'])).toMatchObject({ days: 'ymd', isSure: { days: true } })

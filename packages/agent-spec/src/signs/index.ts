@@ -91,6 +91,15 @@ export const nameOfSign = (sign: string): string => `U+${sign.codePointAt(0)!.to
 /** The text with each sign that nobody sees written out by `write`: as `[U+202E]`. */
 export const written = (text: string, write: (sign: string) => string = (sign) => `[${nameOfSign(sign)}]`): string => partsOf(text).map((part) => (part.isUnseen ? write(part.text) : part.text)).join('')
 
+/** The same for a name, in which a blank of another width looks like the one of the keyboard: `[U+00A0]rounds`. */
+export const nameWritten = (name: string): string => written(name).replace(/[^\P{Zs} ]/gu, (blank) => `[${nameOfSign(blank)}]`)
+
+/**
+ * What a person sees in a text that they copied: without the strange signs, every blank as the one of the keyboard, every end of a line as
+ * one, and each letter as one sign (a PDF and a Mac write "ü" as "u" and two dots).
+ */
+export const asSeen = (text: string): string => withoutStrange(text.replace(/\r\n?|[\u000b\u000c\u0085\u2028\u2029]/g, '\n')).replace(/\p{Zs}/gu, ' ').normalize('NFC')
+
 /** Letters that have the same picture as a Latin letter, in Cyrillic and in Greek. */
 const LIKE_LATIN = 'аеорсухіјѕԁһԛԝӏАВЕКМНОРСТУХІЈЅԌԚԜӀοАΑΒΕΖΗΙΚΜΝΟΡΤΥΧϲϹϳͿ'
 const WORDS = /[\p{L}\p{M}\p{N}]+/gu

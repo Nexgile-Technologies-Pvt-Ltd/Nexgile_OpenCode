@@ -14,6 +14,7 @@ import { shown } from './problem.ts'
 import type { ExprProblem } from './problem.ts'
 import { commonType, valuesIn, whatMayLack, whyNotInto, whyTooLong } from './schema-types.ts'
 import { sizeOf, TOO_LARGE } from './size.ts'
+import { likeThousands } from './thousands.ts'
 import { writeReference } from './tree.ts'
 import type { Reference } from './tree.ts'
 import { BOOLEAN, WHOLE, sayType } from './types.ts'
@@ -224,6 +225,9 @@ export function checkValue(json: Json, types: ExprTypes, into?: DataSchema): Val
       }
     }
     if (schema) for (const problem of checkData(schema, value)) complain(problem.code === 'wrong_value' ? 'wrong_value' : 'wrong_type', problem.message, [...path, ...problem.path])
+    const isAmount = typeof value === 'string' && schema?.type === 'string' && schema.format === 'decimal' && (schema.currency ?? schema.currency_field) !== undefined
+    const thousands = isAmount ? likeThousands(value, schema.currency) : null
+    if (thousands) found.warnings.push({ code: 'like_thousands', message: thousands, from: 0, to: 0, path })
     if (typeof value === 'string') found.warnings.push(...notationWarnings(value, types).map((warning) => ({ ...warning, path })))
     const type: ExprType = typeof value === 'string' ? { kind: 'text', oneOf: [value] } : typeof value === 'number' ? WHOLE : typeof value === 'boolean' ? BOOLEAN : UNKNOWN
     return { checked: { kind: 'fixed', json: value }, type }

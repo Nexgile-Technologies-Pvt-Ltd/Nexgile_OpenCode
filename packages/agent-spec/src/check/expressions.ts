@@ -33,6 +33,8 @@ const FIXES: Record<ExprCode, string> = {
   may_be_too_long: 'write the same length in both schemas',
   never_filled: 'name the column that the field comes from, or take the field out of the output',
   too_many_values: 'hand on only the fields that a later step uses',
+  odd_blank: 'write the text again with the keyboard',
+  like_thousands: 'write the amount with two digits after its point',
   missing: 'add the missing value',
   wrong_value: 'write another value',
   division_by_zero: 'divide by something else than zero',

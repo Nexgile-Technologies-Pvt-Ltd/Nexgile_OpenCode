@@ -2,6 +2,7 @@ import { placesOfAll, readPackage, type PackageFiles, type PackageMemory, type R
 import { checkExpressions } from '../places/index.ts'
 import type { CedarEngine } from '../policy/index.ts'
 import type { Problem } from '../schema/index.ts'
+import { amountsLikeThousand } from './amounts.ts'
 import { CODES } from './codes.ts'
 import { Conditions } from './conditions.ts'
 import { checkDocuments } from './documents.ts'
@@ -82,7 +83,7 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
   const brokenOrders = checkOrder(known, conditions, add)
   conditions.report(add)
   const consequences = new Consequences(known, brokenOrders)
-  for (const problem of inExpressions) {
+  for (const problem of [...inExpressions, ...amountsLikeThousand(pkg)]) {
     if (consequences.follows(problem)) continue
     const { code, severity, file, path, message } = problem
     if (isLeftOut(severity)) continue

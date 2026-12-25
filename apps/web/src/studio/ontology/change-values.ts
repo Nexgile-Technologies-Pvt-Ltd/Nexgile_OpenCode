@@ -1,4 +1,5 @@
 /** The single values of an entry, for a form that changes them one by one (ONT-6). Who wants to add or take out a part writes the entry as text. */
+import { withoutStrange } from '@nexgile/agent-spec/signs'
 import type { StudioMapKind } from '@nexgile/platform-client'
 import { isGroup, isText } from '../unsent'
 
@@ -65,13 +66,13 @@ export function withValue(content: Content, path: ValuePath, value: unknown): Co
   return { ...content, [name]: next }
 }
 
-/** What somebody typed, as the kind of value that stood there. Null: it cannot be one. */
+/** What somebody typed, as the kind of value that stood there, and without signs that nobody sees. Null: it cannot be one. */
 export function typedAs(before: EntryValue['value'], text: string): { value: string | number | boolean | null } | null {
   if (typeof before === 'number') {
-    const digits = text.trim()
+    const digits = withoutStrange(text).trim()
     return /^-?\d+$/.test(digits) && Number.isSafeInteger(Number(digits)) ? { value: Number(digits) } : null
   }
-  return { value: before === null && text === '' ? null : text }
+  return { value: before === null && text === '' ? null : withoutStrange(text) }
 }
 
 /** One value that somebody wrote anew: as it was typed, or yes or no. */

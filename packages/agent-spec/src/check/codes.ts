@@ -225,6 +225,7 @@ export const CODES = codes({
     why: 'Who approves reads "Pay ${input.amount} euros back", and a model gets "${input.letter}" and not the letter.',
   },
 
+
   TABLE_CASE_WITHOUT_ROW: {
     group: 'tables', severity: 'warning',
     says: 'No row of a decision table fits some cases, and the table does not say what happens then.',
@@ -302,6 +303,8 @@ export const EXPRESSION_CODES = {
   other_notation: 'A reference is written as in another tool, such as `{{input.letter}}`, and stays in the text. A warning.',
   may_be_missing: 'A value may be missing, and the run would stop. A warning.',
   may_be_too_long: 'A text or a list can be longer than the one who gets it takes, and a long one stops the run. A warning.',
+  odd_blank: 'A text in a comparison has a blank that is not the one of the keyboard, as Word puts it there. It fits only a text that has it too. A warning.',
+  like_thousands: 'An amount of money has three digits after its point, such as `5.000`. That is five here, and five thousand in half of Europe. A warning.',
   never_filled: 'A read of a table has a field in its output that no column gives, so it is never there. A warning.',
   too_many_values: 'Steps hand on what the steps before them gave, more than once each, and the result grows larger than a whole file can be.',
   missing: 'Something that is needed here gets no value.',

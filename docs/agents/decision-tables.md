@@ -48,13 +48,16 @@ can stand in it: a text, one of a few values, an amount, a whole number, a day, 
 | `not (DE, AT)`, `!= DE` | everything else |
 | `>= 1000 and < 5000`, `[1000, 5000)`, `1000 to 5000` | from one end to the other. A round bracket leaves the end out |
 | `${input.amount} > ${input.limit}` | what the expression says. One without `${` begins with `expr:` |
-| `"any"` | in quotation marks: exactly this text |
+| `"any"`, `„any“`, `« any »` | in quotation marks of any kind: this text. In straight ones it counts with every sign in it |
 
 - **An empty condition is a mistake** until somebody says `any`. A person who forgot a cell and a person who meant "everything" look the
   same otherwise. **Write "any" into them** fills all of them at once.
 - **What can mean two things is asked and never guessed.** `1.234` is more than a thousand in Germany and a little more than one in England,
   and `3/4/2027` is a day in March or in April. The page asks once for the whole table. Before that it looks at the other cells of the same
   paste: a table with `1.234,50` in it is written the German way, and one with `12/31/2027` the American way.
+- **A cell means what a person sees in it.** Word, a web page and a PDF put signs into a text that nobody sees, and blanks of another width.
+  A cell is read without them: `DE` is `DE`, wherever it comes from. Whoever means such a sign puts the text in straight quotation marks.
+  In a file that came another way, [the check refuses them](checks.md#unseen_sign).
 - **A formula stays a text.** `=1+1` from a spreadsheet is the text `=1+1`. Nothing calculates it, here or in a run.
 - A result that is a list is written with commas between its values. A text with a comma in it stands in quotation marks:
   `ann, "Lee, Jo"`.

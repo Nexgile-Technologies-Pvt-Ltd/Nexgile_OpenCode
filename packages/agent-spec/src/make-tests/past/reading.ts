@@ -69,6 +69,8 @@ export interface FieldPlace {
   required: boolean
   /** The only values that are possible, when these are given. */
   values: string[]
+  /** Of an amount of money, when the shape says it. */
+  currency?: string
 }
 
 /** The fields of a shape in their order, those of an object in it by their places. A list is one field. */
@@ -77,7 +79,7 @@ export function fieldPlaces({ properties, required = [] }: ObjectData, around: P
     const title = one.title ?? name
     const at = around ? { id: `${around.id}.${name}`, title: `${around.title}: ${title}`, required: around.required && required.includes(name) } : { id: name, title, required: required.includes(name) }
     if (one.type === 'object' && Object.keys(one.properties).length > 0) return fieldPlaces(one, at)
-    return [{ ...at, type: one.type === 'string' ? (one.format ?? one.type) : one.type, values: one.type === 'string' ? (one.enum ?? []) : [] }]
+    return [{ ...at, type: one.type === 'string' ? (one.format ?? one.type) : one.type, values: one.type === 'string' ? (one.enum ?? []) : [], ...(one.type === 'string' && one.currency !== undefined && { currency: one.currency }) }]
   })
 }
 
