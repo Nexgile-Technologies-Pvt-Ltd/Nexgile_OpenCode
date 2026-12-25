@@ -96,6 +96,18 @@ test('AC1: a Commenter comments with Ctrl+Alt+M; an Editor sees it within 1 s, o
 
   // The Commenter: select the words, Ctrl+Alt+M, write, post
   await selectText(commenter, WORDS)
+  // the menu beside the selected words goes with them when what loads above moves the text (dev39)
+  const menu = commenter.locator('[data-selection-menu]')
+  await expect(menu).toBeVisible()
+  const top = (await menu.boundingBox())!.y
+  await commenter.evaluate(() => {
+    const later = document.createElement('style')
+    later.id = 'e2e-moved'
+    later.textContent = '.ProseMirror { padding-top: 90px !important }'
+    document.head.append(later)
+  })
+  await expect.poll(async () => Math.round((await menu.boundingBox())!.y - top)).toBeGreaterThan(60)
+  await commenter.evaluate(() => document.getElementById('e2e-moved')?.remove())
   await commenter.keyboard.press('Control+Alt+KeyM')
   const form = commenter.locator('[data-new-comment]')
   await expect(form).toBeVisible()

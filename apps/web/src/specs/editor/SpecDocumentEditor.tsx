@@ -666,18 +666,9 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, co
   useEffect(() => {
     if (!editor) return
     let had = false
-    const read = () => {
-      const { from, to, empty } = editor.state.selection
-      if (empty) {
-        if (had) {
-          had = false
-          onSelection(null)
-          setPlace(null)
-        }
-        return
-      }
-      had = true
-      onSelection({ from, to, text: editor.state.doc.textBetween(from, to, '\n', ' ').slice(0, SELECTION_TEXT_MAX) })
+    let shown = false
+    const putMenu = (to: number) => {
+      shown = true
       const box = area.current?.getBoundingClientRect()
       try {
         const end = editor.view.coordsAtPos(to)
@@ -686,10 +677,34 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, co
         setPlace({ top: 0, left: 0 })
       }
     }
+    const hideMenu = () => {
+      shown = false
+      setPlace(null)
+    }
+    const read = () => {
+      const { from, to, empty } = editor.state.selection
+      if (empty) {
+        if (had) {
+          had = false
+          onSelection(null)
+          hideMenu()
+        }
+        return
+      }
+      had = true
+      onSelection({ from, to, text: editor.state.doc.textBetween(from, to, '\n', ' ').slice(0, SELECTION_TEXT_MAX) })
+      putMenu(to)
+    }
     // the menu lies on the text: it goes while the person writes elsewhere, such as the comment on these words, and comes back with the caret
     const elsewhere = (event: FocusEvent) => {
-      if (event.target instanceof Node && !area.current?.contains(event.target)) setPlace(null)
+      if (event.target instanceof Node && !area.current?.contains(event.target)) hideMenu()
     }
+    // what loads later (the marks behind the rules, a picture) moves the selected text, such as the suggestion that a
+    // link opens: the menu goes with it, below the words and not on them
+    const moved = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => {
+      if (shown && !editor.isDestroyed) putMenu(editor.state.selection.to)
+    })
+    if (area.current) moved?.observe(area.current)
     editor.on('selectionUpdate', read)
     editor.on('focus', read)
     document.addEventListener('focusin', elsewhere)
@@ -697,6 +712,7 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, co
       editor.off('selectionUpdate', read)
       editor.off('focus', read)
       document.removeEventListener('focusin', elsewhere)
+      moved?.disconnect()
     }
   }, [editor, onSelection])
 
