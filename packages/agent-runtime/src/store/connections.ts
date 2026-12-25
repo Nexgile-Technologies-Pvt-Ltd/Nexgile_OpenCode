@@ -101,3 +101,8 @@ export async function deleteSecret(tx: AreaTx, name: string): Promise<boolean> {
       and not exists (select 1 from connections where area_id = ${tx.area} and secret = ${name}) and not exists (select 1 from triggers where area_id = ${tx.area} and secret = ${name}) returning name`
   return rows.length > 0
 }
+
+/** Deletes the value that the Runtime itself keeps, also while a connection needs it: an administrator takes back what somebody else may know. */
+export async function deleteStoredSecret(tx: AreaTx, name: string): Promise<boolean> {
+  return (await sqlOf(tx)`delete from secrets where area_id = ${tx.area} and name = ${name} and source = 'stored' returning name`).length > 0
+}

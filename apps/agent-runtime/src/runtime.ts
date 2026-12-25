@@ -10,7 +10,7 @@ import type { Network } from '@nexgile/agent-runtime/http'
 import type { PostgresApprovals, PostgresQuestions } from '@nexgile/agent-runtime/people'
 import type { CheckOptions, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
-import type { AreaSecrets } from '@nexgile/agent-runtime/secrets'
+import type { AreaSecrets, KeptSecrets } from '@nexgile/agent-runtime/secrets'
 import type { StopSwitches, StoredStops } from '@nexgile/agent-runtime/stops'
 import type { EventDoor, Starts } from '@nexgile/agent-runtime/triggers'
 import type { Store } from '@nexgile/agent-runtime/store'
@@ -32,6 +32,8 @@ export interface Runtime {
   readonly engine: PostgresEngine
   /** The secrets of each area, for whoever has to sign in to a system at this moment. */
   readonly secrets: AreaSecrets
+  /** Those of them that administrators give to the Runtime itself. It shows who gave one, and never the value. */
+  readonly keptSecrets: KeptSecrets
   /** The connections of each area to its business systems. For runs, only the gateway calls them. */
   readonly connectors: Connectors
   /** The accounts of people in these systems, for what is done in their name. */

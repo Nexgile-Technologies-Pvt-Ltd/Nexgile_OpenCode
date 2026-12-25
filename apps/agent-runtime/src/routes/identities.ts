@@ -1,11 +1,11 @@
 /** Who acts in an area, who answers for it, and which connections it may use. docs/agents/identities.md says what follows from it. */
 import { missingFor } from '@nexgile/agent-runtime/identity'
-import { getPersonInArea } from '@nexgile/agent-runtime/store'
+import { listConnections } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { HttpError } from '../http/errors.ts'
 import { Id, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
-import { personOf } from './people.ts'
+import { ChangedBy, namesIn, personOf } from './people.ts'
 
 const KIND = z.enum(['agent', 'workflow'])
 /** An agent, or a workflow whose steps call a system themselves. */
@@ -35,26 +35,24 @@ export const identityRoutes = [
           /** `sponsor_gone`: it works until `pausesAt`. `paused`: its runs wait. */
           state: z.enum(['active', 'sponsor_gone', 'paused']),
           pausesAt: Time.nullable(),
-          changedBy: z.object({ id: z.string(), /** Null: it was no person. */ name: z.string().nullable() }),
+          changedBy: ChangedBy,
           changedAt: Time,
         }),
       ),
       /** Several act with one account, so the business system cannot say who did what. */
       shared: z.array(Shared),
-      /** Of the active packages: whoever uses a connection and may not. Their calls are refused. */
+      /** Of the active packages: whoever uses a connection and may not. Their calls are refused. In an area for tests, nobody needs an identity. */
       missing: z.array(Key.extend({ title: z.string(), connections: z.array(z.string()) })),
     }),
     async handle({ runtime, area }) {
       const [{ identities, shared }, packages] = await Promise.all([runtime.identities.list(area), runtime.releases.inUse(area, { active: true })])
-      const names = await runtime.store.inArea(area, async (tx) => {
-        const all = new Map<string, string | null>()
-        for (const { changedBy } of identities) if (!all.has(changedBy)) all.set(changedBy, (await getPersonInArea(tx, changedBy))?.name ?? null)
-        return all
-      }, 'identities.names')
+      const isForTests = runtime.settings.areas.some(({ id, forTests }) => id === area && forTests)
+      const open = isForTests ? (await runtime.store.inArea(area, (tx) => listConnections(tx), 'identities.open')).map(({ name }) => name) : []
+      const names = await namesIn(runtime, area, identities.map(({ changedBy }) => changedBy))
       return {
         identities: identities.map(({ sponsor, sponsorName, sponsorIsHere, changedBy, sponsorGoneAt: _, ...rest }) => ({ ...rest, sponsor: { id: sponsor, name: sponsorName, isHere: sponsorIsHere }, changedBy: { id: changedBy, name: names.get(changedBy) ?? null } })),
         shared,
-        missing: missingFor(packages, identities),
+        missing: missingFor(packages, identities, open),
       }
     },
   }),

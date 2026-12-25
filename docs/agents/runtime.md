@@ -145,7 +145,7 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `….secret` | when it signs in, secret | Where the key, the token or the password lies: a file, a variable, a key service, or `stored` in the Runtime ([secrets.md](secrets.md#where-a-secret-can-lie)). A changed secret works without a restart |
 | `areas.<id>.events.<start>` | no | With which secret another system signs the events that [start a workflow](starts.md#with-a-signature). `<start>` is the package, the workflow and the id of the start, such as `refunds.refund.order-returned` |
 | `areas.<id>.releasesFolder` | no | A folder whose releases are [installed by themselves](releases.md#four-ways-to-install) |
-| `areas.<id>.forTests` | no | `true`: an area for trying things out. It also takes a release without a test report, and drafts from Studio when `studio.orders` has them. Give it no connection to a system with real work |
+| `areas.<id>.forTests` | no | `true`: an area for trying things out. It also takes a release without a test report, and drafts from Studio when `studio.orders` has them. Agents there use its connections [without an identity](identities.md#where-nothing-is-real). Give it no connection to a system with real work |
 | `areas.<id>.roles` | yes | Who has which role, by group or by email address. At least an administrator |
 
 An area that is taken out of the file is closed at the next start: nothing new starts in it, and its record stays. A connection that is taken out is gone at the next start, with where its secret is. A secret that cannot be read stops the calls of its connection and not the program; the log says so at the start (`connection_secret_missing`). Several programs on one database must have the same settings.
@@ -229,7 +229,7 @@ development:
 
 - **It is reached from this machine alone.** With any other address in `listen` or `address` it does not start.
 - **There is no sign-in service**, and `signIn` is refused. Who opens `<address>/sign-in/development?key=<key>` picks which of the `people` they are. The roles of an area name them by address, as everybody else. A program sends `person` and `key` as a form to the same address and gets the cookie of a session. Without the key, nobody is told who there is.
-- **Everything is a test.** Every area takes a release without a test report, as with `forTests`. `GET /api/v1/me` says `"development": true`.
+- **Everything is a test.** Every area takes a release without a test report, and lets an agent without an identity use its connections, as with `forTests`. `GET /api/v1/me` says `"development": true`.
 - **The rules for people hold.** Who starts a run may not approve what it does. That is why there are three people.
 - **It takes only a database of its own:** an empty one, or one that it made itself. The database of a Runtime in which people work, and one with the tables of another program, are refused before anything in them changes. `database.ownerUrl` is needed. A Runtime without `development` refuses the database of one with it.
 

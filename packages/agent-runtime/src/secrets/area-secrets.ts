@@ -146,7 +146,7 @@ export class AreaSecrets {
   }
 }
 
-function clean(text: string): ReadSecret {
+export function clean(text: string): ReadSecret {
   const value = text.replace(/[\r\n]+$/, '')
   if (value === '') throw new SecretUnreadable('not_there', 'Its value is empty.')
   return { value, wasCut: value !== text }

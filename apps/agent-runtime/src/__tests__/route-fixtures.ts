@@ -47,6 +47,14 @@ async function ownAccounts({ runtime: { store, clock } }: Program, more: { conne
   return name
 }
 
+/** A connection in the area whose secret an administrator has given. */
+async function storedSecret({ runtime: { store, clock, keptSecrets } }: Program): Promise<string> {
+  const name = `ledger-${crypto.randomUUID()}`
+  await store.inArea('finance', (tx) => putConnection(tx, { name, kind: 'http', settings: { url: 'https://ledger.example.com', sign_in: 'bearer' }, secret: name, by: 'test', at: clock.now() }))
+  await keptSecrets.put('finance', name, 'made-up', { kind: 'person', id: 'mia' })
+  return name
+}
+
 const decidesFor = new WeakMap<Program, Map<string, Promise<string>>>()
 /** A run whose decision the people with this role look at again. */
 async function decidedRun(program: Program, reviewer = 'finance-head'): Promise<string> {
@@ -114,6 +122,9 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'studio.releases': { who: EVERY_ROLE, status: 200, request: at('/api/v1/areas/finance/studio/releases') },
   // this Runtime is not connected, so Studio has none for it
   'studio.install': { who: ['operator'], status: 404, request: at(`/api/v1/areas/finance/studio/releases/${'a'.repeat(64)}/install`) },
+  'connections.list': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/connections') },
+  'connections.put_secret': { who: ['administrator'], keys: false, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await storedSecret(program)}/secret`, body: { value: 'made-up' } }) },
+  'connections.remove_secret': { who: ['administrator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/connections/${await storedSecret(program)}/secret` }) },
   'my_connections.list': { who: 'any_role', keys: false, status: 200, request: async (program) => (await ownAccounts(program), { path: '/api/v1/areas/finance/my-connections' }) },
   'my_connections.connect': { who: 'any_role', keys: false, status: 303, request: async (program) => ({ path: `/api/v1/areas/finance/my-connections/${await ownAccounts(program)}/connect` }) },
   'my_connections.take_back': { who: 'any_role', keys: false, status: 204, request: async (program, roles) => ({ path: `/api/v1/areas/finance/my-connections/${await ownAccounts(program, { connectedBy: roles })}` }) },

@@ -37,7 +37,7 @@ areas:
 | `state` | `active` or `revoked` |
 | `validFrom`, `validUntil` | Optional, with a zone: `"2027-01-31T00:00:00Z"`. Outside of this time nothing new is installed with the key. What is installed stays |
 | `areas.<id>.releasesFolder` | A folder whose releases are installed by themselves |
-| `areas.<id>.forTests` | `true`: the area takes a release without a test report too, and activates one whatever its report says |
+| `areas.<id>.forTests` | `true`: the area takes a release without a test report too, and activates one whatever its report says. An agent there needs [no identity](identities.md#where-nothing-is-real) |
 
 The settings are read when the program starts.
 

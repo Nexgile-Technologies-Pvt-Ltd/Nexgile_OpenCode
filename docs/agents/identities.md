@@ -25,6 +25,12 @@ PUT /api/v1/areas/finance/identities/agent/refunds/refund-agent
 
 Each change stands in the record of the area, with the person who made it.
 
+## Where nothing is real
+
+In an area with [`forTests`](runtime.md#settings), nobody has to give an identity first. Whoever has none may use each connection of the area by its own name, so a new package and a draft from Studio work at once. An agent that has an identity has there what the identity says, and nothing else: so you can try out what you will give it in the area with real work.
+
+This is one more reason to give such an area no connection to a system with real work. In every other area the rule holds without exception.
+
 ## An account of its own
 
 The business system knows only accounts. When two agents use the same one, it cannot say who of them did what, and each has the rights of both. This is allowed, and the operators are told (`identity.shared_account`).

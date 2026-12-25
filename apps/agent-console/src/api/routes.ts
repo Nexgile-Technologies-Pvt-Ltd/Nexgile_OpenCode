@@ -133,6 +133,66 @@ export interface ApiRoutes {
       }
     }
   }
+  /** The connections of the area to its business systems, where the secret of each lies, and which one still waits for its value. No secret is in the answer. */
+  'connections.list': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      connections: Array<{
+        name: string
+        kind: string
+        pausedAt: string | null
+        isOfPeople: boolean
+        secret: {
+          source: "stored" | "file" | "environment" | "vault" | "aws" | "azure"
+          kept: {
+            changedBy: {
+              id: string
+              name: string | null
+            }
+            changedAt: string
+            hasOldKey: boolean
+          } | null
+        } | null
+      }>
+      unused: Array<{
+        changedBy: {
+          id: string
+          name: string | null
+        }
+        changedAt: string
+        hasOldKey: boolean
+        name: string
+      }>
+    }
+  }
+  /** Gives the Runtime the secret of a connection with `secret: stored`, or another one in its place. The next call signs in with it. Nobody can read it back. */
+  'connections.put_secret': {
+    params: {
+      area: string
+      connection: string
+    }
+    query: undefined
+    body: {
+      value: string
+    }
+    answer: {
+      wasCut: boolean
+    }
+  }
+  /** The Runtime forgets the secret that an administrator gave it. Calls that need it do not leave until there is another one. */
+  'connections.remove_secret': {
+    params: {
+      area: string
+      connection: string
+    }
+    query: undefined
+    body: undefined
+    answer: null
+  }
   /** The business systems that agents use with the account of the person they work for, and whether you have connected yours. */
   'my_connections.list': {
     params: {
@@ -2365,6 +2425,9 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'sign_in.end': { method: 'POST', path: '/sign-out', roles: null },
   'me.get': { method: 'GET', path: '/api/v1/me', roles: null },
   'area.get': { method: 'GET', path: '/api/v1/areas/{area}', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
+  'connections.list': { method: 'GET', path: '/api/v1/areas/{area}/connections', roles: ['builder', 'operator', 'auditor', 'administrator'] },
+  'connections.put_secret': { method: 'PUT', path: '/api/v1/areas/{area}/connections/{connection}/secret', roles: ['administrator'] },
+  'connections.remove_secret': { method: 'DELETE', path: '/api/v1/areas/{area}/connections/{connection}/secret', roles: ['administrator'] },
   'my_connections.list': { method: 'GET', path: '/api/v1/areas/{area}/my-connections', roles: ['*'] },
   'my_connections.connect': { method: 'POST', path: '/api/v1/areas/{area}/my-connections/{connection}/connect', roles: ['*'] },
   'my_connections.take_back': { method: 'DELETE', path: '/api/v1/areas/{area}/my-connections/{connection}', roles: ['*'] },

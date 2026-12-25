@@ -11,6 +11,7 @@ import type { StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { listAreas, type Store } from '@nexgile/agent-runtime/store'
 import { errorWords, type Log } from './log.ts'
 import type { Part } from './parts.ts'
+import type { Settings } from './settings.ts'
 
 const SWEEP_EVERY_MS = 60_000
 
@@ -30,6 +31,7 @@ export interface GatewayInProgram {
 }
 
 interface Base {
+  settings: Pick<Settings, 'areas'>
   store: Store
   releases: GatewayParts['packages']
   record: StoredRunRecord
@@ -42,10 +44,11 @@ interface Base {
   clock: Clock
 }
 
-export function createGateway({ store, releases, record, approvals, content, stops, connectors, personAccess, log, clock }: Base, others: OtherParts = NOT_BUILT): GatewayInProgram {
+export function createGateway({ settings, store, releases, record, approvals, content, stops, connectors, personAccess, log, clock }: Base, others: OtherParts = NOT_BUILT): GatewayInProgram {
   const closing = new AbortController()
+  const facts = new StoredFacts(store, { isForTests: (areaId) => settings.areas.some(({ id, forTests }) => id === areaId && forTests) })
   const ledger = new PostgresLedger({ store, now: () => clock.now(), onChange: attemptEvents(record, store) })
-  const gateway = new Gateway({ ...others, packages: releases, policy: createPolicyDecider({ packages: releases }), facts: new StoredFacts(store), stops, connectors, personAccess, content, approvals, ledger, record, clock, log }, { closing: closing.signal })
+  const gateway = new Gateway({ ...others, packages: releases, policy: createPolicyDecider({ packages: releases }), facts, stops, connectors, personAccess, content, approvals, ledger, record, clock, log }, { closing: closing.signal })
   return { gateway, ledger, part: gatewayPart({ gateway, ledger, store, log, clock }, closing) }
 }
 

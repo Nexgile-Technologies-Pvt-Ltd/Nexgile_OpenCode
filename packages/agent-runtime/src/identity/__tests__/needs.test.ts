@@ -42,4 +42,6 @@ test('what is missing is what an identity does not have, by its package, kind an
     { kind: 'workflow', package: 'refunds', id: 'refund', title: 'Refund a customer', connections: ['ledgerly'] },
   ])
   expect(missingFor([], [])).toEqual([])
+  // in an area for tests: whoever has no identity may use what the area has
+  expect(missingFor([pkg], [has('second-agent', {})], ['ledgerly'])).toEqual([{ ...agent('refund-agent'), connections: ['own-access'] }, { ...agent('second-agent'), connections: ['ledgerly'] }])
 })

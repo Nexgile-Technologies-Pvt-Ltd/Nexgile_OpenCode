@@ -70,7 +70,7 @@ areas:
 | --- | --- |
 | `studio.address` | The one address that the Runtime calls. It follows no redirect to another one. Without it the program calls no Studio |
 | `studio.orders` | `releases`: hear which releases the organisation has. `try`: run a draft once. `tests`: run the tests of a draft. Without the setting: `[releases]`. With `[]`, Studio hears how the Runtime is and can ask for nothing |
-| `areas.<id>.forTests` | Drafts run only in such an area. A draft is not signed and nobody approved it, so give the area connections to test systems and none to a system with real work |
+| `areas.<id>.forTests` | Drafts run only in such an area. A draft is not signed and nobody approved it, and it may use every connection of the area. So give the area connections to test systems and none to a system with real work |
 
 The program says that it takes `try` and `tests` when it has the part that runs them. This version has none yet.
 

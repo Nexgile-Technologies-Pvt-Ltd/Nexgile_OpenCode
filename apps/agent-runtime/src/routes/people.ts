@@ -3,12 +3,13 @@
  * What the settings give, only the settings and the sign-in service take away.
  */
 import { addAreaEvent } from '@nexgile/agent-runtime/record'
-import { findPeople, getPerson, giveRole, listAreaPeople, rolesOf, takeRole } from '@nexgile/agent-runtime/store'
+import { findPeople, getPerson, getPersonInArea, giveRole, listAreaPeople, rolesOf, takeRole } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import type { Caller } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
 import { Id, RoleName, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
+import type { Runtime } from '../runtime.ts'
 
 const PAGE = 500
 
@@ -16,6 +17,20 @@ const PAGE = 500
 export function personOf(caller: Caller): { kind: 'person'; id: string } {
   if (caller.kind !== 'person') throw new HttpError('forbidden', 'Only a person who is signed in may do this, and no access key.')
   return { kind: 'person', id: caller.id }
+}
+
+export const ChangedBy = z.object({ id: z.string(), /** Null: it was no person. */ name: z.string().nullable() })
+
+/** The names of the people behind these ids, for whoever changed something. */
+export async function namesIn({ store }: Pick<Runtime, 'store'>, area: string, ids: readonly string[]): Promise<Map<string, string>> {
+  const names = new Map<string, string>()
+  await store.inArea(area, async (tx) => {
+    for (const id of new Set(ids)) {
+      const person = await getPersonInArea(tx, id)
+      if (person) names.set(id, person.name)
+    }
+  }, 'people.names')
+  return names
 }
 
 export const peopleRoutes = [

@@ -112,6 +112,8 @@ export class MadeUpObservations implements Observations {
 }
 
 export interface GatewayWorld {
+  /** The areas in which things are tried. */
+  testAreas: Set<string>
   people: PeopleWorld
   gateway: Gateway
   parts: GatewayParts
@@ -153,7 +155,8 @@ export async function gatewayWorld(): Promise<GatewayWorld> {
   const keys = { current: 'test', keys: new Map([['test', new Uint8Array(32).fill(7)]]) }
   const record = new StoredRunRecord({ store: t.store, clock, keys })
   const observations = new MadeUpObservations()
-  const stored = new StoredFacts(t.store)
+  const testAreas = new Set<string>()
+  const stored = new StoredFacts(t.store, { isForTests: (areaId) => testAreas.has(areaId) })
   const finance = new MadeUpFinance()
   const trace: string[] = []
   const broken = new Set<string>()
@@ -173,6 +176,7 @@ export async function gatewayWorld(): Promise<GatewayWorld> {
 
   const ledger = new PostgresLedger({ store: t.store, now: clock.now, onChange: attemptEvents(watched('record', record), t.store) })
   const world: GatewayWorld = {
+    testAreas,
     people,
     ledger,
     record,

@@ -168,6 +168,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   putSecret: { call: (tx) => store.putSecret(tx, { name: 'desk-key', source: 'environment', reference: 'DESK_KEY', by: 'p', at }), answer: 1 },
   getSecret: { call: (tx) => store.getSecret(tx, 'desk-key'), answer: null },
   listSecrets: { call: (tx) => store.listSecrets(tx), answer: [] },
+  deleteStoredSecret: { call: (tx) => store.deleteStoredSecret(tx, 'free-key'), answer: false },
   deleteSecret: { call: (tx) => store.deleteSecret(tx, 'free-key'), answer: false },
   // observations.ts
   addObservation: {
@@ -199,6 +200,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   endToolLook: { call: (tx) => store.endToolLook(tx, 'service-desk', { ok: false, at }), answer: 1 },
   // identities.ts: the same agent is another one in another area
   putIdentity: { call: (tx) => store.putIdentity(tx, { ...AGENT, sponsor: PERSON, until: '2027-01-31', connections: { 'service-desk': 'other' }, by: 'p', at }), answer: undefined },
+  hasIdentity: { call: (tx) => store.hasIdentity(tx, AGENT), answer: false },
   deleteIdentity: { call: (tx) => store.deleteIdentity(tx, AGENT), answer: false },
   listIdentities: { call: (tx) => store.listIdentities(tx), answer: [] },
   listAccounts: { call: (tx) => store.listAccounts(tx, 'refunds'), answer: [] },

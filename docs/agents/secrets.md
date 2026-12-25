@@ -34,13 +34,33 @@ areas:
 | `{ vault: secret/data/finance/ledger#key }` | HashiCorp Vault or OpenBao: the path and the field. With version 2 of the engine, `data/` stands behind the name of the engine | once a minute |
 | `{ aws: finance/ledger }` | AWS Secrets Manager. `finance/ledger#key` is one field of a secret with JSON | once a minute |
 | `{ azure: finance-ledger }` | Azure Key Vault | once a minute |
-| `stored` | The Runtime's database, encrypted with a key of `encryptionKeys`. An administrator of the area gives the value to the Runtime | at each call |
+| `stored` | The Runtime's database, encrypted with a key of `encryptionKeys`. An administrator of the area [gives the value to the Runtime](#give-a-secret-to-the-runtime) | at each call |
 
 - A changed secret works without a restart and without a new release.
 - A line break at the end of a value is a common mistake with files. It is cut, and the operators of the area are told.
 - A stored secret opens only under its name and in its area. Somebody who copies its bytes to another row of the database gets nothing. When a key of `encryptionKeys` is replaced, the older one has to stay in the settings until each secret is stored again.
 
 The secrets with which other systems sign their events lie in the same places, but not in the database ([starts.md](starts.md#with-a-signature)).
+
+## Give a secret to the Runtime
+
+For a connection with `secret: stored`, the settings name no place. An administrator of the area gives the value, signed in as a person:
+
+```sh
+PUT /api/v1/areas/finance/connections/ledger/secret
+{ "value": "…" }
+```
+
+| Request | Does | Who |
+| --- | --- | --- |
+| `GET /api/v1/areas/<area>/connections` | The connections of the area and where the secret of each lies. For a stored one: who gave it and when, or `"kept": null` while it still waits for its value | Builder, operator, auditor, administrator |
+| `PUT …/connections/<connection>/secret` | Keeps the value, or another one in its place. The next call signs in with it. `"wasCut": true`: it ended with a line break, which was cut | Administrator, signed in as a person |
+| `DELETE …/connections/<connection>/secret` | The Runtime forgets the value. Calls that need it do not leave until there is another one | Administrator, signed in as a person |
+
+- **Nobody reads it back.** No answer, no line of the log and no entry of the record holds the value or a part of it. The record of the area says who gave or deleted one.
+- **An administrator gives a value and never a place.** For a connection whose settings name a file, a variable or a key service, the request is refused. So nobody can point a connection to a file of the server through the API.
+- `"hasOldKey": true` says that a value is encrypted with an older one of the `encryptionKeys`. Give it again before you take that key out of the settings.
+- `unused` lists values that no connection needs any more, because the settings do not name it now. Delete them. When the settings name a connection with this name again, it uses the value that is still there.
 
 ## How the Runtime gets into a key service
 
@@ -66,6 +86,7 @@ The call does not leave, and the operators of the area get an entry that says wh
 
 ## For developers
 
+- `runtime.keptSecrets` takes the values that administrators give, and shows who gave them.
 - `runtime.secrets.read(areaId, name)` is the only way to a secret of an area in the program. `look` does the same and tells nobody.
 - `localSecrets` reads what the installation itself needs, such as the key of a model: `{ env: NAME }` or `{ file: /path }`.
 - `packages/agent-runtime/src/testing/key-services.ts` holds a made-up Vault, AWS Secrets Manager and Azure Key Vault that answer as their documentation says.

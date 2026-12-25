@@ -51,6 +51,10 @@ export async function listIdentities(tx: AreaTx): Promise<IdentityRow[]> {
   return all(rows).map((row) => ({ ...row, connections: JSON.parse(row.connections) as IdentityRow['connections'] }))
 }
 
+export async function hasIdentity(tx: AreaTx, { kind, package: pkg, id }: IdentityKey): Promise<boolean> {
+  return (await sqlOf(tx)`select 1 from identities where area_id = ${tx.area} and kind = ${kind} and package = ${pkg} and id = ${id}`).length > 0
+}
+
 /** Every connection that somebody of a package may use, for the question before each call. */
 export async function listAccounts(tx: AreaTx, packageName: string): Promise<Array<Omit<IdentityKey, 'package'> & { connection: string; account: string }>> {
   return all(await sqlOf(tx)<Omit<IdentityKey, 'package'> & { connection: string; account: string }>`

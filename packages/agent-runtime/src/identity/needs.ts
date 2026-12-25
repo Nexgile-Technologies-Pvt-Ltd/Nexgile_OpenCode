@@ -28,11 +28,15 @@ export function needsOf(pkg: AgentPackage): AccessNeed[] {
   return needs.map((need) => ({ ...need, connections: [...new Set(need.connections)].sort() })).filter(({ connections }) => connections.length > 0)
 }
 
-/** What is left of the needs of these packages: those that have no identity, or one without a connection that they use. */
-export function missingFor(packages: readonly AgentPackage[], identities: ReadonlyArray<IdentityKey & Pick<IdentityRow, 'connections'>>): AccessNeed[] {
+/**
+ * What is left of the needs of these packages: those that have no identity, or one without a connection that they use. `open`: the
+ * connections of an area for tests, which whoever has no identity may use there.
+ */
+export function missingFor(packages: readonly AgentPackage[], identities: ReadonlyArray<IdentityKey & Pick<IdentityRow, 'connections'>>, open: readonly string[] = []): AccessNeed[] {
   const has = new Map(identities.map(({ kind, package: pkg, id, connections }) => [JSON.stringify([kind, pkg, id]), connections]))
   return packages.flatMap(needsOf).flatMap((need) => {
-    const connections = need.connections.filter((name) => !Object.hasOwn(has.get(JSON.stringify([need.kind, need.package, need.id])) ?? {}, name))
+    const own = has.get(JSON.stringify([need.kind, need.package, need.id]))
+    const connections = need.connections.filter((name) => (own ? !Object.hasOwn(own, name) : !open.includes(name)))
     return connections.length === 0 ? [] : [{ ...need, connections }]
   })
 }

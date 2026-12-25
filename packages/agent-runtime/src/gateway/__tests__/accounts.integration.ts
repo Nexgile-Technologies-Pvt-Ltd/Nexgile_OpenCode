@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { ActionRequest, RunScope, StopQuestion } from '../../contracts/index.ts'
 import { sweepArea } from '../../ledger/index.ts'
-import { deleteIdentity, type IdentityKey, putIdentity } from '../../store/index.ts'
+import { deleteIdentity, type IdentityKey, putConnection, putIdentity } from '../../store/index.ts'
 import { openConnections } from '../../store/testing/index.ts'
 import { refundsPackage } from './package.ts'
 import { book, codeOf, type GatewayWorld, gatewayWorld, STOP } from './world.ts'
@@ -16,6 +16,7 @@ beforeAll(async () => {
 afterAll(() => w.drop())
 beforeEach(async () => {
   Object.assign(w, { stop: () => null, package: refundsPackage() })
+  w.testAreas.clear()
   Object.assign(w.finance, { next: [], readsFail: null, onWrite: () => {} })
   await w.people.sql`delete from identities`
   await openConnections(w.people.t.store, 'finance', w.package)
@@ -85,6 +86,62 @@ describe('an agent without the right to a connection', () => {
     expect(codeOf(await w.gateway.act(book(scope)))).toBe('refused unavailable')
     w.broken.clear()
     expect(w.finance.writes).toEqual([])
+  })
+})
+
+describe('in an area for tests', () => {
+  const twoSystems = () => {
+    w.package.connections!.connections['ledgerly-reports'] = { ...w.package.connections!.connections.ledgerly! }
+    w.package.reads['get-refund']!.connection = 'ledgerly-reports'
+    w.restart()
+  }
+  const connect = (name: string, area = 'finance') => w.people.t.store.inArea(area, (tx) => putConnection(tx, { name, kind: 'http', settings: {}, by: 'test', at: new Date('2027-01-04T09:00:00Z') }))
+  beforeEach(async () => {
+    await w.people.sql`delete from identities`
+    await w.people.sql`delete from connections`
+  })
+  afterAll(async () => {
+    await w.people.sql`delete from connections`
+  })
+
+  test('an agent and a workflow without an identity use the connections of the area by their names, and nothing that the area does not have', async () => {
+    twoSystems()
+    await connect('ledgerly')
+    await connect('ledgerly-reports', 'sales')
+    expect(codeOf(await w.gateway.act(book(scope)))).toBe('refused no_access')
+    w.testAreas.add('finance')
+    expect(await w.gateway.act(book(scope))).toMatchObject({ code: 'no_access', message: 'Nobody of this package may use the system "ledgerly-reports" in this area, and it is needed here.' })
+    expect(called()).toEqual({ writes: [], reads: [] })
+    await connect('ledgerly-reports')
+    w.finance.next = ['loses_answer', 'books']
+    expect(codeOf(await w.gateway.act(book(scope)))).toBe('done')
+    expect(codeOf(await w.gateway.act(book(scope, { agentId: null })))).toBe('done')
+    expect(called().writes).toEqual(['ledgerly', 'ledgerly'])
+    expect(new Set(called().reads)).toEqual(new Set(['ledgerly-reports']))
+  })
+
+  test('one with an identity has only what it says, also when that is nothing, and its neighbor is not held by it', async () => {
+    await connect('ledgerly')
+    w.testAreas.add('finance')
+    await give(AGENT, {})
+    expect(codeOf(await w.gateway.act(book(scope)))).toBe('refused no_access')
+    await give(AGENT, { ledgerly: 'ledgerly-of-agent' })
+    expect(codeOf(await w.gateway.act(book(scope)))).toBe('done')
+    expect(codeOf(await w.gateway.act(book(scope, { agentId: 'second-agent' })))).toBe('done')
+    expect(called().writes).toEqual(['ledgerly-of-agent', 'ledgerly'])
+    // the check of its action asks a system that it was not given: that goes through what the area has
+    twoSystems()
+    await connect('ledgerly-reports')
+    w.finance.reads.length = 0
+    w.finance.next = ['loses_answer']
+    expect(codeOf(await w.gateway.act(book(scope)))).toBe('done')
+    expect(new Set(called().reads)).toEqual(new Set(['ledgerly-reports']))
+  })
+
+  test('says nothing about any other area', async () => {
+    await connect('ledgerly')
+    w.testAreas.add('sales')
+    expect(codeOf(await w.gateway.act(book(scope)))).toBe('refused no_access')
   })
 })
 

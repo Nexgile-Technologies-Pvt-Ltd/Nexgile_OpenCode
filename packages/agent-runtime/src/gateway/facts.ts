@@ -1,13 +1,16 @@
 /** The facts of `GatewayFacts`, from the database of the Runtime. Each is read again for every request: an answer of a second ago is no permission. */
 import type { RunScope } from '../contracts/index.ts'
-import { type AreaTx, FINAL_RUN_STATES, getArea, getObservations, getPersonInArea, getRelease, getRun, isRunMarked, listAccounts, listEntryStates, makerOfStart, type RunRow, type RunState, type Store } from '../store/index.ts'
+import { type AreaTx, FINAL_RUN_STATES, getArea, getObservations, getPersonInArea, getRelease, getRun, hasIdentity, isRunMarked, listAccounts, listConnections, listEntryStates, makerOfStart, type RunRow, type RunState, type Store } from '../store/index.ts'
 import type { Accounts, GatewayFacts, NamedEntry, PersonFacts, RunFacts } from './parts.ts'
 
 /** A workflow starts another one, which starts another one, five levels deep (RTM-3). */
 const MOST_LEVELS = 10
 
 export class StoredFacts implements GatewayFacts {
-  constructor(private readonly store: Store) {}
+  constructor(
+    private readonly store: Store,
+    private readonly settings: { /** An area for trying things out, as the settings say it. */ isForTests(areaId: string): boolean } = { isForTests: () => false },
+  ) {}
 
   run(areaId: string, runId: string): Promise<RunFacts | null> {
     return this.store.inArea(areaId, async (tx) => {
@@ -34,9 +37,20 @@ export class StoredFacts implements GatewayFacts {
 
   async accounts(areaId: string, packageName: string, who: { kind: 'agent' | 'workflow'; id: string }): Promise<{ own: Accounts; others: Accounts }> {
     const [own, others] = [new Map<string, string>(), new Map<string, string>()]
-    for (const { kind, id, connection, account } of await this.store.inArea(areaId, (tx) => listAccounts(tx, packageName), 'gateway.accounts')) {
+    const isForTests = this.settings.isForTests(areaId)
+    const { accounts, open, isKnown } = await this.store.inArea(areaId, async (tx) => ({
+      accounts: await listAccounts(tx, packageName),
+      open: isForTests ? (await listConnections(tx)).map(({ name }) => name) : [],
+      isKnown: isForTests && (await hasIdentity(tx, { ...who, package: packageName })),
+    }), 'gateway.accounts')
+    for (const { kind, id, connection, account } of accounts) {
       if (kind === who.kind && id === who.id) own.set(connection, account)
       else if (!others.has(connection)) others.set(connection, account)
+    }
+    // where things are tried, nobody has to give an agent its identity first. One that has an identity has nothing beside it
+    for (const name of open) {
+      if (!isKnown) own.set(name, name)
+      if (!others.has(name)) others.set(name, name)
     }
     return { own, others }
   }
