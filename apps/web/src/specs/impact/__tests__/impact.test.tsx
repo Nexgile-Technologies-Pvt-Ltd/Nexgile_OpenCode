@@ -228,6 +228,8 @@ test('lines of a rule that no other code can use, such as settings, are not call
   expect(ofRule).toContain('Nothing at these lines can be used by other code')
   expect(ofRule).not.toContain('Check the spelling')
   expect(at({ origin: 'name' })).toContain('The code has nothing of this name. Check the spelling.')
+  // a design links a page or a setting that is there: the index has none of these
+  expect(at({ origin: 'file', name: 'web/static/orders.html' })).toContain('it is not there yet, or it is of a kind that the index does not read')
 })
 
 test('a name that the repositories that answered do not have was looked at, although another one is missing', () => {

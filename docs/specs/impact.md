@@ -70,6 +70,7 @@ The report names every part that is missing, and shows the rest:
 | The code graph is being built, is off, or the repository is too large | See [code-uses.md](code-uses.md). |
 | The code is newer than its graph | The next report after the graph was built has the rest. |
 | There is more than a report holds | More than 200 starts, or more code than one answer takes. |
+| The code index has nothing about this file | The design names a file that is still to be written, or one that the index does not read, such as a page (`.html`) or a setting (`.yml`). Nothing starts from it. |
 
 One thing the report does not name: a call on something whose type the code does not say, as is usual in Python
 (`self._tariffs.tariff_of(line)`), has no link in the code graph and is not followed. The [Uses page](code-uses.md) of the routine lists

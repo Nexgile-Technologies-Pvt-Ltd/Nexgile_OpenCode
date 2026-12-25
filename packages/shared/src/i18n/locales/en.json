@@ -15962,7 +15962,7 @@
   "specs.impact.starts.chooseLabel": "This one: {{name}}, {{what}}, {{place}}",
   "specs.impact.starts.example": "employees.salary",
   "specs.impact.starts.file": "The design names this file.",
-  "specs.impact.starts.fileNotFound": "The code has no such file yet.",
+  "specs.impact.starts.fileNotFound": "The code index has nothing about this file: it is not there yet, or it is of a kind that the index does not read, such as a page or a setting.",
   "specs.impact.starts.found_one": "{{direct}} uses it directly, {{total}} in all.",
   "specs.impact.starts.found_other": "{{direct}} use it directly, {{total}} in all.",
   "specs.impact.starts.full": "A report starts from {{max}} names at most. Remove one to add another.",
