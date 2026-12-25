@@ -4,6 +4,9 @@
  */
 export * from './cases.ts'
 export * from './engine-tests.ts'
+export * from './ledger-tests.ts'
 export * from './manual-clock.ts'
 export * from './memory-engine.ts'
+export * from './memory-ledger-rig.ts'
+export * from './memory-ledger.ts'
 export * from './memory-rig.ts'
