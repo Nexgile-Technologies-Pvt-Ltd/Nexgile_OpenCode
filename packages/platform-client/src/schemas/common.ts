@@ -15,6 +15,8 @@ export const BIDI_CONTROLS = /[\u202A-\u202E\u2066-\u2069]/
 export const BIDI_CONTROLS_MESSAGE = 'must not contain bidirectional control characters'
 /** True when `value` holds none of `BIDI_CONTROLS`. */
 export const noBidiControls = (value: string): boolean => !BIDI_CONTROLS.test(value)
+/** A file's own name without them, for a form that sends the name nobody typed. */
+export const withoutBidiControls = (value: string): string => value.replace(/[\u202A-\u202E\u2066-\u2069]/g, '')
 
 export const Id = z.uuid()
 
@@ -90,3 +92,4 @@ export const ExternalLinkTitle = z
   .min(1)
   .max(200)
   .regex(/^[^\p{Cc}]*$/u, { message: 'must not contain control characters' })
+  .refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE })

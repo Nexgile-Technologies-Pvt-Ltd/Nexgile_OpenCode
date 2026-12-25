@@ -30,7 +30,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 
 const MiB = 1024 * 1024
 const GiB = 1024 * MiB
@@ -281,7 +281,7 @@ export const CodeImportVersionDetail = CodeImportVersion.extend({
 })
 export type CodeImportVersionDetail = z.infer<typeof CodeImportVersionDetail>
 
-const FileName = z.string().trim().min(1).max(255).regex(/^[^\p{Cc}/\\]*$/u, { message: 'must be a file name' })
+const FileName = z.string().trim().min(1).max(255).regex(/^[^\p{Cc}/\\]*$/u, { message: 'must be a file name' }).refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE })
 
 export const CodeImportUploadBody = z.strictObject({
   fileName: FileName,
@@ -307,7 +307,7 @@ export const CodeImportUpload = z.strictObject({
 export type CodeImportUpload = z.infer<typeof CodeImportUpload>
 
 /** A name in one line. */
-const Named = z.string().trim().min(1).max(CODE_UPLOAD_LIMITS.nameChars).regex(/^[^\p{Cc}\p{Zl}\p{Zp}]*$/u, { message: 'must be one line' })
+const Named = z.string().trim().min(1).max(CODE_UPLOAD_LIMITS.nameChars).regex(/^[^\p{Cc}\p{Zl}\p{Zp}]*$/u, { message: 'must be one line' }).refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE })
 
 export const CodeUploadVersionBody = z.strictObject({
   /** What this version of the code is called: the message of its commit. */

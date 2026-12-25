@@ -46,7 +46,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 import { KnowledgeOriginalPlace } from './knowledge-originals.ts'
 import { FEATURE_RULE_LIMITS } from './specs-feature-rules.ts'
 import { isOddityKind, OPEN_POINT_KINDS, OPEN_POINT_STATES, RULE_FIX_STAGES, RULE_VERDICTS } from './specs-open-point-kinds.ts'
@@ -117,7 +117,7 @@ export const OPEN_POINT_KEY_PATTERN = /^OP-[1-9][0-9]{0,8}$/
 
 const MULTI_LINE = /^(?:[^\p{Cc}]|[\t\n\r])*$/u
 const text = (max: number) => z.string().trim().min(1).max(max).regex(MULTI_LINE, { message: 'must not contain control characters other than line breaks and tabs' })
-const Title = z.string().trim().min(1).max(L.titleChars).regex(/^[^\p{Cc}]*$/u, { message: 'must be one line' })
+const Title = z.string().trim().min(1).max(L.titleChars).regex(/^[^\p{Cc}]*$/u, { message: 'must be one line' }).refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE })
 /** An empty text is no text. */
 const textOrNull = (max: number) =>
   z

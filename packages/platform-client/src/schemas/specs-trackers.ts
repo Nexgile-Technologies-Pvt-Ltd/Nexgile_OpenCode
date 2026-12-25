@@ -23,7 +23,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 import { KNOWLEDGE_CONNECTION_LIMITS, TRACKER_CONNECTION_KINDS } from './knowledge-connections.ts'
 import { WORK_ITEM_STATUSES, WorkItemDate, type WorkItemStatus } from './specs-work-items.ts'
 
@@ -341,7 +341,7 @@ export type TrackerMappingResult = z.infer<typeof TrackerMappingResult>
 
 /** `set`: how this set of the organisation would fill the page; nothing is kept. */
 export const TrackerMappingQuery = z.strictObject({ set: Id.optional() })
-const SetName = z.string().trim().min(1).max(TRACKER_LIMITS.mappingSetNameChars).regex(/^[^\p{Cc}]*$/u, 'must not contain control characters')
+const SetName = z.string().trim().min(1).max(TRACKER_LIMITS.mappingSetNameChars).regex(/^[^\p{Cc}]*$/u, 'must not contain control characters').refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE })
 /** `saveAs`: also as a set with this name, which every project of the organisation can use; one of the same name is replaced. */
 export const TrackerMappingBody = z.strictObject({ mapping: TrackerMapping, saveAs: SetName.optional() })
 export type TrackerMappingBody = z.infer<typeof TrackerMappingBody>

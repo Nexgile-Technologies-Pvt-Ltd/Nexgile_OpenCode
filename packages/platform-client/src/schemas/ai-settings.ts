@@ -28,7 +28,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 
 /** Connections an organisation may hold. */
 export const AI_CONNECTIONS_PER_ORG = 50
@@ -98,7 +98,7 @@ const NoControl = /^[^\u0000-\u001f\u007f]+$/
 export const AiConnectionSlug = z.string().regex(AI_CONNECTION_SLUG, 'lower-case letters, digits and -, starting with a letter or digit, at most 40 characters')
 export const AiModelId = z.string().min(1).max(200).regex(/^[^\s\u0000-\u001f\u007f]+$/, 'no spaces or control characters')
 export const AiPresetId = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/, 'a provider preset id')
-const AiConnectionName = z.string().trim().min(1).max(100).regex(NoControl, 'no control characters')
+const AiConnectionName = z.string().trim().min(1).max(100).regex(NoControl, 'no control characters').refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE })
 const AiBaseUrl = z.string().min(1).max(2048)
 export const AiApiKey = z
   .string()

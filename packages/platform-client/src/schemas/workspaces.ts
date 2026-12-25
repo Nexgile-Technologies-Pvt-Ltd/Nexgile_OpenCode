@@ -22,7 +22,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id, Page, PageQuery, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Page, PageQuery, Timestamp } from './common.ts'
 
 export const WORKSPACE_STATES = ['pending', 'provisioning', 'starting', 'running', 'stopping', 'stopped', 'failed', 'deleting', 'deleted'] as const
 export type WorkspaceState = (typeof WORKSPACE_STATES)[number]
@@ -89,7 +89,7 @@ export const TimeZone = z
   .refine(isTimeZone, { message: 'must be an IANA time zone name such as Europe/Berlin or UTC' })
   .transform((name) => (isTimeZone(name) ? timeZoneSpelling(name) : name))
 
-/** A workspace name as people type it: 1 to 80 characters after trimming, no control characters. */
+/** A workspace name as people type it: 1 to 80 characters after trimming, no control characters (bidirectional ones included). */
 export const WorkspaceName = z
   .string()
   .max(400)
@@ -99,7 +99,8 @@ export const WorkspaceName = z
       .string()
       .min(1)
       .max(WORKSPACE_NAME_MAX)
-      .regex(/^[^\p{Cc}]*$/u, 'must not contain control characters'),
+      .regex(/^[^\p{Cc}]*$/u, 'must not contain control characters')
+      .refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE }),
   )
 
 export const IdleStopMinutes = z.number().int().min(IDLE_STOP_MINUTES_MIN).max(IDLE_STOP_MINUTES_MAX)

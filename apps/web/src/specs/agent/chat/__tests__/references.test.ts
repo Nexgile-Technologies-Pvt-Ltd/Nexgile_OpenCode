@@ -174,6 +174,7 @@ describe('files', () => {
     expect(attachmentNameOf('  Q3\nplan\u0007.pdf ')).toBe('Q3 plan .pdf')
     expect(attachmentNameOf('\u0000\u0001', 'image.png')).toBe('image.png')
     expect(attachmentNameOf('')).toBe('file')
+    expect(attachmentNameOf('invoice_\u202Egnp.exe')).toBe('invoice_gnp.exe')
     const long = attachmentNameOf(`${'n'.repeat(300)}.docx`)
     expect(long).toHaveLength(200)
     expect(long.endsWith('n.docx')).toBe(true)

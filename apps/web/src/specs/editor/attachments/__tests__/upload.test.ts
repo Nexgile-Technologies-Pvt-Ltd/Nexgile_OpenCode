@@ -311,6 +311,8 @@ describe('attachmentName', () => {
   test('control characters and line breaks become spaces', () => {
     expect(attachmentName('a\nb\tc d.png', 'image/png')).toBe('a b c d.png')
     expect(attachmentName('  shot.png  ', 'image/png')).toBe('shot.png')
+    // it would show as "invoice_exe.png" (SEC-013)
+    expect(attachmentName('invoice_\u202Egnp.exe', 'image/png')).toBe('invoice_gnp.exe')
   })
 
   test('an unnamed paste is image.<ext>; an unnamed file file.<ext>', () => {

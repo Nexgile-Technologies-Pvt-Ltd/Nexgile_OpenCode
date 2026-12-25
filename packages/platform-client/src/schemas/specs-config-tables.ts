@@ -43,7 +43,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 import { PERSONAL_DATA_KINDS, PersonalDataReason } from './personal-data.ts'
 import { CODE_NOT_ANSWERED, CODE_USES_LIMITS } from './specs-code-uses.ts'
 
@@ -172,7 +172,7 @@ export type ConfigTableRefusal = (typeof CONFIG_TABLE_REFUSALS)[number]
 
 /** The uploaded file: a CSV or `.xlsx` file as base64. */
 export const ConfigTableFile = z.strictObject({
-  name: Word(L.fileNameChars),
+  name: Word(L.fileNameChars).refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE }),
   content: z.base64().min(1).max(Math.ceil(L.fileBytes / 3) * 4),
 })
 export type ConfigTableFile = z.infer<typeof ConfigTableFile>
@@ -307,7 +307,7 @@ const Choice = {
 export const CreateConfigTableBody = z.strictObject({
   ...Choice,
   /** As the database calls it: `T_LIMITS`. */
-  name: Word(L.nameChars),
+  name: Word(L.nameChars).refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE }),
   /** The system it is from: `ERP, production`. */
   system: Word(L.systemChars).optional(),
   key: z.array(NewColumn).min(1).max(L.keyColumns),

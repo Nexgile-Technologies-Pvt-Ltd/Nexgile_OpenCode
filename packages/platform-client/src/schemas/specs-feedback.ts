@@ -65,7 +65,7 @@ import { ExternalLinkTitle, ExternalUrl, Id, Page, Timestamp } from './common.ts
 import { Sha256Hex } from './file-transfers.ts'
 import { SpecTypeSchema } from './specs.ts'
 import { LabelName, WORK_ITEM_LIMITS, WORK_ITEM_PRIORITIES, WorkItemLabel } from './specs-work-items.ts'
-import { ATTACHMENT_REFUSALS, ATTACHMENT_STATUSES, AttachmentMediaType, AttachmentName } from './specs-attachments.ts'
+import { ATTACHMENT_REFUSALS, ATTACHMENT_STATUSES, AttachmentMediaType, AttachmentName, NewAttachmentName } from './specs-attachments.ts'
 import { AgentJobAnswer } from './specs-agent-jobs.ts'
 import { THEME_CASE_STATES, ThemeCaseDetail } from './specs-theme-cases.ts'
 
@@ -711,7 +711,7 @@ const ProjectParams = z.strictObject({ orgId: Id, projectId: Id })
 const ItemParams = z.strictObject({ orgId: Id, itemId: Id })
 /** One file to attach: what the upload will carry (PLT-17 checks the bytes against it). */
 export const CreateFeedbackAttachmentBody = z.strictObject({
-  name: AttachmentName,
+  name: NewAttachmentName,
   contentType: AttachmentMediaType,
   /** At most `FEEDBACK_ATTACHMENT_LIMITS.maxBytes`; a larger size is 413 `payload_too_large`. */
   sizeBytes: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),

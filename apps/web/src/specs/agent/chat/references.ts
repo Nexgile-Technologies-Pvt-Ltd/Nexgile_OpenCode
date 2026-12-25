@@ -12,7 +12,7 @@
  * - A sent question's chips (`AgentChatMessageReference`, `AgentChatMessageAttachment`) link to the item, and a file to
  *   its download (`specs.agentChats.readAttachment`, a redirect to a signed URL).
  */
-import { AGENT_CHAT_LIMITS, type AgentChatMessageAttachment, type AgentChatMessageReference, type AgentChatReference, type AgentChatTurnChange, type MentionTarget } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, withoutBidiControls, type AgentChatMessageAttachment, type AgentChatMessageReference, type AgentChatReference, type AgentChatTurnChange, type MentionTarget } from '@nexgile/platform-client'
 import type { PickedHeading } from '../../design-docs/mentions-model'
 import { knowledgeContentTypeOf } from '../../knowledge/model'
 import { feedbackItemPath, knowledgePath, projectSettingsPath, themePath, workItemPath } from '../../paths'
@@ -293,12 +293,12 @@ export function fileRefusalKey(refused: FileRefusal): string {
 }
 
 /**
- * The name an attachment is created with (`AttachmentName`): one line without control characters, at most
+ * The name an attachment is created with (`AttachmentName`): one line without control characters or those that turn a name around, at most
  * `attachmentNameChars`, the end of a long name cut before its extension. A pasted screenshot without a name is
  * `image.png`, as browsers name it.
  */
 export function attachmentNameOf(name: string, fallback = 'file'): string {
-  const clean = storableText(name)
+  const clean = withoutBidiControls(storableText(name))
     .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()

@@ -3,7 +3,7 @@
  * goes, a part that did not arrive is sent again alone, and three go at once. Then `specs.codeUploads.complete`: a job
  * reads the archive, and the newest version shows what became of it. Names are never logged.
  */
-import { CODE_UPLOAD_PART_TYPE, isPlatformApiError, type CodeImport, type PlatformClient } from '@nexgile/platform-client'
+import { CODE_UPLOAD_PART_TYPE, isPlatformApiError, withoutBidiControls, type CodeImport, type PlatformClient } from '@nexgile/platform-client'
 import { uploadPickProblem, type UploadPickReason, type UploadValues } from './model'
 
 /** What a browser's `File` has of these. */
@@ -65,7 +65,7 @@ export async function uploadCode(
   if (fault) throw new UploadPickError(fault)
   const { client, sleep = pause } = deps
   const { orgId } = to
-  const version = { named: values.named.trim(), dated: values.dated, fileName: file.name.trim(), sizeBytes: file.size }
+  const version = { named: values.named.trim(), dated: values.dated, fileName: withoutBidiControls(file.name).trim(), sizeBytes: file.size }
   // ends every part when one of them ends the upload
   const own = new AbortController()
   const stop = () => own.abort(options.signal?.reason)

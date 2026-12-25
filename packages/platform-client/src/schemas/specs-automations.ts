@@ -83,7 +83,7 @@ import {
   PendingCallNote,
 } from '../automations.ts'
 import { defineRoute } from '../define.ts'
-import { Id, Page, PageQuery, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Page, PageQuery, Timestamp } from './common.ts'
 
 const ProjectParams = z.strictObject({ orgId: Id, projectId: Id })
 const AutomationParams = z.strictObject({ orgId: Id, automationId: Id })
@@ -286,7 +286,7 @@ export const UpdateRecommendedBody = z.strictObject({ version: z.number().int().
 
 export const CreateAutomationBody = z
   .strictObject({
-    name: AutomationName,
+    name: AutomationName.refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE }),
     enabled: z.boolean().default(true),
     /** One trigger; or `triggers` (AUTO-3). Exactly one of the two. */
     trigger: AutomationTrigger.optional(),
@@ -301,7 +301,7 @@ export type CreateAutomationBody = z.input<typeof CreateAutomationBody>
 
 export const UpdateAutomationBody = z
   .strictObject({
-    name: AutomationName.optional(),
+    name: AutomationName.refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE }).optional(),
     /** One trigger in place of all; or `triggers` (AUTO-3), never both. */
     trigger: AutomationTrigger.optional(),
     triggers: AutomationTriggers.optional(),

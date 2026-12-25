@@ -12,7 +12,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 import { ApprovalPolicy } from './specs-approvals.ts'
 
 export const APPROVAL_TEMPLATE_LIMITS = {
@@ -21,7 +21,7 @@ export const APPROVAL_TEMPLATE_LIMITS = {
   nameChars: 60,
 } as const
 
-const Name = z.string().trim().min(1).max(APPROVAL_TEMPLATE_LIMITS.nameChars).regex(/^[^\p{Cc}]*$/u, { message: 'must be one line' })
+const Name = z.string().trim().min(1).max(APPROVAL_TEMPLATE_LIMITS.nameChars).regex(/^[^\p{Cc}]*$/u, { message: 'must be one line' }).refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE })
 
 export const ApprovalTemplate = z.strictObject({
   id: Id,

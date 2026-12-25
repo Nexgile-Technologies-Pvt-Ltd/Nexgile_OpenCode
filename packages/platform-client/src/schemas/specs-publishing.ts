@@ -20,7 +20,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 import { EntraClientId, EntraTenant } from './entra.ts'
 import { ConfluenceCloudCredential, ConfluenceDataCenterCredential, KNOWLEDGE_CONNECTION_LIMITS, KNOWLEDGE_CONNECTION_PROBLEMS, SharePointCredential, type KnowledgeConnectionKind } from './knowledge-connections.ts'
 import { SpecPhaseSchema } from './specs-approvals.ts'
@@ -65,7 +65,7 @@ export const PUBLISH_TARGET_PROBLEMS = [...KNOWLEDGE_CONNECTION_PROBLEMS, 'place
 export type PublishTargetProblem = (typeof PUBLISH_TARGET_PROBLEMS)[number]
 
 const noControls = (s: string) => !/\p{Cc}/u.test(s)
-const Name = z.string().trim().min(1).max(L.nameChars).refine(noControls, { message: 'must not contain control characters' })
+const Name = z.string().trim().min(1).max(L.nameChars).refine(noControls, { message: 'must not contain control characters' }).refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE })
 /** Confluence: the key or address of a space. SharePoint: the address of a folder or a library, as the browser shows it. */
 const Place = z.string().trim().min(1).max(L.placeChars).refine(noControls, { message: 'must not contain control characters' })
 const Address = z.string().trim().min(1).max(KNOWLEDGE_CONNECTION_LIMITS.addressChars)

@@ -6,7 +6,7 @@
  */
 import { useCallback, useEffect, useId, useRef, useState, type ChangeEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { DOCX_CONTENT_TYPE, DOTX_CONTENT_TYPE, WORD_TEMPLATE_LIMITS, type PlatformClient, type WordTemplate, type WordTemplateRefusal } from '@nexgile/platform-client'
+import { DOCX_CONTENT_TYPE, DOTX_CONTENT_TYPE, WORD_TEMPLATE_LIMITS, withoutBidiControls, type PlatformClient, type WordTemplate, type WordTemplateRefusal } from '@nexgile/platform-client'
 import { formatDate, formatList } from '../../format'
 import { DangerButton, Notice, SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
@@ -120,7 +120,7 @@ export function WordTemplateSettings({ org, client }: { org: Pick<CurrentOrg, 'o
     void change('upload', async () => {
       const contentType = /\.dotx$/i.test(file.name) ? DOTX_CONTENT_TYPE : DOCX_CONTENT_TYPE
       const bytes = new Uint8Array(await file.arrayBuffer())
-      return (await client.call('specs.wordTemplate.put', { params: { orgId: org.orgId }, query: { name: file.name.slice(0, WORD_TEMPLATE_LIMITS.nameChars) } }, { rawBody: { contentType, bytes } })).template
+      return (await client.call('specs.wordTemplate.put', { params: { orgId: org.orgId }, query: { name: withoutBidiControls(file.name).slice(0, WORD_TEMPLATE_LIMITS.nameChars) } }, { rawBody: { contentType, bytes } })).template
     })
   }
 

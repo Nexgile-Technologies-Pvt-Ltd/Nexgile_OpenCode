@@ -20,7 +20,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 import { WORK_ITEM_GROUP_FIELDS, WorkItemDate, WorkItemViewQuery } from './specs-work-items.ts'
 
 export const SAVED_VIEW_KINDS = ['table', 'board', 'roadmap'] as const
@@ -54,6 +54,7 @@ const Name = z
   .min(1)
   .max(VIEW_LIMITS.nameChars)
   .regex(ONE_LINE, { message: 'must not contain control characters' })
+  .refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE })
 
 /** How a view lays its items out: the table's columns and widths, the group field, the board's swimlanes, the roadmap's zoom. */
 export const ViewLayout = z.strictObject({
@@ -149,6 +150,7 @@ const PhaseName = z
   .min(1)
   .max(VIEW_LIMITS.phaseNameChars)
   .regex(ONE_LINE, { message: 'must not contain control characters' })
+  .refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE })
 
 const datesInOrder = (b: { startDate?: string | null; targetDate?: string | null }) => !b.startDate || !b.targetDate || b.targetDate >= b.startDate
 const DATES_MESSAGE = { message: 'targetDate must not be before startDate', path: ['targetDate'] }

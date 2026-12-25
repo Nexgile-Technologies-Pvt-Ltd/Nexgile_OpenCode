@@ -53,7 +53,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id, PageQuery, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, PageQuery, Timestamp } from './common.ts'
 import { ENTRA_LIMITS, EntraClientId as ClientId, EntraPem as Pem, EntraSecret as Secret, EntraTenant as Tenant } from './entra.ts'
 import {
   KNOWLEDGE_CONTENT_TYPES,
@@ -228,7 +228,7 @@ export const KNOWLEDGE_CONNECTION_PROBLEMS = [
 export type KnowledgeConnectionProblem = (typeof KNOWLEDGE_CONNECTION_PROBLEMS)[number]
 
 const noControls = (s: string) => !/\p{Cc}/u.test(s)
-const ConnectionName = z.string().trim().min(1).max(KNOWLEDGE_CONNECTION_LIMITS.nameChars).refine(noControls, { message: 'must not contain control characters' })
+const ConnectionName = z.string().trim().min(1).max(KNOWLEDGE_CONNECTION_LIMITS.nameChars).refine(noControls, { message: 'must not contain control characters' }).refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE })
 const Address = z.string().trim().min(1).max(KNOWLEDGE_CONNECTION_LIMITS.addressChars)
 /** A site's address (SharePoint), the key or address of a space (Confluence) or a project (Jira), or the name or address of a project (Azure DevOps), as a person gives it. */
 const PlaceInput = z.string().trim().min(1).max(KNOWLEDGE_CONNECTION_LIMITS.addressChars).refine(noControls, { message: 'must not contain control characters' })

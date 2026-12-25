@@ -49,7 +49,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 import { Sha256Hex } from './file-transfers.ts'
 
 const MiB = 1024 * 1024
@@ -217,6 +217,9 @@ export const AttachmentName = z
   .max(ATTACHMENT_LIMITS.nameChars)
   .regex(/^[^\u0000-\u001f\u007f-\u009f\u2028\u2029]*$/, 'must not contain control characters or line breaks')
 
+/** The name a new attachment is given: an `AttachmentName` without bidirectional controls (SEC-013); names from before keep theirs. */
+export const NewAttachmentName = AttachmentName.refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE })
+
 /** A lower-case media type without parameters; the class decides whether it is taken (415 otherwise). */
 export const AttachmentMediaType = z
   .string()
@@ -227,7 +230,7 @@ export const CreateAttachmentRequest = z.strictObject({
   targetType: z.enum(ATTACHMENT_TARGET_TYPES),
   /** The document, the comment (the caller's own), the work item, the test case (TST-1), or the execution of a test run (TST-3). */
   targetId: Id,
-  name: AttachmentName,
+  name: NewAttachmentName,
   contentType: AttachmentMediaType,
   /** At most `attachmentMaxBytes(contentType)`; a larger size is refused with 413 `payload_too_large` (`details.maxBytes`). */
   sizeBytes: z.number().int().min(1).max(Number.MAX_SAFE_INTEGER),

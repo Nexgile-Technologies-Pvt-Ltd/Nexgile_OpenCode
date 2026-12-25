@@ -95,7 +95,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { CODE_INDEX_AREAS, CodeIndexArea, CodePageSchema, LEFT_OUT_GROUPS, LEFT_OUT_REASONS, leftOutGroup, readAsText, REPOSITORY_SUBMODULES, RepositorySubmodule } from './code-index.ts'
-import { Id, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 import { SPECS_REPOSITORY_PROVIDERS } from './git.ts'
 import { SPEC_DOCUMENT_NAME_CHARS, SpecDocumentKindSchema } from './specs.ts'
 import { DESIGN_EXPORT_PATH_CHARS, DesignScopeSchema } from './specs-project-docs.ts'
@@ -928,6 +928,7 @@ const CategoryName = z
   .min(1)
   .max(DESIGN_CATEGORY_NAME_CHARS)
   .refine((v) => !/[\u0000-\u001f\u007f]/.test(v), { message: 'no control characters' })
+  .refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE })
 
 export const DesignCategory = z.strictObject({
   id: Id,

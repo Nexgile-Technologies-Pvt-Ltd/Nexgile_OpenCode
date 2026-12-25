@@ -5,6 +5,7 @@
 import {
   CONFIG_TABLE_LIMITS,
   PERSONAL_DATA_REASON_MIN_CHARS,
+  withoutBidiControls,
   type CheckedConfigColumn,
   type CheckedConfigTable,
   type ConfigCandidateReason,
@@ -73,7 +74,7 @@ export async function fileOf(file: File): Promise<ConfigTableFile> {
   // more arguments than this at once and the call is refused
   for (let at = 0; at < bytes.length; at += 0x8000) binary += String.fromCharCode(...bytes.subarray(at, at + 0x8000))
   // eslint-disable-next-line no-control-regex
-  const name = file.name.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim()
+  const name = withoutBidiControls(file.name).replace(/[\u0000-\u001f\u007f]+/g, ' ').trim()
   return { name: (name || 'table').slice(-L.fileNameChars).trim(), content: btoa(binary) }
 }
 

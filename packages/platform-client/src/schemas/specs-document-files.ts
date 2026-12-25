@@ -13,7 +13,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 import { COMBINED_DOWNLOAD_MODULES, REPO_SYNC_LIMITS } from './specs-repo.ts'
 import { SPEC_VARIANT_LIMITS, SpecVariantCode } from './specs-variant-codes.ts'
 import { TimeZone } from './workspaces.ts'
@@ -151,7 +151,7 @@ export const WordTemplateAnswer = z.strictObject({ template: WordTemplate.nullab
 export type WordTemplateAnswer = z.infer<typeof WordTemplateAnswer>
 
 /** The uploaded file's name, shown beside the template. */
-const TemplateName = z.string().trim().min(1).max(WORD_TEMPLATE_LIMITS.nameChars).regex(/^[^\p{Cc}]*$/u, { message: 'must be one line' })
+const TemplateName = z.string().trim().min(1).max(WORD_TEMPLATE_LIMITS.nameChars).regex(/^[^\p{Cc}]*$/u, { message: 'must be one line' }).refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE })
 
 const OrgParams = z.strictObject({ orgId: Id })
 const FileParams = z.strictObject({ orgId: Id, fileId: Id })

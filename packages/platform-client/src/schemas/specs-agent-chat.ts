@@ -104,7 +104,7 @@ import { ExternalUrl, Id, Page, Timestamp } from './common.ts'
 import { AiConnectionSlug, AiModelId } from './ai-settings.ts'
 import { Sha256Hex } from './file-transfers.ts'
 import { AgentJobSelection, isStorableText } from './specs-agent-jobs.ts'
-import { AttachmentMediaType, AttachmentName } from './specs-attachments.ts'
+import { AttachmentMediaType, NewAttachmentName } from './specs-attachments.ts'
 import { AcceptRestricted } from './specs-restricted.ts'
 import { KNOWLEDGE_CONTENT_TYPES, KNOWLEDGE_NAME_MAX_CHARS, KNOWLEDGE_READING_NOTES_MAX, KnowledgeReadingNote } from './specs-knowledge.ts'
 import { CONTRACT_LIMITS, ContractFormatSchema } from './specs-contracts.ts'
@@ -1181,7 +1181,7 @@ export type SendAgentChatMessageBody = z.infer<typeof SendAgentChatMessageBody>
 
 /** AGT-4.2: one file to attach, as its upload will carry it (PLT-17 checks the bytes against it). */
 export const CreateAgentChatAttachmentBody = z.strictObject({
-  name: AttachmentName,
+  name: NewAttachmentName,
   /** One of `AGENT_CHAT_ATTACHMENT_TYPES` (415 `unsupported_media_type` otherwise). */
   contentType: AttachmentMediaType,
   /** At most `attachmentMaxBytes`; a larger size is 413 `payload_too_large` with `details.maxBytes`. */

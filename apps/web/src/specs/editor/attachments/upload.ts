@@ -24,6 +24,7 @@ import {
   isAttachmentVideoType,
   isDocumentAttachmentType,
   isPlatformApiError,
+  withoutBidiControls,
   type AttachmentSummary,
   type AttachmentTargetType,
   type PlatformClient,
@@ -141,11 +142,12 @@ export function attachmentFailure(error: unknown, signal?: AbortSignal): Attachm
 }
 
 /**
- * A name the create route takes: control characters and line breaks become spaces, at most 200 characters keeping
+ * A name the create route takes: control characters and line breaks become spaces, the characters that turn a name
+ * around (SEC-013) go, at most 200 characters keeping
  * the extension, and `image.<ext>` (from the type) for a pasted image the browser left unnamed.
  */
 export function attachmentName(name: string, contentType: string): string {
-  let clean = name.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ').trim()
+  let clean = withoutBidiControls(name).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ').trim()
   if (!clean) clean = `${isAttachmentImageType(contentType) ? 'image' : 'file'}.${EXTENSIONS[contentType] ?? 'bin'}`
   if (clean.length <= ATTACHMENT_LIMITS.nameChars) return clean
   const ext = /\.[A-Za-z0-9]{1,10}$/.exec(clean)?.[0] ?? ''

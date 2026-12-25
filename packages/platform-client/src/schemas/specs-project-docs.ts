@@ -31,7 +31,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 import { SKILL_DESCRIPTION_MAX_CHARS, SKILL_MAX_BYTES, SkillCategorySchema } from './specs-skills.ts'
 
 /** The kinds of the Product area (SPC-08): what the list returns. */
@@ -86,7 +86,7 @@ export const StarterProjectDocNameSchema = z.enum(STARTER_PROJECT_DOC_NAMES)
 export const ProjectDocName = z.string().regex(PROJECT_DOC_NAME_PATTERN, { message: 'must be 1 to 64 lower-case letters, digits and dashes, starting with a letter or digit' }).refine((v) => !PROJECT_DOC_DEVICE_NAME.test(v), { message: NO_DEVICE_NAME })
 
 const ONE_LINE = /^[^\p{Cc}]*$/u
-const TitleText = z.string().trim().min(1).max(200).regex(ONE_LINE, { message: 'must not contain control characters' })
+const TitleText = z.string().trim().min(1).max(200).regex(ONE_LINE, { message: 'must not contain control characters' }).refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE })
 
 /** The front matter as the desktop reads it once the document is exported. */
 export const ProjectDocFrontMatter = z.strictObject({

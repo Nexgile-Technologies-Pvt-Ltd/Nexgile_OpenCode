@@ -19,7 +19,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 import { TEST_IMPORT_CONTENT_TYPES } from './specs-test-imports.ts'
 import { TESTS_ACTIONS } from './specs-tests.ts'
 
@@ -336,7 +336,7 @@ export const SPECS_AI_TEST_ROUTES = {
     method: 'PATCH',
     path: `${PATH}/:setId`,
     params: SetParams,
-    body: z.strictObject({ name: AiTestSetName }),
+    body: z.strictObject({ name: AiTestSetName.refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE }) }),
     response: AiTestSetSummary,
     ...writes,
   }),

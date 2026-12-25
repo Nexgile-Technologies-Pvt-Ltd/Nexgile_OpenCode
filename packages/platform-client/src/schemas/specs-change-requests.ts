@@ -32,7 +32,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 import { SpecPhaseSchema, StandingInFor, UntilPerson } from './specs-approvals.ts'
 import { DEMAND_LIST_KINDS, FoundRequirement } from './specs-demands.ts'
 import { OpenPointDocument } from './specs-open-points.ts'
@@ -125,7 +125,7 @@ export const ChangeCost = z.strictObject({ amount: cents(L.costMax), currency: z
 export type ChangeCost = z.infer<typeof ChangeCost>
 
 const Fields = {
-  title: Line(L.titleChars),
+  title: Line(L.titleChars).refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE }),
   /** Who asks for it: a name, a role, a customer's department. */
   askedBy: lineOrNull(L.askedByChars),
   why: textOrNull(L.whyChars),

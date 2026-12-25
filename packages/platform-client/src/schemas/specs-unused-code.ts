@@ -23,7 +23,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 import { CODE_NOT_ANSWERED, CODE_USES_LIMITS } from './specs-code-uses.ts'
 
 export const UNUSED_CODE_LIMITS = {
@@ -96,7 +96,7 @@ export type UsageListRefusal = (typeof USAGE_LIST_REFUSALS)[number]
 
 /** The uploaded file as base64: CSV or `.xlsx`, LCOV, or the XML of Cobertura or JaCoCo. It is not kept. */
 export const UsageListFile = z.strictObject({
-  name: Word(L.fileNameChars),
+  name: Word(L.fileNameChars).refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE }),
   content: z.base64().min(1).max(Math.ceil(L.fileBytes / 3) * 4),
 })
 export type UsageListFile = z.infer<typeof UsageListFile>
@@ -129,7 +129,7 @@ export const ImportUsageListBody = z.strictObject({
   file: UsageListFile,
   sheet: Sheet.optional(),
   /** Where it is from: `Gateway, production`. */
-  name: Word(L.listNameChars),
+  name: Word(L.listNameChars).refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE }),
   kind: z.enum(USAGE_LIST_KINDS),
   /** The first and the last day that it counts. */
   from: Day,

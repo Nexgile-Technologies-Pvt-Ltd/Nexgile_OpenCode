@@ -20,7 +20,7 @@
  */
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
-import { Id, Timestamp } from './common.ts'
+import { BIDI_CONTROLS_MESSAGE, Id, noBidiControls, Timestamp } from './common.ts'
 
 export const API_CALLER_LIMITS = {
   fileBytes: 10 * 1024 * 1024,
@@ -218,7 +218,7 @@ export const LookForCallersBody = z.strictObject({
 export type LookForCallersBody = z.input<typeof LookForCallersBody>
 
 export const SetApiCallerBody = z.strictObject({
-  name: line(L.nameChars),
+  name: line(L.nameChars).refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE }),
   /** Who is told of a change: a team, a mailbox, a channel. */
   contact: line(L.contactChars),
   note: z.string().trim().max(L.noteChars).nullable().optional(),
@@ -259,7 +259,7 @@ const Switch = z.enum(['true', 'false']).default('false')
 export const ImportApiLogQuery = z.strictObject({
   check: Switch,
   /** What the log is called. A later import under the same name continues it; one whose days hold an earlier one's takes its place. */
-  name: line(L.nameChars).optional(),
+  name: line(L.nameChars).refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE }).optional(),
   sheet: z.string().min(1).max(200).optional(),
   ...LogColumns.shape,
   /** What stands in front of the contract's routes in the log (`/shop/v2`), besides the addresses the contract gives. */
