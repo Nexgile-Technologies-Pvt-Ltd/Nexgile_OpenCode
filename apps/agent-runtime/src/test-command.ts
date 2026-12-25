@@ -43,6 +43,8 @@ const OPTIONS = {
   package: text, settings: text, area: text, before: text, locked: text, by: text, against: text, runs: text, 'at-once': text, minutes: text,
   only: { type: 'string', multiple: true }, release: { type: 'boolean' },
 } as const
+/** How the folder of a run with `--area` begins, among the temporary ones. */
+export const TESTS_FOLDER = 'nexgile-tests-'
 const MOST_RUNS = 100
 const MOST_AT_ONCE = 100
 const MOST_MINUTES = 24 * 60
@@ -138,7 +140,7 @@ export async function testCommand(command: TestCommand, settings: Settings, outp
     output.out(JSON.stringify({ problem } satisfies TestLine))
     return 2
   }
-  const folder = await mkdtemp(join(tmpdir(), 'nexgile-tests-'))
+  const folder = await mkdtemp(join(tmpdir(), TESTS_FOLDER))
   let beside: BesideWork | null = null
   try {
     beside = await besideWork(settings, command.area, folder)

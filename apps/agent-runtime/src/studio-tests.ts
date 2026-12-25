@@ -2,7 +2,7 @@
  * The tests of a draft that somebody starts in Studio (STU-8, #1470, docs/agents/connect-studio.md). They run in a process of their own,
  * which is this program with its command `test`: a process has one engine, and that of the real work has nothing to do with them.
  */
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { OrderFailed, type OrderInput, OrderLeft, type OrderRunner, type StudioLink, StudioRefused } from '@nexgile/agent-runtime/studio-link'
@@ -10,10 +10,13 @@ import { writeReport } from '@nexgile/agent-spec/test-report'
 import type { Log, LogFields } from './log.ts'
 import type { Environment } from './models-part.ts'
 import type { Settings } from './settings.ts'
-import type { TestLine } from './test-command.ts'
+import { TESTS_FOLDER, type TestLine } from './test-command.ts'
 
 /** It closes its database and deletes it meanwhile. */
 const END_MS = 15_000
+const FOLDER = 'nexgile-order-'
+/** No run takes so long, and the draft and the locked cases of a killed one shall not stay. */
+const LEFT_AFTER_MS = 24 * 60 * 60_000
 
 export interface StudioTestsOptions {
   settings: Pick<Settings, 'file' | 'folder'>
@@ -43,21 +46,24 @@ export function createStudioTests({ settings: { file, folder }, env, log, fileOf
     const before = last
     const turn = Promise.withResolvers<void>()
     last = before.then(() => turn.promise)
-    const own = await mkdtemp(join(tmpdir(), 'nexgile-order-'))
+    let own: string | null = null
     try {
       await Promise.race([before, untilAborted(over)])
       if (over.aborted) isOver()
+      await deleteLeftovers()
+      const compared = order.before && (await releaseOf(order.before, over))
+      const folder = (own = await mkdtemp(join(tmpdir(), FOLDER)))
       const put = async (name: string, content: Uint8Array | string): Promise<string> => {
-        await writeFile(join(own, name), content, { mode: 0o600 })
-        return join(own, name)
+        await writeFile(join(folder, name), content, { mode: 0o600 })
+        return join(folder, name)
       }
       const args = ['--package', await put('package', archive), '--release', '--runs', String(order.times), '--by', 'nexgile-studio']
       if (order.locked?.length) args.push('--locked', await put('locked.json', JSON.stringify(order.locked)))
-      if (order.before) args.push('--before', await put('before', await releaseOf(order.before, over)))
+      if (compared) args.push('--before', await put('before', compared))
       return await child(order, args, over, leaving)
     } finally {
       turn.resolve()
-      await rm(own, { recursive: true, force: true })
+      if (own) await rm(own, { recursive: true, force: true })
     }
   }
 
@@ -105,6 +111,17 @@ export function createStudioTests({ settings: { file, folder }, env, log, fileOf
     }
   }
   return run
+}
+
+/** The folders of programs that were killed. The program of the tests has one too, for what it stores. */
+async function deleteLeftovers(): Promise<void> {
+  const names = await readdir(tmpdir()).catch(() => [])
+  for (const name of names.filter((name) => name.startsWith(FOLDER) || name.startsWith(TESTS_FOLDER))) {
+    const path = join(tmpdir(), name)
+    const made = await stat(path).then(({ mtimeMs }) => mtimeMs, () => Infinity)
+    // one of another login stays
+    if (made < Date.now() - LEFT_AFTER_MS) await rm(path, { recursive: true, force: true }).catch(() => {})
+  }
 }
 
 async function eachLine(stream: ReadableStream<Uint8Array>, take: (line: string) => void): Promise<void> {

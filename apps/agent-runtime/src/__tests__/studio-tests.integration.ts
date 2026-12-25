@@ -5,7 +5,7 @@
  */
 import { SQL } from 'bun'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { systemClock } from '@nexgile/agent-runtime/clock'
@@ -71,7 +71,10 @@ const nothingIsLeft = async () => {
   expect({ databases: await databases(), folders: folders(), worlds: await worlds(), calls: business.calls }).toEqual({ databases: [], folders: [], worlds: 0, calls: [] })
 }
 
+/** The temporary folder is one of its own, because other tests leave theirs behind. */
+const { TMPDIR } = process.env
 beforeAll(async () => {
+  process.env.TMPDIR = mkdtempSync(join(tmpdir(), 'nexgile-studio-tests-'))
   studio = new MadeUpStudio(systemClock)
   server = studio.serve()
   business = await startFakeBusiness({ port: 0 })
@@ -107,6 +110,9 @@ releases:
 afterAll(async () => {
   await t?.drop()
   await Promise.all([model?.stop(), business?.stop(), server?.stop(), postgres?.close()])
+  rmSync(process.env.TMPDIR!, { recursive: true, force: true })
+  if (TMPDIR === undefined) delete process.env.TMPDIR
+  else process.env.TMPDIR = TMPDIR
 }, 60_000)
 beforeEach(() => {
   Object.assign(model, { script: readsLetters, refuses: null, calls: 0 })
@@ -281,14 +287,23 @@ describe('meanwhile', () => {
     expect(studio.answers.get(id)).toHaveLength(1)
   }, 90_000)
 
-  test('a database that a killed program left behind is deleted by the next run, and one that is new or of somebody else is not', async () => {
+  test('a database and files that a killed program left behind are deleted by the next run, and what is new or of somebody else is not', async () => {
+    const day = 24 * 60 * 60_000
+    const left = [['nexgile-order-old', day + 60_000], ['nexgile-tests-old', day + 60_000], ['nexgile-order-new', day - 60_000], ['other-old', 2 * day]] as const
+    for (const [name, age] of left) {
+      mkdirSync(join(tmpdir(), name))
+      writeFileSync(join(tmpdir(), name, 'locked.json'), '[]')
+      utimesSync(join(tmpdir(), name), new Date(Date.now() - age), new Date(Date.now() - age))
+    }
     const seconds = Math.floor(Date.now() / 1000)
     const [old, fresh, other] = [`nexgile_tests_${seconds - 4000}_0123abcd`, `nexgile_tests_${seconds - 60}_0123abcd`, 'nexgile_tests_of_somebody']
     for (const name of [old, fresh, other]) await postgres.unsafe(`create database "${name}"`)
     try {
       await reportOf(order())
       expect((await databases()).toSorted()).toEqual([fresh, other].toSorted())
+      expect(left.map(([name]) => name).filter((name) => readdirSync(tmpdir()).includes(name))).toEqual(['nexgile-order-new', 'other-old'])
     } finally {
+      for (const [name] of left) rmSync(join(tmpdir(), name), { recursive: true, force: true })
       for (const name of [old, fresh, other]) await postgres.unsafe(`drop database if exists "${name}"`)
     }
   }, 60_000)

@@ -307,7 +307,7 @@ beforeAll(async () => {
   writeFileSync(join(t.folder, 'release-key.pem'), key!.publicKey)
   // nothing of this machine's own environment, whose proxy would be another way out
   Object.assign(t.env, { PROXY_LOGIN: LOGIN, LEDGERLY_KEY: DEV_LEDGERLY.apiKeys.clerk })
-  environment = { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '', ...(process.env.SystemRoot && { SystemRoot: process.env.SystemRoot }), ...t.env, MOVED_CLOCK: clockFile }
+  environment = { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '', ...(process.env.SystemRoot && { SystemRoot: process.env.SystemRoot }), ...t.env, MOVED_CLOCK: clockFile, TMPDIR: t.folder }
   expect(await command('migrate')).toMatchObject({ code: 0 })
   const read = t.settings()
   store = await openStore({ url: read.database.url, objects: objectsOf(read, { network: globalThis, env: {}, now: () => new Date() }).values, connections: 2 })
@@ -528,7 +528,7 @@ test.skipIf(!hasOpenssl)('the tests of a draft run in it beside the work, also w
   Object.assign(environment, t.env)
   settings = withTests(before, business.url)
   writeFileSync(settingsFile, settings)
-  const databases = async () => (await w.t.admin`select datname from pg_database where datname like 'nexgile_tests_%'`).map(({ datname }) => datname as string)
+  const databases = async () => [...(await w.t.admin`select datname from pg_database where datname like 'nexgile_tests_%'`)] as unknown[]
   const work = new SQL(t.env.DB_OWNER_URL!, { max: 1 })
   const runs = async () => [...(await work`select id from runs order by id`)]
   const runsBefore = await runs()
