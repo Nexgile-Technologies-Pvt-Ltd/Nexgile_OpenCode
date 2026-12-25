@@ -129,7 +129,7 @@ const documentOf = (search: string) => {
 }
 
 /** The project events after which the list may be another one. */
-const CHANGES = new Set(['requirement_source.changed', 'suggestion.changed', 'document.changed', 'document.restored', 'spec.changed', 'approval.changed', 'spec_project.changed'])
+const CHANGES = new Set(['requirement_source.changed', 'suggestion.changed', 'document.changed', 'document.restored', 'spec.changed', 'approval.changed', 'project.changed'])
 
 function Without({ org, project, client }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient }) {
   const { t } = useTranslation()
