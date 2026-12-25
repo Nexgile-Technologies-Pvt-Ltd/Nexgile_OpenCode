@@ -19,6 +19,7 @@ export interface ToolCall {
   key: string | null
   /** For a write: the version that the record must still have, when the system can check one (`If-Match`). */
   expectVersion: string | null
+  /** For the whole call, the repeats of a read included. When it is over, the outcome is `not_known` with the code `timeout`, or `not_sent` when nothing left. */
   timeoutMs: number
 }
 
