@@ -1,7 +1,7 @@
 /** Operators see what a release changes before they activate it, and step back as easily: in the Console with the real Runtime (CNS-4). */
 import type { BrowserContext, Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
-import { expect, test, type Bench } from './support/bench.ts'
+import { expect, test, TOO_LARGE_FOR_NGINX, type Bench } from './support/bench.ts'
 
 const main = (page: Page) => page.getByRole('main')
 const h1 = (page: Page) => page.getByRole('heading', { level: 1 })
@@ -137,6 +137,16 @@ test('a file: none chosen, one that is no release, a real one, and the way from 
   await file.setInputFiles({ name: 'letter.gz', mimeType: 'application/gzip', buffer: Buffer.from('Dear customer') })
   await button.click()
   await expect(install).toContainText('This file is no signed release.')
+  // nginx in front, as it is before somebody raises its limit; then one that is too large for the Runtime itself
+  await page.route('**/areas/hill/releases', (route) => (route.request().method() === 'POST' ? route.fulfill(TOO_LARGE_FOR_NGINX) : route.continue()))
+  await button.click()
+  await expect(install.getByRole('alert')).toHaveText('Something in front of the Runtime, such as a proxy, takes no request as large as this. Nothing was changed. Ask the people who run it to raise that limit.')
+  await expect(page.getByText(/has not answered since/)).toHaveCount(0)
+  await expectAccessible(page)
+  await page.unroute('**/areas/hill/releases')
+  await file.setInputFiles({ name: 'film.gz', mimeType: 'application/gzip', buffer: Buffer.alloc(36_000_000, 'x') })
+  await button.click()
+  await expect(install.getByRole('alert')).toContainText('This is larger than what the Runtime takes. Nothing was changed.')
   await file.setInputFiles({ name: 'bookings.release.tar.gz', mimeType: 'application/gzip', buffer: Buffer.from(base64, 'base64') })
   await button.click()
   await expect(install).toContainText(/bookings 1\.0\.\d+ is installed.*New runs do not take it before somebody activates it\./s)

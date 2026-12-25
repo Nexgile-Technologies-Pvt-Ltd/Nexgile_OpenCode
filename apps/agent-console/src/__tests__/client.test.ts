@@ -81,6 +81,19 @@ describe('no answer of the Runtime', () => {
       expect(heard).toEqual([{ reached: false, signedOut: false, build: null }])
     })
   }
+  test('a proxy that takes no request as large as this has passed nothing on: that is a no, and it says nothing about the Runtime', async () => {
+    for (const answer of [() => new Response('<html>413 Request Entity Too Large</html>', { status: 413 }), () => new Response('', { status: 413 }), () => Response.json({ message: 'Request Too Long' }, { status: 413 })]) {
+      const { client, heard } = clientWith(answer)
+      const error = await errorOf(client('releases.install', { params: { area: 'finance' }, body: new Blob(['x']) }))
+      expect(error).toBeInstanceOf(ApiError)
+      expect(error).toMatchObject({ status: 413, code: 'too_large_on_the_way', requestId: null, fields: [] })
+      expect(heard).toEqual([])
+    }
+    // the Runtime has a limit of its own, and says it itself
+    const { client, heard } = clientWith(() => refused(413, 'too_large'))
+    expect(await errorOf(client('me.get'))).toMatchObject({ code: 'too_large', requestId: 'r-1' })
+    expect(heard).toEqual([{ reached: true, signedOut: false, build: 'b1' }])
+  })
   test('after a change, nobody knows whether it was done', async () => {
     const { client } = clientWith(() => Promise.reject(new TypeError('Failed to fetch')))
     expect(await errorOf(client('sign_in.end'))).toMatchObject({ name: 'Unreachable', mayHaveHappened: true })

@@ -1599,6 +1599,8 @@
   "shell.error.notSignedIn": "You are not signed in.",
   "shell.error.number": "Number for the people who run this: {{number}}",
   "shell.error.other": "Something went wrong in the Runtime.",
+  "shell.error.tooLarge": "This is larger than what the Runtime takes. Nothing was changed.",
+  "shell.error.tooLargeOnTheWay": "Something in front of the Runtime, such as a proxy, takes no request as large as this. Nothing was changed. Ask the people who run it to raise that limit.",
   "shell.language": "Language",
   "shell.loading": "Loading…",
   "shell.newVersion": "There is a new version of this page",

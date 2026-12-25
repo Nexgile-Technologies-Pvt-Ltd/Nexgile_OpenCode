@@ -1599,6 +1599,8 @@
   "shell.error.notSignedIn": "Sie sind nicht angemeldet.",
   "shell.error.number": "Nummer für die Leute, die das hier betreiben: {{number}}",
   "shell.error.other": "In der Runtime ist etwas schiefgegangen.",
+  "shell.error.tooLarge": "Das ist größer, als die Runtime es annimmt. Geändert wurde nichts.",
+  "shell.error.tooLargeOnTheWay": "Etwas vor der Runtime, etwa ein Proxy, nimmt keine so große Anfrage an. Geändert wurde nichts. Bitten Sie die Leute, die das hier betreiben, diese Grenze anzuheben.",
   "shell.language": "Sprache",
   "shell.loading": "Wird geladen …",
   "shell.newVersion": "Es gibt eine neue Version dieser Seite",

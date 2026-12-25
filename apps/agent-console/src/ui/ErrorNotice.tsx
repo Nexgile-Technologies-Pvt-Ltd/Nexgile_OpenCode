@@ -8,6 +8,8 @@ const WORDS: Record<string, TextKey> = {
   forbidden: 'shell.error.forbidden',
   conflict: 'shell.error.conflict',
   not_signed_in: 'shell.error.notSignedIn',
+  too_large: 'shell.error.tooLarge',
+  too_large_on_the_way: 'shell.error.tooLargeOnTheWay',
 }
 
 /** Why the Runtime said no, and the number under which its log has more. */

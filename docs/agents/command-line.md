@@ -223,7 +223,7 @@ nexgile-agents activate my-agent@0.0.9 --reason "0.1.0 asks too often"      # th
 - `install` can be sent again after a broken connection, and `activate` too: when the release is there already, or is the active one already, the command ends with 0 and changes nothing.
 - `activate` tells the Runtime which release was active when it looked. When somebody else was faster, nothing changes and it ends with 1.
 - A connection or a model that the area does not have is named by `install`, and refused by `activate`. [Releases](releases.md#when-a-release-is-refused) has all reasons; a program finds them in `error.reason` with `--json`.
-- When something in front of the Runtime takes no large request, `install` says so. A release has at most 36 MB: raise the limit there, such as `client_max_body_size` of nginx.
+- When something in front of the Runtime takes no large request, `install` says so. A release has at most 36 MB: [raise the limit there](runtime.md#behind-a-proxy), such as `client_max_body_size` of nginx.
 
 **In a hurry.** `stop` asks nothing, unless `--end` would cancel runs and a person sits there. An id that no package has is taken too, because its package could come later, so read what the command says: a stop of `book-refnd` stops nothing.
 

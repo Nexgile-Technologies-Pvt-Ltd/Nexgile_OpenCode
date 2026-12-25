@@ -64,6 +64,9 @@ service:
 ingress:
   enabled: false
   className: ""
+  # It has to let requests of 50 MB through, and answers that take 100 seconds. For ingress-nginx, which takes 1 MB and waits 60 seconds:
+  #  nginx.ingress.kubernetes.io/proxy-body-size: 50m
+  #  nginx.ingress.kubernetes.io/proxy-read-timeout: "100"
   annotations: {}
   host: ""
   path: /

@@ -18,7 +18,7 @@ export interface CallOptions {
   idempotencyKey?: string
 }
 
-/** The Runtime said no, and why. `code` is for the program and `message` is English, so a page says it in its own words when it knows the code. */
+/** The Runtime said no, or a proxy in front of it to a request that is too large for it, and why. `code` is for the program and `message` is English, so a page says it in its own words when it knows the code. */
 export class ApiError extends Error {
   override readonly name = 'ApiError'
   constructor(
@@ -115,10 +115,12 @@ export function createClient({ base, timeoutMs = 20_000, onAnswer = () => {}, ..
     try {
       if (text !== '') answer = JSON.parse(text)
     } catch {
-      throw lost()
+      if (response.status !== 413) throw lost()
     }
     if (!response.ok) {
       const error = errorIn(response.status, answer)
+      // A proxy in front takes no request as large as this. It passed nothing on, and says nothing about the Runtime behind it
+      if (error === null && response.status === 413) throw new ApiError(413, 'too_large_on_the_way', 'Something in front of the Runtime takes no request as large as this.', [], null)
       // The Runtime is there and cannot do its work now: its database is away
       if (error === null || error.code === 'unavailable') throw lost()
       onAnswer({ reached: true, signedOut: response.status === 401, build: response.headers.get('x-runtime-build') })

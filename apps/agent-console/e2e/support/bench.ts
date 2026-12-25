@@ -28,6 +28,9 @@ export class Bench {
   }
 }
 
+/** What nginx answers to a request that is larger than its limit, which is 1 MB until somebody raises it. The Runtime hears nothing of it. */
+export const TOO_LARGE_FOR_NGINX = { status: 413, contentType: 'text/html', body: '<html>\r\n<head><title>413 Request Entity Too Large</title></head>\r\n<body>\r\n<center><h1>413 Request Entity Too Large</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r\n' }
+
 export const test = base.extend<{ quiet: void; isRefusal: RegExp | null }, { bench: Bench }>({
   bench: [
     async ({}, use) => {

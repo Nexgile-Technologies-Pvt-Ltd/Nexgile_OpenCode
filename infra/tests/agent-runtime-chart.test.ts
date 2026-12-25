@@ -13,6 +13,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { spawnSync } from 'node:child_process'
+import { FORM_LIMITS } from '../../packages/agent-runtime/src/people/form.ts'
 import { generateKeys } from '../../packages/agent-spec/src/release/index.ts'
 import { DEV_LEDGERLY } from '../dev/fake-business.ts'
 import { ROOT } from '../image-rules.ts'
@@ -177,6 +178,8 @@ describe.skipIf(Bun.which('helm') === null)('what Helm makes of the chart', () =
     const { resources, problem } = render({ ...chosen, image: LEAST.image }, ['--set-file', `settings=${join(files, 'runtime.yaml')}`])
     expect(problem).toBe('')
     expect(resources.map(({ kind }) => kind)).toEqual(expect.arrayContaining(['Deployment', 'Ingress', 'Job', 'NetworkPolicy', 'ServiceAccount']))
+    // nginx takes 1 MB until it is told otherwise (#1540). Kubernetes takes texts only
+    expect(find(resources, 'Ingress').metadata.annotations).toEqual({ 'nginx.ingress.kubernetes.io/proxy-body-size': `${FORM_LIMITS.fileBytes / 1024 / 1024}m`, 'nginx.ingress.kubernetes.io/proxy-read-timeout': '100' })
   }, 30_000)
 
   test('says what is missing, and does not take a word that it does not know', () => {

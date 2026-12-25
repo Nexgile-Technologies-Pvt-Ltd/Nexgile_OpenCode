@@ -273,6 +273,18 @@ In every other installation the address `/sign-in/development` does not exist.
 
 The program speaks http, so put a proxy with a certificate in front of it. `address` is what the browser shows, with the path if there is one. The proxy may cut that path off or leave it, and needs no special header: the program never believes a header about its own address. When `address` is not what the browser shows, a request that changes something is refused with "This request came from another site".
 
+Many proxies have limits that are too low until somebody raises them:
+
+| What the proxy has to let through | The most | With nginx |
+| --- | --- | --- |
+| A large request | 50 MB: a file in an answer to a question. A [release](releases.md) has 36 MB at most | `client_max_body_size 50m;` Without it, nginx takes 1 MB |
+| An answer that takes its time | 100 seconds: an undo asks the business system first, and then waits for it | `proxy_read_timeout 100s;` Without it, nginx waits 60 seconds |
+
+- **In Kubernetes** these are annotations of the ingress: [the example](install.md#7-write-the-choices-for-the-cluster) has them.
+- **A file is the whole body of its request**, and no part of a form. A firewall for web applications that has one limit for bodies and a higher one for files in forms counts it as a body.
+- **What a proxy refuses never reaches the Runtime.** The Console and the [command line](command-line.md) then say that something in front of the Runtime takes no request as large as this (HTTP 413). The log of the Runtime has no line about it.
+- **An answer that the proxy did not wait for** changes nothing about what was done: the work goes on, and the page of the Console shows how it ended.
+
 ### Access keys
 
 A program calls the API with `Authorization: Bearer nxr_…`. An administrator makes the key [in the Console](console.md#people-and-keys) or with `POST /api/v1/areas/<area>/access-keys`, and it is shown once: the database keeps its hash. A key has one role in one area and ends after a year at the latest. It cannot have the role `approver`, because a person decides, and it cannot make keys or give roles. Whoever made a key counts as the one who started what the key starts.

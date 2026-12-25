@@ -1,7 +1,7 @@
 /** The inbox of the Console with the real Runtime (CNS-2): approvals, questions and results that nobody knows. */
 import { devices, type BrowserContext, type Locator, type Page } from '@playwright/test'
 import { expectAccessible } from './support/axe.ts'
-import { expect, test, type Bench } from './support/bench.ts'
+import { expect, test, TOO_LARGE_FOR_NGINX, type Bench } from './support/bench.ts'
 import { settled } from './support/settled.ts'
 
 /** A role that only one test has: the tests of a worker share a Runtime. */
@@ -701,6 +701,26 @@ test('a file that is missing: the keyboard goes to its field, also when the page
   await page.getByRole('button', { name: 'Send the answer' }).click()
   await expect(page.getByText('This needs an answer.')).toBeVisible()
   await expect(page.getByLabel('The letter')).toBeFocused()
+})
+
+test('a file that is too large for a proxy in front: the page says so, in both languages, and takes a smaller one', async ({ context, bench }) => {
+  const role = newRole()
+  const { id } = await bench.tell('question', { role, form: { type: 'object', properties: { letter: { type: 'string', format: 'file', title: 'The letter' } }, required: ['letter'] } })
+  const { page } = await open(bench, context, role, id)
+  await settled(page)
+  await page.route('**/files?*', (route) => route.fulfill(TOO_LARGE_FOR_NGINX))
+  const large = { name: 'scan.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(2_000_000, 'x') }
+  await page.getByLabel('The letter').setInputFiles(large)
+  await expect(main(page).getByText('Something in front of the Runtime, such as a proxy')).toContainText('takes no request as large as this. Nothing was changed. Ask the people who run it to raise that limit.')
+  // nothing asks the person to send it once more, and nothing says that the Runtime is away
+  await expect(page.getByText(/send it again|has not answered since/)).toHaveCount(0)
+  await expectAccessible(page)
+  await page.getByRole('combobox', { name: 'Language' }).selectOption('Deutsch')
+  await expect(main(page).getByText('Etwas vor der Runtime')).toContainText('Geändert wurde nichts.')
+  await page.unroute('**/files?*')
+  await page.getByLabel('The letter').setInputFiles({ ...large, name: 'letter.pdf', buffer: Buffer.from('Dear all') })
+  await expect(page.getByText(/letter\.pdf \(8.B\)/)).toBeVisible()
+  await expect(page.getByText('Etwas vor der Runtime')).toHaveCount(0)
 })
 
 test('a result that nobody knows: where to look, three answers, and a sentence', async ({ browser, context, bench }) => {
