@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { fixture } from '../../schema/__tests__/fixtures.ts'
 import type { Rule, Table } from '../../schema/rules.ts'
-import { columnsOf, draftOf, emptyRow, newRowIds, paste, readDraft, readSheet, sheetOf, type TableDraft, tidied, writeSheet } from '../index.ts'
+import { clarified, columnsOf, draftOf, emptyRow, newRowIds, paste, readDraft, readSheet, sheetOf, type TableDraft, tidied, writeSheet } from '../index.ts'
 
 const rule: Pick<Rule, 'id' | 'input' | 'output' | 'table'> = {
   id: 'who-approves',
@@ -161,6 +161,12 @@ describe('from a spreadsheet and back', () => {
     expect(readDraft(rule, asked.draft).mistakes.map(({ column, code }) => [column, code])).toEqual([[1, 'unclear'], [2, 'unclear']])
     const said = paste(columns, draft, { row: 0, column: 1 }, sheet, { writing: { decimal: ',', days: 'mdy' } })
     expect([said.unclear, said.draft.rows[0]!.cells.slice(1, 3)]).toEqual([0, ['1234', '2027-03-04']])
+    // or says it afterwards: only what was open changes
+    expect(clarified(columns, asked.draft, { decimal: ',', days: 'mdy' })).toEqual(said.draft)
+    const half = clarified(columns, asked.draft, { decimal: '.' })
+    expect(readDraft(rule, half).mistakes.map(({ column, code }) => [column, code])).toEqual([[2, 'unclear']])
+    expect(readDraft(rule, half).table).toBeNull()
+    expect(clarified(columns, draft, { decimal: ',', days: 'mdy' })).toEqual(draft)
   })
 
   test('a column goes to its own place by its name or title, and a row to the one with its id', () => {
@@ -173,8 +179,8 @@ describe('from a spreadsheet and back', () => {
   })
 
   test('an empty cell of the paste is a mistake too, a formula stays text, and cells beside the table are counted', () => {
-    const { draft: after, leftOut } = paste(columns, draft, { row: 3, column: 0 }, readSheet('=1+1\t\tany\tfinance\t1\tmore\tand more'))
-    expect(after.rows[3]!.cells).toEqual(['=1+1', '', 'any', 'finance', '1'])
+    const { draft: after, leftOut } = paste(columns, draft, { row: 3, column: 0 }, readSheet('=1+1\t\tany\tfinance\t1\ta note\tmore\tand more'))
+    expect(after.rows[3]).toEqual({ id: 'row-8', cells: ['=1+1', '', 'any', 'finance', '1'], note: 'a note' })
     expect(leftOut).toBe(2)
     expect(readDraft(rule, after).mistakes.map(({ row, column, code }) => [row, column, code])).toEqual([[3, 1, 'empty']])
     const right = readDraft(rule, typed(after, 3, 1, '5')).table!

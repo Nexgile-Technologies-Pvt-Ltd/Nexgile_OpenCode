@@ -1,0 +1,323 @@
+/**
+ * A decision table while somebody edits it (STU-9): the draft with its undo and redo, and how it becomes a version while other people save
+ * too.
+ *
+ * The version that the person works on stays the same while they have changes. When somebody else changed the same rows meanwhile, the server
+ * refuses the save. Then both tables are joined here cell by cell, and the save goes on; where both wrote something else into one cell, the
+ * person decides before anything is saved.
+ *
+ * What is not saved is kept in this browser, also when cells of it are not right yet (`code/kept-drafts.ts`).
+ */
+import { createIdempotencyKey, type StudioSaveConflict } from '@nexgile/platform-client'
+import type { PackageFiles } from '@nexgile/agent-spec/files'
+import { columnsOf, draftOf, joinDrafts, readDraft, type BothChanged, type TableColumn, type TableDraft } from '@nexgile/agent-spec/tables'
+import { detailsOf, reasonOf } from '../../shell/errors'
+import type { DraftKeeper, KeptDraft } from '../code/kept-drafts'
+import type { StudioClient } from '../home-store'
+import { isSameDraft } from './edits'
+import { pathOfRule, ruleIn, withTable, type RuleFile } from './rule-file'
+
+/** A version of the project with this rule. */
+export interface TableVersion extends RuleFile {
+  version: number
+}
+
+export interface TableSnapshot {
+  /** The version that the changes are made on. */
+  base: TableVersion
+  columns: readonly TableColumn[]
+  draft: TableDraft
+  isChanged: boolean
+  canUndo: boolean
+  canRedo: boolean
+  /** The cells that somebody else changed too. */
+  both: readonly BothChanged[]
+  /** The changes of others that were put together with the person's: the version that brought them. */
+  brought: number | null
+  saving: boolean
+  /** Why the last save was refused or did not arrive. "gone": the newest version has no such table. */
+  refused: { error: unknown } | 'gone' | null
+  saved: { version: number; joined: boolean } | null
+  /** Drafts of an earlier visit, the newest first. */
+  kept: readonly KeptDraft[]
+  /** False: this browser keeps no copy of what is not saved. */
+  keeps: boolean
+}
+
+export interface TableStoreDeps {
+  client: StudioClient
+  orgId: string
+  projectId: string
+  keeper: DraftKeeper
+  now?: () => number
+}
+
+const KEEP_AFTER_MS = 300
+const MOST_STEPS = 200
+/** Other people can save between two tries. */
+const MOST_TRIES = 3
+
+export class TableStore {
+  private snapshot: TableSnapshot
+  /** The draft that says the same as `base`. */
+  private clean: TableDraft
+  private past: TableDraft[] = []
+  private future: TableDraft[] = []
+  /** Every name that a row of this table has had here. */
+  private readonly ids = new Set<string>()
+  private newest: TableVersion
+  private readonly listeners = new Set<() => void>()
+  private keeping: { id: string; release(): void } | null = null
+  private timer: ReturnType<typeof setTimeout> | null = null
+  private writing: Promise<void> = Promise.resolve()
+  /** The same key for the same save, so that a second press after a lost answer makes no second version. */
+  private last = { body: '', key: '' }
+  private isClosed = false
+
+  constructor(private readonly deps: TableStoreDeps, base: TableVersion) {
+    this.newest = base
+    this.clean = draftOf(base.rule)
+    this.snapshot = { base, columns: columnsOf(base.rule), draft: this.clean, isChanged: false, canUndo: false, canRedo: false, both: [], brought: null, saving: false, refused: null, saved: null, kept: [], keeps: true }
+    this.remember(this.clean)
+  }
+
+  readonly subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener)
+    return () => this.listeners.delete(listener)
+  }
+
+  readonly getSnapshot = (): TableSnapshot => this.snapshot
+
+  /** The names that a new row must not take. */
+  get known(): ReadonlySet<string> {
+    return this.ids
+  }
+
+  // --- Changes --------------------------------------------------------------------------------------------------------------------------
+
+  change(draft: TableDraft): void {
+    if (isSameDraft(draft, this.snapshot.draft)) return
+    this.past = [...this.past, this.snapshot.draft].slice(-MOST_STEPS)
+    this.future = []
+    this.show(draft)
+  }
+
+  undo(): void {
+    const before = this.past.at(-1)
+    if (!before) return
+    this.past = this.past.slice(0, -1)
+    this.future = [this.snapshot.draft, ...this.future]
+    this.show(before)
+  }
+
+  redo(): void {
+    const [next, ...later] = this.future
+    if (!next) return
+    this.future = later
+    this.past = [...this.past, this.snapshot.draft]
+    this.show(next)
+  }
+
+  /** The person looked at a cell that both changed, and it is right as it is now. */
+  settle(one: BothChanged): void {
+    this.set({ both: this.snapshot.both.filter((other) => other !== one) })
+  }
+
+  /** The person has read what the last save said. */
+  seen(): void {
+    this.set({ saved: null, refused: null })
+  }
+
+  // --- Other people ---------------------------------------------------------------------------------------------------------------------
+
+  /** The page has the newest version. Somebody who has changes stays on theirs, except when the table is the same in both. */
+  follow(newest: TableVersion): void {
+    if (newest.version <= this.newest.version) return
+    this.newest = newest
+    const { isChanged, saving, base } = this.snapshot
+    if (saving) return
+    if (!isChanged) this.stand(newest, draftOf(newest.rule))
+    else if (newest.text === base.text) this.set({ base: newest })
+  }
+
+  // --- Saving ---------------------------------------------------------------------------------------------------------------------------
+
+  /** Makes a new version. False: nothing was saved, because a cell is not right yet or for a reason that the snapshot says. */
+  async save(message: string): Promise<boolean> {
+    if (this.snapshot.saving || !this.snapshot.isChanged) return false
+    this.set({ saving: true, refused: null, saved: null })
+    try {
+      for (let tries = 1; ; tries++) {
+        const { base, draft, both, isChanged } = this.snapshot
+        if (!isChanged) {
+          // somebody else saved the very same before
+          this.set({ saved: { version: base.version, joined: true } })
+          return true
+        }
+        // only what is right goes out; the search for gaps and overlaps is not needed for that
+        const table = both.length === 0 ? readDraft(base.rule, draft, { work: 0 }).table : null
+        if (!table) return false
+        const next = withTable(base, table)
+        try {
+          await this.send(base, draft, next, message)
+          return true
+        } catch (error) {
+          if (reasonOf(error) !== 'same_place_changed' || tries === MOST_TRIES) throw error
+          const { currentVersion } = detailsOf(error) as StudioSaveConflict
+          if (!(await this.bringIn(currentVersion))) return false
+        }
+      }
+    } catch (error) {
+      this.set({ refused: { error } })
+      return false
+    } finally {
+      this.set({ saving: false })
+      // somebody else may have saved while this one was on its way
+      if (!this.snapshot.isChanged && this.newest.version > this.snapshot.base.version) this.stand(this.newest, draftOf(this.newest.rule))
+    }
+  }
+
+  private async send(base: TableVersion, sent: TableDraft, { rule, text }: RuleFile, message: string): Promise<void> {
+    const body = { base: base.version, message, files: [{ path: pathOfRule(rule.id), content: text }], deleted: [] }
+    const written = JSON.stringify(body)
+    if (this.last.body !== written) this.last = { body: written, key: createIdempotencyKey() }
+    const params = { orgId: this.deps.orgId, projectId: this.deps.projectId }
+    const { version: { version }, joined } = await this.deps.client.call('studio.versions.save', { params, body }, { idempotencyKey: this.last.key })
+    // The server put it together with what somebody else saved, maybe in this very file: the version it made says how it reads now
+    const made = joined === null ? { rule, text } : ruleIn(await this.read(version), rule.id)
+    const now: TableVersion = { version, ...(made ?? { rule, text }) }
+    this.set({ saved: { version, joined: joined !== null }, brought: null })
+    if (now.version > this.newest.version) this.newest = now
+    const { draft } = this.snapshot
+    if (draft === sent) return this.stand(now, draftOf(now.rule))
+    // Written further meanwhile: that is a change of the version that was just made
+    const further = joinDrafts({ columns: columnsOf(base.rule), draft: sent }, draft, { columns: columnsOf(now.rule), draft: draftOf(now.rule) })
+    this.stand(now, further.draft, further.both)
+  }
+
+  /** Puts the changes onto the version of somebody else. False: a person has to decide something first, or the table is gone. */
+  private async bringIn(version: number): Promise<boolean> {
+    const theirs = version === this.newest.version ? this.newest : ruleIn(await this.read(version), this.snapshot.base.rule.id)
+    if (!theirs) {
+      this.set({ refused: 'gone' })
+      return false
+    }
+    const newer: TableVersion = { version, rule: theirs.rule, text: theirs.text }
+    if (version > this.newest.version) this.newest = newer
+    this.join(newer)
+    return this.snapshot.both.length === 0
+  }
+
+  private join(newer: TableVersion): void {
+    const { columns, draft } = this.snapshot
+    const joined = joinDrafts({ columns, draft: this.clean }, draft, { columns: columnsOf(newer.rule), draft: draftOf(newer.rule) })
+    this.stand(newer, joined.draft, joined.both)
+    this.set({ brought: newer.version })
+  }
+
+  private async read(version: number): Promise<PackageFiles> {
+    const { files } = await this.deps.client.call('studio.versions.package', { params: { orgId: this.deps.orgId, projectId: this.deps.projectId, version } })
+    const encoder = new TextEncoder()
+    return new Map(files.map(({ path, content }) => [path, encoder.encode(content)]))
+  }
+
+  // --- What this browser keeps ----------------------------------------------------------------------------------------------------------
+
+  /** Reads what this browser kept of an earlier visit. */
+  async open(): Promise<void> {
+    this.isClosed = false
+    try {
+      const kept = await this.deps.keeper.list()
+      if (!this.isClosed) this.set({ kept: kept.filter(({ id, table }) => table?.rule === this.snapshot.base.rule.id && id !== this.keeping?.id) })
+    } catch {
+      this.set({ keeps: false })
+    }
+  }
+
+  /** The page goes away. What is not saved is written before, and can be offered by another tab from then on. */
+  close(): void {
+    this.isClosed = true
+    this.keepNow()
+    const { keeping } = this
+    this.keeping = null
+    void this.writing.then(() => {
+      keeping?.release()
+      if (this.isClosed) this.deps.keeper.close()
+    })
+  }
+
+  /** Goes on with a draft of an earlier visit, together with what others saved since then. */
+  goOnWith({ id, base: version, table }: KeptDraft): void {
+    if (this.snapshot.isChanged || !table) return
+    const path = pathOfRule(table.rule)
+    const before = ruleIn(new Map([[path, new TextEncoder().encode(table.text)]]), table.rule)
+    if (!before) return
+    this.release()
+    this.keeping = { id, release: this.deps.keeper.hold(id) }
+    this.set({ kept: this.snapshot.kept.filter((draft) => draft.id !== id) })
+    this.stand({ version, ...before }, table.draft)
+    if (this.newest.version <= version) return
+    if (this.newest.text === before.text) this.set({ base: this.newest })
+    else this.join(this.newest)
+  }
+
+  async throwAway({ id }: KeptDraft): Promise<void> {
+    this.set({ kept: this.snapshot.kept.filter((draft) => draft.id !== id) })
+    await this.deps.keeper.forget(id).catch(() => undefined)
+  }
+
+  /** Writes the copy of the changes now, for example because the tab may be closed at any moment. */
+  keepNow(): void {
+    if (this.timer === null) return
+    clearTimeout(this.timer)
+    this.timer = null
+    if (!this.keeping) return
+    const { isChanged, base, draft } = this.snapshot
+    const { keeper, now = Date.now } = this.deps
+    const written = isChanged ? keeper.keep({ id: this.keeping.id, base: base.version, changes: [], table: { rule: base.rule.id, text: base.text, draft }, at: now() }) : keeper.forget(this.keeping.id)
+    this.writing = written.then(
+      () => { if (!this.snapshot.keeps) this.set({ keeps: true }) },
+      () => { if (this.snapshot.keeps) this.set({ keeps: false }) },
+    )
+  }
+
+  private release(): void {
+    this.keepNow()
+    this.keeping?.release()
+    this.keeping = null
+  }
+
+  // --- Inside ---------------------------------------------------------------------------------------------------------------------------
+
+  /** Another version below the person's changes. The steps back would lead over the changes of others, so they end here. */
+  private stand(base: TableVersion, draft: TableDraft, both: readonly BothChanged[] = []): void {
+    const clean = draftOf(base.rule)
+    const isOwn = isSameDraft(clean, this.snapshot.draft) && isSameDraft(clean, draft)
+    if (!isOwn) this.past = this.future = []
+    this.clean = clean
+    this.set({ base, columns: columnsOf(base.rule), both })
+    // the same rows as before are the same objects, so that nothing is drawn again
+    this.show(isOwn ? this.snapshot.draft : draft)
+  }
+
+  private show(draft: TableDraft): void {
+    this.remember(draft)
+    const isChanged = !isSameDraft(draft, this.clean)
+    this.set({ draft, isChanged, canUndo: this.past.length > 0, canRedo: this.future.length > 0, ...(isChanged && { saved: null }), ...(!isChanged && { both: [], brought: null }) })
+    if (isChanged && !this.keeping) {
+      const id = crypto.randomUUID()
+      this.keeping = { id, release: this.deps.keeper.hold(id) }
+    }
+    if (this.keeping) this.timer ??= setTimeout(() => this.keepNow(), KEEP_AFTER_MS)
+    if (!isChanged) this.keepNow()
+  }
+
+  private remember({ rows }: TableDraft): void {
+    for (const { id } of rows) this.ids.add(id)
+  }
+
+  private set(next: Partial<TableSnapshot>): void {
+    this.snapshot = { ...this.snapshot, ...next }
+    for (const listener of [...this.listeners]) listener()
+  }
+}

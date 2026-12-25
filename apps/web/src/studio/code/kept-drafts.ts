@@ -8,6 +8,7 @@
  * last letters over. It lets go as soon as somebody signs out in any tab and the database is deleted.
  */
 import { STUDIO_DRAFTS_DATABASE } from '../../security/clear-browser-data'
+import type { TableDraft } from '@nexgile/agent-spec/tables'
 import type { ToDecide } from './code-store'
 
 export interface KeptDraft {
@@ -21,6 +22,8 @@ export interface KeptDraft {
   changes: [path: string, text: string | null][]
   /** What was still to decide between this and what somebody else wrote. */
   toDecide?: [path: string, about: ToDecide][]
+  /** Instead of `changes`: a decision table that somebody edits as a table (STU-9), with cells that may not be right yet. `text` is the file it was made on. */
+  table?: { rule: string; text: string; draft: TableDraft }
   /** When it was last written to, in milliseconds. */
   at: number
 }

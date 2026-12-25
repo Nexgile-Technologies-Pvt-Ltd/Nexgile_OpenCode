@@ -117,7 +117,7 @@ export class CodeStore {
     this.isClosed = false
     try {
       const kept = await this.deps.keeper.list()
-      if (!this.isClosed) this.set({ kept: kept.filter(({ id }) => id !== this.draft?.id) })
+      if (!this.isClosed) this.set({ kept: kept.filter(({ id, table }) => !table && id !== this.draft?.id) })
     } catch {
       this.set({ keeps: false })
     }

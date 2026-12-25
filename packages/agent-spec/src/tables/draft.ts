@@ -203,7 +203,7 @@ export interface Pasted {
   hadHead: boolean
   /** The rows that were changed or added, by their ids. */
   rows: string[]
-  /** Columns of the paste that this table does not have, and cells to the right of its last one. */
+  /** Cells of the paste in columns that this table does not have, and to the right of its note. */
   leftOut: number
 }
 
@@ -240,7 +240,9 @@ function headOf(columns: readonly TableColumn[], cells: readonly string[]): (num
 export function paste(columns: readonly TableColumn[], draft: TableDraft, at: { row: number; column: number }, sheet: ReadonlyArray<readonly string[]>, { writing = {} }: PasteOptions = {}): Pasted {
   const head = headOf(columns, sheet[0] ?? [])
   const lines = head ? sheet.slice(1) : sheet
-  const placeOf = (index: number): number | 'id' | 'note' | null => (head ? (head[index] ?? null) : at.column + index < columns.length ? at.column + index : null)
+  // the note stands to the right of the last column
+  const beside = (place: number): number | 'note' | null => (place < columns.length ? place : place === columns.length ? NOTE : null)
+  const placeOf = (index: number): number | 'id' | 'note' | null => (head ? (head[index] ?? null) : beside(at.column + index))
   const guess = guessWriting(lines.flatMap((cells) => cells.flatMap((cell, index) => {
     const place = placeOf(index)
     return typeof place === 'number' && isMeasured(columns[place]!.schema) ? numbersIn(cell) : []
@@ -277,6 +279,15 @@ export function paste(columns: readonly TableColumn[], draft: TableDraft, at: { 
     changed.push(id)
   })
   return { draft: { ...draft, rows }, writing: way, unclear, hadHead: head !== null, rows: [...new Set(changed)], leftOut }
+}
+
+/** The table after somebody said how its numbers and days are written: the cells that can mean two things get their one meaning. */
+export function clarified(columns: readonly TableColumn[], draft: TableDraft, writing: Partial<Writing>): TableDraft {
+  const clear = (cells: readonly string[]): readonly string[] => {
+    const next = cells.map((text, index) => (isUnclear(columns[index]!, text, {}) ? tidied(columns[index]!, text, writing) : text))
+    return next.some((text, index) => text !== cells[index]) ? next : cells
+  }
+  return { ...draft, rows: draft.rows.map((row) => { const cells = clear(row.cells); return cells === row.cells ? row : { ...row, cells } }), otherwise: draft.otherwise && clear(draft.otherwise) }
 }
 
 const isMeasured = (schema: DataSchema): boolean => schema.type === 'integer' || (schema.type === 'string' && (schema.format === 'decimal' || schema.format === 'date' || schema.format === 'date-time'))
