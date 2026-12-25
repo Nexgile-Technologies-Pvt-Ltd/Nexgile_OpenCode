@@ -4,7 +4,7 @@ import { all, one, sqlOf, type AreaTx } from './internal.ts'
 
 export interface ConnectionRow {
   name: string
-  /** `openapi`, `mcp`, `sql`, `sharepoint`, `servicenow` or `model`. */
+  /** `http`, `mcp`, `sql`, `sharepoint`, `servicenow` or `model`. */
   kind: string
   /** The address and what else is no secret. */
   settings: { [name: string]: Json }

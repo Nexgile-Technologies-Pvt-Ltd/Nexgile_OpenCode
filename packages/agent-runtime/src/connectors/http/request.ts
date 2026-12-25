@@ -1,0 +1,114 @@
+/**
+ * The request of one call: the address of the connection, the operation of the package, and the input in the places that the operation
+ * names. A value of the input can become a part of the path, a value behind "?" or a value of the body, and nothing else. (docs/agents/http.md)
+ */
+import { z } from 'zod'
+import { fillFromInput } from '@nexgile/agent-spec/expr'
+import { HttpActionCallSchema, HttpReadCallSchema, KeySentAsSchema, pathFields } from '@nexgile/agent-spec/schema'
+import type { Json, JsonObject, ToolCall } from '../../contracts/index.ts'
+import { isHeaderValue } from '../access.ts'
+import { CallFailure } from '../failure.ts'
+
+const WriteOperationSchema = z.strictObject({ ...HttpActionCallSchema.shape, key_sent_as: KeySentAsSchema.optional() })
+export type Operation = z.infer<typeof HttpReadCallSchema> | z.infer<typeof WriteOperationSchema>
+
+export function operationOf(way: 'read' | 'write', operation: JsonObject): Operation {
+  const result = (way === 'read' ? HttpReadCallSchema : WriteOperationSchema).safeParse(operation)
+  if (!result.success) throw new TypeError(`The operation is no ${way} over HTTP: ${result.error.issues[0]!.path.join('.')} ${result.error.issues[0]!.message}`)
+  return result.data
+}
+
+export interface HttpRequest {
+  method: string
+  url: string
+  headers: Headers
+  body: string | null
+}
+
+type Bad = (message: string, code?: string) => CallFailure
+
+const FORM = 'application/x-www-form-urlencoded'
+const isJsonType = (type: string): boolean => /^[\w.+-]+\/(json|[\w.+-]+\+json)$/i.test(type)
+
+/** Without the sign-in, which is only known right before the call. */
+export function requestOf(way: 'read' | 'write', operation: Operation, { input, key, expectVersion }: Pick<ToolCall, 'input' | 'key' | 'expectVersion'>, base: string): HttpRequest {
+  // nothing has left. A system that was only to be read is as unchanged as after a no
+  const bad = (message: string, code = 'bad_input') => new CallFailure(way === 'read' ? 'refused' : 'not_sent', code, message)
+  const filled = (what: string, value: Json): Json => {
+    const result = fillFromInput(value, input)
+    if (result.ok) return result.value
+    throw bad(`${what} cannot be made from this input: ${result.path.length > 0 ? `"${result.path.join('.')}": ` : ''}${result.message}`)
+  }
+
+  const inPath = pathFields(operation.path)
+  const others = (): JsonObject => Object.fromEntries(Object.entries(input).filter(([name]) => !inPath.includes(name)))
+  // where one of the two is written, it is the whole truth
+  const isWritten = operation.query !== undefined || operation.body !== undefined
+  const query = operation.query !== undefined ? (filled('What stands behind "?"', operation.query) as JsonObject) : way === 'read' && !isWritten ? others() : {}
+  let body = operation.body !== undefined ? filled('What is sent', operation.body) : way === 'write' && !isWritten ? others() : null
+  // an action without anything to say sends nothing: some systems refuse an empty object
+  if (operation.body === undefined && body !== null && Object.keys(body).length === 0) body = null
+
+  const headers = new Headers({ accept: 'application/json', 'user-agent': 'Nexgile-Agents' })
+  for (const [name, value] of Object.entries(operation.headers ?? {})) headers.set(name, value)
+  const place = 'key_sent_as' in operation ? operation.key_sent_as : undefined
+  if (key !== null && place !== undefined && place !== 'none') {
+    if ('header' in place) {
+      if (!isHeaderValue(key)) throw new TypeError('The key has a sign in it that no header can hold.')
+      headers.set(place.header, key)
+    } else {
+      if (body !== null && (typeof body !== 'object' || Array.isArray(body))) throw bad(`The key belongs into the field "${place.field}", and what the package sends has no fields.`, 'bad_operation')
+      body = { ...body, [place.field]: key }
+    }
+  }
+  if (expectVersion !== null) headers.set('if-match', expectVersion)
+
+  const search = searchOf(query, (name, what) => bad(`"${name}" cannot stand behind "?", because it is ${what}.`))
+  const url = `${base.replace(/\/+$/, '')}${pathOf(operation.path, input, bad)}${search === '' ? '' : `?${search}`}`
+  return { method: operation.method, url: checked(url, base), headers, body: body === null ? null : written(body, headers, bad) }
+}
+
+function pathOf(path: string, input: JsonObject, bad: Bad): string {
+  const made = path.replace(/\{([^{}]*)\}/g, (_, name: string) => {
+    const value = Object.hasOwn(input, name) ? input[name] : undefined
+    if (value === undefined || value === null || value === '') throw bad(`"${name}" is empty, and it is a part of the address. Without it the call would mean something else.`)
+    if (typeof value === 'object') throw bad(`"${name}" is a list or an object, and it is a part of the address.`)
+    const text = String(value)
+    // "%2F" keeps a slash inside its part. Some servers decode it all the same before they look at the way, and then ".." would climb
+    if (text.split(/[/\\]/).some((part) => /^\.{1,2}$/.test(part))) throw bad(`"${name}" has "." or ".." as a part, and it stands in the address.`)
+    if (!text.isWellFormed()) throw bad(`"${name}" holds half of a sign, and it stands in the address.`)
+    return encodeURIComponent(text)
+  })
+  if (made.split('/').some((part) => /^(\.|%2e){1,2}$/i.test(part))) throw bad('This input makes "." or ".." a part of the address.')
+  return made
+}
+
+function searchOf(query: JsonObject, bad: (name: string, what: string) => CallFailure): string {
+  const search = new URLSearchParams()
+  for (const [name, value] of Object.entries(query)) {
+    // a list is the same name several times, as OpenAPI means it when it says nothing else
+    for (const item of Array.isArray(value) ? value : [value]) {
+      if (item === null) continue
+      if (typeof item === 'object') throw bad(name, Array.isArray(value) ? 'a list of lists or objects' : 'an object')
+      search.append(name, String(item))
+    }
+  }
+  return search.toString()
+}
+
+function written(body: Json, headers: Headers, bad: Bad): string {
+  if (!headers.has('content-type')) headers.set('content-type', 'application/json')
+  const type = headers.get('content-type')!.split(';')[0]!.trim()
+  if (isJsonType(type)) return JSON.stringify(body)
+  if (type.toLowerCase() === FORM && typeof body === 'object' && body !== null && !Array.isArray(body)) return searchOf(body, (name, what) => bad(`"${name}" cannot stand in a form, because it is ${what}.`))
+  if (typeof body === 'string') return body
+  throw bad(`The package sends "${type}", and the program can write only JSON, a form or a text.`, 'bad_operation')
+}
+
+/** The last look before a request leaves: it goes to the system of the settings and nowhere else, whatever was put into it. */
+function checked(url: string, base: string): string {
+  const [made, own] = [new URL(url), new URL(base)]
+  const before = own.pathname.replace(/\/+$/, '')
+  if (made.origin !== own.origin || made.username !== '' || made.password !== '' || made.hash !== '' || !made.pathname.startsWith(`${before}/`)) throw new TypeError('The request would leave the address of the connection.')
+  return made.href
+}

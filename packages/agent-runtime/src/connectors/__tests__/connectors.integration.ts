@@ -5,6 +5,7 @@ import { confirmToolChange, deleteConnection, putConnection, putSecret, putToolC
 import { createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { MemoryConnector } from '../../testing/index.ts'
 import { connectorsOf, type Connectors } from '../index.ts'
+import { callOf as httpCall, closeLedgerly, object, openLedgerly, SIGN_INS, text } from '../http/__tests__/world.ts'
 import { GET, digestOf, openWorld, TOKEN, type World } from '../mcp/__tests__/world.ts'
 import { BY_ID, SECRET, callOf, openShop, type Shop } from '../sql/__tests__/world.ts'
 
@@ -34,13 +35,13 @@ beforeAll(async () => {
     // GTW-7 brings the real sources; here a secret of the kind "environment"
     secretOf: (areaId, name) => (areaId === 'sales' && env[name.toUpperCase()] !== undefined ? Promise.resolve(env[name.toUpperCase()]!) : Promise.reject(new Error('no such secret'))),
     toolChanged: async ({ areaId, connection, tool }) => void met.push(`${areaId} ${connection} ${tool}`),
-    others: { openapi: crm },
+    others: { sharepoint: crm },
   })
   await inSales(async (tx) => {
     await putSecret(tx, { name: 'warehouse', source: 'environment', reference: 'WAREHOUSE', by: 'olivia', at })
     await putConnection(tx, { name: 'warehouse', kind: 'sql', settings: { ...shop.settings }, secret: 'warehouse', by: 'olivia', at })
-    await putConnection(tx, { name: 'crm', kind: 'openapi', settings: {}, by: 'olivia', at })
-    await putConnection(tx, { name: 'files', kind: 'sharepoint', settings: {}, by: 'olivia', at })
+    await putConnection(tx, { name: 'crm', kind: 'sharepoint', settings: {}, by: 'olivia', at })
+    await putConnection(tx, { name: 'files', kind: 'servicenow', settings: {}, by: 'olivia', at })
     await putSecret(tx, { name: 'tools', source: 'environment', reference: 'TOOLS', by: 'olivia', at })
     await putConnection(tx, { name: 'tools', kind: 'mcp', settings: tools.connection.settings as never, secret: 'tools', by: 'olivia', at })
     await putConnection(tx, { name: 'no-secret', kind: 'sql', settings: { ...shop.settings }, by: 'olivia', at })
@@ -111,4 +112,27 @@ test('a connection of the kind mcp calls the approved tool, and one that its own
   expect(await call()).toBe('not_sent no_settings')
   expect(await connectors.lookAtTools('sales', 'tools')).toMatchObject({ ok: false, code: 'no_settings' })
   expect(await connectors.lookAtTools('finance', 'tools')).toMatchObject({ ok: false, code: 'no_connection' })
+})
+
+test('a connection of the kind http calls the service at its address, with the secret of the area', async () => {
+  const world = await openLedgerly({ customers: [{ id: 'c-1' }], invoices: [{ id: 'i-1', customerId: 'c-1', total: '10.00' }] })
+  env.LEDGER = SIGN_INS.header.secret
+  await inSales(async (tx) => {
+    await putSecret(tx, { name: 'ledger', source: 'environment', reference: 'LEDGER', by: 'olivia', at })
+    await putConnection(tx, { name: 'ledger', kind: 'http', settings: { url: world.urls.ledgerly, sign_in: SIGN_INS.header.sign_in() }, secret: 'ledger', by: 'olivia', at })
+  })
+  const invoice = async (more: Partial<ToolCall> = {}) => {
+    const outcome = await (await connectors.of('sales', 'ledger'))!.read(httpCall({ method: 'GET', path: '/invoices/{id}' }, { id: 'i-1' }, { areaId: 'sales', outputSchema: object({ refundable: text() }), ...more }))
+    return outcome.kind === 'done' ? outcome.output : `${outcome.kind} ${outcome.code}`
+  }
+  expect(await invoice()).toEqual({ refundable: '10.00' })
+  expect(await invoice({ forPerson: 'ada' })).toBe('not_sent no_settings')
+  expect(await invoice({ areaId: 'finance' })).toBe('not_sent no_connection')
+  // the other connectors do not take its connection
+  expect(await (await connectors.of('sales', 'tools'))!.read({ ...(await tools.call(GET, { id: 'r-1' })), areaId: 'sales', connection: 'ledger' })).toMatchObject({ kind: 'not_sent', code: 'no_connection' })
+  env.LEDGER = 'an old key'
+  expect(await invoice()).toBe('refused sign_in_needed')
+  delete env.LEDGER
+  expect(await invoice()).toBe('not_sent no_settings')
+  await closeLedgerly()
 })

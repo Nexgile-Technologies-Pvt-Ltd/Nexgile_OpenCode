@@ -6,6 +6,7 @@
 import { readTool, type ReadTool } from '@nexgile/agent-spec/mcp'
 import type { Json, JsonObject } from '../../contracts/index.ts'
 import type { Fetch } from '../../http/index.ts'
+import { usableSecret } from '../access.ts'
 import { CallFailure } from '../failure.ts'
 import { asksBack, failureIn, VERSION_NOT_SUPPORTED, HEADER_MISMATCH, CAPABILITY_MISSING } from './failures.ts'
 import { NEWER, OLDER, type McpSettings } from './settings.ts'
@@ -40,11 +41,9 @@ export class McpClient {
     const { settings, secret, system } = options
     this.signIn = {}
     if (settings.sign_in === 'none') return
-    if (secret === null) throw new CallFailure('not_sent', 'no_secret', `The connection to ${system} needs a secret, and none is stored.`)
-    // a header with a line break would be two headers
-    if (!/^[\x21-\x7e]([\x20-\x7e]*[\x21-\x7e])?$/.test(secret)) throw new CallFailure('not_sent', 'bad_secret', `The secret of the connection to ${system} has a sign in it that cannot be sent.`)
-    if (settings.sign_in === 'bearer') this.signIn.authorization = `Bearer ${secret}`
-    else this.signIn[settings.sign_in.header.toLowerCase()] = secret
+    const usable = usableSecret(secret, system)
+    if (settings.sign_in === 'bearer') this.signIn.authorization = `Bearer ${usable}`
+    else this.signIn[settings.sign_in.header.toLowerCase()] = usable
   }
 
   /**

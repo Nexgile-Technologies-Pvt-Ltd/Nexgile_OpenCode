@@ -331,7 +331,8 @@ function placesOfHttp(call: Extract<Action['call'] | Read['call'], { method: str
   return [
     ...templates(call.query, ['call', 'query'], types),
     ...(call.body === undefined ? [] : [{ form: 'value' as const, path: ['call', 'body'], value: call.body, types }]),
-    ...(call.is_error === undefined ? [] : [{ form: 'expression' as const, path: ['call', 'is_error'], text: call.is_error, types: { ...types, output: output ? typeOfData(output) : UNKNOWN }, result: CONDITION }]),
+    // it is decided with the answer alone: who calls the system does not know the shape of the input any more
+    ...(call.is_error === undefined ? [] : [{ form: 'expression' as const, path: ['call', 'is_error'], text: call.is_error, types: { hasNoRun: true, output: output ? typeOfData(output) : UNKNOWN }, result: CONDITION }]),
   ]
 }
 

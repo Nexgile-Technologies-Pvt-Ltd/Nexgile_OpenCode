@@ -8,9 +8,10 @@ import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import type { ReadTool } from '@nexgile/agent-spec/mcp'
 import { KeySentAsSchema, ToolCallSchema } from '@nexgile/agent-spec/schema'
-import type { Json, JsonObject, ToolCall, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
+import type { JsonObject, ToolCall, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
 import type { Fetch } from '../../http/index.ts'
 import { withoutSecrets } from '../../models/secrets.ts'
+import { cleaned, readable } from '../access.ts'
 import { Deadline } from '../deadline.ts'
 import { CallFailure, outcomeOf } from '../failure.ts'
 import { fitted, outputSchemaOf } from '../output.ts'
@@ -139,7 +140,7 @@ export function createMcpConnector({ connectionOf, confirmed, changed, fetch = g
     /** Whether a call of the tool has left. A look at the list of tools is none. */
     let hasLeft = false
     const system = `The server "${call.connection}"`
-    const clean = (outcome: ToolOutcome): ToolOutcome => (server?.secret ? cleaned(outcome, server.secret) : outcome)
+    const clean = (outcome: ToolOutcome): ToolOutcome => cleaned(outcome, server?.secret ? [server.secret] : [])
     try {
       signal.throwIfAborted()
       server = await deadline.within(serverOf(call.areaId, call.connection, call.forPerson))
@@ -200,15 +201,6 @@ export function createMcpConnector({ connectionOf, confirmed, changed, fetch = g
   }
 }
 
-/** What the Runtime knows about a connection. Why it cannot be read stays out of the message: that can name where a secret is. */
-async function readable<T>(connection: string, asked: Promise<T>): Promise<T> {
-  try {
-    return await asked
-  } catch {
-    throw new CallFailure('not_sent', 'no_settings', `The settings or the secret of the connection "${connection}" cannot be read at the moment.`)
-  }
-}
-
 /** The one of these tools that may be called, or why none of them may. */
 async function chosen(found: readonly ReadTool[], name: string, digest: string, system: string, confirmed: () => Promise<readonly string[]>): Promise<{ tool: ReadTool; refusal: null } | { tool: null; refusal: CallFailure }> {
   const refused = (code: string, message: string) => ({ tool: null, refusal: new CallFailure('refused', code, message) })
@@ -225,14 +217,4 @@ async function chosen(found: readonly ReadTool[], name: string, digest: string, 
 function sentWith({ key_sent_as: place }: Operation, { input, key }: Pick<ToolCall, 'input' | 'key'>): { input: JsonObject; headers: Record<string, string> } {
   if (key === null || place === undefined || place === 'none') return { input, headers: {} }
   return 'header' in place ? { input, headers: { [place.header.toLowerCase()]: key } } : { input: { ...input, [place.field]: key }, headers: {} }
-}
-
-/** A server that repeats the secret in its answer gives it to nobody. */
-function cleaned(outcome: ToolOutcome, secret: string): ToolOutcome {
-  const clean = (value: Json): Json => {
-    if (typeof value === 'string') return withoutSecrets(value, [secret])
-    if (typeof value !== 'object' || value === null) return value
-    return Array.isArray(value) ? value.map(clean) : Object.fromEntries(Object.entries(value).map(([name, item]) => [name, clean(item)]))
-  }
-  return outcome.kind === 'done' ? { ...outcome, output: clean(outcome.output) } : { ...outcome, message: withoutSecrets(outcome.message, [secret]) }
 }

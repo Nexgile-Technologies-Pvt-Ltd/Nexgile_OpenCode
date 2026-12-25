@@ -1,4 +1,8 @@
-/** Why a call over HTTP gave no usable answer, on its way to an outcome. Its message holds no value of an input, nothing that the other side wrote, and no secret. */
+/**
+ * Why a call over HTTP gave no usable answer, on its way to an outcome. Its message holds no
+ * value of an input and no secret. What the other side wrote stands in it only as its words for a refusal: the gateway looks at them before
+ * anybody reads them.
+ */
 import type { ToolOutcome } from '../contracts/index.ts'
 
 /**

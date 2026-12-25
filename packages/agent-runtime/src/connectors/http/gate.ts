@@ -1,0 +1,92 @@
+/** How much one system is asked: so many calls at the same time, so many in a second, and none while it asks for a pause. Whoever comes first goes first. */
+import { CallFailure } from '../failure.ts'
+
+export interface Limits {
+  atOnce: number
+  perSecond: number | null
+}
+
+interface Waiting {
+  limits: Limits
+  go(): void
+  fail(reason: Error): void
+}
+
+/** Longer than this nobody waits for a system that asks to come back later. */
+export const MOST_WAIT_MS = 5_000
+const SECOND_MS = 1_000
+
+export class Gate {
+  private open = 0
+  /** When the calls of the last second began. */
+  private begun: number[] = []
+  private pausedUntil = 0
+  private waiting: Waiting[] = []
+  private timer: ReturnType<typeof setTimeout> | null = null
+
+  constructor(private readonly system: string) {}
+
+  /** The system asks for a pause, for everybody. */
+  pause(ms: number): void {
+    this.pausedUntil = Math.max(this.pausedUntil, performance.now() + ms)
+    const tooLong = this.tooLong()
+    if (tooLong === null) return
+    for (const { fail } of this.waiting.splice(0)) fail(tooLong)
+  }
+
+  private tooLong(): CallFailure | null {
+    const pause = this.pausedUntil - performance.now()
+    if (pause <= MOST_WAIT_MS) return null
+    return new CallFailure('not_sent', 'too_many_calls', `${this.system} has asked for a pause that lasts ${Math.ceil(pause / 1000)} more seconds, so it was not called.`)
+  }
+
+  /** Waits until a call may begin. Gives what has to be called at its end. */
+  async enter(limits: Limits, signal: AbortSignal): Promise<() => void> {
+    signal.throwIfAborted()
+    const tooLong = this.tooLong()
+    if (tooLong !== null) throw tooLong
+    const { promise, resolve, reject } = Promise.withResolvers<void>()
+    const mine: Waiting = { limits, go: resolve, fail: reject }
+    const stop = () => {
+      this.waiting = this.waiting.filter((one) => one !== mine)
+      reject(signal.reason as Error)
+      this.next()
+    }
+    signal.addEventListener('abort', stop, { once: true })
+    this.waiting.push(mine)
+    this.next()
+    try {
+      await promise
+    } finally {
+      signal.removeEventListener('abort', stop)
+    }
+    let isOver = false
+    return () => {
+      if (isOver) return
+      isOver = true
+      this.open--
+      this.next()
+    }
+  }
+
+  private next(): void {
+    if (this.timer !== null) clearTimeout(this.timer)
+    this.timer = null
+    for (let first = this.waiting[0]; first !== undefined; first = this.waiting[0]) {
+      const { atOnce, perSecond } = first.limits
+      if (this.open >= atOnce) return
+      const now = performance.now()
+      this.begun = this.begun.filter((at) => now - at < SECOND_MS)
+      const free = perSecond === null || this.begun.length < perSecond ? now : this.begun[this.begun.length - perSecond]! + SECOND_MS
+      const at = Math.max(free, this.pausedUntil)
+      if (at > now) {
+        this.timer = setTimeout(() => this.next(), Math.ceil(at - now))
+        return
+      }
+      this.waiting.shift()
+      this.open++
+      this.begun.push(now)
+      first.go()
+    }
+  }
+}

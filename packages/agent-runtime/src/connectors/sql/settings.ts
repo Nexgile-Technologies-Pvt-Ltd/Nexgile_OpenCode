@@ -1,6 +1,7 @@
 /** The settings of a connection of the kind `sql`: where the database is and how it is asked. The password is no part of them. */
 import { z } from 'zod'
 import { isTimeZone } from '@nexgile/agent-spec/schema'
+import { problemIn } from '../settings.ts'
 
 const line = (max: number) => z.string().min(1).max(max).regex(/^[^\p{Cc}]*$/u, 'Write one line.')
 
@@ -37,9 +38,4 @@ export const DEFAULT_PERSON_SETTING = 'nexgile.person'
 export const personSettingOf = (settings: SqlSettings): string => settings.person_setting ?? DEFAULT_PERSON_SETTING
 
 /** What a person has to repair in the settings, or null. */
-export function settingsProblem(settings: unknown): string | null {
-  const result = SqlSettingsSchema.safeParse(settings)
-  if (result.success) return null
-  const [issue] = result.error.issues
-  return `${issue!.path.length > 0 ? `"${issue!.path.join('.')}": ` : ''}${issue!.message}`
-}
+export const settingsProblem = (settings: unknown): string | null => problemIn(SqlSettingsSchema, settings)

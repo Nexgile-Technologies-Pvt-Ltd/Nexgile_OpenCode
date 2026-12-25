@@ -29,10 +29,17 @@ function plain(text: string): string {
   return bare === '' ? '0' : `${sign}${bare}e${Number(power) - fraction.length + digits.length - bare.length}`
 }
 
+interface TextOptions {
+  maxBytes: number
+  system: string
+  /** What the system says about its signs. Without it, UTF-8. */
+  charset?: string
+}
+
 /** The text of an answer in pieces, up to a limit. */
-export async function* textOf(body: ReadableStream<Uint8Array> | null, { maxBytes, system }: { maxBytes: number; system: string }): AsyncGenerator<string> {
+export async function* textOf(body: ReadableStream<Uint8Array> | null, { maxBytes, system, charset }: TextOptions): AsyncGenerator<string> {
   if (body === null) return
-  const decoder = new TextDecoder()
+  const decoder = decoderOf(charset, system)
   let bytes = 0
   for await (const chunk of body) {
     bytes += chunk.length
@@ -40,4 +47,12 @@ export async function* textOf(body: ReadableStream<Uint8Array> | null, { maxByte
     yield decoder.decode(chunk, { stream: true })
   }
   yield decoder.decode()
+}
+
+function decoderOf(charset: string | undefined, system: string): TextDecoder {
+  try {
+    return new TextDecoder(charset as 'utf-8')
+  } catch {
+    throw new CallFailure('unusable', 'bad_answer', `The answer of ${system} is written with signs that are not known here.`)
+  }
 }

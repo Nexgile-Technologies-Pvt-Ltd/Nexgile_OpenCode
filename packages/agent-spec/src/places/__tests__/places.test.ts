@@ -359,6 +359,19 @@ describe('actions and reads', () => {
     const withRun = ReadSchema.parse({ ...reads['one-order'], call: { method: 'GET', path: '/orders', query: { run: '${run.id}', number: '${input.orderId}' } } })
     expect(errors(placesOfRead(withRun))).toEqual(['unknown_reference at call.query.run'])
   })
+
+  test('whether a good answer is an error is decided with the answer alone', () => {
+    const { reads } = fixture('everything')
+    const [field] = Object.keys(reads['one-order']!.output.type === 'object' ? reads['one-order']!.output.properties : {})
+    const read = (is_error: string) => errors(placesOfRead(ReadSchema.parse({ ...reads['one-order'], call: { method: 'GET', path: '/orders/{orderId}', is_error } })))
+    expect(read(`is_missing(\${output.${field}})`)).toEqual([])
+    expect(read('${output.nothing} == "x"')).toEqual(['unknown_field at call.is_error'])
+    expect(read('${input.orderId} == "x"')).toEqual(['unknown_reference at call.is_error'])
+    expect(read(`\${output.${field}}`)).toEqual(['wrong_type at call.is_error'])
+    // without a schema nobody knows what the answer holds
+    const { output: _output, ...book2 } = book
+    expect(errors(placesOfAction(ActionSchema.parse({ ...book2, call: { method: 'POST', path: '/refunds', is_error: '${output.ok} == false' } }), known))).toHaveLength(1)
+  })
 })
 
 describe('a read of a database', () => {

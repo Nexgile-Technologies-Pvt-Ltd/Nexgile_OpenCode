@@ -1,0 +1,91 @@
+# Systems with an HTTP service
+
+Most systems of a company have an HTTP service with JSON. This page says how an administrator connects one, what a read or an action in a package writes for it, and what is known after a call. The code is in `packages/agent-runtime/src/connectors/http`.
+
+- The package names the method and the path. The address stands in the settings of the area, so no package and no model can name another host.
+- A value of the input can become a part of the path, a value behind "?" or a value of what is sent, and nothing else. It is never a header.
+- A write leaves once. Whether it may be sent again is the ledger's decision.
+
+## Connect a system
+
+```yaml
+url: https://ledger.example.com/api   # what stands in front of each path; also with a port, a path or IPv6
+sign_in:                              # one of these five
+  oauth:
+    token_url: https://login.example.com/oauth2/token
+    client_id: nexgile-agents
+    scope: ledger.write               # when the service wants one; audience is there too
+at_once: 10                           # calls at the same time; without it, 10
+per_second: 20                        # calls that begin within a second; without it, no limit
+```
+
+| `sign_in` | What the secret of the connection is | What is sent |
+| --- | --- | --- |
+| `none` | There is none | Nothing |
+| `bearer` | A token that does not end | `Authorization: Bearer …` |
+| `{ header: X-Api-Key }` | The key | This header |
+| `{ basic: { user: clerk } }` | The password | `Authorization: Basic …` |
+| `{ oauth: { … } }` | The secret of the client | An access token that the Runtime asks for (OAuth 2.0, client credentials) |
+
+- The secret is no part of the settings. It is read again for each call, so a changed one works at once.
+- An access token is renewed one minute before its end, and once when the system does not accept it any more (401). Calls at the same moment ask for one token together.
+- By default the client and its secret stand in a header when a token is asked for. For a service that wants them in the form, write `client_in: body`.
+- An address with `http:` is only taken for the machine itself. For another one write `tls: off`; then everybody on the way can read along.
+- The proxy of the company and its own certificates stand in the settings of the network and hold for this connector too.
+- The limits hold for each process of the Runtime. With two of them, a system gets up to twice as much.
+- Calls in the name of a person use this person's own access and never the account of the connection. That access comes with GTW-7 (#1384); until then such a call does not leave.
+
+## What a package writes
+
+```yaml
+call:                                  # a read: GET /customers/c-1001/invoices?status=open
+  method: GET
+  path: /customers/{customerId}/invoices
+```
+
+```yaml
+call:                                  # an action
+  method: POST
+  path: /refunds
+  body: { invoiceId: "${input.invoiceId}", amount: "${input.amount}", currency: EUR }
+key_sent_as: { header: Idempotency-Key }
+```
+
+- **Path.** A value in braces is written so that it stays one part of the path. An empty value is refused, because `/customers/` would list everybody. So is one with `..` as a part.
+- **Without `query` and `body`** a read puts each input that is not in the path behind "?", and an action sends them as a JSON object. A list behind "?" is the same name several times.
+- **With `query` or `body`** only what stands there is sent. A field that is only one reference keeps the kind of its value, and is left out when there is no value.
+- **Headers** have fixed values. `Content-Type: application/x-www-form-urlencoded` sends the body as a form, and a type such as `text/plain` sends a text as it is.
+- **`is_error`** finds an error behind a good status: `${output.ok} == false`. It is decided with the answer alone, before the answer is compared with `output`. When it cannot be decided, the answer is not used. So ask with `is_missing(...)` for a field that a good answer does not have.
+- **The version** of a record is the `ETag` of a read. The gateway sends it back with a change as `If-Match`.
+
+## What is known after a call
+
+| What happened | A read | A write |
+| --- | --- | --- |
+| 200 to 299 with an answer that fits | done | done |
+| 200 to 299 without any answer | refused, unless nothing was needed | done |
+| 202: the system does it later | done | done, and the check of the action finds out more |
+| A good status whose answer is no JSON or does not fit | refused | not known |
+| `is_error` is true | refused | refused |
+| 400 to 499, but 407, 408 and 425 | refused | refused |
+| No address for the name, nobody listens, a certificate that is not trusted, 407 of a proxy | not sent | not sent |
+| The time was over before the call left | not sent | not sent |
+| The time was over, the connection broke, the answer was cut, 408, 425, 500 to 599 | not known | not known |
+| 307 and 308 | refused; the same host is asked again | refused |
+| 301, 302 and 303 | refused; the same host is asked again | not known |
+
+- A read is tried up to three times when the failure may pass: a broken connection, 408, 425, 429 and most failures from 500 on. It waits 150 and then 600 milliseconds, or as long as `Retry-After` says. For more than 5 seconds nobody waits.
+- `Retry-After` holds for the whole connection. Until then other calls wait, and when that is too long they do not leave.
+- A redirect of a read is followed on the same host and at most five times. Nothing is ever sent to another host.
+- An answer has at most 10 MB. It is read in the character set that the system names, else as UTF-8. When signs could not be read, a note says so.
+- A number with more digits than JavaScript can hold becomes a text and keeps them all.
+- What a system says about its refusal stands in the message, up to 300 signs. The gateway looks at it like at everything that comes from outside, and secrets are taken out of it.
+
+## Try it
+
+```sh
+bun run agents:dev --detach                       # Ledgerly, a made-up finance system, at http://127.0.0.1:4151/ledgerly
+bun test ./packages/agent-runtime/src/connectors/http
+```
+
+[The local stack](local-stack.md) says how to order faults such as a lost answer. To draft reads and actions from the OpenAPI file of a system, see [Drafts from OpenAPI](drafts-from-openapi.md).

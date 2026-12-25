@@ -4,6 +4,7 @@
  */
 import type { ToolConnector } from '../contracts/index.ts'
 import { confirmedToolDigests, getConnection, type ConnectionRow, type Store } from '../store/index.ts'
+import { createHttpConnector } from './http/index.ts'
 import { createMcpConnector, type McpConnector, type McpConnectorOptions } from './mcp/index.ts'
 import { createSqlConnector, type SqlConnector } from './sql/index.ts'
 
@@ -15,7 +16,7 @@ export interface ConnectorsParts {
   toolChanged?: McpConnectorOptions['changed']
   /** `Network.fetch` of the program. */
   fetch?: McpConnectorOptions['fetch']
-  /** The connectors of the other kinds of connections, such as `openapi`. */
+  /** The connectors of the other kinds of connections, such as `sharepoint`. */
   others?: Partial<Record<string, ToolConnector>>
 }
 
@@ -40,19 +41,21 @@ export function connectorsOf({ store, secretOf, toolChanged, fetch, others = {} 
       return { settings: row.settings, password: await secretOf(areaId, row.secret) }
     },
   })
+  const connectionsOf = (kind: 'http' | 'mcp') => async (areaId: string, name: string, forPerson: string | null) => {
+    const row = await rowOf(areaId, name)
+    if (row?.kind !== kind) return null
+    // the access of a person comes with GTW-7; the account of the connection never stands in for it
+    if (forPerson !== null) throw new Error('No access of a person can be read yet.')
+    return { settings: row.settings, secret: row.secret === null ? null : await secretOf(areaId, row.secret) }
+  }
+  const http = createHttpConnector({ connectionOf: connectionsOf('http'), fetch })
   const mcp = createMcpConnector({
-    async connectionOf(areaId, name, forPerson) {
-      const row = await rowOf(areaId, name)
-      if (row?.kind !== 'mcp') return null
-      // the access of a person comes with GTW-7; the account of the connection never stands in for it
-      if (forPerson !== null) throw new Error('No access of a person can be read yet.')
-      return { settings: row.settings, secret: row.secret === null ? null : await secretOf(areaId, row.secret) }
-    },
+    connectionOf: connectionsOf('mcp'),
     confirmed: ({ areaId, connection, tool, digest }) => store.inArea(areaId, (tx) => confirmedToolDigests(tx, { connection, tool, pinnedDigest: digest }), 'connectors.confirmed_tools'),
     changed: toolChanged,
     fetch,
   })
-  const byKind = new Map<string, ToolConnector>([...Object.entries(others).flatMap(([kind, connector]) => (connector ? [[kind, connector] as const] : [])), ['sql', sql], ['mcp', mcp]])
+  const byKind = new Map<string, ToolConnector>([...Object.entries(others).flatMap(([kind, connector]) => (connector ? [[kind, connector] as const] : [])), ['http', http], ['sql', sql], ['mcp', mcp]])
   return {
     async of(areaId, connection) {
       const row = await rowOf(areaId, connection)

@@ -1,0 +1,84 @@
+/** From what a system answered over HTTP to what is known about the call. */
+import type { Json } from '../../contracts/index.ts'
+import { retryAfterOf } from '../../models/failures.ts'
+import { CallFailure } from '../failure.ts'
+import { readJson, textOf } from '../json.ts'
+
+const MOST_BYTES = 10_000_000
+/** Of a failure, only its first words are for a person. */
+const MOST_FAILURE_BYTES = 100_000
+const MOST_WORDS = 300
+
+/** What stands in the way of using this answer, or null when the system says that it did it. */
+export async function failureIn(response: Response, system: string, now: Date): Promise<CallFailure | null> {
+  const { status, headers } = response
+  if (status >= 200 && status < 300) return null
+  const words = await wordsOf(response, system)
+  const http = `(HTTP ${status})`
+  const refused = (code: string, message: string, mayPass = false, waitMs: number | null = null) => new CallFailure('refused', code, message + words, mayPass, waitMs)
+  if (status < 400) {
+    // these two say that the call was not done here
+    if (status === 307 || status === 308) return refused('redirected', `${system} sends the call to another address ${http}. Write the right address into the settings of the connection.`)
+    // another one can come from a page that took the call first
+    return new CallFailure('unusable', 'redirected', `${system} answers with another address in place of a result ${http}. Often this is a page to sign in.`)
+  }
+  switch (status) {
+    case 401: return refused('sign_in_needed', `${system} does not accept the sign-in of the connection ${http}.`)
+    case 403: return refused('not_allowed', `The account of the connection may not do this in ${system} ${http}.`)
+    case 404: return refused('not_found', `${system} does not have this ${http}.`)
+    // it comes from the way there, not from the system
+    case 407: return new CallFailure('not_sent', 'proxy_refused', `The proxy on the way to ${system} does not accept the login of the Runtime ${http}.`)
+    case 412: return refused('version_changed', `The record in ${system} has changed since it was read ${http}.`)
+    case 429: return refused('too_many_calls', `${system} takes no more calls for now ${http}.`, true, retryAfterOf(headers, now))
+    case 408:
+    case 425: return new CallFailure('not_known', 'server_error', `${system} did not wait for the whole call ${http}.`, true)
+  }
+  if (status < 500) return refused('server_refused', `${system} refused the call ${http}.`)
+  // the same read ends in the same way when a system cannot do it at all
+  const mayPass = status !== 501 && status !== 505
+  return new CallFailure('not_known', 'server_error', `${system} answered with a failure of its own ${http}.${words}`, mayPass, retryAfterOf(headers, now))
+}
+
+export interface Answer {
+  /** Undefined: there was nothing in it. */
+  value: Json | undefined
+  notes: string[]
+}
+
+/** The JSON of an answer. A text that is no JSON, such as a page to sign in, is no answer. */
+export async function valueIn(response: Response, system: string): Promise<Answer> {
+  const { headers, body } = response
+  const type = headers.get('content-type') ?? ''
+  const charset = /;\s*charset\s*=\s*"?([^\s";]+)/i.exec(type)?.[1]
+  let text = ''
+  for await (const part of textOf(body, { maxBytes: MOST_BYTES, system, charset })) text += part
+  if (text.trim() === '') return { value: undefined, notes: [] }
+  const value = readJson(text)
+  if (value === undefined) throw new CallFailure('unusable', 'bad_answer', `${system} gave an answer that is no JSON${/html/i.test(type) ? ', but a page. Often this is a page to sign in' : ''}.`)
+  return { value, notes: text.includes('\uFFFD') ? ['Some signs in the answer could not be read and stand as "\uFFFD".'] : [] }
+}
+
+/** What the system says about its refusal, for a person. The gateway looks at it as at everything that comes from outside. */
+async function wordsOf(response: Response, system: string): Promise<string> {
+  let text = ''
+  try {
+    for await (const part of textOf(response.body, { maxBytes: MOST_FAILURE_BYTES, system })) text += part
+  } catch {
+    // what is known stands in the first line of the answer already
+    return ''
+  }
+  const said = saidIn(readJson(text)).replaceAll(/[\s\p{Cc}]+/gu, ' ').trim()
+  return said === '' ? '' : ` It says: "${said.length > MOST_WORDS ? `${said.slice(0, MOST_WORDS).toWellFormed()}…` : said}"`
+}
+
+/** The names that services use for it, RFC 9457 and OData included. */
+function saidIn(value: Json | undefined, depth = 0): string {
+  if (typeof value === 'string') return depth === 0 ? '' : value
+  if (typeof value !== 'object' || value === null || depth > 3) return ''
+  if (Array.isArray(value)) return saidIn(value[0], depth + 1)
+  for (const name of ['message', 'detail', 'error_description', 'value', 'error', 'errors', 'title']) {
+    const said = Object.hasOwn(value, name) ? saidIn(value[name], depth + 1) : ''
+    if (said !== '') return said
+  }
+  return ''
+}
