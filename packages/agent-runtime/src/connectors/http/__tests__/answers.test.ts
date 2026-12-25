@@ -170,6 +170,19 @@ describe('what the system says about a no', () => {
     for (const nothing of ['<html>no</html>', '{}', '[]', '"text"', 'null', '{"error":{"code":7}}', `{"message":"${'x'.repeat(200_000)}"}`]) expect(await said(nothing)).toBe('')
   })
 
+  test('a page in place of words may come from a proxy or a firewall on the way, and the message says so', async () => {
+    const said = async (status: number, body: string, type: string) => {
+      const server = await wire(() => answer(status, body, { 'content-type': type }))
+      const outcome = await connected({ url: server.url }).connector.write(callOf(POST))
+      return outcome.kind === 'done' ? '' : `${outcome.kind}: ${outcome.message}`
+    }
+    const hint = 'The answer is a page: a proxy or a firewall on the way may have sent it.'
+    expect(await said(403, '<!DOCTYPE html><title>Access Denied</title>', 'text/html;charset=utf-8')).toBe(`refused: The account of the connection may not do this in the system "ledger" (HTTP 403). ${hint}`)
+    expect(await said(503, '<html>Try later</html>', 'Text/HTML')).toBe(`not_known: The system "ledger" answered with a failure of its own (HTTP 503). ${hint}`)
+    expect(await said(403, '{"message":"No right."}', 'text/html')).toBe('refused: The account of the connection may not do this in the system "ledger" (HTTP 403). It says: "No right."')
+    expect(await said(403, 'no', 'text/plain')).toBe('refused: The account of the connection may not do this in the system "ledger" (HTTP 403).')
+  })
+
   test('a cut body of a refusal changes nothing: the status is known', async () => {
     const cut = answer(422, '{"message":"no"}')
     const server = await wire((_, socket) => void socket.end(cut.subarray(0, cut.length - 4)))

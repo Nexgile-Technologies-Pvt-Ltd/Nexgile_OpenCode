@@ -97,6 +97,7 @@ key_sent_as: { header: Idempotency-Key }
 - A number with more digits than JavaScript can hold becomes a text and keeps them all. A field with `type: string` and no `format` takes every number of an answer as its text, such as `"48.1371079"`.
 - An amount (`format: decimal`, `sent_as: number`) has at most six digits behind the point. `59.699999999999996` has more than the 15 digits that JSON holds exactly, so it comes from calculating with floating point: it is rounded to `"59.7"`, and a note of the answer says so. An exact number such as `48.1371079` is never rounded. It does not fit, and the message says to leave the format out.
 - What a system says about its refusal stands in the message, up to 300 signs. The gateway looks at it like at everything that comes from outside, and secrets are taken out of it.
+- When the refusal is a web page, the message says that a proxy or a firewall on the way may have sent it. A proxy that opens TLS refuses an address that it does not know with such a page, and it looks like a missing right in the system.
 
 ## Try a connection and a read
 

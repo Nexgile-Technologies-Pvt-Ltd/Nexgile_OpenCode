@@ -14,7 +14,8 @@ const MOST_WORDS = 300
 export async function failureIn(response: Response, system: string, now: Date, secrets: readonly string[]): Promise<CallFailure | null> {
   const { status, headers } = response
   if (status >= 200 && status < 300) return null
-  const words = await wordsOf(response, system, secrets)
+  // the person would look for a right in the system, while the company's proxy does not know the address
+  const words = (await wordsOf(response, system, secrets)) || (/html/i.test(headers.get('content-type') ?? '') ? ' The answer is a page: a proxy or a firewall on the way may have sent it.' : '')
   const http = `(HTTP ${status})`
   const refused = (code: string, message: string, mayPass = false, waitMs: number | null = null) => new CallFailure('refused', code, message + words, mayPass, waitMs)
   if (status < 400) {
