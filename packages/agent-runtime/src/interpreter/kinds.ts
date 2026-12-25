@@ -126,8 +126,9 @@ async function callSystem(run: WorkflowRun, work: Work<ReadStep | ActionStep>): 
     // Still the one that we waited for: the signal was wrong, and nobody was asked again
     if (approval === null || approval.waiting !== before) times++
     if (approval === null) continue
-    // What the person decided is read by the gateway and not taken from the signal: only the gateway may allow
-    const answer = await run.ctx.waitFor(approvalSignal(approval.waiting), untilOf(frame.deadline))
+    // What the person decided is read by the gateway and not taken from the signal: only the gateway may allow. Another step may wait for the
+    // same approval: who asks for the same thing twice in a run asks the people once
+    const answer = await run.ctx.waitFor(approvalSignal(approval.waiting), { ...untilOf(frame.deadline), as: name.key })
     if (answer.kind === 'deadline') return OVERDUE
   }
   return run.fails(`${name.key}@approvals`, new StepProblem('approval_refused', `People were asked ${MOST_APPROVALS} times, and it could still not start.`))

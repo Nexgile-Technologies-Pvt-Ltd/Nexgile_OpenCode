@@ -88,7 +88,8 @@ export async function callTool(input: ToolStepInput): Promise<ToolOutcome> {
     if (waitsFor !== last) times++
     last = waitsFor
     // What the person decided is read by the gateway and not taken from the signal: only the gateway may allow.
-    const decided = await ctx.waitFor(waitsFor, until ? { until } : {})
+    // Another step of the run may wait for the same approval
+    const decided = await ctx.waitFor(waitsFor, { ...(until && { until }), ...(saved.kind === 'waiting' && { as: key }) })
     if (decided.kind === 'deadline') return { kind: 'told', text: 'The time of the run was over before a person decided. Nothing happened.', isError: true, receipt: null, ms }
     if (saved.kind === 'waiting') asked = { ...request, approvalId: saved.approvalId }
   }

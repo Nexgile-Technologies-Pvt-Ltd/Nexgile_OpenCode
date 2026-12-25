@@ -62,6 +62,21 @@ const LOOKS_ONCE = {
   refuse: lookingText('refuse', 'Say no', 'amount: { type: string, maxLength: 40 }', '  - { id: refused, title: Nothing is paid, kind: end, result: refused, state: failed }'),
 }
 
+/** Workflows that pay by themselves: once, and with the same payment in two branches at the same time. Above 500 euros a person has to say yes. */
+const payingText = (id: string, title: string, steps: string) =>
+  lookingText(id, title, 'amount: { type: string, format: decimal, currency: EUR }', `${steps}\n  - { id: paid, title: It is paid, kind: end, result: paid }`).replace('required: [invoiceId]', 'required: [invoiceId, amount]')
+const payStep = (id: string, onFailure: 'stop' | 'continue') =>
+  `{ id: ${id}, title: Pay it, kind: action, action: book-refund, with: { invoiceId: "\${input.invoiceId}", amount: "\${input.amount}" }, on_failure: ${onFailure} }`
+const PAYS = {
+  pay: payingText('pay', 'Pay once', `  - ${payStep('pay', 'stop')}`),
+  twins: payingText('twins', 'Pay the same in two branches', `  - id: both
+    title: Side by side
+    kind: parallel
+    branches:
+      - { id: one, title: One side, steps: [${payStep('left', 'continue')}] }
+      - { id: other, title: The other side, steps: [${payStep('right', 'continue')}] }`),
+}
+
 export interface BookingOptions {
   name?: string
   title?: string
@@ -73,12 +88,14 @@ export interface BookingOptions {
   looks?: boolean
   /** With the workflows `peek`, `pair` and `refuse`. */
   looksOnce?: boolean
+  /** With the workflows `pay` and `twins`. */
+  pays?: boolean
   /** Another name for the action `book-refund`, wherever it stands. */
   action?: string
 }
 
 /** The example "refund", from today on, with `refund-booker` and its three workflows. */
-export function bookingFiles({ name = 'bookings', title = 'Bookings', readers = 0, limit, looks = false, looksOnce = false, action }: BookingOptions = {}): Map<string, Uint8Array> {
+export function bookingFiles({ name = 'bookings', title = 'Bookings', readers = 0, limit, looks = false, looksOnce = false, pays = false, action }: BookingOptions = {}): Map<string, Uint8Array> {
   const files = new Map([...refundFiles()].map(([path, bytes]) => [path, encoder.encode(decoder.decode(bytes).replaceAll('from: 2027-01-01', 'from: 2026-01-01'))]))
   const change = (path: string, how: (text: string) => string) => files.set(path, encoder.encode(how(decoder.decode(files.get(path)))))
   change('agent-package.yaml', (text) => text.replace(/^name: .*$/m, `name: ${name}`).replace(/^title: .*$/m, `title: ${title}`))
@@ -87,11 +104,13 @@ export function bookingFiles({ name = 'bookings', title = 'Bookings', readers = 
   for (const id of agents) files.set(`agents/${id}.yaml`, encoder.encode(agentText(id, id === 'refund-booker' ? 'Books refunds' : `Reader number ${id.slice('reader-'.length)}`, id === 'refund-booker')))
   for (const [id, called] of Object.entries(BOOKING_WORKFLOWS)) files.set(`workflows/${id}.yaml`, encoder.encode(workflowText(id, called)))
   const looking = { ...(looks && { look: LOOK }), ...(looksOnce && LOOKS_ONCE) }
-  for (const [id, text] of Object.entries(looking)) files.set(`workflows/${id}.yaml`, encoder.encode(text))
+  const paying = pays ? PAYS : {}
+  for (const [id, text] of Object.entries({ ...looking, ...paying })) files.set(`workflows/${id}.yaml`, encoder.encode(text))
   change('policies/refund.cedar', (text) => `${text}
 ${agents.map((id) => `permit (principal == Agent::"${id}", action == Action::"get-invoice", resource);`).join('\n')}
 permit (principal == Agent::"refund-booker", action == Action::"book-refund", resource);
 ${Object.keys(looking).map((id) => `permit (principal == Workflow::"${id}", action == Action::"get-invoice", resource);`).join('\n')}
+${Object.keys(paying).map((id) => `permit (principal == Workflow::"${id}", action == Action::"book-refund", resource);`).join('\n')}
 `)
   if (action === undefined) return files
   const renamed = (text: string) => text.replaceAll('book-refund', action)
@@ -130,7 +149,7 @@ export interface OutsideOfBookings {
   stop(): Promise<void>
 }
 
-/** A model that books what it is told, and a finance system that remembers it. */
+/** A model that books what it is told, twice at once for an invoice with TWICE in its number, and a finance system that remembers it. */
 export function startOutsideOfBookings(): OutsideOfBookings {
   const booked = new Map<string, string>()
   const refuses = new Map<string, number>()
@@ -167,7 +186,8 @@ function modelAnswer({ messages }: { messages: Array<{ role: string; content: un
   const said = JSON.stringify(messages)
   const [invoiceId, amount] = [/invoiceId\W+([\w-]+)/, /amount\W+([\d.]+)/].map((field) => field.exec(said)?.[1])
   const isDone = messages.some(({ role }) => role === 'tool')
-  const delta = isDone ? { content: '{"booked":true}' } : { tool_calls: [{ index: 0, id: 'call_1', type: 'function', function: { name: 'book-refund', arguments: JSON.stringify({ invoiceId, amount }) } }] }
+  const calls = invoiceId?.includes('TWICE') ? [0, 1] : [0]
+  const delta = isDone ? { content: '{"booked":true}' } : { tool_calls: calls.map((index) => ({ index, id: `call_${index + 1}`, type: 'function', function: { name: 'book-refund', arguments: JSON.stringify({ invoiceId, amount }) } })) }
   const piece = (value: object) => `data: ${JSON.stringify({ id: 'c1', object: 'chat.completion.chunk', model: 'made-up', ...value })}\n\n`
   const text = [
     { choices: [{ index: 0, delta: { role: 'assistant', ...delta }, finish_reason: null }] },
