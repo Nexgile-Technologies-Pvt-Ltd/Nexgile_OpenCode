@@ -3,10 +3,11 @@
  * what is wrong with them, and the entries by topic. The sentences, the checks of an answer and the names are
  * `@nexgile/spec-model`'s, so the app writes what the agent's tool writes.
  */
+import { parseRequirementsMd } from '@nexgile/spec-model/ears'
 import type { SpecLanguage } from '@nexgile/spec-model/ears-languages'
 import { QUALITY_SYSTEM_NAMES, QUALITY_TOPICS, type QualitySystem, type QualityTopic } from '@nexgile/spec-model/quality-catalogue'
-import { answerQuestions, qualityEntryNamed, qualitySystemNamed, questionsFor, type AnsweredQuestions, type OrgQualityEntry, type QualityAnswerIssue } from '@nexgile/spec-model/quality-entries'
-import type { QualityTargets } from '@nexgile/spec-model/quality-targets'
+import { answerQuestions, calledInSentence, qualityEntryNamed, qualitySystemNamed, questionsFor, type AnsweredQuestions, type OrgQualityEntry, type QualityAnswerIssue } from '@nexgile/spec-model/quality-entries'
+import { qualityTargetsOf, systemCalledIn, type QualityTargets } from '@nexgile/spec-model/quality-targets'
 
 /** One question's answer: a target with its blanks, or that it does not matter and why. */
 export interface EntryDraft {
@@ -25,8 +26,17 @@ export interface QualityDraft {
 
 export const EMPTY_ENTRY: Omit<EntryDraft, 'choice'> = { answers: {}, measuredBy: '', reason: '' }
 
-/** The draft a document starts with: the kind of system it names. */
-export const startDraft = (says: Pick<QualityTargets, 'system'>): QualityDraft => ({ system: says.system ? qualitySystemNamed(says.system) : null, called: null, entries: {} })
+/** The draft a document starts with: the kind of system it names and, when its criteria name the system, what they call it. */
+export const startDraft = (says: Pick<QualityTargets, 'system'>, called: string | null = null): QualityDraft => ({ system: says.system ? qualitySystemNamed(says.system) : null, called, entries: {} })
+
+/**
+ * The draft of a document's text. Targets that are chosen later call the system as most criteria of the document do
+ * (`THE data portal SHALL …`), as the agent's tool does, and not by the usual word of its kind.
+ */
+export function startDraftOf(markdown: string, language: SpecLanguage): QualityDraft {
+  const named = systemCalledIn(parseRequirementsMd(markdown, { language }))
+  return startDraft(qualityTargetsOf(markdown), named ? calledInSentence(named, language) : null)
+}
 
 /** Another choice for an entry; the same one again takes it back. What was typed stays until the dialog has done its work. */
 export function choose(draft: QualityDraft, entryId: string, choice: EntryDraft['choice'] | null): QualityDraft {

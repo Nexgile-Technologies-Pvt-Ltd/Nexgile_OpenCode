@@ -14,7 +14,9 @@ stands what is usual **with the published source**, or the words "No usual value
 constraints, and what one feature needs into its spec.
 
 1. Choose the **kind of system**: web shop, internal tool, API, batch processing, mobile app, data platform or machine
-   control. The questions are the ones that matter for it, by topic.
+   control. The questions are the ones that matter for it, by topic. **What the criteria call it** is the name that the
+   new criteria give the system: it starts with the name that most criteria of the document already use
+   (`THE data portal SHALL …`), else with the usual word of the kind, and you may write another.
 2. For a question, press **Set a target** and fill in the blanks. The criterion is shown as you type. **Measured by**
    names what will measure it, such as "load test before each release".
 3. Or press **Not relevant** and say why. Or leave the question alone: nothing about it is written.

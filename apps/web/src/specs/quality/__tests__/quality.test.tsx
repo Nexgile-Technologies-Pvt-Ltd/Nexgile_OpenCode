@@ -18,7 +18,7 @@ import { entriesProblem } from '../entries-problem'
 import { blankNames, entryOf, formOf, LANGUAGE_KEYS, PROBLEM_KEYS, problemText, type EntryForm } from '../entry-form'
 import { insertQualityTargets } from '../insert'
 import { SYSTEM_KEYS, TOPIC_KEYS } from '../labels'
-import { answered, calledOf, change, choose, counts, inDocument, ISSUE_KEYS, startDraft, topicsFor, type QualityDraft } from '../model'
+import { answered, calledOf, change, choose, counts, inDocument, ISSUE_KEYS, startDraft, startDraftOf, topicsFor, type QualityDraft } from '../model'
 import { draftOf, keepDraft, qualityTargetsVisible } from '../open-state'
 import { QualityApproveView, readQualityApproval } from '../QualityApproveNotice'
 import { QualityEntriesView } from '../QualityEntriesPage'
@@ -92,6 +92,20 @@ describe('the answers', () => {
     expect(startDraft({ system: 'Webshop' }).system).toBe('web_shop')
     expect(startDraft({ system: 'Spaceship' }).system).toBeNull()
     expect(startDraft({ system: null }).system).toBeNull()
+  })
+
+  test('a document whose criteria name the system starts with that name, so later targets call it the same', () => {
+    const portal = (criterion: string) =>
+      `# Requirements Document: Portal\n\n## Introduction\n\nA portal.\n\n## Requirements\n\n### Requirement 1: Quality targets\n\n**User Story:** As an owner, I want numbers, so that a test shows them\n\n**Kind of system:** Data platform\n\n#### Acceptance Criteria\n\n1. ${criterion}\n\n   _Quality target: Availability_\n`
+    const draft = startDraftOf(portal('THE data portal SHALL answer in 99.5 % of the minutes of each month'), 'en')
+    expect(draft.system).toBe('data_platform')
+    expect(calledOf(draft, 'en')).toBe('data portal')
+    // German keeps the article of the name
+    expect(calledOf(startDraftOf(portal('WENN eine Person eine Seite öffnet, MUSS das Datenportal den Hauptinhalt innerhalb von 800 ms anzeigen'), 'de'), 'de')).toBe('das Datenportal')
+    // a placeholder is no name: the usual word of the kind
+    expect(calledOf(startDraftOf(portal('WHEN <trigger> THEN THE <system> SHALL <response>'), 'en'), 'en')).toBe('platform')
+    // somebody who writes another name, or none, is not overruled
+    expect(calledOf({ ...draft, called: '' }, 'en')).toBe('')
   })
 
   test('the same button again takes the answer back; another one keeps what was typed', () => {

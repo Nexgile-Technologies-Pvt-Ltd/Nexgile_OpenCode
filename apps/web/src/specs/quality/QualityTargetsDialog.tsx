@@ -39,7 +39,7 @@ import { quoteOf } from '../suggestions/suggest-plugin'
 import { useProjectTestSets } from '../tests/ai/test-sets'
 import { organisationQuality, type OrganisationQuality } from './catalogue'
 import { insertQualityTargets } from './insert'
-import { answered, calledOf, change, choose, counts, inDocument, ISSUE_KEYS, startDraft, topicsFor, type EntryDraft, type InDocument, type QualityDraft } from './model'
+import { answered, calledOf, change, choose, counts, inDocument, ISSUE_KEYS, startDraft, startDraftOf, topicsFor, type EntryDraft, type InDocument, type QualityDraft } from './model'
 import { SYSTEM_KEYS, TOPIC_KEYS } from './labels'
 import { draftOf, keepDraft } from './open-state'
 
@@ -333,8 +333,8 @@ export default function QualityTargetsDialog({ ctx, topic, entriesHref, measurem
   const language = useMemo(() => (doc && standard ? languageOfDocument(doc, standard.language) : 'en'), [doc, standard])
   const says = useMemo(() => (doc && loaded.status === 'ready' ? inDocument(loaded.quality.entries, qualityTargetsOf(serializeSpecDoc(doc), { language })) : new Map<string, InDocument>()), [doc, language, loaded])
   const waiting = doc ? qualitySectionPending(doc) : null
-  // what was typed before, else the kind of system the document names
-  const [draft, setDraft] = useState<QualityDraft>(() => draftOf(documentId) ?? startDraft(doc ? qualityTargetsOf(serializeSpecDoc(doc)) : { system: null }))
+  // what was typed before, else the kind of system the document names and what its criteria call the system
+  const [draft, setDraft] = useState<QualityDraft>(() => draftOf(documentId) ?? (doc ? startDraftOf(serializeSpecDoc(doc), language) : startDraft({ system: null })))
   const onDraft = (next: QualityDraft) => {
     keepDraft(documentId, next)
     setDraft(next)
