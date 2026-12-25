@@ -6,7 +6,6 @@ import type { WrittenDocument } from '../src/from-documents/index.ts'
 import type { RightList, RightRule } from './procedures.ts'
 
 export const COMPANY = join(import.meta.dir, 'company')
-export const RETURNS_DESK_SQL = join(COMPANY, 'returns-desk.sql')
 export const FINANCE_API = join(COMPANY, 'finance.yaml')
 const PROCEDURES = ['returns-procedure', 'supplier-claims']
 
@@ -30,6 +29,9 @@ export function endOf(text: string): End {
   if (at === undefined || columns === undefined) throw new Error(`“${text}” is no place: write public.returns (sku)`)
   return { at, columns: columns.split(',').map((name) => name.trim()) }
 }
+
+/** Makes the 20 tables of the returns desk in a database in which Stockly is installed, or makes them again. */
+export const returnsDeskSql = (): string => `begin;\ndrop schema if exists service cascade;\n${readFileSync(join(COMPANY, 'returns-desk.sql'), 'utf8')}commit;`
 
 const parsed = (name: string): unknown => parse(readFileSync(join(COMPANY, `${name}.yaml`), 'utf8'))
 

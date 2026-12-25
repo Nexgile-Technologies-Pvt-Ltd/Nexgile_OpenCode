@@ -1,0 +1,50 @@
+# Compare ways to draft the business map
+
+There are free libraries that draft a model of a database, there are coding agents that can write a map, and there are [our own drafts](business-map.md#drafts-from-a-database). This page is about the measurement that holds them against each other (ONT-8, #1394): the same made-up company for each way, and code that counts.
+
+## Run it
+
+You need Bun and a PostgreSQL 16 on your machine, with an administrator that may make databases:
+
+```sh
+export TEST_DATABASE_URL=postgres://postgres@127.0.0.1:5433/postgres
+
+bun run apps/agent-runtime/scripts/measure-map.ts --way ours       # our drafts, and then map check
+bun run apps/agent-runtime/scripts/measure-map.ts --way library    # an open library; it needs uv, which brings Python
+bun run apps/agent-runtime/scripts/measure-map.ts --way library-declared   # the same, without its look at the values
+bun run apps/agent-runtime/scripts/measure-map.ts --compare        # what was measured so far, in order
+```
+
+Each way runs three times (`--runs`), and the result is in `measured-maps/`: a page for people, the numbers as JSON, and the folder of each run with everything that was drafted and said. A run that is not ready after half an hour (`--seconds`) or that breaks off counts as not finished.
+
+**The library** is `schema-automator` 0.5.7 of the LinkML project (BSD-3-Clause), in the state of 25 December 2026 with all that it needs. It is installed once, into `measured-maps/`. It reads tables, keys and declared links from the database, the things of the service from the OpenAPI file, and with `--way library` it also looks in the values for links that nobody has declared.
+
+**With a model.** Our own way needs one to read the written procedures. A coding agent is always one. Both take the name of the variable with your key, never the key:
+
+```sh
+bun run apps/agent-runtime/scripts/measure-map.ts --way ours --model claude-haiku-5-5 --model-service https://api.anthropic.com/v1 --model-key ANTHROPIC_API_KEY --price <in>,<out>,USD
+bun run apps/agent-runtime/scripts/measure-map.ts --way agent --key ANTHROPIC_API_KEY -- claude -p --output-format json --model claude-haiku-5-5 --permission-mode bypassPermissions
+```
+
+`--price` is what a million tokens cost, in and out. The coding agent can be any program that takes its task on the standard input, works in the folder in which it is started, and ends. It gets the database, the two procedures, the description of the service, these guides, and `map check` as its tool. Its task is [`task.md`](../../packages/agent-ontology/bench/company/task.md).
+
+**What a way may see.** Each gets an empty folder, a home of its own and an account that can only read. Of your variables it gets none but the path, the proxy and the one key that you name. There is no option for another database: a library or an agent can send what it reads to somebody, so it only ever sees made-up data. The folder is no prison, though. An agent that may run every command can read your files, so start it in a container or on a machine that holds nothing of value.
+
+## The company
+
+Stockly, with 40 tables: the 20 of the warehouse ([the local stack](local-stack.md)) and 20 of its returns desk, a finance service with an OpenAPI file, and two written procedures. All of it is in `packages/agent-ontology/bench/company/`. Many links are not declared, names differ between the systems, and some values are wrong, as in a real company.
+
+The right map was written by hand, before anything had drafted one: 44 objects, 65 links, 28 rules and 13 reads and actions (`right.yaml`, and the lists of Stockly, which another developer wrote). A test measures each of its keys and links in a real PostgreSQL.
+
+## What is counted
+
+| | Means |
+| --- | --- |
+| Found | it is there, and nothing has to be changed |
+| Incomplete | it is there, and a part is not right: the key, a limit, who decides, the read that shows what happened |
+| Missing | nobody drafted it |
+| Wrong | it was drafted, and it is not true or of no use |
+
+What is right and not needed, such as a view, is neither found nor wrong.
+
+**The minutes of a person decide**, not the number of finds. Whoever proposes every pair of columns finds each link, and leaves a person with hundreds of wrong ones. So each entry costs minutes: to read it, to repair it, to take it out, or to write it when it is missing. **These minutes are a guess** (`MINUTES` in `bench/count-map.ts`), written down before the first run and the same for every way. The page says whether any one of them, halved or doubled, would give another order.

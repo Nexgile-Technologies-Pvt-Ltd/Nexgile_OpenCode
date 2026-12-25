@@ -116,6 +116,8 @@ Drafts from both databases are the same for the same tables. `bun run test:sqlse
 - On the made-up company Stockly (22 tables and views, `infra/dev/fake-business/stockly.ts`), whose right links another person wrote down before: 15 of 16 links with a foreign key and 13 of 14 without one, and no wrong draft. One link leads to a table that the account may not read, and one from a table whose rows it does not see; an account that sees everything finds all 30. This is after a first run that had found 9 of the 14 with 1 wrong link, so the second number is not one of a database that nobody had looked at. `stockly.integration.ts` holds it.
 - On platform-api's own schema (438 tables, all 1,371 foreign keys taken away, made-up rows): 1,341 links were found again (97.8 %) in less than 20 seconds.
 
+How our drafts compare with an open library and with a coding agent, on a company with 40 tables, a service and two procedures, is measured with one command: [Compare ways to draft the business map](compare-drafts.md).
+
 [From a database to typed code](map-to-code.md) is a guide of ten minutes. To have the drafts as files of a package, use [`nexgile-agents map draft`](command-line.md#draft-the-business-map). It reads in the same way and gives the same drafts, but asks no model and does not go on in the middle: when the connection breaks, nothing is written.
 
 ## Drafts from a service

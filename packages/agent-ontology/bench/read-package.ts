@@ -22,10 +22,10 @@ export function readPackage(folder: string): DraftedMap {
   const end = (side: unknown) => {
     const { object, fields } = (isGroup(side) ? side : {}) as { object?: unknown; fields?: unknown }
     const own = byId.get(object)
-    return { at: own ? atOf(own) : `nothing.${String(object)}`, columns: listOf(fields).map((name) => (own ? columnIn(own, name) : name)) }
+    return { at: own ? atOf(own, byId) : `nothing.${String(object)}`, columns: listOf(fields).map((name) => (own ? columnIn(own, name) : name)) }
   }
   return {
-    objects: objects.map((object) => ({ at: atOf(object), key: listOf(object.key).map((name) => columnIn(object, name)) })),
+    objects: objects.map((object) => ({ at: atOf(object, byId), key: listOf(object.key).map((name) => columnIn(object, name)) })),
     links: links.map(({ from, to }) => ({ from: end(from), to: end(to) })),
     rules: [
       ...rules.map((rule) => ({ title: String(rule.title ?? rule.id), sentences: quotesIn(rule), limits: limitsIn([rule.table, rule.expressions]), people: peopleIn(rule) })),
@@ -42,9 +42,11 @@ export function readPackage(folder: string): DraftedMap {
 const sourcesOf = ({ source }: Content): Content[] => (Array.isArray(source) ? source : [source]).filter(isGroup)
 /** Words of a document. The sentence of a service about an operation is no rule. */
 const quotesIn = (entry: Content): string[] => sourcesOf(entry).flatMap(({ kind, quote }) => (kind === 'document' && typeof quote === 'string' ? [quote] : []))
-const atOf = (object: Content): string => {
-  const place = typeof object.table === 'string' ? object.table : String(object.id)
-  return sourcesOf(object).some(({ kind }) => kind === 'service') ? `finance:${place}` : place
+/** `taken`: the ids of all objects. The credit note of a second system gets the id `credit-note-2`, and the number says nothing about the thing. */
+function atOf(object: Content, taken: ReadonlyMap<unknown, Content>): string {
+  if (!sourcesOf(object).some(({ kind }) => kind === 'service')) return typeof object.table === 'string' ? object.table : String(object.id)
+  const [id, first] = [String(object.id), String(object.id).replace(/-\d+$/, '')]
+  return `finance:${typeof object.table === 'string' ? object.table : taken.has(first) ? first : id}`
 }
 const columnIn = (object: Content, field: string): string => { const own = isGroup(object.fields) ? object.fields[field] : undefined; return isGroup(own) && typeof own.column === 'string' ? own.column : field }
 const callIn = ({ call }: Content): string | null => (isGroup(call) && typeof call.method === 'string' && typeof call.path === 'string' ? `${call.method} ${call.path}` : null)

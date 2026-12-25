@@ -146,23 +146,22 @@ function countOperations({ operations, also }: RightMap, drafted: DraftedMap): P
 
 const empty = (right: number): PartCount => ({ right, found: 0, incomplete: [], missing: [], wrong: [], also: 0 })
 
-/** What a person needs to get from the draft to the right map. */
-export function minutesOf(count: MapCount, minutes = MINUTES): number {
-  return PARTS.reduce((sum, part) => {
-    const [{ found, incomplete, missing, wrong, also }, { read, repair, remove, write }] = [count[part], minutes[part]]
-    return sum + (found + also) * read + incomplete.length * (read + repair) + wrong.length * (read + remove) + missing.length * write
-  }, 0)
+/** What a person needs to get from the draft to the right map, for one part of it. */
+export function minutesOfPart(count: MapCount, part: Part, minutes = MINUTES): number {
+  const [{ found, incomplete, missing, wrong, also }, { read, repair, remove, write }] = [count[part], minutes[part]]
+  return (found + also) * read + incomplete.length * (read + repair) + wrong.length * (read + remove) + missing.length * write
 }
+export const minutesOf = (count: MapCount, minutes = MINUTES): number => PARTS.reduce((sum, part) => sum + minutesOfPart(count, part, minutes), 0)
 
 /** One way to draft, with its runs. A run that did not finish has no map, so everything is missing. */
-export interface Run { seconds: number; /** Null: this way needs none. */ money: { amount: string; currency: string } | null; map: DraftedMap | null; /** Why it did not finish. */ why?: string }
+export interface Run { seconds: number; /** Null: this way needs none. */ money: { amount: string; currency: string } | null; map: DraftedMap | null; /** Why it did not finish. */ why?: string; /** What the way says about its run. */ says?: string[] }
 export interface Way { name: string; runs: Run[] }
-export interface Measure { name: string; runs: { count: MapCount; minutes: number; seconds: number; money: Run['money']; why: string | null }[]; /** The middle one. */ minutes: number; unfinished: number }
+export interface Measure { name: string; runs: { count: MapCount; minutes: number; seconds: number; money: Run['money']; why: string | null; says: string[] }[]; /** The middle one. */ minutes: number; unfinished: number }
 
 const NOTHING: DraftedMap = { objects: [], links: [], rules: [], operations: [] }
 export function measureWay(right: RightMap, { name, runs }: Way, minutes = MINUTES): Measure {
   if (runs.length === 0) throw new Error(`“${name}” has no run.`)
-  const counted = runs.map((run) => { const count = countMap(right, run.map ?? NOTHING); return { count, minutes: minutesOf(count, minutes), seconds: run.seconds, money: run.money, why: run.map ? null : (run.why ?? 'It did not finish.') } })
+  const counted = runs.map((run) => { const count = countMap(right, run.map ?? NOTHING); return { count, minutes: minutesOf(count, minutes), seconds: run.seconds, money: run.money, why: run.map ? null : (run.why ?? 'It did not finish.'), says: run.says ?? [] } })
   return { name, runs: counted, minutes: middle(counted.map((run) => run.minutes)), unfinished: counted.filter(({ why }) => why !== null).length }
 }
 const middle = (all: readonly number[]): number => [...all].sort((a, b) => a - b)[Math.floor((all.length - 1) / 2)]!

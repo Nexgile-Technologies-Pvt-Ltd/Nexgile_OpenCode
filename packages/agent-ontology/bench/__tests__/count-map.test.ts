@@ -156,6 +156,16 @@ describe('the folder of a package', () => {
     ])
     expect(readPackage(join(root, 'nothing'))).toEqual(NOTHING)
   })
+  test('the thing of a service whose name was taken is known without the number at its end, and by its own name when it says it', () => {
+    const service = 'source: { kind: service, ref: finance }\n'
+    const entry = (id: string, more: string) => write(`second/ontology/objects/${id}.yaml`, `id: ${id}\nkey: [id]\n${more}`)
+    entry('customer', 'table: sales.customers\n')
+    entry('customer-2', service)
+    // this one is called so
+    entry('route-66', service)
+    entry('order-2', `table: Order\n${service}`)
+    expect(readPackage(join(root, 'second')).objects.map(({ at }) => at).sort()).toEqual(['finance:Order', 'finance:customer', 'finance:route-66', 'sales.customers'])
+  })
 })
 
 describe('the right map of the company', () => {
