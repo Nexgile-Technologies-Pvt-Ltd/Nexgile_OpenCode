@@ -1797,6 +1797,25 @@ describe('a runner that fails', () => {
     expect(await ended(s.messageId)).toMatchObject({ status: 'failed', errorCode: 'runner_unavailable', text: 'Before the drop' })
   })
 
+  test('a runner that stopped because the month\'s runner time is used: the answer says so, not "try again in a few minutes"', async () => {
+    script = (t) => t.push({ kind: 'delta', text: 'Before the stop' })
+    const stop = (reason: string | null) => w.t.admin`update workspaces set desired_state = ${reason ? 'stopped' : 'running'}, desired_reason = ${reason} where org_id = ${A}`
+    try {
+      for (const code of ['plan_limit', 'runner_time_limit'] as const) {
+        const s = await sent(P.editor, await newChat(P.editor), 'Then the workspace stops.')
+        await until(() => message(s.messageId), (m) => m.text === 'Before the stop', 5000, 'the first text')
+        if (code === 'runner_time_limit') await w.t.admin`insert into quota_notices (org_id, limit_key, period_start, threshold, sent_at, grace_notice_at) values (${A}, 'runner.seconds.monthly', current_date, 100, now(), now())`
+        await stop('quota')
+        runner.end('specs:agentChatEvent')
+        expect(await ended(s.messageId)).toMatchObject({ status: 'failed', errorCode: code, text: 'Before the stop' })
+        await stop(null)
+      }
+    } finally {
+      await w.t.admin`delete from quota_notices where org_id = ${A}`
+      await stop(null)
+    }
+  })
+
   test('a runner that is gone cannot say what the turn cost: what it said last counts (#1229)', async () => {
     const used = (costUsd: number, toolCalls: number) => ({ inputTokens: 900, outputTokens: 120, costUsd, model: 'deepseek-chat', toolCalls })
     script = (t) => {

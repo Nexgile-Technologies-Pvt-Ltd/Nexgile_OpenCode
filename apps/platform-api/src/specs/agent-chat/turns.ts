@@ -1059,7 +1059,7 @@ async function runTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       abort.abort()
       return void (await cancel())
     }
-    await hold(env, deps, turn, self, { it, first, abort, deadline }, cancel)
+    await hold(env, deps, turn, self, { it, first, abort, deadline }, workspaceId, cancel)
   } catch (err) {
     env.logger.error('Ask the agent turn failed', { event: 'specs.agent_chat.turn_error', org_id: turn.orgId, chat_id: turn.chatId, message_id: turn.messageId, error: err instanceof Error ? err.name : 'error' })
     // the agent does not work on for nobody, and what it used counts
@@ -1230,7 +1230,23 @@ function whenDbAnswers<T>(env: AgentChatEnv, write: () => Promise<T>): Promise<T
   return throughOutage(write, { onAway: (err) => env.logger.warn('Ask the agent: the end of an answer was not written; it is tried again', { event: 'specs.agent_chat.end_not_written', reason: err.reason }) })
 }
 
-async function hold(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentChatTurnStart, self: HeldTurn, sub: Held, cancel: () => Promise<TurnUsage | null>): Promise<void> {
+/**
+ * Why a runner went away in the middle of an answer. Workspaces that stop because a month's limit of the plan is passed
+ * (PLT-11) do not come back in a few minutes, so the answer says which limit it was.
+ */
+async function goneCode(env: AgentChatEnv, orgId: string, workspaceId: string): Promise<'runner_time_limit' | 'plan_limit' | 'runner_unavailable'> {
+  const rows = await env.db.withOrg(
+    orgId,
+    (tx) => tx.named('specs.agent_chat.runner_gone')<{ time: boolean }>`
+      select exists (select 1 from quota_notices q where q.org_id = w.org_id and q.limit_key = 'runner.seconds.monthly' and q.threshold = 100
+          and q.grace_notice_at > now() - interval '31 days') as time
+      from workspaces w where w.org_id = ${tx.orgId} and w.id = ${workspaceId} and w.desired_state = 'stopped' and w.desired_reason = 'quota'`,
+    { name: 'specs.agent_chat.runner_gone' },
+  )
+  return rows[0] === undefined ? 'runner_unavailable' : rows[0].time ? 'runner_time_limit' : 'plan_limit'
+}
+
+async function hold(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentChatTurnStart, self: HeldTurn, sub: Held, workspaceId: string, cancel: () => Promise<TurnUsage | null>): Promise<void> {
   const flushMs = deps.flushMs ?? 250
   const statusPollMs = deps.statusPollMs ?? 2_000
   const flagPollMs = deps.flagPollMs ?? 10_000
@@ -1318,7 +1334,7 @@ async function hold(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentChat
       await flush().catch(() => true)
       log.warn('Ask the agent: the runner connection was lost during the turn', { event: 'specs.agent_chat.runner_lost', ...ids, detail: step.type === 'error' ? detailOf(step.e) : 'subscription_closed' })
       const usage = await cancel()
-      return void (await finish({ status: 'failed', errorCode: 'runner_unavailable', usage }))
+      return void (await finish({ status: 'failed', errorCode: await goneCode(env, turn.orgId, workspaceId).catch(() => 'runner_unavailable' as const), usage }))
     }
     next = sub.it.next()
     const e = specAgentChatEventOf(step.r.value)
