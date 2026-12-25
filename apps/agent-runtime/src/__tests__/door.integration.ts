@@ -12,7 +12,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DEV_LEDGERLY, startFakeBusiness, type FakeBusiness, type World } from '../../../../infra/dev/fake-business.ts'
 import type { Program } from '../program.ts'
-import { addKey, addPerson, call, type TestCaller } from './callers.ts'
+import { addKey, addPerson, call, described, type TestCaller } from './callers.ts'
 import { installedRelease } from './installed-release.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 
@@ -350,9 +350,24 @@ describe('what holds an outside agent back', () => {
     }
     // who sends no key is still told how to come: the header of HTTP stays
     expect((await asked({})).challenge).toBe('Bearer')
-    // the kit of the protocol answers its own refusals in the same form, with its own numbers, so every error at this address is read in one way
-    const own = await fetch(`${program.url}/api/v1/door/mcp`, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json', authorization: `Bearer ${key}` }, body: JSON.stringify(list) })
-    expect([own.status, await own.json()]).toEqual([406, { jsonrpc: '2.0', id: null, error: { code: -32000, message: expect.stringContaining('Not Acceptable') } }])
+    // the kit of the protocol answers its own refusals in the same form, with its own numbers, so every error at this address is read in one way.
+    // The description of the API names each of these answers: `described` fails for one that does not stand there
+    const sent = async (body: string, headers: Record<string, string> = {}) => {
+      const answer = await fetch(`${program.url}/api/v1/door/mcp`, { method: 'POST', headers: { 'content-type': 'application/json', ...accept, authorization: `Bearer ${key}`, ...headers }, body })
+      described('POST', '/api/v1/door/mcp', answer.status)
+      const text = await answer.text()
+      return [answer.status, text === '' ? null : JSON.parse(text)]
+    }
+    const itsOwn = (code: number, words: string) => ({ jsonrpc: '2.0', id: null, error: { code, message: expect.stringContaining(words) } })
+    expect(await sent(JSON.stringify(list), { accept: 'application/json' })).toEqual([406, itsOwn(-32000, 'Not Acceptable')])
+    expect(await sent(JSON.stringify(list), { 'content-type': 'text/plain' })).toEqual([415, itsOwn(-32000, 'Unsupported Media Type')])
+    expect(await sent('{no json')).toEqual([400, itsOwn(-32700, 'Parse error')])
+    expect(await sent(JSON.stringify({ hello: 1 }))).toEqual([400, itsOwn(-32600, 'not a valid JSON-RPC message')])
+    expect(await sent(JSON.stringify(Array.from({ length: 101 }, (_, id) => ({ ...list, id }))))).toEqual([400, itsOwn(-32600, 'must not exceed 100')])
+    expect(await sent(JSON.stringify(list), { 'mcp-protocol-version': '1999-01-01' })).toEqual([400, itsOwn(-32000, 'Unsupported protocol version')])
+    expect(await sent(JSON.stringify({ ...list, params: { more: 'x'.repeat(1_100_000) } }))).toEqual([413, itsOwn(-32000, 'Payload Too Large')])
+    // a notification gets no answer, as the protocol says
+    expect(await sent(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }))).toEqual([202, null])
     // every other address of the Runtime keeps the form that its programs read
     const elsewhere = await call(program, { id: '', headers: { authorization: `Bearer nxd_${'z'.repeat(43)}` } }, 'GET', '/api/v1/areas/finance/access-keys')
     expect([elsewhere.status, elsewhere.body]).toEqual([401, { error: { code: 'not_signed_in', message: 'This access key is not known here, or it has ended.', requestId: expect.any(String) } }])

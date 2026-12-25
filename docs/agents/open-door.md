@@ -300,7 +300,7 @@ Some requests never reach a tool: the key is wrong or has ended, the key is not 
 
 - **The number of the error is the HTTP status.** The numbers from -32768 to -32000 belong to the protocol, and the kits read their own meaning into them: -32000 is "the connection was closed" to the client for Python. A kit that shows its model only the number of an error, as LangChain does, says `error 429` and not `error -32603`.
 - **`id` is null,** because the request was sent back before its body was read. A client knows by the HTTP answer which request it was.
-- **The kit of the protocol refuses some requests itself,** in the same form and with its own numbers: 406 when the header `Accept` does not name both `application/json` and `text/event-stream`, 400 for a message that is not one of the protocol.
+- **The kit of the protocol refuses some requests itself,** in the same form and with its own numbers: 406 when the header `Accept` does not name both `application/json` and `text/event-stream`, 415 when the content is not `application/json`, 413 for a body of more than 1 MB, and 400 for a body that is no message of the protocol, for a list of more than 100 messages and for a version in the header `MCP-Protocol-Version` that it does not know. A notification gets 202 and no body.
 - **A GET or a DELETE gets 405** with the header `allow: POST`, and the body of every other address of the Runtime. Clients ask so for a stream or end a session, and the door has neither. They go on without it, and it does not count as a request.
 - **What a client makes of it** is in [Tried with these clients](#tried-with-these-clients).
 

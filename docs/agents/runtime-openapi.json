@@ -28048,6 +28048,9 @@
           "200": {
             "description": "A message of the Model Context Protocol: one JSON body, or for a client of the older version one event of a stream that ends at once."
           },
+          "202": {
+            "description": "Nothing: the message was a notification, and a notification gets no answer"
+          },
           "400": {
             "description": "An error of JSON-RPC: no message, a version of the protocol that nobody knows, or more than 100 messages in one"
           },

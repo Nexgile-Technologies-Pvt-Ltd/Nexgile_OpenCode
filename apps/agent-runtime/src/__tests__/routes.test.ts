@@ -68,7 +68,8 @@ describe('the description of the API', () => {
     const door = api.paths['/api/v1/door/mcp']!.post
     expect(door).toMatchObject({ description: 'Only for the access key of an agent of another kit, of the role agent.', security: [{ accessKey: [] }] })
     expect(door['x-roles']).toBeUndefined()
-    expect(Object.keys(door.responses)).toEqual(['200', '400', '401', '403', '406', '413', '415', '429', '500', '503'])
+    // with what the server of the protocol answers itself: a notification (202) and its own refusals (400, 406, 413, 415)
+    expect(Object.keys(door.responses)).toEqual(['200', '202', '400', '401', '403', '406', '413', '415', '429', '500', '503'])
     // its errors are errors of JSON-RPC, as the clients of the protocol read them, and those of every other address are not
     expect(door.responses['429'].content['application/json'].schema).toEqual({ $ref: '#/components/schemas/RpcError' })
     expect(create.responses['401'].content['application/json'].schema).toEqual({ $ref: '#/components/schemas/Error' })
