@@ -40,7 +40,21 @@ All 16 ways from one state to another, and who may take each. The table in the c
 
 The place is the kind of the source, which one, and where in it; for a document also the quoted words. The name does not count: "customer" in finance and in service are two entries, and `sameNames` shows them side by side. The same find twice changes nothing, and a proposal that somebody turned down comes back only when the source says something new.
 
+Within one list, finds name each other by the ids that they wish for: an action its object, its way back and the read that checks it, a link its two ends. When the map gives an entry another id (`customer-2` for the customer of the second system), all of these follow. So a list gives each find of a kind an id of its own.
+
 An id stays when the title changes. An entry that went leaves its id behind, so that an old approval never points to something else.
+
+## What is open
+
+A machine does not know everything. What it guessed, what only a person can answer and what a reviewer has to look at comes with the find as `open`, and stands beside the content in the map:
+
+| Kind | Example |
+| --- | --- |
+| `guess` | "Cancel a refund" looks like the way back of "Book a refund", with the value and the reason |
+| `question` | Who says yes before this happens? The draft leaves the field out, or holds the most careful value |
+| `warning` | This `GET` has "cancel" in its path, so it may change something |
+
+Each point has a `code` that stays the same, the `field` that it is about, a `risk` (`high`, `middle`, `low`) and its text. When a person writes the field, its points are answered and go. When the owner approves the entry, all go, because the owner saw them. They are no part of the digest.
 
 ## Owners who left
 

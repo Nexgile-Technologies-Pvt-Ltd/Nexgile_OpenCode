@@ -8,6 +8,7 @@ import { holdsOn, type EntryState } from '@nexgile/agent-spec/schema'
 import type { EntryKind } from '../kinds.ts'
 import { contentText, entryDigest } from './canonical.ts'
 import type { Actor, Approved, ApprovedVersion, CheckResult, EntryContent, MapEntry } from './entry.ts'
+import { stillOpen } from './open.ts'
 import { stateChange } from './states.ts'
 
 export type RefusalCode =
@@ -51,21 +52,22 @@ export function isOwner(content: EntryContent, by: Actor): boolean {
 
 /**
  * Writes another content. The entry is a draft afterwards, and an approved content stays in use. The same content again changes nothing,
- * also not the state. The id stays: another id is another entry.
+ * also not the state. The id stays: another id is another entry. What was open about a field is answered when a person writes that field.
  */
 export function changeContent(entry: MapEntry, content: EntryContent, by: Actor, at: string): Changed {
   if (content.id !== entry.content.id) return refuse('other_id', `The id of an entry stays "${entry.content.id}". Change the title instead.`)
   if (contentText(content) === contentText(entry.content)) return { ok: true, entry }
-  const { approved: _approved, checks: _checks, outdated: _outdated, inUse, ...rest } = entry
+  const { approved: _approved, checks: _checks, outdated: _outdated, open, inUse, ...rest } = entry
   const keep = entry.state === 'approved' && entry.approved ? { content: entry.content, approved: entry.approved } : inUse
-  return { ok: true, entry: { ...rest, content, state: 'draft', writtenBy: by, writtenAt: at, ...(keep ? { inUse: keep } : {}) } }
+  const left = by.kind === 'person' ? stillOpen(open ?? [], entry.content, content) : (open ?? [])
+  return { ok: true, entry: { ...rest, content, state: 'draft', writtenBy: by, writtenAt: at, ...(left.length > 0 ? { open: left } : {}), ...(keep ? { inUse: keep } : {}) } }
 }
 
 /** Throws the draft away and goes back to the version in use. */
 export function dropDraft(entry: MapEntry, by: Actor, at: string): Changed {
   if (!entry.inUse) return refuse('nothing_to_go_back_to', 'There is no approved version to go back to.')
   if (by.kind !== 'person') return refuse('not_a_person', 'Only a person throws a draft away.')
-  const { checks: _checks, inUse, ...rest } = entry
+  const { checks: _checks, open: _open, inUse, ...rest } = entry
   return { ok: true, entry: { ...rest, ...inUse, state: 'approved', writtenBy: by, writtenAt: at } }
 }
 
@@ -102,7 +104,10 @@ export interface Approval {
   note?: string
 }
 
-/** Approves exactly the content that the person saw. For an outdated entry this is the confirmation that it is still right. */
+/**
+ * Approves exactly the content that the person saw. For an outdated entry this is the confirmation that it is still right. The person saw
+ * what was guessed too, so nothing is open afterwards.
+ */
 export async function approve(entry: MapEntry, approval: Approval): Promise<Changed> {
   const { by, seen, today, at, note } = approval
   if (by.kind !== 'person') return refuse('not_a_person', `Only a person can approve an entry. "${by.name}" is a program.`)
@@ -117,7 +122,7 @@ export async function approve(entry: MapEntry, approval: Approval): Promise<Chan
   if (until && until < today) return refuse('last_day_is_over', `The last day of this entry was ${until}. Give it another last day first.`)
   const tested = checksPassed(entry, digest)
   const approved: Approved = { by: by.id, at, digest, tested, ...(note === undefined ? {} : { note }) }
-  const { inUse: _inUse, outdated: _outdated, ...rest } = entry
+  const { inUse: _inUse, outdated: _outdated, open: _open, ...rest } = entry
   return { ok: true, entry: { ...rest, state: 'approved', approved } }
 }
 

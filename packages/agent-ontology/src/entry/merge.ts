@@ -9,13 +9,20 @@ import type { Source } from '@nexgile/agent-spec/schema'
 import type { EntryKind } from '../kinds.ts'
 import { contentText, textDigest } from './canonical.ts'
 import { changeContent, newEntry } from './change.ts'
-import { entryKey, keyOf, type Actor, type BusinessMap, type EntryContent, type EntryFields, type MapEntry, type Proposal, type RemovedEntry } from './entry.ts'
+import { entryKey, keyOf, type Actor, type BusinessMap, type EntryContent, type EntryFields, type MapEntry, type Proposal } from './entry.ts'
 import { freeId, idFrom, sameNames, takenIds } from './map.ts'
+import type { OpenPoint } from './open.ts'
+import { followIds, followIdsInPoints, type IdOf } from './references.ts'
 
-/** One entry as a machine drafted it. Its id is a wish: the map gives it another one when it is taken. */
+/**
+ * One entry as a machine drafted it. Its id is a wish: the map gives it another one when it is taken, and what other finds of the same list
+ * say about this id follows. So within one list, give each find of a kind an id of its own.
+ */
 export interface Find {
   kind: EntryKind
   content: EntryFields & { id?: string }
+  /** What the machine guessed, and what only a person can answer. */
+  open?: OpenPoint[]
 }
 
 export interface MergeReport {
@@ -53,40 +60,44 @@ export async function mergeDrafts(existing: BusinessMap, found: readonly Find[],
   removed.forEach((entry, index) => remember(entry.origin, { list: 'removed', index }))
   const taken = new Map<EntryKind, Set<string>>()
   const takenOf = (kind: EntryKind) => { let ids = taken.get(kind); if (!ids) taken.set(kind, (ids = takenIds(existing, kind))); return ids }
-  const seen = new Map<string, string>()
+  const seen = new Map<string, { wish: string; text: string }>()
 
+  // First the place and the id of each find, because one find can name another one that comes later in the list.
+  const placed: Placed[] = []
   for (const find of found) {
     const base = originOf(find.kind, find.content)
     if (base === null) { report.withoutSource++; continue }
     const wish = find.content.id ?? idFrom(find.content.title, find.kind)
     // Two things can stand at one place, for example two rules on a page. Then the wished id tells them apart.
     const apart = `${base} ${wish}`
-    const origin = places.has(apart) || (seen.has(base) && seen.get(base) !== wish) ? apart : base
-    const foundText = contentText({ ...find.content, id: '' })
-    if (seen.has(origin)) {
-      const place = places.get(origin)!
-      const before = place.list === 'entries' ? entries[place.index]!.lastFound : removed[place.index]!.lastFound
-      if (before !== foundText) report.twice.push(wish)
-      continue
-    }
-    seen.set(origin, wish)
-
+    const origin = places.has(apart) || (seen.has(base) && seen.get(base)!.wish !== wish) ? apart : base
+    const text = contentText({ ...find.content, id: '' })
+    const before = seen.get(origin)
+    if (before) { if (before.text !== text) report.twice.push(wish); continue }
+    seen.set(origin, { wish, text })
     const place = places.get(origin)
+    const id = place ? (place.list === 'entries' ? entries[place.index]!.content.id : removed[place.index]!.id) : freeId(wish, takenOf(find.kind))
+    takenOf(find.kind).add(id)
+    placed.push({ find, wish, id, origin, text, place })
+  }
+  const ids = new Map<string, string>()
+  for (const { find, wish, id } of placed) if (!ids.has(entryKey(find.kind, wish))) ids.set(entryKey(find.kind, wish), id)
+  const idOf: IdOf = (kind, id) => ids.get(entryKey(kind, id))
+
+  for (const { find, id, origin, text, place } of placed) {
+    const content: EntryContent = followIds(find.kind, { ...find.content, id }, idOf)
+    const open = followIdsInPoints(find.kind, find.open ?? [], idOf)
     if (!place) {
-      const id = freeId(wish, takenOf(find.kind))
-      takenOf(find.kind).add(id)
-      places.set(origin, { list: 'entries', index: entries.length })
-      entries.push({ ...newEntry(find.kind, { ...find.content, id }, by, at), origin, lastFound: foundText })
+      entries.push(withOpen({ ...newEntry(find.kind, content, by, at), origin, lastFound: text }, open))
       report.added.push(entryKey(find.kind, id))
     } else if (place.list === 'removed') {
       const gone = removed[place.index]!
       report.stayRemoved.push(entryKey(gone.kind, gone.id))
-      if (gone.foundAgain === undefined || gone.lastFound !== foundText) removed[place.index] = noted(gone, find, foundText, at)
+      if (gone.foundAgain === undefined || gone.lastFound !== text) removed[place.index] = { ...gone, lastFound: text, foundAgain: { at, content } }
     } else {
-      const entry = entries[place.index]!
-      const next = await joined(entry, { ...find.content, id: entry.content.id }, foundText, origin, by, at)
+      const next = await joined(entries[place.index]!, { content, open, text, origin }, by, at)
       entries[place.index] = next.entry
-      report[next.how].push(keyOf(entry))
+      report[next.how].push(keyOf(next.entry))
     }
   }
   const map = { entries, removed }
@@ -94,28 +105,45 @@ export async function mergeDrafts(existing: BusinessMap, found: readonly Find[],
   return { map, report }
 }
 
-const noted = (gone: RemovedEntry, find: Find, foundText: string, at: string): RemovedEntry => ({ ...gone, lastFound: foundText, foundAgain: { at, content: { ...find.content, id: gone.id } } })
+/** A find with its place in the map: `place` is where its entry is already, and `id` what the map calls it. */
+interface Placed {
+  find: Find
+  wish: string
+  id: string
+  origin: string
+  text: string
+  place: { list: 'entries' | 'removed'; index: number } | undefined
+}
 
-async function joined(entry: MapEntry, content: EntryContent, foundText: string, origin: string, by: Actor, at: string): Promise<{ entry: MapEntry; how: 'unchanged' | 'updated' | 'proposed' }> {
-  if (entry.lastFound === foundText) return { entry, how: 'unchanged' }
-  const known = { ...entry, origin, lastFound: foundText }
-  if (contentText(content) === contentText(entry.content)) return { entry: known, how: 'unchanged' }
-  // Its own draft, which no person has touched: the machine corrects itself. An approved version beside it stays in use.
-  if (entry.writtenBy.kind === 'program' && (entry.state === 'draft' || entry.state === 'tested')) {
+/** The entry with these points, and with no field for them when there are none. */
+function withOpen<Of extends { open?: OpenPoint[] }>(entry: Of, open: OpenPoint[]): Of {
+  const { open: _open, ...rest } = entry
+  return (open.length > 0 ? { ...rest, open } : rest) as Of
+}
+
+/** Its own draft, which no person has touched. An approved version may stand beside it. */
+const isUntouched = (entry: MapEntry): boolean => entry.writtenBy.kind === 'program' && (entry.state === 'draft' || entry.state === 'tested')
+
+async function joined(entry: MapEntry, { content, open, text, origin }: { content: EntryContent; open: OpenPoint[]; text: string; origin: string }, by: Actor, at: string): Promise<{ entry: MapEntry; how: 'unchanged' | 'updated' | 'proposed' }> {
+  // The machine corrects itself, also in what it says about its own draft.
+  if (entry.lastFound === text) return { entry: isUntouched(entry) ? withOpen(entry, open) : entry, how: 'unchanged' }
+  const known = { ...entry, origin, lastFound: text }
+  if (contentText(content) === contentText(entry.content)) return { entry: isUntouched(entry) ? withOpen(known, open) : known, how: 'unchanged' }
+  if (isUntouched(entry)) {
     const changed = changeContent(known, content, by, at)
-    if (changed.ok) return { entry: changed.entry, how: 'updated' }
+    if (changed.ok) return { entry: withOpen(changed.entry, open), how: 'updated' }
   }
-  const proposal: Proposal = { content, digest: await textDigest(contentText(content)), at }
+  const proposal = withOpen<Proposal>({ content, digest: await textDigest(contentText(content)), at }, open)
   const others = (entry.proposals ?? []).filter((one) => one.digest !== proposal.digest)
   return { entry: { ...known, proposals: [...others, proposal] }, how: 'proposed' }
 }
 
-/** Takes a proposal: its content becomes the draft of this person. The other proposals stay. */
+/** Takes a proposal: its content becomes the draft of this person, with what is still open about it. The other proposals stay. */
 export function takeProposal(entry: MapEntry, digest: string, by: Actor, at: string): MapEntry | null {
   const proposal = entry.proposals?.find((one) => one.digest === digest)
   if (!proposal) return null
   const changed = changeContent(dropProposal(entry, digest), proposal.content, by, at)
-  return changed.ok ? changed.entry : null
+  return changed.ok ? withOpen(changed.entry, proposal.open ?? []) : null
 }
 
 /** Turns a proposal down. It does not come back, unless the source says something new. */

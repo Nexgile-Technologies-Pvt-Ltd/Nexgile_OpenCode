@@ -1,6 +1,7 @@
 import type { ApprovedSchema, EntryState, Source, Validity } from '@nexgile/agent-spec/schema'
 import type { z } from 'zod'
 import type { EntryKind } from '../kinds.ts'
+import type { OpenPoint } from './open.ts'
 
 export type Approved = z.infer<typeof ApprovedSchema>
 
@@ -41,6 +42,8 @@ export interface Proposal {
   /** The digest of `content`, to name the proposal and to see it only once. */
   digest: string
   at: string
+  /** What the machine could not know about it. */
+  open?: OpenPoint[]
 }
 
 /** One entry of the business map. */
@@ -55,6 +58,8 @@ export interface MapEntry {
   /** Who wrote `content` last: a person's words are never overwritten by a machine. */
   writtenBy: Actor
   writtenAt: string
+  /** What a machine guessed or could not know about `content`. Gone when a person answers it or approves the entry. */
+  open?: OpenPoint[]
   /** What the automatic checks said about `content`. */
   checks?: CheckReport
   /** Why it is outdated. */
