@@ -186,7 +186,8 @@ export function parseFeatureRules(markdown: string): FeatureRule[] {
         break;
       }
       if (!next.trim() || HEADING.test(next) || FENCE.test(next) || ITEM.test(next) || /^\s*(?:>|\|)/.test(next) || isItalicNote(next.trim())) break;
-      parts.push(next.trim());
+      // the editor writes a line break inside a rule as a backslash at the end of the line
+      parts.push(parts.pop()!.replace(LINE_BREAK, '$1'), next.trim());
       j++;
     }
     push(parts.join(' '), i, j, item ? 'item' : 'paragraph');

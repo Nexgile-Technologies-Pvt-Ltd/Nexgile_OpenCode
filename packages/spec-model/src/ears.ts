@@ -422,7 +422,7 @@ export function parseRequirementsMd(markdown: string, options: ParseRequirements
       } else if (req.criteria.length && /^\s{2,}\S/.test(line)) {
         // Continuation of the previous criterion.
         const last = req.criteria[req.criteria.length - 1]!;
-        last.text = `${last.text} ${line.trim()}`;
+        last.text = `${last.text.replace(LINE_BREAK, '$1').trimEnd()} ${line.trim()}`;
       } else {
         req.notes.push(line.trim());
       }

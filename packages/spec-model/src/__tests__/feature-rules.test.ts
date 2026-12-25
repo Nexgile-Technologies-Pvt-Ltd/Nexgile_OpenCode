@@ -27,6 +27,11 @@ describe('parseFeatureRules', () => {
     expect(parseFeatureRules('')).toEqual([]);
   });
 
+  test('a line break inside a rule (Shift and Enter writes it as a backslash) is no part of its words', () => {
+    const doc = '## Requirements\n\n- **REQ-INT-004 Account roll-up.**\\\n  When the account changes, the interest is added.\n\nOne line\\\nand the next, C:\\\\\nis a folder.\n';
+    expect(text(parseFeatureRules(doc))).toEqual(['Account roll-up. When the account changes, the interest is added.', 'One line and the next, C:\\ is a folder.']);
+  });
+
   test('every line of the two sections is a rule, those of the others are not', () => {
     const md = [
       '# Refunds',

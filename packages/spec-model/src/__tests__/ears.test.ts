@@ -101,3 +101,12 @@ describe('lintEarsRequirements', () => {
     expect(issues[0]!.message).toContain('"should"');
   });
 });
+
+describe('a criterion of several lines', () => {
+  it('a line break inside it (Shift and Enter writes it as a backslash) is no part of its words', () => {
+    const doc = '# Requirements\n\n## Requirement 1: Cards\n\n### Acceptance Criteria\n\n1. WHEN a card is used\\\n   THE SYSTEM SHALL say so.\n';
+    const [criterion] = parseRequirementsMd(doc).requirements[0]!.criteria;
+    expect(criterion!.text).toBe('WHEN a card is used THE SYSTEM SHALL say so.');
+    expect(criterion!.ears).toMatchObject({ pattern: 'event', trigger: 'a card is used' });
+  });
+});
