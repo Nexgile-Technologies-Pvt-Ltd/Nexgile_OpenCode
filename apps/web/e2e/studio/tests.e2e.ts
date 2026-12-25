@@ -17,7 +17,7 @@ import { STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { example, makeProject, type TextFile } from './support/projects.ts'
-import { leaveStudio, expectNoSidewaysScroll, openStudio } from './support/studio.ts'
+import { closeMessages, leaveStudio, expectNoSidewaysScroll, openStudio } from './support/studio.ts'
 import { file, from, GERMAN, keep, makeSet, means, refunds, source, testsPath, windows } from './support/tests.ts'
 
 test.beforeEach(async ({ page, org }) => {
@@ -383,6 +383,7 @@ test('files that are no table, and what changes while somebody works', async ({ 
 
 test('on a phone, with the keyboard only, and with many cases', async ({ page, org }) => {
   test.slow()
+  await closeMessages(page)
   const project = await makeProject(page.request, org, 'Refund a customer', example('refund'))
   const set = await makeSet(page.request, org, project, 'مبالغ مستردة 2027 退款 💶')
   await keep(page.request, org, project, set, refunds(120))

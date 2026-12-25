@@ -210,10 +210,10 @@ test('words are found in all files, saved or not, and a place selects them', asy
   await expect(listed(page, REFUND)).toBeVisible()
 
   // From one file to another one, with the keyboard
-  for (const [words, line] of [['المبلغ', 6], ['退款', 7], ['🙂', 7]] as const) {
+  for (const [words, place] of [['المبلغ', '6:8'], ['退款', '7:0'], ['🙂', '7:15']] as const) {
     await find(page).fill(words)
     await expect(found(page)).toHaveAttribute('data-found', '1')
-    await page.locator(`[data-found-file="skills/letters/SKILL.md"] [data-found-line^="${line}:"]`).press('Enter')
+    await page.locator(`[data-found-file="skills/letters/SKILL.md"] [data-found-line="${place}"]`).press('Enter')
     await expect(text(page, 'skills/letters/SKILL.md')).toBeFocused()
     await expect.poll(() => typed(page)).toBe(words)
   }
