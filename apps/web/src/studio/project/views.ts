@@ -3,7 +3,7 @@
  * here with its word, its icon and its page. A view loads when it is first opened.
  */
 import { lazy, type ComponentType } from 'react'
-import { GitBranch, History, MapPinned, MessageSquareText, Workflow, type LucideIcon } from 'lucide-react'
+import { FileCode, GitBranch, History, MapPinned, MessageSquareText, Workflow, type LucideIcon } from 'lucide-react'
 import type { StudioProject } from '@nexgile/platform-client'
 import type { Finding } from '@nexgile/agent-spec/check'
 import type { PackageFiles, ReadResult } from '@nexgile/agent-spec/files'
@@ -34,6 +34,7 @@ interface ViewOfProject {
 
 export const VIEWS: Readonly<Record<ProjectView, ViewOfProject>> = {
   picture: { label: 'studio.project.views.picture', icon: Workflow, View: lazy(() => import('../canvas/WorkflowsView')) },
+  code: { label: 'studio.project.views.code', icon: FileCode, View: lazy(() => import('../code/CodeView')) },
   map: { label: 'studio.project.views.map', icon: MapPinned, View: lazy(() => import('../ontology/MapView')) },
   assistant: { label: 'studio.project.views.assistant', icon: MessageSquareText, View: lazy(() => import('../assistant/AssistantView')), forEditors: true },
   versions: { label: 'studio.project.views.versions', icon: History, View: lazy(() => import('../changes/VersionsView')) },

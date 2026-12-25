@@ -1,0 +1,261 @@
+/**
+ * What a person changes in the files of a project (STU-6): the texts that are different from the version they work on, until they save
+ * them all together as one new version (STU-2).
+ *
+ * The version they work on stays the same while they have changes, also when somebody else saves a newer one. The server joins both, or
+ * refuses and changes nothing. What is not saved is kept in this browser (`kept-drafts.ts`).
+ */
+import { createIdempotencyKey, type StudioFileProblem, type StudioSave } from '@nexgile/platform-client'
+import { decode, encode, unreadableBecause, type PackageFiles, type TextFile } from '@nexgile/agent-spec/files'
+import { detailsOf, reasonOf } from '../../shell/errors'
+import type { StudioClient } from '../home-store'
+import type { DraftKeeper, KeptDraft } from './kept-drafts'
+
+export interface PackageVersion {
+  version: number
+  files: PackageFiles
+}
+/** The new text of a file, with "\n" as the only line end. Null: the file is deleted. */
+export type Changes = ReadonlyMap<string, string | null>
+
+/** Why nobody can read a file. */
+export type Unreadable = Pick<StudioFileProblem, 'file' | 'message' | 'line' | 'column'>
+
+export interface CodeSnapshot {
+  /** The version that the changes are made on. */
+  base: PackageVersion
+  changes: Changes
+  /** The files with the changes in them. */
+  files: PackageFiles
+  /** The newest version, when it is not the one that the person works on. */
+  newer: number | null
+  saving: boolean
+  /** Why the last save was refused or did not arrive. */
+  refused: unknown
+  /** Files that the server would not take, because nobody can read them. They are the reason that nothing was sent. */
+  unreadable: readonly Unreadable[]
+  saved: { version: number; joined: boolean; nothingNew: boolean } | null
+  /** Drafts of an earlier visit, the newest first. */
+  kept: readonly KeptDraft[]
+  /** False: this browser keeps no copy of what is not saved. */
+  keeps: boolean
+}
+
+export interface CodeStoreDeps {
+  client: StudioClient
+  orgId: string
+  projectId: string
+  keeper: DraftKeeper
+  now?: () => number
+}
+
+/** A copy is written this long after a change, at the latest. */
+const KEEP_AFTER_MS = 300
+const NOTHING: Changes = new Map()
+const decoder = new TextDecoder('utf-8', { ignoreBOM: true })
+
+const fileIn = (files: PackageFiles, path: string): TextFile | undefined => {
+  const bytes = files.get(path)
+  const read = bytes && decode(bytes)
+  return read?.ok ? read.file : undefined
+}
+/** What a file says, as an editor shows it. Undefined when the package has no such file. */
+export const textOf = (files: PackageFiles, path: string): string | undefined => fileIn(files, path)?.text
+
+/** `before` is the same version with other changes: a file that stayed as it was there is not written again. */
+function withChanges(files: PackageFiles, changes: Changes, before?: CodeSnapshot): PackageFiles {
+  if (changes.size === 0) return files
+  const next = new Map(files)
+  for (const [path, text] of changes) {
+    if (text === null) next.delete(path)
+    else if (before && before.changes.get(path) === text) next.set(path, before.files.get(path)!)
+    // With the line ends and the byte order mark that the file has
+    else next.set(path, encode(text, fileIn(files, path)))
+  }
+  return next
+}
+
+export class CodeStore {
+  private snapshot: CodeSnapshot
+  private newest: PackageVersion
+  private readonly listeners = new Set<() => void>()
+  /** The draft of this tab, and what lets go of it. */
+  private draft: { id: string; release(): void } | null = null
+  private timer: ReturnType<typeof setTimeout> | null = null
+  private writing: Promise<void> = Promise.resolve()
+  /** The same key for the same save, so that a second press after a lost answer makes no second version. */
+  private last = { body: '', key: '' }
+  private isClosed = false
+
+  constructor(private readonly deps: CodeStoreDeps, base: PackageVersion) {
+    this.newest = base
+    this.snapshot = { base, changes: NOTHING, files: base.files, newer: null, saving: false, refused: null, unreadable: [], saved: null, kept: [], keeps: true }
+  }
+
+  readonly subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener)
+    return () => this.listeners.delete(listener)
+  }
+
+  readonly getSnapshot = (): CodeSnapshot => this.snapshot
+
+  /** Reads what this browser kept of an earlier visit. */
+  async open(): Promise<void> {
+    this.isClosed = false
+    try {
+      const kept = await this.deps.keeper.list()
+      if (!this.isClosed) this.set({ kept: kept.filter(({ id }) => id !== this.draft?.id) })
+    } catch {
+      this.set({ keeps: false })
+    }
+  }
+
+  /** The page goes away. What is not saved is written before, and can be offered by another tab from then on. */
+  close(): void {
+    this.isClosed = true
+    this.keepNow()
+    const { draft } = this
+    this.draft = null
+    void this.writing.then(() => {
+      draft?.release()
+      if (this.isClosed) this.deps.keeper.close()
+    })
+  }
+
+  /** The page has the newest version. Somebody who has changes stays on theirs. */
+  follow(newest: PackageVersion): void {
+    if (newest.version <= this.newest.version) return
+    this.newest = newest
+    const { changes, saving } = this.snapshot
+    if (changes.size === 0 && !saving) this.set(this.on(newest, NOTHING))
+    else this.set({ newer: newest.version })
+  }
+
+  /** Another text for a file, a new file, or null to delete it. The text that the file has in the version takes the change away. */
+  change(path: string, text: string | null): void {
+    const { base, changes, unreadable } = this.snapshot
+    const before = textOf(base.files, path)
+    const next = new Map(changes)
+    this.set({ saved: null, unreadable: unreadable.filter(({ file }) => file !== path) })
+    if (text === before || (text === null && before === undefined)) next.delete(path)
+    else next.set(path, text)
+    this.changed(base, next)
+  }
+
+  /** Makes a new version of all changes. False: nothing was saved, and the snapshot says why. */
+  async save(message: string): Promise<boolean> {
+    const { base, changes, files, saving } = this.snapshot
+    if (saving || changes.size === 0) return false
+    const unreadable = [...changes].flatMap(([path, text]) => (text === null ? [] : unreadableBecause(path, files.get(path)!).slice(0, 1)))
+    this.set({ unreadable, refused: null, saved: null })
+    if (unreadable.length > 0) return false
+    const body: StudioSave = {
+      base: base.version, message,
+      files: [...changes].flatMap(([path, text]) => (text === null ? [] : [{ path, content: decoder.decode(files.get(path)!) }])),
+      deleted: [...changes].flatMap(([path, text]) => (text === null ? [path] : [])),
+    }
+    const written = JSON.stringify(body)
+    if (this.last.body !== written) this.last = { body: written, key: createIdempotencyKey() }
+    this.set({ saving: true })
+    const params = { orgId: this.deps.orgId, projectId: this.deps.projectId }
+    try {
+      const { version: { version }, joined, saved } = await this.deps.client.call('studio.versions.save', { params, body }, { idempotencyKey: this.last.key })
+      // Nobody else saved in between, so the new version holds what stands here
+      const isOwn = joined === null && version === base.version + (saved ? 1 : 0)
+      const made: PackageVersion = { version, files: isOwn ? files : await this.read(version) }
+      this.set({ saving: false, saved: { version, joined: joined !== null, nothingNew: !saved } })
+      const { changes: now } = this.snapshot
+      if (now === changes) this.changed(made, NOTHING)
+      else if (isOwn) this.changed(made, this.since(base, changes, now, made))
+      // Written further while others saved too: the changes stay on the version they were made on, and the next save joins them
+      else this.follow(made)
+      return true
+    } catch (error) {
+      // The server sees more than the check above: a character that a database cannot keep
+      const wrong = reasonOf(error) === 'files' ? (detailsOf(error).files as Unreadable[]) : []
+      this.set({ saving: false, unreadable: wrong, refused: wrong.length > 0 ? null : error })
+      return false
+    }
+  }
+
+  /** Goes on with a draft of an earlier visit, on the version that it was made on. */
+  async goOnWith(draft: KeptDraft): Promise<void> {
+    if (this.snapshot.changes.size > 0) return
+    const base = [this.snapshot.base, this.newest].find(({ version }) => version === draft.base) ?? { version: draft.base, files: await this.read(draft.base) }
+    if (this.isClosed || this.snapshot.changes.size > 0) return
+    this.release()
+    this.draft = { id: draft.id, release: this.deps.keeper.hold(draft.id) }
+    this.set({ kept: this.snapshot.kept.filter(({ id }) => id !== draft.id) })
+    // A text that is no change any more, because the version has it, falls away here
+    this.changed(base, new Map(draft.changes.filter(([path, text]) => (text ?? undefined) !== textOf(base.files, path))))
+  }
+
+  async throwAway({ id }: KeptDraft): Promise<void> {
+    this.set({ kept: this.snapshot.kept.filter((draft) => draft.id !== id) })
+    await this.deps.keeper.forget(id).catch(() => undefined)
+  }
+
+  /** The person has read what the last save said. */
+  seen(): void {
+    this.set({ saved: null, refused: null, unreadable: [] })
+  }
+
+  /** Writes the copy of the changes now, for example because the tab may be closed at any moment. */
+  keepNow(): void {
+    if (this.timer === null) return
+    clearTimeout(this.timer)
+    this.timer = null
+    const { base, changes } = this.snapshot
+    const { keeper, now = Date.now } = this.deps
+    const { draft } = this
+    if (!draft) return
+    const written = changes.size === 0 ? keeper.forget(draft.id) : keeper.keep({ id: draft.id, base: base.version, changes: [...changes], at: now() })
+    this.writing = written.then(
+      () => { if (!this.snapshot.keeps) this.set({ keeps: true }) },
+      () => { if (this.snapshot.keeps) this.set({ keeps: false }) },
+    )
+  }
+
+  /** `sent` is a version now, `made`. What the person wrote while it was on its way is a change of that version. */
+  private since(base: PackageVersion, sent: Changes, now: Changes, made: PackageVersion): Changes {
+    // Taken back meanwhile: the new version has the change, and the person wants the text from before it
+    const tookBack = [...sent.keys()].filter((path) => !now.has(path)).map((path) => [path, textOf(base.files, path) ?? null] as const)
+    return new Map([...now, ...tookBack].filter(([path, text]) => (text ?? undefined) !== textOf(made.files, path)))
+  }
+
+  private changed(base: PackageVersion, changes: Changes): void {
+    this.set(this.on(base, changes))
+    if (changes.size > 0 && !this.draft) {
+      const id = crypto.randomUUID()
+      this.draft = { id, release: this.deps.keeper.hold(id) }
+    }
+    if (this.draft) this.timer ??= setTimeout(() => this.keepNow(), KEEP_AFTER_MS)
+    // Nothing is left to be offered again
+    if (changes.size === 0) this.keepNow()
+  }
+
+  private on(base: PackageVersion, changes: Changes): Partial<CodeSnapshot> {
+    if (base.version > this.newest.version) this.newest = base
+    const { newest } = this
+    // Nothing of their own holds the person on an older version
+    const shown = changes.size === 0 ? newest : base
+    return { base: shown, changes, files: withChanges(shown.files, changes, shown === this.snapshot.base ? this.snapshot : undefined), newer: newest.version > shown.version ? newest.version : null }
+  }
+
+  private release(): void {
+    this.keepNow()
+    this.draft?.release()
+    this.draft = null
+  }
+
+  private async read(version: number): Promise<PackageFiles> {
+    const { files } = await this.deps.client.call('studio.versions.package', { params: { orgId: this.deps.orgId, projectId: this.deps.projectId, version } })
+    const encoder = new TextEncoder()
+    return new Map(files.map(({ path, content }) => [path, encoder.encode(content)]))
+  }
+
+  private set(next: Partial<CodeSnapshot>): void {
+    this.snapshot = { ...this.snapshot, ...next }
+    for (const listener of [...this.listeners]) listener()
+  }
+}

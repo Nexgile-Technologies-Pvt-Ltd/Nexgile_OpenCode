@@ -40,6 +40,8 @@ function harness(pagePath?: () => string) {
   /** Each clearing of browser data, with the order of events around it. */
   const events: string[] = []
   let clearings = 0
+  /** For each clearing, whether the person signed out. */
+  const signedOut: boolean[] = []
   let finishClearing: () => void = () => {}
   let listener: ((event: { data: unknown }) => void) | null = null
   let clock = 1_000_000
@@ -69,8 +71,9 @@ function harness(pagePath?: () => string) {
     random: () => 0,
     rememberReauth: page => void remembered.push(page),
     hidden: () => hidden,
-    clearBrowserData: () => {
+    clearBrowserData: (signsOut) => {
       clearings++
+      signedOut.push(signsOut)
       events.push('clear started')
       return new Promise<void>(resolve => {
         finishClearing = () => {
@@ -110,6 +113,7 @@ function harness(pagePath?: () => string) {
     },
     meCalls: () => calls.filter(c => c.id === 'me.get').length,
     clearings: () => clearings,
+    signedOut,
     events,
   }
 }
@@ -314,6 +318,29 @@ describe('signed out', () => {
     await never.store.ensureLoaded()
     never.deliver({ type: 'signed-out' })
     expect(never.clearings()).toBe(0)
+  })
+
+  test('what is not saved in Studio goes with a sign-out, here or in another tab, and stays when the session ended by itself', async () => {
+    const signedIn = async () => {
+      const h = harness()
+      h.answer(me())
+      await h.store.ensureLoaded()
+      return h
+    }
+    const here = await signedIn()
+    here.answer({ endSessionUrl: null })
+    await here.store.signOut()
+    const there = await signedIn()
+    there.deliver(SIGNED_OUT_MESSAGE)
+    const deleted = await signedIn()
+    await deleted.store.ended('/goodbye')
+    expect([here.signedOut, there.signedOut, deleted.signedOut]).toEqual([[true], [true], [true]])
+
+    const expired = await signedIn()
+    expired.store.unauthorized(null)
+    const expiredThere = await signedIn()
+    expiredThere.deliver(SESSION_ENDED_MESSAGE)
+    expect([expired.signedOut, expiredThere.signedOut]).toEqual([[false], [false]])
   })
 
   test('a me.get in flight when the tab is signed out does not sign it back in', async () => {

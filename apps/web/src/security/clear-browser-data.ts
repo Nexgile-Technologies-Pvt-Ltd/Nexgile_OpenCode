@@ -10,6 +10,9 @@
  * - `sessionStorage`: everything but a pending invitation (`nexgile.web.pendingInvitation`, WEB-03, and a
  *   guest's, `nexgile.web.pendingGuestInvitation`, SGN-2.2), which the page's "Use another account" saves just before it signs out so that the
  *   invitation is still there after the next sign-in.
+ * - IndexedDB: what somebody wrote in Studio's code editor and did not save (`STUDIO_DRAFTS_DATABASE`, STU-6). Only when the
+ *   person signs out: when the platform ended the session, the same person goes on with it after the next sign-in, and nobody
+ *   else is shown it.
  * - Cache Storage: every cache. The web app registers no service worker and makes no cache itself;
  *   a browser extension or a later feature might.
  *
@@ -26,14 +29,19 @@ export const KEPT_LOCAL_KEYS: readonly string[] = ['craft-theme', 'nexgile.web.n
 /** `sessionStorage` keys kept on sign-out. */
 export const KEPT_SESSION_KEYS: readonly string[] = [PENDING_INVITATION_KEY, PENDING_GUEST_INVITATION_KEY]
 
+/** The database of `studio/code/kept-drafts.ts`. The name stands here, because nothing of Studio loads with the page. */
+export const STUDIO_DRAFTS_DATABASE = 'nexgile-studio-drafts'
+
 type StorageLike = Pick<Storage, 'length' | 'key' | 'getItem' | 'setItem' | 'removeItem' | 'clear'>
 type CachesLike = Pick<CacheStorage, 'keys' | 'delete'>
+type DatabasesLike = Pick<IDBFactory, 'deleteDatabase'>
 
 /** The storages to clear (default: the page's own); `null` skips one. */
 export interface ClearBrowserDataDeps {
   local?: StorageLike | null
   session?: StorageLike | null
   caches?: CachesLike | null
+  drafts?: DatabasesLike | null
 }
 
 export interface ClearedBrowserData {
@@ -99,5 +107,20 @@ export async function clearWorkspaceDataFromBrowser(deps: ClearBrowserDataDeps =
       // Cache Storage refused (an insecure origin, a private window)
     }
   }
+  const drafts = 'drafts' in deps ? deps.drafts : pageValue(() => (typeof window.indexedDB === 'undefined' ? null : window.indexedDB))
+  if (drafts) await forget(drafts, STUDIO_DRAFTS_DATABASE)
   return cleared
+}
+
+/** Another tab that writes at this moment holds the database a little longer: it goes as soon as that tab is done, and nobody waits for it. */
+function forget(databases: DatabasesLike, name: string): Promise<void> {
+  return new Promise((resolve) => {
+    try {
+      const request = databases.deleteDatabase(name)
+      request.onsuccess = request.onerror = request.onblocked = () => resolve()
+    } catch {
+      // Storage refused
+      resolve()
+    }
+  })
 }

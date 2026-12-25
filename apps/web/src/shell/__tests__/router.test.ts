@@ -3,7 +3,7 @@
  * anything else is the not-found page, and a change of the query alone is not a change of route.
  */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { currentPath, matchPattern, matchShellRoute, navigateShell, normalisePath } from '../router'
+import { currentPath, guardLeaving, leaving, matchPattern, matchShellRoute, navigateShell, normalisePath } from '../router'
 import { SHELL_ROUTES, type ShellRouteDefinition } from '../routes'
 
 const RESERVED: Array<[path: string, name: string, params: Record<string, string>]> = [
@@ -217,5 +217,73 @@ describe('navigateShell', () => {
     // useShellPath's snapshot: the same value, so React does not re-render the shell
     expect(Object.is(currentPath(), before)).toBe(true)
     expect(matchShellRoute(currentPath()).name).toBe('workspace')
+  })
+})
+
+describe('a page that asks before it is left', () => {
+  let fake: FakeWindow
+  const original = (globalThis as { window?: unknown }).window
+  beforeEach(() => {
+    fake = new FakeWindow()
+    ;(globalThis as { window?: unknown }).window = fake
+    navigateShell('/o/acme/studio/projects/1/code?file=a')
+  })
+  afterEach(() => {
+    ;(globalThis as { window?: unknown }).window = original
+  })
+  /** The questions, each with its way on. */
+  const guard = () => {
+    const asked: { go(): void; signsOut: boolean }[] = []
+    return { asked, stop: guardLeaving((go, signsOut) => asked.push({ go, signsOut })) }
+  }
+  const closesTab = () => {
+    const event = Object.assign(new Event('beforeunload', { cancelable: true }))
+    fake.dispatchEvent(event)
+    return event.defaultPrevented
+  }
+
+  test('a link waits for the answer; another query of the page does not', () => {
+    const { asked, stop } = guard()
+    navigateShell('/o/acme/studio/projects/1/code?file=b', { replace: true })
+    expect(asked).toHaveLength(0)
+    navigateShell('/o/acme/studio')
+    navigateShell('/o/acme/specs')
+    expect(asked.map(({ signsOut }) => signsOut)).toEqual([false, false])
+    expect(currentPath()).toBe('/o/acme/studio/projects/1/code')
+    // Nobody answered: it asks again. The answer to the last one goes there, and what comes after is not asked about.
+    asked[1]!.go()
+    expect(currentPath()).toBe('/o/acme/specs')
+    navigateShell('/o/acme/agents')
+    expect(currentPath()).toBe('/o/acme/agents')
+    expect(asked).toHaveLength(2)
+    stop()
+  })
+
+  test('signing out says so, and a page that stopped asking is left at once', () => {
+    const { asked, stop } = guard()
+    let isOut = false
+    leaving(() => { isOut = true }, { signsOut: true })
+    expect([isOut, asked[0]!.signsOut]).toEqual([false, true])
+    asked[0]!.go()
+    expect(isOut).toBe(true)
+    stop()
+
+    const again = guard()
+    again.stop()
+    navigateShell('/o/acme/specs')
+    expect(currentPath()).toBe('/o/acme/specs')
+    expect(again.asked).toHaveLength(0)
+  })
+
+  test('the browser asks when the tab closes, as long as the page does, and the newest page is the one that asks', () => {
+    const first = guard()
+    expect(closesTab()).toBe(true)
+    const second = guard()
+    first.stop()
+    expect(closesTab()).toBe(true)
+    navigateShell('/o/acme/specs')
+    expect([first.asked.length, second.asked.length]).toEqual([0, 1])
+    second.stop()
+    expect(closesTab()).toBe(false)
   })
 })

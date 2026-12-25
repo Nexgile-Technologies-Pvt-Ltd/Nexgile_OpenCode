@@ -5,7 +5,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { PENDING_INVITATION_KEY } from '../../shell/invite-token'
-import { clearWorkspaceDataFromBrowser } from '../clear-browser-data'
+import { clearWorkspaceDataFromBrowser, STUDIO_DRAFTS_DATABASE } from '../clear-browser-data'
 
 /** A Map behind the Storage interface. */
 function storage(entries: Record<string, string>, options: { refuse?: boolean } = {}) {
@@ -53,6 +53,21 @@ describe('clearWorkspaceDataFromBrowser', () => {
     const cleared = await clearWorkspaceDataFromBrowser({ local: null, session: session, caches: null })
     expect([...session.map.keys()]).toEqual([PENDING_INVITATION_KEY])
     expect(cleared.sessionKeys).toBe(2)
+  })
+
+  test("IndexedDB: only what Studio's code editor kept, and nobody waits for another tab that still has it open", async () => {
+    const asked: string[] = []
+    const databases = (answer: 'onsuccess' | 'onblocked' | 'onerror') => ({
+      deleteDatabase(name: string) {
+        asked.push(name)
+        const request = {} as IDBOpenDBRequest
+        queueMicrotask(() => (request[answer] as unknown as () => void)())
+        return request
+      },
+    })
+    for (const answer of ['onsuccess', 'onblocked', 'onerror'] as const) await clearWorkspaceDataFromBrowser({ local: null, session: null, caches: null, drafts: databases(answer) })
+    expect(asked).toEqual([STUDIO_DRAFTS_DATABASE, STUDIO_DRAFTS_DATABASE, STUDIO_DRAFTS_DATABASE])
+    await clearWorkspaceDataFromBrowser({ local: null, session: null, caches: null, drafts: { deleteDatabase: () => { throw new DOMException('denied', 'SecurityError') } } })
   })
 
   test('Cache Storage: every cache', async () => {

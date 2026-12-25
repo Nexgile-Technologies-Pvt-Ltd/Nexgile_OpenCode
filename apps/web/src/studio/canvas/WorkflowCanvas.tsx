@@ -4,7 +4,7 @@
  *
  * The list is the same content with the same functions. It shows by itself where a picture has no room (`PICTURE_WIDTH`).
  */
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, ChevronUp, List, Maximize, Workflow, ZoomIn, ZoomOut } from 'lucide-react'
 import { lookAt, type PackageFiles, type PackageModel } from '@nexgile/agent-spec/files'
@@ -17,22 +17,10 @@ import { ListView } from './ListView'
 import { pictureOf, type Finding, type PictureStep, type StepMarks } from './picture'
 import { PictureView } from './PictureView'
 import { StepDetails } from './StepDetails'
-import { findSteps, fitZoom, nextZoom, PICTURE_WIDTH, pixel, startZoom, ZOOMS } from './view-model'
+import { findSteps, fitZoom, nextZoom, pixel, startZoom, ZOOMS } from './view-model'
+import { useEnoughRoom } from './use-enough-room'
 
 export type CanvasForm = 'picture' | 'list'
-
-const ENOUGH_ROOM = `(min-width: ${PICTURE_WIDTH})`
-function useEnoughRoom(): boolean {
-  return useSyncExternalStore(
-    (onChange) => {
-      const query = window.matchMedia(ENOUGH_ROOM)
-      query.addEventListener('change', onChange)
-      return () => query.removeEventListener('change', onChange)
-    },
-    () => window.matchMedia(ENOUGH_ROOM).matches,
-    () => false,
-  )
-}
 
 /** The form that the person chose last in this browser. Null: by the room. */
 const FORM_KEY = 'nexgile.studio.workflowForm'

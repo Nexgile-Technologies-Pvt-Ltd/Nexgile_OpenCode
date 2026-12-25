@@ -1,0 +1,218 @@
+/**
+ * The editor of one file at a time (STU-6), made with CodeMirror. It keeps the undo steps, the selection and the scroll place of each file
+ * while the page is open.
+ *
+ * The text belongs to the person who types: what comes from outside, such as a save that brought in somebody else's change, is put in as the
+ * smallest difference, so that the cursor stays, and undoing never takes it back.
+ *
+ * With the keyboard: Tab indents, unless the person switched that off. Escape first closes what is open in the editor, and then leaves it.
+ */
+import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef } from 'react'
+import { useTranslation } from 'react-i18next'
+import { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete'
+import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
+import { bracketMatching, foldGutter, foldKeymap, indentOnInput, indentUnit } from '@codemirror/language'
+import { highlightSelectionMatches, search, searchKeymap } from '@codemirror/search'
+import { Annotation, Compartment, EditorState, Prec, Transaction, type Extension, type StateEffect } from '@codemirror/state'
+import { drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutter, highlightSpecialChars, keymap, lineNumbers } from '@codemirror/view'
+import { wordsOfEditor } from './editor-words'
+import { highlighting, languageOf } from './languages'
+
+/** A change that no person typed here. */
+const fromOutside = Annotation.define<boolean>()
+/** The page hears of typed letters at most this often, and at the latest this long after the last one. */
+const TELL_AFTER_MS = 150
+
+const theme = EditorView.theme({
+  '&': { height: '100%', color: 'var(--text)', backgroundColor: 'var(--surface-paper)', fontSize: 'var(--fs-label-sm)' },
+  '&.cm-focused': { outline: 'none' },
+  // Two characters that melt into one would hide what the file says
+  '.cm-scroller': { fontFamily: 'var(--font-mono)', fontVariantLigatures: 'none', lineHeight: '1.6', overflow: 'auto' },
+  '.cm-content': { caretColor: 'var(--text)', padding: '8px 0' },
+  '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--text)' },
+  '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection': { backgroundColor: 'var(--selection)' },
+  '.cm-gutters': { color: 'var(--text-tertiary)', backgroundColor: 'var(--surface-paper)', borderRight: '1px solid var(--border-subtle)' },
+  '.cm-activeLine, .cm-activeLineGutter': { backgroundColor: 'var(--fill-hover)' },
+  '.cm-activeLineGutter': { color: 'var(--text)' },
+  '.cm-selectionMatch': { backgroundColor: 'var(--info-tint)' },
+  '&.cm-focused .cm-matchingBracket': { backgroundColor: 'var(--accent-tint-strong)' },
+  '&.cm-focused .cm-nonmatchingBracket': { backgroundColor: 'var(--destructive-tint)' },
+  '.cm-foldPlaceholder': { color: 'var(--text-secondary)', backgroundColor: 'var(--fill-hover)', border: '1px solid var(--border)' },
+  '.cm-specialChar': { color: 'var(--destructive-text)' },
+  '.cm-panels': { color: 'var(--text)', backgroundColor: 'var(--surface-navigator)', borderColor: 'var(--border)' },
+  '.cm-panels.cm-panels-top': { borderBottom: '1px solid var(--border)' },
+  '.cm-panel.cm-search': { padding: '6px 32px 6px 8px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px', fontFamily: 'var(--font-sans)' },
+  '.cm-panel.cm-search br': { flexBasis: '100%', height: '0', content: '""' },
+  '.cm-panel.cm-search input, .cm-panel.cm-search button, .cm-panel.cm-search label': { margin: '0', fontSize: 'var(--fs-label-sm)' },
+  '.cm-panel.cm-search label': { display: 'inline-flex', alignItems: 'center', gap: '4px', minHeight: '28px' },
+  '.cm-panel.cm-search input[type=checkbox]': { width: '16px', height: '16px', accentColor: 'var(--accent-solid)' },
+  '.cm-panel.cm-search [name=close]': { width: '28px', height: '28px', top: '4px', insetInlineEnd: '4px', fontSize: '1.125rem' },
+  '.cm-textfield': { minHeight: '28px', padding: '2px 8px', color: 'var(--text)', backgroundColor: 'var(--surface-paper)', border: '1px solid var(--border-control)', borderRadius: '6px' },
+  '.cm-button': { minHeight: '28px', padding: '2px 10px', color: 'var(--text)', background: 'var(--surface-paper)', border: '1px solid var(--border-control)', borderRadius: '6px' },
+  '.cm-searchMatch': { backgroundColor: 'var(--info-tint)', outline: '1px solid var(--info-border)' },
+  '.cm-searchMatch.cm-searchMatch-selected': { backgroundColor: 'var(--selection)' },
+})
+
+export interface EditorProps {
+  path: string
+  text: string
+  readOnly: boolean
+  /** What a screen reader calls the text, and the element that explains its keys. */
+  label: string
+  describedBy: string
+  /** Tab goes to the next part of the page instead of indenting. */
+  tabMovesOn: boolean
+  onText(path: string, text: string): void
+  /** Escape was pressed, and nothing in the editor needed it. */
+  onLeave(): void
+  onPlace(place: { line: number; column: number }): void
+}
+
+export interface EditorHandle {
+  /** Tells what was typed in this moment. */
+  flush(): void
+  focus(): void
+  /** Another text for the whole file, as if the person had typed it, so that they can undo it. */
+  replace(text: string): void
+  /** Puts the cursor at the beginning of a line, in the middle of the window. */
+  goTo(line: number): void
+}
+
+/** The part that is different, so that everything else in the editor stays where it is. */
+export function smallestChange(from: string, to: string): { from: number; to: number; insert: string } {
+  let start = 0
+  const most = Math.min(from.length, to.length)
+  while (start < most && from.charCodeAt(start) === to.charCodeAt(start)) start++
+  let end = 0
+  while (end < most - start && from.charCodeAt(from.length - 1 - end) === to.charCodeAt(to.length - 1 - end)) end++
+  return { from: start, to: from.length - end, insert: to.slice(start, to.length - end) }
+}
+
+export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(props, ref) {
+  const { path, text, readOnly, label, describedBy, tabMovesOn } = props
+  const { t, i18n } = useTranslation()
+  const place = useRef<HTMLDivElement>(null)
+  const view = useRef<EditorView | null>(null)
+  const now = useRef(props)
+  now.current = props
+  /** What the page knows of each file: the text it gave, or the last one it was told. */
+  const known = useRef(new Map<string, string>())
+  const left = useRef(new Map<string, { state: EditorState; scroll: StateEffect<unknown> }>())
+  const shown = useRef(path)
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const changing = useRef(new Compartment()).current
+
+  const tell = useRef(() => {
+    const text = view.current!.state.doc.toString()
+    if (known.current.get(shown.current) === text) return false
+    known.current.set(shown.current, text)
+    now.current.onText(shown.current, text)
+    return true
+  }).current
+  const flush = useRef(() => {
+    if (timer.current === null) return
+    clearTimeout(timer.current)
+    timer.current = null
+    tell()
+  }).current
+  const typed = useRef(() => {
+    if (timer.current !== null) return
+    tell()
+    const again = () => { timer.current = tell() ? setTimeout(again, TELL_AFTER_MS) : null }
+    timer.current = setTimeout(again, TELL_AFTER_MS)
+  }).current
+
+  /** What can be different the next time that a file is shown. */
+  const settings = (): Extension => [
+    EditorState.readOnly.of(readOnly),
+    // Focusable without it, but the checks for accessibility do not know that of an editable element
+    EditorView.contentAttributes.of({ tabindex: '0', 'aria-label': label, 'aria-describedby': describedBy, 'data-code-text': path, ...(readOnly && { 'aria-readonly': 'true' }) }),
+    EditorState.phrases.of(wordsOfEditor(t)),
+    tabMovesOn ? [] : keymap.of([indentWithTab]),
+  ]
+  const stateOf = (doc: string): EditorState => EditorState.create({
+    doc,
+    extensions: [
+      changing.of(settings()),
+      // A lone carriage return is a character of the file, and is shown as one. What is pasted has the line ends of its own system.
+      EditorState.lineSeparator.of('\n'),
+      EditorView.clipboardInputFilter.of((pasted) => pasted.replace(/\r\n?/g, '\n')),
+      EditorState.tabSize.of(2),
+      indentUnit.of('  '),
+      EditorView.lineWrapping,
+      lineNumbers(), foldGutter(), highlightActiveLineGutter(), highlightActiveLine(), highlightSpecialChars(), highlightSelectionMatches(),
+      history(), drawSelection(), indentOnInput(), bracketMatching(), closeBrackets(), search({ top: true }),
+      languageOf(path), highlighting, theme,
+      keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...searchKeymap, ...historyKeymap, ...foldKeymap]),
+      Prec.lowest(keymap.of([{ key: 'Escape', run: () => { flush(); now.current.onLeave(); return true } }])),
+      EditorView.domEventHandlers({ blur: () => { flush() } }),
+      EditorView.updateListener.of((update) => {
+        if (update.docChanged && !update.transactions.some((one) => one.annotation(fromOutside))) typed()
+        if (update.docChanged || update.selectionSet) tellPlace(update.state)
+      }),
+    ],
+  })
+  const tellPlace = (state: EditorState) => {
+    const { head } = state.selection.main
+    const line = state.doc.lineAt(head)
+    now.current.onPlace({ line: line.number, column: [...line.text.slice(0, head - line.from)].length + 1 })
+  }
+
+  useLayoutEffect(() => {
+    const editor = new EditorView({ parent: place.current!, state: stateOf(text) })
+    view.current = editor
+    known.current.set(path, text)
+    tellPlace(editor.state)
+    return () => {
+      flush()
+      editor.destroy()
+      view.current = null
+    }
+    // One editor for the life of the page: the effects below bring it what is new
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  useLayoutEffect(() => {
+    const editor = view.current!
+    if (shown.current === path) return
+    flush()
+    left.current.set(shown.current, { state: editor.state, scroll: editor.scrollSnapshot() })
+    shown.current = path
+    const before = left.current.get(path)
+    if (!before) known.current.set(path, text)
+    editor.setState(before?.state ?? stateOf(text))
+    if (before) editor.dispatch({ effects: before.scroll })
+    tellPlace(editor.state)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [path])
+
+  useLayoutEffect(() => {
+    const editor = view.current!
+    if (known.current.get(path) === text) return
+    known.current.set(path, text)
+    const typed = editor.state.doc.toString()
+    if (typed !== text) editor.dispatch({ changes: smallestChange(typed, text), annotations: [fromOutside.of(true), Transaction.addToHistory.of(false)] })
+  }, [path, text])
+
+  useEffect(() => {
+    view.current!.dispatch({ effects: changing.reconfigure(settings()) })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [path, readOnly, label, describedBy, tabMovesOn, i18n.language])
+
+  useImperativeHandle(ref, () => ({
+    flush,
+    focus: () => view.current!.focus(),
+    replace(text) {
+      const editor = view.current!
+      editor.dispatch({ changes: smallestChange(editor.state.doc.toString(), text), userEvent: 'input' })
+      flush()
+    },
+    goTo(line) {
+      const editor = view.current!
+      const { from } = editor.state.doc.line(Math.min(Math.max(1, line), editor.state.doc.lines))
+      editor.dispatch({ selection: { anchor: from }, effects: EditorView.scrollIntoView(from, { y: 'center' }) })
+    },
+  }), [flush])
+
+  return <div ref={place} className="min-h-0 min-w-0 flex-1 overflow-hidden" dir="ltr" data-code-editor="" />
+})

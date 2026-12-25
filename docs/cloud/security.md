@@ -159,7 +159,9 @@ holds it, the CSRF token or a provider key, and no service worker is registered.
 (`apps/web/src/security/clear-browser-data.ts`, called by the session store before it leaves the page, and in every other
 tab when one tab signs out or the session ends) removes the shared app's workspace data (`craft-` keys, `craft-theme`
 kept), the tab's `sessionStorage` (an invitation being accepted kept) and every Cache Storage entry. The web app's own
-per-browser choices (`nexgile.web.*`: notifications, crash reports) stay.
+per-browser choices (`nexgile.web.*`: notifications, crash reports) stay. What somebody typed in Studio's code editor and did
+not save is kept in IndexedDB for that person, for at most 30 days
+([code-editor.md](../agents/code-editor.md#nothing-is-lost)). Signing out deletes it, and a session that ended by itself does not.
 
 ### Reading a violation report
 

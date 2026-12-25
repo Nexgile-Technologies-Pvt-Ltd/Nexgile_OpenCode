@@ -1,0 +1,282 @@
+/** The changes that somebody makes in the code editor (STU-6), and how they become a version while other people save too. */
+import { describe, expect, test } from 'bun:test'
+import type { PackageFiles } from '@nexgile/agent-spec/files'
+import type { StudioSave } from '@nexgile/platform-client'
+import { errorAnswer, fakeFetch, IDS, type Answer } from '../../../shell/__tests__/fake-fetch'
+import { reasonOf } from '../../../shell/errors'
+import { createWebPlatformClient } from '../../../shell/platform'
+import { CodeStore, textOf } from '../code-store'
+import { groupsOf } from '../file-groups'
+import type { DraftKeeper, KeptDraft } from '../kept-drafts'
+
+const AT = '2026-12-25T09:00:00.000Z'
+const HEAD = 'agent-package.yaml'
+const REFUND = 'workflows/refund.yaml'
+const ALL = 'policies/all.cedar'
+const OLD = { [HEAD]: 'title: Refunds\n', [REFUND]: 'id: refund\r\ntitle: Refund\r\n', [ALL]: '\uFEFFpermit (principal, action, resource);\n' }
+const encoder = new TextEncoder()
+const bytes = (files: Record<string, string>): PackageFiles => new Map(Object.entries(files).map(([path, text]) => [path, encoder.encode(text)]))
+const written = (files: PackageFiles) => Object.fromEntries([...files].map(([path, content]) => [path, new TextDecoder('utf-8', { ignoreBOM: true }).decode(content)]))
+
+/** What this browser keeps, in memory. */
+class Keeper implements DraftKeeper {
+  readonly drafts = new Map<string, KeptDraft>()
+  readonly held = new Set<string>()
+  refuses = false
+  isClosed = false
+  private check() { if (this.refuses) throw new Error('quota') }
+  async list() { this.check(); return [...this.drafts.values()].filter(({ id }) => !this.held.has(id)).sort((a, b) => b.at - a.at) }
+  async keep(draft: Omit<KeptDraft, 'userId' | 'orgId' | 'projectId'>) { this.check(); this.drafts.set(draft.id, { userId: 'olivia', orgId: IDS.acme, projectId: IDS.created, ...draft }) }
+  async forget(id: string) { this.check(); this.drafts.delete(id) }
+  hold(id: string) { this.held.add(id); return () => { this.held.delete(id) } }
+  close() { this.isClosed = true }
+}
+
+const version = (number: number, more: object = {}) => ({ version: number, madeBy: 'person', author: null, at: AT, message: '', basedOn: number - 1 || null, joined: false, restoredFrom: null, files: 1, sizeBytes: 1, changedFiles: 1, ...more })
+const saved = (number: number, more: object = {}): Answer => ({ status: 201, body: { saved: true, version: version(number), joined: null, ...more } })
+
+function setUp({ save = () => saved(2), packages = {} as Record<number, Record<string, string>>, files = OLD as Record<string, string>, keeper = new Keeper() } = {} as { save?: (body: StudioSave) => Answer | Promise<Answer>; packages?: Record<number, Record<string, string>>; files?: Record<string, string>; keeper?: Keeper }) {
+  const saves: { body: StudioSave; key: string | undefined }[] = []
+  const { fetch } = fakeFetch(async ({ method, path, body, headers }) => {
+    if (method === 'POST') {
+      saves.push({ body: body as StudioSave, key: (headers as Record<string, string>)['idempotency-key'] })
+      return save(body as StudioSave)
+    }
+    const number = Number(/versions\/(\d+)\/package$/.exec(path)![1])
+    return { status: 200, body: { version: number, files: Object.entries(packages[number]!).map(([file, content]) => ({ path: file, content, sizeBytes: 1, sha256: '0'.repeat(64), since: 1 })) } }
+  })
+  const client = createWebPlatformClient({ onUnauthorized: () => {}, fetch })
+  const store = new CodeStore({ client, orgId: IDS.acme, projectId: IDS.created, keeper, now: () => 7 }, { version: 1, files: bytes(files) })
+  return { store, saves, keeper, now: () => store.getSnapshot() }
+}
+const changesOf = (store: CodeStore) => Object.fromEntries(store.getSnapshot().changes)
+
+describe('changing files', () => {
+  test('a text, a new file and a deleted one are changes; what the version says already is none', () => {
+    const { store, now } = setUp()
+    store.change(HEAD, 'title: Refunds 2\n')
+    store.change('agents/helper.yaml', '')
+    store.change(ALL, null)
+    expect(changesOf(store)).toEqual({ [HEAD]: 'title: Refunds 2\n', 'agents/helper.yaml': '', [ALL]: null })
+    expect(Object.keys(written(now().files)).sort()).toEqual([HEAD, 'agents/helper.yaml', REFUND].sort())
+    store.change(HEAD, 'title: Refunds\n')
+    store.change('agents/helper.yaml', null)
+    store.change(ALL, 'permit (principal, action, resource);\n')
+    expect(changesOf(store)).toEqual({})
+    expect(now().files).toBe(now().base.files)
+  })
+
+  test('the line ends and the byte order mark of a file stay', () => {
+    const { store, now } = setUp()
+    expect(textOf(now().files, REFUND)).toBe('id: refund\ntitle: Refund\n')
+    store.change(REFUND, 'id: refund\ntitle: Refund 2\n')
+    store.change(ALL, 'forbid (principal, action, resource);\n')
+    expect(written(now().files)).toEqual({ ...OLD, [REFUND]: 'id: refund\r\ntitle: Refund 2\r\n', [ALL]: '\uFEFFforbid (principal, action, resource);\n' })
+    // The next change leaves the bytes of the others alone
+    const before = now().files.get(REFUND)
+    store.change(HEAD, 'title: x\n')
+    expect(now().files.get(REFUND)).toBe(before!)
+  })
+
+  test('the list has the files by their kind, a new one and a deleted one with their mark, and what the app does not know', () => {
+    const { store, now } = setUp({ files: { ...OLD, 'notes.txt': 'x', 'workflows/arrival.yaml': '' } })
+    store.change('workflows/zoo.yaml', '')
+    store.change(REFUND, 'x')
+    store.change('workflows/arrival.yaml', null)
+    expect(groupsOf(now().base.files, now().changes)).toEqual([
+      { name: 'package', files: [{ path: HEAD, name: HEAD, mark: null }] },
+      { name: 'workflows', files: [{ path: 'workflows/arrival.yaml', name: 'arrival', mark: 'deleted' }, { path: REFUND, name: 'refund', mark: 'changed' }, { path: 'workflows/zoo.yaml', name: 'zoo', mark: 'new' }] },
+      { name: 'policies', files: [{ path: ALL, name: 'all', mark: null }] },
+      { name: 'other', files: [{ path: 'notes.txt', name: 'notes.txt', mark: null }] },
+    ])
+  })
+})
+
+describe('saving', () => {
+  test('all changes are one version, with the bytes that a file has, and nothing is read again', async () => {
+    const { store, saves, now } = setUp()
+    store.change(REFUND, 'id: refund\ntitle: Refund 2\n')
+    store.change(HEAD, null)
+    expect(await store.save('Two things')).toBe(true)
+    expect(saves[0]!.body).toEqual({ base: 1, message: 'Two things', files: [{ path: REFUND, content: 'id: refund\r\ntitle: Refund 2\r\n' }], deleted: [HEAD] })
+    expect([now().base.version, now().changes.size, now().saved, now().newer]).toEqual([2, 0, { version: 2, joined: false, nothingNew: false }, null])
+    expect(written(now().base.files)).toEqual({ [REFUND]: 'id: refund\r\ntitle: Refund 2\r\n', [ALL]: OLD[ALL] })
+    // The page reads version 2 itself a moment later, and that is no news
+    store.follow({ version: 2, files: now().base.files })
+    expect(now().newer).toBeNull()
+    expect(await store.save('')).toBe(false)
+    expect(saves).toHaveLength(1)
+  })
+
+  test('two presses are one save, and a press after a lost answer is the same one again', async () => {
+    let isLost = true
+    const { store, saves } = setUp({ save: () => (isLost ? errorAnswer(500, 'internal') : saved(2)) })
+    store.change(HEAD, 'x: 1\n')
+    const both = await Promise.all([store.save(''), store.save('')])
+    expect(both).toEqual([false, false])
+    expect(saves.map(({ key }) => key)).toEqual([saves[0]!.key])
+    expect(store.getSnapshot().refused).not.toBeNull()
+    isLost = false
+    await store.save('')
+    expect(saves[1]!.key).toBe(saves[0]!.key!)
+    store.change(HEAD, 'x: 2\n')
+    await store.save('')
+    expect(saves[2]!.key).not.toBe(saves[0]!.key)
+  })
+
+  test('what is typed, taken back and deleted while a save is on its way is a change of the new version', async () => {
+    let answer!: (answer: Answer) => void
+    const { store, now, saves } = setUp({ save: () => new Promise<Answer>((resolve) => { answer = resolve }) })
+    store.change(HEAD, 'title: A\n')
+    store.change(REFUND, 'id: other\n')
+    store.change('agents/new.yaml', 'id: new\n')
+    const saving = store.save('')
+    await Bun.sleep(0)
+    store.change(HEAD, 'title: AB\n')
+    store.change(REFUND, 'id: refund\ntitle: Refund\n')
+    store.change('agents/new.yaml', null)
+    answer(saved(2))
+    expect(await saving).toBe(true)
+    expect(now().base.version).toBe(2)
+    expect(changesOf(store)).toEqual({ [HEAD]: 'title: AB\n', [REFUND]: 'id: refund\ntitle: Refund\n', 'agents/new.yaml': null })
+    void store.save('')
+    await Bun.sleep(0)
+    expect(saves[1]!.body).toMatchObject({ base: 2, deleted: ['agents/new.yaml'] })
+  })
+
+  test('others saved meanwhile: the joined version is read, and with more typed the changes stay on the old one', async () => {
+    const joined = { ...OLD, [HEAD]: 'title: mine\n', [ALL]: 'theirs' }
+    const { store, now } = setUp({ save: () => saved(3, { joined: { from: 2, to: 2, files: [HEAD] } }), packages: { 3: joined } })
+    store.change(HEAD, 'title: mine\n')
+    store.follow({ version: 2, files: bytes({ ...OLD, [ALL]: 'theirs' }) })
+    expect([now().base.version, now().newer]).toEqual([1, 2])
+    await store.save('')
+    expect([now().base.version, now().newer, now().saved]).toEqual([3, null, { version: 3, joined: true, nothingNew: false }])
+    expect(written(now().files)).toEqual(joined)
+
+    let answer!: (answer: Answer) => void
+    const other = setUp({ save: () => new Promise<Answer>((resolve) => { answer = resolve }), packages: { 3: joined } })
+    other.store.change(HEAD, 'title: mine\n')
+    const saving = other.store.save('')
+    await Bun.sleep(0)
+    other.store.change(HEAD, 'title: mine too\n')
+    answer(saved(3, { joined: { from: 2, to: 2, files: [HEAD] } }))
+    expect(await saving).toBe(true)
+    expect([other.now().base.version, other.now().newer]).toEqual([1, 3])
+    expect(changesOf(other.store)).toEqual({ [HEAD]: 'title: mine too\n' })
+  })
+
+  test('nothing new: the version stays, and the changes are none any more', async () => {
+    const { store, now } = setUp({ save: () => ({ status: 200, body: { saved: false, version: version(2), joined: null } }), packages: { 2: { ...OLD, [HEAD]: 'title: same\n' } } })
+    store.change(HEAD, 'title: same\n')
+    expect(await store.save('')).toBe(true)
+    expect([now().base.version, now().changes.size, now().saved]).toEqual([2, 0, { version: 2, joined: false, nothingNew: true }])
+  })
+
+  test('a refused save keeps everything as it was', async () => {
+    const { store, now } = setUp({ save: () => errorAnswer(409, 'conflict', { reason: 'same_place_changed', base: 1, version: 2, conflicts: [], total: 1 }) })
+    store.change(HEAD, 'title: mine\n')
+    expect(await store.save('')).toBe(false)
+    expect(reasonOf(now().refused)).toBe('same_place_changed')
+    expect([now().base.version, now().saving, changesOf(store)]).toEqual([1, false, { [HEAD]: 'title: mine\n' }])
+  })
+
+  test('a file that nobody can read is not sent, and is named with its line, by this page or by the server', async () => {
+    const { store, saves, now } = setUp({ save: () => errorAnswer(400, 'validation_failed', { reason: 'files', files: [{ file: ALL, code: 'not_text', message: 'It has a NUL character.', line: 2 }], total: 1 }) })
+    store.change(HEAD, 'title: x\n\tb: 1\n')
+    store.change('no/such/place.yaml', 'x: 1\n')
+    store.change(ALL, 'x'.repeat(1024 * 1024 + 1))
+    expect(await store.save('')).toBe(false)
+    expect(saves).toHaveLength(0)
+    expect(now().unreadable.map(({ file, line }) => [file, line])).toEqual([[HEAD, 2], ['no/such/place.yaml', undefined], [ALL, undefined]])
+    // A repaired file is off the list at once
+    store.change(HEAD, 'title: x\n')
+    expect(now().unreadable).toHaveLength(2)
+    store.change('no/such/place.yaml', null)
+    store.change(ALL, 'permit\n\0\n')
+    expect(await store.save('')).toBe(false)
+    expect(saves).toHaveLength(1)
+    expect([now().unreadable, now().refused]).toEqual([[expect.objectContaining({ file: ALL, line: 2 })], null])
+  })
+})
+
+describe('what stays in the browser', () => {
+  test('a change is written a moment later, a save deletes the copy, and a page that goes away writes at once', async () => {
+    const keeper = new Keeper()
+    const { store } = setUp({ keeper })
+    await store.open()
+    store.change(HEAD, 'title: 1\n')
+    expect(keeper.drafts.size).toBe(0)
+    store.keepNow()
+    expect([...keeper.drafts.values()]).toEqual([expect.objectContaining({ base: 1, changes: [[HEAD, 'title: 1\n']], at: 7 })])
+    expect(keeper.held.size).toBe(1)
+    await store.save('')
+    expect(keeper.drafts.size).toBe(0)
+
+    store.change(HEAD, 'title: 2\n')
+    store.close()
+    await Bun.sleep(0)
+    expect([...keeper.drafts.values()]).toEqual([expect.objectContaining({ base: 2, changes: [[HEAD, 'title: 2\n']] })])
+    expect([keeper.held.size, keeper.isClosed]).toEqual([0, true])
+  })
+
+  test('the timer writes too', async () => {
+    const { store, keeper } = setUp()
+    store.change(HEAD, 'title: 1\n')
+    const until = Date.now() + 5_000
+    while (keeper.drafts.size === 0 && Date.now() < until) await Bun.sleep(20)
+    expect(keeper.drafts.size).toBe(1)
+  })
+
+  test('a later visit goes on with it on its own version, and the same draft is written on', async () => {
+    const first = setUp()
+    first.store.change(HEAD, 'title: 1\n')
+    first.store.change(REFUND, null)
+    first.store.close()
+    await Bun.sleep(0)
+    const { keeper } = first
+    const { store, now } = setUp({ keeper, packages: { 1: OLD } })
+    // Meanwhile somebody saved versions 2 and 3
+    store.follow({ version: 3, files: bytes({ ...OLD, [HEAD]: 'title: theirs\n' }) })
+    await store.open()
+    expect(now().kept).toHaveLength(1)
+    await store.goOnWith(now().kept[0]!)
+    expect([now().base.version, now().newer, now().kept, changesOf(store)]).toEqual([1, 3, [], { [HEAD]: 'title: 1\n', [REFUND]: null }])
+    store.change(HEAD, 'title: 12\n')
+    store.keepNow()
+    expect([...keeper.drafts.values()]).toEqual([expect.objectContaining({ base: 1, changes: [[HEAD, 'title: 12\n'], [REFUND, null]] })])
+
+    // Everything taken back: nothing holds the person on the old version, and nothing is offered again
+    store.change(HEAD, 'title: Refunds\n')
+    store.change(REFUND, 'id: refund\ntitle: Refund\n')
+    expect([now().base.version, now().newer, keeper.drafts.size]).toEqual([3, null, 0])
+  })
+
+  test('a draft is thrown away, and one never takes the place of what was typed since', async () => {
+    const { store, keeper, now } = setUp()
+    for (const id of ['a', 'b']) await keeper.keep({ id, base: 1, changes: [[HEAD, id]], at: 1 })
+    await store.open()
+    await store.throwAway(now().kept[0]!)
+    expect([now().kept.length, keeper.drafts.size]).toEqual([1, 1])
+    store.change(REFUND, 'id: x\n')
+    await store.goOnWith(now().kept[0]!)
+    expect(changesOf(store)).toEqual({ [REFUND]: 'id: x\n' })
+  })
+
+  test('a browser that keeps nothing is told to the person, and saving works', async () => {
+    const { store, keeper, now } = setUp()
+    keeper.refuses = true
+    await store.open()
+    expect(now().keeps).toBe(false)
+    store.change(HEAD, 'title: 1\n')
+    store.keepNow()
+    await Bun.sleep(0)
+    expect(now().keeps).toBe(false)
+    expect(await store.save('')).toBe(true)
+    keeper.refuses = false
+    store.change(HEAD, 'title: 2\n')
+    store.keepNow()
+    await Bun.sleep(0)
+    expect(now().keeps).toBe(true)
+  })
+})

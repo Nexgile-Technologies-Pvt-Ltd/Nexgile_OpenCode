@@ -27,7 +27,7 @@ import { HEADER_MENU_ACTION, HEADER_MENU_PANEL, HEADER_MENU_SEPARATOR } from './
 import { useScrollableMenu } from './menu-scroll'
 import { orgSwitchPath, switcherOrg } from './org-switch'
 import { guestSlugHere } from './product-area'
-import { currentPath, navigateShell, useShellPath } from './router'
+import { currentPath, leaving, navigateShell, useShellPath } from './router'
 import { sessionStore, useKnownSession, type Membership } from './session'
 import { spaceWording } from './space-wording'
 import { organisationsOf, PERSONAL_SPACE_ONLY_YOU_KEY, personalSpaceOf, spaceName } from './spaces'
@@ -192,7 +192,7 @@ export function OrgSwitcher() {
             {t('web.orgs.switcher.account')}
           </StyledDropdownMenuItem>
           <StyledDropdownMenuSeparator className={HEADER_MENU_SEPARATOR} />
-          <StyledDropdownMenuItem className={HEADER_MENU_ACTION} variant="destructive" onSelect={() => void sessionStore.signOut()}>
+          <StyledDropdownMenuItem className={HEADER_MENU_ACTION} variant="destructive" onSelect={() => leaving(() => void sessionStore.signOut(), { signsOut: true })}>
             <LogOut aria-hidden="true" />
             {t('web.signOut.action')}
           </StyledDropdownMenuItem>

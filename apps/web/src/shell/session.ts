@@ -92,7 +92,8 @@ export interface SessionStoreDeps {
   /** Logs a refresh that failed while signed in (kept, not shown). */
   warn?: (message: string, error: unknown) => void
   /** Removes the workspace data this browser holds when a session ends (default: WEB-10's). */
-  clearBrowserData?: () => Promise<unknown>
+  /** `signsOut`: the person signs out. Otherwise the session ended by itself, and what they did not save is kept for them. */
+  clearBrowserData?: (signsOut: boolean) => Promise<unknown>
   /** The page the tab shows, for a `reauth_required` that names none (default: the address bar's path and query). */
   pagePath?: () => string
   /** Keeps the page the person comes back to after signing in again (default: this tab's `sessionStorage`). */
@@ -119,7 +120,7 @@ export class SessionStore {
     this.assign = deps.assign ?? (url => leavePageOnPurpose(() => window.location.assign(url)))
     this.later = deps.setTimeout ?? ((fn, ms) => setTimeout(fn, ms))
     deps.channel?.addEventListener('message', event => {
-      if ((event.data as { type?: unknown } | null)?.type === SIGNED_OUT_MESSAGE.type) this.clear(false)
+      if ((event.data as { type?: unknown } | null)?.type === SIGNED_OUT_MESSAGE.type) this.clear(false, false, (event.data as { ended?: unknown }).ended !== true)
     })
   }
 
@@ -235,10 +236,10 @@ export class SessionStore {
    * The browser's workspace data goes when this tab was signed in, or always on a sign-out
    * (`browserData`); a tab that never had a session (the development runner's) keeps its own.
    */
-  private clear(broadcast: boolean, browserData = false): void {
+  private clear(broadcast: boolean, browserData = false, signsOut = browserData): void {
     // A person on the acceptance screen is signed in
     const wasSignedIn = this.snap.state === 'signed-in' || this.snap.state === 'legal'
-    if (wasSignedIn || browserData) this.clearing = this.clearBrowserData()
+    if (wasSignedIn || browserData) this.clearing = this.clearBrowserData(signsOut)
     this.sequence += 1
     this.deps.client.setCsrfToken(null)
     if (this.snap.state !== 'signed-out' || this.snap.session) this.set({ state: 'signed-out' })
@@ -286,9 +287,9 @@ export class SessionStore {
     this.assign(next.startsWith('/') && !next.startsWith('//') ? next : '/sign-in')
   }
 
-  private clearBrowserData(): Promise<unknown> {
+  private clearBrowserData(signsOut: boolean): Promise<unknown> {
     try {
-      return (this.deps.clearBrowserData ?? clearWorkspaceDataFromBrowser)().catch(() => undefined)
+      return (this.deps.clearBrowserData?.(signsOut) ?? clearWorkspaceDataFromBrowser(signsOut ? {} : { drafts: null })).catch(() => undefined)
     } catch {
       return Promise.resolve()
     }

@@ -6,6 +6,7 @@
  * path changes: a query-only change, the shared app's own history entries and the Back button
  * through them never re-mount the page.
  */
+import { isLeavingOnPurpose } from '@nexgile/app-ui/shared/page-leave'
 import { useMemo, useSyncExternalStore } from 'react'
 import { SHELL_ROUTES, type ShellRouteDefinition, type ShellRouteName } from './routes'
 
@@ -101,13 +102,74 @@ export function currentPath(): string {
 
 /**
  * Moves to `path` (a path with an optional query and fragment) without reloading the page. Moving to the address already
- * shown, such as with the second click of a double click, adds no entry: Back would otherwise seem to do nothing.
+ * shown, such as with the second click of a double click, adds no entry: Back would otherwise seem to do nothing. A page
+ * with words that are not stored yet is asked first (`guardLeaving`).
  */
 export function navigateShell(path: string, opts: { replace?: boolean } = {}): void {
+  if (normalisePath(path) === currentPath()) move(path, opts)
+  else leaving(() => move(path, opts))
+}
+
+function move(path: string, opts: { replace?: boolean }): void {
   const { pathname, search, hash } = window.location
   if (opts.replace || path === `${pathname}${search}${hash}`) window.history.replaceState(window.history.state, '', path)
   else window.history.pushState(null, '', path)
   window.dispatchEvent(new Event(PATH_CHANGE))
+}
+
+// ---------------------------------------------------------------------------
+// Leaving a page with words that are not stored yet
+// ---------------------------------------------------------------------------
+
+/** `go` leaves without asking again; who does not call it stays. `signsOut`: what this browser keeps of the person goes too. */
+type Ask = (go: () => void, signsOut: boolean) => void
+let asking: Ask | null = null
+let onBack: ((event: PopStateEvent) => void) | null = null
+// A window calls the listeners of `popstate` in the order in which they came, also those that ask to be first. This one comes with the module.
+if (typeof window !== 'undefined') window.addEventListener('popstate', event => onBack?.(event))
+
+const askFirst = (ask: Ask, go: () => void, signsOut: boolean): void => ask(() => {
+  if (asking === ask) asking = null
+  go()
+}, signsOut)
+
+/** Does something that takes the page away, after the page was asked. */
+export function leaving(go: () => void, { signsOut = false }: { signsOut?: boolean } = {}): void {
+  if (asking) askFirst(asking, go, signsOut)
+  else go()
+}
+
+/**
+ * From now on `ask` is called before the page is left by a link or by Back, and the browser asks when the tab closes (STU-6). Another
+ * query of the same page is no leaving. The answer ends it. One page asks at a time.
+ */
+export function guardLeaving(ask: Ask): () => void {
+  const page = currentPath()
+  let { href } = window.location
+  asking = ask
+  const onTab = (event: BeforeUnloadEvent) => {
+    // Not when the app itself sends the page away, such as to sign-in after the session ended
+    if (asking === ask && !isLeavingOnPurpose()) event.preventDefault()
+  }
+  const onMove = () => {
+    if (currentPath() === page) href = window.location.href
+  }
+  /** Back and Forward have moved before a page hears of it. The address of the page goes on top again, and from there Back leads on. */
+  const back = (event: PopStateEvent) => {
+    if (asking !== ask || currentPath() === page) return onMove()
+    event.stopImmediatePropagation()
+    window.history.pushState(null, '', href)
+    askFirst(ask, () => window.history.back(), false)
+  }
+  window.addEventListener('beforeunload', onTab)
+  window.addEventListener(PATH_CHANGE, onMove)
+  onBack = back
+  return () => {
+    if (asking === ask) asking = null
+    window.removeEventListener('beforeunload', onTab)
+    window.removeEventListener(PATH_CHANGE, onMove)
+    if (onBack === back) onBack = null
+  }
 }
 
 /** The current path; re-renders when the path changes, not when only the query does. */
