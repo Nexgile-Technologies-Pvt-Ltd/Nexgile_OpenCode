@@ -38,6 +38,7 @@ describe('starter hook gallery (E7-6, KR-93)', () => {
     expect(match('i18n-sync', 'packages/app/i18n/en.json')).toBe(true);
     expect(match('i18n-sync', 'src/locales/de/common.json')).toBe(false);
     expect(match('test-coverage', 'lib/math.py')).toBe(true);
+    for (const file of ['lte/gateway/c/core/mme.cpp', 'include/mme.h', 'db/billing.sql', 'src/cf_flow.erl', 'deploy/run.sh']) expect([file, match('security-scan', file), match('docs-update', file)]).toEqual([file, true, true]);
     expect(match('test-coverage', 'styles/site.css')).toBe(false);
     expect(match('figma-check', 'src/components/Button.tsx')).toBe(true);
     expect(match('figma-check', 'src/server/db.ts')).toBe(false);

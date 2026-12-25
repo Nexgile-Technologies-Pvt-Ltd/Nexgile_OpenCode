@@ -28,7 +28,7 @@ export interface StarterHook {
   windowsCommand?: string;
 }
 
-const SOURCE_FILES = '**/*.{ts,tsx,js,jsx,mjs,cjs,py,go,rs,java,kt,rb,php,cs,swift}';
+const SOURCE_FILES = '**/*.{ts,tsx,js,jsx,mjs,cjs,vue,svelte,py,go,rs,c,h,cc,hh,cpp,hpp,cxx,hxx,m,mm,java,kt,kts,scala,groovy,cs,vb,fs,rb,php,swift,dart,erl,hrl,ex,exs,lua,pl,pm,sh,bash,ps1,sql}';
 
 export const STARTER_HOOKS: readonly StarterHook[] = [
   {
@@ -38,7 +38,7 @@ export const STARTER_HOOKS: readonly StarterHook[] = [
       name: 'Security scan',
       description: 'Checks saved files for leaked secrets and insecure code before they are committed.',
       trigger: 'fileSave',
-      matcher: [SOURCE_FILES, '**/*.{json,yaml,yml,toml,ini,env,properties,tf}', '**/.env*'],
+      matcher: [SOURCE_FILES, '**/*.{json,yaml,yml,toml,ini,env,properties,tf,conf,cfg,xml,pem,key}', '**/.env*'],
       action: {
         type: 'agent',
         prompt: [

@@ -37,6 +37,16 @@ export function hookAskReason(hookId: string, reason: string | undefined): strin
   return why ? `${asks}: ${why}` : `${asks}.`;
 }
 
+/**
+ * What the agent reads when a PreToolUse hook blocks a call. The hook's own words alone would read as output of a
+ * command that never ran, and the agent would look for the program that printed them.
+ */
+export function hookBlockReason(hookId: string | undefined, reason: string | undefined): string {
+  const blocked = `A PreToolUse hook of the user ("${hookId ?? '?'}") blocked this call, so it did not run`;
+  const why = reason?.trim();
+  return why ? `${blocked}: ${why}` : `${blocked}.`;
+}
+
 export interface AgentHooksRuntimeDeps {
   getProjectRoot: () => string;
   /** The workspace folder (its plugins' hooks, COW-01). */
@@ -201,7 +211,7 @@ export class AgentHooksRuntime {
       const tool = this.toolContext(toolName, input, toolUseId);
       const outcome = await session.emit('PreToolUse', { tool, fields: { tool: this.toolPayload(tool) }, ...(signal ? { signal } : {}) });
       if (outcome.blocked) {
-        return { ...NO_PRE_TOOL_DECISION, blockReason: escapeHookAgentText(outcome.reason || `A PreToolUse hook ("${outcome.blockedBy ?? '?'}") refused this call`), outcome };
+        return { ...NO_PRE_TOOL_DECISION, blockReason: escapeHookAgentText(hookBlockReason(outcome.blockedBy, outcome.reason)), outcome };
       }
       let updatedInput: Record<string, unknown> | null = null;
       let ask: { reason: string } | null = null;

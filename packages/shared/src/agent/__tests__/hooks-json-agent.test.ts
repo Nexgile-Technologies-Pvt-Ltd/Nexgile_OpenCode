@@ -343,7 +343,8 @@ describe('events BaseAgent fires', () => {
     const root = project([{ id: 'protect-gen', event: 'PreToolUse', matcher: { tools: ['Write'], paths: ['src/gen/**'] }, command: 'sh', args: ['-c', 'echo "generated code is read-only" 1>&2; exit 2'] }]);
     const agent = agentIn(root);
     const refused = await agent.runHooksJsonPreToolUse('Write', { file_path: join(root, 'src/gen/a.ts'), content: 'x' }, 'toolu_1');
-    expect(refused.blockReason).toBe('generated code is read-only');
+    // the hook's words alone would read as the output of a command that never ran
+    expect(refused.blockReason).toBe('A PreToolUse hook of the user ("protect-gen") blocked this call, so it did not run: generated code is read-only');
     const allowed = await agent.runHooksJsonPreToolUse('Write', { file_path: join(root, 'src/a.ts'), content: 'x' }, 'toolu_2');
     expect(allowed.blockReason).toBeNull();
     agent.destroy();
