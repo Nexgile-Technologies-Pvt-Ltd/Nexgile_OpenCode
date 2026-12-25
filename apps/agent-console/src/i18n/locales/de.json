@@ -228,6 +228,7 @@
   "agents.change.test.input": "Was er bekommt",
   "agents.change.test.made_from": "Woraus er gemacht wurde",
   "agents.change.test.must": "Ob er bestanden werden muss",
+  "agents.change.test.person": "Die Person, für die der Lauf arbeitet",
   "agents.change.test.rule": "Regel",
   "agents.change.test.start": "Was vorher in den Systemen steht",
   "agents.change.test.title": "Name",

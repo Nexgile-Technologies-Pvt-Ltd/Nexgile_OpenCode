@@ -228,6 +228,7 @@
   "agents.change.test.input": "What it is given",
   "agents.change.test.made_from": "From where it was made",
   "agents.change.test.must": "Whether it has to pass",
+  "agents.change.test.person": "The person for whom the run works",
   "agents.change.test.rule": "Rule",
   "agents.change.test.start": "What the systems have before it",
   "agents.change.test.title": "Name",
