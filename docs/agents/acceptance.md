@@ -116,6 +116,8 @@ Customers send goods back and write a letter. Two helpers look into the warehous
 
 **The tests of step 4** are four cases: a refund that nobody is asked about, an invoice that nobody paid, a refund above 100 euros, and one whose answer gets lost on the way. Each runs three times, and three times more with one agent alone in the place of the desk and its helpers. All pass with the team. But four cases are too few to say that a team is better than one agent, so the report breaks that rule. In step 5 Mia answers for it with a reason and a last day, and in step 8 Adam reads both before he activates.
 
+The example has ten tests more, which Mia writes later: a no, a finance lead who is away for two days, a second return on one invoice, goods that come back too late, a letter that gives orders, and others. With all 14, the report keeps every rule, and nobody has to answer for anything. `apps/agent-runtime/src/__tests__/returned-goods.integration.ts` runs them, and breaks the package in six ways, such as taking out the approval: each time exactly the tests that are about it fail. To run them yourself, start [the local stack](local-stack.md) and type what stands at the top of `.nexgile-dev.yaml` in the folder of the package.
+
 Mia starts the cases of steps 11, 12 and 15 in the Console, with the form that the page makes from the input ([Starts](console.md#starts)). Olivia makes the access keys of the build server, the worker and the clerk on the page "People and keys" ([People and keys](console.md#people-and-keys)).
 
 The seconds are those of the program that plays the people, on one Linux machine with 4 processors, in Chromium. A person needs longer: they read. In step 16 nobody waits at a screen: the package allows 30 seconds for a late answer.

@@ -58,6 +58,11 @@ async function journey({ browser, company, step, isSlow }: { browser: Browser; c
     // the kit is not on npm yet, so the project finds it in the repository
     mkdirSync(join(project, 'node_modules/@nexgile'), { recursive: true })
     symlinkSync(join(REPOSITORY, 'packages/adk'), join(project, 'node_modules/@nexgile/adk'))
+    // she has written the first four tests so far
+    const entry = join(project, 'src/index.ts')
+    const whole = readFileSync(entry, 'utf8')
+    expect(whole).toContain('lostAnswer, ...tenMore]')
+    writeFileSync(entry, whole.replace('lostAnswer, ...tenMore]', 'lostAnswer]'))
     await ok(['map', 'types', '../../map', '--typescript', 'business-map.ts'], join(project, 'src'))
     expect(readFileSync(join(project, 'src/business-map.ts'), 'utf8')).toBe(readFileSync(join(EXAMPLE, 'src/business-map.ts'), 'utf8').replaceAll('../map', '../../map'))
     const compiled = await company.run('node', [join(REPOSITORY, 'node_modules/typescript/bin/tsc'), '--noEmit', '--strict', '--skipLibCheck', '--target', 'esnext', '--module', 'esnext', '--moduleResolution', 'bundler', '--allowImportingTsExtensions', '--types', 'bun', '--typeRoots', join(REPOSITORY, 'node_modules/@types'), 'src/value-of-return.ts'], project)

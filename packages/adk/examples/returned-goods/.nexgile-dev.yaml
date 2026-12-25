@@ -1,0 +1,26 @@
+# Where the systems of the package are on this machine: those of `bun run agents:dev` (docs/agents/local-stack.md), which are made up, as are
+# their keys. It is no part of the package.
+#
+#   export AGENTS_LEDGERLY_KEY=made-up-ledgerly-key AGENTS_STOCKLY_PASSWORD=made-up-stockly-reader-password
+#   nexgile-agents test .
+connections:
+  ledgerly:
+    kind: http
+    settings: { url: "http://127.0.0.1:4151/ledgerly", sign_in: { header: X-Api-Key } }
+    secret: { env: AGENTS_LEDGERLY_KEY }
+    test: { worlds: "http://127.0.0.1:4151/_dev/worlds", system: ledgerly }
+  # all tests read the same warehouse, and none can change it
+  stockly:
+    kind: sql
+    settings: { system: postgresql, host: 127.0.0.1, port: 5443, database: stockly, user: stockly_reader, tls: off }
+    secret: { env: AGENTS_STOCKLY_PASSWORD }
+    test: true
+  # our own function only calculates
+  return-desk-code: { kind: worker, test: true }
+testWorkers:
+  return-desk-code: { command: [bun, src/worker.ts] }
+models:
+  connections:
+    scripted: { kind: openai-compatible, address: "http://127.0.0.1:4152/v1", key: none }
+  roles:
+    main: { connection: scripted, model: scripted, prices: { input: "0", output: "0" } }
