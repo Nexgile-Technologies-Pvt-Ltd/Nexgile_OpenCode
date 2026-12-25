@@ -57,3 +57,8 @@ export interface DocumentApproval {
 export interface SourceDocument extends FoundDocument {
   approval: DocumentApproval | null
 }
+
+/** A page whose text was in the answer of a read, and for which cases its owner had approved it then. Null: nobody had approved it. */
+export interface SeenPage extends ApprovedVersion {
+  holdsFor: DocumentApproval['holdsFor'] | null
+}

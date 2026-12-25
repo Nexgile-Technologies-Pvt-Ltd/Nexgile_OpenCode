@@ -33,6 +33,11 @@ export interface ApprovalRequest {
   limits?: LimitUse[]
   /** The rule or the policy that asks for the approval. */
   askedBy: string
+  /**
+   * It rests on documents, and nobody has held what is done to what approved ones say (KDL-5). That is a reason for a person to look, also when
+   * the package does not ask for one. `askedBy` is `documents-check` then.
+   */
+  hasOpenDocuments?: boolean
   /** The condition of that rule, as the package has it: `decimal(${input.amount}) > 500`. Null when it asks every time. */
   because?: string | null
   /** Who started it or in whose name it happens. They cannot approve it, unless `ownAllowed` says so. */

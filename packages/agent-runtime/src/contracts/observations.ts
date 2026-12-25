@@ -1,4 +1,5 @@
 import type { Json, JsonObject, Time } from './json.ts'
+import type { SeenPage } from './documents.ts'
 import type { RunScope, ToolRef } from './scope.ts'
 
 /** What was read, for whom and when. A decision rests on observations, and before a write they are compared with what is there now. */
@@ -13,6 +14,8 @@ export interface Observation {
   version: string | null
   /** SHA-256 of the answer. */
   digest: string
+  /** Only of a read of documents. What rests on it rests on these pages: the words of a search are other ones each time. */
+  documents?: SeenPage[]
 }
 
 /** What of an answer must still be so when an action is done. */
@@ -61,7 +64,7 @@ export interface Observations {
    * - Restart: one that was answered is there, until the area's time to keep it is over.
    * - Cancel: stays for the record.
    */
-  keep(input: { scope: RunScope; tool: ToolRef; input: JsonObject; forPerson: string | null; at: Time; version: string | null; output: Json }): Promise<Observation>
+  keep(input: { scope: RunScope; tool: ToolRef; input: JsonObject; forPerson: string | null; at: Time; version: string | null; output: Json; documents?: SeenPage[] }): Promise<Observation>
 
   /**
    * Compares what a run has read with what `readAgain` gives now. An observation of another run counts as gone.
