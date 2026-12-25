@@ -91,8 +91,8 @@ describe('SPC-11 on 20,000 items', () => {
       }
       expect({ query, numbers: got }).toEqual({ query, numbers: expected })
     }
-    // a whole walk: blocked items (the status, or waiting for an unfinished item), 200 a page
-    const blocked = `w.status = 'blocked' or exists (select 1 from work_item_dependencies d join work_items o on o.id = d.waits_for_id where d.item_id = w.id and o.status not in ('done', 'canceled'))`
+    // a whole walk: blocked items (the status, or not finished and waiting for one that is not), 200 a page
+    const blocked = `w.status = 'blocked' or (w.status not in ('done', 'canceled') and exists (select 1 from work_item_dependencies d join work_items o on o.id = d.waits_for_id where d.item_id = w.id and o.status not in ('done', 'canceled')))`
     const all = await sqlNumbers(blocked, 'w.due_date asc nulls last, w.number', ITEMS)
     const walked: number[] = []
     let cursor: string | null = null
