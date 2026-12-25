@@ -33,9 +33,12 @@ it is in **Project settings**, tab **Standards**. A project that is of none of a
 does not see it.
 
 **A rule's words change with its file only.** Edit the note or upload a new version: a changed file is read again within
-a minute, a note five minutes after its last edit. A rule stays the same rule while its number does, with its level,
-kinds, owner and exceptions. A rule whose number left the file is not checked any more. A new version in which no rule is
-found changes nothing, and the page says so: a wrong upload never switches the standards off. Deleting the file, or
+a minute, a note five minutes after its last edit. A rule keeps its level, kinds, owner and exceptions while its words are
+in the file, whatever number they have there: delete rule 1 from a list, and the exception from rule 2 goes on for the same
+words, now rule 1. New words at the same number are the same rule, checked again. A rule whose words left the file is not
+checked any more; it has all it had when its words come back, and a new rule at its number has nothing of it. The Standards page
+shows the numbers that stand in the file. A note's page counts a list through, so after a line was deleted it can show
+another number for the same rule. A new version in which no rule is found changes nothing, and the page says so: a wrong upload never switches the standards off. Deleting the file, or
 taking it off the standards, takes its rules along.
 
 ## When a design is checked
@@ -116,9 +119,9 @@ role there.
 
 ## For developers
 
-- **Tables** (`0173_design_standards.sql`, [database.md](../cloud/database.md)): `design_standard_settings`,
-  `design_standards` (a marked file), `design_standard_rules` (a row for each number, with a `revision` that goes up with
-  new words), `design_standard_checks`, `design_standard_results` (one for a design and a rule), `design_standard_exceptions`;
+- **Tables** (`0173_design_standards.sql`, `0371_standards_rule_numbers.sql`, `0372_standards_rule_words.sql`, [database.md](../cloud/database.md)): `design_standard_settings`,
+  `design_standards` (a marked file), `design_standard_rules` (a row for each rule, found again by its words, then by its number
+  (`matchRules`), with a `revision` that goes up with new words), `design_standard_checks`, `design_standard_results` (one for a design and a rule), `design_standard_exceptions`;
   and `spec_projects.standards_kinds`.
 - **Code**: `packages/spec-model/src/standards.ts` reads the rules of a file, writes the agent's message and reads its
   answer. `apps/platform-api/src/standards/`: `rules.ts` (the stored rules and who owns one), `checks.ts` (which rules

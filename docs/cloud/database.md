@@ -1555,6 +1555,9 @@ The base tables:
   reports that are there. Nine checks of a version number go from 5,000 to 1,000,000, because numbers count on. Expand only.
 - `0370_studio_version_words.sql` (STU-5) gives `studio_versions.kept_for` a fourth reason: a person wrote the message of the version.
   Expand only.
+- `0371_standards_rule_numbers.sql` (DSI-2, no transaction) and `0372_standards_rule_words.sql` let the rules of a standards file have
+  other numbers: a unique index on `design_standard_rules` for the rules that count takes the place of the constraint that a retired
+  rule held its number with. The release before this one finds a rule by its number still, and takes the last one it reads.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

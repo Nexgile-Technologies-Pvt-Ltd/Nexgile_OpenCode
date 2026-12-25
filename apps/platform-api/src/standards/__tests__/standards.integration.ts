@@ -785,6 +785,48 @@ describe('exceptions', () => {
     expect(await sweep()).toMatchObject({ ended: 0 })
   })
 
+  test('a rule taken out of the list gives the others new numbers: an exception, a level and an owner stay with the words they were given for', async () => {
+    const { p, fileId } = await broken()
+    const before = (await standards()).files[0]!
+    const [region, , shared, encrypted] = before.rules
+    await decide(P.architect, await ask(p, shared!.id))
+    await ok(P.orgAdmin, 'PATCH', `${org()}/standard-rules/${encrypted!.id}`, { level: 'should', ownerId: P.orgAdmin.userId })
+    expect(byNumber(await designView(p))).toMatchObject({ '1': 'breaks', '3': 'breaks+exception' })
+
+    // the first rule goes, as a person deletes a line in the editor, and every rule behind it moves up
+    const renumbered = (rules: string[]) => rules.map((r, i) => `${i + 1}. ${r.replace(/^\d+\. /, '')}`).join('\n')
+    w.clock.now += MINUTE
+    await newVersion(fileId, renumbered(TEN.slice(1)))
+    expect(await sweep()).toMatchObject({ read: 1, started: 0 })
+    const after = (await standards()).files[0]!
+    expect(after.rules.map((r) => [r.number, r.id])).toEqual(before.rules.slice(1).map((r, i) => [String(i + 1), r.id]))
+    expect(ruleOf({ files: [after] }, '2')).toMatchObject({ id: shared!.id, exceptions: 1, broken: 0 })
+    expect(ruleOf({ files: [after] }, '3')).toMatchObject({ id: encrypted!.id, level: 'should', ownOwner: true, owner: { userId: P.orgAdmin.userId }, exceptions: 0 })
+    // the exception counts for "no shared database" and for nothing else; no rule is asked about again
+    const now = await designView(p)
+    expect(byNumber(now)).toMatchObject({ '2': 'breaks+exception' })
+    expect(now.rows.filter((r) => r.exception).map((r) => r.rule.id)).toEqual([shared!.id])
+    expect(now.rows.filter((r) => r.outdated)).toEqual([])
+    expect((await overview()).again).toEqual([])
+
+    // it comes back at the end: the rule it was, with what the check found
+    w.clock.now += MINUTE
+    await newVersion(fileId, renumbered([...TEN.slice(1), TEN[0]!]))
+    await sweep()
+    expect(ruleOf(await standards(), '10')).toMatchObject({ id: region!.id, broken: 1 })
+    expect(byNumber(await designView(p))).toMatchObject({ '2': 'breaks+exception', '10': 'breaks' })
+
+    // another rule takes the number of one that is gone: it has nothing of the old one
+    w.clock.now += MINUTE
+    await newVersion(fileId, [...TEN.slice(1).map((r, i) => `${i + 1}. ${r.replace(/^\d+\. /, '')}`), ''].join('\n'))
+    await sweep()
+    w.clock.now += MINUTE
+    await newVersion(fileId, renumbered([...TEN.slice(1), 'Every service must have a run book.']))
+    await sweep()
+    expect(ruleOf(await standards(), '10').id).not.toBe(region!.id)
+    expect((await w.t.admin`select count(*)::int as n from design_standard_rules r join design_standards s on s.id = r.standard_id where s.file_id = ${fileId} and r.number = '10' and r.retired_at is null`) as unknown).toEqual([{ n: 1 }])
+  })
+
   test('for one design it covers that design only; one asked for twice is refused; rejected, the finding stays; an extension replaces the one before it', async () => {
     const { p, rule } = await broken()
     const second = await w.t.db.withOrg(A, (tx) => createSpec(tx, sctx, { userId: P.owner.userId, source: 'person' }, p.id, { name: 'Returns', type: 'feature', description: '' }), { userId: P.owner.userId })

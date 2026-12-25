@@ -121,11 +121,11 @@ function numberOf(written: string): string {
   return String(sum + last);
 }
 
-/** A rule's text compared with an earlier version of the file: case, spaces and Markdown's emphasis say nothing new. */
-export function sameRuleText(a: string, b: string): boolean {
-  const flat = (s: string) => s.replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
-  return flat(a) === flat(b);
-}
+/** A rule's words as versions of the file are compared: case, spaces and Markdown's emphasis say nothing new. */
+export const ruleWords = (text: string): string => text.replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+
+/** Whether a rule's text says the same as in an earlier version of the file. */
+export const sameRuleText = (a: string, b: string): boolean => ruleWords(a) === ruleWords(b);
 
 /**
  * The numbered rules of a standards file, in its order. A rule goes on until the next number, a heading, or a

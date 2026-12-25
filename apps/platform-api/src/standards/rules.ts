@@ -2,10 +2,11 @@
  * DSI-2: the company's standards as they are stored (`design_standards`, `design_standard_rules`): which knowledge
  * files of the organisation hold rules, the numbered rules read from them, and who owns each.
  *
- * - A rule keeps its row while its number stays in the file, so its level, kinds of project, owner, results and
- *   exceptions stay with it. New words raise its `revision`, which puts the results of the old words out of date; case,
- *   spacing and emphasis are not new words. A number that went out of the file is retired, and counts again with what
- *   it had when it comes back.
+ * - A rule keeps its row, and with it its level, kinds of project, owner, results and exceptions, while its words are in
+ *   the file, whatever number they have there: a list that is numbered again never hands an exception to another rule
+ *   (`matchRules`). A number that keeps its place and gets new words is the same rule with a higher `revision`, which
+ *   puts the results of the old words out of date; case, spacing and emphasis are not new words. A rule that went out of
+ *   the file is retired, and counts again with what it had when its words come back.
  * - A file that cannot be read any more (refused, failed, or a version without one numbered rule) keeps the rules read
  *   before and says so: an upload that went wrong never switches a company's standards off.
  * - Only live files of the organisation itself count (`FROM_RULES`): one that was deleted or moved into a project takes
@@ -14,7 +15,7 @@
  *   organisation's Owners and Admins decide then.
  */
 import type { OrgTx } from '@nexgile/db'
-import { parseStandards, sameRuleText, type StandardLevel } from '@nexgile/spec-model/standards'
+import { parseStandards, ruleWords, sameRuleText, type ParsedStandardRule, type StandardLevel } from '@nexgile/spec-model/standards'
 import type { StandardPerson, StandardRuleRef, StandardsFileProblem } from '@nexgile/platform-client'
 import { joinLongParagraphs } from '../knowledge/chunker.ts'
 import { knowledgeFileSections } from '../knowledge/text.ts'
@@ -96,6 +97,48 @@ async function rulesTextOf(tx: OrgTx, fileId: string): Promise<string> {
 /** Minutes without an edit before a note in the editor is read again: a rule is not read half written. */
 export const NOTE_QUIET_MS = 5 * 60_000
 
+interface StoredRule {
+  id: string
+  number: string
+  position: number
+  text: string
+  level: StandardLevel
+  levelSet: boolean
+  retired: boolean
+}
+
+/**
+ * Which stored rule each rule of the file is, in the file's order (undefined for a new one). A rule is its words first:
+ * a rule taken out of a numbered list gives every rule behind it another number, and an exception, an owner or a level
+ * has to follow the words it was given for. Only then its number: words nobody had before, at a number whose own rule is
+ * nowhere else in the file, are that rule with new words. A retired rule comes back by its words alone.
+ */
+export function matchRules(found: readonly ParsedStandardRule[], stored: readonly StoredRule[]): Array<StoredRule | undefined> {
+  const left = new Set(stored)
+  const matched = new Map<ParsedStandardRule, StoredRule>()
+  const match = (pick: (rule: ParsedStandardRule, position: number) => StoredRule | undefined) => {
+    for (const [position, rule] of found.entries()) {
+      const known = matched.has(rule) ? undefined : pick(rule, position)
+      if (!known) continue
+      left.delete(known)
+      matched.set(rule, known)
+    }
+  }
+  const byWords = new Map<string, StoredRule[]>()
+  // those that count stand before retired ones
+  for (const known of [...stored].sort((a, b) => Number(a.retired) - Number(b.retired))) byWords.set(ruleWords(known.text), [...(byWords.get(ruleWords(known.text)) ?? []), known])
+  const sameWords = (rule: ParsedStandardRule) => (byWords.get(ruleWords(rule.text)) ?? []).filter((known) => left.has(known))
+  match((rule) => sameWords(rule).find((known) => !known.retired && known.number === rule.number))
+  // the same words more than once ("Not used."): the nearest place; a retired one only when no other is left
+  match((rule, position) => {
+    const same = sameWords(rule)
+    const away = (known: StoredRule) => (known.number === rule.number ? -1 : Math.abs(known.position - position))
+    return same.filter((known) => known.retired === same[0]!.retired).sort((a, b) => away(a) - away(b)).at(0)
+  })
+  match((rule) => [...left].find((known) => !known.retired && known.number === rule.number))
+  return found.map((rule) => matched.get(rule))
+}
+
 /**
  * Reads a marked file's rules again (its text as the knowledge index has it) and brings the stored ones in step. A
  * file still being converted stays as it was. The caller holds `lockStandards`.
@@ -120,15 +163,22 @@ export async function readStandardsFile(tx: OrgTx, standardId: string, at: Date)
     await saveFile()
     return { status, ...none }
   }
-  const before = new Map(
-    (await tx.named('standards.rules_before')<{ id: string; number: string; position: number; text: string; level: StandardLevel; levelSet: boolean; retired: boolean }>`
-      select id, number, position, text, level, level_set as "levelSet", retired_at is not null as retired from design_standard_rules
-      where org_id = ${tx.orgId} and standard_id = ${standardId} for update`).map((r) => [r.number, r]),
-  )
+  const stored = await tx.named('standards.rules_before')<StoredRule>`
+    select id, number, position, text, level, level_set as "levelSet", retired_at is not null as retired from design_standard_rules
+    where org_id = ${tx.orgId} and standard_id = ${standardId} for update`
+  const matched = matchRules(parsed.rules, stored)
   const out = { ...none }
+  const kept = new Set(matched)
+  const gone = stored.filter((r) => !r.retired && !kept.has(r))
+  // one rule that counts has a number: those that go or get another one give theirs up before anyone takes it
+  const moving = parsed.rules.flatMap((rule, i) => (matched[i] && !matched[i].retired && matched[i].number !== rule.number ? [matched[i]] : []))
+  if (gone.length + moving.length > 0) {
+    await tx.named('standards.rules_retire')`
+      update design_standard_rules set retired_at = ${at} where org_id = ${tx.orgId} and id = any(${`{${[...gone, ...moving].map((r) => r.id).join(',')}}`}::text::uuid[])`
+    out.retired = gone.length
+  }
   for (const [position, rule] of parsed.rules.entries()) {
-    const known = before.get(rule.number)
-    before.delete(rule.number)
+    const known = matched[position]
     if (!known) {
       await tx.named('standards.rule_insert')`
         insert into design_standard_rules (id, org_id, standard_id, number, position, text, level, changed_at, created_at)
@@ -139,19 +189,14 @@ export async function readStandardsFile(tx: OrgTx, standardId: string, at: Date)
     const reworded = !sameRuleText(known.text, rule.text)
     // the words say the level until a person chose one
     const level = known.levelSet ? known.level : rule.level
-    if (!reworded && !known.retired && known.text === rule.text && known.position === position && known.level === level) continue
+    if (!reworded && !known.retired && known.number === rule.number && known.text === rule.text && known.position === position && known.level === level) continue
     await tx.named('standards.rule_update')`
       update design_standard_rules
-      set position = ${position}, text = ${rule.text}, level = ${level}, retired_at = null,
+      set number = ${rule.number}, position = ${position}, text = ${rule.text}, level = ${level}, retired_at = null,
           revision = revision + ${reworded ? 1 : 0}, changed_at = ${reworded || known.retired ? at : tx.fragment`changed_at`}
       where org_id = ${tx.orgId} and id = ${known.id}`
     if (reworded) out.changed++
     else if (known.retired) out.added++
-  }
-  for (const gone of before.values()) {
-    if (gone.retired) continue
-    await tx.named('standards.rule_retire')`update design_standard_rules set retired_at = ${at} where org_id = ${tx.orgId} and id = ${gone.id}`
-    out.retired++
   }
   await saveFile()
   return { status, ...out }
