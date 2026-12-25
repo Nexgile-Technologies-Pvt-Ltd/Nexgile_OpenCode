@@ -1,6 +1,6 @@
 ---
 skill: builtin/find-oddities
-version: 2
+version: 3
 points: 20
 pass: 15
 ---

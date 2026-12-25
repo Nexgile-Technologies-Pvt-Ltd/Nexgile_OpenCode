@@ -2,7 +2,7 @@
 name: find-oddities
 description: "Use when the person asks what in the code looks wrong but may be relied on (oddities), before somebody tidies it up: reads the places where values leave the product or are worked out, and proposes each oddity with its lines, such as an export with its columns in a strange order, unusual rounding, a special case for one customer number or a misspelled value. Never decides whether it stays and never changes code or a document."
 category: knowledge
-version: 2
+version: 3
 ---
 
 # Find oddities
@@ -42,6 +42,14 @@ Something the product does that a careful colleague would take for a mistake and
 - **What a rule of a feature document says already:** the rule is the place for it. If that rule looks wrong beside a source, propose a point of the kind `behaviour`.
 
 When you are not sure that somebody would notice, propose nothing, and name the place in your answer.
+
+**Work it out before you propose it.** What you say about a number, or about what comes out, must be so for one case that you worked out by hand from the lines you read:
+
+- **A limit that the code writes as a product or in another unit** is multiplied out, digit by digit: `1000L * 1000 * 1000 * 1000` is a one with twelve zeros, a trillion.
+- **Dividing, rounding, comparing and converting follow the rules of this language and of the type of the value**, not of the language you know best: `65536 / 1000` is 65.536 in Groovy, Python and JavaScript, and 65 in Java, C# and Go with whole numbers.
+- **Follow the value to where it leaves the product:** another line may round it, format it or replace it.
+
+Write the case into the note ("65,536 ms is written as 65.536 seconds"). When the case does not show what you wanted to say, it is no oddity.
 
 ## 4. Propose each one
 
