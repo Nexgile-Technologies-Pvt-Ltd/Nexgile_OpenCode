@@ -18,9 +18,10 @@ interface SettingsCardProps {
 export function SettingsCard({ id, title, subtitle, icon: Icon, children, action, toolbar, footer, danger, accent = !action }: SettingsCardProps) {
   const tone = danger ? 'bg-destructive-tint text-destructive' : accent ? 'bg-accent-tint text-accent' : 'bg-sunken text-secondary'
   return (
-    <section aria-labelledby={id} className={`min-w-0 rounded-lg border bg-raised shadow-lift-1 ${danger ? 'border-destructive/40' : 'border-border'}`}>
-      {/* The title keeps 10rem: with larger text the toolbar wraps, and does not push the title out of sight */}
-      <div className={`grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-4 p-4 sm:p-6 ${action || toolbar ? 'lg:grid-cols-[auto_minmax(10rem,1fr)_minmax(0,auto)]' : ''}`}>
+    <section aria-labelledby={id} className={`@container min-w-0 rounded-lg border bg-raised shadow-lift-1 ${danger ? 'border-destructive/40' : 'border-border'}`}>
+      {/* The title keeps 10rem: with larger text the toolbar wraps, and does not push the title out of sight. On a phone
+          with letters of twice the size, a long word ("Confidentiality") has no room beside the icon: it goes below. */}
+      <div className={`grid grid-cols-[auto_minmax(0,1fr)] items-center @max-[13rem]:grid-cols-1 gap-x-3 gap-y-4 p-4 sm:p-6 ${action || toolbar ? 'lg:grid-cols-[auto_minmax(10rem,1fr)_minmax(0,auto)]' : ''}`}>
         <span className={`grid size-10 place-items-center rounded-lg ${tone}`}>
           <Icon aria-hidden="true" className="size-5" strokeWidth={1.75} />
         </span>
