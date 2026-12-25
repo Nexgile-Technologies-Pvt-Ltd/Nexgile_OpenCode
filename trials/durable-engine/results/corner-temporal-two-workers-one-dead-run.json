@@ -1,0 +1,2 @@
+{"machine":"4 x Intel(R) Xeon(R) Processor @ 2.10GHz, 16 GB, linux x64, Bun 1.4.5, Node.js v22.24.0"}
+{"corner":"two-workers-one-dead-run","engine":"temporal","allOverMs":15934,"who":{"a":245,"b":247,"dead":83},"runs":50,"notFinished":0,"steps":550,"executions":575,"stoppedWhileRunning":25,"resultLost":0,"finishedStepRanAgain":0,"atTheSameTime":0,"wrongResult":0}

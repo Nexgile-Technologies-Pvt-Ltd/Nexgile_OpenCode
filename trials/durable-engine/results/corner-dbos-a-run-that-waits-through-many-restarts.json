@@ -1,0 +1,2 @@
+{"machine":"4 x Intel(R) Xeon(R) Processor @ 2.10GHz, 16 GB, linux x64, Bun 1.4.5, Node.js v22.24.0"}
+{"corner":"a-run-that-waits-through-many-restarts","engine":"dbos","restarts":8,"limitSetTo":5,"status":"MAX_RECOVERY_ATTEMPTS_EXCEEDED","result":"Awaited cc-many-dbos-1798172433944 exceeded its maximum recovery attempts"}

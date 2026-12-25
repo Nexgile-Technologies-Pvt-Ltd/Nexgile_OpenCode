@@ -1,0 +1,2 @@
+{"machine":"4 x Intel(R) Xeon(R) Processor @ 2.10GHz, 16 GB, linux x64, Bun 1.4.5, Node.js v22.24.0"}
+{"corner":"worker-hangs-and-wakes-up","engine":"temporal","takenOverAfterMs":3116,"steps":3,"runs":1,"notFinished":0,"executions":4,"stoppedWhileRunning":0,"resultLost":0,"finishedStepRanAgain":0,"atTheSameTime":1,"wrongResult":0}

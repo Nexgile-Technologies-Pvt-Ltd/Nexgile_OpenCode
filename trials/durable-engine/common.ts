@@ -19,11 +19,16 @@ export function prepareWorker(engine: EngineName, code = 'v1'): void {
   execFileSync('bun', ['temporal-worker.ts'], { env: { ...process.env, CODE: code, BUNDLE: '1' }, stdio: 'ignore' })
   if (engine === 'temporal-node' && !existsSync('dist/temporal-worker.mjs')) execFileSync('bun', ['build', 'temporal-worker.ts', '--target=node', '--packages=external', '--outfile', 'dist/temporal-worker.mjs'])
 }
+/** A test that ends early must not leave a worker behind, which would do the work of the next test. */
+const children = new Set<ChildProcess>()
+process.on('exit', () => { for (const child of children) child.kill('SIGKILL') })
 export interface WorkerProcess { child: ChildProcess; ready: Promise<number>; stop(signal?: NodeJS.Signals): Promise<void>; log(): string }
 export function startWorker(engine: EngineName, env: Record<string, string> = {}): WorkerProcess {
   const [command, args] = engine === 'dbos' ? ['bun', ['dbos-worker.ts']] : engine === 'temporal' ? ['bun', ['temporal-worker.ts']] : ['node', ['dist/temporal-worker.mjs']]
   const begun = performance.now()
   const child = spawn(command as string, args as string[], { env: { ...process.env, TASK_QUEUE: engine, ...env }, stdio: ['ignore', 'pipe', 'pipe'] })
+  children.add(child)
+  child.on('exit', () => children.delete(child))
   let log = ''
   const ready = new Promise<number>((resolve, reject) => {
     child.stdout!.on('data', (d) => { log += d; if (String(d).includes('ready ')) resolve(performance.now() - begun) })

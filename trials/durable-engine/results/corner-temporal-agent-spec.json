@@ -1,0 +1,3 @@
+v8.promiseHooks.createHook is not available; stack trace collection will be disabled.
+2026-12-25T04:25:27.353Z [WARN] No activities registered, not polling for activity tasks { sdkComponent: 'worker', taskQueue: 'spec' }
+{"corner":"agent-spec-in-the-sandbox","bundleKB":3146,"answer":{"ok":false,"problems":["The field \"title\" is missing. A short name for people, in any language.","The field \"object\" is missing. The business object that this action changes."],"larger":1}}

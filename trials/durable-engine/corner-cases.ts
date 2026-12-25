@@ -8,6 +8,7 @@ const only = process.argv[3]?.split(',')
 await prepareEffects(); prepareWorker(engine)
 const stamp = Date.now()
 const say = (name: string, value: object) => console.log(JSON.stringify({ corner: name, engine, ...value }))
+const plain = (v: unknown) => { try { return JSON.stringify(v)?.slice(0, 60) } catch { return 'a value that is no JSON' } }
 const steps = async (runId: string) => (await effectsPool.query('select step, worker, exec, started_at, finished_at from effects where run_id=$1 order by started_at', [runId])).rows.map((r) => ({ ...r, ms: r.finished_at ? r.finished_at - r.started_at : null }))
 const show = (rows: any[]) => rows.map((r) => `${r.step} by ${r.worker}${r.finished_at ? '' : ' (not finished)'}`).join(', ')
 const reached = async (runId: string, step: string, limit = 60_000) => { const t = Date.now(); while (Date.now() - t < limit) { if ((await steps(runId)).some((r) => r.step === step)) return; await sleep(50) } throw new Error(`${runId} did not reach ${step}`) }
@@ -86,7 +87,7 @@ const cases: Record<string, () => Promise<void>> = {
     await Promise.all(['1MB', '3MB', '20MB', 'undefined', 'date', 'nan', 'map', 'bigint', 'function', 'object-with-function', 'cycle', 'throws-text'].map(async (what) => {
       const id = `cc-ret-${engine}-${stamp}-${what}`
       await driver.start(id, 'returns', { what })
-      seen[what] = await driver.result(id, 12_000).then((r) => (r === null ? 'still open after 12 s' : `${r.type}${r.length ? ` of ${r.length}` : ''}: ${JSON.stringify(r.value)?.slice(0, 60)}`), (e) => `the run failed: ${String(e.cause?.cause?.message ?? e.cause?.message ?? e.message ?? e).slice(0, 160)}`)
+      seen[what] = await driver.result(id, 12_000).then((r) => (r === null ? 'still open after 12 s' : `${r.type}${r.length ? ` of ${r.length}` : ''}: ${plain(r.value)}`), (e) => `the run failed: ${String(e.cause?.cause?.message ?? e.cause?.message ?? e.message ?? e).slice(0, 160)}`)
     }))
     say('what-a-step-returns', seen)
     await w.stop(); await driver.close()
@@ -100,7 +101,7 @@ const cases: Record<string, () => Promise<void>> = {
     for (let i = 0; i < 8; i++) { await w.stop('SIGKILL'); w = startWorker(engine, { MAX_RECOVERY: '5' }); await w.ready; await sleep(600) }
     const status = await driver.status(id)
     await driver.signal(id, 'answer', 'a', 1)
-    const r = await driver.result(id, 6000).catch((e) => String(e.message).slice(0, 150))
+    const r = await driver.result(id, engine === 'dbos' ? 6000 : 40_000).catch((e) => String(e.message).slice(0, 150))
     say('a-run-that-waits-through-many-restarts', { restarts: 8, limitSetTo: engine === 'dbos' ? 5 : 'none', status, result: r?.answer ?? r })
     await w.stop(); await driver.close()
   },

@@ -1,0 +1,2 @@
+{"machine":"4 x Intel(R) Xeon(R) Processor @ 2.10GHz, 16 GB, linux x64, Bun 1.4.5, Node.js v22.24.0"}
+{"corner":"database-away-60s","engine":"dbos","workerStillRuns":true,"allOverMs":235,"failures":[],"runs":10,"notFinished":0,"steps":30,"executions":30,"stoppedWhileRunning":0,"resultLost":0,"finishedStepRanAgain":0,"atTheSameTime":0,"wrongResult":0,"log":"ready w v1 "}
