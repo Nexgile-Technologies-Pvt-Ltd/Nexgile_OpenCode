@@ -11,6 +11,7 @@ import { KeptSecrets } from '@nexgile/agent-runtime/secrets'
 import { StoredStops } from '@nexgile/agent-runtime/stops'
 import { createRecordVerifier, recordRetry, signersOf, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { LogSender } from '@nexgile/agent-runtime/telemetry'
+import { StoredObservations } from '@nexgile/agent-runtime/observations'
 import { SourceWatch, ToolWatch } from '@nexgile/agent-runtime/watch'
 import { closeArea, listAreas, migrateStore, openingError, openStore, putArea, StoreError, usedBy, type ObjectStore, type Store } from '@nexgile/agent-runtime/store'
 import { CONSOLE_FOLDER, openConsole } from './console.ts'
@@ -145,7 +146,7 @@ async function putAreas(settings: Settings, store: Store, log: Log, at: Date): P
   const closed = await store.asAdministrator(async (tx) => {
     const there = await listAreas(tx)
     if (!settings.development && there.some((area) => isDevelopment(area.settings))) throw new SettingsError([{ field: 'database', message: 'belongs to a Runtime in development, with made-up people and runs. Take another one' }])
-    for (const { id, name, timeZone, recordDays } of settings.areas) await putArea(tx, { id, name, timeZone, settings: { ...(recordDays === null ? {} : { recordDays }), ...(settings.development ? { development: true } : {}) }, at })
+    for (const { id, name, timeZone, recordDays, observationDays } of settings.areas) await putArea(tx, { id, name, timeZone, settings: { ...(recordDays === null ? {} : { recordDays }), observationDays, ...(settings.development ? { development: true } : {}) }, at })
     const gone = there.filter((area) => area.closedAt === null && !settings.areas.some(({ id }) => id === area.id))
     for (const { id } of gone) await closeArea(tx, id, at)
     return gone.map(({ id }) => id)
@@ -188,7 +189,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
       lookAtDatabase: (area, connection, questions, signal) => connectors.lookAtDatabase(area, connection, questions, signal),
       descriptionOf: (area, connection, signal) => connectors.descriptionOf(area, connection, signal),
     })
-    const { part: actions, gateway, ledger } = createGateway({ settings, store, releases, record, approvals, content, stops, connectors, personAccess, log, clock })
+    const { part: actions, gateway, ledger } = createGateway({ settings, store, releases, record, approvals, content, stops, observations: new StoredObservations({ store, keys: settings.encryptionKeys }), connectors, personAccess, log, clock })
     const workflows = connectInterpreter({ settings, store, record, engine, gateway, approvals, questions, content, models, stops, releases, clock })
     const { part: stopKeeper, switches } = createSwitches({ store, record, engine, workflows, clock, log })
     const secretsOf = eventSecrets(settings, secrets)

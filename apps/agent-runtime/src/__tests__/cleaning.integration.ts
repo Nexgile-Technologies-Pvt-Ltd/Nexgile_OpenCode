@@ -1,6 +1,8 @@
 /** What the program deletes by itself, once a day. */
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { addStudioCounts, addTrouble, listTroubles, listUntoldDays, noteTrouble, rolesInAreas, setGroupRoles } from '@nexgile/agent-runtime/store'
+import { StoredObservations } from '@nexgile/agent-runtime/observations'
+import { addStudioCounts, addTrouble, closeArea, getObservations, getRun, listTroubles, listUntoldDays, noteTrouble, putArea, rolesInAreas, setGroupRoles } from '@nexgile/agent-runtime/store'
+import { addTestRelease, addTestRun } from '@nexgile/agent-runtime/store/testing'
 import { ManualClock, until } from '@nexgile/agent-runtime/testing'
 import { cleaning } from '../cleaning.ts'
 import type { Program } from '../program.ts'
@@ -66,6 +68,33 @@ test('sessions 30 days after their end, roles of groups after 90 days without th
   expect(await roles(here.id)).toEqual(['approver'])
   expect(await troubles()).toEqual([open])
 }, 30_000)
+
+test('what agents have read goes after the days of its area, also in an area that is closed since', async () => {
+  const { store, settings } = program.runtime
+  const observations = new StoredObservations({ store, keys: settings.encryptionKeys })
+  // as an earlier start with other settings left it
+  await store.asAdministrator(async (tx) => {
+    await putArea(tx, { id: 'legal', name: 'Legal', timeZone: 'UTC', settings: { observationDays: 3 }, at: clock.now() })
+    await closeArea(tx, 'legal', clock.now())
+  })
+  const kept: Array<() => Promise<boolean>> = []
+  for (const areaId of ['finance', 'legal']) {
+    const runId = await addTestRun(store, areaId, { releaseId: await addTestRelease(store, areaId) })
+    const { caseId } = (await store.inArea(areaId, (tx) => getRun(tx, runId)))!
+    const { observationId } = await observations.keep({ scope: { areaId, runId, caseId, releaseDigest: 'a' }, tool: { kind: 'read', id: 'get-invoice' }, input: {}, forPerson: null, at: clock.now().toISOString(), version: null, output: { open: true } })
+    kept.push(async () => (await store.inArea(areaId, (tx) => getObservations(tx, [observationId])))[0]!.deletedAt === null)
+  }
+  const [finance, legal] = kept as [() => Promise<boolean>, () => Promise<boolean>]
+  await pass(2)
+  expect([await finance(), await legal()]).toEqual([true, true])
+  await pass(1)
+  expect([await finance(), await legal()]).toEqual([true, false])
+  expect(cleaned().at(-1)).toMatchObject({ observations: 1 })
+  await pass(86)
+  expect(await finance()).toBe(true)
+  await pass(2)
+  expect(await finance()).toBe(false)
+}, 60_000)
 
 test('a database that is away for a moment: it tries again after an hour', async () => {
   await t.owner`alter table troubles rename to troubles_away`

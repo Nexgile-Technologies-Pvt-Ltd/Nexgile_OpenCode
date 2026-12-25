@@ -11,6 +11,7 @@ import { parseContentPolicy, type ContentPolicy } from '@nexgile/agent-runtime/c
 import { CONTENT_KINDS, CONTENT_MARKS, CONTENT_PLACES, CONTENT_RULES } from '@nexgile/agent-runtime/contracts'
 import { networkSettings, type NetworkSettings } from '@nexgile/agent-runtime/http'
 import { modelSettings, type ModelSettings } from '@nexgile/agent-runtime/models'
+import { DEFAULT_OBSERVATION_DAYS } from '@nexgile/agent-runtime/observations'
 import { readRuntimeKeys, type RuntimeKeys } from '@nexgile/agent-runtime/record'
 import { azureAccess, azureSignIn, secretServicesSettings, type AzureAccess, type SecretServicesSettings } from '@nexgile/agent-runtime/secrets'
 import { assertAreaId } from '@nexgile/agent-runtime/store'
@@ -38,6 +39,8 @@ export interface AreaSettings {
   timeZone: string
   /** For how many days after its end the record of a run stays. Null: for ever. */
   recordDays: number | null
+  /** For how many days the Runtime keeps what an agent has read, to compare it before something is changed. */
+  observationDays: number
   /** What happens with personal data, keys and hidden orders in texts. */
   content: ContentPolicy
   /** The business systems that its agents and workflows may call, by the names that packages use. */
@@ -351,6 +354,7 @@ function schemas({ folder, env }: SettingsSource) {
     name: text(200),
     timeZone: z.string().refine(isTimeZone, 'is not a time zone such as Europe/Berlin or UTC'),
     recordDays: z.int().min(1).max(36_500).nullish().transform((v) => v ?? null),
+    observationDays: z.int().min(1).max(36_500).nullish().transform((v) => v ?? DEFAULT_OBSERVATION_DAYS),
     content,
     connections: connectionsSchema,
     events: eventsSchema,

@@ -86,6 +86,8 @@ areas:
     timeZone: Europe/Berlin
     # ten years
     recordDays: 3650
+    # what agents have read, to compare it before a change
+    observationDays: 90
     # the business systems, by the names that packages use
     connections:
       ledger:
@@ -138,6 +140,7 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `areas.<id>` | at least one | A part of the company with its own agents, people, connections and limits. The id never changes; it has small letters, digits and `-` |
 | `areas.<id>.timeZone` | yes | Limits "per day" and schedules follow it |
 | `areas.<id>.recordDays` | no | How many days after the end of a run its record is deleted. Without it, records stay for ever |
+| `areas.<id>.observationDays` | no | How many days the Runtime keeps [what agents have read](observations.md), to compare it before something is changed. 90 without it |
 | `areas.<id>.content` | no | What happens with card numbers, email addresses, keys and hidden orders in texts ([content-checks.md](content-checks.md#what-an-area-chooses)). Without it, the careful values hold |
 | `areas.<id>.connections.<name>` | no | A business system that agents and workflows of this area may call. A package names it in its `connections.yaml` with the same name, at most 63 small letters, digits and `-`. No other area reaches it. With `sign_in: { person: … }` each person uses [their own account](person-access.md) there |
 | `….kind` | yes | `http` ([http.md](http.md)), `mcp` ([mcp.md](mcp.md)) or `sql` ([databases.md](databases.md)) |
@@ -297,7 +300,7 @@ The part `stops` carries out what an operator has stopped: [stops.md](stops.md).
 
 ## What it deletes by itself
 
-Once a day: sessions 30 days after their end, the names that senders gave to their events and requests after 30 days, roles that the settings gave to people who were not here for 90 days (they come back with the next sign-in), and problems 90 days after an operator took note of them. The records of runs have rules of their own.
+Once a day: sessions 30 days after their end, the names that senders gave to their events and requests after 30 days, roles that the settings gave to people who were not here for 90 days (they come back with the next sign-in), problems 90 days after an operator took note of them, and [what agents have read](observations.md) after the `observationDays` of its area. The records of runs have rules of their own.
 
 ## The stop
 

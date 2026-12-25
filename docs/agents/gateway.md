@@ -18,12 +18,12 @@ The code is `packages/agent-runtime/src/gateway`, and the ledger is `packages/ag
 | 6. Person | For a connection with the [account of the person](person-access.md): they have taken back their access. When they have not connected it, the result is `needs_access`, and nothing is refused | `no_access` |
 | 7. Key | It was done before: the first result comes back, and nothing else happens. The same key with another input is refused | `key_reused` |
 | 8. Approval | The package wants one, or a check of the content does: the result is `waiting`. With the approval, the request begins at check 1 again | `approval_refused` |
-| 9. Data | What the decision rests on is read again and has changed, or cannot be read any more | `data_changed` |
+| 9. Data | [What the decision rests on](observations.md) is read again and has changed, or cannot be read any more | `data_changed` |
 | 10. Limit | The amount is not left. The key and the amounts are taken in one transaction | `over_limit` |
 | 11. Do it | The business system refuses. Between 10 and 11 the stops are asked once more | the system's code |
 | 12. Look | The `check` of the action does not show it | |
 
-A read goes through 1 to 6. What it saw is kept as an observation, and its number is the receipt. When it cannot be kept, nobody gets it.
+A read goes through 1 to 6. What it saw is kept as an [observation](observations.md), and its number is the receipt. When it cannot be kept, nobody gets it.
 
 When a check could not be made, the code is `unavailable`. An agent reads one sentence that helps it to go on, never the text of a policy. The full reason is in the run record, in `action.refused`.
 
@@ -111,10 +111,10 @@ On Linux (4 virtual processors of 2.1 GHz) with PostgreSQL 16 on the same machin
 | What | Result | Test |
 | --- | --- | --- |
 | Checks of one action, a look included, without the time of the business system | half of them under 13 ms, 95 of 100 under 18 ms | `gateway/__tests__/speed.integration.ts`, 1,000 calls |
-| Checks of one read | half of them under 8 ms, 95 of 100 under 10 ms | the same |
+| Checks of one read, and keeping its answer in a folder | half of them under 11 ms, 95 of 100 under 14 ms | the same |
 | 200 requests of 100 euros at once against a limit of 5,000, from four programs | exactly 50 taken, 100 times in a row, 150 ms for a round | `ledger/__tests__/load.integration.ts` with `LEDGER_ROUNDS=100` |
 
-These times are without the real policies, stops and observations: in the test they are doubles that answer at once. The [policies](policies.md#for-developers) of a common package add about 0.1 ms. An action writes five transactions, so a disk that is slow to confirm a write adds five times its delay.
+These times are without the real policies and stops: in the test they are doubles that answer at once. The [policies](policies.md#for-developers) of a common package add about 0.1 ms. An action writes five transactions, so a disk that is slow to confirm a write adds five times its delay.
 
 ## For developers
 

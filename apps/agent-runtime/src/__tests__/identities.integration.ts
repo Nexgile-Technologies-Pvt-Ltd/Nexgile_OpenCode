@@ -105,8 +105,7 @@ test('the gateway of the program calls with the account of the agent, and a tool
   const runId = await addTestRun(store, 'finance', { releaseId })
   const [run] = (await t.owner`select r.case_id as "caseId", l.digest as "releaseDigest" from runs r join releases l on l.id = r.release_id and l.area_id = r.area_id where r.id = ${runId}`) as Array<Pick<RunScope, 'caseId' | 'releaseDigest'>>
   const read = (requestKey: string): ActionRequest => ({ scope: { areaId: 'finance', runId, ...run! }, requestKey, tool: { kind: 'read', id: 'get-record' }, input: { id: 'r-1' }, agentId: 'letter-reader', forPerson: null, observationIds: [] })
-  // the server is called. What an agent has seen is not kept yet, so the read ends without it
-  expect(await gateway.act(read('one'))).toMatchObject({ kind: 'refused', code: 'unavailable' })
+  expect(await gateway.act(read('one'))).toMatchObject({ kind: 'done', output: { id: 'r-1', name: 'Ada' } })
   const calls = () => mcp.asked.filter(({ method }) => method === 'tools/call').length
   expect(calls()).toBe(1)
   await call(program, admin, 'DELETE', READER)

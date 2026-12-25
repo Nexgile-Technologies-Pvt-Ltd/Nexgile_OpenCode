@@ -3,7 +3,8 @@
  * Several programs may do it at the same time; what one has deleted, another does not find.
  */
 import type { Clock } from '@nexgile/agent-runtime/contracts'
-import { deleteOldGroupRoles, deleteOldSignIns, deleteOldStudioDays, deleteOldTriggerEvents, deleteOldTroubles, type Store } from '@nexgile/agent-runtime/store'
+import { deleteOldObservations } from '@nexgile/agent-runtime/observations'
+import { deleteOldGroupRoles, deleteOldSignIns, deleteOldStudioDays, deleteOldTriggerEvents, deleteOldTroubles, listAreas, type Store } from '@nexgile/agent-runtime/store'
 import { errorWords, type Log } from './log.ts'
 import type { Part } from './parts.ts'
 import type { Settings } from './settings.ts'
@@ -37,7 +38,10 @@ export function cleaning({ settings, store, clock, log }: { settings: Settings; 
       troubles += await store.inArea(id, (tx) => deleteOldTroubles(tx, before(KEEP_TROUBLES_MS)), 'cleaning')
       eventNames += await store.inArea(id, (tx) => deleteOldTriggerEvents(tx, before(KEEP_EVENT_NAMES_MS)), 'cleaning')
     }
-    return { ...done, troubles, eventNames }
+    let observations = 0
+    // also of the closed areas: what they have read has an end too
+    for (const { id } of await store.asAdministrator((tx) => listAreas(tx), 'cleaning')) observations += await deleteOldObservations({ store, clock }, id)
+    return { ...done, troubles, eventNames, observations }
   }
 
   const run = async (): Promise<void> => {

@@ -2,7 +2,7 @@
  * The gateway in the program: the only way to a business system, with its ledger, and the part that looks after calls whose
  * process stopped. It goes on with them at the start of the program and every minute.
  */
-import type { Clock, ContentChecks, Stops } from '@nexgile/agent-runtime/contracts'
+import type { Clock, ContentChecks, Observations, Stops } from '@nexgile/agent-runtime/contracts'
 import { attemptEvents, Gateway, StoredFacts, WRITE_WITHIN_MS, type GatewayParts } from '@nexgile/agent-runtime/gateway'
 import { PostgresLedger, sweepArea } from '@nexgile/agent-runtime/ledger'
 import type { PostgresApprovals } from '@nexgile/agent-runtime/people'
@@ -14,15 +14,6 @@ import type { Part } from './parts.ts'
 import type { Settings } from './settings.ts'
 
 const SWEEP_EVERY_MS = 60_000
-
-/** What the gateway asks that other parts of the program bring. */
-export type OtherParts = Pick<GatewayParts, 'observations'>
-
-const missing = (what: string) => (): Promise<never> => Promise.reject(new Error(`the Runtime has no ${what} yet`))
-/** Replaced by the real one when it is built: the observations (KDL-4). Until then no read is allowed, because no answer is a no. */
-export const NOT_BUILT: OtherParts = {
-  observations: { keep: missing('observations'), compare: missing('observations') },
-}
 
 export interface GatewayInProgram {
   gateway: Gateway
@@ -38,17 +29,18 @@ interface Base {
   approvals: PostgresApprovals
   content: ContentChecks
   stops: Stops
+  observations: Observations
   connectors: GatewayParts['connectors']
   personAccess: GatewayParts['personAccess']
   log: Log
   clock: Clock
 }
 
-export function createGateway({ settings, store, releases, record, approvals, content, stops, connectors, personAccess, log, clock }: Base, others: OtherParts = NOT_BUILT): GatewayInProgram {
+export function createGateway({ settings, store, releases, record, approvals, content, stops, observations, connectors, personAccess, log, clock }: Base): GatewayInProgram {
   const closing = new AbortController()
   const facts = new StoredFacts(store, { isForTests: (areaId) => settings.areas.some(({ id, forTests }) => id === areaId && forTests) })
   const ledger = new PostgresLedger({ store, now: () => clock.now(), onChange: attemptEvents(record, store) })
-  const gateway = new Gateway({ ...others, packages: releases, policy: createPolicyDecider({ packages: releases }), facts, stops, connectors, personAccess, content, approvals, ledger, record, clock, log }, { closing: closing.signal })
+  const gateway = new Gateway({ packages: releases, policy: createPolicyDecider({ packages: releases }), facts, stops, observations, connectors, personAccess, content, approvals, ledger, record, clock, log }, { closing: closing.signal })
   return { gateway, ledger, part: gatewayPart({ gateway, ledger, store, log, clock }, closing) }
 }
 

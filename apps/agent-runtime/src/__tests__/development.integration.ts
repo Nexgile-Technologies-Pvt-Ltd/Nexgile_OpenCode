@@ -137,7 +137,7 @@ describe('the database', () => {
 
   test('its own one is taken again after a restart, and everything in it stays', async () => {
     const program = await t.start({ parts: () => [] })
-    expect((await program.runtime.store.asAdministrator((tx) => listAreas(tx))).map(({ id, settings }) => ({ id, settings }))).toEqual([{ id: 'development', settings: { development: true } }])
+    expect((await program.runtime.store.asAdministrator((tx) => listAreas(tx))).map(({ id, settings }) => ({ id, settings }))).toEqual([{ id: 'development', settings: { development: true, observationDays: 90 } }])
     expect((await t.owner`select count(*)::int as people from people`)[0]).toEqual({ people: 2 })
   })
 

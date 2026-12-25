@@ -170,10 +170,10 @@ describe('Studio', () => {
 describe('the record', () => {
   test('stays for ever and has no copies, unless the settings say something else', () => {
     const plain = read(SOUND)
-    expect([plain.record, plain.areas.map((area) => area.recordDays)]).toEqual([{ copies: null }, [null, null]])
-    const set = read(but('areas:\n  finance:\n', 'record:\n  copies: { folder: ./lists }\nareas:\n  finance:\n    recordDays: 3650\n'))
+    expect([plain.record, plain.areas.map((area) => area.recordDays), plain.areas.map((area) => area.observationDays)]).toEqual([{ copies: null }, [null, null], [90, 90]])
+    const set = read(but('areas:\n  finance:\n', 'record:\n  copies: { folder: ./lists }\nareas:\n  finance:\n    recordDays: 3650\n    observationDays: 7\n'))
     expect(set.record).toEqual({ copies: { kind: 'folder', folder: join(folder, 'lists') } })
-    expect(set.areas.map((area) => area.recordDays)).toEqual([3650, null])
+    expect(set.areas.map((area) => [area.recordDays, area.observationDays])).toEqual([[3650, 7], [null, 90]])
   })
 
   test('has its copies in another place than the values', () => {
@@ -309,6 +309,7 @@ describe('one wrong setting', () => {
     ['two places for the copies', 'areas:', 'record: { copies: {} }\nareas:', 'record.copies', ONE_PLACE],
     ['no day for the records', '    name: Sales', '    name: Sales\n    recordDays: 0', 'areas.sales.recordDays', 'has to be 1 or more'],
     ['a part of a day', '    name: Sales', '    name: Sales\n    recordDays: 1.5', 'areas.sales.recordDays', 'has to be'],
+    ['no day for what was read', '    name: Sales', '    name: Sales\n    observationDays: 0', 'areas.sales.observationDays', 'has to be 1 or more'],
     ['a time zone that does not exist', 'Europe/Berlin', 'Europe/Berlinn', 'areas.finance.timeZone', 'is not a time zone'],
     ['a shift for a time zone', 'Europe/Berlin', "'+01:00'", 'areas.finance.timeZone', 'is not a time zone'],
     ['an area with a capital', '  sales:', '  Sales:', 'areas.Sales', 'is not the id of an area'],
