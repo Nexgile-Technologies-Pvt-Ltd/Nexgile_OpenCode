@@ -654,6 +654,16 @@ describe('notes', () => {
     ])
   })
 
+  test('a reason keeps what is asked about; what the policy always hides is hidden, and the audit log says both', async () => {
+    await setPolicy({ email: 'mask' })
+    const res = await w.call(P.editor, 'POST', `${files()}/notes`, { name: 'account.md', markdown: `${markdown} Account DE89 3704 0044 0532 0130 00.`, keepPersonalData: 'The account of our own desk' })
+    expect(res.status).toBe(201)
+    expect((await audit(res.body.file.id, 'specs.knowledge.personal_data_decided')).map((r) => r.details)).toEqual([
+      { version: 1, found: expect.arrayContaining([{ kind: 'email', count: 1 }, { kind: 'iban', count: 1 }]), decision: 'hide', hidden: ['email'], kept: ['iban'], columns_left_out: 0, reason: 'The account of our own desk' },
+    ])
+    await setPolicy({})
+  })
+
   test('one that gets personal data in the editor is listed; the policy refuses it once it is set to', async () => {
     const note = await w.call(P.editor, 'POST', `${files()}/notes`, { name: 'edited.md', markdown: '# Edited\n\nThe magenta rule holds.' })
     const id = note.body.file.id as string

@@ -586,6 +586,9 @@ export async function createNote(
         await insertVersion(tx, actor, { fileId, version, objectId: object.id, contentType: 'text/markdown', sizeBytes: bytes.byteLength, sha256, uploadedBy: actor.userId })
         if (checked.state) await setPersonalData(tx, { fileId, version }, { state: checked.state, found: checked.found, decision: checked.decision, by: checked.decision ? actor.userId : null })
         if (checked.decision) {
+          const { kept, reason } = checked.decision
+          // the reason keeps what the policy asks about; what it always hides was hidden all the same
+          const hidden = checked.found.map((f) => f.kind).filter((kind) => !kept.includes(kind))
           await ctx.audit.record(
             {
               action: 'specs.knowledge.personal_data_decided',
@@ -593,7 +596,7 @@ export async function createNote(
               actor: { type: 'user', id: actor.userId },
               target: { type: 'knowledge_file', id: fileId },
               outcome: 'success',
-              details: { version, found: countsOf(checked.found), decision: 'keep', hidden: [], kept: checked.decision.kept, columns_left_out: 0, reason: checked.decision.reason },
+              details: { version, found: countsOf(checked.found), decision: hidden.length > 0 ? 'hide' : 'keep', hidden, kept, columns_left_out: 0, reason },
               requestId: actor.meta?.requestId ?? null,
               ip: actor.meta?.ip ?? null,
               userAgent: actor.meta?.userAgent ?? null,
