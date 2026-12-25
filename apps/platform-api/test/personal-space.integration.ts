@@ -146,6 +146,7 @@ describe('what a space of one person cannot have', () => {
       ['org.transfer', 'POST', `${base}/transfer`, { toUserId: other.userId }],
       ['org.delete', 'DELETE', base, { confirmSlug: space.slug }],
       ['org.sso.manage', 'GET', `${base}/domains`],
+      ['studio.release.approve', 'POST', `${base}/studio/projects/${crypto.randomUUID()}/releases/${crypto.randomUUID()}/refuse`, { words: 'Not this one.' }],
       ['org.update', 'PATCH', base, { name: 'Mine' }],
       ['org.update', 'PATCH', base, { slug: slug('mine') }],
     ]
