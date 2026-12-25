@@ -1,0 +1,73 @@
+{
+  "scenario": "A2",
+  "env": "local",
+  "scale": 5,
+  "durationSeconds": 21600,
+  "release": {
+    "sha": "e8f481237fa41a3c948ea7e47634da101a24537e",
+    "manifest": "local checkout"
+  },
+  "run": {
+    "link": "https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/infra/load/results/2026-12-25-A2-local-six-hours.log",
+    "startedAt": "2026-12-25T13:23:15.527Z",
+    "finishedAt": "2026-12-25T19:23:33.512Z",
+    "localLink": "file:///root/load-wt/infra/load/results/local/2026-12-25T13-23-15-527Z-A2.log"
+  },
+  "environment": {
+    "installation": "its own, on this machine",
+    "postgres": "16.16 (Ubuntu 16.16-0ubuntu0.24.04.1)",
+    "company": {
+      "ledgerMs": 20,
+      "archiveMs": 20,
+      "modelMs": 1000,
+      "model429": 0
+    },
+    "approverWaitsMs": 2000,
+    "warmupMinutes": 60,
+    "averageMinutes": 10,
+    "looks": 360,
+    "machine": {
+      "cpus": 4,
+      "cpuModel": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+      "memoryGiB": 15.7,
+      "os": "linux 6.18.44-fc-v5705",
+      "docker": "29.10.2",
+      "bun": "1.4.5"
+    },
+    "metricsStore": "none (the scenario measures its own installation)"
+  },
+  "limits": {
+    "gatewayP95Ms": 100,
+    "programs": 1,
+    "processorsOfEachProgram": "0",
+    "databaseConnectionsOfEachProgram": 10
+  },
+  "load": {
+    "casesAnHour": 600,
+    "cases": 3600
+  },
+  "metrics": {
+    "agents.cases": 3600,
+    "agents.right": 3600,
+    "agents.wrong": 0,
+    "agents.repeated_calls": 0,
+    "agents.not_paid": 0,
+    "agents.open_at_the_end": 0,
+    "agents.not_taken": 0,
+    "agents.memory_growth.ratio": 0.064,
+    "agents.memory_slope_mib_per_hour": 3.59,
+    "agents.memory_mib": 269,
+    "agents.connections.most": 21,
+    "agents.connections.grown": 0,
+    "agents.files.grown": -1,
+    "agents.gateway.p95_ms": 198.59,
+    "agents.case.p95_s": 4.31,
+    "agents.database_mib": 208,
+    "agents.objects_mib": 1
+  },
+  "notes": [
+    "started: 3600",
+    "was there already: 180",
+    "the person: yes: 362"
+  ]
+}

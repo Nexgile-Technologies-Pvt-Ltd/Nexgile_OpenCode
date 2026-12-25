@@ -1,28 +1,28 @@
-2026-12-25T17:28:09.801Z load:run A4 (Agent Runtime, 100,000 cases that wait for a person) --env local --scale 1 for 60 s against an installation of its own at 928b9330b38f
-2026-12-25T17:28:09.802Z server metrics: not collected (the scenario measures its own installation)
-2026-12-25T17:28:11.512Z program 1 answers on port 45493, on the processors 1
-2026-12-25T17:29:28.266Z 100000 cases begin to wait
-2026-12-25T18:11:09.306Z 100000 wait: started: 100000
-2026-12-25T18:12:09.375Z 0 of them are in the memory of a program
-2026-12-25T18:14:28.916Z note: started: 100000
-2026-12-25T18:14:28.916Z result: infra/load/results/local/2026-12-25T17-28-09-801Z-A4.json
-2026-12-25T18:14:28.916Z == /root/wt2/infra/load/results/local/2026-12-25T17-28-09-801Z-A4.json
-2026-12-25T18:14:28.917Z pass                A4 agents-wrong: payments lost, doubled or not as the Runtime says: measured 0 count, budget == 0 count
-2026-12-25T18:14:28.917Z pass                A4 agents-repeated: payments sent a second time with the same key: measured 0 count, budget == 0 count
-2026-12-25T18:14:28.917Z pass                A4 agents-not-paid: cases that ended without the payment: measured 0 count, budget == 0 count
-2026-12-25T18:14:28.917Z pass                A4 agents-open: runs still open at the end: measured 0 count, budget == 0 count
-2026-12-25T18:14:28.917Z pass                A4 agents-not-taken: cases that the API never took: measured 0 count, budget == 0 count
-2026-12-25T18:14:28.917Z pass                A4 agents-gateway-p95: time that the gateway adds to a call p95: measured 35 ms, budget <= 100 ms
-2026-12-25T18:14:28.917Z pass                A4 agents-slower: the gateway beside the waiting cases, compared with before, p95: measured 0.761 times, budget <= 1.5 times
-2026-12-25T18:14:28.917Z pass                A4 agents-gateway-again: time that the gateway adds in the first minute after a new start p95: measured 48 ms, budget <= 100 ms
-2026-12-25T18:14:28.917Z pass                A4 agents-soon-again: the gateway from ten seconds after a new start on, compared with before, p95: measured 0.957 times, budget <= 1.5 times
-2026-12-25T18:14:28.917Z pass                A4 agents-soon-again-cases: a case from ten seconds after a new start on, compared with before, p95: measured 0.994 times, budget <= 1.2 times
-2026-12-25T18:14:28.917Z pass                A4 agents-in-memory: waiting cases that a program still holds in its memory: measured 0 count, budget == 0 count
-2026-12-25T18:14:28.917Z pass                A4 agents-memory: memory of a program that starts with the waiting cases, compared with one without: measured 47 MiB, budget <= 100 MiB
-2026-12-25T18:14:28.917Z pass                A4 agents-waiting-missing: cases that should wait and do not: measured 0 count, budget == 0 count
-2026-12-25T18:14:28.917Z pass                A4 agents-decided: cases with a yes that are not paid within a minute: measured 0 count, budget == 0 count
-2026-12-25T18:14:28.917Z pass                A4 agents-inbox: the inbox answers p95: measured 103 ms, budget <= 1000 ms
-2026-12-25T18:14:28.917Z pass                A4 agents-decide: a yes is taken p95: measured 94 ms, budget <= 1000 ms
-2026-12-25T18:14:28.917Z pass                A4 agents-restart: a program is ready after a new start: measured 1.2 s, budget <= 60 s
-2026-12-25T18:14:28.917Z A4 passed (local, scale 1, release 928b9330b38f)
-2026-12-25T18:14:28.917Z not annotated: no metrics store
+2026-12-25T19:36:19.826Z load:run A4 (Agent Runtime, 100,000 cases that wait for a person) --env local --scale 1 for 60 s against an installation of its own at 11875141f198
+2026-12-25T19:36:19.826Z server metrics: not collected (the scenario measures its own installation)
+2026-12-25T19:36:21.320Z program 1 answers on port 46291, on the processors 1
+2026-12-25T19:37:37.907Z 100000 cases begin to wait
+2026-12-25T20:19:18.940Z 100000 wait: started: 100000
+2026-12-25T20:20:19.046Z 0 of them are in the memory of a program
+2026-12-25T20:22:38.060Z note: started: 100000
+2026-12-25T20:22:38.060Z result: infra/load/results/local/2026-12-25T19-36-19-826Z-A4.json
+2026-12-25T20:22:38.061Z == /root/wt2/infra/load/results/local/2026-12-25T19-36-19-826Z-A4.json
+2026-12-25T20:22:38.061Z pass                A4 agents-wrong: payments lost, doubled or not as the Runtime says: measured 0 count, budget == 0 count
+2026-12-25T20:22:38.061Z pass                A4 agents-repeated: payments sent a second time with the same key: measured 0 count, budget == 0 count
+2026-12-25T20:22:38.061Z pass                A4 agents-not-paid: cases that ended without the payment: measured 0 count, budget == 0 count
+2026-12-25T20:22:38.061Z pass                A4 agents-open: runs still open at the end: measured 0 count, budget == 0 count
+2026-12-25T20:22:38.061Z pass                A4 agents-not-taken: cases that the API never took: measured 0 count, budget == 0 count
+2026-12-25T20:22:38.061Z pass                A4 agents-gateway-p95: time that the gateway adds to a call p95: measured 32 ms, budget <= 100 ms
+2026-12-25T20:22:38.061Z pass                A4 agents-slower: the gateway beside the waiting cases, compared with before, p95: measured 1.138 times, budget <= 1.5 times
+2026-12-25T20:22:38.061Z pass                A4 agents-gateway-again: time that the gateway adds in the first minute after a new start p95: measured 43 ms, budget <= 100 ms
+2026-12-25T20:22:38.061Z pass                A4 agents-soon-again: the gateway from ten seconds after a new start on, compared with before, p95: measured 1.144 times, budget <= 1.5 times
+2026-12-25T20:22:38.061Z pass                A4 agents-soon-again-cases: a case from ten seconds after a new start on, compared with before, p95: measured 1.009 times, budget <= 1.2 times
+2026-12-25T20:22:38.061Z pass                A4 agents-in-memory: waiting cases that a program still holds in its memory: measured 0 count, budget == 0 count
+2026-12-25T20:22:38.061Z pass                A4 agents-memory: memory of a program that starts with the waiting cases, compared with one without: measured 17 MiB, budget <= 100 MiB
+2026-12-25T20:22:38.061Z pass                A4 agents-waiting-missing: cases that should wait and do not: measured 0 count, budget == 0 count
+2026-12-25T20:22:38.061Z pass                A4 agents-decided: cases with a yes that are not paid within a minute: measured 0 count, budget == 0 count
+2026-12-25T20:22:38.061Z pass                A4 agents-inbox: the inbox answers p95: measured 112 ms, budget <= 1000 ms
+2026-12-25T20:22:38.061Z pass                A4 agents-decide: a yes is taken p95: measured 80 ms, budget <= 1000 ms
+2026-12-25T20:22:38.061Z pass                A4 agents-restart: a program is ready after a new start: measured 1.3 s, budget <= 60 s
+2026-12-25T20:22:38.061Z A4 passed (local, scale 1, release 11875141f198)
+2026-12-25T20:22:38.062Z not annotated: no metrics store

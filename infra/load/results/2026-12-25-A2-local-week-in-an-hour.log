@@ -1,0 +1,24 @@
+2026-12-25T18:14:39.604Z load:run A2 (Agent Runtime, a week: a small load, and memory that does not grow) --env local --scale 168 for 3600 s against an installation of its own at 98daf7dd18f4
+2026-12-25T18:14:39.604Z server metrics: not collected (the scenario measures its own installation)
+2026-12-25T18:14:41.101Z program 1 answers on port 40305, on the processors 1
+2026-12-25T18:14:51.627Z 20160 cases at 20160 an hour; memory counts from 15 minutes on; each look is in /tmp/agents-load-O6xRcE/looks.jsonl
+2026-12-25T18:29:51.646Z after 15 minutes: 312 MiB, 52 files; 22 connections; database 301 MiB
+2026-12-25T18:44:51.652Z after 30 minutes: 317 MiB, 52 files; 22 connections; database 584 MiB
+2026-12-25T18:59:51.664Z after 45 minutes: 319 MiB, 50 files; 21 connections; database 868 MiB
+2026-12-25T19:14:57.465Z after 60 minutes: 332 MiB, 51 files; 21 connections; database 1157 MiB
+2026-12-25T19:15:11.466Z note: started: 20160
+2026-12-25T19:15:11.466Z note: was there already: 1008
+2026-12-25T19:15:11.466Z note: the person: yes: 2018
+2026-12-25T19:15:11.466Z result: infra/load/results/local/2026-12-25T18-14-39-604Z-A2.json
+2026-12-25T19:15:11.467Z == /root/wt2/infra/load/results/local/2026-12-25T18-14-39-604Z-A2.json
+2026-12-25T19:15:11.467Z pass                A2 agents-wrong: payments lost, doubled or not as the Runtime says: measured 0 count, budget == 0 count
+2026-12-25T19:15:11.467Z pass                A2 agents-repeated: payments sent a second time with the same key: measured 0 count, budget == 0 count
+2026-12-25T19:15:11.467Z pass                A2 agents-not-paid: cases that ended without the payment: measured 0 count, budget == 0 count
+2026-12-25T19:15:11.467Z pass                A2 agents-open: runs still open at the end: measured 0 count, budget == 0 count
+2026-12-25T19:15:11.467Z pass                A2 agents-not-taken: cases that the API never took: measured 0 count, budget == 0 count
+2026-12-25T19:15:11.467Z pass                A2 agents-gateway-p95: time that the gateway adds to a call p95: measured 35 ms, budget <= 100 ms
+2026-12-25T19:15:11.467Z pass                A2 agents-memory-growth: memory at the end beside memory after the first hour: measured 4.11%, budget <= 10.00%
+2026-12-25T19:15:11.467Z pass                A2 agents-connections: connections of the database more than after the first hour: measured -1 count, budget <= 5 count
+2026-12-25T19:15:11.467Z pass                A2 agents-files: open files of a program more than after the first hour: measured -1 count, budget <= 20 count
+2026-12-25T19:15:11.467Z A2 passed (local, scale 168, release 98daf7dd18f4)
+2026-12-25T19:15:11.467Z not annotated: no metrics store

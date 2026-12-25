@@ -4,14 +4,14 @@
   "scale": 1,
   "durationSeconds": 60,
   "release": {
-    "sha": "928b9330b38f834b4ebd9be85ade3d4c274c9a6c",
+    "sha": "11875141f1989c0e2b4aadc0ecd108cd6b62d798",
     "manifest": "local checkout"
   },
   "run": {
     "link": "https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/infra/load/results/2026-12-25-A4-local-medium.log",
-    "startedAt": "2026-12-25T17:28:09.801Z",
-    "finishedAt": "2026-12-25T18:14:28.842Z",
-    "localLink": "file:///root/wt2/infra/load/results/local/2026-12-25T17-28-09-801Z-A4.log"
+    "startedAt": "2026-12-25T19:36:19.826Z",
+    "finishedAt": "2026-12-25T20:22:37.993Z",
+    "localLink": "file:///root/wt2/infra/load/results/local/2026-12-25T19-36-19-826Z-A4.log"
   },
   "environment": {
     "installation": "its own, on this machine",
@@ -55,20 +55,20 @@
     "agents.waiting": 100000,
     "agents.waiting_in_memory": 0,
     "agents.decided_not_paid": 0,
-    "agents.gateway.p95_ms": 34.67,
-    "agents.gateway_before.p95": 45.58,
-    "agents.gateway.slower_ratio": 0.761,
-    "agents.case.p95_s": 3.3,
-    "agents.case_before.p95_s": 3.37,
-    "agents.inbox.p95_ms": 102.52,
-    "agents.decide.p95_ms": 94.43,
-    "agents.restart_s": 1.2,
-    "agents.gateway_after_restart.p95_ms": 47.57,
-    "agents.gateway_soon_after_restart.slower_ratio": 0.957,
-    "agents.case_soon_after_restart.slower_ratio": 0.994,
-    "agents.memory_for_waiting_mib": 47,
-    "agents.memory_grown_mib": 83,
-    "agents.database_mib_per_1000_waiting": 14.42
+    "agents.gateway.p95_ms": 31.58,
+    "agents.gateway_before.p95": 27.75,
+    "agents.gateway.slower_ratio": 1.138,
+    "agents.case.p95_s": 3.28,
+    "agents.case_before.p95_s": 3.27,
+    "agents.inbox.p95_ms": 111.84,
+    "agents.decide.p95_ms": 80.36,
+    "agents.restart_s": 1.3,
+    "agents.gateway_after_restart.p95_ms": 42.69,
+    "agents.gateway_soon_after_restart.slower_ratio": 1.144,
+    "agents.case_soon_after_restart.slower_ratio": 1.009,
+    "agents.memory_for_waiting_mib": 17,
+    "agents.memory_grown_mib": 77,
+    "agents.database_mib_per_1000_waiting": 14.41
   },
   "notes": [
     "started: 100000"

@@ -483,9 +483,8 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 #### D3. A flood of cases or events
 
 - **Who:** A1, A2
-- **Holds it back:** A package says for each trigger how many runs may be at work at once, and how many may begin in an hour. What is above it waits in line, and nothing of it is lost.
+- **Holds it back:** A package says for each trigger how many runs may be at work at once, and how many may begin in an hour. What is above it waits in line, and nothing of it is lost. How much one Runtime carries is [measured](../agents/sizing.md).
 - **Tested by:** [line](../../packages/agent-runtime/src/triggers/__tests__/line.integration.ts) "lets as many in, the oldest first, and the next one when a run is over"; [events](../../packages/agent-runtime/src/triggers/__tests__/events.integration.ts) "above its limit, events wait in line and all are taken"; [attack](../../packages/agent-runtime/security/sizes.integration.ts) "D3 a flood of forged signals to a run that waits: nothing is paid, others work meanwhile, and the true answer is heard"
-- **Not there yet:** measured numbers for one Runtime (SHP-5)
 - **Left:** A start without `limit` lets in what comes. An event without a right proof costs the reading of at most 1 MB.
 - **Owner:** RTM-7, SHP-5
 

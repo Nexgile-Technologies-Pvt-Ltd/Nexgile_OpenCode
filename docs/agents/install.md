@@ -37,7 +37,7 @@ This is for a look, not for work: the company is made up, and there is one repli
 
 | What | For | Who has it |
 | --- | --- | --- |
-| Kubernetes 1.31 or later, with 1 processor and 2 GB of memory free on two machines | Two replicas of the Runtime | The people of your cluster |
+| Kubernetes 1.31 or later, with 1 processor and 2 GB of memory free on two machines ([how large](sizing.md) for more than 10,000 cases a day) | Two replicas of the Runtime | The people of your cluster |
 | `kubectl`, `helm` (the newest of version 3 or 4), `docker` and [`cosign`](https://docs.sigstore.dev/cosign/system_config/installation/) on your machine | The steps below | You |
 | PostgreSQL 16 or later: Amazon RDS, Azure Database for PostgreSQL, or your own | Runs, decisions, people. With [copies](restore.md#what-to-keep), as for every database that matters | The people of your databases |
 | A bucket of S3, or a container of Azure Blob Storage | Large values and files | The people of your cloud |

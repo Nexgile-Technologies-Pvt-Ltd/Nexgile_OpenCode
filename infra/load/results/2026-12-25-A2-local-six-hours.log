@@ -1,0 +1,26 @@
+2026-12-25T13:23:15.528Z load:run A2 (Agent Runtime, a week: a small load, and memory that does not grow) --env local --scale 5 for 21600 s against an installation of its own at e8f481237fa4
+2026-12-25T13:23:15.529Z server metrics: not collected (the scenario measures its own installation)
+2026-12-25T13:23:17.051Z program 1 answers on port 34547, on the processors 0
+2026-12-25T13:23:27.570Z 3600 cases at 600 an hour; memory counts from 60 minutes on; each look is in /tmp/agents-load-4PcE0K/looks.jsonl
+2026-12-25T14:23:27.582Z after 60 minutes: 251 MiB, 30 files; 20 connections; database 49 MiB
+2026-12-25T15:23:27.597Z after 120 minutes: 250 MiB, 30 files; 20 connections; database 80 MiB
+2026-12-25T16:23:27.609Z after 180 minutes: 262 MiB, 31 files; 20 connections; database 112 MiB
+2026-12-25T17:23:27.616Z after 240 minutes: 262 MiB, 30 files; 20 connections; database 144 MiB
+2026-12-25T18:23:27.626Z after 300 minutes: 263 MiB, 31 files; 20 connections; database 176 MiB
+2026-12-25T19:23:27.583Z after 360 minutes: 269 MiB, 29 files; 20 connections; database 208 MiB
+2026-12-25T19:23:33.595Z note: started: 3600
+2026-12-25T19:23:33.595Z note: was there already: 180
+2026-12-25T19:23:33.595Z note: the person: yes: 362
+2026-12-25T19:23:33.595Z result: infra/load/results/local/2026-12-25T13-23-15-527Z-A2.json
+2026-12-25T19:23:33.595Z == /root/load-wt/infra/load/results/local/2026-12-25T13-23-15-527Z-A2.json
+2026-12-25T19:23:33.596Z pass                A2 agents-wrong: payments lost, doubled or not as the Runtime says: measured 0 count, budget == 0 count
+2026-12-25T19:23:33.596Z pass                A2 agents-repeated: payments sent a second time with the same key: measured 0 count, budget == 0 count
+2026-12-25T19:23:33.596Z pass                A2 agents-not-paid: cases that ended without the payment: measured 0 count, budget == 0 count
+2026-12-25T19:23:33.596Z pass                A2 agents-open: runs still open at the end: measured 0 count, budget == 0 count
+2026-12-25T19:23:33.596Z pass                A2 agents-not-taken: cases that the API never took: measured 0 count, budget == 0 count
+2026-12-25T19:23:33.596Z fail                A2 agents-gateway-p95: time that the gateway adds to a call p95: measured 199 ms, budget <= 100 ms
+2026-12-25T19:23:33.596Z pass                A2 agents-memory-growth: memory at the end beside memory after the first hour: measured 6.40%, budget <= 10.00%
+2026-12-25T19:23:33.596Z pass                A2 agents-connections: connections of the database more than after the first hour: measured 0 count, budget <= 5 count
+2026-12-25T19:23:33.596Z pass                A2 agents-files: open files of a program more than after the first hour: measured -1 count, budget <= 20 count
+2026-12-25T19:23:33.596Z A2 failed: 1 of 9 thresholds (local, scale 5)
+2026-12-25T19:23:33.596Z not annotated: no metrics store

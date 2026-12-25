@@ -1,0 +1,159 @@
+# How large
+
+This page helps you to choose the size of an installation: how many programs of the Runtime, how many processors and how much memory they need, and how large the database gets. Every number was measured with the real program on a real PostgreSQL. None was computed from another one, and what we did not measure stands [at the end](#what-was-not-measured).
+
+- [Choose a size](#choose-a-size)
+- [What a case was](#what-a-case-was)
+- [What takes the time](#what-takes-the-time)
+- [The database](#the-database)
+- [Many cases that wait](#many-cases-that-wait)
+- [Bad days](#bad-days)
+- [Weeks](#weeks)
+- [Measure it yourself](#measure-it-yourself)
+- [How it was measured](#how-it-was-measured)
+- [What was not measured](#what-was-not-measured)
+
+## Choose a size
+
+| | Small | Medium | Large |
+| --- | --- | --- | --- |
+| Programs of the Runtime | 1 | 1 | 2 |
+| Processors for the programs | 1, together with PostgreSQL | 1 | 2, one for each program |
+| Processors for PostgreSQL | the same one | 1 | 2 |
+| **Cases in an hour** | **33,750** | **60,750** | **121,500** |
+| Most memory of one program | 343 MiB | 356 MiB | 345 MiB |
+| What the gateway adds to a read, for 95 of 100 | 31 ms | 14 ms | 18 ms |
+| What the gateway adds to an action, for 95 of 100 | 80 ms | 34 ms | 40 ms |
+| Cases of the day that were right | 10,000 of 10,000 | 10,000 of 10,000 | 10,000 of 10,000 |
+
+**Cases in an hour** is the highest rate at which the gateway added at most 100 ms to 95 of 100 calls, and no work piled up. It is where the installation is at its end, not where you should run it. Take a size whose number is at least twice what comes in your busiest hour, because work does not come evenly.
+
+10,000 cases in eight hours are 1,250 an hour, which the small size carries many times over. **Take two programs all the same.** The second one is not for the speed. It goes on when the machine of the first one fails, and while you [update](install.md#updates).
+
+In the values of the chart, the sizes are:
+
+| | `replicas` | `resources.requests` of each | `resources.limits` of each |
+| --- | --- | --- | --- |
+| Small and medium, with a second program for safety | 2 (as it comes) | `cpu: 250m`, `memory: 512Mi` (as it comes) | `memory: 1Gi` (as it comes) |
+| Large | 2 | `cpu: "1"`, `memory: 512Mi` | `memory: 1Gi` |
+
+**The database comes first.** Two programs with only one processor for PostgreSQL carried 67,500 cases in an hour, hardly more than one program, and the gateway added 641 ms to an action in the day before that. So give PostgreSQL a second processor before you give the Runtime a third program.
+
+## What a case was
+
+A refund, as a finance team has it, in 8 steps: 3 calls of a model, 2 reads, 1 action that books money, a rule and a choice. One case in ten waited for a yes of a person. One in twenty was sent twice, and was one case all the same. A model answered after 1 second, and the two business systems after 20 ms.
+
+So a case took 3.2 seconds, and nearly all of it was the model. Your cases have other steps. More calls of a model make a case longer and cost the Runtime little. Reads and actions are what it works for: count yours, and compare them with the 3 of this case.
+
+After each run, a program put what the Runtime said about each case beside the books of the finance system. In all runs on this page, no payment was lost, none was made twice, and no case stayed open.
+
+## What takes the time
+
+- **The model.** The Runtime waits for it without using a processor. That is why one processor can have hundreds of cases at work at once.
+- **The database.** Every step is written down before the next one begins, so that nothing is lost when the power goes. PostgreSQL used nearly as much of its processor as the Runtime of its own: 0.45 against 0.55 of one in the medium size, with 50,000 cases an hour coming in.
+- **The disk.** See below.
+
+## The database
+
+| | |
+| --- | --- |
+| Space for 1,000 cases | 56 to 58 MiB, with all steps, reads, the record and the indexes |
+| Space in the object store for 1,000 cases | 0.16 MiB. Letters and documents that you give to a case come on top of it |
+| Space for 1,000 cases that wait | 14 MiB |
+| Connections of each program | at most 21: 10 for the program, 10 for its engine, and one to hear signals (`database.connections`, [settings](runtime.md)) |
+
+10,000 cases a day are about 0.6 GB a day. The space stays until the time is over for which you [keep the record](record.md). Plan the disk with that time.
+
+**The disk decides how long a step takes.** A case waits about 100 times until something is safely on the disk. The disk of our measurement answered in 0.04 ms, which only a disk inside the machine does. Disks of a cloud or in a network need 0.5 to 2 ms. So we measured the medium size again with a PostgreSQL that waits 1 ms longer each time (`commit_delay`): it carried 40,500 cases in an hour and not 60,750, and the gateway added 13 ms to a read and 36 ms to an action. To see what yours needs, run `pg_test_fsync` on the server of the database and look at the line `fdatasync`.
+
+Our PostgreSQL 16 had its settings as they come: `shared_buffers` 128 MB and 100 connections. Never switch `fsync` or `synchronous_commit` off to make it faster: after a loss of power, the Runtime would no longer know what it has already done.
+
+## Many cases that wait
+
+A case that waits for a person can wait for weeks. After a minute it leaves the memory of the program and is only in the database ([engine](engine.md#runs-that-wait)).
+
+100,000 of them beside the normal work, with one program, one processor for it and one for PostgreSQL:
+
+| | Without them | With 100,000 waiting |
+| --- | --- | --- |
+| What the gateway adds, for 95 of 100 calls | 28 ms | 32 ms |
+| Memory of a program right after its start | | 17 MiB more |
+| Until a program is ready after a new start | | 1.3 s |
+| What the gateway adds in the first minute after a new start | | 43 ms |
+| The inbox of a person answers, for 95 of 100 | | 112 ms |
+| A yes is taken, for 95 of 100 | | 80 ms |
+
+So waiting cases need space on the disk of the database, and hardly anything else. Do not count them when you choose a size.
+
+## Bad days
+
+Measured with the medium size:
+
+| What happened | What the Runtime did |
+| --- | --- |
+| 5,000 cases came in one minute, and the model refused every fifth call with "too many" | It took all of them, each in 0.4 s or less for 95 of 100. The last one was done 4 minutes later. The program used 490 MiB, and it answered at all times that it is alive |
+| One business system needed 25 seconds for each answer, with 10 cases a second that asked it | Those cases ended with an error after their time was over, as their workflow says. The refunds beside them, which use another system, took 1.05 times as long as before |
+| The database moved to a smaller server (32 MB of `shared_buffers`) while cases were open | It was away for 3.2 s. All 18 open cases went on, and none was lost. After it the gateway added 77 ms to 95 of 100 calls, and 33 ms before |
+
+## Weeks
+
+Memory that grows a little with each case is not seen in a day. We looked for it in two runs of one program with one processor:
+
+| | Cases | Memory in the middle | At the end | Grew by |
+| --- | --- | --- | --- | --- |
+| A week of 120 cases an hour, pressed into one hour | 20,160 | 319 MiB after 15 minutes | 332 MiB | 4.1% |
+| Six hours of 600 cases an hour | 3,600 | 253 MiB after one hour | 269 MiB | 6.4% |
+
+All cases were right, and the numbers of connections and open files stayed as they were. In the last of the six hours other programs used the same processor, so the speed in that file says nothing. A whole week by the clock was not measured. If you want to know it for your machine, the last command of the [next section](#measure-it-yourself) does it.
+
+## Measure it yourself
+
+Your cases, your models and your disk are not ours. The same measurement runs on a machine of yours with a PostgreSQL, and touches nothing else. It makes a database of its own and deletes it at the end:
+
+```sh
+git clone https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode.git && cd Nexgile_OpenCode && bun install
+export AGENTS_LOAD_DATABASE_URL=postgres://<administrator>@127.0.0.1:5432/postgres
+
+# A day: 10,000 cases, then more and more until it is too much. Medium: the program has processor 0
+AGENTS_LOAD_PROCESSORS="0" bun run load:run --scenario A1 --env local --scale 1 --duration 12m
+# Two programs
+AGENTS_LOAD_PROGRAMS=2 AGENTS_LOAD_PROCESSORS="0;1" bun run load:run --scenario A1 --env local --scale 1 --duration 10m
+# 100,000 cases that wait, a rush, a slow system, a week
+bun run load:run --scenario A4 --env local --scale 1
+bun run load:run --scenario A3 --env local --scale 1
+bun run load:run --scenario A5 --env local --scale 1
+bun run load:run --scenario A2 --env local --scale 1 --duration 168h
+```
+
+What each scenario does, and how to give PostgreSQL a processor of its own, is in [infra/load/README.md](../../infra/load/README.md#the-agent-runtime).
+
+Every Monday the first scenario runs in our own CI, at a fifth of its size. When the gateway got 20% slower than in the last four weeks, or 20% fewer cases go through, the run fails and opens an issue.
+
+## How it was measured
+
+One machine with 4 processors (Intel Xeon, 2.30 GHz) and 16 GB of memory, Linux 6.18, PostgreSQL 16.16, Bun 1.4.5, on 25 December 2026. The programs of the Runtime and PostgreSQL each had processors of their own (`taskset`), as the first table says. The made-up company, which is the model, the finance system and the person who says yes, ran on what was left of the same machine.
+
+| Result | Commit | File in [infra/load/results](../../infra/load/results) |
+| --- | --- | --- |
+| Small | `1c765f3d4d` | `2026-12-25-A1-local-small.json` |
+| Medium | `1c765f3d4d` | `2026-12-25-A1-local-medium.json` |
+| Large | `1c765f3d4d` | `2026-12-25-A1-local-large.json` |
+| Two programs, one processor for PostgreSQL | `1c765f3d4d` | `2026-12-25-A1-local-two-programs-small-database.json` |
+| A slower disk | `e8f481237f` | `2026-12-25-A1-local-slower-disk.json` |
+| The cases of a week in an hour | `98daf7dd18` | `2026-12-25-A2-local-week-in-an-hour.json` |
+| Six hours | `e8f481237f` | `2026-12-25-A2-local-six-hours.json` |
+| 5,000 cases in a minute | `1c765f3d4d` | `2026-12-25-A3-local-medium.json` |
+| 100,000 cases that wait | `11875141f1` | `2026-12-25-A4-local-medium.json` |
+| A slow business system | `1c765f3d4d` | `2026-12-25-A5-local-medium.json` |
+| A smaller database | `1c765f3d4d` | `2026-12-25-A6-local-medium.json` |
+
+Beside each `.json` is a `.log` of the same name. It has the command and the way to the highest rate, step by step.
+
+## What was not measured
+
+- **More than two programs**, and a PostgreSQL with more than two processors. The machine had four.
+- **A database on another machine.** Programs and database were on one, so no network was between them. Each trip through a network comes on top of every step.
+- **Seven days.** See [weeks](#weeks) for what was measured, and the command above for the whole week.
+- **Real models and real business systems.** The made-up ones answer after a fixed time.
+- **Large documents.** The letters of the cases had a few lines. A document of many pages is kept in the object store. What it costs in memory while it is read was not measured.
+- **Cases that ask the customer's own functions**, which run in [action workers](workers.md) beside the Runtime.
