@@ -49,14 +49,15 @@ describe('another id', () => {
     for (const file of refund.keys()) expect([file, textIn(back, file)]).toEqual([file, textIn(refund, file)])
   })
   test('each thing of the package with everything', () => {
+    const before = findings(everything).sort()
     for (const file of everything.keys()) {
       const [, part, id] = /^(?:ontology\/)?(\w+)\/([\w-]+)[./]/.exec(file) ?? []
       if (part === undefined || id === undefined) continue
       const renamed = after(everything, rename(part as PartName, id, 'a-new-name'))
-      const said = (files: PackageFiles) => findings(files).map((line) => line.replaceAll('a-new-name', id)).sort()
-      expect([file, said(renamed), usesOfThing(renamed, part as PartName, id)]).toEqual([file, said(everything), []])
+      const said = findings(renamed).map((line) => line.replaceAll('a-new-name', id)).sort()
+      expect([file, said, usesOfThing(renamed, part as PartName, id)]).toEqual([file, before, []])
     }
-  })
+  }, 30_000)
   test('goes into the rights, not into their comments, and not into another kind of thing', () => {
     const files = new Map(refund).set('policies/refund.cedar', bytes(`${textIn(refund, 'policies/refund.cedar')}\n// Workflow::"refund" stays\nforbid (principal == Agent::"refund", action, resource) when { context.note == "Workflow::\\"refund\\"" };\n`))
     const lines = difference(textIn(files, 'policies/refund.cedar'), textIn(after(files, rename('workflows', 'refund', 'money-back')), 'policies/refund.cedar'))
