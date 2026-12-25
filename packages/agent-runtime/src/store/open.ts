@@ -264,10 +264,12 @@ export async function openStore(options: OpenStoreOptions): Promise<Store> {
       release = await gate.acquire(name)
       // boxed: Bun's begin() takes an array that its function returns for queries to wait for
       const box = (await pool.begin('isolation level read committed', async (raw) => {
-        // and what the server, the database or the login may have set in another way, such as the old form for bytes, which Bun does not read
+        // and what the server, the database or the login may have set in another way, such as the old form for bytes, which Bun does not read.
+        // Where a server confirms before it writes to its disk, a crash would take the claim of an action that has left
         await raw`
           select set_config('role', ${PROGRAM_ROLE}, true), set_config('agent_runtime.area_id', ${tx.area}, true), set_config('statement_timeout', ${statementTimeout}, true), set_config('jit', 'off', true),
-            set_config('bytea_output', 'hex', true), set_config('TimeZone', 'UTC', true), set_config('DateStyle', 'ISO, YMD', true), set_config('IntervalStyle', 'postgres', true), set_config('extra_float_digits', '1', true)`
+            set_config('bytea_output', 'hex', true), set_config('TimeZone', 'UTC', true), set_config('DateStyle', 'ISO, YMD', true), set_config('IntervalStyle', 'postgres', true), set_config('extra_float_digits', '1', true),
+            set_config('synchronous_commit', case current_setting('synchronous_commit') when 'off' then 'on' else current_setting('synchronous_commit') end, true)`
         bindSql(tx, { sql: createSqlTag(raw, name, options.observer), part: createFragmentTag(raw), setBy: options.setConnections ?? null })
         try {
           return { value: await holding.run(mine, () => work(tx)) }

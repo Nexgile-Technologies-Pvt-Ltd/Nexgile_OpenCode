@@ -12,6 +12,8 @@ const SETTINGS = {
   timezone: 'Asia/Kathmandu',
   extra_float_digits: '0',
   default_transaction_isolation: 'repeatable read',
+  // for speed: the server confirms first, and writes to its disk a moment later
+  synchronous_commit: 'off',
 }
 
 let t: TestStore
@@ -64,6 +66,32 @@ test('a program starts: bytes of a query without a value of its own, which the s
   for (const { salt } of salts.values()) expect(salt).toHaveLength(32)
   // the next start reads the same
   expect(await customers.asAdministrator((tx) => store.putReceivers(tx, ['record', 'traces'], AT))).toEqual(salts)
+})
+
+test('what is confirmed is on the disk, so that a crash of the server forgets no action that has left', async () => {
+  const owner = new SQL(t.ownerUrl, { max: 1 })
+  const inside = async (setting: string): Promise<string> => {
+    await owner.unsafe(`do $$ begin execute format('alter database %I set synchronous_commit = ${setting}', current_database()); end $$`)
+    const fresh = await store.openStore({ url: t.ownerUrl, objects: t.store.objects, allowOwner: true })
+    try {
+      await fresh.inArea('finance', (tx) => store.putPersonAccess(tx, access('key-1')))
+      return ((await owner`select waits from seen_by_commit`) as Array<{ waits: string }>)[0]!.waits
+    } finally {
+      await fresh.close()
+    }
+  }
+  try {
+    await owner.unsafe(`
+      create table seen_by_commit (waits text not null);
+      insert into seen_by_commit values ('nobody wrote');
+      create function note_commit() returns trigger language plpgsql security definer as $$ begin update seen_by_commit set waits = current_setting('synchronous_commit'); return null; end $$;
+      create trigger note_commit after insert or update on person_access for each statement execute function note_commit()`)
+    // a customer who waits for a second machine as well goes on doing so
+    expect([await inside('off'), await inside('on'), await inside('remote_apply'), await inside('local')]).toEqual(['on', 'on', 'remote_apply', 'local'])
+  } finally {
+    await owner.unsafe(`drop trigger note_commit on person_access; drop function note_commit; drop table seen_by_commit; do $$ begin execute format('alter database %I set synchronous_commit = off', current_database()); end $$`)
+    await owner.close()
+  }
 })
 
 test('whoever waited for a row reads what the one before wrote, and does not fail', async () => {
