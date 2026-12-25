@@ -22,6 +22,8 @@ export interface ReasonDialogProps {
   title: string
   /** On the button that does it. */
   confirm: string
+  /** Of that button, when it is another one than that of the first. */
+  confirmLook?: Look
   reasonLabel: string
   /** What will happen, and what else has to be chosen. */
   children?: ReactNode
@@ -32,21 +34,23 @@ export interface ReasonDialogProps {
   /** After no answer came: whether what the page knows now says that it was done after all. */
   hasArrived?(failure: Failure): boolean
   onDone(): void
+  /** The button is not there any more when it is done. Then the heading of the page gets the focus. */
+  goesAway?: boolean
 }
 
-export function ReasonDialog({ label, look, ...rest }: ReasonDialogProps) {
+export function ReasonDialog({ label, look, confirmLook = look, ...rest }: ReasonDialogProps) {
   const [isOpen, setOpen] = useState(false)
   return (
     <>
       <Button look={look} aria-haspopup="dialog" onClick={() => setOpen(true)}>
         {label}
       </Button>
-      {isOpen && <Asking look={look} close={() => setOpen(false)} {...rest} />}
+      {isOpen && <Asking look={confirmLook} close={() => setOpen(false)} {...rest} />}
     </>
   )
 }
 
-function Asking({ look, title, confirm, reasonLabel, children, send, failed, hasArrived, onDone, close }: Omit<ReasonDialogProps, 'label'> & { close(): void }) {
+function Asking({ look, title, confirm, reasonLabel, children, send, failed, hasArrived, onDone, goesAway, close }: Omit<ReasonDialogProps, 'label' | 'confirmLook'> & { close(): void }) {
   const { t } = useTexts()
   const id = useId()
   const dialog = useRef<HTMLDialogElement>(null)
@@ -63,6 +67,7 @@ function Asking({ look, title, confirm, reasonLabel, children, send, failed, has
   }, [])
   const done = (): void => {
     dialog.current?.close()
+    if (goesAway) document.querySelector<HTMLElement>('main h1')?.focus()
     onDone()
   }
   const isThere = failure !== null && failure.error === null && (hasArrived?.(failure) ?? false)

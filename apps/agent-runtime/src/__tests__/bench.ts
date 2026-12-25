@@ -15,13 +15,13 @@ import { startFakeBusiness } from '../../../../infra/dev/fake-business.ts'
 import { startFakeSignIn } from '../../../../infra/dev/fake-sign-in.ts'
 import { CONSOLE_FOLDER } from '../console.ts'
 import { partsOf, type Program } from '../program.ts'
-import { activeBookings, startOutsideOfBookings } from './agent-things.ts'
+import { activeBookings, bookingFiles, startOutsideOfBookings } from './agent-things.ts'
 import { readStopsCommand, stopsCommand } from '../stops-command.ts'
 import { addKey, addPerson } from './callers.ts'
 import { changedSource } from './changed-source.ts'
 import { changedTool } from './changed-tool.ts'
 import { askApproval, askQuestion, openRun, readBefore, unknownResult } from './inbox-things.ts'
-import { installedRelease } from './installed-release.ts'
+import { installedRelease, newRelease } from './installed-release.ts'
 import { activate } from './orders.ts'
 import { addEvents, recordedRun, scopeOf } from './recorded-run.ts'
 import { createInstallation } from './test-program.ts'
@@ -38,7 +38,7 @@ const areaText = (id: string, at: number): string =>
   `  ${id}:\n    name: ${at === MORE_AREAS.length - 1 ? 'Kundendienst und Ersatzteilversorgung Donaudampfschifffahrt Süd-Ost' : id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n    roles:\n      administrator: { people: [admin@acme.test] }\n`
 
 /** One for each test about agents, with what `bookings` needs: what one test stops, another would see. */
-const BOOKING_AREAS = ['north', 'south', 'east', 'west', 'harbour', 'airport', 'station', 'market', 'bridge', 'island', 'forest', 'river']
+const BOOKING_AREAS = ['north', 'south', 'east', 'west', 'harbour', 'airport', 'station', 'market', 'bridge', 'island', 'forest', 'river', 'lake', 'hill', 'coast', 'meadow']
 const bookingArea = (id: string): string =>
   `  ${id}:\n    name: ${id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n    connections:\n      ledgerly: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n    roles:\n      administrator: { people: [admin@acme.test] }\n`
 
@@ -271,6 +271,12 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
       if (result.kind === 'refused') throw new Error(result.message)
     }
     return { releaseId }
+  },
+  /** Installed and not active: `BookingOptions`. `asFile`: not installed, but the bytes of the file. */
+  async bookingRelease({ area, asFile, ...options }) {
+    const files = bookingFiles(options)
+    if (asFile) return { base64: Buffer.from(await newRelease({ files })).toString('base64') }
+    return { releaseId: await installedRelease(program!, { files }, area) }
   },
   /** A run in which `refund-booker` books this. `isHeld`: the finance system has done it, and answers after `letAnswer`. `waits`: a stop holds it. */
   async book({ area, workflow = 'mail', waits, invoiceId = `INV-${crypto.randomUUID().slice(0, 8)}`, amount = '10.00', isHeld }) {

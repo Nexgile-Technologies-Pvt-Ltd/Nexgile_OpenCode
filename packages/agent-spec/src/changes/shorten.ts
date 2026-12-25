@@ -1,7 +1,12 @@
 /** Makes the values of a comparison short enough to send: a new file can have 1 MB, and the sentence about it needs its few main fields. */
-import { changedWords } from '@nexgile/agent-spec/changes'
-import type { Json } from '@nexgile/agent-spec/schema'
-import type { StudioTextPiece } from '@nexgile/platform-client'
+import type { Json } from '../schema/values.ts'
+import { changedWords, type TextPiece } from './words.ts'
+
+/** `gap`: words that are the same on both sides and were left out. */
+export interface ShownPiece {
+  kind: TextPiece['kind'] | 'gap'
+  text: string
+}
 
 const sizeOf = (value: Json): number => JSON.stringify(value).length
 
@@ -47,9 +52,9 @@ const lastOf = (text: string, length: number): string => {
 const AROUND = 80
 
 /** The words of two long texts that are different, with a little of the text around them. */
-export function wordsBetween(before: string, after: string, room: number): { words: StudioTextPiece[]; cut: boolean } {
+export function wordsBetween(before: string, after: string, room: number): { words: ShownPiece[]; cut: boolean } {
   const pieces = changedWords(before, after)
-  const words: StudioTextPiece[] = []
+  const words: ShownPiece[] = []
   let left = room
   for (const [index, piece] of pieces.entries()) {
     if (left <= 0) return { words: [...words, { kind: 'gap', text: '' }], cut: true }

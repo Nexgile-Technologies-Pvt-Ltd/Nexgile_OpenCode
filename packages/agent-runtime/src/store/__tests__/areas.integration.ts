@@ -421,6 +421,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   deleteRelease: { call: (tx, ids) => store.deleteRelease(tx, ids.otherReleaseId), answer: false },
   getActiveRelease: { call: (tx) => store.getActiveRelease(tx, 'refunds'), answer: null },
   listActiveReleases: { call: (tx) => store.listActiveReleases(tx), answer: [] },
+  listReleasesBefore: { call: (tx) => store.listReleasesBefore(tx), answer: [] },
   // attempts.ts and limits.ts
   addAttempt: { call: (tx, ids) => store.addAttempt(tx, attemptIn(ids.runId, 'new')), answer: 'refused' },
   findAttempt: { call: (tx) => store.findAttempt(tx, 'book-refund', 'key of sales'), answer: null },

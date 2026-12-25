@@ -1,0 +1,160 @@
+/** `releases/<release>`: who signed it, whether it can work here, what its tests say, and what it does that the active one does not. */
+import { useState } from 'react'
+import { Section } from '../../inbox/pages/parts.tsx'
+import type { AreaOfMe } from '../../pages/index.ts'
+import { useTimes } from '../../runs/pages/useTimes.ts'
+import { areaPath } from '../../state/address.ts'
+import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
+import { Button } from '../../ui/Button.tsx'
+import { Link } from '../../ui/Link.tsx'
+import { Notice } from '../../ui/Notice.tsx'
+import { visible } from '../../ui/outside.ts'
+import { KnownPart, Page } from '../../ui/Page.tsx'
+import type { Answer } from '../../api/client.ts'
+import { Comparison } from './Comparison.tsx'
+import { ActivateButton, DeleteButton, mayChangeReleases, RetireButton } from './ReleaseButtons.tsx'
+import { ReleaseState, whoIn } from './ReleaseList.tsx'
+import { StopButton } from './StopButton.tsx'
+import { maySetStops, StopsThatHold, useStops } from './StopsThatHold.tsx'
+
+type OneRelease = Answer<'releases.get'>
+const EVERY_MS = 10_000
+
+export function ReleasePage({ area, me, id }: { area: AreaOfMe; me: { id: string }; id: string }) {
+  const texts = useTexts()
+  const { t } = texts
+  const { address } = useConsole()
+  const known = useAnswer('releases.get', { params: { area: area.id, release: id } }, { every: EVERY_MS })
+  const release = known.data
+  const called = release ? `${visible(release.package)} ${release.version}` : ''
+  const others = useAnswer('releases.list', { params: { area: area.id }, query: { only: 'active', limit: 200 } }, { every: EVERY_MS })
+  const active = others.data?.releases.find((one) => one.package === release?.package) ?? null
+  const stops = useStops(area.id)
+  const holding = (stops.data?.stops ?? []).filter((stop) => stop.covers === 'release' && stop.id === id)
+  const refresh = (): void => {
+    void known.refresh()
+    void others.refresh()
+    void stops.refresh()
+  }
+  const mayChange = mayChangeReleases(area.roles)
+  return (
+    <Page
+      title={release ? called : t('agents.release.one')}
+      known={known}
+      actions={
+        release && maySetStops(area.roles) && <StopButton area={area.id} me={me} targets={[{ covers: 'release', id, name: t('agents.stop.covers.release', { name: called }), openRuns: release.openRuns }]} stops={stops} onStopped={refresh} />
+      }
+    >
+      {release && (
+        <div className="max-w-3xl space-y-6">
+          {holding.length > 0 && (
+            <Section title={t('agents.stops.ofAgent')}>
+              <StopsThatHold area={area} stops={holding} names={new Map([[`release:${id}`, called]])} onLifted={refresh} />
+            </Section>
+          )}
+          <Head release={release} />
+          <Missing release={release} />
+          {mayChange && others.data && (
+            <div className="flex flex-wrap gap-3">
+              {!release.isActive && release.state !== 'revoked' && (
+                <ActivateButton area={area.id} package={release.package} release={release} active={active} isBack={active?.before?.id === id} isMain onDone={refresh} />
+              )}
+              {release.state === 'installed' && <RetireButton area={area.id} package={release.package} release={release} isActive={release.isActive} openRuns={release.openRuns} onDone={refresh} />}
+              {!release.isActive && release.openRuns === 0 && <DeleteButton area={area.id} package={release.package} release={release} onDone={() => address.go(areaPath(area.id, 'releases'))} />}
+            </div>
+          )}
+          <Section title={t(release.isActive ? 'agents.changes.ofActive' : 'agents.changes')}>
+            {/* another comparison as soon as another one is active */}
+            <Comparison key={active?.id} area={area.id} release={id} from={release.isActive ? undefined : active?.id} />
+          </Section>
+          {release.tests?.result != null && <Report area={area.id} release={id} />}
+          <p className="border-t border-subtle pt-4">
+            <Link to={areaPath(area.id, 'releases')} className="underline underline-offset-2">
+              {t('agents.release.toList')}
+            </Link>
+          </p>
+        </div>
+      )}
+    </Page>
+  )
+}
+
+function Head({ release }: { release: OneRelease }) {
+  const { t } = useTexts()
+  const { activated, tests } = release
+  const moments = [release.signedAt, release.installedAt, activated?.at, tests?.testedAt].filter((at) => at != null).sort()
+  const times = useTimes(moments[0], moments.at(-1))
+  const rows: Array<[string, string]> = [
+    [t('agents.release.head.signed'), t('agents.release.by', { who: visible(release.signer), at: times.moment(release.signedAt) })],
+    [t('agents.release.head.installed'), t('agents.release.by', { who: whoIn(release.installedBy), at: times.moment(release.installedAt) })],
+    ...(activated ? [[t('agents.release.head.activated'), `${t('agents.release.by', { who: whoIn(activated.by), at: times.moment(activated.at) })}: ${visible(activated.reason)}`] as [string, string]] : []),
+    [t('agents.release.head.runs'), t('agents.release.open', { count: release.openRuns })],
+    [t('agents.release.head.tests'), tests === null ? t('agents.release.tests.notAsked') : tests.result === null ? t('agents.release.tests.none') : t(`agents.release.tests.${tests.result}`) + (tests.testedAt === null ? '' : ` · ${times.moment(tests.testedAt)}`)],
+  ]
+  return (
+    <section aria-label={t('agents.release.one')}>
+      <p className="mb-2">
+        <ReleaseState release={release} />
+      </p>
+      {release.stateReason && <p className="mb-3 break-words">{visible(release.stateReason)}</p>}
+      <dl className="divide-y divide-subtle rounded-lg border bg-paper text-label">
+        {rows.map(([name, value]) => (
+          <div key={name} className="grid gap-x-4 px-4 py-2 sm:grid-cols-[11rem_minmax(0,1fr)]">
+            <dt className="text-secondary">{name}</dt>
+            <dd className="break-words">{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  )
+}
+
+/** What stands in the way, before somebody presses the button. */
+function Missing({ release }: { release: OneRelease }) {
+  const { t, language } = useTexts()
+  const list = (names: readonly string[]): string => new Intl.ListFormat(language).format(names.map(visible))
+  const reasons = release.isActive ? [] : (release.tests?.reasons ?? [])
+  const says = [
+    ...(release.canBeOpened ? [] : [t('agents.release.refused.release_unusable')]),
+    ...(release.missingConnections.length > 0 ? [t('agents.release.missing.connections', { names: list(release.missingConnections) })] : []),
+    ...(release.missingModels.length > 0 ? [t('agents.release.missing.models', { names: list(release.missingModels) })] : []),
+    ...reasons.map(({ message }) => visible(message)),
+  ]
+  return (
+    <>
+      {says.length > 0 && (
+        <Notice kind="bad" title={t(release.isActive ? 'agents.release.missing.active' : 'agents.release.missing')}>
+          <ul className="ms-4 list-disc break-words">
+            {says.map((text) => (
+              <li key={text}>{text}</li>
+            ))}
+          </ul>
+        </Notice>
+      )}
+      {release.missingReserves.length > 0 && <Notice>{t('agents.release.missing.reserves', { names: list(release.missingReserves) })}</Notice>}
+    </>
+  )
+}
+
+/** Loaded when somebody asks for it: it can be long. */
+function Report({ area, release }: { area: string; release: string }) {
+  const { t } = useTexts()
+  const [isOpen, setOpen] = useState(false)
+  return (
+    <Section title={t('agents.report')}>
+      {isOpen ? <ReportText area={area} release={release} /> : <Button onClick={() => setOpen(true)}>{t('agents.report.show')}</Button>}
+    </Section>
+  )
+}
+
+function ReportText({ area, release }: { area: string; release: string }) {
+  const { t } = useTexts()
+  const known = useAnswer('releases.report', { params: { area, release } }, { every: 60 * 60_000 })
+  return (
+    <KnownPart known={known}>
+      <pre tabIndex={0} role="region" aria-label={t('agents.report')} className="max-h-[70vh] overflow-auto rounded-lg border bg-paper px-4 py-3 text-label whitespace-pre-wrap">
+        {known.data && visible(known.data.markdown)}
+      </pre>
+    </KnownPart>
+  )
+}

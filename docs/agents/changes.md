@@ -47,6 +47,7 @@ Null instead of a package is "not there": before the first version, everything i
 - **`before` and `after`** are the values. What holds when a field is left out stands there too: `people` goes from 1 to 2, also when
   nobody ever wrote the 1. `moved` has the place instead: in which list, and behind which step.
 - `changedWords(before, after)` gives the words of a long text that are different.
+- `shorten(value, room)` and `wordsBetween(before, after, room)` make the values short enough to send to a page: a new file can have 1 MB.
 
 ## How things are found
 

@@ -704,6 +704,7 @@ export interface ApiRoutes {
     }
     query: {
       package?: string
+      only?: "active"
       before?: string
       limit?: number
     }
@@ -732,6 +733,11 @@ export interface ApiRoutes {
             name: string | null
           }
           reason: string
+        } | null
+        before: {
+          id: string
+          version: string
+          state: "installed" | "retired" | "revoked"
         } | null
         openRuns: number
       }>
@@ -774,6 +780,11 @@ export interface ApiRoutes {
           }
           reason: string
         } | null
+        before: {
+          id: string
+          version: string
+          state: "installed" | "retired" | "revoked"
+        } | null
       }
       missingConnections: Array<string>
       missingModels: Array<string>
@@ -812,6 +823,11 @@ export interface ApiRoutes {
         }
         reason: string
       } | null
+      before: {
+        id: string
+        version: string
+        state: "installed" | "retired" | "revoked"
+      } | null
       openRuns: number
       needsConnections: Array<string>
       missingConnections: Array<string>
@@ -839,6 +855,49 @@ export interface ApiRoutes {
     body: undefined
     answer: {
       markdown: string
+    }
+  }
+  /** What this release does that another one does not, with what lets it do more first. Without `from`, the other one is the active release of the package; for the active one itself, the release that it replaced. */
+  'releases.changes': {
+    params: {
+      area: string
+      release: string
+    }
+    query: {
+      from?: string
+    }
+    body: undefined
+    answer: {
+      before: {
+        id: string
+        version: string
+      } | null
+      total: {
+        riskier: number
+        unclear: number
+        neutral: number
+        safer: number
+      }
+      changes: Array<{
+        key: string
+        kind: "added" | "removed" | "changed" | "moved" | "renamed"
+        risk: "riskier" | "unclear" | "neutral" | "safer"
+        part: string
+        id?: string
+        title?: string
+        inside: Array<{
+          what: string
+          id?: string
+          title?: string
+        }>
+        before?: unknown
+        after?: unknown
+        words?: Array<{
+          kind: "same" | "removed" | "added" | "gap"
+          text: string
+        }>
+        isCut: boolean
+      }>
     }
   }
   /** New runs of the package take this release from now on, and open runs stay with theirs. An older one is activated in the same way. `instead` is the id of the release that you saw as the active one, or null for none: when it is another one by now, nothing changes. */
@@ -877,6 +936,11 @@ export interface ApiRoutes {
           }
           reason: string
         } | null
+        before: {
+          id: string
+          version: string
+          state: "installed" | "retired" | "revoked"
+        } | null
       }
       before: {
         id: string
@@ -901,6 +965,11 @@ export interface ApiRoutes {
             name: string | null
           }
           reason: string
+        } | null
+        before: {
+          id: string
+          version: string
+          state: "installed" | "retired" | "revoked"
         } | null
       } | null
       missingReserves: Array<string>
@@ -944,6 +1013,11 @@ export interface ApiRoutes {
             name: string | null
           }
           reason: string
+        } | null
+        before: {
+          id: string
+          version: string
+          state: "installed" | "retired" | "revoked"
         } | null
       }
       openRuns: number
@@ -1209,6 +1283,11 @@ export interface ApiRoutes {
             name: string | null
           }
           reason: string
+        } | null
+        before: {
+          id: string
+          version: string
+          state: "installed" | "retired" | "revoked"
         } | null
       }
       missingConnections: Array<string>
@@ -3240,6 +3319,7 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'releases.install': { method: 'POST', path: '/api/v1/areas/{area}/releases', roles: ['operator'], file: 'application/gzip' },
   'releases.get': { method: 'GET', path: '/api/v1/areas/{area}/releases/{release}', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
   'releases.report': { method: 'GET', path: '/api/v1/areas/{area}/releases/{release}/report', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
+  'releases.changes': { method: 'GET', path: '/api/v1/areas/{area}/releases/{release}/changes', roles: ['builder', 'operator', 'auditor', 'administrator'] },
   'releases.activate': { method: 'POST', path: '/api/v1/areas/{area}/releases/{release}/activate', roles: ['operator'] },
   'releases.retire': { method: 'POST', path: '/api/v1/areas/{area}/releases/{release}/retire', roles: ['operator'] },
   'releases.delete': { method: 'POST', path: '/api/v1/areas/{area}/releases/{release}/delete', roles: ['operator'] },

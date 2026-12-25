@@ -16,6 +16,7 @@ import {
 } from '../store/index.ts'
 import { readReport, type TestReportFile, withDecisions } from '@nexgile/agent-spec/test-report'
 import { followRelease } from '../triggers/rows.ts'
+import { changesBetween, type ReleaseChanges } from './changes.ts'
 import { connectionsOf, modelsOf, problemsOf } from './check.ts'
 import { holdRuns, letRunsGoOn } from './held-runs.ts'
 import { passedWith, testsOf, type TestsOfRelease, type TestsReason } from './tests-of.ts'
@@ -29,6 +30,7 @@ const PAUSES_MS = [200, 1_000, 5_000]
 const MAY_PASS: ReadonlySet<string> = new Set(['busy', 'unreachable', 'too_slow'])
 
 type Verified = Extract<VerifyResult, { ok: true }>
+type OpenedRelease = Pick<Verified, 'package' | 'report'>
 
 export class StoredReleases implements Releases {
   /** By area and digest. What is behind a digest never changes. */
@@ -252,7 +254,7 @@ export class StoredReleases implements Releases {
   async tests(areaId: string, digest: string, isStepBack = false): Promise<TestsOfRelease | null> {
     if (this.options.isForTests(areaId)) return null
     const opened = await this.opened(areaId, digest)
-    return opened && testsOf({ report: opened.report, package: opened.model, digest, models: this.options.models(areaId), now: this.options.clock.now(), isStepBack })
+    return opened && testsOf({ report: opened.report, package: opened.package.model, digest, models: this.options.models(areaId), now: this.options.clock.now(), isStepBack })
   }
 
   /** The report as somebody can read it, also in an area for tests. Null: there is none, or nobody can read it. */
@@ -267,7 +269,7 @@ export class StoredReleases implements Releases {
     const name = JSON.stringify([areaId, digest, model])
     let known = this.keptReserves.get(name)
     if (!known) {
-      known = this.opened(areaId, digest).then((opened) => opened !== null && passedWith({ report: opened.report, package: opened.model, digest, now: this.options.clock.now() }, model))
+      known = this.opened(areaId, digest).then((opened) => opened !== null && passedWith({ report: opened.report, package: opened.package.model, digest, now: this.options.clock.now() }, model))
       this.keptReserves.set(name, known)
       known.catch(() => this.keptReserves.delete(name))
       if (this.keptReserves.size > MOST_KEPT) this.keptReserves.delete(this.keptReserves.keys().next().value!)
@@ -299,8 +301,14 @@ export class StoredReleases implements Releases {
     return told
   }
 
+  /** What the second release does that the first one does not. Null when one of them is not installed here, or cannot be read any more. */
+  async changes(areaId: string, before: string, after: string): Promise<ReleaseChanges | null> {
+    const [was, is] = [await this.opened(areaId, before), await this.opened(areaId, after)]
+    return was && is && changesBetween(was.package, is.package)
+  }
+
   /** Read anew from its archive: the report is not kept, because it can be large and is asked for rarely. */
-  private async opened(areaId: string, digest: string): Promise<{ model: AgentPackage; report?: Uint8Array } | null> {
+  private async opened(areaId: string, digest: string): Promise<OpenedRelease | null> {
     try {
       return await this.openArchive(areaId, digest)
     } catch (error) {
@@ -422,9 +430,9 @@ export class StoredReleases implements Releases {
     return made
   }
 
-  private read = async (areaId: string, digest: string): Promise<AgentPackage> => (await this.openArchive(areaId, digest)).model
+  private read = async (areaId: string, digest: string): Promise<AgentPackage> => (await this.openArchive(areaId, digest)).package.model
 
-  private async openArchive(areaId: string, digest: string): Promise<{ model: AgentPackage; report?: Uint8Array }> {
+  private async openArchive(areaId: string, digest: string): Promise<OpenedRelease> {
     const { store } = this.options
     const release = await store.inArea(areaId, (tx) => findReleaseByDigest(tx, digest), 'releases.open')
     if (!release) throw new CannotRun('The release of this run is not installed here any more.')
@@ -436,7 +444,7 @@ export class StoredReleases implements Releases {
     if (!opened.ok) throw new CannotRun(`${called} cannot be opened: ${opened.message}`)
     const found = 'statement' in opened ? opened.statement.digest : opened.digest
     if (found !== digest) throw new CannotRun(`The files of ${called} are not the ones that this run was started with.`)
-    return { model: opened.package.model, ...('report' in opened && opened.report ? { report: opened.report } : {}) }
+    return { package: opened.package, ...('report' in opened && opened.report ? { report: opened.report } : {}) }
   }
 
   /** What the area does not have now for this release. Null: it cannot be read any more. */

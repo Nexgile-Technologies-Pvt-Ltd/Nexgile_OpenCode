@@ -1,7 +1,8 @@
 /** Releases of an area: install, activate, step back, retire, delete (RTM-6). docs/agents/releases.md says what each of them means. */
+import { CHANGE_KINDS, RISKS } from '@nexgile/agent-spec/changes'
 import { explainReport } from '@nexgile/agent-spec/test-report'
 import { LARGEST_RELEASE, type ChangeRefusal, type InstallRefusal, type InstallResult, type Refused, type ReleaseProblem } from '@nexgile/agent-runtime/releases'
-import { countOpenRuns, getRelease, listActiveReleases, listReleases, namesOfIds, releaseSpace, ROLES, type ActiveRelease, type AreaTx, type ReleaseRow } from '@nexgile/agent-runtime/store'
+import { countOpenRuns, getActiveRelease, getRelease, listActiveReleases, listReleases, listReleasesBefore, namesOfIds, releaseSpace, ROLES, type ActiveRelease, type AreaTx, type ReleaseRow } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { actorOf } from '../http/caller.ts'
 import { HttpError, type HttpErrorCode } from '../http/errors.ts'
@@ -29,6 +30,8 @@ const Release = z.object({
   /** New runs take this one. */
   isActive: z.boolean(),
   activated: z.object({ at: Time, by: Whom, reason: z.string() }).nullable(),
+  /** Of the active one: the release that it replaced. Null: it was the first, or the one before is deleted. */
+  before: z.object({ id: Id, version: z.string(), state: z.enum(['installed', 'retired', 'revoked']) }).nullable(),
 })
 
 const Missing = {
@@ -63,12 +66,14 @@ async function described(tx: AreaTx, releases: readonly ReleaseRow[]): Promise<A
   const active = new Map<string, ActiveRelease>((await listActiveReleases(tx)).map((one) => [one.releaseId, one]))
   const ids = [...new Set(releases.flatMap(({ id, installedBy }) => [installedBy, active.get(id)?.activatedBy ?? installedBy]))]
   const names = await namesOfIds(tx, { people: ids, keys: ids })
+  const previous = new Map(releases.some(({ id }) => active.has(id)) ? (await listReleasesBefore(tx)).map(({ package: name, ...one }) => [name, one]) : [])
   const whom = (id: string) => ({ id, name: names.people[id] ?? names.keys[id] ?? null })
   return releases.map(({ id, package: name, version, digest, signer, signedAt, state, stateReason, installedAt, installedBy, archive }) => {
     const since = active.get(id)
     return {
       id, package: name, version, digest, signer, signedAt, state, stateReason, installedAt, installedBy: whom(installedBy), bytes: archive.size,
       isActive: since !== undefined, activated: since ? { at: since.activatedAt, by: whom(since.activatedBy), reason: since.reason } : null,
+      before: (since && previous.get(name)) ?? null,
     }
   })
 }
@@ -119,11 +124,11 @@ export const releaseRoutes = [
     path: '/api/v1/areas/:area/releases',
     who: { kind: 'roles', roles: ROLES },
     summary: 'The installed releases, the newest first, with the number of their open runs, and the space that all of them take.',
-    query: z.object({ package: Id.optional(), /** `next` of the page before. */ before: Cursor.optional(), limit: z.coerce.number().int().min(1).max(200).default(50) }),
+    query: z.object({ package: Id.optional(), /** `active`: only those that new runs take. */ only: z.enum(['active']).optional(), /** `next` of the page before. */ before: Cursor.optional(), limit: z.coerce.number().int().min(1).max(200).default(50) }),
     answer: z.object({ releases: z.array(Release.extend({ openRuns: z.int() })), next: z.string().nullable(), space: z.object({ releases: z.int(), bytes: z.int() }) }),
-    handle: ({ runtime, area, query: { package: name, before, limit } }) =>
+    handle: ({ runtime, area, query: { package: name, only, before, limit } }) =>
       runtime.store.inArea(area, async (tx) => {
-        const rows = await listReleases(tx, { limit, ...(name === undefined ? {} : { package: name }), ...(before ? { before: { installedAt: before.at, id: before.id } } : {}) })
+        const rows = await listReleases(tx, { limit, isActive: only === 'active', ...(name === undefined ? {} : { package: name }), ...(before ? { before: { installedAt: before.at, id: before.id } } : {}) })
         const last = rows.length === limit ? rows.at(-1) : undefined
         const shown = await described(tx, rows)
         return { releases: shown.map((release, index) => ({ ...release, openRuns: rows[index]!.openRuns })), next: last ? cursorOf(last.installedAt, last.id) : null, space: await releaseSpace(tx) }
@@ -163,6 +168,52 @@ export const releaseRoutes = [
       const report = await runtime.releases.report(area, found.digest)
       if (!report) throw refused({ reason: 'not_found', message: 'This release has no test report that can be read.' })
       return { markdown: explainReport(report) }
+    },
+  }),
+  route({
+    id: 'releases.changes',
+    method: 'GET',
+    path: '/api/v1/areas/:area/releases/:release/changes',
+    who: { kind: 'roles', roles: ['builder', 'operator', 'auditor', 'administrator'] },
+    summary: 'What this release does that another one does not, with what lets it do more first. Without `from`, the other one is the active release of the package; for the active one itself, the release that it replaced.',
+    params: Path,
+    query: z.object({ from: Id.optional() }),
+    errors: ['conflict'],
+    answer: z.object({
+      /** Null: there is nothing to compare it with, so `changes` is empty. */
+      before: z.object({ id: Id, version: z.string() }).nullable(),
+      total: z.object({ riskier: z.int(), unclear: z.int(), neutral: z.int(), safer: z.int() }),
+      /** `docs/agents/changes.md` has every `key`. At most 300. */
+      changes: z.array(z.object({
+        key: z.string(),
+        kind: z.enum(CHANGE_KINDS),
+        risk: z.enum(RISKS),
+        part: z.string(),
+        id: z.string().optional(),
+        title: z.string().optional(),
+        /** From the outside to the inside: the step, then the field of its form. */
+        inside: z.array(z.object({ what: z.string(), id: z.string().optional(), title: z.string().optional() })),
+        before: z.unknown().optional(),
+        after: z.unknown().optional(),
+        /** Of a long text, in place of the two values. `gap`: words that are the same on both sides. */
+        words: z.array(z.object({ kind: z.enum(['same', 'removed', 'added', 'gap']), text: z.string() })).optional(),
+        /** More is different than what stands here. */
+        isCut: z.boolean(),
+      })),
+    }),
+    handle: async ({ runtime, area, params, query: { from } }) => {
+      const [release, before] = await runtime.store.inArea(area, async (tx) => {
+        const found = await getRelease(tx, params.release)
+        if (!found) return [null, null]
+        const active = (await getActiveRelease(tx, found.package))?.releaseId
+        const other = from ?? (active === found.id ? (await listReleasesBefore(tx)).find(({ package: name }) => name === found.package)?.id : active)
+        return [found, other === undefined ? null : await getRelease(tx, other)]
+      }, 'releases.changes')
+      if (!release || (from !== undefined && before?.package !== release.package)) throw refused({ reason: 'not_found', message: 'There is no such release of this package in this area.' })
+      if (!before) return { before: null, total: { riskier: 0, unclear: 0, neutral: 0, safer: 0 }, changes: [] }
+      const compared = await runtime.releases.changes(area, before.digest, release.digest)
+      if (!compared) throw refused({ reason: 'release_unusable', message: 'One of the two releases cannot be read any more, so nobody can say what is different.' })
+      return { before: { id: before.id, version: before.version }, ...compared }
     },
   }),
   route({

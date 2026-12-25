@@ -5268,6 +5268,17 @@
             }
           },
           {
+            "name": "only",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "active"
+              ]
+            }
+          },
+          {
             "name": "before",
             "in": "query",
             "required": false,
@@ -5415,6 +5426,41 @@
                               }
                             ]
                           },
+                          "before": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 200,
+                                    "pattern": "^\\P{Cc}*$"
+                                  },
+                                  "version": {
+                                    "type": "string"
+                                  },
+                                  "state": {
+                                    "type": "string",
+                                    "enum": [
+                                      "installed",
+                                      "retired",
+                                      "revoked"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "version",
+                                  "state"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "openRuns": {
                             "type": "integer",
                             "minimum": -9007199254740991,
@@ -5435,6 +5481,7 @@
                           "bytes",
                           "isActive",
                           "activated",
+                          "before",
                           "openRuns"
                         ],
                         "additionalProperties": false
@@ -5699,6 +5746,41 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "before": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 200,
+                                  "pattern": "^\\P{Cc}*$"
+                                },
+                                "version": {
+                                  "type": "string"
+                                },
+                                "state": {
+                                  "type": "string",
+                                  "enum": [
+                                    "installed",
+                                    "retired",
+                                    "revoked"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "version",
+                                "state"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         }
                       },
                       "required": [
@@ -5714,7 +5796,8 @@
                         "installedBy",
                         "bytes",
                         "isActive",
-                        "activated"
+                        "activated",
+                        "before"
                       ],
                       "additionalProperties": false
                     },
@@ -5871,6 +5954,41 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "before": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 200,
+                                  "pattern": "^\\P{Cc}*$"
+                                },
+                                "version": {
+                                  "type": "string"
+                                },
+                                "state": {
+                                  "type": "string",
+                                  "enum": [
+                                    "installed",
+                                    "retired",
+                                    "revoked"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "version",
+                                "state"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         }
                       },
                       "required": [
@@ -5886,7 +6004,8 @@
                         "installedBy",
                         "bytes",
                         "isActive",
-                        "activated"
+                        "activated",
+                        "before"
                       ],
                       "additionalProperties": false
                     },
@@ -6172,6 +6291,41 @@
                         }
                       ]
                     },
+                    "before": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200,
+                              "pattern": "^\\P{Cc}*$"
+                            },
+                            "version": {
+                              "type": "string"
+                            },
+                            "state": {
+                              "type": "string",
+                              "enum": [
+                                "installed",
+                                "retired",
+                                "revoked"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "version",
+                            "state"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "openRuns": {
                       "type": "integer",
                       "minimum": -9007199254740991,
@@ -6290,6 +6444,7 @@
                     "bytes",
                     "isActive",
                     "activated",
+                    "before",
                     "openRuns",
                     "needsConnections",
                     "missingConnections",
@@ -6505,6 +6660,306 @@
         ]
       }
     },
+    "/api/v1/areas/{area}/releases/{release}/changes": {
+      "get": {
+        "operationId": "releases.changes",
+        "summary": "What this release does that another one does not, with what lets it do more first. Without `from`, the other one is the active release of the package; for the active one itself, the release that it replaced.",
+        "description": "Needs the role builder or operator or auditor or administrator in the area.",
+        "parameters": [
+          {
+            "name": "area",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "release",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^\\P{Cc}*$"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "pattern": "^\\P{Cc}*$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "before": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200,
+                              "pattern": "^\\P{Cc}*$"
+                            },
+                            "version": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "version"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "total": {
+                      "type": "object",
+                      "properties": {
+                        "riskier": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "unclear": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "neutral": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "safer": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "riskier",
+                        "unclear",
+                        "neutral",
+                        "safer"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "changes": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "added",
+                              "removed",
+                              "changed",
+                              "moved",
+                              "renamed"
+                            ]
+                          },
+                          "risk": {
+                            "type": "string",
+                            "enum": [
+                              "riskier",
+                              "unclear",
+                              "neutral",
+                              "safer"
+                            ]
+                          },
+                          "part": {
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "inside": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "what": {
+                                  "type": "string"
+                                },
+                                "id": {
+                                  "type": "string"
+                                },
+                                "title": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "what"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "before": {},
+                          "after": {},
+                          "words": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "same",
+                                    "removed",
+                                    "added",
+                                    "gap"
+                                  ]
+                                },
+                                "text": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "text"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "isCut": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "key",
+                          "kind",
+                          "risk",
+                          "part",
+                          "inside",
+                          "isCut"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "before",
+                    "total",
+                    "changes"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "bad_request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "not_signed_in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "internal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "accessKey": []
+          }
+        ],
+        "x-roles": [
+          "builder",
+          "operator",
+          "auditor",
+          "administrator"
+        ]
+      }
+    },
     "/api/v1/areas/{area}/releases/{release}/activate": {
       "post": {
         "operationId": "releases.activate",
@@ -6688,6 +7143,41 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "before": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 200,
+                                  "pattern": "^\\P{Cc}*$"
+                                },
+                                "version": {
+                                  "type": "string"
+                                },
+                                "state": {
+                                  "type": "string",
+                                  "enum": [
+                                    "installed",
+                                    "retired",
+                                    "revoked"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "version",
+                                "state"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         }
                       },
                       "required": [
@@ -6703,7 +7193,8 @@
                         "installedBy",
                         "bytes",
                         "isActive",
-                        "activated"
+                        "activated",
+                        "before"
                       ],
                       "additionalProperties": false
                     },
@@ -6825,6 +7316,41 @@
                                   "type": "null"
                                 }
                               ]
+                            },
+                            "before": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 200,
+                                      "pattern": "^\\P{Cc}*$"
+                                    },
+                                    "version": {
+                                      "type": "string"
+                                    },
+                                    "state": {
+                                      "type": "string",
+                                      "enum": [
+                                        "installed",
+                                        "retired",
+                                        "revoked"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "version",
+                                    "state"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
                             }
                           },
                           "required": [
@@ -6840,7 +7366,8 @@
                             "installedBy",
                             "bytes",
                             "isActive",
-                            "activated"
+                            "activated",
+                            "before"
                           ],
                           "additionalProperties": false
                         },
@@ -7160,6 +7687,41 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "before": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 200,
+                                  "pattern": "^\\P{Cc}*$"
+                                },
+                                "version": {
+                                  "type": "string"
+                                },
+                                "state": {
+                                  "type": "string",
+                                  "enum": [
+                                    "installed",
+                                    "retired",
+                                    "revoked"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "version",
+                                "state"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         }
                       },
                       "required": [
@@ -7175,7 +7737,8 @@
                         "installedBy",
                         "bytes",
                         "isActive",
-                        "activated"
+                        "activated",
+                        "before"
                       ],
                       "additionalProperties": false
                     },
@@ -9513,6 +10076,41 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "before": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 200,
+                                  "pattern": "^\\P{Cc}*$"
+                                },
+                                "version": {
+                                  "type": "string"
+                                },
+                                "state": {
+                                  "type": "string",
+                                  "enum": [
+                                    "installed",
+                                    "retired",
+                                    "revoked"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "version",
+                                "state"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         }
                       },
                       "required": [
@@ -9528,7 +10126,8 @@
                         "installedBy",
                         "bytes",
                         "isActive",
-                        "activated"
+                        "activated",
+                        "before"
                       ],
                       "additionalProperties": false
                     },
@@ -9685,6 +10284,41 @@
                               "type": "null"
                             }
                           ]
+                        },
+                        "before": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 200,
+                                  "pattern": "^\\P{Cc}*$"
+                                },
+                                "version": {
+                                  "type": "string"
+                                },
+                                "state": {
+                                  "type": "string",
+                                  "enum": [
+                                    "installed",
+                                    "retired",
+                                    "revoked"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "version",
+                                "state"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
                         }
                       },
                       "required": [
@@ -9700,7 +10334,8 @@
                         "installedBy",
                         "bytes",
                         "isActive",
-                        "activated"
+                        "activated",
+                        "before"
                       ],
                       "additionalProperties": false
                     },

@@ -59,7 +59,7 @@ test('a build server installs a release and does it again; an operator sets the 
   expect(first.body).toEqual({
     release: {
       id: expect.any(String), package: 'refund', version: '2.0.0', digest: expect.stringMatching(/^[0-9a-f]{64}$/), signer: 'Test', signedAt: '2026-12-20T10:00:00.000Z', state: 'installed', stateReason: null,
-      installedAt: expect.any(String), installedBy: { id: server.id, name: 'operator of finance' }, bytes: file.length, isActive: false, activated: null,
+      installedAt: expect.any(String), installedBy: { id: server.id, name: 'operator of finance' }, bytes: file.length, isActive: false, activated: null, before: null,
     },
     missingConnections: ['ledgerly'], missingModels: [], missingReserves: ['reserve'],
   })
@@ -204,6 +204,58 @@ const sayGo = (amount: string, eventId: string) => new StoredEventWaits(program.
 /** The row of the table that has decided, out of the record of the run. */
 const rowOf = async (runId: string): Promise<string | null | undefined> =>
   (await program.runtime.record.read({ areaId: 'finance', runId, after: 0, limit: 50 })).flatMap(({ event }) => (event.type === 'rule.decided' ? [event.row] : []))[0]
+
+test('what a release does that the active one does not, with what lets it do more first; the active one says what it replaced', async () => {
+  const text = (files: Map<string, Uint8Array>, path: string, change: (text: string) => string) => files.set(path, new TextEncoder().encode(change(new TextDecoder().decode(files.get(path)))))
+  const files = (more: (files: Map<string, Uint8Array>) => void = () => {}) => {
+    const all = new Map(refundFiles())
+    text(all, 'agent-package.yaml', (yaml) => yaml.replace(/^name: .*$/m, 'name: compared'))
+    more(all)
+    return all
+  }
+  const install = async (version: string, more?: (files: Map<string, Uint8Array>) => void): Promise<string> => (await call(program, operator, 'POST', at, await newRelease({ version, files: files(more) }))).body.release.id
+  const changes = (id: string, query = '', who = auditor) => call(program, who, 'GET', `${at}/${id}/changes${query}`)
+  const activate = async (id: string) => expect((await call(program, operator, 'POST', `${at}/${id}/activate`, { reason: 'Next' })).status).toBe(200)
+  const words = 'Take only what the letter says. '.repeat(20)
+  const first = await install('1.0.0', (all) => text(all, 'agents/letter-reader.yaml', (yaml) => yaml.replace(/^role: .*$/m, `role: "${words}Then stop."`)))
+  const second = await install('1.1.0', (all) => {
+    text(all, 'agents/letter-reader.yaml', (yaml) => yaml.replace(/^role: .*$/m, `role: "${words}Then wait."`))
+    text(all, 'ontology/actions/book-refund.yaml', (yaml) => yaml.replace('max: "5000.00"', 'max: "8000.00"').replace(/quote: [^}]*/, 'quote: "Words that not everybody may read" '))
+  })
+  await inFinance((tx) => putConnection(tx, { name: 'ledgerly', kind: 'openapi', settings: {}, by: 'olga', at: quick.now() }))
+  // nothing is active yet, so there is nothing to compare it with
+  expect((await changes(first)).body).toEqual({ before: null, total: { riskier: 0, unclear: 0, neutral: 0, safer: 0 }, changes: [] })
+  await activate(first)
+  expect((await changes(first)).body.before).toBeNull()
+
+  const { status, body } = await changes(second)
+  expect(status).toBe(200)
+  expect(body.before).toEqual({ id: first, version: '1.0.0' })
+  expect(body.total).toEqual({ riskier: 1, unclear: 0, neutral: 2, safer: 0 })
+  expect(body.changes[0]).toMatchObject({ key: 'action.limit', kind: 'changed', risk: 'riskier', part: 'actions', id: 'book-refund', title: 'Book a refund', inside: [], before: { max: '5000.00' }, after: { max: '8000.00' }, isCut: false })
+  // of a long text only the words, and never the words of a source
+  expect(body.changes.find(({ key }: { key: string }) => key === 'agent.role')).toMatchObject({ words: [{ kind: 'gap' }, { kind: 'same' }, { kind: 'removed', text: 'stop' }, { kind: 'added', text: 'wait' }, { kind: 'same', text: '.' }] })
+  expect(body.changes.map(({ key }: { key: string }) => key).sort()).toEqual(['action.limit', 'agent.role', 'entry.source'])
+  expect(JSON.stringify(body)).not.toContain('not everybody')
+
+  // back is the same way, and the page knows which one was active before
+  await activate(second)
+  const [active] = (await call(program, auditor, 'GET', `${at}?only=active&package=compared`)).body.releases
+  expect(active).toMatchObject({ id: second, before: { id: first, version: '1.0.0', state: 'installed' } })
+  expect((await changes(first)).body).toMatchObject({ before: { id: second, version: '1.1.0' }, total: { riskier: 0, safer: 1 }, changes: [{ key: 'action.limit', risk: 'safer', before: { max: '8000.00' }, after: { max: '5000.00' } }, {}, {}] })
+  expect((await changes(second)).body).toMatchObject({ before: { id: first }, total: { riskier: 1 } })
+  await activate(first)
+  expect((await call(program, auditor, 'GET', `${at}/${first}`)).body.before).toEqual({ id: second, version: '1.1.0', state: 'installed' })
+  expect((await changes(second, `?from=${second}`)).body).toMatchObject({ before: { id: second }, changes: [] })
+
+  const other = (await call(program, operator, 'POST', at, await newRelease())).body.release.id
+  expect((await changes(second, `?from=${other}`)).status).toBe(404)
+  expect((await changes(second, '?from=gone')).status).toBe(404)
+  expect((await changes('gone')).status).toBe(404)
+  await t.owner`update releases set archive_digest = ${'0'.repeat(64)} where id = ${first}`
+  expect(await changes(second)).toMatchObject({ status: 409, body: { error: { reason: 'release_unusable' } } })
+  await t.owner`delete from active_releases where package = 'compared'`
+})
 
 test('a run of the program takes its steps from the installed release, and its page has their names', async () => {
   const releaseId = await installedRelease(program, { version: '5.0.0', add: { 'workflows/short.yaml': SHORT } })

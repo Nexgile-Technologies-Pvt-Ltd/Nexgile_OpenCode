@@ -72,6 +72,19 @@ One agent (`agents/<package>/<agent>`) shows what it may do, in sentences made f
 
 `ReasonDialog` in `src/ui` is the button with the question. Use it for everything that needs a reason and a confirmation.
 
+## Releases
+
+The page **Releases** (`areas/<area>/releases`), for operators, auditors, builders and administrators, says which release of each package works now, since when, who activated it and why, and which one it replaced. Below stand all that are installed. Operators install one here from a file, or take one that [Studio](connect-studio.md) has released for this Runtime.
+
+One release (`releases/<release>`) shows who signed it, what its tests say, and what stands in the way of activating it here. Then it says what it does that the active one does not, in words and with both values: first what lets the agents do more or lets fewer people look at it, then what lets them do less, and folded in what is only different. For the active release itself, the other one is the release that it replaced.
+
+- **Activate** shows this comparison again, beside the reason and the confirmation. It says how many open runs stay with the old release.
+- **Step back to 1.0.3** stands beside each active release, and in one click and one confirmation goes back to the one before it. It shows what that changes in the same way.
+- When another operator was faster, nothing changes. The page says so, and compares with the release that is active now.
+- **Retire** and **Delete** say what they mean for open runs. [releases.md](releases.md) has the rules.
+
+The name of each kind of change is a text of the Console, `agents.change.<key>`, with the keys of [changes.md](changes.md). A new field of the package format needs one in each language, and `changes.test.ts` says so.
+
 ## Inbox
 
 The page **Inbox** (`areas/<area>/inbox`) lists what waits for the person, the next deadline first, 50 at a time. The filters stand in the address: asked by name or by one of their roles, approvals or questions, and how near the deadline is. New entries wait behind a button (**Show 2 new entries**), and what somebody else has decided stays in its place and says so, so nothing moves under the eyes. For a person with only a role of a package, such as `finance-lead`, it is the first page. Above the list stand [results that nobody knows](#a-result-that-nobody-knows) [changed tools](#changed-tools) and changed sources of the business map ([map-watch.md](map-watch.md)) that wait for this person.

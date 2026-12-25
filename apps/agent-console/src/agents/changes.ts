@@ -1,0 +1,83 @@
+/**
+ * What a release does that another one does not, in the words of the reader. `describeChanges` (docs/agents/changes.md) says what is
+ * different, with a key; `agents.change.<key>` is its name, and a test goes through all keys of `CHANGE_KEYS`.
+ */
+import type { Answer } from '../api/client.ts'
+import { LOCALES, type TextKey, type Texts } from '../i18n/index.ts'
+import { moneyIn } from '../inbox/money.ts'
+import { roleName } from '../inbox/words.ts'
+import { visible } from '../ui/outside.ts'
+import { limitText, type Limit } from './words.ts'
+
+export type ReleaseChange = Answer<'releases.changes'>['changes'][number]
+
+export interface ChangeWords {
+  /** `Action “Book a refund” › Step “Pay”` */
+  where: string
+  /** `Limit`, `New: Step “Pay”` */
+  what: string
+  before: string | null
+  after: string | null
+}
+
+const PART_THINGS: Readonly<Record<string, string>> = { actions: 'action', agents: 'agent', connections: 'connection', links: 'link', manifest: 'manifest', models: 'model', objects: 'object', policies: 'policy', reads: 'read', rules: 'rule', skills: 'skill', tests: 'test', workflows: 'workflow' }
+/** A thing inside a file, by the key under which its name stands. The rest are fields of something. */
+const INSIDE_THINGS: Readonly<Record<string, string>> = { step: 'step', trigger: 'trigger', branch: 'branch', row: 'row', form_field: 'form_field', connection: 'connection', model: 'model', statement: 'policy.statement' }
+
+/** While a Runtime is replaced, a newer one can answer an older page: then the key itself stands there. */
+const nameOf = ({ t, language }: Texts, key: string): string => (Object.hasOwn(LOCALES[language], `agents.change.${key}`) ? t(`agents.change.${key}` as TextKey) : key)
+
+const called = (texts: Texts, key: string, name: string | undefined): string => (name ? texts.t('agents.change.called', { thing: nameOf(texts, key), name: visible(name) }) : nameOf(texts, key))
+
+export function changeWords(texts: Texts, change: ReleaseChange): ChangeWords {
+  const { t } = texts
+  const { key, kind, part, id, title, inside, before, after, words } = change
+  const things = [called(texts, PART_THINGS[part] ?? part, title ?? id), ...inside.map((one) => called(texts, INSIDE_THINGS[one.what] ?? 'data.field', one.title ?? one.id))]
+  // something that came or went is the last thing itself, and what holds it stands before it
+  const isThing = !key.includes('.') || (kind !== 'changed' && inside.length > 0 && ['policy.statement', 'data.field', 'agent.input', 'action.output'].includes(key))
+  const what = isThing ? things.pop()! : nameOf(texts, key)
+  const said = kind === 'changed' ? what : t(`agents.change.did.${kind}`, { what })
+  const shows = !words && !(isThing && kind !== 'moved' && kind !== 'renamed')
+  return { where: things.join(' › '), what: said, before: shows && before !== undefined ? valueText(texts, before) : null, after: shows && after !== undefined ? valueText(texts, after) : null }
+}
+
+const UNITS: Readonly<Record<string, string>> = { s: 'second', m: 'minute', h: 'hour', d: 'day' }
+const tagOf = ({ language }: Texts): string => (language === 'en' ? 'en-GB' : 'de-DE')
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
+
+/** A value as it is in the package, with money, limits, times and people in words. */
+export function valueText(texts: Texts, value: unknown): string {
+  const { t, language } = texts
+  if (value === null || value === undefined || value === '') return t('agents.change.value.nothing')
+  if (typeof value === 'boolean') return t(value ? 'agents.change.value.yes' : 'agents.change.value.no')
+  if (typeof value === 'number') return new Intl.NumberFormat(tagOf(texts), { maximumFractionDigits: 20 }).format(value)
+  if (typeof value === 'string') {
+    const [, count, unit] = /^(\d{1,9})([smhd])$/.exec(value) ?? []
+    if (count && unit) return new Intl.NumberFormat(tagOf(texts), { style: 'unit', unit: UNITS[unit]!, unitDisplay: 'long' }).format(Number(count))
+    if (value.startsWith('role:')) return t('agents.change.value.role', { role: roleName(texts, value.slice('role:'.length)) })
+    return visible(value)
+  }
+  if (Array.isArray(value)) return value.length === 0 ? t('agents.change.value.nothing') : value.map((one) => valueText(texts, one)).join(', ')
+  if (!isObject(value)) return String(value)
+  const fields = Object.entries(value)
+  const { amount, currency, max, per } = value
+  if (fields.length === 2 && typeof amount === 'string' && typeof currency === 'string') return moneyIn(language, { value: amount, currency })
+  if (typeof max !== 'undefined' && typeof per === 'string' && typeof value.for === 'string' && ('sum_of' in value || 'count_of' in value)) return limitText(texts, { per, for: value.for, max: String(max), currency: typeof currency === 'string' ? currency : null } as Limit)
+  if ('behind' in value || 'in' in value || 'list' in value) return standing(texts, value)
+  if (fields.length === 0) return t('agents.change.value.first')
+  return fields.map(([name, one]) => `${visible(name)}: ${isObject(one) ? `(${valueText(texts, one)})` : valueText(texts, one)}`).join(', ')
+}
+
+/** Where a step or a row stands: behind which other one, and inside of what. */
+function standing(texts: Texts, value: Record<string, unknown>): string {
+  const thing = (one: unknown): string | null => (isObject(one) ? called(texts, INSIDE_THINGS[String(one.what)] ?? 'data.field', String(one.title ?? one.id ?? '')) : null)
+  const [behind, inside] = [thing(value.behind), thing(value.in)]
+  return [behind === null ? texts.t('agents.change.value.first') : texts.t('agents.change.value.behind', { thing: behind }), ...(inside === null ? [] : [inside])].join(', ')
+}
+
+/** Why the Runtime said no to something with a release, in words of the Console: `reason` of the answer (docs/agents/releases.md). */
+const REFUSALS = new Set([
+  'another_is_active', 'bad_signature', 'digest_differs', 'format_too_new', 'in_use', 'key_expired', 'key_revoked', 'missing_connections', 'missing_models', 'not_a_release', 'package_invalid', 'release_revoked', 'release_unusable', 'taken_back', 'test_report_missing',
+  'tests_not_passed', 'unknown_key', 'version_taken',
+])
+export const refusalText = ({ t }: Texts, reason: string | null): string | null => (reason !== null && REFUSALS.has(reason) ? t(`agents.release.refused.${reason}` as TextKey) : null)

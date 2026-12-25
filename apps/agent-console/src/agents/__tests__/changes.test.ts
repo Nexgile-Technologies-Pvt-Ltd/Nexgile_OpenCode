@@ -1,0 +1,57 @@
+import { expect, test } from 'bun:test'
+import { CHANGE_KEYS } from '@nexgile/agent-spec/changes'
+import type { ChangeRefusal, InstallRefusal } from '@nexgile/agent-runtime/releases'
+import { LANGUAGES, LOCALES, textsOf } from '../../i18n/index.ts'
+import { changeWords, refusalText, valueText, type ReleaseChange } from '../changes.ts'
+
+const en = textsOf('en')
+const de = textsOf('de')
+const plain = (text: string | null): string | null => text && text.replace(/\u00a0/g, ' ')
+const CHANGE: ReleaseChange = { key: 'action.limit', kind: 'changed', risk: 'riskier', part: 'actions', id: 'book-refund', title: 'Book a refund', inside: [], before: { sum_of: '${input.amount}', currency: 'EUR', max: '5000.00', per: 'day', for: 'agent' }, after: { sum_of: '${input.amount}', currency: 'EUR', max: '8000.00', per: 'day', for: 'agent' }, isCut: false }
+const PAY = { what: 'step', id: 'pay', title: 'Pay it back' }
+
+test('everything that can be different in a package has a name in each language, and no name is left over', () => {
+  for (const language of LANGUAGES) {
+    const names = Object.keys(LOCALES[language]).filter((key) => key.startsWith('agents.change.') && !/^agents\.change\.(?:did|value)\.|^agents\.change\.called$/.test(key))
+    expect(names.map((name) => name.slice('agents.change.'.length)).sort()).toEqual(CHANGE_KEYS.map(({ key }) => key).sort())
+  }
+})
+
+test('a change in words: where it is, what is different, and both values', () => {
+  const words = changeWords(en, CHANGE)
+  expect({ ...words, before: plain(words.before), after: plain(words.after) }).toEqual({ where: 'Action “Book a refund”', what: 'Limit', before: 'At most EUR 5,000.00 a day, for each agent.', after: 'At most EUR 8,000.00 a day, for each agent.' })
+  expect(plain(changeWords(de, CHANGE).after)).toBe('Höchstens 8.000,00 EUR am Tag, für jeden Agenten.')
+  expect(changeWords(en, { ...CHANGE, key: 'step.deadline', part: 'workflows', id: 'refund', title: 'Refund', inside: [PAY], before: '48h', after: '3d' })).toEqual({ where: 'Workflow “Refund” › Step “Pay it back”', what: 'Deadline', before: '48 hours', after: '3 days' })
+  // a value that came or went stands on one side only
+  expect(changeWords(en, { ...CHANGE, key: 'agent.tools', kind: 'added', part: 'agents', id: 'clerk', title: 'Clerk', before: undefined, after: 'action:book-refund' })).toEqual({ where: 'Agent “Clerk”', what: 'New: Tool', before: null, after: 'action:book-refund' })
+})
+
+test('a thing that came, went or moved is named itself, and its whole content is not poured out', () => {
+  const step = { ...CHANGE, key: 'step', part: 'workflows', id: 'refund', title: 'Refund', inside: [PAY] }
+  expect(changeWords(en, { ...step, kind: 'added', before: undefined, after: { id: 'pay' } })).toEqual({ where: 'Workflow “Refund”', what: 'New: Step “Pay it back”', before: null, after: null })
+  expect(changeWords(en, { ...step, kind: 'removed', before: { id: 'pay' }, after: undefined })).toEqual({ where: 'Workflow “Refund”', what: 'Gone: Step “Pay it back”', before: null, after: null })
+  expect(changeWords(en, { ...step, kind: 'renamed', before: 'pay', after: 'pay-back' })).toEqual({ where: 'Workflow “Refund”', what: 'Has another id now: Step “Pay it back”', before: 'pay', after: 'pay-back' })
+  expect(changeWords(en, { ...step, kind: 'moved', before: {}, after: { behind: { what: 'step', id: 'ask', title: 'Ask' }, in: { what: 'branch', title: 'Large' } } })).toMatchObject({ before: 'the first', after: 'behind Step “Ask”, Branch “Large”' })
+  expect(changeWords(en, { ...CHANGE, key: 'agent', kind: 'added', part: 'agents', id: 'reader', title: 'Reader', before: undefined, after: { id: 'reader' } })).toEqual({ where: '', what: 'New: Agent “Reader”', before: null, after: null })
+  expect(changeWords(en, { ...CHANGE, key: 'policy.statement', kind: 'added', part: 'policies', id: 'refund', title: undefined, inside: [{ what: 'statement', title: 'permit all' }], before: undefined, after: 'permit (…)' })).toMatchObject({ where: 'Policies “refund”', what: 'New: Statement “permit all”' })
+})
+
+test('values in words, and signs that hide in a text are seen', () => {
+  expect(([null, '', [], true, false, 1234.5, '10m', 'role:finance-lead', { amount: '0.20', currency: 'EUR' }, ['a', 'b'], { a: 1, b: { c: 'x' } }, 'Pay \u202eback'] as unknown[]).map((value) => plain(valueText(en, value)))).toEqual([
+    'nothing', 'nothing', 'nothing', 'yes', 'no', '1,234.5', '10 minutes', 'the role “finance lead”', 'EUR 0.20', 'a, b', 'a: 1, b: (c: x)', 'Pay [U+202E]back',
+  ])
+  expect(changeWords(en, { ...CHANGE, title: 'Pay \u202eback' }).where).toBe('Action “Pay [U+202E]back”')
+})
+
+test('every reason of the Runtime against a release has a sentence of the Console', () => {
+  const reasons: Record<Exclude<InstallRefusal | ChangeRefusal, 'not_found' | 'reason_unusable'>, true> = {
+    another_is_active: true, bad_signature: true, digest_differs: true, format_too_new: true, in_use: true, key_expired: true, key_revoked: true, missing_connections: true, missing_models: true, not_a_release: true, package_invalid: true,
+    release_revoked: true, release_unusable: true, test_report_missing: true, tests_not_passed: true, unknown_key: true, version_taken: true,
+  }
+  for (const texts of [en, de]) for (const reason of Object.keys(reasons)) expect(refusalText(texts, reason)).toMatch(/[.:]$/)
+})
+
+test('a kind of change and a reason that only a newer Runtime knows do not break the page', () => {
+  expect(changeWords(en, { ...CHANGE, key: 'action.color', part: 'colors' })).toMatchObject({ where: 'colors “Book a refund”', what: 'action.color' })
+  expect([refusalText(en, 'missing_models'), refusalText(en, 'something_new'), refusalText(en, null)]).toEqual(['The settings name no model for a role that it uses.', null, null])
+})

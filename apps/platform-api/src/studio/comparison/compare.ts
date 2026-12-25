@@ -2,11 +2,10 @@
  * Compares two versions of a package for people (STU-7): what is different, how much more it lets the agents do, which versions made it, and
  * which tests and agents it touches. Pure: it runs on a thread of its own (`../reading`), because a large package takes seconds to read.
  */
-import { RISKS, describeChanges, namedBy, usesIn, type Change, type Named } from '@nexgile/agent-spec/changes'
+import { RISKS, describeChanges, namedBy, shorten, usesIn, wordsBetween, type Change, type Named } from '@nexgile/agent-spec/changes'
 import { migratePackage, placesIn, readPackage, type Migration, type OpenPackage, type PackageFiles, type PackageModel } from '@nexgile/agent-spec/files'
 import type { Json, PartName } from '@nexgile/agent-spec/schema'
 import { STUDIO_COMPARISON_LIMITS as L, type StudioChange, type StudioComparison, type StudioSideFormat, type StudioTouched } from '@nexgile/platform-client'
-import { shorten, wordsBetween } from './shorten.ts'
 import { oldFiles, whoChanged, type FileHistory } from './who.ts'
 
 export type Texts = Array<[path: string, content: string]>

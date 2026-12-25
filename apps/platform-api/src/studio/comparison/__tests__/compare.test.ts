@@ -1,8 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { StudioChange, STUDIO_COMPARISON_LIMITS as L, STUDIO_RISKS, STUDIO_CHANGE_KINDS } from '@nexgile/platform-client'
-import { CHANGE_KINDS, RISKS } from '@nexgile/agent-spec/changes'
+import { CHANGE_KINDS, cutText, RISKS, shorten, wordsBetween } from '@nexgile/agent-spec/changes'
 import { compareVersions } from '../compare.ts'
-import { cutText, shorten, wordsBetween } from '../shorten.ts'
 import { ACTION, AGENT, RULE, WORKFLOW, between, edit, keysOf, only, refund, texts, without } from './helpers.ts'
 
 const ids = (list: { first: { id: string }[] }) => list.first.map(({ id }) => id)

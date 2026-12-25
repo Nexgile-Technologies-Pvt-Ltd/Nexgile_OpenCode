@@ -132,13 +132,14 @@ export async function releaseSpace(tx: AreaTx): Promise<{ releases: number; byte
 }
 
 /** The newest first, with the number of open runs on each. */
-export async function listReleases(tx: AreaTx, filter: { package?: string; before?: { installedAt: Date; id: string }; limit?: number } = {}): Promise<Array<ReleaseRow & { openRuns: number }>> {
+export async function listReleases(tx: AreaTx, filter: { package?: string; /** Only those that new runs take. */ isActive?: boolean; before?: { installedAt: Date; id: string }; limit?: number } = {}): Promise<Array<ReleaseRow & { openRuns: number }>> {
   const at = filter.before?.installedAt ?? null
   const rows = await sqlOf(tx)<RawRelease & { open_runs: number }>`
     select id, package, version, digest, format, signer, signed_at, statement::text as statement, archive_digest, archive_size, to_jsonb(needs_connections)::text as needs_connections, to_jsonb(key_ids)::text as key_ids, state, state_reason, installed_by, installed_at,
       (select count(*)::int from runs r where r.area_id = releases.area_id and r.release_id = releases.id and r.ended_at is null) as open_runs
     from releases
     where area_id = ${tx.area} and (${filter.package ?? null}::text is null or package = ${filter.package ?? null})
+      and (not ${filter.isActive ?? false}::boolean or exists (select 1 from active_releases a where a.area_id = releases.area_id and a.release_id = releases.id))
       and (${at}::timestamptz is null or (installed_at, id) < (${at}::timestamptz, ${filter.before?.id ?? ''}))
     order by installed_at desc, id desc limit ${pageSize(filter.limit)}`
   return rows.map((row) => ({ ...toRelease(row), openRuns: row.open_runs }))
@@ -199,6 +200,18 @@ export async function wasReleaseActive(tx: AreaTx, releaseId: string): Promise<b
 export async function listActiveReleases(tx: AreaTx): Promise<ActiveRelease[]> {
   return all(await sqlOf(tx)<ActiveRelease>`
     select package, release_id as "releaseId", activated_by as "activatedBy", activated_at as "activatedAt", reason from active_releases where area_id = ${tx.area} order by package`)
+}
+
+/** Of each package with an active release: the release that this one replaced, if it is still installed. */
+export async function listReleasesBefore(tx: AreaTx): Promise<Array<{ package: string } & Pick<ReleaseRow, 'id' | 'version' | 'state'>>> {
+  return all(await sqlOf(tx)<{ package: string } & Pick<ReleaseRow, 'id' | 'version' | 'state'>>`
+    select r.package, r.id, r.version, r.state from active_releases a
+      join (
+        select distinct on (details ->> 'releaseId') details ->> 'releaseId' as release_id, details #>> '{before,releaseId}' as before_id
+        from area_events where area_id = ${tx.area} and type = 'release.activated' order by details ->> 'releaseId', number desc
+      ) last on last.release_id = a.release_id
+      join releases r on r.area_id = a.area_id and r.id = last.before_id
+    where a.area_id = ${tx.area} order by r.package`)
 }
 
 /**

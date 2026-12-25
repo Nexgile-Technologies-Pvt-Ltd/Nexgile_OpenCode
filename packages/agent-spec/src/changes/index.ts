@@ -5,6 +5,7 @@
  *   // { key: 'action.limit', kind: 'changed', risk: 'riskier', id: 'book-refund', before: { max: '5000.00', … }, after: { max: '8000.00', … } }
  *
  *   changedWords(change.before, change.after)        // the words of a long text that are different
+ *   shorten(change.after, 4000)                      // short enough to send: a new file can have 1 MB
  *   usesOf(after.package.model, { part: 'rules', id: 'refund-allowed' })   // who uses it, also through others
  *
  * Nothing here is a sentence. A page has one for each pair of `CHANGE_KEYS`, in each of its languages.
@@ -17,6 +18,8 @@ export type { ConditionChange } from './conditions.ts'
 export { describeChanges } from './describe.ts'
 export type { Version } from './describe.ts'
 export { CHANGE_KINDS, RISKS } from './types.ts'
+export { cutText, shorten, wordsBetween } from './shorten.ts'
+export type { ShownPiece } from './shorten.ts'
 export { namedBy, usesIn, usesOf } from './uses.ts'
 export type { Named, Use } from './uses.ts'
 export { changedWords } from './words.ts'

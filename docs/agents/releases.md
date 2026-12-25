@@ -109,9 +109,10 @@ Below `/api/v1/areas/<area>`, described in [runtime-openapi.json](runtime-openap
 
 | Route | Who | Answers |
 | --- | --- | --- |
-| `GET /releases` | every role | The releases, the newest first, each with `isActive` and `openRuns`, and `space`: how many there are and how many bytes they take. `package` narrows it, `before` takes `next` of the page before |
+| `GET /releases` | every role | The releases, the newest first, each with `isActive` and `openRuns`, and `space`: how many there are and how many bytes they take. An active one has in `before` the release that it replaced. `package` narrows it, `only=active` too, and `before` takes `next` of the page before |
 | `GET /releases/<release>` | every role | One release, with the connections and models that the area does not have for it now, and `tests`: what its report says, and the reasons why it is no proof here |
 | `GET /releases/<release>/report` | every role | `{ markdown }`: the test report in the words of a person who was not there |
+| `GET /releases/<release>/changes` | `builder`, `operator`, `auditor`, `administrator` | What it does that the active release of its package does not, or that the one `from` does not: `changes` as [changes.md](changes.md) describes them, at most 300, with what lets it do more first, and `total` for each risk. For the active one it compares with the release that it replaced. The words of a source of the business map are left out |
 | `GET /studio/releases` | every role | `connection`: how the Runtime is known in Studio and when it answered last, or null. `releases`: those that Studio has, each with its `state` there and with the same one of this area (`installed`) |
 | `POST /studio/releases/<digest>/install` | `operator` | Fetches it from Studio and installs it; answers like `POST /releases`. 503 with `studio_away`: the file did not arrive. 409 with `taken_back`: it was taken back |
 | `POST /releases` | `operator` | `{ release, missingConnections, missingModels, missingReserves }` |

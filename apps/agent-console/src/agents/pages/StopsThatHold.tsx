@@ -95,11 +95,8 @@ function OneStop({ area, stop, names, onLifted }: { area: { id: string; roles: r
               reasonLabel={t('agents.lift.reason')}
               send={lift}
               failed={({ error }) => (error ? <ErrorNotice error={error} /> : <Notice kind="bad">{t('agents.lift.unsure')}</Notice>)}
-              onDone={() => {
-                // the button goes away with the stop
-                document.querySelector<HTMLElement>('main h1')?.focus()
-                onLifted()
-              }}
+              goesAway
+              onDone={onLifted}
             >
               <p className="text-label">{t('agents.lift.more')}</p>
             </ReasonDialog>
