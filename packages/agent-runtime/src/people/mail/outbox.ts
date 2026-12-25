@@ -106,6 +106,8 @@ async function stillWaits(tx: AreaTx, notice: NoticeRow, person: PersonInArea): 
     const stop = await getStop(tx, notice.aboutId)
     return stop?.endedAt === null && person.roles.includes(OPERATOR_ROLE) ? { until: null } : null
   }
+  // Nothing waits here. They think that it was done, and it was not
+  if (notice.kind === 'not_done') return person.roles.length > 0 ? { until: null } : null
   const row = notice.about === 'approval' ? await getApproval(tx, notice.aboutId) : await getQuestion(tx, { id: notice.aboutId })
   if (row === null || row.state !== 'open') return null
   const isForOperators = notice.kind === 'nobody' || notice.kind === 'nobody_else'

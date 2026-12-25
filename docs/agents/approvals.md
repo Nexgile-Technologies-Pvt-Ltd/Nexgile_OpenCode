@@ -68,6 +68,7 @@ An email says that something waits, until when, and where. It never says what: n
 
 - The first email goes out at once (within 10 seconds). What comes in the next 10 minutes is one email. Up to 20 things have a line of their own.
 - Whether an email is still needed is looked up when it is sent. Nobody gets one about what is decided.
+- **A yes that led to nothing.** When the gateway refuses the action although people had said yes, because a rule has changed or a limit has no room, or when the run asks for something else instead, everybody who said yes gets an email. The page of the approval says why (`endedReason`). Nobody hears it while something is only stopped or away: the run waits and comes again.
 - When the mail server does not answer, there are 8 tries in about ten hours. An address that the server refuses is not tried again. A refused login or sender is a fault of the settings: those emails are tried again. The log names the person's id and the code of the server, never an address or the server's words.
 - The settings name the mail server: `mail` in [runtime.md](runtime.md#settings). Without it there are no emails, and the inbox still shows everything.
 

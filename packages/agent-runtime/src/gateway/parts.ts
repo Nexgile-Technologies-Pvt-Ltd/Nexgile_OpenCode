@@ -64,7 +64,10 @@ export interface GatewayParts {
   policy: PolicyDecider
   content: ContentChecks
   observations: Observations
-  approvals: Pick<Approvals, 'ask' | 'get' | 'use'>
+  approvals: Pick<Approvals, 'ask' | 'get' | 'use'> & {
+    /** People had said yes, and the gateway refuses for good: they hear that nothing was done, and why. Left out: nobody hears it. */
+    notDone?(what: { areaId: string; approvalId: string; runId: string; requestKey: string; reason: string }): Promise<void>
+  }
   /** With `attemptEvents` as its `onChange`. */
   ledger: PostgresLedger
   record: Pick<RunRecord, 'append'>

@@ -86,6 +86,12 @@ export async function finishApproval(deps: PeopleDeps, tx: AreaTx, row: Approval
   return { ...row, state, endedAt: row.endedAt ?? now, endedReason: reason, signalDue: state !== 'withdrawn' }
 }
 
+/** Whoever gave a yes hears that nothing was done with it. */
+export async function tellYes(tx: AreaTx, row: ApprovalRow, now: Date): Promise<void> {
+  const people = votesOf(await listDecisions(tx, row.id)).filter(d => d.answer === 'yes').map(d => d.person)
+  await addNotices(tx, { about: 'approval', id: row.id }, 'not_done', people, now)
+}
+
 export async function finishQuestion(deps: PeopleDeps, tx: AreaTx, row: QuestionRow, end: { state: 'answered' | 'over' | 'withdrawn'; reason: string | null; answer?: Kept; value?: Json; person?: PersonInArea }, now: Date): Promise<QuestionRow> {
   await endQuestion(tx, row, { state: end.state, reason: end.reason, answer: end.answer, at: now })
   // What an approver asked back is a part of the approval, and its event has the whole of it

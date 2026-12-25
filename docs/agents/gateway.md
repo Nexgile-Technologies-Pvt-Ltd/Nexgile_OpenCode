@@ -79,7 +79,7 @@ A limit counts a sum in one currency, or the number of actions, for each hour, d
 
 ## Approvals
 
-[Approvals](approvals.md) are bound to one action with one input, one release, one case, the amount and what was seen. With another input the approval is refused, and the request without it asks for a new one. The amounts are taken first and the approval is used after it, so a limit that is used up does not use up a yes.
+[Approvals](approvals.md) are bound to one action with one input, one release, one case, the amount and what was seen. With another input the approval is refused, and the request without it asks for a new one. The amounts are taken first and the approval is used after it, so a limit that is used up does not use up a yes. Whoever said yes hears when nothing was done with it, and [why](approvals.md#emails).
 
 Who started the run, and for whom it happens, cannot approve it. When a check of the content wants a person and the package names nobody, the operators are asked, for 24 hours and at most 48. The same holds for every change of a run in which something looked like an order hidden in a text.
 

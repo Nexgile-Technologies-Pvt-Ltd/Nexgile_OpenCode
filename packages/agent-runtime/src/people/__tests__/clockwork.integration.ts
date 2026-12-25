@@ -208,6 +208,28 @@ describe('emails', () => {
     for (const secret of ['800', 'EUR', 'INV-4711', 'refund', 'Sam', 'Ada', 'case-1']) expect(`${mails[0]!.subject}\n${mails[0]!.text}`).not.toContain(secret)
   })
 
+  test('who said yes hears it when nothing came of it: each of two people, once, and nobody else', async () => {
+    const { id, runId } = await asked({ twoPeople: true })
+    for (const person of ['ada', 'ben']) await w.approvals.decide({ areaId: 'finance', approvalId: id, person, answer: 'yes', reason: null })
+    const about = { areaId: 'finance', approvalId: id, runId, requestKey: refundRequest(w, runId).requestKey, reason: 'The rule has changed.' }
+    // whoever names an approval that is not their own says nothing about it
+    await w.approvals.notDone({ ...about, requestKey: 'another' })
+    await w.approvals.notDone({ ...about, runId: await w.newRun() })
+    expect((await w.notices(id)).filter(notice => notice.startsWith('not_done'))).toEqual([])
+    await Promise.all([1, 2, 3].map(() => w.approvals.notDone(about)))
+    expect(await stateOf(id)).toBe('given')
+    expect((await w.notices(id)).filter(notice => notice.startsWith('not_done'))).toEqual(['not_done ada', 'not_done ben'])
+    while ((await newClockwork().round()).mails > 0);
+    expect(mails.map(({ to, subject }) => `${to} ${subject}`).sort()).toEqual(['ada@acme.test Finance: an approval led to nothing', 'ben@acme.test Finance: an approval led to nothing'])
+  })
+
+  test('the run asks for something else after the yes: the first yes led to nothing, and that is said', async () => {
+    const { id, runId } = await asked()
+    await w.approvals.decide({ areaId: 'finance', approvalId: id, person: 'ada', answer: 'yes', reason: null })
+    await w.approvals.ask(refundRequest(w, runId, { digest: digestOfText('something else') }))
+    expect([await stateOf(id), (await w.notices(id)).filter(notice => notice.startsWith('not_done'))]).toEqual(['withdrawn', ['not_done ada']])
+  })
+
   test('the first goes at once, the next ones within ten minutes are one', async () => {
     const people = { ...refundRequest(w, 'x').people, role: 'person:ada', standInRole: null }
     await asked({ people })

@@ -40,6 +40,8 @@ export interface GatewayOptions {
 /** Releases whose packages are kept ready. */
 const MOST_RELEASES = 100
 const LONGEST_REQUEST_KEY = 500
+/** While something is stopped or away, the run waits and comes again; and with another input it is not what the people said yes to. */
+const SAYS_NOTHING_ABOUT_A_YES: ReadonlySet<string> = new Set(['stopped', 'unavailable', 'approval_refused'])
 /** An approval that a check of the content asks for, when the package names nobody for the action. */
 const CONTENT_APPROVAL = { deadlineMs: 24 * 3_600_000, endMs: 48 * 3_600_000 }
 /** What the ledger may need on top of the call, to write down the answer. */
@@ -626,7 +628,16 @@ export class Gateway implements ActionGateway {
     } catch (failed) {
       this.parts.log.warn('refusal_not_written', { tool: request.tool.id, code: refused.code, problem: errorName(failed) })
     }
+    if (request.approvalId !== undefined && !SAYS_NOTHING_ABOUT_A_YES.has(refused.code)) await this.tellApprovers(request, request.approvalId, refused)
     return { kind: 'refused', code: refused.code, message: refused.message }
+  }
+
+  private async tellApprovers({ scope: { areaId, runId }, requestKey, tool }: ActionRequest, approvalId: string, refused: Refused): Promise<void> {
+    try {
+      await this.parts.approvals.notDone?.({ areaId, approvalId, runId, requestKey, reason: refused.message })
+    } catch (failed) {
+      this.parts.log.warn('approvers_not_told', { tool: tool.id, code: refused.code, problem: errorName(failed) })
+    }
   }
 
   private async noteAsked({ request, shown, by, undoes }: Asked): Promise<void> {

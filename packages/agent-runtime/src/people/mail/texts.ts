@@ -25,8 +25,12 @@ const WORDS: Record<NoticeKind, (thing: string) => string> = {
   answered: () => 'Your question was answered. The approval still waits for you.',
   nobody: thing => `${upper(thing)} waits, and too few people can answer it. Give somebody the role, or it ends without an answer.`,
   still_stopped: () => 'A stop still holds after one day. Let it go on, or leave it as it is.',
+  not_done: () => 'What you approved was not done. Its page says why.',
   nobody_else: thing => `${upper(thing)} was not answered in time, and no other person stands in. Give somebody the role, or it ends without an answer.`,
 }
+
+/** What the subject says about one thing that does not wait for an answer. */
+const SUBJECT: Partial<Record<NoticeKind, string>> = { still_stopped: 'still holds', not_done: 'led to nothing' }
 
 export function mailText(input: { area: { name: string; timeZone: string }; lines: ReadonlyArray<Line>; hasMore: boolean; inbox: string }): { subject: string; text: string } {
   const { area, lines, hasMore, inbox } = input
@@ -34,7 +38,7 @@ export function mailText(input: { area: { name: string; timeZone: string }; line
   const sentence = (line: Line) => WORDS[line.kind](THING[line.about])
   // the name of an area is one that an administrator wrote, and a subject is one line
   const name = area.name.replace(/\s+/g, ' ').trim()
-  const subject = hasMore ? `${name}: more than ${lines.length} things wait` : lines.length === 1 ? `${name}: ${THING[lines[0]!.about]} ${lines[0]!.kind === 'still_stopped' ? 'still holds' : 'waits'}` : `${name}: ${lines.length} things wait`
+  const subject = hasMore ? `${name}: more than ${lines.length} things wait` : lines.length === 1 ? `${name}: ${THING[lines[0]!.about]} ${SUBJECT[lines[0]!.kind] ?? 'waits'}` : `${name}: ${lines.length} things wait`
   const shown = lines.map(line => [sentence(line), ...(line.until === null ? [] : [`Until ${when.format(line.until)}`]), line.link].join('\n'))
   if (hasMore) shown.push('More is in your inbox.')
   return { subject, text: `${shown.join('\n\n')}\n\nEverything that waits for you: ${inbox}\n\nThis email was sent by a program. Answers to it are not read.\n` }

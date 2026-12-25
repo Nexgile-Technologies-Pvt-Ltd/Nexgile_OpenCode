@@ -73,7 +73,7 @@ export const ApprovalView = z.object({
   until: Time,
   endsAt: Time,
   endedAt: Time.nullable(),
-  /** Why it is over: the reason of a no, or a sentence of the Runtime. */
+  /** Why it is over: the reason of a no, or a sentence of the Runtime. While it is `given`: why nothing was done with the yes so far. */
   endedReason: z.string().nullable(),
   /** The run asks for something else now: this is the request that holds. */
   replacedBy: Id.nullable(),

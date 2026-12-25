@@ -217,8 +217,13 @@ export async function endApproval(tx: AreaTx, id: string, end: { state: 'given' 
     where area_id = ${tx.area} and about_approval = ${id} and state = 'open'`
 }
 
+/** Why a yes led to nothing so far. It goes when the yes is used after all. */
+export async function noteNothingDone(tx: AreaTx, id: string, reason: string): Promise<void> {
+  await sqlOf(tx)`update approvals set ended_reason = ${reason} where area_id = ${tx.area} and id = ${id} and state = 'given'`
+}
+
 export async function useApproval(tx: AreaTx, id: string, use: { requestKey: string; at: Date }): Promise<boolean> {
-  return (await sqlOf(tx)`update approvals set state = 'used', used_at = ${use.at}, used_by = ${use.requestKey} where area_id = ${tx.area} and id = ${id} and state = 'given' returning id`).length > 0
+  return (await sqlOf(tx)`update approvals set state = 'used', used_at = ${use.at}, used_by = ${use.requestKey}, ended_reason = null where area_id = ${tx.area} and id = ${id} and state = 'given' returning id`).length > 0
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -525,7 +530,7 @@ export async function countInbox(tx: AreaTx, q: Pick<InboxQuestion, 'personId' |
 // ---------------------------------------------------------------------------------------------------------------------
 // The outbox of the emails
 
-export type NoticeKind = 'asked' | 'remind' | 'stand_in' | 'answered' | 'nobody' | 'nobody_else' | 'still_stopped'
+export type NoticeKind = 'asked' | 'remind' | 'stand_in' | 'answered' | 'nobody' | 'nobody_else' | 'still_stopped' | 'not_done'
 /** What an email is about: what waits in the inbox, or a stop that still holds. */
 export type NoticeAbout = InboxKind | 'stop'
 export type NoticeResult = 'sent' | 'not_needed' | 'no_address' | 'refused' | 'given_up'

@@ -11,10 +11,10 @@ import { type Approval, type ApprovalRequest, type Approvals, isUndoKey, type Js
 import { limitsLeft } from '../ledger/index.ts'
 import {
   addApproval, addDecision, addQuestion, getApproval, getPersonInArea, getQuestion, listDecisions, listLiveApprovals, listOpenQuestions, listQuestionsAbout, lockApprovalsLike,
-  lockInboxOfRun, moveApproval, sha256, useApproval, type ApprovalRow, type AreaTx, type DecisionRow, type Kept, type PersonInArea,
+  lockInboxOfRun, moveApproval, noteNothingDone, sha256, useApproval, type ApprovalRow, type AreaTx, type DecisionRow, type Kept, type PersonInArea,
 } from '../store/index.ts'
 import { stopIn } from '../stops/index.ts'
-import { askedOf, askFirst, askStandIn, finishApproval, finishQuestion, scopeOf, stepApproval, toDecision, votesOf } from './change.ts'
+import { askedOf, askFirst, askStandIn, finishApproval, finishQuestion, scopeOf, stepApproval, tellYes, toDecision, votesOf } from './change.ts'
 import { OPERATOR_ROLE, type PeopleDeps } from './deps.ts'
 import { LONGEST_REASON, MAY_NOT, NOT_FOUND, refused, sentenceProblem, type Refused } from './refusals.ts'
 import { shownText, type AskedBack } from './shown.ts'
@@ -47,7 +47,9 @@ export class PostgresApprovals implements Approvals {
       if (same) return await this.found(tx, same)
       // The same step asks for something else now: what was asked before can lead to nothing any more
       for (const row of known) {
-        if (row.requestKey === request.requestKey && (row.state === 'open' || row.state === 'given')) await finishApproval(this.deps, tx, row, 'withdrawn', REQUEST_CHANGED, now)
+        if (row.requestKey !== request.requestKey || (row.state !== 'open' && row.state !== 'given')) continue
+        await finishApproval(this.deps, tx, row, 'withdrawn', REQUEST_CHANGED, now)
+        if (row.state === 'given') await tellYes(tx, row, now)
       }
 
       const id = Bun.randomUUIDv7()
@@ -196,6 +198,20 @@ export class PostgresApprovals implements Approvals {
       case 'withdrawn':
         return refused('withdrawn', row.endedReason ?? 'The request was taken back.')
     }
+  }
+
+  /**
+   * The gateway refused the action although people had said yes: they hear that nothing was done, and `reason` is on the page of the
+   * approval. The yes stays, because it was not used: the same request may come again when the limit has room.
+   */
+  async notDone({ areaId, approvalId, runId, requestKey, reason }: { areaId: string; approvalId: string; runId: string; requestKey: string; reason: string }): Promise<void> {
+    await this.deps.store.inArea(areaId, async tx => {
+      const row = await getApproval(tx, approvalId, 'wait')
+      // Another request that names an approval which is not its own says nothing about it
+      if (row?.state !== 'given' || row.runId !== runId || row.requestKey !== requestKey) return
+      await noteNothingDone(tx, approvalId, `Nothing was done. ${reason}`)
+      await tellYes(tx, row, this.deps.clock.now())
+    }, 'approvals.not_done')
   }
 
   async withdraw(areaId: string, runId: string, reason: string): Promise<void> {

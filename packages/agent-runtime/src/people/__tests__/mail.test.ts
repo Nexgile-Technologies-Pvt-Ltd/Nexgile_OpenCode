@@ -44,6 +44,12 @@ describe('the words', () => {
     expect(mailText({ area, lines: [stop, line()], hasMore: false, inbox }).subject).toBe('Finance: 2 things wait')
   })
 
+  test('a yes that led to nothing does not wait for an answer', () => {
+    const { subject, text } = mailText({ area, lines: [line({ kind: 'not_done', until: null })], hasMore: false, inbox })
+    expect(subject).toBe('Finance: an approval led to nothing')
+    expect(text.split('\n').slice(0, 3)).toEqual(['What you approved was not done. Its page says why.', 'https://agents.example.com/areas/finance/inbox/a1', ''])
+  })
+
   test('runs that are stopped until an operator decides, because of a revoked key', () => {
     const { subject, text } = mailText({ area, lines: [line({ about: 'stop', kind: 'asked', until: null, link: stopsLink('https://agents.example.com', 'finance') })], hasMore: false, inbox })
     expect(subject).toBe('Finance: a stop waits')

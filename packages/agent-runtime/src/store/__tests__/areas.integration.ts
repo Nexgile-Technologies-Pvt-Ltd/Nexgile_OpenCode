@@ -284,6 +284,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   deleteOldCaseKeys: { call: (tx) => store.deleteOldCaseKeys(tx, new Date('2030-01-01')), answer: undefined },
   listCleanUps: { call: (tx) => store.listCleanUps(tx), answer: [] },
   endCleanUp: { call: (tx, ids) => store.endCleanUp(tx, ids.runId, 'record'), answer: false },
+  noteNothingDone: { call: (tx) => store.noteNothingDone(tx, 'a-1', 'Nothing was done.'), answer: undefined },
   // releases.ts
   addRelease: {
     // the same version may be installed in both, with another digest too

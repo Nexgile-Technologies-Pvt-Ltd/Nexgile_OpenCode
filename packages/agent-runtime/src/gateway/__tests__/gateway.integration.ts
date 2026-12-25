@@ -35,6 +35,11 @@ const change = (edit: (pkg: GatewayWorld['package']) => void): void => {
 const approve = async (approvalId: string, person = 'ben'): Promise<void> => {
   expect((await w.people.approvals.decide({ areaId: 'finance', approvalId, person, answer: 'yes', reason: null })).kind).toBe('taken')
 }
+/** What an approver reads about their yes: its state, why nothing was done, and who got an email about that. */
+const saidOf = async (approvalId: string): Promise<[string, string | null, string[]]> => {
+  const [row] = (await w.people.sql`select state, ended_reason from approvals where id = ${approvalId}`) as [{ state: string; ended_reason: string | null }]
+  return [row.state, row.ended_reason, (await w.people.notices(approvalId)).filter((notice) => notice.startsWith('not_done'))]
+}
 const waiting = async (request: ActionRequest): Promise<string> => {
   const result = await act(request)
   if (result.kind !== 'waiting') throw new Error(`It should wait: ${JSON.stringify(result)}`)
@@ -152,16 +157,29 @@ describe('who asks', () => {
 })
 
 describe('the state of the map', () => {
-  test('an approval arrives after the rule changed: refused, and nothing happens', async () => {
+  test('an approval arrives after the rule changed: refused, nothing happens, and who said yes hears why', async () => {
     const request = book(scope, { amount: '600.00' })
     request.approvalId = await waiting(request)
     await approve(request.approvalId)
     await w.people.sql`insert into entry_states (area_id, package, entry, digest, state, reason, changed_at) values ('finance', 'refunds', 'rule/refund-allowed', 'another', 'outdated', 'There is a new policy.', now())`
     expect(await act(request)).toEqual({ kind: 'refused', code: 'outdated', message: '"rule/refund-allowed" is outdated. Its owner has to confirm it first.' })
     expect(w.finance.writes).toHaveLength(0)
+    expect(await saidOf(request.approvalId)).toEqual(['given', 'Nothing was done. "rule/refund-allowed" is outdated. Its owner has to confirm it first.', ['not_done ben']])
     // confirmed again: the yes is still there, because it was not used
     await w.people.sql`delete from entry_states`
     expect((await act(request)).kind).toBe('done')
+    expect((await saidOf(request.approvalId)).slice(0, 2)).toEqual(['used', null])
+  })
+
+  test('while something is stopped, a yes keeps, and nobody hears that it led to nothing', async () => {
+    const request = book(scope, { amount: '600.00' })
+    request.approvalId = await waiting(request)
+    await approve(request.approvalId)
+    w.stop = () => STOP
+    expect(codeOf(await act(request))).toBe('refused stopped')
+    w.stop = () => null
+    expect((await act(request)).kind).toBe('done')
+    expect(await saidOf(request.approvalId)).toEqual(['used', null, []])
   })
 
   test('an entry holds from the first to the last day of its dates, in the time zone of the area', async () => {
@@ -297,6 +315,7 @@ describe('limits', () => {
     request.approvalId = await waiting(request)
     await approve(request.approvalId)
     expect(codeOf(await act(request))).toBe('refused over_limit')
+    expect(await saidOf(request.approvalId)).toMatchObject(['given', expect.stringContaining('Nothing was done. The limit does not leave this.'), ['not_done ben']])
     w.people.clock.forward(24 * 3_600_000)
     expect((await act(request)).kind).toBe('done')
   })
@@ -325,7 +344,9 @@ describe('approvals', () => {
     await approve(first)
     const more = { ...request, input: { ...request.input, amount: '900.00' } }
     expect(codeOf(await act({ ...more, approvalId: first }))).toBe('refused approval_refused')
+    expect(await saidOf(first)).toEqual(['given', null, []])
     const second = await waiting(more)
+    expect(await saidOf(first)).toEqual(['withdrawn', 'The request has changed.', ['not_done ben']])
     expect(second).not.toBe(first)
     expect(codeOf(await act({ ...more, approvalId: first }))).toBe('refused approval_refused')
     expect(w.finance.writes).toHaveLength(0)
