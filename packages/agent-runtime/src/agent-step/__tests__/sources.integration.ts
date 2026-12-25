@@ -101,6 +101,26 @@ test('a page that changes after the answer and before the action: nothing is don
   expect(await (await decide()).end()).toContain('not_known')
 })
 
+test('a page that changes while the agent works: it searches again, decides by the new version, and the next step books without a person (#1487)', async () => {
+  add('Rules.txt', 14)
+  await w.approve('Rules.txt')
+  const model = new Model(30, true)
+  const call = model.call.bind(model)
+  let searches = 0
+  model.call = async (request) => {
+    if (request.tools.length === 0 || request.messages.length !== 3 || searches++ > 0) return call(request)
+    // it has version 1.0. Its owner writes 2.0 and approves it, and the agent looks once more
+    w.handbook.library.change('Rules.txt', 'A lantern comes back within 15 days.')
+    await w.approve('Rules.txt')
+    return says('', calls(['find-rules', { question: 'lantern' }]))
+  }
+  const run = await decisions.decide({ model, output: OUTPUT, input: {} })
+  expect(await run.end()).toBe('{"days":15}')
+  expect(searches).toBe(1)
+  expect(await run.events()).toMatchObject([{ result: 'decided', sources: [{ title: 'Rules.txt', version: '2.0' }] }])
+  expect(await run.thenBooks()).toEqual(['done', 1])
+})
+
 describe('two approved pages that disagree', () => {
   beforeEach(async () => {
     add('A.txt', 14)

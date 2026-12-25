@@ -31,6 +31,7 @@ import {
 import { NO_PERSON_ACCESS, VERSION_CHANGED } from '../connectors/failure.ts'
 import { isStillApproved, notesFor, pagesOf, sourcesOf, usableOf, versionsOf } from '../knowledge/index.ts'
 import { type AttemptTools, carryOut, compareAmounts, dayOf, inputDigest, isUsableKey, type LedgerAttempt, resolveAttempt } from '../ledger/index.ts'
+import { questionOf } from '../observations/index.ts'
 import { approvalDigest, OPERATOR_ROLE } from '../people/index.ts'
 import { notForTests } from '../tries/not-for-tests.ts'
 import { HELD_BACK } from '../workers/index.ts'
@@ -656,7 +657,8 @@ export class Gateway implements ActionGateway {
     const result = await this.compared(p, tool, this.asking(p), trueInput, reads)
     if (result.kind === 'same') return { version: result.version, versionOf: result.versionOf }
     const { changes } = result
-    throw new Refused('data_changed', `${wordsOf(changes)} Read it again and decide again.`, { changes: changes.slice(0, MOST_CHANGES).map(({ observationId, record, field, isGone }) => ({ observationId, record, field, isGone })) }, [...new Set(changes.map(({ observationId }) => observationId))])
+    const searches = new Map(reads.flatMap(({ observationId, tool: ref }) => (p.release.tool(ref) ? [[observationId, p.release.tool(ref)!.title] as const] : [])))
+    throw new Refused('data_changed', `${wordsOf(changes, searches)} Read it again and decide again.`, { changes: changes.slice(0, MOST_CHANGES).map(({ observationId, record, field, isGone }) => ({ observationId, record, field, isGone })) }, [...new Set(changes.map(({ observationId }) => observationId))])
   }
 
   /** `trueInput`: what the write goes out with, when there is one. Without it nobody needs a version. */
@@ -694,28 +696,37 @@ export class Gateway implements ActionGateway {
   }
 
   /** The reads of documents on which it rests (KDL-5). */
-  private async documentReads({ request: { scope, observationIds } }: Passage): Promise<DocumentRead[]> {
-    return observationIds.length === 0 ? [] : this.parts.facts.documentReadsOf(scope, observationIds)
+  private async documentReads({ request: { scope, observationIds, seenBy } }: Passage): Promise<DocumentRead[]> {
+    return observationIds.length === 0 ? [] : this.parts.facts.documentReadsOf(scope, observationIds, seenBy)
   }
 
   /**
    * The pages that have another version now, or that their reader may not read any more. When an answer was held to them, also those that
    * their owner does not approve any more, or for other cases. Each page is looked at now: nobody may have seen its new version yet.
+   *
+   * A page counts as it was read last, for whoever has seen both. So after a refusal it is enough to search again.
    */
   private async changedPages(p: Passage, asking: Asking, reads: readonly DocumentRead[]): Promise<Change[]> {
     const { areaId } = p.request.scope
     const looked = new Map<string, string | null>()
     const changes: Change[] = []
-    for (const { observationId, tool: ref, forPerson, pages, isDecided } of reads) {
-      const tool = p.release.tool(ref)
+    const known = reads.map((read) => {
+      const tool = p.release.tool(read.tool)
       const connection = tool ? p.accounts.get(tool.connection.name) : undefined
-      if (tool?.kind !== 'read' || connection === undefined) {
+      if (tool?.kind !== 'read' || connection === undefined) return { ...read, by: null, places: new Set<string>() }
+      const reader = personOf(tool, read.forPerson)
+      const placeOf = (page: string) => JSON.stringify([connection, reader, page])
+      return { ...read, by: { tool, connection, reader, placeOf }, places: new Set(read.pages.map(({ page }) => placeOf(page))) }
+    })
+    for (const read of known) {
+      const { observationId, tool: ref, isDecided, by } = read
+      if (by === null) {
         changes.push({ observationId, record: null, field: null, isGone: true })
         continue
       }
+      const { tool, connection, reader, placeOf } = by
       await this.stop({ ...p, request: { ...p.request, tool: ref } }, tool)
-      const reader = personOf(tool, forPerson)
-      const placeOf = (page: string) => JSON.stringify([connection, reader, page])
+      const pages = read.pages.filter(({ page }) => !isReadAgain(read, placeOf(page), known))
       const fresh = pages.filter(({ page }) => !looked.has(placeOf(page)))
       for (let from = 0; from < fresh.length; from += PAGES_AT_ONCE) {
         await Promise.all(fresh.slice(from, from + PAGES_AT_ONCE).map(async ({ page }) => looked.set(placeOf(page), await this.versionNow(p, asking, tool, connection, page, reader))))
@@ -1058,10 +1069,26 @@ const countedFor = ({ calledBy }: Pick<ActionRequest, 'calledBy'>, { limits }: P
 ]
 const noteOf = (attempt: LedgerAttempt): Partial<AttemptNote> => attempt.note as Partial<AttemptNote>
 
-/** What is different, for whoever asked: without the values. */
-function wordsOf(changes: readonly Change[]): string {
+/**
+ * Whoever acts now has read this page again later, so the later read counts for it. For an answer that was held to its pages, only another
+ * one that was held to them says more. Without that, a person decides, and the same question asked again takes the place of the first one as a
+ * whole, also for a page that it does not find any more.
+ */
+function isReadAgain(read: DocumentRead, place: string, reads: ReadonlyArray<DocumentRead & { places: ReadonlySet<string> }>): boolean {
+  return reads.some((later) => read.later.includes(later.observationId) && (read.isDecided ? later.isDecided && later.places.has(place) : later.places.has(place) || questionOf(later) === questionOf(read)))
+}
+
+/**
+ * What is different, for whoever asked: without the values. `searches`: the titles of the reads of documents by their observations. The number
+ * of a document says nothing to an agent, and the name of the search tells it what to do again.
+ */
+function wordsOf(changes: readonly Change[], searches: ReadonlyMap<string, string>): string {
   const [gone, other] = [changes.filter(({ isGone }) => isGone), changes.filter(({ isGone }) => !isGone)]
-  const list = (some: readonly Change[]) => `${some.slice(0, NAMED_CHANGES).map(({ record, field }) => [record, field ?? (record === null ? 'the whole answer' : null)].filter((part) => part !== null).join(' ')).join(', ')}${some.length > NAMED_CHANGES ? ` and ${some.length - NAMED_CHANGES} more` : ''}`
+  const nameOf = ({ observationId, record, field }: Change) => (searches.has(observationId) ? `a document from "${searches.get(observationId)}"` : [record, field ?? (record === null ? 'the whole answer' : null)].filter((part) => part !== null).join(' '))
+  const list = (some: readonly Change[]) => {
+    const names = [...new Set(some.map(nameOf))]
+    return `${names.slice(0, NAMED_CHANGES).join(', ')}${names.length > NAMED_CHANGES ? ` and ${names.length - NAMED_CHANGES} more` : ''}`
+  }
   return [
     ...(other.length > 0 ? [`This has changed since it was read: ${list(other)}.`] : []),
     ...(gone.length > 0 ? [`This is not there any more, or cannot be read any more: ${list(gone)}.`] : []),

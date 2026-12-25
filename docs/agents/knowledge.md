@@ -116,6 +116,13 @@ So an action waits for a person after each of these: a read with `explain`, an a
 
 After the yes of a person, the pages are looked at once more. A new version that came meanwhile stops the action. For a page that was read with `explain`, only its version counts, because nobody has approved it.
 
+**After a refusal, it is enough to search again.** The message names the search, such as "a document from "Search the handbook"". A page counts as it was read last, for whoever has seen both answers:
+
+- An agent that searches again goes on with the new version. With `decide`, this version has to be approved, and the answer has to be held to it. A later search that only explains does not take the place of the one behind the decision.
+- With `explain`, the same question asked again takes the place of the first one as a whole. So a page that is not found any more does not stop the action, and a person decides about it.
+- When a decision has read a page and a later search does not give this page any more, the action is refused all the same: nobody can tell whether the answer still rests on it. The agent has to decide anew.
+- Two steps of a workflow that have seen two versions of a page do nothing together, [as with every other read](observations.md).
+
 Two things are not checked. An agent that asks a [helper](teams.md) can still change what the helper has decided, so let the step that decides be the one before the action. And when the last day of a rule of the map is over between the decision and a later action, the action is still done.
 
 ## Forty questions

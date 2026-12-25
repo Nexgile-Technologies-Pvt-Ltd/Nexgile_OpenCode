@@ -6,7 +6,7 @@
  *   Two steps of a workflow that read the same without the run changing anything in between have to have seen the same.
  * - Where nobody can say what a field of the package is in the answers, everything counts.
  */
-import type { Change, Counts, Observation } from '../contracts/index.ts'
+import type { Change, Counts, Observation, SeenBy } from '../contracts/index.ts'
 import type { Json, JsonObject } from '../contracts/json.ts'
 import { canonicalJson } from '../ledger/key.ts'
 import { NamedValues, recordsIn, valuesNamed, without, type FoundRecord } from './records.ts'
@@ -43,9 +43,15 @@ interface Unit {
 }
 
 /** Whether the later of two answers takes the place of the earlier one: whoever decided has seen both. */
-export type TakesPlace = (later: Observation, earlier: Observation) => boolean
+export type TakesPlace = (later: Pick<Observation, 'observationId' | 'at'>, earlier: Pick<Observation, 'observationId' | 'at'>) => boolean
 
-export const questionOf = ({ tool, input, forPerson }: Observation): string => canonicalJson([tool.kind, tool.id, input, forPerson])
+/** `seenBy` as in `ActionRequest`. `own`: when the runs that belong together have changed something themselves; then nobody goes on with what was before. */
+export const takesPlaceBy = (seenBy: SeenBy | undefined, own: readonly Date[]): TakesPlace => (later, earlier) => {
+  const who = seenBy?.[later.observationId]
+  return who === undefined || who === seenBy![earlier.observationId] || own.some((at) => at >= new Date(earlier.at) && at <= new Date(later.at))
+}
+
+export const questionOf = ({ tool, input, forPerson }: Pick<Observation, 'tool' | 'input' | 'forPerson'>): string => canonicalJson([tool.kind, tool.id, input, forPerson])
 
 /** `seen` is in the order in which it was read. */
 export function whatCounts(seen: readonly Seen[], about: { object: string; input: JsonObject }, takesPlace: TakesPlace = () => true): Rest[] {

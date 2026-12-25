@@ -157,6 +157,127 @@ describe('an action behind which a clear decision stands', () => {
   })
 })
 
+describe('a page that was read again (#1487)', () => {
+  const NEW = 'A lantern comes back within 90 days.'
+  const change = () => w.handbook.library.change('Rules.txt', NEW)
+  /** What an agent hears: which search to make again, and not the number of the document. */
+  const CHANGED = 'This has changed since it was read: a document from "Search the handbook". Read it again and decide again.'
+  let number = 0
+  /** Asks, says yes when a person has to, and asks again. */
+  async function done(observationIds: string[], more: Partial<ActionRequest> = {}): Promise<{ asked: boolean; result: ActionResult }> {
+    const request = small(observationIds, { requestKey: `again/${++number}`, input: { invoiceId: `inv-again-${number}`, amount: '10.00' }, ...more })
+    const first = await act(request)
+    if (first.kind !== 'waiting') return { asked: false, result: first }
+    await yes(first.approvalId, 'cora')
+    return { asked: true, result: await act({ ...request, approvalId: first.approvalId }) }
+  }
+
+  test('counts as it was read last: after a refusal, a new search is enough', async () => {
+    const first = await find('explain')
+    change()
+    expect(await done([first])).toMatchObject({ asked: true, result: { kind: 'refused', code: 'data_changed', message: CHANGED, changed: [first] } })
+    const second = await find('explain')
+    expect(await done([first, second])).toMatchObject({ asked: true, result: { kind: 'done' } })
+    expect(w.finance.writes).toHaveLength(1)
+    // the person who looks at the request before the yes sees the same
+    const approvalId = await waiting(small([first, second], { requestKey: 'look', input: { invoiceId: 'inv-look', amount: '10.00' } }))
+    expect(await w.gateway.lookAgain({ areaId: 'finance', approvalId })).toEqual({ kind: 'same' })
+    change()
+    expect(await w.gateway.lookAgain({ areaId: 'finance', approvalId })).toMatchObject({ kind: 'changed', changes: [{ observationId: second }] })
+  })
+
+  test('counts as it was read last by a search with other words', async () => {
+    const first = await find('explain')
+    change()
+    expect(await done([first, await find('explain', { question: 'comes back' })])).toMatchObject({ result: { kind: 'done' } })
+  })
+
+  test('stops the action when it changes once more after the last search', async () => {
+    const first = await find('explain')
+    change()
+    const second = await find('explain')
+    w.handbook.library.change('Rules.txt', 'A lantern does not come back.')
+    expect(await done([first, second])).toMatchObject({ result: { kind: 'refused', code: 'data_changed', changed: [second] } })
+    nothingWasDone()
+  })
+
+  test('counts from the first search too, when the second one asked something else and did not find it', async () => {
+    w.handbook.library.addFile('Drivers.txt', 'Drivers rest for an hour.')
+    const first = await find('explain')
+    change()
+    const other = await find('explain', { question: 'drivers' })
+    expect(await done([first, other])).toMatchObject({ result: { code: 'data_changed', changed: [first] } })
+    // the same question again, and the page is gone: whoever asked knows that now
+    w.handbook.library.remove('Rules.txt')
+    expect(await done([first, other, await find('explain')])).toMatchObject({ result: { kind: 'done' } })
+  })
+
+  test('counts only for whoever has seen both: two steps that have seen two versions do nothing together', async () => {
+    const first = await find('explain')
+    change()
+    const second = await find('explain')
+    expect(await done([first, second], { seenBy: { [first]: 'read', [second]: 'read-again' } })).toMatchObject({ result: { code: 'data_changed', changed: [first] } })
+    nothingWasDone()
+    expect(await done([first, second], { seenBy: { [first]: 'read', [second]: 'read' } })).toMatchObject({ result: { kind: 'done' } })
+  })
+
+  test('counts for everybody when the run itself has changed something in between', async () => {
+    // the made-up Microsoft has the clock of this machine, and the action the one of the test
+    const findNow = async () => {
+      const id = await find('explain')
+      await w.people.sql`update observations set at = ${w.people.clock.now()} where id = ${id}`
+      w.people.clock.forward(1000)
+      return id
+    }
+    const first = await findNow()
+    change()
+    const seenBy = (second: string) => ({ seenBy: { [first]: 'read', [second]: 'read-again' } })
+    const second = await findNow()
+    expect(await done([first, second], seenBy(second))).toMatchObject({ result: { code: 'data_changed', changed: [first] } })
+    expect(await done([], { tool: { kind: 'action', id: 'send-letter' }, input: { invoiceId: 'inv-letter' } })).toMatchObject({ asked: false, result: { kind: 'done' } })
+    w.people.clock.forward(1000)
+    const third = await findNow()
+    expect(await done([first, third], seenBy(third))).toMatchObject({ result: { kind: 'done' } })
+  })
+
+  describe('for a decision', () => {
+    beforeEach(() => w.approve('Rules.txt'))
+
+    test('needs no person when the new version is approved and the new answer was held to it', async () => {
+      const first = await find()
+      change()
+      await w.approve('Rules.txt')
+      const second = await find()
+      await decided(first, second)
+      expect(await done([first, second])).toMatchObject({ asked: false, result: { kind: 'done' } })
+    })
+
+    test('is not used when the approval of the version that was read last is taken back', async () => {
+      const first = await find()
+      change()
+      await w.approve('Rules.txt')
+      const second = await find()
+      await decided(first, second)
+      const [page] = await inFinance((tx) => listApprovedPages(tx))
+      await inFinance((tx) => deleteApprovedPage(tx, page!))
+      expect(await done([first, second])).toMatchObject({ asked: false, result: { code: 'data_changed', changed: [second] } })
+      nothingWasDone()
+    })
+
+    test('stays the one that the answer was held to: a search that only explains does not take its place, and neither does one that did not find it', async () => {
+      const first = await find()
+      await decided(first)
+      change()
+      expect(await done([first, await find('explain')])).toMatchObject({ asked: true, result: { code: 'data_changed', changed: [first] } })
+      // nobody has approved the new version, so this search says nothing of the page. The answer may still have been held to the old one
+      const second = await find()
+      await decided(second)
+      expect(await done([first, second])).toMatchObject({ asked: false, result: { code: 'data_changed', changed: [first] } })
+      nothingWasDone()
+    })
+  })
+})
+
 test('an action that rests on no document is as before', async () => {
   w.finance.invoices.set('inv-plain', { invoiceId: 'inv-plain', amount: '10.00' })
   const seen = await act({ scope, requestKey: 'read/plain', tool: { kind: 'read', id: 'get-invoice' }, input: { invoiceId: 'inv-plain' }, agentId: 'refund-agent', forPerson: null, observationIds: [] })

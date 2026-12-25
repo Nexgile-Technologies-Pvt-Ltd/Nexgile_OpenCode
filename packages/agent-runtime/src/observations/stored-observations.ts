@@ -7,7 +7,7 @@ import type { Clock, Comparison, Json, JsonObject, Observation, Observations, Ru
 import { canonicalJson, inputDigest } from '../ledger/key.ts'
 import { decrypt, encrypt, openCaseKey, readCaseKey, type RuntimeKeys } from '../record/index.ts'
 import { addObservation, forgetObservation, getArea, getObservations, type ObservationRow, overdueObservations, ownChanges, sha256, type Store } from '../store/index.ts'
-import { changesIn, questionOf, type Seen, type TakesPlace, versionFor, whatCounts } from './what-counts.ts'
+import { changesIn, questionOf, type Seen, takesPlaceBy, versionFor, whatCounts } from './what-counts.ts'
 
 const DAY_MS = 86_400_000
 /** Longer than a case usually waits for people. */
@@ -59,10 +59,6 @@ export class StoredObservations implements Observations {
 
     const counted = rows.map((row) => ({ row, observation: asObservation(scope, row) })).map((one) => ({ ...one, counts: countsOf(one.observation) })).filter(({ counts }) => counts.length > 0)
     const seen = await eachOf(counted, async ({ row, ...one }): Promise<Seen> => ({ ...one, answer: await this.answerOf(row, scope.areaId, key) }))
-    const takesPlace: TakesPlace = (later, earlier) => {
-      const who = seenBy?.[later.observationId]
-      return who === undefined || who === seenBy![earlier.observationId] || own.some((at) => at >= new Date(earlier.at) && at <= new Date(later.at))
-    }
     // two steps may have asked the same: that is one question now
     const asked = new Map<string, ReturnType<typeof readAgain>>()
     const askOnce = (observation: Observation) => {
@@ -70,7 +66,7 @@ export class StoredObservations implements Observations {
       if (!asked.has(question)) asked.set(question, readAgain(observation))
       return asked.get(question)!
     }
-    const rests = await eachOf(whatCounts(seen, about, takesPlace), async (rest) => {
+    const rests = await eachOf(whatCounts(seen, about, takesPlaceBy(seenBy, own)), async (rest) => {
       const { observation } = rest.seen
       const now = await askOnce(observation)
       // the digest first: it still holds when the answer is not kept any more
