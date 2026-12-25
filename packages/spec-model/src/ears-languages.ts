@@ -55,7 +55,7 @@ export interface HeadingWords {
 }
 
 /** Why a word cannot be tested, with the hint the analysis gives. */
-export type VagueKind = 'speed' | 'usability' | 'suitability' | 'quality' | 'amount' | 'frequency' | 'comparison' | 'absolute' | 'unit' | 'open' | 'todo' | 'verb';
+export type VagueKind = 'speed' | 'usability' | 'suitability' | 'quality' | 'amount' | 'frequency' | 'comparison' | 'absolute' | 'unit' | 'open' | 'undecided' | 'todo' | 'verb';
 
 export const VAGUE_HINTS: Readonly<Record<VagueKind, string>> = {
   speed: 'give a time limit, e.g. "within 200 ms"',
@@ -68,7 +68,8 @@ export const VAGUE_HINTS: Readonly<Record<VagueKind, string>> = {
   absolute: 'nothing can prove this: say how often it may fail, or for how long, and in which period',
   unit: 'say what is counted, e.g. "within 5 seconds"',
   open: 'list every case explicitly',
-  todo: 'list every case explicitly',
+  undecided: 'decide it, or write what is open and who decides it',
+  todo: 'decide it, or write what is open and who decides it',
   verb: 'describe the concrete response instead of "support/handle/manage"',
 };
 
@@ -316,7 +317,8 @@ const en: EarsLanguage = {
       absolute: /\bnever (?:fails?|crash(?:es)?|goes? down)\b|\b100 ?% (?:of the time|available|availability|uptime)|\bat (?:all|any) times?\b/i,
       // "within 5.", "for 15 THEN": a time or a number of what? A year stands alone.
       unit: /\b(?:within|for|after|every)\s+(?!(?:19|20)\d\d\b)\d+(?:[.,]\d+)?(?=\s*(?:THEN\b|[;,]\s|[.;]?\s*$))/i,
-      open: /\b(?:etc\.?|and so on|and\/or|TBD|TBC|to be (?:decided|defined|confirmed))\b|\?{2,}/i,
+      open: /\b(?:etc\.?|and so on|and\/or)\b/i,
+      undecided: /\b(?:TBD|TBC|to be (?:decided|defined|confirmed))\b|\?{2,}/i,
       // A TODO placeholder is written in capitals: "a todo with a title" (a todo-list app) is a word, not a gap
       todo: /\b(TODO|FIXME)\b/,
       // the verb: "the support team" and "contact support" name people
@@ -471,7 +473,8 @@ const de: EarsLanguage = {
       absolute: word('niemals? (?:ausfallen|abstürzen|fehlschlagen)|zu jeder zeit|jederzeit|100 ?% (?:verfügbar|der zeit)'),
       // the verb stands last ("innerhalb von 5 annehmen"): a small word in -en, as a unit such as "Sekunden" has a capital
       unit: /(?<!\p{L})(?:(?:[Ii]nnerhalb von|[Bb]innen|[Nn]ach|[Ff]ür|[Aa]lle|[Ss]eit)\s+(?!(?:19|20)\d\d(?!\d))\d+(?:[.,]\d+)?(?=\s*(?:[;,]\s|[.;]?\s*$))|(?:[Ii]nnerhalb von|[Bb]innen|[Nn]ach)\s+(?!(?:19|20)\d\d(?!\d))\d+(?:[.,]\d+)?(?=\s+\p{Ll}+e[rl]?n\s*(?:[;,]\s|[.;]?\s*$)))/u,
-      open: word('usw\\.?|etc\\.?|und so weiter|und/oder|TBD|noch (?:zu klären|offen|festzulegen)|wird noch (?:geklärt|festgelegt)|\\?{2,}'),
+      open: word('usw\\.?|etc\\.?|und so weiter|und/oder'),
+      undecided: word('TBD|noch (?:zu klären|offen|festzulegen)|wird noch (?:geklärt|festgelegt)|\\?{2,}'),
       todo: /\b(TODO|FIXME)\b/,
       verb: word('unterstütz(?:t|en)|behandel(?:t|n)|verwalte[tn]|handhab(?:t|en)'),
     },
@@ -617,7 +620,8 @@ const fr: EarsLanguage = {
       comparison: word('plus (?:rapides?|vite|lente?s?|faciles?|simples?)(?! que \\d)|mieux|(?:moins|plus) (?:de |d.)[\\p{L}-]+ (?:que |qu.)(?:aujourd.hui|avant|actuellement|(?:le |la |l.)ancien(?:ne)?)'),
       absolute: word('ne (?:doit )?jamais (?:tomber en panne|échouer)|à tout moment|en permanence|100 ?% (?:du temps|disponible)'),
       unit: /(?<!\p{L})(?:en moins de|dans les|après|pendant|sous|toutes les|tous les|depuis)\s+(?!(?:19|20)\d\d(?!\d))\d+(?:[.,]\d+)?(?=\s*(?:[;,]\s|[.;]?\s*$))/iu,
-      open: word("etc\\.?|et ainsi de suite|et/ou|TBD|à (?:définir|préciser|confirmer|déterminer)|\\?{2,}"),
+      open: word('etc\\.?|et ainsi de suite|et/ou'),
+      undecided: word('TBD|à (?:définir|préciser|confirmer|déterminer)|\\?{2,}'),
       todo: /\b(TODO|FIXME)\b/,
       verb: word('gèrent?|gérer|prend en charge|prennent en charge|prendre en charge|supportent?|supporter'),
     },

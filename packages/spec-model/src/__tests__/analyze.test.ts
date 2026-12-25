@@ -75,6 +75,14 @@ describe('analyzeRequirements', () => {
     expect(vague.some((m) => m.startsWith('1.2|') && m.includes('"TODO"'))).toBe(true);
   });
 
+  it('says of what is still open to decide it, and of an unfinished list to finish it', () => {
+    const hint = (criterion: string) => analyzeRequirements(`### Requirement 1: Retire a twin\n#### Acceptance Criteria\n1. ${criterion}`).findings.find((f) => f.message.includes('vague term'))?.suggestion;
+    for (const open of ['THE platform SHALL keep twins for ??? days', 'WHEN TBD THEN THE platform SHALL stop', 'THE platform SHALL stop, TODO', 'Das System MUSS die Frist nennen, die noch festzulegen ist', 'Le système DOIT afficher le délai à définir']) {
+      expect(hint(open)).toBe('decide it, or write what is open and who decides it');
+    }
+    expect(hint('THE platform SHALL show names, places, etc.')).toBe('list every case explicitly');
+  });
+
   describe('the words no test can check', () => {
     const said = (criterion: string) =>
       analyzeRequirements(`### Requirement 1: Retire a twin\n#### Acceptance Criteria\n1. ${criterion}`).findings.flatMap((f) => /uses the vague term "(.+)"\.$/.exec(f.message)?.[1] ?? []);
