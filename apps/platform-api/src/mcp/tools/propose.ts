@@ -55,7 +55,7 @@
  * go with the suggestions as sources do. The ids of a proposed feature's rules are its own from then on: one that the
  * project gave before becomes the next free one, in the text and its evidence, and the answer says so (rule-ids.ts).
  *
- * SCP-13: in a chat that follows a run about a prototype (specs/agent-chat/workflow-caps.ts `isPrototypeRunOpen`) no
+ * SCP-13: in a chat that follows a run about a prototype (specs/agent-chat/workflow-caps.ts `codeRunOfChat`) no
  * feature document and no system design is proposed, since nothing of a prototype is live, and a text with a credential
  * answers `secret_found`, also one of a shape that no rule knows: a key in the prototype's code is told without its value.
  *
@@ -93,7 +93,7 @@ import { skillRuleActionOfKind, type SkillRuleAction } from '@nexgile/spec-model
 import { slugifySpecName } from '@nexgile/spec-model/spec-names'
 import { ApiError } from '../../http/errors.ts'
 import { readMessage } from '../../specs/agent-chat/store.ts'
-import { isPrototypeRunOpen } from '../../specs/agent-chat/workflow-caps.ts'
+import { codeRunOfChat } from '../../specs/agent-chat/workflow-caps.ts'
 import {
   addTurnProposal,
   assigneeNamed,
@@ -139,7 +139,7 @@ import { McpToolFailure } from '../errors.ts'
 import type { McpOrganisation } from '../store.ts'
 import { refuseSecrets } from './create-knowledge-note.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
-import { checkedEvidence, checkedNamedSources, concludedNote, EVIDENCE_OFF_NOTE, evidenceOn, namedConclusions, namedSourcesOn, sourcesRefused, SOURCES_OFF_NOTE, STATES_OFF_NOTE, uncheckedNote, withoutEvidenceNote } from './named-sources.ts'
+import { checkedEvidence, checkedNamedSources, concludedNote, EVIDENCE_OFF_NOTE, evidenceOn, namedConclusions, namedSourcesOn, noEvidenceAtAll, sourcesRefused, SOURCES_OFF_NOTE, STATES_OFF_NOTE, uncheckedNote, withoutEvidenceNote } from './named-sources.ts'
 import { documentText } from './answer-markers.ts'
 import { requireFeatureTests } from './list-test-cases.ts'
 import { ownRuleIds, renumberedNote, ruleIdsOn } from './rule-ids.ts'
@@ -327,7 +327,13 @@ async function askedDocument(deps: McpToolDeps, ctx: McpToolContext, place: Turn
     const named = namedSourcesOn(deps, ctx, place.org.id) ? (input.sources ?? []) : []
     const pieces = evidenceKept ? evidence : []
     const { concluded } = states
-    if (named.length + pieces.length + concluded.length === 0) return {}
+    if (named.length + pieces.length + concluded.length === 0) {
+      if (evidence.length === 0 && made.documentType === 'feature' && evidenceOn(deps, ctx, place.org.id) && (await followsLiveCode(tx))) {
+        const refusal = noEvidenceAtAll(markdown)
+        if (refusal) throw new McpToolFailure('invalid_input', refusal)
+      }
+      return {}
+    }
     await checkedNamedSources(tx, ctx, place.projectId, named)
     const places = sourceAnchorsOf(markdown, made.documentType === 'spec' ? firstDocumentKind(made) : made.documentType)
     const now = (id: string) => ruleIds.renumbered.get(id.trim().toUpperCase()) ?? id
@@ -345,15 +351,21 @@ async function askedDocument(deps: McpToolDeps, ctx: McpToolContext, place: Turn
     return { sources, ...(named.length > 0 ? { sourceCount: named.length } : {}), ...(pieces.length > 0 ? { evidenceCount: pieces.length } : {}), ...(concluded.length > 0 ? { concludedCount: concluded.length } : {}) }
   }
 
+  /** #1443: whether the answer writes down what live code does: an area of a long run, or a chat that follows a Reverse engineering run. */
+  async function followsLiveCode(tx: OrgTx): Promise<boolean> {
+    return Boolean(place.turn.recovery) || (await codeRunOfChat(tx, { projectId: place.projectId, chatId: place.turn.chatId })) === 'code'
+  }
+
   /** RUL-1: what the answer says of ids that changed, of evidence, of rules it concluded (RUL-2), and of those with neither. */
   function evidenceSaid(): string {
     const changed = renumberedNote(ruleIds.renumbered)
     const n = states.concluded.length
     const concluded = states.kept ? concludedNote(n) : STATES_OFF_NOTE
-    if (evidence.length === 0) return changed + concluded
+    const others = input.type === 'feature' ? withoutEvidenceNote(ruleIds.markdown, accounted) : ''
+    if (evidence.length === 0) return changed + concluded + (evidenceOn(deps, ctx, place.org.id) ? others : '')
     if (!evidenceKept) return changed + EVIDENCE_OFF_NOTE + concluded
     const goes = evidence.length === 1 ? ' Its piece of evidence goes with the suggestion that holds its rule.' : ` Its ${evidence.length} pieces of evidence go with the suggestions that hold their rules.`
-    return changed + goes + uncheckedNote(lines.unchecked) + concluded + (input.type === 'feature' ? withoutEvidenceNote(ruleIds.markdown, accounted) : '')
+    return changed + goes + uncheckedNote(lines.unchecked) + concluded + others
   }
 
   function sourcesSaid(): string {
@@ -382,7 +394,7 @@ async function askedDocument(deps: McpToolDeps, ctx: McpToolContext, place: Turn
     }
     await checkRight(deps, tx, ctx, 'spec.create', { projectId: place.projectId })
     // SCP-13: nothing of a prototype is live, and a key that stands in its code is told without its value
-    if (await isPrototypeRunOpen(tx, { projectId: place.projectId, chatId: place.turn.chatId })) {
+    if ((await codeRunOfChat(tx, { projectId: place.projectId, chatId: place.turn.chatId })) === 'prototype') {
       if (input.type === 'feature' || input.type === 'system_design') throw new McpToolFailure('invalid_input', PROTOTYPE_NOT_LIVE)
       refuseKeysOfPrototype(`${input.title}\n${input.summary}\n${input.markdown}`)
     }

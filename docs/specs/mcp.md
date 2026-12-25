@@ -1586,7 +1586,9 @@ the project become the next numbers, in the text and in the evidence, and the an
 about a prototype (SCP-13: the project's saved run has the mode `prototype` and is not `done`, and a question of the chat chose,
 or an answer of it read, the skill Prototype to product or Reverse engineering), a `feature` and a `system_design` are refused with
 `invalid_input`, since nothing of a prototype is live, and a title, summary or text that looks like it holds a credential, or
-holds 16 or more letters and digits in a row that take turns at least four times, with `secret_found`. Needs the person's right to create a spec (an Editor or above), or to manage knowledge files for a note. Errors:
+holds 16 or more letters and digits in a row that take turns at least four times, with `secret_found`. In a chat that follows any other such run, and in an area of a
+[long recovery run](recovery-runs.md), a `feature` with rules of which not one has `evidence`, a source or the state `concluded` is
+`invalid_input` (#1443), unless evidence is turned off. Needs the person's right to create a spec (an Editor or above), or to manage knowledge files for a note. Errors:
 `forbidden` (role, kill switch, the answer ended, `specs.knowledge` off for a note), `invalid_input` (a name or title in
 use, a title with nothing to make a name of, too many sections), `source_refused`, `secret_found` (a chat about a prototype), `limit_reached` (30 proposals in an
 answer), `request_id_reused`.
@@ -2435,6 +2437,8 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (#1443):** `propose_document` refuses a feature document written from the code in which not one rule names its lines, and
+  names the rules without evidence also when the call has only `states`.
 - **2026-12 (#1118):** `list_measurements` has `worstFrom` beside `worstOn`. The worst value of a month or of several days was
   said to be of their last day ("at worst 413 GB on 2026-11-30"); the text now names the whole period.
 - **2026-12 (#1123):** `read_demand_section` and `list_demands` take the name of a list, not only its id, and say which list they took when none was named.

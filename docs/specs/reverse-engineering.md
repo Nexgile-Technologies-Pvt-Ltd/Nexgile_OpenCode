@@ -203,7 +203,8 @@ document or approves anything.
   the **Features** page.
 - **The code behind each rule** (RUL-1, skill version 11). Every line of Requirements and of Behaviour and rules begins
   with an id (`REQ-CHK-001`) and names the lines of code that decide it, which the platform compares with the file
-  before it takes the proposal ([rule-evidence.md](rule-evidence.md)). Once you accept a section, the **Sources** tab
+  before it takes the proposal ([rule-evidence.md](rule-evidence.md)). A feature of a run in which not one rule names its lines is
+  refused, and the agent proposes it again with them. Once you accept a section, the **Sources** tab
   shows the lines beside each rule, and a later push that changes them marks the rule to be checked again. The agent
   names the condition, the limit or the calculation, not the comment above it. When no lines say a rule, because it
   follows from something missing or from several parts together, the agent calls it **concluded** and says from what

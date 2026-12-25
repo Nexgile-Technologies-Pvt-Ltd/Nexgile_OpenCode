@@ -140,22 +140,22 @@ export async function longRunRead(tx: OrgTx, who: { userId: string; projectId: s
 }
 
 /**
- * SCP-13: whether a chat follows a run about a prototype that is still open: the project's saved run is one, and a
- * question of the chat chose, or an answer of it read, a skill that goes on with such a run. Another chat of the project
- * is not held by it.
+ * What the open Reverse engineering run that a chat follows is about: `prototype` (SCP-13), or `code` that is live. The
+ * project's saved run is not done, and a question of the chat chose, or an answer of it read, a skill that goes on with
+ * such a run. Null: the chat follows none; another chat of the project is not held by the run.
  */
-export async function isPrototypeRunOpen(tx: OrgTx, turn: { projectId: string; chatId: string }): Promise<boolean> {
+export async function codeRunOfChat(tx: OrgTx, turn: { projectId: string; chatId: string }): Promise<'prototype' | 'code' | null> {
   const sources = Object.keys(WORKFLOW_SKILL_SOURCES).filter((source) => WORKFLOW_SKILL_SOURCES[source] === 'reverse_engineering')
-  const rows = await tx.named('specs.agent_chat.prototype_run')<{ open: boolean }>`
-    select true as open from spec_workflow_runs r
+  const [run] = await tx.named('specs.agent_chat.code_run')<{ about: 'prototype' | 'code' }>`
+    select case when r.state ->> 'mode' = 'prototype' then 'prototype' else 'code' end as about from spec_workflow_runs r
     where r.org_id = ${tx.orgId} and r.project_id = ${turn.projectId} and r.workflow = 'reverse_engineering'
-      and r.state ->> 'mode' = 'prototype' and r.state ->> 'step' <> 'done'
+      and r.state ->> 'step' <> 'done'
       and exists (
         select 1 from spec_agent_chat_messages m
         join spec_documents d on d.org_id = m.org_id and d.id = any(m.skill_ids) and d.kind = 'skill'
         where m.org_id = r.org_id and m.chat_id = ${turn.chatId} and d.skill_source in (select jsonb_array_elements_text(${JSON.stringify(sources)}::text::jsonb))
       )`
-  return rows.length > 0
+  return run?.about ?? null
 }
 
 /**

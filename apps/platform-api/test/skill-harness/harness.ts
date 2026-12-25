@@ -124,7 +124,7 @@ import { leaveOut, withoutUnseenMarks } from '../../src/knowledge/left-out/leave
 import { readingNoteTexts } from '../../src/knowledge/reading-report.ts'
 import { allowedToolsOf, SPECS_AGENT_CLIENT_ID } from '../../src/mcp/client-tools.ts'
 import { upgradeNextStep } from '../../src/mcp/tools/check-platform-upgrade.ts'
-import { sourcesRefusedText, type NamedEvidence, type NamedRuleState } from '../../src/mcp/tools/named-sources.ts'
+import { noEvidenceAtAll, sourcesRefusedText, type NamedEvidence, type NamedRuleState } from '../../src/mcp/tools/named-sources.ts'
 import type { FrameBeside } from '../../src/specs/frames/agent.ts'
 import { placesRefusedText, sidesRefusedText, type NamedSide } from '../../src/specs/open-points/agent.ts'
 import { isSamePlace } from '../../src/specs/open-points/oddities.ts'
@@ -2096,7 +2096,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
           if (links) throw new Refusal('invalid_input', links)
         } else {
           if (!may('spec.create')) throw new Refusal('forbidden', "The person's role in this project does not allow them to create specs or project documents, so you cannot propose it. Tell them so in your answer.")
-          if (isPrototypeRunOpen()) {
+          if (codeRunOfChat() === 'prototype') {
             if (type === 'feature' || type === 'system_design') throw new Refusal('invalid_input', PROTOTYPE_NOT_LIVE)
             try {
               refuseKeysOfPrototype(`${title}\n${str('summary')}\n${str('markdown')}`)
@@ -2125,6 +2125,10 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         if (twice.length > 0) throw new Refusal('invalid_input', `markdown: ${twice.join(', ')} ${twice.length === 1 ? 'is the id' : 'are the ids'} of more than one rule. Give each rule an id of its own.`)
         checkEvidence(input.evidence as NamedEvidence[] | undefined, type === 'spec' ? firstDocumentKind(input as Parameters<typeof firstDocumentKind>[0]) : type, str('markdown')!)
         checkStates(input.states as NamedRuleState[] | undefined, type, str('markdown')!)
+        if (type === 'feature' && !input.evidence && !input.states && !input.sources && (options.recoveryArea || codeRunOfChat() === 'code')) {
+          const refusal = noEvidenceAtAll(str('markdown')!)
+          if (refusal) throw new Refusal('invalid_input', refusal)
+        }
         if (type === 'note' && input.sources) throw new Refusal('invalid_input', 'sources: a note has none. Leave them out, and say in the note where its facts come from.')
         checkSources(input.sources as NamedSource[] | undefined, type === 'spec' ? firstDocumentKind(input as Parameters<typeof firstDocumentKind>[0]) : type, str('markdown')!)
         if (options.recoveryArea) keepInRun(options.recoveryArea, input)
@@ -3196,11 +3200,12 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
     return { on: repositories.filter(isOn).map((r) => r.fullName), off: repositories.filter((r) => !isOn(r)).map((r) => r.fullName), cannot: [] }
   }
 
-  /** SCP-13 (specs/agent-chat/workflow-caps.ts): whether this chat follows a run about a prototype that is not done. */
-  function isPrototypeRunOpen(): boolean {
+  /** `codeRunOfChat` (specs/agent-chat/workflow-caps.ts): what the run that this chat follows is about, while it is not done. */
+  function codeRunOfChat(): 'prototype' | 'code' | null {
     const state = store.workflows.get('reverse_engineering')?.state
     const follows = (name: string) => WORKFLOW_SKILL_SOURCES[skillOf(name)?.skillSource ?? ''] === 'reverse_engineering'
-    return state?.mode === 'prototype' && state.step !== 'done' && turns.some((t) => [t.chosen, ...t.reads].some((n) => n !== null && follows(n)))
+    if (!state || state.step === 'done' || !turns.some((t) => [t.chosen, ...t.reads].some((n) => n !== null && follows(n)))) return null
+    return state.mode === 'prototype' ? 'prototype' : 'code'
   }
 
   /**

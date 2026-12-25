@@ -189,6 +189,17 @@ export function withoutEvidenceNote(markdown: string, accounted: ReadonlySet<str
   return ` ${count} of its ${rules.length} rules ${count === 1 ? 'has' : 'have'} no evidence (${[...(named ? [named + more] : []), ...(noId ? [noId] : [])].join('; ')}).`
 }
 
+/**
+ * #1443: the refusal of a feature written from the code in which not one rule names its lines, or null when the text has
+ * no rules. In a long answer the skill that asks for them is far back or summed up: 60 rules came without, and nobody was
+ * told. One rule with its lines, or one said to be concluded, and the answer names the others instead (`withoutEvidenceNote`).
+ */
+export function noEvidenceAtAll(markdown: string): string | null {
+  const rules = parseFeatureRules(markdown).length
+  if (rules === 0) return null
+  return `evidence: ${rules === 1 ? 'the one rule of this document does not name' : `none of the ${rules} rules of this document names`} the lines of code that decide it, so nobody can check it against the code. In a Reverse engineering run each rule does. Propose the document again with, for each rule: its id, the path, the first and the last line (at most 20 lines), and those lines as the quote; read the files again where you no longer have them before you. A rule that no lines say goes into states instead, as concluded, with what you concluded it from.`
+}
+
 /** Runs what writes the text, with the refusal of a place said in the tool's words. */
 export async function refusingSources<T>(named: NamedForText, write: () => Promise<T>): Promise<T> {
   try {

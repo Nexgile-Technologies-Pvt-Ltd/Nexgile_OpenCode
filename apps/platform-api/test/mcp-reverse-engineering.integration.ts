@@ -977,3 +977,67 @@ describe('SCP-13: a run about a prototype', () => {
     expect(await stored()).toEqual(['Messages to customers'])
   })
 })
+
+// ── #1443: the lines of code behind the rules of a run ──────────────────────
+
+describe('#1443: a feature that a run writes from the code names the lines of its rules', () => {
+  const SCOPE = { areas: [{ name: 'Billing', paths: ['src/billing'], files: 12 }], confirmed: true }
+  const RULES = '## Overview\n\nInvoices.\n\n## Requirements\n\n- REQ-INV-001: An invoice is due after 30 days.\n- REQ-INV-002: A reminder costs 5 euros.\n\n## Behaviour and rules\n\n- REQ-INV-003: Nobody deletes a paid invoice.\n'
+  let p = { id: '', key: '' }
+  let skill = ''
+
+  beforeAll(async () => {
+    await f.inA(async (tx) => {
+      const made = await createProject(tx, f.ctx, f.people.owner, { name: 'Invoices', key: `IV${Date.now().toString(36).slice(-4).toUpperCase()}`.slice(0, 6), description: '#1443', visibility: 'organisation' })
+      p = { id: made.id, key: made.key }
+      await putMember(tx, f.ctx, f.people.owner, made.id, f.people.editor.userId, 'editor')
+    }, f.people.owner.userId)
+    const [copy] = (await w.t.admin`select id from spec_documents where project_id = ${p.id} and skill_source = 'builtin/reverse-engineering'`) as Array<{ id: string }>
+    skill = copy!.id
+  })
+
+  /** The token of an answer that read the writing rules, in a chat that follows the run or not. */
+  async function answer(follows: boolean): Promise<string> {
+    const token = await turnToken(f.people.editor, p.id)
+    await withToken(token, async (c) => {
+      if (follows) expect(codeOf(await call(c, 'read_skill', { project: p.key, skill: 'reverse-engineering' }))).toBeNull()
+      for (const rules of ['requirements-writing-rules', 'design-writing-rules']) expect(codeOf(await call(c, 'read_skill', { project: p.key, skill: rules }))).toBeNull()
+    })
+    return token
+  }
+  const save = async (step: string) => withToken(await turnToken(f.people.editor, p.id), async (c) => call(c, SET, RE({ step, mode: 'cooperative', scope: SCOPE, featureTreeConfirmed: true, features: [{ name: 'invoices', step: 'feature_document' }] }, p.id)))
+  const propose = (token: string, input: Record<string, unknown>) => withToken(token, (c) => call(c, 'propose_document', { type: 'feature', summary: 'From the code', markdown: RULES, ...input }))
+  const proposed = async () => ((await w.t.admin`select proposals from spec_agent_chat_messages m join spec_agent_chats c on c.id = m.chat_id where c.project_id = ${p.id}`) as Array<{ proposals: Array<{ title: string }> | null }>).flatMap((m) => (m.proposals ?? []).map((x) => x.title))
+
+  test('one without a single line is refused with what to give, and nothing is proposed; a rule said to be concluded is enough, and the others are named', async () => {
+    expect(skill).not.toBe('')
+    expect(codeOf(await save('features'))).toBeNull()
+    const token = await answer(true)
+    const none = await propose(token, { title: 'Invoices' })
+    expect([codeOf(none), textOf(none)]).toEqual(['invalid_input', expect.stringContaining('evidence: none of the 3 rules of this document names the lines of code that decide it')])
+    const one = await propose(token, { title: 'Invoices', markdown: '## Requirements\n\n- REQ-INV-001: An invoice is due after 30 days.\n' })
+    expect([codeOf(one), textOf(one)]).toEqual(['invalid_input', expect.stringContaining('evidence: the one rule of this document does not name the lines of code that decide it')])
+    expect(await proposed()).toEqual([])
+    const concluded = await propose(token, { title: 'Invoices', states: [{ rule: 'REQ-INV-003', state: 'concluded', reason: 'No route deletes one.' }] })
+    expect([codeOf(concluded), textOf(concluded)]).toEqual([null, expect.stringContaining('2 of its 3 rules have no evidence (REQ-INV-001, REQ-INV-002).')])
+    // a text without a rule has nothing to show, and a design has its links
+    expect(codeOf(await propose(token, { title: 'Reports', markdown: '## Overview\n\nNothing is known yet.\n' }))).toBeNull()
+    expect(codeOf(await propose(token, { type: 'system_design', scope: 'module', title: 'Invoices design', markdown: '## Overview\n\nThe module.\n' }))).toBeNull()
+    expect(await proposed()).toEqual(['Invoices', 'Reports', 'Invoices design'])
+  })
+
+  test('a chat about something else, a finished run and evidence turned off are not held', async () => {
+    expect(codeOf(await save('features'))).toBeNull()
+    expect(codeOf(await propose(await answer(false), { title: 'An idea of ours' }))).toBeNull()
+    const token = await answer(true)
+    await setFlag('specs.rule_evidence', { enabled: false })
+    try {
+      expect(codeOf(await propose(token, { title: 'While it is off' }))).toBeNull()
+    } finally {
+      await setFlag('specs.rule_evidence', null)
+    }
+    expect(codeOf(await propose(token, { title: 'While it is on' }))).toBe('invalid_input')
+    expect(codeOf(await save('done'))).toBeNull()
+    expect(codeOf(await propose(token, { title: 'After the run' }))).toBeNull()
+  })
+})

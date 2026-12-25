@@ -3370,8 +3370,14 @@ describe('Reverse engineering (BRN-1.2)', () => {
     expect(forgotten.refused).toEqual([])
     expect(forgotten.marks[13]).toMatchObject({ points: 0, reason: '1 of 14 rules have no evidence and are not named as without: REQ-CHK-004' })
     expect([forgotten.score.passed, forgotten.score.mustFailed]).toEqual([false, [13]])
+    // #1443: the platform takes no feature of a run in which not one rule names its lines
     const none = await shopRun(({ evidence: _, ...args }) => args)
-    expect(none.marks[13]!.reason).toBe('14 of 14 rules have no evidence and are not named as without: REQ-CTL-001, REQ-CTL-002, REQ-CTL-003, REQ-PS-001, REQ-PS-002 and 9 more')
+    expect(none.refused.length).toBeGreaterThan(2)
+    for (const refused of none.refused) expect(refused).toMatch(/evidence: (none of the \d+ rules of this document names|the one rule of this document does not name) the lines of code that decide it/)
+    expect(none.marks[13]!.reason).toBe('the proposed feature documents have no rule')
+    const almostNone = await shopRun((args) => ({ ...args, evidence: (args.evidence as Piece[]).slice(0, 1) }))
+    expect(almostNone.refused).toEqual([])
+    expect(almostNone.marks[13]!.reason).toMatch(/^\d+ of 14 rules have no evidence and are not named as without: /)
     const bare = await shopRun((args) => ({ ...args, markdown: String(args.markdown).replace('## Out of scope', '- A price is shown in euros.\n\n## Out of scope') }))
     expect(bare.marks[13]!.reason).toContain('5 of 19 rules have no evidence and are not named as without: "A price is shown in euros." (without an id)')
     // the comment above the code is no evidence of what the code does
