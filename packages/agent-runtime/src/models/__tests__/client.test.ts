@@ -503,6 +503,27 @@ describe('odd answers', () => {
       expect(notices.map(({ areaId, code, about }) => [areaId, code, about])).toEqual(['finance', 'sales'].map((area) => [area, 'away', { connection: 'anthropic', model: 'made-up-main' }]))
     })
 
+    test('a program that began in the meantime hears of the beginning from the step that waits, unless somebody else had an answer since', async () => {
+      const { client, notices, clock } = makeClient(vendors, settingsOf(vendors, { main }))
+      const awaySince = new Date(clock.now().getTime() - 90 * 60_000)
+      const asksAgain = async () => {
+        vendors.plan(...times(3, down))
+        expect(await client.call(request({ awaySince }))).toMatchObject({ code: 'server_error' })
+        // No vendor sees it
+        expect(JSON.stringify(vendors.seen.at(-1)!.body)).not.toContain('2027')
+      }
+      await asksAgain()
+      expect(notices.map(({ message }) => message)).toEqual([expect.stringContaining('has not answered since 2027-01-31 08:00 UTC')])
+      vendors.plan({ kind: 'text', text: ['Hello.'] })
+      await client.call(request())
+      await asksAgain()
+      expect(notices).toHaveLength(1)
+      await minutes(clock, 5)
+      await asksAgain()
+      expect(notices).toHaveLength(2)
+      expect(notices[1]!.message).toContain('has not answered since 2027-01-31 09:30 UTC')
+    })
+
     test('a vendor that asks for a long wait has not answered either', async () => {
       const { client, notices, clock } = makeClient(vendors, settingsOf(vendors, { main }))
       for (let count = 0; count < 2; count++) {

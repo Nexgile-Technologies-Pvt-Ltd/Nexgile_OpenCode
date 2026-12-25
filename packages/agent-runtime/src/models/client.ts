@@ -78,6 +78,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
   const general = new Map<string, number>()
   /** The models whose last calls all failed with something that may pass: since when, and who heard of it. */
   const away = new Map<string, { since: Date; told: Map<string, number> }>()
+  const lastAnswers = new Map<string, Date>()
 
   return { highestCost, call }
 
@@ -112,7 +113,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
   async function withRepeats(request: ModelRequest, chosen: Chosen, tries: ModelTry[], signal?: AbortSignal): Promise<{ answer: ModelAnswer; goesOn: boolean; isStopped?: true }> {
     const begun = parts.clock.now()
     const isAwayNow = async (answer: Failed) => {
-      await noteAway(request.areaId, chosen, begun, answer)
+      await noteAway(request, chosen, begun, answer)
       return { answer, goesOn: true }
     }
     for (let count = 1; ; count++) {
@@ -127,6 +128,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
       const answer = await once(request, chosen, tries, about, signal)
       if (answer.kind === 'answer' || !MAY_PASS.has(answer.code)) {
         away.delete(keyOf(chosen))
+        lastAnswers.set(keyOf(chosen), parts.clock.now())
         return { answer, goesOn: false }
       }
       // A vendor that takes a question and says nothing costs minutes of the step. Whoever waits longer than here may ask it again
@@ -314,10 +316,12 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
   }
 
   /** Nobody has to do anything for the cases that wait, but somebody can ask the vendor. So it is told also while the reserve does the work. */
-  async function noteAway(areaId: string, chosen: Chosen, begun: Date, answer: Failed): Promise<void> {
+  async function noteAway({ areaId, awaySince }: ModelRequest, chosen: Chosen, begun: Date, answer: Failed): Promise<void> {
     const key = keyOf(chosen)
     const known = away.get(key) ?? { since: begun, told: new Map<string, number>() }
     away.set(key, known)
+    // A step that waits knows more than a program that has begun after it. But what was answered to others in the meantime, only the program knows
+    if (awaySince && awaySince < known.since && !(lastAnswers.get(key)! > awaySince)) known.since = awaySince
     if (parts.clock.now().getTime() - known.since.getTime() < AWAY_MS) return
     const { connection, model } = placeOf(chosen)
     const since = `${known.since.toISOString().slice(0, 16).replace('T', ' ')} UTC`

@@ -723,6 +723,13 @@ describe('a step that waits for its model', () => {
     expect((parts.gateway as PlayedGateway).requests).toHaveLength(1)
   })
 
+  test('the client hears since when it has been so', async () => {
+    const said = ['no_connection', 'server_error', 'broken_answer', 'no_connection', 'no_connection'] as const
+    let asked = 0
+    const { model } = await play(() => new PlayedModel([() => (asked < said.length ? fails(said[asked++]!) : says(GOOD))]))
+    expect(model.requests.map(({ awaySince }) => awaySince?.toISOString().slice(11, 19) ?? null)).toEqual([null, '09:00:00', '09:00:00', null, '09:01:20', '09:01:20'])
+  })
+
   test('each time that the model is away counts from its own beginning', async () => {
     const { parts } = await play((ctx) => {
       const first = ctx.now().getTime() + 180 * MINUTE

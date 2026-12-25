@@ -103,7 +103,7 @@ export async function callModel(input: ModelStepInput): Promise<ModelStepResult>
   for (let round = 1; ; round++) {
     if (until !== null && ctx.now() >= until) return { kind: 'overdue' }
     const key = round === 1 ? input.key : `${input.key}/again-${round}`
-    const saved = await oneCall(input, key, stopped, hasWaited)
+    const saved = await oneCall(input, key, stopped, hasWaited, awaySince)
     addUse(use, saved, input.waitsForModel)
     if (saved.taken.length > 0) await settle(input, key, saved.taken)
     if (saved.kind === 'limit') return saved
@@ -134,13 +134,14 @@ export async function callModel(input: ModelStepInput): Promise<ModelStepResult>
     if (!RETRIED.has(answer.code)) return { kind: 'failed', answer, triedOften: false }
     const waits = input.waitsForModel && until !== null && AWAY.has(answer.code)
     if (waits) awaySince ??= ctx.now()
+    else [awaySince, triedAway] = [null, 0]
     const wait = RETRY_AFTER_MS[waits ? triedAway++ : retries++] ?? (waits ? awayPauseMs(ctx.now().getTime() - awaySince!.getTime()) : null)
     if (wait === null) return { kind: 'failed', answer, triedOften: true }
     await ctx.sleepUntil(latest(later(ctx.now(), retryWait(wait, answer.retryAfterMs))))
   }
 }
 
-async function oneCall(input: ModelStepInput, key: string, stopped: Pick<StopQuestion, 'model' | 'connection'>, again: boolean): Promise<SavedCall> {
+async function oneCall(input: ModelStepInput, key: string, stopped: Pick<StopQuestion, 'model' | 'connection'>, again: boolean, awaySince: Date | null): Promise<SavedCall> {
   const { ctx, models, stops, limits, budgets, shared, use, scope, who } = input
   const leftMs = Math.max(0, limits.activeMs - use.activeMs)
   const lost = { calls: 0, cost: 0, tokens: 0 }
@@ -180,7 +181,7 @@ async function oneCall(input: ModelStepInput, key: string, stopped: Pick<StopQue
         lost.tokens += most.tokens
       }
       try {
-        const answer = await models.call(request, AbortSignal.any([stepSignal, timer.signal]))
+        const answer = await models.call({ ...request, ...(awaySince && { awaySince }) }, AbortSignal.any([stepSignal, timer.signal]))
         if (taken.length > 0) Object.assign(taken.at(-1)!, useOf(answer))
         const kept = { answer, note } as unknown as { [key: string]: Json }
         return { kind: 'called', ...kept, ms: since(started), lost, taken }
