@@ -79,6 +79,12 @@ export interface ToolConnector {
   /**
    * Whether a write changes the very record that a read gives, so that the version of this read can be its `expectVersion`. Both go through
    * the same connection. A connector without this method, or one that cannot tell, gets no version.
+   *
+   * It only compares the two calls and asks no system.
+   *
+   * - Repeat: the same answer.
+   * - Restart: call again.
+   * - Cancel: does not concern it.
    */
   isSameRecord?(read: Pick<ToolCall, 'operation' | 'input'>, write: Pick<ToolCall, 'operation' | 'input'>): boolean
 }
