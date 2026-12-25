@@ -3,7 +3,6 @@
  * or a container that this file starts and stops. It needs Docker and a large image, so only files that end in `.container.ts` use it.
  */
 import { randomBytes } from 'node:crypto'
-import { Connection, Request } from 'tedious'
 
 const IMAGE = 'mcr.microsoft.com/mssql/server:2022-latest'
 const STARTED_WITHIN_MS = 120_000
@@ -52,6 +51,8 @@ async function docker(args: string[], env: Record<string, string> = {}): Promise
 }
 
 async function runScript(address: string, text: string): Promise<Record<string, unknown>[]> {
+  // only here: every test of the Runtime loads this folder, and few need the driver
+  const { Connection, Request } = await import('tedious')
   const url = new URL(address)
   const connection = new Connection({
     server: url.hostname,

@@ -2,6 +2,7 @@
 import { request as httpRequest, type ClientRequest, type IncomingMessage } from 'node:http'
 import { Agent, request as httpsRequest } from 'node:https'
 import { getCACertificates, type ConnectionOptions } from 'node:tls'
+import { whyNoAnswer } from '../why-no-answer.ts'
 import type { Call, Option, Surroundings } from './command.ts'
 import { CommandError, EXIT, wrongUse } from './exit.ts'
 import { readNamed } from './named-file.ts'
@@ -34,27 +35,10 @@ function addressOf(text: string, from: string): URL {
   return url
 }
 
-const CERTIFICATE = /^(?:SELF_SIGNED_CERT_IN_CHAIN|DEPTH_ZERO_SELF_SIGNED_CERT|UNABLE_TO_(?:VERIFY_LEAF_SIGNATURE|GET_ISSUER_CERT(?:_LOCALLY)?))$/
-
 /** Why no answer came, in words. Neither the address of the proxy nor its login is in them. */
 function noAnswer(err: unknown, at: string, env: Surroundings['env']): CommandError {
   const { code = 'unknown error', statusCode } = err as NodeJS.ErrnoException & { statusCode?: number }
-  const words: Record<string, string> = {
-    ECONNREFUSED: 'nothing listens there',
-    ENOTFOUND: 'this name is not known in this network',
-    EAI_AGAIN: 'the name service does not answer',
-    ETIMEDOUT: 'no answer came in time',
-    ECONNRESET: 'the connection was closed before the answer',
-    EHOSTUNREACH: 'there is no way to it from here',
-    ENETUNREACH: 'there is no network',
-    CERT_HAS_EXPIRED: 'its certificate has ended',
-    CERT_NOT_YET_VALID: 'its certificate does not hold yet. Is the clock of this machine right?',
-    ERR_TLS_CERT_ALTNAME_INVALID: 'its certificate is for another name',
-    ERR_PROXY_TUNNEL: `the proxy refused the connection${statusCode === undefined ? '' : ` with the status ${statusCode}`}`,
-  }
-  const why = CERTIFICATE.test(code)
-    ? 'its certificate comes from an authority that this machine does not trust. If it is the one of your company, set NODE_EXTRA_CA_CERTS to its PEM file'
-    : (words[code] ?? 'the connection failed')
+  const why = code === 'ERR_PROXY_TUNNEL' ? `the proxy refused the connection${statusCode === undefined ? '' : ` with the status ${statusCode}`}` : whyNoAnswer(code)
   // Node.js before 22.21 does not know the option, and says nothing about it
   const [major = 0, minor = 0] = process.versions.node.split('.').map(Number)
   const isBlind = (env.HTTPS_PROXY || env.https_proxy) && (major < 22 || (major === 22 && minor < 21) || (major === 24 && minor < 5) || major === 23)

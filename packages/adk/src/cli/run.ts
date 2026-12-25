@@ -98,18 +98,30 @@ function readCall(command: Command, args: string[]): Call {
   return { words, options, lists, switches }
 }
 
+/** The name of the command, which can have two words (`map draft`), and what stands after it. */
+function split(args: readonly string[]): { name: string; rest: string[] } {
+  const two = args.slice(0, 2).join(' ')
+  return args.length > 1 && COMMANDS.some(({ name }) => name === two) ? { name: two, rest: args.slice(2) } : { name: args[0] ?? '', rest: args.slice(1) }
+}
+
 /** Runs one command line. It never throws. */
 export async function run(args: string[], around: Surroundings, streams: Streams): Promise<ExitCode> {
   const json = args.includes('--json')
   const lines = (texts: readonly string[] | undefined): string => (texts ?? []).map((text) => `${visible(text)}\n`).join('')
   try {
-    const [name = '', ...rest] = args
+    const { name, rest } = split(args)
     if (['--help', '-h', 'help'].includes(name) && (rest.length === 0 || name !== 'help')) {
       streams.out(helpForAll())
       return EXIT.ok
     }
+    const group = COMMANDS.filter((one) => one.name.startsWith(`${name} `))
+    if (group.length > 0) {
+      if (rest.length > 0 && !['--help', '-h'].includes(rest[0]!)) throw wrongUse(`There is no command "${name} ${rest[0]!.slice(0, 40)}". There are: ${group.map((one) => one.name).join(', ')}.`)
+      streams.out(`${table(group.map((one) => [one.name, one.summary]))}\n`)
+      return rest.length > 0 ? EXIT.ok : EXIT.wrongUse
+    }
     if (name === '' || (name.startsWith('-') && name !== '--version')) throw wrongUse(`Name a command: ${COMMANDS.map((command) => command.name).join(', ')}. See "${NAME} --help".`)
-    const wanted = name === 'help' ? rest[0]! : name === '--version' ? 'version' : name
+    const wanted = name === 'help' ? split(rest).name : name === '--version' ? 'version' : name
     const command = COMMANDS.find((one) => one.name === wanted)
     if (!command) throw wrongUse(`There is no command "${wanted.slice(0, 40)}". There are: ${COMMANDS.map((one) => one.name).join(', ')}.`)
     const call = readCall(command, name === 'help' ? [] : rest)

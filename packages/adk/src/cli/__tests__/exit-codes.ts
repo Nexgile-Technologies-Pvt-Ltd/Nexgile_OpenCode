@@ -16,6 +16,8 @@ export interface ExitCase {
   make?(folder: string): void | Promise<void>
   /** The Runtime that is asked. */
   runtime?: Mode
+  /** The variables of the shell. `database` gives the address of a database that lets nobody in. */
+  env?(database: string): Record<string, string>
   /** What the person reads, on either output. */
   reads: string | RegExp
 }
@@ -62,6 +64,13 @@ function higherLimit(folder: string): void {
   edit(join(folder, 'after/ontology/actions/book-refund.yaml'), '5000.00', '8000.00')
 }
 
+function withService(folder: string): void {
+  refund(folder)
+  const letter = { type: 'object', properties: { id: { type: 'string' }, text: { type: 'string' } }, required: ['id', 'text'] }
+  const answer = { description: 'The letter', content: { 'application/json': { schema: letter } } }
+  put(folder, 'letters.json', JSON.stringify({ openapi: '3.0.3', info: { title: 'Letters', version: '1' }, paths: { '/letters/{id}': { get: { summary: 'Reads one letter', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], responses: { 200: answer } } } } }))
+}
+
 export const EXIT_CASES: ExitCase[] = [
   { command: 'init', exit: 0, says: 'an empty folder', args: ['init', 'mine'], reads: 'mine/agent-package.yaml' },
   { command: 'init', exit: 1, says: 'a file that is there', args: ['init'], make: (folder) => writeFileSync(join(folder, 'models.yaml'), 'x'), reads: 'models.yaml is there already' },
@@ -75,6 +84,12 @@ export const EXIT_CASES: ExitCase[] = [
   { command: 'diff', exit: 0, says: 'a higher limit', args: ['diff', 'before', 'after'], make: higherLimit, reads: 'after/ontology/actions/book-refund.yaml:22:8 riskier action.limit changed in book-refund: max "5000.00" -> "8000.00"' },
   { command: 'diff', exit: 1, says: 'a higher limit that somebody has to look at', args: ['diff', 'before', 'after', '--refuse-riskier'], make: higherLimit, reads: 'A person has to look at this' },
   { command: 'diff', exit: 2, says: 'nothing to compare with', args: ['diff', 'nowhere', 'after'], make: higherLimit, reads: 'There is no folder nowhere.' },
+  { command: 'map draft', exit: 0, says: 'one operation of a service', args: ['map', 'draft', '--from-openapi', 'letters.json', '--choose', 'GET /letters/{id}', '--connection', 'post'], make: withService, reads: /^ontology\/reads\/[a-z-]+\.yaml$/m },
+  { command: 'map draft', exit: 1, says: 'a source that is no description', args: ['map', 'draft', '--from-openapi', 'models.yaml', '--choose', '*'], make: refund, reads: 'models.yaml: ' },
+  { command: 'map draft', exit: 1, says: 'a source that comes with a later issue', args: ['map', 'draft', '--from-document', 'handbook.pdf'], make: refund, reads: 'Drafts from a document are not there yet: they come with issue #1390.' },
+  { command: 'map draft', exit: 2, says: 'an address in the place of its variable', args: ['map', 'draft', '--from-sql', 'postgres://mia:hidden-word@127.0.0.1/orders'], make: refund, reads: '--from-sql takes the name of a variable' },
+  { command: 'map draft', exit: 3, says: 'a database that lets nobody in', args: ['map', 'draft', '--from-sql', 'ORDERS'], make: refund, env: (database) => ({ ORDERS: database }), reads: 'password authentication failed for user "mia" (28P01). Nothing was written.' },
+  { command: 'map draft', exit: 4, says: 'no database there', args: ['map', 'draft', '--from-sql', 'ORDERS'], make: refund, env: () => ({ ORDERS: 'postgres://mia:hidden-word@127.0.0.1:9/orders' }), reads: 'Cannot reach the database: nothing listens there (ECONNREFUSED). Nothing was written.' },
   { command: 'keygen', exit: 0, says: 'a new pair', args: ['keygen', 'keys/mine.pem'], reads: /^keys\/mine\.pem\nkeys\/mine\.pem\.pub\n/ },
   { command: 'keygen', exit: 1, says: 'a key that is there', args: ['keygen', 'signing.pem'], make: keys, reads: 'signing.pem is there already. A key is never replaced' },
   { command: 'keygen', exit: 2, says: 'no place', args: ['keygen'], reads: 'Say where the private key goes' },

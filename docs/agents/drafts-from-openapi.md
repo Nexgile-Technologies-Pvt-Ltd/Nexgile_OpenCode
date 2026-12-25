@@ -11,7 +11,7 @@ bun run apps/agent-runtime/src/main.ts draft-map --openapi ledgerly.json
 bun run apps/agent-runtime/src/main.ts draft-map --openapi ledgerly.json --operations 'GET *' --operations '* /refunds*' --connection ledgerly --out map.json
 ```
 
-When `map.json` is there, the drafts join it, and what a person wrote stays. In code:
+When `map.json` is there, the drafts join it, and what a person wrote stays. To have them as files of a package, use [`nexgile-agents map draft`](command-line.md#draft-the-business-map). In code:
 
 ```ts
 import { draftFromOpenApi, operationsIn } from '@nexgile/agent-ontology/from-openapi'

@@ -32,6 +32,7 @@ nexgile-agents verify my-agent/.nexgile/my-agent-0.1.0.release.tar.gz --public-k
 | `check [folder]` | Names every mistake of a package | |
 | `build [folder]` | Checks the package and packs it into one archive, with the same bytes on every system. Prints the path of the archive, and the digest on the error output | `--out <file>`: a place of your choice, but not in the package itself |
 | `diff <before> [after]` | Says what the change of a package means, the riskier parts first. Each side is a folder or an archive of `build` or `sign`; without `[after]`, the current folder | `--refuse-riskier`: end with 1 when a change is riskier, or when nobody can say whether it is |
+| `map draft [folder]` | Drafts entries of the [business map](business-map.md) from a service or a database, as files of the package. See [below](#draft-the-business-map) | `--from-openapi <file>`: the description of a service<br>`--from-sql <variable>`: the variable with the address of a database<br>`--from-document <file>`: not there yet<br>`--choose <pattern>`: what to draft, once or several times; without it, the command lists what there is<br>`--connection <name>`: for a service, as in `connections.yaml`<br>`--name <name>`: what the drafts call the source<br>`--owner <owner>` and `--from-day <day>`: who is responsible for the drafts, and from which day they hold<br>`--example-values`: for a database, also read different values of columns that look like a list of choices<br>`--keep-mine`: turn down what the source says differently from you |
 | `keygen <file>` | Makes a pair of keys: the private one in `<file>`, for you alone, and the public one in `<file>.pub`. It never replaces a key | |
 | `sign [folder]` | Checks the package, signs it and packs it into one [release](release.md). Prints the path of the release | `--released-by <person>`: who releases it, needed<br>`--key-file <file>`: the private key; without it, the variable `NEXGILE_SIGNING_KEY`<br>`--report <file>`: the report of the tests<br>`--out <file>`: a place of your choice |
 | `verify <file>` | Says who has signed a release, and that nothing was changed since, or why it is refused | `--public-key <file>`: somebody whom you trust, once or several times<br>`--require-report`: refuse a release without a report of the tests |
@@ -45,6 +46,30 @@ Every command has these options too:
 - `--help`
 
 A folder is the one in which `agent-package.yaml` stands; without one, the current folder. Names that begin with a dot, such as `.git` and `.nexgile`, are no part of a package. A link is an error, because its other end would not be in the archive.
+
+## Draft the business map
+
+```sh
+nexgile-agents map draft shop --from-openapi ledgerly.json                       # lists what the service can do
+nexgile-agents map draft shop --from-openapi ledgerly.json --choose 'GET *' --connection ledgerly --owner role:finance-head --from-day 2027-01-01
+
+export ORDERS_DATABASE_URL=postgres://...                                        # or sqlserver://...
+nexgile-agents map draft shop --from-sql ORDERS_DATABASE_URL --choose 'sales.*'  # one schema: its tables, and the links between them
+```
+
+Every draft is a file below `ontology/` with `state: draft`, and no agent uses it. What nobody could know stands on top of the file as comments, the riskiest first: write the answer into the file and delete the comment. `check` names every field that is still missing.
+
+Run it again whenever the service or the database changes:
+
+- **A draft that nobody has touched** is written again. Without news, no file changes.
+- **A file that you have changed**, if only by a comment, is yours. The command never writes into it. When the source says something new, it shows the difference, each time, until you write it into your file or say `--keep-mine`.
+- **A file that you have deleted** stays away. To have it back, take it from Git.
+
+What the command has to remember for this is in `.nexgile-map.json` beside `agent-package.yaml`: put it into Git too. It is no part of a release, and it holds no secret. `--owner` and `--from-day` are remembered there for each source.
+
+**The address of a database** is a secret, so the command takes only the name of the variable that holds it, and prints it nowhere. It reads PostgreSQL and SQL Server, only in transactions that change nothing, with a limit of 10 seconds for each query; use an account that can only read all the same. What is read, and how the links are found, is in [The business map](business-map.md#drafts-from-a-database). This command asks no model. For an encrypted connection to PostgreSQL, end the address with `?sslmode=require`; SQL Server is always asked for one. When the certificate comes from your company, set `NODE_EXTRA_CA_CERTS` to its PEM file.
+
+A description of a service is read from a file, never from the network: [Drafts from OpenAPI](drafts-from-openapi.md).
 
 ## Keys
 
@@ -94,8 +119,8 @@ after/ontology/actions/book-refund.yaml:22:8 riskier action.limit changed in boo
 | 0 | Good |
 | 1 | The package, or what you asked for, has a problem. `verify` refuses a release with this code |
 | 2 | Wrong use: a command, an option or a folder that does not exist |
-| 3 | The Runtime does not know you, or does not let you |
-| 4 | The Runtime cannot be reached, or cannot answer now |
+| 3 | The Runtime or the database does not know you, or does not let you |
+| 4 | The Runtime or the database cannot be reached, or cannot answer now |
 | 130 | Stopped with Ctrl+C |
 
 A file is written whole or not at all. After Ctrl+C, on a full disk or without the right to write, the old file is there as it was, and nothing lies beside it.

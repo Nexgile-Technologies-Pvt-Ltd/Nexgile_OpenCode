@@ -35,7 +35,7 @@ describe('the help', () => {
     }
     await Promise.all(
       COMMANDS.map(async ({ name, examples }) => {
-        const [long, short, word] = await Promise.all([call(name, '--help'), call(name, 'something', '-h'), call('help', name)])
+        const [long, short, word] = await Promise.all([call(...name.split(' '), '--help'), call(...name.split(' '), 'something', '-h'), call('help', ...name.split(' '))])
         expect([long.exit, short.exit, word.exit]).toEqual([0, 0, 0])
         expect(short.out).toBe(long.out)
         expect(word.out).toBe(long.out)
@@ -50,6 +50,7 @@ describe('the help', () => {
     const calls: Array<[string[], string]> = [
       [[], 'Name a command: init, check, build'],
       [['--wrong'], 'Name a command'],
+      [['map', 'darft'], 'There is no command "map darft". There are: map draft'],
       [['chekc'], 'There is no command "chekc"'],
       [['check', '--wrong'], 'There is no option --wrong. See "nexgile-agents check --help".'],
       [['check', '--key', 'hidden-word'], 'A secret is never an argument'],
@@ -311,5 +312,6 @@ test('the built file needs nothing beside it', () => {
   const alone = join(cwd, 'alone.mjs')
   cpSync(cli.program, alone)
   expect(spawnSync('node', [alone, 'version'], { cwd: '/', encoding: 'utf8' }).stdout).toContain('nexgile-agents')
-  expect(statSync(alone).size).toBeLessThan(2_000_000)
+  // 2.3 MB of it are the driver for SQL Server, and with it the ways to sign in at Azure
+  expect(statSync(alone).size).toBeLessThan(3_000_000)
 })
