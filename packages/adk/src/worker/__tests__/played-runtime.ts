@@ -55,13 +55,13 @@ export interface Times {
 }
 
 /**
- * `good`: as it should be. `busy`: 503. `closed`: each connection is cut without an answer. `page`: a proxy answers with a page of its own.
+ * `good`: as it should be. `busy`: 503. `full`: 429. `closed`: each connection is cut without an answer. `page`: a proxy answers with a page of its own.
  * `moved`: it sends the worker to `/login` of another name, as the entrance of a company network does (the test looks whether it goes there).
  * `lostGive`: a call is given out, and its answer is lost on the way; after that, `good` again. `lostTaken`: the same with the answer to a
  * result. `revoked`: the key was taken back. `small`: a proxy takes 100,000 bytes at most. `older`: a Runtime without workers. `noReturns`:
  * one of the first with workers, which takes no call back.
  */
-export type Mode = 'good' | 'busy' | 'closed' | 'page' | 'moved' | 'lostGive' | 'lostTaken' | 'revoked' | 'small' | 'older' | 'noReturns'
+export type Mode = 'good' | 'busy' | 'full' | 'closed' | 'page' | 'moved' | 'lostGive' | 'lostTaken' | 'revoked' | 'small' | 'older' | 'noReturns'
 
 interface Poll {
   offer: Offer
@@ -278,6 +278,7 @@ export class PlayedRuntime implements RuntimeOfTests {
     this.changed()
     if (mode === 'closed') return void response.destroy()
     if (mode === 'busy') return refuse(503, 'unavailable', 'The Runtime cannot answer at the moment.')
+    if (mode === 'full') return refuse(429, 'too_many', 'This access key has too many workers.')
     if (mode === 'page') return void response.writeHead(200, { 'content-type': 'text/html' }).end('<h1>We will be back soon</h1>')
     if (mode === 'moved') return void response.writeHead(302, { location: `http://localhost:${this.port}/login` }).end()
     if (mode === 'older') return refuse(404, 'not_found', 'There is nothing at this address.')

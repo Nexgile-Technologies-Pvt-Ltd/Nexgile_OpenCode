@@ -112,6 +112,7 @@ export class RealRuntime implements RuntimeOfTests {
     const send = (status: number, type: string, text: string): void => void response.writeHead(status, { 'content-type': type }).end(text)
     if (mode === 'closed') return void response.destroy()
     if (mode === 'busy') return send(503, 'application/json', '{"error":{"code":"unavailable","message":"The Runtime cannot answer at the moment.","requestId":"r"}}')
+    if (mode === 'full') return send(429, 'application/json', '{"error":{"code":"too_many","message":"This access key has too many workers.","requestId":"r"}}')
     if (mode === 'page') return send(200, 'text/html', '<h1>We will be back soon</h1>')
     if (mode === 'moved') return void response.writeHead(302, { location: `${this.address.replace('127.0.0.1', 'localhost')}/login` }).end()
     if (mode === 'older') return send(404, 'application/json', '{"error":{"code":"not_found","message":"There is nothing at this address.","requestId":"r"}}')

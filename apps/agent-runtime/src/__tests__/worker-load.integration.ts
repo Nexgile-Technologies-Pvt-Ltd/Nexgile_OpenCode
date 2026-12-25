@@ -3,7 +3,7 @@
  * wait through a restart, and lose their key.
  */
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { started, type StartedWorker } from '@nexgile/adk/worker/__tests__'
 import type { Program } from '../program.ts'
@@ -147,16 +147,20 @@ test('20 workers and 1,000 calls at once: each is done once', async () => {
 
 test('5 of the 20 are killed while they work: no call is lost, and only a read that one of them had is done again', async () => {
   const runs = await Promise.all([begin('taxes', 10), begin('refunds', 10)])
-  await until('they are in the middle of it', () => noted().length > 300)
+  await until('they are in the middle of it', () => noted().length > 100)
   const killed = workers.splice(0, 5)
+  const before = noted().length
+  writeFileSync(join(folder, 'slow'), '')
+  await until('each of the five has a read in hand', () => killed.every((one) => noted().slice(before).some(({ name, pid }) => name === 'computeTax' && pid === one.pid)))
   for (const one of killed) one.kill('SIGKILL')
+  rmSync(join(folder, 'slow'))
   await allDone(runs.flat(), 120_000)
   const calls = noted()
   const byKilled = calls.filter(({ pid }) => killed.some((one) => one.pid === pid))
   const again = [...begins(calls)].filter(([, times]) => times > 1).map(([call]) => call)
   console.log(`[load] the 5 killed ones had begun ${byKilled.length} calls, and ${again.length} of all were begun again`)
   expect(begins(calls).size).toBe(1_000)
-  expect(again.length).toBeGreaterThan(0)
+  expect(again.length).toBeGreaterThanOrEqual(killed.length)
   expect(again.every((call) => call.startsWith('computeTax ') && byKilled.some(({ name, key }) => call === `${name} ${key}`))).toBe(true)
   // and it knows that
   expect(again.every((call) => calls.some(({ name, key, attempt }) => attempt > 1 && call === `${name} ${key}`))).toBe(true)

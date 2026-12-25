@@ -114,3 +114,37 @@ test('D2 two thousand requests of a stolen key that wait at once: an honest work
   expect((await next(honest)).body).toEqual({ call: null })
   expect((await call(program, operator, 'GET', '/health/ready')).status).toBe(200)
 }, 60_000)
+
+/** With 200 fields: 19 KB for one function. */
+const WIDE = Object.fromEntries(Array.from({ length: 200 }, (_, at) => [`field_${at}`, { type: 'string', description: 'x'.repeat(50) }]))
+
+test('D2 ever new names of workers, each with four megabytes of functions: the key gets no further, and nobody else waits', async () => {
+  const large = Array.from({ length: 200 }, (_, at) => ({ ...TAX, version: String(at), input: { type: 'object', properties: WIDE } }))
+  for (let at = 0; at < 60; at++) await next(stolen, { worker: `name-${at}`, functions: large })
+  await holdsNobodyUp()
+}, 60_000)
+
+test('D2 the same with as much as one request takes, and other shapes each time: 20 lists of functions, and no more', async () => {
+  const key = await addKey(program, 'finance', 'worker', { worker: { connection: 'prices', functions: ['tax'] } })
+  const answers: number[] = []
+  for (let at = 0; at < 60; at++) {
+    const list = Array.from({ length: 48 }, (_, of) => ({ ...TAX, version: String(of), input: { type: 'object', properties: { ...WIDE, field_0: { type: 'string', description: `only ${at}` } } } }))
+    const { status, body } = await next(key, { worker: `name-${at}`, functions: list })
+    answers.push(status)
+    if (status !== 200) expect([status, body.error.code, body.error.message]).toEqual([429, 'too_many', expect.stringMatching(/^The workers of this access key already offer 20 different lists of functions/)])
+  }
+  expect(answers.filter((status) => status === 200)).toHaveLength(20)
+  await holdsNobodyUp()
+}, 60_000)
+
+/** What the key has written, how long a step looks for its function, how long a person waits, and whether a worker of somebody else comes in. */
+async function holdsNobodyUp(): Promise<void> {
+  const [{ size }] = (await t.owner`
+    select (select coalesce(sum(length(functions::text)), 0) from workers)::float8 + (select coalesce(sum(length(input::text)), 0) from worker_offers)::float8 as size`) as [{ size: number }]
+  expect(size).toBeLessThan(25_000_000)
+  const asked = { scope: { areaId: 'finance', runId: 'x' }, connection: 'prices', input: {}, outputSchema: null }
+  expect(await msOf(() => program.runtime.workers.isThere({ ...asked, ...TAX, version: '7' }))).toBeLessThan(200)
+  expect(await msOf(() => call(program, operator, 'GET', '/api/v1/areas/finance/workers'))).toBeLessThan(500)
+  expect((await next(honest)).status).toBe(200)
+  expect(await program.runtime.workers.isThere({ ...asked, ...TAX })).toBeTrue()
+}

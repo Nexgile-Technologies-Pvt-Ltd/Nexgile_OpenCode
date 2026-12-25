@@ -8,14 +8,14 @@
  * - A worker that is ended in good order gives a read back itself, and another one has it at once.
  * - An action has one call for its attempt in the ledger, for ever: whoever asks again gets what became of the first one.
  */
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import type { Clock, DurableEngine, Json, JsonObject, RunScope, StopQuestion } from '../contracts/index.ts'
 import { workerSignal } from '../contracts/index.ts'
 import type { RuntimeKeys } from '../record/case-keys.ts'
 import { cleanedValue, openSecret, sealSecret, secretCleaner, SecretUnreadable, type SealedPlace } from '../secrets/index.ts'
 import {
   addTrouble, areasWithUnanswered, askWorkers, type AskedFor, awaitSignal, type CallEnd, callOfQuestion, type CallError, type AreaTx, deleteOldWorkerRows, deleteWorkerCall, endCall, endCallSignal, endedCalls, endOfCall, type FunctionName, getConnection,
-  giveCall, hearOfCall, holdCall, inputOfCall, inviteRun, keepCallSecrets, listAskedFor, listDueSignals, listWaiting, listWorkers, lookAfterCalls, NO_WORKER, type NotWanted, noteWorker, type OfferedFunction, returnCall, runToTell, secretsOfCall, type Store, takeCallBack,
+  giveCall, hearOfCall, holdCall, inputOfCall, inviteRun, keepCallSecrets, listAskedFor, listDueSignals, listOffered, listWaiting, listWorkers, lookAfterCalls, NO_WORKER, type NotWanted, noteWorker, type OfferedFunction, returnCall, runToTell, secretsOfCall, type Store, takeCallBack,
   takeUnanswered, tellAllWorkers, tellWorkers, touchWorker, type NewCall, type Ticket, type Unanswered, type WaitingCall, withdrawCall, workerKeyHolds, type WorkerRow,
 } from '../store/index.ts'
 import { Bell } from './bell.ts'
@@ -49,6 +49,10 @@ const MOST_TIMES = 3
 const MOST_RETURNS = 10
 /** Calls that a worker looks at in one query. */
 const PAGE = 20
+/** Workers of one key that are there at the same time, each with its name. */
+const MOST_WORKERS = 200
+/** Different lists of functions that workers of one key offer at the same time. One that is new is for a new version: more than a few are a mistake. */
+const MOST_OFFERS = 20
 const CLEAN_EVERY_MS = 10 * 60_000
 /** A worker with a free place lets one run after the other ask, so that not all of them come at once and most of them in vain. */
 const INVITE_EVERY_MS = 1_000
@@ -104,11 +108,12 @@ export interface GivesBack {
   givenBack: true
 }
 
-/** The key does not hold any more, or the area has no such connection: the worker has to end. */
+/** The worker gets no work. */
 export class WorkerRefused extends Error {
   override readonly name = 'WorkerRefused'
   constructor(
-    readonly code: 'key_ended' | 'no_connection',
+    /** `too_many`: not now. The others: the worker has to end. */
+    readonly code: 'key_ended' | 'no_connection' | 'too_many',
     message: string,
   ) {
     super(message)
@@ -159,6 +164,11 @@ function ticketOf(text: string): Ticket | null {
   return found && { id: found.slice(1).join('-'), ticket: text }
 }
 const place = (areaId: string, id: string, part: 'input' | 'output' | 'secrets'): SealedPlace => ['worker_call', areaId, id, part]
+const offerOf = (functions: readonly OfferedFunction[]): string => createHash('sha256').update(JSON.stringify(functions.map(({ name, version, kind, input, output }) => [name, version, kind, input ?? null, output ?? null]))).digest('base64url')
+const TOO_MANY = {
+  too_many_workers: `This access key already has ${MOST_WORKERS} workers that are there, each with a name of its own, and no other one comes in. Give other workers a key of their own, or look for what starts them again and again. One that has ended makes place after a minute.`,
+  too_many_offers: `The workers of this access key already offer ${MOST_OFFERS} different lists of functions at the same time, and no other one comes in. Give workers with other functions a key of their own. A list goes a minute after the last worker that offers it.`,
+}
 const errorName = (error: unknown): string => (error instanceof Error ? error.name : typeof error)
 
 export class WorkerExchange {
@@ -166,6 +176,8 @@ export class WorkerExchange {
   private readonly me = crypto.randomUUID()
   private readonly bell: Bell
   private readonly polls = new Set<Poll>()
+  /** What those who wait offer, by their key and the hash of it: once in memory, however many of them offer the same. */
+  private readonly offered = new Map<string, Map<string, { functions: OfferedFunction[]; polls: number }>>()
   private readonly waits = new Map<string, Set<() => void>>()
   private readonly closing = new AbortController()
   private rounds: Promise<void> = Promise.resolve()
@@ -211,10 +223,20 @@ export class WorkerExchange {
   /** The next call for this worker, as soon as there is one; null when the time is over. `gone`: nobody reads the answer any more. */
   async next(key: WorkerKey, offer: Offer, gone: AbortSignal): Promise<GivenCall | null> {
     const until = performance.now() + offer.waitMs
-    await this.deps.store.inArea(key.area, async (tx) => {
+    const at = this.deps.clock.now()
+    const hash = offerOf(offer.functions)
+    const tooMany = await this.deps.store.inArea(key.area, async (tx) => {
       await this.connectionIn(tx, offer.connection)
-      await noteWorker(tx, { keyId: key.id, name: offer.worker, connection: offer.connection, functions: offer.functions, at: this.deps.clock.now() })
+      return noteWorker(tx, { keyId: key.id, name: offer.worker, connection: offer.connection, functions: offer.functions, offer: hash, at }, { workers: MOST_WORKERS, offers: MOST_OFFERS, since: new Date(at.getTime() - this.times.thereMs) })
     }, 'workers.here')
+    if (tooMany !== null) throw new WorkerRefused('too_many', TOO_MANY[tooMany])
+    const ofKey = this.offered.get(key.id) ?? new Map<string, { functions: OfferedFunction[]; polls: number }>()
+    const shared = ofKey.get(hash) ?? { functions: offer.functions, polls: 0 }
+    // one name with ever new functions
+    if (shared.polls === 0 && ofKey.size >= MOST_OFFERS) throw new WorkerRefused('too_many', TOO_MANY.too_many_offers)
+    this.offered.set(key.id, ofKey.set(hash, shared))
+    shared.polls++
+    offer.functions = shared.functions
     const poll: Poll = { area: key.area, offer, skipped: new Set(), rung: null, wake: null }
     const wake = () => poll.wake?.()
     let invitedAt = -INVITE_EVERY_MS
@@ -244,6 +266,8 @@ export class WorkerExchange {
       }
     } finally {
       this.polls.delete(poll)
+      if (--shared.polls === 0) ofKey.delete(hash)
+      if (ofKey.size === 0) this.offered.delete(key.id)
       gone.removeEventListener('abort', wake)
       // it was woken for something that it has not looked at: another one does
       if (poll.rung !== null) this.ring(poll.rung)
@@ -330,13 +354,18 @@ export class WorkerExchange {
 
   /** Whether a worker is there that offers this function, now or a moment ago. */
   async isThere(asked: Pick<AskedCall, 'scope' | 'connection' | 'input' | 'outputSchema'> & FunctionName): Promise<boolean> {
-    return (await this.here(asked.scope.areaId, asked.connection)).some(({ functions }) => functions.some((offered) => offers(offered, asked) && outputFits(offered, asked.outputSchema) && inputFits(offered, asked.input)))
+    const offered = await this.deps.store.inArea(asked.scope.areaId, (tx) => listOffered(tx, asked, this.thereNow()), 'workers.offered')
+    return offered.some((one) => outputFits(one, asked.outputSchema) && inputFits(one, asked.input))
   }
 
   /** The workers that are there. */
   here(area: string, connection: string | null = null): Promise<WorkerRow[]> {
+    return this.deps.store.inArea(area, (tx) => listWorkers(tx, { connection, ...this.thereNow() }), 'workers.list')
+  }
+
+  private thereNow(): { now: Date; since: Date } {
     const now = this.deps.clock.now()
-    return this.deps.store.inArea(area, (tx) => listWorkers(tx, { connection, now, since: new Date(now.getTime() - this.times.thereMs) }), 'workers.list')
+    return { now, since: new Date(now.getTime() - this.times.thereMs) }
   }
 
   /**
@@ -638,7 +667,7 @@ export class WorkerExchange {
         await addTrouble(tx, {
           code: 'worker.missing',
           about: { connection, function: name, version },
-          message: `No worker takes the ${kind === 'read' ? 'function' : 'action'} "${name}" in the version "${version}" of the connection "${connection}". ${runs === 1 ? 'A run waits' : `${runs} runs wait`} for it since ${since.toISOString()}. ${whyNobody(late, input, here.filter((worker) => worker.connection === connection))}`,
+          message: `No worker takes the ${kind === 'read' ? 'function' : 'action'} "${name}" in the version "${version}" of the connection "${connection}". ${runs === 1 ? 'A run waits' : `${runs} runs wait`} for it since ${since.toISOString()}. ${whyNobody(late, input, here.filter((worker) => worker.connection === connection), await listOffered(tx, late, this.thereNow()))}`,
           at: now,
         })
       }
@@ -652,17 +681,17 @@ export class WorkerExchange {
 }
 
 /** Why nobody takes a call, for the person who looks after the workers. */
-export function whyNobody(call: Pick<Unanswered, 'name' | 'version' | 'kind' | 'outputSchema'>, input: JsonObject | null, here: readonly WorkerRow[]): string {
+export function whyNobody(call: Pick<Unanswered, 'name' | 'version' | 'kind' | 'outputSchema'>, input: JsonObject | null, here: readonly WorkerRow[], offered: readonly OfferedFunction[]): string {
   if (here.length === 0) return 'No worker of this connection is there. Start one, or look into what it wrote.'
   const names = here.slice(0, 5).map(({ name }) => `"${name}"`).join(', ') + (here.length > 5 ? ` and ${here.length - 5} more` : '')
   const same = here.flatMap(({ functions }) => functions.filter(({ name }) => name === call.name))
   if (same.length === 0) return `The workers that are there (${names}) do not offer it.`
   const version = same.filter((offered) => offered.version === call.version)
   if (version.length === 0) return `The workers that are there offer it in ${listed('the version', 'the versions', same.map((offered) => offered.version))}.`
-  const offered = version.filter(({ kind }) => kind === call.kind)
-  if (offered.length === 0) return `The workers that are there offer it as "${version[0]!.kind}", and the package uses it as "${call.kind}".`
-  if (!offered.some((one) => outputFits(one, call.outputSchema))) return 'The workers that are there say that it gives something else than the release needs. Give the function another version when its output changes.'
-  if (input !== null && !offered.some((one) => outputFits(one, call.outputSchema) && inputFits(one, input))) return 'The workers that are there say that it takes another input than the release gives. Give the function another version when its input changes.'
+  if (!version.some(({ kind }) => kind === call.kind)) return `The workers that are there offer it as "${version[0]!.kind}", and the package uses it as "${call.kind}".`
+  const fitting = offered.filter((one) => outputFits(one, call.outputSchema))
+  if (offered.length > 0 && fitting.length === 0) return 'The workers that are there say that it gives something else than the release needs. Give the function another version when its output changes.'
+  if (input !== null && fitting.length > 0 && !fitting.some((one) => inputFits(one, input))) return 'The workers that are there say that it takes another input than the release gives. Give the function another version when its input changes.'
   return `The workers that offer it (${names}) had no free place, or do not begin what they get. Start more of them, or look into what they wrote.`
 }
 

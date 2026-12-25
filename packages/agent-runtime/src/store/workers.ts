@@ -27,7 +27,7 @@ export interface WorkerRow {
   keyId: string
   name: string
   connection: string
-  functions: OfferedFunction[]
+  functions: FunctionName[]
   firstAt: Date
   seenAt: Date
 }
@@ -72,13 +72,68 @@ export async function tellWorkers(tx: AreaTx, message: object): Promise<void> {
 
 // --- Workers -----------------------------------------------------------------------------------------------------------------
 
-/** A worker is there. The same once more within five seconds writes nothing. */
-export async function noteWorker(tx: AreaTx, worker: { keyId: string; name: string; connection: string; functions: readonly OfferedFunction[]; at: Date }): Promise<void> {
-  await sqlOf(tx)`
-    insert into workers (area_id, access_key, name, connection, functions, first_at, seen_at)
-    values (${tx.area}, ${worker.keyId}, ${worker.name}, ${worker.connection}, ${JSON.stringify(worker.functions)}::text::jsonb, ${worker.at}, ${worker.at})
-    on conflict (area_id, access_key, name) do update set connection = excluded.connection, functions = excluded.functions, seen_at = greatest(workers.seen_at, excluded.seen_at)
-      where workers.seen_at < excluded.seen_at - interval '5 seconds' or workers.functions <> excluded.functions or workers.connection <> excluded.connection`
+/** What one key may keep here, so that whoever has it cannot fill the database, or hold up those who look for a function. */
+export interface OfferLimits {
+  /** Workers with names of their own. */
+  workers: number
+  /** Different lists of functions. */
+  offers: number
+  /** One that said nothing since then is gone, and makes place for another one. */
+  since: Date
+}
+
+/** A worker is there. The same once more within five seconds writes nothing. `offer`: the hash of its functions. */
+export async function noteWorker(
+  tx: AreaTx,
+  { keyId, name, connection, functions, offer, at }: { keyId: string; name: string; connection: string; functions: readonly OfferedFunction[]; offer: string; at: Date },
+  { workers: mostWorkers, offers: mostOffers, since }: OfferLimits,
+): Promise<'too_many_workers' | 'too_many_offers' | null> {
+  const sql = sqlOf(tx)
+  const known = one(await sql<{ seenAt: Date }>`select seen_at as "seenAt" from workers where area_id = ${tx.area} and access_key = ${keyId} and name = ${name} and offer = ${offer} and connection = ${connection}`)
+  if (known && at.getTime() - known.seenAt.getTime() < 5_000) return null
+  if (known && (await sql`update workers set seen_at = greatest(seen_at, ${at}) where area_id = ${tx.area} and access_key = ${keyId} and name = ${name} and offer = ${offer} returning 1`).length > 0) return null
+
+  // from here on, one after the other: each counts what the others have written
+  await sql`select 1 from access_keys where area_id = ${tx.area} and id = ${keyId} for no key update`
+  const others = all(await sql<{ name: string; offer: string | null; seenAt: Date }>`select name, offer, seen_at as "seenAt" from workers where area_id = ${tx.area} and access_key = ${keyId} and name <> ${name} order by seen_at desc, name`)
+  const kept = new Set<string | null>([offer])
+  let places = mostWorkers - 1
+  const dropped: string[] = []
+  for (const other of others) {
+    if (places > 0 && (kept.has(other.offer) || kept.size < mostOffers)) {
+      places--
+      kept.add(other.offer)
+    } else if (other.seenAt >= since) return places === 0 ? 'too_many_workers' : 'too_many_offers'
+    else dropped.push(other.name)
+  }
+  if (dropped.length > 0) await sql`delete from workers where area_id = ${tx.area} and access_key = ${keyId} and name in (select jsonb_array_elements_text(${JSON.stringify(dropped)}::text::jsonb))`
+  if ((await sql`select 1 from worker_offers where area_id = ${tx.area} and access_key = ${keyId} and offer = ${offer} limit 1`).length === 0) {
+    await sql`
+      insert into worker_offers (area_id, access_key, offer, function, version, kind, input, output)
+      select ${tx.area}, ${keyId}, ${offer}, x.name, x.version, x.kind, x.input, x.output
+      from jsonb_to_recordset(${JSON.stringify(functions)}::text::jsonb) as x (name text, version text, kind text, input jsonb, output jsonb)`
+  }
+  await sql`
+    insert into workers (area_id, access_key, name, connection, functions, offer, first_at, seen_at)
+    values (${tx.area}, ${keyId}, ${name}, ${connection}, ${namesJson(functions)}::text::jsonb, ${offer}, ${at}, ${at})
+    on conflict (area_id, access_key, name) do update set connection = excluded.connection, functions = excluded.functions, offer = excluded.offer, seen_at = greatest(workers.seen_at, excluded.seen_at)`
+  await sql`
+    delete from worker_offers o where o.area_id = ${tx.area} and o.access_key = ${keyId}
+      and not exists (select 1 from workers w where w.area_id = o.area_id and w.access_key = o.access_key and w.offer = o.offer)`
+  return null
+}
+
+/** The shapes that workers who are there say of this function, the newest sign first. Of more than ten offers, a worker itself finds what fits. */
+export async function listOffered(tx: AreaTx, { connection, name, version, kind }: FunctionName & { connection: string }, { since, now }: { since: Date; now: Date }): Promise<OfferedFunction[]> {
+  const rows = await sqlOf(tx)<{ input: string | null; output: string | null }>`
+    select o.input::text as input, o.output::text as output
+    from worker_offers o cross join lateral (
+      select max(w.seen_at) as seen from workers w join access_keys k on k.area_id = w.area_id and k.id = w.access_key
+      where w.area_id = o.area_id and w.access_key = o.access_key and w.offer = o.offer and w.connection = ${connection} and w.seen_at >= ${since} and k.revoked_at is null and k.ends_at > ${now}) here
+    where o.area_id = ${tx.area} and o.function = ${name} and o.version = ${version} and o.kind = ${kind} and here.seen is not null
+    order by here.seen desc, o.access_key, o.offer limit 10`
+  const shape = (text: string | null) => (text === null ? undefined : (JSON.parse(text) as JsonObject))
+  return all(rows).map((row) => ({ name, version, kind, input: shape(row.input), output: shape(row.output) }))
 }
 
 /** A function of it runs, so it does not ask for work and is there all the same. */
@@ -93,7 +148,7 @@ export async function listWorkers(tx: AreaTx, { since, now, connection = null, l
     from workers w join access_keys k on k.area_id = w.area_id and k.id = w.access_key
     where w.area_id = ${tx.area} and w.seen_at >= ${since} and k.revoked_at is null and k.ends_at > ${now} and (${connection}::text is null or w.connection = ${connection}::text)
     order by w.seen_at desc, w.access_key, w.name limit ${limit}`
-  return all(rows).map((row) => ({ ...row, functions: JSON.parse(row.functions) as OfferedFunction[] }))
+  return all(rows).map((row) => ({ ...row, functions: JSON.parse(row.functions) as FunctionName[] }))
 }
 
 /** Whether the key of a worker holds at this moment: it may have been taken back while the worker waited. */

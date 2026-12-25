@@ -481,7 +481,15 @@ export async function deleteOldWorkerRows(tx: AdminTx, before: { calls: Date; wo
   await sql`
     delete from worker_calls c where c.ended_at < ${before.calls} and not c.signal_due
       and not exists (select 1 from action_attempts a where c.kind = 'action' and a.area_id = c.area_id and a.id = c.question and a.ended_at is null)`
-  await sql`delete from workers where seen_at < ${before.workers}`
+  // `noteWorker` holds the key too: a worker that comes back at this moment finds its offer, or writes it anew
+  const held = await sql<{ area: string; key: string }>`
+    select k.area_id as area, k.id as key from access_keys k where exists (select 1 from workers w where w.area_id = k.area_id and w.access_key = k.id and w.seen_at < ${before.workers}) order by 1, 2 for no key update`
+  if (held.length === 0) return
+  const keys = JSON.stringify(all(held))
+  await sql`delete from workers where seen_at < ${before.workers} and (area_id, access_key) in (select x.area, x.key from jsonb_to_recordset(${keys}::text::jsonb) as x (area text, key text))`
+  await sql`
+    delete from worker_offers o where (o.area_id, o.access_key) in (select x.area, x.key from jsonb_to_recordset(${keys}::text::jsonb) as x (area text, key text))
+      and not exists (select 1 from workers w where w.area_id = o.area_id and w.access_key = o.access_key and w.offer = o.offer)`
 }
 
 /** Which life of the installation this database holds (SHP-2). Every few seconds it counts a beat up, and leaves it in the object store. */

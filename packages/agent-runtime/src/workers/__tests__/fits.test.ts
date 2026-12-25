@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 import type { DataSchema } from '@nexgile/agent-spec/schema'
-import type { WorkerRow } from '../../store/index.ts'
+import type { OfferedFunction, WorkerRow } from '../../store/index.ts'
 import { whyNobody } from '../exchange.ts'
-import { gives, inputFits } from '../fits.ts'
+import { gives, inputFits, offers } from '../fits.ts'
 import { shape, TAX } from './world.ts'
 
 const text: DataSchema = { type: 'string' }
@@ -51,7 +51,7 @@ describe('what a release gives, and what a function takes', () => {
 })
 
 describe('why nobody takes a call', () => {
-  const worker = (functions: WorkerRow['functions'], name = 'w-1'): WorkerRow => ({ name, functions, keyId: 'k', connection: 'prices', firstAt: new Date(), seenAt: new Date() })
+  const worker = (functions: OfferedFunction[], name = 'w-1'): WorkerRow => ({ name, functions, keyId: 'k', connection: 'prices', firstAt: new Date(), seenAt: new Date() })
   const needs = shape({ tax: { type: 'string', format: 'decimal' } })
   test.each<[string, WorkerRow[], object | null, RegExp]>([
     ['nobody is there', [], null, /^No worker of this connection is there\. Start one/],
@@ -63,6 +63,10 @@ describe('why nobody takes a call', () => {
     ['all are busy', [worker([TAX])], { b: 'x' }, /^The workers that offer it \("w-1"\) had no free place, or do not begin what they get\. Start more of them, or look into what they wrote\.$/],
     ['many of them', Array.from({ length: 7 }, (_, i) => worker([TAX], `w-${i}`)), null, /"w-4" and 2 more\)/],
   ])('%s', (_, here, input, says) => {
-    expect(whyNobody({ ...TAX, outputSchema: needs }, input as never, here)).toMatch(says)
+    const offered = (here as Array<{ functions: OfferedFunction[] }>).flatMap(({ functions }) => functions.filter((one) => offers(one, TAX)))
+    expect(whyNobody({ ...TAX, outputSchema: needs }, input as never, here, offered)).toMatch(says)
+  })
+  test('nothing is said about its input and output when the Runtime does not know them yet', () => {
+    expect(whyNobody({ ...TAX, outputSchema: needs }, null, [worker([TAX])], [])).toMatch(/had no free place/)
   })
 })

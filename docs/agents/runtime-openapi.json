@@ -26467,6 +26467,16 @@
               }
             }
           },
+          "429": {
+            "description": "too_many",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "500": {
             "description": "internal",
             "content": {
@@ -27080,6 +27090,7 @@
                   "conflict",
                   "too_large",
                   "wrong_type",
+                  "too_many",
                   "internal",
                   "unavailable"
                 ]

@@ -1,6 +1,7 @@
 /**
  * An action worker as a process of its own, for `worker-load.integration.ts`: the functions of `worker-shop.ts`, whose business system is
- * the folder SHOP_FOLDER, so that all workers have the same one. Each begin is a line in `noted`.
+ * the folder SHOP_FOLDER, so that all workers have the same one. Each begin is a line in `noted`. While there is a file `slow`, the tax takes
+ * three seconds.
  */
 import { appendFileSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -19,7 +20,7 @@ const functions = [
     name: 'computeTax', version: '1.2', kind: 'read', input: { amount: 'decimal' }, output: { tax: 'decimal' },
     run: async ({ amount }, call) => {
       note('computeTax', amount, call)
-      await pause(20 + Math.random() * 60)
+      await pause(existsSync(join(folder!, 'slow')) ? 3_000 : 20 + Math.random() * 60)
       return { tax: (Number(amount) / 5).toFixed(2) }
     },
   }),

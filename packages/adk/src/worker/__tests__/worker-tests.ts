@@ -220,7 +220,7 @@ export function workerTests(language: string, start: StartWorker, { hasWrongCloc
         expect(noted()).toEqual(['deaf began', 'deaf ended'])
       })
 
-      for (const mode of ['busy', 'closed', 'page', 'moved'] as const) {
+      for (const mode of ['busy', 'full', 'closed', 'page', 'moved'] as const) {
         alone(`goes on when the Runtime is there again (${mode}), and keeps the result until then`, async ({ played, worker, noted, ask }) => {
           const call = played.add({ function: 'deaf', kind: 'action', input: { seconds: 1 } })
           await played.when(call.id, (one) => one.state === 'begun')
@@ -327,11 +327,16 @@ export function workerTests(language: string, start: StartWorker, { hasWrongCloc
       }, { times: { silentMs: 2 * SECOND } })
 
       alone('several calls run beside each other, and no more than it was told', async ({ played, ask }) => {
+        await Promise.all(Array.from({ length: 6 }, () => ask({ function: 'waits', input: { seconds: 1 } })))
+        // in the order in which its requests came: the first "alive" of a call, and its result
+        const running = new Set<string>()
         let most = 0
-        const calls = Array.from({ length: 6 }, () => ask({ function: 'waits', input: { seconds: 1 } }))
-        const look = setInterval(() => (most = Math.max(most, [...played.calls.values()].filter(({ state }) => state === 'begun').length)), 20)
-        await Promise.all(calls)
-        clearInterval(look)
+        for (const { path } of played.requests) {
+          const ticket = path.split('/').at(-2)!
+          if (path.endsWith('/alive')) running.add(ticket)
+          if (path.endsWith('/result')) running.delete(ticket)
+          most = Math.max(most, running.size)
+        }
         expect(most).toBe(3)
       }, { env: { PROBE_AT_ONCE: '3' } })
     })

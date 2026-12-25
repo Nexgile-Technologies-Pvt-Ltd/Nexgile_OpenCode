@@ -14,6 +14,10 @@ import { route } from '../http/routes.ts'
 
 const MOST_FUNCTIONS = 200
 const LONGEST_WAIT_S = 25
+/** For the shapes of one function, as JSON. */
+const MOST_SHAPE_BYTES = 64_000
+/** For all of a request for work. Each one that waits is read and checked in the one thread of the program. */
+const MOST_OFFER_BYTES = 1_000_000
 /** The largest result. A larger one gets 413, and the worker sends an error in its place. */
 const MOST_RESULT_BYTES = 10_000_000
 const MOST_MESSAGE = 2_000
@@ -27,7 +31,10 @@ const Shape = z.record(z.string(), z.unknown()).superRefine((value, ctx) => {
   const checked = ObjectDataSchema.safeParse(value)
   if (!checked.success) for (const issue of checked.error.issues.slice(0, 5)) ctx.addIssue({ code: 'custom', path: issue.path as (string | number)[], message: issue.message })
 })
-const Offered = z.strictObject({ name: FunctionName, version: FunctionName, kind: Kind, input: Shape.optional(), output: Shape.optional() })
+const Offered = z.strictObject({ name: FunctionName, version: FunctionName, kind: Kind, input: Shape.optional(), output: Shape.optional() }).superRefine(({ input = {}, output = {} }, ctx) => {
+  const bytes = Buffer.byteLength(JSON.stringify(input)) + Buffer.byteLength(JSON.stringify(output))
+  if (bytes > MOST_SHAPE_BYTES) ctx.addIssue({ code: 'custom', message: `has shapes of ${bytes} bytes, and at most ${MOST_SHAPE_BYTES} go` })
+})
 
 const Ask = z.strictObject({
   worker: Name.max(100),
@@ -101,10 +108,11 @@ function endOf({ output, error, givenBack }: z.output<typeof Result>): SaidEnd |
   return { output: isFlat(output) ? (output as JsonObject) : null }
 }
 
-/** The worker cannot go on with this key. */
+/** The worker cannot go on with this key, or not now. */
 function refused(error: unknown): never {
-  if (error instanceof WorkerRefused) throw new HttpError(error.code === 'key_ended' ? 'not_signed_in' : 'forbidden', error.message)
-  throw error
+  if (!(error instanceof WorkerRefused)) throw error
+  if (error.code === 'too_many') throw new HttpError('too_many', error.message, { headers: { 'retry-after': '30' } })
+  throw new HttpError(error.code === 'key_ended' ? 'not_signed_in' : 'forbidden', error.message)
 }
 
 export const workerRoutes = [
@@ -115,8 +123,8 @@ export const workerRoutes = [
     who: { kind: 'worker' },
     summary: 'An action worker asks for work. The answer comes as soon as there is some, and at the latest after `waitSeconds`.',
     body: Ask,
-    // two hundred functions with their shapes
-    maxBody: 4_000_000,
+    maxBody: MOST_OFFER_BYTES,
+    errors: ['too_many'],
     answer: z.object({ call: Call.nullable() }),
     handle: async ({ runtime, request, caller, body }) => {
       const { id, area, worker } = keyOf(caller)
@@ -126,7 +134,9 @@ export const workerRoutes = [
       if (other) throw new HttpError('forbidden', `This access key may not offer the function "${other.name}". An administrator makes one that names it.`)
       // else the worker would ask again at once
       if (runtime.stopping) throw new HttpError('unavailable', 'This Runtime ends. Ask again in a moment.', { headers: { 'retry-after': '1' } })
-      const given = await runtime.workers.next({ id, area }, { worker: body.worker, connection, functions: functions as OfferedFunction[], waitMs: waitSeconds * 1_000 }, request.signal).catch(refused)
+      // taken out of the request, which stays in memory while the worker waits: `next` keeps them once for all workers that offer the same
+      const offered = { worker: body.worker, connection, functions: functions.splice(0) as OfferedFunction[], waitMs: waitSeconds * 1_000 }
+      const given = await runtime.workers.next({ id, area }, offered, request.signal).catch(refused)
       if (!given) return { call: null }
       const { name, timeoutMs, runId, ...call } = given
       return { call: { ...call, function: name, timeoutSeconds: timeoutMs / 1_000, run: runId } }

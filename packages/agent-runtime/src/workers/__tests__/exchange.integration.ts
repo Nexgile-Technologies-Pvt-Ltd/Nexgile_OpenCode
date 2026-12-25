@@ -3,7 +3,7 @@ import { NO_PERSON_ACCESS, VERSION_CHANGED } from '../../connectors/failure.ts'
 import { workerSignal } from '../../contracts/index.ts'
 import { addAttempt, getRun, listTroubles, listWaitingFor, listWorkers, NO_WORKER, type OfferedFunction, putConnection } from '../../store/index.ts'
 import { HELD_BACK, type WorkerExchange, type WorkerKey } from '../index.ts'
-import { BOOK, done, failure, output, shape, TAX, WorkersWorld } from './world.ts'
+import { BOOK, done, failure, named, output, shape, TAX, WorkersWorld } from './world.ts'
 
 let w: WorkersWorld
 beforeAll(async () => {
@@ -15,6 +15,7 @@ afterAll(() => w.close())
 async function fresh(): Promise<{ x: WorkerExchange; key: WorkerKey }> {
   await w.sql`delete from worker_calls`
   await w.sql`delete from workers`
+  await w.sql`delete from worker_offers`
   await w.sql`delete from troubles`
   w.signals.length = 0
   return { x: w.exchange(), key: await w.key() }
@@ -831,6 +832,7 @@ describe('a run that sleeps in the engine', () => {
     expect(w.signals).toEqual([{ runId: runs[0]!, name: workerSignal(ids[0]!) }])
     expect(await x.isThere(w.asked(TAX, ''))).toBeTrue()
     expect(await x.isThere(w.asked({ ...TAX, kind: 'action' }, ''))).toBeFalse()
+    expect(await x.isThere(w.asked(TAX, '', { connection: 'other' }))).toBeFalse()
     expect(await w.next(x, key)).toBeNull()
     expect(w.signals.map(({ runId }) => runId)).toEqual(runs.slice(0, 2))
     // a run that is over is not let in
@@ -962,14 +964,31 @@ describe('what people see', () => {
     expect((await w.store.inArea('finance', (tx) => listWaitingFor(tx))).map(({ name, count }) => [name, count])).toEqual([['computeTax', 2], ['book', 1]])
   })
 
+  test('the operators read when the workers that are there take another input, or give something else', async () => {
+    const { x, key } = await fresh()
+    const needs = shape({ tax: { type: 'string', format: 'decimal' } })
+    await w.ask(x, TAX, { outputSchema: needs })
+    await w.ask(x, BOOK, { outputSchema: needs })
+    await w.next(x, key, [{ ...TAX, input: shape({ country: { type: 'string' } }), output: needs }, { ...BOOK, output: shape({ rate: { type: 'string' } }) }])
+    w.forward(61 * SECOND)
+    await w.next(x, key, [{ ...TAX, input: shape({ country: { type: 'string' } }), output: needs }, { ...BOOK, output: shape({ rate: { type: 'string' } }) }])
+    await x.round()
+    const says = Object.fromEntries((await w.store.inArea('finance', (tx) => listTroubles(tx))).map(({ about, message }) => [about.function, message]))
+    expect(says).toEqual({ computeTax: expect.stringContaining('takes another input than the release gives'), book: expect.stringContaining('gives something else than the release needs') })
+  })
+
   test('the workers that are there, without those whose key was taken back', async () => {
     const { x, key } = await fresh()
     const other = await w.key()
     await w.next(x, key, [TAX, BOOK], { worker: 'a' })
     await w.next(x, other, [TAX], { worker: 'b' })
     expect((await x.here('finance')).map(({ name, functions }) => [name, functions.length]).sort()).toEqual([['a', 2], ['b', 1]])
+    const rate = { ...TAX, version: 'of the other one' }
+    await w.next(x, other, [rate], { worker: 'b' })
+    expect(await x.isThere(w.asked(rate, ''))).toBeTrue()
     await w.revoke(other)
     expect((await x.here('finance')).map(({ name }) => name)).toEqual(['a'])
+    expect(await x.isThere(w.asked(rate, ''))).toBeFalse()
     // one whose function runs asks for no work, and is there all the same
     await w.ask(x, TAX)
     const { ticket } = (await w.next(x, key, [TAX, BOOK], { worker: 'a' }))!
@@ -982,7 +1001,139 @@ describe('what people see', () => {
   })
 })
 
+describe('what one key can keep here', () => {
+  const MANY = /already has 200 workers that are there/
+  const LISTS = /already offer 20 different lists of functions/
+  /** A list of functions that no other one has. */
+  const list = (at: number): OfferedFunction[] => [{ ...TAX, input: shape({ [`field${at}`]: { type: 'string' } }) }, { ...BOOK, version: `${at}` }]
+  const kept = async (key: WorkerKey) => {
+    const [row] = await w.sql`select (select count(*)::int from workers where access_key = ${key.id}) as workers, (select count(distinct offer)::int from worker_offers where access_key = ${key.id}) as lists, (select count(*)::int from worker_offers where access_key = ${key.id}) as functions`
+    return row as { workers: number; lists: number; functions: number }
+  }
+
+  test('200 workers with one list, each with its name, and their list once. No other one comes in until one of them is gone for a minute', async () => {
+    const { x, key } = await fresh()
+    // all of them at the same moment, as after a roll-out: each has to count the others
+    const come = await Promise.allSettled(Array.from({ length: 230 }, (_, at) => w.next(x, key, [TAX, BOOK], { worker: `w-${at}` })))
+    const refused = come.flatMap((one) => (one.status === 'rejected' ? [one.reason] : []))
+    expect(refused.map(({ name, code, message }) => [name, code, MANY.test(message)])).toEqual(Array.from({ length: 30 }, () => ['WorkerRefused', 'too_many', true]))
+    expect(await kept(key)).toEqual({ workers: 200, lists: 1, functions: 2 })
+    expect(await x.here('finance')).toHaveLength(200)
+    const [one, ...others] = (await x.here('finance')).map(({ name }) => name)
+    // those that are in stay in, and a worker of another key is not held up
+    expect(await w.next(x, key, [TAX, BOOK], { worker: one })).toBeNull()
+    expect(await w.next(x, await w.key(), [TAX], { worker: 'other' })).toBeNull()
+    w.forward(50 * SECOND)
+    for (const worker of others) await w.next(x, key, [TAX, BOOK], { worker })
+    await expect(w.next(x, key, [TAX, BOOK], { worker: 'late' })).rejects.toThrow(MANY)
+    w.forward(11 * SECOND)
+    expect(await w.next(x, key, [TAX, BOOK], { worker: 'late' })).toBeNull()
+    expect((await x.here('finance')).filter(({ keyId }) => keyId === key.id).map(({ name }) => name).sort()).toEqual([...others, 'late'].sort())
+    expect(await kept(key)).toEqual({ workers: 200, lists: 1, functions: 2 })
+  }, 60_000)
+
+  test('a worker that starts again and again under a new name, and with new functions, never runs into it, and leaves no more than that', async () => {
+    const { x, key } = await fresh()
+    for (let at = 0; at < 260; at++) {
+      await w.next(x, key, list(at), { worker: `start-${at}` })
+      w.forward(5 * SECOND)
+    }
+    expect(await kept(key)).toEqual({ workers: 20, lists: 20, functions: 40 })
+    for (let at = 0; at < 260; at++) {
+      await w.next(x, key, [TAX], { worker: `again-${at}` })
+      w.forward(SECOND)
+    }
+    expect(await kept(key)).toMatchObject({ workers: 200 })
+  }, 60_000)
+
+  test('20 lists of functions at the same time. One that no worker offers any more goes at once', async () => {
+    const { x, key } = await fresh()
+    for (let at = 0; at < 20; at++) await w.next(x, key, list(at), { worker: `w-${at}` })
+    await expect(w.next(x, key, list(20), { worker: 'late' })).rejects.toThrow(LISTS)
+    // a list that is there already, and a new one in the place of an old one
+    expect(await w.next(x, key, list(3), { worker: 'late' })).toBeNull()
+    expect(await w.next(x, key, list(20), { worker: 'w-7' })).toBeNull()
+    expect(await kept(key)).toEqual({ workers: 21, lists: 20, functions: 40 })
+    expect(await x.isThere(w.asked({ ...BOOK, version: '7' }, ''))).toBeFalse()
+    expect(await x.isThere(w.asked({ ...BOOK, version: '20' }, ''))).toBeTrue()
+    // the third list has two workers
+    await w.next(x, key, list(4), { worker: 'late' })
+    expect(await x.isThere(w.asked({ ...BOOK, version: '3' }, ''))).toBeTrue()
+  })
+
+  test('the same version with another input or another output is another list, so a step sees what the worker takes now', async () => {
+    const { x, key } = await fresh()
+    const input = shape({ other: { type: 'string' } })
+    const fits = () => x.isThere({ ...w.asked(TAX, ''), input: { other: 'x' } })
+    await w.next(x, key, [{ ...TAX, input: shape({ amount: { type: 'string' } }) }], { worker: 'one' })
+    expect(await fits()).toBeFalse()
+    // the program behind this name was changed, and nobody thought of the version
+    await w.next(x, key, [{ ...TAX, input }], { worker: 'one' })
+    expect([await fits(), await kept(key)]).toEqual([true, { workers: 1, lists: 1, functions: 1 }])
+    await w.next(x, key, [{ ...TAX, input, output: shape({ other: { type: 'string' } }) }], { worker: 'two' })
+    expect(await kept(key)).toEqual({ workers: 2, lists: 2, functions: 2 })
+  })
+
+  test('one name that waits with ever new functions: 20 lists in memory, and none when they are gone', async () => {
+    const { x, key } = await fresh()
+    const gone = new AbortController()
+    const held = () => [...(Reflect.get(x, 'offered') as Map<string, Map<string, { polls: number }>>).values()].map((lists) => [...lists.values()].map(({ polls }) => polls))
+    const waits = Array.from({ length: 22 }, (_, at) => x.next(key, { worker: 'w', connection: 'prices', functions: list(Math.min(at, 19)), waitMs: 20 * SECOND }, gone.signal))
+    for (let left = 50; (held()[0]?.reduce((sum, polls) => sum + polls, 0) ?? 0) < 22 && left > 0; left--) await Bun.sleep(50)
+    expect(held().map((polls) => polls.sort())).toEqual([[...Array.from({ length: 19 }, () => 1), 3]])
+    const inMemory = [...(Reflect.get(x, 'polls') as Set<{ offer: { functions: unknown } }>)].map(({ offer }) => offer.functions)
+    expect([inMemory.length, new Set(inMemory).size]).toEqual([22, 20])
+    await expect(w.next(x, key, list(30))).rejects.toThrow(LISTS)
+    expect(await w.next(x, await w.key(), list(30))).toBeNull()
+    gone.abort()
+    expect(await Promise.all(waits)).toEqual(waits.map(() => null))
+    expect(held()).toEqual([])
+    expect(await w.next(x, key, list(30))).toBeNull()
+  })
+
+  test('of more than ten lists that have the function, a step sees the newest ten, and a worker that fits still gets the call', async () => {
+    const { x, key } = await fresh()
+    await w.next(x, key, [TAX], { worker: 'fits' })
+    for (let at = 0; at < 10; at++) {
+      w.forward(SECOND)
+      await w.next(x, key, list(at), { worker: `w-${at}` })
+    }
+    expect(await x.isThere(w.asked(TAX, ''))).toBeFalse()
+    const id = await x.want(w.asked(TAX, await w.run()))
+    expect(await w.next(x, key, [TAX], { worker: 'fits' })).toBeNull()
+    expect(w.signals.map(({ name }) => name)).toEqual([workerSignal(id)])
+    w.forward(6 * SECOND)
+    await w.next(x, key, [TAX], { worker: 'fits' })
+    expect(await x.isThere(w.asked(TAX, ''))).toBeTrue()
+  })
+
+  test('a worker that an older program of the Runtime has written down is there for people, and for the runs when it asks again', async () => {
+    const { x, key } = await fresh()
+    await w.next(x, key, [TAX])
+    await w.sql`delete from worker_offers where access_key = ${key.id}`
+    await w.sql`update workers set offer = null, functions = ${JSON.stringify([{ ...TAX, input: shape({ a: { type: 'string' } }) }])}::text::jsonb where access_key = ${key.id}`
+    expect((await x.here('finance')).map(({ functions }) => functions)).toMatchObject([[TAX]])
+    expect(await x.isThere(w.asked(TAX, ''))).toBeFalse()
+    await w.next(x, key, [TAX])
+    expect(await x.isThere(w.asked(TAX, ''))).toBeTrue()
+    expect((await x.here('finance')).map(({ functions }) => functions)).toEqual([[named(TAX)]])
+  })
+})
+
 describe('what is cleaned', () => {
+  test('workers that were not here for a week go with their functions, and those of the others stay', async () => {
+    const { x, key } = await fresh()
+    const both = await w.key()
+    await w.next(x, key, [TAX])
+    await w.next(x, both, [TAX], { worker: 'old' })
+    w.forward(6 * 86_400 * SECOND)
+    await w.next(x, both, [BOOK], { worker: 'new' })
+    w.forward(2 * 86_400 * SECOND)
+    await x.round()
+    expect([...(await w.sql`select name from workers`)]).toEqual([{ name: 'new' }])
+    expect([...(await w.sql`select function from worker_offers`)]).toEqual([{ function: 'book' }])
+  })
+
   test('an end goes after an hour, and the one of an action when the ledger knows it', async () => {
     const { x, key } = await fresh()
     const runId = await w.run()

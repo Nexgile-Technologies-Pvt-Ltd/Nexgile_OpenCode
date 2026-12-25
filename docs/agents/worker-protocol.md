@@ -52,10 +52,10 @@ A worker that runs several functions at once does the same several times beside 
 | `functions` | What this worker can do, 1 to 200 functions. The same name can be there with several versions |
 | `functions[].name`, `.version` | Exactly the texts that the package has. A version is a text and not a number: `"1.10"` is not `"1.1"` |
 | `functions[].kind` | `read`: it reads or calculates, and changes nothing. `action`: it changes something. When the package uses it as the other kind, the worker does not get the call |
-| `functions[].input`, `.output` | May be left out: the shape of what goes in and comes out, as in the [package format](package-format.md). Then the worker only gets calls that fit. It helps while two versions of a worker run at once |
+| `functions[].input`, `.output` | May be left out: the shape of what goes in and comes out, as in the [package format](package-format.md). Then the worker only gets calls that fit. It helps while two versions of a worker run at once. Both together have at most 64,000 bytes for one function |
 | `waitSeconds` | How long the Runtime may wait for work before it answers, 0 to 25 |
 
-The Runtime answers as soon as there is work, and at the latest after `waitSeconds`. Without work:
+The body has at most 1,000,000 bytes. The Runtime answers as soon as there is work, and at the latest after `waitSeconds`. Without work:
 
 ```json
 { "call": null }
@@ -194,6 +194,8 @@ An error has a status from 400 on, and says why:
 | 403 | The key has another role, or may not offer one of these functions. The message names it | The same: an administrator has to make another key |
 | 404 | There is no Runtime at this address, or one that is too old for workers | Look at the address, with its path |
 | 413 | The result is too large, for the Runtime or for a proxy in front of it | Send an error in its place |
+
+**429 with the code `too_many`** comes when one key brings too many workers at the same time: more than 200 with names of their own, or more than 20 different lists of functions. Two workers that say the same of each function have the same list. Write the message into your log, because an administrator has to look, and ask again as the table says. A worker that ended, and its list, make place after a minute.
 
 ## Times
 

@@ -11,6 +11,7 @@ export const HTTP_ERRORS = {
   conflict: 409,
   too_large: 413,
   wrong_type: 415,
+  too_many: 429,
   internal: 500,
   unavailable: 503,
 } as const

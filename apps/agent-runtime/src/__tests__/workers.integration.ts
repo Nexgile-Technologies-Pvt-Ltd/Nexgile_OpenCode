@@ -198,6 +198,35 @@ describe('the three requests', () => {
     expect(body.error.fields[0].field).toContain(field)
   })
 
+  test('take shapes of 64,000 bytes for one function, and of a million for all, and say which one is too large', async () => {
+    const sizeOf = (value: unknown) => Buffer.byteLength(JSON.stringify(value))
+    /** A shape of exactly so many bytes. The sign "ä" has two. */
+    const shape = (bytes: number) => {
+      const made = { type: 'object', properties: {} as Record<string, { type: string; description: string }> }
+      while (sizeOf(made) < bytes - 500) made.properties[`field_${Object.keys(made.properties).length}`] = { type: 'string', description: 'ä'.repeat(200) }
+      Object.values(made.properties)[0]!.description += 'x'.repeat(bytes - sizeOf(made))
+      return made
+    }
+    const wide = (bytes: number) => ({ ...ADD, input: shape(bytes / 2), output: shape(bytes / 2) })
+    expect((await next({ functions: [wide(64_000)] })).status).toBe(200)
+    const { status, body } = await next({ functions: [{ ...ADD, version: '2' }, wide(64_002)] })
+    expect([status, body.error.fields]).toEqual([400, [{ field: 'functions.1', message: 'has shapes of 64002 bytes, and at most 64000 go' }]])
+    const all = await next({ functions: Array.from({ length: 16 }, (_, at) => ({ ...wide(64_000), version: `${at}` })) })
+    expect([all.status, all.body.error.code]).toEqual([413, 'too_large'])
+  })
+
+  test('a key with 200 workers takes no other one, and says so in a way that a worker asks again', async () => {
+    const full = await addKey(program, 'finance', 'worker', { worker: { connection: 'probe', functions: [ADD.name] } })
+    for (let at = 0; at < 200; at++) expect((await next({ worker: `w-${at}` }, full)).status).toBe(200)
+    const answer = await fetch(`${program.url}/api/v1/worker/next`, { method: 'POST', headers: { ...full.headers, 'content-type': 'application/json' }, body: JSON.stringify({ worker: 'late', connection: 'probe', functions: [ADD], waitSeconds: 0 }) })
+    expect([answer.status, answer.headers.get('retry-after'), ((await answer.json()) as any).error]).toEqual([429, '30', { code: 'too_many', message: expect.stringMatching(/^This access key already has 200 workers that are there/), requestId: expect.any(String) }])
+    // each of the 200 gets work, and so does a worker with another key
+    const id = await ask()
+    expect((await result((await next({ worker: 'w-0' }, full)).body.call.ticket, { output: { sum: 5 } }, full)).body).toEqual({ taken: true })
+    expect(await ended(id)).toEqual(done({ sum: 5 }))
+    expect((await next()).status).toBe(200)
+  }, 60_000)
+
   test.each<[string, unknown]>([
     ['neither an output nor an error', {}],
     ['both', { output: 1, error: { code: 'x', message: '' } }],

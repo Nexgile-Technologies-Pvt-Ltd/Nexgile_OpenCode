@@ -174,6 +174,8 @@ The key works until `dev --forget`. A [recording](dev.md#show-a-colleague-what-y
 - Start as many processes as you like, on as many machines as you like: each call goes to one of them. `atOnce` says how many functions run beside each other in one process (4).
 - At SIGTERM or Ctrl+C the worker takes no new work, gives its functions 25 seconds to end, gives their results, and ends. A function of the kind `read` that takes longer is told to stop, and another worker begins it from the start. Kubernetes waits 30 seconds by itself. A second signal ends it at once.
 - When the Runtime is away, the worker waits and asks again, with growing pauses, and keeps a result for 10 minutes.
+- One key lets 200 processes in at the same time, and 20 different lists of functions, which is far more than the versions of one worker. The next one waits, and its log says why. A process that ended makes place after a minute, so a roll-out needs up to twice as many places. For more, make a second key.
+- The input and the output that a function describes have at most 64,000 bytes, and those of all functions of a worker 1,000,000.
 - When its key was taken back or may not offer one of the functions, it writes why and ends with the exit code 1. Let something start it again, as a container platform does: then it goes on by itself when it was repaired.
 - A function that calculates for ever and never waits lets nothing else run in its process, not even its own time limit. After 60 seconds (`blockedSeconds`) the process is ended. Put long calculations into a thread or into steps with a pause between them.
 - Behind a proxy it uses `HTTPS_PROXY` and `NO_PROXY`. When your company has its own authority for certificates, set `NODE_EXTRA_CA_CERTS` to its PEM file.
