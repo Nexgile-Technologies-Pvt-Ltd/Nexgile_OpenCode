@@ -40,34 +40,34 @@ A customer writes that something came late and wants money back. The procedure o
 
 | Step | Who | What | Seconds |
 | --- | --- | --- | --- |
-| 1 | Adam, expert | gives the assistant the written procedure, and says what he wants | 16.8 |
-| 2 | Adam, expert | answers what the procedure leaves open, and takes the draft | 3.7 |
-| 3 | Adam, expert | reads each entry of the business map beside its source, and approves it | 2.5 |
+| 1 | Adam, expert | gives the assistant the written procedure, and says what he wants | 13.0 |
+| 2 | Adam, expert | answers what the procedure leaves open, and takes the draft | 3.0 |
+| 3 | Adam, expert | reads each entry of the business map beside its source, and approves it | 1.4 |
 | 4 | Olivia, second person | approves the refund too, because money that is gone does not come back | 0.4 |
-| 5 | Olivia, administrator | makes the key of the company, starts the Runtime and joins it with Studio | 19.2 |
-| 6 | Adam, expert | lowers the limit of a day on the canvas | 1.2 |
-| 7 | Adam, expert | tries the draft with a letter, and says yes himself, in the finance system for tests | 4.3 |
-| 8 | Adam, expert | makes tests out of the refunds that people decided last year | 2.3 |
-| 9 | Adam and Olivia | approve the refund with its new limit | 1.2 |
-| 10 | Adam, expert | lets the tests run and asks for a release | 8.0 |
-| 11 | Olivia, second person | reads what the release does and what its tests say, approves it and signs it | 1.0 |
+| 5 | Olivia, administrator | makes the key of the company, starts the Runtime and joins it with Studio | 18.8 |
+| 6 | Adam, expert | lowers the limit of a day on the canvas | 0.8 |
+| 7 | Adam, expert | tries the draft with a letter, and says yes himself, in the finance system for tests | 4.0 |
+| 8 | Adam, expert | makes tests out of the refunds that people decided last year | 1.0 |
+| 9 | Adam and Olivia | approve the refund with its new limit | 1.0 |
+| 10 | Adam, expert | lets the tests run and asks for a release | 10.0 |
+| 11 | Olivia, second person | reads what the release does and what its tests say, approves it and signs it | 0.9 |
 | 12 | Mia, operator | takes the release out of Studio and activates it in the Console | 0.6 |
-| 13 | Olivia, administrator | says who answers for the agent and for the workflow, and gives both the books | 2.4 |
-| 14 | Olivia, administrator | makes a key for the program that reads the mailbox of the shop | 1.0 |
+| 13 | Olivia, administrator | says who answers for the agent and for the workflow, and gives both the books | 2.3 |
+| 14 | Olivia, administrator | makes a key for the program that reads the mailbox of the shop | 0.9 |
 | 15 | The line | to Studio breaks | 0.0 |
 | 16 | Customers | write: one refund is booked, one is refused, and one waits for a person | 1.0 |
 | 17 | Eddie, finance lead | approves the large refund on his phone, without a line to Studio | 1.7 |
 | 18 | Victor, auditor | reads who decided about the large refund, and checks the record | 0.5 |
-| 19 | The line | to Studio is back, and Olivia sees that the Runtime is there again | 16.0 |
+| 19 | The line | to Studio is back, and Olivia sees that the Runtime is there again | 16.1 |
 | 20 | The finance team | writes a new limit into its procedure, and a day later the Runtime does not use the old one any more | 48.5 |
-| 21 | Eddie, finance lead | hears that a refund was not booked, and looks after the customer himself | 1.9 |
+| 21 | Eddie, finance lead | hears that a refund was not booked, and looks after the customer himself | 1.8 |
 | 22 | Adam, owner of the refund | reads in the Console which sentence is gone | 0.4 |
-| 23 | Adam, expert | gives the assistant the new procedure, and takes what it changes | 6.1 |
-| 24 | Adam and Olivia | approve the refund with the new sentence | 1.1 |
-| 25 | Adam, expert | lets the tests run beside the old version, and asks for the next release | 8.4 |
+| 23 | Adam, expert | gives the assistant the new procedure, and takes what it changes | 5.5 |
+| 24 | Adam and Olivia | approve the refund with the new sentence | 1.0 |
+| 25 | Adam, expert | lets the tests run beside the old version, and asks for the next release | 12.9 |
 | 26 | Olivia, second person | reads what is different, approves it and signs it | 0.9 |
 | 27 | Mia, operator | takes the new version out of Studio and activates it | 0.6 |
-| 28 | Adam, owner of the refund | sees that the refund and its procedure say the same again | 40.4 |
+| 28 | Adam, owner of the refund | sees that the refund and its procedure say the same again | 36.3 |
 | 29 | The customer | writes again: now a person has to agree, and the money goes back | 2.1 |
 | 30 | Olivia, administrator | starts the Runtime anew, and reads in Studio what it did, also while the line was cut | 2.7 |
 
@@ -91,28 +91,33 @@ Customers send goods back and write a letter. Two helpers look into the warehous
 | Step | Who | What | Seconds |
 | --- | --- | --- | --- |
 | 1 | Mia, engineer | drafts the map from the tables of the warehouse | 0.8 |
-| 2 | Mia | reads and approves three objects and two links at her terminal | 0.8 |
-| 3 | Mia | takes the types into the package, and the compiler agrees | 4.2 |
-| 4 | Mia | checks and signs the release | 1.4 |
-| 5 | Olivia, administrator | trusts Mia's key and starts the Runtime | 1.8 |
-| 6 | Adam, operator | installs the release from the command line and activates it in the Console | 1.9 |
-| 7 | Mia | starts the worker with the company's function | 1.5 |
-| 8 | The agents | book one refund and refuse another, without a person | 3.0 |
-| 9 | The agents | ask a person about three others | 4.0 |
-| 10 | Olivia, finance lead | approves a refund above 100 euros on her phone | 1.9 |
-| 11 | Olivia | answers the questions about two returns | 2.3 |
-| 12 | Ledgerly | takes a refund, loses its answer and goes silent | 1.7 |
-| 13 | The Runtime | looks for the refund as long as an answer may come late, and says that it does not know | 42.4 |
-| 14 | Adam | looks into Ledgerly himself, and says what he saw | 1.3 |
-| 15 | Adam | lets the run go on, and nothing is booked again | 1.1 |
-| 16 | A clerk, made with another kit | gets its tools and no others, and cannot pay back a return a second time | 0.3 |
-| 17 | The clerk | asks for a refund above 100 euros and has to wait | 0.4 |
-| 18 | Olivia | cannot agree, because she made the key of the clerk | 0.1 |
-| 19 | Eddie, finance lead | agrees, and the clerk hears that it is booked | 1.6 |
-| 20 | Victor, auditor | reads who decided, and checks the record | 0.6 |
+| 2 | Mia, engineer | reads and approves the three objects and two links | 0.8 |
+| 3 | Mia, engineer | takes the types into the package, and the compiler agrees | 3.9 |
+| 4 | Mia, engineer | tests the package with the function of the company, each case three times | 17.0 |
+| 5 | Mia, engineer | signs the release with the report in it, and answers for the team with a reason and a last day | 0.8 |
+| 6 | Olivia, administrator | trusts the key of the engineer and starts the Runtime | 1.5 |
+| 7 | Olivia and Adam | sign in | 0.7 |
+| 8 | Adam, operator | installs the release from the command line, and activates it in the Console | 2.1 |
+| 9 | Olivia, administrator | says who answers for each agent and each workflow, and which systems it may use | 4.6 |
+| 10 | Mia, engineer | starts the worker with the function of the company | 1.2 |
+| 11 | The agents | book one refund and refuse another, without a person | 2.9 |
+| 12 | The agents | ask a person about three others | 3.9 |
+| 13 | Olivia, finance lead | approves the refund above 100 euros on her phone | 1.7 |
+| 14 | Olivia, finance lead | answers the questions about two returns | 2.2 |
+| 15 | Ledgerly | takes a refund, loses its answer and goes silent | 1.4 |
+| 16 | The Runtime | looks for the refund as long as an answer may come late, and says that it does not know | 42.3 |
+| 17 | Adam, operator | looks into Ledgerly himself, and says what he saw | 1.3 |
+| 18 | Adam, operator | lets the run go on, and nothing is booked again | 0.6 |
+| 19 | The clerk, made with another kit | gets its tools and no others, and cannot pay back a return a second time | 0.3 |
+| 20 | The clerk, made with another kit | asks for a refund above 100 euros and has to wait | 0.3 |
+| 21 | Olivia, finance lead | cannot agree, because she made the key of the clerk | 0.1 |
+| 22 | Eddie, finance lead | agrees, and the clerk hears that it is booked | 1.5 |
+| 23 | Victor, auditor | reads who decided about the large refund, and checks the record | 0.5 |
 
-Mia starts the cases of steps 8, 9 and 12 in the Console, with the form that the page makes from the input ([Starts](console.md#starts)). Olivia makes the access keys of the build server, the worker and the clerk on the page "People and keys" ([People and keys](console.md#people-and-keys)).
+**The tests of step 4** are four cases: a refund that nobody is asked about, an invoice that nobody paid, a refund above 100 euros, and one whose answer gets lost on the way. Each runs three times, and three times more with one agent alone in the place of the desk and its helpers. All pass with the team. But four cases are too few to say that a team is better than one agent, so the report breaks that rule. In step 5 Mia answers for it with a reason and a last day, and in step 8 Adam reads both before he activates.
 
-The seconds are those of the program that plays the people, on one Linux machine with 4 processors, in Chromium. A person needs longer: they read. In step 13 nobody waits at a screen: the package allows 30 seconds for a late answer.
+Mia starts the cases of steps 11, 12 and 15 in the Console, with the form that the page makes from the input ([Starts](console.md#starts)). Olivia makes the access keys of the build server, the worker and the clerk on the page "People and keys" ([People and keys](console.md#people-and-keys)).
+
+The seconds are those of the program that plays the people, on one Linux machine with 4 processors, in Chromium. A person needs longer: they read. In step 16 nobody waits at a screen: the package allows 30 seconds for a late answer.
 
 At the end Ledgerly holds each return once, whoever asked for it. The same journey runs a second time on a network where each request of a page takes 300 milliseconds longer, and there Olivia and Eddie say yes at the same moment: one yes counts, and the other person reads that somebody was faster.

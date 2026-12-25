@@ -46,12 +46,14 @@ An agent gets a role, instructions, tools and a budget. A workflow says who does
 ```sh
 nexgile-agents dev my-agent                  # on your machine, and again after each saved file
 nexgile-agents tests make my-agent           # the tests at each edge of your rules and limits
-nexgile-agents test my-agent --runs 3 --report report.json
+nexgile-agents test my-agent --report report.json    # each case three times
 ```
 
 A test says what the business systems hold before a case, and what they hold after it. It does not ask what the model said. `test` starts a Runtime of its own beside your PostgreSQL, and needs to know where your systems for tests are and which model answers: the file `.nexgile-dev.yaml` beside the package, as for `dev`.
 
-More: [Try a package on your machine](../dev.md), [Test an agent](../tests.md). `test` does not start your workers yet ([#1471](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1471)): a package that calls a function of yours is tried with `dev` until then.
+More: [Try a package on your machine](../dev.md), [Test an agent](../tests.md). `test` also starts [the worker with your own functions](../tests.md#your-own-functions).
+
+The report says which [rules](../test-report.md) it keeps. With helpers in a team, each case runs with one agent alone too, and the team has to be better. About 14 cases are needed to see that.
 
 ## 5. Sign it
 
@@ -61,7 +63,7 @@ nexgile-agents diff refund-1.0.0.release.tar.gz my-agent    # what the change me
 nexgile-agents sign my-agent --released-by person:mia@acme.test --key-file ~/keys/mine.pem --report report.json
 ```
 
-Let a second person read the output of `diff` with the pull request. With `--refuse-riskier`, a build stops when a version may do more than the last one. A build server keeps the key in its secrets, or in a [key service](../release.md).
+Let a second person read the output of `diff` with the pull request. Did the tests break a rule that you can answer for? `sign --allow <rule> --reason "…" --until <day>` writes your name, the reason and the last day into the release, and the operator reads them before they activate it. With `--refuse-riskier`, a build stops when a version may do more than the last one. A build server keeps the key in its secrets, or in a [key service](../release.md).
 
 The administrator of the Runtime needs `mine.pem.pub` once: they write it into the settings.
 

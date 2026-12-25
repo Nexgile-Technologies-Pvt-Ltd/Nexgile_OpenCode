@@ -64,9 +64,40 @@ async function journey({ browser, company, step, isSlow }: { browser: Browser; c
     expect(compiled, compiled.said).toMatchObject({ exit: 0 })
   })
 
-  const release = await step('Mia, engineer', 'checks and signs the release', async () => {
+  await step('Mia, engineer', 'tests the package with the function of the company, each case three times', async () => {
     expect(await ok(['check', '.'], project)).toContain('no findings')
-    const said = await ok(['sign', '.', '--released-by', 'person:mia@acme.test', '--key-file', '../mia.pem'], project)
+    const warehouse = new URL(world.stocklyUrl)
+    writeFileSync(join(project, '.nexgile-dev.yaml'), `connections:
+  stockly:
+    kind: sql
+    settings: { system: postgresql, host: ${warehouse.hostname}, port: ${warehouse.port}, database: ${warehouse.pathname.slice(1)}, user: ${warehouse.username}, tls: off }
+    secret: { env: STOCKLY_PASSWORD }
+    test: true
+  ledgerly:
+    kind: http
+    settings: { url: "${world.business}/ledgerly", sign_in: { header: X-Api-Key } }
+    secret: { env: LEDGERLY_KEY }
+    test: { worlds: "${world.business}/_dev/worlds", system: ledgerly }
+  return-desk-code: { kind: worker, test: true }
+testWorkers:
+  return-desk-code: { command: [bun, src/worker.ts] }
+models:
+  connections:
+    played: { kind: openai-compatible, address: "${world.model}", key: none }
+  roles:
+    main: { connection: played, model: scripted, prices: { input: "0", output: "0" } }
+  exchangeRates: { EUR: "1.10" }
+`)
+    const tested = await company.command(['test', '.', '--report', '../report.json', '--by', 'person:mia@acme.test', '--database', 'TEST_DATABASE_URL', '--program', join(REPOSITORY, 'apps/agent-runtime/src/main.ts')], project, { ...env, ...company.testing(), LEDGERLY_KEY: 'made-up-ledgerly-key', STOCKLY_PASSWORD: decodeURIComponent(warehouse.password) })
+    // Every case is right. But four are too few to say that a desk with two helpers is better than one agent alone
+    expect(tested.said).toContain('4 tests, each 3 times: 4 passed, 0 failed, 0 could not run.')
+    expect(tested.said.match(/^ +\w+ NO: /gm)).toEqual(['    better_than_one_agent NO: '])
+    expect(tested.exit).toBe(1)
+  })
+
+  const release = await step('Mia, engineer', 'signs the release with the report in it, and answers for the team with a reason and a last day', async () => {
+    const until = new Date(Date.now() + 60 * 86_400_000).toISOString().slice(0, 10)
+    const said = await ok(['sign', '.', '--released-by', 'person:mia@acme.test', '--key-file', '../mia.pem', '--report', '../report.json', '--allow', 'better_than_one_agent', '--reason', 'Four cases are too few to compare. Ten more follow.', '--until', until], project)
     return said.split('\n').find((line) => line.trim().endsWith('.release.tar.gz'))!.trim()
   })
 
@@ -97,11 +128,31 @@ async function journey({ browser, company, step, isSlow }: { browser: Browser; c
     await ok(['install', release, '--access-key-file', installs], project)
     await adam.page.goto(`${world.address}${FINANCE}/releases`)
     await main(adam.page).getByRole('region', { name: 'All that are installed' }).getByRole('link').click()
+    // an exception is there, and he reads who made it and why
+    await expect(main(adam.page)).toContainText('Passed with an exception that a person allowed')
+    await main(adam.page).getByRole('button', { name: 'Show the report' }).click()
+    await expect(main(adam.page).getByRole('region', { name: 'The report of its tests' }).last()).toContainText(/person:mia@acme\.test allows it until .*Four cases are too few to compare\. Ten more follow\./)
     await main(adam.page).getByRole('button', { name: 'Activate 1.0.0' }).click()
     const dialog = adam.page.getByRole('dialog')
     await dialog.getByRole('textbox').first().fill('The first version')
     await dialog.getByRole('button', { name: 'Activate now' }).click()
     await expect(main(adam.page).getByRole('button', { name: /^Activate/ })).toHaveCount(0)
+  })
+
+  await step('Olivia, administrator', 'says who answers for each agent and each workflow, and which systems it may use', async () => {
+    const { page } = olivia
+    await page.goto(`${world.address}${FINANCE}/access`)
+    const give = main(page).getByRole('button', { name: /^Give access to “/ })
+    // the desk, its two helpers, the clerk, and the workflow that looks and books by itself
+    await expect(give).toHaveCount(5)
+    for (let left = 5; left > 0; left--) {
+      await give.first().click()
+      const form = main(page).getByRole('form', { name: /^Who answers for “/ })
+      await form.getByLabel('Who answers for it?').selectOption({ label: 'Adam Admin (admin@acme.test)' })
+      await settled(page)
+      await form.getByRole('button', { name: 'Save' }).click()
+      await expect(give).toHaveCount(left - 1)
+    }
   })
 
   await step('Mia, engineer', 'starts the worker with the function of the company', async () => {

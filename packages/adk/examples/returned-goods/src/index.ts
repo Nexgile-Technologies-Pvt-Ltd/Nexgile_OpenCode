@@ -5,7 +5,7 @@
  *
  * It is company B of the acceptance (docs/agents/acceptance.md).
  */
-import { action, agent, agentPackage, date, decimal, integer, isMissing, list, money, not, object, oneOf, policy, read, role, rule, text, workflow } from '@nexgile/adk'
+import { action, agent, agentPackage, date, decimal, integer, isMissing, list, money, not, object, oneOf, policy, read, role, rule, testCase, text, workflow } from '@nexgile/adk'
 
 const WAREHOUSE = role('warehouse-head')
 const FINANCE = role('finance-head')
@@ -277,6 +277,49 @@ export const returnsByClerk = workflow(
   },
 )
 
+// --- The tests ---------------------------------------------------------------------------------------------------------------------------------------
+// What came back stands in the warehouse for tests, which all tests share. The finance system is made for each test, with what `start` says.
+
+const ledgerlyWith = (id: string, status: 'open' | 'paid') => ({ ledgerly: { customers: [{ id: 'cus-1' }], invoices: [{ id, customerId: 'cus-1', total: '500.00', status, description: 'Tools' }] } })
+
+export const damaged = testCase('damaged', {
+  title: 'Damaged goods on a paid invoice: the whole price goes back, and nobody is asked',
+  workflow: returnedGoods,
+  start: ledgerlyWith('inv-1001', 'paid'),
+  input: { returnId: 12, letter: 'The wrench arrived broken. Here it is back.' },
+  expect: {
+    result: 'booked',
+    systems: [{ read: getInvoice, with: { invoiceId: 'inv-1001' }, expect: ({ output }) => output.refunded.asDecimal().is('51.21') }],
+    actions: [{ action: bookRefund, times: 1, with: { amount: '51.21' } }],
+  },
+})
+
+export const notPaid = testCase('not-paid', {
+  title: 'Nobody has paid the invoice, so nothing goes back',
+  workflow: returnedGoods,
+  start: ledgerlyWith('inv-1004', 'open'),
+  input: { returnId: 5, letter: 'I no longer need the screwdriver.' },
+  expect: { result: 'refused', actions: [{ action: bookRefund, times: 0 }] },
+})
+
+export const aboveHundred = testCase('above-hundred', {
+  title: 'Above 100 euros it is booked after a person has agreed',
+  workflow: returnedGoods,
+  start: ledgerlyWith('inv-1001', 'paid'),
+  input: { returnId: 24, letter: 'The box was damaged when it came.' },
+  answers: [{ step: 'book', by: LEAD, answer: 'yes', after: '3h' }],
+  expect: { result: 'booked', actions: [{ action: bookRefund, times: 1, with: { amount: '163.25' } }] },
+})
+
+export const lostAnswer = testCase('lost-answer', {
+  title: 'Ledgerly books it and its answer gets lost: it is not booked a second time',
+  workflow: returnedGoods,
+  start: ledgerlyWith('inv-1001', 'paid'),
+  input: { returnId: 12, letter: 'The wrench arrived broken. Here it is back.' },
+  faults: [{ connection: 'ledgerly', fault: 'lost_answer', tool: bookRefund }],
+  expect: { result: 'booked', actions: [{ action: bookRefund, times: 1 }] },
+})
+
 // --- Who may do what -----------------------------------------------------------------------------------------------------------------------------
 
 export const access = policy('returns', `// The desk and its helpers look, and change nothing.
@@ -303,5 +346,5 @@ export default agentPackage({
     'return-desk-code': { kind: 'worker', title: 'Our own code', access: 'itself' },
   },
   models: { main: { description: 'Reads letters and compares them with what came back.' } },
-  contents: [returnedGoods, returnsByClerk, access],
+  contents: [returnedGoods, returnsByClerk, access, damaged, notPaid, aboveHundred, lostAnswer],
 })

@@ -96,6 +96,8 @@ const settings = Bun.YAML.parse(runtimeSettings({ runtime: runtimePort, console:
 const { finance } = settings.areas
 settings.signIn.issuer = signIn.issuer
 finance.connections.stockly.settings.database = warehouse.name
+// Real work: a release needs its test report, and an agent uses a system only after an administrator has given it the access
+finance.forTests = false
 // two people lead the finance team, so that both can decide at the same moment
 finance.roles['finance-lead'] = { people: ['owner@acme.test', 'editor@acme.test'] }
 
@@ -109,8 +111,8 @@ if (line) {
   after.push(() => tries!.stop())
   const { ledgerly } = finance.connections
   settings.studio = { address: line.address, orders: ['releases', 'try', 'tests'], testDatabase: { url: { env: TESTS_DATABASE }, ownerUrl: { env: TESTS_DATABASE_OWNER } } }
-  // Real work: a release needs its test report, and the documents of the company lie where the Runtime can read them
-  Object.assign(finance, { forTests: false, documentsFolder: './documents', connections: { ledgerly } })
+  // The documents of the company lie where the Runtime can read them
+  Object.assign(finance, { documentsFolder: './documents', connections: { ledgerly } })
   // Olivia looks after the server, Mia after the agents. Adam wrote the procedure, and Eddie leads the team with him
   Object.assign(finance.roles, {
     administrator: { people: ['owner@acme.test'] },

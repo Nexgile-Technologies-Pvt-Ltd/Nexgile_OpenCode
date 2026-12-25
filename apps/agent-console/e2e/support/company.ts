@@ -106,6 +106,11 @@ export class Company {
     return this.run('node', [this.world.commandLine, ...args], cwd, env)
   }
 
+  /** What `nexgile-agents test` needs beside a model: where it may make a database. */
+  testing(): Record<string, string> {
+    return { TEST_DATABASE_URL: databaseAdmin() }
+  }
+
   /** A program that goes on until the end of the test. Gives what it has said so far. */
   begin(command: string, args: string[], cwd: string, env: Record<string, string>): () => string {
     const child = spawn(command, args, { cwd, env: { PATH: process.env.PATH, HOME: this.world.folder, ...env }, stdio: ['ignore', 'pipe', 'pipe'] })
