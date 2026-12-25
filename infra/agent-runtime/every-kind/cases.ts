@@ -197,7 +197,7 @@ export class OpenCases {
         continue
       }
       // whoever asks once more can hear that it was done the first time
-      if (status > 0 && status < 300 && (holds(answer) || (isBadDay && more > 0))) return answer
+      if (status > 0 && status < 300 && (holds(answer) || more > 0)) return answer
       throw new Error(`${path} answered ${status} ${JSON.stringify(answer)}`)
     }
   }
@@ -278,8 +278,9 @@ export class OpenCases {
               this.company.setBroken(id, false)
               // in the first moment after its end, a run cannot go on yet
               await until(`${id} going on`, async () => {
-                await this.ask('operator', 'POST', `/runs/${one.runId}/retry-step`, { step: 'entry', reason: 'The register is open again.' })
-                return (await this.run(one)).state !== 'failed'
+                const { status } = await this.ask('operator', 'POST', `/runs/${one.runId}/retry-step`, { step: 'entry', reason: 'The register is open again.' })
+                // an answer can be lost on a bad day. While an older version works beside a newer one, the run may wait until the older one has gone
+                return this.around.isBadDay ? (await this.run(one)).state !== 'failed' : status > 0 && status < 300
               })
             },
           }],

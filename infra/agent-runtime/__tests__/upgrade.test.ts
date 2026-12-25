@@ -188,7 +188,9 @@ describe.skipIf(!ENABLED)(`cases that are open while the version or the database
         await world.addProgram({}, CURRENT)
         await canBeRead('the version that wrote it')
       })
-      await cases.begin('e', ALL_PLACES, 20)
+      // Both versions work now. One from before 25 December 2026, 13:28 UTC, writes no event for the word of each person: when the newer one asks two people,
+      // the older one takes the first yes and the newer one the second, the check of the record misses the first, as it has to
+      await cases.begin('e', older.readsNewer ? ALL_PLACES : ALL_PLACES.filter((place) => place !== 'two'), 20)
       await cases.settle(['e'])
       await cases.finish(['a'])
       await cases.move(['e'])
