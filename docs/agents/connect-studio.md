@@ -98,7 +98,7 @@ has nothing of the real work:
 
 - **A new database for each run,** which is deleted at the end. `studio.testDatabase` names the server: `ownerUrl` is a login that may make
   databases there (`alter role <login> createdb`), `url` the login of the program, which has fewer rights. Take a server that is not
-  busy with real work. One that a killed program left behind is deleted by the next run, after an hour, and its files after a day.
+  busy with real work, and that has room for as many connections as a second Runtime opens: 21, unless `database.connections` says otherwise. One that a killed program left behind is deleted by the next run, after an hour, and its files after a day.
 - **Only systems for tests:** of the connections of the area, those with [`test`](tests.md#business-systems-for-tests). With
   `{ worlds, system }`, each test gets a system of its own; with `true`, all of them share one, and run one after the other. Their secrets come from
   a file, a variable or a key service, and not from an administrator in the Console, because the tests do not have that database.

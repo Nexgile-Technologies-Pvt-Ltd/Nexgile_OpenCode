@@ -266,6 +266,20 @@ describe('there is no report, and the person in Studio reads why', () => {
     expect((await reportOf(order())).result).toBe('passed')
   }, 60_000)
 
+  test('the server has no room for the connections of the tests: the report says so, and not that the cases are wrong', async () => {
+    const login = new URL(t.env.TESTS_URL!).username
+    const [{ open }] = (await postgres`select count(*)::int as open from pg_stat_activity where usename = ${login}`) as [{ open: number }]
+    await postgres.unsafe(`alter role "${login}" connection limit ${open + 2}`)
+    try {
+      const { result, parts } = await reportOf(order())
+      const problems = parts[0]!.cases.flatMap(({ runs }) => runs.flatMap(({ problem }) => problem ?? []))
+      expect([result, problems.length > 0]).toEqual(['failed', true])
+      expect(new Set(problems.map(({ message }) => message))).toEqual(new Set(['The database server takes no more connections (a test of a package). This says nothing about the case. Run the tests again.']))
+    } finally {
+      await postgres.unsafe(`alter role "${login}" connection limit -1`)
+    }
+  }, 60_000)
+
   test('the login may not make a database', async () => {
     const login = `nexgile_test_agents_${crypto.randomUUID().slice(0, 8)}`
     await postgres.unsafe(`create role ${login} login password 'made-up-password'`)

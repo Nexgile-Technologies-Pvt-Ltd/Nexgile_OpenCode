@@ -3,6 +3,7 @@ import { type AgentPackage, durationMs, type PackageTest } from '@nexgile/agent-
 import type { AgentStepFailure } from '../agent-step/index.ts'
 import type { Json, Problem } from '../contracts/index.ts'
 import { sum } from '../models/decimal.ts'
+import { isAway, storeError } from '../store/errors.ts'
 import { changesBetween, type Change } from './changes.ts'
 import { CannotTest, CheckedTest, checkEnd, checkSystems, notesOn } from './check.ts'
 import type { Bench, Failure, Judge, OpenAsk, Room, RunFacts, TestResult } from './types.ts'
@@ -67,7 +68,10 @@ const NO_MODEL_AT_WORK: ReadonlySet<string> = new Set<AgentStepFailure>(['model_
 const problemOf = (error: unknown, isLate: boolean, longestMs: number): Problem => {
   if (error instanceof CannotTest) return { code: error.code, message: error.message }
   if (isLate) return { code: 'too_slow', message: `The test was not over after ${Math.round(longestMs / 1000)} seconds.` }
-  return { code: 'internal', message: error instanceof Error ? error.message : String(error) }
+  const known = storeError(error, 'a test of a package')
+  // whoever reads the report may know nothing of databases, and would look for the mistake in the case
+  if (isAway(known)) return { code: 'no_database', message: `${known.message} This says nothing about the case. Run the tests again.` }
+  return { code: 'internal', message: known instanceof Error ? known.message : String(known) }
 }
 
 /** All connections of the package, also those that this test may not reach: an agent finds ways that nobody thought of. */

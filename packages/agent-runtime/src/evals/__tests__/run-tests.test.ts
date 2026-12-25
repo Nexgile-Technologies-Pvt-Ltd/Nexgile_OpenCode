@@ -303,6 +303,12 @@ describe('could not run', () => {
     expect(await runTest(bench, EXAMPLE, refund(), { longestMs: 100 })).toMatchObject({ result: 'could_not_run', problem: { code: 'too_slow' } })
   })
 
+  test('a database without room for one more connection: the report says so in plain words, and holds nothing of the message of PostgreSQL', async () => {
+    const full = Object.assign(new Error('remaining connection slots are reserved for roles with the SUPERUSER attribute'), { code: '53300' })
+    const { problem, result } = await run(refund(), { change: (room) => (room.start = () => Promise.reject(full)) })
+    expect([result, problem]).toEqual(['could_not_run', { code: 'no_database', message: 'The database server takes no more connections (a test of a package). This says nothing about the case. Run the tests again.' }])
+  })
+
   test('a model that did not answer says nothing about the package, unless something was done that nobody expected', async () => {
     const change = (touch: boolean, code = 'model_unavailable', isAgent = true): MemoryBenchOptions['change'] => (room) => {
       const { facts } = room
