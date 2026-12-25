@@ -91,6 +91,47 @@ test('a change that shows only after 3 seconds is waited for, with a limit', asy
   expect(saysOf(short)).toEqual([['late', 'failed', null, ['list-refunds: len(${output.items}) == 1 is not true, also not after 1s']]])
 }, 60_000)
 
+describe('what the area hides', () => {
+  const [IBAN, OTHER_IBAN, CARD] = ['DE89370400440532013000', 'GB29NWBK60161331926819', '4111111111111111']
+  /** The customer gives a card number, and finance an account. */
+  const PAYS = exampleWith('refund',
+    ['ontology/actions/book-refund.yaml', '{ type: string, enum: [broken, late, wrong-item, other] }', '{ type: string }'],
+    ['workflows/refund.yaml', 'reason: ${steps.read-letter.output.reason}', 'reason: ${steps.account.output.iban}'],
+    ['workflows/refund.yaml', '  required: [letterId, customerId, letter]\nsteps:\n', `    card: { type: string }
+  required: [letterId, customerId, letter]
+steps:
+  - id: account
+    title: Which account?
+    kind: ask
+    to: role:finance-lead
+    question: To which account does the money go?
+    form: [{ id: iban, label: IBAN, kind: text, required: true, max_length: 60 }]
+    deadline: 48h
+    stand_in: role:finance-head
+`],
+    ['workflows/refund.yaml', '\noutput:\n', '\noutput:\n  iban: ${steps.account.output.iban}\n  card: ${input.card}\n'])
+  const paysTo = (id: string, iban: string, expected: string): PackageTest => ({
+    ...small, id, input: { ...small.input, card: CARD }, answers: [{ step: 'account', by: 'role:finance-lead', value: { iban } }],
+    expect: { actions: [{ action: 'book-refund', times: 1, with: { reason: expected } }], output: [`\${output.iban} == '${expected}'`, '${output.card} == ${input.card}'], judge: ['Is it polite?'] },
+  })
+
+  test('is compared with its true value, and a model that judges sees the sign', async () => {
+    const pkg = { ...PAYS, tests: { right: paysTo('right', IBAN, IBAN), wrong: paysTo('wrong', OTHER_IBAN, IBAN) } }
+    const judged: unknown[] = []
+    const report = await run(world.bench(), pkg, { judge: { ask: async ({ input, output }) => (judged.push({ input, output }), { yes: true, reason: 'It is.', costUsd: '0' }) } })
+    expect(saysOf(report)).toEqual([
+      ['right', 'passed', null, []],
+      ['wrong', 'failed', null, [
+        `book-refund with {"reason":"${IBAN}"} was done not once, and the test expects once. No attempt is in the ledger`, 'book-refund was done, and the test does not name it',
+        `The output: \${output.iban} == '${IBAN}' is not true`,
+      ]],
+    ])
+    const card = expect.stringMatching(/^\[card 1 \w+\]$/)
+    const shown = { input: expect.objectContaining({ letterId: 'letter-1', card }), output: expect.objectContaining({ card, iban: expect.stringMatching(/^\[iban 1 \w+\]$/) }) }
+    expect(judged).toEqual([shown, shown])
+  }, 60_000)
+})
+
 describe('could not run is no result', () => {
   test('a model that does not answer says nothing about the package', async () => {
     world.model.refuses = 503

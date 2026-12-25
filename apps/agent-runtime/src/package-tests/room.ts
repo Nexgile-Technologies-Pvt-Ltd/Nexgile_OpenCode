@@ -189,7 +189,7 @@ export class ProgramRoom implements Room {
   }
 
   async facts(runId: string): Promise<RunFacts> {
-    const { runtime: { store }, areaId, writes, outputOf } = this.parts
+    const { runtime: { store, content }, areaId, writes, outputOf } = this.parts
     await writes.end()
     const { runs, run, steps, agents, attempts } = await store.inArea(areaId, async (tx) => {
       const runs = await runsOf(tx)
@@ -198,15 +198,19 @@ export class ProgramRoom implements Room {
     }, 'tests.facts')
     const load = async (kept: Kept | undefined): Promise<Json> => (kept === undefined ? null : await store.load(areaId, kept))
     const failed = (some: typeof steps) => some.filter(({ state }) => state === 'failed').map(({ key, error }) => ({ step: key, problem: error && { code: error.code, message: error.message } }))
+    // a test names the true value, and the area hides it from the ledger and from the steps
+    const known = async (caseId: string, value: Json): Promise<Json> => (await content.reveal({ areaId, caseId, value })).value
+    const shown = { input: await load(run.input), output: outputOf(await load(run.output)) }
     const end = steps.findLast(({ kind, state }) => kind === 'end' && state === 'done')
     return {
       state: FINAL.has(run.state) ? (run.state as RunFacts['state']) : 'waiting',
       end: end ? { step: end.key, result: String(((await load(end.output)) as JsonObject | null)?.result ?? '') } : null,
-      output: outputOf(await load(run.output)),
+      output: await known(run.caseId, shown.output),
+      shown,
       problem: run.error && { code: run.error.code, message: run.error.message },
       failedSteps: failed(steps),
       failedAgents: failed(agents),
-      attempts: await Promise.all(attempts.map(async ({ id, requestKey, action, input, state }) => ({ attemptId: id, step: requestKey, action, input: (await load(input)) as JsonObject, state, changes: writes.changesOf(id) }))),
+      attempts: await Promise.all(attempts.map(async ({ id, caseId, requestKey, action, input, state }) => ({ attemptId: id, step: requestKey, action, input: (await known(caseId, await load(input))) as JsonObject, state, changes: writes.changesOf(id) }))),
       costUsd: sum(runs.map(({ costUsd }) => costUsd)),
     }
   }

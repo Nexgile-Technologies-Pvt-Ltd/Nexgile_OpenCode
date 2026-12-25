@@ -113,6 +113,7 @@ export class MemoryRoom implements Room {
   /** The approvals to which somebody has said yes. */
   private readonly saidYes = new Set<string>()
   private readonly run: ReturnType<typeof runnableOf>
+  private input: Json = null
   private isOver = false
 
   constructor(
@@ -159,6 +160,7 @@ export class MemoryRoom implements Room {
   }
 
   async start(test: PackageTest): Promise<string> {
+    this.input = test.input as Json
     if (this.test.at !== undefined) await this.workflows.clock.jump(this.test.at)
     const runId = await this.workflows.start(this.run.workflow, test.input as JsonObject)
     void this.workflows.engine.over(runId).then(() => (this.isOver = true))
@@ -227,10 +229,12 @@ export class MemoryRoom implements Room {
     const events = this.workflows.record.events.filter((one) => one.runId === runId).map(({ event }) => event)
     const ended = events.findLast((event) => event.type === 'step.finished' && this.kindOf(runId, event.step) === 'end' && event.result === 'done')
     const failed = events.flatMap((event) => (event.type === 'step.finished' && event.result === 'failed' ? [{ step: event.step, problem: event.problem }] : []))
+    const output = this.run.outputOf(run.result?.output ?? null)
     return {
       state: run.result?.result ?? 'waiting',
       end: ended?.type === 'step.finished' ? { step: ended.step, result: (ended.output as { result: string }).result } : null,
-      output: this.run.outputOf(run.result?.output ?? null),
+      output,
+      shown: { input: this.input, output },
       problem: run.result?.problem ?? null,
       failedSteps: failed,
       failedAgents: failed.filter(({ step }) => this.kindOf(runId, step) === 'agent'),

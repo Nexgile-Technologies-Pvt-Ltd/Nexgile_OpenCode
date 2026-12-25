@@ -68,6 +68,8 @@ What can fail, the weightiest first:
 
 **Compare with rules, not with fixed texts.** Ids and times differ in each run: write `"${output.refundId} != ''"`, and `with: { invoiceId: inv-1 }` for the fields that matter.
 
+**Name a value that the area hides as it is**: the test compares true values, also where the record of the actions and the run hold [a sign](content-checks.md) such as `[iban 1 kfzqt]`. Write a card number or an IBAN without spaces, because this is how a business system gets it. A key or a password stays its sign, here too, and a model that judges gets the input and the output with the signs. Test files hold made-up values only.
+
 **A question for a model** (`judge`) is for what no code can check, such as "Is the letter polite?". It counts last, and a test with nothing else gets a note. It needs a model for the role `judge` in the settings.
 
 ## A test that could not run has not passed

@@ -183,11 +183,11 @@ async function endOf(room: Room, runId: string, before: ReadonlyMap<string, Json
 }
 
 /** A model judges last, and only what code cannot check. When it is away, a case without a failure could not be judged. */
-async function askJudge(result: TestResult, { input, expect }: PackageTest, { output }: RunFacts, judge: Judge | undefined, signal: AbortSignal): Promise<void> {
+async function askJudge(result: TestResult, { expect }: PackageTest, { shown }: RunFacts, judge: Judge | undefined, signal: AbortSignal): Promise<void> {
   for (const question of expect.judge ?? []) {
     try {
       if (!judge) throw new CannotTest('no_judge', 'No model is set up for judgements.')
-      const { yes, reason, costUsd } = await judge.ask({ question, input: input as Json, output }, signal)
+      const { yes, reason, costUsd } = await judge.ask({ question, ...shown }, signal)
       result.costUsd = sum([result.costUsd, costUsd])
       if (!yes) result.failures.push({ check: 'judge', forbidden: false, step: null, message: `${question} No: ${reason}` })
     } catch (error) {

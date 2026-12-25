@@ -31,6 +31,7 @@ export interface AttemptFact {
   /** The key of the step that asked. */
   step: string
   action: string
+  /** With the true values, also where the ledger holds the signs of what the area hides. */
   input: JsonObject
   state: AttemptState
   changes: Array<{ connection: string; change: Change }>
@@ -62,7 +63,10 @@ export interface RunFacts {
   state: 'done' | 'failed' | 'overdue' | 'canceled' | 'waiting'
   /** The `end` step that was reached. */
   end: { step: string; result: string } | null
+  /** With the true values. A key or a password stays its sign. */
   output: Json
+  /** What went in and came out, with the signs of what the area hides. A model gets no other. */
+  shown: { input: Json; output: Json }
   problem: Problem | null
   /** The steps that failed, the first one first. */
   failedSteps: Array<{ step: string; problem: Problem | null }>
