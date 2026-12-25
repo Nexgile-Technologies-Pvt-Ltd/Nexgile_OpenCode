@@ -627,10 +627,11 @@ describe('the request rules (AC10)', () => {
     expect(limited.status).toBe(429)
     const retryAfter = Number(limited.headers.get('retry-after'))
     expect(retryAfter).toBeGreaterThan(0)
-    expect(retryAfter).toBeLessThanOrEqual(60)
+    // the window slides: 30 searches right after it started count until 2 s (60 s / 30) into the next one
+    expect(retryAfter).toBeLessThanOrEqual(62)
     expect(limited.body.error).toMatchObject({ code: 'rate_limited', details: { retryAfterSeconds: retryAfter } })
-    // a minute later it searches again
-    w.clock.now += 61_000
+    // after the longest time it can be told it searches again (the header goes by the machine's clock, not this one)
+    w.clock.now += 62_000
     expect((await search(who, 'lockout', {}, { via: strict })).status).toBe(200)
   })
 })

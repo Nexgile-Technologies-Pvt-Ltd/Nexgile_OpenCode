@@ -1059,14 +1059,15 @@ describe('limits and pauses', () => {
     expect(refused).toMatchObject({ code: 'rate_limited', status: 429 })
     const seconds = Number((refused as { headers: Record<string, string> }).headers['Retry-After'])
     expect(seconds).toBeGreaterThanOrEqual(1)
-    expect(seconds).toBeLessThanOrEqual(60)
+    // the window slides: 30 creations right after it started count until 2 s (60 s / 30) into the next one
+    expect(seconds).toBeLessThanOrEqual(62)
     expect(await statusCounts(doc.id)).toEqual({ pending: 30 })
     const other: SuggestionActor = { ...api, sourceRef: `${token}_2`, sourceDetails: { tokenId: `${token}_2`, tokenName: 'Other token' } }
     expect((await createSuggestion(env, other, A, doc.id, { kind: 'delete', anchor: { quote: { exact: 'Item 030.' } } })).source).toBe('api')
     const mcp: SuggestionActor = { userId: P.owner.userId, source: 'mcp', sourceRef: token, sourceDetails: { clientName: token, clientVersion: '1.0' } }
     expect((await createSuggestion(env, mcp, A, doc.id, { kind: 'delete', anchor: { quote: { exact: 'Item 031.' } } })).source).toBe('mcp')
-    // a minute later, the token may again
-    w.clock.now += 61_000
+    // after the time it was told, the token may again
+    w.clock.now += seconds * 1000
     expect((await createSuggestion(env, api, A, doc.id, { kind: 'delete', anchor: { quote: { exact: 'Item 032.' } } })).sourceKey).toBe(`api:${token}`)
   })
 
