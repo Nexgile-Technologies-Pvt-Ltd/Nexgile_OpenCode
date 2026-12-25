@@ -391,6 +391,20 @@ describe('the personal data of a case', () => {
     expect(await ledger.claim({ ...claim, scope: later })).toMatchObject({ kind: 'key_reused', attempt: { state: 'done', input: {}, output: null, key: [] } })
   })
 
+  test('leaves of the details of a problem only who said it and at which step', async () => {
+    const scope = await fullRun()
+    const ledger = new PostgresLedger({ store: w.t.store, now: w.clock.now, keys: w.keys })
+    const taken = await ledger.claim({ ...claimOf(scope), requestKey: 'refund/2', key: ['another'] })
+    if (taken.kind !== 'claimed') throw new Error(taken.kind)
+    await ledger.send('finance', taken.attempt.attemptId)
+    await ledger.settle('finance', taken.attempt.attemptId, { state: 'failed', problem: { code: 'refused', message: `${ADA} is blocked`, details: { by: 'system', customer: ADA, seen: [ADA] } } })
+    const problemOf = async () => ((await w.sql`select error::text as problem from action_attempts where id = ${taken.attempt.attemptId}`) as [{ problem: string }]).map(({ problem }) => JSON.parse(problem))[0]
+    expect((await problemOf()).details).toEqual({ by: 'system', customer: ADA, seen: [ADA] })
+    await deletePersonalData(options, 'finance', scope.caseId, by)
+    expect(await problemOf()).toEqual({ code: 'refused', message: '[deleted]', details: { by: 'system' } })
+    expect(JSON.stringify(await rowsOf(scope))).not.toContain('Ada')
+  })
+
   test('is gone after a stop in the middle of the deletion, with the next call', async () => {
     const scope = await fullRun()
     const { store } = w.t
@@ -462,6 +476,22 @@ describe('the time that records stay', () => {
     const ledger = new PostgresLedger({ store: w.t.store, now: w.clock.now, keys: w.keys })
     expect(await w.sql`select 1 from action_attempts where run_id = ${old.runId}`).toHaveLength(1)
     expect((await ledger.claim({ ...claimOf(young), key: [ADA, old.runId] })).kind).toBe('claimed')
+  })
+
+  test('an action of a deleted record is not done a second time, and its key says nothing about what was in it', async () => {
+    await setDays(30)
+    const old = await fullRun()
+    const ledger = new PostgresLedger({ store: w.t.store, now: w.clock.now, keys: w.keys })
+    const claim = { ...claimOf(old), requestKey: 'refund/2', key: [ADA] }
+    const taken = await ledger.claim(claim)
+    if (taken.kind !== 'claimed') throw new Error(taken.kind)
+    await ledger.send('finance', taken.attempt.attemptId)
+    await ledger.settle('finance', taken.attempt.attemptId, { state: 'done', output: null })
+    w.clock.at = Date.now()
+    expect((await keep()).deletedRuns).toBe(1)
+    const rows = (await w.sql`select key from action_attempts where run_id = ${old.runId}`) as Array<{ key: string }>
+    expect(rows.map(({ key }) => key)).toEqual(rows.map(() => expect.stringMatching(/^forgotten:test:[0-9a-f]{64}$/)))
+    expect((await ledger.claim({ ...claim, scope: await w.newRun() })).kind).not.toBe('claimed')
   })
 
   test('a case stays as long as another run of it does', async () => {

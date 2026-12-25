@@ -45,7 +45,7 @@ Run 0193…, event 17: it was changed after it was written.
 | A run that was taken away with all its events | When a signed list names the run |
 | Lists that were changed or taken away | Always for one in the middle. For the newest ones only with `record.copies`. With `--run`, see below |
 | Bytes in the object store that are gone or were changed | Always |
-| An action that was sent with an approval that nobody gave: somebody wrote the yes into the database | Always. The Runtime looks for it by itself before each signed list |
+| An action that was sent with an approval that nobody gave: somebody wrote the yes into the database | Always. The Runtime looks for it by itself before each signed list. Where two people have to say yes, a false first one is not found when a real person gives the second, until [#1469](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1469) is done |
 
 **The check of one run** (`--run`, and the check of a run in the console) reads the events of this run and the newest list that names it. Of all other lists it looks at whether one is missing or was replaced, and whether each still has as many runs as it was signed with: somebody can take a run from a list and then write its events again. When a list is not as it was, the check says so for every run, because nobody can say which one was on it. It does not compute the digests of the other lists again. Only the check of the whole area does that, so let it run once a day.
 

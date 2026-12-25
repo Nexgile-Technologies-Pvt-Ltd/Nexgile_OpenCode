@@ -102,6 +102,7 @@ describe('a yes of people', () => {
 
 describe('a yes that somebody wrote into the database', () => {
   const forge = (approvalId: string) => w.people.sql`update approvals set state = 'given', ended_at = now(), next_at = null where id = ${approvalId}`
+  const givenBy = ({ approvalId, requestKey }: { approvalId: string; requestKey: string }, people: string[]): RunEvent => ({ type: 'approval.decided', v: 1, approvalId, requestKey, result: 'given', people, reason: null, askedBy: 'x', decisions: [], saw: '' })
   const numberOf = async ({ runId }: RunScope, type: string): Promise<number> => ((await w.people.sql`select number from run_events where run_id = ${runId} and type = ${type}`) as [{ number: number }])[0].number
 
   const ways: Record<string, (request: ActionRequest & { approvalId: string }) => Promise<unknown>> = {
@@ -128,6 +129,24 @@ describe('a yes that somebody wrote into the database', () => {
       expect(await lists.sign('finance')).toEqual({ lists: [], problems: [] })
       expect(await inArea(scope)).toEqual([problem])
     })
+
+  test('after a person said no', async () => {
+    const scope = await w.newRun()
+    const request = await asked(scope)
+    expect(await say(request, 'ben', 'no')).toBe('taken')
+    await forge(request.approvalId)
+    expect(await act(request)).toBe('done')
+    expect(await checked(scope)).toMatchObject({ code: 'not_decided', number: await numberOf(scope, 'action.done') })
+  })
+
+  test('with an event that names nobody', async () => {
+    const scope = await w.newRun()
+    const request = await asked(scope)
+    await forge(request.approvalId)
+    await w.record.append({ scope, eventKey: 'forged', actor: { kind: 'system' }, event: givenBy(request, []) })
+    expect(await act(request)).toBe('done')
+    expect(await checked(scope)).toMatchObject({ code: 'not_decided', number: await numberOf(scope, 'action.done') })
+  })
 
   test('in place of the second of two people', async () => {
     forTwo()
@@ -164,8 +183,7 @@ describe('a yes that somebody wrote into the database', () => {
     await forge(request.approvalId)
     expect(await act(request)).toBe('done')
     expect(await ofIt()).toMatchObject([{ code: 'not_decided' }])
-    const decided: RunEvent = { type: 'approval.decided', v: 1, approvalId: request.approvalId, requestKey: request.requestKey, result: 'given', people: ['ben'], reason: null, askedBy: 'x', decisions: [], saw: '' }
-    await w.record.append({ scope, eventKey: 'late', actor: { kind: 'person', id: 'ben' }, event: decided })
+    await w.record.append({ scope, eventKey: 'late', actor: { kind: 'person', id: 'ben' }, event: givenBy(request, ['ben']) })
     expect(await checked(scope)).toMatchObject({ code: 'not_decided', number: await numberOf(scope, 'action.done') })
   })
 })
