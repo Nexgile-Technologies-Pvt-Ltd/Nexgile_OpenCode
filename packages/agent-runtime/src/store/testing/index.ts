@@ -14,14 +14,16 @@ export interface TestStore {
   drop(): Promise<void>
 }
 
-/** Areas `finance` and `sales`, without anything in them. */
+/** Areas `finance` and `sales`, without anything in them. Work that asks for a second connection while it holds one fails, and `drop` fails then too: the code around it may have taken the failure for another one. */
 export async function createTestStore(options: Partial<Omit<OpenStoreOptions, 'url'>> = {}): Promise<TestStore> {
   // an empty database: the migrations of @nexgile/db are platform-api's
   const database = await createTestDatabase({ migrate: false, report: false })
   const folder = await mkdtemp(join(tmpdir(), 'nexgile-agents-'))
   try {
     await migrateStore({ url: database.url, version: '0.0.0-test' })
-    const store = await openStore({ url: database.url, objects: new FolderObjects(folder), allowOwner: true, ...options })
+    const inside = new Set<string>()
+    const onInside: OpenStoreOptions['onInside'] = ({ outer, inner }) => inside.add(`"${inner}" asked for a connection to the database while "${outer}" held one.`)
+    const store = await openStore({ url: database.url, objects: new FolderObjects(folder), allowOwner: true, onInside, ...options })
     const at = new Date('2026-12-01T08:00:00Z')
     await store.asAdministrator(async (tx) => {
       await putArea(tx, { id: 'finance', name: 'Finance', timeZone: 'Europe/Berlin', at })
@@ -35,6 +37,7 @@ export async function createTestStore(options: Partial<Omit<OpenStoreOptions, 'u
         await store.close()
         await database.drop()
         await rm(folder, { recursive: true, force: true })
+        if (inside.size > 0) throw new Error([...inside].join('\n'))
       },
     }
   } catch (err) {

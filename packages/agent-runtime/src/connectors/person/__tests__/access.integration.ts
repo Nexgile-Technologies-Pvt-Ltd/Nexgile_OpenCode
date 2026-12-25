@@ -257,6 +257,16 @@ test('the connection gets another secret while the access is renewed: nothing go
   expect([read, asked]).toEqual([['client', 'client-2'], ['authorization_code', 'refresh_token']])
 })
 
+test('near its end, and the secret of the client cannot be read: the old token still holds', async () => {
+  await agree('sam', 'olivia.owner')
+  const first = await access.tokenOf('finance', 'desk', 'sam')
+  w.clock.forward((oauth.expiresIn - 30) * 1000)
+  secret = null
+  expect(await access.tokenOf('finance', 'desk', 'sam')).toBe(first)
+  secret = oauth.clientSecret
+  expect(await access.tokenOf('finance', 'desk', 'sam')).not.toBe(first)
+})
+
 test('the service has ended the access: nothing is kept of it, and the person is asked again', async () => {
   await agree('sam', 'rita.requester')
   // an administrator of the desk has thrown away what it knew

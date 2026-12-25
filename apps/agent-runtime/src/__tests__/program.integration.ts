@@ -7,6 +7,7 @@ import { listAreas } from '@nexgile/agent-runtime/store'
 import { startTcpProxy } from '@nexgile/db/src/testing.ts'
 import { route } from '../http/routes.ts'
 import type { Part } from '../parts.ts'
+import { CALL_INSIDE } from '../program.ts'
 import { ROUTES } from '../routes/index.ts'
 import { addPerson } from './callers.ts'
 import { SOUND } from './sound-settings.ts'
@@ -107,6 +108,24 @@ describe('the start', () => {
       proxy.stop()
     }
   })
+})
+
+test('work that asks for a second connection to the database while it holds one: the log names both, and a test that did it fails at its end', async () => {
+  const own = await createInstallation()
+  const { store } = (await own.start()).runtime
+  const nested = () => store.inArea('finance', () => store.inArea('sales', async () => 'read', 'inner').catch(() => 'the code goes on'), 'outer')
+  expect(await nested()).toBe('the code goes on')
+  // in a real installation it is no error: the work gets its second connection
+  const before = process.env.NODE_ENV
+  process.env.NODE_ENV = 'production'
+  try {
+    expect(await nested()).toBe('read')
+  } finally {
+    process.env.NODE_ENV = before
+  }
+  const said = own.lines.filter(({ event }) => event === CALL_INSIDE)
+  expect(said.map(({ level, outer, inner }) => [level, outer, inner])).toEqual([['warn', 'outer', 'inner'], ['warn', 'outer', 'inner']])
+  await expect(own.drop()).rejects.toThrow('The program asked for a second connection to the database while it held one: {')
 })
 
 describe('a setting that shows its mistake only when it is used', () => {

@@ -166,6 +166,8 @@ export interface OpenStoreOptions {
   observer?: QueryObserver & {
     onPool?(inUse: number, waiting: number): void
   }
+  /** Hears of work that asks for a second connection while it holds one. It goes on after that, except in a test. */
+  onInside?(calls: { outer: string; inner: string }): void
 }
 
 export interface Store {
@@ -249,7 +251,10 @@ export async function openStore(options: OpenStoreOptions): Promise<Store> {
     if (closed) throw new StoreError('closed', 'The store is closed.')
     // whoever waits for a second connection while holding one can wait for others who do the same, until all of them give up. A test says it at once
     const outer = holding.getStore()
-    if (outer?.isOpen && process.env.NODE_ENV === 'test') throw new Error(`"${name}" asks for a connection to the database while "${outer.name}" holds one. Do it before or after that, or in the same transaction.`)
+    if (outer?.isOpen) {
+      options.onInside?.({ outer: outer.name, inner: name })
+      if (process.env.NODE_ENV === 'test') throw new Error(`"${name}" asks for a connection to the database while "${outer.name}" holds one. Do it before or after that, or in the same transaction.`)
+    }
     const mine = { name, isOpen: true }
     let release: (() => void) | undefined
     try {

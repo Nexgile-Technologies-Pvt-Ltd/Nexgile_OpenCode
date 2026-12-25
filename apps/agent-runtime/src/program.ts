@@ -59,6 +59,9 @@ import { VERSION } from './version.ts'
 import { watchPart } from './watch-part.ts'
 import { createWorkers } from './workers-part.ts'
 
+/** The line in the log about work that asks for a second connection to the database while it holds one. */
+export const CALL_INSIDE = 'store_call_inside_another'
+
 export interface ProgramOptions {
   log?: Log
   /** The clock of this machine. A test that brings its own means the time of everybody with it: then the database is not asked for its time. */
@@ -161,7 +164,11 @@ async function openDatabase(settings: Settings, objects: ObjectStore, waitMs: nu
         if (applied.length > 0) log.info('database_migrated', { migrations: applied.join(', ') })
       }
       field = 'database.url'
-      return await openStore({ url, objects, connections, onNewer: ({ version, migrations }) => log.warn('database_is_newer', { version, migrations: migrations.join(', ') }) })
+      return await openStore({
+        url, objects, connections, onNewer: ({ version, migrations }) => log.warn('database_is_newer', { version, migrations: migrations.join(', ') }),
+        // a defect of ours: it goes on, and stands still only when as many of them come together as there are connections
+        onInside: ({ outer, inner }) => log.warn(CALL_INSIDE, { outer, inner }),
+      })
     } catch (err) {
       if (!(err instanceof StoreError && err.code === 'unreachable') || clock.now().getTime() >= end) throw asSettingsProblem(err, field)
       log.warn('database_does_not_answer', { waits: true })

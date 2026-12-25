@@ -173,7 +173,7 @@ Errors of the store have a code. Their text holds no address, no password and no
 | `refused` | A rule of a table refused a row | A fault of the program. The code names the rule |
 | `value_lost` | Bytes of the object store are gone or were changed | Take them from a copy |
 
-Work that holds a connection never asks for a second one: enough of it at the same moment would take all connections, and each would wait for the others until the 5 seconds are over. What it needs from elsewhere, such as a secret, it reads before. In tests the store refuses the second one with the names of both.
+Work that holds a connection never asks for a second one: enough of it at the same moment would take all connections, and each would wait for the others until the 5 seconds are over. What it needs from elsewhere, such as a secret, it reads before. In tests the store refuses the second one with the names of both. The program does it, and writes `store_call_inside_another` with the names into its log: that is a fault of the program, so please report it.
 
 ## Measured
 

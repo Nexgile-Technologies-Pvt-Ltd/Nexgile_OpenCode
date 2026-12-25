@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { testKey } from '@nexgile/agent-runtime/releases/testing'
 import { createTestDatabase } from '@nexgile/db/src/testing.ts'
 import { jsonLog, type Log } from '../log.ts'
-import { startProgram, type Program, type ProgramOptions } from '../program.ts'
+import { CALL_INSIDE, startProgram, type Program, type ProgramOptions } from '../program.ts'
 import { parseSettings, type Settings } from '../settings.ts'
 import type { Fetch } from '../sign-in/service.ts'
 import { ENV, SOUND } from './sound-settings.ts'
@@ -85,6 +85,9 @@ export async function createInstallation(change: (text: string) => string = (tex
       await server.unsafe(`drop role if exists ${login}`)
       await server.close()
       await rm(folder, { recursive: true, force: true })
+      // as `createTestStore` does it: the program may have taken the failure for another one
+      const inside = lines.filter(({ event }) => event === CALL_INSIDE)
+      if (inside.length > 0) throw new Error(`The program asked for a second connection to the database while it held one: ${JSON.stringify(inside[0])}`)
     },
   }
 }

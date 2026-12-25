@@ -3,7 +3,7 @@ import { SQL } from 'bun'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { startTcpProxy } from '@nexgile/db/src/testing.ts'
 import type { Json } from '../../contracts/json.ts'
-import { addRun, countOpenRuns, endStep, getCase, getRun, INLINE_BYTES, listRuns, listSteps, moveRun, moveStep, openStore, startStep, StoreError, takeCase } from '../index.ts'
+import { addRun, countOpenRuns, endStep, getCase, getRun, INLINE_BYTES, listRuns, listSteps, moveRun, moveStep, openStore, startStep, StoreError, takeCase, type Store } from '../index.ts'
 import { addTestRelease, addTestRun, createTestStore, type TestStore } from '../testing/index.ts'
 
 let t: TestStore
@@ -242,18 +242,32 @@ describe('when something is wrong with the database', () => {
   })
 
   test('work that asks for a second connection while it holds one is found by every test that runs it, and what is only begun there goes on', async () => {
-    const other = (name: string) => t.store.inArea('finance', (tx) => countOpenRuns(tx, releaseId), name)
-    const all = t.store.asAdministrator(async () => 'read', 'inner.admin')
+    const own = await createTestStore()
+    const other = (name: string) => own.store.inArea('finance', (tx) => countOpenRuns(tx, releaseId), name)
+    const all = own.store.asAdministrator(async () => 'read', 'inner.admin')
     expect(await all).toBe('read')
-    for (const [outer, inner] of [[(work: () => Promise<unknown>) => t.store.inArea('finance', work, 'outer'), () => other('inner')], [(work: () => Promise<unknown>) => t.store.asAdministrator(work, 'outer'), () => t.store.asAdministrator(async () => null, 'inner')]] as const) {
+    for (const [outer, inner] of [[(work: () => Promise<unknown>) => own.store.inArea('finance', work, 'outer'), () => other('inner')], [(work: () => Promise<unknown>) => own.store.asAdministrator(work, 'outer'), () => own.store.asAdministrator(async () => null, 'inner')]] as const) {
       await expect(outer(inner)).rejects.toThrow('"inner" asks for a connection to the database while "outer" holds one.')
       // also behind something else that was waited for
       await expect(outer(async () => (await Bun.sleep(1), inner()))).rejects.toThrow('while "outer" holds one')
     }
     // beside it and after it nobody waits for the other
     let later: Promise<number> | undefined
-    await t.store.inArea('finance', async () => void (later = Bun.sleep(20).then(() => other('later'))), 'outer')
+    await own.store.inArea('finance', async () => void (later = Bun.sleep(20).then(() => other('later'))), 'outer')
     for (const count of await Promise.all([later, other('a'), other('b')])) expect(count).toBeGreaterThanOrEqual(0)
+    // once more at the end
+    await expect(own.drop()).rejects.toThrow('"inner" asked for a connection to the database while "outer" held one.')
+  })
+
+  test('the end of a test says it too when the code took the failure for another one, and says nothing about work beside it or in another store', async () => {
+    const own = await createTestStore()
+    const count = (store: Store, name: string) => store.inArea('finance', (tx) => countOpenRuns(tx, releaseId), name)
+    expect(await own.store.inArea('finance', () => count(own.store, 'inner').catch(() => 'the service does not answer'), 'outer')).toBe('the service does not answer')
+    await expect(own.drop()).rejects.toThrow('"inner" asked for a connection to the database while "outer" held one.')
+    const quiet = await createTestStore()
+    await quiet.store.inArea('finance', () => count(t.store, 'other-store'), 'outer')
+    await Promise.all([count(quiet.store, 'a'), count(quiet.store, 'b')])
+    await quiet.drop()
   })
 
   test('the database goes away and comes back: an error, then work again without a restart', async () => {
