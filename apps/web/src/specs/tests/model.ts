@@ -433,3 +433,29 @@ export function draftedFromChat(tc: Pick<TestCase, 'source' | 'sourceRef' | 'cre
   if (!CHAT_ID.test(chatId)) return { href: null }
   return { href: me !== null && tc.createdBy?.id === me ? `${askPage}?chat=${encodeURIComponent(chatId.toLowerCase())}` : null }
 }
+
+/** What a bulk change of the ticked cases did: how many, and what stopped it, with the cases it had not reached. */
+export interface BulkOutcome {
+  changed: number
+  deleted: number
+  left: string[]
+  error: unknown
+}
+
+/**
+ * One change of every ticked case, however many: one request takes `TEST_LIMITS.bulkIds` and is all or nothing, so more
+ * go in groups, one after the other. The first group that is refused stops the rest; what was changed before stays.
+ */
+export async function bulkInGroups(ids: readonly string[], send: (ids: string[]) => Promise<{ changed: number; deleted: number }>): Promise<BulkOutcome> {
+  const done = { changed: 0, deleted: 0 }
+  for (let at = 0; at < ids.length; at += TEST_LIMITS.bulkIds) {
+    try {
+      const answer = await send(ids.slice(at, at + TEST_LIMITS.bulkIds))
+      done.changed += answer.changed
+      done.deleted += answer.deleted
+    } catch (error) {
+      return { ...done, left: ids.slice(at), error }
+    }
+  }
+  return { ...done, left: [], error: null }
+}

@@ -6,6 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { TestCase, TestCaseSummary } from '@nexgile/platform-client'
 import {
+  bulkInGroups,
   CASES_PAGE,
   caseFaults,
   draftedFromChat,
@@ -233,5 +234,28 @@ describe('TST-2.2: draftedFromChat', () => {
     expect(draftedFromChat(tc({ sourceRef: null }), ME, ASK)).toBeNull()
     expect(draftedFromChat(tc({ sourceRef: 'agent-job:123' }), ME, ASK)).toBeNull()
     expect(draftedFromChat(tc({ sourceRef: 'agent-chat:../../admin' }), ME, ASK)).toEqual({ href: null })
+  })
+})
+
+describe('one change of many cases', () => {
+  const ids = Array.from({ length: 250 }, (_, i) => ID(i))
+
+  test('goes in groups of what one request takes, and counts them together', async () => {
+    const sent: number[] = []
+    const out = await bulkInGroups(ids, async (group) => {
+      sent.push(group.length)
+      return { changed: group.length - 1, deleted: 0 }
+    })
+    expect(sent).toEqual([100, 100, 50])
+    expect(out).toEqual({ changed: 247, deleted: 0, left: [], error: null })
+  })
+
+  test('a group that is refused stops the rest: what was changed stays, and the others are still there to change', async () => {
+    const refused = new Error('not found')
+    const out = await bulkInGroups(ids, async (group) => {
+      if (group.includes(ID(120))) throw refused
+      return { changed: group.length, deleted: 0 }
+    })
+    expect(out).toEqual({ changed: 100, deleted: 0, left: ids.slice(100), error: refused })
   })
 })

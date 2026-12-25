@@ -26334,6 +26334,8 @@
   "specs.tests.errors.labelsPerProject": "This project has as many labels as it may. Use one it already has.",
   "specs.tests.errors.limitReached": "A limit of this project was reached.",
   "specs.tests.errors.mentionNotMember": "You can only mention people of this project.",
+  "specs.tests.errors.missingRest_one": "1 of the test cases is not there any more, so the ones that are still selected were not changed. Apply the change again.",
+  "specs.tests.errors.missingRest_other": "{{count}} of the test cases are not there any more, so the ones that are still selected were not changed. Apply the change again.",
   "specs.tests.errors.missingSome_one": "1 of these test cases is not there any more, so nothing was changed.",
   "specs.tests.errors.missingSome_other": "{{count}} of these test cases are not there any more, so nothing was changed.",
   "specs.tests.errors.missing_one": "{{keys}} is not there any more, so nothing was changed. It is no longer selected: apply the change again.",

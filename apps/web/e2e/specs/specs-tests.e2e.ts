@@ -330,7 +330,7 @@ test('the list: filters in the address, grouping and folding, all-or-nothing bul
   expect((await caseOf(team, voucher.id)).labels.map((l) => l.name)).not.toContain('regression')
   await expect(page.locator('[data-tests-selected]')).toHaveText(en('specs.tests.bulk.selected_one', { count: 1 }))
   await expect(rows(page)).toHaveCount(2)
-  await page.locator('[data-bulk-labels-add]').fill('regression')
+  await expect(page.locator('[data-bulk-labels-add]')).toHaveValue('regression')
   await page.locator('[data-tests-bulk-apply]').click()
   await expect(page.locator('[data-tests-bulk-result]')).toHaveText(en('specs.tests.bulk.done_one', { count: 1 }))
   expect((await caseOf(team, voucher.id)).labels.map((l) => l.name).sort()).toEqual(['payments', 'regression', 'vouchers'])

@@ -71,8 +71,9 @@ last run of a test set is a completed test run here, with a test case for each t
   filters** removes them all.
 - Editors and up tick cases (or **Select every case shown**) and change them at once: **Set status**, **Set default
   assignee**, **Add labels**, **Remove a label**, then **Apply**. It is all or nothing: if a ticked case was deleted
-  meanwhile, nothing changes, the case is named and unticked, and **Apply** again does the rest. Admins and Owners
-  also delete the ticked cases after a confirmation that says how many.
+  meanwhile, nothing changes, the case is named and unticked, and **Apply** again does the rest. More than 100 cases
+  are changed in groups of 100, each all or nothing: when one is refused, the groups before it stay changed, and the
+  others stay ticked. Admins and Owners also delete the ticked cases after a confirmation that says how many.
 - **+ Test case** opens the create dialog: title, status, default assignee, labels, description, preconditions and at
   least one step, checked as the API checks them before anything is sent (a double click creates one case). The new
   case's key is shown with a link to it.

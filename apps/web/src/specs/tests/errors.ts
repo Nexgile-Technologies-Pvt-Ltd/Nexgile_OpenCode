@@ -49,9 +49,10 @@ function details(error: unknown): Record<string, unknown> {
 
 /**
  * The problem of a failed call. `keys` turns the ids of a bulk change's missing cases into their keys (`TC-3`) for the
- * sentence; an id it does not know is left out of the sentence.
+ * sentence; an id it does not know is left out of the sentence. `isPartly`: cases of the same change were changed before
+ * this call, so the sentence does not say that nothing was.
  */
-export function testsProblem(error: unknown, keys: (id: string) => string | null = () => null): TestsProblem {
+export function testsProblem(error: unknown, keys: (id: string) => string | null = () => null, isPartly = false): TestsProblem {
   const code = codeOf(error)
   if (code === 'version_conflict') return { key: 'specs.tests.errors.versionConflict', conflict: true }
   if (code === 'run_completed') return { key: 'specs.tests.runs.errors.runCompleted', runCompleted: true }
@@ -79,6 +80,7 @@ export function testsProblem(error: unknown, keys: (id: string) => string | null
   if ((code === 'not_found' || statusOf(error) === 404) && Array.isArray(missing)) {
     const ids = missing.filter((m): m is string => typeof m === 'string')
     const named = ids.map(keys).filter((k): k is string => k !== null)
+    if (isPartly) return { key: 'specs.tests.errors.missingRest', values: { count: ids.length }, missing: ids }
     return named.length > 0
       ? { key: 'specs.tests.errors.missing', values: { keys: named.join(', '), count: ids.length }, missing: ids }
       : { key: 'specs.tests.errors.missingSome', values: { count: ids.length }, missing: ids }

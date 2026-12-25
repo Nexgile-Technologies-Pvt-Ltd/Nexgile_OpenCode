@@ -39,7 +39,7 @@ import { VariantSelects } from '../variants/fields'
 import { markWords } from '../variants/model'
 import { useProjectVariants } from '../variants/project-variants'
 import { testsProblem, type TestsProblem } from './errors'
-import { filtersOf, filtersSearch, GROUP_KEYS, groupCases, hasFilters, listQuery, NO_FILTERS, parseLabelLine, STATUS_KEYS, testsRights, type CaseFilters, type TestsRights } from './model'
+import { bulkInGroups, filtersOf, filtersSearch, GROUP_KEYS, groupCases, hasFilters, listQuery, NO_FILTERS, parseLabelLine, STATUS_KEYS, testsRights, type CaseFilters, type TestsRights } from './model'
 import { ImportCasesDialog } from './ImportCasesDialog'
 import { NewTestCaseDialog } from './NewTestCaseDialog'
 import { DraftFromRequirementsDialog, type DraftableSpec } from './DraftFromRequirementsDialog'
@@ -265,13 +265,8 @@ function BulkBar({ count, people, labels, rights, busy, onBulk, onDelete }: { co
             </div>
           )}
           <PrimaryButton
-            onClick={() => {
-              onBulk(change)
-              setStatus('')
-              setAssignee('')
-              setAdd('')
-              setRemove('')
-            }}
+            // what was chosen stays: the bar goes with the ticks when it worked, and a refusal is applied again as it is
+            onClick={() => onBulk(change)}
             disabled={busy || Object.keys(change).length === 0}
             data-tests-bulk-apply=""
           >
@@ -570,20 +565,16 @@ function CasesController({ org, project, client }: { org: CurrentOrg; project: S
     setBulkBusy(true)
     setBulkDone(null)
     setBulkProblem(null)
-    try {
-      const answer = await client.call('specs.testCases.bulk', { params: { orgId: org.orgId, projectId: project.id }, body: { ids: [...selected], ...change } })
-      setBulkDone(answer)
-      setSelected(new Set())
-    } catch (error) {
-      const problem = testsProblem(error, keyOf)
-      setBulkProblem(problem)
-      // a case deleted meanwhile: it is no longer ticked, so the same change can be applied to the others
-      if (problem.missing) setSelected((current) => new Set([...current].filter((id) => !problem.missing!.includes(id))))
-      if ('delete' in change) throw error
-    } finally {
-      setBulkBusy(false)
-      void load(filters)
-    }
+    const { changed, deleted, left, error } = await bulkInGroups([...selected], (ids) => client.call('specs.testCases.bulk', { params: { orgId: org.orgId, projectId: project.id }, body: { ids, ...change } }))
+    const isPartly = changed + deleted > 0
+    const problem = left.length > 0 ? testsProblem(error, keyOf, isPartly) : null
+    if (!problem || isPartly) setBulkDone({ changed, deleted })
+    setBulkProblem(problem)
+    // a case deleted meanwhile is no longer ticked, so the same change can be applied to the others
+    setSelected(new Set(left.filter((id) => !problem?.missing?.includes(id))))
+    setBulkBusy(false)
+    void load(filters)
+    if (problem && 'delete' in change) throw error
   }
 
   return (
