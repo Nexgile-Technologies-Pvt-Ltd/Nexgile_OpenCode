@@ -136,9 +136,9 @@ export interface CustomEndpointConfig {
   /** Explicit capability hint for arbitrary endpoints — never guessed automatically. */
   supportsImages?: boolean;
   /**
-   * Output-token cap for every model on this endpoint (positive integer; default 8192).
-   * Pi also bounds compaction summaries by it, so raise it when long sessions fail
-   * to compact. Must not exceed what the server accepts.
+   * Output-token cap for every model on this endpoint (positive integer). Without one, 32768
+   * is asked for, and 8192 where the endpoint refuses that. Pi also bounds compaction summaries
+   * by it. Must not exceed what the server accepts.
    */
   maxTokens?: number;
   /**

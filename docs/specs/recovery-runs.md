@@ -125,8 +125,8 @@ worked on counts with its limit, so a run never spends **more than its budget an
 A model whose price Nexgile does not know is reported as 0 US dollars. The budget and the limits then hold nothing back, only the time
 and the tries of an area do. That is so for a model on a server of your own, until an owner or admin
 [gives its prices](../cloud/organisation-ai.md#the-models-of-a-server-of-your-own). Its context window and its longest answer are given
-at the same place. A long run needs both: a model that may write only 8,192 tokens, its thinking included, often ends in the middle of
-an area.
+at the same place. A long run needs both. Left empty, the longest answer is 32,768 tokens, or 8,192 where the server refuses that: a
+model that may write only 8,192, its thinking included, often ends in the middle of an area.
 
 All long runs of an organisation together may cost 25 US dollars in a day, UTC (`SPECS_RECOVERY_ORG_DAILY_COST_USD`). That is apart
 from the daily limit of the agent's other work, and no run takes away from anybody's questions of the day. With

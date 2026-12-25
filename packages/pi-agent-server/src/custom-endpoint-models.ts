@@ -8,7 +8,7 @@ export type CustomEndpointApi = 'openai-completions' | 'anthropic-messages'
 /**
  * Output-token cap for custom endpoint models when the connection doesn't set
  * `customEndpoint.maxTokens`. We can't query an arbitrary endpoint for its real
- * limit, so the default stays conservative.
+ * limit, so the default stays conservative; `output-limit.ts` asks for more first.
  */
 export const DEFAULT_CUSTOM_ENDPOINT_MAX_TOKENS = 8_192
 
@@ -99,7 +99,7 @@ function resolveMaxTokens(configured: number | undefined): number {
 
 /**
  * Whether the output limit of a custom endpoint's model is only our default: neither the connection nor the model
- * says one. A side request that needs more may then ask for more (`queryLlm`).
+ * says one. More is then asked for first (`output-limit.ts`).
  */
 export function outputLimitIsAssumed(
   customEndpoint: Pick<CustomEndpointConfig, 'maxTokens'> | undefined | null,

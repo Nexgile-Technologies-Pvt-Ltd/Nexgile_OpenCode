@@ -129,7 +129,7 @@ listed model. Each field may stay empty:
 | Field | What it does | When it is empty |
 | --- | --- | --- |
 | **Context window (tokens)** | How much of a chat the model can read. Before a chat outgrows it, the agent sums it up. | 131,072 |
-| **Longest answer (tokens, thinking included)** | The most the model may write in one answer. A model that thinks for long needs more: what it thinks counts. | 8,192 |
+| **Longest answer (tokens, thinking included)** | The most the model may write in one answer. A model that thinks for long needs more: what it thinks counts. | 32,768, and 8,192 where the server says that it takes no such number |
 | **Reads pictures** | Whether pictures are sent to it. | No |
 | **Price of input**, **of input from the cache**, **of output** | US dollars for a million tokens. What the agent does is priced with them. | 0, and for the cache the price of input |
 

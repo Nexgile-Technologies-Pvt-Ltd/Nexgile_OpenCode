@@ -917,6 +917,7 @@ export class PiEventAdapter extends BaseEventAdapter {
               message: 'Auto-compaction hit a transient error. Try /compact manually.',
             };
           } else if (compactionEvent.errorMessage) {
+            this.log.warn('Context compaction failed', { errorMessage: compactionEvent.errorMessage });
             yield {
               type: 'error',
               message: `Context compaction failed: ${compactionEvent.errorMessage}`,

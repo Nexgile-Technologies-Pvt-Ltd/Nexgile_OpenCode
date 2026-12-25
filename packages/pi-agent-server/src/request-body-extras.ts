@@ -50,13 +50,8 @@ export interface RequestBodyContext {
    * caller's was never sent.
    */
   maxOutputTokens?: number
-  /** The model's own limit is only assumed (`outputLimitIsAssumed`), so the caller's higher one goes in its place. */
+  /** The model's own limit is only assumed (`output-limit.ts`), so the caller's higher one goes in its place. */
   raiseOutputLimit?: boolean
-}
-
-/** Whether an error says that the endpoint takes no such output limit: "max_tokens is too large", "the valid range of max_tokens is [1, 8192]". */
-export function refusesOutputLimit(message: string): boolean {
-  return /\bmax_(?:completion_|output_)?tokens\b|\bcontext (?:length|window)\b/i.test(message)
 }
 
 /** The output-limit fields of the provider bodies Pi builds: Chat Completions, Anthropic, Responses, Google, Bedrock. */

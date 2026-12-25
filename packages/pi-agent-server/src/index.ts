@@ -124,7 +124,8 @@ import {
   createSystemPromptOverride,
   type SystemPromptOverride,
 } from './system-prompt-override.ts';
-import { createRequestBodyExtension, refusesOutputLimit, type RequestBodyContext } from './request-body-extras.ts';
+import { askForMoreOutput, AssumedOutputLimits } from './output-limit.ts';
+import { createRequestBodyExtension, type RequestBodyContext } from './request-body-extras.ts';
 import { createProviderWaitExtension, type ProviderWaitEvent } from './provider-wait.ts';
 import type { ProviderOptions } from '../../shared/src/config/provider-options.ts';
 import type { ProfileModelSettings } from '../../shared/src/config/profile-settings.ts';
@@ -579,6 +580,9 @@ let pinnedProviderEndpoint: { provider: string; baseUrl: string } | null = null;
  */
 const customModelOverrides = new Map<string, CustomEndpointModelOverrides>();
 
+/** The custom endpoint's models that nobody gave an output limit: more is asked for first (#1348). */
+const assumedOutputLimits = new AssumedOutputLimits(id => outputLimitIsAssumed(initConfig?.customEndpoint, customModelOverrides.get(id)));
+
 function registerCustomEndpointModels(
   registry: PiModelRegistry,
   api: CustomEndpointApi,
@@ -651,6 +655,7 @@ async function createAuthenticatedRuntime(): Promise<{
         modelsStore: new InMemoryModelsStore(),
       });
       hideBlockedProviders(modelRuntime, credentials);
+      askForMoreOutput(modelRuntime, assumedOutputLimits, debugLog);
       const modelRegistry = new PiModelRegistry(modelRuntime);
 
       // A regional preset: the provider's built-in models, all at the region's API (a
@@ -1326,19 +1331,6 @@ async function queryLlm(
   // Usage of the last attempt (a model fallback starts a new one)
   let usage: Pick<LLMQueryResult, 'inputTokens' | 'outputTokens' | 'costUsd'> = {};
   const runQueryWithModel = async (modelId: string): Promise<string> => {
-    // A model of a custom endpoint that nobody gave a limit is taken to write 8,192 tokens, and one that thinks first can
-    // use all of them on thinking. So the caller's higher limit goes; an endpoint that takes no such number says so at once.
-    const raise = (request.maxTokens ?? 0) > DEFAULT_CUSTOM_ENDPOINT_MAX_TOKENS
-      && outputLimitIsAssumed(initConfig?.customEndpoint, customModelOverrides.get(stripPiPrefix(modelId)));
-    try {
-      return await runQueryOnce(modelId, raise);
-    } catch (error) {
-      if (!raise || !refusesOutputLimit(error instanceof Error ? error.message : String(error))) throw error;
-      debugLog(`[queryLlm] The endpoint takes no output limit of ${request.maxTokens}; asking again with the model's own`);
-      return runQueryOnce(modelId, false);
-    }
-  };
-  const runQueryOnce = async (modelId: string, raiseOutputLimit: boolean): Promise<string> => {
     usage = {};
     lifecycle.throwIfCancelled();
     debugLog(`[queryLlm] Using model: ${modelId}`);
@@ -1373,8 +1365,15 @@ async function queryLlm(
         agentDir: ephemeralAgentDir,
         settingsManager: ephemeralSettings,
         systemPromptOverride: ephemeralPromptOverride,
-        // The caller's maxTokens (call_llm, a page's ai.complete) is sent as the request's output limit
-        extraExtensions: [createRequestBodyExtension(() => ({ ...requestBodyContext(), ...(request.maxTokens ? { maxOutputTokens: request.maxTokens, raiseOutputLimit } : {}) }))],
+        // The caller's maxTokens (call_llm, a page's ai.complete) is sent as the request's output limit, also a higher
+        // one than the model's while that is only assumed; asked again after a refusal, the model's own holds
+        extraExtensions: [createRequestBodyExtension(() => ({
+          ...requestBodyContext(),
+          ...(request.maxTokens ? {
+            maxOutputTokens: request.maxTokens,
+            raiseOutputLimit: request.maxTokens > DEFAULT_CUSTOM_ENDPOINT_MAX_TOKENS && assumedOutputLimits.mayAskMore(stripPiPrefix(modelId)),
+          } : {}),
+        }))],
       }),
     };
 
@@ -1791,6 +1790,7 @@ async function handleInit(msg: Extract<InboundMessage, { type: 'init' }>): Promi
   // may have changed, and the next createAuthenticatedRuntime() must rebuild
   // from the new initConfig. piModelRegistry points into the same cache.
   moduleRuntimePromise = null;
+  assumedOutputLimits.forget();
   piModelRegistry = null;
 
   // A regional preset's requests, search included, go to the region's API whatever base URL
@@ -2174,6 +2174,7 @@ async function handleUpdateRuntimeConfig(msg: RuntimeConfigUpdateMessage): Promi
 
       customEndpointModelIds = new Set();
       customModelOverrides.clear();
+      assumedOutputLimits.forget();
       registerCustomEndpointModels(piModelRegistry, initConfig.customEndpoint.api, initConfig.baseUrl.trim(), modelEntries);
     }
 

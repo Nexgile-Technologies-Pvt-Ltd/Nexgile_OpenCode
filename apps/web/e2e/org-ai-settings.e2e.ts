@@ -326,7 +326,7 @@ test.describe('the organisation\'s AI page (WEB-17)', () => {
     await expect(details(add)).toBeVisible()
     // One model: its fold is open; the fields say what is taken without them
     await expect(input(add, 'fake-model', 'contextWindow')).toHaveAttribute('placeholder', '131,072')
-    await expect(input(add, 'fake-model', 'maxOutputTokens')).toHaveAttribute('placeholder', '8,192')
+    await expect(input(add, 'fake-model', 'maxOutputTokens')).toHaveAttribute('placeholder', '32,768')
     await field(add, 'models').fill('fake-model\nfake-model-large')
     await expect(fold(add, 'fake-model')).toContainText(en('web.settings.ai.modelNoPrice'))
     await expect(input(add, 'fake-model-large', 'inputPrice')).toBeHidden()

@@ -15,8 +15,8 @@ const LABELS: Readonly<Record<ModelDetailNumber, string>> = {
   cachedInputPrice: 'web.settings.ai.modelCachedPrice',
   outputPrice: 'web.settings.ai.modelOutputPrice',
 }
-/** What the workspaces take when nothing is said (pi-agent-server's `buildCustomEndpointModelDef`). */
-const WITHOUT: Readonly<Partial<Record<ModelDetailNumber, number>>> = { contextWindow: 131_072, maxOutputTokens: 8_192 }
+/** What the workspaces take when nothing is said (pi-agent-server's `buildCustomEndpointModelDef` and `output-limit.ts`). */
+const WITHOUT: Readonly<Partial<Record<ModelDetailNumber, number>>> = { contextWindow: 131_072, maxOutputTokens: 32_768 }
 
 export function AiModelDetailsFields({ id, models, details, disabled, showProblems, onChange }: {
   id: string
