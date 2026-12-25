@@ -216,8 +216,9 @@ timeout: 5m
 | `budget.money.currency` | yes | text | The currency, with three capital letters: EUR, USD. |
 | `budget.tokens` |  | whole number | Tokens of one step, read and written. |
 | `max_model_calls` | yes | whole number | The most calls of a model in one step. |
-| `max_tool_calls` |  | whole number | The most calls of tools in one step. |
-| `timeout` |  | text | The longest time of one step, without the time it waits for a person. |
+| `max_answer_tokens` |  | whole number | The longest answer of the model in one call, in tokens. 4096 when nothing is written. The budget has to hold for one answer of this length. |
+| `max_tool_calls` |  | whole number | The most calls of tools in one step. 50 when nothing is written. |
+| `timeout` |  | text | The longest time of one step, without the time it waits for a person. 10 minutes when nothing is written. |
 
 <!-- end -->
 

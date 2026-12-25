@@ -53,6 +53,7 @@ export const largestAgent: Agent = {
   output: { type: 'object', properties: { choice: { type: 'string', enum: Array.from({ length: L.choices }, (_, index) => `c${index}`) } } },
   budget: { money: { amount: `${'9'.repeat(18)}.999999`, currency: 'EUR' }, tokens: L.tokens },
   max_model_calls: L.modelCalls,
+  max_answer_tokens: L.answerTokens,
   max_tool_calls: L.toolCalls,
   timeout: `${L.days}d`,
 }

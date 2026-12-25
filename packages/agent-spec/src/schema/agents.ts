@@ -52,8 +52,9 @@ export const AgentSchema = z
       })
       .describe('What one step of this agent may cost. The step ends before the call that would pass it.'),
     max_model_calls: z.int().min(1).max(PACKAGE_LIMITS.modelCalls).describe('The most calls of a model in one step.'),
-    max_tool_calls: z.int().min(0).max(PACKAGE_LIMITS.toolCalls).describe('The most calls of tools in one step.').optional(),
-    timeout: DurationSchema.describe('The longest time of one step, without the time it waits for a person.').optional(),
+    max_answer_tokens: z.int().min(1).max(PACKAGE_LIMITS.answerTokens).describe('The longest answer of the model in one call, in tokens. 4096 when nothing is written. The budget has to hold for one answer of this length.').optional(),
+    max_tool_calls: z.int().min(0).max(PACKAGE_LIMITS.toolCalls).describe('The most calls of tools in one step. 50 when nothing is written.').optional(),
+    timeout: DurationSchema.describe('The longest time of one step, without the time it waits for a person. 10 minutes when nothing is written.').optional(),
   })
   .meta({ id: 'Agent', title: 'Agent' })
 

@@ -65,6 +65,8 @@ export const PACKAGE_LIMITS = {
   /** Tools of one agent. */
   tools: 100,
   modelCalls: 500,
+  /** Tokens of one answer of a model. */
+  answerTokens: 200_000,
   toolCalls: 1_000,
   tokens: 100_000_000,
 

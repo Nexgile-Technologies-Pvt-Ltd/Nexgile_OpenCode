@@ -33,5 +33,6 @@ output:
   required: [text]
 budget: { money: { amount: "1.00", currency: EUR }, tokens: 100000 }
 max_model_calls: 5
+max_answer_tokens: 2000
 max_tool_calls: 5
 timeout: 10m

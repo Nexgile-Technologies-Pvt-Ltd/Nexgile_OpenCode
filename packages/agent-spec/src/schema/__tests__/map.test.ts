@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { LinkSchema, ObjectSchema, PACKAGE_LIMITS as L, ReadSchema, RuleSchema, holdsOn, sourcesOf, type BusinessObject, type Link, type Read, type Rule } from '../index.ts'
+import { LinkSchema, ObjectSchema, PACKAGE_LIMITS as L, ReadSchema, RuleSchema, holdsOn, sourcesOf, whyNotInUse, type BusinessObject, type Link, type Read, type Rule } from '../index.ts'
 import { bookRefund, digest, long } from './examples.ts'
 import { onlyProblem, places, problemsOf, valid, without } from './helpers.ts'
 
@@ -150,6 +150,16 @@ describe('what every entry says', () => {
     const valid = { valid: { from: '2027-01-01', until: '2027-12-31' } }
     expect(['2026-12-31', '2027-01-01', '2027-12-31', '2028-01-01'].map((day) => holdsOn(valid, day))).toEqual([false, true, true, false])
     expect(holdsOn(bookRefund, '9999-12-31')).toBe(true)
+  })
+
+  test('why it is not in use is a sentence with the day', () => {
+    const entry = { state: 'approved', valid: { from: '2027-01-01', until: '2027-12-31' } } as const
+    expect(['2026-12-31', '2027-01-01', '2027-12-31', '2028-01-01'].map((day) => whyNotInUse(entry, day))).toEqual([
+      'It holds from 2027-01-01 on, and it is 2026-12-31.', null, null, 'It held until 2027-12-31, and it is 2028-01-01.',
+    ])
+    expect((['draft', 'tested', 'outdated'] as const).map((state) => whyNotInUse({ ...entry, state }, '2027-06-01'))).toEqual([
+      'Nobody has approved it yet.', 'Nobody has approved it yet.', 'Its source has changed since it was approved.',
+    ])
   })
 
   test('an approval names a person and the exact content', () => {

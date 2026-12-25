@@ -26,6 +26,7 @@ describe('an agent', () => {
       ['output', { type: 'object', properties: { a: { type: 'string', enum: list(L.choices + 1, 'c') } } }, 'output.properties.a.enum too_large'],
       ['max_model_calls', L.modelCalls + 1, 'max_model_calls too_large'],
       ['max_model_calls', 0, 'max_model_calls wrong_value'],
+      ['max_answer_tokens', L.answerTokens + 1, 'max_answer_tokens too_large'],
       ['max_tool_calls', L.toolCalls + 1, 'max_tool_calls too_large'],
       ['timeout', `${L.days + 1}d`, 'timeout wrong_value'],
       ['budget', { money: { amount: '1.00', currency: 'EUR' }, tokens: L.tokens + 1 }, 'budget.tokens too_large'],

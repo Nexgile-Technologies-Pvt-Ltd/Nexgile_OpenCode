@@ -129,16 +129,22 @@
           "maximum": 500,
           "description": "The most calls of a model in one step."
         },
+        "max_answer_tokens": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200000,
+          "description": "The longest answer of the model in one call, in tokens. 4096 when nothing is written. The budget has to hold for one answer of this length."
+        },
         "max_tool_calls": {
           "type": "integer",
           "minimum": 0,
           "maximum": 1000,
-          "description": "The most calls of tools in one step."
+          "description": "The most calls of tools in one step. 50 when nothing is written."
         },
         "timeout": {
           "type": "string",
           "pattern": "^([1-9][0-9]{0,6})([smhd])$",
-          "description": "The longest time of one step, without the time it waits for a person."
+          "description": "The longest time of one step, without the time it waits for a person. 10 minutes when nothing is written."
         }
       },
       "required": [

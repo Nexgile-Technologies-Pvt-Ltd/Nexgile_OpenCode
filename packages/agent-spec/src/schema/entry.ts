@@ -79,3 +79,12 @@ export function sourcesOf(entry: { source: Source | Source[] }): Source[] {
 export function holdsOn(entry: { valid: Validity }, day: string): boolean {
   return entry.valid.from <= day && (entry.valid.until === null || day <= entry.valid.until)
 }
+
+/** Why an entry cannot be used on this day, as a sentence for people and for models, or null. A run uses only what is approved and holds. */
+export function whyNotInUse(entry: { state: EntryState; valid: Validity }, day: string): string | null {
+  if (entry.state === 'outdated') return 'Its source has changed since it was approved.'
+  if (entry.state !== 'approved') return 'Nobody has approved it yet.'
+  if (day < entry.valid.from) return `It holds from ${entry.valid.from} on, and it is ${day}.`
+  if (!holdsOn(entry, day)) return `It held until ${entry.valid.until}, and it is ${day}.`
+  return null
+}
