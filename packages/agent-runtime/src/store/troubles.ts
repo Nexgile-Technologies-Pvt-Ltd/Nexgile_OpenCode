@@ -1,0 +1,58 @@
+/** What an operator has to see and act on, beside the runs (RTM-5): one row for each thing that is wrong. */
+import type { Json } from '../contracts/json.ts'
+import { all, one, pageSize, sqlOf, type AreaTx } from './internal.ts'
+import { sha256 } from './objects.ts'
+
+export interface NewTrouble {
+  /** Such as `model.gone`. */
+  code: string
+  /** What it is about, by its names. The same code about the same thing is the same trouble. Never a secret. */
+  about: { [name: string]: string }
+  message: string
+  at: Date
+}
+
+export interface TroubleRow extends Omit<NewTrouble, 'at'> {
+  id: string
+  firstAt: Date
+  lastAt: Date
+  times: number
+  notedBy: string | null
+  notedAt: Date | null
+}
+
+const idOf = (code: string, about: { [name: string]: string }): string => sha256(JSON.stringify([code, Object.entries(about).sort(([a], [b]) => (a < b ? -1 : 1))]))
+
+/** Writes a trouble, or counts it once more. One that somebody took note of is new again. */
+export async function addTrouble(tx: AreaTx, trouble: NewTrouble): Promise<{ id: string; times: number }> {
+  const row = one(
+    await sqlOf(tx)<{ id: string; times: number }>`
+      insert into troubles (area_id, id, code, about, message, first_at, last_at)
+      values (${tx.area}, ${idOf(trouble.code, trouble.about)}, ${trouble.code}, ${JSON.stringify(trouble.about satisfies Json)}::text::jsonb, ${trouble.message.slice(0, 2000)}, ${trouble.at}, ${trouble.at})
+      on conflict (area_id, id) do update set
+        times = troubles.times + 1, message = excluded.message, last_at = greatest(troubles.last_at, excluded.last_at), noted_by = null, noted_at = null
+      returning id, times`,
+  )
+  return row!
+}
+
+/** Those that nobody took note of, or also the others; the newest first. */
+export async function listTroubles(tx: AreaTx, page: { withNoted?: boolean; limit?: number } = {}): Promise<TroubleRow[]> {
+  const rows = await sqlOf(tx)<Omit<TroubleRow, 'about'> & { about: string }>`
+    select id, code, about::text as about, message, first_at as "firstAt", last_at as "lastAt", times, noted_by as "notedBy", noted_at as "notedAt"
+    from troubles where area_id = ${tx.area} and (${page.withNoted ?? false} or noted_at is null) order by last_at desc, id limit ${pageSize(page.limit)}`
+  return all(rows).map((row) => ({ ...row, about: JSON.parse(row.about) as TroubleRow['about'] }))
+}
+
+/**
+ * An operator took note of a trouble. `times` is the number that they saw: when it happened again meanwhile, it stays open. False:
+ * that, or there is none, or somebody took note of it already.
+ */
+export async function noteTrouble(tx: AreaTx, id: string, noted: { by: string; at: Date; times: number }): Promise<boolean> {
+  return (await sqlOf(tx)`update troubles set noted_by = ${noted.by}, noted_at = ${noted.at} where area_id = ${tx.area} and id = ${id} and times = ${noted.times} and noted_at is null returning id`).length > 0
+}
+
+/** Deletes those that somebody took note of before `before`. */
+export async function deleteOldTroubles(tx: AreaTx, before: Date): Promise<number> {
+  return (await sqlOf(tx)`delete from troubles where area_id = ${tx.area} and noted_at < ${before} returning id`).length
+}

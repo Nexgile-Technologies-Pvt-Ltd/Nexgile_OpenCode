@@ -49,10 +49,12 @@ interface Ids {
   runId: string
   caseId: string
   attemptId: string
+  troubleId: string
 }
 
 /** The other rows of `sales` have these ids. */
 const PERSON = 'person-of-sales'
+const TROUBLE: store.NewTrouble = { code: 'model.gone', about: { connection: 'main', model: 'm' }, message: 'x', at }
 const NEW_EVENT = { at, type: 'run.started', v: 1, actor: { kind: 'system' }, releaseDigest: 'x', digest: 'a'.repeat(64) } as const
 
 /**
@@ -123,6 +125,11 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listOpenStops: { call: (tx) => store.listOpenStops(tx), answer: [] },
   endStop: { call: (tx) => store.endStop(tx, 'stop-of-sales', { by: 'p', reason: 'r', at }), answer: false },
   remindStop: { call: (tx) => store.remindStop(tx, 'stop-of-sales', at), answer: false },
+  // troubles.ts: the same trouble is another one in another area
+  addTrouble: { call: (tx) => store.addTrouble(tx, TROUBLE).then((x) => x.times), answer: 1 },
+  listTroubles: { call: (tx) => store.listTroubles(tx, { withNoted: true }), answer: [] },
+  noteTrouble: { call: (tx, ids) => store.noteTrouble(tx, ids.troubleId, { by: 'p', at, times: 1 }), answer: false },
+  deleteOldTroubles: { call: (tx) => store.deleteOldTroubles(tx, new Date('2030-01-01')), answer: 0 },
   // triggers.ts
   putTrigger: { call: (tx) => store.putTrigger(tx, { id: 'daily', package: 'refunds', workflow: 'refund', kind: 'event', settings: {}, secret: null, nextAt: null, at }), answer: undefined },
   getTrigger: { call: (tx) => store.getTrigger(tx, 'daily'), answer: null },
@@ -237,6 +244,12 @@ beforeAll(async () => {
   const releaseId = await addTestRelease(t.store, 'sales')
   const otherReleaseId = await addTestRelease(t.store, 'sales', '2.0.0')
   const runId = await addTestRun(t.store, 'sales', { releaseId })
+  const troubleId = await t.store.inArea('sales', async (tx) => {
+    // one that somebody took note of, and one that is open
+    const old = await store.addTrouble(tx, { ...TROUBLE, code: 'model.not_allowed' })
+    await store.noteTrouble(tx, old.id, { by: 'p', at, times: 1 })
+    return (await store.addTrouble(tx, TROUBLE)).id
+  })
   const caseId = await t.store.inArea('sales', async (tx) => {
     await store.startStep(tx, { runId, key: 'read', step: 'read', kind: 'agent', at })
     await store.activateRelease(tx, { releaseId, instead: null, by: 'p', reason: 'the first one', at })
@@ -267,7 +280,7 @@ beforeAll(async () => {
     await store.addAccessKey(tx, { id: 'key-of-sales', name: 'n', hash: 'hash', start: 'nxa_', role: 'operator', by: 'p', at, endsAt: new Date('2027-01-01') })
     return (await store.getRun(tx, runId))!.caseId
   })
-  ids = { releaseId, otherReleaseId, runId, caseId, attemptId: 'attempt' }
+  ids = { releaseId, otherReleaseId, runId, caseId, attemptId: 'attempt', troubleId }
 })
 afterAll(async () => {
   await owner?.close()
@@ -306,7 +319,7 @@ describe('no function reaches a row of another area', () => {
       await t.store.inArea('finance', (tx) => call(tx, ids)).catch(() => {})
       expect(await rowsOfSales()).toEqual(before)
       await owner`update areas set event_count = 0, event_digest = null where id = 'finance'`
-      for (const table of ['notices', 'hidden_values', 'case_signs', 'area_events', 'connections', 'secrets', 'entry_states', 'stops', 'triggers', 'area_roles', 'access_keys', 'active_releases', 'run_steps', 'runs', 'cases', 'releases']) await owner.unsafe(`delete from ${table} where area_id = 'finance'`)
+      for (const table of ['troubles', 'notices', 'hidden_values', 'case_signs', 'area_events', 'connections', 'secrets', 'entry_states', 'stops', 'triggers', 'area_roles', 'access_keys', 'active_releases', 'run_steps', 'runs', 'cases', 'releases']) await owner.unsafe(`delete from ${table} where area_id = 'finance'`)
     })
   }
 

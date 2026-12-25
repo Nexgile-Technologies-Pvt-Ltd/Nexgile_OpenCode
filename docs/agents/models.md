@@ -1,0 +1,115 @@
+# Models of the Runtime
+
+The Runtime calls models with the customer's own keys: at a vendor, in the customer's cloud, or on a server of the customer's own. This page says how to connect them, what a call costs, and what happens when a model does not answer. The code is in `packages/agent-runtime/src/models` and `packages/agent-runtime/src/http`.
+
+A package never names a model. Its `models.yaml` names roles, such as `main`, `reserve` and `judge`, and the settings of the Runtime say which model has a role in which area. So one package runs at two customers with two vendors.
+
+## Settings
+
+```yaml
+network:
+  proxy: http://proxy.example.com:3128        # without it, HTTPS_PROXY and NO_PROXY of the environment hold
+  proxy_login: { variable: PROXY_LOGIN }      # its value is name:password
+  no_proxy: [.internal.example.com]
+  certificates: [/etc/nexgile/company-ca.pem] # trusted beside the usual authorities
+
+models:
+  connections:
+    claude:
+      kind: anthropic
+      key: { variable: ANTHROPIC_API_KEY }
+    own-server:
+      kind: openai-compatible
+      address: http://models.internal.example.com:8000/v1
+      key: none
+    azure:
+      kind: azure-openai
+      address: https://example.openai.azure.com
+      key: { file: /run/secrets/azure-openai }
+    aws:
+      kind: amazon-bedrock
+      region: eu-central-1
+      access: machine
+    google:
+      kind: google-vertex
+      project: example-project
+      location: europe-west4
+      access: machine
+  areas:
+    finance:
+      main:
+        connection: aws
+        model: arn:aws:bedrock:eu-central-1:000000000000:application-inference-profile/example
+        prices: { input: "3.00", output: "15.00", cache_read: "0.30", cache_write: "3.75" }
+        context_tokens: 200000
+      reserve:
+        connection: own-server
+        model: example/large-model:latest
+        prices: { input: "0.40", output: "0.80" }
+```
+
+- A key is never in the settings, only the name of a variable or of a file. It is read again for each call, so a changed file counts for the next call, also of runs that are open. The variables of a program change only with a restart.
+- All mistakes are listed at once, each with its field, such as `models.areas.finance.main.prices.input`.
+- The prices and names above are examples.
+
+| Kind | What it needs | Access without a stored key |
+| --- | --- | --- |
+| `openai-compatible` | The address up to `/v1`, and a key or `none`. `api: responses` for servers that have `/responses` | |
+| `anthropic` | A key of the API. The sign-in of a person (`sk-ant-oat…`) is refused | |
+| `azure-openai` | The address of the resource, a key, and the name of the deployment as `model` | Not yet: a managed identity cannot be used |
+| `amazon-bedrock` | The region, and as `model` an id, a profile or an ARN. `address` only for a private endpoint | `access: machine` takes the role of the machine or the container |
+| `google-vertex` | The project and the location. Models with Google's own API only (Gemini) | `access: machine` takes the service account of the machine |
+
+More fields of a model: `thinking` (`off`, `low`, `medium`, `high`), `max_output_tokens`, and `known_as`, the vendor's usual name when `model` is a name of the customer's own. More fields of a connection: `first_answer_within` and `next_piece_within`, in seconds, 120 each.
+
+When `AWS_BEARER_TOKEN_BEDROCK` is set in the environment of the program, the AWS client takes it before any access key of the settings. Leave it out if you do not want that.
+
+## Prices and costs
+
+Prices are US dollars for one million tokens, written as text, so that nothing is rounded.
+
+- **The customer's price wins.** Without one, the list that comes with the program gives a start. It can be old. A price of 0 in that list means that nobody wrote one down, and counts as unknown. A `"0"` in the settings counts as free.
+- **Tokens from the vendor's cache are counted apart.** Without a `cache_read` or `cache_write`, they cost as much as any other input.
+- **`above` gives other prices for a long input:** `above: [{ input_tokens: 200000, input: "6.00", output: "22.50" }]`. They hold for the whole call when all its input, also from the cache, is longer.
+- **Before a call, the highest possible cost is known.** One token is counted for each byte, which no usual vendor exceeds, and the most expensive rate that the call can reach. What the vendor counted in an earlier answer of the same conversation is not estimated again. When the reserve may answer, its price counts too.
+- **No price is known:** an agent with a limit of money does not start, and says for which model the price is missing. An agent without such a limit runs, and its record says that the cost is unknown.
+- **The vendor sends no numbers, or an answer breaks off:** the highest possible number counts, and the record marks it as an estimate.
+
+## When a model does not answer
+
+| What happens | What the Runtime does |
+| --- | --- |
+| No connection, 429, or an error of the server (5xx, or no answer in time) | Asks up to three times, after about 1 and 4 seconds, or after the time that the vendor names, up to 20 seconds. Then the reserve, if it may. Else the step waits and tries again later |
+| The answer breaks off in the middle | Is not repeated here, because it may have cost something. The step decides |
+| 401, 403, or an error of the sign-in of AWS or Google | `not_allowed`, and an entry for the operators |
+| The vendor does not have the model any more | `model_gone`, and an entry for the operators |
+| The role has no model in this area | `not_set_up`, and an entry for the operators |
+| The text is too long, the vendor's filter refuses, or the request is wrong | `too_long`, `filtered` or `bad_request`. Never the reserve |
+| A person stopped the model | `stopped`. Never the reserve |
+
+**The reserve** is asked only for the role `main`, only for the first line of the table, and only when the active release has a passed test report with exactly this model. It is never asked because an answer is bad. A reserve without a price is not asked when the main model has one.
+
+Every request that was sent is in the record with its model, also the ones that failed. The version that the vendor names in its answer is kept with it.
+
+An entry for the operators is one row in the table `troubles` for each connection and model. When the same happens again, the row counts it. An operator takes note of it; when it happens after that, it is new again.
+
+## Keys stay inside
+
+Messages of vendors sometimes repeat the key. The Runtime takes the keys of the connection, the login of the proxy and the parts of a Google key out of each message, also in the forms that they have in an address, in JSON and in Base64. A test sends every kind of failure with the keys in it and searches all outputs.
+
+## Proxy and certificates
+
+Every call of the Runtime goes through one network part, which knows the customer's proxy and certificate authorities, also for a proxy that opens TLS with a certificate of its own. The addresses of the machine itself and the addresses where a cloud machine asks for its role are never sent to the proxy. A server with a certificate that nobody trusts gets no key: the connection ends before the request.
+
+A proxy needs an address with `http://` or `https://`. SOCKS and automatic configuration files (PAC) are not supported.
+
+## For developers
+
+```ts
+import { createModelClient, localSecrets, readModelSettings, tellOperators } from '@nexgile/agent-runtime/models'
+import { networkSettings, openNetwork } from '@nexgile/agent-runtime/http'
+```
+
+- `createModelClient(parts)` gives the `ModelClient` of the contracts. Vendors are reached only through Pi's adapters (`@earendil-works/pi-ai`).
+- `packages/agent-runtime/src/testing/vendors.ts` starts made-up vendors on this machine: all five kinds, with each failure. Use it for a test that needs a real connection, and `ScriptedModel` for all others.
+- Tests: `bun test ./packages/agent-runtime/src/models ./packages/agent-runtime/src/http`.

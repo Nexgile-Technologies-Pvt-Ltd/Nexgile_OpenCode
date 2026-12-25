@@ -77,6 +77,7 @@ An area is a part of the company with its own agents, people, connections and li
 | `hidden_values` | What these signs stand for, encrypted. The key is never in this database | Content checks | Until the personal data of the case is deleted. Rows are only added and deleted |
 | `entry_states` | The state of each entry of the business map: approved, outdated | Watch, owners of entries | One row for each entry |
 | `stops` | Stop switches: what they cover, who set and who ended them. A stop of the whole Runtime has no area and is seen in all | Operators | Always |
+| `troubles` | What an operator has to repair and no run says alone, such as a model that its vendor took away: one row for each, with how often it happened | Model client | Until 90 days after an operator took note |
 | `schema_migrations`, `program_versions` | What ran, and which version brought it | Migrations | Always |
 
 "As long as the area says" and "30 days": the program that deletes comes with the parts that own these tables. Until then rows stay.

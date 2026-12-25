@@ -25,8 +25,8 @@ import { ownPrices, type ConnectionSettings, type ModelChoice, type ModelSetting
 export interface ModelNotice {
   areaId: string
   code: 'model_gone' | 'not_allowed' | 'not_set_up'
-  connection: string | null
-  model: string | null
+  /** The connection and the model, or the role that has none. */
+  about: { connection: string; model: string } | { role: string }
   message: string
 }
 
@@ -86,7 +86,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     const main = await chosenFor(request.areaId, request.role)
     if (!main) {
       const message = `The settings of the area "${request.areaId}" name no model for the role "${request.role}".`
-      await tell({ areaId: request.areaId, code: 'not_set_up', connection: null, model: null, message })
+      await tell({ areaId: request.areaId, code: 'not_set_up', about: { role: request.role }, message })
       return { kind: 'failed', code: 'not_set_up', message, retryAfterMs: null, model: null, usage: null, costUsd: '0', tries: [] }
     }
     const tries: ModelTry[] = []
@@ -124,7 +124,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     const fail = async (code: ModelFailure, said: string, usage: ModelUsage | null = null): Promise<Failed> => {
       const answer = failed(code, chosen, said, tries, usage, seen.retryAfterMs)
       if (code === 'model_gone' || code === 'not_allowed' || code === 'not_set_up') {
-        await tell({ areaId: request.areaId, code, connection: chosen.connectionId, model: chosen.choice.model, message: answer.message })
+        await tell({ areaId: request.areaId, code, about: placeOf(chosen), message: answer.message })
       }
       return answer
     }
@@ -291,10 +291,8 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
   }
 
   async function tell(notice: ModelNotice): Promise<void> {
-    // Without a connection it is about a role, which only the message names. Other messages hold words of the vendor that
-    // are never the same twice
-    const about = notice.connection === null ? notice.message : `${notice.connection}\n${notice.model}`
-    const key = [notice.areaId, notice.code, about].join('\n')
+    // Without the message, which holds words of the vendor that are never the same twice
+    const key = JSON.stringify([notice.areaId, notice.code, notice.about])
     const now = parts.clock.now().getTime()
     const last = told.get(key)
     if (last !== undefined && now - last < SAME_NOTICE_MS) return

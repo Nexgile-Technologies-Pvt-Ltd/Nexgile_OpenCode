@@ -98,7 +98,7 @@ describe.each([...KINDS])('%s', (kind: Kind) => {
     expect(answer.usage).toBeNull()
     expect(answer.tries).toHaveLength(1)
     expect(notices).toHaveLength(1)
-    expect(notices[0]).toMatchObject({ areaId: 'finance', code: 'not_allowed', connection: kind, model: 'made-up-1' })
+    expect(notices[0]).toMatchObject({ areaId: 'finance', code: 'not_allowed', about: { connection: kind, model: 'made-up-1' } })
     const own = { chat: `sk-${MARKER}-chat`, responses: `sk-${MARKER}-chat`, anthropic: `sk-ant-${MARKER}-claude`, azure: `${MARKER}-azure`, bedrock: `${MARKER}-bedrock`, 'bedrock-keys': `${MARKER}/aws+secret=`, vertex: 'made-up-google-token' }[kind]
     expect(answer.message).toContain('Incorrect API key provided')
     expect(JSON.stringify([answer, notices])).not.toContain(own)
