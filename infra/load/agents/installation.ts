@@ -13,9 +13,9 @@ import { copyFileSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSy
 import { tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import { testKey, testRelease } from '@nexgile/agent-runtime/releases/testing'
-import { FolderObjects, openStore, sha256, type Store } from '@nexgile/agent-runtime/store'
-import { openConnections } from '@nexgile/agent-runtime/store/testing'
+import { sha256 } from '@nexgile/agent-runtime/store'
 import { readPackage } from '@nexgile/agent-spec/files'
+import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import type { TestReportFile } from '@nexgile/agent-spec/test-report'
 import { KEY_START } from '../../../apps/agent-runtime/src/http/caller.ts'
 import { cookieName, newSessionToken } from '../../../apps/agent-runtime/src/sign-in/session.ts'
@@ -184,7 +184,6 @@ export class Installation {
   private readonly secrets = { LOAD_KEY: Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64'), LOAD_SYSTEM: crypto.randomUUID(), LOAD_EVENTS: crypto.randomUUID(), LOAD_VAULT: 't-root' }
   /** The last one is in use. There is a second one only while the database moves. */
   private readonly databases: OwnDatabase[] = []
-  private store!: Store
   private address = ''
   private headers!: Record<Who, Record<string, string>>
   private next = 0
@@ -222,10 +221,10 @@ export class Installation {
     const key = await testKey('Load')
     writeFileSync(join(this.folder, 'release-key.pem'), key.trust.public_key)
     mkdirSync(join(this.folder, 'objects'))
-    this.after.unshift(() => this.owner?.close(), () => this.store?.close())
+    this.after.unshift(() => this.owner?.close())
     // the first program makes the tables
     await this.addProgram()
-    await this.connect()
+    this.connect()
     await this.people()
     const { files = loadFiles() } = this.options
     await this.release(await testRelease(key, { files, ...(this.options.from?.isOlder && { report: withoutLaterRules }) }), files)
@@ -239,9 +238,8 @@ export class Installation {
     this.companyUrl = (JSON.parse(new TextDecoder().decode(first.value)) as { url: string }).url
   }
 
-  private async connect(): Promise<void> {
+  private connect(): void {
     this.owner = new SQL(this.database.urls.owner, { max: 3 })
-    this.store = await openStore({ url: this.database.urls.owner, objects: new FolderObjects(join(this.folder, 'objects')), allowOwner: true, connections: 2, ...(this.options.from && { migrationsDir: this.options.from.migrations }) } as Parameters<typeof openStore>[0])
   }
 
   /** One more program on the same database. `env` and `from`: for this one alone. */
@@ -336,7 +334,7 @@ export class Installation {
     await old.remove()
     this.databases.shift()
     for (const program of this.programs) await this.start(program)
-    await this.connect()
+    this.connect()
     return (performance.now() - from) / 1000
   }
 
@@ -361,14 +359,13 @@ export class Installation {
     await this.readBack(this.options.database ?? ownDatabase(), file)
     look()
     for (const program of this.programs) await this.start(program)
-    await this.connect()
+    this.connect()
     // after a restore nobody is signed in any more
     Object.assign(this.headers, { operator: await this.signIn('otto'), lead: await this.signIn('lea'), second: await this.signIn('mia') })
   }
 
   private async stopAll(): Promise<void> {
     await Promise.all(this.programs.map((program) => this.stop(program, 'SIGTERM')))
-    await this.store.close()
     await this.owner.close()
   }
 
@@ -429,9 +426,19 @@ export class Installation {
     if (installed.status !== 201) throw new Error(`The release was not installed: ${JSON.stringify(installed.body)}`)
     const read = readPackage(files)
     if (!read.ok) throw new Error('The package of the load test has mistakes.')
-    await openConnections(this.store, AREA, read.package.model)
+    await this.giveAccess(read.package.model)
     const active = await this.call('operator', 'POST', `/releases/${(installed.body as { release: { id: string } }).release.id}/activate`, { reason: 'The load test.' })
     if (active.status !== 200) throw new Error(`The release was not activated: ${JSON.stringify(active.body)}`)
+  }
+
+  /** Each agent and each workflow may use every connection that its package names. The program writes it: an older one has other columns. */
+  private async giveAccess({ manifest, agents, workflows, connections }: AgentPackage): Promise<void> {
+    const until = new Date(Date.now() + 300 * DAY).toISOString().slice(0, 10)
+    const names = Object.fromEntries(Object.keys(connections?.connections ?? {}).map((name) => [name, name]))
+    for (const who of [...Object.keys(agents).map((id) => `agent/${manifest.name}/${id}`), ...Object.keys(workflows).map((id) => `workflow/${manifest.name}/${id}`)]) {
+      const { status, body } = await this.call('operator', 'PUT', `/identities/${who}`, { sponsor: 'otto', until, connections: names })
+      if (status !== 200) throw new Error(`${who} got no access: ${status} ${JSON.stringify(body)}`)
+    }
   }
 
   /** A request to the area, to the programs in turn. */
