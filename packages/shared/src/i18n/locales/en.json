@@ -11031,6 +11031,7 @@
   "specs.cloudRun.panel.title": "Cloud run",
   "specs.cloudRun.panel.trust": "Trust the repository",
   "specs.cloudRun.panel.trustHint": "An agent works in a repository only once the workspace's owner trusts it. You come back here to run the item again.",
+  "specs.cloudRun.panel.waitsForTurn": "The workspace works on a few threads at a time. This one starts when another one ends.",
   "specs.cloudRun.panel.workspace": "Workspace",
   "specs.cloudRun.panel.workspaceGone": "Deleted workspace",
   "specs.cloudRun.status.failed": "Failed",

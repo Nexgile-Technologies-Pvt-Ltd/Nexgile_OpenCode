@@ -24,6 +24,16 @@ export const RUN_STATUS_KEYS: Readonly<Record<CloudRunStatus, string>> = {
   refused: 'specs.cloudRun.status.refused',
 }
 
+/** Its thread waits for its turn: a workspace works on a few threads at a time. */
+export function waitsForTurn(run: Pick<CloudRun, 'status' | 'threadState'>): boolean {
+  return run.status === 'running' && run.threadState === 'queued'
+}
+
+/** The words of a run's status: a run is running for the server from its thread's first word, also when that is "queued". */
+export function runStatusKey(run: Pick<CloudRun, 'status' | 'threadState'>): string {
+  return RUN_STATUS_KEYS[waitsForTurn(run) ? 'queued' : run.status]
+}
+
 export interface RunButtonState {
   /** `view` while the item has an active run: the button opens the run instead. */
   kind: 'run' | 'view'

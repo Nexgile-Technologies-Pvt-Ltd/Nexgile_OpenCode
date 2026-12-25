@@ -57,7 +57,7 @@ workspace reports the cost every 15 seconds.
 
 | Status | Means |
 |---|---|
-| Queued | Waiting for the workspace's runner. |
+| Queued | Waiting for the workspace's runner, or, as the panel then says, for its turn there: a workspace works on a few threads at a time. |
 | Starting | The runner is starting the thread (a stopped workspace is woken first). |
 | Running | The thread works. |
 | Needs you | The thread waits on a person: a question, or an approval. Answer it in the thread (**Open thread**). |

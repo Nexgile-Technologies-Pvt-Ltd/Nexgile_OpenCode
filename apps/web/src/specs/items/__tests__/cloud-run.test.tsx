@@ -337,6 +337,15 @@ describe('the run panel', () => {
     expect(render(<CloudRunPanelView orgSlug="acme-dev" projectKey="NEX" runs={[]} me={ME} allowed={[]} now={now} onStop={noop} />)).toBe('')
   })
 
+  test('a run whose thread waits for its turn in the workspace is queued, not running, and says why', () => {
+    const waiting = panel([run({ threadState: 'queued', spentUsd: 0 })])
+    expect(waiting).toMatch(/data-run-status-text="">Queued<\/span>/)
+    expect(textOf(waiting)).toContain(en('specs.cloudRun.panel.waitsForTurn'))
+    expect(panel([run()])).not.toContain('data-run-waits')
+    // a run that ended while its thread waited says how it ended
+    expect(panel([run({ status: 'stopped', threadState: 'queued', errorCode: 'stopped_by_person' })])).toMatch(/data-run-status-text="">Stopped<\/span>/)
+  })
+
   test('an item in review leads to the pull request of its run; one that is done does not', () => {
     const runs = [run({ status: 'finished', prUrl: 'https://github.com/acme/app/pull/12' })]
     const view = (inReview: boolean) => render(<CloudRunPanelView orgSlug="acme-dev" projectKey="NEX" runs={runs} me={ME} inReview={inReview} allowed={[]} now={now} onStop={noop} />)

@@ -19,7 +19,7 @@ import { nameProps } from '../../shell/display'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
-import { activeRunOf, awaitsPullRequest, canStop, CLOUD_RUN_POLL_MS, costValues, openThreadHref, resumeHref, RUN_STATUS_KEYS, runEndKey, trustHref } from './cloud-run-model'
+import { activeRunOf, awaitsPullRequest, canStop, CLOUD_RUN_POLL_MS, costValues, openThreadHref, resumeHref, runEndKey, runStatusKey, trustHref, waitsForTurn } from './cloud-run-model'
 
 /** Who started a run, in words. */
 function requesterWords(run: CloudRun, t: (key: string) => string): string {
@@ -80,7 +80,7 @@ export const CloudRunPanelView = forwardRef<HTMLHeadingElement, CloudRunPanelVie
         <dt className="font-medium text-foreground/70">{t('specs.cloudRun.panel.status')}</dt>
         <dd>
           <span aria-live="polite" aria-atomic="true" className="inline-flex items-center rounded-full border border-border px-2 py-0.5" data-run-status-text="">
-            {t(RUN_STATUS_KEYS[run.status])}
+            {t(runStatusKey(run))}
           </span>
           {run.mode === 'chat' && <span className="ml-2 text-foreground/70">{t('specs.cloudRun.panel.readOnly')}</span>}
         </dd>
@@ -115,6 +115,7 @@ export const CloudRunPanelView = forwardRef<HTMLHeadingElement, CloudRunPanelVie
       {run.status === 'finished' && !run.prUrl && !lookingForPr && run.errorMessage && (
         <p className="whitespace-pre-line break-words text-label-sm" data-run-no-pr="">{t('specs.cloudRun.panel.noPullRequest', { summary: run.errorMessage })}</p>
       )}
+      {waitsForTurn(run) && <p className="text-label-sm" data-run-waits="">{t('specs.cloudRun.panel.waitsForTurn')}</p>}
       {asks && <p className="text-label-sm" data-run-asks="">{t('specs.cloudRun.panel.needsYou')}</p>}
       {(thread || stop || trust || resume || review) && (
         <div className="flex flex-wrap gap-2">
@@ -142,7 +143,7 @@ export const CloudRunPanelView = forwardRef<HTMLHeadingElement, CloudRunPanelVie
               const why = runEndKey(r)
               return (
                 <li key={r.id} className="flex flex-wrap items-baseline gap-x-2" data-run-history-row={r.id} data-run-status={r.status}>
-                  <span className="font-medium">{t(RUN_STATUS_KEYS[r.status])}</span>
+                  <span className="font-medium">{t(runStatusKey(r))}</span>
                   {why && <span>{t(why)}</span>}
                   <span {...nameProps(requesterWords(r, t))} />
                   <time dateTime={r.createdAt} className="text-foreground/70">{relativeTime(r.createdAt, now, locale) ?? ''}</time>
