@@ -754,6 +754,42 @@
       "outcome": "pass",
       "checked": "22 limits filled to the last item, with 20 to 25 requests at once: phases 200, shared views 50, own views 100, design categories 50, terms 500 and 500 of the organisation, knowledge folders 500, programs without source 50, plans of a switch-over 20, places 300, links, dependencies and executions, 20,000 work items, a document of 5,000 requirements and every limit of the plan: none lets one more in. The pages say the number and what to do. With the real rates (factor 1) 94 pages in 75 seconds are possible; beyond it only the list of repositories asks to wait and the live updates come back by themselves",
       "at": "2026-12-25T03:13:42.170Z"
+    },
+    "cloud/backups": {
+      "outcome": "fixed",
+      "checked": "A base backup of the local server taken and put back into another one, the volume snapshots of runners taken, listed and restored, versions of an object read back after an overwrite, the checks of a restored database. Repaired: the list of volume snapshots names the ones platform-api took, with their workspace. Not tried: the providers' own backups (no cloud account here)",
+      "commit": "27ad1c8ed",
+      "at": "2026-12-25T04:04:59.211Z"
+    },
+    "cloud/platform-api": {
+      "outcome": "fixed",
+      "checked": "Every setting of the program against the table (a test holds them together now), the shapes of 400, 401, 403, 404, 405, 413, 415 and 431, request ids, security headers, cross-site writes, contradicting lengths, what the public and the internal port answer, a shutdown with a request running, the edge secret (none, wrong, twice, right, previous, health, WebSocket). Repaired: a caller that goes away was logged as a 500; settings missing in the table; the startup line and refused settings said [REDACTED] for harmless values",
+      "commit": "06b21bda5",
+      "at": "2026-12-25T04:04:59.869Z"
+    },
+    "cloud/object-storage": {
+      "outcome": "fixed",
+      "checked": "Uploads with another type, length, key or content than signed, completed by other people and three times at once, written again after they were ready, cut off in the middle; downloads with changed and old links, from another organisation; the usage page; the storage check. Repaired: names of files and other names could hold a character that makes them read in another direction",
+      "commit": "34304ae55",
+      "at": "2026-12-25T04:05:00.795Z"
+    },
+    "cloud/observability": {
+      "outcome": "fixed",
+      "checked": "547,737 lines of the API's log and the logs of the runners searched for addresses, names, paths and texts of the test people; the metrics read after a day of use; what health, log and pages say while the database is away. Repaired: a runner's log named files of a repository; metrics whose histograms grew with every query; harmless settings masked in the startup line. Not tried: a real tracker or collector",
+      "commit": "cb3fd4d63",
+      "at": "2026-12-25T04:05:14.176Z"
+    },
+    "cloud/slo": {
+      "outcome": "fixed",
+      "checked": "The indicators worked out by hand from the metrics of a day of testing and compared with the page, the alert rules with promtool's unit tests. Repaired: a customer's relay that is switched off counted against the API's availability. Not tried: alerts that reach a person",
+      "commit": "3685fb720",
+      "at": "2026-12-25T04:05:14.826Z"
+    },
+    "cloud/database": {
+      "outcome": "fixed",
+      "checked": "The migrations from nothing, forward from main's base and their checks, a lock that is held, the scratch databases; the server gone, slow, silent and back through a proxy, for the pools and for the connection that hears notifications; the channels and the settings of the page against the program. Repaired: after a failover that closes nothing an instance waited 15 minutes and now 20 seconds; the listening connection notices a silent server",
+      "commit": "6b679a6ee",
+      "at": "2026-12-25T04:09:49.628Z"
     }
   },
   "unreachable": {
