@@ -37,7 +37,8 @@ beforeAll(async () => {
 afterAll(() => w?.close(), 60_000)
 
 const as = (person: Person): StudioActor => ({ userId: person.userId, audit: { type: 'user', id: person.userId }, meta: { requestId: 'req-stu2', ip: null, userAgent: null } })
-const inA = <T>(fn: (tx: OrgTx) => Promise<T>): Promise<T> => w.t.db.withOrg(A, fn, { name: 'test' })
+/** With a place for large packages, as each request of the routes has one: what is too much for this thread is read on another one meanwhile. */
+const inA = <T>(fn: (tx: OrgTx) => Promise<T>): Promise<T> => w.deps.packagePlaces.hold({ orgId: A, userId: null }, () => w.t.db.withOrg(A, fn, { name: 'test' }))
 const project = (files: StudioFileInput[] = [], title = 'Invoices') => inA((tx) => createProject(env, tx, as(c.members.A.owner), { title, description: '', files, message: 'The beginning' }))
 const save = (id: string, base: number, files: StudioFileInput[], deleted: string[] = [], who: Person = c.members.A.editor, message = '') =>
   inA((tx) => saveVersion(env, tx, as(who), id, { base, files, deleted, message }))
