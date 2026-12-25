@@ -209,7 +209,7 @@ test('RUL-7: what the agent found, with its suggestions; a confirmed rule and th
   await editor.setViewportSize({ width: 1280, height: 800 })
   // the suggestion is decided in the document
   await changed.getByRole('link', { name: w('suggestion.pending') }).click()
-  await expect(editor).toHaveURL(new RegExp(`${pathOf(team, '/features/refunds')}$`))
+  await expect(editor).toHaveURL(new RegExp(`${pathOf(team, '/features/refunds')}\\?suggestion=[0-9a-f-]{36}$`))
 
   // the same rule in the queue: the server's own check, with the agent's words beside it
   await clientOf(team).call('specs.ruleChecks.send', { params: { orgId, projectId: project.id }, body: { areas: [{ documentId, personIds: [expertId] }] } })
