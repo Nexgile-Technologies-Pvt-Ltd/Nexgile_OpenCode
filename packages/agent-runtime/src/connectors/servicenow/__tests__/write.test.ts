@@ -1,6 +1,7 @@
 /** New records and changes in Servicely: what arrives, what a rule makes of it, whose answer was lost, and who else was there. */
 import { afterAll, describe, expect, test } from 'bun:test'
 import type { JsonObject, ToolCall } from '../../../contracts/index.ts'
+import { until } from '../../../testing/cases.ts'
 import { closedPort, orderFault } from '../../http/__tests__/world.ts'
 import { answersWith, callOf, closeServicely, deskOf, done, handWrites, ignoredBy, journalOf, list, one, openServicely, rowsOf, text, type User } from './world.ts'
 
@@ -173,12 +174,14 @@ describe('a record whose answer was lost', () => {
   const input = { title: 'Only once' }
   const made = (world: Awaited<ReturnType<typeof openServicely>>) => rowsOf(world).filter((row) => row['short_description'] === 'Only once')
 
-  test.each([['lost_answer', {}], ['late', { after_ms: 0 }]])('%s: it is found by its number, with what became of its values', async (fault, more) => {
+  test.each([['lost_answer', {}], ['late', { after_ms: 30 }]])('%s: it is found by its number, with what became of its values', async (fault, more) => {
     const world = await openServicely()
     const desk = deskOf(world)
     const call = callOf(operation, input, { attemptId: NUMBER, outputSchema: MADE })
     await orderFault(world, { fault, times: 1, method: 'POST', path: '/incident', ...more })
     expect(await desk.write(call)).toMatchObject({ kind: 'not_known' })
+    // with "late" the record comes after the line is closed. The gateway looks several times for this
+    await until('the record is there', () => made(world).length === 1)
     const found = await desk.findWrite!(call)
     expect(found).toEqual({ kind: 'found', times: 1, output: { sys_id: made(world)[0]!['sys_id']!, number: made(world)[0]!['number']!, priority: 5 }, notes: [`"priority" has another value now than the one that was sent. ${REASON}`] })
     expect(made(world)).toHaveLength(1)
