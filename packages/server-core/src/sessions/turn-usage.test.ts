@@ -64,7 +64,7 @@ describe('a turn that is ended before its engine says what it used (#1178)', () 
     managed.tokenUsage = { inputTokens: 10, outputTokens: 100, totalTokens: 110, contextTokens: 0, costUsd: 0.5 }
     manager.sessions.set(managed.id, managed)
     const counted: Array<{ costUsd: number; outputTokens: number }> = []
-    manager.onTurnUsage(({ costUsd, outputTokens }) => counted.push({ costUsd: Number(costUsd.toFixed(6)), outputTokens }))
+    manager.onTurnUsage(({ costUsd, outputTokens }) => { counted.push({ costUsd: Number(costUsd.toFixed(6)), outputTokens }) })
     await manager.processEvent(managed, { type: 'usage_update', usage: { inputTokens: 48_000 }, turn: requests })
     return { manager, managed, counted, root }
   }
@@ -88,6 +88,22 @@ describe('a turn that is ended before its engine says what it used (#1178)', () 
     await Bun.sleep(50)
     expect(managed.tokenUsage?.costUsd).toBe(0.62)
     expect(counted).toEqual([{ costUsd: 0.12, outputTokens: 900 }])
+    rmSync(root, { recursive: true, force: true })
+  })
+
+  it('is told before the session is saved with it, and what the listener returns is called after that (#1518)', async () => {
+    const { manager, managed, root } = await managerWithTurn()
+    const flush = manager.flushSession.bind(manager)
+    const steps: string[] = []
+    manager.flushSession = async (id) => { await flush(id); steps.push('saved') }
+    manager.onTurnUsage(() => { throw new Error('a listener that fails') })
+    manager.onTurnUsage(({ totals }) => {
+      steps.push(`told ${totals.outputTokens} ${totals.costUsd.toFixed(2)}`)
+      return () => { steps.push('counted'); throw new Error('a count that fails') }
+    })
+    manager.onTurnUsage(() => () => { steps.push('counted too') })
+    await manager.processEvent(managed, { type: 'complete', usage: { ...requests, outputTokens: 1_200, costUsd: 0.15 } })
+    expect(steps.slice(0, 4)).toEqual(['told 1300 0.65', 'saved', 'counted', 'counted too'])
     rmSync(root, { recursive: true, force: true })
   })
 

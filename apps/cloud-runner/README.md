@@ -206,7 +206,7 @@ differently, the PLT issue wins and this README is updated.
 | `NEXGILE_RUNNER_MAX_TURN_MINUTES` | `240` | OPS-13: the longest one turn (one task's run from a message to its answer) may run, 1 to 1,440 minutes; PLT-07 passes platform-api's `RUNNER_MAX_TURN_MINUTES`. A longer turn gets the `cloud.task.durationLimit` notice ("This task was stopped at the N-minute limit…") and is stopped as the person's Stop stops it: what the agent wrote stays and the next message continues the chat. Logged at start (`runner.turn_time_limit`); any other value exits 78 |
 | `NEXGILE_RUNNER_TEST_HANDLERS` | `0` | `1` registers `test:echo`, `test:whoami`, `test:pushBoth`, `test:childEnvNames`, `test:timeContext` (RUN-08: the date line, the zone `schedule_task` stores, a plain time and a 09:00 task's next run) and RUN-12's hooks (`test:crash`, `test:reject`, `test:logError`, `test:logFlood`, `test:metrics`) for tests and manual checks; refused on `staging` and `production` (exit 78) |
 | `NEXGILE_RUNNER_TEST_HOOKS` | `0` | RUN-12's name for the same switch: either one turns the test handlers on, and either is refused on `staging` and `production` |
-| `NEXGILE_RUNNER_TEST_USAGE_KILL_AT` | none | Tests only, with the test handlers: `marks_written`, `queued` or `sent` kills the runner (SIGKILL) at that point of a turn's usage event ("Telemetry") |
+| `NEXGILE_RUNNER_TEST_USAGE_KILL_AT` | none | Tests only, with the test handlers: `noted`, `session_saved`, `marks_written`, `queued` or `sent` kills the runner (SIGKILL) at that point of a turn's usage event ("Telemetry") |
 | `NEXGILE_RUNNER_OTLP_ENDPOINT` | none | The platform's OpenTelemetry collector for runners (PLT-07 sets it per environment, OPS-04 runs it): operator metrics and traces over OTLP/HTTP. Unset: no export, no timer, no network. `http(s)` without user, password, query or fragment; exit 78 otherwise. Reached without the egress gateway, like platform-api: PLT-07 puts its host in `NO_PROXY` (a warning at start says when it is missing) |
 | `NEXGILE_RUNNER_OTLP_HEADERS` | none | `name=value,name2=value2` (values URL-decoded) on every export, for example the collector's credential. Removed from the environment before any agent command starts, registered with the redaction, never logged |
 | `NEXGILE_RUNNER_OTLP_INTERVAL_MS` | `15000` | Export interval, 1,000 to 300,000 |
@@ -2277,10 +2277,12 @@ the model it went to: both engines report it (`packages/shared/src/agent/side-us
 
 Exactly once across crashes: `config/cloud-usage-marks.json` keeps each session's running sums of what was sent; an
 event's id is a UUID v5 of `<file epoch>:<sessionId>:<input>:<output>:<cacheRead>:<cacheCreation>` (the sums after the
-turn). The engine saves the session, then the meter writes the new sums and the event as `pending` (temporary file,
-fsync, rename), queues it, and clears `pending`; at start a `pending` event is queued again with its id. PLT-15 ignores
-a repeated id, so a crash at any point neither loses nor doubles a turn (`telemetry-run.test.ts` kills the runner at the
-three points with `NEXGILE_RUNNER_TEST_USAGE_KILL_AT`). The outbox keeps usage events over other events when full,
+turn). The meter notes the finished turn as `open` (temporary file, fsync, rename), the engine saves the session with it,
+then the meter writes the new sums and the event as `pending`, queues it, and clears `pending`. At start a `pending`
+event is queued again with its id, and an `open` turn is counted when the saved session has it in its totals. PLT-15
+ignores a repeated id, so a crash at any point after a turn's end neither loses nor doubles it (`telemetry-run.test.ts`
+kills the runner at the five points with `NEXGILE_RUNNER_TEST_USAGE_KILL_AT`). A turn that a crash cuts off before its end
+is not billed: what its requests had used until then is in no total after the restart. The outbox keeps usage events over other events when full,
 drops one the platform would refuse for its size, and drops one that waited 24 hours (`expired`); every such loss counts
 in `runner_usage_events_dropped_total{reason}` and is an `error` line.
 

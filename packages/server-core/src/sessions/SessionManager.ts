@@ -134,7 +134,12 @@ export interface TurnUsage {
   outputTokens: number
   /** How much the session's `tokenUsage.costUsd` grew with this turn (custom prices included). */
   costUsd: number
+  /** The session's `tokenUsage` with this turn: after a crash, a saved session that has less was saved without it. */
+  totals: { outputTokens: number; costUsd: number }
 }
+
+/** What it returns is called as soon as the session is saved with the turn. */
+export type TurnUsageListener = (turn: TurnUsage) => void | (() => void)
 
 /**
  * Owns every live session: creation, agents, turns, persistence, and the events sent to clients.
@@ -288,7 +293,7 @@ export class SessionManager implements ISessionManager {
   sessionCompletionListeners = new Set<(evt: SessionCompletionEvent) => void>()
   readonly sessionActivityListeners = new Map<string, Set<(event?: SessionActivityEvent) => void>>()
   readonly turnCompleteListeners = new Set<(sessionId: string) => void>()
-  readonly turnUsageListeners = new Set<(turn: TurnUsage) => void>()
+  readonly turnUsageListeners = new Set<TurnUsageListener>()
 
   applyAutoLabelMatches(managed: ManagedSession, matches: AutoLabelMatch[], labelTree: LabelConfig[]): void {
     return decisionLayer.applyAutoLabelMatches.call(this, managed, matches, labelTree)
@@ -1572,22 +1577,28 @@ export class SessionManager implements ISessionManager {
   }
 
   /**
-   * Hears each finished turn's usage, as the agent reported it, right after the session's totals took it in (the cloud
-   * runner meters it, RUN-12). Called synchronously; a listener that throws is logged and skipped.
+   * Hears each finished turn's usage, as the agent reported it, right after the session's totals took it in and before the session
+   * is saved with them (the cloud runner meters it, RUN-12). Called synchronously; a listener that throws is logged and skipped.
    */
-  onTurnUsage(listener: (turn: TurnUsage) => void): () => void {
+  onTurnUsage(listener: TurnUsageListener): () => void {
     this.turnUsageListeners.add(listener)
     return () => { this.turnUsageListeners.delete(listener) }
   }
 
-  notifyTurnUsage(turn: TurnUsage): void {
-    for (const listener of this.turnUsageListeners) {
+  /** What there is to call once the session is saved. */
+  notifyTurnUsage(turn: TurnUsage): Array<() => void> {
+    const careful = <T>(call: () => T): T | undefined => {
       try {
-        listener(turn)
+        return call()
       } catch (error) {
         sessionLog.warn('turn-usage listener failed:', error)
+        return undefined
       }
     }
+    return [...this.turnUsageListeners].flatMap((listener) => {
+      const whenSaved = careful(() => listener(turn))
+      return whenSaved ? [() => careful(whenSaved)] : []
+    })
   }
 
   /** `exclude`: a client id that doesn't get it. */

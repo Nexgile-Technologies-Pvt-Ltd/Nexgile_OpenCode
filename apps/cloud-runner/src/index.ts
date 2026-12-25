@@ -63,7 +63,7 @@ import { installCrashHandlers } from './telemetry/crash.ts'
 import { channelGroups, MetricsRegistry, metricsRegistry, registerProcessMetrics, setMetricsRegistry, THREAD_STATE_LABELS } from './telemetry/metrics.ts'
 import { usedChannelsInstrument } from './telemetry/used-channels.ts'
 import { endpointHost, readOperatorOtelConfig, rpcInstrument, spanFromLogEvent, startOperatorTelemetry, type OperatorTelemetry } from './telemetry/operator-otel.ts'
-import { sideSessionId, UsageMeter, type TestKillPoint } from './telemetry/usage.ts'
+import { sideSessionId, TEST_KILL_POINTS, UsageMeter, type TestKillPoint } from './telemetry/usage.ts'
 import { TurnLedger } from './telemetry/turn-ledger.ts'
 import { registerCredentialValues } from './telemetry/credential-values.ts'
 import { commandLimits, commandWrapper, NPROC_ENV, readNprocHardLimit, readPidsMax, readProcessLimits, readUserTasks, SANDBOX_NPROC_ENV, SHARED_UIDS_WARNING, sharesHostUids } from './process-limits.ts'
@@ -1412,6 +1412,10 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
     // ACC-5: a turn on Nexgile's own model is the platform's usage
     usage.connectionKindOf = (sessionId) => (sessionManager.sessions.get(sessionId)?.llmConnection === HOSTED_RUNNER_CONNECTION_SLUG ? 'platform' : 'byok')
     await sessionManager.initialize()
+    // RUN-12: a turn that ended in the moment of a crash is counted if its session was saved with it
+    void sessionManager.waitForSessionsLoaded()
+      .then(() => { usage.meter.settle(sessionId => sessionManager.sessions.get(sessionId)?.tokenUsage) })
+      .catch(error => logEvent('usage.marks', { result: 'open_not_settled', reason: error instanceof Error ? error.message.slice(0, 120) : 'unknown', effect: 'they wait for the next start' }, 'error'))
     chats = sessionManager
     watchIdleAgents(sessionManager)
     runnerState.sessionManagerReady = true
@@ -1646,8 +1650,9 @@ function readUsageKillAt(): TestKillPoint | undefined {
   delete process.env.NEXGILE_RUNNER_TEST_USAGE_KILL_AT
   if (!raw) return undefined
   if (!cfg.testHandlers) fail('NEXGILE_RUNNER_TEST_USAGE_KILL_AT needs NEXGILE_RUNNER_TEST_HANDLERS (or NEXGILE_RUNNER_TEST_HOOKS) in development or test')
-  if (raw !== 'marks_written' && raw !== 'queued' && raw !== 'sent') fail('NEXGILE_RUNNER_TEST_USAGE_KILL_AT must be marks_written, queued or sent')
-  return raw as TestKillPoint
+  const point = TEST_KILL_POINTS.find(one => one === raw)
+  if (!point) fail(`NEXGILE_RUNNER_TEST_USAGE_KILL_AT must be one of ${TEST_KILL_POINTS.join(', ')}`)
+  return point
 }
 
 /** The usage meter, the platform outbox hooks around it, and the server wrapper that notes who sent each message. */

@@ -55,14 +55,15 @@ export async function countTurnUsage(manager: SessionManager, managed: ManagedSe
     usage,
     outputTokens: managed.tokenUsage.outputTokens - before.outputTokens,
     costUsd: managed.tokenUsage.costUsd - before.costUsd,
+    totals: { outputTokens: managed.tokenUsage.outputTokens, costUsd: managed.tokenUsage.costUsd },
   }
-  // The session is saved first, so a crash once a listener has counted the turn cannot leave the saved totals
-  // without it (only when a listener is set: the desktop app has none)
-  if (manager.turnUsageListeners.size > 0) {
-    manager.persistSession(managed)
-    await manager.flushSession(managed.id).catch(e => sessionLog.warn('[TurnUsage] Failed to save the session before its usage was reported:', e))
-  }
-  manager.notifyTurnUsage(turn)
+  // A listener notes the turn before the session is saved and counts it after that. Whatever moment a crash comes at, its note and the
+  // saved totals say together whether the turn still has to be counted (the desktop app has no listener)
+  const whenSaved = manager.notifyTurnUsage(turn)
+  if (whenSaved.length === 0) return
+  manager.persistSession(managed)
+  await manager.flushSession(managed.id).catch(e => sessionLog.warn('[TurnUsage] Failed to save the session before its usage was counted:', e))
+  for (const count of whenSaved) count()
 }
 
 /** A turn is over and its engine did not say what it used: what its requests had used until then counts. */

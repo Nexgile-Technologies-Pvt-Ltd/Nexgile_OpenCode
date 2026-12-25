@@ -3,7 +3,7 @@
  * the fake OpenAI-compatible model and two OTLP/HTTP JSON receivers: the operator's collector
  * (`NEXGILE_RUNNER_OTLP_ENDPOINT`) and the customer's (Settings → OpenTelemetry, `telemetry:setOtelSettings`).
  *
- * Checked: usage events add up to what the session counted and are never doubled across SIGKILLs at the three points;
+ * Checked: usage events add up to what the session counted and are never doubled across SIGKILLs at the five points;
  * operator metrics at the interval with clean labels; an RPC span child of the upgrade's `traceparent`; the two
  * exports kept apart; the redaction and volume limits; crash and rejection; and, over every runner started here,
  * every output line is JSON with the required fields and holds no token, key or prompt text. Every runner here has
@@ -23,6 +23,7 @@ import { canDropRoot, giveToChild, isRoot } from './helpers/run-as.ts'
 import { devEndpointEnv, freePort, parseRunnerLine, runnerDirs as newRunnerDirs, runnerEvents, runnerMustExit, spawnRunner, type RunnerDirs, type RunnerProcess } from './helpers/runner-process.ts'
 import { storySteps } from './helpers/story.ts'
 import { LOW_PRIORITY_LINES_PER_SECOND } from '../telemetry/logger.ts'
+import { TEST_KILL_POINTS } from '../telemetry/usage.ts'
 
 // Platform mode refuses to start where it cannot make itself non-dumpable (prctl): Linux only (the runner image)
 const platformModeRunnable = (!isRoot() || canDropRoot()) && process.platform === 'linux'
@@ -40,6 +41,8 @@ const TURN_USAGE: Record<string, { prompt_tokens: number; completion_tokens: num
   T4: { prompt_tokens: 1900, completion_tokens: 80 },
   T5: { prompt_tokens: 2100, completion_tokens: 90 },
   T6: { prompt_tokens: 2300, completion_tokens: 100 },
+  T7: { prompt_tokens: 2500, completion_tokens: 110 },
+  T8: { prompt_tokens: 2700, completion_tokens: 120 },
 }
 /** What a request beside a turn reports: the chat's title and the like, which are billed as events of their own. */
 const SIDE_USAGE = { prompt_tokens: 17, completion_tokens: 3 }
@@ -393,12 +396,13 @@ describe.skipIf(!platformModeRunnable)('runner telemetry on a running runner (RU
     expect(String((fatal[0]!.err as { stack: string }).stack)).toContain('test-handlers.ts')
   }, 30_000)
 
-  for (const point of ['marks_written', 'queued', 'sent'] as const) {
+  for (const point of TEST_KILL_POINTS) {
     step(`SIGKILL ${point.replace('_', ' ')}: after a restart and one more turn, the distinct ids sum to the session, and no id has two bodies`, async () => {
       if (runner.proc.exitCode === null) await runner.stop()
       const killed = await start({ NEXGILE_RUNNER_TEST_USAGE_KILL_AT: point })
       const c = await connect(killed)
-      const mark = point === 'marks_written' ? 'T4' : point === 'queued' ? 'T5' : 'T6'
+      const mark = { noted: 'T7', session_saved: 'T8', marks_written: 'T4', queued: 'T5', sent: 'T6' }[point]
+      const before = await sessionUsage(c, sessionId)
       await c.invoke('sessions:sendMessage', sessionId, `${mark} ${PROMPT_MARK} please`)
       const code = await killed.exited
       expect(code === 137 || code === -9 || killed.proc.signalCode === 'SIGKILL').toBe(true)
@@ -406,6 +410,9 @@ describe.skipIf(!platformModeRunnable)('runner telemetry on a running runner (RU
       conn = await connect(runner)
       await runTurn(conn, sessionId, 'T1')
       const usage = await sessionUsage(conn, sessionId)
+      // Before the session was saved with it, the turn is in no total. After that it is in the session's, and billed (#1518)
+      const lost = point === 'noted' ? 0 : TURN_USAGE[mark]!.completion_tokens
+      expect(usage.outputTokens - before.outputTokens).toBe(lost + TURN_USAGE.T1!.completion_tokens)
       const all = await until('the usage after the restart', () => {
         const events = usageEvents()
         const byId = new Map(events.map(e => [e.id, e]))

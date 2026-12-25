@@ -20,12 +20,19 @@
  * sums after the turn (a `session.turn_finished` of `<epoch>:<sessionId>:turn:<n>`), so the same turn always gets the
  * same id; `epoch` is made with the marks file, so a file made again never reuses an id.
  * The order of writes:
- *   1. the new marks and the event as `pending` go to `cloud-usage-marks.json` on the volume at once (temporary file,
- *      fsync, rename; mode 0600);
- *   2. `enqueueRunnerEvents`;
- *   3. `pending` is cleared.
- * At start, a `pending` event is queued again with its id (unless the outbox already holds it). PLT-15 ignores a
- * repeated id and PLT-11's key is built from it, so a crash at any point neither loses nor doubles a turn. A torn or
+ *   1. the turn is noted as `open` in `cloud-usage-marks.json` on the volume (temporary file, fsync, rename; mode 0600);
+ *   2. the session is saved with the turn in its totals;
+ *   3. the new marks and the event as `pending` go to the marks file, and the turn is no longer `open`, at once;
+ *   4. `enqueueRunnerEvents`;
+ *   5. `pending` is cleared.
+ * At start, a `pending` event is queued again with its id (unless the outbox already holds it), and an `open` turn is
+ * counted when the saved session has it in its totals (`settle`). PLT-15 ignores a repeated id and PLT-11's key is
+ * built from it, so a crash at any point after a turn's end neither loses nor doubles it.
+ *
+ * What is not billed: a turn that the crash cut off before its end, or whose session was not saved with it any more. What
+ * its requests had used until then is in no total after the restart either: the chat shows it only while the turn runs.
+ *
+ * A torn or
  * unreadable marks file is kept aside as `.corrupt` and a new one (new epoch) is started; nothing already sent is sent
  * again, because amounts come from each turn, not from the marks.
  *
@@ -88,6 +95,17 @@ interface MarksFile {
   epoch: string
   sessions: Record<string, UsageMark>
   pending: RunnerEventEntry[]
+  /** Turns that are over, and of which nobody knows yet whether the session is saved with them. */
+  open?: OpenTurn[]
+}
+
+/** A turn with what is known about it only while the runner lives. */
+interface OpenTurn {
+  id: string
+  at: string
+  turn: TurnUsageInput
+  userId?: string
+  connectionKind: 'byok' | 'platform'
 }
 
 /** The running sums of all side requests (a session's id has no colon). */
@@ -123,6 +141,12 @@ export interface TurnUsageInput {
   }
   outputTokens: number
   costUsd: number
+  /** The session's totals with this turn. */
+  totals: SessionTotals
+}
+export interface SessionTotals {
+  outputTokens: number
+  costUsd: number
 }
 
 /** The session events the meter reads (the engine's `SessionEvent`, structurally). */
@@ -134,7 +158,9 @@ export type MeteredSessionEvent =
   | { type: 'interrupted'; sessionId: string }
   | { type: string; sessionId?: string }
 
-export type TestKillPoint = 'marks_written' | 'queued' | 'sent'
+/** `noted`: before the session is saved. `session_saved`: after that, before the marks are written. */
+export const TEST_KILL_POINTS = ['noted', 'session_saved', 'marks_written', 'queued', 'sent'] as const
+export type TestKillPoint = (typeof TEST_KILL_POINTS)[number]
 
 export interface UsageMeterOptions {
   configDir: string
@@ -174,6 +200,7 @@ export class UsageMeter {
   private readonly file: string
   private readonly now: () => number
   private marks: MarksFile = { version: 1, epoch: randomUUID(), sessions: {}, pending: [] }
+  private openAtStart: OpenTurn[] = []
   private readonly active = new Map<string, ActiveTurn>()
   /** The person who sent each session's latest message (`sessions:sendMessage`), or null for a platform caller. */
   private readonly senders = new Map<string, string | null>()
@@ -183,9 +210,10 @@ export class UsageMeter {
     this.now = options.now ?? Date.now
   }
 
-  /** Reads the marks and queues again what was pending when the runner stopped. */
+  /** Reads the marks and queues again what was pending when the runner stopped. What was open waits for the sessions (`settle`). */
   start(): { resent: number } {
     this.marks = this.read()
+    this.openAtStart = this.marks.open ?? []
     const pending = this.marks.pending
     if (pending.length === 0) return { resent: 0 }
     const waiting = this.options.outboxIds?.() ?? new Set<string>()
@@ -204,12 +232,38 @@ export class UsageMeter {
     return m ? { ...m } : undefined
   }
 
+  /**
+   * Counts the turns that were over when the runner stopped and are in the saved sessions. Called once, as soon as the sessions are read.
+   * `savedTotals`: undefined for a session that is not there any more, whose turn was made all the same.
+   */
+  settle(savedTotals: (sessionId: string) => SessionTotals | undefined): { counted: number; leftOut: number } {
+    const open = this.openAtStart
+    this.openAtStart = []
+    let counted = 0
+    for (const note of open) {
+      const saved = savedTotals(note.turn.sessionId)
+      const { totals } = note.turn
+      if (saved && (saved.outputTokens < totals.outputTokens || saved.costUsd < totals.costUsd)) continue
+      this.count(note)
+      counted++
+    }
+    const leftOut = open.length - counted
+    if (leftOut > 0) {
+      const settled = new Set(open.map(({ id }) => id))
+      this.marks = { ...this.marks, open: (this.marks.open ?? []).filter(({ id }) => !settled.has(id)) }
+      this.write()
+    }
+    if (open.length > 0) this.options.log?.('usage.marks', { result: 'open_settled', counted, leftOut })
+    return { counted, leftOut }
+  }
+
   private read(): MarksFile {
     if (!existsSync(this.file)) return { version: 1, epoch: randomUUID(), sessions: {}, pending: [] }
     try {
       const parsed = JSON.parse(readFileSync(this.file, 'utf8')) as Partial<MarksFile>
       if (parsed.version !== 1 || typeof parsed.epoch !== 'string' || typeof parsed.sessions !== 'object' || parsed.sessions === null || !Array.isArray(parsed.pending)) throw new Error('not a marks file')
-      return { version: 1, epoch: parsed.epoch, sessions: parsed.sessions as Record<string, UsageMark>, pending: parsed.pending.filter(e => e && typeof e.id === 'string') }
+      const open = Array.isArray(parsed.open) ? parsed.open.filter(one => one && typeof one.id === 'string' && typeof one.turn?.sessionId === 'string' && one.turn.totals) : []
+      return { version: 1, epoch: parsed.epoch, sessions: parsed.sessions as Record<string, UsageMark>, pending: parsed.pending.filter(e => e && typeof e.id === 'string'), open }
     } catch (error) {
       const aside = `${this.file}.corrupt`
       try {
@@ -246,9 +300,10 @@ export class UsageMeter {
     }
   }
 
-  /** Steps 1 to 3 for `events`, with `sessions` as the new marks. */
-  private commit(sessionId: string, mark: UsageMark, events: RunnerEventEntry[]): void {
-    this.marks = { ...this.marks, sessions: { ...this.marks.sessions, [sessionId]: mark }, pending: [...this.marks.pending, ...events] }
+  /** Steps 3 to 5 for `events`, with `mark` as the new mark. `noteId`: the turn that is no longer open. */
+  private commit(sessionId: string, mark: UsageMark, events: RunnerEventEntry[], noteId?: string): void {
+    const open = (this.marks.open ?? []).filter(({ id }) => id !== noteId)
+    this.marks = { ...this.marks, sessions: { ...this.marks.sessions, [sessionId]: mark }, pending: [...this.marks.pending, ...events], open }
     this.write()
     const ofTurn = sessionId === SIDE_MARK ? [] : events.filter(e => e.type === 'usage.ai_tokens')
     if (this.options.killAt === 'marks_written' && ofTurn.length > 0) this.options.kill?.()
@@ -278,8 +333,28 @@ export class UsageMeter {
     }
   }
 
-  /** The engine's report of one finished turn. */
-  onTurnUsage(turn: TurnUsageInput): void {
+  /** The engine's report of one finished turn, before the session is saved with it (step 1). What it returns counts the turn: call it once that is done. */
+  onTurnUsage(turn: TurnUsageInput): () => void {
+    const { sessionId, model, usage: { inputTokens, outputTokens, cacheReadTokens, cacheCreationTokens, billedTokens } } = turn
+    const userId = this.active.get(sessionId)?.starter ?? this.senders.get(sessionId) ?? undefined
+    const note: OpenTurn = {
+      id: randomUUID(),
+      at: new Date(this.now()).toISOString(),
+      // Only what is counted: what an engine says beside it does not belong on the volume
+      turn: { sessionId, ...(model ? { model } : {}), usage: { inputTokens, outputTokens, cacheReadTokens, cacheCreationTokens, billedTokens }, outputTokens: turn.outputTokens, costUsd: turn.costUsd, totals: turn.totals },
+      ...(userId ? { userId } : {}),
+      connectionKind: this.options.connectionKindOf?.(sessionId) ?? 'byok',
+    }
+    this.marks = { ...this.marks, open: [...(this.marks.open ?? []), note] }
+    this.write()
+    if (this.options.killAt === 'noted') this.options.kill?.()
+    return () => {
+      if (this.options.killAt === 'session_saved') this.options.kill?.()
+      this.count(note)
+    }
+  }
+
+  private count({ id: noteId, at, turn, userId, connectionKind }: OpenTurn): void {
     const billed = turn.usage.billedTokens
     const raw = {
       input: billed ? billed.input : turn.usage.inputTokens,
@@ -305,7 +380,7 @@ export class UsageMeter {
     }
     if (delta.inputTokens + delta.outputTokens + delta.cacheReadTokens + delta.cacheCreationTokens === 0) {
       // Nothing to bill by token: its cost (if any) goes with the next turn that has tokens
-      if (delta.costUsd > 0) this.commit(turn.sessionId, { ...before, carryCostUsd: (before.carryCostUsd ?? 0) + delta.costUsd }, [])
+      this.commit(turn.sessionId, delta.costUsd > 0 ? { ...before, carryCostUsd: (before.carryCostUsd ?? 0) + delta.costUsd } : before, [], noteId)
       return
     }
     const costUsd = delta.costUsd + (before.carryCostUsd ?? 0)
@@ -317,21 +392,20 @@ export class UsageMeter {
       costUsd: before.costUsd + costUsd,
       turns: before.turns,
     }
-    const userId = active?.starter ?? this.senders.get(turn.sessionId) ?? undefined
     const event: RunnerEventEntry = {
       id: usageEventId(this.marks.epoch, turn.sessionId, mark),
       type: 'usage.ai_tokens',
-      at: new Date(this.now()).toISOString(),
+      at,
       sessionId: turn.sessionId,
       ...(userId ? { userId } : {}),
       data: {
         model: (turn.model?.trim() || 'unknown').slice(0, 200),
-        connectionKind: this.options.connectionKindOf?.(turn.sessionId) ?? 'byok',
+        connectionKind,
         ...delta,
         costUsd,
       },
     }
-    this.commit(turn.sessionId, mark, [event])
+    this.commit(turn.sessionId, mark, [event], noteId)
     this.options.log?.('usage.event', { result: 'queued', type: 'usage.ai_tokens', id: event.id, sessionId: turn.sessionId, inputTokens: delta.inputTokens, outputTokens: delta.outputTokens })
   }
 
