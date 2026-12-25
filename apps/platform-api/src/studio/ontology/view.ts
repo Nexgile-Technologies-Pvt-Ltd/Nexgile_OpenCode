@@ -97,9 +97,10 @@ const ALSO_APPROVED = /(?:^|\n)Also approved by (person:\S+(?: and person:\S+)*)
 function approvedBefore(note: string, history: readonly StudioMapDecision[], last: StudioMapDecision): { others: Array<StudioPerson | null>; note: string } {
   const line = ALSO_APPROVED.exec(note)
   const others: Array<StudioPerson | null> = []
-  for (const { decision, digest, person } of line ? history.slice(history.indexOf(last) + 1) : []) {
+  // what counts begins again with each other content, and nobody approves the same content twice: the approvals right before the last one are those that counted
+  for (const { decision, person } of line ? history.slice(history.indexOf(last) + 1) : []) {
     if (others.length === line![1]!.split(' and ').length) break
-    if (decision === 'approve' && digest === last.digest && (person === null || ![last.person, ...others].some((one) => one?.id === person.id))) others.push(person)
+    if (decision === 'approve') others.push(person)
   }
   return others.length > 0 ? { others: others.reverse(), note: note.slice(0, line!.index) } : { others, note }
 }

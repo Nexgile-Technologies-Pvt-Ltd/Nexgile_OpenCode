@@ -429,6 +429,23 @@ describe('an action that cannot be taken back', () => {
     expect(await approve(RULE, claim, admin)).toMatchObject({ by: { id: admin.userId }, others: [], note: claim })
   })
 
+  test('the page names those whose approval counted: not who approved before the content was another, and not who decided something else in between', async () => {
+    const { admin, owner } = m.c.members.A
+    const third = await m.w.signIn(uniqueEmail('third'))
+    await addMember(m.w, m.c.orgA.id, third, 'admin')
+    const id = await m.project()
+    const { content } = (await m.approve(id, ACTION, third)).entry
+    for (const next of [{ ...content, title: 'Another title' }, content]) await m.decide(id, ACTION, { decision: 'change', revision: (await m.entry(id, ACTION)).revision, content: next }, admin)
+    await m.approve(id, ACTION, owner)
+    // a proposal of a machine is turned down, and what the owner approved stays approved
+    const row = (await m.inA((tx) => readEntry(tx, id, keyOf(ACTION))))!
+    const proposal = { content: { ...row.entry.content, title: 'Found' }, digest: `sha256:${'a'.repeat(64)}`, at: new Date(m.w.clock.now).toISOString(), open: [] }
+    await m.inA((tx) => writeEntries(tx, id, [{ ...row, entry: { ...row.entry, proposals: [proposal] } }], new Date(m.w.clock.now)))
+    const { entry } = await m.decide(id, ACTION, { decision: 'turn_down', revision: (await m.entry(id, ACTION)).revision, proposal: proposal.digest }, third)
+    expect(entry.approvals.given.map((one) => one.person?.id)).toEqual([owner.userId])
+    expect((await m.approve(id, ACTION, admin)).entry).toMatchObject({ state: 'approved', approved: { by: { id: admin.userId }, others: [{ id: owner.userId }], note: null } })
+  })
+
   test('two people at the same moment: both count', async () => {
     const id = await m.project()
     const page = await m.entry(id, ACTION)
