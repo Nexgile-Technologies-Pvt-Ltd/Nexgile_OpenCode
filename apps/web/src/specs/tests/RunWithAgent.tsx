@@ -349,7 +349,7 @@ export function RunWithAgentDialog({ orgId, projectId, orgSlug, runId, client, m
       {formFaults.map((f) => (
         <p key={f.field} role="alert" className="text-label-sm text-destructive" data-agent-fault={f.field}>{t(f.key, f.values)}</p>
       ))}
-      {touched && checkAgentRun(values, guard).length > 0 && <p role="alert" className="text-label-sm text-destructive" data-agent-check="">{t('specs.tests.runs.new.fixFields')}</p>}
+      {touched && checkAgentRun(values, guard).length > 0 && <p role="alert" className="text-label-sm text-destructive" data-agent-check="">{t('specs.tests.agent.errors.fixFields')}</p>}
       <AgentRunProblemNotice problem={problem && !problem.faults ? problem : problem?.setupAi ? problem : null} orgSlug={orgSlug} />
     </SettingsDialog>
   )

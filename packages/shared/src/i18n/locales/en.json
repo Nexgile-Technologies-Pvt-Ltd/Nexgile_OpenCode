@@ -26100,6 +26100,7 @@
   "specs.tests.agent.errors.disabled": "Run with agent is turned off for this organisation.",
   "specs.tests.agent.errors.disabled_personalSpace": "Run with agent is turned off for your personal space.",
   "specs.tests.agent.errors.environmentName": "Enter an environment name of .nexgile/browser.json: a letter, then up to 31 letters, digits, - or _.",
+  "specs.tests.agent.errors.fixFields": "Fix the fields marked above, then run the cases.",
   "specs.tests.agent.errors.hostNotAllowed": "The agent may not open this environment's address. An admin can allow its host in the organisation's network settings.",
   "specs.tests.agent.errors.hostNotAllowedNamed": "The agent's browser may not open {{host}}. An admin can allow it on the organisation's Network access page.",
   "specs.tests.agent.errors.hostNotAllowedNamed_personalSpace": "The agent's browser may not open {{host}}. Allow it in your personal space's settings, under Network access.",

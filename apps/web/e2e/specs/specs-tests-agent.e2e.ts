@@ -212,6 +212,7 @@ test('Run with agent without a runner: hidden for a Viewer and with the kill swi
   })
   await d.locator('[data-agent-start]').click()
   await expect(d.getByText(en('specs.tests.agent.errors.urlRequired'))).toBeVisible()
+  await expect(d.locator('[data-agent-check]')).toHaveText(en('specs.tests.agent.errors.fixFields'))
   for (const [value, key] of [['ftp://shop.example.com/', 'specs.tests.agent.errors.url'], ['https://olivia:hunter2@shop.example.com/', 'specs.tests.agent.errors.userinfo']] as const) {
     await d.locator('[data-agent-url]').fill(value)
     await d.locator('[data-agent-start]').click()
