@@ -1189,7 +1189,8 @@ test('ACC-3: Continue where you left off: the last five things opened in this br
   const listed = async () => {
     await page.goto(home)
     await expect(page.locator('[data-home-continue]')).toBeVisible()
-    return page.locator('[data-home-recent-link]').evaluateAll(els => els.map(e => (e.textContent ?? '').replace(/^[^:]*:\s*/, '')))
+    // the link says when it was opened too, which is not what is asked here
+    return page.locator('[data-home-recent-link] > span:not(.sr-only)').allTextContents()
   }
 
   await page.goto(home)

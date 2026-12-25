@@ -162,12 +162,21 @@ async function threadsOn(team: SpecsTeam, documentId: string) {
 
 // ── the scripted model: what the skill does, step by step ────────────────────
 
+/** RUL-1: a rule of a feature document with the line of code that decides it: a run proposes no feature in which none is named. */
+interface Rule {
+  id: string
+  text: string
+  path: string
+  line: number
+  quote: string
+}
+
 interface Feature {
   title: string
   name: string
   parent?: string
   paths: string[]
-  requirements: string[]
+  requirements: Rule[]
   files: string[]
   folders?: string[]
 }
@@ -181,6 +190,17 @@ interface ReProject {
   steering: { product: string; tech: string; structure: string }
 }
 
+/** What the code of the two repositories (infra/dev/fixtures) says, as the run writes it. */
+const RULES = {
+  todo: { id: 'REQ-TOD-001', text: 'A to-do item has a number id, a title and whether it is done.', path: 'src/todo.ts', line: 3, quote: '  id: number' },
+  cheapestFirst: { id: 'REQ-CAT-001', text: 'Products are listed cheapest first, out of stock ones too.', path: 'src/catalog/products.ts', line: 21, quote: '  return [...products.values()].filter((p) => !category || p.category === category).sort((a, b) => a.priceCents - b.priceCents)' },
+  search: { id: 'REQ-SEA-001', text: 'A search finds the products whose name holds every word, at most 20.', path: 'src/catalog/search.ts', line: 9, quote: '    .slice(0, 20)' },
+  tenOfOne: { id: 'REQ-CRT-001', text: 'A cart holds at most 10 of one product.', path: 'src/checkout/cart.ts', line: 9, quote: 'export const MAX_PER_LINE = 10' },
+  signedIn: { id: 'REQ-CHK-001', text: 'Only a signed-in customer can check out.', path: 'src/checkout/checkout.ts', line: 18, quote: "  if (!account) throw new Error('sign_in_required')" },
+  signUp: { id: 'REQ-ACC-001', text: 'An address signs up once; a password has at least 12 characters.', path: 'src/accounts/accounts.ts', line: 13, quote: "  if (password.length < 12) throw new Error('password_too_short')" },
+  session: { id: 'REQ-SES-001', text: 'A session ends 30 minutes after it was last used.', path: 'src/accounts/sessions.ts', line: 4, quote: 'export const SESSION_IDLE_MINUTES = 30' },
+} satisfies Record<string, Rule>
+
 const DEMO: ReProject = {
   folder: 'brownfield-demo',
   repository: 'specs-demo',
@@ -189,7 +209,7 @@ const DEMO: ReProject = {
     { name: "The project's own spec", paths: ['.nexgile'] },
     { name: 'Package and README', paths: ['package.json', 'README.md'] },
   ],
-  features: [{ title: 'To-do items', name: 'todo-items', paths: ['src/todo.ts'], requirements: ['A to-do item has a number id, a title and whether it is done.'], files: ['src/todo.ts'], folders: ['src'] }],
+  features: [{ title: 'To-do items', name: 'todo-items', paths: ['src/todo.ts'], requirements: [RULES.todo], files: ['src/todo.ts'], folders: ['src'] }],
   steering: {
     product: 'A tiny to-do list library: a to-do item has an id, a title and whether it is done.',
     tech: 'TypeScript run with Bun; `bun test` runs the tests.',
@@ -210,11 +230,11 @@ const SHOP: ReProject = {
     { name: 'Package and README', paths: ['package.json', 'README.md'] },
   ],
   features: [
-    { title: 'Catalogue', name: 'catalogue', paths: ['src/catalog/products.ts'], requirements: ['Products are listed cheapest first, out of stock ones too.'], files: ['src/catalog/products.ts'], folders: ['src/catalog'] },
-    { title: 'Product search', name: 'product-search', parent: 'catalogue', paths: ['src/catalog/search.ts'], requirements: ['A search finds the products whose name holds every word, at most 20.'], files: ['src/catalog/search.ts'] },
-    { title: 'Checkout', name: 'checkout', paths: ['src/checkout'], requirements: ['A cart holds at most 10 of one product.', 'Only a signed-in customer can check out.'], files: ['src/checkout/cart.ts', 'src/checkout/checkout.ts'], folders: ['src/checkout'] },
-    { title: 'Accounts', name: 'accounts', paths: ['src/accounts/accounts.ts'], requirements: ['An address signs up once; a password has at least 12 characters.'], files: ['src/accounts/accounts.ts'] },
-    { title: 'Sessions', name: 'sessions', parent: 'accounts', paths: ['src/accounts/sessions.ts'], requirements: ['A session ends 30 minutes after it was last used.'], files: ['src/accounts/sessions.ts'] },
+    { title: 'Catalogue', name: 'catalogue', paths: ['src/catalog/products.ts'], requirements: [RULES.cheapestFirst], files: ['src/catalog/products.ts'], folders: ['src/catalog'] },
+    { title: 'Product search', name: 'product-search', parent: 'catalogue', paths: ['src/catalog/search.ts'], requirements: [RULES.search], files: ['src/catalog/search.ts'] },
+    { title: 'Checkout', name: 'checkout', paths: ['src/checkout'], requirements: [RULES.tenOfOne, RULES.signedIn], files: ['src/checkout/cart.ts', 'src/checkout/checkout.ts'], folders: ['src/checkout'] },
+    { title: 'Accounts', name: 'accounts', paths: ['src/accounts/accounts.ts'], requirements: [RULES.signUp], files: ['src/accounts/accounts.ts'] },
+    { title: 'Sessions', name: 'sessions', parent: 'accounts', paths: ['src/accounts/sessions.ts'], requirements: [RULES.session], files: ['src/accounts/sessions.ts'] },
   ],
   steering: {
     product: 'Corner shop sells tea, coffee and cups online: a catalogue with search, a cart and checkout, and customer accounts.',
@@ -229,7 +249,7 @@ const USERS_GUIDANCE = 'Who uses it, and what they need from it.'
 /** RUL-4: the point about the checkout feature's rule, and what the old spec says against it. */
 const OLD_SPEC_TITLE = 'Can guests check out without an account?'
 const OLD_SPEC_SAYS = 'Guests can check out without an account: they give an email address at checkout, and the receipt goes there.'
-const SIGNED_IN = 'Only a signed-in customer can check out.'
+const SIGNED_IN = RULES.signedIn.text
 
 /** What one test's scripted run needs to know of its project, and what the model saw. */
 interface Run {
@@ -289,7 +309,9 @@ const scopeText = (p: ReProject) =>
 const treeText = (p: ReProject) => ['The features, as a tree:', '', ...p.features.map((f) => `${f.parent ? '  ' : ''}- **${f.title}**: ${f.paths.map((x) => `\`${x}\``).join(', ')}`)].join('\n')
 
 const featureMarkdown = (f: Feature) =>
-  ['## Overview', '', `${f.title}, as the code does it today.`, '', '## Requirements', '', ...f.requirements.map((r) => `- ${r}`), '', '## Out of scope', '', 'Anything the code above does not do.'].join('\n')
+  ['## Overview', '', `${f.title}, as the code does it today.`, '', '## Requirements', '', ...f.requirements.map((r) => `- ${r.id}: ${r.text}`), '', '## Out of scope', '', 'Anything the code above does not do.'].join('\n')
+
+const evidenceOf = (f: Feature) => f.requirements.map((r) => ({ rule: r.id, path: r.path, lineFrom: r.line, quote: r.quote }))
 
 const designMarkdown = (f: Feature) =>
   [`The design of the feature document ${f.title} (\`${f.name}\`).`, '', '## Overview', '', `How ${f.title.toLowerCase()} is built.`, '', '## Components', '', ...f.files.map((x) => `- #[[file:${x}]]`), ...(f.folders ?? []).map((x) => `- #[[folder:${x}]]`)].join('\n')
@@ -339,7 +361,7 @@ function reResponder(runs: Map<string, Run>) {
     ]
     const proposals = () =>
       p.features.flatMap((f) => [
-        call('propose_document', { type: 'feature', title: f.title, name: f.name, ...(f.parent ? { parent: f.parent } : {}), markdown: featureMarkdown(f), summary: `The ${f.title} feature, from the code` }),
+        call('propose_document', { type: 'feature', title: f.title, name: f.name, ...(f.parent ? { parent: f.parent } : {}), markdown: featureMarkdown(f), evidence: evidenceOf(f), summary: `The ${f.title} feature, from the code` }),
         call('propose_document', { type: 'system_design', title: `${f.title} design`, name: `${f.name}-design`, scope: 'module', markdown: designMarkdown(f), summary: `How ${f.title} is built, linked to its code` }),
       ])
 
@@ -460,7 +482,7 @@ function newRun(p: ReProject, built: BuiltSkillProject): Run {
   }
 }
 
-/** Presses Create on each proposal of the answer, in order (parents come before their children). */
+/** Presses Create on each proposal of the answer, as they are shown: a child that is created before its parent goes under it later. */
 async function createAll(page: Page, count: number): Promise<void> {
   const proposals = answer(page).locator('[data-proposal-kind="document"]')
   await expect(proposals).toHaveCount(count, { timeout: 30_000 })
@@ -754,8 +776,8 @@ const AREAS: Array<{ area: ReProject['areas'][number]; features: Feature[]; cove
   {
     area: SHOP.areas[1]!,
     features: [
-      { title: 'Cart', name: 'cart', paths: ['src/checkout/cart.ts'], requirements: ['A cart holds at most 10 of one product.'], files: ['src/checkout/cart.ts'] },
-      { title: 'Checkout', name: 'checkout', paths: ['src/checkout/checkout.ts'], requirements: ['Only a signed-in customer can check out.'], files: ['src/checkout/checkout.ts'], folders: ['src/checkout'] },
+      { title: 'Cart', name: 'cart', paths: ['src/checkout/cart.ts'], requirements: [RULES.tenOfOne], files: ['src/checkout/cart.ts'] },
+      { title: 'Checkout', name: 'checkout', paths: ['src/checkout/checkout.ts'], requirements: [RULES.signedIn], files: ['src/checkout/checkout.ts'], folders: ['src/checkout'] },
     ],
     covered: ['Catalogue'],
   },
@@ -872,7 +894,7 @@ function areaResponder(runs: Map<string, AreaRun>) {
     const last = (tool: string) => run.results[tool]?.at(-1) ?? ''
     const proposalsOf = (features: Feature[]) =>
       features.flatMap((f) => [
-        call('propose_document', { type: 'feature', title: f.title, name: f.name, ...(f.parent ? { parent: f.parent } : {}), markdown: featureMarkdown(f), summary: `The ${f.title} feature, from the code` }),
+        call('propose_document', { type: 'feature', title: f.title, name: f.name, ...(f.parent ? { parent: f.parent } : {}), markdown: featureMarkdown(f), evidence: evidenceOf(f), summary: `The ${f.title} feature, from the code` }),
         call('propose_document', { type: 'system_design', title: `${f.title} design`, name: `${f.name}-design`, scope: 'module', markdown: designMarkdown(f), summary: `How ${f.title} is built, linked to its code` }),
       ])
     const confirmed = { mode: 'cooperative', scope: areaScope(at, true), features: areaTree(at), featureTreeConfirmed: true }
@@ -1045,19 +1067,23 @@ test.describe('BRN-2.2: Reverse engineering one area at a time, with runner cont
     await chooseAndWait(ana, 'a')
     const proposed = answer(ana).locator('[data-proposal-kind="document"]')
     await expect(proposed).toHaveCount(2)
-    await expect(proposed.nth(0)).toContainText('Cart')
-    await expect(proposed.nth(1)).toContainText('Cart design')
+    // in the order in which they were checked: the design has no evidence to compare, so it may come first
+    await expect(proposed.filter({ hasText: 'New feature document: Cart' })).toHaveCount(1)
+    await expect(proposed.filter({ hasText: 'New system design document: Cart design' })).toHaveCount(1)
     await createAll(ana, 2)
 
-    // the next feature, stopped by the person while it is written: its proposals go with the answer, its step stays saved
+    // the next feature, stopped by the person while it is written: what was proposed stays with the answer, its step stays saved
     await ask(ana, RE_NEXT)
     await expect(answer(ana)).toContainText(WRITING_CHECKOUT, { timeout: 120_000 })
     await expect.poll(async () => (await savedRun(built.projectId))?.features?.map((f: { name: string; step: string }) => `${f.name}:${f.step}`), { timeout: 60_000 }).toEqual(['Cart:done', 'Checkout:done'])
     await chat(ana).locator('[data-chat-cancel]').click()
     await expect(answer(ana)).toHaveAttribute('data-answer-status', 'canceled', { timeout: 60_000 })
-    await expect(answer(ana).locator('[data-proposal-kind]')).toHaveCount(0)
+    const stopped = answer(ana).locator('[data-proposal-kind="document"]')
+    await expect(stopped).toHaveCount(2)
+    await expect(stopped.locator('[data-proposal-apply]')).toHaveCount(2)
+    await expect(stopped.locator('[data-proposal-applied]')).toHaveCount(0)
 
-    // a new chat: "continue reverse engineering" resumes at the checkout, proposing its documents again, and not the cart's
+    // a new chat, nobody created them: "continue reverse engineering" resumes at the checkout, proposing its documents again, and not the cart's
     await chat(ana).locator('[data-chat-new]').click()
     await ask(ana, RE_RESUME)
     await answered(ana)
