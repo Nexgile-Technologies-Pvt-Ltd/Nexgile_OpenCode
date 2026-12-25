@@ -51,7 +51,7 @@ const FENCE_LANGUAGE: Record<string, string> = {
   cs: 'csharp', swift: 'swift', scala: 'scala', dart: 'dart', rb: 'ruby', php: 'php',
   c: 'c', h: 'c', cc: 'cpp', cpp: 'cpp', cxx: 'cpp', hpp: 'cpp', m: 'objectivec', mm: 'objectivec',
   sh: 'bash', bash: 'bash', zsh: 'bash', fish: 'fish', ps1: 'powershell',
-  graphql: 'graphql', gql: 'graphql', proto: 'protobuf', html: 'html', css: 'css', scss: 'scss',
+  graphql: 'graphql', gql: 'graphql', graphqls: 'graphql', gqls: 'graphql', proto: 'protobuf', html: 'html', css: 'css', scss: 'scss',
   less: 'less', json: 'json', jsonc: 'jsonc', yaml: 'yaml', yml: 'yaml', toml: 'toml', xml: 'xml',
   vb: 'vb', cshtml: 'razor', vbhtml: 'razor', razor: 'razor', aspx: 'html', ascx: 'html', master: 'html', xaml: 'xml',
   config: 'xml', settings: 'xml', resx: 'xml', edmx: 'xml', csproj: 'xml', vbproj: 'xml', fsproj: 'xml', sqlproj: 'xml', props: 'xml', targets: 'xml', slnx: 'xml', slnf: 'json',

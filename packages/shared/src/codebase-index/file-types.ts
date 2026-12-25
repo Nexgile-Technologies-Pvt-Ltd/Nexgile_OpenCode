@@ -135,7 +135,7 @@ export const FILE_TYPES: readonly FileType[] = [
   { language: 'Protocol Buffers', group: 'source', extensions: ['proto'], index: true, graph: 'protobuf' },
   // The messages of a standard (S1AP, LDAP, X.509), and what a device says over SNMP
   { language: 'ASN.1', group: 'source', extensions: ['asn1', 'asn', 'mib'], index: true },
-  { language: 'GraphQL', group: 'source', extensions: ['graphql', 'gql'], index: true },
+  { language: 'GraphQL', group: 'source', extensions: ['graphql', 'gql', 'graphqls', 'gqls'], index: true },
   // ── pages ─────────────────────────────────────────────────────────────────
   { language: 'HTML', group: 'page', extensions: ['html', 'htm'], index: true, graph: 'html' },
   { language: 'HTML template', group: 'page', extensions: ['tmpl', 'gohtml'], index: false, graph: 'html' },
@@ -188,6 +188,10 @@ export const FILE_TYPES: readonly FileType[] = [
   { language: '.NET resources', group: 'data', extensions: ['resx'], index: true },
   { language: 'Entity Framework model', group: 'data', extensions: ['edmx'], index: true },
   { language: 'Java properties', group: 'data', extensions: ['properties'], index: true, graph: 'properties' },
+  // Which classes Spring starts by itself (`spring.factories`, `….AutoConfiguration.imports`) and which ones the client of AWS runs
+  // around each call: nothing in the code names these classes. The files of `META-INF/services` say the same without an
+  // extension (`file-rules.ts`)
+  { language: 'Java registration', group: 'data', extensions: ['factories', 'imports'], names: ['execution.interceptors'], index: true },
   {
     language: 'Salesforce metadata',
     group: 'data',

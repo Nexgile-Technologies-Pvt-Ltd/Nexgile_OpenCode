@@ -149,6 +149,12 @@ const SOLUTION_RE = /_\d+(?:_\d+){1,3}(?:_managed)?\.zip$/
 /** An update set of ServiceNow, and the contents of a table of SAP, by the names that their exports give them. */
 const EXPORT_RE = /^sys_remote_update_set.*\.xml$|\.tabu\.json$/
 
+/**
+ * Which classes of a Java system stand for an interface: a file with the interface's full name, `META-INF/services/java.sql.Driver`.
+ * Nothing in the code names these classes, and the name's last part is no extension.
+ */
+const JAVA_SERVICES_RE = /(?:^|\/)META-INF\/services\/[A-Za-z_$][\w$.]*$/
+
 /** Whether a decision table of Drools can be in a file with this ending. */
 export const canHoldDecisionTable = (relPath: string): boolean => /\.(?:xlsx|csv)$/i.test(relPath)
 
@@ -159,7 +165,7 @@ export function classifyName(relPath: string, generated: GeneratedNames = 'minif
   if (LOCK_FILENAMES.has(base)) return 'lock_file'
   if (MAP_OR_SNAPSHOT_RE.test(base)) return 'generated'
   if (generated === 'all' ? GENERATED_NAME_RE.test(base) : generated === 'minified' && MINIFIED_RE.test(base)) return 'generated'
-  if (INDEXED_FILENAMES.has(base)) return 'indexed'
+  if (INDEXED_FILENAMES.has(base) || JAVA_SERVICES_RE.test(relPath)) return 'indexed'
   if (isMetadataWithoutRules(base)) return 'ignored'
   const ext = fileExtension(base)
   if (INDEXED_EXTENSIONS.has(ext)) return TEMPLATE_EXTENSIONS.has(ext) && SECRET_NAME_RE.test(base.slice(0, -ext.length - 1)) ? 'ignored' : 'indexed'

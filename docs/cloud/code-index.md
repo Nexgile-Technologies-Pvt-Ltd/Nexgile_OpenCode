@@ -63,6 +63,9 @@ features (today: agent drafts of a spec's design) and `#codebase` in a cloud ses
   the builds of Scala (`.sbt`), `Dockerfile` and `Makefile` also with something behind the name (`Dockerfile.mme`), systemd's units (`.service`, `.timer`,
   `.socket`), templates of Helm and of install scripts (`.tpl`, `.template`), an application of Erlang (`.app.src`), and the messages of
   a standard in ASN.1 (`.asn1`, `.asn`, `.mib`). A target of Bazel, a message of ASN.1 and a function of Erlang are found by their names.
+- What starts the classes of a Java system that no code names: Spring's `spring.factories` and `….AutoConfiguration.imports`, the files
+  of `META-INF/services`, and `execution.interceptors` of AWS's client. And the schema of a GraphQL API, `.graphqls` and `.gqls` as
+  `.graphql`.
 - Mainframes and IBM i (CIX-6): COBOL (`.cbl`, `.cob`, `.cobol`, `.cpy`), JCL (`.jcl`, and `.prc` when it holds a procedure of
   jobs), PL/I (`.pli`, `.pl1`, and `.inc` when it holds PL/I), RPG (`.rpg`, `.rpgle`, `.sqlrpgle`, `.rpgleinc`,
   `.rpginc`), CL (`.clle`, `.clp`), REXX (`.rexx`, `.rex`), the exports of a service program (`.bnd`, `.binder`), assembler (`.asm`, `.hlasm`, `.mac`), the maps of CICS screens (`.bms`), IBM i's file descriptions (`.dds`), and
