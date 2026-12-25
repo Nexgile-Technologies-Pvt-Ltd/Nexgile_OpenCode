@@ -171,6 +171,18 @@ function around({ number, isMoney, isWhole }: Found): [string, string, string] {
   return [say(value - 1n), say(value), say(value + 1n)];
 }
 
+const digitsOf = (written: string) => written.replace(/\D/g, '');
+
+/**
+ * Whether a value can stand beside this number of the rule: not beside the code of an answer (`HTTP 400`), the number of a
+ * port or a part of a name. `written` is the number as the rule writes it, with its unit or without.
+ */
+export function isAmountOf(rule: string): (written: string) => boolean {
+  const text = rule.replace(/\s+/g, ' ').trim();
+  const amounts = new Set(numbersIn(text).map((n) => digitsOf(text.slice(n.from, n.to))));
+  return (written) => amounts.has(digitsOf(written));
+}
+
 /** What is counted, behind a number that no word of comparison follows: `10 minutes`, and not `60 and` or `0.01 when`. */
 const COUNTED = new RegExp(
   `^\\s?%|^\\s(?!(?:${[
