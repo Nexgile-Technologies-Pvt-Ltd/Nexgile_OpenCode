@@ -104,6 +104,73 @@ describe.each([...KINDS])('%s', (kind: Kind) => {
     expect(JSON.stringify([answer, notices])).not.toContain(own)
   })
 
+  describe('an error that repeats the question', () => {
+    // The words say what an error could say: a token, a model that is gone, a filter
+    const letter = 'I am Zoë "Zo" Example.\nMy token has expired, the model has been retired, and the content filter of my machine <M-20> is old. Refund INV-10420, please.'
+    const asked = () => request({
+      awaySince: new Date(Date.parse('2027-01-31T08:00:00.000Z')),
+      messages: [
+        { role: 'user', text: `<data-input>\n${JSON.stringify({ letter }, null, 2)}\n</data-input>` },
+        { role: 'assistant', text: '', toolCalls: [{ callId: 'call_1', name: 'get-invoice', input: { invoiceId: 'INV-10420' } }], vendor: null },
+        { role: 'tool', callId: 'call_1', name: 'get-invoice', text: 'invoice INV-10420 of Zoë Example, Lime Street 5 in Leipzig, 80.00 EUR', isError: false },
+      ],
+      tools: [REFUND_TOOL],
+    })
+    /** The request as this kind sends it. */
+    const sent = async (): Promise<string> => {
+      vendors.reset()
+      await make().client.call(asked())
+      return JSON.stringify(modelRequests()[0]!.body)
+    }
+    const OF_THE_QUESTION = /Zo[eë\\&]|Example|expired|retired|10420|Lime|Leipzig|M-20/
+    const HTML: Record<string, string> = { '"': '&quot;', '<': '&lt;', '>': '&gt;', 'ë': '&#235;' }
+    const ways: Array<[string, (body: string) => string]> = [
+      ['as it was sent', body => body],
+      ['as JSON in JSON', body => JSON.stringify([{ type: 'missing', input: body }])],
+      ['with every sign that is not English as a number', body => body.replaceAll('ë', '\\u00eb')],
+      ['as a page', body => `<p>${body.replaceAll(/["<>ë]/g, sign => HTML[sign]!)}</p>`],
+      ['a piece from its middle', body => body.slice(body.indexOf('I am Zo') + 5, body.indexOf('has been retired') + 11)],
+      ['the end of a result', () => 'the text is "Lime Street 5 in Leipzig, 80.00'],
+      ['one number', () => 'Unknown item inv-10420!'],
+    ]
+
+    test.each(ways)('%s: the operators read what happened and nothing of the question, and the record has it whole', async (_, write) => {
+      const words = write(await sent())
+      for (const [status, code, says] of [[401, 'not_allowed', 'The key or the role'], [404, 'bad_request', null], [500, 'server_error', 'has not answered since']] as const) {
+        vendors.reset()
+        const plan = { kind: 'error', status, message: `Cannot read it: ${words}` } as const
+        vendors.plan(plan, plan, plan)
+        const { client, notices } = make()
+        const answer = failed(await client.call(asked()))
+        expect([status, answer.code]).toEqual([status, code])
+        expect(answer.message).toContain('Cannot read it: ')
+        expect(notices.map(({ message }) => message)).toEqual(says === null ? [] : [expect.stringContaining(says)])
+        for (const { message } of notices) {
+          expect(message).toContain('Its answer repeats a part of the question, so it is not shown here.')
+          expect(message).not.toMatch(OF_THE_QUESTION)
+        }
+      }
+    })
+
+    test('the vendor says itself that the model is gone: that counts, beside the question', async () => {
+      const body = await sent()
+      vendors.reset()
+      vendors.plan({ kind: 'error', status: 404, message: `model_not_found for ${body}` })
+      const { client, notices } = make()
+      expect(failed(await client.call(asked())).code).toBe('model_gone')
+      expect(notices).toHaveLength(1)
+      expect(JSON.stringify(notices)).not.toMatch(OF_THE_QUESTION)
+    })
+
+    test('words of the vendor that only sound like the letter stay for the operators', async () => {
+      const said = 'Your token has no access to this model. Your credit balance is too low.'
+      vendors.plan({ kind: 'error', status: 403, message: said })
+      const { client, notices } = make()
+      expect(failed(await client.call(asked())).code).toBe('not_allowed')
+      expect(notices[0]!.message).toContain(said)
+    })
+  })
+
   test('429: waits as long as the vendor asks, and then the answer comes', async () => {
     vendors.plan({ kind: 'error', status: 429, code: 'rate_limit_error', headers: { 'retry-after': '7' } })
     const { client, clock } = make()

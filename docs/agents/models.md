@@ -125,6 +125,16 @@ A vendor refuses a request for good when a part of it breaks its rules, and what
 
 Messages of vendors sometimes repeat the key. The Runtime takes the keys of the connection, the login of the proxy and the parts of a Google key out of each message, also in the forms that they have in an address, in JSON and in Base64. A test sends every kind of failure with the keys in it and searches all outputs.
 
+## A vendor that repeats the question
+
+Some servers put a part of the request, or all of it, into the message of an error. One that is built with FastAPI names [the input that it did not like](https://fastapi.tiangolo.com/tutorial/handling-errors/), when nobody has changed that. The words of a customer can stand in it then.
+
+- **The record of the run** keeps the message, encrypted with the key of the case like everything else that was said there.
+- **The entry for the operators** says what happened. When the message repeats something of the question, it says so in place of the message. What the vendor says itself, such as "Your credit balance is too low", stands there.
+- **The kind of the failure** comes from the words of the vendor alone. A letter that says "my token has expired" does not make `not_allowed` of it.
+
+What counts as repeated: four words in the same order as in the question, or a single number or address from it. A name that a vendor writes alone is not found.
+
 ## Proxy and certificates
 
 Every call of the Runtime goes through one network part, which knows the customer's proxy and certificate authorities, also for a proxy that opens TLS with a certificate of its own. The addresses of the machine itself and the addresses where a cloud machine asks for its role are never sent to the proxy. A server with a certificate that nobody trusts gets no key: the connection ends before the request.

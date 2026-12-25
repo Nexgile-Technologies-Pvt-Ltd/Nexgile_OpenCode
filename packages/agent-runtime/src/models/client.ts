@@ -19,6 +19,7 @@ import { KeyProblem, vendorCall, type VendorCall } from './kinds.ts'
 import { fromPi, toPi } from './messages.ts'
 import { listedModel, type ListedModel } from './price-list.ts'
 import { costOf, highestCostOf, type ModelPrices } from './prices.ts'
+import { withoutQuestion } from './repeated.ts'
 import { SecretMissing, type SecretSource } from '../secrets/local.ts'
 import { withoutSecrets } from '../secrets/without.ts'
 import { ownPrices, type ConnectionSettings, type ModelChoice, type ModelSettings } from './settings.ts'
@@ -72,6 +73,14 @@ interface Chosen {
 
 type Failed = Extract<ModelAnswer, { kind: 'failed' }>
 
+/** What the caller of `once` learns beside the answer. */
+interface AboutCall {
+  /** Nothing at all came until its time was over. */
+  isSilent: boolean
+  /** What the operators may read of a failure. Its message is for the record of the run, and can repeat what stands in the case. */
+  forOperators: string
+}
+
 export function createModelClient(parts: ModelClientParts): ModelClient {
   const google = parts.google ?? googleAccess({ fetch: parts.network.fetch, clock: parts.clock })
   const random = parts.random ?? Math.random
@@ -112,8 +121,8 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
   /** `goesOn`: the reserve model may answer in its place. */
   async function withRepeats(request: ModelRequest, chosen: Chosen, tries: ModelTry[], signal?: AbortSignal): Promise<{ answer: ModelAnswer; goesOn: boolean; isStopped?: true }> {
     const begun = parts.clock.now()
-    const isAwayNow = async (answer: Failed) => {
-      await noteAway(request, chosen, begun, answer)
+    const isAwayNow = async (answer: Failed, words: string) => {
+      await noteAway(request, chosen, begun, words)
       return { answer, goesOn: true }
     }
     for (let count = 1; ; count++) {
@@ -124,7 +133,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
       } catch {
         return { answer: failed('stopped', chosen, 'Nobody can say now whether it is allowed, so nothing was sent.', tries), goesOn: false, isStopped: true }
       }
-      const about = { isSilent: false }
+      const about: AboutCall = { isSilent: false, forOperators: '' }
       const answer = await once(request, chosen, tries, about, signal)
       if (answer.kind === 'answer' || !MAY_PASS.has(answer.code)) {
         away.delete(keyOf(chosen))
@@ -132,22 +141,23 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
         return { answer, goesOn: false }
       }
       // A vendor that takes a question and says nothing costs minutes of the step. Whoever waits longer than here may ask it again
-      if (about.isSilent || count >= MOST_TRIES) return isAwayNow(answer)
+      if (about.isSilent || count >= MOST_TRIES) return isAwayNow(answer, about.forOperators)
       const wait = answer.retryAfterMs ?? WAITS_MS[count - 1]! * (0.75 + random() * 0.5)
-      if (wait > LONGEST_WAIT_MS) return isAwayNow(answer)
+      if (wait > LONGEST_WAIT_MS) return isAwayNow(answer, about.forOperators)
       await pause(parts.clock, wait, signal)
     }
   }
 
-  /** One request to one vendor. `about.isSilent`: nothing at all came until its time was over. */
-  async function once(request: ModelRequest, chosen: Chosen, tries: ModelTry[], about: { isSilent: boolean }, signal?: AbortSignal): Promise<ModelAnswer> {
+  /** One request to one vendor. */
+  async function once(request: ModelRequest, chosen: Chosen, tries: ModelTry[], about: AboutCall, signal?: AbortSignal): Promise<ModelAnswer> {
     const ended = new AbortController()
     const both = signal ? AbortSignal.any([signal, ended.signal]) : ended.signal
     const seen: { status: number | null; retryAfterMs: number | null; networkError: string | null; tooLarge: string | null } = { status: null, retryAfterMs: null, networkError: null, tooLarge: null }
-    const fail = async (code: ModelFailure, said: string, usage: ModelUsage | null = null): Promise<Failed> => {
+    const fail = async (code: ModelFailure, said: string, usage: ModelUsage | null = null, repeatsQuestion = false): Promise<Failed> => {
       const answer = failed(code, chosen, said, tries, usage, seen.retryAfterMs)
+      about.forOperators = repeatsQuestion ? `${sentenceFor(code, placeOf(chosen), '')} Its answer repeats a part of the question, so it is not shown here.` : answer.message
       if (code === 'model_gone' || code === 'not_allowed' || code === 'not_set_up') {
-        await tell({ areaId: request.areaId, code, about: placeOf(chosen), message: answer.message })
+        await tell({ areaId: request.areaId, code, about: placeOf(chosen), message: about.forOperators })
       }
       return answer
     }
@@ -230,6 +240,8 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     }
 
     const text = withoutSecrets(seen.tooLarge ?? [answer.errorMessage ?? '', seen.networkError ?? ''].filter(one => one !== '').join(' '), secrets)
+    // A word of a customer, such as "expired", does not say why the vendor said no
+    const own = withoutQuestion(text, request)
     const bedrock = answer.diagnostics?.find(one => one.type === 'bedrock_response_failure')?.details
     if (typeof bedrock?.status === 'number' && pieces === 0) seen.status = bedrock.status
     const code: ModelFailure =
@@ -240,7 +252,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
           : failureOf({
               status: seen.status,
               code: typeof bedrock?.errorCode === 'string' ? bedrock.errorCode : null,
-              text,
+              text: own.words,
               stopReason: answer.rawStopReason ?? null,
               begun: pieces > 0 && (answer.content.length > 0 || counted.usage !== 'none'),
             })
@@ -249,7 +261,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     const within = late === 'first' ? chosen.connection.firstAnswerWithin : chosen.connection.nextPieceWithin
     // The vendor did work as soon as it sent a piece of an answer, and it may count that work
     const paid = code === 'broken_answer' || (code === 'filtered' && pieces > 0)
-    return fail(code, late ? `Nothing came for ${within} seconds.` : text, paid ? usage : null)
+    return late ? fail(code, `Nothing came for ${within} seconds.`, paid ? usage : null) : fail(code, text, paid ? usage : null, own.repeats)
 
     function watch(which: 'first' | 'next', seconds: number): ReturnType<typeof setTimeout> {
       return setTimeout(() => {
@@ -316,7 +328,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
   }
 
   /** Nobody has to do anything for the cases that wait, but somebody can ask the vendor. So it is told also while the reserve does the work. */
-  async function noteAway({ areaId, awaySince }: ModelRequest, chosen: Chosen, begun: Date, answer: Failed): Promise<void> {
+  async function noteAway({ areaId, awaySince }: ModelRequest, chosen: Chosen, begun: Date, words: string): Promise<void> {
     const key = keyOf(chosen)
     const known = away.get(key) ?? { since: begun, told: new Map<string, number>() }
     away.set(key, known)
@@ -325,7 +337,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
     if (parts.clock.now().getTime() - known.since.getTime() < AWAY_MS) return
     const { connection, model } = placeOf(chosen)
     const since = `${known.since.toISOString().slice(0, 16).replace('T', ' ')} UTC`
-    const message = `The model "${model}" of the connection "${connection}" has not answered since ${since}. What waits for it goes on by itself when it answers again. ${answer.message}`
+    const message = `The model "${model}" of the connection "${connection}" has not answered since ${since}. What waits for it goes on by itself when it answers again. ${words}`
     await tell({ areaId, code: 'away', about: { connection, model }, message }, known.told)
   }
 
