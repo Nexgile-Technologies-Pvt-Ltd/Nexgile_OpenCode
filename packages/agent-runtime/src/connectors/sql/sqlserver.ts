@@ -202,8 +202,6 @@ export function namesInQuery(parts: ReadonlyArray<string | { parameter: string }
 
 /** The longest time until a database has let the account in. */
 const CONNECT_MS = 5_000
-/** How long the end of a read at the server is waited for. */
-const CANCEL_MS = 2_000
 
 export async function openSqlServer(settings: SqlSettings, password: string, signal: AbortSignal): Promise<Session> {
   signal.throwIfAborted()
@@ -384,16 +382,9 @@ class SqlServerSession implements Session {
       clearTimeout(timer)
       signal.removeEventListener('abort', abort)
       if (this.usable) await this.run('if @@trancount > 0 rollback transaction', [], true).catch(() => { this.usable = false })
-      else this.stopAtServer(done)
+      // the server ends what a connection does as soon as the connection is closed
+      else this.connection.close()
     }
-  }
-
-  /** Asks the server to end what this session does, and ends the connection when it has. */
-  private stopAtServer(done: Promise<unknown>): void {
-    this.connection.cancel()
-    const end = () => this.connection.close()
-    const timer = setTimeout(end, CANCEL_MS)
-    void done.catch(() => {}).finally(() => (clearTimeout(timer), end()))
   }
 
   /** A new session on the same connection: what the last read set is gone, also the person. */
