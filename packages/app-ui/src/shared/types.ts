@@ -1532,7 +1532,7 @@ export interface ElectronAPI {
     /** THR-07: Remember this: What went wrong?'s fact goes to the project chat as the person's message, once. */
     rememberInsights(workspaceId: string, projectIdOrSlug: string, threadId: string, text: string): Promise<import('@nexgile/shared/threads/types').ThreadRecord>
     /** THR-15: a button on a thread's PR card; Review PR returns the address to open. */
-    prAction(workspaceId: string, projectIdOrSlug: string, threadId: string, action: import('@nexgile/shared/threads/pull-requests').ThreadPrButton): Promise<{ openUrl?: string; pr?: import('@nexgile/shared/threads/types').ThreadPr }>
+    prAction(workspaceId: string, projectIdOrSlug: string, threadId: string, action: import('@nexgile/shared/threads/pull-requests').ThreadPrButton): Promise<{ openUrl?: string; asked?: true; pr?: import('@nexgile/shared/threads/types').ThreadPr }>
     /** THR-16: a PR card's switch: `watch` (Tell the thread about failing checks and review comments) or `mergeWhenReady`. */
     setPrSwitch(workspaceId: string, projectIdOrSlug: string, threadId: string, name: 'watch' | 'mergeWhenReady', on: boolean): Promise<import('@nexgile/shared/threads/types').ThreadRecord>
     /** THR-20: Copy wake link: the link a script opens to start a run of the project's scheduled task. */

@@ -11,7 +11,8 @@ import { useTranslation } from 'react-i18next'
 import type { ProjectThreadsState } from '@nexgile/shared/threads/types'
 import { requestNumber, threadPrStatusKeys } from '@nexgile/shared/threads/pull-requests'
 import { pullRequestRows } from '@nexgile/shared/threads/pr-watch'
-import { ThreadPrBadgeView, ThreadPrButtons, threadPrAction } from './ThreadPrControls'
+import { ThreadPrBadgeView, ThreadPrButtons } from './ThreadPrControls'
+import { threadPrAction } from './thread-pr-action'
 import { useOpenThreadPane } from './useOpenThreadPane'
 
 export function ProjectPullRequests({ workspaceId, projectSlug, state }: { workspaceId: string; projectSlug: string; state: ProjectThreadsState }) {

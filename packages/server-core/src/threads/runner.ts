@@ -280,6 +280,8 @@ export type ThreadEventType = 'thread_message' | 'budget_reached' | 'waiter_not_
 /** THR-15: what a PR button did: **Review PR** gives the address the page opens. */
 export interface ThreadPrActionResult {
   openUrl?: string
+  /** The thread was sent the instruction and does it in its chat: nothing has happened to the pull request yet. */
+  asked?: true
   pr?: ThreadPr
 }
 
@@ -2713,7 +2715,7 @@ export class ThreadRunner {
     if (action === 'merge_it') setThreadMergeGrant(thread.sessionId, { pr: pr.number, until: Date.now() + THREAD_MERGE_GRANT_MS })
     if (this.wake(workspaceId, project, thread, instruction)) await this.turnStarted(threadId)
     this.host.log?.info(`[threads] ${project.config.slug}: ${action} sent to thread ${threadId} for #${pr.number}`)
-    return {}
+    return { asked: true }
   }
 
   /** THR-13: **Create PR** in each other repository of the thread with its branch pushed and no PR yet. */

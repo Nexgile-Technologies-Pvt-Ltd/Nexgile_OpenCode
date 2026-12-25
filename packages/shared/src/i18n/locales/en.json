@@ -30158,6 +30158,8 @@
   "threads.pause.resumedLine": "The workstream was resumed: queued threads start, and the coordinator goes on with what waited.",
   "threads.pause.stopped": "Stopped when the workstream was paused.",
   "threads.pr.actionFailed": "That pull request button did not work",
+  "threads.pr.asked": "The thread was asked and is on it",
+  "threads.pr.askedHint": "Its card changes when it is done. You can follow it in the thread's chat.",
   "threads.pr.azureTitle": "Pull request !{{pr}}",
   "threads.pr.badge.approved": "Approved",
   "threads.pr.badge.changesRequested": "Changes requested",

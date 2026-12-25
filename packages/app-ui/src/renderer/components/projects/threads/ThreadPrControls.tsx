@@ -6,7 +6,6 @@
 
 import * as React from 'react'
 import { useState } from 'react'
-import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, GitMerge, GitPullRequest, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -18,6 +17,7 @@ import { threadState } from '@nexgile/shared/threads/state'
 import { requestHostName, threadPrButtonKeys, threadPrButtons, threadPrLabelKeys, threadPrStatusKeys, type ThreadPrButton } from '@nexgile/shared/threads/pull-requests'
 import { THREAD_PR_BADGE_KEYS, isPrWatched, threadPrBadge, type ThreadPrBadge } from '@nexgile/shared/threads/pr-watch'
 import { prNewsText } from './pr-news-text'
+import { cleanError } from './thread-pr-action'
 
 type BadgeColor = 'success' | 'warning' | 'destructive' | 'default' | 'muted'
 
@@ -43,35 +43,6 @@ export function ThreadPrBadgeView({ pr }: { pr: Pick<ThreadPr, 'number' | 'state
       {t(key, { pr: pr.number, badge: t(THREAD_PR_BADGE_KEYS[badge]) })}
     </Info_Badge>
   )
-}
-
-function cleanError(err: unknown): string {
-  const message = err instanceof Error ? err.message : String(err)
-  return message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
-}
-
-/**
- * THR-15: a button of a thread's pull request. **Review PR** opens the address the app gives back
- * (only a PR's https address); the others act in the app. **Create PR** says which one it opened: its
- * card stands below the thread's last report, often far from the button that was pressed.
- */
-export async function threadPrAction(action: ThreadPrButton, workspaceId: string, projectSlug: string, threadId: string, t: TFunction): Promise<void> {
-  try {
-    const result = await window.electronAPI.threads.prAction(workspaceId, projectSlug, threadId, action)
-    if (result.openUrl) await window.electronAPI.openUrl(result.openUrl)
-    if (action === 'create_pr' && result.pr) {
-      const { number, url } = result.pr
-      toast.success(t('threads.pr.created', { requestTitle: t(threadPrLabelKeys(url).title, { pr: number }) }), {
-        description: t('threads.pr.createdHint'),
-        action: {
-          label: t(threadPrButtonKeys('review_pr', url).label),
-          onClick: () => { void threadPrAction('review_pr', workspaceId, projectSlug, threadId, t) },
-        },
-      })
-    }
-  } catch (err) {
-    toast.error(t('threads.pr.actionFailed'), { description: cleanError(err) })
-  }
 }
 
 /** THR-15: the buttons a thread's PR shows now (`threadPrButtons`); one runs at a time. */

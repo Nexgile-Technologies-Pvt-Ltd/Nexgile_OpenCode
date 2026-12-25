@@ -236,7 +236,7 @@ describe('the PR card', () => {
     github.prs[0]!.statusCheckRollup = [{ status: 'COMPLETED', conclusion: 'FAILURE' }]
     github.prs[0]!.mergeable = 'CONFLICTING'
     await expect(runner.prAction('ws', project.id, th.id, 'fix_ci')).rejects.toThrow('no longer on the thread\'s card')
-    await runner.prAction('ws', project.id, th.id, 'merge_it')
+    expect(await runner.prAction('ws', project.id, th.id, 'merge_it')).toEqual({ asked: true })
     expect(sessions.sent.get('s1')!.at(-1)).toContain('Merge pull request #1 now with `gh pr merge 1`')
     expect(threadState(get(project.slug, th.id))).toBe('working')
     sessions.end('s1', 'It conflicts with main, so I did not merge it.')
