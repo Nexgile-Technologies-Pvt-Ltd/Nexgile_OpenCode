@@ -156,16 +156,21 @@ export class StoredReleases implements Releases {
       if (missing.models.length > 0) return { kind: 'refused', reason: 'missing_models', names: missing.models, message: `The settings of this area name no model for ${listed(missing.models, 'the role', 'the roles')}, which this release uses.` }
       if (refusals.length > 0) return { kind: 'refused', reason: 'tests_not_passed', reasons: refusals, message: `The tests of ${release.package} ${release.version} do not allow it here. ${refusals.map(({ message }) => message).join(' ')}` }
       // Pressed twice, or two people wanted the same
-      if ((await getActiveRelease(tx, release.package))?.releaseId === releaseId) return { kind: 'active', release: (await getRelease(tx, releaseId))!, before: release, missing, warnings: [] }
+      const isThere = async (): Promise<ActivateResult> => ({ kind: 'active', release: (await getRelease(tx, releaseId))!, before: release, missing, warnings: [] })
+      if ((await getActiveRelease(tx, release.package))?.releaseId === releaseId) return isThere()
       // One that was retired comes back: in a hurry, nobody has to look for a second button
-      const state = (await getRelease(tx, releaseId))?.state
-      if (state === 'retired') await setReleaseState(tx, releaseId, 'installed', reason)
+      const wasRetired = await setReleaseState(tx, releaseId, 'installed', reason, 'retired')
       const result = await activateRelease(tx, { releaseId, instead: before, by: by.actor.kind === 'system' ? 'system' : by.actor.id, reason, at: clock.now() })
       if (!result.isActive) {
-        if (state !== 'installed' && state !== 'retired') return state === 'revoked' ? refusedAsRevoked(release) : NOT_FOUND
+        // The other one was faster by a moment
+        if (result.activeReleaseId === releaseId) return isThere()
+        const found = await getRelease(tx, releaseId)
+        if (!found) return NOT_FOUND
+        // Its key was revoked since the look at the beginning
+        if (found.state === 'revoked') return refusedAsRevoked(found)
         const now = result.activeReleaseId === null ? null : await getRelease(tx, result.activeReleaseId)
         // It was retired and stays so: nothing of this transaction may hold
-        if (state === 'retired') await setReleaseState(tx, releaseId, 'retired', release.stateReason ?? '')
+        if (wasRetired) await setReleaseState(tx, releaseId, 'retired', release.stateReason ?? '')
         return { kind: 'refused', reason: 'another_is_active', active: now, message: now ? `Somebody else has activated ${now.package} ${now.version} in the meantime. Look at it, and decide again.` : 'Somebody else has changed the active release in the meantime. Look at it, and decide again.' }
       }
       await followRelease(tx, release.package, pkg, clock.now())
@@ -198,8 +203,8 @@ export class StoredReleases implements Releases {
     const wasActive = await deactivateRelease(tx, release.id)
     if (wasActive) await followRelease(tx, release.package, null, clock.now())
     const openRuns = await countOpenRuns(tx, release.id)
-    // another program may be faster
-    if (await setReleaseState(tx, release.id, 'retired', reason)) {
+    // Another program may be faster. One whose key is revoked stays so, and only is not the active one any more
+    if ((await setReleaseState(tx, release.id, 'retired', reason, 'installed')) || wasActive) {
       await addAreaEvent(tx, clock, { type: 'release.retired', v: 1, actor, details: { releaseId: release.id, package: release.package, version: release.version, wasActive, openRuns, reason } })
     }
     return { wasActive, openRuns }
@@ -220,8 +225,10 @@ export class StoredReleases implements Releases {
         const { wasActive, openRuns } = await this.retireIn(tx, release, { kind: 'system' }, 'It was taken back in Studio.')
         if (!wasActive) continue
         const { id, package: name, version } = release
-        const open = openRuns === 0 ? 'No run of it is open.' : `${openRuns} ${openRuns === 1 ? 'run of it is open and goes' : 'runs of it are open and go'} on.`
-        await addTrouble(tx, { code: 'release.taken_back', about: { release: id, package: name, version }, message: `${name} ${version} was taken back in Studio. Nothing new starts with it. ${open} Activate another version. If you know better, you can activate this one again.`, at: clock.now() })
+        // Nobody can activate one again whose key is revoked, and its open runs wait for an operator
+        const isTrusted = release.state !== 'revoked'
+        const open = openRuns === 0 ? 'No run of it is open.' : `${openRuns} ${openRuns === 1 ? `run of it is open and ${isTrusted ? 'goes on' : 'waits'}` : `runs of it are open and ${isTrusted ? 'go on' : 'wait'}`}.`
+        await addTrouble(tx, { code: 'release.taken_back', about: { release: id, package: name, version }, message: `${name} ${version} was taken back in Studio. Nothing new starts with it. ${open} Activate another version.${isTrusted ? ' If you know better, you can activate this one again.' : ''}`, at: clock.now() })
         wereActive.push(release)
       }
     }, 'releases.take_back')

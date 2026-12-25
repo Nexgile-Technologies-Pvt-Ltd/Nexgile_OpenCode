@@ -165,9 +165,14 @@ export async function listReleasesInUse(tx: AreaTx): Promise<ReleaseInUse[]> {
     order by a.release_id is null, r.package, r.installed_at desc, r.id`)
 }
 
-/** False: there is no such release, or this is its state already. */
-export async function setReleaseState(tx: AreaTx, releaseId: string, state: ReleaseState, reason: string): Promise<boolean> {
-  return (await sqlOf(tx)`update releases set state = ${state}, state_reason = ${reason} where area_id = ${tx.area} and id = ${releaseId} and state <> ${state} returning id`).length > 0
+/**
+ * False: there is no such release, or this is its state already, or `from` is not. A person says from which state they lead it to another one:
+ * at that very moment its key may be revoked, and what they do must not take that away.
+ */
+export async function setReleaseState(tx: AreaTx, releaseId: string, state: ReleaseState, reason: string, from: ReleaseState | null = null): Promise<boolean> {
+  return (await sqlOf(tx)`
+    update releases set state = ${state}, state_reason = ${reason}
+    where area_id = ${tx.area} and id = ${releaseId} and state <> ${state} and (${from}::text is null or state = ${from}) returning id`).length > 0
 }
 
 /** The same files with the signature of another key, after the first one was revoked. */

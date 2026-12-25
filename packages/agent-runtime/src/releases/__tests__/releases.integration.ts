@@ -160,6 +160,17 @@ describe('activate', () => {
     expect((await events()).filter(({ type }) => type === 'release.activated')).toHaveLength(2)
   })
 
+  test('two operators who want the same release at the same moment both have it, and it is written down once', async () => {
+    await connect()
+    const [one, two] = await Promise.all(['1.0.0', '1.1.0'].map(async (version) => (await installed(await testRelease(key, { version }))).release))
+    await releases.activate({ areaId: area, releaseId: one!.id, ...by })
+    for (const wanted of [two!, one!, two!, one!]) {
+      const results = await Promise.all(Array.from({ length: 4 }, () => releases.activate({ areaId: area, releaseId: wanted.id, ...by })))
+      expect(results.map((result) => (result.kind === 'refused' ? result.message : result.release.id))).toEqual(Array(4).fill(wanted.id))
+    }
+    expect((await events()).filter(({ type }) => type === 'release.activated')).toHaveLength(5)
+  })
+
   test('stepping back is the same with an older release, also with one that was retired', async () => {
     await connect()
     const [old, young] = await Promise.all(['1.0.0', '1.1.0'].map(async (version) => (await installed(await testRelease(key, { version }))).release))
@@ -321,6 +332,46 @@ describe('keys', () => {
     expect(await releases.followKeys(area)).toMatchObject({ takenBack: [], trustedAgain: expect.arrayContaining([expect.objectContaining({ id: release.id })]) })
     expect((await inArea((tx) => getRelease(tx, release.id)))!.state).toBe('installed')
     expect(await stops()).toEqual([])
+  })
+
+  test('a release whose key is revoked stays revoked, also when Studio takes it back as well, and nobody can activate it', async () => {
+    await connect()
+    const { release } = await installed(await testRelease(key))
+    await releases.activate({ areaId: area, releaseId: release.id, ...by })
+    const after = releasesWith([{ ...key.trust, state: 'revoked' }])
+    await after.followKeys(area)
+    expect((await after.takeBack(area, [release.digest])).map(({ id }) => id)).toEqual([release.id])
+    expect(await inArea((tx) => getRelease(tx, release.id))).toMatchObject({ state: 'revoked', stateReason: 'The key "Finance" was revoked.' })
+    expect(await after.activate({ areaId: area, releaseId: release.id, ...by })).toMatchObject({ kind: 'refused', reason: 'release_revoked' })
+    // it is no longer the active one, and the record and the operators are told
+    expect(await activeId()).toBeNull()
+    expect((await events()).at(-1)).toMatchObject({ type: 'release.retired', details: { releaseId: release.id, wasActive: true } })
+    expect((await inArea((tx) => listTroubles(tx))).find(({ code }) => code === 'release.taken_back')!.message).toBe('refund 1.0.0 was taken back in Studio. Nothing new starts with it. No run of it is open. Activate another version.')
+    // when the key is trusted again, the release may be used, and is not active by itself
+    await releases.followKeys(area)
+    expect(await inArea((tx) => getRelease(tx, release.id))).toMatchObject({ state: 'installed' })
+    expect(await activeId()).toBeNull()
+  })
+
+  test.each([['retire', 'installed'], ['activate', 'installed'], ['activate', 'retired']] as const)('a key that is revoked while somebody presses "%s" at a release that is %s: it stays revoked', async (press, state) => {
+    await connect()
+    const { release } = await installed(await testRelease(key))
+    if (state === 'retired') await releases.retire({ areaId: area, releaseId: release.id, ...by })
+    const lock = new SQL(t.ownerUrl, { max: 1 })
+    try {
+      // the program that found the key revoked is not done with its transaction yet
+      await lock.unsafe('begin')
+      await lock`update releases set state = 'revoked', state_reason = 'The key was revoked.' where id = ${release.id}`
+      const pressed = releases[press]({ areaId: area, releaseId: release.id, ...by })
+      while ((await sql`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`).length === 0) await Bun.sleep(2)
+      await lock.unsafe('commit')
+      const result = await pressed
+      if (press === 'activate') expect(result).toMatchObject({ kind: 'refused', reason: 'release_revoked' })
+      expect(await inArea((tx) => getRelease(tx, release.id))).toMatchObject({ state: 'revoked', stateReason: 'The key was revoked.' })
+      expect(await activeId()).toBeNull()
+    } finally {
+      await lock.close()
+    }
   })
 
   test('a key whose time is over takes nothing back', async () => {
