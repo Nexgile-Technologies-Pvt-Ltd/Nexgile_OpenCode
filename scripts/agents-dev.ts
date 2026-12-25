@@ -23,16 +23,17 @@ import { randomBytes } from 'node:crypto'
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { join, resolve } from 'node:path'
-import { clusterExists, clusterOwner, clusterUrl, ensureDatabases, ensureLogin, listening, lockOf, lockPid, madeBy, makeCluster, otherOwner, releaseStaleLock, startCluster, stopCluster, type Cluster, type ClusterOwner } from './agents-dev/cluster.ts'
+import { clusterExists, clusterOwner, clusterUrl, connectOnly, ensureDatabases, ensureLogin, listening, lockOf, lockPid, madeBy, makeCluster, otherOwner, releaseStaleLock, startCluster, stopCluster, type Cluster, type ClusterOwner } from './agents-dev/cluster.ts'
 import { endTree, processMark, stillOurs, type Started } from './agents-dev/processes.ts'
 import { parseEnvFile, portOf } from './cloud-dev/env.ts'
 import { locatePostgres, MIN_POSTGRES_MAJOR, postgresBinCandidates } from './cloud-dev/local-postgres.ts'
+import { installStockly, isStockly, STOCKLY_DATABASE, stocklyUrl } from '../infra/dev/fake-business/stockly.ts'
 import { loopbackNoProxy } from './cloud-dev/loopback.ts'
 import { REPO_ROOT } from './cloud-dev/paths.ts'
 import { STACK_PORTS } from './cloud-dev/ports.ts'
 
 export const AGENTS_DEV_USAGE = `Usage:
-  bun run agents:dev [--detach]   start PostgreSQL, the made-up business systems, the scripted model, the sign-in, the Runtime and the console
+  bun run agents:dev [--detach]   start PostgreSQL with the made-up database Stockly, the made-up business systems, the scripted model, the sign-in, the Runtime and the console
   bun run agents:dev status       what answers now
   bun run agents:dev stop         stop what a start left running
   bun run agents:dev reset --yes  stop it, and delete its database and its logs
@@ -64,6 +65,9 @@ export function parseAgentsDevArgs(argv: readonly string[]): AgentsDevArgs {
   if (yes && command !== 'reset') throw new Error('--yes goes with reset')
   return { command, detach, yes }
 }
+
+/** The address of Stockly for a program that reads it, in the cluster of this command. */
+const stocklyReader = (postgresPort: number) => stocklyUrl(clusterUrl(postgresPort, STOCKLY_DATABASE), 'reader')
 
 /** The ports of the agent stack and the variable of each. The defaults are in scripts/cloud-dev/ports.ts. */
 export const AGENTS_PORTS = {
@@ -500,6 +504,10 @@ export async function runAgentsDev(argv: readonly string[], options: AgentsDevOp
     const pgUp = there.kind === 'postgres' && there.ours
     allUp &&= pgUp
     io.out(row(pgUp ? 'up' : 'down', 'PostgreSQL', `127.0.0.1:${at.postgres}   (${clusterUrl(at.postgres, RUNTIME_DATABASE)})`))
+    // Stockly is a database, not a program: it is up when its reader gets an answer from it
+    const stocklyUp = pgUp && (await isStockly(stocklyReader(at.postgres)))
+    allUp &&= stocklyUp
+    io.out(row(stocklyUp ? 'up' : 'down', 'Stockly', `${stocklyReader(at.postgres)}   (a made-up database of a company's stock)`))
     for (const part of parts(repoRoot, dataDir, at, null)) {
       const up = await answers(part.health, part.isOurs)
       allUp &&= up
@@ -595,9 +603,20 @@ export async function runAgentsDev(argv: readonly string[], options: AgentsDevOp
       const made = await ensureDatabases(ports.postgres, [RUNTIME_DATABASE])
       for (const name of made) io.out(`created the database ${name}`)
       if (await ensureLogin(ports.postgres, RUNTIME_LOGIN)) io.out(`created the login ${RUNTIME_LOGIN} (the Runtime's: it may not change a table)`)
+      // The cluster holds a second database with logins of its own (Stockly): they do not get into this one
+      await connectOnly(ports.postgres, RUNTIME_DATABASE, [RUNTIME_LOGIN])
     }
   } catch (e) {
     return giveUp(`the databases could not be made: ${e instanceof Error ? e.message : String(e)}`)
+  }
+
+  // Stockly, the made-up database of a company, is in this cluster whatever database the Runtime has. Each start sets it
+  // back to what it starts with, as each start does with the made-up systems: so the lists of what is true about it hold
+  try {
+    for (const name of await ensureDatabases(ports.postgres, [STOCKLY_DATABASE])) io.out(`created the database ${name}`)
+    await installStockly(clusterUrl(ports.postgres, STOCKLY_DATABASE), env)
+  } catch (e) {
+    return giveUp(`Stockly, the made-up database, could not be installed in ${clusterUrl(ports.postgres, STOCKLY_DATABASE)}: ${e instanceof Error ? e.message : String(e)}`)
   }
 
   // The key of the Runtime is made once: what the database keeps encrypted opens only with it
@@ -642,6 +661,7 @@ export async function runAgentsDev(argv: readonly string[], options: AgentsDevOp
   io.out('')
   for (const line of lines) io.out(line)
   io.out(`${'Database'.padEnd(18)}${database.own ? clusterUrl(ports.postgres, RUNTIME_DATABASE) : `the one of ${RUNTIME_DATABASE_VARIABLE}, on this machine`}   (the Runtime's own; no password, this machine only)`)
+  io.out(`${'Stockly'.padEnd(18)}${stocklyReader(ports.postgres)}   (a made-up database of a company's stock, set back at each start; this login only reads)`)
   io.out(`${'Settings'.padEnd(18)}${join(dataDir, RUNTIME_SETTINGS_FILE)}   (the Runtime's, written at each start)`)
   io.out(`${'Logs'.padEnd(18)}${logOf('*')}`)
   io.out('')

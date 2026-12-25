@@ -306,6 +306,21 @@ export async function ensureLogin(port: number, name: string): Promise<boolean> 
   }
 }
 
+/**
+ * Lets only these logins connect to a database (and the administrator of the cluster, who may do everything).
+ * PostgreSQL lets every login connect to every database otherwise: the logins of the made-up database Stockly would
+ * get into the Runtime's database. A second call changes nothing.
+ */
+export async function connectOnly(port: number, database: string, logins: readonly string[]): Promise<void> {
+  for (const name of [database, ...logins]) if (!/^[a-z_][a-z0-9_]{0,62}$/.test(name)) throw new Error(`${name} is not a name for a database or a login`)
+  const sql = new SQL(clusterUrl(port, 'postgres'), { max: 1, connectionTimeout: 15 })
+  try {
+    await sql.unsafe(`revoke connect on database "${database}" from public; grant connect on database "${database}" to ${logins.map(login => `"${login}"`).join(', ')}`)
+  } finally {
+    await sql.close().catch(() => {})
+  }
+}
+
 export function clusterExists(dir: string): boolean {
   return existsSync(join(dir, 'PG_VERSION'))
 }

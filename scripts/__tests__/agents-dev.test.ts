@@ -5,6 +5,7 @@
  * or later (it is skipped on one that has none).
  */
 import { afterAll, describe, expect, test } from 'bun:test'
+import { SQL } from 'bun'
 import { spawn } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
@@ -12,6 +13,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseSettings } from '../../apps/agent-runtime/src/settings.ts'
 import { DEV_LEDGERLY, FAULT_KINDS } from '../../infra/dev/fake-business.ts'
+import { isStockly, STOCKLY_DATABASE, STOCKLY_DAY, STOCKLY_LOGINS, STOCKLY_MOVES_SEEN, STOCKLY_OBJECTS, STOCKLY_PERSON_SETTING, STOCKLY_WRONG, stocklyUrl } from '../../infra/dev/fake-business/stockly.ts'
 import {
   AGENTS_DEV_USAGE,
   AGENTS_PORTS,
@@ -23,16 +25,18 @@ import {
   portTaken,
   postgresProblem,
   runAgentsDev,
+  RUNTIME_DATABASE,
   RUNTIME_DATABASE_OWNER_VARIABLE,
   RUNTIME_DATABASE_VARIABLE,
   RUNTIME_KEY_FILE,
+  RUNTIME_LOGIN,
   RUNTIME_SETTINGS_FILE,
   runtimeDatabase,
   runtimeSettings,
   SIGN_IN_SECRET_VARIABLE,
   signInClient,
 } from '../agents-dev.ts'
-import { clusterOwner, lockOf, lockPid, type LockProbe, otherOwner, ownerFromPasswd, postgresEnv, releaseStaleLock, ROOT_WITHOUT_POSTGRES } from '../agents-dev/cluster.ts'
+import { clusterOwner, clusterUrl, lockOf, lockPid, type LockProbe, otherOwner, ownerFromPasswd, postgresEnv, releaseStaleLock, ROOT_WITHOUT_POSTGRES } from '../agents-dev/cluster.ts'
 import { alive, type Probe, processMark, readStat, stillOurs } from '../agents-dev/processes.ts'
 import { locatePostgres, postgresBinCandidates } from '../cloud-dev/local-postgres.ts'
 import { STACK_PORTS } from '../cloud-dev/ports.ts'
@@ -351,10 +355,10 @@ describe('what a part gets from the shell', () => {
   })
 
   test('the command and its helpers import nothing of local:dev, of staging or of platform-api', () => {
-    for (const file of ['scripts/agents-dev.ts', 'scripts/agents-dev/cluster.ts', 'scripts/agents-dev/processes.ts', 'scripts/cloud-dev/local-postgres.ts']) {
+    for (const file of ['scripts/agents-dev.ts', 'scripts/agents-dev/cluster.ts', 'scripts/agents-dev/processes.ts', 'scripts/cloud-dev/local-postgres.ts', 'infra/dev/fake-business/stockly.ts']) {
       const imports = [...readFileSync(join(ROOT, file), 'utf8').matchAll(/^import .* from '([^']+)'$/gm)].map(m => m[1] as string)
       expect(imports.length).toBeGreaterThan(0)
-      for (const from of imports) expect(from).toMatch(/^(bun|node:[a-z_/]+|\.\/agents-dev\/[a-z]+\.ts|\.\/[a-z]+\.ts|\.\.?\/cloud-dev\/(env|local-postgres|loopback|paths|ports)\.ts)$/)
+      for (const from of imports) expect(from).toMatch(/^(bun|node:[a-z_/]+|\.\/agents-dev\/[a-z]+\.ts|\.\/[a-z]+\.ts|\.\.?\/cloud-dev\/(env|local-postgres|loopback|paths|ports)\.ts|\.\.\/infra\/dev\/fake-business\/stockly\.ts)$/)
       expect(imports).not.toContain('./local-dev.ts')
     }
     // The file with staging's settings is named in a comment only: nothing reads it
@@ -562,7 +566,8 @@ describe('what stop may end', () => {
     const seen = await agents(['status'], { ...ports, PATH: process.env.PATH }, join(temp(), 'data'))
     expect(seen.code).toBe(1)
     expect(seen.out[0]).toBe('agents:dev is not running (no start is recorded)')
-    expect(seen.out.slice(1).map(line => line.split(/\s+/)[0])).toEqual(['down', 'down', 'down', 'down', 'down', 'down'])
+    expect(seen.out.slice(1).map(line => line.split(/\s+/)[0])).toEqual(['down', 'down', 'down', 'down', 'down', 'down', 'down'])
+    expect(seen.out.slice(1).map(line => line.slice(8, 26).trim())).toEqual(['PostgreSQL', 'Stockly', 'made-up systems', 'scripted model', 'sign-in', 'Runtime', 'console'])
     expect(seen.out.join('\n')).toContain(`127.0.0.1:${ports.NEXGILE_DEV_BUSINESS_PORT}/_dev`)
   })
 })
@@ -809,6 +814,33 @@ describe('the guide docs/agents/local-stack.md', () => {
     for (const words of ['PostgreSQL is not installed', 'PostgreSQL does not run as root, and this machine has no user', 'belongs to the user with the number', 'The PostgreSQL of agents:dev was not stopped in order last time', 'did not answer in 60 seconds']) expect(guide.replaceAll('`', '')).toContain(words.replaceAll('`', ''))
   })
 
+  test('what it says about Stockly is what the lists of Stockly say', () => {
+    for (const login of Object.values(STOCKLY_LOGINS)) expect(guide).toContain(`| \`${login.name}\` |`)
+    // Each wrong thing that was planted has its row, and the table has no row more
+    for (const wrong of STOCKLY_WRONG) expect(guide).toContain(`| \`${wrong.id}\` |`)
+    expect(guide.split('\n').filter(line => /^\| `[a-z-]+-[a-z-]+` \| /.test(line)).length).toBe(STOCKLY_WRONG.length)
+    expect(guide).toContain(`${STOCKLY_OBJECTS.length} tables and views in two schemas`)
+    // Every table and view of the list is named
+    for (const object of STOCKLY_OBJECTS) expect(guide).toContain(`\`${object.table.replace(/^public\./, '')}\``)
+    expect(guide).toContain(`set local ${STOCKLY_PERSON_SETTING} = 'member@acme.test'`)
+    expect(guide).toContain(`-- ${STOCKLY_MOVES_SEEN['member@acme.test']}, the moves of WH-01. owner@acme.test sees all ${STOCKLY_MOVES_SEEN['owner@acme.test']}, viewer@acme.test none`)
+    expect(STOCKLY_MOVES_SEEN['viewer@acme.test']).toBe(0)
+    expect(guide).toContain(`postgres://${STOCKLY_LOGINS.reader.name}@127.0.0.1:${STACK_PORTS.find(p => p.env === AGENTS_PORTS.postgres)?.default}/${STOCKLY_DATABASE}`)
+    for (const list of ['STOCKLY_OBJECTS', 'STOCKLY_LINKS', 'STOCKLY_OUTSIDE', 'STOCKLY_TWO_MEANINGS', 'STOCKLY_ODD', 'STOCKLY_MOVES_SEEN', 'STOCKLY_WRONG', 'STOCKLY_LOGINS', 'STOCKLY_DAY']) expect(guide).toContain(`\`${list}\``)
+    // The numbers of its table of wrong things
+    const wrong = (id: string) => STOCKLY_WRONG.find(entry => entry.id === id) as (typeof STOCKLY_WRONG)[number]
+    expect([wrong('lines-without-shipment').count, wrong('lines-without-shipment').of]).toEqual([3, 300])
+    expect(wrong('lines-without-product').count).toBe(3)
+    expect(wrong('returns-without-shipment').count).toBe(2)
+    expect(wrong('supplier-twice').count).toBe(6)
+    expect([wrong('no-bar-codes').count, wrong('no-bar-codes').of]).toEqual([38, 40])
+    expect(STOCKLY_DAY).toBe('2026-12-20')
+    expect(guide).toContain('grant connect on database stockly to <login>')
+    // What it says when an install is refused is what the code says
+    expect(readFileSync(join(ROOT, 'infra', 'dev', 'fake-business', 'stockly.ts'), 'utf8')).toContain("in the schemas public and archive that are not Stockly's")
+    expect(code).toContain('Stockly, the made-up database, could not be installed')
+  })
+
   test('the people of its table of areas are the ones of the settings', () => {
     const settings = runtimeSettings(agentsPorts({}), 'a-client')
     for (const person of new Set(settings.match(/[a-z]+@[a-z]+\.test/g))) expect(guide).toContain(`\`${person}\``)
@@ -853,6 +885,15 @@ describe.skipIf(!canRun)('the real command, with a real PostgreSQL, the real mad
   let ports: AgentsPorts
   const run = (...argv: string[]) => agents(argv, env, dataDir)
   const record = () => JSON.parse(readFileSync(join(dataDir, 'agents-dev.json'), 'utf8')) as { children: Array<{ name: string; pid: number }>; missing: string[] }
+  /** One statement in Stockly with one of its logins. */
+  async function stockly(login: 'reader' | 'writer', text: string): Promise<unknown[]> {
+    const sql = new SQL(stocklyUrl(clusterUrl(ports.postgres, STOCKLY_DATABASE), login), { max: 1, connectionTimeout: 15 })
+    try {
+      return [...((await sql.unsafe(text)) as unknown[])]
+    } finally {
+      await sql.close().catch(() => {})
+    }
+  }
   const ledgerly = (path: string, init: RequestInit = {}) => fetch(`http://127.0.0.1:${ports.business}/ledgerly${path}`, { ...init, headers: { 'x-api-key': DEV_LEDGERLY.apiKeys.clerk, 'content-type': 'application/json', ...init.headers } })
 
   test(
@@ -870,12 +911,14 @@ describe.skipIf(!canRun)('the real command, with a real PostgreSQL, the real mad
         expect(first.said).toContain('created the database agent_runtime')
         expect(first.said).toContain('created the login agent_runtime_program')
         expect(first.said).toContain(`postgres://nexgile@127.0.0.1:${ports.postgres}/agent_runtime`)
+        expect(first.said).toContain('created the database stockly')
+        expect(first.out.find(line => line.startsWith('Stockly'))).toContain(`postgres://stockly_reader@127.0.0.1:${ports.postgres}/stockly `)
         expect(first.err).toEqual([])
         expect(first.code).toBe(0)
 
         // Each part is up
         const status = await run('status')
-        expect(Object.fromEntries(status.out.map(line => [line.slice(8, 26).trim(), line.split(/\s+/)[0]]))).toEqual({ PostgreSQL: 'up', 'made-up systems': 'up', 'scripted model': 'up', 'sign-in': 'up', Runtime: 'up', console: 'up' })
+        expect(Object.fromEntries(status.out.map(line => [line.slice(8, 26).trim(), line.split(/\s+/)[0]]))).toEqual({ PostgreSQL: 'up', Stockly: 'up', 'made-up systems': 'up', 'scripted model': 'up', 'sign-in': 'up', Runtime: 'up', console: 'up' })
         expect(status.code).toBe(0)
 
         // The Runtime is the real program: it made its tables with the owner's login, and works with its own
@@ -918,6 +961,32 @@ describe.skipIf(!canRun)('the real command, with a real PostgreSQL, the real mad
         expect(page.status).toBe(200)
         expect(await page.text()).toContain('<div id="root">')
 
+        // Stockly, the made-up database, is in the same cluster: its reader reads it, and its writer changes it
+        expect(await stockly('reader', 'select count(*)::int as n from products')).toEqual([{ n: 40 }])
+        expect(await stockly('reader', 'select count(*)::int as n from stock_moves')).toEqual([{ n: 0 }])
+        expect(await stockly('reader', "delete from returns").catch((error: { errno?: string }) => error.errno)).toBe('42501')
+        expect(await stockly('writer', "delete from returns where id = 1 returning id")).toEqual([{ id: 1 }])
+        expect(await stockly('reader', 'select count(*)::int as n from returns')).toEqual([{ n: 29 }])
+        // Two databases in one cluster, and a wall between them: a login of Stockly does not get into the Runtime's
+        // database, and the Runtime's login does not get into Stockly
+        const connects = async (login: string, database: string) => {
+          const sql = new SQL(clusterUrl(ports.postgres, database, login), { max: 1, connectionTimeout: 15 })
+          try {
+            await sql.unsafe('select 1')
+            return 'connected'
+          } catch (error) {
+            return (error as { errno?: string }).errno
+          } finally {
+            await sql.close().catch(() => {})
+          }
+        }
+        expect(await connects('stockly_reader', RUNTIME_DATABASE)).toBe('42501')
+        expect(await connects('stockly_writer', RUNTIME_DATABASE)).toBe('42501')
+        expect(await connects(RUNTIME_LOGIN, STOCKLY_DATABASE)).toBe('42501')
+        expect(await connects(RUNTIME_LOGIN, RUNTIME_DATABASE)).toBe('connected')
+        expect(await connects('stockly_reader', STOCKLY_DATABASE)).toBe('connected')
+        expect(await isStockly(`postgres://stockly_reader@127.0.0.1:${ports.postgres}/${RUNTIME_DATABASE}`)).toBe(false)
+
         // A second start says that it runs already and starts nothing
         const before = record().children.map(child => child.pid)
         const second = await run('--detach')
@@ -940,7 +1009,7 @@ describe.skipIf(!canRun)('the real command, with a real PostgreSQL, the real mad
         expect((await run('stop')).out).toEqual(['nothing to stop (no start of agents:dev is recorded)'])
         const down = await run('status')
         expect(down.code).toBe(1)
-        expect(down.out.slice(1).map(line => line.split(/\s+/)[0])).toEqual(['down', 'down', 'down', 'down', 'down', 'down'])
+        expect(down.out.slice(1).map(line => line.split(/\s+/)[0])).toEqual(['down', 'down', 'down', 'down', 'down', 'down', 'down'])
 
         // A start again uses the cluster, the database, the login and the key that are there
         const again = await run('--detach')
@@ -949,6 +1018,9 @@ describe.skipIf(!canRun)('the real command, with a real PostgreSQL, the real mad
         expect(again.code).toBe(0)
         expect(readFileSync(join(dataDir, RUNTIME_KEY_FILE), 'utf8')).toBe(firstKey)
         expect((await fetch(`http://127.0.0.1:${ports.runtime}/health/ready`)).status).toBe(200)
+        // Stockly is what it starts with again: the return that the writer deleted is back
+        expect(again.out.find(line => line.startsWith('Stockly'))).toContain('set back at each start')
+        expect(await stockly('reader', 'select count(*)::int as n from returns')).toEqual([{ n: 30 }])
 
         // The machine is switched off: every process ends at once, and nothing is tidied up
         const postmaster = lockPid(join(dataDir, 'agents-pg')) as number
