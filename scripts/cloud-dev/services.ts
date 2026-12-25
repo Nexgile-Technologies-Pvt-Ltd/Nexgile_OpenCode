@@ -422,10 +422,11 @@ export type Plan =
 /**
  * `--web=dist` builds the app before it serves it: `vite build` of about 7,900 modules plus the frames site
  * takes 90 to 115 s on a 4-core machine (GitHub's Linux runners, a cloud container), more than the dev
- * server's 90 s, which every Cloud CI security job ran into from 2026-12-02. A failed build ends the wait
- * at once (the command exits), so only a build that hangs waits this long.
+ * server's 90 s, which every Cloud CI security job ran into from 2026-12-02. Beside three workspaces that index
+ * a repository of 21,567 files on such a machine it took more than 6 minutes (dev177, #1121). A failed build
+ * ends the wait at once (the command exits), so only a build that hangs waits this long.
  */
-export const WEB_DIST_START_TIMEOUT_MS = 360_000
+export const WEB_DIST_START_TIMEOUT_MS = 900_000
 
 /** The health check that ends a service's start: its own, with the plan's start timeout when it has one. */
 export function startHealth(service: DevService, plan: Plan, env: Record<string, string>): Health | null {

@@ -172,7 +172,7 @@ describe('skip when no dev script, start once it exists', () => {
     const web = serviceById('web')
     expect(startHealth(web, plan('web', ctx(withDist)), DEFAULT_ENV)).toEqual({ url: 'http://127.0.0.1:5180/', expectStatus: 200, timeoutMs: 90_000 })
     expect(startHealth(web, plan('web', ctx(withDist, ['up', '--web=dist'])), DEFAULT_ENV)).toEqual({ url: 'http://127.0.0.1:5180/', expectStatus: 200, timeoutMs: WEB_DIST_START_TIMEOUT_MS })
-    expect(WEB_DIST_START_TIMEOUT_MS).toBeGreaterThanOrEqual(300_000)
+    expect(WEB_DIST_START_TIMEOUT_MS).toBeGreaterThanOrEqual(900_000)
     const all = checkout({
       'apps/web/package.json': pkg({ dev: 'vite' }), 'apps/platform-api/package.json': pkg({ dev: 'x' }), 'apps/cloud-runner/package.json': pkg({ dev: 'x' }),
       'infra/dev/fake-github/server.ts': '', 'infra/dev/fake-llm.ts': '', 'infra/dev/fake-oauth-mcp.ts': '', 'apps/platform-api/scripts/dev-oidc.ts': '',
