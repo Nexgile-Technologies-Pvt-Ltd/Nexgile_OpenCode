@@ -7,7 +7,7 @@
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import type { OrgTx } from '@nexgile/db'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
-import { STUDIO_PROJECT_LIMITS as L, StudioProject, StudioSaveConflict, StudioSaved, StudioVersion, type StudioFileInput } from '@nexgile/platform-client'
+import { STUDIO_PROJECT_LIMITS as L, StudioFileProblem, StudioProject, StudioSaveConflict, StudioSaved, StudioVersion, type StudioFileInput } from '@nexgile/platform-client'
 import { auditRows } from '../../../../test/helpers/audit-rows.ts'
 import { orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
 import { ApiError } from '../../../http/errors.ts'
@@ -62,17 +62,17 @@ describe('versions', () => {
 
   test('each version can be read again byte for byte, and a save stores only what it changed', async () => {
     const odd = '\uFEFF# Umlaute äöü, 发票, 🧾 and a tab\t\r\nid: a\r\n\r\n\r\ntitle: "a \\u0000 as text"   \r\n'
-    const started = await project([{ path: 'agents/a.yaml', content: odd }, { path: 'agents/b.yaml', content: 'id: b\n' }, { path: 'skills/🧾 rechnung/SKILL.md', content: '' }])
+    const started = await project([{ path: 'agents/a.yaml', content: odd }, { path: 'agents/b.yaml', content: 'id: b\n' }, { path: 'policies/empty.cedar', content: '' }])
     expect(StudioProject.parse(started)).toMatchObject({ version: 1, files: 3, sizeBytes: Buffer.byteLength(odd) + 6, createdBy: { id: c.members.A.owner.userId }, deleted: null })
 
     const states = [await contents(started.id, 1)]
-    expect(states[0]).toEqual({ 'agents/a.yaml': odd, 'agents/b.yaml': 'id: b\n', 'skills/🧾 rechnung/SKILL.md': '' })
+    expect(states[0]).toEqual({ 'agents/a.yaml': odd, 'agents/b.yaml': 'id: b\n', 'policies/empty.cedar': '' })
     const changes: Array<[StudioFileInput[], string[]]> = [
       [[{ path: 'agents/b.yaml', content: 'id: b\ntitle: Second\n' }], []],
       [[{ path: 'agents/c.yaml', content: 'id: c\n' }], ['agents/a.yaml']],
       // a file that was deleted comes back with another text, then goes again
       [[{ path: 'agents/a.yaml', content: 'id: a\n' }], []],
-      [[], ['agents/a.yaml', 'agents/b.yaml', 'agents/c.yaml', 'skills/🧾 rechnung/SKILL.md']],
+      [[], ['agents/a.yaml', 'agents/b.yaml', 'agents/c.yaml', 'policies/empty.cedar']],
     ]
     for (const [files, deleted] of changes) {
       const base = states.length
@@ -85,7 +85,7 @@ describe('versions', () => {
     for (const [index, state] of states.entries()) expect({ version: index + 1, files: await contents(started.id, index + 1) }).toEqual({ version: index + 1, files: state })
     // 3 + 1 + 1 + 1 contents, and none for a deletion
     expect(await rows('studio_files', started.id)).toBe(6)
-    expect(await inA((tx) => changesOf(tx, started.id, 1))).toEqual([{ path: 'agents/a.yaml', change: 'added' }, { path: 'agents/b.yaml', change: 'added' }, { path: 'skills/🧾 rechnung/SKILL.md', change: 'added' }])
+    expect(await inA((tx) => changesOf(tx, started.id, 1))).toEqual([{ path: 'agents/a.yaml', change: 'added' }, { path: 'agents/b.yaml', change: 'added' }, { path: 'policies/empty.cedar', change: 'added' }])
     expect(await inA((tx) => changesOf(tx, started.id, 2))).toEqual([{ path: 'agents/b.yaml', change: 'changed' }])
     expect(await inA((tx) => changesOf(tx, started.id, 3))).toEqual([{ path: 'agents/a.yaml', change: 'deleted' }, { path: 'agents/c.yaml', change: 'added' }])
     // an empty package is a package
@@ -195,19 +195,52 @@ describe('several people at once', () => {
 describe('what is refused', () => {
   const problems = (error: ApiError) => (error.details as { files: Array<{ file: string; code: string }> }).files.map(({ file, code }) => [file, code])
 
-  test('paths and texts: every wrong file is named at once, and nothing is written', async () => {
+  test('names and texts: every wrong file is named at once, and nothing is written', async () => {
     const { id } = await project([{ path: 'agents/a.yaml', content: 'id: a\n' }])
-    const bad = ['../a.yaml', '/etc/passwd', 'agents\\a.yaml', 'C:/a.yaml', 'agents//a.yaml', 'agents/./a.yaml', 'agents/a\u202Elmay.exe', 'agents/a\n.yaml', `agents/${'a'.repeat(255)}.yaml`, 'agents/\ud800.yaml']
-    const error = await refused(save(id, 1, [...bad.map((path) => ({ path, content: 'id: a\n' })), { path: 'agents/ok.yaml', content: 'id: ok\n' }], ['..']))
+    const bad = [
+      '../a.yaml', '/etc/passwd', 'agents\\a.yaml', 'C:/a.yaml', 'agents//a.yaml', 'agents/./a.yaml', 'agents/a\u202Elmay.exe', 'agents/a\n.yaml', `agents/${'a'.repeat(255)}.yaml`,
+      'agents/🧾 rechnung.yaml', 'agents/con.yaml', 'Agents/a.yaml', 'agents/A.yaml', 'README.md', 'src/index.ts',
+    ]
+    const error = await refused(save(id, 1, [...bad.map((path) => ({ path, content: 'id: a\n' })), { path: 'agents/ok.yaml', content: 'id: ok\n' }], ['agents/a.yaml']))
     expect(error.code).toBe('validation_failed')
-    expect(problems(error)).toEqual([...bad, '..'].map((path) => [path.toWellFormed(), 'path']))
-    const texts = await refused(save(id, 1, [{ path: 'a', content: 'x\0' }, { path: 'b', content: '\udc00' }, { path: 'c', content: 'ä'.repeat(L.fileBytes / 2 + 1) }, { path: 'd', content: 'ä'.repeat(L.fileBytes / 2) }]))
-    expect(problems(texts)).toEqual([['a', 'not_text'], ['b', 'not_text'], ['c', 'too_large']])
-    expect(problems(await refused(save(id, 1, [{ path: 'a', content: '' }, { path: 'a', content: 'x' }], ['b', 'b'])))).toEqual([['a', 'twice'], ['b', 'twice']])
-    expect(problems(await refused(save(id, 1, [{ path: 'Agents/A.yaml', content: '' }])))).toEqual([['Agents/A.yaml', 'same_name']])
-    // but a new spelling of a file is a rename
-    expect(await save(id, 1, [{ path: 'Agents/A.yaml', content: '' }], ['agents/a.yaml'])).toMatchObject({ saved: true })
-    expect(await rows('studio_versions', id)).toBe(2)
+    expect(problems(error)).toEqual(bad.map((path) => [path, 'path']))
+    for (const problem of (error.details as { files: unknown[] }).files) StudioFileProblem.parse(problem)
+
+    const texts = await refused(save(id, 1, [
+      { path: 'policies/a.cedar', content: 'one\ntwo\0' }, { path: 'policies/b.cedar', content: '\udc00' }, { path: 'agents/\ud800.yaml', content: '' },
+      { path: 'policies/c.cedar', content: 'ä'.repeat(L.fileBytes / 2 + 1) }, { path: 'policies/d.cedar', content: 'ä'.repeat(L.fileBytes / 2) },
+    ]))
+    expect(problems(texts)).toEqual([['policies/a.cedar', 'not_text'], ['policies/b.cedar', 'not_text'], ['agents/\ufffd.yaml', 'not_text'], ['policies/c.cedar', 'too_large']])
+    expect((texts.details as { files: unknown[] }).files[0]).toMatchObject({ line: 2 })
+    const twice = await refused(save(id, 1, [{ path: 'policies/a.cedar', content: '' }, { path: 'policies/a.cedar', content: 'x' }], ['agents/b.yaml', 'agents/b.yaml']))
+    expect(problems(twice)).toEqual([['policies/a.cedar', 'twice'], ['agents/b.yaml', 'twice']])
+    expect(await rows('studio_versions', id)).toBe(1)
+  })
+
+  test('a text that nobody can read is refused with its line; a draft that says something wrong is saved', async () => {
+    const { id } = await project([{ path: 'agents/a.yaml', content: 'id: a\n' }])
+    const error = await refused(save(id, 1, [
+      { path: 'workflows/pay.yaml', content: 'id: pay\nsteps:\n  - id: read\n   title: Read\n' }, { path: 'agents/a.yaml', content: 'id: a\ntitle: &t A\n' }, { path: 'agents/b.yaml', content: 'id: b\nid: c\n' },
+      { path: 'skills/pay/SKILL.md', content: '# No head\n' }, { path: 'agents/empty.yaml', content: '# nothing yet\n' },
+    ]))
+    const { files, total } = error.details as { files: StudioFileProblem[]; total: number }
+    expect(files.map(({ file, code, line }) => [file, code, line])).toEqual([
+      ['workflows/pay.yaml', 'not_readable', 4], ['agents/a.yaml', 'not_readable', 2], ['agents/b.yaml', 'not_readable', 2], ['skills/pay/SKILL.md', 'not_readable', 1], ['agents/empty.yaml', 'not_readable', 1],
+    ])
+    expect(total).toBe(5)
+    expect(await rows('studio_versions', id)).toBe(1)
+    // unknown fields, a step without its kind, an id that is not the name of the file, a policy that is no Cedar, no head of the package
+    const drafts = [
+      { path: 'workflows/pay.yaml', content: 'id: other\nnobody_knows: 1\nsteps:\n  - id: read\n' }, { path: 'policies/pay.cedar', content: 'permit(' }, { path: 'skills/pay/SKILL.md', content: '---\r\nname: pay\r\n---\r\n# Prüfen 🧾\r\n' },
+    ]
+    expect(await save(id, 1, drafts)).toMatchObject({ saved: true, version: { version: 2 } })
+    expect(await contents(id, 2)).toEqual({ 'agents/a.yaml': 'id: a\n', ...Object.fromEntries(drafts.map((file) => [file.path, file.content])) })
+  })
+
+  test('a file that a later format does not know any more can still be deleted', async () => {
+    const { id } = await project([{ path: 'agents/a.yaml', content: 'id: a\n' }])
+    await w.t.admin`update studio_files set path = 'helpers/🧾 a.yaml' where project_id = ${id}`
+    expect(await save(id, 1, [], ['helpers/🧾 a.yaml'])).toMatchObject({ saved: true, version: { files: 0 } })
   })
 
   test('2,000 files in one save are taken, one more is not; nor are 21 MB', async () => {
@@ -217,9 +250,9 @@ describe('what is refused', () => {
     expect(await save(id, 1, files)).toMatchObject({ version: { files: L.files, changedFiles: L.files } })
     console.info(`2,000 files saved in ${Math.round(performance.now() - started)} ms`)
     expect((await inA((tx) => filesOf(tx, id, 2))).length).toBe(L.files)
-    const error = await refused(save(id, 2, [{ path: 'one-more.yaml', content: '' }]))
+    const error = await refused(save(id, 2, [{ path: 'policies/one-more.cedar', content: '' }]))
     expect([error.code, error.details]).toEqual(['limit_reached', { limit: 'studio_files_per_package', max: L.files }])
-    const large = await refused(project(Array.from({ length: 21 }, (_, i) => ({ path: `skills/s${i}/SKILL.md`, content: 'x'.repeat(L.fileBytes) }))))
+    const large = await refused(project(Array.from({ length: 21 }, (_, i) => ({ path: `policies/s${i}.cedar`, content: 'x'.repeat(L.fileBytes) }))))
     expect([large.code, large.details]).toEqual(['limit_reached', { limit: 'studio_package_bytes', max: L.packageBytes }])
   })
 
@@ -227,13 +260,13 @@ describe('what is refused', () => {
     const { id } = await project([])
     await w.t.admin`update studio_versions set version = ${L.versions} where project_id = ${id}`
     await w.t.admin`update studio_projects set version = ${L.versions} where id = ${id}`
-    expect((await refused(save(id, L.versions, [{ path: 'a', content: '' }]))).details).toEqual({ limit: 'studio_versions_per_project', max: L.versions })
+    expect((await refused(save(id, L.versions, [{ path: 'policies/a.cedar', content: '' }]))).details).toEqual({ limit: 'studio_versions_per_project', max: L.versions })
     const other = await project([])
     await w.t.admin`update studio_projects set stored_bytes = ${L.storedBytes - 3} where id = ${other.id}`
-    expect(await save(other.id, 1, [{ path: 'a', content: 'abc' }])).toMatchObject({ saved: true })
-    expect((await refused(save(other.id, 2, [{ path: 'a', content: 'x' }]))).details).toEqual({ limit: 'studio_stored_bytes', max: L.storedBytes })
+    expect(await save(other.id, 1, [{ path: 'policies/a.cedar', content: 'abc' }])).toMatchObject({ saved: true })
+    expect((await refused(save(other.id, 2, [{ path: 'policies/a.cedar', content: 'x' }]))).details).toEqual({ limit: 'studio_stored_bytes', max: L.storedBytes })
     // deleting costs nothing
-    expect(await save(other.id, 2, [], ['a'])).toMatchObject({ saved: true })
+    expect(await save(other.id, 2, [], ['policies/a.cedar'])).toMatchObject({ saved: true })
 
     const free = L.projects - (await inA((tx) => listProjects(tx, false))).length
     await w.t.admin`insert into studio_projects (id, org_id, title, version, file_count, size_bytes, stored_bytes) select gen_random_uuid(), ${A}, 'full', 1, 0, 0, 0 from generate_series(1, ${free - 1})`
@@ -247,14 +280,14 @@ describe('what is refused', () => {
 
 describe('a project', () => {
   test('is described, deleted, brought back, and gone after 30 days', async () => {
-    const { id } = await project([{ path: 'a', content: 'x' }])
+    const { id } = await project([{ path: 'policies/a.cedar', content: 'x' }])
     expect(await inA((tx) => updateProject(env, tx, as(c.members.A.editor), id, { title: 'Refunds' }))).toMatchObject({ title: 'Refunds', description: '' })
     await inA((tx) => updateProject(env, tx, as(c.members.A.editor), id, { title: 'Refunds' }))
     expect((await auditRows(w.t.admin, A, 'studio.project.described')).filter((row) => row.target_id === id).map((row) => row.details)).toEqual([{ changed: ['title'] }])
 
     await inA((tx) => deleteProject(env, tx, as(c.members.A.editor), id))
     // the other tab still shows it
-    const error = await refused(save(id, 1, [{ path: 'a', content: 'y' }]))
+    const error = await refused(save(id, 1, [{ path: 'policies/a.cedar', content: 'y' }]))
     expect([error.code, error.details]).toEqual(['not_found', { reason: 'project_deleted', deleted: { at: new Date(w.clock.now).toISOString(), by: { id: c.members.A.editor.userId, name: expect.any(String) }, goneAt: new Date(w.clock.now + 30 * DAY).toISOString() } }])
     expect((await refused(inA((tx) => openProject(tx, id)))).code).toBe('not_found')
     expect((await inA((tx) => listProjects(tx, false))).some((p) => p.id === id)).toBe(false)
@@ -264,7 +297,7 @@ describe('a project', () => {
     expect(await inA((tx) => bringBackProject(env, tx, as(c.members.A.owner), id))).toMatchObject({ id, deleted: null, version: 1 })
     expect(await inA((tx) => bringBackProject(env, tx, as(c.members.A.owner), id))).toMatchObject({ deleted: null })
     expect((await auditRows(w.t.admin, A, 'studio.project.brought_back')).length).toBe(1)
-    expect(await save(id, 1, [{ path: 'a', content: 'y' }])).toMatchObject({ saved: true })
+    expect(await save(id, 1, [{ path: 'policies/a.cedar', content: 'y' }])).toMatchObject({ saved: true })
 
     await inA((tx) => deleteProject(env, tx, as(c.members.A.editor), id))
     expect(await purgeDeletedProjects(w.t.db, w.clock.now + 30 * DAY + 1)).toBe(1)
@@ -281,13 +314,13 @@ describe('a project', () => {
   })
 
   test('another organisation sees nothing of it and changes nothing', async () => {
-    const { id } = await project([{ path: 'a', content: 'only for A' }])
+    const { id } = await project([{ path: 'policies/a.cedar', content: 'only for A' }])
     const inB = <T>(fn: (tx: OrgTx) => Promise<T>) => w.t.db.withOrg(B, fn, { name: 'test' })
     const stranger = as(c.members.B.owner)
     expect(await inB((tx) => findProject(tx, id))).toBeNull()
     expect(await inB((tx) => readFiles(tx, id, 1))).toEqual([])
     const works: Array<(tx: OrgTx) => Promise<unknown>> = [
-      (tx) => saveVersion(env, tx, stranger, id, { base: 1, files: [{ path: 'a', content: 'mine' }], deleted: [], message: '' }),
+      (tx) => saveVersion(env, tx, stranger, id, { base: 1, files: [{ path: 'policies/a.cedar', content: 'mine' }], deleted: [], message: '' }),
       (tx) => restoreVersion(env, tx, stranger, id, 1, { base: 1, message: '' }),
       (tx) => deleteProject(env, tx, stranger, id),
       (tx) => bringBackProject(env, tx, stranger, id),
@@ -301,14 +334,14 @@ describe('a project', () => {
     expect(written.length).toBe(0)
     const added = inB((tx) => tx.named('test.add')`insert into studio_versions (org_id, project_id, version, made_by, file_count, size_bytes, changed_count) values (${A}, ${id}, 2, 'git', 0, 0, 0)`)
     expect(await added.then(() => 'written', (error: { message: string }) => error.message)).toContain('row-level security')
-    expect(await contents(id, 1)).toEqual({ a: 'only for A' })
+    expect(await contents(id, 1)).toEqual({ 'policies/a.cedar': 'only for A' })
   })
 
   test('a person who deleted their account: their versions stay, without their name', async () => {
     const guest = await w.signIn('leaver-stu2@a.test')
     await w.t.admin`insert into memberships (org_id, user_id, role) values (${A}, ${guest.userId}, 'editor')`
     const { id } = await project([])
-    await save(id, 1, [{ path: 'a', content: 'x' }], [], guest)
+    await save(id, 1, [{ path: 'policies/a.cedar', content: 'x' }], [], guest)
     await w.t.admin`delete from users where id = ${guest.userId}`
     expect(await inA((tx) => findProject(tx, id))).toMatchObject({ version: 2, updatedBy: null, updatedByName: null })
     expect((await inA((tx) => listVersions(tx, id, null, 5))).map((v) => versionJson(v).author?.id ?? null)).toEqual([null, c.members.A.owner.userId])
@@ -318,7 +351,7 @@ describe('a project', () => {
 describe('exports', () => {
   test("a person's own export lists the versions they made, with their sentence", async () => {
     const { id } = await project([], 'For the export')
-    await save(id, 1, [{ path: 'a', content: 'x' }], [], c.members.A.viewer, 'A smaller limit')
+    await save(id, 1, [{ path: 'policies/a.cedar', content: 'x' }], [], c.members.A.viewer, 'A smaller limit')
     const parts: Record<string, unknown> = {}
     const counts: Record<string, number> = {}
     await studioPersonalPart({ db: w.t.db, userId: c.members.A.viewer.userId, archive: { addRedactedJson: (name: string, value: unknown) => { parts[name] = value } }, count: (name: string, n: number) => { counts[name] = n } } as unknown as ExportPartContext)
@@ -327,8 +360,8 @@ describe('exports', () => {
   })
 
   test("the pages of the organisation's export hold every row once", async () => {
-    const { id } = await project(Array.from({ length: 7 }, (_, i) => ({ path: `f/${i}-ä`, content: `${i}` })))
-    await save(id, 1, [{ path: 'f/3-ä', content: 'new' }], ['f/4-ä'])
+    const { id } = await project(Array.from({ length: 7 }, (_, i) => ({ path: `policies/f-${i}.cedar`, content: `${i}` })))
+    await save(id, 1, [{ path: 'policies/f-3.cedar', content: 'new' }], ['policies/f-4.cedar'])
     for (const [table, file] of Object.entries(STUDIO_TABLE_FILES)) {
       const seen: string[] = []
       let after: Record<string, unknown> | null = null

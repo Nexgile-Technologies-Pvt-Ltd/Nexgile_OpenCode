@@ -15,6 +15,27 @@ the names come from [ADR 0033](../adr/0033-studio-runtime-and-adk.md).
 - Restoring takes the files of an old version again, as a new version. If somebody saved a version that the person has not seen, the answer
   is 409 `conflict` with `reason: newer_version`.
 
+## What can be saved
+
+A project holds drafts. A file is saved as soon as it can be read, also when it lacks a field, names a step that does not exist or says
+something that no release may say: the check of a package names all of that, and only a release needs a clean one. A project without any
+file, or without `agent-package.yaml`, is fine too.
+
+A file that nobody could read is refused with 400 `validation_failed`. `details.files` names every such file of the save, with the line
+where there is one, and nothing is saved:
+
+| `code` | Why |
+| --- | --- |
+| `path` | the name: a folder that a package does not have, `..`, a capital letter, a space or an emoji in the id, a name that Windows cannot have |
+| `not_readable` | the text is no YAML, or has a part that a package cannot have: a field that is there twice, an anchor, a tag, a second document. A skill without its head |
+| `not_text` | no UTF-8, or a NUL character |
+| `too_large` | more than 1 MB, or so many values that reading takes more than 10 seconds |
+| `twice` | the file is there twice in the same save |
+
+The names and the texts are read as [the format](package-format.md) says, by `unreadableBecause` of `packages/agent-spec/src/files`, so a
+page can say the same while a person types. Up to 64 KB are read at once; more is read on threads of its own
+(`apps/platform-api/src/studio/reading`), so a large package never keeps other people waiting.
+
 ## When two people change the same project
 
 The second save has an old `base`. The server compares three states of each file: the base, the newest version, and what was sent.

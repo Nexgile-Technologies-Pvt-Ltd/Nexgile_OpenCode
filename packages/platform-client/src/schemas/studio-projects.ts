@@ -211,10 +211,15 @@ export const StudioSaveConflict = z.strictObject({
 })
 export type StudioSaveConflict = z.infer<typeof StudioSaveConflict>
 
+/**
+ * Why a file is refused: its name (`path`), sent `twice` in one change, `not_text`, over 1 MB (`too_large`), or text that is no YAML of a
+ * package (`not_readable`, with its line). A file that can be read and says something wrong is a draft, and is saved.
+ */
+export const STUDIO_FILE_PROBLEMS = ['path', 'twice', 'not_text', 'too_large', 'not_readable'] as const
 /** One entry of `details.files` of 400 `validation_failed`. */
 export const StudioFileProblem = z.strictObject({
   file: z.string(),
-  code: z.string(),
+  code: z.enum(STUDIO_FILE_PROBLEMS),
   message: z.string(),
   line: Count.optional(),
   column: Count.optional(),

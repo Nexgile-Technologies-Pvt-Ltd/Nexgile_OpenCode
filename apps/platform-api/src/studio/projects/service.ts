@@ -3,16 +3,18 @@
  *
  * A save holds the project's row, so the saves of one project come one after the other. It compares what was sent with the version it is
  * based on and with the newest one by the sums of the files, and reads the content of a file only when two people changed it. Then
- * `@nexgile/agent-spec/merge` joins the two changes, or names each place where they do not go together (409, and nothing is written).
+ * `@nexgile/agent-spec/merge` (through `../reading`) joins the two changes, or names each place where they do not go together (409, and
+ * nothing is written).
  *
  * Every change writes its audit row in its own transaction. No row and no log line holds a text of the package.
  */
 import type { OrgTx } from '@nexgile/db'
-import { joinPackages, type Conflict, type TextFiles } from '@nexgile/agent-spec/merge'
+import type { Conflict, TextFiles } from '@nexgile/agent-spec/merge'
 import { STUDIO_PROJECT_LIMITS as L, type StudioConflict, type StudioFileInput, type StudioMadeBy, type StudioProject, type StudioSaveConflict, type StudioSaved } from '@nexgile/platform-client'
 import type { AuditAction, AuditDetailsOf } from '../../audit/catalogue.ts'
 import type { AuditActorType, AuditSink } from '../../audit/sink.ts'
 import { ApiError } from '../../http/errors.ts'
+import { packageReading } from '../reading/index.ts'
 import { checkPackage, packageFile, readSent, refuseLimit, type PackageFile } from './files.ts'
 import {
   advanceProject, countProjects, describeProject, filesOf, findProject, findVersion, insertProject, insertVersion, lockProject, markDeleted, projectJson, readFiles, takeAgain, versionJson, writeFiles,
@@ -74,7 +76,7 @@ export async function knownVersion(tx: OrgTx, projectId: string, version: number
 export async function createProject(
   env: StudioEnv, tx: OrgTx, actor: StudioActor, input: { title: string; description: string; files: readonly StudioFileInput[]; message: string }, madeBy: StudioMadeBy = 'person',
 ): Promise<StudioProject> {
-  const { files } = readSent(input.files, [])
+  const { files } = await readSent(input.files, [])
   const size = checkPackage(new Map(files.map((file) => [file.path, file])))
   if ((await countProjects(tx)) >= L.projects) refuseLimit('projects', `An organisation can have at most ${L.projects} projects. Delete one that nobody needs.`)
   const id = Bun.randomUUIDv7()
@@ -124,7 +126,7 @@ type Sums = Map<string, { sha256: string; sizeBytes: number }>
 const sumsOf = async (tx: OrgTx, projectId: string, version: number): Promise<Sums> => new Map((await filesOf(tx, projectId, version)).map((file) => [file.path, file]))
 
 export async function saveVersion(env: StudioEnv, tx: OrgTx, actor: StudioActor, projectId: string, change: Change, madeBy: StudioMadeBy = 'person'): Promise<StudioSaved> {
-  const sent = readSent(change.files, change.deleted)
+  const sent = await readSent(change.files, change.deleted)
   const project = await holdProject(tx, projectId)
   if (change.base > project.version) throw new ApiError('not_found', 'This project has no such version.')
   const newest = await sumsOf(tx, projectId, project.version)
@@ -179,7 +181,7 @@ async function joinBoth(tx: OrgTx, project: ProjectRow, base: number, changed: R
   const paths = changed.map(({ path }) => path)
   const texts = async (version: number): Promise<TextFiles> => new Map((await readFiles(tx, project.id, version, paths)).map((file) => [file.path, file.content]))
   const mine: TextFiles = new Map(changed.flatMap(({ path, file }) => (file ? [[path, file.content] as const] : [])))
-  const joined = joinPackages(await texts(base), await texts(project.version), mine)
+  const joined = await packageReading().join(await texts(base), await texts(project.version), mine)
   if (joined.kind === 'conflict') {
     refuseConflict({ reason: 'same_place_changed', base, currentVersion: project.version, conflicts: joined.conflicts.slice(0, L.conflicts).map(conflictJson), total: joined.conflicts.length })
   }

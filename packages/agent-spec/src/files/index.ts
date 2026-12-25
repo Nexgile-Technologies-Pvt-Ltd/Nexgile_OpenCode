@@ -11,6 +11,7 @@
 export { editYaml } from './edit.ts'
 export { MIGRATIONS, migratePackage } from './migrate.ts'
 export type { MigrateResult, Migration } from './migrate.ts'
+export { unreadableBecause } from './one-file.ts'
 export { pathProblem, samePaths } from './paths.ts'
 export { placeIn, readPackage } from './read.ts'
 export type { FileProblem, OpenPackage, PackageFiles, PackageModel, ReadResult } from './read.ts'

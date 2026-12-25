@@ -230,6 +230,7 @@ import { registerDocumentIndexJob, startKnowledgeNotes } from './knowledge/docum
 import { registerSkillsLibraryJobs } from './skills-library/jobs.ts'
 import { registerStudioExportPart } from './studio/privacy.ts'
 import { registerStudioJobs } from './studio/projects/jobs.ts'
+import { closePackageReading } from './studio/reading/index.ts'
 import { registerBuiltinSeedHook, registerSeedBuiltinJob } from './skills-library/seed.ts'
 import { startKnowledgeChunksGauge } from './knowledge/metrics.ts'
 import { registerFileTransferJobs } from './modules/file-transfers/jobs.ts'
@@ -698,6 +699,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
   // SPC-08: the checks' threads, started by the first checks call
   deps.lifecycle.onShutdown('specs.checks', () => closeSpecsChecks())
   deps.lifecycle.onShutdown('specs.contracts', () => closeSpecsContracts())
+  deps.lifecycle.onShutdown('studio.reading', () => closePackageReading())
   const servers = startServers({ deps, publicApp, internalApp, webSockets })
 
   let worker: WorkerHandle | null = null

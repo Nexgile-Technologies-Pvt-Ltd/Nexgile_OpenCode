@@ -9,10 +9,12 @@ import {
   ORG_ROLES, STUDIO_PROJECT_LIMITS as L, STUDIO_PROJECT_ROUTES, StudioFile, StudioFileList, StudioPackage, StudioProject, StudioProjectList, StudioSaveConflict, StudioSaved, StudioVersionDetail, StudioVersionList,
   type StudioFileInput,
 } from '@nexgile/platform-client'
-import { addMember, orgsWorld, twoOrgs, uniqueEmail, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
+import { authHeaders } from '../../../../test/helpers/sign-in.ts'
+import { addMember, BASE, orgsWorld, twoOrgs, uniqueEmail, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
 
 setDefaultTimeout(120_000)
 
+const origin = new URL(BASE).origin
 let w: OrgsWorld
 let c: TwoOrgContext
 let A = ''
@@ -97,7 +99,7 @@ describe('who may do what', () => {
 describe('a project from the first save to the last', () => {
   test('is made, changed, read in each version, set back, deleted and brought back', async () => {
     const { owner, editor, viewer } = c.members.A
-    const file = { path: 'skills/🧾 rechnung/SKILL.md', content: '\uFEFF# Prüfen\r\n' }
+    const file = { path: 'skills/rechnung/SKILL.md', content: '\uFEFF---\r\nname: rechnung\r\n---\r\n# Prüfen 🧾\r\n' }
     const id = await project([BILL, file], owner)
     const saved = StudioSaved.parse((await save(id, { base: 1, message: 'Raise the limit', files: [{ ...BILL, content: BILL.content.replace('100', '250') }] })).body)
     expect(saved).toMatchObject({ saved: true, joined: null, version: { version: 2, basedOn: 1, message: 'Raise the limit', author: { id: editor.userId, name: expect.any(String) }, changedFiles: 1, files: 2 } })
@@ -134,7 +136,8 @@ describe('a project from the first save to the last', () => {
     const id = await project()
     for (const body of [
       {}, { base: 0 }, { base: '1' }, { base: 1, files: [{ path: BILL.path }] }, { base: 1, files: [{ path: '../secret.yaml', content: '' }] }, { base: 1, files: [{ path: '/etc/passwd', content: '' }] },
-      { base: 1, files: [BILL, BILL] }, { base: 1, files: [BILL], deleted: [BILL.path] }, { base: 1, message: 'x'.repeat(L.message + 1) }, { base: 1, unknown: true }, { base: 1, files: [{ path: 'a.yaml', content: 'a\u0000b' }] },
+      { base: 1, files: [BILL, BILL] }, { base: 1, files: [BILL], deleted: [BILL.path] }, { base: 1, message: 'x'.repeat(L.message + 1) }, { base: 1, unknown: true }, { base: 1, files: [{ path: 'policies/a.cedar', content: 'a\u0000b' }] },
+      { base: 1, files: [{ path: 'agents/🧾.yaml', content: 'id: a\n' }] }, { base: 1, files: [{ path: BILL.path, content: 'id: pay\n  title: Pay\n' }] },
     ]) {
       const res = await save(id, body)
       expect([JSON.stringify(body).slice(0, 80), res.status, res.body.error.code]).toEqual([JSON.stringify(body).slice(0, 80), 400, 'validation_failed'])
@@ -212,6 +215,43 @@ describe('what goes wrong on the way', () => {
     expect((await versionsOf(id)).length).toBe(2)
   })
 
+  test('the connection breaks after the save and before the answer: the version is there once, and the page gets its answer the second time', async () => {
+    const id = await project()
+    const { editor } = c.members.A
+    // the app behind a real socket, which holds each answer back until the test lets it go
+    let saved = 0
+    let release: () => void = () => {}
+    const server = Bun.serve({
+      port: 0,
+      hostname: '127.0.0.1',
+      async fetch(request) {
+        const url = new URL(request.url)
+        const answer = await w.fetch(`${origin}${url.pathname}`, { method: request.method, headers: request.headers, body: await request.text() })
+        saved += 1
+        await new Promise<void>((resolve) => (release = resolve))
+        return answer
+      },
+    })
+    try {
+      const body = JSON.stringify({ base: 1, message: 'Sent once', files: [{ path: 'agents/a.yaml', content: 'id: a\n' }] })
+      const key = crypto.randomUUID()
+      const headers = { ...authHeaders(editor, origin), 'content-type': 'application/json', 'Idempotency-Key': key }
+      const page = new AbortController()
+      const lost = fetch(`http://127.0.0.1:${server.port}${at(id, '/versions')}`, { method: 'POST', headers, body, signal: page.signal }).catch((error: Error) => error.name)
+      while (saved === 0) await Bun.sleep(5)
+      page.abort()
+      expect(await lost).toBe('AbortError')
+      release()
+      expect((await versionsOf(id)).map((v) => v.version)).toEqual([2, 1])
+      const again = await save(id, JSON.parse(body), editor, { 'Idempotency-Key': key })
+      expect([again.status, again.headers.get('idempotent-replayed'), again.body.version.version, again.body.saved]).toEqual([200, 'true', 2, true])
+      expect((await versionsOf(id)).length).toBe(2)
+    } finally {
+      release()
+      await server.stop(true)
+    }
+  })
+
   test('the project was deleted in another tab: 404 says so and by whom; brought back, the same save goes through', async () => {
     const id = await project()
     expect((await w.call(c.members.A.admin, 'DELETE', at(id))).status).toBe(204)
@@ -273,7 +313,7 @@ describe('large packages', () => {
   })
 
   test('a request over the limit of bytes is 413', async () => {
-    const res = await save(await project([]), { base: 1, files: Array.from({ length: 34 }, (_, i) => ({ path: `skills/s/${i}.md`, content: 'x'.repeat(1024 * 1024) })) })
+    const res = await save(await project([]), { base: 1, files: Array.from({ length: 34 }, (_, i) => ({ path: `policies/p-${i}.cedar`, content: 'x'.repeat(1024 * 1024) })) })
     expect(res.status).toBe(413)
   })
 })
