@@ -17,6 +17,6 @@ export type { Approval, ApprovalDecision, ApprovalRequest, Approvals, ApprovalSt
 export type { Stop, StopQuestion, Stops } from './stops.ts'
 export type { Comparison, Observation, Observations } from './observations.ts'
 export type { ContentAnswer, ContentChecks, ContentFinding, ContentPlace } from './content.ts'
-export type { ModelAnswer, ModelClient, ModelFailure, ModelMessage, ModelName, ModelRequest, ModelTool, ModelToolCall, ModelUsage } from './model.ts'
+export type { ModelAnswer, ModelClient, ModelFailure, ModelMessage, ModelName, ModelRequest, ModelTool, ModelToolCall, ModelTry, ModelUsage } from './model.ts'
 export { neverEvent, RUN_EVENTS, type RunEvent, type RunEventType } from './events.ts'
 export type { KeptEvent, RunRecord } from './record.ts'

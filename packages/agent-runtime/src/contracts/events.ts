@@ -63,7 +63,8 @@ interface ModelCalled {
   role: string
   model: ModelName | null
   usage: ModelUsage | null
-  costUsd: Decimal
+  /** Null when nobody set a price for the model. */
+  costUsd: Decimal | null
   /** The code of the failure, or null for an answer. */
   failure: string | null
 }

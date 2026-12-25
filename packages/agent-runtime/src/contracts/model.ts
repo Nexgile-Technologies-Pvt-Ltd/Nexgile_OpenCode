@@ -6,6 +6,8 @@ export interface ModelToolCall {
   name: string
   /** As the model wrote it. It is not checked yet. */
   input: JsonObject
+  /** Only when what the model wrote was no JSON object: what was wrong with it. `input` is then empty, and the call must not be made. */
+  inputProblem?: string
 }
 
 /** What was said so far. Texts from documents and systems are only ever in `tool` and `user` messages, never in the instructions. */
@@ -30,6 +32,8 @@ export interface ModelTool {
 
 export interface ModelRequest {
   areaId: string
+  /** The release that asks. The reserve model is only taken when this release has passed its tests with it. */
+  releaseDigest: string
   /** The name of the role in `models.yaml`: `main`, `reserve`, `judge`. The settings of the area say which model it is. */
   role: string
   instructions: string
@@ -72,7 +76,19 @@ export type ModelFailure =
   /** The vendor's own filter refused. */
   | 'filtered'
   | 'price_unknown'
+  /** The settings of the area name no model for this role, or its key cannot be read. */
+  | 'not_set_up'
+  /** A person stopped this model or its connection (RTM-10). */
+  | 'stopped'
   | 'bad_request'
+
+/** One request that was sent to a vendor. */
+export interface ModelTry {
+  connection: string
+  model: string
+  /** Null for the one that gave the answer. */
+  failure: ModelFailure | null
+}
 
 export type ModelAnswer =
   | {
@@ -82,8 +98,10 @@ export type ModelAnswer =
       ended: 'finished' | 'tool_calls' | 'length'
       model: ModelName
       usage: ModelUsage
-      /** In US dollars. */
-      costUsd: Decimal
+      /** In US dollars, or null when nobody set a price for the model. */
+      costUsd: Decimal | null
+      /** Every request that was sent, in their order. More than one: something was repeated, or the reserve model answered. */
+      tries: ModelTry[]
     }
   | {
       kind: 'failed'
@@ -92,15 +110,18 @@ export type ModelAnswer =
       /** How long the vendor asks to wait, or null. */
       retryAfterMs: number | null
       model: ModelName | null
-      /** What it cost all the same. */
-      costUsd: Decimal
+      /** What was used all the same, or null when the vendor did no work. */
+      usage: ModelUsage | null
+      /** What it cost all the same. `"0"` when the vendor did no work, null when nobody set a price for the model. */
+      costUsd: Decimal | null
+      tries: ModelTry[]
     }
 
 /** Calls a model (RTM-5). Which one, with which key and at which price, stands in the settings of the area, not in a package. */
 export interface ModelClient {
   /**
    * The most that this call can cost, for the check of a budget before it is made. `price_unknown` when the settings hold no price: an agent
-   * with a limit of money then does not call.
+   * with a limit of money then does not call. `0` when the call would end with `not_set_up`.
    *
    * - Repeat: the same request costs the same, until somebody changes the price.
    * - Restart: nothing is kept.
