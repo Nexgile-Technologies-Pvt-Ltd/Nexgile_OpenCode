@@ -11,6 +11,7 @@ export type ExprCode =
   | 'bad_text'
   | 'bad_date'
   | 'bad_reference'
+  | 'other_notation'
   | 'mixed_and_or'
   | 'chained_comparison'
   // names

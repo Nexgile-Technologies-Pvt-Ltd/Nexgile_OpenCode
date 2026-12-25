@@ -76,6 +76,15 @@ export const OTHER_EXAMPLES: readonly Example[] = [
     code: 'INPUT_NOT_SENT', name: 'the-invoices-of-everybody', base: 'complaints', at: { file: 'ontology/reads/find-invoices.yaml', path: 'input.properties.customerId' },
     changes: [swap('ontology/reads/find-invoices.yaml', '"/customers/{customerId}/invoices" }', '/invoices, query: { sort: number } }')],
   },
+  // --- texts with values ---
+  {
+    code: 'NOT_FILLED_IN', name: 'an-amount-in-a-title', base: 'refund', at: { file: 'ontology/actions/book-refund.yaml', path: 'title' },
+    changes: [swap('ontology/actions/book-refund.yaml', 'title: Book a refund', 'title: Pay ${input.amount} euros back')],
+  },
+  {
+    code: 'NOT_FILLED_IN', name: 'the-letter-in-the-instructions', base: 'refund', at: { file: READER, path: 'instructions' },
+    changes: [swap(READER, 'instructions: |\n', 'instructions: |\n  This is the letter: {{letter}}\n')],
+  },
   // --- the order of the steps ---
   {
     code: 'STEP_CIRCLE', name: 'two-steps-wait-for-each-other', base: 'refund', at: { file: REFUND, path: 'steps[1].after' },

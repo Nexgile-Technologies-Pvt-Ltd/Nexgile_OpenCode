@@ -548,7 +548,7 @@ A file names something that the package does not have: an agent, a read, an acti
 
 ### UNKNOWN_OBJECT_FIELD
 
-A link or an action names a field that the object does not have. The program could not compare it.
+A link, an action or the currency of an amount names a field that the object does not have. The program could not compare it, and nobody would know in which currency an amount is.
 
 `ontology/links/letter-invoice.yaml`, where `-` is wrong and `+` is right:
 
@@ -625,6 +625,31 @@ field that is only a part of the key, or that the check afterwards compares.
 
 - **The check says:** The call never sends "amount". The limit and the approval look at it, and the system can do something else than what is allowed.
 - **Repair:** Write "${input.amount}" into "body" of "call" in ontology/actions/book-refund.yaml, or take "amount" out of "input".
+
+<!-- end -->
+
+## Texts with values
+
+A reference is filled in only where [the guide of the expressions](expressions.md#texts-with-values) says it. Everywhere else it
+stays in the text.
+
+<!-- codes: texts -->
+
+### NOT_FILLED_IN
+
+**A warning.** A title, a description, or what an agent is told holds a reference, and nothing is filled in there. Who approves reads "Pay ${input.amount} euros back", and a model gets "${input.letter}" and not the letter.
+
+`ontology/actions/book-refund.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ id: book-refund
+-title: Pay ${input.amount} euros back
++title: Book a refund
+ object: invoice
+```
+
+- **The check says:** Nothing is filled into "title": everybody reads "${input.amount}" as it stands here.
+- **Repair:** Take it out in line 2 of ontology/actions/book-refund.yaml. Values are filled into a "question", a "message", the "key" and the values of "with" and "call".
 
 <!-- end -->
 
@@ -868,6 +893,7 @@ How they are written is in [Expressions](expressions.md). In a file, a code of t
 | `unknown_reference` | A reference names a step that is not always finished before, or something that there is not. | `status: ${steps.bill.output.status}` | There is no step "bill" in this workflow. At "steps[2].with.status" in workflows/refund.yaml: correct the name inside "${…}", or let the step that it names be finished before. |
 | `unknown_field` | A reference names a field that the schema does not have. | `status: ${steps.invoice.output.state}` | ${steps.invoice.output} has no field "state". It has invoiceId, customerId, amount, status. At "steps[2].with.status" in workflows/refund.yaml: correct the name of the field, or add the field to the schema that it comes from. |
 | `bad_reference` | What stands in `${…}` is no reference. | `decimal(${amount}) > 500` | "amount" is not known. References are ${steps.&lt;id>.output.&lt;field>}, ${input.&lt;field>}, ${output.&lt;field>}, ${item}, ${index}, ${run.id}, ${run.caseId} and ${run.startedAt}. At "approval.when" in ontology/actions/book-refund.yaml: write the reference as "${input.&lt;field>}" or "${steps.&lt;id>.output.&lt;field>}". |
+| `other_notation` | A reference is written as in another tool, such as `{{input.letter}}`, and stays in the text. A warning. | `letter: "{{input.letter}}"` | Nothing is filled in here, and "{{input.letter}}" stays in the text. Write "${input.letter}". At "steps[0].with.letter" in workflows/refund.yaml: write "${input.letter}". |
 | `may_be_missing` | A value may be missing, and the run would stop. A warning. | `on_failure: continue` | ${steps.invoice.output.status} may be missing, and "status" is needed here: then this stops the run. Come here only when it is there: "when: not is_missing(${steps.invoice.output})". At "steps[2].with.status" in workflows/refund.yaml: add "when: not is_missing(${steps.invoice.output})" to this step or to the branch around it, or make sure that the step "invoice" always has a result. |
 | `missing` | Something that is needed here gets no value. | a field that was taken out | The field "amount" is needed here. At "steps[2].with" in workflows/refund.yaml: add the field "amount". |
 | `wrong_type` | A value has another type than the one that receives it, or the result is not true or false. | `${input.invoiceId}` | The result has to be true or false, and it is a text. Compare it with something. At "approval.when" in ontology/actions/book-refund.yaml: compare it with something. |

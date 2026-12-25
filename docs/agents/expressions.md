@@ -110,6 +110,8 @@ A `question`, a `message`, the `key` of an action and the values of `with` are n
 - A text that is only one reference is that value, with its type: `amount: ${steps.read-letter.output.amount}` is an amount.
 - A field that is only one reference is left out when the value is missing. It is `null` where the field is needed and may be null (`nullable: true`). In a longer text, in a list, and where the field is needed and may not be null, a missing value stops the run.
 - What stands in a value is never read as a reference again, so a letter of a customer with `${input.amount}` in it changes nothing.
+- Only `${…}` is a reference. `{{input.letter}}`, `{input.letter}`, `$input.letter` and a bare `input.letter`, as other tools write it, stay in the text as they are. The check warns about them and shows the reference (`other_notation`).
+- Nothing is filled into a `title`, a `description`, the `label` of a field in a form, and what an agent is told in `role`, `instructions` and its skills. The check warns about a reference there (`NOT_FILLED_IN`). An agent gets its whole input beside its instructions, so name the field: "the letter in the field `letter`". Who approves an action sees each field of its input below the title.
 
 ## Decision tables
 

@@ -18,6 +18,7 @@ const FIXES: Record<ExprCode, string> = {
   bad_text: "write the text in one line between quotation marks, such as 'paid'",
   bad_date: 'write a day that exists as year, month and day, without quotes, such as 2027-01-31',
   bad_reference: 'write the reference as "${input.<field>}" or "${steps.<id>.output.<field>}"',
+  other_notation: 'write the reference as "${input.<field>}" or "${steps.<id>.output.<field>}"',
   mixed_and_or: 'put brackets around the parts that belong together, as in "(a and b) or c"',
   chained_comparison: 'write two comparisons, as in "1 < x and x < 5"',
   unknown_reference: 'correct the name inside "${…}", or let the step that it names be finished before',

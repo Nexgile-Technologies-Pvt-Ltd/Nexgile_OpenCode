@@ -8,6 +8,7 @@ import { checkExpression } from './check.ts'
 import type { CheckedExpression, ExprReference } from './check.ts'
 import { evaluate } from './evaluate.ts'
 import type { ExprResult, ExprValues } from './evaluate.ts'
+import { notationWarnings } from './notation.ts'
 import type { ExprProblem } from './problem.ts'
 import { whyNotInto } from './schema-types.ts'
 import { sayType } from './types.ts'
@@ -35,6 +36,11 @@ export function checkTemplate(text: string, types: ExprTypes): TemplateCheck {
   const result: TemplateCheck = { type: { kind: 'text' }, references: [], errors: [], warnings: [], template: null }
   const parts: Array<string | CheckedExpression> = []
   let at = 0
+  const words = (part: string, from: number) => {
+    if (part === '') return
+    parts.push(part)
+    result.warnings.push(...moved(from, notationWarnings(part, part === text ? types : {})))
+  }
   for (let start = text.indexOf('${'); start >= 0; start = text.indexOf('${', at)) {
     const end = text.indexOf('}', start)
     if (end < 0) {
@@ -50,11 +56,11 @@ export function checkTemplate(text: string, types: ExprTypes): TemplateCheck {
     else if (type && (type.kind === 'list' || type.kind === 'object' || type.kind === 'unknown')) {
       result.errors.push({ code: 'wrong_type', message: `${sayType(type).replace(/^a/, 'A')} cannot be written into a text. Use one of its fields, or let the text be only this reference.`, from: start, to: end + 1 })
     }
-    if (start > at) parts.push(text.slice(at, start))
+    words(text.slice(at, start), at)
     if (expression) parts.push(expression)
     at = end + 1
   }
-  if (at < text.length) parts.push(text.slice(at))
+  words(text.slice(at), at)
   if (result.type && result.errors.length === 0) result.template = { text, type: result.type, parts }
   return result
 }
@@ -144,6 +150,7 @@ export function checkValue(json: Json, types: ExprTypes, into?: DataSchema): Val
       }
     }
     if (schema) for (const problem of checkData(schema, value)) complain(problem.code === 'wrong_value' ? 'wrong_value' : 'wrong_type', problem.message, [...path, ...problem.path])
+    if (typeof value === 'string') found.warnings.push(...notationWarnings(value, types).map((warning) => ({ ...warning, path })))
     const type: ExprType = typeof value === 'string' ? { kind: 'text', oneOf: [value] } : typeof value === 'number' ? { kind: 'whole' } : typeof value === 'boolean' ? { kind: 'boolean' } : { kind: 'unknown' }
     return { checked: { kind: 'fixed', json: value }, type }
   }

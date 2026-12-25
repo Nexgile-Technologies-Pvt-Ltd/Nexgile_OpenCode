@@ -6,7 +6,7 @@
  */
 
 export type Severity = 'error' | 'warning'
-export type CodeGroup = 'order' | 'names' | 'safety' | 'rights' | 'calls' | 'tables' | 'teams' | 'documents'
+export type CodeGroup = 'order' | 'names' | 'safety' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'documents'
 
 export interface CodeInfo {
   group: CodeGroup
@@ -23,6 +23,7 @@ export const CODE_GROUPS: Readonly<Record<CodeGroup, { title: string; about: str
   names: { title: 'Names in other files', about: 'A name that one file uses has to be there in another one.' },
   rights: { title: 'Rights and policies', about: 'What the Runtime would refuse, said before the release.' },
   calls: { title: 'What a call sends', about: 'What a read or an action asks for and what its call sends are two lists. Whoever writes the second one by hand can forget a field.' },
+  texts: { title: 'Texts with values', about: 'A reference is filled in only where [the guide of the expressions](expressions.md#texts-with-values) says it. Everywhere else it stays in the text.' },
   tables: { title: 'Decision tables', about: 'What the rows of a rule forget together. A rule with several inputs is seldom complete at the first try, and a run finds out only when such a case comes.' },
   teams: { title: 'Teams of agents', about: 'An agent that asks others can never give them more than it has itself, and only one of them changes an object at a time.' },
   documents: { title: 'Documents', about: 'What an agent has read in a document leads to an action only when approved documents say it. Else a person looks first.' },
@@ -135,8 +136,8 @@ export const CODES = codes({
   },
   UNKNOWN_OBJECT_FIELD: {
     group: 'names', severity: 'error',
-    says: 'A link or an action names a field that the object does not have.',
-    why: 'The program could not compare it.',
+    says: 'A link, an action or the currency of an amount names a field that the object does not have.',
+    why: 'The program could not compare it, and nobody would know in which currency an amount is.',
   },
   WRONG_CONNECTION: {
     group: 'names', severity: 'error',
@@ -199,6 +200,12 @@ export const CODES = codes({
     group: 'calls', severity: 'warning',
     says: 'A read or an action asks for a field that its call never sends. Without "query" and "body", a call sends the whole input.',
     why: 'A person approves 50 euros, the system hears of no amount, and pays the whole invoice back. Or a read is asked for one customer, and gives the invoices of all of them.',
+  },
+
+  NOT_FILLED_IN: {
+    group: 'texts', severity: 'warning',
+    says: 'A title, a description, or what an agent is told holds a reference, and nothing is filled in there.',
+    why: 'Who approves reads "Pay ${input.amount} euros back", and a model gets "${input.letter}" and not the letter.',
   },
 
   TABLE_CASE_WITHOUT_ROW: {
@@ -275,6 +282,7 @@ export const EXPRESSION_CODES = {
   unknown_reference: 'A reference names a step that is not always finished before, or something that there is not.',
   unknown_field: 'A reference names a field that the schema does not have.',
   bad_reference: 'What stands in `${…}` is no reference.',
+  other_notation: 'A reference is written as in another tool, such as `{{input.letter}}`, and stays in the text. A warning.',
   may_be_missing: 'A value may be missing, and the run would stop. A warning.',
   missing: 'Something that is needed here gets no value.',
   wrong_type: 'A value has another type than the one that receives it, or the result is not true or false.',

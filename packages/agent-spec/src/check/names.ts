@@ -140,6 +140,23 @@ export function checkNames(known: Known, add: Add): void {
     if (link.when) field(from, ['when', 'field'], link.from.object, link.when.field)
   }
 
+  // the shapes of a read, an action and a rule are checked when their files are read
+  for (const [id, { fields }] of Object.entries(pkg.objects)) {
+    const from = filePath('objects', id)
+    for (const [name, amount] of Object.entries(fields)) {
+      if (amount.type !== 'string' || amount.currency_field === undefined) continue
+      const path = ['fields', name, 'currency_field']
+      const holds = amount.currency_field
+      field(from, path, id, holds)
+      if (holds !== name && (!Object.hasOwn(fields, holds) || fields[holds]!.type === 'string')) continue
+      add({
+        code: 'UNKNOWN_OBJECT_FIELD', file: from, path,
+        message: `The field "${holds}" cannot hold the currency of "${name}": ${holds === name ? 'it is the amount itself' : 'it is no text'}.`,
+        fix: `Write the name of another field of the type "string" ${HERE}, or write "currency" with the currency itself.`,
+      })
+    }
+  }
+
   for (const [id, test] of Object.entries(pkg.tests)) {
     const from = filePath('tests', id)
     if (test.workflow !== undefined) file(from, ['workflow'], 'workflows', test.workflow)

@@ -18,6 +18,7 @@ export const EXPRESSION_EXAMPLES: readonly Example[] = [
   one('bad_text', 'a-text-over-the-limit', approval("${input.invoiceId} == '\\q'"), AT_APPROVAL),
   one('bad_date', 'no-such-day', approval('today() > 2027-02-30'), AT_APPROVAL),
   one('bad_reference', 'a-reference-without-its-field', approval('decimal(${amount}) > 500'), AT_APPROVAL),
+  one('other_notation', 'two-braces-and-no-dollar', swap(REFUND, 'letter: ${input.letter}', 'letter: "{{input.letter}}"'), { file: REFUND, path: 'steps[0].with.letter' }),
   one('mixed_and_or', 'which-comes-first', approval("${input.amount} > 500 or ${input.amount} > 100 and ${input.invoiceId} == 'INV-1'"), AT_APPROVAL),
   one('chained_comparison', 'between-two-numbers', approval('100 < ${input.amount} < 500'), AT_APPROVAL),
   one('unknown_reference', 'a-step-that-is-not-there', swap(REFUND, 'status: ${steps.invoice.output.status}', 'status: ${steps.bill.output.status}'), { file: REFUND, path: 'steps[2].with.status' }),

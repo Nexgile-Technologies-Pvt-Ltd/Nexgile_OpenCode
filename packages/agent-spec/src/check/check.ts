@@ -15,6 +15,7 @@ import { checkRights } from './rights.ts'
 import { checkSecrets } from './secrets.ts'
 import { checkTables } from './tables.ts'
 import { checkTeams } from './teams.ts'
+import { Unfilled } from './unfilled.ts'
 import { Unsent } from './unsent.ts'
 import { Writes } from './writes.ts'
 
@@ -54,10 +55,12 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
   const conditions = new Conditions(known)
   const writes = new Writes(known, add)
   const unsent = new Unsent(known, add)
+  const unfilled = new Unfilled(known, add)
   const inExpressions = checkExpressions(pkg, (place, check) => {
     conditions.see(place, check)
     writes.see(place, check)
     unsent.see(place, check)
+    unfilled.see(place)
   })
   for (const problem of documentProblems(pkg)) findings.push({ severity: 'error', ...problem, fix: repairOf(problem), ...at(problem) })
   checkNames(known, add)
@@ -72,6 +75,7 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
   writes.check()
   writes.checkKeys()
   unsent.check()
+  unfilled.check()
   checkTables(known, add)
   checkTeams(known, add)
   checkDocuments(known, add)
