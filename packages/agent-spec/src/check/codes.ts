@@ -150,6 +150,31 @@ export const CODES = codes({
     says: 'A file in policies/ is not written in Cedar.',
     why: 'A policy that nobody can read allows nothing, and the Runtime refuses the release.',
   },
+  POLICY_DOES_NOT_FIT: {
+    group: 'rights', severity: 'error',
+    says: 'A policy looks at something that a call does not have, or compares two different kinds of values.',
+    why: 'It would refuse every call that it is about, or forbid nothing although somebody relies on it.',
+  },
+  POLICY_FIELD_MAY_BE_MISSING: {
+    group: 'rights', severity: 'error',
+    says: 'A policy looks at a field that may be missing, and does not ask first whether it is there.',
+    why: 'A call without this field would be refused, also when another policy allows it.',
+  },
+  POLICY_NEVER_FITS: {
+    group: 'rights', severity: 'error',
+    says: 'A policy can never fit, whatever the call is.',
+    why: 'Somebody relies on what it allows or forbids, and it does neither.',
+  },
+  POLICY_ID_TWICE: {
+    group: 'rights', severity: 'error',
+    says: 'Two policies have the same `@id`.',
+    why: 'The record of a call names the policy that decided, and nobody could say which of the two it was.',
+  },
+  TOOL_NAME_TWICE: {
+    group: 'rights', severity: 'error',
+    says: 'A read and an action have the same name.',
+    why: 'A policy calls both `Action::"name"`, so whoever may read could also act.',
+  },
   READ_WITHOUT_RULE: {
     group: 'rights', severity: 'error',
     says: 'A workflow or an agent uses a read, and no policy allows it.',

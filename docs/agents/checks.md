@@ -228,6 +228,96 @@ A file in policies/ is not written in Cedar. A policy that nobody can read allow
 - **The check says:** This is no policy in Cedar. ")" is missing, and here stands ";".
 - **Repair:** Correct line 7 of policies/service.cedar. A policy looks like this: permit (principal == Agent::"reader", action == Action::"get-invoice", resource);
 
+### POLICY_DOES_NOT_FIT
+
+A policy looks at something that a call does not have, or compares two different kinds of values. It would refuse every call that it is about, or forbid nothing although somebody relies on it.
+
+`policies/refund.cedar`, where `-` is wrong and `+` is right:
+
+```diff
+ permit (principal == Workflow::"refund", action == Action::"book-refund", resource)
+-when { context.input.amuont.lessThanOrEqual(decimal("5000.00")) };
++when { context.input.amount.lessThanOrEqual(decimal("5000.00")) };
+```
+
+- **The check says:** The input of "book-refund" has no field "amuont". Did you mean "amount"?
+- **Repair:** Write "amount" into line 4 of policies/refund.cedar.
+
+### POLICY_FIELD_MAY_BE_MISSING
+
+A policy looks at a field that may be missing, and does not ask first whether it is there. A call without this field would be refused, also when another policy allows it.
+
+`policies/trainees.cedar`, where `-` is wrong and `+` is right:
+
+```diff
+ forbid (principal, action == Action::"book-refund", resource)
+-when { context.person in Role::"trainee" };
++when { context has person && context.person in Role::"trainee" };
+```
+
+- **The check says:** Not every call has a person. Without one this policy cannot be decided, and the call is refused.
+- **Repair:** Write "context has person && " in front of it in line 2 of policies/trainees.cedar.
+
+### POLICY_NEVER_FITS
+
+A policy can never fit, whatever the call is. Somebody relies on what it allows or forbids, and it does neither.
+
+`policies/trainees.cedar`, where `-` is wrong and `+` is right:
+
+```diff
+-forbid (principal == Role::"trainee", action, resource);
++forbid (principal in Role::"trainee", action, resource);
+```
+
+- **The check says:** This policy can never fit, so it forbids nothing. Nobody is a role: a person is in it.
+- **Repair:** Write "principal in" in place of "principal ==" into line 1 of policies/trainees.cedar.
+
+### POLICY_ID_TWICE
+
+Two policies have the same `@id`. The record of a call names the policy that decided, and nobody could say which of the two it was.
+
+`policies/trainees.cedar`, where `-` is wrong and `+` is right:
+
+```diff
+-@id("no-trainees")
++@id("no-look-for-trainees")
+ forbid (principal in Role::"trainee", action == Action::"get-refund", resource);
+```
+
+- **The check says:** Another policy in policies/trainees.cedar is called "no-trainees" too, so the record of a call could not say which one decided.
+- **Repair:** Give the policy in line 5 of policies/trainees.cedar another @id("...").
+
+### TOOL_NAME_TWICE
+
+A read and an action have the same name. A policy calls both `Action::"name"`, so whoever may read could also act.
+
+`ontology/reads/book-refund.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+-id: book-refund
+-title: Read the refund of an invoice
+-connection: ledgerly
+-call: { method: GET, path: /refunds }
+-input:
+-  type: object
+-  properties:
+-    invoiceId: { type: string, minLength: 1, maxLength: 40 }
+-  required: [invoiceId]
+-output:
+-  type: object
+-  properties:
+-    refundId: { type: string }
+-    status: { type: string, enum: [none, booked] }
+-  required: [status]
+-state: approved
+-source: { kind: service, ref: ledgerly, place: GET /refunds }
+-owner: role:finance-head
+-valid: { from: 2027-01-01, until: null }
+```
+
+- **The check says:** The action in ontology/actions/book-refund.yaml is called "book-refund" too, and a policy cannot tell the two apart.
+- **Repair:** Give the read another name in line 1 of ontology/reads/book-refund.yaml, and the same one to its file, in the policies, and wherever it is used.
+
 ### READ_WITHOUT_RULE
 
 A workflow or an agent uses a read, and no policy allows it. A read needs a policy too. Every run would be refused at this place.

@@ -348,10 +348,18 @@ describe('files are written whole or not at all', () => {
   })
 })
 
+test('the built file compares the policies with the package: a field with a wrong name is found', async () => {
+  refund(cwd)
+  writeFileSync(join(cwd, 'policies/large.cedar'), 'forbid (principal, action == Action::"book-refund", resource)\nwhen { context.input has amuont };\n')
+  const { exit, out } = await call('check')
+  expect(exit).toBe(1)
+  expect(out).toStartWith('policies/large.cedar:2:26 POLICY_DOES_NOT_FIT The input of "book-refund" has no field "amuont". Did you mean "amount"?')
+})
+
 test('the built file needs nothing beside it', () => {
   const alone = join(cwd, 'alone.mjs')
   cpSync(cli.program, alone)
   expect(spawnSync('node', [alone, 'version'], { cwd: '/', encoding: 'utf8' }).stdout).toContain('nexgile-agents')
-  // 2.3 MB of it are the driver for SQL Server, and with it the ways to sign in at Azure
-  expect(statSync(alone).size).toBeLessThan(3_000_000)
+  // 2.3 MB of it are the driver for SQL Server, and with it the ways to sign in at Azure, and 1.5 MB are Cedar, which reads the policies
+  expect(statSync(alone).size).toBeLessThan(4_600_000)
 })

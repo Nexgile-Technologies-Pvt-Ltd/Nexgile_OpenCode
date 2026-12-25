@@ -13,7 +13,7 @@ The code is `packages/agent-runtime/src/gateway`, and the ledger is `packages/ag
 | 3. Tool | The file of the agent does not name the tool, or the agent only reads. A workflow may use the actions of its own steps | `not_named` |
 | 4. State | The action, its object, the read of its check or a rule that the agent decides with is not approved, is outdated, or does not hold today (in the time zone of the area) | `not_approved`, `outdated` |
 | 5. Input | It does not fit the schema, has a field too many, or a [check of the content](content-checks.md) refuses it | `bad_input`, `content` |
-| 6. Policy | No policy allows it, or one of them has an error. For an agent that works for a person both are asked, so it can never do more than that person | `not_allowed` |
+| 6. [Policy](policies.md) | No policy allows it, or one of them has an error. For an agent that works for a person both are asked, so it can never do more than that person | `not_allowed` |
 | 7. Key | It was done before: the first result comes back, and nothing else happens. The same key with another input is refused | `key_reused` |
 | 8. Approval | The package wants one, or a check of the content does: the result is `waiting`. With the approval, the request begins at check 1 again | `approval_refused` |
 | 9. Data | What the decision rests on is read again and has changed, or cannot be read any more | `data_changed` |
@@ -96,7 +96,7 @@ The input of a request, the ledger, the record and an approval hold signs such a
 - It works once. A second one gets `undone_before` with the number of the first. After a failure it can be tried again.
 - Refused with `cannot_undo`: a `final` action, one that did not happen, one that is still `unknown` (say first what became of it), and an undo.
 - It works after the run is over, and with a release that was taken back. A stop of the run, its workflow, its agent or its release does not hold it back; one of the area, the tool or the connection does.
-- A policy of the package has to allow it. Without one, nobody can take anything back.
+- A [policy](policies.md) of the package has to allow it. Without one, nobody can take anything back.
 - When it needs an approval, somebody else gives it, and the operator asks for the undo again.
 
 Both attempts know each other: the second one has the number of the first in `undoes`, and `ledger.undoOf` finds it from the first. Several steps are not taken back together.
@@ -111,7 +111,7 @@ On Linux (4 virtual processors of 2.1 GHz) with PostgreSQL 16 on the same machin
 | Checks of one read | half of them under 8 ms, 95 of 100 under 10 ms | the same |
 | 200 requests of 100 euros at once against a limit of 5,000, from four programs | exactly 50 taken, 100 times in a row, 150 ms for a round | `ledger/__tests__/load.integration.ts` with `LEDGER_ROUNDS=100` |
 
-These times are without the real policies, stops and observations: in the test they are doubles that answer at once. An action writes five transactions, so a disk that is slow to confirm a write adds five times its delay.
+These times are without the real policies, stops and observations: in the test they are doubles that answer at once. The [policies](policies.md#for-developers) of a common package add about 0.1 ms. An action writes five transactions, so a disk that is slow to confirm a write adds five times its delay.
 
 ## For developers
 

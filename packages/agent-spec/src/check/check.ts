@@ -1,5 +1,6 @@
 import { placeFinder, readPackage, type PackageFiles, type ReadResult } from '../files/index.ts'
 import { checkExpressions } from '../places/index.ts'
+import type { CedarEngine } from '../policy/index.ts'
 import { CODES } from './codes.ts'
 import { Conditions } from './conditions.ts'
 import { Consequences, fixOf } from './expressions.ts'
@@ -29,8 +30,10 @@ export interface PackageCheck {
 /**
  * Checks a whole package: what is wrong in each file, and what only shows when all files are read together. It never throws because of what
  * a file holds, and the same files always give the same answer. Takes the files, or what `readPackage` made of them.
+ *
+ * Without `cedar` it reads only the head of each policy: a wrong field in a condition is then not found, and `ok` does not speak of it.
  */
-export function checkPackage(source: PackageFiles | ReadResult): PackageCheck {
+export function checkPackage(source: PackageFiles | ReadResult, { cedar = null }: { cedar?: CedarEngine | null } = {}): PackageCheck {
   const read = 'problems' in source ? source : readPackage(source)
   const { files } = read.package
   const { findings, pkg, broken } = readingOf(read.package, read.problems)
@@ -59,7 +62,7 @@ export function checkPackage(source: PackageFiles | ReadResult): PackageCheck {
   }
   writes.check()
   writes.checkKeys()
-  checkRights(known, add)
+  checkRights(known, cedar, add)
   checkSecrets(files, known, add)
 
   const sorted = inOrder(findings)

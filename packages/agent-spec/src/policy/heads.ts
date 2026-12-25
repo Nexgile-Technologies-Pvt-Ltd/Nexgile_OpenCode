@@ -240,6 +240,12 @@ export function policyHeads(text: string): PolicyHeads {
   }
 }
 
+/** The place of a word or a text in quotes, as `amount` in `context.input.amount`. Of a readable policy, and -1 when it is not there. */
+export function wordIn(policy: string, word: string): number {
+  for (const { kind, value, offset } of tokensOf(policy)) if (kind !== 'sign' && value === word) return offset
+  return -1
+}
+
 const fits = (scope: PolicyScope, entity: Entity): boolean => {
   const same = (other: Entity) => other.type === entity.type && other.id === entity.id
   switch (scope.kind) {
@@ -258,10 +264,12 @@ export interface PolicyVerdict {
   forbiddenBy: number | null
 }
 
+/** Whether a policy can be about this action or read. */
+export const isAboutAction = (head: PolicyHead, tool: string): boolean => fits(head.action, { type: 'Action', id: tool })
+
 /** Whether these policies can ever allow this one to call this tool. */
 export function canEverAllow(policies: readonly PolicyHead[], principal: Entity, tool: string): PolicyVerdict {
-  const action = { type: 'Action', id: tool }
-  const isAbout = (head: PolicyHead) => fits(head.principal, principal) && fits(head.action, action)
+  const isAbout = (head: PolicyHead) => fits(head.principal, principal) && isAboutAction(head, tool)
   const forbiddenBy = policies.findIndex((head) => head.effect === 'forbid' && !head.hasConditions && head.resource.kind === 'any' && isAbout(head))
   return { isRefused: forbiddenBy >= 0 || !policies.some((head) => head.effect === 'permit' && isAbout(head)), forbiddenBy: forbiddenBy >= 0 ? forbiddenBy : null }
 }

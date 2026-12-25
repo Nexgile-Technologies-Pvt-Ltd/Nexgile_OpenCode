@@ -6,6 +6,7 @@
  *
  * Between `<!-- codes: safety -->` and `<!-- end -->` stands every code of that group. Write everything else by hand.
  */
+import * as cedar from '@cedar-policy/cedar-wasm/nodejs'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { EXAMPLES, EXPRESSION_EXAMPLES, FILE_EXAMPLES, filesWith, type Example } from '../src/check/examples/index.ts'
@@ -27,7 +28,7 @@ const linesOf = (bytes: Uint8Array | undefined): string[] => (bytes ? new TextDe
 function shown(example: Example): { finding: Finding; file: string; wrong: string[]; diff: string[] } {
   const files = filesWith(good(example.base), example, example.changes)
   const repaired = example.repair ? filesWith(files, example, example.repair) : good(example.base)
-  const { findings } = checkPackage(files)
+  const { findings } = checkPackage(files, { cedar })
   if (findings.length !== 1) throw new Error(`${example.code} ${example.name} has ${findings.length} findings.`)
   const { file } = (example.repair ?? example.changes)[0]
   const [wrong, right] = [linesOf(files.get(file)), linesOf(repaired.get(file))]

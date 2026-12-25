@@ -6,6 +6,7 @@
  * Exit code 0: nothing is an error. 1: something is. 2: wrong use. It is for trying out the format; the command for people is
  * `nexgile-agents check` (ADK-2).
  */
+import * as cedar from '@cedar-policy/cedar-wasm/nodejs'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { checkPackage, type Finding } from '../src/check/index.ts'
@@ -41,7 +42,7 @@ if (import.meta.main) {
     console.error(error instanceof Error ? error.message : String(error))
     process.exit(1)
   }
-  const { ok, findings, rest, errors, warnings } = checkPackage(files)
+  const { ok, findings, rest, errors, warnings } = checkPackage(files, { cedar })
   for (const finding of findings) console.error(line(finding))
   if (rest > 0) console.error(`... and ${rest} more.`)
   if (!ok) {

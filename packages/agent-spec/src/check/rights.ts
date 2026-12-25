@@ -1,16 +1,18 @@
 /**
- * What the policies can never allow. Cedar decides each call in the Runtime (GTW-2); here only the head of each policy is read, so a call
- * that a condition refuses is not found.
+ * What the policies can never allow. Cedar decides each call in the Runtime; here only the head of each policy is read, so a call that a
+ * condition refuses is not found. What the conditions say is compared with the package by `./policies.ts`, for which Cedar is needed.
  */
 import { closest } from '../expr/problem.ts'
 import { placesOf } from '../files/text.ts'
-import { canEverAllow, policyHeads, type NamedEntity, type PolicyHead } from '../policy/index.ts'
+import { canEverAllow, policyHeads, type CedarEngine, type NamedEntity, type PolicyHead } from '../policy/index.ts'
 import { filePath, toolOf, type ProblemPath } from '../schema/index.ts'
 import { HERE, listed, type Add } from './finding.ts'
 import type { Known } from './known.ts'
+import { checkPolicies, type PolicyFile } from './policies.ts'
 
-export function checkRights(known: Known, add: Add): void {
+export function checkRights(known: Known, cedar: CedarEngine | null, add: Add): void {
   const { pkg } = known
+  const files: PolicyFile[] = []
   const policies: (PolicyHead & { file: string })[] = []
   // With one file that nobody can read, nobody knows what is allowed.
   let isWhole = ![...known.broken].some((file) => file.startsWith('policies/'))
@@ -24,6 +26,7 @@ export function checkRights(known: Known, add: Add): void {
       continue
     }
     policies.push(...heads.policies.map((head) => ({ ...head, file })))
+    files.push({ id, file, text, heads: heads.policies, at })
     for (const entity of heads.entities) unknownEntity(file, entity, at(entity.offset))
   }
 
@@ -39,6 +42,10 @@ export function checkRights(known: Known, add: Add): void {
       fix: near === null ? `Write the name of an ${word} that is there into line ${spot.line} of ${file}, or take this policy out.`.replace('an workflow', 'a workflow') : `Write ${type}::"${near}" into line ${spot.line} of ${file}.`,
     })
   }
+
+  if (cedar) checkPolicies(known, files, cedar, add)
+  for (const id of Object.keys(pkg.reads).filter((id) => Object.hasOwn(pkg.actions, id)))
+    add({ code: 'TOOL_NAME_TWICE', file: filePath('reads', id), path: ['id'], message: `The action in ${filePath('actions', id)} is called "${id}" too, and a policy cannot tell the two apart.`, fix: `Give the read another name ${HERE}, and the same one to its file, in the policies, and wherever it is used.` })
 
   if (!isWhole) return
   const [onlyFile, ...others] = Object.keys(pkg.policies)

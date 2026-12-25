@@ -1,4 +1,4 @@
-id: by-tool
+id: look-by-tool
 title: By a tool
 connection: tools
 call: { tool: find_order, digest: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef }

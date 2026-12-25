@@ -1,6 +1,7 @@
 /** The check in a page of a browser, where Studio uses it: the same answers, and soon enough for somebody who is typing. */
+import * as cedar from '@cedar-policy/cedar-wasm/nodejs'
 import { expect, test } from 'bun:test'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { readPackage } from '../../files/index.ts'
@@ -21,7 +22,7 @@ test('the large package has 200 steps and no finding, and is checked in under 50
   expect(steps).toBe(200)
   const ms = Array.from({ length: 5 }, () => {
     const started = performance.now()
-    expect(checkPackage(files).findings).toEqual([])
+    expect(checkPackage(files, { cedar }).findings).toEqual([])
     return performance.now() - started
   })
   expect(middle(ms)).toBeLessThan(MOST_MS)
@@ -30,9 +31,10 @@ test('the large package has 200 steps and no finding, and is checked in under 50
 test('in Chromium: every example has the same finding, and 200 steps take less than 500 ms', async () => {
   const folder = mkdtempSync(join(tmpdir(), 'check-in-page-'))
   try {
-    const built = await Bun.build({ entrypoints: [join(import.meta.dir, 'in-page.ts')], target: 'browser', format: 'iife', minify: true })
+    const built = await Bun.build({ entrypoints: [join(import.meta.dir, 'in-page.ts')], target: 'browser', format: 'iife', minify: true, define: { 'import.meta.url': '""' } })
     expect(built.success).toBe(true)
-    writeFileSync(join(folder, 'page.js'), await built.outputs[0]!.text())
+    const engine = readFileSync(Bun.resolveSync('@cedar-policy/cedar-wasm/web/cedar_wasm_bg.wasm', import.meta.dir)).toBase64()
+    writeFileSync(join(folder, 'page.js'), `globalThis.CEDAR = '${engine}';\n${await built.outputs[0]!.text()}`)
     // the file that is too large would only make the list of this test large
     const examples = EXAMPLES.filter(({ code }) => code !== 'too_large')
     const packages = [largePackage(), ...examples.map((example) => filesWith(good(example.base), example, example.changes))]
@@ -47,7 +49,7 @@ test('in Chromium: every example has the same finding, and 200 steps take less t
     expect(large!.findings).toEqual([])
     console.log(`200 steps in Chromium: ${large!.ms.map((ms) => ms.toFixed(0)).join(', ')} ms`)
     expect(middle(large!.ms)).toBeLessThan(MOST_MS)
-    expect(others.map(({ findings }) => findings)).toEqual(packages.slice(1).map((files) => checkPackage(files).findings))
+    expect(others.map(({ findings }) => findings)).toEqual(packages.slice(1).map((files) => checkPackage(files, { cedar }).findings))
   } finally {
     rmSync(folder, { recursive: true, force: true })
   }

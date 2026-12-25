@@ -1,4 +1,5 @@
 /** What is wrong with a package, said as a compiler says it, so that an editor makes a link of each line. */
+import * as cedar from '@cedar-policy/cedar-wasm/nodejs'
 import { checkPackage } from '@nexgile/agent-spec/check'
 import { readPackage, type FileProblem, type OpenPackage, type PackageFiles } from '@nexgile/agent-spec/files'
 import { pathText, type AgentPackage } from '@nexgile/agent-spec/schema'
@@ -55,7 +56,7 @@ export const findingsOf = (problems: ReadonlyArray<FileProblem & { fix?: string 
 
 export function checkFiles(files: PackageFiles, show: (file: string) => string, before: readonly Finding[] = []): Checked {
   const read = readPackage(files)
-  const check = checkPackage(read)
+  const check = checkPackage(read, { cedar })
   const shown = check.findings.map(({ severity, path, ...finding }) => ({ ...finding, file: show(finding.file), ...(finding.line === undefined ? {} : { column: finding.column ?? 1 }), severity, place: pathText(path) }))
   const findings = [...before, ...shown].sort((a, b) => compareText(a.file, b.file) || (a.line ?? 0) - (b.line ?? 0) || (a.column ?? 0) - (b.column ?? 0))
   const count = (severity: Finding['severity']) => shown.filter((finding) => finding.severity === severity).length

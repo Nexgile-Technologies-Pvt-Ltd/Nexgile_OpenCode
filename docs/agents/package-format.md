@@ -94,7 +94,7 @@ package with an agent also needs `models.yaml`, and one that reads or changes so
 | `ontology/reads/<id>.yaml` | [One way to read](#reads) from a business system |
 | `ontology/rules/<id>.yaml` | [One rule](#rules): expressions, a decision table, or a person who decides |
 | `ontology/actions/<id>.yaml` | [One action](#actions): a change in a business system |
-| `policies/<id>.cedar` | Who may do what, in the language [Cedar](https://www.cedarpolicy.com/). Without a policy that allows it, an action is refused |
+| `policies/<id>.cedar` | [Who may do what](policies.md), in the language [Cedar](https://www.cedarpolicy.com/). Without a policy that allows it, a read or an action is refused |
 | `connections.yaml` | [The business systems](#connections-and-models) by name. Never an address or a secret |
 | `models.yaml` | [The models](#connections-and-models) by role |
 | `skills/<name>/SKILL.md` | [Know-how](#skills) that an agent reads when it needs it |

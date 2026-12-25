@@ -5,6 +5,15 @@ const REFUND = 'workflows/refund.yaml'
 const COMPLAINT = 'workflows/complaint.yaml'
 
 const SERVICE_POLICY = 'policies/service.cedar'
+const REFUND_POLICY = 'policies/refund.cedar'
+const REFUNDS_UP_TO = `permit (principal, action == Action::"get-invoice", resource);
+
+permit (principal == Workflow::"refund", action == Action::"book-refund", resource)
+when { context.input.amount.lessThanOrEqual(decimal("5000.00")) };
+`
+const TRAINEES = `forbid (principal, action == Action::"book-refund", resource)
+when { context has person && context.person in Role::"trainee" };
+`
 
 const MARKS = `            on_failure: continue
 `
@@ -198,6 +207,46 @@ deadline`)),
   {
     code: 'POLICY_UNREADABLE', name: 'a-bracket-is-missing', base: 'complaints', at: { file: SERVICE_POLICY },
     changes: [swap(SERVICE_POLICY, 'permit (principal == Workflow::"send-answer", action == Action::"send-letter", resource);', 'permit (principal == Workflow::"send-answer", action == Action::"send-letter", resource;')],
+  },
+  {
+    code: 'POLICY_DOES_NOT_FIT', name: 'a-field-with-a-wrong-letter', base: 'refund', at: { file: REFUND_POLICY },
+    changes: [write(REFUND_POLICY, REFUNDS_UP_TO.replace('input.amount.', 'input.amuont.'))],
+    repair: [write(REFUND_POLICY, REFUNDS_UP_TO)],
+  },
+  {
+    code: 'POLICY_DOES_NOT_FIT', name: 'a-forbid-that-asks-for-a-field-that-is-never-there', base: 'refund', at: { file: 'policies/large.cedar' },
+    changes: [write('policies/large.cedar', `forbid (principal, action == Action::"book-refund", resource)
+when { context.input has amuont && context.input.amuont.greaterThan(decimal("5000.00")) };
+`)],
+  },
+  {
+    code: 'POLICY_FIELD_MAY_BE_MISSING', name: 'a-run-without-a-person', base: 'refund', at: { file: 'policies/trainees.cedar' },
+    changes: [write('policies/trainees.cedar', TRAINEES.replace('context has person && ', ''))],
+    repair: [write('policies/trainees.cedar', TRAINEES)],
+  },
+  {
+    code: 'POLICY_NEVER_FITS', name: 'nobody-is-a-role', base: 'refund', at: { file: 'policies/trainees.cedar' },
+    changes: [write('policies/trainees.cedar', 'forbid (principal == Role::"trainee", action, resource);\n')],
+    repair: [write('policies/trainees.cedar', 'forbid (principal in Role::"trainee", action, resource);\n')],
+  },
+  {
+    code: 'POLICY_ID_TWICE', name: 'copied-with-its-id', base: 'refund', at: { file: 'policies/trainees.cedar' },
+    changes: [write('policies/trainees.cedar', `@id("no-trainees")
+forbid (principal in Role::"trainee", action == Action::"book-refund", resource);
+
+@id("no-trainees")
+forbid (principal in Role::"trainee", action == Action::"get-refund", resource);
+`)],
+    repair: [write('policies/trainees.cedar', `@id("no-trainees")
+forbid (principal in Role::"trainee", action == Action::"book-refund", resource);
+
+@id("no-look-for-trainees")
+forbid (principal in Role::"trainee", action == Action::"get-refund", resource);
+`)],
+  },
+  {
+    code: 'TOOL_NAME_TWICE', name: 'the-read-has-the-name-of-the-action', base: 'refund', at: { file: 'ontology/reads/book-refund.yaml', path: 'id' },
+    changes: [copy('ontology/reads/get-refund.yaml', 'ontology/reads/book-refund.yaml', ['id: get-refund', 'id: book-refund'])],
   },
   {
     code: 'READ_WITHOUT_RULE', name: 'the-agent-may-not-look', base: 'complaints', at: { file: 'agents/reader.yaml', path: 'tools[0]' },

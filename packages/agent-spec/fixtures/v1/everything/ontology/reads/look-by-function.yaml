@@ -1,4 +1,4 @@
-id: by-function
+id: look-by-function
 title: By a function
 connection: own
 call: { function: findOrder, version: "3" }

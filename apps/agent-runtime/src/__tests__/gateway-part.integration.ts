@@ -76,7 +76,8 @@ test('the policies of the release decide: without one that allows it a call is r
     ['one for smaller amounts only', { change: { [POLICY]: ['Action::"book-refund",\n  resource\n)', 'Action::"book-refund",\n  resource\n) when { context.input.amount.lessThan(decimal("10.00")) }'] } }, {}, { principal: 'workflow:refund', decidedBy: [], errors: [] }],
     ['one that forbids', { add: { 'policies/never.cedar': '@id("not-today")\nforbid (principal, action, resource) when { context.area == "finance" };' } }, {}, { principal: 'workflow:refund', decidedBy: ['not-today'], errors: [] }],
     ['a read of an agent', { add: { 'policies/never.cedar': 'forbid (principal is Agent, action, resource) when { context.mode == "as_itself" };' } }, { agentId: 'letter-reader', tool: { kind: 'read', id: 'get-invoice' }, input: { invoiceId: 'inv-secret' } }, { principal: 'agent:letter-reader', decidedBy: ['never/1'], errors: [] }],
-    ['one that cannot be decided', { add: { 'policies/odd.cedar': 'forbid (principal, action, resource) when { context.input.note == "inv-secret" };' } }, {}, { principal: 'workflow:refund', decidedBy: [], errors: ['The policy "odd/1" cannot be decided for this call: it looks at a field that is not there.'] }],
+// the check of the package cannot see that the end of time is too near
+    ['one that cannot be decided', { add: { 'policies/odd.cedar': 'forbid (principal, action, resource) when { context.time.offset(duration("106751991167d")) < context.time };' } }, {}, { principal: 'workflow:refund', decidedBy: [], errors: ['The policy "odd/1" cannot be decided for this call: a number becomes too large.'] }],
   ] as Array<[string, TestReleaseOptions, Partial<ActionRequest>, object]>) {
     const { result, events } = await booked(release, more)
     expect([name, result]).toEqual([name, { kind: 'refused', code: 'not_allowed', message: 'This is not allowed.' }])

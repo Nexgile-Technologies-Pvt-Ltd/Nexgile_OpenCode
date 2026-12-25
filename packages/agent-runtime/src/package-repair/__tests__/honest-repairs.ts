@@ -18,7 +18,7 @@ const ask = (file: string, id: string, indent: string) =>
 const oneByOne = replace(COMPLAINT, '    kind: parallel\n', '    kind: parallel\n    at_once: 1\n')
 /** Where the good package does less than the broken one, so that going back to it would take work out. */
 const OWN: Readonly<Record<string, ReturnType<typeof replace>>> = {
-  'another-policy-always-forbids-it': replace('policies/no-letters.cedar', 'resource);', 'resource) when { context.printer == "broken" };'),
+  'another-policy-always-forbids-it': replace('policies/no-letters.cedar', 'resource);', 'resource) when { context.time < datetime("2027-03-01") };'),
   'the-letter-goes-first': ask(COMPLAINT, 'reminders', '          '),
   'an-agent-acts-afterwards': ask(COMPLAINT, 'tidy', '          '),
   'the-money-goes-first': ask('workflows/refund.yaml', 'note', '          '),

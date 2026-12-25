@@ -378,6 +378,7 @@
         "nexgile-agents": "./dist/nexgile-agents.mjs",
       },
       "dependencies": {
+        "@cedar-policy/cedar-wasm": "4.16.0",
         "@nexgile/agent-ontology": "workspace:*",
         "@nexgile/agent-spec": "workspace:*",
         "pg": "8.16.3",
@@ -434,6 +435,7 @@
         "zod": "4.6.7",
       },
       "devDependencies": {
+        "@cedar-policy/cedar-wasm": "4.16.0",
         "@cfworker/json-schema": "4.1.9",
       },
     },

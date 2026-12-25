@@ -1,3 +1,4 @@
+import * as cedar from '@cedar-policy/cedar-wasm/nodejs'
 import { join } from 'node:path'
 import { filesOf } from '../../../scripts/check-folder.ts'
 import type { PackageFiles } from '../../files/index.ts'
@@ -18,7 +19,7 @@ export function good(name: Example['base'] | 'smallest' | 'everything'): Package
 export const short = ({ code, file, path }: Finding) => [code, file, ...(path.length > 0 ? [pathText(path)] : [])].join(' ')
 
 export const changed = (base: Example['base'], ...changes: readonly [Change, ...Change[]]) => filesWith(good(base), { code: 'a package', name: 'of a test' }, changes)
-export const found = (base: Example['base'], ...changes: readonly [Change, ...Change[]]) => checkPackage(changed(base, ...changes)).findings
+export const found = (base: Example['base'], ...changes: readonly [Change, ...Change[]]) => checkPackage(changed(base, ...changes), { cedar }).findings
 /** What is found in a good package after these changes. */
 export const codes = (base: Example['base'], ...changes: readonly [Change, ...Change[]]) => found(base, ...changes).map(short)
 
