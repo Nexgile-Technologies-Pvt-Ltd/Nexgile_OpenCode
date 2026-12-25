@@ -14,7 +14,8 @@ project) can change them. Everyone else sees the text read-only, with a line tha
 
 The list on the left groups the templates: **Spec documents**, **Product and steering documents**, **System design
 documents** and **Work items**. A template the project has changed is marked **Edited**; one with changes you have
-not saved yet is marked **Unsaved**, and keeps them while you look at another template.
+not saved yet is marked **Unsaved**, and keeps them while you look at another template or another page. The browser asks
+before you reload or close the page with such changes.
 
 - **Save template** stores the text. Documents created afterwards start from it; documents that exist keep their text.
 - **Discard changes** goes back to the stored text.

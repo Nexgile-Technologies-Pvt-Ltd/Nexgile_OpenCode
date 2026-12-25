@@ -6,7 +6,8 @@
 import { describe, expect, test } from 'bun:test'
 import { MAX_TEMPLATE_BYTES, TEMPLATE_GROUPS, TEMPLATE_TYPES, WORK_ITEM_LIMITS } from '@nexgile/platform-client'
 import en from '../../../../../../packages/shared/src/i18n/locales/en.json'
-import { canEditTemplates, TEMPLATE_GROUP_KEYS, TEMPLATE_TYPE_KEYS, templateLimit } from '../TemplatesSettings'
+import { render } from '../../__tests__/fixtures'
+import { canEditTemplates, keepTemplateDrafts, TEMPLATE_GROUP_KEYS, TEMPLATE_TYPE_KEYS, templateLimit, useTemplateDrafts, withoutDraft } from '../TemplatesSettings'
 import { sameStandard } from '../WritingStandardSettings'
 
 const strings = en as Record<string, string>
@@ -31,6 +32,26 @@ describe('the Templates tab', () => {
     expect(canEditTemplates('org', { role: 'owner' }, project([]))).toBe(true)
     expect(canEditTemplates('org', { role: 'editor' }, project(['project.view', 'project.manage']))).toBe(false)
     expect(canEditTemplates('org', { role: 'viewer' }, project([]))).toBe(false)
+  })
+})
+
+describe('text that is not saved yet', () => {
+  const Probe = ({ place }: { place: string }) => <p>{Object.entries(useTemplateDrafts(place)[0]).map(([key, text]) => `${key}=${text}`).join(';')}</p>
+
+  test('is still there when the person comes back to the tab, in the same project only', () => {
+    keepTemplateDrafts('org:p1', { 'project:spec-requirements': 'Half a template' })
+    expect(render(<Probe place="org:p1" />)).toContain('project:spec-requirements=Half a template')
+    expect(render(<Probe place="org:p2" />)).not.toContain('Half a template')
+    keepTemplateDrafts('org:p1', {})
+    expect(render(<Probe place="org:p1" />)).not.toContain('Half a template')
+  })
+
+  test('goes once it is saved or discarded; what was typed during the save stays', () => {
+    const all = { a: 'one', b: 'two' }
+    expect(withoutDraft(all, 'a')).toEqual({ b: 'two' })
+    expect(withoutDraft(all, 'a', 'one')).toEqual({ b: 'two' })
+    expect(withoutDraft(all, 'a', 'on')).toBe(all)
+    expect(withoutDraft(all, 'c')).toBe(all)
   })
 })
 

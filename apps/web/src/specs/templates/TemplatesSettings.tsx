@@ -23,6 +23,7 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectSettingsHeading } from '../components/ProjectSettingsParts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { useUnsaved } from '../hooks/useUnsaved'
 import { projectAllows } from '../permissions'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { WordTemplateSettings } from './WordTemplateSettings'
@@ -90,6 +91,28 @@ function problemOf(error: unknown, type: TemplateTypeName | null): SpecsProblem 
   return found
 }
 
+/** Text typed and not saved, per project, for as long as the page lives: another page of the app and back does not lose it. */
+const keptDrafts = new Map<string, Record<string, string>>()
+
+export function keepTemplateDrafts(place: string, drafts: Record<string, string>): void {
+  if (Object.keys(drafts).length > 0) keptDrafts.set(place, drafts)
+  else keptDrafts.delete(place)
+}
+
+/** The unsaved texts without the one of `key`; with `ifStill`, only while it is still that text (typing during a save stays). */
+export function withoutDraft(all: Record<string, string>, key: string, ifStill?: string): Record<string, string> {
+  if (!Object.hasOwn(all, key) || (ifStill !== undefined && all[key] !== ifStill)) return all
+  return Object.fromEntries(Object.entries(all).filter(([k]) => k !== key))
+}
+
+/** The unsaved texts of a project (`scope:type`), and how to change them; the browser asks before it closes a page with some. */
+export function useTemplateDrafts(place: string): [Record<string, string>, (change: (all: Record<string, string>) => Record<string, string>) => void] {
+  const [drafts, setDrafts] = useState<Record<string, string>>(() => keptDrafts.get(place) ?? {})
+  useEffect(() => keepTemplateDrafts(place, drafts), [drafts, place])
+  useUnsaved(Object.keys(drafts).length > 0)
+  return [drafts, setDrafts]
+}
+
 export function TemplatesSettings({ org, project, client, onNotAllowed }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; onNotAllowed(): void }) {
   const { t, i18n } = useTranslation()
   const id = useId()
@@ -99,8 +122,7 @@ export function TemplatesSettings({ org, project, client, onNotAllowed }: { org:
   const [selected, setSelected] = useState<TemplateTypeName>(TEMPLATE_TYPES[0])
   /** The template on screen, with the scope and type it was read for (`scope:type`). */
   const [detail, setDetail] = useState<Loaded<TemplateDetail & { key: string }>>({ status: 'loading' })
-  /** Unsaved text, per scope and type. */
-  const [drafts, setDrafts] = useState<Record<string, string>>({})
+  const [drafts, setDrafts] = useTemplateDrafts(`${org.orgId}:${project.id}`)
   const [busy, setBusy] = useState<'save' | 'reset' | null>(null)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   const [saved, setSaved] = useState<'saved' | 'reset' | null>(null)
@@ -170,19 +192,15 @@ export function TemplatesSettings({ org, project, client, onNotAllowed }: { org:
   const tooLong = bytes > limit
 
   function edit(next: string) {
-    setDrafts(all => ({ ...all, [draftKey]: next }))
+    // the stored text typed again is nothing to save
+    setDrafts(all => (next === current?.markdown ? withoutDraft(all, draftKey) : { ...all, [draftKey]: next }))
     setSaved(null)
     setProblem(null)
   }
 
   /** Drop the unsaved text of `key`; with `ifStill`, only while it is still that text (typing during a save stays). */
   function forgetDraft(key: string, ifStill?: string) {
-    setDrafts(all => {
-      if (!Object.hasOwn(all, key) || (ifStill !== undefined && all[key] !== ifStill)) return all
-      const next = { ...all }
-      delete next[key]
-      return next
-    })
+    setDrafts(all => withoutDraft(all, key, ifStill))
   }
 
   /** The answer of a save or reset of `key`, which may no longer be the template on screen. */
