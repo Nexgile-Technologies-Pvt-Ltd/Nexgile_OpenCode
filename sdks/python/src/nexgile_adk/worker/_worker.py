@@ -10,6 +10,7 @@ import threading
 import time
 from collections.abc import Callable, Sequence
 from contextlib import suppress
+from secrets import token_hex
 from types import FrameType
 from typing import Any
 
@@ -47,7 +48,7 @@ class Worker:
 
     ``key`` is an access key of the role ``worker``, and ``connection`` the one of the kind ``worker`` that the packages name. ``at_once``
     functions run beside each other, 4 when nothing is written. ``name`` says to people which of your workers this is: without it, the name of
-    the machine and the number of the process. ``write`` takes each line of the log; without it, they go to the standard output. After
+    the machine and a random end. ``write`` takes each line of the log; without it, they go to the standard output. After
     ``blocked_seconds`` in which a function lets nothing else run, the process is ended; 0: never.
 
     ``async`` functions run in one loop, beside each other: with ``run`` in a loop of the worker, with ``run_async`` in yours.
@@ -65,7 +66,8 @@ class Worker:
         write: WriteLine | None = None,
         blocked_seconds: float = 60,
     ) -> None:
-        name = f"{socket.gethostname()}-{os.getpid()}"[-100:] if name is None else name
+        # two workers with one name are one to the Runtime, and in a container each process has the same number
+        name = f"{socket.gethostname()}-{token_hex(3)}"[-100:] if name is None else name
         if not 1 <= len(functions) <= 200:
             raise ValueError('"functions" has 1 to 200 functions.')
         for one in functions:

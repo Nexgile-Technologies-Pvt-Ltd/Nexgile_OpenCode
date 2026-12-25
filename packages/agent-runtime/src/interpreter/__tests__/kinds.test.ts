@@ -1,6 +1,6 @@
 /** Each kind of step: done, failed, skipped, done again after a stop at every place, and canceled in the middle. */
 import { describe, expect, test } from 'bun:test'
-import type { RunEvent } from '../../contracts/index.ts'
+import { type ActionGateway, type RunEvent, workerSignal } from '../../contracts/index.ts'
 import { MemoryGateway, MemoryWorkflows, type MemoryWorkflowsOptions, ScriptedModel, SystemSays } from '../../testing/index.ts'
 import type { StopPlace } from '../../testing/index.ts'
 import { packageWith, workflowFile } from './made-up.ts'
@@ -30,6 +30,15 @@ const answer = (value: Record<string, string | boolean>): React => async ({ ques
   if (question) await questions.answer({ areaId: 'finance', questionId: question.questionId, person: 'lea', answer: value })
   return question !== undefined
 }
+
+/** Whether the action worker has come, or has done its work. */
+let isWorked = false
+const works: React = async ({ engine, journal }) => {
+  if (isWorked || journal.stepsOf('run-flow').it !== 'waiting') return false
+  isWorked = true
+  return (await engine.signal({ runId: 'run-flow', name: workerSignal('call-1'), signalId: 'call-1', value: null })) === 'taken'
+}
+const withoutWorker = (real: MemoryGateway): ActionGateway => ({ act: async (request, signal) => (isWorked ? real.act(request, signal) : { kind: 'needs_worker', waitId: 'call-1' }) })
 
 const KINDS: Record<string, Kind> = {
   agent: {
@@ -132,6 +141,20 @@ const KINDS: Record<string, Kind> = {
     output: { is: 4 },
     fails: { options: () => ({ functions: async () => ({ kind: 'done', output: { is: 'four' } }) }), code: 'output' },
   },
+  'code that takes a while': {
+    steps: '- { id: it, title: It, kind: code, connection: own, function: double, version: "1", with: { of: 2 }, output: { type: object, properties: { is: { type: integer } }, required: [is] } }',
+    options: () => ({ functions: async () => (isWorked ? { kind: 'done', output: { is: 4 } } : { kind: 'waiting', waitId: 'call-1' }) }),
+    react: works,
+    output: { is: 4 },
+    fails: { options: () => ({ functions: async () => (isWorked ? { kind: 'failed', code: 'no_rate', message: 'There is no rate.', again: false } : { kind: 'waiting', waitId: 'call-1' }) }), code: 'no_rate' },
+  },
+  'an action without a worker': {
+    steps: '- { id: it, title: It, kind: action, action: book-refund, with: { invoiceId: R-1, amount: "40.00" } }',
+    options: () => ({ gateway: withoutWorker(gateway()) }),
+    react: works,
+    output: { refundId: 'G-1' },
+    fails: { options: () => ({ gateway: withoutWorker(saysNo('refused', 'closed')().gateway) }), code: 'closed' },
+  },
   workflow: {
     steps: '- { id: it, title: It, kind: workflow, workflow: other, with: { invoiceId: "${input.invoiceId}" } }',
     more: [workflowFile('other', '- { id: look, title: Look, kind: read, read: get-invoice, with: { invoiceId: "${input.invoiceId}" } }', 'output: { status: "${steps.look.output.status}" }')],
@@ -147,7 +170,7 @@ const KINDS: Record<string, Kind> = {
 }
 
 const INPUT = { invoiceId: 'R-1', day: '2027-01-20', list: ['R-3', 'R-1', 'R-3'] }
-const make = ({ steps, more = [], options }: Pick<Kind, 'steps' | 'more' | 'options'>) => new MemoryWorkflows(packageWith(workflowFile('flow', steps), ...more), options?.())
+const make = ({ steps, more = [], options }: Pick<Kind, 'steps' | 'more' | 'options'>) => ((isWorked = false), new MemoryWorkflows(packageWith(workflowFile('flow', steps), ...more), options?.()))
 const finished = (events: RunEvent[], step = 'it') => events.filter(event => event.type === 'step.finished').find(event => event.step === step)
 
 describe.each(Object.entries(KINDS))('%s', (_name, kind) => {

@@ -11,6 +11,8 @@ import type { Evidence, LedgerAttempt } from './types.ts'
 
 /** What the gateway can do for one attempt. When one of them rejects, nothing is proven. */
 export interface AttemptTools {
+  /** How long one call to this system may take. Until then nobody else touches the attempt. */
+  answerWithinMs?: number
   /**
    * Calls the business system, with `attempt.sentKey` when it takes a key. Called once, and again only when it takes one.
    * It says `not_happened` only when that is proven, `said_done` when the system says yes, and `happened` only when no look
@@ -30,8 +32,8 @@ export interface ResolveOptions {
   clock: Clock
   /** When it is aborted, no new call, look or wait begins, and the attempt comes back as it is. A call that is out is awaited. */
   signal: AbortSignal
-  /** How long one call may take. */
-  answerWithinMs: number
+  /** How long one call may take, when its tools do not say it. */
+  answerWithinMs?: number
   /** How long late answers may take, when the action says it. */
   lateMs?: number
   /** Gives the attempt back as it is when the next step is later than this. Default: waits as long as it takes. */
@@ -61,7 +63,7 @@ export const openAttemptOf = (a: LedgerAttempt): OpenAttempt => ({
 async function callOnce(ledger: PostgresLedger, a: LedgerAttempt, tools: AttemptTools, options: ResolveOptions): Promise<LedgerAttempt | null> {
   let sent: LedgerAttempt
   try {
-    sent = await ledger.send(a.scope.areaId, a.attemptId, { answerWithinMs: options.answerWithinMs, lateMs: options.lateMs ?? a.lateMs, seen: a.sent })
+    sent = await ledger.send(a.scope.areaId, a.attemptId, { answerWithinMs: tools.answerWithinMs ?? options.answerWithinMs, lateMs: options.lateMs ?? a.lateMs, seen: a.sent })
   } catch (err) {
     if (err instanceof LedgerRefused) return null
     throw err

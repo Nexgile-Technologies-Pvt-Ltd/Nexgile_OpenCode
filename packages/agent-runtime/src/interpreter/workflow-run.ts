@@ -431,13 +431,14 @@ export class WorkflowRun {
   }
 
   /**
-   * Looks at a value that a person or a system gave (SHP-3), and writes down what was found. Only what comes back goes on: what the area hides
-   * is hidden in it.
+   * Looks at a value that a person or a system gave, or that goes to a system (SHP-3), and writes down what was found. Only what comes back
+   * goes on: what the area hides is hidden in it.
    */
-  async looked(work: Work, place: 'input' | 'from_outside', value: Json, signal: AbortSignal): Promise<Json> {
+  async looked(work: Work, place: 'input' | 'from_outside' | 'to_system', value: Json, signal: AbortSignal): Promise<Json> {
     const { areaId, caseId } = this.scope
     const { value: checked, refusedBy, ...note } = await this.services.content.check({ areaId, caseId, place, value }, signal)
     await writeNote(this.start, this.services, this.actor, work.name.key, place, note)
+    if (note.verdict === 'ask' && place === 'to_system') throw new StepProblem('content_refused', 'A person has to allow that this leaves, and nobody is asked for it here.')
     if (note.verdict === 'refuse') throw new StepProblem('content_refused', refusedBy ? `The check "${refusedBy.name}" does not let this go on: ${refusedBy.reason}` : 'The rules of the area do not let this go on.')
     return checked
   }
@@ -530,11 +531,11 @@ export async function tellParent(services: Pick<InterpreterServices, 'engine'>, 
 }
 
 /** Writes down what a check of the content found. Without a finding there is no event. */
-export async function writeNote({ scope }: RunStart, { record }: Pick<InterpreterServices, 'record'>, actor: Actor, step: string | null, place: 'input' | 'from_outside', note: ContentNote): Promise<void> {
+export async function writeNote({ scope }: RunStart, { record }: Pick<InterpreterServices, 'record'>, actor: Actor, step: string | null, place: 'input' | 'from_outside' | 'to_system', note: ContentNote): Promise<void> {
   if (!saysSomething(note)) return
   const { verdict, found, marks, gaps, raisesApproval } = note
   await record.append({
-    scope, eventKey: `content.checked:${step ?? ''}`, actor,
+    scope, eventKey: `content.checked:${step ?? ''}${place === 'to_system' ? ':to_system' : ''}`, actor,
     event: { type: 'content.checked', v: 1, step, requestKey: null, place, verdict, found, marks, gaps, raisesApproval },
   })
 }

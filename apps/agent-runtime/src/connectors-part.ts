@@ -10,7 +10,7 @@ import { PersonAccess } from '@nexgile/agent-runtime/connectors/person'
 import { ServiceNowSettingsSchema } from '@nexgile/agent-runtime/connectors/servicenow'
 import { SharePointSettingsSchema } from '@nexgile/agent-runtime/connectors/sharepoint'
 import { SqlSettingsSchema } from '@nexgile/agent-runtime/connectors/sql'
-import type { Clock, JsonObject } from '@nexgile/agent-runtime/contracts'
+import type { Clock, JsonObject, ToolConnector } from '@nexgile/agent-runtime/contracts'
 import type { Network } from '@nexgile/agent-runtime/http'
 import type { PostgresQuestions } from '@nexgile/agent-runtime/people'
 import { AreaSecrets, keyServices, localSecrets, outerPlace, referenceOf, SECRET_PLACES, secretPlace, SecretUnreadable, type SecretPlace } from '@nexgile/agent-runtime/secrets'
@@ -167,7 +167,7 @@ export function createPersonAccess({ settings, store, network, secrets, question
 }
 
 /** One for the whole program: the limits of a system and its access tokens hold for all runs together. */
-export async function createConnectors({ settings, store, network, secrets, people, log, toolChanged }: Pick<Base, 'settings' | 'store' | 'network' | 'log'> & { secrets: AreaSecrets } & Pick<ConnectorsParts, 'people' | 'toolChanged'>): Promise<Connectors> {
+export async function createConnectors({ settings, store, network, secrets, worker, people, log, toolChanged }: Pick<Base, 'settings' | 'store' | 'network' | 'log'> & { secrets: AreaSecrets; worker: ToolConnector } & Pick<ConnectorsParts, 'people' | 'toolChanged'>): Promise<Connectors> {
   // like the key of a model, a secret that is not there stops one connection and not the program. A key service is not asked: it may be slow
   for (const { id, connections } of settings.areas) {
     const all = connections.flatMap(({ name, secret: place, functionSecrets = [] }) => [{ row: name, place, field: `${name}.secret` }, ...functionSecrets.map((one) => ({ row: one.name, place: one.place, field: `${name}.secrets.${one.field}` }))])
@@ -181,5 +181,5 @@ export async function createConnectors({ settings, store, network, secrets, peop
       }
     }
   }
-  return connectorsOf({ store, people, toolChanged, fetch: network.fetch, secretOf: (areaId, name) => secrets.read(areaId, name) })
+  return connectorsOf({ store, people, toolChanged, fetch: network.fetch, secretOf: (areaId, name) => secrets.read(areaId, name), others: { worker } })
 }

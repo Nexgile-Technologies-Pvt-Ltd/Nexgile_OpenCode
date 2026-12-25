@@ -1141,7 +1141,7 @@ the system shows now, and compares.
 
 <!-- end -->
 
-**`worker`**, own functions of the company, for reads and actions:
+**`worker`**, [own functions of the company](workers.md#use-it-in-a-package), for reads and actions. A function always gets the key, so an action says `key_sent_as: none`:
 
 <!-- fields: function-call -->
 

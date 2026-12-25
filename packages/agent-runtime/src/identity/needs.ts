@@ -23,6 +23,7 @@ export function needsOf(pkg: AgentPackage): AccessNeed[] {
     walkSteps(workflow, (step) => {
       if (step.kind === 'read') connections.push(...connectionOf('read', step.read))
       if (step.kind === 'action') connections.push(...connectionOf('action', step.action))
+      if (step.kind === 'code') connections.push(step.connection)
     })
     needs.push({ kind: 'workflow', package: name, id: workflow.id, title: workflow.title, connections })
   }

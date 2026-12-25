@@ -39,6 +39,7 @@ When a check could not be made, the code is `unavailable`. An agent reads one se
 | `refused` | Nothing happened | An agent can try something else |
 | `waiting` | A person has to say yes | Ask again with the `approvalId` after the signal |
 | `needs_access` | The person for whom it happens has to [connect their account](person-access.md) first, or an operator has to say after [a restore](restore.md) whether it was done already. They are asked with the question `questionId`. Nothing left, and nothing counts against a limit | Ask again with the same request after the signal of the question |
+| `needs_worker` | The system is an [action worker](workers.md), and none is there that can take the call now. Nothing left, and nothing counts against a limit | Ask again with the same request after the signal `workerSignal(waitId)` |
 | `failed` | Proven: nothing happened | It can be asked again |
 | `unknown` | Nobody can say whether it happened | A person looks. It is never sent again by itself |
 
@@ -63,6 +64,8 @@ What happens with a call that got no answer depends on the business system:
 | No answer | Sent again with the same key: 3 times at most, within 12 hours | Never sent again |
 | Then | The look decides | The look decides: at once, then after 1, 2, 4, 8 … seconds, and a last time when late answers are over (`check.late`, 5 minutes when the action says nothing) |
 | Still not clear | `unknown` | `unknown` |
+
+A function of an [action worker](workers.md#use-it-in-a-package) always gets the key. An attempt is one call of it, so asking again gives what became of that call, and the function does not run a second time. After [a restore](restore.md) the Runtime does not know its calls any more: then it only looks what became of the attempt.
 
 While a [stop](stops.md) covers an action, or when its run is over, nothing is sent again. The look alone finds out what the first call did. When it shows that nothing happened, the attempt is `failed` with the code `stopped` (or `canceled`), and a paused run does the action when the stop is over.
 

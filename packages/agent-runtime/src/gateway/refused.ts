@@ -33,3 +33,11 @@ export class AccessMissing extends Error {
     super(`The person has not connected their account of "${connection}"`)
   }
 }
+
+/** No action worker is there, or free, that can do it. That is no refusal: the run waits for one. */
+export class WorkerMissing extends Error {
+  override readonly name = 'WorkerMissing'
+  constructor(readonly waitId: string) {
+    super('No action worker is there that can do it')
+  }
+}

@@ -4,8 +4,6 @@ Some steps are code: a price formula, a call to an old library. An action worker
 
 A worker only calls out, over HTTPS. It listens nowhere, so no firewall has to be opened for it.
 
-> **Not there yet:** the library, the [protocol](worker-protocol.md), and the side of the Runtime stand: a worker can come in and asks for work. The steps and the tools of a package do not call it yet. That is the last part of ADK-4 (#1418).
-
 The first part of this page is in TypeScript. [In Python](#in-python) it is the same worker.
 
 ## Write a function
@@ -108,6 +106,67 @@ What a worker needs for itself, such as the password of its own database, can al
 ### See who is there
 
 `GET /api/v1/areas/<area>/workers` shows the workers that asked within the last minute, what each one offers, and which functions wait for one. When nobody takes a function for a minute, the operators of the area get an entry with the reason: no worker is there, those that are there offer another version, or all of them are busy.
+
+## Use it in a package
+
+The package names the connection, and a read, an action or a step says which function it calls:
+
+```yaml
+# connections.yaml
+connections:
+  prices: { kind: worker, access: itself }
+
+# ontology/reads/get-tariff.yaml, for agents and for steps of the kind "read"
+connection: prices
+call: { function: getTariff, version: "1" }
+
+# ontology/actions/book-correction.yaml
+connection: prices
+call: { function: bookCorrection, version: "2.0" }
+key: ["${input.order}"]
+key_sent_as: none
+check: { read: get-correction, with: { order: "${input.order}" }, expect: "${output.state} == 'booked'" }
+
+# workflows/order.yaml, a step that only calculates
+- id: tax
+  title: Compute the tax
+  kind: code
+  connection: prices
+  function: computeTax
+  version: "1.2"
+  with: { amount: "${steps.order.output.amount}", country: AT }
+  output: { type: object, properties: { tax: { type: string, format: decimal, currency: EUR } }, required: [tax] }
+  retry: { attempts: 3, wait: 10s, errors: any_error }
+  timeout: 5m
+```
+
+A read and an action go through every check of the [gateway](gateway.md), whoever asks: rules, limits, approvals and stops hold for a function as for each other system. A function gets the key against repeats each time, so `key_sent_as` is `none`. The workflow or the agent needs [access to the connection](identities.md), also for a step of the kind `code`.
+
+| | A step `code` | A read | An action |
+| --- | --- | --- | --- |
+| How long the function may take, from its begin | `timeout`, 10 minutes without it | 30 seconds | 60 seconds |
+| No worker offers it, or all are busy | The run waits until one is free | The same | The same, and nothing counts against a limit meanwhile |
+| The worker disappears while it runs | Another one gets it, 3 times at most | The same | The check looks whether it happened. When that shows nothing for sure, a person decides |
+| The function throws | `retry` of the step | `retry` of the step | The check looks, except with `nothingHappened` |
+| The run is ended | The function hears it from its `signal` | The same | The function comes to its end, and the ledger knows how |
+| A person [stops](stops.md) the connection | No function begins. What runs comes to its end, and the run goes on after the stop | The same | The same |
+
+A run that waits needs no place in the Runtime, and goes on after a restart. It waits until its own `deadline`.
+
+Somebody who asks from outside does not wait. A person who takes an action back, or looks once more at the data of an approval, and an agent of another kit hear that no worker is there now, and that nothing has happened. They ask again.
+
+### Try it on your machine
+
+[`nexgile-agents dev`](dev.md) runs a package with a worker too. Write `connections: { prices: { kind: worker } }` into `.nexgile-dev.yaml`, and make a key with the address and the key of the link that `dev` prints:
+
+```sh
+RUNTIME=http://127.0.0.1:4170
+curl -c cookies -d person=developer@localhost --data-urlencode "key=$KEY_OF_THE_LINK" $RUNTIME/sign-in/development
+curl -b cookies -H "Origin: $RUNTIME" -H 'Content-Type: application/json' $RUNTIME/api/v1/areas/development/access-keys \
+  -d '{ "name": "prices", "role": "worker", "worker": { "connection": "prices", "functions": ["computeTax"] }, "endsAt": "2027-06-30T00:00:00Z" }'
+```
+
+The key works until `dev --forget`. A [recording](dev.md#show-a-colleague-what-you-saw) has the answers of the functions, so a replay needs no worker.
 
 ## Run it
 

@@ -21,7 +21,7 @@ The code is in `packages/agent-runtime/src/interpreter`. It runs on the [durable
 | `agent` | The answer has the shape of the agent's `output` | A limit was reached, or the answer was wrong again after the repairs. `retry` starts the agent anew |
 | `rule` | The rule was decided. A rule with `decided_by` that has no answer of its own asks this role, for 2 days | No row fits, or nobody answered |
 | `ask` | A person answered. After `deadline` the stand-in is asked once more | Nobody answered: `no_answer` |
-| `code` | The function of the customer gave a result in the shape of `output` | It failed, or its result has another shape |
+| `code` | The [function of the customer](workers.md#use-it-in-a-package) gave a result in the shape of `output`. While no worker has it, the step waits | It failed, or its result has another shape |
 | `wait` | The time has come, or the event with this `key` | No event until `deadline`: `no_event`. An empty key: `empty_key` |
 | `choose` | The steps of the first branch whose `when` is true, or of `otherwise`, are over | A step inside failed, or nothing fits and there is no `otherwise`: `no_branch` |
 | `parallel` | The steps of all branches are over, at most `at_once` branches at a time | A step inside failed: `inside_failed` |
@@ -71,7 +71,7 @@ A cancel ends the run at once: no step begins, open questions and approvals disa
 - A step that is done again because the data had changed has a key of its own each time: `book/back-1`, or `book/3/back-1` in the third item. The step from which the run went back is `canceled` with the code `data_changed`, and so are the steps around it. The problem names the steps that are read again in `readAgain`.
 - The rows of the steps and the events of the [record](record.md) are written in the same transaction: `step.started`, `step.finished` with `done`, `failed`, `skipped` or `canceled`, and `rule.decided` with the row that decided.
 - A run is `paused` while it waits at a [stop](stops.md) of a person.
-- A run is `waiting` when every open step waits for a person, an event, a time or another run. An agent that waits for an approval of its own action does not count as waiting.
+- A run is `waiting` when every open step waits for a person, an event, a time, an action worker or another run. An agent that waits for an approval of its own action, or for a worker, does not count as waiting.
 - What agents cost is counted for their step and the run. The cost of a run inside a run is with that one. A `budget` of the workflow counts for both ([teams](teams.md#one-budget)).
 
 ## When a person stops something

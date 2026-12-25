@@ -5,12 +5,13 @@
 import { appendFileSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isSameInput, named, ordered, ownValues, RecordingSchema, tapeLines, type AskedOfModel, type OwnValues, type RecordedCall, type RecordedRun, type Recording, type TapeLine } from '@nexgile/agent-spec/recording'
-import type { JsonObject, ModelClient, ModelRequest } from '@nexgile/agent-runtime/contracts'
+import type { JsonObject, ModelClient, ModelRequest, ToolConnector } from '@nexgile/agent-runtime/contracts'
 import { stepAtWork } from '@nexgile/agent-runtime/engine'
 import type { AroundCalls, PeopleAccess } from '@nexgile/agent-runtime/gateway'
 import type { Functions } from '@nexgile/agent-runtime/interpreter'
 import { inputDigest } from '@nexgile/agent-runtime/ledger'
-import { getRun, type Store } from '@nexgile/agent-runtime/store'
+import { getRun, NO_WORKER, type Store } from '@nexgile/agent-runtime/store'
+import { HELD_BACK } from '@nexgile/agent-runtime/workers'
 import { errorWords, type Log } from '../log.ts'
 import { SettingsError } from '../settings.ts'
 import { misfit, Player } from './player.ts'
@@ -33,6 +34,8 @@ export interface TapeOptions {
 }
 
 const TAPE = 'tape.jsonl'
+/** No answer of a system: nothing was sent, or nobody waited for it, and whoever goes on with the run asks once more. */
+const ASKED_AGAIN: ReadonlySet<string> = new Set(['canceled', NO_WORKER, HELD_BACK])
 export const tapeIn = (folder: string): string => join(folder, TAPE)
 
 export function readRecording(path: string): Recording {
@@ -158,8 +161,7 @@ export class Tape {
     const asked = named({ connection, operation, input }, place.own)
     if (player) return player.askSystem(place, kind, asked, JSON.stringify(input))
     const answer = await send()
-    // whoever goes on with the run asks once more
-    if (!(answer.kind !== 'done' && answer.code === 'canceled')) this.keep(place, { kind, asked, answer })
+    if (answer.kind === 'done' || !ASKED_AGAIN.has(answer.code)) this.keep(place, { kind, asked, answer })
     return answer
   }
 
@@ -172,7 +174,8 @@ export class Tape {
         const asked = named({ connection: call.connection, operation: { function: call.function, version: call.version }, input: call.input }, place.own)
         if (player) return player.askFunction(place, asked, JSON.stringify(call.input))
         const answer = await functions.call(call, signal)
-        this.keep(place, { kind: 'function', asked, answer })
+        // the run waits, and asks once more
+        if (answer.kind === 'done' || answer.kind === 'failed') this.keep(place, { kind: 'function', asked, answer })
         return answer
       },
     }
@@ -181,5 +184,10 @@ export class Tape {
   /** In a replay, nobody has to connect an account of their own. */
   people(access: PeopleAccess): PeopleAccess {
     return this.player ? { look: () => Promise.resolve('ready'), ask: () => Promise.resolve({ kind: 'ready' }) } : access
+  }
+
+  /** In a replay, no run waits for an action worker: the recording has its answers. */
+  worker(connector: ToolConnector): ToolConnector {
+    return this.player ? (Object.create(connector, { workerFor: { value: undefined } }) as ToolConnector) : connector
   }
 }

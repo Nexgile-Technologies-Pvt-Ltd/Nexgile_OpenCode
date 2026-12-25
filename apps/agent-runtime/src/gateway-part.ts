@@ -5,7 +5,7 @@
  * Several Runtimes decide about the same calls and limits, so they take the time from their database (#1459).
  */
 import type { ContentChecks, Observations, Stops } from '@nexgile/agent-runtime/contracts'
-import { attemptEvents, Gateway, StoredFacts, WRITE_WITHIN_MS, type GatewayParts } from '@nexgile/agent-runtime/gateway'
+import { attemptEvents, Gateway, StoredFacts, type GatewayParts } from '@nexgile/agent-runtime/gateway'
 import { PostgresLedger, sweepArea } from '@nexgile/agent-runtime/ledger'
 import type { PostgresApprovals } from '@nexgile/agent-runtime/people'
 import { createPolicyDecider } from '@nexgile/agent-runtime/policy'
@@ -21,6 +21,7 @@ const SWEEP_EVERY_MS = 60_000
 
 export interface GatewayInProgram {
   gateway: Gateway
+  facts: StoredFacts
   ledger: PostgresLedger
   part: Part
 }
@@ -48,7 +49,7 @@ export async function createGateway({ settings, store, releases, record, approva
   const facts = new StoredFacts(store, { isForTests: (areaId) => settings.areas.some(({ id, forTests }) => id === areaId && forTests) })
   const ledger = new PostgresLedger({ store, now: () => clock.now(), onChange: attemptEvents(record, store), keys: settings.encryptionKeys })
   const gateway = new Gateway({ packages: releases, policy: createPolicyDecider({ packages: releases }), facts, stops, observations, connectors, aroundCalls, personAccess, operators, content, approvals, ledger, record, rights: new StoredRights({ store, clock }), clock, log }, { closing: closing.signal })
-  return { gateway, ledger, part: gatewayPart({ gateway, ledger, store, log, time }, closing) }
+  return { gateway, facts, ledger, part: gatewayPart({ gateway, ledger, store, log, time }, closing) }
 }
 
 interface Sweeping {
@@ -74,7 +75,6 @@ function gatewayPart({ gateway, ledger, store, log, time: { clock, ownClock, mea
           clock,
           isRestored,
           signal: stopped.signal,
-          answerWithinMs: WRITE_WITHIN_MS,
           onFailure: (attempt, err) => log.warn('action_not_looked_after', { area: id, attempt, ...errorWords(err) }),
         })
         if (Object.values(done).some((count) => count > 0)) log.info('actions_looked_after', { area: id, ...done })

@@ -114,6 +114,8 @@ A package names its connections, and the address of each is a matter of the plac
 connections:
   # the words for each kind of connection: http.md, databases.md, mcp.md
   ledger: { kind: http, settings: { url: "http://127.0.0.1:8080", sign_in: bearer }, secret: { env: LEDGER_KEY } }
+  # your own functions come by themselves, with a key: workers.md
+  prices: { kind: worker }
 models:
   connections:
     mine: { kind: anthropic, key: { env: ANTHROPIC_API_KEY } }

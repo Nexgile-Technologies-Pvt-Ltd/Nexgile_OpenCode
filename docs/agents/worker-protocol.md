@@ -2,9 +2,7 @@
 
 An action worker is a program of yours that runs your own functions: a price formula, a call to an old library. It runs on your machines, under your accounts, and asks the [Runtime](runtime.md) for work. The Runtime never calls it.
 
-> **Not there yet:** the Runtime has all of this page, and no step of a package calls a function yet: that is the last part of ADK-4 (#1418). Until then, `bun packages/adk/src/worker/__tests__/play.ts` in a clone of this repository plays a Runtime that has work.
-
-For TypeScript and for Python there is a library: [workers.md](workers.md). This page is for everybody who writes a worker in another language. It is complete: nothing else has to be read, and a [whole worker](#a-whole-worker) at the end has less than 50 lines.
+For TypeScript and for Python there is a library: [workers.md](workers.md). This page is for everybody who writes a worker in another language. It is complete: nothing else has to be read, and a [whole worker](#a-whole-worker) at the end has less than 50 lines. To try yours, start [`nexgile-agents dev`](workers.md#try-it-on-your-machine), or in a clone of this repository `bun packages/adk/src/worker/__tests__/play.ts`, which plays a Runtime that has work.
 
 ## What you need
 
@@ -49,7 +47,7 @@ A worker that runs several functions at once does the same several times beside 
 
 | Field | What it says |
 | --- | --- |
-| `worker` | A name for people, of 1 to 100 characters. Give each process its own, such as the name of its machine and a number |
+| `worker` | A name for people, of 1 to 100 characters. Give each process its own, such as the name of its machine and a random end: two with one name are one to the Runtime, and then a function that only one of them offers may wait although it is there |
 | `connection` | The connection that the functions belong to |
 | `functions` | What this worker can do, 1 to 200 functions. The same name can be there with several versions |
 | `functions[].name`, `.version` | Exactly the texts that the package has. A version is a text and not a number: `"1.10"` is not `"1.1"` |
@@ -212,6 +210,7 @@ import json, os, random, threading, time, urllib.error, urllib.request
 from decimal import Decimal
 
 ADDRESS, KEY = os.environ["NEXGILE_RUNTIME"], os.environ["NEXGILE_ACCESS_KEY"]
+NAME = f"tax-{random.getrandbits(32):x}"  # no other worker has it
 
 
 def compute_tax(data):
@@ -247,7 +246,7 @@ def tell(ticket, over):
 
 while True:
     offer = [{"name": name, "version": version, "kind": kind} for (name, version), (kind, _) in FUNCTIONS.items()]
-    call = ask("next", {"worker": f"tax-{os.getpid()}", "connection": "prices", "functions": offer, "waitSeconds": 25})["call"]
+    call = ask("next", {"worker": NAME, "connection": "prices", "functions": offer, "waitSeconds": 25})["call"]
     if call is None or not ask(f"calls/{call['ticket']}/alive", {})["goOn"]:
         continue
     over = threading.Event()

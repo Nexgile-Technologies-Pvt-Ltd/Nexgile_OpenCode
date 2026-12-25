@@ -20,6 +20,7 @@ const PLACEHOLDERS: Record<string, unknown> = {
   http: { kind: 'http', settings: { url: NOWHERE, sign_in: 'none' } },
   mcp: { kind: 'mcp', settings: { url: `${NOWHERE}/mcp`, sign_in: 'none' } },
   sql: { kind: 'sql', settings: { system: 'postgresql', host: '127.0.0.1', port: 9, database: 'none', user: 'none', tls: 'off' }, secret: { env: 'NEXGILE_DEV_KEY' } },
+  worker: { kind: 'worker' },
 }
 
 /** What a package needs, without a key and without an address: every answer comes from the recording. */

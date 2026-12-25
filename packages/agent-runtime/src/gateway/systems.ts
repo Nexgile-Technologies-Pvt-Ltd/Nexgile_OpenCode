@@ -8,12 +8,16 @@ import type { ContentAnswer, FoundWrite, Json, JsonObject, RunScope, ToolCall, T
 import type { Evidence } from '../ledger/index.ts'
 import { BY_SYSTEM } from './events.ts'
 import type { Accounts, GatewayParts } from './parts.ts'
+import { BEGIN_WITHIN_MS } from '../workers/index.ts'
 import type { PreparedAction, PreparedRead } from './release.ts'
 
 /** How long a read may take, its repeats included. */
 export const READ_WITHIN_MS = 30_000
 /** How long the call of an action may take. */
 export const WRITE_WITHIN_MS = 60_000
+/** A function of an action worker has this time from its begin, and waits for a worker on top of it. */
+const whole = ({ connection }: Pick<PreparedRead, 'connection'>, ms: number): number => ms + (connection.kind === 'worker' ? BEGIN_WITHIN_MS : 0)
+export const writeWithinMs = (tool: PreparedAction): number => whole(tool, WRITE_WITHIN_MS)
 /** A connector ends its call by itself. When it does not, nobody waits longer than this after the time is over. */
 const GRACE_MS = 5_000
 
@@ -23,6 +27,7 @@ export type Seen = { kind: 'done'; output: Json; shown: { value: Json } | null; 
 /** For whom something is asked, and who gets to know what the checks of the content found. When that cannot be noted, `note` rejects. */
 export interface Asking {
   scope: RunScope
+  requestKey: string
   /** What is not in here is not called. */
   accounts: Accounts
   signal: AbortSignal
@@ -39,7 +44,7 @@ export class Systems {
 
   /** One read. Rejects when the content of the answer cannot be checked. */
   async read(asking: Asking, tool: PreparedRead, input: JsonObject, forPerson: string | null): Promise<Seen> {
-    const outcome = await this.call('read', asking, tool, { input, forPerson, attemptId: null, key: null, expectVersion: null, timeoutMs: READ_WITHIN_MS })
+    const outcome = await this.call('read', asking, tool, { input, forPerson, attemptId: null, key: null, expectVersion: null, timeoutMs: whole(tool, READ_WITHIN_MS) })
     if (outcome.kind !== 'done') return { ...outcome, message: await this.words(asking, outcome.message) }
     const fits = fitData(tool.output, outcome.output)
     if (!fits.ok) return { kind: 'not_known', code: 'wrong_shape', message: `The answer of the system has another shape than the read "${tool.id}" says: ${whereOf(fits.problems)}` }
@@ -49,7 +54,7 @@ export class Systems {
 
   /** The call of an action. */
   async write(asking: Asking, tool: PreparedAction, call: WriteCall): Promise<Evidence> {
-    const outcome = await this.call('write', asking, tool, { ...call, timeoutMs: WRITE_WITHIN_MS })
+    const outcome = await this.call('write', asking, tool, { ...call, timeoutMs: writeWithinMs(tool) })
     if (outcome.kind === 'done') return { saw: 'said_done', output: await this.answerOf(asking, tool, outcome.output), notes: wordsFrom(outcome.notes) }
     const said = { code: outcome.code, message: await this.words(asking, outcome.message) }
     return outcome.kind === 'not_known' ? { saw: 'unclear', ...said } : { saw: 'not_happened', ...said, ...(outcome.kind === 'refused' ? { details: BY_SYSTEM } : {}) }
@@ -89,6 +94,16 @@ export class Systems {
     const times = Math.max(1, Number(counted?.value ?? 1))
     // the answer to the call says more. When it was lost, the check may hold the same fields
     return { saw: 'happened', times, output: tool.output && seen.shown ? fitted(tool.output, seen.shown.value) : null, notes: seen.notes }
+  }
+
+  /** What the run waits for when the system is an action worker and none is there; null when the call can leave. `ToolConnector.workerFor` */
+  async workerFor(asking: Asking, tool: PreparedRead | PreparedAction, input: JsonObject, isBusy: boolean): Promise<string | null> {
+    if (tool.connection.kind !== 'worker') return null
+    const to = await this.wayTo(asking, tool, { input, forPerson: null, attemptId: null, key: null, expectVersion: null, timeoutMs: 0 })
+    // whatever is wrong here, the call itself says it better
+    if ('code' in to || !to.connector.workerFor) return null
+    const { areaId, connection, operation, outputSchema, from, input: sent } = to.call
+    return to.connector.workerFor({ areaId, connection, operation, input: sent, outputSchema, from: from!, way: tool.kind === 'read' ? 'read' : 'write', isBusy })
   }
 
   /** Whether an action changes the very record that a read gives, by the word of its connector. */
@@ -139,7 +154,7 @@ export class Systems {
   }
 
   /** The connector and the call as it gets it, or why nothing can be sent. */
-  private async wayTo({ scope: { areaId }, accounts }: Asking, tool: PreparedRead | PreparedAction, given: WriteCall & Pick<ToolCall, 'timeoutMs'>): Promise<{ connector: ToolConnector; call: ToolCall } | NotSent> {
+  private async wayTo({ scope: { areaId, runId }, requestKey, accounts }: Asking, tool: PreparedRead | PreparedAction, given: WriteCall & Pick<ToolCall, 'timeoutMs'>): Promise<{ connector: ToolConnector; call: ToolCall } | NotSent> {
     const { name, kind } = tool.connection
     const account = accounts.get(name)
     if (account === undefined) return { kind: 'not_sent', code: 'no_access', message: `Nobody here may use the connection "${name}".` }
@@ -148,7 +163,7 @@ export class Systems {
     if (connector.kind !== kind) return { kind: 'not_sent', code: 'other_connection', message: `The connection "${name}" is of the kind "${connector.kind}" here, and the package needs "${kind}".` }
     const sent = sentData(tool.input, given.input)
     if (!sent.ok) return { kind: 'not_sent', code: 'bad_input', message: `The connection "${name}" cannot take this input: ${whereOf(sent.problems)}` }
-    return { connector, call: { ...given, areaId, connection: account, operation: tool.operation, outputSchema: tool.output as JsonObject | null, input: sent.value as JsonObject } }
+    return { connector, call: { ...given, areaId, connection: account, operation: tool.operation, from: { runId, requestKey }, outputSchema: tool.output as JsonObject | null, input: sent.value as JsonObject } }
   }
 
   /** No connector holds a run up, and none brings it down. */

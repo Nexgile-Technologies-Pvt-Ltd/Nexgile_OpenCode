@@ -8,6 +8,7 @@ import { type AgentStepResult, runAgentStep } from '../agent-step/index.ts'
 import { type ActionRequest, approvalSignal, type Json, type JsonObject, type Problem, type Question, type QuestionFieldDetails, questionSignal, type RunEvent, workerSignal } from '../contracts/index.ts'
 import { startOfDay } from '../ledger/window.ts'
 import { formProblem } from '../people/form.ts'
+import { untilContinued } from '../stops/index.ts'
 import { budgetsOver, sharedBudgets } from './budgets.ts'
 import { lengthOf } from './checked.ts'
 import { stopThatCounts } from './next.ts'
@@ -23,6 +24,8 @@ import type { WorkflowRun } from './workflow-run.ts'
 const ATTEMPT_MS = 600_000
 /** Our own time limit comes first; the one of the engine is for a call that does not listen. */
 const GRACE_MS = 30_000
+/** Of a call of a function, before the run waits for its end in the engine: `Functions.call` waits for a shorter time. */
+const ROUND_MS = 90_000
 /** How often people may be asked for one action, for example when the data changed after each approval, or when the access of a person ends again each time. */
 const MOST_APPROVALS = 5
 /** How deep a run may stand, the first one counted: a workflow that starts itself comes to an end. */
@@ -123,27 +126,60 @@ async function callSystem(run: WorkflowRun, work: Work<ReadStep | ActionStep>): 
   return run.fails(`${name.key}@approvals`, new StepProblem('approval_refused', `People were asked ${MOST_APPROVALS} times, and it could still not start.`))
 }
 
-/** A function of the customer that reads or calculates. */
+/** A function of the customer that reads or calculates. While no worker has it, or while it takes long, the run waits in the engine. */
 async function code(run: WorkflowRun, work: Work<CodeStep>): Promise<Done> {
-  const { step, name } = work
+  const { step, name, frame } = work
+  const { ctx, services: { functions, journal, content } } = run
   const input = run.input(work)
-  const timeoutMs = step.timeout === undefined ? ATTEMPT_MS : lengthOf(step.timeout)
   const { connection, version } = step
-  const done = await run.first(
-    work,
-    input,
-    async signal => {
+  const { attempts = 1, waitMs } = triesOf(step.retry, 0)
+  /** Attempts of the package that have failed, over all rounds. */
+  let failures = 0
+  let afterStop = false
+  for (let round = 0; ; round++) {
+    let failed = failures
+    const comesBack = afterStop
+    const act = async (signal: AbortSignal): Promise<{ output: Json; rests: string[] } | { waits: string; failures: number } | { stopId: string; failures: number }> => {
       const { value, rests } = input as Extract<typeof input, { value: unknown }>
-      const call = { scope: run.scope, requestKey: name.key, connection, function: step.function, version, input: value }
-      const result = await run.within(timeoutMs, signal, { message: 'The function took too long.', again: true }, inTime => run.services.functions.call(call, inTime))
-      if (result.kind === 'failed') throw new StepProblem(result.code, result.message, result.again)
-      const output = fitData(step.output, result.output)
-      if (!output.ok) throw new StepProblem('output', `The function "${step.function}" gave something else than the step says${placeOf(output.problems[0]!)}`)
-      return run.writeDone(work, output.value, rests)
-    },
-    triesOf(step.retry, timeoutMs),
-  )
-  return done === null ? OVERDUE : { kind: 'done', ...done.value }
+      const { areaId, caseId } = run.scope
+      const { value: sent, unknown } = await content.reveal({ areaId, caseId, value: (await run.looked(work, 'to_system', value, signal)) as JsonObject })
+      if (unknown[0]) throw new StepProblem('content_refused', `The input holds the sign of a hidden value that nobody here can put back: ${unknown[0].sign}.`)
+      const result = await functions.call({
+        scope: run.scope, requestKey: name.key, retries: ctx.retries, afterStop: comesBack, package: run.checked.pkg.manifest.name, workflow: run.start.workflow,
+        connection, function: step.function, version, input: sent, output: step.output, timeoutMs: step.timeout === undefined ? ATTEMPT_MS : lengthOf(step.timeout),
+      }, signal)
+      switch (result.kind) {
+        case 'waiting':
+          await journal.stepWaits(run.scope, name)
+          return { waits: result.waitId, failures: failed }
+        case 'stopped':
+          return { stopId: result.stopId, failures: failed }
+        case 'failed':
+          failed++
+          throw new StepProblem(result.code, await wordsOfFunction(run, result.message, signal), result.again)
+        case 'done': {
+          const output = fitData(step.output, result.output)
+          if (!output.ok) throw new StepProblem('output', `The function "${step.function}" gave something else than the step says${placeOf(output.problems[0]!)}`)
+          return run.writeDone(work, await run.looked(work, 'from_outside', output.value, signal), rests)
+        }
+      }
+    }
+    const tries = { attempts: attempts - failures, waitMs, timeoutMs: ROUND_MS }
+    const begun = round === 0 ? await run.first(work, input, act, tries) : await run.begin(work, `${name.key}@worker-${round}`, act, tries)
+    if (begun === null) return OVERDUE
+    if ('output' in begun.value) return { kind: 'done', ...begun.value }
+    failures = begun.value.failures
+    afterStop = 'stopId' in begun.value
+    if ('stopId' in begun.value) await untilContinued(ctx, begun.value.stopId, name.key, frame.deadline)
+    else if ((await ctx.waitFor(workerSignal(begun.value.waits), untilOf(frame.deadline))).kind === 'deadline') return OVERDUE
+  }
+}
+
+/** What a function says about its failure stands in the record and on pages, so it is looked at as everything from outside. */
+async function wordsOfFunction(run: WorkflowRun, message: string, signal: AbortSignal): Promise<string> {
+  const { areaId, caseId } = run.scope
+  const { verdict, value } = await run.services.content.check({ areaId, caseId, place: 'from_outside', value: message }, signal)
+  return verdict === 'refuse' ? 'The words of the function are left out.' : value
 }
 
 /** Failures of an agent that a second attempt would only meet again, or must not. */

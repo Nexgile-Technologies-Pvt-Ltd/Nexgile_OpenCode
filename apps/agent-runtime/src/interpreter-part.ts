@@ -1,8 +1,6 @@
 /**
  * Connects the interpreter of workflows with the other parts of the program. It has to happen before the engine opens, because that lets
  * open runs go on at once.
- *
- * What another issue of the plan builds is in `NOT_YET`. A run that needs it fails, and says so.
  */
 import { agentRequests } from '@nexgile/agent-runtime/agent-step'
 import type { ActionGateway, Approvals, Clock, ContentChecks, ModelClient, Questions, Stops } from '@nexgile/agent-runtime/contracts'
@@ -13,6 +11,7 @@ import type { StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { StoredEventWaits, StoredInnerRuns, StoredJournal } from '@nexgile/agent-runtime/runs'
 import type { Store } from '@nexgile/agent-runtime/store'
 import { StoredBudgets, StoredRights } from '@nexgile/agent-runtime/teams'
+import { WorkerFunctions, type WorkerFunctionsDeps } from '@nexgile/agent-runtime/workers'
 
 export interface InterpreterBase {
   settings: { models: ModelSettings }
@@ -26,14 +25,12 @@ export interface InterpreterBase {
   models: ModelClient
   stops: Stops
   releases: Releases
+  /** For the functions of the customer. */
+  facts: WorkerFunctionsDeps['facts']
+  workers: WorkerFunctionsDeps['exchange']
   clock: Clock
   /** What stands around the calls of functions, such as a recording. */
   around?(functions: Functions): Functions
-}
-
-const NOT_YET = {
-  /** ADK-4 (#1418) */
-  functions: { call: () => Promise.resolve({ kind: 'failed', code: 'not_connected', message: 'This version of the Runtime cannot call a function of the customer yet.', again: false }) } satisfies Functions,
 }
 
 /** What the rest of the program needs from the runs of workflows. */
@@ -49,9 +46,10 @@ export function connectInterpreter(base: InterpreterBase): Workflows {
   const journal = new StoredJournal({ store, record, clock })
   const events = new StoredEventWaits({ store, engine, clock })
   const runs = new StoredInnerRuns({ store, clock, journal, releases, engine, approvals })
+  const functions = new WorkerFunctions({ exchange: base.workers, facts: base.facts, stops: base.stops })
   const services: InterpreterServices = {
-    functions: base.around?.(NOT_YET.functions) ?? NOT_YET.functions,
     ...base,
+    functions: base.around?.(functions) ?? functions,
     agents: agentRequests({ dollarsFor: dollarsFor(base.settings.models) }),
     rights: new StoredRights({ store, clock }),
     budgets: new StoredBudgets({ store, clock }),

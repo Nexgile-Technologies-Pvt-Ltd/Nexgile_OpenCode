@@ -31,6 +31,13 @@ test('a step inside of another one counts, and one of an agent is the need of th
   expect(needsOf(pkg).map(({ kind }) => kind)).toEqual(['agent', 'agent', 'agent'])
 })
 
+test('a step that calls a function of a worker needs the connection of the worker', () => {
+  const pkg = refundsPackage()
+  const step = { id: 'tax', title: 'Compute the tax', kind: 'code', connection: 'prices', function: 'computeTax', version: '1', with: {}, output: { type: 'object', properties: {} } }
+  pkg.workflows.refund!.steps = [{ id: 'both', title: 'Both', kind: 'parallel', branches: [{ steps: [step] }, { steps: [{ ...step, id: 'again' }] }] }] as unknown as AgentPackage['workflows'][string]['steps']
+  expect(needsOf(pkg).at(-1)).toMatchObject({ kind: 'workflow', connections: ['prices'] })
+})
+
 test('what is missing is what an identity does not have, by its package, kind and id', () => {
   const pkg = refundsPackage()
   const has = (id: string, connections: Record<string, string>, change: object = {}) => ({ kind: 'agent' as const, package: 'refunds', id, connections, ...change })

@@ -1,0 +1,105 @@
+/**
+ * The reads and the actions of a package that a function of an action worker does (ADK-4): the way of the gateway to it. A read goes to any
+ * worker, and to another one when that is lost. An action is one call for each attempt of the ledger, for ever: whoever asks again for the
+ * same attempt gets what became of the first call.
+ */
+import { type DataSchema, fitData, FunctionCallSchema, KeySentAsSchema } from '@nexgile/agent-spec/schema'
+import { z } from 'zod'
+import type { ToolCall, ToolConnector, ToolOutcome, WorkerNeed } from '../contracts/index.ts'
+import { type CallError, NO_WORKER } from '../store/index.ts'
+import type { AskedCall, Ended, WorkerExchange } from './exchange.ts'
+
+/** So long a tool waits for a worker that begins, on top of its own time. Then nothing has happened, and the run waits for a free one. */
+export const BEGIN_WITHIN_MS = 20_000
+
+const OperationSchema = z.strictObject({ ...FunctionCallSchema.shape, key_sent_as: KeySentAsSchema.optional() })
+const NOT_BEGUN: CallError = { code: NO_WORKER, message: 'No worker began with it in time.', again: true, nothingHappened: true }
+const CANCELED = { code: 'canceled', message: 'Nobody waits for it any more.' }
+const TOO_LATE = { code: 'timeout', message: 'The function took too long.' }
+
+export class WorkerConnector implements ToolConnector {
+  readonly kind = 'worker'
+
+  constructor(
+    private readonly exchange: Pick<WorkerExchange, 'ask' | 'wait' | 'withdraw' | 'cancelRead' | 'forget' | 'isThere' | 'want'>,
+    private readonly beginWithinMs = BEGIN_WITHIN_MS,
+  ) {}
+
+  async read(call: ToolCall, signal?: AbortSignal): Promise<ToolOutcome> {
+    if (signal?.aborted) return { kind: 'not_known', ...CANCELED }
+    const { exchange } = this
+    const { areaId, timeoutMs, from } = call
+    // each time a call of its own: what a system says now is asked for, and not what it said before
+    const asked = askedBy(call, 'read', `read:${crypto.randomUUID()}`)
+    const id = await exchange.ask(asked, { repeatKey: `${from!.runId}/${from!.requestKey}`, ...this.timesOf(timeoutMs) })
+    try {
+      const ended = await this.end(areaId, id, timeoutMs, signal)
+      if (ended === null) await exchange.cancelRead(areaId, id)
+      // what no worker took keeps the place of the run in the queue
+      else if (ended.state === 'done' || ended.error.code !== NO_WORKER) await exchange.forget(areaId, id)
+      return ended === null ? { kind: 'not_known', ...TOO_LATE } : outcomeOf(asked, ended)
+    } catch (error) {
+      if (!signal?.aborted) throw error
+      await exchange.cancelRead(areaId, id)
+      return { kind: 'not_known', ...CANCELED }
+    }
+  }
+
+  async write(call: ToolCall, signal?: AbortSignal): Promise<ToolOutcome> {
+    if (signal?.aborted) return { kind: 'not_sent', ...CANCELED }
+    const { areaId, timeoutMs, attemptId, key } = call
+    if (attemptId === null) throw new TypeError('An action needs the number of its attempt')
+    const asked = askedBy(call, 'action', attemptId)
+    const id = await this.exchange.ask(asked, { repeatKey: key ?? attemptId, ...this.timesOf(timeoutMs) })
+    try {
+      const ended = await this.end(areaId, id, timeoutMs, signal)
+      return ended === null ? { kind: 'not_known', ...TOO_LATE } : outcomeOf(asked, ended)
+    } catch (error) {
+      if (!signal?.aborted) throw error
+      const isBack = await this.exchange.withdraw(areaId, id, { ...CANCELED, again: true, nothingHappened: true })
+      return { kind: isBack ? 'not_sent' : 'not_known', ...CANCELED }
+    }
+  }
+
+  async workerFor({ way, isBusy, ...call }: WorkerNeed): Promise<string | null> {
+    const need = askedBy(call, way === 'read' ? 'read' : 'action', '')
+    // one request may need several functions: the data that it rests on is read again by another one
+    const asked = { ...need, question: `worker:${call.from.requestKey}:${need.kind}:${need.name}@${need.version}`, endsWithRun: true }
+    return !isBusy && (await this.exchange.isThere(asked)) ? null : this.exchange.want(asked)
+  }
+
+  /** How it ended, or null when the time is over. When no worker has begun after a while, none does any more. */
+  private async end(area: string, id: string, timeoutMs: number, signal?: AbortSignal): Promise<Ended | null> {
+    const until = performance.now() + timeoutMs
+    const ended = await this.exchange.wait(area, id, this.timesOf(timeoutMs).beginWithinMs, { signal })
+    if (ended) return ended
+    if (await this.exchange.withdraw(area, id, NOT_BEGUN)) return { state: 'canceled', error: NOT_BEGUN }
+    return this.exchange.wait(area, id, until - performance.now(), { signal })
+  }
+
+  /** Of the whole time of a call: how long it may wait for a worker, and what is left for the function. */
+  private timesOf(wholeMs: number): { beginWithinMs: number; timeoutMs: number } {
+    const beginWithinMs = Math.min(this.beginWithinMs, wholeMs / 2)
+    return { beginWithinMs, timeoutMs: Math.floor(wholeMs - beginWithinMs) }
+  }
+}
+
+function askedBy({ areaId, connection, operation, input, outputSchema, from }: Pick<ToolCall, 'areaId' | 'connection' | 'operation' | 'input' | 'outputSchema' | 'from'>, kind: AskedCall['kind'], question: string): AskedCall {
+  if (!from) throw new TypeError('A function of a worker is called for a run only')
+  const { function: name, version } = OperationSchema.parse(operation)
+  // whether an action happened has to be found out, also when its run is over by then
+  return { scope: { areaId, runId: from.runId }, question, step: from.requestKey, connection, name, version, kind, input, outputSchema, endsWithRun: false }
+}
+
+function outcomeOf({ kind, outputSchema }: AskedCall, ended: Ended): ToolOutcome {
+  if (ended.state === 'done') {
+    // without the fields that nobody asked for. That an action happened is not lost with an answer of another shape: whoever asks looks at it
+    const fits = outputSchema && fitData(outputSchema as unknown as DataSchema, ended.output)
+    return { kind: 'done', output: fits?.ok ? fits.value : ended.output, at: ended.at.toISOString(), version: null, more: false, notes: [] }
+  }
+  const { code, message, again, nothingHappened } = ended.error
+  // with "not_sent" and "not_known", a read counts as one that may go better
+  if (kind === 'read') return { kind: again ? (nothingHappened ? 'not_sent' : 'not_known') : 'refused', code, message }
+  if (!nothingHappened) return { kind: 'not_known', code, message }
+  return { kind: again ? 'not_sent' : 'refused', code, message }
+}

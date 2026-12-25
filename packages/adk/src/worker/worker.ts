@@ -1,4 +1,5 @@
 /** Asks the Runtime for work, runs own functions, and gives their results back. It only calls out and listens nowhere. */
+import { randomBytes } from 'node:crypto'
 import { hostname } from 'node:os'
 import type { WorkerFunction } from './function.ts'
 import { createLogger, hiding, type WriteLine } from './log.ts'
@@ -16,7 +17,7 @@ export interface WorkerOptions {
   functions: readonly WorkerFunction[]
   /** How many functions run beside each other, 1 to 100 (4). */
   atOnce?: number
-  /** For people: which of your workers this is. Without it, the name of the machine and the number of the process. */
+  /** For people: which of your workers this is, a name that no other one has. Without it, the name of the machine and a random end. */
   name?: string
   /** Takes each line of the log, one JSON object. Without it, they go to the standard output. */
   log?: WriteLine
@@ -45,6 +46,9 @@ class TooManyLeft extends Error {
   override readonly name = 'TooManyLeft'
 }
 
+/** Two workers with one name are one to the Runtime, and in a container each process has the same number. */
+const nameOfItsOwn = (): string => `${hostname()}-${randomBytes(3).toString('hex')}`.slice(-LIMITS.workerName)
+
 /**
  * Starts a worker.
  *
@@ -58,7 +62,7 @@ class TooManyLeft extends Error {
  * await worker.ended
  */
 export function startWorker(options: WorkerOptions): RunningWorker {
-  const { address, key, connection, functions, atOnce = 4, name = `${hostname()}-${process.pid}`.slice(-LIMITS.workerName), log: write, stopsAtSignals = true, blockedSeconds = 60 } = options
+  const { address, key, connection, functions, atOnce = 4, name = nameOfItsOwn(), log: write, stopsAtSignals = true, blockedSeconds = 60 } = options
   if (functions.length === 0 || functions.length > LIMITS.functions) throw new TypeError(`"functions" has 1 to ${LIMITS.functions} functions.`)
   if (!Number.isInteger(atOnce) || atOnce < 1 || atOnce > 100) throw new TypeError('"atOnce" is a whole number from 1 to 100.')
   if (typeof connection !== 'string' || connection === '') throw new TypeError('"connection" is the name of a connection of the kind worker.')

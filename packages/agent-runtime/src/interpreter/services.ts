@@ -1,5 +1,5 @@
 /** What the interpreter needs from the other parts of the Runtime, and how a run is started. */
-import type { Agent, AgentPackage } from '@nexgile/agent-spec/schema'
+import type { Agent, AgentPackage, DataSchema } from '@nexgile/agent-spec/schema'
 import type { AgentRequestInput, AgentStepRequest, BudgetLimits, Budgets } from '../agent-step/index.ts'
 import type { ContentNote } from '../agent-step/content-step.ts'
 import type {
@@ -62,18 +62,39 @@ export interface AgentRequests {
 export interface FunctionCall {
   scope: RunScope
   requestKey: string
-  /** A connection of the kind `worker`. */
+  /** `DurableContext.retries`: whoever lets the step go again wants a new answer, and not the last one once more. */
+  retries: number
+  /** It was held back by a stop before, and the run comes back from there. */
+  afterStop: boolean
+  /** Whose access is used: the name of the package, and the workflow in it. */
+  package: string
+  workflow: string
+  /** Of the package, and of the kind `worker`. */
   connection: string
   function: string
   version: string
+  /** With the true values. */
   input: JsonObject
+  /** What the step needs of the answer. A worker whose function says that it gives something else does not get the call. */
+  output: DataSchema
+  /** From the moment when the function begins. How long it waits for a worker, only the time of the run limits. */
+  timeoutMs: number
 }
 
-export type FunctionResult = { kind: 'done'; output: Json } | { kind: 'failed'; code: string; message: string; /** Another attempt may go better. */ again: boolean }
+export type FunctionResult =
+  | { kind: 'done'; output: Json }
+  | { kind: 'failed'; code: string; message: string; /** Another attempt may go better. */ again: boolean }
+  /** The run hears `workerSignal(waitId)`, and then asks the same again. */
+  | { kind: 'waiting'; waitId: string }
+  /** A person holds the system back. The run hears of its end like of every stop (`untilContinued`), and then asks the same again. */
+  | { kind: 'stopped'; stopId: string }
 
 /** Functions of the customer that only read or calculate (ADK-4). One that changes something is an action, behind the gateway. */
 export interface Functions {
-  /** Rejects only when `signal` is aborted. */
+  /**
+   * The same request is the same call, also after a restart, until it has failed: then it is a new one. Rejects when `signal` is aborted, and
+   * the call goes on, or when the database cannot be asked.
+   */
   call(call: FunctionCall, signal: AbortSignal): Promise<FunctionResult>
 }
 

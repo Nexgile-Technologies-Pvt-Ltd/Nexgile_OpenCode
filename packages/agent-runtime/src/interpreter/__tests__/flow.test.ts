@@ -1,6 +1,7 @@
 /** How steps go on from each other: failures, loops, runs inside runs, times, people, and what the record says about it. */
 import { describe, expect, test } from 'bun:test'
-import { type ActionRequest, type ActionResult, approvalSignal, type JsonObject, questionSignal, type RunEvent } from '../../contracts/index.ts'
+import { type ActionGateway, type ActionRequest, type ActionResult, approvalSignal, continueSignal, type JsonObject, questionSignal, type RunEvent, workerSignal } from '../../contracts/index.ts'
+import type { FunctionCall, FunctionResult } from '../index.ts'
 import { MemoryGateway, MemoryWorkflows, type MemoryWorkflowsOptions, ScriptedModel, SystemSays, turn } from '../../testing/index.ts'
 import { flow, packageWith, workflowFile } from './made-up.ts'
 
@@ -189,13 +190,13 @@ describe('retries', () => {
 
   test('an attempt that takes too long is over, and the next one may go better', async () => {
     let calls = 0
-    const functions = (_call: unknown, signal: AbortSignal) =>
-      ++calls === 1 ? new Promise<never>((_, reject) => signal.addEventListener('abort', () => reject(signal.reason))) : Promise.resolve({ kind: 'done' as const, output: 4 })
-    const step = (retry: string) => `- { id: sum, title: Sum, kind: code, connection: own, function: sum, version: "1", output: { type: integer }, timeout: 5s${retry} }`
+    const gateway: ActionGateway = {
+      act: (_request, signal) => (++calls === 1 ? new Promise<never>((_, reject) => signal!.addEventListener('abort', () => reject(signal!.reason))) : Promise.resolve({ kind: 'done', output: paid('one'), receipt: 'seen-1' })),
+    }
     /** The step is at work until its time is over, so the clock has to be moved from outside. */
     const run = async (retry: string) => {
       calls = 0
-      const workflows = make(step(retry), undefined, { functions })
+      const workflows = make(`- ${read('one', `, timeout: 5s${retry}`)}`, undefined, { gateway })
       const runId = await workflows.start('flow')
       while (calls === 0) await turn()
       await workflows.clock.advance(4_999)
@@ -205,7 +206,7 @@ describe('retries', () => {
     }
     expect(await run(', retry: { attempts: 2, wait: 1s }')).toMatchObject({ result: 'done' })
     expect(calls).toBe(2)
-    expect(await run('')).toMatchObject({ result: 'failed', problem: { code: 'timeout', message: 'The function took too long.' } })
+    expect(await run('')).toMatchObject({ result: 'failed', problem: { code: 'timeout', message: 'The read took too long.' } })
     expect(calls).toBe(1)
   })
 
@@ -561,6 +562,120 @@ describe('the account of the person behind a run', () => {
     const gateway = asking(100)
     expect(await make(book, undefined, { gateway }).run('flow', {}, connects(Array.from({ length: 100 }, (_, n) => `q-${n + 1}`)))).toMatchObject({ result: 'failed', problem: { code: 'approval_refused' } })
     expect(gateway.requests).toHaveLength(6)
+  })
+})
+
+describe('a function of an action worker', () => {
+  const sum = (more = '') => `- { id: sum, title: Sum, kind: code, connection: own, function: sum, version: "1", with: { of: "\${input.invoiceId}" }, output: { type: integer }${more} }`
+  /** Gives one answer after the other. */
+  const giving = (...answers: FunctionResult[]) => {
+    const calls: FunctionCall[] = []
+    return { calls, answers, functions: async (call: FunctionCall) => (calls.push(call), answers.shift()!) }
+  }
+  /** Sends the signal that the run waits for, one after the other. */
+  const signals = (...names: string[]) => async ({ engine, journal }: MemoryWorkflows) => {
+    if (names.length === 0 || (names[0]!.startsWith('worker:') && journal.stepsOf(RUN).sum !== 'waiting')) return false
+    const name = names.shift()!
+    return (await engine.signal({ runId: RUN, name, signalId: name, value: null })) === 'taken'
+  }
+  const waits = (waitId: string): FunctionResult => ({ kind: 'waiting', waitId })
+  const done: FunctionResult = { kind: 'done', output: 4 }
+  const failed: FunctionResult = { kind: 'failed', code: 'away', message: 'The library is away.', again: true }
+
+  test('gets everything that it needs, and the run asks the same again after each wait', async () => {
+    const { calls, functions } = giving(waits('call-1'), waits('call-2'), done)
+    const workflows = make(sum(', timeout: 5s'), 'output: { sum: "${steps.sum.output}" }', { functions })
+    expect(await workflows.run('flow', { invoiceId: 'R-1' }, signals(workerSignal('call-1'), workerSignal('call-2')))).toMatchObject({ result: 'done', output: { sum: 4 } })
+    expect(calls[0]).toEqual({
+      scope: expect.objectContaining({ runId: RUN }) as never, requestKey: 'sum', retries: 0, afterStop: false, package: 'refund', workflow: 'flow',
+      connection: 'own', function: 'sum', version: '1', input: { of: 'R-1' }, output: { type: 'integer' }, timeoutMs: 5_000,
+    })
+    expect(calls).toEqual([calls[0]!, calls[0]!, calls[0]!])
+  })
+
+  test('that never ends holds the run as long as the run may last, and no longer', async () => {
+    const { calls, functions } = giving(waits('call-1'))
+    expect(await make(sum(), 'deadline: 2h', { functions }).run('flow')).toMatchObject({ result: 'overdue' })
+    expect(calls).toHaveLength(1)
+  })
+
+  test('its attempts are counted over all waits', async () => {
+    const played = giving(failed, waits('call-1'), failed, waits('call-2'), failed, done)
+    const workflows = make(sum(', retry: { attempts: 3, wait: 1s }'), undefined, played)
+    expect(await workflows.run('flow', {}, signals(workerSignal('call-1'), workerSignal('call-2')))).toMatchObject({ result: 'failed', problem: { code: 'away', message: 'The library is away.' } })
+    expect(played.answers).toEqual([done])
+    const once = giving(waits('call-1'), failed, done)
+    expect(await make(sum(), undefined, once).run('flow', {}, signals(workerSignal('call-1')))).toMatchObject({ result: 'failed' })
+    expect(once.answers).toEqual([done])
+  })
+
+  test('a stop of its connection holds it back until it is over', async () => {
+    const { calls, functions } = giving({ kind: 'stopped', stopId: 'stop-1' }, waits('call-1'), done)
+    const workflows = make(sum(), undefined, { functions })
+    expect(await workflows.run('flow', {}, signals(continueSignal('stop-1', 'sum'), workerSignal('call-1')))).toMatchObject({ result: 'done' })
+    expect(calls.map(({ afterStop }) => afterStop)).toEqual([false, true, false])
+  })
+
+  test('its input leaves with the true values, and what it gives is looked at as everything from outside', async () => {
+    const places: string[] = []
+    const content: MemoryWorkflowsOptions['content'] = {
+      check: async ({ place, value }) => {
+        places.push(place)
+        const found = JSON.stringify(value).includes('4111')
+        return { verdict: 'pass', value: JSON.parse(JSON.stringify(value).replaceAll('4111', '[card 1 x]')) as never, found: found ? [{ kind: 'card', rule: 'hide', count: 1, paths: [''] }] : [], marks: [], raisesApproval: false, gaps: [] }
+      },
+      reveal: async ({ value }) => ({ value: JSON.parse(JSON.stringify(value).replaceAll('[card 1 x]', '4111')) as never, revealed: [], unknown: [] }),
+    }
+    const step = sum().replace('output: { type: integer }', 'output: { type: string }')
+    const { calls, functions } = giving({ kind: 'done', output: 'Card 4111 is fine.' })
+    const workflows = make(step, 'output: { says: "${steps.sum.output}" }', { functions, content })
+    expect(await workflows.run('flow', { invoiceId: 'card 4111' })).toMatchObject({ result: 'done', output: { says: 'Card [card 1 x] is fine.' } })
+    expect(calls[0]!.input).toEqual({ of: 'card 4111' })
+    expect(places).toEqual(['to_system', 'from_outside'])
+    expect(workflows.record.of(RUN, 'content.checked').map(({ step: at, place }) => [at, place])).toEqual([['sum', 'to_system'], ['sum', 'from_outside']])
+    const words = make(step, undefined, { functions: giving({ ...failed, message: 'No card 4111.' }).functions, content })
+    expect(await words.run('flow')).toMatchObject({ problem: { message: 'No card [card 1 x].' } })
+    expect(JSON.stringify(words.record.events)).not.toContain('4111')
+  })
+
+  test.each([
+    ['a check refuses what leaves', { verdict: 'refuse' as const, at: 'to_system', unknown: false }, 'The rules of the area do not let this go on.', 0],
+    ['a person would have to allow what leaves', { verdict: 'ask' as const, at: 'to_system', unknown: false }, 'A person has to allow that this leaves, and nobody is asked for it here.', 0],
+    ['nobody knows a sign in the input', { verdict: 'pass' as const, at: 'to_system', unknown: true }, 'The input holds the sign of a hidden value that nobody here can put back: [card 9 x].', 0],
+    ['a check refuses what came', { verdict: 'refuse' as const, at: 'from_outside', unknown: false }, 'The rules of the area do not let this go on.', 1],
+  ])('%s: the step fails', async (_, { verdict, at, unknown }, message, times) => {
+    const { calls, functions } = giving(done, done)
+    const content: MemoryWorkflowsOptions['content'] = {
+      check: async ({ place, value }) => ({ verdict: place === at ? verdict : 'pass', value: value as never, found: [], marks: [], raisesApproval: false, gaps: [] }),
+      reveal: async ({ value }) => ({ value: value as never, revealed: [], unknown: unknown ? [{ path: '/of', sign: '[card 9 x]' }] : [] }),
+    }
+    expect(await make(sum(), undefined, { functions, content }).run('flow')).toMatchObject({ result: 'failed', problem: { code: 'content_refused', message } })
+    expect(calls).toHaveLength(times)
+  })
+
+  test('for a read or an action behind the gateway, the run waits as often as it takes, with the same request', async () => {
+    for (const step of [read('look'), '{ id: look, title: Book, kind: action, action: book-refund, with: { invoiceId: look, amount: "900.00" } }']) {
+      const requests: ActionRequest[] = []
+      const gateway: ActionGateway = { act: async (request) => (requests.push(request) <= 20 ? { kind: 'needs_worker', waitId: `w-${requests.length}` } : { kind: 'done', output: paid('look'), receipt: 'r-1' }) }
+      const comes = async ({ engine, journal }: MemoryWorkflows) => {
+        if (journal.stepsOf(RUN).look !== 'waiting') return false
+        const name = workerSignal(`w-${requests.length}`)
+        return (await engine.signal({ runId: RUN, name, signalId: name, value: null })) === 'taken'
+      }
+      expect(await make(`- ${step}`, undefined, { gateway }).run('flow', {}, comes)).toMatchObject({ result: 'done' })
+      expect(requests).toHaveLength(21)
+      expect(requests[20]).toEqual(requests[0]!)
+    }
+    const never: ActionGateway = { act: async () => ({ kind: 'needs_worker', waitId: 'w-1' }) }
+    expect(await make(`- ${read('look')}`, 'deadline: 2h', { gateway: never }).run('flow')).toMatchObject({ result: 'overdue' })
+  })
+
+  test('an approval that was given stays with the request while the run waits for a worker', async () => {
+    const requests: ActionRequest[] = []
+    const answers: ActionResult[] = [{ kind: 'waiting', approvalId: 'ap-1' }, { kind: 'needs_worker', waitId: 'w-1' }, { kind: 'done', output: { refundId: 'rf-1' }, receipt: 'attempt-1' }]
+    const workflows = make('- { id: sum, title: Book, kind: action, action: book-refund, with: { invoiceId: R-1, amount: "900.00" } }', undefined, { gateway: { act: async (request) => (requests.push(request), answers.shift()!) } })
+    expect(await workflows.run('flow', {}, signals(approvalSignal('ap-1'), workerSignal('w-1')))).toMatchObject({ result: 'done' })
+    expect(requests.map(({ approvalId }) => approvalId)).toEqual([undefined, 'ap-1', 'ap-1'])
   })
 })
 
