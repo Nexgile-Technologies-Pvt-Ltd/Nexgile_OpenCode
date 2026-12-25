@@ -64,12 +64,14 @@ RUN --mount=type=secret,id=extra_ca,required=false \
     bun install --frozen-lockfile --production --ignore-scripts --omit=optional --filter '@nexgile/platform-api'
 
 # DRD-5: the packages of text recognition hold several builds of the same thing; only what apps/platform-api/src/knowledge/recognise
-# loads stays (44 MB less; infra/api/smoke-test.sh reads a page in the finished image).
+# loads stays (44 MB less; infra/api/smoke-test.sh reads a page in the finished image). Cedar comes in three builds too (9 MB less).
 RUN set -eu; cd node_modules; \
     rm -rf tesseract.js-core/*.wasm.js tesseract.js-core/*-lstm.* tesseract.js-core/*relaxedsimd* \
       @tesseract.js-data/*/4.0.0 \
       @hyzyla/pdfium/dist/*base64* @hyzyla/pdfium/dist/index.cjs @hyzyla/pdfium/dist/index.esm.browser.js \
-      @hyzyla/pdfium/dist/index.esm.cdn.js @hyzyla/pdfium/dist/index.esm.worker.js @hyzyla/pdfium/dist/worker @hyzyla/pdfium/dist/vendor; \
+      @hyzyla/pdfium/dist/index.esm.cdn.js @hyzyla/pdfium/dist/index.esm.worker.js @hyzyla/pdfium/dist/worker @hyzyla/pdfium/dist/vendor \
+      @cedar-policy/cedar-wasm/esm @cedar-policy/cedar-wasm/web; \
+    test -f @cedar-policy/cedar-wasm/nodejs/cedar_wasm_bg.wasm; \
     test -f tesseract.js-core/tesseract-core-simd.wasm; test -f tesseract.js-core/tesseract-core.wasm; test -f @hyzyla/pdfium/dist/pdfium.wasm
 # SGN-3.1: the font packages hold every weight, 170 MB of them; only the files apps/platform-api/src/doc-files/fonts.ts names stay.
 COPY apps/platform-api/src/doc-files/fonts.ts /tmp/fonts.ts

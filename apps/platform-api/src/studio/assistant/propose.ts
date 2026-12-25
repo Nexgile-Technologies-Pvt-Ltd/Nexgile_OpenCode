@@ -7,6 +7,7 @@
  * - **A limit of "none".** A file that sets one where there was a limit is not taken.
  * - **The approval of an entry of the map.** What the assistant changes is a draft again, and an approval that it wrote is taken out.
  */
+import * as cedar from '@cedar-policy/cedar-wasm/nodejs'
 import { checkPackage, type Finding } from '@nexgile/agent-spec/check'
 import { bytesOfDraft, unreadableBecause, valueOfFile } from '@nexgile/agent-spec/files'
 import { partOfPath, type PartName } from '@nexgile/agent-spec/schema'
@@ -119,7 +120,7 @@ export function propose({ package: files, draft: before, changes }: ProposeTask)
 }
 
 export function checkDraft(files: Texts): DraftCheck {
-  const { findings, rest } = checkPackage(new Map(files.map(([path, content]) => [path, encoder.encode(content)])))
+  const { findings, rest } = checkPackage(new Map(files.map(([path, content]) => [path, encoder.encode(content)])), { cedar })
   const waiting = new Set(findings.filter(({ code }) => WAITS_FOR_A_PERSON.has(code)).map(({ file }) => file))
   const own = findings.filter(({ code }) => !WAITS_FOR_A_PERSON.has(code))
   const inOrder = [...own.filter(({ severity }) => severity === 'error'), ...own.filter(({ severity }) => severity !== 'error')]

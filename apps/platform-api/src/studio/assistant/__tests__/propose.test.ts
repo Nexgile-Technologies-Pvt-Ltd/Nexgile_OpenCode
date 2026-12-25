@@ -39,6 +39,11 @@ describe('what a model proposes', () => {
     expect(wrong.check).toMatchObject({ ok: false, findings: [{ code: 'UNKNOWN_NAME', severity: 'error', file: WORKFLOW, line: expect.any(Number), message: expect.any(String), fix: expect.any(String) }] })
   })
 
+  test('with a policy that looks at a field with a wrong name', () => {
+    const wrong = over([['policies/large.cedar', 'forbid (principal, action == Action::"book-refund", resource)\nwhen { context.input has amuont };\n']])
+    expect(wrong.check).toMatchObject({ ok: false, errors: 1, findings: [{ code: 'POLICY_DOES_NOT_FIT', file: 'policies/large.cedar', line: 2, fix: 'Write "amount" into line 2 of policies/large.cedar.' }] })
+  })
+
   test('comes on top of what it proposed before, also taking it back', () => {
     const first = over([...change(WORKFLOW, 'title: Read the letter', 'title: Read it'), ['agents/second.yaml', 'id: second\n']])
     const second = over([['agents/second.yaml', null], [WORKFLOW, fileOf(REFUND, WORKFLOW)]], first.draft)
