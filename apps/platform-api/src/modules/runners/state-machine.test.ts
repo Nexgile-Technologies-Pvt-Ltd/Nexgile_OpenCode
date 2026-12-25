@@ -1,7 +1,7 @@
 /** PLT-07 step 6: every allowed and refused transition of the workspace state machine, and what the reconciler does next. */
 import { describe, expect, test } from 'bun:test'
 import { WORKSPACE_DESIRED_STATES, WORKSPACE_STATES, type WorkspaceState } from '@nexgile/platform-client'
-import { assertTransition, canTransition, countsAsRunning, InvalidTransitionError, nextStep, TRANSITIONS } from './lifecycle.ts'
+import { AGENT_REST_AFTER_FAILURE_MS, assertTransition, canTransition, countsAsRunning, InvalidTransitionError, mayStartAfterFailure, nextStep, TRANSITIONS } from './lifecycle.ts'
 
 const ALLOWED: Record<WorkspaceState, WorkspaceState[]> = {
   pending: ['provisioning', 'stopped', 'failed', 'deleting'],
@@ -100,5 +100,23 @@ describe('countsAsRunning: the concurrent-runner limit', () => {
     expect(countsAsRunning('failed', 'running')).toBe(false)
     expect(countsAsRunning('running', 'deleted')).toBe(false)
     expect(countsAsRunning('deleting', 'deleted')).toBe(false)
+  })
+})
+
+describe('after a workspace gave up', () => {
+  const failedAt = new Date('2026-12-25T01:03:45Z')
+  const at = failedAt.getTime() + AGENT_REST_AFTER_FAILURE_MS
+  const may = (kind: 'interactive' | 'specs_agent', reason: string, now = at) => mayStartAfterFailure({ kind, stateChangedAt: failedAt }, reason, now)
+
+  test("a person's workspace waits for its owner's Start, however long ago it failed", () => {
+    expect(may('interactive', 'api_start')).toBe(true)
+    for (const reason of ['connect', 'scheduled', 'github_event', 'platform_call']) expect([reason, may('interactive', reason, at + 86_400_000)]).toEqual([reason, false])
+  })
+
+  test("a project agent's workspace starts again with the first platform call after its rest", () => {
+    expect(may('specs_agent', 'platform_call', at - 1)).toBe(false)
+    expect(may('specs_agent', 'platform_call')).toBe(true)
+    expect(may('specs_agent', 'connect')).toBe(false)
+    expect(may('specs_agent', 'api_start', failedAt.getTime())).toBe(true)
   })
 })

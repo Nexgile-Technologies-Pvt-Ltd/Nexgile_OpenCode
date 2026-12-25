@@ -44,7 +44,7 @@ stateDiagram-v2
     running --> failed: crash_loop
     stopping --> stopped: runner stopped (volume kept)
     stopped --> starting: wake (api_start, connect, scheduled, github_event, gitlab_event, azure_devops_event, platform_call)
-    failed --> starting: Start pressed (restart_count reset)
+    failed --> starting: Start pressed, or a platform_call for a project agent's workspace (restart_count reset)
     deleting --> deleted: runner removed; volume kept for WORKSPACE_VOLUME_RETENTION_DAYS
     deleted --> [*]
     note right of deleting: any state but deleted goes to deleting when desired is deleted
@@ -58,7 +58,7 @@ stateDiagram-v2
 | `running` | Ready. Every pass checks the provider's status; a runner that is not running is a crash |
 | `stopping` | `stop` with `RUNNER_STOP_GRACE_SECONDS`, so RUN-01 can flush and RUN-08 save its tasks. A runner that has not stopped after 5 minutes is removed (`runner_stop_forced`) |
 | `stopped` | No runner (or a stopped one kept for its wake); the volume is kept |
-| `failed` | Gave up: `start_timeout`, `provider_error` or `crash_loop`. `desired_state` becomes `stopped`, so a connection does not wake it; the owner presses Start |
+| `failed` | Gave up: `start_timeout`, `provider_error` or `crash_loop`. `desired_state` becomes `stopped`, so a connection does not wake it; the owner presses Start. A project agent's workspace, which is on nobody's screen, starts again with the next question or job, from one minute after it failed |
 | `deleting`, `deleted` | The runner is removed at once; the volume, the workspace's secrets and its keys after `WORKSPACE_VOLUME_RETENTION_DAYS` (default 7) by `runner.volume_delete` |
 
 **Crashes.** A `running` runner whose provider status is not `running` is restarted as a new runner instance
@@ -177,7 +177,8 @@ stopped workspace for a GitHub event its runner watches (`github_event`; a GitLa
 the runner's endpoint once the state is `running`, or rejects with `workspace_unavailable` after
 `RUNNER_START_TIMEOUT_SECONDS`. It wakes as soon as the workspace's `workspace_state` notification arrives (PLT-02's
 `Db.listen`, on its dedicated listener connection) and also reads the row every 500 ms, which is what guarantees an
-answer when a notification is missed. A `failed` workspace is woken only by a person's start (`api_start`).
+answer when a notification is missed. A `failed` workspace is woken only by a person's start (`api_start`), and a project agent's workspace
+also by a `platform_call` from one minute after it failed.
 
 When it changes the desired state, `ensureRunning` writes `workspace.started` (`{ reason, from_state }`) in the same
 transaction, with the caller's actor (`opts.actor`, default `system` `runners.ensure_running`; PLT-15's `callRunner`

@@ -50,6 +50,7 @@ import { HostedRunnerProvider } from './providers/hosted.ts'
 import { KubernetesRunnerHost, loadEgressGatewayModule } from './providers/kubernetes-host.ts'
 import { RunnerCaIssuer } from './providers/runner-ca.ts'
 import type { WorkspaceActivitySource } from './idle.ts'
+import { mayStartAfterFailure } from './lifecycle.ts'
 import { defaultReadinessChecks, type ReadinessChecks } from './readiness.ts'
 import { RECONCILE_JOB, Reconciler, type RunnerMetrics } from './reconciler.ts'
 import { getWorkspace, lockOrgLimits, lockWorkspace, orgSuspended, setDesiredState, type WorkspaceRow } from './store.ts'
@@ -120,7 +121,8 @@ export interface RunnerServices {
   kick(orgId: string, workspaceId: string): Promise<void>
   /**
    * Ask a workspace to run (`desired_state = running`) in the caller's transaction: checks the concurrent-runner limit
-   * under the organisation's lock. A `failed` workspace is woken only by `api_start`, which resets its restart count.
+   * under the organisation's lock. A `failed` workspace is woken only by `api_start`, or, for a project agent's
+   * workspace, by a `platform_call` a minute after it failed (`mayStartAfterFailure`); both reset its restart count.
    * Returns false when nothing changed (it already should run).
    */
   requestRunning(tx: OrgTx, ws: WorkspaceRow, reason: StartReason): Promise<boolean>
@@ -392,7 +394,7 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
       if (ws.desiredState === 'deleted' || ws.state === 'deleting' || ws.state === 'deleted') throw new WorkspaceUnavailableError('deleted')
       // OPS-13: nothing of what an operator suspended starts (403; the gateway closes 4102 `workspace_suspended`).
       if (ws.suspendedAt) throw new ApiError('workspace_suspended')
-      if (ws.state === 'failed' && reason !== 'api_start') throw new WorkspaceUnavailableError('failed')
+      if (ws.state === 'failed' && !mayStartAfterFailure(ws, reason, now())) throw new WorkspaceUnavailableError('failed')
       if (ws.desiredState === 'running' && ws.state !== 'failed') return false
       // OPS-16: while `cloud.runner.wake` is off for the organisation nothing is started; running runners continue.
       if (options.flags && !options.flags.isEnabled('cloud.runner.wake', { orgId: tx.orgId })) {
@@ -426,7 +428,8 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
       for (;;) {
         const ws = await db.withOrg(orgId, (tx) => getWorkspace(tx, workspaceId), { name: 'runners.ensure_running_poll' })
         if (!ws || ws.state === 'deleted' || ws.state === 'deleting') throw new WorkspaceUnavailableError('deleted')
-        if (ws.state === 'failed') throw new WorkspaceUnavailableError('failed')
+        // One that failed before and was asked to run just now still says `failed` until the reconciler's first step.
+        if (ws.state === 'failed' && ws.desiredState !== 'running') throw new WorkspaceUnavailableError('failed')
         const running = await runningRunner(orgId, ws)
         if (running) return running
         if (Date.now() >= deadline) throw new WorkspaceUnavailableError('timeout')

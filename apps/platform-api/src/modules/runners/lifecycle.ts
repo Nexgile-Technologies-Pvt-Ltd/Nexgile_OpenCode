@@ -94,6 +94,19 @@ export function afterCrash(restartsInWindow: number, maxRestarts: number): 'rest
   return restartsInWindow < maxRestarts ? 'restart' : 'crash_loop'
 }
 
+/** How long a project agent's workspace rests after it gave up, before the next question or job starts it again. */
+export const AGENT_REST_AFTER_FAILURE_MS = 60_000
+
+/**
+ * Whether a workspace that gave up (`failed`) may be started again for this reason. A person's workspace waits for its
+ * owner's Start (`api_start`). A project agent's workspace is on nobody's screen, so nobody could press Start and one
+ * bad start would end the agent for good: the next platform call after the rest starts it again.
+ */
+export function mayStartAfterFailure(ws: { kind: 'interactive' | 'specs_agent'; stateChangedAt: Date }, reason: string, now: number): boolean {
+  if (reason === 'api_start') return true
+  return ws.kind === 'specs_agent' && reason === 'platform_call' && now - ws.stateChangedAt.getTime() >= AGENT_REST_AFTER_FAILURE_MS
+}
+
 /** Seconds before the reconciler calls the provider again after `errors` failed calls in a row: 15, 30, 60, then 300. */
 export function providerBackoffSeconds(errors: number): number {
   if (errors <= 1) return 15

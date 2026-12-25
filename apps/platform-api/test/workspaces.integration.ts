@@ -1074,6 +1074,25 @@ describe('project agent workspaces (SAG-01)', () => {
     expect(fresh.id).not.toBe(ws.id)
   })
 
+  test("a project agent's workspace that gave up starts again with a platform call a minute later: nobody could press Start", async () => {
+    const ws = await runners.createAgentWorkspace({ orgId: A(), ownerUserId: ctx.members.A.owner.userId, specProjectId: Bun.randomUUIDv7(), repositoryIds: [] })
+    fake.unhealthyNext()
+    expect(await runners.reconciler!.reconcileOne(A(), ws.id)).toBe('poll')
+    w.clock.now += 3_000
+    expect(await runners.reconciler!.reconcileOne(A(), ws.id)).toBe('settled')
+    expect([(await row(ws.id)).state, (await row(ws.id)).state_reason]).toEqual(['failed', 'start_timeout'])
+    // A call right after it is refused at once: a runner that cannot start is not started in a loop.
+    await expect(runners.ensureRunning(A(), ws.id, 'platform_call')).rejects.toMatchObject({ code: 'workspace_unavailable', reason: 'failed' })
+    expect(await auditOf(A(), 'workspace.started', ws.id)).toHaveLength(0)
+    w.clock.now += 60_000
+    const driven = runnerServices(cfg, fake, { inProcess: true })
+    const running = await driven.ensureRunning(A(), ws.id, 'platform_call')
+    await driven.idle()
+    expect(running.runnerInstanceId).toBe((await instances(ws.id)).at(-1)?.id)
+    expect((await row(ws.id)).state).toBe('running')
+    expect((await auditOf(A(), 'workspace.started', ws.id)).map((r) => r.details)).toEqual([{ reason: 'platform_call', from_state: 'failed' }])
+  })
+
   test('createAgentWorkspace inputs: repositories as for the route, an owner who is not a member, malformed ids', async () => {
     const owner = ctx.members.A.owner.userId
     const base = { orgId: A(), ownerUserId: owner, repositoryIds: [] as string[] }
