@@ -18,6 +18,7 @@ export const METER_KEYS: Readonly<Record<string, string>> = {
   'ai.cost_estimate_microusd': 'web.settings.usage.meter.aiCost',
   'specs.agent_jobs': 'web.settings.usage.meter.specsAgentJobs',
   'specs.agent_chat_turns': 'web.settings.usage.meter.specsAgentChatTurns',
+  'studio.assistant_answers': 'web.settings.usage.meter.studioAssistantAnswers',
   'storage.bytes': 'web.settings.usage.meter.storageBytes',
   members: 'web.settings.usage.meter.members',
 }

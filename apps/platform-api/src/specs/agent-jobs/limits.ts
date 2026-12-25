@@ -97,7 +97,8 @@ export async function lockOrgAgentJobs(tx: OrgTx): Promise<void> {
  * What the organisation's agents cost in the UTC day of `nowMs`, in US dollars: the cost of the jobs that finished
  * that day (as the runner reported it; nothing for a job that never reached a runner), plus the cap of every job not
  * final yet (a reservation, so many jobs started at once cannot pass the limit together). SAG-09's Ask the agent turns
- * count the same way: the cost of the answers that finished that day, plus `max_cost_usd` of each answer streaming.
+ * count the same way: the cost of the answers that finished that day, plus `max_cost_usd` of each answer streaming; and so do the answers of
+ * Studio's assistant (STU-3).
  * RPO-7.2: but those that work on a long recovery run, which have a limit of their own; `withRecovery` counts them too
  * (Nexgile's own model has one limit for all of an organisation's agent work).
  */
@@ -105,7 +106,7 @@ export async function agentSpendToday(tx: OrgTx, orgId: string, nowMs: number, o
   if (tx.orgId !== orgId) throw new Error('agentSpendToday: the transaction is for another organisation')
   const { start, end } = utcDay(nowMs)
   const counted = opts.withRecovery ? tx.fragment`true` : tx.fragment`not exists (select 1 from recovery_jobs j where j.org_id = m.org_id and j.message_id = m.id)`
-  const rows = await tx.named('specs.agent_jobs.spend_today')<{ finished: string | null; reserved: string | null; chatFinished: string | null; chatReserved: string | null }>`
+  const rows = await tx.named('specs.agent_jobs.spend_today')<{ finished: string | null; reserved: string | null; chatFinished: string | null; chatReserved: string | null; studio: string | null }>`
     select
       (select coalesce(sum(coalesce(cost_usd, 0)), 0)::text from agent_jobs
         where org_id = ${orgId} and finished_at >= ${start} and finished_at < ${end}) as finished,
@@ -114,9 +115,11 @@ export async function agentSpendToday(tx: OrgTx, orgId: string, nowMs: number, o
       (select coalesce(sum(coalesce(cost_usd, 0)), 0)::text from spec_agent_chat_messages m
         where org_id = ${orgId} and role = 'agent' and finished_at >= ${start} and finished_at < ${end} and ${counted}) as "chatFinished",
       (select coalesce(sum(coalesce(max_cost_usd, 0)), 0)::text from spec_agent_chat_messages m
-        where org_id = ${orgId} and status = 'streaming' and ${counted}) as "chatReserved"`
+        where org_id = ${orgId} and status = 'streaming' and ${counted}) as "chatReserved",
+      (select coalesce(sum(case when status = 'streaming' then max_cost_usd else cost_usd end), 0)::text from studio_chat_messages
+        where org_id = ${orgId} and role = 'assistant' and (status = 'streaming' or (finished_at >= ${start} and finished_at < ${end}))) as studio`
   const row = rows[0]
-  const cents = [row?.finished, row?.reserved, row?.chatFinished, row?.chatReserved].reduce((sum, v) => sum + toCents4(Number(v ?? 0)), 0)
+  const cents = [row?.finished, row?.reserved, row?.chatFinished, row?.chatReserved, row?.studio].reduce((sum, v) => sum + toCents4(Number(v ?? 0)), 0)
   return cents / 10_000
 }
 

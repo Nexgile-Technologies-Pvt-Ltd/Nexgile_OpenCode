@@ -31,6 +31,7 @@ export const METERS = {
   'ai.cost_estimate_microusd': { unit: 'microusd', kind: 'counter', rollups: AI_ROLLUPS, cap: 1_000_000_000, source: "the same events' costUsd" },
   'specs.agent_jobs': { unit: 'jobs', kind: 'counter', rollups: ['projectId', 'userId'], cap: 1000, source: 'SAG-01' },
   'specs.agent_chat_turns': { unit: 'turns', kind: 'counter', rollups: ['projectId', 'userId'], cap: 1000, source: 'SAG-09' },
+  'studio.assistant_answers': { unit: 'turns', kind: 'counter', rollups: ['projectId', 'userId'], cap: 1000, source: 'STU-3' },
   // 1 PB
   'storage.bytes': { unit: 'bytes', kind: 'gauge', rollups: ['class'], cap: 1_000_000_000_000_000, source: "PLT-17's daily storage.usage" },
   members: { unit: 'people', kind: 'gauge', rollups: [], cap: 1_000_000, source: 'usage.members (daily)' },

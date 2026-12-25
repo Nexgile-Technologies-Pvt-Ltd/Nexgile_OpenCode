@@ -1,0 +1,283 @@
+/**
+ * What the model of Studio's assistant can do with its tools (STU-3; `mcp/tools/studio.ts` hands them to it): look at the project and at
+ * the guide to its files, propose files, and ask. Each call works for one answer that is still written, for a person who may still edit
+ * the project. Nothing here changes the project: a proposal goes into the draft of the chat.
+ *
+ * `text` is what the model reads. `result` is for programs, and says how much there was.
+ */
+import type { Db, OrgTx } from '@nexgile/db'
+import { ENTRY_KINDS, type EntryKind } from '@nexgile/agent-ontology'
+import { bytesOfDraft } from '@nexgile/agent-spec/files'
+import { STUDIO_ASSISTANT_LIMITS as L } from '@nexgile/platform-client'
+import type { SpecsMcpToolInput, SpecsMcpToolOutput } from '@nexgile/platform-client/mcp-tools'
+import { roleAllows } from '../../authz/policy.ts'
+import { ApiError } from '../../http/errors.ts'
+import { questionsCardOf } from '../../specs/agent-chat/questions.ts'
+import { currentMap, fileOf } from '../ontology/catch-up.ts'
+import { readEntries, stateOf, type MapRow } from '../ontology/store.ts'
+import { openProject } from '../projects/service.ts'
+import { packageReading } from '../reading/index.ts'
+import { bringUpToDate, noteOutdated, ontoNewest, textsOf } from './draft.ts'
+import { formatHelp } from './format-help.ts'
+import { layOver, type Changes, type DraftCheck, type Refused } from './propose.ts'
+import { findChat, findMessage, isStreaming, lockChat, readDraft, roleOf, storeQuestions, takeRound, writeDraft } from './store.ts'
+
+/** The answer that a token was made for. */
+export interface StudioTurnRef {
+  orgId: string
+  projectId: string
+  chatId: string
+  messageId: string
+  userId: string
+}
+
+export interface ToolsEnv {
+  db: Db
+  now: () => number
+}
+
+/** A refusal in words that the model can act on. */
+export class ToolRefusal extends Error {
+  constructor(readonly code: 'forbidden' | 'invalid_input' | 'unavailable' | 'limit_reached', message: string) {
+    super(message)
+  }
+}
+
+interface Said<T> {
+  result: T
+  text: string
+}
+
+/** Characters of files in one answer: what a model can take in at once. */
+const SHOWN = 60_000
+const ENTRIES_SHOWN = 300
+/** How often a proposal is laid over anew because somebody saved, or a second call was faster. */
+const TRIES = 5
+
+const ENDED = 'This answer has ended. Stop here: nothing more can be done in it.'
+const TOO_LARGE = 'This package is too large to be checked here, so nothing can be proposed for it. Tell the person that they have to change it by hand.'
+
+/** Runs `work` for the answer of `turn`, for as long as it is written and the person may edit the project. */
+export async function inTurn<T>(env: ToolsEnv, turn: StudioTurnRef, name: string, work: (tx: OrgTx) => Promise<T>): Promise<T> {
+  return env.db.withOrg(
+    turn.orgId,
+    async (tx) => {
+      const role = await roleOf(tx, turn.userId)
+      if (!role || !roleAllows(role, 'studio.package.edit')) throw new ToolRefusal('forbidden', 'The person may not change this project any more. Stop here.')
+      const chat = await findChat(tx, turn.chatId)
+      if (!chat || chat.userId !== turn.userId || chat.projectId !== turn.projectId || !(await isStreaming(tx, turn.messageId))) throw new ToolRefusal('forbidden', ENDED)
+      return work(tx)
+    },
+    { userId: turn.userId, name: `studio.assistant.${name}` },
+  )
+}
+
+const list = (lines: readonly string[]): string => lines.map((line) => `- ${line}`).join('\n')
+const plural = (count: number, one: string, many = `${one}s`): string => `${count} ${count === 1 ? one : many}`
+
+// ── reading ──────────────────────────────────────────────────────────────────
+
+const overtaken = (files: readonly string[]): string[] =>
+  files.length > 0 ? [`Somebody changed the same place in these files after you wrote them, so your change of them is gone. Read them before you propose them again:\n${list(files)}`] : []
+
+function checkLines(check: DraftCheck | null): string[] {
+  if (!check) return ['This package is too large to be checked here.']
+  const lines = [check.ok && check.warnings === 0 ? 'The check finds nothing.' : `The check finds ${plural(check.errors, 'error')} and ${plural(check.warnings, 'warning')}.`]
+  if (check.findings.length > 0) {
+    lines.push(check.findings.map(({ code, severity, file, line, message, fix }) => `- ${severity} ${code} in ${file || 'the package'}${line === undefined ? '' : `, line ${line}`}: ${message} ${fix}`).join('\n'))
+  }
+  if (check.rest > 0) lines.push(`${check.rest} more are not shown. Repair these first.`)
+  if (check.waiting.length > 0) lines.push(`These entries of the business map only wait for the approval of their owner, which is no mistake:\n${list(check.waiting)}`)
+  return lines
+}
+
+/** A fence that no line of the text ends. */
+function fenced(path: string, text: string): string {
+  const longest = Math.max(2, ...[...text.matchAll(/`{3,}/g)].map(([ticks]) => ticks.length))
+  const fence = '`'.repeat(longest + 1)
+  return `${path}\n${fence}\n${text}${text.endsWith('\n') || text === '' ? '' : '\n'}${fence}`
+}
+
+export async function readPackage(env: ToolsEnv, turn: StudioTurnRef, { paths }: SpecsMcpToolInput<'read_package'>): Promise<Said<SpecsMcpToolOutput<'read_package'>>> {
+  const { project, draft, outdated, files } = await inTurn(env, turn, 'read_package', async (tx) => {
+    await lockChat(tx, turn.chatId)
+    const project = await openProject(tx, turn.projectId)
+    const at = new Date(env.now())
+    const { draft, outdated } = await bringUpToDate(tx, project, turn.chatId, at)
+    await noteOutdated(tx, turn.chatId, outdated, at)
+    return { project, draft, outdated, files: await textsOf(tx, project.id, project.version) }
+  })
+  const now = new Map(layOver(files, draft.files))
+  if (!paths) {
+    const before = new Set(files.map(([path]) => path))
+    const changes = new Map(draft.files.map(([path, content]) => [path, content === null ? 'your draft deletes it' : before.has(path) ? 'changed in your draft' : 'new in your draft']))
+    const all = [...new Set([...before, ...changes.keys()])].sort()
+    const checked = await packageReading().propose({ package: files, draft: draft.files, changes: [] })
+    const text = [
+      `The project "${project.title}" is at version ${project.version}.`,
+      ...overtaken(outdated),
+      all.length === 0 ? 'It has no file yet.' : `Its files, with your draft over them:\n${list(all.map((path) => (changes.has(path) ? `${path} (${changes.get(path)})` : path)))}`,
+      ...(all.length === 0 ? [] : checkLines(checked?.check ?? null)),
+    ]
+    return { result: { version: project.version, files: all.length, shown: [], outdated }, text: text.join('\n\n') }
+  }
+  let left = SHOWN
+  const shown: string[] = []
+  const later: string[] = []
+  const parts = [...new Set(paths)].flatMap((path) => {
+    const content = now.get(path)
+    if (content === undefined) return [`${path}: there is no such file.`]
+    if (content.length > SHOWN) return [`${path}: this file is too long for you, with ${content.length} characters. Leave it as it is.`]
+    if (content.length > left) {
+      later.push(path)
+      return []
+    }
+    left -= content.length
+    shown.push(path)
+    return [fenced(path, content)]
+  })
+  const rest = later.length > 0 ? [`There was no more room for these. Ask for them in another call:\n${list(later)}`] : []
+  return { result: { version: project.version, files: now.size, shown, outdated }, text: [...overtaken(outdated), ...parts, ...rest].join('\n\n') }
+}
+
+export function readFormat({ parts }: SpecsMcpToolInput<'read_package_format'>): Said<SpecsMcpToolOutput<'read_package_format'>> {
+  const wanted = [...new Set(parts)]
+  return { result: { parts: wanted }, text: wanted.map(formatHelp).join('\n\n') }
+}
+
+const nameOf = ({ entry }: MapRow): string => `${entry.kind}/${entry.content.id}`
+const isKind = (kind: string): kind is EntryKind => (ENTRY_KINDS as readonly string[]).includes(kind)
+
+export async function readMap(env: ToolsEnv, turn: StudioTurnRef, { find, entries }: SpecsMcpToolInput<'read_business_map'>): Promise<Said<SpecsMcpToolOutput<'read_business_map'>>> {
+  const keys = (entries ?? []).flatMap((name) => {
+    const [kind, id] = name.split('/') as [string, string]
+    return isKind(kind) ? [{ kind, id }] : []
+  })
+  const rows = await inTurn(env, turn, 'read_business_map', async (tx) => {
+    const project = await openProject(tx, turn.projectId)
+    await currentMap(tx, project)
+    return (await readEntries(tx, project.id, entries ? keys : null)).filter(({ removed }) => !removed)
+  })
+  if (entries) {
+    const found = new Map(rows.map((row) => [nameOf(row), row]))
+    let left = SHOWN
+    const parts = [...new Set(entries)].map((name) => {
+      const row = found.get(name)
+      if (!row) return `${name}: the map has no such entry.`
+      const { kind, content, state } = row.entry
+      const path = fileOf(kind, content.id)
+      const text = new TextDecoder().decode(bytesOfDraft(path, { ...content, state }))
+      if (text.length > left) return `${name}: there was no more room. Ask for it in another call.`
+      left -= text.length
+      return fenced(row.inPackage ? path : `${path} (a draft in the map that no file of the project has yet)`, text)
+    })
+    return { result: { total: found.size, shown: [...found.keys()] }, text: parts.join('\n\n') }
+  }
+  const words = (find ?? '').toLocaleLowerCase().split(/\s+/).filter(Boolean)
+  const matching = rows.filter((row) => {
+    const { title, description } = row.entry.content
+    const text = `${nameOf(row)} ${String(title ?? '')} ${typeof description === 'string' ? description : ''}`.toLocaleLowerCase()
+    return words.every((word) => text.includes(word))
+  })
+  const shown = matching.slice(0, ENTRIES_SHOWN)
+  const lines = shown.map((row) => `${nameOf(row)}: ${row.entry.content.title || '(no title)'} (${stateOf(row)}${row.inPackage ? '' : ', only in the map'})`)
+  const text = [
+    matching.length === 0 ? (words.length > 0 ? 'No entry of the map has these words.' : 'The business map of this project is empty.') : `${plural(matching.length, 'entry', 'entries')} of the business map:\n${list(lines)}`,
+    ...(matching.length > shown.length ? [`${matching.length - shown.length} more are not shown. Look for them with words.`] : []),
+  ]
+  return { result: { total: matching.length, shown: shown.map(nameOf) }, text: text.join('\n\n') }
+}
+
+// ── proposing ────────────────────────────────────────────────────────────────
+
+/**
+ * Lays the files over what the model saw, joins that with what others saved meanwhile, and checks the package. The model reads and checks
+ * outside of a transaction, so it is done again when somebody was faster.
+ */
+export async function proposeChange(env: ToolsEnv, turn: StudioTurnRef, input: SpecsMcpToolInput<'propose_package_change'>): Promise<Said<SpecsMcpToolOutput<'propose_package_change'>>> {
+  const given = new Map<string, string | null>((input.files ?? []).map(({ path, content }) => [path, content.replace(/\r\n?/g, '\n')]))
+  for (const path of input.deleted ?? []) {
+    if (given.has(path)) throw new ToolRefusal('invalid_input', `${path} stands in files and in deleted. Say one of the two.`)
+    given.set(path, null)
+  }
+  if (given.size === 0) throw new ToolRefusal('invalid_input', 'Name at least one file.')
+  const changes: Changes = [...given]
+
+  for (let tries = 1; tries <= TRIES; tries++) {
+    const seen = await inTurn(env, turn, 'propose_seen', async (tx) => {
+      const answer = (await findMessage(tx, turn.messageId))!
+      if (answer.rounds >= L.rounds) throw new ToolRefusal('limit_reached', `You proposed ${L.rounds} times in this answer already. Write your answer now, and say plainly what is still wrong or open.`)
+      const project = await openProject(tx, turn.projectId)
+      const draft = await readDraft(tx, turn.chatId)
+      const baseVersion = draft?.baseVersion ?? project.version
+      return { draft, baseVersion, files: await textsOf(tx, project.id, baseVersion) }
+    })
+    const over = await packageReading().propose({ package: seen.files, draft: seen.draft?.files ?? [], changes })
+    if (!over) throw new ToolRefusal('limit_reached', TOO_LARGE)
+    const refused = new Set(over.refused.map(({ file }) => file))
+    const taken = changes.map(([path]) => path).filter((path) => !refused.has(path))
+
+    const kept = await inTurn(env, turn, 'propose_package_change', async (tx) => {
+      await lockChat(tx, turn.chatId)
+      const draft = await readDraft(tx, turn.chatId)
+      if ((draft?.revision ?? null) !== (seen.draft?.revision ?? null)) return null
+      const project = await openProject(tx, turn.projectId)
+      const { files, moved, outdated } = await ontoNewest(tx, project.id, { baseVersion: seen.baseVersion, files: over.draft }, project.version)
+      const round = await takeRound(tx, turn.chatId, turn.messageId)
+      if (round === null) throw new ToolRefusal('limit_reached', `You proposed ${L.rounds} times in this answer already. Write your answer now, and say plainly what is still wrong or open.`)
+      const summary = files.length > 0 ? input.summary.trim() : ''
+      const at = new Date(env.now())
+      // nothing of it was taken: the draft stays as it was, and so does what the person sees
+      const isSame = taken.length === 0 && project.version === seen.baseVersion
+      if (!isSame && !(await writeDraft(tx, turn.chatId, draft?.revision ?? null, { baseVersion: project.version, summary, files }, at))) throw new ToolRefusal('unavailable', 'Another call was faster. Propose again.')
+      await noteOutdated(tx, turn.chatId, outdated, at)
+      return { round, files, moved, outdated, newest: project.version === seen.baseVersion ? null : await textsOf(tx, project.id, project.version) }
+    })
+    if (!kept) continue
+    // somebody saved meanwhile: what counts is the check of the newest version with the draft in it
+    const check = kept.newest ? ((await packageReading().propose({ package: kept.newest, draft: kept.files, changes: [] }))?.check ?? null) : over.check
+    const roundsLeft = L.rounds - kept.round
+    const { outdated } = kept
+    return {
+      result: { round: kept.round, roundsLeft, taken: taken.filter((path) => !outdated.includes(path)), refused: over.refused, outdated, ok: check?.ok === true && over.refused.length === 0, draftFiles: kept.files.length },
+      text: proposedText({ taken, refused: over.refused, outdated, moved: kept.moved, check, files: kept.files, roundsLeft }),
+    }
+  }
+  throw new ToolRefusal('unavailable', 'The project changes too fast at the moment. Try again.')
+}
+
+function proposedText({ taken, refused, outdated, moved, check, files, roundsLeft }: { taken: string[]; refused: Refused[]; outdated: string[]; moved: string[]; check: DraftCheck | null; files: Changes; roundsLeft: number }): string {
+  const isRight = check?.ok === true && refused.length === 0 && outdated.length === 0
+  return [
+    ...(refused.length > 0 ? [`These files were not taken. The draft has them as they were before:\n${list(refused.map(({ file, line, message }) => `${file}${line === undefined ? '' : `, line ${line}`}: ${message}`))}`] : []),
+    ...overtaken(outdated),
+    ...(moved.length > 0 ? [`Somebody saved a newer version meanwhile, in which these files are different. Your draft lies over it now:\n${list(moved.slice(0, 50))}`] : []),
+    taken.length === 0 ? 'Nothing of this call is in your draft.' : files.length === 0 ? 'Your draft is empty: the files are as in the project.' : `The person sees your draft now. It changes:\n${list(files.map(([path, content]) => (content === null ? `${path} (deleted)` : path)))}`,
+    ...checkLines(check),
+    isRight
+      ? 'Tell the person now what the draft does, what you assumed and what is still open.'
+      : roundsLeft > 0
+        ? `Repair this and propose again. You can do that ${plural(roundsLeft, 'more time')} in this answer.`
+        : 'You cannot propose again in this answer. Tell the person plainly what is still wrong.',
+  ].join('\n\n')
+}
+
+// ── asking ───────────────────────────────────────────────────────────────────
+
+/** Keeps the card on the answer, once. The runner ends the answer when this call went well. */
+export async function askPerson(env: ToolsEnv, turn: StudioTurnRef, input: SpecsMcpToolInput<'ask_questions'>): Promise<Said<SpecsMcpToolOutput<'ask_questions'>>> {
+  const made = questionsCardOf(input)
+  if ('problem' in made) throw new ToolRefusal('invalid_input', `${made.problem} Repair it and call ask_questions again.`)
+  await inTurn(env, turn, 'ask_questions', async (tx) => {
+    await lockChat(tx, turn.chatId)
+    const answer = await findMessage(tx, turn.messageId)
+    if (answer?.status !== 'streaming') throw new ToolRefusal('forbidden', ENDED)
+    if (answer.questions) throw new ToolRefusal('forbidden', "You asked in this answer already. Stop here and wait for the person's answers.")
+    await storeQuestions(tx, turn.messageId, made.card)
+  })
+  return { result: { asked: made.card.length }, text: `The person sees your ${plural(made.card.length, 'question')} on a card under your answer. Your answer ends now: write nothing more. What they choose comes as their next message.` }
+}
+
+/** A refusal of a tool, or of a service below it, as the model hears it. */
+export const refusalOf = (error: unknown): { code: ToolRefusal['code'] | 'not_found'; message: string } | null =>
+  error instanceof ToolRefusal ? { code: error.code, message: error.message } : error instanceof ApiError && error.code === 'not_found' ? { code: 'not_found', message: 'The project is not there any more. Stop here.' } : null

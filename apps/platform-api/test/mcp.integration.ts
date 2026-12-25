@@ -38,6 +38,7 @@ import {
   SPECS_MCP_AGENT_ONLY_TOOLS,
   SPECS_MCP_CHAT_ONLY_TOOLS,
   SPECS_MCP_PROGRAM_ONLY_TOOLS,
+  SPECS_MCP_STUDIO_ONLY_TOOLS,
   SPECS_MCP_READ_TOOLS,
   SPECS_MCP_SERVER_NAME,
   SPECS_MCP_TOOL_NAMES,
@@ -694,7 +695,7 @@ describe('clients and instances', () => {
   test("a token of the nexgile-specs-agent client lists only the read tools; its writes answer forbidden", async () => {
     await withClient(await clientOf(P.dana, 'Ask the agent', { scopes: ['specs:read'], clientId: SPECS_AGENT_CLIENT_ID }), async (c) => {
       // without a turn, not GRN-2's Questions card nor the code opened for a turn (RPO-5, RPO-10) either
-      expect((await c.listTools()).tools.map((t) => t.name).sort()).toEqual(SPECS_MCP_READ_TOOLS.filter((t) => !SPECS_MCP_CHAT_ONLY_TOOLS.includes(t) && !SPECS_MCP_PROGRAM_ONLY_TOOLS.includes(t) && !OPENED_FOR_A_TURN.has(t)).sort())
+      expect((await c.listTools()).tools.map((t) => t.name).sort()).toEqual(SPECS_MCP_READ_TOOLS.filter((t) => !SPECS_MCP_CHAT_ONLY_TOOLS.includes(t) && !SPECS_MCP_PROGRAM_ONLY_TOOLS.includes(t) && !SPECS_MCP_STUDIO_ONLY_TOOLS.includes(t) && !OPENED_FOR_A_TURN.has(t)).sort())
       expect((await call(c, 'get_work_item', { item: K[1]! })).isError).toBeUndefined()
       for (const [name, args] of [
         ['update_work_item_status', { item: K[1]!, status: 'in_review' }],

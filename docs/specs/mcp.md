@@ -2186,6 +2186,39 @@ Write, only in such a session. Notes a `question` that the screens do not answer
 a `wish`: something the agent could not reach and that somebody should look at. It waits for nobody and becomes no rule.
 Errors: `forbidden`, `invalid_input`, `limit_reached` (`lost_program_notes`), `feature_disabled`, `request_id_reused`.
 
+### `read_package`
+
+Read, only in an answer of Studio's assistant (STU-3, [docs/agents/assistant.md](../agents/assistant.md)). No chat turn of
+Specs, no other client and no automation lists or calls it or the three tools below. The token of an answer lists these
+four and `ask_questions`, and they work on the one project of its chat, so none takes an id.
+
+The files of the project with the assistant's draft over them. Without `paths`: the list of the files, which of them the
+draft changes, and what the check of the package says. With `paths` (at most 50): their text, up to 60,000 characters.
+The answer has the `version` of the project, how many `files` it has, which are `shown`, and `outdated`: files of the
+draft that somebody else changed in the same place since, so the draft of them is gone. A call after the answer was
+stopped or has ended is `forbidden`, and so is one of a person who may no longer change projects of Studio, or while
+Studio is turned off.
+
+### `read_package_format`
+
+Read, only in such an answer. The guide to the files of a package, in `parts` (at most 3 in one call): the fields of
+each kind of file, worked out from the schemas that the check uses, and how expressions are written, with examples.
+
+### `read_business_map`
+
+Read, only in such an answer. The entries of the business map of the project: `find` lists the names with these words,
+`entries` (such as `object/invoice`, at most 30) gives each in full, as the file of the package that it is, and nothing
+gives the list of all names. The answer has the `total` and what was `shown`. Errors: `forbidden`, `invalid_input`.
+
+### `propose_package_change`
+
+Only in such an answer. It is a read tool, because it changes nothing of the project: `files` (each with its whole new
+text) and `deleted` go into the draft that the person sees beside the chat and takes or throws away. `summary` says what
+the whole draft does. A file that sets a limit to `none` where there was one is not taken, whatever the model was told, and an approval
+that the model wrote is taken out of an entry of the map. The answer says what was `taken`, what was `refused` with the line and the reason, whether the check
+finds nothing more to repair (`ok`), the `round` and how many are left (`roundsLeft`; five in one answer). Errors: `forbidden`,
+`invalid_input`, `limit_reached` (no round left), `unavailable` (others change the project at this moment).
+
 ### `create_work_item`
 
 Write (CAG-1). Records work the team has not planned yet (a missing task the agent found, a follow-up of its change) as
@@ -2439,6 +2472,8 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (STU-3):** `read_package`, `read_package_format`, `read_business_map` and `propose_package_change`, the tools of an
+  answer of Studio's assistant, and of nothing else ([docs/agents/assistant.md](../agents/assistant.md)). Kill switch `studio.enabled`.
 - **2026-12 (#1443):** `propose_document` refuses a feature document written from the code in which not one rule names its lines, and
   names the rules without evidence also when the call has only `states`.
 - **2026-12 (#1118):** `list_measurements` has `worstFrom` beside `worstOn`. The worst value of a month or of several days was

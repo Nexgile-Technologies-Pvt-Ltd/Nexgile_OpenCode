@@ -74,7 +74,8 @@ async function historiesOf(tx: OrgTx, projectId: string, first: End, last: End, 
 const versionsOf = (rows: readonly FileRow[], first: number, last: number): number[] =>
   [...new Set(rows.flatMap(({ fromVersion, toVersion }) => [fromVersion, toVersion ?? 0]))].filter((version) => version > first && version <= last).sort((a, b) => a - b)
 
-async function withoutClosedQuotes(tx: OrgTx, userId: string | null, changes: StudioComparison['changes']): Promise<StudioComparison['changes']> {
+/** The changes without the words of a document that this person may not open. */
+export async function withoutClosedQuotes(tx: OrgTx, userId: string | null, changes: StudioComparison['changes']): Promise<StudioComparison['changes']> {
   const documents = changes.flatMap(({ quotes }) => (quotes ? [...quotes.before, ...quotes.after] : [])).filter(({ kind }) => kind === 'document')
   const closed = await closedSources(tx, userId, documents.map(({ ref }) => ref))
   if (closed.size === 0) return changes

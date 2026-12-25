@@ -17,6 +17,8 @@ import { z } from 'zod'
 import { BIDI_CONTROLS_MESSAGE, ExternalUrl, Id as SchemaId, noBidiControls, Slug, Timestamp } from './schemas/common.ts'
 import { AGENT_CHAT_DOCUMENT_TYPES, AGENT_CHAT_LIMITS, AGENT_CHAT_PROPOSAL_KINDS, PROPOSED_ITEM_STATUSES } from './schemas/specs-agent-chat.ts'
 import { COMMENT_LIMITS, COMMENT_SOURCES, COMMENT_THREAD_STATUSES } from './schemas/specs-comments.ts'
+import { STUDIO_ASSISTANT_LIMITS, STUDIO_FORMAT_PARTS } from './schemas/studio-assistant.ts'
+import { STUDIO_PROJECT_LIMITS } from './schemas/studio-projects.ts'
 import { FEEDBACK_KEY_PATTERN, FEEDBACK_LIMITS, FEEDBACK_QUOTE_LIMITS, FEEDBACK_SOURCES, FEEDBACK_STATUSES, FeedbackMetadata, THEME_KEY_PATTERN, THEME_SORTS, THEME_STATUSES, THEME_TYPES, ThemeCounts } from './schemas/specs-feedback.ts'
 import { THEME_CASE_BASES, THEME_CASE_COST_SIZES, THEME_CASE_LIMITS, THEME_CASE_STATES } from './schemas/specs-theme-cases.ts'
 import {
@@ -2546,6 +2548,64 @@ const AskQuestionsInput = z.strictObject({
 const AskQuestionsOutput = z.strictObject({
   /** How many questions the card shows. */
   asked: z.number().int().min(1).max(AGENT_CHAT_LIMITS.questionsPerCard),
+})
+
+// STU-3: the assistant of a Studio project (apps/platform-api/src/studio/assistant/tools.ts)
+const PackagePath = z.string().min(1).max(1_000).refine(oneLine, { message: 'must not contain control characters' })
+const PackagePaths = z.array(z.string())
+const ReadPackageInput = z.strictObject({
+  paths: z.array(PackagePath).min(1).max(50).optional().describe('The files to read. Leave it out for the list of all files and what the check says'),
+})
+const ReadPackageOutput = z.strictObject({
+  version: z.number().int().min(1),
+  /** How many files the project has with the draft over it. */
+  files: z.number().int().min(0),
+  /** The files whose text the answer gives. */
+  shown: PackagePaths,
+  /** Files of the draft that somebody else changed in the same place: the draft of them is gone. */
+  outdated: PackagePaths,
+})
+const ReadPackageFormatInput = z.strictObject({
+  parts: z.array(z.enum(STUDIO_FORMAT_PARTS)).min(1).max(3).describe('Which parts to read, at most 3 in one call'),
+})
+const ReadPackageFormatOutput = z.strictObject({ parts: z.array(z.enum(STUDIO_FORMAT_PARTS)) })
+const ReadBusinessMapInput = z
+  .strictObject({
+    find: z.string().trim().min(1).max(200).refine(oneLine, { message: 'must not contain control characters' }).optional().describe('Words that stand in the id, the title or the description of an entry'),
+    entries: z
+      .array(z.string().max(300).regex(/^(object|link|read|rule|action)\/[^/\s]+$/, { message: 'is not the name of an entry such as object/invoice' }))
+      .min(1)
+      .max(30)
+      .optional()
+      .describe('The entries to read in full, such as object/invoice or action/pay_invoice. Leave it out for a list of names'),
+  })
+  .refine((input) => input.find === undefined || input.entries === undefined, { message: 'give find or entries, not both' })
+const ReadBusinessMapOutput = z.strictObject({
+  /** How many entries fit what was asked. */
+  total: z.number().int().min(0),
+  shown: z.array(z.string()),
+})
+const ProposePackageChangeInput = z.strictObject({
+  summary: z.string().trim().min(1).max(STUDIO_ASSISTANT_LIMITS.summaryChars).refine(multiLine, { message: 'must not contain control characters' }).describe('What the whole draft does, in the language of the person, in one to three sentences'),
+  files: z
+    .array(z.strictObject({ path: PackagePath, content: z.string().max(STUDIO_PROJECT_LIMITS.fileBytes).describe('The whole new text of the file') }))
+    .min(1)
+    .max(STUDIO_ASSISTANT_LIMITS.draftFiles)
+    .optional()
+    .describe('Files to write, each as a whole'),
+  deleted: z.array(PackagePath).min(1).max(STUDIO_ASSISTANT_LIMITS.draftFiles).optional().describe('Files to delete'),
+})
+const ProposePackageChangeOutput = z.strictObject({
+  round: z.number().int().min(1).max(STUDIO_ASSISTANT_LIMITS.rounds),
+  roundsLeft: z.number().int().min(0),
+  /** Files of this call that are in the draft now. */
+  taken: PackagePaths,
+  refused: z.array(z.strictObject({ file: z.string(), line: z.number().int().min(1).optional(), message: z.string() })),
+  outdated: PackagePaths,
+  /** Nothing is wrong that the assistant could repair. */
+  ok: z.boolean(),
+  /** How many files the draft changes. */
+  draftFiles: z.number().int().min(0),
 })
 
 /** IMP-10: a security weakness the agent came across, for the project's security contacts alone. */
@@ -5087,6 +5147,8 @@ export interface SpecsMcpToolDefinition<I extends z.ZodType = z.ZodType, O exten
   testOnly?: boolean
   /** DBR-10: listed and answered only with the token of a session that goes through a program whose source is lost. */
   programOnly?: boolean
+  /** STU-3: listed and answered only with the token of an answer of Studio's assistant. */
+  studioOnly?: boolean
   /** AGT-8: reaches pages outside the platform (MCP's `openWorldHint`): the web tools. */
   openWorld?: boolean
 }
@@ -5963,6 +6025,45 @@ export const SPECS_MCP_TOOLS = {
     input: z.strictObject({ ...SeenProgramNote, requestId: RequestId.optional() }),
     output: z.strictObject({ kind: z.enum(['wish', 'question']), text: z.string() }),
   }),
+  // STU-3: they change nothing of the project, because a draft waits for the person: so all four read
+  read_package: tool({
+    access: 'read',
+    agentOnly: true,
+    studioOnly: true,
+    title: 'Read the files of the project',
+    description:
+      'The files of this Studio project, with your draft over them. Without paths: the list of the files, which of them your draft changes, and what the check says. With paths: their text. Read a file before you change it.',
+    input: ReadPackageInput,
+    output: ReadPackageOutput,
+  }),
+  read_package_format: tool({
+    access: 'read',
+    agentOnly: true,
+    studioOnly: true,
+    title: 'Read how the files are written',
+    description: 'The guide to the files of a package: which files there are, which fields each of them has, and how expressions are written, with examples. Read the parts that you need before you write a file.',
+    input: ReadPackageFormatInput,
+    output: ReadPackageFormatOutput,
+  }),
+  read_business_map: tool({
+    access: 'read',
+    agentOnly: true,
+    studioOnly: true,
+    title: 'Read the business map',
+    description:
+      'The entries of the business map of this project: objects, links, reads, rules and actions, with their states. Without entries: names and titles, all of them or those with your words. With entries: each of them in full, as the file of the package that it is. Look here before you write a new entry.',
+    input: ReadBusinessMapInput,
+    output: ReadBusinessMapOutput,
+  }),
+  propose_package_change: tool({
+    access: 'read',
+    agentOnly: true,
+    studioOnly: true,
+    title: 'Propose files',
+    description: `Put files into your draft, each as a whole, or take files away. The person sees the draft beside the chat and decides on it: nothing is saved before. The answer says what the check finds in the whole package. Repair that and propose again, at most ${STUDIO_ASSISTANT_LIMITS.rounds} times in one answer. What goes together goes into one call.`,
+    input: ProposePackageChangeInput,
+    output: ProposePackageChangeOutput,
+  }),
   submit_feedback: tool({
     access: 'write',
     title: 'Send feedback',
@@ -6060,6 +6161,8 @@ export const SPECS_MCP_CHAT_ONLY_TOOLS: readonly SpecsMcpToolName[] = SPECS_MCP_
 export const SPECS_MCP_TEST_ONLY_TOOLS: readonly SpecsMcpToolName[] = SPECS_MCP_TOOL_NAMES.filter((name) => (SPECS_MCP_TOOLS[name] as SpecsMcpToolDefinition).testOnly === true)
 /** DBR-10: the tools only a session that goes through a program whose source is lost lists and calls. */
 export const SPECS_MCP_PROGRAM_ONLY_TOOLS: readonly SpecsMcpToolName[] = SPECS_MCP_TOOL_NAMES.filter((name) => (SPECS_MCP_TOOLS[name] as SpecsMcpToolDefinition).programOnly === true)
+/** STU-3: the tools only an answer of Studio's assistant lists and calls. */
+export const SPECS_MCP_STUDIO_ONLY_TOOLS: readonly SpecsMcpToolName[] = SPECS_MCP_TOOL_NAMES.filter((name) => (SPECS_MCP_TOOLS[name] as SpecsMcpToolDefinition).studioOnly === true)
 /** AGT-4.2: the tools only the Ask the agent chat's client lists and calls, with or without a turn (its files). */
 export const SPECS_MCP_AGENT_ONLY_TOOLS: readonly SpecsMcpToolName[] = SPECS_MCP_TOOL_NAMES.filter((name) => (SPECS_MCP_TOOLS[name] as SpecsMcpToolDefinition).agentOnly === true)
 

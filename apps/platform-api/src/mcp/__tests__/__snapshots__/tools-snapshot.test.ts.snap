@@ -30274,6 +30274,423 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
   {
     "annotations": {
       "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Read the files of the project",
+    },
+    "description": "The files of this Studio project, with your draft over them. Without paths: the list of the files, which of them your draft changes, and what the check says. With paths: their text. Read a file before you change it.",
+    "execution": {
+      "taskSupport": "forbidden",
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "paths": {
+          "description": "The files to read. Leave it out for the list of all files and what the check says",
+          "items": {
+            "maxLength": 1000,
+            "type": "string",
+          },
+          "maxItems": 50,
+          "type": "array",
+        },
+      },
+      "type": "object",
+    },
+    "name": "read_package",
+    "outputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "files": {
+              "minimum": 0,
+              "type": "integer",
+            },
+            "outdated": {
+              "items": {
+                "type": "string",
+              },
+              "type": "array",
+            },
+            "shown": {
+              "items": {
+                "type": "string",
+              },
+              "type": "array",
+            },
+            "version": {
+              "minimum": 1,
+              "type": "integer",
+            },
+          },
+          "required": [
+            "version",
+            "files",
+            "shown",
+            "outdated",
+          ],
+          "type": "object",
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "code": {
+              "type": "string",
+            },
+            "details": {
+              "type": "object",
+            },
+            "message": {
+              "type": "string",
+            },
+          },
+          "required": [
+            "code",
+            "message",
+          ],
+          "type": "object",
+        },
+      ],
+      "type": "object",
+    },
+    "title": "Read the files of the project",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Read how the files are written",
+    },
+    "description": "The guide to the files of a package: which files there are, which fields each of them has, and how expressions are written, with examples. Read the parts that you need before you write a file.",
+    "execution": {
+      "taskSupport": "forbidden",
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "parts": {
+          "description": "Which parts to read, at most 3 in one call",
+          "items": {
+            "enum": [
+              "basics",
+              "agents",
+              "workflows",
+              "steps",
+              "map",
+              "reads",
+              "actions",
+              "calls",
+              "tests",
+              "expressions",
+            ],
+            "type": "string",
+          },
+          "maxItems": 3,
+          "type": "array",
+        },
+      },
+      "required": [
+        "parts",
+      ],
+      "type": "object",
+    },
+    "name": "read_package_format",
+    "outputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "parts": {
+              "items": {
+                "enum": [
+                  "basics",
+                  "agents",
+                  "workflows",
+                  "steps",
+                  "map",
+                  "reads",
+                  "actions",
+                  "calls",
+                  "tests",
+                  "expressions",
+                ],
+                "type": "string",
+              },
+              "type": "array",
+            },
+          },
+          "required": [
+            "parts",
+          ],
+          "type": "object",
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "code": {
+              "type": "string",
+            },
+            "details": {
+              "type": "object",
+            },
+            "message": {
+              "type": "string",
+            },
+          },
+          "required": [
+            "code",
+            "message",
+          ],
+          "type": "object",
+        },
+      ],
+      "type": "object",
+    },
+    "title": "Read how the files are written",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Read the business map",
+    },
+    "description": "The entries of the business map of this project: objects, links, reads, rules and actions, with their states. Without entries: names and titles, all of them or those with your words. With entries: each of them in full, as the file of the package that it is. Look here before you write a new entry.",
+    "execution": {
+      "taskSupport": "forbidden",
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "entries": {
+          "description": "The entries to read in full, such as object/invoice or action/pay_invoice. Leave it out for a list of names",
+          "items": {
+            "maxLength": 300,
+            "pattern": "^(object|link|read|rule|action)\\/[^/\\s]+$",
+            "type": "string",
+          },
+          "maxItems": 30,
+          "type": "array",
+        },
+        "find": {
+          "description": "Words that stand in the id, the title or the description of an entry",
+          "maxLength": 200,
+          "type": "string",
+        },
+      },
+      "type": "object",
+    },
+    "name": "read_business_map",
+    "outputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "shown": {
+              "items": {
+                "type": "string",
+              },
+              "type": "array",
+            },
+            "total": {
+              "minimum": 0,
+              "type": "integer",
+            },
+          },
+          "required": [
+            "total",
+            "shown",
+          ],
+          "type": "object",
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "code": {
+              "type": "string",
+            },
+            "details": {
+              "type": "object",
+            },
+            "message": {
+              "type": "string",
+            },
+          },
+          "required": [
+            "code",
+            "message",
+          ],
+          "type": "object",
+        },
+      ],
+      "type": "object",
+    },
+    "title": "Read the business map",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
+      "title": "Propose files",
+    },
+    "description": "Put files into your draft, each as a whole, or take files away. The person sees the draft beside the chat and decides on it: nothing is saved before. The answer says what the check finds in the whole package. Repair that and propose again, at most 5 times in one answer. What goes together goes into one call.",
+    "execution": {
+      "taskSupport": "forbidden",
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "deleted": {
+          "description": "Files to delete",
+          "items": {
+            "maxLength": 1000,
+            "type": "string",
+          },
+          "maxItems": 200,
+          "type": "array",
+        },
+        "files": {
+          "description": "Files to write, each as a whole",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "content": {
+                "description": "The whole new text of the file",
+                "maxLength": 1048576,
+                "type": "string",
+              },
+              "path": {
+                "maxLength": 1000,
+                "type": "string",
+              },
+            },
+            "required": [
+              "path",
+              "content",
+            ],
+            "type": "object",
+          },
+          "maxItems": 200,
+          "type": "array",
+        },
+        "summary": {
+          "description": "What the whole draft does, in the language of the person, in one to three sentences",
+          "maxLength": 2000,
+          "type": "string",
+        },
+      },
+      "required": [
+        "summary",
+      ],
+      "type": "object",
+    },
+    "name": "propose_package_change",
+    "outputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "draftFiles": {
+              "minimum": 0,
+              "type": "integer",
+            },
+            "ok": {
+              "type": "boolean",
+            },
+            "outdated": {
+              "items": {
+                "type": "string",
+              },
+              "type": "array",
+            },
+            "refused": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "file": {
+                    "type": "string",
+                  },
+                  "line": {
+                    "minimum": 1,
+                    "type": "integer",
+                  },
+                  "message": {
+                    "type": "string",
+                  },
+                },
+                "required": [
+                  "file",
+                  "message",
+                ],
+                "type": "object",
+              },
+              "type": "array",
+            },
+            "round": {
+              "maximum": 5,
+              "minimum": 1,
+              "type": "integer",
+            },
+            "roundsLeft": {
+              "minimum": 0,
+              "type": "integer",
+            },
+            "taken": {
+              "items": {
+                "type": "string",
+              },
+              "type": "array",
+            },
+          },
+          "required": [
+            "round",
+            "roundsLeft",
+            "taken",
+            "refused",
+            "outdated",
+            "ok",
+            "draftFiles",
+          ],
+          "type": "object",
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "code": {
+              "type": "string",
+            },
+            "details": {
+              "type": "object",
+            },
+            "message": {
+              "type": "string",
+            },
+          },
+          "required": [
+            "code",
+            "message",
+          ],
+          "type": "object",
+        },
+      ],
+      "type": "object",
+    },
+    "title": "Propose files",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
       "idempotentHint": false,
       "openWorldHint": false,
       "readOnlyHint": false,

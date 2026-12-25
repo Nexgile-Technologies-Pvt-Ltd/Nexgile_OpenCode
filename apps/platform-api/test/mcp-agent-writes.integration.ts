@@ -33,7 +33,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { checkMapping, MAPPING_COLUMNS, mappingRows, MIGRATION_CHECK_COLUMNS, migrationChecks } from '@nexgile/spec-model/data-migration'
-import { SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_PROGRAM_ONLY_TOOLS, SPECS_MCP_READ_TOOLS } from '@nexgile/platform-client/mcp-tools'
+import { SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_PROGRAM_ONLY_TOOLS, SPECS_MCP_READ_TOOLS, SPECS_MCP_STUDIO_ONLY_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { FlagService, staticFlagSource } from '../src/flags/flags.ts'
 import { MemoryRateLimitStore, type RateLimitStore } from '../src/http/middleware/rate-limit.ts'
 import { OPENED_FOR_A_TURN, SPECS_AGENT_CLIENT_ID } from '../src/mcp/client-tools.ts'
@@ -238,7 +238,7 @@ async function setFlag(key: string, rules: Record<string, unknown> | null): Prom
 }
 
 /** DBR-10: a tool that only a session about a lost program lists and calls. */
-const programOnly = (tool: string): boolean => (SPECS_MCP_PROGRAM_ONLY_TOOLS as readonly string[]).includes(tool)
+const programOnly = (tool: string): boolean => ([...SPECS_MCP_PROGRAM_ONLY_TOOLS, ...SPECS_MCP_STUDIO_ONLY_TOOLS] as readonly string[]).includes(tool)
 
 // ── the tools of a turn ─────────────────────────────────────────────────────
 

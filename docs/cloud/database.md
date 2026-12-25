@@ -1525,8 +1525,13 @@ The base tables:
   each day, area and package. `studio_runtime_nonces`: the requests of the last minutes. Expand only.
 - `0360_studio_git.sql` (STU-11, [Studio and Git](../agents/git.md)) adds `studio_git_links` and `studio_git_commits`: the folder of a
   repository that a project is connected with, how far the two are in step and why not, and the commit of each version. Expand only.
+- `0361_studio_agent_workspace.sql` (STU-3) lets `workspaces.kind` be `studio_agent`: the one workspace of an organisation in which
+  Studio's assistant writes its answers. Expand only.
 - `0362_studio_tests.sql` (EVL-4, [test sets](../agents/test-sets.md)) adds `studio_test_sets` and `studio_test_cases`: settled cases of a
   company, without personal data, that a project tests with, what is right in each, and which of them are locked. Expand only.
+- `0363_studio_assistant.sql` (STU-3) adds `studio_chats`, `studio_chat_messages` and `studio_drafts` on the tenant convention: what a
+  person and the assistant wrote to each other about a project of Studio, and the files that the assistant proposes and nobody took yet.
+  Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

@@ -16,6 +16,7 @@ import { hashCredential, isCredential } from '../modules/oauth/tokens.ts'
 import type { McpClientInfo, McpPrincipal } from './actor.ts'
 import type { AgentTurnRef, AutomationTurnRef } from './agent-turn.ts'
 import type { ProgramTurnRef } from './program-turn.ts'
+import type { StudioTurnRef } from './studio-turn.ts'
 import type { TestTurnRef } from './test-turn.ts'
 import { heldCallMessage, holdAutomationCall } from '../automations/pending-calls.ts'
 import { recoveryTurnOf } from '../specs/recovery/work-store.ts'
@@ -71,6 +72,8 @@ export interface McpStore {
   testTurn?(accessToken: string): Promise<TestTurnRef | null>
   /** DBR-10: the session through a program whose source is lost that the token was issued for, or null. */
   programTurn?(accessToken: string): Promise<ProgramTurnRef | null>
+  /** STU-3: the answer of Studio's assistant that the token was issued for, or null. */
+  studioTurn?(accessToken: string): Promise<StudioTurnRef | null>
   /** TRC-8: the agent job a `nexgile-specs-agent` access token was issued for, or null (absent: none). */
   agentJob?(accessToken: string): Promise<AgentJobRef | null>
   /**
@@ -235,6 +238,20 @@ export function dbMcpStore(db: Db): McpStore {
       const bound = isCredential(accessToken, 'access') ? await testAgentTurnOfToken(db, hashCredential(accessToken)) : null
       const session = bound && (await db.withOrg(bound.orgId, (tx) => findSession(tx, bound.agentRunId), { name: 'mcp.program_turn' }))
       return session ? { orgId: session.orgId, projectId: session.projectId, programId: session.programId, sessionId: session.id } : null
+    },
+    async studioTurn(accessToken) {
+      // bound as a test agent turn is, with the chat as the run and the answer as the execution
+      const bound = isCredential(accessToken, 'access') ? await testAgentTurnOfToken(db, hashCredential(accessToken)) : null
+      if (!bound) return null
+      const [row] = await db.withOrg(
+        bound.orgId,
+        (tx) => tx.named('mcp.studio_turn')<{ projectId: string; userId: string }>`
+          select c.project_id as "projectId", c.user_id as "userId" from studio_chats c
+            join studio_chat_messages m on m.org_id = c.org_id and m.chat_id = c.id and m.id = ${bound.executionId}
+            where c.org_id = ${tx.orgId} and c.id = ${bound.agentRunId} and c.deleted_at is null`,
+        { name: 'mcp.studio_turn' },
+      )
+      return row ? { ...row, orgId: bound.orgId, chatId: bound.agentRunId, messageId: bound.executionId } : null
     },
     async agentJob(accessToken) {
       const job = isCredential(accessToken, 'access') ? await agentJobOfToken(db, hashCredential(accessToken)) : null

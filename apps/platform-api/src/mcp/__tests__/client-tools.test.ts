@@ -8,7 +8,7 @@
  * calls against PostgreSQL in test/mcp-agent-writes.integration.ts.
  */
 import { describe, expect, test } from 'bun:test'
-import { SPECS_MCP_AGENT_ONLY_TOOLS, SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_PROGRAM_ONLY_TOOLS, SPECS_MCP_READ_TOOLS, SPECS_MCP_TOOL_NAMES, SPECS_MCP_TOOLS, SPECS_MCP_WRITE_TOOLS } from '@nexgile/platform-client/mcp-tools'
+import { SPECS_MCP_AGENT_ONLY_TOOLS, SPECS_MCP_CHAT_ONLY_TOOLS, SPECS_MCP_PROGRAM_ONLY_TOOLS, SPECS_MCP_READ_TOOLS, SPECS_MCP_STUDIO_ONLY_TOOLS, SPECS_MCP_TOOL_NAMES, SPECS_MCP_TOOLS, SPECS_MCP_WRITE_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { SPEC_AGENT_CHAT_TOOL_PATTERNS, SPEC_AGENT_CHAT_WRITE_TOOLS } from '@nexgile/shared/specs/agent-chat-runner'
 import { allowedToolsOf, allowListProblems, CLIENT_TOOL_ALLOW_LIST, clientMayCall, SPECS_AGENT_CLIENT_ID, SPECS_AGENT_READ_TOOLS, SPECS_AGENT_WRITE_TOOLS } from '../client-tools.ts'
 import { writeToolsCalled } from '../route.ts'
@@ -26,11 +26,11 @@ const CHAT_ONLY: string[] = [...PROPOSE, 'ask_questions', 'search_web', 'read_we
 /**
  * AGT-4.2's file tool, AGT-3.1's skill tools, RPO-5's `open_repository` and `search_code_all`, RPO-10's two, GRN-1.1's workflow progress, TST-5's `file_bug`, TST-4's
  * `record_test_result`, DBR-10's four, SGN-4.2's two of a programme and FB-3's feedback writes: the chat's own client's alone (`record_test_result` for a
- * test agent turn's token only, DBR-10's four for that of a session through a program without source).
+ * test agent turn's token only, DBR-10's four for that of a session through a program without source, and STU-3's four for that of an answer of Studio's assistant).
  */
-const AGENT_ONLY: string[] = ['read_chat_attachment', 'list_skills', 'read_skill', 'read_programme_state', 'open_repository', 'search_code_all', 'open_code_release', 'compare_code_releases', 'report_security_finding', 'get_workflow_state', 'set_workflow_state', 'file_bug', 'record_test_result', ...SPECS_MCP_PROGRAM_ONLY_TOOLS, 'write_programme_week', ...FEEDBACK_WRITES]
-/** What a chat turn may read: every read tool but the one of a session through a program without source (DBR-10). */
-const CHAT_READS = SPECS_MCP_READ_TOOLS.filter((t) => !SPECS_MCP_PROGRAM_ONLY_TOOLS.includes(t))
+const AGENT_ONLY: string[] = ['read_chat_attachment', 'list_skills', 'read_skill', 'read_programme_state', 'open_repository', 'search_code_all', 'open_code_release', 'compare_code_releases', 'report_security_finding', 'get_workflow_state', 'set_workflow_state', 'file_bug', 'record_test_result', ...SPECS_MCP_PROGRAM_ONLY_TOOLS, ...SPECS_MCP_STUDIO_ONLY_TOOLS, 'write_programme_week', ...FEEDBACK_WRITES]
+/** What a chat turn may read: every read tool but the one of a session through a program without source (DBR-10) and those of Studio's assistant (STU-3). */
+const CHAT_READS = SPECS_MCP_READ_TOOLS.filter((t) => !SPECS_MCP_PROGRAM_ONLY_TOOLS.includes(t) && !SPECS_MCP_STUDIO_ONLY_TOOLS.includes(t))
 const call = (name: string, id = 1) => ({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: {} } })
 
 describe('the chat client with specs.agent_writes on (a turn token with specs:write)', () => {

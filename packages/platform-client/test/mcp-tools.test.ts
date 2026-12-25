@@ -12,7 +12,9 @@ import {
   SPECS_MCP_ERROR_CODES,
   SPECS_MCP_LIMITS,
   SPECS_MCP_READ_TOOLS,
-  SPECS_MCP_PROGRAM_ONLY_TOOLS, SPECS_MCP_TEST_ONLY_TOOLS,
+  SPECS_MCP_PROGRAM_ONLY_TOOLS,
+  SPECS_MCP_STUDIO_ONLY_TOOLS,
+  SPECS_MCP_TEST_ONLY_TOOLS,
   SPECS_MCP_TOOL_NAMES,
   SPECS_MCP_TOOLS,
   SPECS_MCP_WRITE_TOOLS,
@@ -159,6 +161,10 @@ const VALID: Record<string, Record<string, unknown>> = {
   record_screen: { name: 'New invoice', address: 'https://invoices.test/new', fields: [{ name: 'Amount', kind: 'number', maxLength: 6 }], buttons: [{ name: 'Save', leadsTo: 'Invoice saved' }], messages: [{ text: 'Enter an amount.', when: 'Save without an amount' }] },
   record_try: { screen: 'New invoice', field: 'Amount', value: '', taken: false, answer: 'Enter an amount.' },
   note_program: { kind: 'question', text: 'Who may cancel an invoice?' },
+  read_package: { paths: ['agent-package.yaml', 'workflows/Rückzahlung.yaml'] },
+  read_package_format: { parts: ['workflows', 'expressions'] },
+  read_business_map: { entries: ['object/invoice', 'action/pay_invoice'] },
+  propose_package_change: { summary: 'Pays money back up to 200 euros.\nMore needs a person.', files: [{ path: 'rules/refund.yaml', content: 'id: refund\n' }], deleted: ['rules/old.yaml'] },
   record_test_result: { execution: DOC, result: 'fail', comment: '**Expected:** the total drops by 10 %\n**Actual:** it stays the same 🙁', evidence: ['recording.webm', 'final-screenshot.png'] },
   create_work_item: { project: 'NEX', spec: 'sign-in', title: 'Rotate the signing key 🔑', purpose: 'The key is old.', acceptance: ['The old key is revoked'], outOfScope: 'The database password.', type: 'chore', priority: 'high', labels: ['security'], parent: ITEM, dependsOn: ['NEX-3'] },
   update_work_item: { item: ITEM, title: 'Rotate the signing key', acceptance: ['Revoked', 'Verified'], labels: [], addDependencies: ['NEX-4'], removeDependencies: ['NEX-3'], expectedVersion: 3 },
@@ -174,7 +180,7 @@ const VALID: Record<string, Record<string, unknown>> = {
 }
 
 describe('SPECS_MCP_TOOLS', () => {
-  test("a hundred and six tools (SCP-14's one, SCP-10's one, IMP-9's one, DBR-7's one, SCP-6's one, DBR-10's four, DBR-2's one, RPO-10's two, RPL-8's one, IMP-8's two, RPL-9's one, SCP-12's two, JSY-3's two, DSI-5's one, CIX-8's one, IMP-1's one, HND-01's ten, SPC-14's one, SAG-02's two, KB-2's one, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, SYNC-3's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one, TST-4's one, AGT-8's two, CAG-1's five, KB-4's one, WI-2's one, UX-1's one, DSI-1's one, FB-3's five, UX-3's one, IMP-10's one, DSI-4's two, SCP-5's two, SCP-1's four, SCP-9's one, RPL-1's three, RPL-5's one, RPL-6's one, RPL-7's one, SGN-4.2's two, REG-1's two, JSY-1's one, RPO-5.1's one, RPO-5.2's one and TRC-8's one), snake_case, each read or write, with a title and a description", () => { 
+  test("a hundred and ten tools (STU-3's four, SCP-14's one, SCP-10's one, IMP-9's one, DBR-7's one, SCP-6's one, DBR-10's four, DBR-2's one, RPO-10's two, RPL-8's one, IMP-8's two, RPL-9's one, SCP-12's two, JSY-3's two, DSI-5's one, CIX-8's one, IMP-1's one, HND-01's ten, SPC-14's one, SAG-02's two, KB-2's one, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, SYNC-3's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one, TST-4's one, AGT-8's two, CAG-1's five, KB-4's one, WI-2's one, UX-1's one, DSI-1's one, FB-3's five, UX-3's one, IMP-10's one, DSI-4's two, SCP-5's two, SCP-1's four, SCP-9's one, RPL-1's three, RPL-5's one, RPL-6's one, RPL-7's one, SGN-4.2's two, REG-1's two, JSY-1's one, RPO-5.1's one, RPO-5.2's one and TRC-8's one), snake_case, each read or write, with a title and a description", () => { 
     expect(SPECS_MCP_TOOL_NAMES).toEqual([
       'whoami',
       'list_projects',
@@ -272,6 +278,10 @@ describe('SPECS_MCP_TOOLS', () => {
       'record_screen',
       'record_try',
       'note_program',
+      'read_package',
+      'read_package_format',
+      'read_business_map',
+      'propose_package_change',
       'submit_feedback',
       'create_work_item',
       'update_work_item',
@@ -283,7 +293,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'update_feedback_theme',
       'merge_feedback_themes',
     ])
-    expect(SPECS_MCP_TOOL_NAMES.length).toBe(106)
+    expect(SPECS_MCP_TOOL_NAMES.length).toBe(110)
     for (const name of SPECS_MCP_TOOL_NAMES) {
       const def = SPECS_MCP_TOOLS[name]
       expect(name).toMatch(/^[a-z][a-z_]*[a-z]$/)
@@ -603,8 +613,27 @@ describe('SPECS_MCP_TOOLS', () => {
     expect(SPECS_MCP_TOOLS.note_program.input.safeParse({ kind: 'aside', text: 'x' }).success).toBe(false)
   })
 
+  test("STU-3: the four tools of Studio's assistant are its alone, and they only read: a draft waits for a person", () => {
+    expect(SPECS_MCP_STUDIO_ONLY_TOOLS).toEqual(['read_package', 'read_package_format', 'read_business_map', 'propose_package_change'])
+    for (const name of SPECS_MCP_STUDIO_ONLY_TOOLS) {
+      expect(SPECS_MCP_TOOLS[name].access).toBe('read')
+      expect(SPECS_MCP_AGENT_ONLY_TOOLS).toContain(name)
+      expect([...SPECS_MCP_CHAT_ONLY_TOOLS, ...SPECS_MCP_TEST_ONLY_TOOLS, ...SPECS_MCP_PROGRAM_ONLY_TOOLS]).not.toContain(name)
+    }
+    const map = SPECS_MCP_TOOLS.read_business_map.input
+    expect(map.safeParse({}).success).toBe(true)
+    expect(map.safeParse({ find: 'invoice', entries: ['object/invoice'] }).success).toBe(false)
+    expect(map.safeParse({ entries: ['invoice'] }).success).toBe(false)
+    expect(SPECS_MCP_TOOLS.read_package_format.input.safeParse({ parts: ['everything'] }).success).toBe(false)
+    const propose = SPECS_MCP_TOOLS.propose_package_change.input
+    expect(propose.safeParse({ summary: ' ', deleted: ['a.yaml'] }).success).toBe(false)
+    expect(propose.safeParse({ summary: 'Take it away', deleted: ['a.yaml'] }).success).toBe(true)
+    expect(propose.safeParse({ summary: 'A', files: [{ path: 'a\n.yaml', content: '' }] }).success).toBe(false)
+    expect(propose.safeParse({ summary: 'A', files: Array.from({ length: 201 }, (_, n) => ({ path: `${n}.yaml`, content: '' })) }).success).toBe(false)
+  })
+
   test("AGT-4.2: read_chat_attachment is a read of the chat's own client, by a file id and a cursor", () => {
-    expect(SPECS_MCP_AGENT_ONLY_TOOLS).toEqual(['read_chat_attachment', 'list_skills', 'read_skill', 'read_programme_state', 'open_repository', 'search_code_all', 'open_code_release', 'compare_code_releases', 'report_security_finding', 'get_workflow_state', 'set_workflow_state', 'file_bug', 'record_test_result', 'read_program', 'record_screen', 'record_try', 'note_program', 'write_programme_week', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'])
+    expect(SPECS_MCP_AGENT_ONLY_TOOLS).toEqual(['read_chat_attachment', 'list_skills', 'read_skill', 'read_programme_state', 'open_repository', 'search_code_all', 'open_code_release', 'compare_code_releases', 'report_security_finding', 'get_workflow_state', 'set_workflow_state', 'file_bug', 'record_test_result', 'read_program', 'record_screen', 'record_try', 'note_program', 'read_package', 'read_package_format', 'read_business_map', 'propose_package_change', 'write_programme_week', 'triage_feedback', 'update_feedback_theme', 'merge_feedback_themes'])
     expect(SPECS_MCP_TOOLS.read_chat_attachment.access).toBe('read')
     expect(SPECS_MCP_CHAT_ONLY_TOOLS).not.toContain('read_chat_attachment')
     const input = SPECS_MCP_TOOLS.read_chat_attachment.input

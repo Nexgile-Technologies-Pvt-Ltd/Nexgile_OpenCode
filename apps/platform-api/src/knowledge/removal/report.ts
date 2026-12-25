@@ -115,7 +115,9 @@ const NAMES: Partial<Record<KnowledgeRemovalPlaceKind, NamesOf>> = {
   // only its own person may open a conversation
   chat: (tx, ids, viewerId) => tx.named('knowledge.removals.chats')<Named>`
     select c.id::text as id, case when c.user_id = ${viewerId} then c.title end as title, case when c.user_id = ${viewerId} then 'ask?chat=' || c.id end as path, c.deleted_at is not null as gone, u.display_name as person
-    from spec_agent_chats c left join users u on u.id = c.user_id where c.org_id = ${tx.orgId} and c.id = any(${uuids(ids)}::uuid[])`,
+    from spec_agent_chats c left join users u on u.id = c.user_id where c.org_id = ${tx.orgId} and c.id = any(${uuids(ids)}::uuid[])
+    union all select c.id::text, case when c.user_id = ${viewerId} then c.title end, case when c.user_id = ${viewerId} then '/studio/' || c.project_id end, c.deleted_at is not null, u.display_name
+    from studio_chats c left join users u on u.id = c.user_id where c.org_id = ${tx.orgId} and c.id = any(${uuids(ids)}::uuid[])`,
   work_item: (tx, ids) => tx.named('knowledge.removals.items')<Named>`
     select w.id::text as id, w.title, 'items/' || p.key || '-' || w.number as path from work_items w join spec_projects p on p.id = w.project_id and p.org_id = w.org_id where w.org_id = ${tx.orgId} and w.id = any(${uuids(ids)}::uuid[])`,
   test_case: (tx, ids) => tx.named('knowledge.removals.cases')<Named>`select id::text as id, title, 'tests/cases/' || number as path, deleted_at is not null as gone from test_cases where org_id = ${tx.orgId} and id = any(${uuids(ids)}::uuid[])`,

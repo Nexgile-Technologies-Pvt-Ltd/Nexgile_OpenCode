@@ -35615,6 +35615,7 @@
   "web.settings.usage.meter.specsAgentChatTurns": "Specs agent chat turns",
   "web.settings.usage.meter.specsAgentJobs": "Specs agent jobs",
   "web.settings.usage.meter.storageBytes": "Storage",
+  "web.settings.usage.meter.studioAssistantAnswers": "Answers of the Studio assistant",
   "web.settings.usage.meters.caption": "Usage from {{from}} to {{to}} against the plan's limits",
   "web.settings.usage.meters.current": "This period",
   "web.settings.usage.meters.empty": "Nothing to show for this period.",

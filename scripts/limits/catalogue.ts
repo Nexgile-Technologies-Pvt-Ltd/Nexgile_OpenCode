@@ -172,6 +172,7 @@ import {
   TRACKER_LIMITS,
   CONFIG_TABLE_LIMITS,
   UNUSED_CODE_LIMITS,
+  STUDIO_ASSISTANT_LIMITS,
   STUDIO_GIT_LIMITS,
   STUDIO_MAP_LIMITS,
   STUDIO_TESTS_LIMITS,
@@ -483,6 +484,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['guests.*', 'SGN-2'],
   ['guest.*', 'SGN-2'],
   ['handover.*', 'SGN-9'],
+  ['studio.assistant.*', 'STU-3'],
   ['studio.git.*', 'STU-11'],
   ['studio.home.get', 'STU-1'],
   ['studio.map.*', 'ONT-6'],
@@ -1759,12 +1761,13 @@ function studioArea(): LimitArea {
   const m = STUDIO_MAP_LIMITS
   const g = STUDIO_GIT_LIMITS
   const t = STUDIO_TESTS_LIMITS
+  const a = STUDIO_ASSISTANT_LIMITS
   const row = (what: string, key: string, limit: string, over: string): Limit => ({ what, key, limit, window: '—', over, owner: 'STU-2' })
   const reached = (limit: string) => `422 \`limit_reached\` (\`details.limit\`: ${code(limit)})`
   const files = '400 `validation_failed` naming each file'
   return {
     title: 'Studio',
-    intro: 'STU-2: projects, and the packages of agents in them. ONT-6: the review of their business maps. STU-11: their folders in Git. STU-12: the Runtimes that are connected. EVL-4: the settled cases that a project tests with.',
+    intro: 'STU-2: projects, and the packages of agents in them. STU-3: the assistant that writes them. ONT-6: the review of their business maps. STU-11: their folders in Git. STU-12: the Runtimes that are connected. EVL-4: the settled cases that a project tests with.',
     limits: [
       row('Projects not deleted', 'organisation', num(s.projects), reached('studio_projects_per_org')),
       row('Versions', 'project', num(s.versions), reached('studio_versions_per_project')),
@@ -1773,6 +1776,12 @@ function studioArea(): LimitArea {
       row('What all versions store together (a version stores only the files it changed)', 'project', bytes(s.storedBytes), reached('studio_stored_bytes')),
       row('Places of a conflict that an answer names, and the characters of a value in it', 'answer', `${num(s.conflicts)} and ${num(s.conflictValueChars)}`, 'the answer counts all of them, and says that a value is long'),
       row('A deleted project can be brought back', 'project', duration(s.deletedDays * 86_400), 'it is gone, with all its versions'),
+      { what: 'How often the assistant may propose files in one answer', key: 'answer', limit: num(a.rounds), window: '—', over: 'the assistant is told to end, and the person sees what is still wrong', owner: 'STU-3' },
+      { what: 'Files that a draft of the assistant changes, and their size together', key: 'chat', limit: `${num(a.draftFiles)} and ${bytes(a.draftBytes)}`, window: '—', over: 'the assistant is told, and the draft stays as it was', owner: 'STU-3' },
+      { what: 'Characters of a message to the assistant, and of an answer', key: 'message', limit: `${num(a.messageChars)} and ${num(a.answerChars)}`, window: '—', over: '400 `validation_failed`; an answer is cut', owner: 'STU-3' },
+      { what: 'Messages of a chat with the assistant', key: 'chat', limit: num(a.messages), window: '—', over: '409 `chat_full`', owner: 'STU-3' },
+      { what: "A person's chats with the assistant", key: 'person and project', limit: num(a.chats), window: '—', over: reached('studio_chats'), owner: 'STU-3' },
+      { what: 'Findings of the check in an answer about a draft', key: 'answer', limit: num(a.findings), window: '—', over: 'the answer counts all of them', owner: 'STU-3' },
       { what: 'Entries on one page of the list of a business map', key: 'page', limit: num(m.page), window: '—', over: '400 `validation_failed`; the page says where the next one begins', owner: 'ONT-6' },
       { what: 'Entries of a business map, with those that a person took out', key: 'project', limit: num(m.entries), window: '—', over: reached('studio_map_entries_per_project'), owner: 'ONT-6' },
       { what: 'Drafts in one import, and the guesses, questions and warnings of one of them', key: 'request', limit: `${num(m.entries)} and ${num(m.points)}`, window: '—', over: '400 `validation_failed`', owner: 'ONT-6' },

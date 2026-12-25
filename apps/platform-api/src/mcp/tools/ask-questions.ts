@@ -19,10 +19,13 @@ import { agentTurnOf } from '../agent-turn.ts'
 import { McpToolFailure } from '../errors.ts'
 import { defineSpecsTool } from './define.ts'
 import { inOrg, noteScope, organisationsOf } from './lookup.ts'
+import { askInStudio } from './studio.ts'
 
 const ENDED = 'This answer has ended; nothing more can be asked from it.'
 
 export const askQuestionsTool = defineSpecsTool('ask_questions', async (deps, input, ctx) => {
+  // STU-3: an answer of Studio's assistant asks on a card of its own chat
+  if (ctx.studioTurn) return askInStudio(deps, input, ctx)
   const turn = agentTurnOf(ctx)
   if (!turn || turn.automation) throw new McpToolFailure('forbidden', 'Only an answer in a person\'s Ask the agent chat can ask questions. Put your questions in your answer instead.')
   if (!deps.app.flags.isEnabled('specs.agent_questions', { orgId: turn.orgId, userId: ctx.principal.userId })) {

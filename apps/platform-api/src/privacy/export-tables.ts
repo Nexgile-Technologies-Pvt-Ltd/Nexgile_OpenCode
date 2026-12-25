@@ -444,6 +444,10 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     // agent-chats.json (SAG-09's part, specs/agent-chat/privacy.ts): the person's chats that are not deleted, with their messages
     spec_agent_chats: ['id', 'org_id', 'project_id', 'user_id', 'title', 'context', 'created_at', 'updated_at'],
     spec_agent_chat_messages: ['id', 'org_id', 'chat_id', 'role', 'text', 'status', 'error_code', 'citations', 'proposals', 'tools_unreachable', 'cost_usd', 'model', 'context', 'refs', 'questions', 'answers', 'attachments', 'skill_ids', 'delivery', 'steered_into', 'queued_at', 'created_at', 'finished_at'],
+    // studio-chats.json (STU-3): the person's chats with Studio's assistant that are not deleted, with what it proposes in them
+    studio_chats: ['id', 'org_id', 'project_id', 'user_id', 'title', 'created_at', 'updated_at'],
+    studio_chat_messages: ['id', 'role', 'status', 'text', 'questions', 'answers', 'note', 'model', 'cost_usd', 'created_at'],
+    studio_drafts: ['base_version', 'summary', 'files'],
     // studio-versions.json (STU-2's part, studio/privacy.ts): the versions the person made of Studio's projects
     studio_projects: ['title'],
     studio_versions: ['org_id', 'project_id', 'version', 'made_by', 'created_by', 'created_at', 'message'],

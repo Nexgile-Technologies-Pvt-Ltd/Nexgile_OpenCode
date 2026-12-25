@@ -41,6 +41,7 @@ const WITHOUT: Record<string, string> = {
   studio_files: 'a project of Studio, which is no project of Specs and has no parts: every member with the right sees all of it',
   studio_runtime_orders: 'a try or the tests of a project of Studio (STU-12): the same',
   studio_versions: 'the same',
+  studio_chats: 'the same; each chat with the assistant is for its own person only (studio/assistant/service.ts)',
   studio_git_links: 'the same',
   studio_git_commits: 'the same',
   studio_maps: 'the same',

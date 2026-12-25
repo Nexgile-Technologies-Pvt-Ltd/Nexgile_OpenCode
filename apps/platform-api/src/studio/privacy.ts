@@ -3,10 +3,16 @@
  * `studio-versions.json`: when, in which project, and the sentence they wrote; and what they decided about the entries of business maps,
  * `studio-decisions.json` (ONT-6); and in which settled cases they said who was right, `studio-test-decisions.json` (EVL-4), without the
  * cases. The files, the entries and the cases belong to the organisation, whose export has them (privacy/export-studio-tables.ts).
+ *
+ * The chats with the assistant (STU-3) are for their own person only, so this export alone has them (`studio-chats.json`), and they go
+ * with the person's account.
  */
-import { registerExportPart, type ExportPartContext } from '../privacy/index.ts'
+import type { Db, OrgTx } from '@nexgile/db'
+import { registerDeletionStep, registerExportPart, type ExportPartContext } from '../privacy/index.ts'
+import { listMessages, readDraft } from './assistant/store.ts'
 
 export const STUDIO_EXPORT_PART = 'studio'
+export const STUDIO_DELETION_STEP = 'studio.person'
 
 interface VersionRow {
   org_id: string
@@ -41,6 +47,16 @@ interface TestDecisionRow {
   note: string
 }
 
+interface ChatRow {
+  id: string
+  org_id: string
+  project_id: string
+  project: string
+  title: string
+  created_at: Date
+  updated_at: Date
+}
+
 export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> {
   const orgs = await ctx.db.withUser(
     ctx.userId,
@@ -52,6 +68,7 @@ export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> 
   const versions: VersionRow[] = []
   const decisions: DecisionRow[] = []
   const tests: TestDecisionRow[] = []
+  const chats: Array<Record<string, unknown>> = []
   for (const { org_id } of orgs) {
     versions.push(
       ...(await ctx.db.withOrg(
@@ -83,6 +100,7 @@ export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> 
         { name: 'studio.export', userId: ctx.userId },
       )),
     )
+    chats.push(...(await ctx.db.withOrg(org_id, (tx) => chatsOf(tx, ctx.userId), { name: 'studio.export', userId: ctx.userId })))
   }
   ctx.archive.addRedactedJson(
     'studio-versions.json',
@@ -99,6 +117,31 @@ export async function studioPersonalPart(ctx: ExportPartContext): Promise<void> 
     tests.map((d) => ({ orgId: d.org_id, projectId: d.project_id, project: d.title, set: d.tests, case: d.case_id, whoWasRight: d.who_was_right, decidedAt: new Date(d.decided_at).toISOString(), note: d.note })),
   )
   ctx.count('studioTestDecisions', tests.length)
+  ctx.archive.addRedactedJson('studio-chats.json', chats)
+  ctx.count('studioChats', chats.length)
+}
+
+async function chatsOf(tx: OrgTx, userId: string): Promise<Array<Record<string, unknown>>> {
+  const chats = await tx.named('studio.export_chats')<ChatRow>`
+    select c.id, c.org_id, c.project_id, p.title as project, c.title, c.created_at, c.updated_at
+    from studio_chats c join studio_projects p on p.org_id = c.org_id and p.id = c.project_id
+    where c.org_id = ${tx.orgId} and c.user_id = ${userId} and c.deleted_at is null order by c.created_at, c.id`
+  const all: Array<Record<string, unknown>> = []
+  for (const chat of chats) {
+    const draft = await readDraft(tx, chat.id)
+    all.push({
+      id: chat.id, orgId: chat.org_id, projectId: chat.project_id, project: chat.project, title: chat.title, createdAt: chat.created_at.toISOString(), updatedAt: chat.updated_at.toISOString(),
+      messages: (await listMessages(tx, chat.id)).map(({ id, role, status, text, questions, answers, note, model, costUsd, createdAt }) => ({ id, role, status, text, questions, answers, note, model, costUsd, createdAt: createdAt.toISOString() })),
+      draft: draft && draft.files.length > 0 ? { baseVersion: draft.baseVersion, summary: draft.summary, files: draft.files.map(([path, content]) => ({ path, content })) } : null,
+    })
+  }
+  return all
+}
+
+/** Deletes the person's chats with the assistant in every organisation, with their messages and drafts. */
+export async function deleteStudioChatsOf(db: Db, userId: string): Promise<number> {
+  const rows = await db.system('privacy.deletion', (tx) => tx.named('studio.person_chats')`delete from studio_chats where user_id = ${userId} returning 1`, { name: 'studio.person_chats' })
+  return rows.length
 }
 
 let registered = false
@@ -108,4 +151,17 @@ export function registerStudioExportPart(): void {
   if (registered) return
   registerExportPart('personal', STUDIO_EXPORT_PART, studioPersonalPart)
   registered = true
+}
+
+let deletionRegistered = false
+
+/** Adds `studio.person` to the deletion of a person; once per process (main.ts, the worker role). */
+export function registerStudioDeletionStep(): void {
+  if (deletionRegistered) return
+  registerDeletionStep(
+    STUDIO_DELETION_STEP,
+    async (ctx) => (ctx.request.subjectType === 'user' ? { chats_deleted: await deleteStudioChatsOf(ctx.deps.db, ctx.request.subjectId) } : undefined),
+    { subjects: ['user'] },
+  )
+  deletionRegistered = true
 }

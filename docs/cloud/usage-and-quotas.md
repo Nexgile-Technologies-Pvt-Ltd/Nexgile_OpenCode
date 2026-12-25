@@ -20,6 +20,7 @@ chat's title, `call_llm` or a prompt hook. Those often go to the connection's sm
 | `ai.cost_estimate_microusd` | millionths of a US dollar | counter | as the tokens | the same events' `costUsd` | 1,000,000,000 |
 | `specs.agent_jobs` | jobs | counter | `projectId`, `userId` | SAG-01 | 1000 |
 | `specs.agent_chat_turns` | turns | counter | `projectId`, `userId` | SAG-09 | 1000 |
+| `studio.assistant_answers` | turns | counter | `projectId`, `userId` | STU-3 | 1000 |
 | `storage.bytes` | bytes | gauge | `class` | PLT-17's daily `storage.usage` (counted classes only) | 10^15 |
 | `members` | people | gauge | none | `usage.members`, daily | 1,000,000 |
 

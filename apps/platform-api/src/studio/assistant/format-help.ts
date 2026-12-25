@@ -3,6 +3,7 @@
  * expressions.md, in parts, so that the model reads only what it needs. The lists of fields in them are made from the schemas.
  */
 import { readFileSync } from 'node:fs'
+import { STUDIO_FORMAT_PARTS, type StudioFormatPart } from '@nexgile/platform-client'
 
 interface Part {
   about: string
@@ -11,7 +12,7 @@ interface Part {
   headings: string[]
 }
 
-const PARTS = {
+const PARTS: Readonly<Record<StudioFormatPart, Part>> = {
   basics: { about: 'the files of a package, the words that hold everywhere, the head and the shapes of data', headings: ['The files', 'Words that hold everywhere', 'The head', 'Shapes of data'] },
   agents: { about: 'an agent: its instructions, tools, answer and budget', headings: ['Agents', 'Skills'] },
   workflows: { about: 'a workflow: a whole example, and what starts it', headings: ['Workflows', 'Starting a workflow'] },
@@ -22,11 +23,9 @@ const PARTS = {
   calls: { about: 'the calls of reads and actions, connections, models and policies', headings: ['Calls', 'Connections and models', 'Policies'] },
   tests: { about: 'tests of a package, and the limits of the format', headings: ['Tests', 'Limits of the format'] },
   expressions: { about: 'signs and functions, money, days, missing values and what a step knows', page: 'expressions', headings: ['Values from the case', 'Values that you write', 'Signs', 'Functions', 'Types do not change by themselves', 'Money', 'A value that is missing', 'Days', 'Texts with values', 'Decision tables', 'What a step knows', 'Limits'] },
-} as const satisfies Record<string, Part>
+}
 
-export type FormatPart = keyof typeof PARTS
-export const FORMAT_PARTS = Object.keys(PARTS) as [FormatPart, ...FormatPart[]]
-export const FORMAT_PARTS_ABOUT = FORMAT_PARTS.map((part) => `${part}: ${PARTS[part].about}`).join('\n')
+export const FORMAT_PARTS_ABOUT = STUDIO_FORMAT_PARTS.map((part) => `${part}: ${PARTS[part].about}`).join('\n')
 
 /** The sections of a page by their headings, each without the sections below it. Lines in an example never are headings. */
 function sectionsOf(page: string): Map<string, string> {
@@ -53,8 +52,8 @@ function sectionsOf(page: string): Map<string, string> {
 const pages = new Map<string, Map<string, string>>()
 
 /** One part of the guide. The files are read once. */
-export function formatHelp(part: FormatPart): string {
-  const { headings, page = 'package-format' }: Part = PARTS[part]
+export function formatHelp(part: StudioFormatPart): string {
+  const { headings, page = 'package-format' } = PARTS[part]
   if (!pages.has(page)) pages.set(page, sectionsOf(page))
   return headings
     .map((heading) => {

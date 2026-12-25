@@ -110,6 +110,17 @@ export const SCANS: readonly Scan[] = [
       from spec_agent_chats c where c.org_id = ${tx.orgId} and c.id > ${after}::uuid order by c.id limit ${limit}`,
   },
   {
+    // STU-3: the chats with Studio's assistant, and what it proposes in them
+    kind: 'chat',
+    tables: ['studio_chats', 'studio_chat_messages', 'studio_drafts'],
+    rows: 5,
+    read: (tx, after, limit) => tx.named('knowledge.places.studio_chats')<ScanRow>`
+      select c.id::text as id, c.id::text as object, null::uuid as "projectId", null::uuid as "documentId", jsonb_build_array(c.title,
+        (select jsonb_agg(jsonb_build_array(m.text, m.questions, m.answers)) from studio_chat_messages m where m.org_id = c.org_id and m.chat_id = c.id),
+        (select jsonb_build_array(d.summary, d.files) from studio_drafts d where d.org_id = c.org_id and d.chat_id = c.id)) as text
+      from studio_chats c where c.org_id = ${tx.orgId} and c.id > ${after}::uuid order by c.id limit ${limit}`,
+  },
+  {
     kind: 'agent_job',
     tables: ['agent_jobs'],
     rows: 100,

@@ -2,7 +2,8 @@ import { expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parse } from 'yaml'
-import { FORMAT_PARTS, FORMAT_PARTS_ABOUT, formatHelp } from '../format-help.ts'
+import { STUDIO_FORMAT_PARTS as FORMAT_PARTS } from '@nexgile/platform-client'
+import { FORMAT_PARTS_ABOUT, formatHelp } from '../format-help.ts'
 
 const root = join(import.meta.dir, '../../../../../..')
 

@@ -1057,4 +1057,6 @@ audit rows until retention or OPS-07 removes them.
 | `studio.runtime.deleted` | `studio_runtime` | `paired` |  | A person removed a Runtime from Studio, with the numbers that it had told and its orders. |
 | `studio.runtime.ordered` | `studio_runtime` | `kind`, `orderId`, `projectId`, `version` |  | A person let a Runtime run a version of a project in a test area: one try of it, or its tests. |
 | `studio.runtime.order_stopped` | `studio_runtime` | `kind`, `orderId` |  | A person stopped a try or a test run that a Runtime had not ended. |
+| `studio.assistant.answered` | `studio_project` | `chatId`, `messageId`, `status`, `errorCode`, `costUsd`, `rounds`, `questions`, `durationMs` |  | An answer of Studio's assistant ended: done, failed or stopped, with what it cost, how often it proposed files and how many questions it asked. Nothing of the project changes by it: what the person accepts is a version of its own (`studio.version.saved`). |
+| `studio.assistant.chat_deleted` | `studio_project` | `chatId`, `messages` |  | A person deleted a chat of theirs with Studio's assistant, together with the draft in it. It is gone for good a day later. |
 <!-- catalogue:end -->

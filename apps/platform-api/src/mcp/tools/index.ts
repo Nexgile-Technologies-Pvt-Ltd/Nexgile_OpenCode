@@ -80,7 +80,7 @@ import { isSpecsMcpToolName, SPECS_MCP_TOOLS } from '@nexgile/platform-client/mc
 import { opensOnDemand, searchesAllCode } from '../../specs/agent-jobs/project-repositories.ts'
 import { CODE_RELEASES_FLAG } from '../../specs/releases/code.ts'
 import { turnHidesTool } from '../agent-turn.ts'
-import { allowedToolsOf, clientMayCall, isAgentOnlyTool, isChatOnlyTool, isTestOnlyTool, isWorkflowTool, OPENED_FOR_A_TURN, REPORT_SECURITY_FINDING, SPECS_AGENT_CLIENT_ID, SPECS_PROGRAM_TOOLS, SPECS_TEST_AGENT_TOOLS } from '../client-tools.ts'
+import { allowedToolsOf, clientMayCall, isAgentOnlyTool, isChatOnlyTool, isTestOnlyTool, isWorkflowTool, OPENED_FOR_A_TURN, REPORT_SECURITY_FINDING, SPECS_AGENT_CLIENT_ID, SPECS_PROGRAM_TOOLS, SPECS_STUDIO_TOOLS, SPECS_TEST_AGENT_TOOLS } from '../client-tools.ts'
 import { addCommentTool } from './add-comment.ts'
 import { askQuestionsTool } from './ask-questions.ts'
 import { commentOnDocumentTool } from './comment-on-document.ts'
@@ -110,6 +110,7 @@ import { listLiveFeaturesTool } from './list-live-features.ts'
 import { listParityTool } from './list-parity.ts'
 import { isProgrammeTool, programmeToolsOn, PROGRAMMES_OFF, readProgrammeStateTool, writeProgrammeWeekTool } from './programme-week.ts'
 import { noteProgramTool, readProgramTool, recordScreenTool, recordTryTool } from './program.ts'
+import { proposePackageChangeTool, readBusinessMapTool, readPackageFormatTool, readPackageTool } from './studio.ts'
 import { checkPlatformUpgradeTool, PLATFORM_UPGRADES_OFF, platformUpgradeToolOn } from './check-platform-upgrade.ts'
 import { CLOSING_OFF, closingToolOn, proposeClosingTool } from './propose-closing.ts'
 import { MERGE_OFF, mergeToolOn, proposeMergeTool } from './propose-merge.ts'
@@ -279,6 +280,10 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   recordScreenTool,
   recordTryTool,
   noteProgramTool,
+  readPackageTool,
+  readPackageFormatTool,
+  readBusinessMapTool,
+  proposePackageChangeTool,
   submitFeedbackTool,
   createWorkItemTool,
   updateWorkItemTool,
@@ -295,8 +300,8 @@ const isCodeReleaseTool = (name: string) => name === 'open_code_release' || name
 
 export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx: McpToolContext, modules: readonly SpecsMcpToolModule[] = SPECS_MCP_TOOL_MODULES): void {
   // TST-4: a test agent turn's token gets its own three tools in place of its client's list
-  // DBR-10: so does the token of a session through a program whose source is lost
-  const ownTools = ctx.testTurn ? SPECS_TEST_AGENT_TOOLS : ctx.programTurn ? SPECS_PROGRAM_TOOLS : null
+  // DBR-10: so does the token of a session through a program whose source is lost, and STU-3: that of an answer of Studio's assistant
+  const ownTools = ctx.testTurn ? SPECS_TEST_AGENT_TOOLS : ctx.programTurn ? SPECS_PROGRAM_TOOLS : ctx.studioTurn ? SPECS_STUDIO_TOOLS : null
   const allowed = ownTools ?? allowedToolsOf(ctx.principal.clientId, ctx.principal.scopes)
   // AUTO-1: an automation's turn does not list the tools its run denies, nor an area of a long run (RPO-7.2) what its work
   // does not need; AGT-2.2: a chat-only tool is listed only for a
@@ -329,7 +334,7 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
   const listedWhenOn = (name: string) =>
     (allowed === null || allowed.includes(name)) &&
     testTurnTool(name) &&
-    !(isChatOnlyTool(name) && !ctx.agentTurn) &&
+    !(isChatOnlyTool(name) && !ctx.agentTurn && !ctx.studioTurn) &&
     !openWithoutTurn(name) &&
     !(isAgentOnlyTool(name) && ctx.principal.clientId !== SPECS_AGENT_CLIENT_ID) &&
     !turnHidesTool(ctx.agentTurn ?? null, name)

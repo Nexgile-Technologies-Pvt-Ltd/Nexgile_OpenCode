@@ -21,6 +21,7 @@ export const USAGE_METERS = [
   'ai.cost_estimate_microusd',
   'specs.agent_jobs',
   'specs.agent_chat_turns',
+  'studio.assistant_answers',
   'storage.bytes',
   'members',
 ] as const

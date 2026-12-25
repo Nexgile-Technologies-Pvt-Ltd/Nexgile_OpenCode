@@ -461,6 +461,9 @@ export const SPEC_AGENT_CHAT_OPEN_TOOL = 'open_repository';
 /** RPO-10: the tools that open and compare the code of the project's releases. They change nothing either. */
 export const SPEC_AGENT_CHAT_RELEASE_TOOLS = ['open_code_release', 'compare_code_releases'] as const;
 
+/** STU-3: the tool with which Studio's assistant puts files into its draft. Its other tools read, and no answer of Specs has any of them. */
+export const STUDIO_ASSISTANT_PROPOSE_TOOL = 'propose_package_change';
+
 /**
  * The MCP tools a chat's session may call, as `permissions.json` `allowedMcpPatterns` of its source (scoped by the
  * app to `mcp__<slug>__`): the read tools (`SPEC_AGENT_READ_TOOL_PATTERNS`), the write and proposal tools of AGT-2 and
@@ -474,4 +477,5 @@ export const SPEC_AGENT_CHAT_TOOL_PATTERNS: readonly string[] = [
   `(?<=__)${SPEC_AGENT_CHAT_REPORT_TOOL}$`,
   `(?<=__)${SPEC_AGENT_CHAT_OPEN_TOOL}$`,
   ...SPEC_AGENT_CHAT_RELEASE_TOOLS.map((name) => `(?<=__)${name}$`),
+  `(?<=__)${STUDIO_ASSISTANT_PROPOSE_TOOL}$`,
 ];

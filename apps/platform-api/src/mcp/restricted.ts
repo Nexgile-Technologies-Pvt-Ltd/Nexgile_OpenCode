@@ -192,7 +192,7 @@ function programOf(principal: McpPrincipal, client: McpClientInfo | null): Recor
  */
 export async function askBefore(deps: McpToolDeps, ctx: McpToolContext, tool: string, input: Record<string, unknown>, check: () => Promise<void> = async () => {}): Promise<HeldCallAnswer | null> {
   const turn = ctx.agentTurn ?? null
-  if (ctx.testTurn || ctx.programTurn || turn?.approved || !waits(tool, input, turn)) return null
+  if (ctx.testTurn || ctx.programTurn || ctx.studioTurn || turn?.approved || !waits(tool, input, turn)) return null
   const asking = turn ? await ofTurn(deps, ctx, turn, input) : await ofProgram(deps, ctx, tool, input).catch(notFound)
   if (!asking || asking.fileIds.length === 0) return null
   const userId = ctx.principal.userId

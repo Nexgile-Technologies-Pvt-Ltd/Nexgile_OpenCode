@@ -1087,6 +1087,10 @@
  * STU-1 (2026-12-25): the start page of Studio (`studio.home.get`, the six rights and the switch's key) adds 640 bytes minified and
  * 190 gzip: 1,025,512 and 242,732 with them, past 237 KB gzip by 44. Twelve more issues of Studio add routes in the next days
  * (#1351), so the budget is now 1,040 KB minified and 246 KB gzip.
+ *
+ * STU-3 (2026-12-25): the chat with Studio's assistant (ten routes, its draft and its four tools), after the routes of STU-2, STU-11,
+ * STU-12, ONT-6 and EVL-4: 1,064,144 bytes minified and 252,547 gzip together, past 246 KB gzip by 643. More issues of Studio add
+ * routes in the next days, so the budget is now 1,072 KB minified and 256 KB gzip.
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -1102,7 +1106,7 @@ export const ALLOWED_PACKAGES: readonly string[] = ['zod']
 /** Named in failure messages so the reason is clear; anything else that is not allowed is refused too. */
 const KNOWN_UNSAFE = /^(node:|bun(:|$)|fs$|path$|os$|crypto$|child_process$|@nexgile\/(shared|server-core|db)(\/|$))/
 
-export const OWN_CODE_BUDGET = { minifiedBytes: 1040 * 1024, gzipBytes: 246 * 1024 } as const
+export const OWN_CODE_BUDGET = { minifiedBytes: 1072 * 1024, gzipBytes: 256 * 1024 } as const
 export const BUNDLE_BUDGET = { minifiedBytes: 269_152 + OWN_CODE_BUDGET.minifiedBytes, gzipBytes: 60_591 + OWN_CODE_BUDGET.gzipBytes } as const
 
 export interface ImportProblem {

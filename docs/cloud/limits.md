@@ -1354,6 +1354,16 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `sso.providers.update` (PATCH /api/v1/orgs/:orgId/sso/providers/:providerId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `sso.settings.update` (PATCH /api/v1/orgs/:orgId/sso/settings) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-18 |
 | `storage.usage` (GET /api/v1/orgs/:orgId/storage/usage) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | PLT-17 |
+| `studio.assistant.accept` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/assistant/chats/:chatId/draft/accept) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-3 |
+| `studio.assistant.chat` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/assistant/chats/:chatId) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | STU-3 |
+| `studio.assistant.delete` (DELETE /api/v1/orgs/:orgId/studio/projects/:projectId/assistant/chats/:chatId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-3 |
+| `studio.assistant.draft` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/assistant/chats/:chatId/draft) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | STU-3 |
+| `studio.assistant.events` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/assistant/chats/:chatId/events) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-3 |
+| `studio.assistant.get` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/assistant) | person | 240 | 1 min | 429 `rate_limited` with `Retry-After` | STU-3 |
+| `studio.assistant.refuse` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/assistant/chats/:chatId/draft/refuse) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-3 |
+| `studio.assistant.send` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/assistant/chats/:chatId/messages) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | STU-3 |
+| `studio.assistant.start` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/assistant/chats) | person | 30 | 1 hour | 429 `rate_limited` with `Retry-After` | STU-3 |
+| `studio.assistant.stop` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/assistant/chats/:chatId/stop) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-3 |
 | `studio.git.connect` (PUT /api/v1/orgs/:orgId/studio/projects/:projectId/git) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-11 |
 | `studio.git.decide` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/git/decide) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-11 |
 | `studio.git.disconnect` (DELETE /api/v1/orgs/:orgId/studio/projects/:projectId/git) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | STU-11 |
@@ -1611,6 +1621,10 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | A request body of `sso.auth.discover` | request | 4 KiB | — | 413 `payload_too_large` | PLT-18 |
 | A request body of `sso.auth.samlAcs` | request | 256 KiB | — | 413 `payload_too_large` | PLT-18 |
 | A request body of `sso.auth.samlContinue` | request | 256 KiB | — | 413 `payload_too_large` | PLT-18 |
+| A request body of `studio.assistant.accept` | request | 512 KiB | — | 413 `payload_too_large` | STU-3 |
+| A request body of `studio.assistant.refuse` | request | 512 KiB | — | 413 `payload_too_large` | STU-3 |
+| A request body of `studio.assistant.send` | request | 512 KiB | — | 413 `payload_too_large` | STU-3 |
+| A request body of `studio.assistant.start` | request | 512 KiB | — | 413 `payload_too_large` | STU-3 |
 | A request body of `studio.map.decide` | request | 2 MiB | — | 413 `payload_too_large` | ONT-6 |
 | A request body of `studio.map.drafts` | request | 32 MiB | — | 413 `payload_too_large` | ONT-6 |
 | A request body of `studio.projects.create` | request | 32 MiB | — | 413 `payload_too_large` | STU-2 |
@@ -2414,7 +2428,7 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 
 ## Studio
 
-STU-2: projects, and the packages of agents in them. ONT-6: the review of their business maps. STU-11: their folders in Git. STU-12: the Runtimes that are connected. EVL-4: the settled cases that a project tests with.
+STU-2: projects, and the packages of agents in them. STU-3: the assistant that writes them. ONT-6: the review of their business maps. STU-11: their folders in Git. STU-12: the Runtimes that are connected. EVL-4: the settled cases that a project tests with.
 
 | What | Per | Limit | Window | Over it | Owner |
 |---|---|---|---|---|---|
@@ -2425,6 +2439,12 @@ STU-2: projects, and the packages of agents in them. ONT-6: the review of their 
 | What all versions store together (a version stores only the files it changed) | project | 500 MiB | — | 422 `limit_reached` (`details.limit`: `studio_stored_bytes`) | STU-2 |
 | Places of a conflict that an answer names, and the characters of a value in it | answer | 100 and 4,000 | — | the answer counts all of them, and says that a value is long | STU-2 |
 | A deleted project can be brought back | project | 30 days | — | it is gone, with all its versions | STU-2 |
+| How often the assistant may propose files in one answer | answer | 5 | — | the assistant is told to end, and the person sees what is still wrong | STU-3 |
+| Files that a draft of the assistant changes, and their size together | chat | 200 and 4 MiB | — | the assistant is told, and the draft stays as it was | STU-3 |
+| Characters of a message to the assistant, and of an answer | message | 20,000 and 100,000 | — | 400 `validation_failed`; an answer is cut | STU-3 |
+| Messages of a chat with the assistant | chat | 200 | — | 409 `chat_full` | STU-3 |
+| A person's chats with the assistant | person and project | 100 | — | 422 `limit_reached` (`details.limit`: `studio_chats`) | STU-3 |
+| Findings of the check in an answer about a draft | answer | 50 | — | the answer counts all of them | STU-3 |
 | Entries on one page of the list of a business map | page | 100 | — | 400 `validation_failed`; the page says where the next one begins | ONT-6 |
 | Entries of a business map, with those that a person took out | project | 20,000 | — | 422 `limit_reached` (`details.limit`: `studio_map_entries_per_project`) | ONT-6 |
 | Drafts in one import, and the guesses, questions and warnings of one of them | request | 20,000 and 200 | — | 400 `validation_failed` | ONT-6 |

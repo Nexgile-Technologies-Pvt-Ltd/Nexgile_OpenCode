@@ -228,7 +228,10 @@ import { registerKnowledgeLanguageJob } from './knowledge/languages.ts'
 import { registerSearchLanguagesJob } from './text-search/rebuild.ts'
 import { registerDocumentIndexJob, startKnowledgeNotes } from './knowledge/documents.ts'
 import { registerSkillsLibraryJobs } from './skills-library/jobs.ts'
-import { registerStudioExportPart } from './studio/privacy.ts'
+import { registerStudioAssistantJobs } from './studio/assistant/jobs.ts'
+import { assistantEnvOf } from './studio/assistant/routes.ts'
+import { stopAssistantTurns } from './studio/assistant/turns.ts'
+import { registerStudioDeletionStep, registerStudioExportPart } from './studio/privacy.ts'
 import { registerStudioGitJobs } from './studio/git/jobs.ts'
 import { registerStudioGitPushes } from './studio/git/pushes.ts'
 import { studioGitEnv } from './studio/git/routes.ts'
@@ -610,6 +613,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
       }),
     )
     deps.lifecycle.onShutdown('specs.agent_chat.turns', () => stopAgentChatTurns())
+    deps.lifecycle.onShutdown('studio.assistant.turns', () => stopAssistantTurns())
     const removeChatEgress = registerRunnerEgressHosts('specs_agent', () => egressHostsOf(config.specsAgent.mcpUrl))
     // STU-3: Studio's assistant calls the same address for its tools
     const removeStudioEgress = registerRunnerEgressHosts('studio_agent', () => egressHostsOf(config.specsAgent.mcpUrl))
@@ -1005,8 +1009,11 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerSkillsLibraryJobs(registry, () => ({ runnerCalls: deps.runnerCalls, objects: deps.objects }))
     // STU-2: a project of Studio is gone 30 days after somebody deleted it
     registerStudioJobs(registry)
+    // STU-3: old chats with Studio's assistant go, and an answer ends whose instance went away
+    registerStudioAssistantJobs(registry, config.specsAgent.chatRetentionDays, () => assistantEnvOf(deps))
     registerStudioRuntimeJobs(registry)
     registerStudioExportPart()
+    registerStudioDeletionStep()
     // STU-11: each version of a connected project is a commit, and a push that changes its folder is a version
     registerStudioGitJobs(registry, () => studioGitEnv(deps))
     // CAG-2: nexgile-work-item, approved and For everyone, in each new organisation's library

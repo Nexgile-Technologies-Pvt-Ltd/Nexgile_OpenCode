@@ -1,0 +1,257 @@
+/**
+ * Two organisations with projects of Studio, and a runner on which a test plays the model of the assistant (STU-3). The model of a test
+ * calls the assistant's tools as a real one does: over `/mcp`, with the token that its answer was given.
+ */
+import { expect } from 'bun:test'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import type { OrgTx } from '@nexgile/db'
+import {
+  StudioAnswerDelta, StudioAnswerDone, StudioChat, StudioChatSent, StudioDraftAnswer, StudioPackage, StudioProject, StudioSaved, StudioVersionList, type StudioChatMessage, type StudioDraft, type StudioFileInput,
+} from '@nexgile/platform-client'
+import { checkSpecAgentChatRequest, type SpecAgentChatEvent, type SpecAgentChatRequest } from '@nexgile/shared/specs/agent-chat-runner'
+import { shareAiConnection } from '../../../../test/helpers/ai-connection.ts'
+import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../../test/helpers/fake-runner-calls.ts'
+import { BASE, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
+import type { SpecsAgentConfig } from '../../../config.ts'
+import { RunnerCallError } from '../../../modules/runners/call-runner.ts'
+import { REFUND } from '../../ontology/__tests__/map-world.ts'
+import { assistantTurnsIdle, resetAssistantTurnsForTests } from '../turns.ts'
+
+export { REFUND }
+export const ACTION = 'ontology/actions/book-refund.yaml'
+export const WORKFLOW = 'workflows/refund.yaml'
+export const READER = 'agents/letter-reader.yaml'
+/** A file of the refund package with one text of it different. */
+export function edited(path: string, from: string | RegExp, to: string, files = REFUND): StudioFileInput {
+  const { content } = files.find((file) => file.path === path)!
+  const after = content.replace(from, to)
+  expect(after).not.toBe(content)
+  return { path, content: after }
+}
+
+const ENGINE = 'engine-ws-studio'
+const USAGE = { inputTokens: 900, outputTokens: 80, costUsd: 0.02, model: 'made-up-model', toolCalls: 1 }
+
+export interface ToolSaid {
+  isError: boolean
+  result: any
+  text: string
+}
+
+/** What a test's model has of its answer. */
+export interface ModelTurn {
+  req: SpecAgentChatRequest
+  tools: Client
+  call(name: string, input?: Record<string, unknown>): Promise<ToolSaid>
+  /** The next event. With `seq`: one that the runner sends once more. */
+  push(event: Omit<SpecAgentChatEvent, 'chatId' | 'messageId' | 'seq'> & { seq?: number }): void
+  say(text: string): void
+  /** Ends the answer with this text. */
+  done(text?: string, more?: Partial<SpecAgentChatEvent>): void
+}
+export type Model = (turn: ModelTurn) => Promise<void> | void
+
+export interface AssistantWorld {
+  w: OrgsWorld
+  c: TwoOrgContext
+  A: string
+  app: WorldApp
+  runner: FakeRunnerCalls
+  /** How often the runner says that the turn before is still running. */
+  busy: number
+  cfg: SpecsAgentConfig
+  requests: SpecAgentChatRequest[]
+  /** The answers that the runner was told to stop. */
+  stopped: string[]
+  /** What the model does with the next answers. */
+  model: Model
+  /** What went wrong in a model of a test. */
+  broken: unknown[]
+  url(project: string, rest?: string, orgId?: string): string
+  call(who: Person, method: string, project: string, rest?: string, body?: unknown): Promise<Answer>
+  project(files?: StudioFileInput[]): Promise<string>
+  save(project: string, files: StudioFileInput[], deleted?: string[]): Promise<number>
+  files(project: string): Promise<Map<string, string>>
+  versions(project: string): Promise<StudioVersionList['versions']>
+  /** Sends a message (a new chat without `chatId`), which has to be taken. */
+  send(who: Person, project: string, text: string, chatId?: string): Promise<{ chatId: string; answerId: string }>
+  /** The same, and waits until the answer has ended. */
+  ask(who: Person, project: string, text: string, model: Model, chatId?: string): Promise<{ chatId: string; answer: StudioChatMessage }>
+  messages(who: Person, project: string, chatId: string): Promise<StudioChatMessage[]>
+  ended(who: Person, project: string, chatId: string, answerId: string): Promise<StudioChatMessage>
+  draft(who: Person, project: string, chatId: string): Promise<StudioDraft | null>
+  stream(who: Person, project: string, chatId: string, lastEventId?: string): Promise<AnswerStream>
+  client(token: string): Promise<Client>
+  inA<T>(work: (tx: OrgTx) => Promise<T>): Promise<T>
+  close(): Promise<void>
+}
+
+export interface AnswerStream {
+  status: number
+  deltas: StudioAnswerDelta[]
+  done: StudioChatMessage[]
+  ids: string[]
+  isOver: boolean
+  close(): Promise<void>
+}
+
+export async function until<T>(what: string, read: () => Promise<T> | T, fits: (value: T) => boolean, timeoutMs = 20_000): Promise<T> {
+  const end = Date.now() + timeoutMs
+  for (;;) {
+    const value = await read()
+    if (fits(value)) return value
+    if (Date.now() > end) throw new Error(`waited too long for ${what}`)
+    await Bun.sleep(20)
+  }
+}
+
+export async function assistantWorld(tag: string): Promise<AssistantWorld> {
+  resetAssistantTurnsForTests()
+  const w = await orgsWorld()
+  const c = await twoOrgs(w, tag)
+  const A = c.orgA.id
+  const cfg: SpecsAgentConfig = { ...w.deps.config.specsAgent, chatMaxCostUsd: 0.5, chatWorkflowMaxCostUsd: 5, chatWorkflowTimeoutMs: 600_000, chatTurnsPerPersonPerDay: 500, orgDailyCostUsd: 1_000 }
+  const runner = createFakeRunnerCalls()
+  const workspaces = new Map<string, Promise<string>>()
+  const madeWorkspace = async (orgId: string): Promise<string> => {
+    const id = Bun.randomUUIDv7()
+    await w.t.admin`
+      insert into workspaces (id, org_id, name, owner_user_id, kind, desired_state, state, provider)
+      values (${id}, ${orgId}, ${`studio-${id.slice(-6)}`}, ${c.members.A.owner.userId}, 'studio_agent', 'running', 'running', 'fake')`
+    return id
+  }
+  const createStudioWorkspace = async (orgId: string) => {
+    if (!workspaces.has(orgId)) workspaces.set(orgId, madeWorkspace(orgId))
+    return { id: await workspaces.get(orgId)! }
+  }
+  const app = w.app({ config: { specsAgent: cfg }, deps: { runnerCalls: { ...runner.deps, openConnections: () => 0, close: () => {} }, runners: Object.assign(Object.create(w.deps.runners), { createStudioWorkspace }) } })
+  const clients: Client[] = []
+  const streams: AnswerStream[] = []
+
+  const world: AssistantWorld = {
+    w, c, A, app, runner, cfg,
+    requests: [], stopped: [], broken: [], busy: 0,
+    model: (turn) => turn.done('Understood.'),
+    url: (project, rest = '', orgId = A) => `/api/v1/orgs/${orgId}/studio/projects/${project}/assistant${rest}`,
+    call: (who, method, project, rest = '', body) => app.call(who, method, world.url(project, rest), body),
+    async project(files = REFUND) {
+      const made = await app.call(c.members.A.editor, 'POST', `/api/v1/orgs/${A}/studio/projects`, { title: 'Refunds', files })
+      expect([made.status, made.text.slice(0, 500)]).toEqual([201, expect.any(String)])
+      return StudioProject.parse(made.body).id
+    },
+    async save(project, files, deleted = []) {
+      const base = (await world.versions(project))[0]!.version
+      const saved = await app.call(c.members.A.owner, 'POST', `/api/v1/orgs/${A}/studio/projects/${project}/versions`, { base, files, deleted })
+      expect([saved.status, saved.text.slice(0, 500)]).toEqual([200, expect.any(String)])
+      return StudioSaved.parse(saved.body).version.version
+    },
+    async files(project) {
+      const { version } = (await world.versions(project))[0]!
+      const answer = await app.call(c.members.A.viewer, 'GET', `/api/v1/orgs/${A}/studio/projects/${project}/versions/${version}/package`)
+      return new Map(StudioPackage.parse(answer.body).files.map(({ path, content }) => [path, content]))
+    },
+    versions: async (project) => StudioVersionList.parse((await app.call(c.members.A.viewer, 'GET', `/api/v1/orgs/${A}/studio/projects/${project}/versions`)).body).versions,
+    async send(who, project, text, chatId) {
+      const sent = await world.call(who, 'POST', project, chatId ? `/chats/${chatId}/messages` : '/chats', { text })
+      expect([sent.status, sent.text.slice(0, 500)]).toEqual([201, expect.any(String)])
+      const { chat, answer } = StudioChatSent.parse(sent.body)
+      return { chatId: chat.id, answerId: answer.id }
+    },
+    async ask(who, project, text, model, chatId) {
+      world.model = model
+      const sent = await world.send(who, project, text, chatId)
+      const answer = await world.ended(who, project, sent.chatId, sent.answerId)
+      expect(world.broken).toEqual([])
+      return { chatId: sent.chatId, answer }
+    },
+    async messages(who, project, chatId) {
+      const answer = await world.call(who, 'GET', project, `/chats/${chatId}`)
+      expect(answer.status).toBe(200)
+      return StudioChat.parse(answer.body).messages
+    },
+    ended: async (who, project, chatId, answerId) =>
+      (await until('the answer to end', async () => (await world.messages(who, project, chatId)).find(({ id }) => id === answerId), (answer) => answer !== undefined && answer.status !== 'streaming'))!,
+    async draft(who, project, chatId) {
+      const answer = await world.call(who, 'GET', project, `/chats/${chatId}/draft`)
+      expect([answer.status, answer.text.slice(0, 300)]).toEqual([200, expect.any(String)])
+      return StudioDraftAnswer.parse(answer.body).draft
+    },
+    async stream(who, project, chatId, lastEventId) {
+      const res = await app.fetch(`${BASE}${world.url(project, `/chats/${chatId}/events`)}`, { headers: { cookie: who.cookie, accept: 'text/event-stream', ...(lastEventId && { 'last-event-id': lastEventId }) } })
+      const stream: AnswerStream = { status: res.status, deltas: [], done: [], ids: [], isOver: false, close: async () => {} }
+      if (res.status !== 200) return stream
+      const reader = (res.body as ReadableStream<Uint8Array>).getReader()
+      stream.close = () => reader.cancel().catch(() => {})
+      streams.push(stream)
+      void (async () => {
+        const decoder = new TextDecoder()
+        let waiting = ''
+        for (;;) {
+          const { value, done } = await reader.read().catch(() => ({ value: undefined, done: true }))
+          if (done) break
+          waiting += decoder.decode(value, { stream: true })
+          const parts = waiting.split('\n\n')
+          waiting = parts.pop()!
+          for (const part of parts) {
+            const field = (name: string) => part.split('\n').find((line) => line.startsWith(`${name}: `))?.slice(name.length + 2)
+            const data = field('data')
+            if (data === undefined) continue
+            stream.ids.push(field('id')!)
+            if (field('event') === 'done') stream.done.push(StudioAnswerDone.parse(JSON.parse(data)).message)
+            else stream.deltas.push(StudioAnswerDelta.parse(JSON.parse(data)))
+          }
+        }
+        stream.isOver = true
+      })()
+      return stream
+    },
+    async client(token) {
+      const client = new Client({ name: 'nexgile-specs-agent', version: '1' })
+      await client.connect(new StreamableHTTPClientTransport(new URL(`${BASE}/mcp`), { fetch: (url, init) => app.fetch(String(url), init), requestInit: { headers: { Authorization: `Bearer ${token}` } } }))
+      clients.push(client)
+      return client
+    },
+    inA: (work) => w.t.db.withOrg(A, work),
+    async close() {
+      await Promise.all(streams.map((stream) => stream.close()))
+      await assistantTurnsIdle()
+      await Promise.all(clients.map((client) => client.close().catch(() => {})))
+      await w.close()
+    },
+  }
+
+  const turns = new Map<string, ModelTurn>()
+  runner.onCall('workspaces:get', () => [{ id: ENGINE, rootPath: '/data/config/workspaces/cloud' }])
+  runner.onCall('specs:agentChatSend', async (args) => {
+    if (world.busy-- > 0) throw new RunnerCallError('runner_error', 'A turn of this chat is still running', 'HANDLER_ERROR')
+    const req = checkSpecAgentChatRequest(args[1])
+    world.requests.push(req)
+    const tools = await world.client(req.mcp!.token)
+    let seq = 0
+    const turn: ModelTurn = {
+      req, tools,
+      async call(name, input = {}) {
+        const said = await tools.callTool({ name, arguments: input })
+        return { isError: said.isError === true, result: said.structuredContent, text: (said.content as Array<{ text?: string }>).map(({ text }) => text ?? '').join('\n') }
+      },
+      push: (event) => void runner.push('specs:agentChatEvent', [ENGINE, { chatId: req.chatId, messageId: req.messageId, seq: ++seq, ...event }]),
+      say: (text) => turn.push({ kind: 'delta', text }),
+      done: (text = 'Done.', more = {}) => turn.push({ kind: 'done', text, usage: USAGE, toolsUnreachable: false, ...more }),
+    }
+    turns.set(req.messageId, turn)
+    // the runner answers that it has taken the message, and the model works after that
+    setTimeout(() => void Promise.resolve(world.model(turn)).catch((error: unknown) => {
+      world.broken.push(error)
+      turn.push({ kind: 'error', error: 'turn_failed' })
+    }), 5)
+    return { sessionId: `session-${world.requests.length}`, continued: false, toolsReachable: true }
+  })
+  runner.onCall('specs:agentChatCancel', (args) => {
+    world.stopped.push(args[2] as string)
+    turns.get(args[2] as string)?.push({ kind: 'error', error: 'canceled', usage: { ...USAGE, costUsd: 0.007 } })
+    return { stopped: true, usage: { ...USAGE, costUsd: 0.007 } }
+  })
+  await shareAiConnection(app, c.members.A.owner, A)
+  return world
+}

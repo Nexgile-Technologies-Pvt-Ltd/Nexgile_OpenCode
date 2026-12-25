@@ -13,7 +13,7 @@
  * - or `exempt: '<reason>'` when the route holds no organisation data (public routes, the caller's own session).
  * `setup` runs before every call, so each call has fresh data (an open invitation to revoke, a new slug to create).
  */
-import type { OrgTx } from '@nexgile/db'
+import { createJobQueue, type OrgTx } from '@nexgile/db'
 import { createHash } from 'node:crypto'
 import { currentLegalVersion, DEFAULT_APPROVAL_POLICY, PERSONAL_DATA_KINDS, type RouteId } from '@nexgile/platform-client'
 import { INVITATION_TTL_MS, newInvitationToken } from '../src/modules/orgs/invitation-token.ts'
@@ -71,6 +71,7 @@ import { insertExport, insertImport, updateExport } from '../src/specs/repo-sync
 import { retirementTelling } from '../src/specs/retirement/routes.ts'
 import { approversOf, dayOf, decideRetirement, planRetirement } from '../src/specs/retirement/service.ts'
 import { currentPlan } from '../src/specs/retirement/store.ts'
+import { createProject as createStudioProject, saveVersion as saveStudioVersion, type StudioActor, type StudioEnv } from '../src/studio/projects/service.ts'
 import { addKnowledgeFile } from './helpers/knowledge-file.ts'
 import { issueTestGrant } from './helpers/oauth.ts'
 import { guardedValue } from './helpers/secret-guard.ts'
@@ -3422,16 +3423,25 @@ function librarySkillFixture(make: (skillId: string, orgId: string) => { params:
   }
 }
 
-/** STU-2: a project of A in Studio with two versions, made through the API. */
+/**
+ * STU-2: a project of A in Studio with two versions. Without requests: one person may make 60 projects in a minute, and each route here
+ * needs one for each role.
+ */
 async function aStudioProject(ctx: TwoOrgContext): Promise<{ projectId: string; ids: string[] }> {
   const title = `a-secret-studio-project-${++n}`
-  // One person may make 60 projects in a minute, and each route here needs one for each role
-  const { owner, admin, editor } = ctx.members.A
-  const maker = [owner, admin, editor][n % 3]!
-  const path = `/api/v1/orgs/${A(ctx)}/studio/projects`
-  const made = await ctx.world.call(maker, 'POST', path, { title, files: [{ path: 'agents/secret-of-a.yaml', content: 'id: secret-of-a\n' }] })
-  const projectId = made.body.id as string
-  await ctx.world.call(maker, 'POST', `${path}/${projectId}/versions`, { base: 1, message: 'a secret sentence of A', files: [{ path: 'agents/secret-of-a.yaml', content: 'id: secret-of-a # again\n' }] })
+  const { userId } = ctx.members.A.editor
+  const env: StudioEnv = { audit: ctx.world.deps.auditSink, now: () => ctx.world.clock.now, queue: createJobQueue(ctx.world.t.db) }
+  const actor: StudioActor = { userId, audit: { type: 'user', id: userId }, meta: { requestId: 'isolation', ip: null, userAgent: null } }
+  const file = (content: string) => [{ path: 'agents/secret-of-a.yaml', content }]
+  const { id: projectId } = await ctx.world.t.db.withOrg(
+    ctx.orgA.id,
+    async (tx) => {
+      const made = await createStudioProject(env, tx, actor, { title, description: '', files: file('id: secret-of-a\n'), message: '' })
+      await saveStudioVersion(env, tx, actor, made.id, { base: 1, message: 'a secret sentence of A', files: file('id: secret-of-a # again\n'), deleted: [] })
+      return made
+    },
+    { userId },
+  )
   return { projectId, ids: [projectId, title, 'secret-of-a', 'a secret sentence of A'] }
 }
 
@@ -3486,6 +3496,34 @@ function studioTestsFixture(request: { ofCase?: true; ofSet?: true; query?: Reco
         ...(request.body !== undefined && { body: request.body }),
       })
       return { input: make(A(ctx)), ids: [...p.ids, id, title, caseId, 'a-secret-rule', 'a secret input of A', '5e'.repeat(32)], mixed: make(B(ctx)) }
+    },
+  }
+}
+
+/** STU-3: a fixture of a route of a chat with Studio's assistant, which A's owner had about a project of A and which proposes a file. */
+function studioChatFixture(request: { body?: unknown } = {}): IsolationFixture {
+  return {
+    setup: async (ctx) => {
+      const p = await aStudioProject(ctx)
+      const [chatId, questionId, answerId] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()]
+      const owner = ctx.members.A.owner.userId
+      const words = ['A secret question for Studio', 'A secret answer of Studio', 'A secret summary of Studio', 'agents/secret-draft.yaml']
+      await ctx.world.t.db.withOrg(
+        ctx.orgA.id,
+        async (tx) => {
+          await tx.named('test.studio_chat')`insert into studio_chats (id, org_id, project_id, user_id, title) values (${chatId}, ${tx.orgId}, ${p.projectId}, ${owner}, ${words[0]!})`
+          await tx.named('test.studio_chat_messages')`
+            insert into studio_chat_messages (id, org_id, chat_id, role, text, status, max_cost_usd, cost_usd, finished_at)
+            values (${questionId}, ${tx.orgId}, ${chatId}, 'person', ${words[0]!}, 'done', null, null, null),
+                   (${answerId}, ${tx.orgId}, ${chatId}, 'assistant', ${words[1]!}, 'done', 0.5, 0.01, now())`
+          await tx.named('test.studio_draft')`
+            insert into studio_drafts (org_id, chat_id, base_version, revision, summary, files)
+            values (${tx.orgId}, ${chatId}, 2, 1, ${words[2]!}, ${JSON.stringify([[words[3], 'id: secret-draft\n']])}::text::jsonb)`
+        },
+        { userId: owner },
+      )
+      const make = (orgId: string): FixtureRequest => ({ params: { orgId, projectId: p.projectId, chatId }, ...(request.body !== undefined && { body: request.body }) })
+      return { input: make(A(ctx)), ids: [...p.ids, chatId, questionId, answerId, ...words, 'secret-draft'], mixed: make(B(ctx)) }
     },
   }
 }
@@ -5695,6 +5733,17 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'studio.versions.package': studioProjectFixture({ params: { version: '1' } }),
   'studio.versions.restore': studioProjectFixture({ params: { version: '1' }, body: { base: 2 } }),
   'studio.versions.compare': studioProjectFixture({ query: { from: '1', to: '2' } }),
+  // STU-3: a chat about a project of A, which is private to A's owner
+  'studio.assistant.get': studioProjectFixture(),
+  'studio.assistant.start': studioProjectFixture({ body: { text: 'What does it do?' } }),
+  'studio.assistant.chat': studioChatFixture(),
+  'studio.assistant.send': studioChatFixture({ body: { text: 'And then?' } }),
+  'studio.assistant.events': studioChatFixture(),
+  'studio.assistant.stop': studioChatFixture(),
+  'studio.assistant.delete': studioChatFixture(),
+  'studio.assistant.draft': studioChatFixture(),
+  'studio.assistant.accept': studioChatFixture({ body: { revision: 1 } }),
+  'studio.assistant.refuse': studioChatFixture({ body: { revision: 1 } }),
   // ONT-6: the business map of a project of A
   'studio.git.get': studioGitFixture(),
   'studio.git.connect': studioGitFixture({ connect: true }),

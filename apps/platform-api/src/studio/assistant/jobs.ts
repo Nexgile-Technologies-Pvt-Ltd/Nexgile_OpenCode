@@ -1,0 +1,56 @@
+/**
+ * The jobs of Studio's assistant (STU-3): an answer whose server went away is ended (`studio.assistant.watchdog`, one for each answer), and
+ * chats go for good (`studio.assistant.purge`, daily): a deleted one a day later, and one that nobody used for as long as a chat of Specs
+ * may lie (`SPECS_AGENT_CHAT_RETENTION_DAYS`). What a person accepted is in the versions of the project and stays.
+ */
+import type { Db } from '@nexgile/db'
+import { STUDIO_ASSISTANT_LIMITS as L } from '@nexgile/platform-client'
+import type { JobRegistry } from '../../jobs/registry.ts'
+import { finish, STUDIO_WATCHDOG_JOB, type AssistantEnv } from './service.ts'
+import { purgeChats } from './store.ts'
+
+export const STUDIO_CHAT_PURGE_JOB = 'studio.assistant.purge'
+const BATCH = 500
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+export async function purgeAssistantChats(db: Db, nowMs: number, retentionDays: number): Promise<number> {
+  const due = { deletedBefore: new Date(nowMs - L.deletedHours * 3_600_000), unusedBefore: new Date(nowMs - retentionDays * 86_400_000) }
+  let gone = 0
+  for (;;) {
+    const orgs = await db.system(
+      'retention.sweep',
+      (tx) => tx.named('studio.assistant.purge_due')<{ orgId: string }>`
+        select distinct org_id as "orgId" from studio_chats where deleted_at < ${due.deletedBefore} or updated_at < ${due.unusedBefore} limit ${BATCH}`,
+      { name: 'studio.assistant.purge_due' },
+    )
+    let round = 0
+    for (const { orgId } of orgs) {
+      for (let some = BATCH; some === BATCH; round += some) some = await db.withOrg(orgId, (tx) => purgeChats(tx, due, BATCH), { name: 'studio.assistant.purge' })
+    }
+    gone += round
+    if (orgs.length < BATCH || round === 0) return gone
+  }
+}
+
+export function registerStudioAssistantJobs(registry: JobRegistry, retentionDays: number, env: () => AssistantEnv): void {
+  if (registry.has(STUDIO_WATCHDOG_JOB)) return
+  registry.register(STUDIO_WATCHDOG_JOB, {
+    samplePayload: { messageId: '01a2273d-97a2-7000-9e62-918f72541c99' },
+    maxAttempts: 3,
+    async handler(payload, ctx) {
+      const messageId = String(payload.messageId ?? '')
+      if (!ctx.orgId || !UUID.test(messageId)) return
+      const ended = await finish(env(), ctx.orgId, messageId, { status: 'failed', errorCode: 'lost' })
+      if (ended) ctx.log.warn('Studio assistant: an answer was ended because the instance that wrote it went away', { event: 'studio.assistant.lost', org_id: ctx.orgId, chat_id: ended.chatId, message_id: messageId })
+    },
+  })
+  registry.register(STUDIO_CHAT_PURGE_JOB, {
+    samplePayload: {},
+    schedule: { everySeconds: 86_400 },
+    maxAttempts: 3,
+    async handler(_payload, ctx) {
+      const deleted = await purgeAssistantChats(ctx.db, ctx.now().getTime(), retentionDays)
+      ctx.log.info("Old chats with Studio's assistant are gone", { event: STUDIO_CHAT_PURGE_JOB, deleted })
+    },
+  })
+}

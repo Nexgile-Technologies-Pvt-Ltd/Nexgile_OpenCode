@@ -345,6 +345,7 @@ export interface HttpMetrics {
   specsAgentChatTurnSeconds: Histogram
   specsAgentChatCost: Histogram
   specsAgentChatSseConnections: Gauge
+  studioAssistantSseConnections: Gauge
   /** SAG-09: proposals of Ask the agent answers a person applied, by kind (suggestion, work_items). */
   specsAgentChatProposalsApplied: Counter
   specsAgentChatToolsUnreachable: Counter
@@ -632,6 +633,7 @@ export function createHttpMetrics(registry = new MetricsRegistry()): HttpMetrics
     specsAgentChatTurnSeconds: registry.histogram('specs_agent_chat_turn_seconds', "Seconds from a person's message to the end of the answer (SAG-09).", [], AGENT_CHAT_TURN_BUCKETS),
     specsAgentChatCost: registry.histogram('specs_agent_chat_cost_usd', 'US dollars an Ask the agent turn cost, when the runner reported it (SAG-09).', [], AGENT_JOB_COST_BUCKETS),
     specsAgentChatSseConnections: registry.gauge('specs_agent_chat_sse_connections', 'Ask the agent event streams open on this instance (SAG-09).'),
+    studioAssistantSseConnections: registry.gauge('studio_assistant_sse_connections', "Event streams of Studio's assistant open on this instance (STU-3)."),
     specsAgentChatProposalsApplied: registry.counter('specs_agent_chat_proposals_applied_total', 'Proposals of Ask the agent answers a person applied, by kind (suggestion, work_items; SAG-09; document, rename, move, delete: AGT-2.2).', ['kind']),
     specsAgentChatToolsUnreachable: registry.counter('specs_agent_chat_tools_unreachable_total', 'Ask the agent turns that ended without the Specs MCP tools (the egress host or /mcp is broken; SAG-09).'),
     specsStatusProposals: registry.counter('specs_status_proposals_total', 'Status proposals of agent checks against code, by state: open when made, then accepted, rejected or stale when decided (SAG-08).', ['state']),

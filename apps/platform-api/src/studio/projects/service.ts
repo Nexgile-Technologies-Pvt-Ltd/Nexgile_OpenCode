@@ -223,7 +223,7 @@ function refuseConflict(details: StudioSaveConflict): never {
   throw new ApiError('conflict', details.reason === 'newer_version' ? 'Somebody saved a newer version.' : 'Somebody else changed the same place.', { details })
 }
 
-function conflictJson(conflict: Conflict): StudioConflict {
+export function conflictJson(conflict: Conflict): StudioConflict {
   const { file, path, what } = conflict
   const values = { ...('base' in conflict && { base: conflict.base }), ...('theirs' in conflict && { theirs: conflict.theirs }), ...('mine' in conflict && { mine: conflict.mine }) }
   const long = Object.values(values).some((value) => (typeof value === 'string' ? value : JSON.stringify(value) ?? '').length > L.conflictValueChars)

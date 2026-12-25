@@ -6061,6 +6061,28 @@ export const AUDIT_ACTIONS = {
     description: 'A person stopped a try or a test run that a Runtime had not ended.',
     sample: { kind: 'tests', orderId: '01934f5e-7a1b-7c3d-8e9f-000000000f01' },
   },
+  // STU-3: ids, counts and cost, and never a word of the chat or of a file
+  'studio.assistant.answered': {
+    targetType: 'studio_project',
+    details: z.strictObject({
+      chatId: Uuid,
+      messageId: Uuid,
+      status: z.enum(['done', 'failed', 'canceled']),
+      errorCode: z.string().max(60).optional(),
+      costUsd: z.number().min(0).optional(),
+      rounds: z.number().int().min(0),
+      questions: z.number().int().min(0),
+      durationMs: z.number().int().min(0),
+    }),
+    description: "An answer of Studio's assistant ended: done, failed or stopped, with what it cost, how often it proposed files and how many questions it asked. Nothing of the project changes by it: what the person accepts is a version of its own (`studio.version.saved`).",
+    sample: { chatId: '01934f5e-7a1b-7c3d-8e9f-000000001001', messageId: '01934f5e-7a1b-7c3d-8e9f-000000001002', status: 'done', costUsd: 0.4321, rounds: 2, questions: 0, durationMs: 48000 },
+  },
+  'studio.assistant.chat_deleted': {
+    targetType: 'studio_project',
+    details: z.strictObject({ chatId: Uuid, messages: z.number().int().min(0) }),
+    description: "A person deleted a chat of theirs with Studio's assistant, together with the draft in it. It is gone for good a day later.",
+    sample: { chatId: '01934f5e-7a1b-7c3d-8e9f-000000001001', messages: 6 },
+  },
 } as const satisfies Record<string, AuditActionSpec>
 
 export type AuditAction = keyof typeof AUDIT_ACTIONS

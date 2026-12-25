@@ -65,6 +65,7 @@ const NO_LIMIT = 'Only a person may set a limit to "none", by hand and with a re
 
 /** The text as it is kept, or why it is not. `before` is the file in the project's version. */
 function take(path: string, content: string, before: string | undefined): { content: string } | { refused: Refused[] } {
+  if (!content.isWellFormed() || content.includes('\0')) return { refused: [{ file: path, message: 'This is not a text: it has a character that no text has.' }] }
   const unreadable = unreadableBecause(path, encoder.encode(content))
   if (unreadable.length > 0) return { refused: unreadable.map(({ line, message }) => ({ file: path, ...(line !== undefined && { line }), message })) }
   const part = partOfPath(path)!.part

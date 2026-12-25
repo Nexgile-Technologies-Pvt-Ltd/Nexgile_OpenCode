@@ -24,7 +24,7 @@ function readerOf(ctx: McpToolContext, orgId: string) {
 
 /** Notes the files whose words a tool gave. Another organisation's files than the answer's own are not kept with it. */
 export async function noteGiven(deps: McpToolDeps, ctx: McpToolContext, fileIds: readonly string[]): Promise<void> {
-  if (fileIds.length === 0 || ctx.testTurn || ctx.programTurn) return
+  if (fileIds.length === 0 || ctx.testTurn || ctx.programTurn || ctx.studioTurn) return
   const orgId = (ctx.agentTurn ?? ctx.agentJob)?.orgId
   if (!orgId) {
     // TRC-9: a connected program: what it writes later may rest on them

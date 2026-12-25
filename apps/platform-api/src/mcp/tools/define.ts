@@ -34,6 +34,7 @@ import { withRequestId } from '../idempotency.ts'
 import { keptByLabel, noteGiven } from '../kept-files.ts'
 import type { McpStore } from '../store.ts'
 import { programTurnKeyOf, type ProgramTurnRef } from '../program-turn.ts'
+import type { StudioTurnRef } from '../studio-turn.ts'
 import { testTurnKeyOf, type TestTurnRef } from '../test-turn.ts'
 import { tryOut } from './trial.ts'
 
@@ -65,6 +66,8 @@ export interface McpToolContext {
   testTurn?: TestTurnRef | null
   /** DBR-10: the session of a `nexgile-specs-agent` token bound to one (program-turn.ts); absent otherwise. */
   programTurn?: ProgramTurnRef | null
+  /** STU-3: the answer of Studio's assistant that a `nexgile-specs-agent` token is bound to (studio-turn.ts); absent otherwise. */
+  studioTurn?: StudioTurnRef | null
   /** TRC-8: the agent job of a `nexgile-specs-agent` token bound to one; absent otherwise. */
   agentJob?: AgentJobRef | null
   /** Records each finished call (audit event, metrics, log); absent in tests that need none. */
@@ -89,8 +92,8 @@ export const modelOfCall = (ctx: Pick<McpToolContext, 'agentTurn' | 'agentJob'>)
  * whose answer, job, test run or session an agent's token was issued for. What a person may read in another organisation
  * does not go to the AI connection of this one, and no tool has to ask an answer's agent which organisation it means.
  */
-export const callOrgOf = (ctx: Pick<McpToolContext, 'principal' | 'agentTurn' | 'agentJob' | 'testTurn' | 'programTurn'>): string | null =>
-  tokenOrgOf(ctx.principal) ?? (ctx.agentTurn ?? ctx.agentJob ?? ctx.testTurn ?? ctx.programTurn)?.orgId ?? null
+export const callOrgOf = (ctx: Pick<McpToolContext, 'principal' | 'agentTurn' | 'agentJob' | 'testTurn' | 'programTurn' | 'studioTurn'>): string | null =>
+  tokenOrgOf(ctx.principal) ?? (ctx.agentTurn ?? ctx.agentJob ?? ctx.testTurn ?? ctx.programTurn ?? ctx.studioTurn)?.orgId ?? null
 
 /** What `holdCall` answers: the pending call's id and expiry, or why it could not be kept. */
 export type HeldCallAnswer = { kind: 'held'; id: string; expiresAt: Date; message: string } | { kind: 'refused'; message: string }
