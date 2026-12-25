@@ -104,6 +104,7 @@ has nothing of the real work:
   a file, a variable or a key service, and not from an administrator in the Console, because the tests do not have that database.
 - **The models of the area,** with the roles `reserve` and `judge` when it has them. They cost as in the real work: each case runs three times,
   as often with the release before and with the reserve, and [one agent alone](teams.md) runs them too in the place of a team.
+  Nothing in the Runtime limits the money of a day, so give the area a key of its own, with a limit at the provider.
 - **One run after the other** in each program of the Runtime, and each needs as much memory as a second Runtime.
 - **When the program ends, so do the tests.** The next program begins them again.
 
@@ -172,7 +173,7 @@ run `studio leave` in the copy.
 
 - **Tests.** `runtimes.integration.ts` has a made-up Runtime and every refusal. `real-runtime.integration.ts` starts real programs behind the
   proxy of a made-up company, lets them work a day with Studio and a day without it, and searches every byte that arrived for the words of
-  the work. It needs `openssl`.
+  the work. It also runs the tests of a draft, stops them, and kills the program in the middle. It needs `openssl`.
 
 ```sh
 TEST_DATABASE_URL=postgres://postgres@127.0.0.1:5433/postgres bun run test:platform studio/runtimes
