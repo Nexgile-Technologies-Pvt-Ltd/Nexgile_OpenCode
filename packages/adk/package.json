@@ -1,0 +1,22 @@
+{
+  "name": "@nexgile/adk",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The Nexgile ADK for TypeScript: describe an agent package in code. It describes and runs nothing.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "bun test src",
+    "lint": "eslint src/"
+  },
+  "dependencies": {
+    "@nexgile/agent-ontology": "workspace:*",
+    "@nexgile/agent-spec": "workspace:*"
+  }
+}

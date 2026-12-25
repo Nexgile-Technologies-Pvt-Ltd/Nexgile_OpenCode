@@ -1,0 +1,21 @@
+{
+  "name": "@nexgile/agent-ontology",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The business map: objects, links, rules and actions, drafted from databases, services and documents, and tested on data.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "bun test src",
+    "lint": "eslint src/"
+  },
+  "dependencies": {
+    "@nexgile/agent-spec": "workspace:*"
+  }
+}

@@ -71,7 +71,7 @@ to `main` a group of its own commit and runs every one of them.
   i18n lints.
 - **`lint`** (Ubuntu, 15 minutes): `bun run lint` (`lint:electron`,
   `lint:app-ui`, `lint:shared`, `lint:ui` and `lint:platform`, which lints the
-  eight cloud and specs packages, four with [`eslint.platform.mjs`](../eslint.platform.mjs);
+  cloud, specs and agent Runtime packages, most with [`eslint.platform.mjs`](../eslint.platform.mjs);
   `apps/platform-api`, `packages/db` and `packages/platform-client` use
   `packages/shared`'s config instead, and `apps/web` the desktop renderer's, as `packages/app-ui` does).
   An error fails the job; the error and warning counts go to the job summary.
@@ -755,7 +755,7 @@ OPS-05 adds the five scan jobs of Security: `Security / sast`,
 `Security / custom-rules`, `Security / dependencies`, `Security / secrets` and
 `Security / workflows` (OPS-05 leaves `iac` advisory).
 OPS-14 adds `Cloud CI / licenses` (`bun run licenses:check`: every package of
-the web app, the API image and the runner image against
+the web app, the API image, the runner image, the relay and the agent Runtime against
 `scripts/licenses/policy.json`).
 
 ## Owner actions

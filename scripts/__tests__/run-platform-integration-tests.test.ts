@@ -16,14 +16,15 @@ async function run(env: Record<string, string>, args: string[] = []) {
 }
 
 describe('test:platform runner', () => {
-  test('searches packages/db and apps/platform-api', () => {
-    expect(PLATFORM_TEST_FOLDERS).toEqual(['packages/db', 'apps/platform-api', 'infra/dr', 'scripts/deploy'])
+  test('searches packages/db, the agent Runtime and apps/platform-api', () => {
+    expect(PLATFORM_TEST_FOLDERS).toEqual(['packages/db', 'packages/agent-runtime', 'apps/agent-runtime', 'apps/platform-api', 'infra/dr', 'scripts/deploy'])
   })
 
   test('finds the integration test files, sorted, and nothing else', () => {
     const files = findIntegrationTests()
     expect(files).toContain('packages/db/test/rls.integration.ts')
     expect(files).toContain('packages/db/test/migrate.integration.ts')
+    expect(files).toContain('packages/agent-runtime/src/__tests__/postgres.integration.ts')
     expect(files.every((f) => f.endsWith('.integration.ts'))).toBe(true)
     expect(files.some((f) => f.includes('node_modules'))).toBe(false)
     expect([...files].sort()).toEqual(files)

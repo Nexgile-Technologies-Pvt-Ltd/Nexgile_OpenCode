@@ -30,13 +30,19 @@ ENV ELECTRON_SKIP_BINARY_DOWNLOAD=1
 COPY package.json bun.lock bunfig.toml ./
 # The dependency patches bun.lock names (patchedDependencies): bun install refuses to run without them
 COPY patches/ patches/
+COPY apps/agent-console/package.json apps/agent-console/
+COPY apps/agent-runtime/package.json apps/agent-runtime/
 COPY apps/cli/package.json apps/cli/
 COPY apps/cloud-runner/package.json apps/cloud-runner/
 COPY apps/electron/package.json apps/electron/
 COPY apps/platform-api/package.json apps/platform-api/
 COPY apps/relay/package.json apps/relay/
 COPY apps/web/package.json apps/web/
+COPY packages/adk/package.json packages/adk/
+COPY packages/agent-ontology/package.json packages/agent-ontology/
 COPY packages/agent-resources/package.json packages/agent-resources/
+COPY packages/agent-runtime/package.json packages/agent-runtime/
+COPY packages/agent-spec/package.json packages/agent-spec/
 COPY packages/app-ui/package.json packages/app-ui/
 COPY packages/browser-host/package.json packages/browser-host/
 COPY packages/code-graph/package.json packages/code-graph/

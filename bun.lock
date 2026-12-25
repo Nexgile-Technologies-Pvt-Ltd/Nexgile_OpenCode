@@ -124,6 +124,28 @@
         "@img/sharp-linux-x64": "0.34.5",
       },
     },
+    "apps/agent-console": {
+      "name": "@nexgile/agent-console",
+      "version": "0.0.0",
+      "dependencies": {
+        "@nexgile/agent-spec": "workspace:*",
+        "react": "^18.3.1",
+        "react-dom": "^18.3.1",
+      },
+      "devDependencies": {
+        "@nexgile/agent-runtime": "workspace:*",
+      },
+    },
+    "apps/agent-runtime": {
+      "name": "@nexgile/agent-runtime-server",
+      "version": "0.0.0",
+      "dependencies": {
+        "@nexgile/agent-ontology": "workspace:*",
+        "@nexgile/agent-runtime": "workspace:*",
+        "@nexgile/agent-spec": "workspace:*",
+        "@nexgile/db": "workspace:*",
+      },
+    },
     "apps/cli": {
       "name": "@nexgile/cli",
       "version": "0.15.11",
@@ -335,9 +357,40 @@
         "fflate": "^0.8.2",
       },
     },
+    "packages/adk": {
+      "name": "@nexgile/adk",
+      "version": "0.0.0",
+      "dependencies": {
+        "@nexgile/agent-ontology": "workspace:*",
+        "@nexgile/agent-spec": "workspace:*",
+      },
+    },
+    "packages/agent-ontology": {
+      "name": "@nexgile/agent-ontology",
+      "version": "0.0.0",
+      "dependencies": {
+        "@nexgile/agent-spec": "workspace:*",
+      },
+    },
     "packages/agent-resources": {
       "name": "@nexgile/agent-resources",
       "version": "0.15.11",
+    },
+    "packages/agent-runtime": {
+      "name": "@nexgile/agent-runtime",
+      "version": "0.0.0",
+      "dependencies": {
+        "@nexgile/agent-ontology": "workspace:*",
+        "@nexgile/agent-spec": "workspace:*",
+        "@nexgile/db": "workspace:*",
+      },
+    },
+    "packages/agent-spec": {
+      "name": "@nexgile/agent-spec",
+      "version": "0.0.0",
+      "dependencies": {
+        "zod": "4.6.7",
+      },
     },
     "packages/app-ui": {
       "name": "@nexgile/app-ui",
@@ -1253,7 +1306,19 @@
 
     "@nexgile-technologies-pvt-ltd/nxgraph": ["@nexgile-technologies-pvt-ltd/nxgraph@./vendor/nxgraph-2.13.2-dc64600a.tgz", { "dependencies": { "ignore": "^7.0.5", "jsonc-parser": "^3.3.1", "picomatch": "^4.0.3", "web-tree-sitter": "^0.25.3" } }, "sha512-Y1yNjxn0j0Bg7v5+EWRRB/W50ikGfml8++3d5oHt5+RvuY1ZQpjz3f7Vn0ifxSBVHgFp7x0FWnSZPJGxXHLIcQ=="],
 
+    "@nexgile/adk": ["@nexgile/adk@workspace:packages/adk"],
+
+    "@nexgile/agent-console": ["@nexgile/agent-console@workspace:apps/agent-console"],
+
+    "@nexgile/agent-ontology": ["@nexgile/agent-ontology@workspace:packages/agent-ontology"],
+
     "@nexgile/agent-resources": ["@nexgile/agent-resources@workspace:packages/agent-resources"],
+
+    "@nexgile/agent-runtime": ["@nexgile/agent-runtime@workspace:packages/agent-runtime"],
+
+    "@nexgile/agent-runtime-server": ["@nexgile/agent-runtime-server@workspace:apps/agent-runtime"],
+
+    "@nexgile/agent-spec": ["@nexgile/agent-spec@workspace:packages/agent-spec"],
 
     "@nexgile/app-ui": ["@nexgile/app-ui@workspace:packages/app-ui"],
 

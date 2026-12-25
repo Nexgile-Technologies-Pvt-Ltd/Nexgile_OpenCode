@@ -357,6 +357,8 @@ Nexgile_OpenCode/
 │   ├── web/                   # Products 2 and 3: browser client (scaffold)
 │   ├── cloud-runner/          # Product 2: agent host per cloud workspace (scaffold)
 │   ├── platform-api/          # Products 2 and 3: control plane, specs service, MCP endpoint (scaffold)
+│   ├── agent-runtime/         # The agent Runtime as a program, for a customer's own cloud (scaffold)
+│   ├── agent-console/         # The Runtime's Console: approvals, live runs, stop button (scaffold)
 │   └── cli/                   # Internal test tool
 ├── packages/
 │   ├── app-ui/                # The app's screens, shared by desktop and web
@@ -376,7 +378,11 @@ Nexgile_OpenCode/
 │   ├── browser-host/          # Browser tools on headless Chromium for cloud runners (scaffold)
 │   ├── platform-client/       # Typed client of platform-api (scaffold)
 │   ├── db/                    # Control-plane and specs schema and migrations (scaffold)
-│   └── spec-model/            # Pure spec types and grammar (scaffold)
+│   ├── spec-model/            # Pure spec types and grammar (scaffold)
+│   ├── agent-spec/            # The agent package: files, schemas, checks, signature; pure (scaffold)
+│   ├── agent-ontology/        # The business map: objects, links, rules and actions; pure (scaffold)
+│   ├── agent-runtime/         # The Runtime's library: engine, gateway, ledger, approvals (scaffold)
+│   └── adk/                   # The developer kit for TypeScript (scaffold)
 └── infra/                     # Cloud deployment files (scaffold)
 ```
 

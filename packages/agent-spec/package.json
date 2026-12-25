@@ -1,0 +1,21 @@
+{
+  "name": "@nexgile/agent-spec",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The agent package: its files, their schemas, checks, compiler and signature. Pure: it runs in a browser, in Node.js and in Bun.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "bun test src",
+    "lint": "eslint src/"
+  },
+  "dependencies": {
+    "zod": "4.6.7"
+  }
+}

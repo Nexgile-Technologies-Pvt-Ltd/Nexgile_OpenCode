@@ -189,7 +189,7 @@ describe('the command line (bun run licenses:check)', () => {
     expect(out).toContain('✓ THIRD_PARTY_LICENSES.txt and 3 notice files written')
     expect(readFileSync(join(root, 'out', 'licenses', 'NOTICE'), 'utf8')).toBe('Fixture NOTICE\n')
     expect(() => parseCliArgs(['--entry', 'apps/web', '--entry', 'apps/platform-api', '--out', 'x'])).toThrow('--out takes one --entry')
-    expect(() => parseCliArgs([])).toThrow('Name the app with --entry (apps/electron, apps/platform-api, apps/cloud-runner, apps/relay, apps/web)')
+    expect(() => parseCliArgs([])).toThrow('Name the app with --entry (apps/electron, apps/platform-api, apps/cloud-runner, apps/relay, apps/agent-runtime, apps/agent-console, apps/web)')
     const unknown = run(['--entry', 'apps/cli'])
     expect(unknown.code).toBe(1)
     expect(unknown.out).toContain('--entry apps/cli: not an app this script lists')
@@ -197,9 +197,9 @@ describe('the command line (bun run licenses:check)', () => {
 })
 
 describe('the repository', () => {
-  it('has the root script licenses:check for the four cloud entries', () => {
+  it('has the root script licenses:check for the six cloud entries', () => {
     const pkg = JSON.parse(readFileSync(join(REPO_ROOT, 'package.json'), 'utf8')) as { scripts: Record<string, string> }
-    expect(pkg.scripts['licenses:check']).toBe('bun scripts/licenses/collect.ts --entry apps/web --entry apps/platform-api --entry apps/cloud-runner --entry apps/relay --check')
+    expect(pkg.scripts['licenses:check']).toBe('bun scripts/licenses/collect.ts --entry apps/web --entry apps/platform-api --entry apps/cloud-runner --entry apps/relay --entry apps/agent-runtime --entry apps/agent-console --check')
   })
 
   it("walks the folders each image's Dockerfile installs", () => {
@@ -213,7 +213,7 @@ describe('the repository', () => {
     expect(filters(readFileSync(join(REPO_ROOT, 'infra', 'Dockerfile.relay'), 'utf8'))).toEqual(CLOUD_ENTRIES['apps/relay']!.walk.map(filterOf).sort())
   })
 
-  it('passes the policy for the four cloud entries (bun run licenses:check), quickly', () => {
+  it('passes the policy for the six cloud entries (bun run licenses:check), quickly', () => {
     // The images are Linux. A Windows checkout installs sharp's Windows build, @img/sharp-win32-*, which carries
     // libvips inside it (Apache-2.0 AND LGPL-3.0-or-later); no image installs it, and the Linux build loads libvips
     // from @img/sharp-libvips-*, which policy.json covers (DSK-06).
@@ -222,8 +222,8 @@ describe('the repository', () => {
     for (const entry of Object.keys(CLOUD_ENTRIES)) {
       const result = collectCloudLicences({ entry, check: true })
       expect({ entry, errors: result.errors, failures: result.policy!.failures.filter(inAnImage) }).toEqual({ entry, errors: [], failures: [] })
-      // the relay (SRC-10) has two packages of its own and what those need
-      expect(result.entries.length).toBeGreaterThan(entry === 'apps/relay' ? 1 : 100)
+      // the relay (SRC-10) and the two agent programs (AFD-2) have few packages of their own and what those need
+      expect(result.entries.length).toBeGreaterThan(['apps/platform-api', 'apps/cloud-runner', 'apps/web'].includes(entry) ? 100 : 1)
     }
     // The issue's budget is 30 s for the script; the test gets the same, not the default 5 s (a full local run took 6.5 s)
     expect(performance.now() - started).toBeLessThan(30_000)

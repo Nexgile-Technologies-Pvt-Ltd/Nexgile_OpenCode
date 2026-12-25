@@ -27,9 +27,10 @@
  * `--require-approved` (release builds) also fails on an exception the owner has not approved yet.
  * Without `--out`, `--check` only checks and writes nothing.
  *
- * The cloud entries (OPS-14, #475): `--entry apps/platform-api`, `apps/cloud-runner`, `apps/web` and `apps/relay` (SRC-10).
+ * The cloud entries (OPS-14, #475): `--entry apps/platform-api`, `apps/cloud-runner`, `apps/web`, `apps/relay` (SRC-10),
+ * `apps/agent-runtime` and `apps/agent-console` (AFD-2).
  *
- *   bun scripts/licenses/collect.ts --entry apps/web --entry apps/platform-api --entry apps/cloud-runner --entry apps/relay --check
+ *   bun scripts/licenses/collect.ts --entry apps/web --entry apps/platform-api --entry apps/cloud-runner --entry apps/relay --entry apps/agent-runtime --entry apps/agent-console --check
  *   bun scripts/licenses/collect.ts --entry apps/platform-api --out /licenses     (infra/Dockerfile.api)
  *
  * An image's list is the production dependency tree of what its Dockerfile installs (CLOUD_ENTRIES); `--out` writes
@@ -917,6 +918,9 @@ export const CLOUD_ENTRIES: Record<string, CloudEntry> = {
   'apps/cloud-runner': { label: 'the cloud-runner image', walk: ['apps/cloud-runner', 'packages/pi-agent-server', '.'] },
   // SRC-10: the program (apps/relay/scripts/build.ts) and the image (infra/Dockerfile.relay) that a customer runs in their network
   'apps/relay': { label: 'the relay', walk: ['apps/relay'] },
+  // AFD-2: the agent Runtime, which a customer runs in their own cloud, and the Console, whose built files it serves
+  'apps/agent-runtime': { label: 'the agent Runtime', walk: ['apps/agent-runtime'] },
+  'apps/agent-console': { label: 'the agent Console', walk: ['apps/agent-console'] },
   'apps/web': { label: 'the web app', walk: ['apps/web'], bundleMeta: 'apps/web/dist/meta/web-bundle.json' },
 }
 
