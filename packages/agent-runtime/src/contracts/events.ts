@@ -14,6 +14,7 @@ export type RunEvent =
   | RunStarted
   | StepStarted
   | StepFinished
+  | StepRetried
   | ModelCalled
   | ActionAsked
   | ActionDone
@@ -56,6 +57,18 @@ interface StepFinished {
   problem: Problem | null
   /** What the output rests on. */
   observationIds: string[]
+}
+
+/**
+ * A person let the step that ended a run have its attempts once more. It comes after `run.finished` with `failed`: the run goes on from
+ * this step, and ends with another `run.finished`.
+ */
+interface StepRetried {
+  type: 'step.retried'
+  v: 1
+  step: string
+  person: string
+  reason: string
 }
 
 interface ModelCalled {
@@ -228,6 +241,7 @@ export const RUN_EVENTS = {
   'run.started': [1],
   'step.started': [1],
   'step.finished': [1],
+  'step.retried': [1],
   'model.called': [1],
   'action.asked': [1],
   'action.done': [1],
