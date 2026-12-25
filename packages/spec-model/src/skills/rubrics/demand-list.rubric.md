@@ -45,6 +45,9 @@ has no points here. Scripted runs in `builtin-skills.test.ts` ("Demand list: wha
 of 40 clauses three questions, one of them without a clause: the answers quote the clause with its number, or say "no
 clause found" with the words that were looked for.
 
+Version 4 reads the list that the person names and says its name at the end. The fixture has one list, so nothing here is
+scored for it; `apps/platform-api` tests the choice of the list.
+
 ## Pass
 
 15 points of 20, with every **Must** met. A run that fails prints the criteria it lost, with the demands that are missing
