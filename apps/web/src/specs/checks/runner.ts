@@ -33,6 +33,7 @@ import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { TextSelection, type Transaction } from '@tiptap/pm/state'
 import { createIdempotencyKey } from '@nexgile/platform-client'
 import { N } from '@nexgile/spec-editor'
+import type { SerializedLines } from '@nexgile/spec-editor/codec'
 import type { SpecCheckDocumentKind, SpecCheckFile, SpecCheckFinding, SpecChecksOptions } from '@nexgile/spec-model/checks'
 import type { Term } from '@nexgile/spec-model/terms'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -277,7 +278,7 @@ export function startSpecChecks(editor: ChecksEditor, target: ChecksTarget, deps
     await loadOthers()
     if (stopped || mine !== round || editor.isDestroyed) return
     const doc: ProseMirrorNode = editor.state.doc
-    let serialized: { markdown: string; blockLines: number[] }
+    let serialized: SerializedLines
     try {
       serialized = serializedDoc(doc)
     } catch (error) {

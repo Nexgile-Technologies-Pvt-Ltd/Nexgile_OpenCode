@@ -3,13 +3,17 @@
  * lines; the editor holds blocks. The run keeps the document it serialized and the line each top-level block starts on
  * (`serializeSpecDocWithLines`), so a finding's line names its top-level block. Inside that block (a list holds a line
  * per item) the line's text, without its Markdown marks, names the textblock; a finding about a part of the line (a
- * placeholder: a column and a length) is drawn on that part only, else on the whole textblock.
+ * placeholder: a column and a length) is drawn on that part only, else on the whole textblock. A task list gives the
+ * line of each of its lines, so a finding about a task's `_Requirements:_` line, which holds no text of its own, is
+ * drawn on that task's title.
  *
  * A finding whose line no block holds (a line past the end, a blank line between blocks) is listed in the Checks tab
  * without an underline. Placing reads the document of the run; the decorations are then mapped through the edits made
  * since (`CheckDecorations.ts`), so a result that arrives while someone types still lands on the right text.
  */
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
+import { N } from '@nexgile/spec-editor'
+import type { SerializedLines } from '@nexgile/spec-editor/codec'
 import type { SpecCheckFinding } from '@nexgile/spec-model/checks'
 
 export interface PlacedFinding extends SpecCheckFinding {
@@ -70,22 +74,42 @@ function countBefore(haystack: string, needle: string, end: number): number {
   return count
 }
 
-export interface PlacementInput {
+/** Its Markdown, the 0-based line each top-level block starts on (-1: none) and those of a task list's lines. */
+export interface PlacementInput extends SerializedLines {
   /** The document the run serialized. */
   doc: ProseMirrorNode
-  /** Its Markdown and the 0-based line each top-level block starts on (-1: none). */
-  markdown: string
-  blockLines: readonly number[]
+}
+
+interface PlacedBlock {
+  node: ProseMirrorNode
+  pos: number
+  line: number
+}
+
+/** The lines of a task list as blocks of their own; a line without text (`_Requirements: …_`) stands for its task. */
+function taskListBlocks(list: ProseMirrorNode, listPos: number, lines: readonly number[]): PlacedBlock[] {
+  const out: PlacedBlock[] = []
+  let task: PlacedBlock | null = null
+  list.forEach((node, offset, index) => {
+    const line = lines[index] ?? -1
+    if (line < 0) return
+    const block: PlacedBlock = { node, pos: listPos + 1 + offset, line }
+    if (node.type.name === N.specTaskItem) task = block
+    out.push(node.type.name === N.specMetaLine && task ? { ...(task as PlacedBlock), line } : block)
+  })
+  return out
 }
 
 /** Places the findings of one document (`file` the open document's kind) on `input.doc`. */
 export function placeFindings(findings: readonly SpecCheckFinding[], input: PlacementInput): PlacedFinding[] {
   const lines = input.markdown.split('\n').map((line) => line.replace(/\r$/, ''))
   if (lines[0]?.startsWith('\ufeff')) lines[0] = lines[0].slice(1)
-  const tops: Array<{ node: ProseMirrorNode; pos: number; line: number }> = []
+  const tops: PlacedBlock[] = []
   input.doc.forEach((node, offset, index) => {
     const line = input.blockLines[index] ?? -1
-    if (line >= 0) tops.push({ node, pos: offset, line })
+    const taskLines = input.taskLines?.get(index)
+    if (line >= 0 && taskLines) tops.push(...taskListBlocks(node, offset, taskLines))
+    else if (line >= 0) tops.push({ node, pos: offset, line })
   })
   const blockAt = (line0: number) => {
     let found: (typeof tops)[number] | null = null

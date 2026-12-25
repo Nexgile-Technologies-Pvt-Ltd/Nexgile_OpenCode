@@ -14,7 +14,7 @@ import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { Plugin, PluginKey, type EditorState, type Transaction } from '@tiptap/pm/state'
 import { Decoration, DecorationSet } from '@tiptap/pm/view'
 import type { SourceAnchor } from '@nexgile/spec-model/source-anchors'
-import { placeLines } from '../checks/placement'
+import { placeLines, type PlacementInput } from '../checks/placement'
 import { editMapping } from '../editor/edit-mapping'
 
 /** One place's mark: at the end of its line. */
@@ -159,7 +159,7 @@ function itemEnd(doc: ProseMirrorNode, pos: number): number {
 }
 
 /** Where `anchors` stand in the document they were read from (`markdown` and its line map); one whose line no block holds is left out. */
-export function placeAnchors(anchors: readonly SourceAnchor[], input: { doc: ProseMirrorNode; markdown: string; blockLines: readonly number[] }): PlacedAnchor[] {
+export function placeAnchors(anchors: readonly SourceAnchor[], input: PlacementInput): PlacedAnchor[] {
   const lines = placeLines(
     anchors.map((a) => a.line),
     input,

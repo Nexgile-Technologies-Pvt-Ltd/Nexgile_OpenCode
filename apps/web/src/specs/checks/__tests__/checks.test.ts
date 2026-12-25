@@ -118,6 +118,14 @@ describe('placing findings', () => {
     expect(placed.filter((f) => f.code === 'EARS_FORM').map((f) => textAt(state.doc, f.from, f.to))).toEqual(['the system should respond fast', 'the system should respond fast'])
   })
 
+  test('a finding about a task, or about its line of requirements, is on the title of that task', () => {
+    const tasks = ['# Implementation Plan', '', '- [ ] 1. Find the open files', '  - _Requirements: 1.1, 1.2_', '- [x] 2. Cancel', '  - a note', '  - _Requirements: 2.1, 9.9_', '- [ ] 3. Tidy up', '', 'After.', ''].join('\n')
+    const doc = specSchema('tasks').nodeFromJSON(parseSpecMarkdown(tasks, 'tasks').doc)
+    const about = (line: number) => ({ code: 'X', source: 'grammar' as const, severity: 'info' as const, file: 'tasks' as const, line, message: 'x' })
+    const placed = placeFindings([3, 4, 5, 6, 7, 8, 10].map(about), { doc, ...serializeSpecDocWithLines(doc) })
+    expect(placed.map((f) => textAt(doc, f.from, f.to))).toEqual(['Find the open files', 'Find the open files', 'Cancel', 'a note', 'Cancel', 'Tidy up', 'After.'])
+  })
+
   test('Unicode and right-to-left text: the placeholder after them is found', () => {
     const md = DOC.replace('4. IF <unwanted condition>', '4. IF «مرحبا» 你好 <unwanted condition>')
     const { placed, state } = checked(md)

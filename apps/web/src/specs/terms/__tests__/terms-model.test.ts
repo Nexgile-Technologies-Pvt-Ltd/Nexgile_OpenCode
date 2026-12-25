@@ -1,6 +1,6 @@
 /** DSI-4: the Terms tab without React: the fields, what is wrong with them, the list's rows, a decision, the refusals. */
 import { describe, expect, test } from 'bun:test'
-import { SPEC_TERM_LIMITS, type SpecTermWord } from '@nexgile/platform-client'
+import { SPEC_TERM_LIMITS, type SpecTerm, type SpecTermWord } from '@nexgile/platform-client'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import strings from '../../../../../../packages/shared/src/i18n/locales/en.json'

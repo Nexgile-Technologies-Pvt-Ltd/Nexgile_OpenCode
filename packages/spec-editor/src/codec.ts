@@ -132,17 +132,30 @@ export function serializeSpecDoc(doc: JSONContent | ProseMirrorNode, meta?: Part
   return serializeDocument(json, { eol: meta?.eol ?? derived!.eol, finalNewline: meta?.finalNewline ?? derived!.finalNewline })
 }
 
+/** What `serializeSpecDocWithLines` answers. */
+export interface SerializedLines {
+  markdown: string
+  blockLines: number[]
+  taskLines?: ReadonlyMap<number, readonly number[]>
+}
+
 /**
  * The Markdown of a document, and the line (0-based) each top-level block starts on in it, by the block's index in
  * the document (-1 for an empty paragraph, which writes no text). The checks (SPC-08) read findings by line and place
- * each on its block with these lines.
+ * each on its block with these lines. `taskLines` holds, by the index of a task list, the line each of its lines
+ * starts on: a task, its `_Requirements:_` line and its notes are lines of one block. It is left out without a task list.
  */
-export function serializeSpecDocWithLines(doc: JSONContent | ProseMirrorNode, meta?: Partial<SpecDocMeta>): { markdown: string; blockLines: number[] } {
+export function serializeSpecDocWithLines(doc: JSONContent | ProseMirrorNode, meta?: Partial<SpecDocMeta>): SerializedLines {
   const json = isProseMirrorNode(doc) ? (doc.toJSON() as JSONContent) : doc
   if (isSourceDoc(json)) return { markdown: writeSourceText(json), blockLines: [0] }
   const derived = meta?.eol !== undefined && meta.finalNewline !== undefined ? undefined : specDocMetaOf(json)
   const { markdown, lines } = serializeDocumentLines(json, { eol: meta?.eol ?? derived!.eol, finalNewline: meta?.finalNewline ?? derived!.finalNewline })
-  return { markdown, blockLines: (json.content ?? []).map((block) => lines.get(block) ?? -1) }
+  const blocks = json.content ?? []
+  const taskLines = new Map<number, number[]>()
+  blocks.forEach((block, index) => {
+    if (block.type === N.specTaskList) taskLines.set(index, (block.content ?? []).map((child) => lines.get(child) ?? -1))
+  })
+  return { markdown, blockLines: blocks.map((block) => lines.get(block) ?? -1), ...(taskLines.size > 0 ? { taskLines } : {}) }
 }
 
 function isProseMirrorNode(doc: unknown): doc is ProseMirrorNode {
