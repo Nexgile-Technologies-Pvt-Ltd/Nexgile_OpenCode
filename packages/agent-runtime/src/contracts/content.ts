@@ -101,7 +101,7 @@ export interface ContentAnswer<T extends Json = Json> {
 }
 
 export interface RevealedValue<T extends Json = Json> {
-  /** With the true values: for the business system alone, never for a record, a log or a model. */
+  /** With the true values: for a business system, a function of the package, or code that decides. Never for a record, a log or a model. */
   value: Checked<T>
   /** Where a value was put in, and the sign that stood there. This is what the record keeps. */
   revealed: Array<{ path: string; sign: string }>
@@ -123,8 +123,8 @@ export interface ContentChecks {
   check<T extends Json>(request: ContentRequest<T>, signal?: AbortSignal): Promise<ContentAnswer<T>>
 
   /**
-   * Puts the true values back in the place of their signs, for an action that needs them. Only the gateway calls it. A key or a token is
-   * not put back unless `kinds` names `secret`.
+   * Puts the true values back in the place of their signs, for an action that needs them, or for a condition or rule of a workflow, which
+   * decides about the value and not about its sign. Never for a model. A key or a token is not put back unless `kinds` names `secret`.
    *
    * - Repeat: the same result.
    * - Restart: the signs of a case stay.
