@@ -669,7 +669,8 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
 
   function downloadUrl(lib: LibraryState, item: Item, version: string): string {
     const auth = `${lib.id}|${item.id}|${version}|${now() + DOWNLOAD_LIFETIME_MS}`
-    return `${lib.site.address}/_layouts/15/download.aspx?UniqueId=${guidOf(item.id)}&Translate=false&tempauth=${b64(auth)}.${sign(auth)}`
+    // a header of HTTP holds no letter of another script
+    return `${new URL(lib.site.address).href}/_layouts/15/download.aspx?UniqueId=${guidOf(item.id)}&Translate=false&tempauth=${b64(auth)}.${sign(auth)}`
   }
 
   /** `$expand=listItem($expand=fields($select=…))`: the names of the list's columns; null without it. */

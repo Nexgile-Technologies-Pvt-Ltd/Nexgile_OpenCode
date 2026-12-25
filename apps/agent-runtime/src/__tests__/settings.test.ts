@@ -387,6 +387,10 @@ describe('the business systems of an area', () => {
         kind: servicenow
         settings: { url: https://acme.service-now.com, sign_in: { basic: { user: svc.agents } } }
         secret: { env: DESK_PASSWORD }
+      handbook:
+        kind: sharepoint
+        settings: { sites: [https://example.sharepoint.com/sites/handbook], sign_in: { person: { authorize_url: https://login.example.com/authorize, token_url: https://login.example.com/token, client_id: studio, scope: offline_access Sites.Read.All } } }
+        secret: { env: HANDBOOK_CLIENT }
 `
   const withThem = (change: (text: string) => string = (text) => text) => but('  sales:\n', `${change(CONNECTIONS)}  sales:\n`)
   const wrong = (from: string, to: string) => {
@@ -401,6 +405,10 @@ describe('the business systems of an area', () => {
       { name: 'stock', kind: 'sql', settings: { system: 'postgresql', host: 'stock.example.com', database: 'stock', user: 'agents' }, secret: { file: './stock-password' } },
       { name: 'search', kind: 'mcp', settings: { url: 'https://tools.example.com/mcp', sign_in: 'none' }, secret: null },
       { name: 'desk', kind: 'servicenow', settings: { url: 'https://acme.service-now.com', sign_in: { basic: { user: 'svc.agents' } } }, secret: { env: 'DESK_PASSWORD' } },
+      {
+        name: 'handbook', kind: 'sharepoint', secret: { env: 'HANDBOOK_CLIENT' },
+        settings: { url: 'https://graph.microsoft.com/v1.0', sites: ['https://example.sharepoint.com/sites/handbook'], sign_in: { person: { authorize_url: 'https://login.example.com/authorize', token_url: 'https://login.example.com/token', client_id: 'studio', scope: 'offline_access Sites.Read.All' } } },
+      },
     ])
     expect(sales!.connections).toEqual([])
     expect(read(withThem(() => '    connections:\n')).areas[0]!.connections).toEqual([])
@@ -409,8 +417,10 @@ describe('the business systems of an area', () => {
   const field = 'areas.finance.connections'
   test.each<[string, string, string, string, string]>([
     ['a name that no package can write', '      ledger:', '      Ledger:', `${field}.Ledger`, 'is not a name that can stand here'],
-    ['a kind that nobody speaks', 'kind: http', 'kind: soap', `${field}.ledger.kind`, 'http, mcp, servicenow or sql'],
-    ['no kind', '        kind: http\n', '', `${field}.ledger.kind`, 'http, mcp, servicenow or sql'],
+    ['a library without its site', 'sites: [https://example.sharepoint.com/sites/handbook]', 'sites: []', `${field}.handbook.settings.sites`, 'has to be 1 or more'],
+    ['documents that nobody may read', 'https://login.example.com/token, client_id: studio, scope: offline_access Sites.Read.All }', 'https://login.example.com/token, client_id: studio }', `${field}.handbook.settings.sign_in.person.scope`, 'Without a permission to read'],
+    ['a kind that nobody speaks', 'kind: http', 'kind: soap', `${field}.ledger.kind`, 'http, mcp, servicenow, sharepoint or sql'],
+    ['no kind', '        kind: http\n', '', `${field}.ledger.kind`, 'http, mcp, servicenow, sharepoint or sql'],
     ['no settings', '        settings: { url: https://tools.example.com/mcp, sign_in: none }\n', '', `${field}.search.settings`, 'is missing'],
     ['no address', 'url: https://ledger.example.com/api, ', '', `${field}.ledger.settings.url`, 'is missing'],
     ['a login in the address', 'https://ledger', 'https://clerk:hidden-word@ledger', `${field}.ledger.settings.url`, 'Take the name and the password out'],

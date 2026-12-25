@@ -54,15 +54,20 @@ export class Deadline {
   }
 
   /** Waits, unless the deadline ends before. */
-  async pause(ms: number): Promise<void> {
-    let timer: ReturnType<typeof setTimeout>
-    await this.within(new Promise<void>((resolve) => { timer = setTimeout(resolve, ms) })).finally(() => clearTimeout(timer))
+  pause(ms: number): Promise<void> {
+    return paused(ms, this.signal)
   }
 
   /** The result of work that knows no signal of its own. */
   within<T>(work: Promise<T>): Promise<T> {
     return within(work, this.signal)
   }
+}
+
+/** Waits, unless the signal comes before. */
+export async function paused(ms: number, signal: AbortSignal): Promise<void> {
+  let timer: ReturnType<typeof setTimeout>
+  await within(new Promise<void>((resolve) => { timer = setTimeout(resolve, ms) }), signal).finally(() => clearTimeout(timer))
 }
 
 /** The result of work that knows no signal of its own, or the reason of the signal when that comes first. */

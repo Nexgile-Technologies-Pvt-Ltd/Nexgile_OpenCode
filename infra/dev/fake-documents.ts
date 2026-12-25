@@ -552,7 +552,7 @@ function commandsOf(docs: FakeDocuments): Record<string, { takes: string; run(in
           else id = library.addFile(path, content, { published: i.publish })
         } else if (i.publish) library.publish(path)
         if (i.grants !== undefined) library.permissions(path, i.grants === null ? null : (i.grants as Input[]).map(grantOf))
-        for (const [column, value] of Object.entries(i.fields ?? {})) library.field(path, column, value)
+        for (const [column, value] of Object.entries((i.fields ?? {}) as Record<string, string | null>)) library.field(path, column, value)
         for (const [column, email] of Object.entries((i.people ?? {}) as Record<string, string | null>)) library.personField(path, column, email === null ? null : personOf(email))
         if (i.moveTo !== undefined) library.move(path, i.moveTo)
         else if (i.rename) library.rename(path, i.rename)
@@ -639,7 +639,7 @@ function commandsOf(docs: FakeDocuments): Record<string, { takes: string; run(in
         if (i.title !== undefined || i.body !== undefined) wiki.change(i.id, { title: i.title, body: i.body })
         if (i.status) wiki.status(i.id, i.status as PageStatus)
         if (i.label) wiki.label(i.id, i.label)
-        if (i.readers !== undefined) wiki.restrict(i.id, i.readers === null ? null : readersOf(i, i.readers))
+        if (i.readers !== undefined) wiki.restrict(i.id, i.readers === null ? null : (readersOf(i, i.readers) as Parameters<typeof wiki.restrict>[1]))
         if (i.attach) wiki.attach(i.id, i.attach.name, contentIn(i.attach.content))
         if (i.remove) wiki.remove(i.id)
         return { id: i.id }
@@ -1077,8 +1077,10 @@ async function main(): Promise<void> {
     await docs.server.stop()
     process.exit(0)
   }
-  process.on('SIGINT', stop)
-  process.on('SIGTERM', stop)
+  // the types of Bun know only their own event
+  const signals = process as unknown as { on(event: 'SIGINT' | 'SIGTERM', listener: () => void): void }
+  signals.on('SIGINT', () => void stop())
+  signals.on('SIGTERM', () => void stop())
 }
 
 if (import.meta.main) {

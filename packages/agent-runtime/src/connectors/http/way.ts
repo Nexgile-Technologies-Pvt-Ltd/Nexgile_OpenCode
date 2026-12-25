@@ -1,13 +1,13 @@
 /**
  * The way to a system that speaks HTTP, for one kind of connection: its settings, the sign-in, the line in front of the system, and requests
- * that go to no other host. Every end of a call is one of four. The connector for services (GTW-5) and the one for ServiceNow (KDL-3) go
- * this way.
+ * that go to no other host. Every end of a call is one of four. The connectors for services (GTW-5), for
+ * ServiceNow (KDL-3) and for SharePoint (KDL-2) go this way.
  */
 import type { z } from 'zod'
 import type { JsonObject, ToolCall, ToolOutcome } from '../../contracts/index.ts'
 import type { Fetch } from '../../http/index.ts'
 import { checkWay, cleaned, readable, usableSecret } from '../access.ts'
-import { Deadline, within } from '../deadline.ts'
+import { Deadline, paused, within } from '../deadline.ts'
 import { CallFailure, networkFailure, outcomeOf } from '../failure.ts'
 import { problemIn } from '../settings.ts'
 import type { Client } from '../token-service.ts'
@@ -46,6 +46,10 @@ export interface OpenSystem<S> {
   settings: S
   /** `the system "ledgerly"`, for the middle of a sentence. */
   name: string
+  /** Aborted when the call is over: for work that is not a request. */
+  signal: AbortSignal
+  /** Nobody gets to read this in the outcome. */
+  hide(secret: string): void
   /** One request. `take` gets a good answer; any other one is a `CallFailure`. */
   send<T>(request: HttpRequest, take: Take<T>, options?: SendOptions): Promise<T>
   /** The same, and once more when a failure may pass: a read always, a write only when it has not left. */
@@ -57,6 +61,10 @@ export interface SendOptions {
   isRead?: true
   /** An address that is not the system's own gets no secret. */
   withoutSignIn?: boolean
+  /** Ends this request before the call is over. */
+  signal?: AbortSignal
+  /** `take` gets an answer that leads to another address, too. Without this, a read follows it inside the same system. */
+  takesRedirects?: true
 }
 
 /** The first try and two more. */
@@ -87,6 +95,7 @@ interface Under {
   tell(what: 'sent' | 'refused'): void
   /** How long it may stand in the line of the system from now on. */
   mayWait(): number
+  takesRedirects: boolean
 }
 
 type Asked = Pick<ToolCall, 'areaId' | 'connection' | 'forPerson' | 'timeoutMs'>
@@ -128,14 +137,19 @@ export class HttpWay<S extends WaySettings> {
         const { settings, secret } = connection
         if (secret !== null) secrets.push(secret)
         const gate = this.gateOf(call.areaId, call.connection, name)
-        const send: OpenSystem<S>['send'] = (request, take, { isRead = way === 'read', withoutSignIn = false } = {}) => {
-          const signIn: SignIn = withoutSignIn ? async () => null : this.signInOf(connection, call, name)
-          const under: Under = { way: isRead ? 'read' : 'write', signal, system: name, secrets, mayWait: () => deadline.mayWaitMs, tell: isRead && way === 'write' ? () => {} : tell }
+        // one for the whole call: what one request has learned about a token holds for the others
+        let own: SignIn | null = null
+        const signInOnce = (): SignIn => (own ??= this.signInOf(connection, call, name))
+        const send: OpenSystem<S>['send'] = (request, take, { isRead = way === 'read', withoutSignIn = false, signal: sooner, takesRedirects = false } = {}) => {
+          const signIn: SignIn = withoutSignIn ? async () => null : signInOnce()
+          const under: Under = { way: isRead ? 'read' : 'write', signal: sooner ? AbortSignal.any([signal, sooner]) : signal, system: name, secrets, takesRedirects, mayWait: () => deadline.mayWaitMs, tell: isRead && way === 'write' ? () => {} : tell }
           return this.sent(request, signIn, gate, settings, under, take)
         }
         return await work({
           settings,
           name,
+          signal,
+          hide: (secret) => void secrets.push(secret),
           send,
           async ask(request, take, options) {
             for (let attempt = 1; ; attempt++) {
@@ -146,7 +160,7 @@ export class HttpWay<S extends WaySettings> {
                 if (!mayTryAgain) throw error
                 const wait = Math.max(WAIT_MS * attempt ** 2, error.waitMs ?? 0)
                 if (wait > MOST_WAIT_MS) throw error
-                await deadline.pause(wait)
+                await paused(wait, options?.signal ? AbortSignal.any([signal, options.signal]) : signal)
               }
             }
           },
@@ -187,8 +201,11 @@ export class HttpWay<S extends WaySettings> {
     if ('header' in sign_in) return fixed(sign_in.header, usable)
     if ('basic' in sign_in) return fixed('authorization', Buffer.from(`${sign_in.basic.user}:${usable}`, 'utf8').toString('base64'), 'Basic ')
     if ('person' in sign_in) {
+      let token = usable
+      let renewing: Promise<void> | null = null
       return async (refused) => {
-        const token = refused === null ? usable : await readable(connection, renew!())
+        // requests that run at the same time meet the end of the token together
+        if (refused === token) await (renewing ??= readable(connection, renew!()).then((other) => { token = other }))
         return { name: 'authorization', value: `Bearer ${token}`, secret: token, isRenewable: renew !== undefined }
       }
     }
@@ -200,7 +217,7 @@ export class HttpWay<S extends WaySettings> {
   }
 
   /** One request with its sign-in, behind the gate of the system. `take` gets a good answer. */
-  private async sent<T>(request: HttpRequest, signIn: SignIn, gate: Gate, settings: S, { way, signal, system, secrets, tell, mayWait }: Under, take: Take<T>): Promise<T> {
+  private async sent<T>(request: HttpRequest, signIn: SignIn, gate: Gate, settings: S, { way, signal, system, secrets, tell, mayWait, takesRedirects }: Under, take: Take<T>): Promise<T> {
     let refused: string | null = null
     for (;;) {
       const access: Access | null = await within(signIn(refused), signal)
@@ -213,8 +230,8 @@ export class HttpWay<S extends WaySettings> {
       try {
         const at = this.now()
         tell('sent')
-        const response = await follow(this.fetch, { ...request, headers }, { way, signal, system })
-        const failure = await failureIn(response, system, at, secrets)
+        const response = await follow(this.fetch, { ...request, headers }, { way, signal, system, takesRedirects })
+        const failure = takesRedirects && isMoved(response) ? null : await failureIn(response, system, at, secrets)
         if (failure === null) return await take(response, at)
         if (failure.kind === 'refused') tell('refused')
         if (failure.waitMs !== null) gate.pause(failure.waitMs)
@@ -231,13 +248,14 @@ export class HttpWay<S extends WaySettings> {
   }
 }
 
+const isMoved = ({ status }: Response): boolean => [301, 302, 303, 307, 308].includes(status)
+
 /** One request, and for a read also the next address of the same system. Nothing goes to another host, and so no secret does. */
-async function follow(fetch: Fetch, { method, url, headers, body }: HttpRequest, { way, signal, system }: { way: 'read' | 'write'; signal: AbortSignal; system: string }): Promise<Response> {
+async function follow(fetch: Fetch, { method, url, headers, body }: HttpRequest, { way, signal, system, takesRedirects }: Pick<Under, 'way' | 'signal' | 'system' | 'takesRedirects'>): Promise<Response> {
   for (let at = url, redirects = 0; ; redirects++) {
     // on a line that stood open, a write can be lost without anybody knowing whether it arrived
     const response = await fetch(at, { method, headers, body, signal, redirect: 'manual', keepalive: way === 'read' })
-    const isMoved = [301, 302, 303, 307, 308].includes(response.status)
-    if (!isMoved || way === 'write' || method === 'POST') return response
+    if (!isMoved(response) || takesRedirects || way === 'write' || method === 'POST') return response
     await response.body?.cancel()
     const place = response.headers.get('location')
     const next = place === null ? null : URL.parse(place, at)

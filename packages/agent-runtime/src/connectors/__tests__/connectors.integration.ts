@@ -8,6 +8,7 @@ import { connectorsOf, type Connectors } from '../index.ts'
 import { callOf as httpCall, closeLedgerly, object, openLedgerly, SIGN_INS, text } from '../http/__tests__/world.ts'
 import { GET, digestOf, openWorld, TOKEN, type World } from '../mcp/__tests__/world.ts'
 import { closeServicely, openServicely, signInAs } from '../servicenow/__tests__/world.ts'
+import { callOf as search, closeDocuments, titlesOf, World as Microsoft } from '../sharepoint/__tests__/world.ts'
 import { BY_ID, SECRET, callOf, openShop, type Shop } from '../sql/__tests__/world.ts'
 
 const at = new Date('2026-12-04T10:00:00Z')
@@ -36,13 +37,13 @@ beforeAll(async () => {
     // GTW-7 brings the real sources; here a secret of the kind "environment"
     secretOf: (areaId, name) => (areaId === 'sales' && env[name.toUpperCase()] !== undefined ? Promise.resolve(env[name.toUpperCase()]!) : Promise.reject(new Error('no such secret'))),
     toolChanged: async ({ areaId, connection, tool }) => void met.push(`${areaId} ${connection} ${tool}`),
-    others: { sharepoint: crm },
+    others: { worker: crm },
   })
   await inSales(async (tx) => {
     await putSecret(tx, { name: 'warehouse', source: 'environment', reference: 'WAREHOUSE', by: 'olivia', at })
     await putConnection(tx, { name: 'warehouse', kind: 'sql', settings: { ...shop.settings }, secret: 'warehouse', by: 'olivia', at })
-    await putConnection(tx, { name: 'crm', kind: 'sharepoint', settings: {}, by: 'olivia', at })
-    await putConnection(tx, { name: 'functions', kind: 'worker', settings: {}, by: 'olivia', at })
+    await putConnection(tx, { name: 'crm', kind: 'worker', settings: {}, by: 'olivia', at })
+    await putConnection(tx, { name: 'functions', kind: 'unknown', settings: {}, by: 'olivia', at })
     await putSecret(tx, { name: 'tools', source: 'environment', reference: 'TOOLS', by: 'olivia', at })
     await putConnection(tx, { name: 'tools', kind: 'mcp', settings: tools.connection.settings as never, secret: 'tools', by: 'olivia', at })
     await putConnection(tx, { name: 'no-secret', kind: 'sql', settings: { ...shop.settings }, by: 'olivia', at })
@@ -181,4 +182,33 @@ test('a connection of the kind servicenow reads its instance, with the account o
   delete env.DESK
   expect(await read('desk', plain)).toBe('no_settings')
   await closeServicely()
+})
+
+test('a connection of the kind sharepoint reads as the person, with their token, and never for nobody', async () => {
+  const world = await Microsoft.open()
+  world.library.addFile('Lamps.txt', 'The lantern is green.')
+  world.library.addFile('Prices.txt', 'The lantern costs one.')
+  world.library.permissions('Prices.txt', [{ person: world.mia }])
+  await inSales(async (tx) => {
+    await putSecret(tx, { name: 'handbook', source: 'environment', reference: 'HANDBOOK', by: 'olivia', at })
+    await putConnection(tx, { name: 'handbook', kind: 'sharepoint', settings: world.settings, secret: 'handbook', by: 'olivia', at })
+  })
+  const withPeople = connectorsOf({
+    store: runtime.store,
+    secretOf: () => Promise.reject(new Error('the secret of the client is not for a call')),
+    // the first token has ended
+    people: { tokenOf: async (_area, _connection, personId, refused) => (refused === undefined ? 'made-up-old-token' : world.tokens.get(personId)!) },
+    fetch: world.fetch,
+  })
+  const ask = async (from: Connectors, forPerson: string | null, areaId = 'sales') => {
+    const outcome = await (await from.of('sales', 'handbook'))!.read(search('lantern', { areaId, forPerson }))
+    return outcome.kind === 'done' ? titlesOf(outcome) : `${outcome.kind} ${outcome.code}`
+  }
+  expect(await ask(withPeople, 'mia')).toEqual(['Lamps.txt', 'Prices.txt'])
+  expect(await ask(withPeople, 'victor')).toEqual(['Lamps.txt'])
+  expect(await ask(withPeople, null)).toBe('not_sent bad_connection')
+  expect(await ask(withPeople, 'mia', 'finance')).toBe('not_sent no_connection')
+  expect(await ask(connectors, 'mia')).toBe('not_sent no_secret')
+  await withPeople.close()
+  await closeDocuments()
 })

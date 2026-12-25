@@ -8,6 +8,7 @@ import { HttpSettingsSchema } from '@nexgile/agent-runtime/connectors/http'
 import { McpSettingsSchema } from '@nexgile/agent-runtime/connectors/mcp'
 import { PersonAccess } from '@nexgile/agent-runtime/connectors/person'
 import { ServiceNowSettingsSchema } from '@nexgile/agent-runtime/connectors/servicenow'
+import { SharePointSettingsSchema } from '@nexgile/agent-runtime/connectors/sharepoint'
 import { SqlSettingsSchema } from '@nexgile/agent-runtime/connectors/sql'
 import type { Clock, JsonObject } from '@nexgile/agent-runtime/contracts'
 import type { Network } from '@nexgile/agent-runtime/http'
@@ -32,9 +33,10 @@ export const connectionsSchema = z
           z.strictObject({ kind: z.literal('http'), settings: HttpSettingsSchema, secret }),
           z.strictObject({ kind: z.literal('mcp'), settings: McpSettingsSchema, secret }),
           z.strictObject({ kind: z.literal('servicenow'), settings: ServiceNowSettingsSchema, secret }),
+          z.strictObject({ kind: z.literal('sharepoint'), settings: SharePointSettingsSchema, secret }),
           z.strictObject({ kind: z.literal('sql'), settings: SqlSettingsSchema, secret }),
         ],
-        { error: 'is not a kind of connection that this version knows: http, mcp, servicenow or sql' },
+        { error: 'is not a kind of connection that this version knows: http, mcp, servicenow, sharepoint or sql' },
       )
       .superRefine(({ settings, secret: place }, ctx) => {
         const signsIn = !('sign_in' in settings && settings.sign_in === 'none')
@@ -47,7 +49,7 @@ export const connectionsSchema = z
 
 export interface ConnectionSettings {
   name: string
-  kind: 'http' | 'mcp' | 'servicenow' | 'sql'
+  kind: 'http' | 'mcp' | 'servicenow' | 'sharepoint' | 'sql'
   settings: JsonObject
   secret: SecretPlace | null
 }

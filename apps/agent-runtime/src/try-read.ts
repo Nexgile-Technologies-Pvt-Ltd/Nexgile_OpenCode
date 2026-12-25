@@ -1,7 +1,7 @@
 /**
- * Tries a connection to a database, an HTTP service, an MCP server or ServiceNow, and a read of a package with it, before an agent uses them.
- * It reads the way the Runtime reads, needs no settings and no running Runtime, and changes nothing. docs/agents/databases.md, http.md, mcp.md
- * and servicenow.md are the guides.
+ * Tries a connection to a database, an HTTP service, an MCP server, ServiceNow or SharePoint, and a read of a package with it, before an agent
+ * uses them. It reads the way the Runtime reads, needs no settings and no running Runtime, and changes nothing. docs/agents/databases.md,
+ * http.md, mcp.md, servicenow.md and sharepoint.md are the guides.
  *
  *     try-read --connection warehouse.yaml                                            what the account may do
  *     try-read --connection warehouse.yaml --read ontology/reads/order.yaml --input '{"orderId":"A-1"}'
@@ -14,6 +14,7 @@ import { z } from 'zod'
 import { createHttpConnector, httpSettingsProblem } from '@nexgile/agent-runtime/connectors/http'
 import { createMcpConnector, mcpSettingsProblem } from '@nexgile/agent-runtime/connectors/mcp'
 import { createServiceNowConnector, serviceNowSettingsProblem } from '@nexgile/agent-runtime/connectors/servicenow'
+import { createSharePointConnector, sharePointSettingsProblem } from '@nexgile/agent-runtime/connectors/sharepoint'
 import { createSqlConnector, settingsProblem } from '@nexgile/agent-runtime/connectors/sql'
 import type { JsonObject, ToolConnector } from '@nexgile/agent-runtime/contracts'
 import { ReadSchema, fitData, pathText, type Read } from '@nexgile/agent-spec/schema'
@@ -27,7 +28,9 @@ const USAGE = `Usage: try-read --connection <file> [--tool <name> | --read <file
                        For an MCP server "kind: mcp" and "settings:" as in docs/agents/mcp.md, for an HTTP service
                        "kind: http" and "settings:" as in docs/agents/http.md, for ServiceNow "kind: servicenow"
                        and "settings:" as in docs/agents/servicenow.md, and for each of these three
-                       "secret: { env: NAME }" or "secret: { file: /path }"
+                       "secret: { env: NAME }" or "secret: { file: /path }".
+                       For SharePoint "kind: sharepoint" and "settings:" as in docs/agents/sharepoint.md, and as the
+                       secret an access token of the person who reads
   --tool <name>        Everything about one tool of an MCP server. Without it, all tools are named with their digests
   --read <file>        A read of a package, such as ontology/reads/order.yaml. Without it, only the connection is checked
   --input <json>       The input of the read, such as '{"orderId":"A-1"}'
@@ -38,7 +41,7 @@ const PlaceSchema = z.union([z.strictObject({ env: z.string().min(1) }), z.stric
 type Place = z.infer<typeof PlaceSchema>
 const SettingsSchema = z.record(z.string(), z.json())
 const DatabaseFile = z.strictObject({ kind: z.literal('sql').optional(), settings: SettingsSchema, password: PlaceSchema })
-const ServerFile = z.strictObject({ kind: z.enum(['http', 'mcp', 'servicenow']), settings: SettingsSchema, secret: PlaceSchema.optional() })
+const ServerFile = z.strictObject({ kind: z.enum(['http', 'mcp', 'servicenow', 'sharepoint']), settings: SettingsSchema, secret: PlaceSchema.optional() })
 
 interface Options {
   connection: string
@@ -47,11 +50,13 @@ interface Options {
   input?: string
   for?: string
 }
-/** What is tried: a database, an HTTP service, an MCP server or ServiceNow. */
+/** What is tried: a database, an HTTP service, an MCP server, ServiceNow or SharePoint. */
 interface Tried {
   /** What it reads from, in words. */
   what: string
   reads(read: Read): boolean
+  /** For whom it reads; left out: with the account of the connection. */
+  forPerson?: string
   connector: ToolConnector & { close?(): unknown }
   /** Prints what a person has to know about the connection. False when nothing can be read with it. */
   look(): Promise<boolean>
@@ -69,7 +74,7 @@ export async function tryRead(args: string[], output: Output, env: Record<string
 
 async function run(args: string[], output: Output, env: Record<string, string | undefined>, signal?: AbortSignal): Promise<number> {
   const options = optionsOf(args)
-  const { what, reads, connector, look } = triedIn(options, output, env, signal)
+  const { what, reads, forPerson = null, connector, look } = triedIn(options, output, env, signal)
   try {
     const read = options.read === undefined ? null : readIn(options.read)
     if (read && !reads(read)) throw new WrongCall(`${options.read} does not read from ${what}.`)
@@ -77,7 +82,7 @@ async function run(args: string[], output: Output, env: Record<string, string | 
     if (!(await look())) return 1
     if (!read) return 0
 
-    const answer = await connector.read({ areaId: '', connection: 'connection', operation: read.call as JsonObject, input, outputSchema: (read.output ?? null) as unknown as JsonObject | null, forPerson: options.for ?? null, attemptId: null, key: null, expectVersion: null, timeoutMs: TIMEOUT_MS }, signal)
+    const answer = await connector.read({ areaId: '', connection: 'connection', operation: read.call as JsonObject, input, outputSchema: (read.output ?? null) as unknown as JsonObject | null, forPerson, attemptId: null, key: null, expectVersion: null, timeoutMs: TIMEOUT_MS }, signal)
     if (answer.kind !== 'done') {
       output.err(`${answer.message} (${answer.code})`)
       return 1
@@ -97,6 +102,7 @@ function triedIn(options: Options, output: Output, env: Record<string, string | 
   const file = yamlIn(path)
   const kind = typeof file === 'object' && file !== null && 'kind' in file ? file.kind : undefined
   if (kind === 'http') return serviceIn(path, file, options, output, env)
+  if (kind === 'sharepoint') return documentsIn(path, file, options, output, env)
   if (kind === 'servicenow') return serviceNowIn(path, file, options, output, env, signal)
   return kind === 'mcp' ? serverIn(path, file, options, output, env, signal) : databaseIn(path, file, options, output, env)
 }
@@ -113,6 +119,7 @@ function databaseIn(path: string, given: unknown, options: Options, output: Outp
   return {
     what: 'a database',
     reads: ({ call }) => 'table' in call || ('query' in call && 'limit' in call),
+    forPerson: options.for,
     connector,
     async look() {
       const account = await connector.inspect('', 'connection')
@@ -134,6 +141,7 @@ const SERVERS = {
   http: { name: 'an HTTP service', problemOf: httpSettingsProblem },
   mcp: { name: 'an MCP server', problemOf: mcpSettingsProblem },
   servicenow: { name: 'ServiceNow', problemOf: serviceNowSettingsProblem },
+  sharepoint: { name: 'SharePoint', problemOf: sharePointSettingsProblem },
 }
 
 /** The settings and the secret of a file with one of these kinds. */
@@ -180,6 +188,21 @@ function serviceNowIn(path: string, given: unknown, options: Options, output: Ou
       if (answer.kind !== 'done') output.err(`${answer.message} (${answer.code})`)
       else output.err('Connected. The account may read the names of tables and columns, which every read needs. Name a read with --read to see what it gives.')
       return answer.kind === 'done'
+    },
+  }
+}
+
+function documentsIn(path: string, given: unknown, options: Options, output: Output, env: Record<string, string | undefined>): Tried {
+  const connection = connectionIn('sharepoint', path, given, options, env)
+  return {
+    what: SERVERS.sharepoint.name,
+    reads: ({ call }) => 'search' in call,
+    // Microsoft knows who it is by the token
+    forPerson: 'the person of the token',
+    connector: createSharePointConnector({ connectionOf: () => Promise.resolve(connection) }),
+    look() {
+      if (options.read === undefined) output.err('The settings are right. Nothing was called: name a read with --read to see what this person finds.')
+      return Promise.resolve(true)
     },
   }
 }

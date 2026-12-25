@@ -9,6 +9,7 @@ import type { PersonAccess } from './person/index.ts'
 import { createMcpConnector, type McpConnector, type McpConnectorOptions } from './mcp/index.ts'
 import { createServiceNowConnector } from './servicenow/index.ts'
 import { personSignInOf } from './settings.ts'
+import { createSharePointConnector } from './sharepoint/index.ts'
 import { createSqlConnector, type SqlConnector } from './sql/index.ts'
 
 export interface ConnectorsParts {
@@ -21,7 +22,7 @@ export interface ConnectorsParts {
   toolChanged?: McpConnectorOptions['changed']
   /** `Network.fetch` of the program. */
   fetch?: McpConnectorOptions['fetch']
-  /** The connectors of the other kinds of connections, such as `sharepoint`. */
+  /** The connectors of the other kinds of connections, such as `worker`. */
   others?: Partial<Record<string, ToolConnector>>
 }
 
@@ -50,7 +51,7 @@ export function connectorsOf({ store, secretOf, people, toolChanged, fetch, othe
       return { settings: row.settings, password: await secretOf(areaId, row.secret) }
     },
   })
-  const connectionsOf = (kind: 'http' | 'mcp' | 'servicenow') => async (areaId: string, name: string, forPerson: string | null) => {
+  const connectionsOf = (kind: 'http' | 'mcp' | 'servicenow' | 'sharepoint') => async (areaId: string, name: string, forPerson: string | null) => {
     const row = await rowOf(areaId, name)
     if (row?.kind !== kind) return null
     const { settings } = row
@@ -64,13 +65,14 @@ export function connectorsOf({ store, secretOf, people, toolChanged, fetch, othe
   }
   const http = createHttpConnector({ connectionOf: connectionsOf('http'), fetch })
   const servicenow = createServiceNowConnector({ connectionOf: connectionsOf('servicenow'), fetch })
+  const sharepoint = createSharePointConnector({ connectionOf: connectionsOf('sharepoint'), fetch })
   const mcp = createMcpConnector({
     connectionOf: connectionsOf('mcp'),
     confirmed: ({ areaId, connection, tool, digest }) => store.inArea(areaId, (tx) => confirmedToolDigests(tx, { connection, tool, pinnedDigest: digest }), 'connectors.confirmed_tools'),
     changed: toolChanged,
     fetch,
   })
-  const byKind = new Map<string, ToolConnector>([...Object.entries(others).flatMap(([kind, connector]) => (connector ? [[kind, connector] as const] : [])), ['http', http], ['sql', sql], ['mcp', mcp], ['servicenow', servicenow]])
+  const byKind = new Map<string, ToolConnector>([...Object.entries(others).flatMap(([kind, connector]) => (connector ? [[kind, connector] as const] : [])), ['http', http], ['sql', sql], ['mcp', mcp], ['servicenow', servicenow], ['sharepoint', sharepoint]])
   return {
     async of(areaId, connection) {
       const row = await rowOf(areaId, connection)
