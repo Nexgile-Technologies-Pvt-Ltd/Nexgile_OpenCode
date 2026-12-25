@@ -17,7 +17,7 @@ import { addTestRelease, addTestRun, createTestStore, type TestStore } from '../
 const FOLDER = join(import.meta.dir, '..')
 
 /** What is no query: opening the store, the object store, errors and constants. */
-const NO_QUERY = ['ACQUIRE_TIMEOUT_MS', 'AccessProblem', 'AzureObjects', 'FINAL_RUN_STATES', 'FolderObjects', 'INLINE_BYTES', 'PROGRAM_ROLE', 'ROLES', 'S3Objects', 'STORE_MIGRATIONS_DIR', 'StoreError', 'assertAreaId', 'isAway', 'isOfPeople', 'migrateStore', 'needsOf', 'openStore', 'openingError', 'sha256', 'usedBy', 'NO_WORKER', 'WORKERS_CHANNEL']
+const NO_QUERY = ['ACQUIRE_TIMEOUT_MS', 'AccessProblem', 'AzureObjects', 'FINAL_RUN_STATES', 'FolderObjects', 'INLINE_BYTES', 'PROGRAM_ROLE', 'ROLES', 'S3Objects', 'STORE_MIGRATIONS_DIR', 'StoreError', 'assertAreaId', 'isAway', 'isDown', 'isOfPeople', 'migrateStore', 'needsOf', 'openStore', 'openingError', 'sha256', 'usedBy', 'NO_WORKER', 'WORKERS_CHANNEL']
 
 /** The functions of `admin.ts`, which see all areas, and why each has to. */
 const OVER_ALL_AREAS: Record<string, string> = {

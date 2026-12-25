@@ -193,6 +193,70 @@ test('a service that refuses or is down is an error with its code and without th
   expect(await problemOf(s3({ endpoint: 'http://127.0.0.1:1' }).check())).toMatch(/^unreachable: The object store \(S3\) cannot be reached \(\w+\)\.$/)
 })
 
+describe('a service that says nothing', () => {
+  /** `says`: how a request is answered. The rest never comes. */
+  const open = (says: (asked: number) => Response | Promise<Response>) => {
+    let asked = 0
+    const quiet = Bun.serve({ port: 0, hostname: '127.0.0.1', idleTimeout: 0, fetch: () => says(++asked) })
+    return { stores: [s3({ endpoint: `http://127.0.0.1:${quiet.port}`, silenceMs: 150 }), azure({ address: `http://127.0.0.1:${quiet.port}`, token: async () => 'second', silenceMs: 150 })], asked: () => asked, close: () => quiet.stop(true) }
+  }
+  const pieces = (count: number, everyMs: number, isWhole: boolean) =>
+    new Response(new ReadableStream({
+      async start(controller) {
+        for (let i = 0; i < count; i++) {
+          controller.enqueue(bytes(`${i},`))
+          await Bun.sleep(everyMs)
+        }
+        if (isWhole) controller.close()
+      },
+    }))
+  const never = new Promise<never>(() => {})
+
+  test('it is away after two short silences, whether nothing came or the half of it', async () => {
+    for (const says of [() => never, () => pieces(2, 10, false)]) {
+      const { stores, asked, close } = open(says)
+      try {
+        for (const [at, objects] of stores.entries()) {
+          for (const work of [() => objects.get('finance/runs/r1/a'), () => objects.put('finance/runs/r1/a', bytes('x'))]) {
+            const before = asked()
+            const began = performance.now()
+            const problem = (await work().catch((err: unknown) => err)) as StoreError
+            expect([problem.code, problem.message]).toEqual(['unreachable', `The object store (${['S3', 'Azure Blob Storage'][at]}) cannot be reached (no answer for 0 seconds).`])
+            expect(asked() - before).toBe(2)
+            expect(performance.now() - began).toBeLessThan(3_000)
+          }
+        }
+      } finally {
+        await close()
+      }
+    }
+  }, 20_000)
+
+  test('one that is slow and still gives a sign of life is waited for, also when all of it takes longer', async () => {
+    const { stores, close } = open(() => pieces(8, 60, true))
+    try {
+      for (const objects of stores) expect(new TextDecoder().decode((await objects.get('finance/runs/r1/a'))!)).toBe('0,1,2,3,4,5,6,7,')
+    } finally {
+      await close()
+    }
+  })
+
+  test('one old connection that was cut without a word is no outage', async () => {
+    const { stores, asked, close } = open((count) => (count === 1 ? never : new Response('there')))
+    try {
+      expect(new TextDecoder().decode((await stores[0]!.get('finance/runs/r1/a'))!)).toBe('there')
+      expect(asked()).toBe(2)
+    } finally {
+      await close()
+    }
+  })
+
+  test('an identity that nobody gives counts too', async () => {
+    const problem = (await s3({ credentials: () => never, silenceMs: 100 }).get('finance/runs/r1/a').catch((err: unknown) => err)) as StoreError
+    expect(problem.code).toBe('unreachable')
+  })
+})
+
 test('a program without an identity says which setting to look at, and does not ask', async () => {
   const nobody = async () => {
     throw new AccessProblem('this machine has no identity. Look at "objects.s3.access" in the settings.')

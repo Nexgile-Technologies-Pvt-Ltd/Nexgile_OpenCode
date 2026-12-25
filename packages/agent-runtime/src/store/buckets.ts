@@ -10,8 +10,10 @@ type Fetch = (input: string | URL | Request, init?: RequestInit) => Promise<Resp
 
 const TRIES = 3
 const FIRST_WAIT_MS = 200
-/** A value of a run or a release is a few megabytes at most. */
-const ANSWER_WITHIN_MS = 120_000
+/** Without a sign of life for so long, nobody is there. Whoever needs a value tries again later (`NotNow`), so nobody has to wait longer. */
+const SILENCE_MS = 10_000
+/** While something is sent, nobody sees how far it came: so slow a line still gets there. A value of a run or a release has a few megabytes at most. */
+const SLOWEST_LINE = { bytesPerMs: 100 }
 const DELETES_AT_ONCE = 20
 
 interface Call {
@@ -39,7 +41,13 @@ interface Service {
   /** The element of the list that holds a key. */
   keyElement: string
   /** `again`: the access of before was refused. */
-  send(call: Call, again: boolean): Promise<Response>
+  send(call: Call, again: boolean, signal: AbortSignal): Promise<Response>
+}
+
+export interface BucketOptions {
+  fetch?: Fetch
+  /** For how long the service may say nothing. */
+  silenceMs?: number
 }
 
 class BucketObjects implements ObjectStore {
@@ -48,6 +56,7 @@ class BucketObjects implements ObjectStore {
 
   constructor(
     private readonly service: Service,
+    private readonly silenceMs = SILENCE_MS,
     prefix?: string,
   ) {
     this.kind = service.kind
@@ -61,13 +70,12 @@ class BucketObjects implements ObjectStore {
       const last = attempt >= TRIES
       let answer: Answer
       try {
-        const response = await this.service.send(call, again)
-        const bytes = new Uint8Array(await response.arrayBuffer())
-        answer = { status: response.status, bytes, code: response.ok ? null : codeOfAnswer(response, bytes) }
+        answer = await this.once(call, again)
       } catch (err) {
         // the reader of an identity says in its own words what is missing, and which setting that is
         if (err instanceof AccessProblem) throw new StoreError('unreachable', `The object store (${name}) cannot be asked: ${err.message}`, { cause: err })
-        if (last) throw new StoreError('unreachable', `The object store (${name}) cannot be reached (${codeOfFault(err)}).`, { cause: err })
+        // The second time nobody is there, and not only an old connection cut. A step has its own time, and has to know it before that is over
+        if (last || (err instanceof Silent && attempt > 1)) throw new StoreError('unreachable', `The object store (${name}) cannot be reached (${codeOfFault(err)}).`, { cause: err })
         await Bun.sleep(FIRST_WAIT_MS * 2 ** attempt)
         continue
       }
@@ -76,6 +84,33 @@ class BucketObjects implements ObjectStore {
       again = status === 401
       if (last || !(again || status === 408 || status === 429 || status >= 500)) throw new StoreError('unreachable', `The object store (${name}) refused ${what}: ${code ?? `HTTP ${status}`}.`)
       if (!again) await Bun.sleep(FIRST_WAIT_MS * 2 ** attempt)
+    }
+  }
+
+  /** One request, for as long as the service gives a sign of life. */
+  private async once(call: Call, again: boolean): Promise<Answer> {
+    const over = new AbortController()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const within = (ms: number) => {
+      clearTimeout(timer)
+      timer = setTimeout(() => over.abort(new Silent(ms)), ms)
+    }
+    const silent = new Promise<never>((_, reject) => over.signal.addEventListener('abort', () => reject(over.signal.reason as Silent)))
+    const work = async (): Promise<Answer> => {
+      const response = await this.service.send(call, again, over.signal)
+      const parts: Uint8Array[] = []
+      for await (const part of response.body ?? []) {
+        within(this.silenceMs)
+        parts.push(part)
+      }
+      const bytes = new Uint8Array(Buffer.concat(parts))
+      return { status: response.status, bytes, code: response.ok ? null : codeOfAnswer(response, bytes) }
+    }
+    try {
+      within(this.silenceMs + (call.body?.byteLength ?? 0) / SLOWEST_LINE.bytesPerMs)
+      return await Promise.race([work(), silent])
+    } finally {
+      clearTimeout(timer)
     }
   }
 
@@ -117,13 +152,20 @@ export class AccessProblem extends Error {
   override readonly name = 'AccessProblem'
 }
 
+class Silent extends Error {
+  override readonly name = 'Silent'
+  constructor(ms: number) {
+    super(`no answer for ${Math.round(ms / 1000)} seconds`)
+  }
+}
+
 const WORD = /^\w{1,80}$/
 function codeOfAnswer(response: Response, bytes: Uint8Array): string | null {
   const word = response.headers.get('x-ms-error-code') ?? /<Code>([^<]*)<\/Code>/.exec(new TextDecoder().decode(bytes.subarray(0, 10_000)))?.[1]
   return word && WORD.test(word) ? word : null
 }
 function codeOfFault(err: unknown): string {
-  if ((err as { name?: unknown } | null)?.name === 'TimeoutError') return `no answer within ${ANSWER_WITHIN_MS / 1000} seconds`
+  if (err instanceof Silent) return err.message
   const code = (err as { code?: unknown } | null)?.code
   return typeof code === 'string' && WORD.test(code) ? code : 'no connection'
 }
@@ -151,7 +193,7 @@ export interface S3Credentials {
   sessionToken?: string
 }
 
-export interface S3ObjectsOptions {
+export interface S3ObjectsOptions extends BucketOptions {
   bucket: string
   /** Without it Amazon's own address for the region. */
   endpoint?: string
@@ -160,7 +202,6 @@ export interface S3ObjectsOptions {
   credentials: () => Promise<S3Credentials>
   /** A folder in the bucket, when it is shared with something else. */
   prefix?: string
-  fetch?: Fetch
   now?: () => Date
 }
 
@@ -179,7 +220,7 @@ export function signedForS3(request: { method: string; host: string; path: strin
 
 /** A bucket of a service that speaks S3. */
 export class S3Objects extends BucketObjects {
-  constructor({ bucket, endpoint, region = 'us-east-1', credentials, prefix, fetch: send = fetch, now = () => new Date() }: S3ObjectsOptions) {
+  constructor({ bucket, endpoint, region = 'us-east-1', credentials, prefix, fetch: send = fetch, silenceMs, now = () => new Date() }: S3ObjectsOptions) {
     const amazon = `s3.${region}.amazonaws.com${region.startsWith('cn-') ? '.cn' : ''}`
     // the certificate of Amazon holds one name before its own, so a bucket with a dot stands in the path, as with every other service
     const base = new URL(endpoint ?? (bucket.includes('.') ? `https://${amazon}` : `https://${bucket}.${amazon}`))
@@ -191,13 +232,14 @@ export class S3Objects extends BucketObjects {
         missing: 'NoSuchKey',
         keyElement: 'Key',
         listQuery: (under) => ({ 'list-type': '2', 'max-keys': '1000', prefix: under }),
-        async send({ method, key, query, body }) {
+        async send({ method, key, query, body }, _again, signal) {
           const path = `${root}/${encodedPath(key)}`
           const headers: Record<string, string> = body ? { 'content-type': 'application/octet-stream', 'content-md5': md5(body) } : {}
           const { host: _, ...signed } = signedForS3({ method, host: base.host, path, query, headers, body }, await credentials(), region, now())
-          return send(`${base.origin}${path}${query ? `?${encodedQuery(query)}` : ''}`, { method, headers: signed, body, redirect: 'manual', signal: AbortSignal.timeout(ANSWER_WITHIN_MS) })
+          return send(`${base.origin}${path}${query ? `?${encodedQuery(query)}` : ''}`, { method, headers: signed, body, redirect: 'manual', signal })
         },
       },
+      silenceMs,
       prefix,
     )
   }
@@ -205,21 +247,20 @@ export class S3Objects extends BucketObjects {
 
 // ---- Azure
 
-export interface AzureObjectsOptions {
+export interface AzureObjectsOptions extends BucketOptions {
   /** Of the storage account: `https://acme.blob.core.windows.net`. */
   address: string
   container: string
   /** A token of the identity of the Runtime. `refused`: this one was not accepted. Rejects with `AccessProblem`. */
   token: (refused: string | null) => Promise<string>
   prefix?: string
-  fetch?: Fetch
 }
 
 const AZURE_VERSION = '2023-11-03'
 
 /** A container of Azure Blob Storage. https://learn.microsoft.com/rest/api/storageservices/blob-service-rest-api */
 export class AzureObjects extends BucketObjects {
-  constructor({ address, container, token, prefix, fetch: send = fetch }: AzureObjectsOptions) {
+  constructor({ address, container, token, prefix, fetch: send = fetch, silenceMs }: AzureObjectsOptions) {
     let last: string | null = null
     super(
       {
@@ -228,12 +269,13 @@ export class AzureObjects extends BucketObjects {
         missing: 'BlobNotFound',
         keyElement: 'Name',
         listQuery: (under) => ({ restype: 'container', comp: 'list', maxresults: '1000', prefix: under }),
-        async send({ method, key, query, body }, again) {
+        async send({ method, key, query, body }, again, signal) {
           last = await token(again ? last : null)
           const headers = { authorization: `Bearer ${last}`, 'x-ms-version': AZURE_VERSION, ...(body ? { 'content-type': 'application/octet-stream', 'content-md5': md5(body), 'x-ms-blob-type': 'BlockBlob' } : {}) }
-          return send(`${address.replace(/\/+$/, '')}/${encoded(container)}${key === '' ? '' : `/${encodedPath(key)}`}${query ? `?${encodedQuery(query)}` : ''}`, { method, headers, body, redirect: 'manual', signal: AbortSignal.timeout(ANSWER_WITHIN_MS) })
+          return send(`${address.replace(/\/+$/, '')}/${encoded(container)}${key === '' ? '' : `/${encodedPath(key)}`}${query ? `?${encodedQuery(query)}` : ''}`, { method, headers, body, redirect: 'manual', signal })
         },
       },
+      silenceMs,
       prefix,
     )
   }
