@@ -25,6 +25,7 @@ on:
       - "apps/agent-runtime/**"
       - "apps/agent-console/**"
       # Every workspace package the API, the runner, the web app or the agent Runtime loads (scripts/__tests__/cloud-ci-workflow.test.ts).
+      - "packages/adk/**"
       - "packages/agent-ontology/**"
       - "packages/agent-resources/**"
       - "packages/agent-runtime/**"
