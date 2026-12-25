@@ -1,7 +1,7 @@
 [project]
 name = "nexgile-adk"
 version = "0.0.0"
-description = "The Nexgile ADK for Python: describe an agent package in code."
+description = "The Nexgile ADK for Python: describe an agent package in code, and run your own functions for it."
 readme = "README.md"
 license = "Apache-2.0"
 requires-python = ">=3.11"

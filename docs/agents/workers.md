@@ -6,6 +6,8 @@ A worker only calls out, over HTTPS. It listens nowhere, so no firewall has to b
 
 > **Not there yet:** the library, the [protocol](worker-protocol.md), and the side of the Runtime stand: a worker can come in and asks for work. The steps and the tools of a package do not call it yet. That is the last part of ADK-4 (#1418).
 
+The first part of this page is in TypeScript. [In Python](#in-python) it is the same worker.
+
 ## Write a function
 
 ```ts
@@ -116,4 +118,77 @@ What a worker needs for itself, such as the password of its own database, can al
 - A function that calculates for ever and never waits lets nothing else run in its process, not even its own time limit. After 60 seconds (`blockedSeconds`) the process is ended. Put long calculations into a thread or into steps with a pause between them.
 - Behind a proxy it uses `HTTPS_PROXY` and `NO_PROXY`. When your company has its own authority for certificates, set `NODE_EXTRA_CA_CERTS` to its PEM file.
 
-Other languages: [the protocol](worker-protocol.md), with a whole worker in Python.
+## In Python
+
+The [kit for Python](../../sdks/python/README.md) has the same worker, for Python 3.11 and later. It needs nothing outside the standard library. This is [a whole one](../../sdks/python/examples/prices/worker.py):
+
+```python
+import os
+from decimal import Decimal
+from typing import Any
+
+from nexgile_adk import data
+from nexgile_adk.worker import Call, FunctionFailure, Worker, function
+
+RATES = {"AT": Decimal("0.20"), "DE": Decimal("0.19")}
+
+
+@function(
+    "computeTax",
+    "1.2",
+    kind="read",
+    input={"amount": data.decimal(minimum="0.01"), "country": data.text()},
+    output={"tax": data.decimal()},
+)
+def compute_tax(input: dict[str, Any], call: Call) -> dict[str, Any]:
+    rate = RATES.get(input["country"])
+    if rate is None:
+        raise FunctionFailure(f"There is no tax rate for {input['country']}.", code="no_such_country", again=False)
+    call.log.info("Computed a tax", country=input["country"])
+    return {"tax": (input["amount"] * rate).quantize(Decimal("0.01"))}
+
+
+if __name__ == "__main__":
+    Worker(
+        address=os.environ["NEXGILE_RUNTIME"],
+        key=os.environ["NEXGILE_ACCESS_KEY"],
+        connection="prices",
+        functions=[compute_tax],
+    ).run()
+```
+
+Everything above holds for it too. This is different:
+
+- **An amount is a `Decimal`** in the input, so `input["amount"] * rate` is a sum and not a longer text. In the output, a `Decimal`, a whole number and a text are amounts, and a `float` is refused. A `Decimal` with more than 6 digits after the point has to be rounded first: `.quantize(Decimal("0.01"))`. Days and moments are texts in the input; in the output, `date` and `datetime` are taken too, and a moment needs its time zone.
+- **`None` for a field that may be missing** is the same as leaving it out, and a function without a `return` gives an empty output.
+- **The names are those of Python**: `at_once`, `blocked_seconds`, and `FunctionFailure("…", code="no_such_country", again=False, nothing_happened=True)`.
+
+### Normal and `async` functions
+
+| | A normal function (`def`) | An `async` function (`async def`) |
+| --- | --- | --- |
+| Where it runs | In a thread. It may wait and calculate as long as it likes, and holds nobody up | In one loop, beside the other `async` functions. It may never wait or calculate for long without `await` |
+| Its time is over | `call.over` is set, `call.check()` and `call.sleep(…)` raise `CallOver`. Give `call.seconds_left` to everything that takes a limit: `requests.get(address, timeout=call.seconds_left)` | The same, and it is cancelled: `await` raises `asyncio.CancelledError` |
+| It does not listen | It goes on though nobody waits for it. When more of them than `at_once` are left over, the process ends | The same |
+
+An `async` function that blocks the loop holds up all others. After 5 seconds the log names it, with the line where it stands. After 60 seconds (`blocked_seconds`) the process ends, and the calls go to another worker. The worker still says to the Runtime that it is alive, and the time of each call still counts. Write such a function with `def`, or put the slow part into `await asyncio.to_thread(…)`. Code in C that never lets go of Python's lock, such as a regular expression that tries for ever, holds up everything; it ends the process after the same time.
+
+`Worker(…).run()` runs `async` functions in a loop of its own. When they share something with your program, such as a pool of connections to a database, run the worker in your loop:
+
+```python
+async def main() -> None:
+    async with open_pool() as pool:
+        await Worker(address=address, key=key, connection="prices", functions=functions_with(pool)).run_async()
+
+
+asyncio.run(main())
+```
+
+### Run it
+
+- At SIGTERM and Ctrl+C the program ends with `SystemExit` after its functions have ended, so `finally` and `with` around it still run. The exit code is 143 or 130, and 1 when the worker cannot go on.
+- Behind a proxy it uses `HTTPS_PROXY` and `NO_PROXY`, and on Windows and macOS also the proxy of the system. When your company has its own authority for certificates, set `SSL_CERT_FILE` to its PEM file.
+- `call.log.info("Asked the tariff", tariff=7)` writes the line with the run and the step. `print` and `logging` do not, and do not take the secrets out.
+- A function can be tried without a worker: `compute_tax.run({"amount": Decimal("120.00"), "country": "AT"}, Call(key="test"))`.
+
+Other languages: [the protocol](worker-protocol.md).

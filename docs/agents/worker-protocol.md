@@ -4,7 +4,7 @@ An action worker is a program of yours that runs your own functions: a price for
 
 > **Not there yet:** the Runtime has all of this page, and no step of a package calls a function yet: that is the last part of ADK-4 (#1418). Until then, `bun packages/adk/src/worker/__tests__/play.ts` in a clone of this repository plays a Runtime that has work.
 
-For TypeScript there is a library: [workers.md](workers.md). This page is for everybody who writes a worker in another language. It is complete: nothing else has to be read, and a [whole worker](#a-whole-worker) at the end has less than 50 lines.
+For TypeScript and for Python there is a library: [workers.md](workers.md). This page is for everybody who writes a worker in another language. It is complete: nothing else has to be read, and a [whole worker](#a-whole-worker) at the end has less than 50 lines.
 
 ## What you need
 
@@ -260,4 +260,4 @@ while True:
     ask(f"calls/{call['ticket']}/result", result, 600)
 ```
 
-It runs one function at a time, and does not stop a function whose time is over. For several at once, start several.
+It runs one function at a time, and does not stop a function whose time is over. For several at once, start several. The library for Python does all of that, and more: [workers.md](workers.md#in-python).

@@ -1,8 +1,8 @@
 # nexgile-adk for Python
 
-Describe an agent package in Python 3.11 or later: the agents, what they may read and change, the rules and the workflow. The kit describes and runs nothing. It writes the files of the package, byte for byte the same ones as [Studio](../../docs/agents/projects.md) and the TypeScript side, so there is one [format](../../docs/agents/package-format.md), one [check](../../docs/agents/checks.md) and one Runtime for all.
+Describe an agent package in Python 3.11 or later: the agents, what they may read and change, the rules and the workflow. And run [your own functions](#your-own-functions) as steps of it. A package describes and runs nothing. The kit writes its files, byte for byte the same ones as [Studio](../../docs/agents/projects.md) and the TypeScript side, so there is one [format](../../docs/agents/package-format.md), one [check](../../docs/agents/checks.md) and one Runtime for all.
 
-It needs nothing outside the standard library. It is being built ([#1419](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1419)): the worker for your own functions is not there yet, and the kit is not on PyPI.
+It needs nothing outside the standard library. The kit is not on PyPI yet.
 
 ## A small package
 
@@ -54,6 +54,16 @@ python -m nexgile_adk write hello.py dist/hello    # the files, for `nexgile-age
 
 [examples/refund](examples/refund/refund.py) is a whole package: an agent, a rule as a table, an action with its limit and its approval, a workflow with a question to a person, and two tests.
 
+## Your own functions
+
+A price formula or a call to an old library is a function of yours. An action worker runs it on your machine, and the Runtime says when. [examples/prices](examples/prices/worker.py) is a whole one, and [the page about workers](../../docs/agents/workers.md#in-python) explains it.
+
+```python
+@function("computeTax", "1.2", kind="read", input={"amount": data.decimal(), "country": data.text()}, output={"tax": data.decimal()})
+def compute_tax(input: dict[str, Any], call: Call) -> dict[str, Any]:
+    return {"tax": (input["amount"] * rate_of(input["country"])).quantize(Decimal("0.01"))}
+```
+
 ## What to know
 
 - **The function under `@workflow` runs once**, when the package is built. It does not run for a case. A loop of Python makes many steps; a decision about the case is a step, `w.choose`.
@@ -76,4 +86,4 @@ uv run mypy          # the types, in strict mode
 uv run ruff check . && uv run ruff format .
 ```
 
-`bun test ./scripts/__tests__/python-kit.test.ts` runs all of it with Python 3.11, 3.12 and 3.13, as the checks on GitHub do. `bun test ./scripts/__tests__/python-kit-packages.test.ts` compares the files with those that TypeScript writes; it is one of `bun run test:guards`, so a new field of the format does not reach `main` without the Python side.
+`bun test ./scripts/__tests__/python-kit.test.ts` runs all of it with Python 3.11, 3.12 and 3.13, as the checks on GitHub do. `bun test ./scripts/__tests__/python-worker.test.ts` looks at the worker from outside, with the same tests as the one in TypeScript. `bun test ./scripts/__tests__/python-kit-packages.test.ts` compares the files with those that TypeScript writes; it is one of `bun run test:guards`, so a new field of the format does not reach `main` without the Python side.
