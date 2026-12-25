@@ -32086,6 +32086,7 @@
   "studio.releases.refused.notAReport": "This file isn’t a test report. Choose the file that the test run wrote.",
   "studio.releases.refused.notOpen": "Somebody was faster. {{state}}",
   "studio.releases.refused.notReady": "Something is missing now that was there before. The page shows what it is.",
+  "studio.releases.refused.olderTests": "These tests ran before the ones of the report that counts now. The newest tests count, so run them again and add the new report.",
   "studio.releases.refused.oneAgentMissing": "Several agents work on a case, and this report doesn’t compare them with one agent alone. Run the tests again with the current version.",
   "studio.releases.refused.outdated": "Somebody changed the project after this request, so it can’t go on. Ask for a release of the newest version.",
   "studio.releases.refused.privateKey": "This is a private key. Studio didn’t store it, but it has left your computer: don’t use it any more, and make a new pair of keys.",

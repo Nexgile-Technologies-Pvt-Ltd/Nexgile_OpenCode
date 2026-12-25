@@ -127,9 +127,17 @@ test('from what is missing to a signed file, and back again', async ({ page, org
     await chooseReport(theirs, await reportOf(draft))
     await expect(theirs.locator('[data-add-report]')).toContainText('This report is about other files than the newest version.')
     await expect(theirs.locator('[data-ask-form]')).toHaveCount(0)
+    // The tests fail today: the report of yesterday, when they passed, does not hide it (#1482)
+    await chooseReport(theirs, await reportOf(files, { failed: testsOf(files).slice(0, 1), at: new Date(Date.now() - 2 * 3_600_000) }))
+    await expect(theirs.locator('[data-test-report="failed"]')).toBeVisible()
+    await chooseReport(theirs, await reportOf(files, { at: new Date(Date.now() - 26 * 3_600_000) }))
+    await expect(theirs.locator('[data-add-report]')).toContainText('These tests ran before the ones of the report that counts now. The newest tests count, so run them again and add the new report.')
+    await expect(theirs.locator('[data-test-report="failed"]')).toBeVisible()
+    await expect(need(theirs, 'tests')).toHaveAttribute('data-ok', 'false')
+    await expect(theirs.locator('[data-ask-form]')).toHaveCount(0)
     await chooseReport(theirs, await reportOf(files))
-    await expect(done(theirs)).toHaveText('The report is added.')
     await expect(theirs.locator('[data-test-report="passed"]')).toContainText('That was today.')
+    await expect(done(theirs)).toHaveText('The report is added.')
     await expect(need(theirs, 'tests')).toHaveAttribute('data-ok', 'true')
 
     // The key is needed for the signature only
