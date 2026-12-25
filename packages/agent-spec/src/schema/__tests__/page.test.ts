@@ -9,7 +9,7 @@ import { readPage, writtenPage } from '../../../scripts/format-page.ts'
 import { jsonSchemaFiles } from '../../../scripts/json-schema.ts'
 import { readPackage } from '../../files/index.ts'
 import { parseExpression } from '../../expr/index.ts'
-import { ApprovalSchema, DataSchemaSchema, LimitSchema, PACKAGE_PARTS, RuleSchema, StepsSchema, partOfPath, readPart } from '../index.ts'
+import { ApprovalSchema, DataSchemaSchema, LimitSchema, PACKAGE_PARTS, RuleSchema, StepsSchema, TestDocumentsSchema, partOfPath, readPart } from '../index.ts'
 import { fixture, fixtureNames } from './fixtures.ts'
 import { valid } from './helpers.ts'
 
@@ -33,6 +33,7 @@ const kinds: Record<string, { schema: z.ZodType; whole?: (value: unknown) => unk
   'a limit': { schema: LimitSchema },
   'an approval': { schema: ApprovalSchema },
   steps: { schema: StepsSchema },
+  'the documents of a test': { schema: TestDocumentsSchema, whole: (test) => (test as { start: { handbook: unknown } }).start.handbook },
   'expressions of a rule': { schema: RuleSchema, whole: (expressions) => ({ ...rule, expressions }) },
 }
 

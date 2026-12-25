@@ -8,7 +8,7 @@
 import type { FileProblem, OpenPackage } from '../files/index.ts'
 import { contentOf } from '../files/read.ts'
 import { decode } from '../files/text.ts'
-import { PACKAGE_PARTS, partOfPath, pathText, readPart, type AgentPackage, type ProblemPath } from '../schema/index.ts'
+import { filePath, PACKAGE_PARTS, partOfPath, pathText, readPart, TestDocumentsSchema, type AgentPackage, type ProblemPath } from '../schema/index.ts'
 import type { CheckCode } from './codes.ts'
 import { askedIn, guessIn, type Finding } from './finding.ts'
 
@@ -68,7 +68,7 @@ function setAt(content: unknown, path: ProblemPath, value: unknown): void {
 }
 
 /** What repairs a problem of the reader. */
-function fixOf({ file, path, code, message }: FileProblem): string {
+export function repairOf({ file, path, code, message }: FileProblem): string {
   const parent = path.length > 1 ? `"${pathText(path.slice(0, -1))}" in ${file}` : file
   const name = path.at(-1)
   if (file === '') return 'Make the package smaller, or divide it into two.'
@@ -112,7 +112,7 @@ export function readingOf({ model, files, broken }: OpenPackage, problems: reado
       const { line, column, path } = problem
       findings.push({
         code: choice?.code ?? problem.code, severity: 'error', file, ...(line !== undefined && { line, column: column ?? 1 }), path,
-        message: choice?.message ?? problem.message, fix: choice?.fix ?? fixOf(problem),
+        message: choice?.message ?? problem.message, fix: choice?.fix ?? repairOf(problem),
       })
     }
     if (place?.id === undefined || !found.every(({ forgotten: choice }) => choice !== null)) continue
@@ -123,3 +123,17 @@ export function readingOf({ model, files, broken }: OpenPackage, problems: reado
   }
   return { findings, pkg, broken }
 }
+
+/**
+ * What is wrong with the documents with which a test begins. The form of a test leaves `start` open, because each system has a form of its
+ * own, and only `connections.yaml` says which connection leads to documents.
+ */
+export const documentProblems = ({ tests, connections }: Pick<AgentPackage, 'tests' | 'connections'>): FileProblem[] =>
+  Object.entries(tests).flatMap(([id, { start = {} }]) =>
+    Object.entries(start).flatMap(([connection, documents]) => {
+      const known = connections?.connections ?? {}
+      if (!Object.hasOwn(known, connection) || known[connection]!.kind !== 'sharepoint') return []
+      const read = readPart(TestDocumentsSchema, documents)
+      return read.ok ? [] : withoutMisspelt(read.problems.map(({ path, ...problem }) => ({ ...problem, file: filePath('tests', id), path: ['start', connection, ...path] })))
+    }),
+  )

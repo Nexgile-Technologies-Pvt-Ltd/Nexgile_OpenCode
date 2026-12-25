@@ -119,7 +119,7 @@
             "maxLength": 64
           },
           "additionalProperties": {},
-          "description": "What each business system holds at the start, by the name of its connection."
+          "description": "What each business system holds at the start, by the name of its connection. For a connection to documents, a list of them."
         },
         "input": {
           "type": "object",

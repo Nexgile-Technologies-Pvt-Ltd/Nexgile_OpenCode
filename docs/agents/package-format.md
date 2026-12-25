@@ -1376,7 +1376,7 @@ the step has to refuse it. The tests of rules and limits can be [made by a progr
 | `person` |  | fields | The person for whom the run works. Without this field, the agents work as themselves. |
 | `person.account` | yes | text | The name of their account at the business systems where each person has an account of their own. |
 | `person.roles` |  | list: text | Their roles, when a policy asks for them. |
-| `start` |  | by name: any value | What each business system holds at the start, by the name of its connection. |
+| `start` |  | by name: any value | What each business system holds at the start, by the name of its connection. For a connection to documents, a list of them. |
 | `input` | yes | by name: any value | The input of what is tested. |
 | `answers` |  | list: fields | What people answer. |
 | `answers[].step` | yes | text | The step that asks, or the action step that needs an approval. |
@@ -1409,6 +1409,49 @@ the step has to refuse it. The tests of rules and limits can be [made by a progr
 | `expect.other_changes[].connection` | yes | text | The business system in which it happens. |
 | `expect.other_changes[].place` | yes | text | Where in it, such as "invoices.lastSeen". |
 | `expect.other_changes[].reason` | yes | text | Why this was decided. A person reads it at the release. |
+
+<!-- end -->
+
+### The documents of a test
+
+For a connection of the kind `sharepoint`, `start` has the documents that are there. [Test an agent](tests.md#documents) shows how they are used.
+
+```yaml
+# the documents of a test
+start:
+  handbook:
+    - title: Rules for devices
+      text: |
+        # Phones
+        A phone may cost up to 600 euros.
+      version: "3.0"
+      seen_by: [mia.member, victor.viewer]
+      approved: { owner: role:it-lead, for: { country: [DE, AT] } }
+      changes:
+        - { after: 1h, version: "4.0", text: A phone may cost up to 300 euros. }
+```
+
+<!-- fields: documents -->
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `title` | yes | text | A short name for people, in any language. |
+| `text` | yes | text | Its text. A line with "#" is a heading, and lines with "> " are quoted from elsewhere. |
+| `version` |  | text | Its version, in quotes: "3.0". "1.0" when nothing is written. |
+| `changed_at` |  | moment | When this version was made. When the test begins, if nothing is written. |
+| `seen_by` |  | list: text | Who may read it, by the name in "person.account" of a test. Everybody when nothing is written, and nobody for an empty list. |
+| `approved` |  | fields | Its owner has approved it for decisions. Without this field, nobody has. |
+| `approved.owner` | yes | text | Who has approved it, and is asked when another document says something else. |
+| `approved.version` |  | text | The approved version, when it is another one than the document has now. |
+| `approved.from` |  | day | The first day. It holds already when nothing is written. |
+| `approved.until` |  | day | The last day. One year after the test begins when nothing is written. |
+| `approved.for` |  | by name: list: text | Only for these cases: { country: [DE, AT] }. For every case when nothing is written. |
+| `changes` |  | list: fields | What becomes different while the test runs. A new version is not approved: its owner would have to look at it first. |
+| `changes[].after` | yes | text | So long after the test has begun. |
+| `changes[].title` |  | text | A short name for people, in any language. |
+| `changes[].text` |  | text | Its text. A line with "#" is a heading, and lines with "> " are quoted from elsewhere. |
+| `changes[].version` |  | text | The new version. A new text or title needs one. |
+| `changes[].seen_by` |  | list: text | Who may read it, by the name in "person.account" of a test. Everybody when nothing is written, and nobody for an empty list. |
 
 <!-- end -->
 

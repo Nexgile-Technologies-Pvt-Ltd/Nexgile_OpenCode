@@ -85,7 +85,7 @@ export const TestSchema = z
       })
       .describe('The person for whom the run works. Without this field, the agents work as themselves.')
       .optional(),
-    start: z.record(IdSchema, JsonSchema).describe('What each business system holds at the start, by the name of its connection.').optional(),
+    start: z.record(IdSchema, JsonSchema).describe('What each business system holds at the start, by the name of its connection. For a connection to documents, a list of them.').optional(),
     input: z.record(FieldNameSchema, JsonSchema).describe('The input of what is tested.'),
     answers: list(AnswerSchema).describe('What people answer.').optional(),
     faults: list(

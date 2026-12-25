@@ -156,6 +156,7 @@ function fields(name: string): string {
     'record-call': format.RecordActionCallSchema,
     'function-call': format.FunctionCallSchema,
     table: format.TableSchema,
+    documents: format.TestDocumentSchema,
   }
   if (single[name]) return table(rows(shapeOf(single[name])))
   const part = format.PACKAGE_PARTS[name as format.PartName]

@@ -1,7 +1,7 @@
-/** Where the two codes about documents begin and end. The mistakes themselves are in `codes.test.ts`. */
+/** Where the codes about documents begin and end, and what is wrong with the documents of a test. The mistakes themselves are in `codes.test.ts`. */
 import { describe, expect, test } from 'bun:test'
 import { type Change, EXAMPLES, swap } from '../examples/index.ts'
-import { codes } from './helpers.ts'
+import { codes, found } from './helpers.ts'
 
 const LETTERS = 'agents/letters.yaml'
 const CLERK = 'agents/clerk.yaml'
@@ -93,5 +93,51 @@ describe('another agent between the decision and the action', () => {
       swap('workflows/credit.yaml', '        - { id: small, title: Allowed, kind: end, result: allowed }', '        - { id: note, title: Note it, kind: action, action: write-note, with: { customerId: "${input.customerId}", note: "${steps.assess.output.why}" }, on_failure: continue }'),
     )
     expect(found.includes('DECISION_PASSED_ON workflows/credit.yaml steps[0]')).toBe(isFound)
+  })
+})
+
+describe('the documents with which a test begins', () => {
+  const TEST = 'tests/small.yaml'
+  /** A test with this below `start.handbook`, and the findings about it. */
+  const findings = (written: string, connection = 'handbook') =>
+    found('credit', ...documents('decide'), swap(TEST, 'start:\n', `start:\n  ${connection}:\n${written.replace(/^/gm, '    ')}\n`)).filter(({ file }) => file === TEST)
+  const says = (written: string) => findings(written).map(({ code, path, message }) => `${path.slice(2).join('.')} ${code}: ${message}`)
+  const DOCUMENT = '- title: Letters\n  text: The letters.\n'
+
+  test('can say who sees them, who has approved them and what changes', () => {
+    expect(findings('[]')).toEqual([])
+    expect(findings(DOCUMENT)).toEqual([])
+    expect(findings(`${DOCUMENT}  version: "3.0"
+  changed_at: 2027-01-31T14:30:00Z
+  seen_by: []
+  approved: { owner: role:finance-lead, version: "2.0", from: 2027-01-01, until: 2027-12-31, for: { country: [DE, AT] } }
+  changes:
+    - { after: 1h, seen_by: [mia.member] }
+    - { after: 2h, version: "4.0", title: New letters, text: New ones. }`)).toEqual([])
+  })
+  test('a mistake is named with its line and with what to write', () => {
+    expect(findings(`${DOCUMENT}  aproved: { owner: role:finance-lead }`)).toEqual([
+      { code: 'unknown_field', severity: 'error', file: TEST, path: ['start', 'handbook', 0, 'aproved'], line: 8, column: 7, message: expect.stringContaining('Did you mean "approved"?'), fix: `Write "approved" in place of "aproved" in "start.handbook[0]" in ${TEST}.` },
+    ])
+  })
+  test.each([
+    ['one document alone', '{ title: Letters, text: The letters. }', [' wrong_type: ']],
+    ['the form of another system', 'documents: [{ title: Letters }]', [' wrong_type: ']],
+    ['no text', '- title: Letters', ['0.text missing: ']],
+    ['no owner', `${DOCUMENT}  approved: { until: 2027-12-31 }`, ['0.approved.owner missing: ']],
+    ['an owner who is no role', `${DOCUMENT}  approved: { owner: finance }`, ['0.approved.owner wrong_value: ']],
+    ['a day that there is not', `${DOCUMENT}  approved: { owner: role:finance-lead, until: 2027-02-30 }`, ['0.approved.until wrong_value: There is no day 2027-02-30']],
+    ['no case at all', `${DOCUMENT}  approved: { owner: role:finance-lead, for: { country: [] } }`, ['0.approved.for.country wrong_value: ']],
+    ['a new text under the old version', `${DOCUMENT}  changes: [{ after: 1h, text: New ones. }]`, ['0.changes.0 wrong_value: Say the "version" too']],
+    ['a change of nothing', `${DOCUMENT}  changes: [{ after: 1h }]`, ['0.changes.0 wrong_value: Say what is different']],
+    ['no time', `${DOCUMENT}  changes: [{ seen_by: [] }]`, ['0.changes.0.after missing: ']],
+  ])('%s', (_, written, wrong) => {
+    const all = says(written)
+    expect(all.length).toBe(wrong.length)
+    for (const [i, start] of wrong.entries()) expect(all[i]!.replace(/^\./, '')).toStartWith(start)
+  })
+  test('what another system holds is its own matter', () => {
+    expect(findings('- anything: [1, 2]', 'archive')).toEqual([expect.objectContaining({ code: 'UNKNOWN_NAME' })])
+    expect(codes('credit', ...documents('decide'), swap(TEST, '    customers:\n', '    letters: { any: thing }\n    customers:\n')).filter((one) => one.includes(TEST))).toEqual([])
   })
 })

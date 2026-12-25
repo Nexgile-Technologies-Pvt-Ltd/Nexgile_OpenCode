@@ -9,7 +9,7 @@ import { HERE, type Finding, type Found } from './finding.ts'
 import { Known } from './known.ts'
 import { checkNames } from './names.ts'
 import { checkOrder } from './order.ts'
-import { readingOf } from './reading.ts'
+import { documentProblems, readingOf, repairOf } from './reading.ts'
 import { checkRights } from './rights.ts'
 import { checkSecrets } from './secrets.ts'
 import { checkTables } from './tables.ts'
@@ -55,6 +55,7 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
     conditions.see(place, check)
     writes.see(place, check)
   })
+  for (const problem of documentProblems(pkg)) findings.push({ severity: 'error', ...problem, fix: repairOf(problem), ...at(problem) })
   checkNames(known, add)
   const brokenOrders = checkOrder(known, conditions, add)
   conditions.report(add)
