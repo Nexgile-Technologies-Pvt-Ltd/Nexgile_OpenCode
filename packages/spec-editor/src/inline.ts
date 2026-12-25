@@ -25,6 +25,8 @@ const ASCII_PUNCT = /[!-/:-@[-`{-~]/
 const ESCAPED = /\\([!-/:-@[-`{-~])/g
 const UNICODE_PUNCT = /[\p{P}\p{S}]/u
 const WHITESPACE = /\s/u
+/** A letter or a wide mark of Chinese, Japanese or Korean, which stand beside each other without a space. */
+const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Bopomofo}\u3001-\u303f\u30fb\u30fc\uff01-\uffef]/u
 /** A code reference at the regular expression's `lastIndex`. */
 const REFERENCE_HERE = new RegExp(CODE_REFERENCE_PATTERN.source, 'y')
 
@@ -55,6 +57,19 @@ function isWhite(ch: string): boolean {
 
 function isPunct(ch: string): boolean {
   return UNICODE_PUNCT.test(ch)
+}
+
+/**
+ * Whether a run of `*`, `_`, `~` or `=` between two characters can open or close: CommonMark's flanking, with the
+ * amendment for Chinese, Japanese and Korean (markdown-cjk-friendly, which the chat's Markdown follows too). CommonMark
+ * expects a space where a bold passage begins or ends with a mark such as a quote or a colon. Chinese puts none there, so
+ * `这是**“重点”**内容` and `**注意：**每人一张` would stay stars. Beside such a letter, a mark counts as it does beside a space;
+ * a wide mark (`：`, `「`) counts as a letter.
+ */
+function flanking(before: string, after: string): { left: boolean; right: boolean } {
+  const left = !isWhite(after) && (!isPunct(after) || CJK.test(after) || isWhite(before) || isPunct(before) || CJK.test(before))
+  const right = !isWhite(before) && (!isPunct(before) || CJK.test(before) || isWhite(after) || isPunct(after) || CJK.test(after))
+  return { left, right }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -396,8 +411,7 @@ class InlineParser {
         }
         const before = charBefore(s, i)
         const after = charAt(s, j)
-        const leftFlanking = !isWhite(after) && (!isPunct(after) || isWhite(before) || isPunct(before))
-        const rightFlanking = !isWhite(before) && (!isPunct(before) || isWhite(after) || isPunct(after))
+        const { left: leftFlanking, right: rightFlanking } = flanking(before, after)
         let canOpen = leftFlanking
         let canClose = rightFlanking
         if (ch === '_') {
@@ -482,7 +496,8 @@ function processEmphasis(tokens: Token[]): InlineTree[] {
           break
         }
         if (found === -1) {
-          bottoms.set(key, cell.seq)
+          // up to the delimiter before this one: this one may open for a closer of the same kind (`a**b**c`)
+          bottoms.set(key, cell.seq - 1)
           break
         }
         const openerCell = stack[found]!
@@ -874,7 +889,25 @@ export function writeInline(nodes: readonly InlineJSON[], options: InlineWriteOp
   if (options.escapeAll) return plain
   const expected = options.singleLine ? toSingleLine(nodes) : nodes
   if (inlineEqual(parseInline(plain), expected)) return plain
-  return writeInlineRaw(nodes, { ...options, escapeAll: true })
+  const escaped = writeInlineRaw(nodes, { ...options, escapeAll: true })
+  if (!UNDERSCORES.test(plain) || inlineEqual(parseInline(escaped), expected)) return escaped
+  // `_` does not begin or end inside a word, nor in Chinese, which has no spaces: `*` does.
+  const starred = nodes.map(withStars)
+  const expectedStars = expected.map(withStars)
+  for (const escapeAll of [false, true]) {
+    const text = writeInlineRaw(starred, { ...options, escapeAll })
+    if (inlineEqual(parseInline(text), expectedStars)) return text
+  }
+  return escaped
+}
+
+const UNDERSCORES = /_/
+
+/** The node with its bold and italic words between `*`, whatever they were written between. */
+function withStars(node: InlineJSON): InlineJSON {
+  if (!node.marks?.some((m) => m.type === N.bold || m.type === N.italic)) return node
+  const delims: Record<string, string> = { [N.bold]: '**', [N.italic]: '*' }
+  return { ...node, marks: node.marks.map((m) => (delims[m.type] ? { ...m, attrs: { ...m.attrs, delim: delims[m.type] } } : m)) }
 }
 
 function toSingleLine(nodes: readonly InlineJSON[]): InlineJSON[] {

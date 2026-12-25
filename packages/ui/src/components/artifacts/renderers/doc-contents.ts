@@ -11,6 +11,7 @@ import remarkMath from 'remark-math'
 import remarkParse from 'remark-parse'
 import { unified } from 'unified'
 import { MARKDOWN_MATH_OPTIONS } from '../../markdown/math-options'
+import remarkCjkFriendly from '../../markdown/remarkCjkFriendly'
 import { headingIdsOf } from '../../markdown/remarkHeadingIds'
 
 /** Every heading id of a doc starts with this, so none collides with the app's own ids. */
@@ -33,7 +34,7 @@ export interface DocContents {
   headings: DocHeading[]
 }
 
-const parser = unified().use(remarkParse).use(remarkGfm).use(remarkMath, MARKDOWN_MATH_OPTIONS)
+const parser = unified().use(remarkParse).use(remarkGfm).use(remarkCjkFriendly).use(remarkMath, MARKDOWN_MATH_OPTIONS)
 
 function parse(markdown: string): Root {
   return parser.runSync(parser.parse(markdown)) as Root

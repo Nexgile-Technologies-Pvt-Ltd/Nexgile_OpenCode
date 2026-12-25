@@ -25,6 +25,11 @@ describe('markdownToHtmlDocument', () => {
     expect(html).not.toMatch(/<(script|link)\b/i)
   })
 
+  it('draws bold words in a Chinese sentence, which has no space around them', () => {
+    const html = markdownToHtmlDocument('# 规则\n\n**注意：**每人限一张，**“满100减10”**只用一次。', { title: '规则' })
+    expect(html).toContain('<strong>注意：</strong>每人限一张，<strong>“满100减10”</strong>只用一次。')
+  })
+
   it('shows raw HTML from chat text as text, but keeps tool-call blocks', () => {
     const html = renderExportMarkdown([
       'Look: <script>alert(1)</script> and <img src="https://tracker.example/x.png">',

@@ -27,6 +27,7 @@ import { MarkdownBlockPathContext } from './save-as-artifact'
 import { MarkdownDashboardBlock } from './MarkdownDashboardBlock'
 import { preprocessLinks } from './linkify'
 import { describeFileLinkClick, resolveMarkdownLinkTarget, type FileOpenHandler } from './link-target'
+import remarkCjkFriendly from './remarkCjkFriendly'
 import remarkCollapsibleSections from './remarkCollapsibleSections'
 import remarkHeadingIds from './remarkHeadingIds'
 import remarkLineBreaks from './remarkLineBreaks'
@@ -740,7 +741,8 @@ export function Markdown({
         remarkMath,
         MARKDOWN_MATH_OPTIONS
       ]
-      const plugins: PluggableList = [remarkGfm, remarkSpecTaskMarkers, mathPlugin, remarkPlaceholderTags]
+      // Chinese, Japanese and Korean put no space around bold words: without the plugin `**注意：**每人` keeps its stars
+      const plugins: PluggableList = [remarkGfm, remarkCjkFriendly, remarkSpecTaskMarkers, mathPlugin, remarkPlaceholderTags]
       if (headingIdPrefix !== undefined) plugins.push([remarkHeadingIds, { prefix: headingIdPrefix }])
       if (collapsible) plugins.push(remarkCollapsibleSections)
       if (lineBreaks) plugins.push(remarkLineBreaks)

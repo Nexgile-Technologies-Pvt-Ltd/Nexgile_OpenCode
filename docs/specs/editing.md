@@ -67,7 +67,8 @@ In Editing, Markdown typed at the start of a line becomes what it stands for: `#
 a quote, `---` a line across the page, and three backticks (or `~~~`) with a language if you like, then Enter or a space,
 a block of code (`mermaid` draws a diagram). Within a line, `**bold**`, `*slanted*`, `` `code` ``, `~~struck~~`,
 `==highlighted==` and `[words](address)` do the same at their last character. The marks have to touch the words:
-`5 * 3 and 4 * 2` stays as it is. Ctrl+Z right after takes it back to what you
+`5 * 3 and 4 * 2` stays as it is. In Chinese, Japanese and Korean no space is needed around them, also beside a mark such as
+`：` or `“` (`**注意：**每人限一张`); GitHub shows the stars of such a passage. Ctrl+Z right after takes it back to what you
 typed. To leave a block of code, press ArrowDown on its last line or Ctrl+Enter.
 
 ### Task lists

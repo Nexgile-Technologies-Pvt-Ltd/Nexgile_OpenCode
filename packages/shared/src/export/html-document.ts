@@ -9,6 +9,7 @@
  */
 
 import { Marked, type Tokens } from 'marked';
+import markedCjkFriendly from 'marked-cjk-friendly';
 import { ARTIFACT_COLOR_TOKENS, ARTIFACT_FONT_FILES, artifactThemeCss } from '../artifacts/design-tokens.ts';
 import { textDirection } from '../artifacts/text-direction.ts';
 
@@ -89,6 +90,8 @@ interface ExportHeading {
 /** The Markdown renderer every export uses; `onHeading` gives each heading an id (doc exports). */
 function exportMarked(onHeading?: (depth: number, html: string) => string): Marked {
   const marked = new Marked({ gfm: true, breaks: false });
+  // Bold words in Chinese, Japanese and Korean, which put no space around them, as the chat draws them
+  marked.use(markedCjkFriendly());
   marked.use({
     renderer: {
       ...(onHeading && {
