@@ -8,7 +8,8 @@
 # the annotations `title` (the row name of OPS-04's alert tables), `summary`, `description` and `runbook_url`.
 #
 # The SLI: platform-api requests answered without a 5xx and within 10 s, among the requests that count (4xx, 429 included,
-# are left out; scrapes and health checks are not customer requests). Beta target 99.5% over 30 days: the error budget
+# are left out; scrapes and health checks are not customer requests, and what `git.relay` answers is a customer's own Git
+# server behind a customer's relay: one that is switched off for a week answers 503 to each fetch). Beta target 99.5% over 30 days: the error budget
 # is 0.005. Multi-window, multi-burn-rate alerts from Google's SRE workbook, "Alerting on SLOs":
 # page at 14.4 times the budget rate over 1 h and 5 min (2% of the budget in an hour), page at 6 times over 6 h and
 # 30 min (5% in 6 hours), ticket at 1 time over 3 days and 6 h (10% in 3 days).
@@ -21,77 +22,77 @@ groups:
         labels: { slo: api-availability }
         expr: |
           (
-            (sum(rate(http_requests_total{job="nexgile-platform-api",status=~"5..",route!~"metrics\\.scrape|health\\..*"}[5m])) or vector(0))
+            (sum(rate(http_requests_total{job="nexgile-platform-api",status=~"5..",route!~"metrics\\.scrape|health\\..*|git\\.relay"}[5m])) or vector(0))
             + (
                 clamp_min(
-                  sum(rate(http_request_duration_seconds_count{job="nexgile-platform-api",route!~"metrics\\.scrape|health\\..*"}[5m]))
-                  - sum(rate(http_request_duration_seconds_bucket{job="nexgile-platform-api",le="10",route!~"metrics\\.scrape|health\\..*"}[5m])),
+                  sum(rate(http_request_duration_seconds_count{job="nexgile-platform-api",route!~"metrics\\.scrape|health\\..*|git\\.relay"}[5m]))
+                  - sum(rate(http_request_duration_seconds_bucket{job="nexgile-platform-api",le="10",route!~"metrics\\.scrape|health\\..*|git\\.relay"}[5m])),
                   0
                 )
                 or vector(0)
               )
           )
-          / sum(rate(http_requests_total{job="nexgile-platform-api",status!~"4..",route!~"metrics\\.scrape|health\\..*"}[5m]))
+          / sum(rate(http_requests_total{job="nexgile-platform-api",status!~"4..",route!~"metrics\\.scrape|health\\..*|git\\.relay"}[5m]))
       - record: nexgile:api_errors:ratio_rate30m
         labels: { slo: api-availability }
         expr: |
           (
-            (sum(rate(http_requests_total{job="nexgile-platform-api",status=~"5..",route!~"metrics\\.scrape|health\\..*"}[30m])) or vector(0))
+            (sum(rate(http_requests_total{job="nexgile-platform-api",status=~"5..",route!~"metrics\\.scrape|health\\..*|git\\.relay"}[30m])) or vector(0))
             + (
                 clamp_min(
-                  sum(rate(http_request_duration_seconds_count{job="nexgile-platform-api",route!~"metrics\\.scrape|health\\..*"}[30m]))
-                  - sum(rate(http_request_duration_seconds_bucket{job="nexgile-platform-api",le="10",route!~"metrics\\.scrape|health\\..*"}[30m])),
+                  sum(rate(http_request_duration_seconds_count{job="nexgile-platform-api",route!~"metrics\\.scrape|health\\..*|git\\.relay"}[30m]))
+                  - sum(rate(http_request_duration_seconds_bucket{job="nexgile-platform-api",le="10",route!~"metrics\\.scrape|health\\..*|git\\.relay"}[30m])),
                   0
                 )
                 or vector(0)
               )
           )
-          / sum(rate(http_requests_total{job="nexgile-platform-api",status!~"4..",route!~"metrics\\.scrape|health\\..*"}[30m]))
+          / sum(rate(http_requests_total{job="nexgile-platform-api",status!~"4..",route!~"metrics\\.scrape|health\\..*|git\\.relay"}[30m]))
       - record: nexgile:api_errors:ratio_rate1h
         labels: { slo: api-availability }
         expr: |
           (
-            (sum(rate(http_requests_total{job="nexgile-platform-api",status=~"5..",route!~"metrics\\.scrape|health\\..*"}[1h])) or vector(0))
+            (sum(rate(http_requests_total{job="nexgile-platform-api",status=~"5..",route!~"metrics\\.scrape|health\\..*|git\\.relay"}[1h])) or vector(0))
             + (
                 clamp_min(
-                  sum(rate(http_request_duration_seconds_count{job="nexgile-platform-api",route!~"metrics\\.scrape|health\\..*"}[1h]))
-                  - sum(rate(http_request_duration_seconds_bucket{job="nexgile-platform-api",le="10",route!~"metrics\\.scrape|health\\..*"}[1h])),
+                  sum(rate(http_request_duration_seconds_count{job="nexgile-platform-api",route!~"metrics\\.scrape|health\\..*|git\\.relay"}[1h]))
+                  - sum(rate(http_request_duration_seconds_bucket{job="nexgile-platform-api",le="10",route!~"metrics\\.scrape|health\\..*|git\\.relay"}[1h])),
                   0
                 )
                 or vector(0)
               )
           )
-          / sum(rate(http_requests_total{job="nexgile-platform-api",status!~"4..",route!~"metrics\\.scrape|health\\..*"}[1h]))
+          / sum(rate(http_requests_total{job="nexgile-platform-api",status!~"4..",route!~"metrics\\.scrape|health\\..*|git\\.relay"}[1h]))
       - record: nexgile:api_errors:ratio_rate6h
         labels: { slo: api-availability }
         expr: |
           (
-            (sum(rate(http_requests_total{job="nexgile-platform-api",status=~"5..",route!~"metrics\\.scrape|health\\..*"}[6h])) or vector(0))
+            (sum(rate(http_requests_total{job="nexgile-platform-api",status=~"5..",route!~"metrics\\.scrape|health\\..*|git\\.relay"}[6h])) or vector(0))
             + (
                 clamp_min(
-                  sum(rate(http_request_duration_seconds_count{job="nexgile-platform-api",route!~"metrics\\.scrape|health\\..*"}[6h]))
-                  - sum(rate(http_request_duration_seconds_bucket{job="nexgile-platform-api",le="10",route!~"metrics\\.scrape|health\\..*"}[6h])),
+                  sum(rate(http_request_duration_seconds_count{job="nexgile-platform-api",route!~"metrics\\.scrape|health\\..*|git\\.relay"}[6h]))
+                  - sum(rate(http_request_duration_seconds_bucket{job="nexgile-platform-api",le="10",route!~"metrics\\.scrape|health\\..*|git\\.relay"}[6h])),
                   0
                 )
                 or vector(0)
               )
           )
-          / sum(rate(http_requests_total{job="nexgile-platform-api",status!~"4..",route!~"metrics\\.scrape|health\\..*"}[6h]))
+          / sum(rate(http_requests_total{job="nexgile-platform-api",status!~"4..",route!~"metrics\\.scrape|health\\..*|git\\.relay"}[6h]))
       - record: nexgile:api_errors:ratio_rate3d
         labels: { slo: api-availability }
         expr: |
           (
-            (sum(rate(http_requests_total{job="nexgile-platform-api",status=~"5..",route!~"metrics\\.scrape|health\\..*"}[3d])) or vector(0))
+            (sum(rate(http_requests_total{job="nexgile-platform-api",status=~"5..",route!~"metrics\\.scrape|health\\..*|git\\.relay"}[3d])) or vector(0))
             + (
                 clamp_min(
-                  sum(rate(http_request_duration_seconds_count{job="nexgile-platform-api",route!~"metrics\\.scrape|health\\..*"}[3d]))
-                  - sum(rate(http_request_duration_seconds_bucket{job="nexgile-platform-api",le="10",route!~"metrics\\.scrape|health\\..*"}[3d])),
+                  sum(rate(http_request_duration_seconds_count{job="nexgile-platform-api",route!~"metrics\\.scrape|health\\..*|git\\.relay"}[3d]))
+                  - sum(rate(http_request_duration_seconds_bucket{job="nexgile-platform-api",le="10",route!~"metrics\\.scrape|health\\..*|git\\.relay"}[3d])),
                   0
                 )
                 or vector(0)
               )
           )
-          / sum(rate(http_requests_total{job="nexgile-platform-api",status!~"4..",route!~"metrics\\.scrape|health\\..*"}[3d]))
+          / sum(rate(http_requests_total{job="nexgile-platform-api",status!~"4..",route!~"metrics\\.scrape|health\\..*|git\\.relay"}[3d]))
 
   - name: slo-api-availability
     rules:
@@ -128,7 +129,7 @@ groups:
       - alert: ApiLatencyP95
         expr: |
           histogram_quantile(0.95,
-            sum by (le) (rate(http_request_duration_seconds_bucket{job="nexgile-platform-api",route!~"metrics\\.scrape|health\\..*|workspaces\\.rpc"}[5m]))
+            sum by (le) (rate(http_request_duration_seconds_bucket{job="nexgile-platform-api",route!~"metrics\\.scrape|health\\..*|git\\.relay|workspaces\\.rpc"}[5m]))
           ) > 0.3
         for: 15m
         labels: { severity: page, owner: OPS-04, slo: api-latency, service: nexgile-platform-api }
@@ -140,7 +141,7 @@ groups:
       - alert: ApiLatencyP99
         expr: |
           histogram_quantile(0.99,
-            sum by (le) (rate(http_request_duration_seconds_bucket{job="nexgile-platform-api",route!~"metrics\\.scrape|health\\..*|workspaces\\.rpc"}[5m]))
+            sum by (le) (rate(http_request_duration_seconds_bucket{job="nexgile-platform-api",route!~"metrics\\.scrape|health\\..*|git\\.relay|workspaces\\.rpc"}[5m]))
           ) > 1
         for: 15m
         labels: { severity: ticket, owner: OPS-04, slo: api-latency, service: nexgile-platform-api }
@@ -156,8 +157,8 @@ groups:
       # out of both sides, as in the SLI: a scrape every 5 s would otherwise water a real error rate down.
       - alert: ApiServerErrors
         expr: |
-          sum(rate(http_requests_total{job="nexgile-platform-api",status=~"5..",route!~"metrics\\.scrape|health\\..*"}[5m]))
-            / sum(rate(http_requests_total{job="nexgile-platform-api",route!~"metrics\\.scrape|health\\..*"}[5m])) > 0.01
+          sum(rate(http_requests_total{job="nexgile-platform-api",status=~"5..",route!~"metrics\\.scrape|health\\..*|git\\.relay"}[5m]))
+            / sum(rate(http_requests_total{job="nexgile-platform-api",route!~"metrics\\.scrape|health\\..*|git\\.relay"}[5m])) > 0.01
         for: 5m
         labels: { severity: ticket, owner: PLT-01, service: nexgile-platform-api }
         annotations:

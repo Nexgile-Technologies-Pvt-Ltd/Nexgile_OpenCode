@@ -23,8 +23,8 @@ export const DASHBOARDS_DIR = import.meta.dir
 
 const API = 'job="nexgile-platform-api"'
 const RUNNER = 'job="nexgile-runner"'
-const NOT_SCRAPES = 'route!~"metrics\\\\.scrape|health\\\\..*"'
-const LATENCY_ROUTES = 'route!~"metrics\\\\.scrape|health\\\\..*|workspaces\\\\.rpc"'
+const NOT_SCRAPES = 'route!~"metrics\\\\.scrape|health\\\\..*|git\\\\.relay"'
+const LATENCY_ROUTES = 'route!~"metrics\\\\.scrape|health\\\\..*|git\\\\.relay|workspaces\\\\.rpc"'
 
 type Unit = 'percentunit' | 's' | 'ms' | 'short' | 'reqps' | 'bytes' | 'none' | 'ops'
 

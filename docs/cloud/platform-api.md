@@ -654,7 +654,7 @@ hold ids, never email addresses, names, bodies or query strings.
 
 Metrics (Prometheus text 0.0.4 on the internal listener): `http_requests_total{route,method,status}`,
 `http_request_duration_seconds{route,method}`, `http_requests_in_flight`, `rate_limit_refusals_total{route}`,
-`idempotency_replays_total{route}`, `idempotency_conflicts_total{route,reason}`, `authz_decisions_total{action,allowed}`, `process_resident_memory_bytes`; the database's `db_query_duration_seconds{name}`, `db_pool_in_use{pool}`,
+`idempotency_replays_total{route}`, `idempotency_conflicts_total{route,reason}`, `authz_decisions_total{action,allowed}`, `process_resident_memory_bytes`; the database's `db_query_duration_seconds{name}` (a name only for a query that took 100 ms once), `db_pool_in_use{pool}`,
 `db_pool_waiting{pool}`, `db_system_access_total{task}`; the worker's `jobs_claimed_total{kind}`,
 `jobs_failed_total{kind}`, `jobs_dead_total{kind}`, `jobs_queue_depth{kind}`; the keys'
 `secrets_decrypt_total{outcome}` and `keys_rotation_last_success_timestamp{kind}`; the runner control channel's

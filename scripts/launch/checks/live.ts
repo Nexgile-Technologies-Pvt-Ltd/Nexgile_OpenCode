@@ -114,8 +114,8 @@ export interface Slo {
   owner: string
 }
 
-const API = 'job="nexgile-platform-api",route!~"metrics\\\\.scrape|health\\\\..*"'
-const API_NO_WS = 'job="nexgile-platform-api",route!~"metrics\\\\.scrape|health\\\\..*|workspaces\\\\.rpc"'
+const API = 'job="nexgile-platform-api",route!~"metrics\\\\.scrape|health\\\\..*|git\\\\.relay"'
+const API_NO_WS = 'job="nexgile-platform-api",route!~"metrics\\\\.scrape|health\\\\..*|git\\\\.relay|workspaces\\\\.rpc"'
 
 /** The API's error ratio over the window: 5xx, or slower than 10 s, among answers that are not 4xx (docs/cloud/slo.md). */
 export const API_ERROR_RATIO = `((sum(increase(http_requests_total{${API},status=~"5.."}[$W])) or vector(0)) + (clamp_min(sum(increase(http_request_duration_seconds_count{${API}}[$W])) - sum(increase(http_request_duration_seconds_bucket{${API},le="10"}[$W])), 0) or vector(0))) / sum(increase(http_requests_total{${API},status!~"4.."}[$W]))`

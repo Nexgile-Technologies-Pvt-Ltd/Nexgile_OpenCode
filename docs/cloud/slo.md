@@ -8,7 +8,7 @@ comment on #463 before the beta, and OPS-08's load results may change them. "Bet
 
 | SLI | How it is measured | Beta | GA | Window | Source on `main` |
 |---|---|---|---|---|---|
-| API availability | share of platform-api requests answered without a 5xx and within 10 s; 4xx (429 included), metrics scrapes and health checks left out | 99.5% | 99.9% | 30 days | `http_requests_total`, `http_request_duration_seconds` (recording rules `nexgile:api_errors:ratio_rate*`); OPS-04 M2 may read the load balancer's metrics instead |
+| API availability | share of platform-api requests answered without a 5xx and within 10 s; 4xx (429 included), metrics scrapes, health checks and the requests that go on to a customer's Git server behind a relay (`git.relay`) left out | 99.5% | 99.9% | 30 days | `http_requests_total`, `http_request_duration_seconds` (recording rules `nexgile:api_errors:ratio_rate*`); OPS-04 M2 may read the load balancer's metrics instead |
 | API latency | p95 and p99 of non-streaming endpoints (the gateway's WebSocket, scrapes and health checks left out) | p95 ≤ 300 ms, p99 ≤ 1 s | same | 7 days | `http_request_duration_seconds` |
 | Gateway connect success | WebSocket upgrades to a running or wakeable workspace that complete the handshake within 10 s (401 and 403 left out) | 99.5% | 99.9% | 30 days | `gateway_connects_total{result}` (opened, or failed when the runner went away before the handshake ended) and the upgrades that failed with a server error, `gateway_upgrades_total{outcome="error"}` (recording rules `nexgile:gateway_connect_errors:ratio_rate*`) |
 | Gateway added latency | p95 of gateway receive to runner receive | ≤ 50 ms | ≤ 50 ms | 7 days | `gateway_relay_latency_seconds{direction="to_runner"}` |

@@ -22,7 +22,7 @@ It does not mean requests fail; when they also time out (10 s), the availability
 
 Until OPS-04 M2's service overview exists, use Explore in Grafana (locally `http://127.0.0.1:3300`):
 
-- p95 overall: `histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{job="nexgile-platform-api",route!~"metrics\\.scrape|health\\..*|workspaces\\.rpc"}[5m])))`.
+- p95 overall: `histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{job="nexgile-platform-api",route!~"metrics\\.scrape|health\\..*|git\\.relay|workspaces\\.rpc"}[5m])))`.
 - p95 by route: the same with `sum by (le, route)`, then `topk(10, …)`.
 - Database time: `histogram_quantile(0.95, sum by (le, name) (rate(db_query_duration_seconds_bucket[5m])))` (the
   slowest named queries) and `db_pool_waiting`.

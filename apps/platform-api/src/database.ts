@@ -33,6 +33,14 @@ export const SLOW_QUERY_MS = 500
 /** Query duration buckets, 1 ms to 10 s. */
 export const DB_DURATION_BUCKETS = [0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10] as const
 
+/**
+ * The code names some 6,000 queries, and a histogram is 16 series: by name for each of them, one instance had close to
+ * 100,000. A query gets a name of its own in the metric once it took this long, and the first ones only (when the
+ * database is slow, every query is); until then it counts under `other`.
+ */
+export const NAMED_QUERY_MS = 100
+export const NAMED_QUERIES = 300
+
 export interface DbMetrics {
   queryDuration: Histogram
   poolInUse: Gauge
@@ -42,7 +50,7 @@ export interface DbMetrics {
 
 export function createDbMetrics(registry: MetricsRegistry): DbMetrics {
   return {
-    queryDuration: registry.histogram('db_query_duration_seconds', 'Time of a database query, by query name.', ['name'], DB_DURATION_BUCKETS),
+    queryDuration: registry.histogram('db_query_duration_seconds', 'Time of a database query, by query name (`other` until one of its runs took 100 ms).', ['name'], DB_DURATION_BUCKETS),
     poolInUse: registry.gauge('db_pool_in_use', 'Database transactions running now, by pool (app or system).', ['pool']),
     poolWaiting: registry.gauge('db_pool_waiting', 'Transactions waiting for a free database connection, by pool.', ['pool']),
     systemAccess: registry.counter('db_system_access_total', 'Db.system() calls (cross-organisation access), by task.', ['task']),
@@ -102,9 +110,11 @@ export function startDbServerSampler(input: {
 
 /** Connects the data layer's hooks to the metrics and the logger. */
 export function createDbObserver(metrics: DbMetrics, logger: Logger): DbObserver {
+  const named = new Set<string>()
   return {
     onQuery(name, durationMs, failed) {
-      metrics.queryDuration.observe({ name }, durationMs / 1000)
+      if (durationMs >= NAMED_QUERY_MS && named.size < NAMED_QUERIES) named.add(name)
+      metrics.queryDuration.observe({ name: named.has(name) ? name : 'other' }, durationMs / 1000)
       if (durationMs > SLOW_QUERY_MS) logger.warn('Slow database query', { event: 'db_slow_query', query: name, duration_ms: Math.round(durationMs), failed })
     },
     onSystemAccess(task) {

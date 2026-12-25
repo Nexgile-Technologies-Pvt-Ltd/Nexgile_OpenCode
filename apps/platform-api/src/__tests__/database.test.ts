@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { DbPoolTimeoutError, DbStatementTimeoutError, DbUnavailableError, type Db } from '@nexgile/db'
 import { HEALTH_ROUTES } from '@nexgile/platform-client'
-import { createDbMetrics, createDbObserver, MigrationsMissingError, notConnectedDb, registerDatabaseReadiness, reportVectorSupport, SLOW_QUERY_MS } from '../database.ts'
+import { createDbMetrics, createDbObserver, MigrationsMissingError, notConnectedDb, registerDatabaseReadiness, reportVectorSupport, NAMED_QUERIES, NAMED_QUERY_MS, SLOW_QUERY_MS } from '../database.ts'
 import { toolErrorOf } from '../mcp/errors.ts'
 import { ReadinessRegistry } from '../modules/health/readiness.ts'
 import { createCapturingLogger, createLogger } from '../observability/logger.ts'
@@ -37,11 +37,25 @@ describe('db observer', () => {
     observer.onQuery!('orgs.list', 3, false)
     observer.onQuery!('orgs.slow', SLOW_QUERY_MS + 120, false)
     const text = registry.render()
-    expect(text).toContain('db_query_duration_seconds_count{name="orgs.list"} 1')
-    expect(text).toContain('db_query_duration_seconds_bucket{name="orgs.list",le="0.005"} 1')
+    expect(text).toContain('db_query_duration_seconds_count{name="orgs.slow"} 1')
+    expect(text).toContain('db_query_duration_seconds_bucket{name="other",le="0.005"} 1')
     const slow = entries().filter((e) => e.event === 'db_slow_query')
     expect(slow).toHaveLength(1)
     expect(slow[0]).toMatchObject({ level: 'warn', query: 'orgs.slow', duration_ms: 620 })
+  })
+
+  test('only a query that was slow once has a name in the metric, and not more than 300 of them', () => {
+    const registry = new MetricsRegistry()
+    const metrics = createDbMetrics(registry)
+    const observer = createDbObserver(metrics, createCapturingLogger().logger)
+    for (let i = 0; i < 1000; i++) observer.onQuery!(`fast.q${i}`, 4, false)
+    observer.onQuery!('items.list', NAMED_QUERY_MS, false)
+    observer.onQuery!('items.list', 3, false)
+    expect(registry.render()).toContain('db_query_duration_seconds_count{name="other"} 1000')
+    expect(registry.render()).toContain('db_query_duration_seconds_count{name="items.list"} 2')
+    // a database that is slow as a whole
+    for (let i = 0; i < 1000; i++) observer.onQuery!(`fast.q${i}`, 900, false)
+    expect(registry.render().match(/^db_query_duration_seconds_count/gm)).toHaveLength(NAMED_QUERIES + 1)
   })
 
   test('pool changes set db_pool_in_use and db_pool_waiting', () => {

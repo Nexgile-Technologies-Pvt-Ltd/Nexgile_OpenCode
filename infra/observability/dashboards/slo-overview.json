@@ -1078,7 +1078,7 @@
             "type": "prometheus",
             "uid": "${prometheus}"
           },
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{job=\"nexgile-platform-api\",route!~\"metrics\\\\.scrape|health\\\\..*|workspaces\\\\.rpc\"}[7d])))",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{job=\"nexgile-platform-api\",route!~\"metrics\\\\.scrape|health\\\\..*|git\\\\.relay|workspaces\\\\.rpc\"}[7d])))",
           "instant": true,
           "range": false
         }
@@ -1137,7 +1137,7 @@
             "type": "prometheus",
             "uid": "${prometheus}"
           },
-          "expr": "histogram_quantile(0.99, sum by (le) (rate(http_request_duration_seconds_bucket{job=\"nexgile-platform-api\",route!~\"metrics\\\\.scrape|health\\\\..*|workspaces\\\\.rpc\"}[7d])))",
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(http_request_duration_seconds_bucket{job=\"nexgile-platform-api\",route!~\"metrics\\\\.scrape|health\\\\..*|git\\\\.relay|workspaces\\\\.rpc\"}[7d])))",
           "instant": true,
           "range": false
         }

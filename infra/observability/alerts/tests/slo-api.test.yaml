@@ -15,6 +15,9 @@ tests:
         values: '0+3x150'
       - series: 'http_requests_total{job="nexgile-platform-api",route="orgs.get",method="GET",status="404"}'
         values: '0+500x150'
+      # a customer's relay is switched off, and the workspaces behind it go on asking: no fault of the API
+      - series: 'http_requests_total{job="nexgile-platform-api",route="git.relay",method="GET",status="503"}'
+        values: '0+300x150'
       - series: 'http_request_duration_seconds_bucket{job="nexgile-platform-api",route="orgs.get",method="GET",le="0.1"}'
         values: '0+6500x150'
       - series: 'http_request_duration_seconds_bucket{job="nexgile-platform-api",route="orgs.get",method="GET",le="10"}'

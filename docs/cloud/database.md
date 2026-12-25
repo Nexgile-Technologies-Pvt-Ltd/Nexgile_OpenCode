@@ -1561,7 +1561,8 @@ await db.withOrg(orgId, async (tx) => {
   the transaction (``const visible = tx.fragment`exists (… where w.user_id = ${userId})` `` then
   ``tx.sql`… where ${visible}` ``). Its values stay bound parameters. PLT-10's activity visibility rules use it.
 - Give each transaction and query a name (`{ name }`, `tx.named(…)`): `^[a-z][a-zA-Z0-9_.:-]{0,99}$`. Names are
-  the label of `db_query_duration_seconds` and the `db_slow_query` line. SQL text never is.
+  the label of `db_query_duration_seconds` (`other` until one of its runs took 100 ms on the instance, and for all but
+  the first 300 such queries, so that the metric stays small) and the `db_slow_query` line. SQL text never is.
 - `withUser(userId, fn)` sets only `app.user_id`, for a person's rows across organisations (memberships, sessions).
 - Ids are UUIDv7 made in the application (`Bun.randomUUIDv7()`), so they sort by time. `withOrg` and `withUser`
   refuse an id that is not a UUID.
