@@ -64,8 +64,7 @@ export function studioLinkHandlers(deps: AppDeps): Handlers<typeof STUDIO_LINK_R
       ...signed,
       async handle(ctx, { bodyStream }) {
         const me = await signedIn(ctx, 'POST', '/numbers')
-        await link.numbers(me, await bodyOf(me, bodyStream, StudioLinkNumbers))
-        return {}
+        return { ...(await link.numbers(me, await bodyOf(me, bodyStream, StudioLinkNumbers))) }
       },
     },
     'studioLink.release': {

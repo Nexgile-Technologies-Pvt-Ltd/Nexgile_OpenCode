@@ -64,6 +64,7 @@ const newCode = (organization = 'Acme GmbH') => {
   studio.codes.set(code, organization)
   return code
 }
+const heardAgo = (time: string) => t.owner`update studio_link set heard_at = clock_timestamp() - ${time}::interval`
 const isSaid = (event: string) => t.lines.some((line) => line.event === event)
 const ready = async (program: Program) => ((await (await fetch(`${program.url}/health/ready`)).json()) as { ready: boolean }).ready
 
@@ -99,6 +100,16 @@ test('a Runtime that runs is connected by a command beside it, tells what it is 
   expect(studio.codes.has(other)).toBe(true)
   await program.stop()
   expect(studio.open).toBe(0)
+  // nothing runs any more. Studio says after five minutes that it hears nothing, and so does the command
+  expect(await run('status')).toMatchObject({ code: 0 })
+  const silent = 'Studio does not hear this Runtime at the moment. Does the Runtime run? When it does, its log says why ("studio_away").'
+  await heardAgo('6 minutes')
+  const later = await run('status')
+  expect(later).toMatchObject({ code: 1, err: silent })
+  expect(later.out).toContain('Studio answered last on ')
+  // and an answer of tomorrow was written while the clock was wrong
+  await heardAgo('-1 day')
+  expect(await run('status')).toMatchObject({ code: 1, err: silent })
 }, 60_000)
 
 test('Studio is not there: the program starts, is ready, works and ends, and says it in its log and in the status', async () => {
@@ -111,7 +122,9 @@ test('Studio is not there: the program starts, is ready, works and ends, and say
   await recordedRun(program)
   // of this run, and of the area `sales` in the test before: a Studio that is new has none of them
   await until('the numbers wait here', async () => (await run('status')).out.endsWith('\nNot told yet: 2 lines of daily numbers.'))
-  expect((await run('status')).out).toContain('Studio has not answered a signed request yet. Does the Runtime run?')
+  const status = await run('status')
+  expect(status).toMatchObject({ code: 1, err: '' })
+  expect(status.out).toContain('Studio has not answered a signed request yet. Does the Runtime run?')
   const began = Date.now()
   await program.stop()
   expect(Date.now() - began).toBeLessThan(10_000)
@@ -222,12 +235,13 @@ test('codes that do not work, and places where no Studio is: each says what to d
   expect(await refused('pair --code 1234')).toBe('This is no code of Studio. It looks like ABCD-EFGH-JKMN-PQRS.')
   expect(await refused('pair --code ZZZZ-ZZZZ-ZZZZ-ZZZZ')).toBe('Studio does not take this code. It is wrong, was used, or is older than 15 minutes. Make a new one in Studio.')
   const code = newCode()
+  const lost = 'Try the same code again. If Studio does not take it then, the first request arrived and only its answer was lost: make a new code in Studio, and remove the Runtime there from which nothing was ever heard.'
   studio.does = () => Response.json({ error: { code: 'feature_disabled', message: 'x' } }, { status: 403 })
   expect(await refused(`pair --code ${code}`)).toBe('Studio is turned off there at the moment. The code can be used later, while it is fresh.')
   studio.does = () => Response.json({ error: { code: 'validation_failed', message: 'x', details: [{ path: 'version' }] } }, { status: 400 })
   expect(await refused(`pair --code ${code}`)).toBe('Studio refused it (bad_request). Is this version of the Runtime too old for it?')
   studio.does = () => new Response('<html>')
-  expect(await refused(`pair --code ${code}`)).toBe(`Studio cannot be reached at ${server.url} (not_studio): something answered that is not Studio, such as a page of a proxy. The code can be used again.`)
+  expect(await refused(`pair --code ${code}`)).toBe(`Studio cannot be reached at ${server.url} (not_studio): something answered that is not Studio, such as a page of a proxy. ${lost}`)
   // the code stays at the one address of the settings, whoever wants to have it elsewhere
   let isAsked = false
   const elsewhere = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () => ((isAsked = true), new Response()) })
@@ -236,6 +250,12 @@ test('codes that do not work, and places where no Studio is: each says what to d
   expect(isAsked).toBe(false)
   await elsewhere.stop(true)
   expect(await refused(`pair --code ${code}`, at('http://127.0.0.1:1'))).toContain('Studio cannot be reached at http://127.0.0.1:1 (connection): no connection came to be.')
+  // Studio takes the code, and the line breaks before it can say so
+  const used = newCode()
+  studio.does = () => (studio.codes.delete(used), new Response(null, { status: 502 }))
+  expect(await refused(`pair --code ${used}`)).toBe(`Studio cannot be reached at ${server.url} (http_502). ${lost}`)
+  studio.does = 'work'
+  expect(await refused(`pair --code ${used}`)).toBe('Studio does not take this code. It is wrong, was used, or is older than 15 minutes. Make a new one in Studio.')
   expect(await refused('leave')).toBe('This Runtime is not connected with Studio.')
   const without = t.settings((text) => text.replace(/studio:\n.*\n/, ''))
   await expect(run(`pair --code ${code}`, without)).rejects.toThrow('studio.address: is missing')

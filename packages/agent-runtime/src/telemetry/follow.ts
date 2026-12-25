@@ -2,6 +2,7 @@
  * Brings every new event of the record to a receiver (CNS-5), beside the runs and never in their way: the events wait in the database, so
  * one that is away gets everything later, and a restart loses nothing. An event can come twice, after an answer that got lost.
  */
+import { pause } from '../clock/index.ts'
 import type { Clock } from '../contracts/index.ts'
 import { deleteOldUnsent, deleteUnsentEvents, leaveReceiver, listAreasWithUnsent, listUnsentEvents, takeReceiver, type AreaTx, type ReceiverName, type Store, type UnsentEvent } from '../store/index.ts'
 import { NotSent } from './post.ts'
@@ -139,7 +140,7 @@ export class Follower {
         wait = this.waitMs
         this.waitMs = Math.min(this.waitMs * 2, LONGEST_WAIT_MS)
       }
-      await this.options.clock.waitUntil(new Date(this.options.clock.now().getTime() + wait), signal).catch(() => {})
+      await pause(this.options.clock, wait, signal).catch(() => {})
     }
   }
 

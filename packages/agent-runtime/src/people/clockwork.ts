@@ -5,6 +5,7 @@
  * whether one stops in the middle: the next round goes on. It does nothing that a decision depends on. A person who answers after the last
  * end is too late, also when no round has been there yet.
  */
+import { pause } from '../clock/index.ts'
 import type { Clock } from '../contracts/index.ts'
 import { deleteOldNotices, getApproval, getQuestion, listAreas, listDue, listSignalsDue, type InboxKind } from '../store/index.ts'
 import { stepApproval, stepQuestion } from './change.ts'
@@ -51,7 +52,7 @@ export class InboxClockwork {
       } catch (error) {
         this.failed('people.round_failed', error, {})
       }
-      await this.deps.clock.waitUntil(new Date(this.deps.clock.now().getTime() + (this.options.pauseMs ?? PAUSE_MS)), signal).catch(() => {})
+      await pause(this.deps.clock, this.options.pauseMs ?? PAUSE_MS, signal).catch(() => {})
     }
   }
 

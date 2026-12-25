@@ -2,6 +2,7 @@
 import { evaluateCondition, evaluateValue } from '@nexgile/agent-spec/expr'
 import { checkPlace, placesOf } from '@nexgile/agent-spec/places'
 import { type AgentPackage, durationMs, filePath, type PackageTest } from '@nexgile/agent-spec/schema'
+import { pause } from '../clock/index.ts'
 import type { Json, JsonObject } from '../contracts/index.ts'
 import { canonicalJson } from '../ledger/key.ts'
 import { type Change, isTwin, numbersIn, sayChange } from './changes.ts'
@@ -93,7 +94,7 @@ export async function checkSystems(checked: CheckedTest, room: Pick<Room, 'read'
         throw new CannotTest('system_away', `${read}: the system does not answer${'code' in answer ? ` (${answer.code})` : ''}`)
       }
       signal.throwIfAborted()
-      await room.clock.waitUntil(new Date(Math.min(end, room.clock.now().getTime() + ASK_AGAIN_MS)), signal)
+      await pause(room.clock, Math.min(end - room.clock.now().getTime(), ASK_AGAIN_MS), signal)
     }
   }
   return failures

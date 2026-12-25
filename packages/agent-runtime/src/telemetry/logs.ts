@@ -3,6 +3,7 @@
  * outside, as `apps/agent-runtime/src/log.ts` says. Lines wait in memory: when the collector is away for long, the oldest are given up, and
  * the standard output has them all.
  */
+import { pause } from '../clock/index.ts'
 import type { Clock } from '../contracts/index.ts'
 import { attributesOf, nanos, postOtlp, resourceOf, SCOPE, type Attributes, type Service } from './otlp.ts'
 import type { Post, Target } from './post.ts'
@@ -68,7 +69,7 @@ export class LogSender {
     while (!signal.aborted) {
       // Nothing is said when it does not work: that would be another line, and the traces and the numbers go the same way and say it
       await this.sendAll(signal).catch(() => {})
-      await clock.waitUntil(new Date(clock.now().getTime() + EVERY_MS), signal).catch(() => {})
+      await pause(clock, EVERY_MS, signal).catch(() => {})
     }
   }
 }

@@ -4,6 +4,7 @@
  *
  * Several Runtimes decide about the same calls and limits, so they take the time from their database (#1459).
  */
+import { pause } from '@nexgile/agent-runtime/clock'
 import type { ContentChecks, Observations, Stops } from '@nexgile/agent-runtime/contracts'
 import { attemptEvents, Gateway, StoredFacts, type GatewayParts } from '@nexgile/agent-runtime/gateway'
 import { StoredPages } from '@nexgile/agent-runtime/knowledge'
@@ -89,7 +90,7 @@ function gatewayPart({ gateway, ledger, store, log, time: { clock, ownClock, mea
   const run = async (): Promise<void> => {
     while (!stopped.signal.aborted) {
       await sweep().catch((err: unknown) => log.warn('actions_not_looked_after', errorWords(err)))
-      await clock.waitUntil(new Date(clock.now().getTime() + SWEEP_EVERY_MS), stopped.signal).catch(() => {})
+      await pause(clock, SWEEP_EVERY_MS, stopped.signal).catch(() => {})
       if (!stopped.signal.aborted) await measure()
     }
   }

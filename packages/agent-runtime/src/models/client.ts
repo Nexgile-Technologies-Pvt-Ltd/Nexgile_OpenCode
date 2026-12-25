@@ -8,6 +8,7 @@
  */
 import type { AssistantMessage } from '@earendil-works/pi-ai'
 import { normalizeContext } from '@earendil-works/pi-ai/utils/transcript'
+import { pause } from '../clock/index.ts'
 import type { Clock, ModelAnswer, ModelClient, ModelFailure, ModelName, ModelRequest, ModelTry, ModelUsage, Stops } from '../contracts/index.ts'
 import type { Network } from '../http/index.ts'
 import { compare } from './decimal.ts'
@@ -118,7 +119,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
       if (!isAway || count >= MOST_TRIES) return { answer, goesOn: isAway }
       const wait = answer.retryAfterMs ?? WAITS_MS[count - 1]! * (0.75 + random() * 0.5)
       if (wait > LONGEST_WAIT_MS) return { answer, goesOn: true }
-      await parts.clock.waitUntil(new Date(parts.clock.now().getTime() + wait), signal)
+      await pause(parts.clock, wait, signal)
     }
   }
 

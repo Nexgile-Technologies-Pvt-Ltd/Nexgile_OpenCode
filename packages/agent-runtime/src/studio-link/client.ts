@@ -4,7 +4,7 @@
  */
 import { createHash, createPrivateKey, generateKeyPairSync, randomBytes, sign, type KeyObject } from 'node:crypto'
 import {
-  STUDIO_LINK_HEADERS, STUDIO_LINK_LIMITS, studioLinkSignedText, StudioLinkNews, StudioLinkPaired,
+  STUDIO_LINK_HEADERS, STUDIO_LINK_LIMITS, studioLinkSignedText, StudioLinkNews, StudioLinkPaired, StudioLinkTold,
   type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkDay, type StudioLinkPair, type TryProgress,
 } from '@nexgile/agent-spec/studio-link'
 import type { Clock } from '../contracts/index.ts'
@@ -162,8 +162,11 @@ export class StudioClient {
     return news.data
   }
 
-  async tell(days: readonly StudioLinkDay[], signal?: AbortSignal): Promise<void> {
-    await this.signed('POST', '/numbers', { body: JSON.stringify({ days }), ...(signal && { signal }) })
+  /** How many of the lines Studio has no room for. It does not take them later either. */
+  async tell(days: readonly StudioLinkDay[], signal?: AbortSignal): Promise<number> {
+    const bytes = await this.signed('POST', '/numbers', { body: JSON.stringify({ days }), ...(signal && { signal }) })
+    const told = StudioLinkTold.safeParse(json(bytes))
+    return told.data?.leftOut ?? 0
   }
 
   /** The file of a release that stands in Studio's list. The caller checks its bytes and its signature. */

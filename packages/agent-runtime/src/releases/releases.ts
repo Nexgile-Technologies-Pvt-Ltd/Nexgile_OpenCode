@@ -7,6 +7,7 @@
 import { digestPackage, readPublicKey, type TrustedKey, unpackPackage, verifyRelease, type VerifyResult } from '@nexgile/agent-spec/release'
 import { type OpenPackage, readPackage } from '@nexgile/agent-spec/files'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
+import { pause } from '../clock/index.ts'
 import type { JsonObject } from '../contracts/index.ts'
 import { CannotRun, type Releases } from '../interpreter/index.ts'
 import { addAreaEvent } from '../record/index.ts'
@@ -393,7 +394,7 @@ export class StoredReleases implements Releases {
         return await this.openOnce(areaId, digest)
       } catch (error) {
         if (!(error instanceof StoreError) || !MAY_PASS.has(error.code)) throw error
-        await clock.waitUntil(new Date(clock.now().getTime() + PAUSES_MS[Math.min(tries, PAUSES_MS.length - 1)]!), closing)
+        await pause(clock, PAUSES_MS[Math.min(tries, PAUSES_MS.length - 1)]!, closing)
       }
     }
   }

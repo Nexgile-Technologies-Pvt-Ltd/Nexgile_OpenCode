@@ -5,6 +5,7 @@
  * That nothing new begins does not depend on it: whoever begins something asks the database. So it does not matter how many programs run it,
  * or whether one stops in the middle, or whether the stop was set by another program: the next round goes on.
  */
+import { pause } from '../clock/index.ts'
 import { type Clock, type DurableEngine, type Stop, UnknownRun, continueSignal } from '../contracts/index.ts'
 import { addAreaEvent, type StoredRunRecord } from '../record/index.ts'
 import {
@@ -58,7 +59,7 @@ export class StopKeeper {
       } catch (error) {
         log.warn('stops.round_failed', { error: nameOfError(error) })
       }
-      await clock.waitUntil(new Date(clock.now().getTime() + pauseMs), AbortSignal.any([signal, this.woken.signal])).catch(() => {})
+      await pause(clock, pauseMs, AbortSignal.any([signal, this.woken.signal])).catch(() => {})
     }
   }
 

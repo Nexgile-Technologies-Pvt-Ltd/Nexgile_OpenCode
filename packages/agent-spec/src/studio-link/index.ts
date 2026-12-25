@@ -53,6 +53,8 @@ export const STUDIO_LINK_LIMITS = {
   models: 100,
   /** Lines of one request with numbers. A Runtime that has more sends several. */
   numbers: 1_000,
+  /** Lines that Studio keeps for one Runtime and day: a package in an area is one. Five packages in each of 200 areas have room. */
+  linesOfDay: 1_000,
   /** Releases in the list. */
   releases: 2_000,
   askBytes: 1024 * 1024,
@@ -178,6 +180,9 @@ export const StudioLinkDay = z.object({
 export type StudioLinkDay = z.infer<typeof StudioLinkDay>
 export const StudioLinkNumbers = z.object({ days: z.array(StudioLinkDay).min(1).max(L.numbers) })
 export type StudioLinkNumbers = z.infer<typeof StudioLinkNumbers>
+/** `leftOut`: lines that had no room any more on their day (`linesOfDay`). An older Studio does not say it. */
+export const StudioLinkTold = z.object({ leftOut: Count.optional() })
+export type StudioLinkTold = z.infer<typeof StudioLinkTold>
 
 // ── what Studio answers ──────────────────────────────────────────────────────
 

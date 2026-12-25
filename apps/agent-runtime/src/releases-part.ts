@@ -1,4 +1,5 @@
 /** The installed releases in the program: whose keys are trusted, what became of their tests, and the folders whose releases are installed by themselves. */
+import { pause } from '@nexgile/agent-runtime/clock'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import { ReleaseFolder, StoredReleases } from '@nexgile/agent-runtime/releases'
 import type { Store } from '@nexgile/agent-runtime/store'
@@ -35,7 +36,7 @@ export function releasesPart({ settings, releases, clock, log }: { settings: Set
           log.error('release_tests_failed', { area, ...errorWords(err) })
         }
       }
-      await clock.waitUntil(new Date(clock.now().getTime() + LOOK_AT_TESTS_MS), over.signal).catch(() => {})
+      await pause(clock, LOOK_AT_TESTS_MS, over.signal).catch(() => {})
     }
   }
 

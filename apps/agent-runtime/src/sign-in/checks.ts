@@ -2,6 +2,7 @@
  * Asks the sign-in service again about people who are signed in, so that a group that somebody lost takes their role along within
  * 15 minutes. When the service does not answer, sessions go on, and it is asked again a minute later.
  */
+import { pause } from '@nexgile/agent-runtime/clock'
 import { endSignIn, renamePerson, setGroupRoles, takeSignInsToCheck, touchSignIn, type Store } from '@nexgile/agent-runtime/store'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import { errorWords, type Log } from '../log.ts'
@@ -54,7 +55,7 @@ export class SessionChecks implements Part {
       } catch (err) {
         log.error('sign_in_check_failed', errorWords(err))
       }
-      await clock.waitUntil(new Date(clock.now().getTime() + LOOK_MS), signal).catch(() => {})
+      await pause(clock, LOOK_MS, signal).catch(() => {})
     }
   }
 

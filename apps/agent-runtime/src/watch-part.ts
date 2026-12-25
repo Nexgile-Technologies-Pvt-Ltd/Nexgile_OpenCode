@@ -3,6 +3,7 @@
  * access to a business system has to be deleted. Once a minute: which sources of the business map are due, which each of them is once a day.
  * Several programs may do it at the same time.
  */
+import { pause } from '@nexgile/agent-runtime/clock'
 import type { PersonAccess } from '@nexgile/agent-runtime/connectors/person'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import type { Identities } from '@nexgile/agent-runtime/identity'
@@ -38,9 +39,9 @@ export function watchPart({ settings, identities, personAccess, tools, sources, 
   const every = async (ms: number, work: (area: string, isStart: boolean) => Promise<unknown>): Promise<void> => {
     const { signal } = stopped
     for (let isStart = true; !signal.aborted; isStart = false) {
-      const next = new Date(clock.now().getTime() + ms)
+      const next = clock.now().getTime() + ms
       await Promise.all(settings.areas.map(({ id }) => work(id, isStart)))
-      await clock.waitUntil(next, signal).catch(() => {})
+      await pause(clock, Math.min(ms, next - clock.now().getTime()), signal).catch(() => {})
     }
   }
 

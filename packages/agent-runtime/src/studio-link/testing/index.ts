@@ -52,6 +52,8 @@ export class MadeUpStudio {
   cutsAfterMs = Number.POSITIVE_INFINITY
   /** How far its clock is ahead of the test's. */
   aheadMs = 0
+  /** Lines of numbers that it has room for on one day. */
+  linesOfDay = Number.POSITIVE_INFINITY
   /** Questions that are open now. */
   open = 0
   private readonly waiting = new Map<string, Waiting>()
@@ -143,8 +145,13 @@ export class MadeUpStudio {
     this.nonces.add(nonce!)
     if (path === `${LINK}/ask`) return this.ask(JSON.parse(body) as StudioLinkAsk, id, signal)
     if (path === `${LINK}/numbers`) {
-      for (const line of (JSON.parse(body) as { days: StudioLinkDay[] }).days) this.days.set(`${line.day} ${line.area} ${line.package}`, line)
-      return new Response(null, { status: 204 })
+      let leftOut = 0
+      for (const line of (JSON.parse(body) as { days: StudioLinkDay[] }).days) {
+        const key = `${line.day} ${line.area} ${line.package}`
+        if (this.days.has(key) || [...this.days.values()].filter(({ day }) => day === line.day).length < this.linesOfDay) this.days.set(key, line)
+        else leftOut++
+      }
+      return leftOut > 0 ? Response.json({ leftOut }) : new Response(null, { status: 204 })
     }
     const [, kind, name, what] = /^\/api\/v1\/studio-link\/(releases|orders)\/([^/]+)(?:\/(package|answer|progress))?$/.exec(path) ?? []
     if (kind === 'releases') return this.files.has(name!) ? new Response(this.files.get(name!)) : refuse(404, 'not_found')

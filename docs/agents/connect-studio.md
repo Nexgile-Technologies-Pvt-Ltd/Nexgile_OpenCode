@@ -43,8 +43,11 @@ tests, and the settings decide whether the Runtime takes drafts at all.
 3. The Runtime begins to speak with Studio within seconds, without a restart, and signs every request with its key. Several programs with one
    database share the key.
 
-`studio status` says whether the two are connected, when Studio answered last, and what is in the way. It ends with 0 when Studio hears this
-Runtime, and with 1 when not. `studio leave` deletes the key in the Runtime.
+When the line breaks at that moment, nobody can say whether Studio took the code. Try the same code again. If Studio does not take it then,
+the first request arrived and only its answer was lost: make a new code, and remove the Runtime in Studio from which nothing was ever heard.
+
+`studio status` says whether the two are connected, when Studio answered last, and what is in the way. It ends with 0 when Studio answered this
+Runtime in the last five minutes, and with 1 when not, so a monitor can run it. `studio leave` deletes the key in the Runtime.
 
 A new code for a Runtime that is connected already replaces it: when a program uses the code, the one before is refused.
 
@@ -99,7 +102,8 @@ Agents work on in each of these cases. The log has a line for each, and what an 
 | `studio_away` with `connection`, `timeout` or `http_…` | Studio cannot be reached. The Runtime tries again, at least once a minute, and the log says it once an hour. The numbers wait for up to 400 days and are told when the line is back |
 | `studio_away` with `certificate` | The certificate is not trusted here: a proxy that looks into HTTPS? Name its authority in `network.certificates` |
 | `studio_away` with `not_studio` | Something else answered, such as a sign-in page of the network |
-| `studio_clock_wrong`, "The clock of this server is 10 minutes behind …" | The connection works all the same, because the Runtime signs with Studio's time. But the record, deadlines and schedules follow the server's clock: put it right. The page in Studio shows the same |
+| `studio_clock_wrong`, "The clock of this server is 10 minutes behind …" | The connection works all the same, because the Runtime signs with Studio's time. But the record, deadlines and schedules follow the server's clock: put it right. The page in Studio shows the same. The Runtime goes on at once when somebody does, however wrong the clock was |
+| `studio_numbers_left_out` | Studio keeps the numbers of 1,000 packages in areas for each day and Runtime, and there were more that day. The others are missing in Studio, and complete here |
 | `studio_refused` with `runtime_unknown` | The key was taken back in Studio, or the Runtime or its organisation was removed. The Runtime asks every 5 minutes. To connect it again: a new code, then `studio pair` |
 | `studio_refused` with `signature_invalid` | Another program was paired in the place of this one. The same way back |
 | `studio_refused` with `studio_off` | Studio is turned off for the organisation. Nothing has to be done here |
@@ -114,7 +118,7 @@ run `studio leave` in the copy.
 | --- | --- |
 | `POST /api/v1/studio-link/pair` | the code for the public key |
 | `POST /api/v1/studio-link/ask` | how the Runtime is; answers with orders and the newest list of releases, after 25 seconds when there is nothing new |
-| `POST /api/v1/studio-link/numbers` | the numbers of the last days. They take the place of those that were told before |
+| `POST /api/v1/studio-link/numbers` | the numbers of the last days. They take the place of those that were told before. Answers with `leftOut` when a day has more lines than Studio keeps |
 | `GET /api/v1/studio-link/releases/:digest` | the file of a release |
 | `GET /api/v1/studio-link/orders/:orderId/package` | the draft of an order |
 | `POST /api/v1/studio-link/orders/:orderId/progress` | how far a try is |

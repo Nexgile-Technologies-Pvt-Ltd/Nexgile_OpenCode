@@ -4,6 +4,7 @@
  * to be ready. When Studio is away, it tries again, and what it did not tell is told later.
  */
 import { readOrder, STUDIO_LINK_LIMITS as L, STUDIO_LINK_VERSION, StudioLinkAsk, type StudioLinkAnswer, type StudioLinkDay, type StudioLinkNews, type StudioLinkRelease, StudioLinkReleases, type StudioLinkTakes, type TryProgress } from '@nexgile/agent-spec/studio-link'
+import { pause } from '../clock/index.ts'
 import type { Clock, Json } from '../contracts/index.ts'
 import type { Fetch } from '../http/index.ts'
 import type { RuntimeKeys } from '../record/index.ts'
@@ -20,6 +21,7 @@ export type StudioSaying =
   | { event: 'studio_refused'; code: string }
   | { event: 'studio_clock_wrong'; behindSeconds: number }
   | { event: 'studio_releases'; releases: number }
+  | { event: 'studio_numbers_left_out'; lines: number; mostOfDay: number }
   | { event: 'studio_order_taken'; order: string; kind: string; area: string }
   | { event: 'studio_order_answered'; order: string; answer: string }
   | { event: 'studio_order_stopped'; order: string }
@@ -67,6 +69,8 @@ const WORD = /^[a-z][a-z0-9._-]{0,99}$/
 /** Packages that are active, in all areas of one question together: more would not fit into it. */
 const MOST_ACTIVE = 5000
 
+/** 0 when the clock was set back meanwhile. */
+const secondsFrom = (since: Date, now: Date): number => Math.max(0, Math.round((now.getTime() - since.getTime()) / SECOND))
 /** The order is not this program's any more: somebody ended it, it was given to another program, or the Runtime was disconnected. */
 const isForNobody = (err: unknown): boolean => err instanceof StudioRefused && err.code !== 'bad_request'
 
@@ -117,18 +121,20 @@ export class StudioLink {
     let wait = FIRST_WAIT_MS
     let cuts = 0
     let quick = 0
-    let shortUntil = Number.NEGATIVE_INFINITY
+    let shortSince = Number.NEGATIVE_INFINITY
     /** Whether the question before was answered. After one that was not, a short one says whether Studio is there. */
     let isThere = false
     while (!this.isStopping && !this.over.signal.aborted) {
       const now = () => this.options.clock.now().getTime()
-      const isLong = isThere && now() >= shortUntil
-      let pause = 0
+      // not before either: then somebody set the clock back
+      const isShort = () => now() >= shortSince && now() < shortSince + SHORT_FOR_MS
+      const isLong = isThere && !isShort()
+      let restMs = 0
       try {
         const link = await this.open()
         if (!link) {
           isThere = false
-          pause = LOOK_MS
+          restMs = LOOK_MS
         } else {
           this.wake = new AbortController()
           if (this.isStopping) return
@@ -139,46 +145,47 @@ export class StudioLink {
           isThere = true
           wait = FIRST_WAIT_MS
           if (isLong) cuts = 0
-          else if (now() < shortUntil) pause = SHORT_EVERY_MS
+          else if (isShort()) restMs = SHORT_EVERY_MS
           quick = now() - asked < SECOND ? quick + 1 : 0
-          if (quick > QUICK) pause = Math.max(pause, SECOND)
+          if (quick > QUICK) restMs = Math.max(restMs, SECOND)
         }
       } catch (err) {
         if (this.isStopping || this.over.signal.aborted) return
         if (this.wake.signal.aborted) continue
         if (err instanceof StudioRefused) {
           isThere = false
-          pause = REFUSED_WAIT_MS
+          restMs = REFUSED_WAIT_MS
           await this.isRefused(err.code)
         } else if (err instanceof StudioAway && isLong && ++cuts >= CUTS) {
           cuts = 0
-          shortUntil = now() + SHORT_FOR_MS
+          shortSince = now()
           isThere = false
         } else {
           isThere = false
-          pause = wait
+          restMs = wait
           wait = Math.min(wait * 2, LONGEST_WAIT_MS)
           // the first time a long question can have been cut, and the short one after it says more
           if (err instanceof StudioAway) isLong || this.isAway(err.code)
           else this.options.onError(err)
         }
       }
-      if (pause > 0) await this.pause(pause)
+      if (restMs > 0) await this.rest(restMs)
     }
   }
 
-  /** Waits, and not longer than until somebody pairs the Runtime anew. */
-  private async pause(ms: number): Promise<void> {
+  /** Waits, and not longer than until somebody pairs the Runtime anew, or puts its clock right. */
+  private async rest(ms: number): Promise<void> {
     const { clock, store } = this.options
-    const until = clock.now().getTime() + ms
+    let now = clock.now().getTime()
+    const until = now + ms
     const before = this.known?.row.publicKey
-    for (;;) {
-      const now = clock.now().getTime()
-      if (now >= until || this.isStopping) return
-      await clock.waitUntil(new Date(Math.min(until, now + LOOK_MS)), this.over.signal).catch(() => {})
+    while (now < until && !this.isStopping) {
+      await pause(clock, Math.min(until - now, LOOK_MS), this.over.signal).catch(() => {})
       if (this.over.signal.aborted) return
       const row = await store.asAdministrator(getStudioLink, 'studio.link').catch(() => null)
-      if (row && row.publicKey !== before) return
+      const last = now
+      now = clock.now().getTime()
+      if (now < last || (row && row.publicKey !== before)) return
     }
   }
 
@@ -289,7 +296,7 @@ export class StudioLink {
         signal.throwIfAborted()
         if (!(err instanceof StudioAway)) throw err
         const { clock } = this.options
-        await clock.waitUntil(new Date(clock.now().getTime() + wait), signal)
+        await pause(clock, wait, signal)
       }
     }
   }
@@ -305,7 +312,8 @@ export class StudioLink {
       if (!link || link.row.refused !== null) return
       const days = await store.asAdministrator((tx) => listUntoldDays(tx, L.numbers), 'studio.days')
       if (days.length === 0) return
-      await link.client.tell(days.map(({ version: _, ...day }): StudioLinkDay => day), this.over.signal)
+      const leftOut = await link.client.tell(days.map(({ version: _, ...day }): StudioLinkDay => day), this.over.signal)
+      if (leftOut > 0) this.isLeftOut(leftOut)
       await store.asAdministrator(async (tx) => {
         // paired anew in the meantime: the other place has none of them yet
         if ((await getStudioLink(tx))?.publicKey === link.row.publicKey) await markDaysTold(tx, days)
@@ -328,27 +336,36 @@ export class StudioLink {
         // the questions say whether Studio is there, and what it does not want
         if (!(err instanceof StudioAway || (err instanceof StudioRefused && err.code !== 'bad_request'))) onError(err)
       }
-      await clock.waitUntil(new Date(clock.now().getTime() + wait), signal).catch(() => {})
+      await pause(clock, wait, signal).catch(() => {})
     }
   }
 
   // ── what people hear of it ─────────────────────────────────────────────────
 
+  /** The numbers of a day come every five minutes, and once an hour is enough to say it. */
+  private isLeftOut(lines: number): void {
+    const now = this.options.clock.now().getTime()
+    if (Math.abs(now - this.leftOutAt) < SAY_AGAIN_MS) return
+    this.leftOutAt = now
+    this.options.say({ event: 'studio_numbers_left_out', lines, mostOfDay: L.linesOfDay })
+  }
+  private leftOutAt = Number.NEGATIVE_INFINITY
+
   private isAway(code: string): void {
     const now = this.options.clock.now()
     const away = (this.said.away ??= { since: now, at: Number.NEGATIVE_INFINITY })
-    if (now.getTime() - away.at < SAY_AGAIN_MS) return
+    if (Math.abs(now.getTime() - away.at) < SAY_AGAIN_MS) return
     away.at = now.getTime()
-    this.options.say({ event: 'studio_away', code, awaySeconds: Math.round((now.getTime() - away.since.getTime()) / SECOND) })
+    this.options.say({ event: 'studio_away', code, awaySeconds: secondsFrom(away.since, now) })
   }
 
   private async isBack({ row, client }: { row: StudioLinkRow; client: StudioClient }): Promise<void> {
     const { clock, say, store } = this.options
     const now = clock.now()
-    if (this.said.away) say({ event: 'studio_back', awaySeconds: Math.round((now.getTime() - this.said.away.since.getTime()) / SECOND) })
+    if (this.said.away) say({ event: 'studio_back', awaySeconds: secondsFrom(this.said.away.since, now) })
     if (this.said.connected !== row.publicKey) say({ event: 'studio_connected', runtime: row.runtimeId })
     Object.assign(this.said, { away: null, refused: null, connected: row.publicKey })
-    await store.asAdministrator((tx) => noteStudioAnswer(tx, row.publicKey, { at: now, refused: null, clockBehindMs: client.clockBehindMs }), 'studio.heard')
+    await store.asAdministrator((tx) => noteStudioAnswer(tx, row.publicKey, { refused: null, clockBehindMs: client.clockBehindMs }), 'studio.heard')
     const isClockWrong = client.clockBehindMs !== 0
     if (isClockWrong && !this.said.isClockWrong) {
       say({ event: 'studio_clock_wrong', behindSeconds: Math.round(client.clockBehindMs / SECOND) })
@@ -358,9 +375,9 @@ export class StudioLink {
   }
 
   private async isRefused(code: string): Promise<void> {
-    const { clock, say, store } = this.options
+    const { say, store } = this.options
     const link = this.known
-    if (link) await store.asAdministrator((tx) => noteStudioAnswer(tx, link.row.publicKey, { at: clock.now(), refused: code, clockBehindMs: link.client.clockBehindMs }), 'studio.refused').catch(this.options.onError)
+    if (link) await store.asAdministrator((tx) => noteStudioAnswer(tx, link.row.publicKey, { refused: code, clockBehindMs: link.client.clockBehindMs }), 'studio.refused').catch(this.options.onError)
     this.said.away = null
     if (this.said.refused === code) return
     this.said.refused = code

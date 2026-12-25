@@ -2,6 +2,7 @@
  * The open door in the program (ADK-7): agents that were built with another kit reach the reads and actions of their area through the
  * gateway. This part ends their runs whose time is over, at the start of the program and every minute.
  */
+import { pause } from '@nexgile/agent-runtime/clock'
 import type { ActionGateway, Clock } from '@nexgile/agent-runtime/contracts'
 import { createDoorHandler, createStoredDoor, type DoorHandler } from '@nexgile/agent-runtime/open-door'
 import type { PostgresApprovals } from '@nexgile/agent-runtime/people'
@@ -54,7 +55,7 @@ export function createDoor({ store, record, gateway, approvals, releases, clock,
   const run = async (): Promise<void> => {
     while (!stopped.signal.aborted) {
       await look().catch((err: unknown) => log.warn('door_runs_not_ended', errorWords(err)))
-      await clock.waitUntil(new Date(clock.now().getTime() + LOOK_EVERY_MS), stopped.signal).catch(() => {})
+      await pause(clock, LOOK_EVERY_MS, stopped.signal).catch(() => {})
     }
   }
 

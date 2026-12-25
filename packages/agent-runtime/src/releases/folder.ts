@@ -8,6 +8,7 @@
 import { readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { unpackPackage } from '@nexgile/agent-spec/release'
+import { pause } from '../clock/index.ts'
 import type { Clock } from '../contracts/index.ts'
 import type { StoredReleases } from './releases.ts'
 import { LARGEST_RELEASE } from './types.ts'
@@ -44,7 +45,7 @@ export class ReleaseFolder {
       if (failure !== null && failure !== this.failure) log.warn('releases_folder_not_read', { area: areaId, code: failure })
       if (failure === null && this.failure !== null) log.info('releases_folder_read_again', { area: areaId })
       this.failure = failure
-      await clock.waitUntil(new Date(clock.now().getTime() + LOOK_EVERY_MS), signal).catch(() => {})
+      await pause(clock, LOOK_EVERY_MS, signal).catch(() => {})
     }
   }
 

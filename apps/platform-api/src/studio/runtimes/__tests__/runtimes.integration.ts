@@ -237,6 +237,21 @@ describe('a request that is not from the Runtime it says, or not new', () => {
     expect(refusal(await program.ask({}, { time: 1_600_000_000_000, key: generateKeyPairSync('ed25519').privateKey }))).toEqual([401, 'unauthenticated', 'signature_invalid'])
   })
 
+  test('a recorded request that somebody sends hours later says nothing about the clock of a Runtime that is heard', async () => {
+    expect((await program.ask()).status).toBe(200)
+    const recorded = { time: w.clock.now, nonce: 'recorded-hours-before' }
+    expect((await program.ask({}, recorded)).status).toBe(200)
+    w.clock.now += 3 * 60 * MINUTE
+    expect((await program.ask()).status).toBe(200)
+    w.clock.now += 20_000
+    expect(refusal(await program.ask({}, recorded))).toEqual([401, 'unauthenticated', 'clock'])
+    expect(await shown(program.id)).toMatchObject({ state: 'connected', clockBehindMs: null })
+    // of one that is not heard for a minute, nobody else can say it
+    w.clock.now += MINUTE
+    expect(refusal(await program.ask({}, { time: w.clock.now - 10 * MINUTE }))).toEqual([401, 'unauthenticated', 'clock'])
+    expect((await shown(program.id)).clockBehindMs).toBe(10 * MINUTE)
+  })
+
   test('a repeated request, at once and four minutes later, also when the two come at the same moment', async () => {
     const recorded = { nonce: 'recorded-by-somebody', time: w.clock.now }
     expect((await Promise.all([program.ask({}, recorded), program.ask({}, recorded)])).map((r) => r.status).sort()).toEqual([200, 401])
@@ -495,6 +510,35 @@ describe('numbers', () => {
     expect(await w.t.admin`select 1 from studio_runtime_numbers where runtime_id = ${program.id}`).toHaveLength(1)
     for (const line of [{ started: -1 }, { started: 1.5 }, { costUsd: '-1' }, { costUsd: '1e3' }, { costUsd: 0.5 as never }, { day: '2026-02-30' }, { area: 'Finance' }, { package: 'Mia Chen' }]) expect([line, (await program.numbers(line)).status]).toEqual([line, 400])
     expect((await program.send('POST', '/numbers', '{"days":[]}')).status).toBe(400)
+  })
+
+  test('a day has room for so many lines: more are left out, and those that are there are written on', async () => {
+    const [program, other] = [await connected(), await connected()]
+    const most = STUDIO_LINK_LIMITS.linesOfDay
+    const lines = (from: number, n: number, over = {}) => Array.from({ length: n }, (_, i) => ({ package: `p${from + i}`, started: 1, ...over }))
+    const rows = async (of = program) => Number((await w.t.admin`select count(*) as n from studio_runtime_numbers where runtime_id = ${of.id} and day = ${today()}::date`)[0].n)
+    const said = async (...days: Parameters<typeof program.numbers>) => {
+      const sent = await program.numbers(...days)
+      return [sent.status, sent.body]
+    }
+    expect(await said(...lines(0, most - 1))).toEqual([200, {}])
+    // one more has room, the next two have not, and the line of the day before has its own
+    expect(await said(...lines(most - 1, 3), { package: 'late', day: today(-1), started: 5 })).toEqual([200, { leftOut: 2 }])
+    expect(await rows()).toBe(most)
+    expect((await read(program.id, 2)).days).toMatchObject([{ day: today(), started: most }, { day: today(-1), started: 5 }])
+    // the full day goes on: every line that is there is told anew, beside one that has no room
+    expect(await said(...lines(1, most - 1, { started: 3 }), { package: 'q', started: 9 })).toEqual([200, { leftOut: 1 }])
+    expect((await read(program.id, 1)).days).toMatchObject([{ started: 3 * (most - 1) + 1 }])
+    // the day before has room of its own, also beside lines that are there
+    expect(await said({ package: 'q', started: 9 }, { package: 'later', day: today(-1), started: 2 })).toEqual([200, { leftOut: 1 }])
+    expect((await read(program.id, 2)).days[1]).toMatchObject({ day: today(-1), started: 7 })
+    // nobody else has less room for it
+    expect((await other.numbers({ started: 1 })).body).toEqual({})
+    // and two requests at the same moment find it once
+    const both = await Promise.all([other.numbers(...lines(0, 600)), other.numbers(...lines(600, 600))])
+    expect(both.map(({ status }) => status)).toEqual([200, 200])
+    expect(both.reduce((n, { body }) => n + (body.leftOut ?? 0), 0)).toBe(201)
+    expect(await rows(other)).toBe(most)
   })
 
   test('days that no page shows any more are deleted', async () => {

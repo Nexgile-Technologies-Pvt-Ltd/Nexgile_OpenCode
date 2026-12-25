@@ -1,6 +1,7 @@
 /** One execution of one run in this process: the `DurableContext` that a program works with. */
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { DBOS } from '@dbos-inc/dbos-sdk'
+import { pause } from '../clock/index.ts'
 import { notJson, NothingHappened, RunCanceled, StepFailed, type DurableContext, type Json, type StepFailure, type StepOptions } from '../contracts/index.ts'
 import type { AtWork } from './at-work.ts'
 import type { History, Kept } from './history.ts'
@@ -305,8 +306,8 @@ export class Execution implements DurableContext {
       if (final) return this.failure(tried.code, tried.message, failures + 1)
       // A close does not wait for the pause: whoever goes on with the run makes the next attempt
       end()
-      const pause = Math.min(options.backoffMs * 2 ** failures, LONGEST_BACKOFF_MS)
-      await asStep({ runId: this.runId, key }, () => settings.clock.waitUntil(new Date(settings.clock.now().getTime() + pause), canceled))
+      const wait = Math.min(options.backoffMs * 2 ** failures, LONGEST_BACKOFF_MS)
+      await asStep({ runId: this.runId, key }, () => pause(settings.clock, wait, canceled))
     }
   }
 

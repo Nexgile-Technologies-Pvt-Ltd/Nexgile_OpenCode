@@ -486,6 +486,8 @@ test.skipIf(!hasOpenssl)('a clock that is ten minutes wrong, a key that was take
   await isReady()
   expect(await pairWith((await admin('POST', `/${id}/code`)).body.code)).toMatchObject({ code: 0, err: '' })
   await untilShown('it is connected again', async () => (await shown()).state === 'connected')
+  // 0 comes with the first answer to the Runtime itself, and that is seconds after the command
+  await until('the Runtime is heard again', async () => (await status()).code === 0)
   expect(await status()).toMatchObject({ code: 0, err: '' })
 
   // ── the organisation is gone

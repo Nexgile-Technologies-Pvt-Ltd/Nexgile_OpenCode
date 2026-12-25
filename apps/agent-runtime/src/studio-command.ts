@@ -47,6 +47,13 @@ const AWAY: Record<string, string> = {
   not_studio: 'something answered that is not Studio, such as a page of a proxy',
 }
 
+/** Studio never saw the request, or did not look at the code: then the code was not used up. After every other code it can have been. */
+const NOT_USED = /^(?:certificate|handshake|proxy|http_3\d\d|http_429)$/
+const LOST = 'Try the same code again. If Studio does not take it then, the first request arrived and only its answer was lost: make a new code in Studio, and remove the Runtime there from which nothing was ever heard.'
+
+/** The Runtime asks at least every half minute. After so long without an answer Studio says "not heard from" too. */
+const SILENT_MS = 5 * 60_000
+
 /** Runs the command; the answer is the exit code. 1: it was refused, or Studio cannot be reached. */
 export async function studioCommand(command: StudioCommand, settings: Settings, output: Output, env: Environment): Promise<number> {
   const store = await openStore({ url: settings.database.url, objects: (await objectsForCommand(settings, env)).values, connections: Math.min(settings.database.connections, 2) })
@@ -95,7 +102,7 @@ async function pair({ code: written, by }: Extract<StudioCommand, { what: 'pair'
     if (err instanceof StudioRefused && err.code === 'code_invalid') output.err(`Studio does not take this code. It is wrong, was used, or is older than ${STUDIO_LINK_LIMITS.codeMinutes} minutes. Make a new one in Studio.`)
     else if (err instanceof StudioRefused && err.code === 'studio_off') output.err('Studio is turned off there at the moment. The code can be used later, while it is fresh.')
     else if (err instanceof StudioRefused) output.err(`Studio refused it (${err.code}). Is this version of the Runtime too old for it?`)
-    else if (err instanceof StudioAway) output.err(`Studio cannot be reached at ${address} (${err.code})${AWAY[err.code] ? `: ${AWAY[err.code]}` : ''}. The code can be used again.`)
+    else if (err instanceof StudioAway) output.err(`Studio cannot be reached at ${address} (${err.code})${AWAY[err.code] ? `: ${AWAY[err.code]}` : ''}. ${NOT_USED.test(err.code) ? 'The code can be used again.' : LOST}`)
     else throw err
     return 1
   }
@@ -107,9 +114,11 @@ const REFUSED: Record<string, string> = {
   studio_off: 'Studio is turned off for this organisation at the moment. The Runtime asks again every five minutes.',
 }
 
-/** 0: Studio hears this Runtime. 1: it does not. */
+/** 0: Studio hears this Runtime. 1: it does not, or nobody can say since when. */
 async function status(settings: Settings, store: Store, output: Output): Promise<number> {
   const [link, waiting] = await store.asAdministrator(async (tx) => [await getStudioLink(tx), (await listUntoldDays(tx, 1000)).length] as const, 'studio.status')
+  // The time of the database, which the Runtimes go by
+  const now = await store.time()
   if (!link) {
     output.out(settings.studio ? `Not connected. Make a code in Studio at ${settings.studio.address}, then: studio pair --code <code>` : 'Not connected, and the settings name no Studio ("studio.address").')
     return 1
@@ -119,6 +128,12 @@ async function status(settings: Settings, store: Store, output: Output): Promise
   output.out(link.heardAt ? `Studio answered last on ${link.heardAt.toISOString()}.` : 'Studio has not answered a signed request yet. Does the Runtime run?')
   if (waiting > 0) output.out(`Not told yet: ${waiting === 1000 ? '1,000 or more lines' : waiting === 1 ? '1 line' : `${waiting} lines`} of daily numbers.`)
   if (link.clockBehindMs !== 0) output.out(`${clockWords(link.clockBehindMs)} Put it right.`)
-  if (link.refused) output.err(`Agents work on, but ${REFUSED[link.refused] ?? `Studio refuses this Runtime (${link.refused}).`}`)
-  return link.refused ? 1 : 0
+  if (link.refused) {
+    output.err(`Agents work on, but ${REFUSED[link.refused] ?? `Studio refuses this Runtime (${link.refused}).`}`)
+    return 1
+  }
+  // A time that is still to come was written before somebody put the clock right
+  if (settings.studio && link.heardAt && Math.abs(now.getTime() - link.heardAt.getTime()) < SILENT_MS) return 0
+  if (link.heardAt) output.err('Studio does not hear this Runtime at the moment. Does the Runtime run? When it does, its log says why ("studio_away").')
+  return 1
 }

@@ -2,6 +2,7 @@
  * The numbers for the customer's own system (CNS-5). What happened is counted from the events of the record, once each, and kept in the
  * database; how things stand is read when it is sent, once a minute. Of several programs one sends, so the numbers are of all together.
  */
+import { pause } from '../clock/index.ts'
 import type { Clock } from '../contracts/index.ts'
 import { addEventCounts, countUnsent, listAreas, listEventCounts, listRunEventsBefore, readAreaStanding, type AreaStanding, type EventCount, type Store } from '../store/index.ts'
 import { Away, type Follower, type FollowerOptions, type Receiver } from './follow.ts'
@@ -144,7 +145,7 @@ export class MetricsSender {
         if (signal.aborted) return
         if (!(err instanceof NotSent)) onError(err)
       }
-      await clock.waitUntil(new Date(clock.now().getTime() + wait), signal).catch(() => {})
+      await pause(clock, wait, signal).catch(() => {})
     }
   }
 }

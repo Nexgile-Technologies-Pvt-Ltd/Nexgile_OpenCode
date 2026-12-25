@@ -2,6 +2,7 @@
  * After a restore from a backup (docs/agents/restore.md). The part comes before everything that acts: its start compares the database with the
  * mark in the object store, and when the database is an older copy, no action of any area leaves until an operator has opened it again.
  */
+import { pause } from '@nexgile/agent-runtime/clock'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import { BEAT_EVERY_MS, Installation, Recoveries } from '@nexgile/agent-runtime/recovery'
 import { RecordLists, type RecordSigner } from '@nexgile/agent-runtime/record'
@@ -54,7 +55,7 @@ export function createRecovery({ isDevelopment, store, questions, signer, copies
 
   const run = async (): Promise<void> => {
     while (!stopped.signal.aborted) {
-      await clock.waitUntil(new Date(clock.now().getTime() + BEAT_EVERY_MS), stopped.signal).catch(() => {})
+      await pause(clock, BEAT_EVERY_MS, stopped.signal).catch(() => {})
       if (!stopped.signal.aborted) await round()
     }
   }

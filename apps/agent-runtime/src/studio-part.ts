@@ -22,7 +22,7 @@ export function createStudio({ settings, store, network, releases, runners, cloc
     async onTakenBack(digests) {
       for (const { id: area } of settings.areas) for (const release of await releases.takeBack(area, digests)) log.warn('release_taken_back', { area, release: release.id, package: release.package, version: release.version })
     },
-    say: ({ event, ...fields }) => log[['studio_away', 'studio_refused', 'studio_clock_wrong'].includes(event) ? 'warn' : 'info'](event, fields),
+    say: ({ event, ...fields }) => log[['studio_away', 'studio_refused', 'studio_clock_wrong', 'studio_numbers_left_out'].includes(event) ? 'warn' : 'info'](event, fields),
     onError: (err) => log.error('studio_failed', errorWords(err)),
   })
 }

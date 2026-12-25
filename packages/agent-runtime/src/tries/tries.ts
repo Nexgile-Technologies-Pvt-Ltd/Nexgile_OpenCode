@@ -10,6 +10,7 @@
 import { type AgentPackage, checkData, type DataProblem, fitData, type ObjectData, type Step } from '@nexgile/agent-spec/schema'
 import { type StudioLinkOrder, TRY_LIMITS, type TryProgress, type TryResult, TrySaid, type TryStep } from '@nexgile/agent-spec/studio-link'
 import { saysSomething } from '../agent-step/content-step.ts'
+import { pause } from '../clock/index.ts'
 import type { Approvals, Clock, ContentChecks, DurableEngine, Json, JsonObject, Problem, Questions } from '../contracts/index.ts'
 import { type CancelRequest, checkedWorkflow, eventSignal, goOnSignal, PROGRAM, type RunStart } from '../interpreter/index.ts'
 import { type AnswerProblem, TESTERS } from '../people/index.ts'
@@ -113,7 +114,7 @@ export class Tries {
         continue
       }
       wait = isNew ? lookMs : Math.min(wait * 1.5, slowMs)
-      await Promise.race([clock.waitUntil(new Date(clock.now().getTime() + wait), ended).catch(() => {}), said.come()])
+      await Promise.race([pause(clock, wait, ended).catch(() => {}), said.come()])
     }
   }
 

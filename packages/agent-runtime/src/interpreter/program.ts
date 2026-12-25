@@ -1,4 +1,5 @@
 /** The program that the durable engine runs for every workflow of every package. */
+import { pause } from '../clock/index.ts'
 import { type DurableContext, type DurableEngine, type Json, RunCanceled, StepFailed } from '../contracts/index.ts'
 import { type CheckedWorkflow, checkedWorkflow } from './checked.ts'
 import { CannotRun, problemOf, StepProblem } from './problems.ts'
@@ -68,7 +69,7 @@ async function open(ctx: DurableContext, { scope, workflow }: RunStart, { releas
       const wait = READ_AGAIN_MS[failures]
       if (wait === undefined) throw error
       // No step of the engine: when it was read changes nothing, and a package is too large to be kept for each run
-      await clock.waitUntil(new Date(clock.now().getTime() + wait))
+      await pause(clock, wait)
     }
   }
 }

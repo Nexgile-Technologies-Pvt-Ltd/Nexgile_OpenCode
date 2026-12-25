@@ -4,7 +4,7 @@
  */
 import type { Clock, ModelClient } from '@nexgile/agent-runtime/contracts'
 import { createContentChecks, DEFAULT_CONTENT_POLICY, storedHiddenValues } from '@nexgile/agent-runtime/content-checks'
-import { systemClock } from '@nexgile/agent-runtime/clock'
+import { pause, systemClock } from '@nexgile/agent-runtime/clock'
 import { migrateEngine } from '@nexgile/agent-runtime/engine'
 import { Identities } from '@nexgile/agent-runtime/identity'
 import { KeptSecrets } from '@nexgile/agent-runtime/secrets'
@@ -162,7 +162,7 @@ async function openDatabase(settings: Settings, objects: ObjectStore, waitMs: nu
     } catch (err) {
       if (!(err instanceof StoreError && err.code === 'unreachable') || clock.now().getTime() >= end) throw asSettingsProblem(err, field)
       log.warn('database_does_not_answer', { waits: true })
-      await clock.waitUntil(new Date(clock.now().getTime() + 1000), signal)
+      await pause(clock, 1000, signal)
     }
   }
 }

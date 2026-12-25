@@ -2,6 +2,7 @@
  * The record in the program: once an hour the ends of the runs go on a signed list, the lists are copied, and records whose time is over
  * are deleted. What a deleted record or case left in the object store and in the engine goes within a minute.
  */
+import { pause } from '@nexgile/agent-runtime/clock'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import { cleanUp, type ForgettingEngine, keepRecords, type RecordProblem, signersOf } from '@nexgile/agent-runtime/record'
 import { addTrouble, listAreas, type ObjectStore, type Store } from '@nexgile/agent-runtime/store'
@@ -71,7 +72,7 @@ export function recordPart(base: { settings: Settings; store: Store; engine: For
       } else {
         await inEachArea((areaId) => cleanUp(options, areaId))
       }
-      await clock.waitUntil(new Date(clock.now().getTime() + MINUTE_MS), over.signal).catch(() => {})
+      await pause(clock, MINUTE_MS, over.signal).catch(() => {})
     }
   }
 

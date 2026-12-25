@@ -5,6 +5,7 @@
  * after the answer, one that another program took, lines that move because a run is over or an hour has passed, and schedules. The engine takes a run
  * once, however often it hears of it, so several programs can do this at the same time.
  */
+import { pause } from '../clock/index.ts'
 import type { Clock, DurableEngine, Json, JsonObject } from '../contracts/index.ts'
 import type { ContentNote } from '../agent-step/content-step.ts'
 import { PROGRAM, type RunStart } from '../interpreter/index.ts'
@@ -71,8 +72,7 @@ export class StartKeeper {
         log.warn('starts.round_failed', { error: nameOfError(error) })
       }
       if (this.isWoken) continue
-      const pause = waiting > 0 ? Math.min(PAUSE_WITH_LINE_MS, pauseMs) : pauseMs
-      await clock.waitUntil(new Date(clock.now().getTime() + pause), AbortSignal.any([signal, this.woken.signal])).catch(() => {})
+      await pause(clock, waiting > 0 ? Math.min(PAUSE_WITH_LINE_MS, pauseMs) : pauseMs, AbortSignal.any([signal, this.woken.signal])).catch(() => {})
     }
   }
 

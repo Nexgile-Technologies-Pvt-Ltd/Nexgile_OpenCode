@@ -1,6 +1,7 @@
 /** The connection with Studio as the program holds it (STU-12), with a database and a made-up Studio, on a clock that only the test moves. */
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { STUDIO_LINK_LIMITS, type StudioLinkOrder } from '@nexgile/agent-spec/studio-link'
+import { systemClock } from '../../clock/index.ts'
 import { addStudioCounts, addTrouble, deleteOldStudioDays, getStudioLink, getStudioReleases, listTroubles, sha256, type Store } from '../../store/index.ts'
 import { addTestRelease, addTestRun, createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { ManualClock, turn } from '../../testing/manual-clock.ts'
@@ -93,6 +94,8 @@ async function pair() {
   return pairRuntime({ store: t.store, clock, keys, fetch: studio.fetch, address }, { code, version: '1.2.3', by: 'sam' })
 }
 const link = () => t.store.asAdministrator(getStudioLink)
+/** By the clock of the database: the one of the test is years away. */
+const heardJustNow = async () => Math.abs((await t.store.time()).getTime() - ((await link())?.heardAt?.getTime() ?? 0)) < 5 * SECOND
 const order = (area = 'sales'): StudioLinkOrder => ({ do: 'try', id: crypto.randomUUID(), link: 1, area, start: { workflow: 'refund' }, input: { order: 4711 } })
 const count = (at: string, packageName = 'refunds') => t.store.inArea('finance', (tx) => addStudioCounts(tx, [{ at: new Date(at), package: packageName, started: 1, ended: 'done', costUsd: '0.5' }]))
 const troubles = async (area: string) => (await t.store.inArea(area, (tx) => listTroubles(tx, { limit: 100 }))).filter(({ code }) => code.startsWith('studio.'))
@@ -128,7 +131,7 @@ test('without a pairing it calls nobody. Within seconds of one it asks, first sh
     areas: [{ id: 'finance', isTest: false, open: 1, active: [] }, { id: 'sales', isTest: true, open: 0, active: [] }],
     releases: null, clockBehindMs: 0, busy: [], free: 16, heard: [], wait: true,
   })
-  expect((await link())!.heardAt).toEqual(clock.now())
+  expect(await heardJustNow()).toBe(true)
   // about one question in 25 seconds, and no more
   studio.asked.length = 0
   await pass(10 * MINUTE)
@@ -182,6 +185,31 @@ test('more lines than one request takes go in several; of two programs only the 
   await count('2027-01-04T09:00:00Z')
   await pass(5 * MINUTE)
   expect(studio.days.get('2027-01-04 finance refunds')).toMatchObject({ started: 1 })
+})
+
+test('Studio has no room for more lines of a day: the log says it once an hour, they are not sent again and again, and other days arrive', async () => {
+  await pair()
+  studio.linesOfDay = 2
+  for (const name of ['a', 'b', 'c', 'd']) await count('2027-01-04T06:00:00Z', name)
+  const one = program()
+  await pass(MINUTE)
+  expect([...studio.days.keys()]).toEqual(['2027-01-04 finance a', '2027-01-04 finance b'])
+  expect(one.said.filter(({ event }) => event === 'studio_numbers_left_out')).toEqual([{ event: 'studio_numbers_left_out', lines: 2, mostOfDay: STUDIO_LINK_LIMITS.linesOfDay }])
+  studio.seen.length = 0
+  await pass(30 * MINUTE)
+  expect(studio.seen.filter(({ url }) => url.endsWith('/numbers'))).toEqual([])
+  // the day goes on, and another one begins
+  for (const name of ['a', 'c']) await count('2027-01-04T07:00:00Z', name)
+  await count('2027-01-05T07:00:00Z', 'c')
+  await pass(6 * MINUTE)
+  expect(studio.days.get('2027-01-04 finance a')).toMatchObject({ started: 2 })
+  expect([...studio.days.keys()].at(-1)).toBe('2027-01-05 finance c')
+  expect(one.events().filter((event) => event === 'studio_numbers_left_out')).toHaveLength(1)
+  await pass(30 * MINUTE)
+  await count('2027-01-04T08:00:00Z', 'd')
+  await pass(6 * MINUTE)
+  expect(one.events().filter((event) => event === 'studio_numbers_left_out')).toHaveLength(2)
+  expect(one.errors).toEqual([])
 })
 
 test('a key that was taken back: it is said once and stands in every area, no number goes out, and a new code connects it again at once', async () => {
@@ -289,6 +317,31 @@ test('the clock of this server is 10 minutes wrong: it works all the same, and a
   expect((await link())!.clockBehindMs).toBe(0)
   expect(one.said).toHaveLength(2)
 })
+
+test('the clock was a day ahead and is put right while Studio is away: it asks again within seconds, and not only a day later', async () => {
+  await pair()
+  studio.aheadMs = -24 * HOUR
+  const one = program()
+  await pass(MINUTE)
+  expect(studio.asked.at(-1)!.clockBehindMs).toBe(-24 * HOUR)
+  studio.does = 'away'
+  await pass(10 * MINUTE)
+  expect(one.events().at(-1)).toBe('studio_away')
+  const { heardAt } = (await link())!
+  // now it pauses for a minute between two questions, and somebody puts the clock right in the middle of it
+  await clock.jump(new Date(clock.now().getTime() - 24 * HOUR))
+  studio.aheadMs = 0
+  studio.does = 'work'
+  studio.asked.length = 0
+  // the time of the machine: the clock stands still from here on, so only that can end the pause
+  const from = performance.now()
+  while (studio.asked.length === 0 && performance.now() - from < 30 * SECOND) await systemClock.waitUntil(new Date(Date.now() + 50))
+  expect(studio.asked[0]).toMatchObject({ clockBehindMs: 0 })
+  await settle()
+  expect(one.said.at(-1)).toEqual({ event: 'studio_back', awaySeconds: 0 })
+  expect((await link())!.heardAt!.getTime()).toBeGreaterThan(heardAt!.getTime())
+  expect(one.errors).toEqual([])
+}, 60_000)
 
 test('an order comes at once to a question that is open, with its draft, and its result goes back', async () => {
   await pair()

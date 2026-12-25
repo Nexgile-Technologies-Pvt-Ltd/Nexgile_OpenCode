@@ -12,6 +12,7 @@
 import { evaluate, evaluateCondition, evaluateTemplate, evaluateValue, writeInto } from '@nexgile/agent-spec/expr'
 import type { DataSchema, Step } from '@nexgile/agent-spec/schema'
 import { type ContentNote, saysSomething } from '../agent-step/content-step.ts'
+import { pause } from '../clock/index.ts'
 import {
   type Actor, type DurableContext, type Json, type JsonObject, NothingHappened, type Problem, StepFailed, type StopQuestion,
 } from '../contracts/index.ts'
@@ -456,7 +457,7 @@ export class WorkflowRun {
   async within<T>(timeoutMs: number, signal: AbortSignal, says: { message: string; again: boolean }, work: (signal: AbortSignal) => Promise<T>): Promise<T> {
     const { clock } = this.services
     const [over, done] = [new AbortController(), new AbortController()]
-    void besideTheStep(() => clock.waitUntil(new Date(clock.now().getTime() + timeoutMs), done.signal)).then(() => over.abort(new Error('It took too long')), () => {})
+    void besideTheStep(() => pause(clock, timeoutMs, done.signal)).then(() => over.abort(new Error('It took too long')), () => {})
     try {
       return await work(AbortSignal.any([signal, over.signal]))
     } catch (error) {

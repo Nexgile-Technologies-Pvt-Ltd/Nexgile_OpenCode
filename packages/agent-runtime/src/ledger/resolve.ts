@@ -3,6 +3,7 @@
  * business system knows the key, and else looks, waits for late answers and looks again. The gateway uses it for every
  * action, and the sweep for what a stopped process left behind.
  */
+import { pause } from '../clock/index.ts'
 import { LedgerRefused, type Clock, type Problem } from '../contracts/index.ts'
 import type { PostgresLedger } from './ledger.ts'
 import { STALE_CLAIM_MS } from './schedule.ts'
@@ -70,12 +71,12 @@ async function callOnce(ledger: PostgresLedger, a: LedgerAttempt, tools: Attempt
   }
   const said = await tools.call(sent, options.signal).catch(unclear)
   // nobody else heard this answer, so a database that is away for a moment must not make it lost
-  for (const pause of [...SAVE_PAUSES_MS, null]) {
+  for (const wait of [...SAVE_PAUSES_MS, null]) {
     try {
       return (await ledger.saw(a.scope.areaId, a.attemptId, said, 'answer', a.scope.runId)).attempt
     } catch (err) {
-      if (pause === null || err instanceof LedgerRefused) throw err
-      await options.clock.waitUntil(new Date(options.clock.now().getTime() + pause), options.signal).catch(() => {})
+      if (wait === null || err instanceof LedgerRefused) throw err
+      await pause(options.clock, wait, options.signal).catch(() => {})
     }
   }
   throw new Error('unreachable')
@@ -100,7 +101,7 @@ export async function resolveAttempt(ledger: PostgresLedger, attempt: LedgerAtte
   const until = clock.now().getTime() + (options.patienceMs ?? Number.POSITIVE_INFINITY)
   const read = async () => (await ledger.get(attempt.scope.areaId, attempt.attemptId))!
   let a = attempt
-  for (let pause = 0; (a.state === 'sent' || a.state === 'claimed') && !signal.aborted; ) {
+  for (let tries = 0; (a.state === 'sent' || a.state === 'claimed') && !signal.aborted; ) {
     const now = clock.now().getTime()
     let next = a.state === 'claimed' ? { move: 'wait' as const, until: now + PAUSES_MS.at(-1)! } : nextMove(openAttemptOf(a), now)
     // What the first call did is found out in any case. But a repeat could be the call that does it, long after somebody stopped it
@@ -108,11 +109,11 @@ export async function resolveAttempt(ledger: PostgresLedger, attempt: LedgerAtte
     if (held) next = nextMove({ ...openAttemptOf(a), keyIsSent: false }, now)
     if (next.move === 'wait') {
       if (next.until > until) return a
-      await clock.waitUntil(new Date(Math.min(next.until, now + PAUSES_MS[Math.min(pause++, PAUSES_MS.length - 1)]!)), signal).catch(() => {})
+      await pause(clock, Math.min(next.until - now, PAUSES_MS[Math.min(tries++, PAUSES_MS.length - 1)]!), signal).catch(() => {})
       a = await read()
       continue
     }
-    pause = 0
+    tries = 0
     if (next.move === 'repeat') {
       a = (await callOnce(ledger, a, tools, options)) ?? (await read())
       continue

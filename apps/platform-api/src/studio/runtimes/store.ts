@@ -3,7 +3,7 @@
  * link-service.ts and service.ts. Every function runs in the caller's organisation transaction.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { StudioLinkAsk, StudioLinkDay } from '@nexgile/agent-spec/studio-link'
+import { STUDIO_LINK_LIMITS, type StudioLinkAsk, type StudioLinkDay } from '@nexgile/agent-spec/studio-link'
 import { STUDIO_RUNTIME_LIMITS as L, type StudioRuntime, type StudioRuntimeNumbers, type StudioRuntimeState } from '@nexgile/platform-client'
 
 /** A clock that is wrong by less than this is not worth a word: nothing of ours needs it. */
@@ -92,16 +92,36 @@ export async function storeSaid(tx: OrgTx, id: string, ask: StudioLinkAsk, at: D
 
 // ── numbers ──────────────────────────────────────────────────────────────────
 
-/** The lines take the place of those that were told before for the same day, area and package. */
-export async function storeNumbers(tx: OrgTx, runtimeId: string, days: readonly StudioLinkDay[], at: Date): Promise<void> {
+/**
+ * The lines take the place of those that were told before for the same day, area and package. A day has room for so many of them: whoever may
+ * connect a Runtime could fill the database else. A line that is there is always written again; of the new ones, the first have the room.
+ * The answer is how many had none.
+ */
+export async function storeNumbers(tx: OrgTx, runtimeId: string, days: readonly StudioLinkDay[], at: Date): Promise<number> {
   // one statement cannot write a line twice: the last one that was sent holds
   const lines = [...new Map(days.map((line) => [`${line.day} ${line.area} ${line.package}`, line])).values()]
-  await tx.named('studio.runtimes.numbers')`
+  if (lines.length === 0) return 0
+  // two requests at once would both find room
+  await tx.named('studio.runtimes.numbers_lock')`select pg_advisory_xact_lock(hashtextextended(${`studio-numbers:${runtimeId}`}, 0))`
+  const written = await tx.named('studio.runtimes.numbers')`
+    with told as (
+      select * from jsonb_to_recordset(${JSON.stringify(lines.map((line, nth) => ({ ...line, nth })))}::text::jsonb)
+        as n(nth int, day date, area text, package text, started int, done int, failed int, canceled int, overdue int, "costUsd" numeric)
+    ), had as (
+      select day, area, package from studio_runtime_numbers where org_id = ${tx.orgId} and runtime_id = ${runtimeId} and day in (select day from told)
+    ), full_by as (
+      select day, count(*) as lines from had group by day
+    ), placed as (
+      select t.*, h.day is not null as again, coalesce(f.lines, 0) + row_number() over (partition by t.day, h.day is not null order by t.nth) as place
+      from told t left join had h using (day, area, package) left join full_by f on f.day = t.day
+    )
     insert into studio_runtime_numbers (org_id, runtime_id, day, area, package, started, done, failed, canceled, overdue, cost_usd, told_at)
     select ${tx.orgId}, ${runtimeId}, n.day, n.area, n.package, n.started, n.done, n.failed, n.canceled, n.overdue, n."costUsd", ${at}
-    from jsonb_to_recordset(${JSON.stringify(lines)}::text::jsonb) as n(day date, area text, package text, started int, done int, failed int, canceled int, overdue int, "costUsd" numeric)
+    from placed n where n.again or n.place <= ${STUDIO_LINK_LIMITS.linesOfDay}
     on conflict (org_id, runtime_id, day, area, package) do update set
-      started = excluded.started, done = excluded.done, failed = excluded.failed, canceled = excluded.canceled, overdue = excluded.overdue, cost_usd = excluded.cost_usd, told_at = excluded.told_at`
+      started = excluded.started, done = excluded.done, failed = excluded.failed, canceled = excluded.canceled, overdue = excluded.overdue, cost_usd = excluded.cost_usd, told_at = excluded.told_at
+    returning 1`
+  return lines.length - written.length
 }
 
 interface Counts {

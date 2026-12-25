@@ -17,7 +17,7 @@
 import type { Db, OrgTx } from '@nexgile/db'
 import {
   STUDIO_LINK_HEADERS, STUDIO_LINK_LIMITS as L, StudioLinkOrder, studioLinkSignedText,
-  type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkNews, type StudioLinkNumbers, type StudioLinkPair, type StudioLinkPaired, type StudioLinkRefusal, type StudioLinkReleases,
+  type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkNews, type StudioLinkNumbers, type StudioLinkPair, type StudioLinkPaired, type StudioLinkRefusal, type StudioLinkReleases, type StudioLinkTold,
 } from '@nexgile/agent-spec/studio-link'
 import { STUDIO_RUNTIME_LIMITS } from '@nexgile/platform-client'
 import type { AuditSink } from '../../audit/sink.ts'
@@ -40,6 +40,8 @@ export const STUDIO_FLAG = 'studio.enabled'
 const LOOK_MS = 2_000
 /** A signed word cannot come again once its time is too old: the clocks differ by this much at most, in both directions. */
 const NONCE_LIVES_MS = 2 * L.clockMs
+/** A Runtime that works asks at least twice in this time. */
+const HEARD_MS = 60_000
 const DAY_MS = 86_400_000
 
 export interface StudioLinkDeps {
@@ -151,7 +153,10 @@ export class StudioLinkService {
     if (problem === 'clock') {
       await db.withOrg(
         runtime.orgId,
-        (tx) => tx.named('studio.link.clock')`update studio_runtimes set clock_behind_ms = ${at - Number(signed.time)}, clock_wrong_at = ${new Date(at)} where org_id = ${tx.orgId} and id = ${signed.id}`,
+        // One that is heard says itself how wrong its clock is. What comes with an old time beside it was recorded, and is sent again by somebody else
+        (tx) => tx.named('studio.link.clock')`
+          update studio_runtimes set clock_behind_ms = ${at - Number(signed.time)}, clock_wrong_at = ${new Date(at)}
+          where org_id = ${tx.orgId} and id = ${signed.id} and (last_seen_at is null or last_seen_at < ${new Date(at - HEARD_MS)})`,
         { name: 'studio.link.clock' },
       )
       throw this.refuse(problem, "The clock of the Runtime's server is wrong.", { time: at })
@@ -264,20 +269,22 @@ export class StudioLinkService {
 
   // ── numbers ────────────────────────────────────────────────────────────────
 
-  async numbers(me: SignedIn, { days }: StudioLinkNumbers): Promise<void> {
+  async numbers(me: SignedIn, { days }: StudioLinkNumbers): Promise<StudioLinkTold> {
     const now = this.deps.now()
     const day = (at: number) => new Date(at).toISOString().slice(0, 10)
     // a day begins up to 14 hours before ours; what a wrong clock dates into another year is no day of this Runtime
     const [first, last] = [day(now - STUDIO_RUNTIME_LIMITS.numberDays * DAY_MS), day(now + DAY_MS)]
     const kept = days.filter((line) => line.day >= first && line.day <= last)
-    await this.deps.db.withOrg(
+    const leftOut = await this.deps.db.withOrg(
       me.orgId,
       async (tx) => {
         await this.requireKey(tx, me)
-        await storeNumbers(tx, me.runtimeId, kept, new Date(now))
+        return storeNumbers(tx, me.runtimeId, kept, new Date(now))
       },
       { name: 'studio.link.numbers' },
     )
+    if (leftOut > 0) this.deps.logger.warn('A Runtime told more lines of numbers for a day than Studio keeps', { event: 'studio.link.numbers_left_out', org_id: me.orgId, runtime_id: me.runtimeId, lines: leftOut })
+    return leftOut > 0 ? { leftOut } : {}
   }
 
   // ── orders and releases ────────────────────────────────────────────────────

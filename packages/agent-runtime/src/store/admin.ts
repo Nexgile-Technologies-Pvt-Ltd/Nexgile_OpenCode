@@ -357,11 +357,14 @@ export async function deleteStudioLink(tx: AdminTx, publicKey: string): Promise<
   return (await sqlOf(tx)`delete from studio_link where public_key = ${publicKey} returning runtime_id`).length > 0
 }
 
-/** Studio answered, or it did not want to hear this Runtime. For the pairing with this key alone: another one may be there by now. */
-export async function noteStudioAnswer(tx: AdminTx, publicKey: string, answer: { at: Date; refused: string | null; clockBehindMs: number }): Promise<void> {
+/**
+ * Studio answered, or it did not want to hear this Runtime. For the pairing with this key alone: another one may be there by now. The times are
+ * those of the database, because the clock of the server can be the very thing that is wrong.
+ */
+export async function noteStudioAnswer(tx: AdminTx, publicKey: string, answer: { refused: string | null; clockBehindMs: number }): Promise<void> {
   await sqlOf(tx)`
-    update studio_link set heard_at = case when ${answer.refused}::text is null then ${answer.at} else heard_at end, clock_behind_ms = ${answer.clockBehindMs},
-      refused = ${answer.refused}, refused_at = case when ${answer.refused}::text is null then null when refused = ${answer.refused} then refused_at else ${answer.at} end
+    update studio_link set heard_at = case when ${answer.refused}::text is null then clock_timestamp() else heard_at end, clock_behind_ms = ${answer.clockBehindMs},
+      refused = ${answer.refused}, refused_at = case when ${answer.refused}::text is null then null when refused = ${answer.refused} then refused_at else clock_timestamp() end
     where public_key = ${publicKey}`
 }
 

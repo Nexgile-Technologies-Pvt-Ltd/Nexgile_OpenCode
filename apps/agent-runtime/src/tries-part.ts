@@ -1,4 +1,5 @@
 /** Trying drafts of Studio (STU-10) in the program, and the part that ends tries that nobody watches and deletes the old ones. */
+import { pause } from '@nexgile/agent-runtime/clock'
 import { Tries, type TriesOptions, type TryTimes } from '@nexgile/agent-runtime/tries'
 import type { Workflows } from './interpreter-part.ts'
 import { errorWords, type Log } from './log.ts'
@@ -31,7 +32,8 @@ export function createTries({ settings, workflows, log, ...base }: Base, times?:
         const ended = await tries.endLeft()
         if (ended > 0) log.info('tries_ended', { tries: ended })
         const now = clock.now().getTime()
-        if (now - deletedAt >= HOUR) {
+        // or before it: then somebody has put the clock right
+        if (Math.abs(now - deletedAt) >= HOUR) {
           const deleted = await tries.deleteOld()
           deletedAt = now
           if (deleted > 0) log.info('tries_deleted', { tries: deleted })
@@ -39,7 +41,7 @@ export function createTries({ settings, workflows, log, ...base }: Base, times?:
       } catch (err) {
         if (!signal.aborted) log.error('tries_failed', errorWords(err))
       }
-      await clock.waitUntil(new Date(clock.now().getTime() + MINUTE), signal).catch(() => {})
+      await pause(clock, MINUTE, signal).catch(() => {})
     }
   }
   return {

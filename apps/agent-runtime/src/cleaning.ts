@@ -2,6 +2,7 @@
  * Deletes once a day what has no use any more. The records of runs are not here: how long those stay is the settings' to say (RTM-8).
  * Several programs may do it at the same time; what one has deleted, another does not find.
  */
+import { pause } from '@nexgile/agent-runtime/clock'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import { deleteOldObservations } from '@nexgile/agent-runtime/observations'
 import { deleteOldGroupRoles, deleteOldSignIns, deleteOldStudioDays, deleteOldTriggerEvents, deleteOldTroubles, listAreas, type Store } from '@nexgile/agent-runtime/store'
@@ -54,7 +55,7 @@ export function cleaning({ settings, store, clock, log }: { settings: Settings; 
         wait = AGAIN_MS
         log.error('cleaning_failed', errorWords(err))
       }
-      await clock.waitUntil(new Date(clock.now().getTime() + wait), signal).catch(() => {})
+      await pause(clock, wait, signal).catch(() => {})
     }
   }
 
