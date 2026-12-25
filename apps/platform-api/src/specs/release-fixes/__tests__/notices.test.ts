@@ -70,7 +70,9 @@ describe('filesOf', () => {
 
 test('a job with a payload that is not one of ours does nothing', () => {
   const ids = { projectId: '00000000-0000-4000-8000-000000000001', repositoryId: '00000000-0000-4000-8000-000000000002' }
-  expect(releaseFixPayloadOf({ ...ids, branch: 'release/5', before: FIX })).toEqual({ ...ids, branch: 'release/5', before: FIX })
-  expect(releaseFixPayloadOf(ids)).toEqual({ ...ids, branch: null, before: null })
-  for (const bad of [{ projectId: 'x' }, { repositoryId: 5 }, { branch: '' }, { branch: 'x'.repeat(256) }, { before: 'main' }, { before: 7 }]) expect(releaseFixPayloadOf({ ...ids, ...bad })).toBeNull()
+  expect(releaseFixPayloadOf({ ...ids, branch: 'release/5', before: FIX, after: FIX, made: false })).toEqual({ ...ids, branch: 'release/5', before: FIX, after: FIX, made: false })
+  // a job of before this version
+  expect(releaseFixPayloadOf({ ...ids, branch: 'release/5', before: FIX })).toEqual({ ...ids, branch: 'release/5', before: FIX, after: null, made: false })
+  expect(releaseFixPayloadOf(ids)).toEqual({ ...ids, branch: null, before: null, after: null, made: false })
+  for (const bad of [{ projectId: 'x' }, { repositoryId: 5 }, { branch: '' }, { branch: 'x'.repeat(256) }, { before: 'main' }, { before: 7 }, { after: 'main' }, { made: 1 }]) expect(releaseFixPayloadOf({ ...ids, ...bad })).toBeNull()
 })

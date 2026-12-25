@@ -9,9 +9,10 @@
  * - **A release branch that is deleted** is watched no more, until it is pushed again. Its open fixes stay: the default
  *   branch does not have them yet.
  *
- * The jobs run at once. When the host limits calls or does not answer they run again later; a host that refuses is asked
- * again at the next push, which starts where the last look that worked ended. While `specs.release_fixes` or
- * `specs.repo_sync` is off for the organisation nothing is queued, and a queued job does nothing.
+ * The jobs run at once, those of two pushes to a branch in any order (`look.ts`). When the host limits calls or does not
+ * answer they run again later; a host that refuses is asked again at the next push, which starts where the last look that
+ * worked ended. While `specs.release_fixes` or `specs.repo_sync` is off for the organisation nothing is queued, and a
+ * queued job does nothing.
  *
  * Logs: `specs.release_fixes.requested` for each job queued, `specs.release_fixes.unread` for one that is not tried again.
  */
@@ -116,7 +117,7 @@ export async function releaseFixJobsForPush(o: ReleaseFixesPushOptions, e: GitEv
         if (push.change === 'deleted') {
           if (watched || (await lookedBranch(tx, c.repositoryId, branch))) await setBranchGone(tx, { ...c, branch }, new Date(o.now()))
         } else if (watched) {
-          await add(LOOK_JOB, c, { branch, before: push.before }, `specs-release-fixes:${c.repositoryId}:${pushKey(push.after ?? 'none', e.deliveryId)}:${inKey(branch)}`)
+          await add(LOOK_JOB, c, { branch, before: push.before, after: push.after, made: push.change === 'created' }, `specs-release-fixes:${c.repositoryId}:${pushKey(push.after ?? 'none', e.deliveryId)}:${inKey(branch)}`)
         }
       }
       return out
@@ -130,15 +131,17 @@ export interface ReleaseFixesJobDeps {
   env: () => ReleaseFixesEnv
 }
 
-type Payload = Connection & { branch: string | null; before: string | null }
+type Payload = Connection & { branch: string | null; before: string | null; after: string | null; made: boolean }
 
 /** The payload of either job, or null when it is not one. */
 export function releaseFixPayloadOf(payload: Record<string, unknown>): Payload | null {
-  const { projectId, repositoryId, branch = null, before = null } = payload
+  const { projectId, repositoryId, branch = null, before = null, after = null, made = false } = payload
   if (typeof projectId !== 'string' || !UUID.test(projectId) || typeof repositoryId !== 'string' || !UUID.test(repositoryId)) return null
   if (branch !== null && (typeof branch !== 'string' || branch.length === 0 || branch.length > BRANCH_CHARS)) return null
   if (before !== null && (typeof before !== 'string' || !COMMIT.test(before))) return null
-  return { projectId, repositoryId, branch, before }
+  if (after !== null && (typeof after !== 'string' || !COMMIT.test(after))) return null
+  if (typeof made !== 'boolean') return null
+  return { projectId, repositoryId, branch, before, after, made }
 }
 
 /** A look at a release branch, and what follows from it: the notice of new fixes, and another check when the default branch moved meanwhile. */
@@ -177,7 +180,7 @@ export async function runReleaseFixJob(deps: ReleaseFixesJobDeps, orgId: string,
 export function registerReleaseFixJobs(registry: JobRegistry, deps: ReleaseFixesJobDeps): void {
   const ids = { projectId: '00000000-0000-4000-8000-000000000001', repositoryId: '00000000-0000-4000-8000-000000000002' }
   for (const [kind, samplePayload] of [
-    [LOOK_JOB, { ...ids, branch: 'release/5', before: null }],
+    [LOOK_JOB, { ...ids, branch: 'release/5', before: null, after: null, made: true }],
     [RECHECK_JOB, ids],
   ] as const) {
     if (registry.has(kind)) continue

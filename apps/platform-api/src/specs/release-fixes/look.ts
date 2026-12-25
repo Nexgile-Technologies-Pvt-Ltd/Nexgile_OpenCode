@@ -8,6 +8,9 @@
  *   there. A merge of the default branch into it is no change of its own; a merge of another branch is one change. A push
  *   of more than `COMMITS` changes: the older ones are one change together. A branch that comes with more than that
  *   from its first push is another repository's or an old one: only its commit is kept.
+ * - **A push that is told late.** Of two pushes close together the second may be looked at first. When it is the first one ever
+ *   looked at, the look begins where the second push says the branch was, and the commits of the first are older. So a push
+ *   that ends at a commit no newer than the last look has its own commits looked at too. A change that is known stays as it is.
  * - **Which change.** Each commit's diff, as places (`change.ts`): never a test, a text or a version number.
  * - **Is it on the default branch?** Each place is looked for in its files of now. What is there, or was picked there with
  *   another commit id, gets no row. Else one row for each change (`release_fixes`), whichever release branches it is on.
@@ -38,6 +41,10 @@ export interface LookInput {
   branch: string
   /** The commit the branch was at before the push; null for one that was just made, or when the host does not say. */
   before: string | null
+  /** The commit the push brought the branch to; null when the host does not say. */
+  after?: string | null
+  /** The push made the branch: nothing stands in for `before`. */
+  made?: boolean
   /** The host failed on several tries: a comparison that it does not make is left out, so that it does not hold up the rest. */
   leaveOut?: boolean
 }
@@ -126,6 +133,15 @@ export async function walkBack(h: HostNow, o: { head: string; from: string | nul
     more = true
   }
   return { steps: steps.reverse(), more: more || (o.from !== null && at !== o.from) }
+}
+
+/** The changes of the push itself when it is older than the last look, which may have begun after them; none when this look had them. */
+async function lateSteps(h: HostNow, o: { input: LookInput; last: string | null; head: string; main: string; steps: readonly Step[] }): Promise<Step[]> {
+  const { before, after = null, made = false } = o.input
+  if (o.last === null || o.last === before || after === null || (before === null && !made) || o.steps.some((s) => s.commit === after)) return []
+  // a later push took them off the branch
+  if (after !== o.head && (await h.host.mergeBaseOf!(h.ref, o.head, after)) !== after) return []
+  return (await walkBack(h, { head: after, from: before, main: o.main })).steps
 }
 
 /** The places of a change; those of a file without a diff with the file they left. */
@@ -232,7 +248,8 @@ async function lookOnce(env: ReleaseFixesEnv, input: LookInput): Promise<LookOut
   const changed = new Set<string>()
   const seen = new Set<string>()
   let whole = !more
-  for (const step of steps) {
+  /** One change, compared with the default branch and saved with the commit the branch is looked at up to; false when another look was faster. */
+  const lookAt = async (step: Step, upTo: string): Promise<boolean> => {
     const change = await placesIn(h, files, step, leaveOut)
     if (!change) {
       whole = false
@@ -244,13 +261,13 @@ async function lookOnce(env: ReleaseFixesEnv, input: LookInput): Promise<LookOut
     const key = changeKey(places)
     // taken back again in the same push
     const undone = answer !== 'there' && (await isTakenBack(files, head, { places } as StoredFix))
-    const saved = await save(step.commit, async (tx) => {
+    return save(upTo, async (tx) => {
       if (answer === 'there' || undone) return
       counts[await record(tx, env, { projectId, repositoryId, branch, commit: step.commit, changeKey: key, places, answer, mainCommit: main, foundAt: now() })]++
       seen.add(key)
     })
-    if (!saved) return null
   }
+  for (const step of steps) if (!(await lookAt(step, step.commit))) return null
 
   const mine = open.filter((f) => (f.branch === branch || f.alsoOn.includes(branch)) && !seen.has(f.changeKey) && (!whole || f.places.some((p) => changed.has(p.path))))
   const back: StoredFix[] = []
@@ -261,6 +278,9 @@ async function lookOnce(env: ReleaseFixesEnv, input: LookInput): Promise<LookOut
     await forgetOld(tx, projectId, now())
   })
   if (!saved) return null
+
+  const late = await lateSteps(h, { input, last: row?.head ?? null, head, main, steps })
+  for (const step of late) if (!(await lookAt(step, head))) return null
   env.logger.info('The changes of a release branch were compared with the default branch', {
     event: 'specs.release_fixes.looked',
     org_id: orgId,
@@ -268,11 +288,11 @@ async function lookOnce(env: ReleaseFixesEnv, input: LookInput): Promise<LookOut
     repository_id: repositoryId,
     commit: head.slice(0, 12),
     main_commit: main.slice(0, 12),
-    commits: steps.length,
+    commits: steps.length + late.length,
     ...counts,
     taken_back: takenBack,
   })
-  return { result: 'looked', commits: steps.length, found: counts.found, takenBack, main, head }
+  return { result: 'looked', commits: steps.length + late.length, found: counts.found, takenBack, main, head }
 }
 
 export async function lookAtReleaseBranch(env: ReleaseFixesEnv, input: LookInput): Promise<LookOutcome> {

@@ -7,6 +7,7 @@
  * - it closes when a push brings it to the default branch, and when it is taken back on its release branch;
  * - a merge of the default branch is no change of the release branch, a merge of another branch is one; a forced push, a
  *   branch made anew and a push of many commits;
+ * - two pushes close together whose jobs run in the other order;
  * - a branch that was deleted is watched no more, until it is pushed again;
  * - a host that limits calls or fails: the job runs again and goes on where it was;
  * - Make a work item, Not needed and Open again, by role; the notice after a day.
@@ -420,6 +421,55 @@ describe.each([...HOSTS])('pushes on %s', (host) => {
     // made again from the default branch, with a fix of its own
     const again = await push(host, s.release, { [s.file]: text({ 5: 'export const line5 = 3', 8: 'export const line8 = 0' }) }, { from: headOf(host)! })
     expect(await list(s)).toMatchObject({ branches: [{ gone: false }], open: [{ commit: again, branchGone: false }] })
+  })
+
+  test('of two pushes close together the second is looked at first: the change of the first is listed too, once', async () => {
+    const s = await scene(host)
+    const one = commit(host, s.release, { [s.file]: text({ 5: 'export const line5 = 3' }) })
+    const two = commit(host, s.release, { [s.file]: text({ 5: 'export const line5 = 3', 20: 'export const line20 = 2' }) })
+    await publish(pushEvent(host, s.release, one, two))
+    await settle()
+    expect(await open(s)).toEqual([[two, s.release, 'missing']])
+    await publish(pushEvent(host, s.release, s.cut, one))
+    await settle()
+    expect((await open(s)).map(([c]) => c).sort()).toEqual([one, two].sort())
+    // told again, and the next push: nothing more, and what a person closed stays closed
+    const fixOne = (await list(s)).open.find((f) => f.commit === one)!
+    expect((await change(s, P.editor, fixOne.id, 'close', { reason: 'Only version 5 has it' })).status).toBe(200)
+    await publish(pushEvent(host, s.release, s.cut, one))
+    await settle()
+    await push(host, s.release, { 'README.md': `# Version ${n}\n` })
+    expect(await open(s)).toEqual([[two, s.release, 'missing']])
+  })
+
+  test('a push that made the branch is looked at after the next one: what the branch was made with is listed', async () => {
+    const s = await scene(host, { branch: `made/${++n}` })
+    const one = commit(host, s.release, { [s.file]: text({ 5: 'export const line5 = 3' }) })
+    const two = commit(host, s.release, { [s.file]: text({ 5: 'export const line5 = 3', 20: 'export const line20 = 2' }) })
+    await publish(pushEvent(host, s.release, one, two))
+    await publish(pushEvent(host, s.release, null, one))
+    await settle()
+    expect((await open(s)).map(([c]) => c).sort()).toEqual([one, two].sort())
+  })
+
+  test('a change of the first push that the second took back, or pushed off the branch, is not listed', async () => {
+    const back = await scene(host)
+    const one = commit(host, back.release, { [back.file]: text({ 5: 'export const line5 = 3' }) })
+    const two = commit(host, back.release, { [back.file]: text() })
+    await publish(pushEvent(host, back.release, one, two))
+    await settle()
+    await publish(pushEvent(host, back.release, back.cut, one))
+    await settle()
+    expect(await open(back)).toEqual([])
+
+    const forced = await scene(host)
+    const gone = commit(host, forced.release, { [forced.file]: text({ 5: 'export const line5 = 3' }) })
+    const now = commit(host, forced.release, { [forced.file]: text({ 20: 'export const line20 = 2' }) }, { from: forced.cut })
+    await publish(pushEvent(host, forced.release, gone, now))
+    await settle()
+    await publish(pushEvent(host, forced.release, forced.cut, gone))
+    await settle()
+    expect(await open(forced)).toEqual([[now, forced.release, 'missing']])
   })
 
   test('a push of many commits: the newest one by one, the older ones together; a new branch with that many says nothing of them', async () => {
