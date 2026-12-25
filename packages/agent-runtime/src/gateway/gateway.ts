@@ -824,7 +824,12 @@ export class Gateway implements ActionGateway {
     return {
       answerWithinMs: writeWithinMs(tool) + TO_WRITE_MS,
       call: (a, signal) => this.systems.write(asking(signal), tool, callOf(a)),
-      look: async (a, signal) => (await this.systems.find(asking(signal), tool, callOf(a))) ?? this.systems.look(asking(signal), tool, input, forPerson, runOf({ scope }, run, timeZone)),
+      look: async (a, signal) => {
+        const found = await this.systems.find(asking(signal), tool, callOf(a))
+        // an answer that came late is taken once, as if it had come in time. Then the check has to show it
+        if (found && (found.saw !== 'said_done' || (a.state === 'sent' && !a.isAnswered))) return found
+        return this.systems.look(asking(signal), tool, input, forPerson, runOf({ scope }, run, timeZone))
+      },
       heldBack: async () => {
         const stop = await this.stopFor({ scope, requestKey, toolId: actionId, agentIds: by?.kind === 'agent' ? [by.id, ...(by.calledBy === undefined ? [] : [by.calledBy])] : [], workflowId: run.workflowId, accounts: known }, tool)
         if (stop) return { code: 'stopped', message: 'A person stopped this before the call could be repeated, and the business system shows that nothing happened.', details: { ...BY_STOP, stopId: stop.stopId } }

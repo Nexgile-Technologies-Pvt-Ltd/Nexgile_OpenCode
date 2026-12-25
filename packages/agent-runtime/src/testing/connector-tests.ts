@@ -26,6 +26,8 @@ export interface ConnectorRig {
   write: ((id: string) => ToolCall) | null
   /** The system takes `ToolCall.key`, and answers a second call with the same key as the first time. */
   readonly knowsKeys: boolean
+  /** `findWrite` only gives an answer that came late: the system keeps no number of an attempt. Then a test of the connector itself is for it. */
+  findsAnswersOnly?: boolean
   /** An operation that belongs to another kind of connector. */
   readonly foreignOperation: ToolCall['operation']
   /** The ids of the records that the system holds, without going through the connector. */
@@ -233,7 +235,7 @@ export const connectorCases: ReadonlyArray<Case<MakeConnector>> = [
     run: make =>
       scene(make, async (rig, { write }) => {
         const { connector } = rig
-        if (!rig.write || !connector.findWrite) return
+        if (!rig.write || !connector.findWrite || rig.findsAnswersOnly) return
         const find = async (call: ToolCall, signal?: AbortSignal) => {
           const found = await connector.findWrite!(call, signal)
           if (rig.secret !== null) expect(JSON.stringify(found)).not.toContain(rig.secret)

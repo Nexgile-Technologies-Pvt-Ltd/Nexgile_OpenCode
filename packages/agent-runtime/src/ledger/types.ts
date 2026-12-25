@@ -6,7 +6,7 @@ import type { SettledBy } from '../store/index.ts'
 export type Evidence =
   /** `times` above 1: the system did it more than once. `notes`: what the reader has to know about the output (`ActionResult`). */
   | { saw: 'happened'; output: Json; times?: number; notes?: string[] }
-  /** Only as the answer to a call: the system says that it did it, and a look has to show it. */
+  /** The answer to a call, also one that came late: the system says that it did it, and a look has to show it. */
   | { saw: 'said_done'; output: Json; notes?: string[] }
   /** `details`: what the caller wants to know about it later. It is kept with the attempt. */
   | { saw: 'not_happened'; code: string; message: string; details?: Json }

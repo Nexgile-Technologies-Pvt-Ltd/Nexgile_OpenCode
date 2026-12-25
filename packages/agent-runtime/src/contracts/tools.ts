@@ -56,6 +56,8 @@ export type ToolOutcome =
 export type FoundWrite =
   /** `times` above 1: the system did it more than once. `output` and `notes` are as in the answer to the write. */
   | { kind: 'found'; times: number; output: Json; notes: string[] }
+  /** The answer to the write came after nobody waited for it any more. As every answer, it still has to be shown by the check of the package. */
+  | { kind: 'answered'; output: Json; notes: string[] }
   /** Not now. It may still be on its way, and somebody may have taken the number away, so this alone does not prove that nothing happened. */
   | { kind: 'not_found' }
   | { kind: 'not_known'; code: string; message: string }

@@ -71,8 +71,9 @@ export class Systems {
     if ('code' in way || !way.connector.findWrite) return null
     const { connector } = way
     const found = await this.inTime<FoundWrite | null>(asking, tool, way.call, () => connector.findWrite!(way.call, asking.signal))
-    if (found?.kind !== 'found') return null
-    return { saw: 'happened', times: found.times, output: await this.answerOf(asking, tool, found.output), notes: wordsFrom(found.notes) }
+    if (found?.kind !== 'found' && found?.kind !== 'answered') return null
+    const seen = { output: await this.answerOf(asking, tool, found.output), notes: wordsFrom(found.notes) }
+    return found.kind === 'found' ? { saw: 'happened', times: found.times, ...seen } : { saw: 'said_done', ...seen }
   }
 
   /** Reads the result back with the `check` of the action. Whatever goes wrong here proves nothing. */
