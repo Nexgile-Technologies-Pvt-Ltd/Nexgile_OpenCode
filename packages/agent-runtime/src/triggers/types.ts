@@ -54,6 +54,8 @@ export interface StartRequest {
   by: { kind: 'person' | 'api'; id: string }
   /** The run acts in the name and with the rights of the person who starts it. A key has no rights to give. */
   inTheirName?: boolean
+  /** Somebody tries the workflow, again and again: a case that has a run begins anew, and every kind of start will do. Only where all runs are tests. */
+  isTrial?: boolean
 }
 
 /** An event that its sender has proven. */

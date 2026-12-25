@@ -290,3 +290,49 @@ describe('at the same moment', () => {
     expect(area.program.given).toHaveLength(started.length)
   })
 })
+
+describe('a trial', () => {
+  test('is a new case each time, whose actions are new too, and the run before keeps its own', async () => {
+    await area.activate()
+    const program = area.newProgram({ isTest: true })
+    const trial = { ...MIA, isTrial: true }
+    const first = await area.started({ order: 'A-17' }, trial, program)
+    const until = area.clock.now().toISOString().slice(0, 19).replace('T', ' ')
+    const second = await area.started({ order: 'A-17' }, trial, program)
+    expect(second).not.toBe(first)
+    const [before, now] = [await area.run(first), await area.run(second)]
+    expect(before).toMatchObject({ state: 'queued', caseKey: `A-17 (until ${until}, run …${first.slice(-6)})`, isTest: true })
+    expect(now).toMatchObject({ state: 'queued', caseKey: 'A-17', isTest: true })
+    expect(now.caseId).not.toBe(before.caseId)
+    // every other start still gets the run that is there, and a request that is sent again too
+    expect(await area.start({ order: 'A-17' }, MIA, program)).toEqual({ kind: 'started', runId: second, isNew: false })
+    const named = { ...trial, idempotencyKey: 'once' }
+    const third = await area.started({ order: 'A-17' }, named, program)
+    expect(await area.start({ order: 'A-17' }, named, program)).toEqual({ kind: 'started', runId: third, isNew: false })
+  })
+
+  test('takes every kind of start, one by hand first, and a schedule with the input that was given', async () => {
+    const program = area.newProgram({ isTest: true })
+    const trial = { ...MIA, isTrial: true }
+    const startOf = async (runId: string): Promise<string> => ((await world.sql`select trigger_id from starts where run_id = ${runId}`) as Array<{ trigger_id: string }>)[0]!.trigger_id
+    await area.activate(workflow({ triggers: '- { id: at-night, kind: schedule, cron: "0 3 * * *", input: { order: "night ${run.startedAt}" } }' }))
+    expect(reasonOf(await area.start({ order: 'A-1' }, MIA, program))).toBe('not_started_this_way')
+    const night = await area.started({ order: 'A-1' }, trial, program)
+    expect([await startOf(night), (await area.run(night)).caseKey]).toEqual(['orders.returns.at-night', 'A-1'])
+    await area.activate(workflow({ triggers: '- { id: shop, kind: event, proof: signature }\n  - { id: by-hand, kind: manual }' }))
+    expect(await startOf(await area.started({ order: 'A-1' }, trial, program))).toBe('orders.returns.by-hand')
+    expect(await startOf(await area.started({ order: 'A-1' }, { ...trial, trigger: 'shop' }, program))).toBe('orders.returns.shop')
+    // which of two packages is meant, only the caller knows
+    await area.activate(workflow(), { name: 'letters' })
+    expect(reasonOf(await area.start({ order: 'A-1' }, trial, program))).toBe('say_which')
+    expect(reasonOf(await area.start({ order: 'A-1' }, { ...trial, package: 'letters' }, program))).toBe('started a new run')
+  })
+
+  test('is refused where people work: nothing is started, and the case keeps its run', async () => {
+    await area.activate()
+    const runId = await area.started({ order: 'A-17' })
+    expect(await area.start({ order: 'A-17' }, { ...MIA, isTrial: true })).toMatchObject({ kind: 'refused', reason: 'not_started_this_way', message: expect.stringContaining('only possible in development') })
+    expect(await area.start({ order: 'A-17' })).toEqual({ kind: 'started', runId, isNew: false })
+    expect(await rowsOf('runs')).toBe(1)
+  })
+})

@@ -14,7 +14,7 @@ let at = 0
 beforeAll(async () => {
   folder = realpathSync(mkdtempSync(join(tmpdir(), 'dev docker ')))
   mkdirSync(join(folder, 'pkg'))
-  place = await openPlace(join(folder, 'pkg'), { cwd: folder, env: {}, ask: null, windows: false, untilStopped: () => new AbortController().signal })
+  place = await openPlace(join(folder, 'pkg'), { cwd: folder, env: {}, ask: null, windows: false, listen: null, untilStopped: () => new AbortController().signal })
 })
 afterAll(() => rmSync(folder, { recursive: true, force: true }))
 

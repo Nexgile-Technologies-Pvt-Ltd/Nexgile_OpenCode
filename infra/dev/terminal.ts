@@ -9,7 +9,7 @@ export interface AtTerminal {
 export const CTRL_C = '\u0003'
 export const CTRL_D = '\u0004'
 /** What a terminal gets to move its cursor. */
-const MOVES = /\u001b\[[\d;?]*[A-Za-z]/g
+export const MOVES = /\u001b\[[\d;?]*[A-Za-z]/g
 
 /** An answer is typed as soon as the screen ends with something that `asks` fits. The program has to end by itself. */
 export async function atTerminal(command: string[], options: { cwd: string; env?: Record<string, string>; asks: RegExp; answers: readonly string[] }): Promise<AtTerminal> {

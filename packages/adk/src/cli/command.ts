@@ -12,11 +12,20 @@ export interface Surroundings {
    * that never comes.
    */
   ask: ((question: string, before?: readonly string[]) => Promise<string>) | null
+  /** Reads what the person types while the command goes on, line by line. Everything that is told stands above it. Null as `ask`. */
+  listen: ((onLine: (line: string) => void) => Typing) | null
   /** Says at once how far a long work is. The rest of the answer comes at the end. Not there with `--json`. */
   tell?(line: string): void
   /** Aborted by Ctrl+C, and when the system ends the program. From the first call on, the command itself has to come to its end then. */
   untilStopped(): AbortSignal
   windows: boolean
+}
+
+/** Somebody types while a command goes on. */
+export interface Typing {
+  /** Waits for the next line, with this text before it. What the person has typed so far stays. */
+  prompt(text: string): void
+  close(): void
 }
 
 export interface Option {

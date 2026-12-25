@@ -11,7 +11,7 @@ import { modelRoles, ownModel, readDevFile, runtimeSettings } from '../settings.
 
 let cwd: string
 let place: Place
-const around = (env: Surroundings['env'] = {}): Surroundings => ({ cwd, env, ask: null, windows: false, untilStopped: () => new AbortController().signal })
+const around = (env: Surroundings['env'] = {}): Surroundings => ({ cwd, env, ask: null, windows: false, listen: null, untilStopped: () => new AbortController().signal })
 beforeAll(async () => {
   cwd = realpathSync(mkdtempSync(join(tmpdir(), 'dev settings ')))
   mkdirSync(join(cwd, 'pkg'))

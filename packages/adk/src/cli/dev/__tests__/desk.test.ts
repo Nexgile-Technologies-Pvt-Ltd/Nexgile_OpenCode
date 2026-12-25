@@ -1,0 +1,131 @@
+/** What a person types into `dev`, without a Runtime. With one: apps/agent-runtime/src/__tests__/dev-runs.integration.ts. */
+import { expect, test } from 'bun:test'
+import { CommandError } from '../../exit.ts'
+import { Desk } from '../desk.ts'
+import type { Person } from '../people.ts'
+import type { Waiting } from '../runs.ts'
+
+interface Sent {
+  person: string
+  route: string
+  body: unknown
+}
+
+/** `views`: what each person may read, by the id of the thing. `answers`: what the Runtime says to each thing that is sent. */
+function office(views: Record<string, (person: string) => object | null>, answers: object[] = []) {
+  const said: string[] = []
+  const prompts: string[] = []
+  const sent: Sent[] = []
+  const started: Array<string | undefined> = []
+  const waiting = new Map<string, Waiting>(Object.keys(views).map((id) => [id, { about: id.startsWith('q') ? 'question' : 'approval', id, place: `C-1 ${id}` }]))
+  const personOf = (name: string): Person => ({
+    id: name, name, email: `${name}@localhost`,
+    async call<T>(route: string, { method = 'GET', params, body }: { method?: string; params?: Record<string, string>; body?: unknown } = {}): Promise<T> {
+      if (method === 'POST') {
+        sent.push({ person: name, route: route.split('/').at(-1)!, body: structuredClone(body) })
+        return (answers.shift() ?? { outcome: 'taken', problem: null }) as T
+      }
+      const view = views[params!.id!]!(name)
+      if (!view) throw new CommandError(1, 'not_found', 'This does not exist here, or it is not for you.')
+      return view as T
+    },
+  })
+  let typed: (line: string) => void = () => {}
+  let isClosed = false
+  const desk = new Desk({ people: ['Ann', 'Ben', 'Cem'].map(personOf), waiting, tell: (line) => said.push(line), start: (test) => (started.push(test), Promise.resolve()) })
+  const close = desk.open((onLine) => {
+    typed = onLine
+    return { prompt: (text) => prompts.push(text), close: () => void (isClosed = true) }
+  })
+  /** Until everything that was typed is done: the place to type is then shown once more. */
+  const settled = async () => {
+    for (let before = -1; before !== prompts.length; ) {
+      before = prompts.length
+      await Bun.sleep(1)
+    }
+    return prompts.at(-1)!
+  }
+  return { desk, said, sent, started, waiting, close, isClosed: () => isClosed, settled, type: async (...lines: string[]) => (lines.forEach((line) => typed(line)), await settled()) }
+}
+
+const approval = (may: boolean, more: object = {}) => ({ state: 'open', title: 'Book a refund', input: { amount: '900.00', lines: [1] }, because: null, limits: [], peopleNeeded: 1, you: { may }, ...more })
+const question = (properties: Record<string, object>, required: string[] = [], may = true) => ({ state: 'open', title: 'Ask', text: 'What now?', form: { type: 'object', properties, required }, you: { may } })
+
+test('two people are asked one after the other, and nobody is asked who may not', async () => {
+  const yes = new Set<string>()
+  const o = office({ a1: (name) => (name === 'Ann' ? approval(false, { peopleNeeded: 2 }) : { ...approval(!yes.has(name) && yes.size < 2, { peopleNeeded: 2 }), state: yes.size < 2 ? 'open' : 'given' }) })
+  expect(await o.settled()).toBe('Ben, yes or no? ')
+  expect(o.said).toEqual([expect.stringMatching(/^Type "run <test>"/), 'C-1 a1: Book a refund', '  amount: 900.00', '  lines: [1]', '  It needs the yes of 2 people'])
+  yes.add('Ben')
+  expect(await o.type('Y')).toBe('Cem, yes or no? ')
+  yes.add('Cem')
+  expect(await o.type('yes')).toBe('> ')
+  expect(o.sent).toEqual([{ person: 'Ben', route: 'decide', body: { answer: 'yes' } }, { person: 'Cem', route: 'decide', body: { answer: 'yes' } }])
+  // the news that it is given comes later: until then nobody is asked again
+  o.desk.look()
+  expect(await o.settled()).toBe('> ')
+})
+
+test('what nobody here may answer is said once, and what the Runtime refuses is asked again', async () => {
+  const alone = office({ a1: () => approval(false), a2: () => null })
+  expect(await alone.settled()).toBe('> ')
+  alone.desk.look()
+  await alone.settled()
+  expect(alone.said.slice(1)).toEqual(['C-1 a1: nobody here may answer this now. The Console says why.'])
+
+  const o = office({ a1: () => approval(true) }, [{ outcome: 'refused', problem: { message: 'Something is different now. Read it again.' } }])
+  expect(await o.type('no: too much')).toBe('Ann, yes or no? ')
+  expect([o.sent, o.said.at(-1)]).toEqual([[{ person: 'Ann', route: 'decide', body: { answer: 'no', reason: 'too much' } }], 'Something is different now. Read it again.'])
+  expect(await o.type('no', 'n', 'no  ', 'no,')).toBe('Ann, yes or no? ')
+  expect(o.said.slice(-4)).toEqual(Array(4).fill('Say why after the no, such as: no the delay was agreed'))
+  // a word that only begins like one of them
+  for (const word of ['nothing', 'yesterday', 'not now']) await o.type(word)
+  expect(o.sent).toHaveLength(1)
+})
+
+test('each kind of field is typed, and what does not fit is asked again alone', async () => {
+  const o = office({
+    q1: () => question({
+      what: { type: 'string', enum: ['pay', 'wait'] }, many: { type: 'array', items: { type: 'string', enum: ['a', 'b', 'c'] } }, sure: { type: 'boolean' }, times: { type: 'integer' }, sum: { type: 'string', format: 'decimal' }, day: { type: 'string', format: 'date' }, note: { type: 'string' },
+    }, ['what', 'sure']),
+  }, [{ outcome: 'refused', problem: { message: 'Some fields do not fit.', fields: [{ field: 'day', message: 'There is no such day.' }] } }])
+  expect(await o.settled()).toBe('Ann, what? One of these: 1 pay, 2 wait. ')
+  expect(await o.type('perhaps')).toBe('Ann, what? One of these: 1 pay, 2 wait. ')
+  expect(o.said.at(-1)).toBe('This is not possible. One of these: 1 pay, 2 wait.')
+  expect(await o.type('2')).toBe('Ann, many (can be empty)? Some of these, with a comma between them: 1 a, 2 b, 3 c. ')
+  expect(await o.type('a, 3')).toBe('Ann, sure? Type yes or no. ')
+  expect(await o.type('no')).toBe('Ann, times (can be empty)? Type a whole number. ')
+  expect(await o.type('1.5')).toBe('Ann, times (can be empty)? Type a whole number. ')
+  // typed ahead: each line is for the field that comes then. An empty one leaves its field out
+  expect(await o.type('', '12.50', '2027-02-30', 'fine')).toBe('Ann, day (can be empty)? Type a day, such as 2027-01-31. ')
+  expect(o.said.at(-1)).toBe('day: There is no such day.')
+  await o.type('2027-02-28')
+  expect(o.sent.map(({ body }) => body)).toEqual([
+    { answer: { what: 'wait', many: ['a', 'c'], sure: false, sum: '12.50', day: '2027-02-30', note: 'fine' } },
+    { answer: { what: 'wait', many: ['a', 'c'], sure: false, sum: '12.50', day: '2027-02-28', note: 'fine' } },
+  ])
+})
+
+test('a form with a file is for the Console, and one that is left open comes back with "answer"', async () => {
+  const o = office({ q1: () => question({ letter: { type: 'string', format: 'file' } }), q2: () => question({ note: { type: 'string' } }, ['note']) })
+  expect(await o.settled()).toBe('Ann, note? ')
+  expect(o.said).toContain('It wants a file for "letter", and that works in the Console alone.')
+  expect(await o.type('')).toBe('> ')
+  expect(await o.type('')).toBe('> ')
+  expect(await o.type('answer')).toBe('Ann, note? ')
+  // it was answered in the Console
+  o.waiting.clear()
+  o.desk.look()
+  expect(await o.settled()).toBe('> ')
+  expect(o.sent).toEqual([])
+})
+
+test('starts runs, and hears nothing any more once it is closed', async () => {
+  const o = office({})
+  await o.type('run small-refund', 'run', '  run   large refund ', 'start')
+  expect(o.started).toEqual(['small-refund', undefined, 'large refund'])
+  expect(o.said.at(-1)).toMatch(/^Type "run <test>"/)
+  o.close()
+  await o.type('run')
+  expect([o.started.length, o.isClosed()]).toEqual([3, true])
+})

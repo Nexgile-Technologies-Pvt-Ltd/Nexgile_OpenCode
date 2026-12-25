@@ -1,0 +1,229 @@
+/**
+ * What a person types while `dev` runs: they start a run, and say yes or no, or fill in a form, as one of the made-up people who may. The
+ * Console can do the same at any time, and whoever is first counts.
+ */
+import type { Typing } from '../command.ts'
+import { CommandError } from '../exit.ts'
+import type { Person } from './people.ts'
+import type { Waiting } from './runs.ts'
+
+const HELP = 'Type "run <test>" to start a run with the input of a test, "run" for the same again, or "answer" for what waits for a person.'
+const IDLE = '> '
+const NOT_TAKEN = 'The Runtime does not take this answer.'
+
+/** A field of a form, as the package has it. */
+interface Field {
+  type: string
+  format?: string
+  enum?: Array<string | number>
+  items?: { enum?: string[] }
+}
+interface Approval {
+  state: string
+  title: string
+  input: Record<string, unknown>
+  because: string | null
+  limits: Array<{ per: string; max: string; takes: string; left: string; currency: string | null }>
+  peopleNeeded: number
+  you: { may: boolean }
+}
+interface Question {
+  state: string
+  title: string
+  text: string
+  form: { properties: Record<string, Field>; required?: string[] }
+  you: { may: boolean }
+}
+interface Outcome {
+  outcome: 'taken' | 'late' | 'refused'
+  problem: { message: string; fields?: Array<{ field: string; message: string }> } | null
+}
+
+/** What stands before the person now. */
+type Asked = { waiting: Waiting; person: Person } & ({ kind: 'approval' } | { kind: 'question'; form: Question['form']; left: string[]; answer: Record<string, unknown> })
+
+export interface DeskOptions {
+  /** The one who starts the runs comes first. */
+  people: readonly Person[]
+  waiting: ReadonlyMap<string, Waiting>
+  tell(line: string): void
+  /** Starts a run with the input of this test, or of the last one. */
+  start(test: string | undefined): Promise<void>
+}
+
+export class Desk {
+  private typing: Typing | null = null
+  private asked: Asked | null = null
+  /** What the person wants to leave open. */
+  private readonly later = new Set<string>()
+  private work: Promise<void> = Promise.resolve()
+
+  constructor(private readonly options: DeskOptions) {}
+
+  /** `listen`: null when nobody types. What waits for a person is only printed then. */
+  open(listen: (onLine: (line: string) => void) => Typing): () => void {
+    const { tell } = this.options
+    this.typing = listen((line) => this.next(() => this.take(line.trim())))
+    tell(HELP)
+    this.look()
+    return () => {
+      this.typing?.close()
+      this.typing = null
+    }
+  }
+
+  /** Something else waits now. */
+  look(): void {
+    this.next(async () => {
+      // somebody answered in the Console
+      if (this.asked && !this.options.waiting.has(this.asked.waiting.id)) this.asked = null
+      if (!this.asked) await this.ask()
+    })
+  }
+
+  /** One after the other: a line that is typed ahead is for the question that comes then. */
+  private next(what: () => Promise<void>): void {
+    this.work = this.work.then(async () => {
+      if (!this.typing) return
+      try {
+        await what()
+      } catch (err) {
+        if (!(err instanceof CommandError)) throw err
+        this.options.tell(err.message)
+      }
+      this.typing?.prompt(this.asked ? questionOf(this.asked) : IDLE)
+    })
+  }
+
+  private async take(line: string): Promise<void> {
+    const { asked } = this
+    if (asked && line === '' && !(asked.kind === 'question' && isOptional(asked))) {
+      this.later.add(asked.waiting.id)
+      this.asked = null
+      this.options.tell('It stays open. "answer" asks again, and the Console has it too.')
+      return this.ask()
+    }
+    if (asked?.kind === 'approval') return this.decide(asked, line)
+    if (asked) return this.fillIn(asked, line)
+    const [, word, rest] = /^(\S*)\s*(.*)$/.exec(line)!
+    if (word === 'run') return this.options.start(rest === '' ? undefined : rest)
+    if (word === 'answer') {
+      this.later.clear()
+      if (this.options.waiting.size === 0) this.options.tell('Nothing waits for a person.')
+      return this.ask()
+    }
+    if (line !== '') this.options.tell(HELP)
+  }
+
+  /** Takes the oldest thing that somebody here may answer. */
+  private async ask(): Promise<void> {
+    const { people, waiting, tell } = this.options
+    for (const one of [...waiting.values()]) {
+      if (this.later.has(one.id)) continue
+      const route = one.about === 'approval' ? '/api/v1/areas/:area/approvals/:id' : '/api/v1/areas/:area/questions/:id'
+      const views = await Promise.all(people.map((person) => person.call<Approval | Question>(route, { params: { id: one.id } }).then((view) => ({ person, view }), noView)))
+      const found = views.find((view) => view?.view.you.may)
+      if (!found) {
+        // it is over, or the news of its end is still on the way
+        if (views.some((view) => view?.view.state === 'open')) tell(`${one.place}: nobody here may answer this now. The Console says why.`)
+        this.later.add(one.id)
+        continue
+      }
+      const { person, view } = found
+      if ('text' in view) {
+        tell(`${one.place}: ${view.text}`)
+        const fields = Object.keys(view.form.properties)
+        const file = fields.find((name) => view.form.properties[name]!.format === 'file')
+        if (file !== undefined) {
+          tell(`It wants a file for "${file}", and that works in the Console alone.`)
+          this.later.add(one.id)
+          continue
+        }
+        this.asked = { waiting: one, person, kind: 'question', form: view.form, left: fields, answer: {} }
+        return
+      }
+      tell(`${one.place}: ${view.title}`)
+      for (const [name, value] of Object.entries(view.input)) tell(`  ${name}: ${typeof value === 'string' ? value : JSON.stringify(value)}`)
+      if (view.because) tell(`  A person decides, because ${view.because}`)
+      for (const { per, takes, max, left, currency } of view.limits) tell(`  It takes ${takes} of ${max}${currency ? ` ${currency}` : ''} for each ${per}, and ${left} is left`)
+      if (view.peopleNeeded > 1) tell(`  It needs the yes of ${view.peopleNeeded} people`)
+      this.asked = { waiting: one, person, kind: 'approval' }
+      return
+    }
+  }
+
+  private async decide({ waiting, person }: Asked, line: string): Promise<void> {
+    const { tell } = this.options
+    const isYes = /^y(?:es)?$/i.test(line)
+    const no = /^no?(?:[\s:,.;-]+(.*))?$/i.exec(line)
+    if (!isYes && !no) return tell('Type yes, or no and why. An empty line leaves it open.')
+    if (no && !no[1]) return tell('Say why after the no, such as: no the delay was agreed')
+    const { outcome, problem } = await person.call<Outcome>('/api/v1/areas/:area/approvals/:id/decide', { method: 'POST', params: { id: waiting.id }, body: no ? { answer: 'no', reason: no[1] } : { answer: 'yes' } })
+    if (outcome === 'refused') return tell(problem?.message ?? NOT_TAKEN)
+    // when it needs two people, the next one is asked now
+    this.asked = null
+    await this.ask()
+  }
+
+  private async fillIn(asked: Extract<Asked, { kind: 'question' }>, line: string): Promise<void> {
+    const { tell } = this.options
+    const { waiting, person, form, left, answer } = asked
+    const name = left[0]!
+    if (line === '') delete answer[name]
+    else {
+      const value = valueOf(form.properties[name]!, line)
+      if (value === undefined) return tell(`This is not possible. ${hintOf(form.properties[name]!)}`)
+      answer[name] = value
+    }
+    left.shift()
+    if (left.length > 0) return
+    const { outcome, problem } = await person.call<Outcome>('/api/v1/areas/:area/questions/:id/answer', { method: 'POST', params: { id: waiting.id }, body: { answer } })
+    if (outcome === 'refused') {
+      const wrong = problem?.fields ?? []
+      for (const { field, message } of wrong) tell(`${field}: ${message}`)
+      if (wrong.length === 0) tell(problem?.message ?? NOT_TAKEN)
+      left.push(...Object.keys(form.properties).filter((field) => wrong.length === 0 || wrong.some((one) => one.field === field)))
+      return
+    }
+    this.asked = null
+    await this.ask()
+  }
+}
+
+const noView = (err: unknown): null => {
+  // this person has nothing to do with it
+  if (err instanceof CommandError && err.code === 'not_found') return null
+  throw err
+}
+const isOptional = ({ form, left }: Extract<Asked, { kind: 'question' }>): boolean => !form.required?.includes(left[0]!)
+
+/** What can be typed for a field, for a person who sees no more than this. */
+function hintOf({ type, format, enum: values = [], items }: Field): string {
+  const choices = items?.enum ?? values
+  if (choices.length > 0) return `${items ? 'Some of these, with a comma between them' : 'One of these'}: ${choices.map((value, at) => `${at + 1} ${value}`).join(', ')}.`
+  if (type === 'boolean') return 'Type yes or no.'
+  if (type === 'integer') return 'Type a whole number.'
+  const examples: Record<string, string> = { decimal: 'a number, such as 12.50', date: 'a day, such as 2027-01-31', time: 'a time, such as 14:30', 'date-time': 'a moment, such as 2027-01-31T14:30:00Z', email: 'an email address', uri: 'a whole address with https://' }
+  return `Type ${examples[format ?? ''] ?? 'a text'}.`
+}
+
+/** Undefined: it cannot be one. Whether it fits the form, the Runtime says. */
+function valueOf({ type, enum: values, items }: Field, line: string): unknown {
+  const choice = <T>(from: readonly T[], text: string): T | undefined => from.find((value) => String(value) === text) ?? (/^\d+$/.test(text) ? from[Number(text) - 1] : undefined)
+  if (values) return choice(values, line)
+  if (items?.enum) {
+    const chosen = line.split(',').map((text) => choice(items.enum!, text.trim()))
+    return chosen.includes(undefined) ? undefined : chosen
+  }
+  if (type === 'boolean') return /^(?:y|yes|true)$/i.test(line) ? true : /^(?:n|no|false)$/i.test(line) ? false : undefined
+  if (type === 'integer') return /^-?\d{1,15}$/.test(line) ? Number(line) : undefined
+  return line
+}
+
+function questionOf(asked: Asked): string {
+  const { person } = asked
+  if (asked.kind === 'approval') return `${person.name}, yes or no? `
+  const name = asked.left[0]!
+  const { properties } = asked.form
+  return `${person.name}, ${name}${isOptional(asked) ? ' (can be empty)' : ''}? ${properties[name]!.enum || properties[name]!.type !== 'string' || properties[name]!.format ? `${hintOf(properties[name]!)} ` : ''}`
+}

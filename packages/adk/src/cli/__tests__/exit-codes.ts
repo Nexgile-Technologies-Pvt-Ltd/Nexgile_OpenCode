@@ -58,7 +58,7 @@ async function released(folder: string): Promise<void> {
   if (!signed.ok) throw new Error('The example package could not be signed')
   put(folder, 'refund.release.tar.gz', signed.archive)
 }
-const filesIn = (folder: string): Map<string, Uint8Array> => readFolder(folder, { cwd: folder, env: {}, ask: null, windows: false, untilStopped: () => new AbortController().signal }).files
+const filesIn = (folder: string): Map<string, Uint8Array> => readFolder(folder, { cwd: folder, env: {}, ask: null, windows: false, listen: null, untilStopped: () => new AbortController().signal }).files
 
 function higherLimit(folder: string): void {
   refund(join(folder, 'before'))

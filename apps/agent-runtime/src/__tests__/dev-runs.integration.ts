@@ -1,0 +1,202 @@
+/** The runs of `nexgile-agents dev` (ADK-3): what stands in the terminal, and what a person types there. With the refund example, a made-up model and a made-up finance system. */
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { startVendors, type MadeUpVendors } from '@nexgile/agent-runtime/testing'
+import { cpSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { CTRL_C, CTRL_D } from '../../../../infra/dev/terminal.ts'
+import { comeIn, devFolders, type DevFolders } from './dev-command.ts'
+
+const LINK = /^Open (http:\/\/\S+)$/
+const READY = /^A saved file is in use for the next run\. Ctrl\+C ends everything\.$/
+/** The place where the person types, with nothing after it. */
+const IDLE = /^> $/
+
+let folders: DevFolders
+let vendors: MadeUpVendors
+let ledger: ReturnType<typeof Bun.serve>
+/** What was booked, by the key of the request. */
+const booked = new Map<string, { refundId: string; invoiceId: string; amount: string; status: string }>()
+
+beforeAll(async () => {
+  folders = await devFolders()
+  vendors = await startVendors()
+  ledger = Bun.serve({
+    port: 0, hostname: '127.0.0.1',
+    async fetch(request) {
+      const { pathname, searchParams } = new URL(request.url)
+      if (pathname.startsWith('/invoices/')) return Response.json({ invoiceId: pathname.slice('/invoices/'.length), customerId: 'C-1', amount: '900.00', status: 'paid' })
+      // the Runtime looks after each booking whether it is there
+      if (request.method !== 'POST') return Response.json([...booked.values()].findLast((one) => one.invoiceId === searchParams.get('invoiceId')) ?? { status: 'none' })
+      const { invoiceId, amount } = (await request.json()) as { invoiceId: string; amount: string }
+      const key = request.headers.get('idempotency-key')!
+      if (!booked.has(key)) booked.set(key, { refundId: `R-${booked.size + 1}`, invoiceId, amount, status: 'booked' })
+      return Response.json(booked.get(key), { status: 201 })
+    },
+  })
+}, 30_000)
+afterAll(async () => {
+  await ledger?.stop(true)
+  await vendors?.close()
+  await folders?.remove()
+})
+
+// an answer that nobody asked for is not for the next test
+beforeEach(() => vendors.reset())
+
+const change = (path: string, from: string, to: string): void => {
+  const text = readFileSync(path, 'utf8')
+  const next = text.replace(from, () => to)
+  if (next === text) throw new Error(`${path} has no ${from}`)
+  writeFileSync(path, next)
+}
+
+/** The refund example, valid today. */
+function shop(name: string): string {
+  const folder = join(folders.root, name)
+  cpSync(join(import.meta.dir, '../../../../packages/agent-spec/fixtures/v1/refund'), folder, { recursive: true })
+  for (const path of readdirSync(join(folder, 'ontology'), { recursive: true, encoding: 'utf8' })) {
+    const file = join(folder, 'ontology', path)
+    if (statSync(file).isFile()) writeFileSync(file, readFileSync(file, 'utf8').replace('from: 2027-01-01, until: 2027-12-31', 'from: 2026-01-01, until: null').replace('from: 2027-01-01', 'from: 2026-01-01'))
+  }
+  writeFileSync(join(folder, '.nexgile-dev.yaml'), `connections:
+  ledgerly: { kind: http, settings: { url: "http://127.0.0.1:${ledger.port}", sign_in: none } }
+models:
+  connections:
+    made-up: { kind: openai-compatible, address: ${vendors.address}/v1, key: none }
+  roles:
+    main: { connection: made-up, model: made-up, prices: { input: "1.00", output: "5.00" } }
+`)
+  return folder
+}
+const reads = (amount: string): void => vendors.plan({ kind: 'text', text: [JSON.stringify({ amount, reason: 'late' })] })
+
+describe.skipIf(process.platform === 'win32')('at a terminal', () => {
+  test('a person starts a run with a test, says no and why, fills in a form, starts the same again and says yes', async () => {
+    const dev = folders.atTerminal(shop('shop'))
+    await dev.line(READY)
+    await dev.line(IDLE)
+    dev.type('run')
+    await dev.line(/^Which one\? Type run large-refund-refused, or run small-refund\.$/)
+    dev.type('run large')
+    await dev.line(/^There is no test large\. Those of workflows are the tests large-refund-refused, small-refund\.$/)
+
+    reads('900.00')
+    dev.type('run large-refund-refused')
+    await dev.line(/^INV-2: refund begins with \{"invoiceId":"INV-2","letter":"The sofa .*\}$/)
+    await dev.line(/^INV-2 read-letter: made-up answered, 1,000 tokens in and 25 out, 0\.001125 USD$/)
+    await dev.line(/^INV-2 read-letter: done: \{"amount":"900\.00","reason":"late"\}$/)
+    await dev.line(/^INV-2 invoice: read get-invoice with \{"invoiceId":"INV-2"\}$/)
+    await dev.line(/^INV-2 invoice: done: \{.*"status":"paid"\}$/)
+    await dev.line(/^INV-2 decide: the rule refund-allowed says with the row paid: \{"allowed":true,.*\}$/)
+    await dev.line(/^INV-2 book: action book-refund with \{.*"amount":"900\.00".*\}$/)
+    await dev.line(/^INV-2 book: waits for a yes of finance-lead: Book a refund$/)
+    await dev.line(/^ {2}invoiceId: INV-2\n {2}amount: 900\.00\n {2}A person decides, because .* > 500\n {2}It takes 900(?:\.00)? of 5000(?:\.00)? EUR for each day, and 5000(?:\.00)? is left$/)
+    // whoever started it may not say yes
+    await dev.line(/^Colleague, yes or no\? $/)
+    dev.type('perhaps')
+    await dev.line(/^Type yes, or no and why\. An empty line leaves it open\.$/)
+    dev.type('no')
+    await dev.line(/^Say why after the no, such as: no the delay was agreed$/)
+    dev.type('no, the delay was agreed')
+    await dev.line(/^INV-2 book: Colleague said no: the delay was agreed$/)
+    await dev.line(/^INV-2 ask-finance: The refund for invoice INV-2 was not booked\. What happens now\?$/)
+    await dev.line(/^Developer, note\? $/)
+    dev.type('We told the customer why.')
+    await dev.line(/^INV-2 ask-finance: Developer answered \{"note":"We told the customer why\."\}$/)
+    await dev.line(/^INV-2: failed, after \d+\.\d s, 0\.001125 USD: A person said no: "the delay was agreed"\.$/)
+    expect(booked.size).toBe(0)
+
+    // the same case again, and "run" alone is the one of before
+    reads('900.00')
+    await dev.line(IDLE)
+    dev.type('run')
+    await dev.line(/^Colleague, yes or no\? $/)
+    // left open, and asked again
+    dev.type('')
+    await dev.line(/^It stays open\. "answer" asks again, and the Console has it too\.$/)
+    await dev.line(IDLE)
+    dev.type('answer')
+    await dev.line(/^Colleague, yes or no\? $/)
+    dev.type('yes')
+    await dev.line(/^INV-2 book: Colleague said yes$/)
+    await dev.line(/^INV-2 book: done: \{"refundId":"R-1"\}$/)
+    await dev.line(/^INV-2: done, after \d+\.\d s, 0\.001125 USD: \{"refundId":"R-1"\}$/)
+    expect([...booked.values()]).toEqual([{ refundId: 'R-1', invoiceId: 'INV-2', amount: '900.00', status: 'booked' }])
+    dev.type('answer')
+    await dev.line(/^Nothing waits for a person\.$/)
+    dev.type('what?')
+    await dev.line(/^Type "run <test>" to start a run/)
+
+    dev.press(CTRL_C)
+    await dev.line(/^Stopping \.\.\.$/)
+    await dev.line(/^Everything is stopped\./)
+    expect(await dev.ended).toBe(0)
+  }, 60_000)
+
+  test('what somebody answers in the Console is not asked any more; a run of before goes on, and what was typed so far stays', async () => {
+    const folder = shop('two-doors')
+    const options = ['--run', 'large-refund-refused']
+    reads('900.00')
+    const dev = folders.atTerminal(folder, options)
+    const link = (await dev.line(LINK))[1]!
+    await dev.line(/^Colleague, yes or no\? $/)
+    dev.press('ye')
+    await dev.line(/^Colleague, yes or no\? ye$/)
+    const colleague = await comeIn(link, 'colleague@localhost')
+    const [entry] = (await colleague.call('GET', '/inbox')).body.entries
+    expect((await colleague.call('POST', `/approvals/${entry.id}/decide`, { answer: 'no', reason: 'From the page' })).body.outcome).toBe('taken')
+    await dev.line(/^INV-2 book: Colleague said no: From the page$/)
+    await dev.line(/^Developer, note\? ye$/)
+    dev.press(CTRL_C)
+    expect(await dev.ended).toBe(0)
+
+    const again = folders.atTerminal(folder)
+    await again.line(/^One run of before goes on: INV-2$/)
+    // what happened before is no news
+    await again.line(/^Developer, note\? $/)
+    expect(again.read()).not.toContain('refund begins with')
+    again.type('Done.')
+    await again.line(/^INV-2: failed, after /)
+    await again.line(IDLE)
+    again.press(CTRL_D)
+    expect(await again.ended).toBe(0)
+  }, 60_000)
+})
+
+test('--run starts a run at once and after each change, but not with a mistake; without a terminal nobody is asked, and runs of others are shown too', async () => {
+  const folder = shop('pipe')
+  reads('120.00')
+  const dev = folders.start(folder, ['--run', 'small-refund'])
+  const link = (await dev.line(LINK))[1]!
+  await dev.line(/^INV-1: done, after /)
+  const agent = join(folder, 'agents/letter-reader.yaml')
+  reads('121.00')
+  change(agent, 'max_tool_calls: 5', 'max_tool_calls: 4')
+  await dev.line(/^refund 1\.0\.0-dev\.\d+ is active, after /)
+  await dev.line(/^INV-1 book: action book-refund with \{.*"amount":"121\.00".*\}$/)
+  await dev.line(/^INV-1: done, after /)
+  const asked = vendors.seen.length
+  change(agent, 'max_tool_calls: 4', 'most_tool_calls: 4')
+  await dev.line(/^1 error\. New runs still take refund /)
+
+  reads('950.00')
+  const developer = await comeIn(link, 'developer@localhost')
+  expect((await developer.call('POST', '/workflows/refund/runs', { input: { invoiceId: 'INV-9', letter: 'Late.' } })).status).toBe(201)
+  await dev.line(/^INV-9 book: waits for a yes of finance-lead: Book a refund$/)
+  // the run with the mistake would have asked the model too
+  expect(vendors.seen.length).toBe(asked + 1)
+  expect(dev.read()).not.toContain('yes or no?')
+  dev.process.kill('SIGINT')
+  expect(await dev.ended).toBe(0)
+}, 60_000)
+
+test('a run that cannot begin says why, with the field of the test', async () => {
+  const folder = shop('wrong')
+  // the check of a package does not compare the input of a test with the workflow
+  change(join(folder, 'tests/small-refund.yaml'), 'invoiceId: INV-1\n  letter', 'invoice: INV-1\n  letter')
+  const dev = folders.start(folder, ['--run', 'small-refund'])
+  const [line] = await dev.line(/^(?:Nothing was started\..*|.*tests\/small-refund\.yaml.*)$/)
+  expect(line).toContain('tests/small-refund.yaml')
+  dev.process.kill('SIGINT')
+  await dev.ended
+}, 60_000)

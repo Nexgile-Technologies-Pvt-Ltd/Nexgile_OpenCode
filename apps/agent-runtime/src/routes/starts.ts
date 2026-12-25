@@ -101,16 +101,18 @@ export const startRoutes = [
       trigger: Id.optional(),
       /** The run acts in the name and with the rights of the person who calls. */
       inMyName: z.boolean().optional(),
+      /** Only in development: a case that has a run begins anew, and every kind of start will do. */
+      trial: z.boolean().optional(),
     }),
     answer: { own: '201: the run is new. 200: the case had this run already.', json: { 200: Started, 201: Started } },
     errors: ['conflict', 'unavailable'],
     async handle({ runtime, request, caller, area, params, body }) {
       if (caller.kind === 'nobody') throw new HttpError('not_signed_in', 'Sign in first, or send an access key.')
       if (body.inMyName && caller.kind !== 'person') throw new HttpError('bad_request', 'An access key has no rights of a person. Leave out "inMyName".')
-      const { input, package: name, trigger, inMyName } = body
+      const { input, package: name, trigger, inMyName, trial } = body
       const result = await runtime.starts.start({
         areaId: area, workflow: params.workflow, package: name, trigger, input, idempotencyKey: idempotencyKey(request),
-        by: { kind: caller.kind === 'person' ? 'person' : 'api', id: caller.id }, inTheirName: inMyName,
+        by: { kind: caller.kind === 'person' ? 'person' : 'api', id: caller.id }, inTheirName: inMyName, isTrial: trial,
       })
       if (result.kind === 'refused') throw refusedStart(result)
       const { runId, isNew } = result

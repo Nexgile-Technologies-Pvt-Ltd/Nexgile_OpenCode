@@ -90,8 +90,8 @@ export class TestArea {
     return new StoredReleases({ store: this.world.t.store, clock: this.clock, keys: [this.key.trust], models: () => ({ main: 'made-up' }), isForTests: () => this.isForTests })
   }
 
-  /** `isNewProcess`: it has read no release yet. */
-  newProgram({ isNewProcess = false } = {}): TestProgram {
+  /** `isNewProcess`: it has read no release yet. `isTest`: it is that of a developer. */
+  newProgram({ isNewProcess = false, isTest = false } = {}): TestProgram {
     const { store } = this.world.t
     const { clock } = this
     const releases = isNewProcess ? this.newReleases() : this.releases
@@ -118,7 +118,7 @@ export class TestArea {
       openAnswers: () => program.openAnswers,
     })
     const content = createContentChecks({ values: storedHiddenValues({ store, keys: KEYS }), policyOf: () => this.policy })
-    const starts = new Starts({ store, releases, content, clock, onReady: (start) => keeper.give(start), onWaits: () => keeper.wake() })
+    const starts = new Starts({ store, releases, content, clock, onReady: (start) => keeper.give(start), onWaits: () => keeper.wake(), isTest })
     const schedules = new Schedules({ store, clock, starts, stops: new StoredStops({ store, clock, record: { appendIn: () => Promise.reject(new Error('Nothing is written down here')) } }), log })
     const eventDoor = new EventDoor({ store, clock, starts, secretsOf: (_, trigger) => this.secrets.get(trigger) ?? [] })
     return Object.assign(program, { keeper, starts, eventDoor })

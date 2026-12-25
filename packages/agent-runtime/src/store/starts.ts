@@ -34,6 +34,15 @@ export async function findCase(tx: AreaTx, by: { package: string; workflow: stri
     where area_id = ${tx.area} and package = ${by.package} and workflow = ${by.workflow} and key = ${by.key} and (data_key_destroyed_at is null or key_until > ${by.at})`)
 }
 
+/**
+ * The next start of the case is a run of a new case, so that its actions are new ones too and not those of before. The case that was there
+ * keeps its run, and its key says until when it had the name.
+ */
+export async function letGoOfCase(tx: AreaTx, by: { package: string; workflow: string; key: string; at: Date }): Promise<void> {
+  const until = ` (until ${by.at.toISOString().slice(0, 19).replace('T', ' ')}, run …`
+  await sqlOf(tx)`update cases set key = left(key, 400) || ${until} || right(run_id, 6) || ')' where area_id = ${tx.area} and package = ${by.package} and workflow = ${by.workflow} and key = ${by.key}`
+}
+
 export interface LineLimit {
   /** The most runs of the trigger that are open at the same time. */
   atOnce: number | null

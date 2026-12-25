@@ -1142,6 +1142,7 @@ export interface ApiRoutes {
       package?: string
       trigger?: string
       inMyName?: boolean
+      trial?: boolean
     }
     answer: {
       runId: string

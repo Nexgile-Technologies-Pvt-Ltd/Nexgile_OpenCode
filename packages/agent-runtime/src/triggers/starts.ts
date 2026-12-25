@@ -11,7 +11,8 @@ import { type ContentNote, saysSomething } from '../agent-step/content-step.ts'
 import type { Json, JsonObject } from '../contracts/index.ts'
 import { CannotRun, type RunStart } from '../interpreter/index.ts'
 import {
-  addRun, addStart, addTrouble, type AreaTx, endTriggerEvent, findCase, findTriggers, forgetHiddenValues, getTriggerEvent, keepTriggerEvent, type Kept, type ReadyTrigger, releaseForNewRun, sha256, type StarterKind, takeCase, type TriggerEventRow,
+  addRun, addStart, addTrouble, type AreaTx, endTriggerEvent, findCase, findTriggers, forgetHiddenValues, getTriggerEvent, keepTriggerEvent, type Kept, letGoOfCase, type ReadyTrigger, releaseForNewRun, sha256, type StarterKind, takeCase,
+  type TriggerEventRow,
 } from '../store/index.ts'
 import { checkedStart, type CheckedStart, type CheckedTrigger } from './checked-start.ts'
 import { hasLimit, nameInFile } from './rows.ts'
@@ -41,6 +42,8 @@ interface Asked {
   plannedAt?: Date
   /** Another system sends what it has: a field that the workflow does not know is left out, and never kept. */
   leavesOut?: true
+  /** `StartRequest.isTrial` */
+  isTrial?: true
   /** The sender's name for it, and the digest that has to be the same the next time. */
   name: { key: string; digest: string | null } | null
 }
@@ -60,11 +63,14 @@ export class Starts {
 
   /** For a person who presses a button and for a program that calls the API. */
   async start(request: StartRequest): Promise<StartResult> {
-    const { areaId, workflow, package: name, trigger, input, idempotencyKey, by, inTheirName = false } = request
+    const { areaId, workflow, package: name, trigger, input, idempotencyKey, by, inTheirName = false, isTrial = false } = request
+    // It undoes what protects a company from doing the same thing twice
+    if (isTrial && !this.options.isTest) return refused('not_started_this_way', 'A trial is only possible in development, where every run is a test.')
     const asked: Asked = {
       areaId, find: { workflow, ...(name !== undefined && { package: name }), ...(trigger !== undefined && { trigger }) }, by, input, ...NOBODY,
       ...(by.kind === 'person' ? { kind: 'manual', forPerson: inTheirName ? by.id : null } : { kind: 'api', accessKey: by.id }),
       // Two callers may use the same names, and do not mean the same
+      ...(isTrial && { isTrial }),
       name: idempotencyKey === undefined ? null : { key: shortened(`${by.id} ${idempotencyKey}`), digest: digestOf(input) },
     }
     return this.untilDone(asked)
@@ -112,7 +118,7 @@ export class Starts {
     const at = this.options.clock.now()
     const run: ExprValues['run'] = { id: Bun.randomUUIDv7(), caseId: null, startedAt: (asked.plannedAt ?? at).toISOString(), timeZone: start.workflow.time_zone }
     let { input } = asked
-    if (trigger.input) {
+    if (trigger.input && !asked.isTrial) {
       const made = evaluateValue(trigger.input, { run })
       if (!made.ok) return this.refuse(asked, row.id, 'input_wrong', `The input of this schedule cannot be made: ${made.problem.message}`)
       input = made.value
@@ -138,9 +144,12 @@ export class Starts {
     if (text.trim() === '') return this.refuse(asked, row.id, 'no_case_key', 'The key of the case is empty, and all cases would become one. Give the fields that it is made of a value.')
     const place = { package: row.package, workflow: row.workflow, key: shortened(text) }
 
-    const { event, there } = await store.inArea(areaId, async (tx) => ({
-      event: asked.name && (await getTriggerEvent(tx, row.id, asked.name.key)), there: await findCase(tx, { ...place, at }),
-    }), 'starts.look')
+    const { event, there } = await store.inArea(areaId, async (tx) => {
+      const event = asked.name && (await getTriggerEvent(tx, row.id, asked.name.key))
+      // The run before goes on when it is open, with a case of its own
+      if (asked.isTrial && !event) await letGoOfCase(tx, { ...place, at })
+      return { event, there: await findCase(tx, { ...place, at }) }
+    }, 'starts.look')
     if (event) return sameAgain(asked, event)
     if (there?.isHeld && !asked.name) return { kind: 'started', runId: there.runId, isNew: false }
 
@@ -210,7 +219,8 @@ export class Starts {
       return kind === 'schedule' ? refused('no_such_workflow', words) : this.refuse(asked, find.id, 'no_such_workflow', words)
     }
     if (all.length === 0) return refused('no_such_workflow', `No active release of this area has a workflow "${find.workflow.slice(0, 100)}" that can be started.`)
-    const fitting = all.filter((row) => row.kind === kind && (find.trigger === undefined || nameInFile(row) === find.trigger))
+    const named = all.filter((row) => find.trigger === undefined || nameInFile(row) === find.trigger)
+    const fitting = asked.isTrial ? forTrial(named) : named.filter((row) => row.kind === kind)
     if (fitting.length === 0) return refused('not_started_this_way', find.trigger === undefined ? `The workflow "${find.workflow}" is not started ${WAYS[kind]}. Its file has to name a start of the kind "${kind}".` : `The workflow "${find.workflow}" has no start "${find.trigger.slice(0, 100)}" of the kind "${kind}".`)
     if (fitting.length > 1) {
       const packages = new Set(fitting.map((row) => row.package))
@@ -265,6 +275,13 @@ export class Starts {
     return { kind: 'refused', reason, message, ...(problems.length > 0 && { fields: problems.map(({ path, message: words }) => ({ field: path.join('.') || 'input', message: words })) }) }
   }
 }
+
+/** For whoever only tries it, the kind of the start does not matter. One by hand comes first. */
+function forTrial(all: readonly ReadyTrigger[]): ReadyTrigger[] {
+  const best = (one: ReadyTrigger): number => KINDS.indexOf(one.kind)
+  return [...Map.groupBy(all, (one) => one.package).values()].map((ones) => ones.toSorted((a, b) => best(a) - best(b))[0]!)
+}
+const KINDS: ReadonlyArray<ReadyTrigger['kind']> = ['manual', 'api', 'event', 'schedule']
 
 const WAYS = { manual: 'by hand', api: 'by a program', event: 'by an event', schedule: 'by the clock' } as const
 const refused = (reason: StartRefusal, message: string): StartRefused => ({ kind: 'refused', reason, message })

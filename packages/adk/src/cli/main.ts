@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /** `nexgile-agents`: runs in Node.js 22 and later, and in Bun. */
-import { createInterface } from 'node:readline/promises'
-import type { Surroundings } from './command.ts'
+import { clearScreenDown, cursorTo, moveCursor } from 'node:readline'
+import { createInterface, type Interface } from 'node:readline/promises'
+import type { Surroundings, Typing } from './command.ts'
 import { CommandError, EXIT } from './exit.ts'
 import { run } from './run.ts'
 
@@ -32,8 +33,48 @@ function untilStopped(): AbortSignal {
   return told.signal
 }
 
-const around: Surroundings = { cwd: process.cwd(), env: process.env, ask: process.stdin.isTTY && process.stderr.isTTY ? ask : null, windows: process.platform === 'win32', untilStopped }
+/** Where somebody types now, while the command goes on. */
+let line: Interface | null = null
+function listen(onLine: (text: string) => void): Typing {
+  const reader = createInterface({ input: process.stdin, output: process.stderr })
+  line = reader
+  reader.on('line', onLine)
+  // the terminal gives Ctrl+C and Ctrl+D to the reader alone
+  const stop = () => void (process as NodeJS.EventEmitter).emit('SIGINT')
+  const onClose = () => {
+    line = null
+    process.stderr.write('\n')
+    stop()
+  }
+  reader.on('SIGINT', stop).on('close', onClose)
+  return {
+    prompt(text) {
+      if (line !== reader) return
+      reader.setPrompt(text)
+      reader.prompt(true)
+    },
+    close() {
+      if (line !== reader) return
+      line = null
+      reader.off('close', onClose).close()
+      process.stderr.write('\n')
+    },
+  }
+}
+/** Above what the person types. */
+function say(text: string): void {
+  if (line) {
+    moveCursor(process.stderr, 0, -line.getCursorPos().rows)
+    cursorTo(process.stderr, 0)
+    clearScreenDown(process.stderr)
+  }
+  process.stderr.write(text)
+  line?.prompt(true)
+}
+
+const isTerminal = process.stdin.isTTY && process.stderr.isTTY
+const around: Surroundings = { cwd: process.cwd(), env: process.env, ask: isTerminal ? ask : null, listen: isTerminal ? listen : null, windows: process.platform === 'win32', untilStopped }
 // "nexgile-agents check | head": the reader has seen enough, and that is no error
 for (const stream of [process.stdout, process.stderr]) stream.on('error', (err: NodeJS.ErrnoException) => { if (err.code !== 'EPIPE') throw err })
 // not `process.exit`: what was printed may still be on its way into a pipe
-process.exitCode = await run(process.argv.slice(2), around, { out: (text) => void process.stdout.write(text), error: (text) => void process.stderr.write(text) })
+process.exitCode = await run(process.argv.slice(2), around, { out: (text) => void process.stdout.write(text), error: say })

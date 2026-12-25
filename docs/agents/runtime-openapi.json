@@ -9533,6 +9533,9 @@
                   },
                   "inMyName": {
                     "type": "boolean"
+                  },
+                  "trial": {
+                    "type": "boolean"
                   }
                 },
                 "required": [

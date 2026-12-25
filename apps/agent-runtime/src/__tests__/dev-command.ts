@@ -5,6 +5,10 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { SQL } from 'bun'
 import { TestBrowser } from './browser.ts'
+import { MOVES } from '../../../../infra/dev/terminal.ts'
+
+/** The line in which somebody types is wiped away and drawn again below what comes. */
+const REDRAWN = /[^\n]*\u001b\[1G\u001b\[0J/g
 
 export interface Dev {
   /** Everything that the person has read so far. */
@@ -16,6 +20,17 @@ export interface Dev {
   ended: Promise<number | null>
 }
 
+/** The same at a real terminal, for Linux and macOS: what the person reads is on the screen, and what they type goes in. */
+export interface TypedDev {
+  line(wanted: RegExp, ms?: number): Promise<RegExpExecArray>
+  read(): string
+  /** With the key Enter after it. */
+  type(text: string): void
+  /** Ctrl+C or Ctrl+D. */
+  press(key: string): void
+  ended: Promise<number>
+}
+
 export interface DevFolders {
   root: string
   /** The built command line. */
@@ -25,6 +40,7 @@ export interface DevFolders {
   /** Runs a command to its end. */
   call(args: string[], env?: Record<string, string | undefined>): Promise<{ exit: number | null; error: string }>
   start(folder: string, options?: string[], env?: Record<string, string | undefined>): Dev
+  atTerminal(folder: string, options?: string[], env?: Record<string, string | undefined>): TypedDev
   /** The databases and logins of these folders that are still on the server. */
   left(): Promise<string[]>
   remove(): Promise<void>
@@ -38,6 +54,7 @@ export async function devFolders(): Promise<DevFolders> {
   const inherited = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^NEXGILE_|proxy|_API_KEY$|^TEST_/i.test(name)))
   const own = { ...inherited, NEXGILE_DEBUG: '1', NEXGILE_DEV_PROGRAM: resolve(import.meta.dir, '../main.ts'), NEXGILE_DEV_DATABASE: process.env.TEST_DATABASE_URL }
   const running = new Set<ChildProcess>()
+  const typed = new Set<{ kill(signal: 'SIGKILL'): void }>()
   const ids = new Set<string>()
   const begin = (args: string[], env: Record<string, string | undefined> = {}): { child: ChildProcess; texts: { all: string }; ended: Promise<number | null> } => {
     const child = spawn('node', [command, ...args], { cwd: root, env: { ...own, ...env } as NodeJS.ProcessEnv, stdio: ['ignore', 'pipe', 'pipe'] })
@@ -49,6 +66,28 @@ export async function devFolders(): Promise<DevFolders> {
   const remember = (folder: string): void => {
     const keys = join(folder, '.nexgile/dev/keys.json')
     if (existsSync(keys)) ids.add((JSON.parse(readFileSync(keys, 'utf8')) as { id: string }).id)
+  }
+  const troublesOf = (folder: string): string => {
+    const log = join(folder, '.nexgile/dev/runtime.log')
+    return existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter((line) => !line.includes('"level":"info"')).join('\n') : ''
+  }
+  /** Reads what a program writes, one line after the other. */
+  const reading = (folder: string, read: () => string, isOver: () => boolean) => {
+    let from = 0
+    return async (wanted: RegExp, ms = Number(process.env.DEV_WAIT_MS ?? 20_000)): Promise<RegExpExecArray> => {
+      for (const end = performance.now() + ms; ; await Bun.sleep(5)) {
+        // before the look, so that the last words of a process are read
+        const isLast = isOver() || performance.now() > end
+        const found = new RegExp(wanted, 'm').exec(read().slice(from))
+        if (found) {
+          // the last line is still written on, or drawn again
+          from = Math.min(from + found.index + found[0].length, read().lastIndexOf('\n') + 1)
+          remember(folder)
+          return found
+        }
+        if (isLast) throw new Error(`Nobody has read ${wanted}:\n${read()}\n${troublesOf(folder)}`)
+      }
+    }
   }
   const server = async <T>(use: (sql: SQL) => Promise<T>): Promise<T> => {
     const sql = new SQL(process.env.TEST_DATABASE_URL!, { max: 1 })
@@ -68,31 +107,33 @@ export async function devFolders(): Promise<DevFolders> {
     },
     start(folder, options = [], env) {
       const { child, texts, ended } = begin(['dev', folder, ...options], env)
-      let from = 0
       let isOver = false
       void ended.then(() => (isOver = true))
       return {
         process: child,
         ended,
         read: () => texts.all,
-        async line(wanted, ms = 60_000) {
-          for (const end = performance.now() + ms; ; await Bun.sleep(5)) {
-            // before the look, so that the last words of a process are read
-            const isLast = isOver || performance.now() > end
-            const found = new RegExp(wanted, 'm').exec(texts.all.slice(from))
-            if (found) {
-              from += found.index + found[0].length
-              remember(folder)
-              return found
-            }
-            if (isLast) throw new Error(`Nobody has read ${wanted}:\n${texts.all}`)
-          }
-        },
+        line: reading(folder, () => texts.all, () => isOver),
       }
+    },
+    atTerminal(folder, options = [], env = {}) {
+      const reader = new TextDecoder()
+      let screen = ''
+      let isOver = false
+      const child = Bun.spawn(['node', command, 'dev', folder, ...options], {
+        cwd: root, env: { ...own, TERM: 'xterm', ...env }, terminal: { cols: 200, rows: 50, data: (_, data) => void (screen += reader.decode(data, { stream: true })) },
+      })
+      const ended = child.exited.finally(() => {
+        isOver = true
+        child.terminal?.close()
+      })
+      typed.add(child)
+      const read = () => screen.replaceAll(REDRAWN, '').replaceAll(MOVES, '').replaceAll('\r', '')
+      return { read, line: reading(folder, read, () => isOver), type: (text) => void child.terminal!.write(`${text}\r`), press: (key) => void child.terminal!.write(key), ended }
     },
     left: () => server(async (sql) => ((await sql`select datname as name from pg_database where datname like 'nexgile\_dev\_%' union all select rolname from pg_roles where rolname like 'nexgile\_dev\_%'`) as Array<{ name: string }>).map(({ name }) => name).filter((name) => ids.has(name.slice('nexgile_dev_'.length)))),
     async remove() {
-      for (const child of running) child.kill('SIGKILL')
+      for (const child of [...running, ...typed]) child.kill('SIGKILL')
       await server(async (sql) => {
         for (const id of ids) {
           await sql.unsafe(`drop database if exists nexgile_dev_${id} with (force)`)

@@ -1,0 +1,246 @@
+/** What happens in the runs of a folder, as lines for whoever sits before `dev`: also of those that the Console, an event or the clock started. */
+import type { AgentPackage } from '@nexgile/agent-spec/schema'
+import { CommandError, EXIT, wrongUse } from '../exit.ts'
+import { listed } from '../releases.ts'
+import type { Person } from './people.ts'
+
+/** How often it looks for something new. */
+const LOOK_MS = 250
+const PAGE = 50
+/** A value in a line. All of it is in the Console and in `--json` of `runs`. */
+const MOST_OF_A_VALUE = 300
+const MOST_OF_A_CASE = 40
+
+/** What of a run waits for a person. */
+export interface Waiting {
+  about: 'approval' | 'question'
+  id: string
+  /** The case and the step, as they stand before each line. */
+  place: string
+}
+
+interface Listed {
+  id: string
+  caseKey: string
+  package: string
+  workflow: string
+  state: string
+  endedAt: string | null
+}
+/** An event as the Runtime has it. A newer one can say more. */
+type Event = { type: string; step?: string } & Record<string, any>
+interface Page {
+  events: Array<{ number: number; at: string; event: Event }>
+  people: Record<string, string>
+  state: string
+  more: boolean
+}
+
+interface Followed {
+  id: string
+  name: string
+  workflow: string
+  /** The number of the last event that was read. */
+  last: number
+  /** It was there before `dev`: what happened then is no news. */
+  isOld: boolean
+  began: number
+  /** By the key of a request to a business system, and by the id of a question: the step. */
+  steps: Map<string, string>
+  /** By the step: what was printed last as its output, or as what went wrong. */
+  said: Map<string, string>
+}
+
+const cut = (text: string, most: number): string => (text.length <= most ? text : `${text.slice(0, most - 1).toWellFormed()}…`)
+const valueText = (value: unknown): string => cut(JSON.stringify(value) ?? 'nothing', MOST_OF_A_VALUE)
+/** `role:finance-lead` without what every one of them begins with. */
+const roleText = (role: unknown): string => String(role).replace(/^role:/, '')
+const isNothing = (value: unknown): boolean => value === null || value === undefined || (typeof value === 'object' && Object.keys(value).length === 0)
+/** "0.00210000" is 0.0021 USD, and a model on this machine costs nothing. */
+const costText = (costUsd: unknown): string => (typeof costUsd !== 'string' || Number(costUsd) === 0 ? '' : `, ${costUsd.replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '')} USD`)
+const pause = (ms: number, signal: AbortSignal): Promise<void> =>
+  new Promise((resolve) => {
+    const done = (): void => (clearTimeout(timer), signal.removeEventListener('abort', done), resolve())
+    const timer = setTimeout(done, ms)
+    signal.addEventListener('abort', done, { once: true })
+  })
+
+export class Runs {
+  /** By the id of the approval or the question, the oldest first. */
+  readonly waiting = new Map<string, Waiting>()
+  private readonly open = new Map<string, Followed>()
+  private readonly known = new Set<string>()
+
+  constructor(
+    private readonly developer: Person,
+    private readonly tell: (line: string) => void,
+    /** `waiting` is another one now. */
+    private readonly onWaiting: () => void,
+  ) {}
+
+  /** Those that are open from the last time go on. */
+  async begin(): Promise<void> {
+    await this.findNew(true)
+    await this.readAll()
+    const { size } = this.open
+    if (size > 0) this.tell(`${size === 1 ? 'One run' : `${size} runs`} of before ${size === 1 ? 'goes' : 'go'} on: ${cut([...this.open.values()].map(({ name }) => name).join(', '), MOST_OF_A_VALUE)}`)
+    for (const run of this.open.values()) run.isOld = false
+  }
+
+  /** Until the signal: a Runtime that starts again is waited for. */
+  async follow(signal: AbortSignal): Promise<void> {
+    while (!signal.aborted) {
+      const at = performance.now()
+      try {
+        await this.findNew(false)
+        await this.readAll()
+      } catch (err) {
+        if (!(err instanceof CommandError) || err.exit !== EXIT.notReachable) throw err
+      }
+      // a machine that is slow is not made slower
+      await pause(Math.max(LOOK_MS, performance.now() - at), signal)
+    }
+  }
+
+  private async findNew(isOld: boolean): Promise<void> {
+    const found: Listed[] = []
+    for (let before: string | undefined; ; ) {
+      const { runs, next } = await this.developer.call<{ runs: Listed[]; next: string | null }>('/api/v1/areas/:area/runs', { query: { limit: String(PAGE), before } })
+      const fresh = runs.filter(({ id }) => !this.known.has(id))
+      found.push(...fresh)
+      if (next === null || fresh.length < runs.length) break
+      before = next
+    }
+    for (const { id, caseKey, workflow, endedAt } of found.reverse()) {
+      this.known.add(id)
+      if (!isOld || endedAt === null) this.open.set(id, { id, name: cut(caseKey, MOST_OF_A_CASE), workflow, last: 0, isOld, began: performance.now(), steps: new Map(), said: new Map() })
+    }
+  }
+
+  private async readAll(): Promise<void> {
+    let isOther = false
+    for (const run of this.open.values()) {
+      for (let page: Page | undefined; page === undefined || page.more; ) {
+        page = await this.developer.call<Page>('/api/v1/areas/:area/runs/:run/events', { params: { run: run.id }, query: { after: String(run.last) } })
+        for (const { number, event } of page.events) {
+          run.last = number
+          isOther = this.keepWaiting(run, event) || isOther
+          const line = run.isOld ? null : this.lineOf(run, event, page.people)
+          if (line !== null) this.tell(line)
+        }
+        if (!page.more && page.events.length === 0 && ['done', 'failed', 'canceled', 'overdue'].includes(page.state)) this.open.delete(run.id)
+      }
+    }
+    if (isOther) this.onWaiting()
+  }
+
+  /** True when something else waits for a person now. */
+  private keepWaiting(run: Followed, event: Event): boolean {
+    if (event.type === 'action.asked') run.steps.set(event.requestKey as string, event.step!)
+    if (event.type === 'question.asked') run.steps.set(event.questionId as string, event.step!)
+    switch (event.type) {
+      case 'approval.asked':
+        this.waiting.set(event.approvalId as string, { about: 'approval', id: event.approvalId as string, place: this.place(run, event) })
+        return true
+      case 'question.asked':
+        this.waiting.set(event.questionId as string, { about: 'question', id: event.questionId as string, place: this.place(run, event) })
+        return true
+      case 'approval.decided':
+      case 'question.answered':
+        return this.waiting.delete((event.approvalId ?? event.questionId) as string)
+      default:
+        return false
+    }
+  }
+
+  private place(run: Followed, event: Event): string {
+    const step = event.step ?? run.steps.get((event.requestKey ?? event.questionId) as string)
+    return step ? `${run.name} ${step}` : run.name
+  }
+
+  /** Null: it is no news for a person. */
+  private lineOf(run: Followed, event: Event, people: Record<string, string>): string | null {
+    const words = this.wordsOf(run, event, people)
+    return words === null ? null : `${this.place(run, event)}: ${words}`
+  }
+
+  private wordsOf(run: Followed, event: Event, people: Record<string, string>): string | null {
+    const { problem } = event as { problem?: { message?: string } | null }
+    const place = this.place(run, event)
+    /** What a rule, a system or a person said is said once, and not again as the end of the step. */
+    const once = (text: string): string => {
+      if (text === '' || run.said.get(place) === text) return ''
+      run.said.set(place, text)
+      return `: ${text}`
+    }
+    const why = (): string => once(problem?.message ?? '')
+    const output = (): string => once(isNothing(event.output) ? '' : valueText(event.output))
+    switch (event.type) {
+      case 'run.started':
+        return `${run.workflow} begins with ${valueText(event.input)}`
+      case 'model.called': {
+        const { input = 0, cacheRead = 0, cacheWrite = 0, output: out = 0 } = (event.usage ?? {}) as Record<string, number>
+        const model = event.model?.model ?? `the model for ${event.role}`
+        return event.failure ? `${model} gave no answer (${event.failure})` : `${model} answered, ${(input + cacheRead + cacheWrite).toLocaleString('en-US')} tokens in and ${out.toLocaleString('en-US')} out${costText(event.costUsd)}`
+      }
+      case 'rule.decided':
+        return `the rule ${event.rule} says${event.row === null ? '' : ` with the row ${event.row}`}${output()}`
+      case 'action.asked':
+        return `${event.tool.kind} ${event.tool.id} with ${valueText(event.input)}`
+      case 'action.done':
+        return `done${output()}`
+      case 'action.refused':
+        return `refused${why()}`
+      case 'action.failed':
+        return `failed${why()}`
+      case 'action.unknown':
+        return `nobody knows whether it happened${why()}. The Console lets somebody say what they found`
+      case 'approval.asked':
+        return `waits for a yes of ${roleText(event.role)}: ${event.title}`
+      case 'approval.decided': {
+        const by = (event.people as string[]).map((id) => people[id] ?? id).join(' and ')
+        if (event.result === 'given') return `${by} said yes`
+        if (event.result === 'refused') return `${by} said no${event.reason ? `: ${event.reason}` : ''}`
+        return event.result === 'over' ? 'nobody said yes in time' : 'the approval is not needed any more'
+      }
+      case 'question.asked':
+        return `waits for an answer of ${roleText(event.role)}: ${event.title}`
+      case 'question.answered':
+        return event.result === 'answered' ? `${people[event.person as string] ?? event.person} answered ${valueText(event.answer)}` : event.result === 'over' ? 'nobody answered in time' : 'the question is not needed any more'
+      case 'content.checked':
+        return event.verdict === 'pass' && !event.raisesApproval ? null : `the checks of the content ${event.verdict === 'refuse' ? 'refuse it' : 'want that a person says yes to what it does'}`
+      case 'step.finished': {
+        if (event.result === 'failed') return `failed${why()}`
+        const text = event.result === 'done' ? output() : ''
+        return text === '' ? null : `done${text}`
+      }
+      case 'step.retried':
+        return `${people[event.person as string] ?? event.person} lets it run again`
+      case 'run.stopped':
+        return `${people[event.person as string] ?? event.person} ${event.form === 'end' ? 'ended' : 'stopped'} the run: ${event.reason}`
+      case 'run.continued':
+        return `the run goes on: ${event.reason}`
+      case 'run.finished':
+        return `${event.result === 'overdue' ? 'the time is over' : event.result}, after ${((performance.now() - run.began) / 1000).toFixed(1)} s${costText(event.costUsd)}${isNothing(event.output) ? '' : `: ${valueText(event.output)}`}${event.result !== 'done' && problem?.message ? `: ${problem.message}` : ''}`
+      default:
+        return null
+    }
+  }
+}
+
+/** The tests that say how a workflow begins. Those of one agent, rule or action alone need no run. */
+export const testsOfWorkflows = (pkg: AgentPackage): string[] => Object.values(pkg.tests).filter(({ workflow }) => workflow !== undefined).map(({ id }) => id).sort()
+
+/** Starts a run with the input of a test. The model and the business systems are those of the settings, and not those that the test makes up. */
+export async function startWith(developer: Person, pkg: AgentPackage, name: string): Promise<void> {
+  const test = Object.hasOwn(pkg.tests, name) ? pkg.tests[name] : undefined
+  const possible = testsOfWorkflows(pkg)
+  if (test?.workflow === undefined) throw wrongUse(`${test ? `The test ${name} is not one of a workflow` : `There is no test ${name}`}. ${possible.length === 0 ? 'The package has none that starts a workflow: write one into tests/.' : `Those of workflows are ${listed(possible, 'test')}.`}`)
+  try {
+    await developer.call('/api/v1/areas/:area/workflows/:workflow/runs', { method: 'POST', params: { workflow: test.workflow }, body: { input: test.input, package: pkg.manifest.name, trial: true } })
+  } catch (err) {
+    if (!(err instanceof CommandError) || err.exit !== EXIT.problem) throw err
+    const fields = (err.more.fields as Array<{ field: string; message: string }> | undefined) ?? []
+    throw new CommandError(EXIT.problem, err.code, [`Nothing was started. ${err.message}`, ...fields.map(({ field, message }) => `tests/${name}.yaml, input.${field}: ${message}`)].join(' '))
+  }
+}

@@ -139,7 +139,12 @@ export async function run(args: string[], around: Surroundings, streams: Streams
     }
     const { ask } = around
     const asks = ask && !json && !call.switches.has('yes') ? async (question: string, before: readonly string[] = []) => (streams.error(lines(before)), await ask(question)) : null
-    const result: Result = await command.run(call, { ...around, ask: asks, ...(json ? {} : { tell: (line) => streams.error(lines([line])) }) })
+    const { listen } = around
+    const listens = listen && asks ? (onLine: (line: string) => void) => {
+      const typing = listen(onLine)
+      return { ...typing, prompt: (text: string) => typing.prompt(visible(text)) }
+    } : null
+    const result: Result = await command.run(call, { ...around, ask: asks, listen: listens, ...(json ? {} : { tell: (line) => streams.error(lines([line])) }) })
     const { findings, hidden = { errors: 0, warnings: 0 } } = result
     if (json) streams.out(`${JSON.stringify({ ok: result.exit === EXIT.ok, ...result.json, ...(findings ? { findings } : {}), ...(hidden.errors + hidden.warnings > 0 ? { hidden } : {}) }, null, 2)}\n`)
     else {

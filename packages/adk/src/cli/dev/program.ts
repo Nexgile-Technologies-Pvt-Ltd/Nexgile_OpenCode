@@ -32,6 +32,8 @@ export interface WrongSetting {
 }
 
 export interface Running {
+  /** Its web page is there. In a copy of the repository somebody has to build it. */
+  hasConsole: boolean
   /** Settles when it is gone although nobody stopped it. */
   gone: Promise<string>
   stop(): Promise<void>
@@ -119,7 +121,7 @@ export function openProgram(given: string | undefined, place: Place, around: Sur
         }
         await new Promise((resolve) => setTimeout(resolve, 50))
       }
-      return { gone: child.ended.then((exit) => (isStopped ? new Promise<string>(() => {}) : whyEnded(from, exit))), stop }
+      return { hasConsole: (await ask(`${address}/`))?.status === 200, gone: child.ended.then((exit) => (isStopped ? new Promise<string>(() => {}) : whyEnded(from, exit))), stop }
     },
   }
 }

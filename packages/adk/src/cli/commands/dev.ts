@@ -3,11 +3,13 @@ import { join, resolve } from 'node:path'
 import type { Call, Command, Result, Surroundings } from '../command.ts'
 import { hold } from '../dev/lock.ts'
 import { containerOf, DATABASE_VARIABLE, forgetIn, serverOf, useDocker, useServer, type Database } from '../dev/database.ts'
+import { Desk } from '../dev/desk.ts'
 import { Deployer, NotDeployed, readSource, type Source } from '../dev/deploy.ts'
 import { openDocker } from '../dev/docker.ts'
-import { signIn } from '../dev/people.ts'
+import { signIn, type Person } from '../dev/people.ts'
 import { hasPlace, openPlace, type Place } from '../dev/place.ts'
 import { openProgram, portFor, PROGRAM_OPTIONS, type Running } from '../dev/program.ts'
+import { Runs, startWith, testsOfWorkflows } from '../dev/runs.ts'
 import { DEV_FILE, modelRoles, MODEL_OPTIONS, ownModel, PEOPLE, readDevFile, runtimeSettings, type DevFile } from '../dev/settings.ts'
 import { watchFolder } from '../dev/watch.ts'
 import { CommandError, EXIT, wrongUse } from '../exit.ts'
@@ -28,16 +30,19 @@ export const dev: Command = {
     database: { value: '<variable>', says: `The name of the variable with the address of a PostgreSQL 16. Without it: ${DATABASE_VARIABLE}, or else a container of Docker.` },
     ...PROGRAM_OPTIONS,
     port: { value: '<number>', says: 'Where the Runtime answers on this machine. Without it: 4170, or the next one that is free.' },
+    run: { value: '<test>', says: 'Start a run with the input of this test of a workflow, and again after each change.' },
     forget: { says: 'Delete the runs, the database and the keys that "dev" keeps for this folder, and end.' },
   },
   more: `It starts the same Runtime as in production, in a mode for development: only this machine reaches it, and every run is a test. The link
 that it prints opens the Console, as one of three made-up people. Whoever starts a run cannot approve what it does: another one does.
 
 A saved file is checked and in use for the next run. With an error in the package, new runs stay with the last good state.
+What happens in the runs stands here too. Type "run <test>" to start one, and answer here what waits for a person.
 Runs and answers are still there at the next start. They are in a database, and in .nexgile/dev, which is no part of the package.`,
   examples: [
     { line: 'ANTHROPIC_API_KEY=... nexgile-agents dev', says: 'Runs the package in this folder, with a small model of Anthropic.' },
     { line: 'nexgile-agents dev refund --model qwen3 --model-service http://127.0.0.1:11434/v1', says: 'With a model on this machine, without a key and without cost.' },
+    { line: 'nexgile-agents dev --run broken-lamp', says: 'Starts a run with the input of tests/broken-lamp.yaml at once, and after each saved file.' },
     { line: 'nexgile-agents dev --database MY_POSTGRES', says: 'Without Docker: MY_POSTGRES has the address of a PostgreSQL 16 on this machine.' },
   ],
   exits: {
@@ -90,6 +95,10 @@ class Development {
   private readonly roles = new Set<string>()
   private port = 0
   private active: string | null = null
+  /** The files of the active release. */
+  private inUse: Source | null = null
+  /** The test whose input the last run had. */
+  private test: string | undefined
   private wasReady = false
   private changes = 0
 
@@ -181,12 +190,21 @@ class Development {
 
     const [developer, ...others] = await Promise.all(PEOPLE.map((email) => signIn(this.address, place.keys.development, email, around.env)))
     const deployer = new Deployer(place, [developer!, ...others], file.name)
+    const runs = new Runs(developer!, this.tell, () => desk.look())
+    const desk: Desk = new Desk({ people: [developer!, ...others], waiting: runs.waiting, tell: this.tell, start: (test) => this.startRun(developer!, test) })
     await this.bring(deployer, source, null)
+    await runs.begin()
+    if (!running!.hasConsole) this.tell('The Console is not built. Run "bun run build" in apps/agent-console of the repository, and start again. Everything else works without it.')
     this.tell(`Open ${this.address}/sign-in/development?key=${place.keys.development}`)
     this.tell('A saved file is in use for the next run. Ctrl+C ends everything.')
+    const over = new AbortController()
+    this.ends.push(() => over.abort())
+    const following = runs.follow(AbortSignal.any([stop, over.signal])).then(() => 0)
+    if (around.listen) this.ends.push(desk.open(around.listen))
+    await this.runAgain(developer!, source)
 
     while (!stop.aborted) {
-      const since = await Promise.race([watching.next(), begun.value.gone, running!.gone])
+      const since = await Promise.race([watching.next(), begun.value.gone, running!.gone, following])
       if (stop.aborted) break
       if (typeof since === 'string') throw problem('ended', since)
       const next = await this.again(source, file)
@@ -209,8 +227,31 @@ class Development {
       }
       // what could not be active before may be so with other settings
       await this.bring(deployer, source, since)
+      await this.runAgain(developer!, source)
     }
     return null
+  }
+
+  /** `--run`: whoever changes something sees at once what comes of it. */
+  private async runAgain(developer: Person, source: Source): Promise<void> {
+    const { run: test } = this.call.options
+    if (test !== undefined && this.inUse === source) await this.startRun(developer, test).catch((err: unknown) => this.tellProblem(err))
+  }
+
+  private async startRun(developer: Person, test = this.test): Promise<void> {
+    const pkg = this.inUse?.package
+    if (!pkg) return this.tell('Nothing is active yet, so nothing can run.')
+    const possible = testsOfWorkflows(pkg)
+    const name = test ?? (possible.length === 1 ? possible[0] : undefined)
+    if (name === undefined) return this.tell(possible.length === 0 ? 'The package has no test that starts a workflow. Write one into tests/.' : `Which one? Type ${possible.map((one) => `run ${one}`).join(', or ')}.`)
+    await startWith(developer, pkg, name)
+    this.test = name
+  }
+
+  /** What a person can repair, or what is over in a moment. */
+  private tellProblem(err: unknown): void {
+    if (!(err instanceof CommandError)) throw err
+    this.tell(err.message)
   }
 
   private readSettings(): DevFile {
@@ -239,10 +280,12 @@ class Development {
     try {
       if (await deployer.isActive(source)) {
         this.active = `${name} ${this.place.state.active!.version}`
+        this.inUse = source
         this.tell(`${this.active} is active, as before.`)
         return
       }
       this.active = `${name} ${(await deployer.deploy(source, since === null ? 'nexgile-agents dev was started' : 'A file was saved')).version}`
+      this.inUse = source
       this.changes++
       for (const finding of source.findings) for (const line of sayFinding(finding)) this.tell(line)
       this.tell(`${this.active} is active${after}: ${count(source.files.size, 'file')}, ${countFindings(source.findings, source.hidden)}.`)

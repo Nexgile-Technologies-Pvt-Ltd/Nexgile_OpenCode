@@ -4,9 +4,11 @@
 
 ## Begin
 
-You need Node.js 22, [Bun](https://bun.com/docs/installation) 1.4.4 or later, a copy of this repository with `bun install`, and either Docker or a PostgreSQL 16.
+You need Node.js 22, [Bun](https://bun.com/docs/installation) 1.4.4 or later, a copy of this repository, and either Docker or a PostgreSQL 16.
 
 ```sh
+(cd ~/nexgile && bun install && cd apps/agent-console && bun run build)   # once, and after each update of the repository
+
 nexgile-agents init my-agent
 cd my-agent
 export NEXGILE_DEV_PROGRAM=~/nexgile/apps/agent-runtime/src/main.ts   # the Runtime in the copy of the repository
@@ -21,13 +23,28 @@ Model: claude-haiku-5-5, with the key in ANTHROPIC_API_KEY
 my-agent 0.1.0-dev.1782375600000 is active: 5 files, no findings.
 Open http://127.0.0.1:4170/sign-in/development?key=...
 A saved file is in use for the next run. Ctrl+C ends everything.
+Type "run <test>" to start a run with the input of a test, "run" for the same again, or "answer" for what waits for a person.
+> run broken-lamp
+L-1: sort-letter begins with {"letterId":"L-1","letter":"The lamp arrived broken. I want my money back."}
+L-1 read: claude-haiku-5-5 answered, 412 tokens in and 12 out, 0.0005 USD
+L-1 read: done: {"topic":"refund"}
+L-1: done, after 1.4 s, 0.0005 USD: {"topic":"refund"}
+>
 ```
 
 The first start downloads the image of the database, once. The link opens the [Console](console.md).
 
+## Runs in the terminal
+
+- **`run <test>`** starts a workflow with the `input` of a file in `tests/`. The rest of the test is not used: the model answers itself, and an action is done in the business system that your settings name. `run` alone does the same again.
+- **`nexgile-agents dev --run <test>`** starts that run at once, and again after each file that you save.
+- **Every run** of the folder is shown, also one that the Console, an event or the clock has started: what the model cost, what a rule decided, what an action was done with, and what came of each step. A long value is cut. The Console has all of it.
+- **The same case again** begins anew here, with new actions. Everywhere else, a case that has a run keeps it.
+- **An approval or a question** is shown with who is asked, and you type the answer: `yes`, `no` and why, or one field of the form after the other. An empty line leaves it open. `answer` asks again. When the output goes into a file or a pipe, nobody is asked: answer in the Console.
+
 ## Who you are
 
-The link lets you pick one of three made-up people. They may do everything here, and have every role that the package names. The rules for one run hold all the same: whoever starts a run may not approve what it does. So start it as `developer@localhost`, and approve it as `colleague@localhost`, in a private window or after signing out.
+The link lets you pick one of three made-up people. They may do everything here, and have every role that the package names. The rules for one run hold all the same: whoever starts a run may not approve what it does. In the terminal, the developer starts a run, and the first of the others who may is asked for a yes. In the Console, start it as `developer@localhost`, and approve it as `colleague@localhost`, in a private window or after signing out.
 
 Only your own machine reaches this Runtime, and every run is a test. The key in the link is random, belongs to this folder and stays the same.
 
@@ -99,4 +116,5 @@ A folder that you move keeps its runs. A folder that you copy begins with none.
 | The port … is taken by another program | Give another one with `--port`, or none |
 | The disk … is full | Make room. `docker system df` shows what Docker keeps |
 | There is no model for the role … | Set a key, or name a model, and start again |
+| The Console is not built | Run `bun run build` in `apps/agent-console` of the repository, and start again. The terminal works without it |
 | The Runtime ended by itself | The reason stands beside it, and all of its log in `.nexgile/dev/runtime.log` |

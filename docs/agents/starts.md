@@ -30,6 +30,7 @@ It needs the role `operator` or `builder` in the area. For a person who is signe
 | `package` | Only needed when two packages of the area have a workflow of this name |
 | `trigger` | Only needed when the workflow has several starts of this kind |
 | `inMyName` | The run acts in the name and with the rights of the person who calls. Without it, the agents act as themselves. Not for an access key |
+| `trial` | Only in [development](dev.md): a case that has a run begins anew, with new actions, and every kind of start will do. Everywhere else it is refused |
 
 The answer is `{ "runId", "isNew" }`: 201 when the run is new, 200 when the case had it already. Whoever made an access key counts as the one who started what the key starts, so they cannot approve it.
 
