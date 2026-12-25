@@ -586,6 +586,66 @@ A call has the form of another kind of system than its connection. A database ha
 
 <!-- end -->
 
+## Decision tables
+
+What the rows of a rule forget together. The answers are exact: every case is looked at, not a sample of them, also an amount between
+two rows. All three are warnings, because a rule can be right for every case that comes in practice. A condition that calculates, such as
+`days_between(…) > 30`, is taken as one that may fit, so nothing is said about its row that is not sure.
+
+At most five findings of each kind are said for one table. The editor of the table in Studio shows all of them.
+
+<!-- codes: tables -->
+
+### TABLE_CASE_WITHOUT_ROW
+
+**A warning.** No row of a decision table fits some cases, and the table does not say what happens then. A run with such a case stops with an error, and a person has to look.
+
+`ontology/rules/refund-allowed.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ - id: paid
+-  when: { status: paid, amount: { less: "5000.00" } }
++  when: { status: paid, amount: { at_most: "5000.00" } }
+   then: { allowed: true, reason: The invoice is paid. }
+```
+
+- **The check says:** No row of the table fits when status is paid, and amount is 5000.00.
+- **Repair:** Add a row with "when": { status: "paid", amount: "5000.00" } to the table in line 16 of ontology/rules/refund-allowed.yaml, or say under "otherwise" what is decided in all other cases.
+
+### TABLE_ROWS_OVERLAP
+
+**A warning.** Two rows of a decision table fit the same case, and exactly one may. A run with such a case stops with an error, because the table does not say which of the two decides.
+
+`ontology/rules/refund-allowed.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ - id: too-much
+-  when: { status: paid, amount: { at_least: "5000.00" } }
++  when: { status: paid, amount: { more: "5000.00" } }
+   then: { allowed: false, reason: Finance decides about more than 5000 euros. }
+```
+
+- **The check says:** The rows "paid" and "too-much" both fit when status is paid, and amount is 5000.00, and only one may.
+- **Repair:** Narrow one of the two rows in line 22 of ontology/rules/refund-allowed.yaml, or write "fits: first" into the table when the upper row decides.
+
+### TABLE_ROW_NEVER_REACHED
+
+**A warning.** A row of a decision table never decides anything: nothing fits its conditions, or the rows above it take all its cases. Somebody wrote this row for a reason, and the rule does not do what they think.
+
+`ontology/rules/refund-allowed.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ - id: paid
+-  when: { status: paid }
++  when: { status: paid, amount: { at_most: "5000.00" } }
+   then: { allowed: true, reason: The invoice is paid. }
+```
+
+- **The check says:** The row "too-much" never decides anything, because the row "paid" above takes all its cases.
+- **Repair:** Move the row in line 22 of ontology/rules/refund-allowed.yaml further up, or take it out.
+
+<!-- end -->
+
 ## Teams of agents
 
 An agent that asks others can never give them more than it has itself, and only one of them changes an object at a time. The rules are in

@@ -115,6 +115,12 @@ A `question`, a `message`, the `key` of an action and the values of `with` are n
 
 A row of a table says for each input a value, a list of values, a range, or an expression of its own: `{ expr: "contains(${input.tags}, 'vip')" }`. All conditions of a row have to be true. With `fits: one`, two rows that fit are an error with the names of both. The result says which row decided. An input that is missing is an error, also when another row would fit. The format of the file is in [the package format](package-format.md#rules).
 
+The check of a package also looks at the rows together ([Decision tables](checks.md#decision-tables)): two rows that fit the same case, cases that no row fits, and rows that never decide anything. It is exact, also at the edges:
+
+- An amount has up to six digits after the point. Between `at_most: "4999.99"` and `at_least: "5000.00"` lies 4999.995, and no row fits it. Write `less: "5000.00"` for the first one, so that both rows name the same number.
+- A text without `enum` can be anything. A table that names some countries has a gap until a row takes all others, such as `country: { expr: "not one_of(${input.country}, 'DE', 'AT')" }`, or until `otherwise` says what happens then.
+- An expression that compares one input with fixed values is judged like a cell. One that calculates is not, and its row is taken as one that may fit.
+
 ## What a step knows
 
 A step knows the input of the workflow and the results of the steps that are always finished before it: those in its `after`, or the step above it when there is no `after`, and the ones before those.
@@ -143,6 +149,7 @@ if (expression) evaluateCondition(expression, { input: { amount: '612.40' } }) /
 - `evaluate` and `evaluateCondition` take only an expression that was checked, and never throw. They look at no clock and no network. A message never holds the value of a field, because it may be about a person.
 - An exact number and an amount are text in the result (`"5.00"`), and a whole number is a number. For an amount the result also has its `currency`.
 - `decide` evaluates a decision table: rows of conditions and results, where exactly one row fits or the first one decides.
+- `checkTable` of `@nexgile/agent-spec/tables` gives the overlaps, gaps and rows that are never reached, each gap with the conditions of a row that would close it and one case as an example. It works without a clock and with a budget of steps, so the same table has the same answer everywhere: `isFinished` is false when a table is too tangled to be judged completely.
 - `packages/agent-spec/src/expr/__tests__/cases.json` lists expressions with their results. Bun, Node.js and Chromium run the same list, and another implementation has to give the same.
 
 Two folders use the expressions for a whole package:

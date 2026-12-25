@@ -4,6 +4,7 @@ import { copy, swap, write, type Example } from './example.ts'
 const REFUND = 'workflows/refund.yaml'
 const COMPLAINT = 'workflows/complaint.yaml'
 
+const REFUND_RULE = 'ontology/rules/refund-allowed.yaml'
 const LEAD = 'agents/lead.yaml'
 const SERVICE_POLICY = 'policies/service.cedar'
 const REFUND_POLICY = 'policies/refund.cedar'
@@ -203,6 +204,27 @@ deadline`)),
 `, `expect:
   judge: [Is the answer polite?]
 `)],
+  },
+  // --- decision tables ---
+  {
+    code: 'TABLE_CASE_WITHOUT_ROW', name: 'exactly-5000-has-no-row', base: 'refund', at: { file: REFUND_RULE, path: 'table' },
+    changes: [swap(REFUND_RULE, 'when: { status: paid, amount: { at_most: "5000.00" } }', 'when: { status: paid, amount: { less: "5000.00" } }')],
+  },
+  {
+    code: 'TABLE_ROWS_OVERLAP', name: 'exactly-5000-has-two-rows', base: 'refund', at: { file: REFUND_RULE, path: 'table.rows[1]' },
+    changes: [swap(REFUND_RULE, 'when: { status: paid, amount: { more: "5000.00" } }', 'when: { status: paid, amount: { at_least: "5000.00" } }')],
+  },
+  {
+    code: 'TABLE_ROW_NEVER_REACHED', name: 'the-row-above-takes-it-all', base: 'refund', at: { file: REFUND_RULE, path: 'table.rows[1]' },
+    changes: [
+      swap(REFUND_RULE, `    - id: paid
+      when: { status: paid, amount: { at_most: "5000.00" } }`, `    - id: paid
+      when: { status: paid }`),
+      swap(REFUND_RULE, 'fits: one', 'fits: first'),
+    ],
+    repair: [swap(REFUND_RULE, `    - id: paid
+      when: { status: paid }`, `    - id: paid
+      when: { status: paid, amount: { at_most: "5000.00" } }`)],
   },
   // --- rights ---
   {

@@ -76,3 +76,9 @@ export function sayCell(cell: Cell): string {
   if (typeof cell !== 'object') return String(cell)
   return RANGE_WORDS.flatMap(([word, said]) => ((cell as Range)[word] === undefined ? [] : [`${said} ${(cell as Range)[word]}`])).join(' and ')
 }
+
+/** The conditions of a row in words, for a sentence: `amount is more than 4999.99 and less than 5000.00, and country is DE`. */
+export function sayWhen(when: Readonly<Record<string, Cell>>): string {
+  const said = Object.entries(when).map(([name, cell]) => (isExpression(cell) ? cell.expr : `${name} is ${Array.isArray(cell) && cell.length > 1 ? `one of ${sayCell(cell)}` : sayCell(cell)}`))
+  return said.length < 2 ? said.join('') : `${said.slice(0, -1).join(', ')}, and ${said.at(-1)}`
+}

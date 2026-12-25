@@ -6,7 +6,7 @@
  */
 
 export type Severity = 'error' | 'warning'
-export type CodeGroup = 'order' | 'names' | 'safety' | 'rights' | 'teams'
+export type CodeGroup = 'order' | 'names' | 'safety' | 'rights' | 'tables' | 'teams'
 
 export interface CodeInfo {
   group: CodeGroup
@@ -22,6 +22,7 @@ export const CODE_GROUPS: Readonly<Record<CodeGroup, { title: string; about: str
   order: { title: 'The order of the steps', about: 'What a picture of the workflow would show: circles, steps that nothing reaches, and ways that lead nowhere.' },
   names: { title: 'Names in other files', about: 'A name that one file uses has to be there in another one.' },
   rights: { title: 'Rights and policies', about: 'What the Runtime would refuse, said before the release.' },
+  tables: { title: 'Decision tables', about: 'What the rows of a rule forget together. A rule with several inputs is seldom complete at the first try, and a run finds out only when such a case comes.' },
   teams: { title: 'Teams of agents', about: 'An agent that asks others can never give them more than it has itself, and only one of them changes an object at a time.' },
 }
 
@@ -185,6 +186,22 @@ export const CODES = codes({
     group: 'rights', severity: 'error',
     says: 'A read that is used, or the object that it gives, is not approved.',
     why: 'The Runtime refuses what its owner has not approved.',
+  },
+
+  TABLE_CASE_WITHOUT_ROW: {
+    group: 'tables', severity: 'warning',
+    says: 'No row of a decision table fits some cases, and the table does not say what happens then.',
+    why: 'A run with such a case stops with an error, and a person has to look.',
+  },
+  TABLE_ROWS_OVERLAP: {
+    group: 'tables', severity: 'warning',
+    says: 'Two rows of a decision table fit the same case, and exactly one may.',
+    why: 'A run with such a case stops with an error, because the table does not say which of the two decides.',
+  },
+  TABLE_ROW_NEVER_REACHED: {
+    group: 'tables', severity: 'warning',
+    says: 'A row of a decision table never decides anything: nothing fits its conditions, or the rows above it take all its cases.',
+    why: 'Somebody wrote this row for a reason, and the rule does not do what they think.',
   },
 
   WRITE_WITHOUT_HANDOVER: {
