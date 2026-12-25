@@ -41,6 +41,10 @@ export function changeWords(texts: Texts, change: ReleaseChange): ChangeWords {
   return { where: things.join(' › '), what: said, before: shows && before !== undefined ? valueText(texts, before) : null, after: shows && after !== undefined ? valueText(texts, after) : null }
 }
 
+const NEW_NAMES: Readonly<Record<string, TextKey>> = { action: 'agents.changes.newName.action', agent: 'agents.changes.newName.agent', workflow: 'agents.changes.newName.workflow' }
+/** Why nobody can say whether a change is more or less. With another name it is another thing for the Runtime, and a reader has to know what that means. */
+export const unclearText = ({ t }: Texts, { key, kind }: Pick<ReleaseChange, 'key' | 'kind'>): string => t((kind === 'renamed' && NEW_NAMES[key]) || 'agents.changes.unclear')
+
 const UNITS: Readonly<Record<string, string>> = { s: 'second', m: 'minute', h: 'hour', d: 'day' }
 const tagOf = ({ language }: Texts): string => (language === 'en' ? 'en-GB' : 'de-DE')
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)

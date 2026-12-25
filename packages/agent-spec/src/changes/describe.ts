@@ -21,6 +21,11 @@ type Files = Map<string, File>
 
 const EMPTY: Version = { model: { agents: {}, workflows: {}, objects: {}, links: {}, reads: {}, rules: {}, actions: {}, policies: {}, skills: {}, tests: {} }, files: new Map(), broken: new Set() }
 const NOTHING: Around = { weight: 'none', wide: false }
+/**
+ * The Runtime knows by these ids what was done: the key and the limits of an action, the limits of an agent, the cases of a workflow, and the
+ * stops of all three. With another id all of it begins anew, and neither side of the comparison allows more than the other one.
+ */
+const COUNTED_BY_ID: ReadonlySet<PartName> = new Set(['actions', 'agents', 'workflows'])
 
 /**
  * What a package means now that it did not mean before. Null is a package that is not there: before the first version, or after the last.
@@ -61,7 +66,7 @@ export function describeChanges(before: Version | null, after: Version | null): 
       continue
     }
     const { shape } = FILES[part]
-    if (from !== path) note(out, at, shape.name, 'renamed', 'neutral', earlier.id, id)
+    if (from !== path) note(out, at, shape.name, 'renamed', COUNTED_BY_ID.has(part) ? 'unclear' : 'neutral', earlier.id, id)
     let then = renamed.size === 0 ? earlier.value : withNewNames(part, earlier.value, newId, value)
     if (part === 'tests') then = withStepIds(then as never, stepIds, value as never) as unknown as Json
     if (part === 'workflows') {

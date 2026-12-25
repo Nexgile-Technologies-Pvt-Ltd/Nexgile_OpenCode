@@ -51,6 +51,7 @@ Before you say yes to a package, look at its limits and ask one question: **coul
 | Somebody is tired after 300 requests and says yes to all (L6) | Ask people only where their answer matters. Watch how many requests a person gets in a day |
 | Something changes in the moment between the last look and the booking (L7) | Where it matters, use a business system that takes a version with the change and refuses an old one |
 | The same invoice in two ways of writing, such as `r-1` and `R-1`, is taken for two (L8) | Use a number that your system gives, and not one that people type |
+| A new version gives an action another name. For the Runtime it is a new action then: what was paid under the old name can be paid again, and its limits begin anew (P4) | The comparison of the versions says it, under what lets the package do more. Leave the `id` as it is, and change only the title |
 | A person approves a new version of a package without reading it (P4) | Read the comparison of the two versions. It shows what became riskier. A changed instruction has to be read by a person |
 
 ### Accesses, keys and data

@@ -47,6 +47,8 @@ BOOKING_AREAS.push('gate', 'ferry')
 BOOKING_AREAS.push('dock', 'pier', 'tower')
 // and those of the starts by hand (#1485)
 BOOKING_AREAS.push('cellar', 'attic', 'porch', 'yard', 'barn')
+// for releases.e2e.ts again: another name of an action
+BOOKING_AREAS.push('shed')
 /** Of those who answer for agents (#1490): with a second account of the finance system. */
 const TWO_ACCOUNTS = ['cliff', 'cape', 'bay', 'dune']
 BOOKING_AREAS.push(...TWO_ACCOUNTS)

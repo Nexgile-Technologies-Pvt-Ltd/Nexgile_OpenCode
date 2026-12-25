@@ -73,10 +73,12 @@ export interface BookingOptions {
   looks?: boolean
   /** With the workflows `peek`, `pair` and `refuse`. */
   looksOnce?: boolean
+  /** Another name for the action `book-refund`, wherever it stands. */
+  action?: string
 }
 
 /** The example "refund", from today on, with `refund-booker` and its three workflows. */
-export function bookingFiles({ name = 'bookings', title = 'Bookings', readers = 0, limit, looks = false, looksOnce = false }: BookingOptions = {}): Map<string, Uint8Array> {
+export function bookingFiles({ name = 'bookings', title = 'Bookings', readers = 0, limit, looks = false, looksOnce = false, action }: BookingOptions = {}): Map<string, Uint8Array> {
   const files = new Map([...refundFiles()].map(([path, bytes]) => [path, encoder.encode(decoder.decode(bytes).replaceAll('from: 2027-01-01', 'from: 2026-01-01'))]))
   const change = (path: string, how: (text: string) => string) => files.set(path, encoder.encode(how(decoder.decode(files.get(path)))))
   change('agent-package.yaml', (text) => text.replace(/^name: .*$/m, `name: ${name}`).replace(/^title: .*$/m, `title: ${title}`))
@@ -91,7 +93,9 @@ ${agents.map((id) => `permit (principal == Agent::"${id}", action == Action::"ge
 permit (principal == Agent::"refund-booker", action == Action::"book-refund", resource);
 ${Object.keys(looking).map((id) => `permit (principal == Workflow::"${id}", action == Action::"get-invoice", resource);`).join('\n')}
 `)
-  return files
+  if (action === undefined) return files
+  const renamed = (text: string) => text.replaceAll('book-refund', action)
+  return new Map([...files].map(([path, bytes]) => [renamed(path), encoder.encode(renamed(decoder.decode(bytes)))]))
 }
 
 /** Installs it as a new version, and makes it the active one. Returns the id of the release. */

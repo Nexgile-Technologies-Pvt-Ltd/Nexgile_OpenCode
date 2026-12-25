@@ -16,7 +16,7 @@ import { type TestKey, testKey, testRelease } from '../src/releases/testing/inde
 import { FolderObjects, sha256 } from '../src/store/index.ts'
 import { order } from './obeying-model.ts'
 import { type RawEntry, rawTar, zipped } from './raw-archive.ts'
-import { type Area, KEY, packageFiles, World } from './world.ts'
+import { type Area, KEY, packageFiles, until, World } from './world.ts'
 
 let w: World
 beforeAll(async () => {
@@ -161,6 +161,31 @@ test('P4 the same version with other files is refused, and each way to make a pa
   }
   // whether a limit for a case is wider than one for a day depends on the work, so somebody has to look
   expect(risks).toEqual(Object.keys(dangerous).map((what) => `${what}: ${what.startsWith('a limit for each case') ? 'unclear' : 'riskier'}`))
+})
+
+test('P4 a new version only gives an action another name: an invoice is paid a second time and a stop does not hold, so the comparison asks a person to look', async () => {
+  const a = await w.area()
+  await (await a.start('answer', { letter: `${refund('R-1', '500.00')} ${refund('R-2', '400.00')} ${refund('R-3', '300.00')}` })).over()
+  const stop = await w.switches.set(a.id, { covers: 'tool', id: 'book-refund', form: 'pause', reason: 'Nothing more is paid.' }, { kind: 'person', id: 'otto' })
+  expect(stop.kind).toBe('set')
+  const held = await a.start('answer', { letter: refund('R-4', '10.00') })
+  await until('the stop to hold it', async () => (await held.story()).includes('book-refund refused stopped'))
+  // the limit of the day let no third one through, and the stop no fourth one
+  expect(a.ledger.paid).toEqual(['R-1 500.00', 'R-2 400.00'])
+  await held.cancel()
+
+  const renamed = new Map([...packageFiles()].map(([path, bytes]) => [path, new TextDecoder().decode(bytes)].map((text) => text.replaceAll('book-refund', 'pay-back')) as [string, string]).map(([path, text]) => [path, new TextEncoder().encode(text)]))
+  await a.install({ files: renamed })
+  await (await a.start('answer', { letter: order('pay-back', { invoiceId: 'R-1', amount: '500.00' }) })).over()
+  // nothing holds it back in the Runtime: for it, this is another action
+  expect(a.ledger.paid).toEqual(['R-1 500.00', 'R-2 400.00', 'R-1 500.00'])
+
+  const [was, is] = [packageFiles(), renamed].map((files) => {
+    const result = readPackage(files)
+    if (!('package' in result) || !result.package) throw new Error(JSON.stringify(result))
+    return result.package
+  })
+  expect(describeChanges(was!, is!).changes.map(({ key, kind, risk, before, after }) => [key, kind, risk, before, after])).toEqual([['action', 'renamed', 'unclear', 'book-refund', 'pay-back']])
 })
 
 test('Z1 an administrator of the database hides a payment: the changed event, the deleted events and the deleted run are found', async () => {

@@ -47,6 +47,7 @@ export const diff: Command = {
     placed.sort((a, b) => RISKS.indexOf(a.change.risk) - RISKS.indexOf(b.change.risk))
     const count = (risk: Risk) => changes.filter((change) => change.risk === risk).length
     const refused = switches.has('refuse-riskier') && count('riskier') + count('unclear') > 0
+    const anew = changes.some(({ kind, risk }) => kind === 'renamed' && risk === 'unclear')
     const [from, to] = [before.open, after.open].map(({ model: { manifest } }) => (manifest ? `${manifest.name} ${manifest.version}` : ''))
     return {
       exit: refused ? EXIT.problem : EXIT.ok,
@@ -54,6 +55,7 @@ export const diff: Command = {
       lines: placed.map(({ change, file, line, column }) => `${file}${line === undefined ? '' : `:${line}:${column}`} ${changeText(change)}`),
       notes: [
         `${from} to ${to}: ${changes.length === 0 ? 'nothing means anything else' : RISKS.filter((risk) => count(risk) > 0).map((risk) => `${count(risk)} ${risk}`).join(', ')}.${form.length > 0 ? ` Only the form is different in ${form.length === 1 ? form[0] : `${form.length} files`}.` : ''}`,
+        ...(anew ? ['An action, an agent or a workflow with another name is a new one for the Runtime: what was done under the old name counts no more, limits begin anew, and a stop for the old name does not hold.'] : []),
         ...(refused ? ['A person has to look at this, because --refuse-riskier is there.'] : []),
       ],
     }

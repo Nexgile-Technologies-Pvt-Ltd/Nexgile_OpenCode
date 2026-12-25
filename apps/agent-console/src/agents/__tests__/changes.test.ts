@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { CHANGE_KEYS } from '@nexgile/agent-spec/changes'
 import type { ChangeRefusal, InstallRefusal } from '@nexgile/agent-runtime/releases'
 import { LANGUAGES, LOCALES, textsOf } from '../../i18n/index.ts'
-import { changeWords, refusalText, valueText, type ReleaseChange } from '../changes.ts'
+import { changeWords, refusalText, unclearText, valueText, type ReleaseChange } from '../changes.ts'
 
 const en = textsOf('en')
 const de = textsOf('de')
@@ -34,6 +34,13 @@ test('a thing that came, went or moved is named itself, and its whole content is
   expect(changeWords(en, { ...step, kind: 'moved', before: {}, after: { behind: { what: 'step', id: 'ask', title: 'Ask' }, in: { what: 'branch', title: 'Large' } } })).toMatchObject({ before: 'the first', after: 'behind Step “Ask”, Branch “Large”' })
   expect(changeWords(en, { ...CHANGE, key: 'agent', kind: 'added', part: 'agents', id: 'reader', title: 'Reader', before: undefined, after: { id: 'reader' } })).toEqual({ where: '', what: 'New: Agent “Reader”', before: null, after: null })
   expect(changeWords(en, { ...CHANGE, key: 'policy.statement', kind: 'added', part: 'policies', id: 'refund', title: undefined, inside: [{ what: 'statement', title: 'permit all' }], before: undefined, after: 'permit (…)' })).toMatchObject({ where: 'Policies “refund”', what: 'New: Statement “permit all”' })
+})
+
+test('another name of an action, an agent or a workflow says what begins anew; every other thing that nobody can judge says so', () => {
+  const anew = (['action', 'agent', 'workflow'] as const).map((key) => [en, de].map((texts) => unclearText(texts, { key, kind: 'renamed' })))
+  expect(new Set(anew.flat()).size).toBe(6)
+  expect(anew[0]).toEqual([expect.stringContaining('the same work can be done a second time'), expect.stringContaining('kann dieselbe Arbeit ein zweites Mal getan werden')])
+  for (const change of [{ key: 'action', kind: 'changed' }, { key: 'step', kind: 'renamed' }, { key: 'rule.expressions', kind: 'changed' }] as const) expect(unclearText(en, change)).toBe('From the file, nobody can say whether that is more or less.')
 })
 
 test('values in words, and signs that hide in a text are seen', () => {

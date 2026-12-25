@@ -65,6 +65,18 @@ test('a new limit is read before it is activated, open runs stay with the old on
   expect(((await (await page.request.get(`${at}?only=active`)).json()) as { releases: unknown[] }).releases).toMatchObject([{ id: first, before: { id: second }, activated: { reason: 'It was too much' } }])
 })
 
+test('a release that only gives an action another name: the page says that what was paid before can be paid again', async ({ context, bench }) => {
+  await bench.tell('bookings', { area: 'shed', limit: LIMIT('5000.00') })
+  const { releaseId } = await bench.tell('bookingRelease', { area: 'shed', limit: LIMIT('5000.00'), action: 'pay-back' })
+  const page = await open(bench, context, 'shed', `/${releaseId}`)
+  const changes = region(page, 'What it does that the active one does not')
+  const said = /Lets it do more, or fewer people look at it \(\d\).*Has another id now: Action “Book a refund”.*For the Runtime this is a new action\. What it did under the old name counts no more, so the same work can be done a second time\..*Before: book-refund.*After: pay-back/s
+  await expect(changes).toContainText(said)
+  await expectAccessible(page)
+  await main(page).getByRole('button', { name: /^Activate 1\.0\.\d+$/ }).click()
+  await expect(dialog(page)).toContainText(said)
+})
+
 test('another operator is faster: nothing is replaced that this person has not seen', async ({ browser, bench }) => {
   await bench.tell('bookings', { area: 'river', limit: LIMIT('5000.00') })
   const { releaseId: mine } = await bench.tell('bookingRelease', { area: 'river', limit: LIMIT('8000.00') })

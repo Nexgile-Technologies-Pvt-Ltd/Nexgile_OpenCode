@@ -67,7 +67,7 @@ By their id, never by their place.
 | `riskier` | The package may do more, or fewer people and checks look at it |
 | `safer` | The opposite. Swapping the two versions turns each `riskier` into `safer` |
 | `unclear` | Something that guards an action is different, and the file does not show whether it is more or less. Show it beside `riskier` |
-| `neutral` | It gives nothing and takes nothing. A title, a text for an agent, a read |
+| `neutral` | It gives nothing and takes nothing. A title, a text for an agent, a read, another name of a rule or a step |
 
 What makes a change riskier:
 
@@ -81,6 +81,10 @@ What makes a change riskier:
   `depends_on`, a longer validity, the state `approved`.
 - **Workflows.** A new start, a longer deadline, `continue` after a failure, a new step that acts, a question or a rule less, an action whose
   condition holds more often. An action that passes a question or a rule on its way is `unclear`.
+- **Another name.** An action, an agent or a workflow with another id is `unclear`, although it says the same. For a Runtime it is a new
+  one: what an action did under the old name counts no more, so the [same work](gateway.md#the-same-work-is-done-once) can be done a second
+  time; its limits begin anew; a [stop](stops.md) for the old name does not hold for it; and an agent and a workflow need an
+  [identity](identities.md) again. When only the name on the page should be another one, change the `title` and leave the `id`.
 - **Connections, policies and tests.** A new connection, one with an account of its own, a `permit` that fits more or a `forbid` that fits
   less, a test or an expectation less.
 

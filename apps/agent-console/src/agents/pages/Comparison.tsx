@@ -3,7 +3,7 @@ import type { Answer } from '../../api/client.ts'
 import { useAnswer, useTexts } from '../../state/console.tsx'
 import { visible } from '../../ui/outside.ts'
 import { KnownPart } from '../../ui/Page.tsx'
-import { changeWords, type ReleaseChange } from '../changes.ts'
+import { changeWords, type ReleaseChange, unclearText } from '../changes.ts'
 
 type Compared = Answer<'releases.changes'>
 const NEVER_MS = 60 * 60_000
@@ -74,7 +74,7 @@ function One({ change }: { change: ReleaseChange }) {
       <p className="font-medium">
         <bdi>{what}</bdi>
       </p>
-      {change.risk === 'unclear' && <p>{t('agents.changes.unclear')}</p>}
+      {change.risk === 'unclear' && <p>{unclearText(texts, change)}</p>}
       {(
         [
           ['agents.changes.before', before],

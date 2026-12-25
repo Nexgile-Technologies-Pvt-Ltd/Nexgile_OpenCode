@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { bytes, example, textOf } from '../../files/__tests__/helpers.ts'
 import { placeIn, readPackage } from '../../files/index.ts'
-import type { Step } from '../../schema/index.ts'
+import { partOfPath, type Step } from '../../schema/index.ts'
 import { changedWords, describeChanges, type Change, type PackageChanges, type Risk, type Version } from '../index.ts'
 
 const refund = example('v1/refund')
@@ -358,7 +358,31 @@ describe('the whole package', () => {
     // the read, the check of the action that names it, and the test that names both
     const names = (text: string) => text.replaceAll('get-refund', 'see-refund').replaceAll('book-refund', 'pay-back')
     const other = new Map([...refund].map(([path]) => [names(path), bytes(names(textOf(refund, path)))]))
-    expect(between(refund, other).changes.map(line)).toEqual(['neutral read renamed', 'neutral action renamed', 'unclear policy.statement changed statement'])
+    expect(between(refund, other).changes.map(line)).toEqual(['neutral read renamed', 'unclear action renamed', 'unclear policy.statement changed statement'])
+  })
+
+  test('an action, an agent and a workflow with another name are new ones for the Runtime, in both directions; nothing else is', () => {
+    const everything = example('v1/everything')
+    const risks: Record<string, Set<string>> = {}
+    for (const files of [refund, everything]) {
+      for (const [path] of files) {
+        const { part, id } = partOfPath(path) ?? {}
+        if (part === undefined || id === undefined || part === 'policies') continue
+        const text = textOf(files, path)
+        const [other, to] = [new Map(files), path.replace(`${id}.`, `${id}-anew.`).replace(`${id}/`, `${id}-anew/`)]
+        other.delete(path)
+        // the file alone: what names it still names the old one, which is another change
+        other.set(to, bytes(text.replace(new RegExp(`^(id|name): ${id}$`, 'm'), `$1: ${id}-anew`)))
+        for (const [before, after] of [[files, other], [other, files]] as const) {
+          const own = between(before, after).changes.filter(({ kind, inside, key }) => kind === 'renamed' && inside.length === 0 && !key.includes('.'))
+          expect([path, own.length]).toEqual([path, 1])
+          ;(risks[part] ??= new Set()).add(own[0]!.risk)
+        }
+      }
+    }
+    expect(Object.fromEntries(Object.entries(risks).map(([part, found]) => [part, [...found].join()]))).toEqual({
+      actions: 'unclear', agents: 'unclear', workflows: 'unclear', links: 'neutral', objects: 'neutral', reads: 'neutral', rules: 'neutral', skills: 'neutral', tests: 'neutral',
+    })
   })
 
   test('one other word in 20,000 characters', () => {

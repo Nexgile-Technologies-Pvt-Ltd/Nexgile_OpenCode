@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
-import { cpSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { difference } from '../text.ts'
 import { buildCli, type TestCli } from './cli.ts'
@@ -67,6 +67,20 @@ test('what was added, removed, renamed and moved, each with its place', async ()
   edit(join(cwd, 'c/ontology/rules/may-refund.yaml'), 'refund-allowed', 'may-refund')
   edit(join(cwd, 'c/workflows/refund.yaml'), 'rule: refund-allowed', 'rule: may-refund')
   expect((await call('a', 'c')).out).toMatch(/^c\/ontology\/rules\/may-refund\.yaml:1:\d+ neutral rule renamed: "refund-allowed" -> "may-refund"\n$/)
+})
+
+test('an action with another name is no harmless change: the line and a sentence say it, and a build server stops', async () => {
+  const names = [['ontology/actions/book-refund.yaml', 'ontology/actions/pay-back.yaml']] as const
+  for (const [from, to] of names) renameSync(join(cwd, 'b', from), join(cwd, 'b', to))
+  for (const file of ['ontology/actions/pay-back.yaml', 'workflows/refund.yaml', 'policies/refund.cedar']) writeFileSync(join(cwd, 'b', file), readFileSync(join(cwd, 'b', file), 'utf8').replaceAll('book-refund', 'pay-back'))
+  const { exit, out, error } = await call('a', 'b', '--refuse-riskier')
+  expect(exit).toBe(1)
+  expect(out).toContain('b/ontology/actions/pay-back.yaml:1:1 unclear action renamed: "book-refund" -> "pay-back"\n')
+  expect(error).toContain('An action, an agent or a workflow with another name is a new one for the Runtime: what was done under the old name counts no more, limits begin anew, and a stop for the old name does not hold.\n')
+  // another name of a rule says none of it
+  refund(join(cwd, 'c'))
+  edit(join(cwd, 'c/ontology/rules/refund-allowed.yaml'), 'id: not-paid', 'id: unpaid')
+  expect((await call('a', 'c', '--refuse-riskier')).error).toBe('refund 1.0.0 to refund 1.0.0: 1 neutral.\n')
 })
 
 test('a side with an error is not compared: its mistakes are named, on the error output', async () => {
