@@ -21,6 +21,17 @@ export const MOST_BODY_BYTES = 1024 * 1024
 /** Beside the description of an action that is done once for each case, in a list that was asked for without a case. */
 const SAYS_NEEDS_CASE = 'It is done once for each case, so it is refused without one: the request has to carry the header Nexgile-Case with the id of the case.'
 
+/**
+ * What the header can carry in one way only: the signs of ASCII. One client sends `ü` in UTF-8, another one in Latin-1 and a third one not at
+ * all, so the same letter would be two cases, and nobody would hear of it.
+ */
+const isPlain = (caseId: string): boolean => /^[\x20-\x7e]*$/.test(caseId)
+const NOT_PLAIN: DoorAnswer = {
+  state: 'refused',
+  code: 'bad_input',
+  message: 'The header Nexgile-Case can carry only the letters a to z, digits and signs such as "-", because programs send all others in different ways. This call did nothing. The program around the agent has to name the case with these alone.',
+}
+
 /** For an error inside the door. Nobody looked at where it came from, so the words leave open what this call and an earlier one did. */
 export const NOT_ANSWERED = 'This could not be answered now, and it may have happened. Ask for the same again later to hear how it stands: it is done at most once.'
 
@@ -68,14 +79,15 @@ export function createDoorHandler(door: OpenDoor, { version, onError }: DoorHand
       if (!agent) throw new Error('The open door was asked without an agent.')
       const sent = requestInfo?.headers.get(CASE_HEADER) ?? null
       const caseId = sent === null || sent === '' ? null : sent
+      const isRefused = caseId !== null && !isPlain(caseId)
       // the list is made new for each request, and nobody is told when it changes: a client asks again
       const server = new McpServer({ name: 'nexgile-open-door', version }, { capabilities: { tools: { listChanged: false } }, instructions: INSTRUCTIONS })
       // with a case: the tools as the release of its open run has them, because its calls are checked by that release
-      for (const tool of await door.tools(agent, caseId)) {
+      for (const tool of await door.tools(agent, isRefused ? null : caseId)) {
         server.registerTool(
           tool.name,
           { title: tool.title, description: caseId === null && tool.needsCase ? `${tool.description} ${SAYS_NEEDS_CASE}` : tool.description, inputSchema: fromJsonSchema<JsonObject>(tool.input, anything), annotations: { readOnlyHint: tool.ref.kind === 'read' } },
-          (input, ctx) => answered(() => door.call(agent, { tool: tool.name, input: input ?? {}, caseId }, ctx.mcpReq.signal)),
+          (input, ctx) => answered(async () => (isRefused ? NOT_PLAIN : door.call(agent, { tool: tool.name, input: input ?? {}, caseId }, ctx.mcpReq.signal))),
         )
       }
       server.registerTool(
@@ -92,7 +104,7 @@ export function createDoorHandler(door: OpenDoor, { version, onError }: DoorHand
         },
       )
       // only the program around the agent knows the case, so the tool is there only when it named one
-      if (caseId !== null && isCaseId(caseId)) {
+      if (caseId !== null && !isRefused && isCaseId(caseId)) {
         server.registerTool(
           CLOSE_TOOL,
           { title: 'The case is done', description: 'Says that the work on this case is done. Nothing more is expected for it.', inputSchema: fromJsonSchema<JsonObject>({ type: 'object', properties: {}, additionalProperties: false }, anything) },

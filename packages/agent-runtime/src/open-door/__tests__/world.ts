@@ -11,11 +11,13 @@ import { ManualClock } from '../../testing/manual-clock.ts'
 import { MemoryGateway, SystemSays } from '../../testing/memory-gateway.ts'
 import { OpenDoor, type DoorRelease, type DoorRun, type DoorRuns, type OutsideAgent, type WaitingRequest } from '../door.ts'
 
-const FOLDER = resolve(import.meta.dir, '../../../examples/refund-clerk')
-
 /** The example package, read from its files each time: a test may change its copy. */
-export function examplePackage(): AgentPackage {
-  const files = new Map(readdirSync(FOLDER, { recursive: true, encoding: 'utf8' }).filter((path) => statSync(join(FOLDER, path)).isFile()).map((path) => [path.replaceAll('\\', '/'), new Uint8Array(readFileSync(join(FOLDER, path)))]))
+export const examplePackage = (): AgentPackage => packageIn('examples/refund-clerk')
+
+/** The package in a folder, seen from the folder of this workspace package. */
+export function packageIn(path: string): AgentPackage {
+  const folder = resolve(import.meta.dir, '../../..', path)
+  const files = new Map(readdirSync(folder, { recursive: true, encoding: 'utf8' }).filter((file) => statSync(join(folder, file)).isFile()).map((file) => [file.replaceAll('\\', '/'), new Uint8Array(readFileSync(join(folder, file)))]))
   const read = readPackage(files)
   if (!read.ok) throw new Error(JSON.stringify(read.problems))
   // the package is frozen: a test gets a copy that it can change

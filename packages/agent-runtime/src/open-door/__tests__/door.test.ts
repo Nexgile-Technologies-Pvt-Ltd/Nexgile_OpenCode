@@ -1,18 +1,43 @@
 /** The open door (ADK-7), in front of the gateway double: what an agent of another kit sees, and what becomes of its calls. */
+import { jsonSchemaOf } from '@nexgile/agent-spec/schema'
+import { AjvJsonSchemaValidator } from '@modelcontextprotocol/client/validators/ajv'
 import { describe, expect, test } from 'bun:test'
 import { isCaseId, MAY_HAVE_HAPPENED, MOST_CASE_ID, NEEDS_CASE, requestKeyOf, type DoorAnswer, type OutsideAgent } from '../door.ts'
-import { CLERK, DIGEST, examplePackage, NOT_CHECKED, refund, world } from './world.ts'
+import { CLERK, DIGEST, examplePackage, NOT_CHECKED, packageIn, refund, world } from './world.ts'
 
 const UNKNOWN = 'Nobody can say yet whether this happened. A person looks at it. Do not ask for it in another way. Ask for the same again later to hear how it ended: nothing is sent a second time.'
 
 describe('what an outside agent sees', () => {
-  test('the reads and actions that its file names, with the words and the schema of the package', async () => {
+  test('the reads and actions that its file names, with the words of the package, and its schema as every model vendor takes it', async () => {
     const { door, pkg } = world()
     const tools = await door.tools(CLERK)
     expect(tools.map(({ name, ref }) => [name, ref])).toEqual([['get-invoice', { kind: 'read', id: 'get-invoice' }], ['book-refund', { kind: 'action', id: 'book-refund' }]])
     expect(tools[0]).toMatchObject({ title: 'Read an invoice', description: 'Gives one invoice by its id, with its total and what was paid back already.' })
     expect(tools[1]).toMatchObject({ title: 'Book a refund', description: 'Pays money of one invoice back to the customer. It cannot be taken back. One invoice gets one refund.' })
-    expect(tools[1]!.input).toEqual(pkg.actions['book-refund']!.input as never)
+    expect(tools[1]!.input).toEqual(jsonSchemaOf(pkg.actions['book-refund']!.input))
+    // what plain JSON Schema has no word for is said to the model
+    expect(tools[1]!.input).toMatchObject({ properties: { amount: { type: 'string', description: expect.stringContaining('in EUR, at least 0.01') } } })
+  })
+
+  test('the schema of every tool of every example and template is valid JSON Schema: a vendor refuses the whole request of a model when one is not (#1512)', async () => {
+    const vendor = new AjvJsonSchemaValidator()
+    // the check is awake: the words of the package format alone do not pass it
+    expect(() => vendor.getValidator({ type: 'object', properties: { amount: { type: 'string', minimum: '0.01' as never } } })).toThrow('minimum')
+    let count = 0
+    for (const folder of ['examples/refund', 'examples/refund-clerk', 'security/package', ...['fixed-flow', 'handover', 'maker-reviewer', 'side-by-side', 'supervisor'].map((name) => `../agent-spec/templates/${name}`)]) {
+      const w = world()
+      w.pkg = packageIn(folder)
+      // what a package holds in full: a template waits for its approval, and an agent that only reads has no action
+      for (const entry of [...Object.values(w.pkg.reads), ...Object.values(w.pkg.actions)]) Object.assign(entry, { state: 'approved', valid: { from: '2020-01-01', until: null } })
+      for (const [agentId, agent] of Object.entries(w.pkg.agents)) {
+        agent.mode = 'act'
+        for (const tool of await w.door.tools({ ...CLERK, agentId })) {
+          expect(() => vendor.getValidator(tool.input)).not.toThrow()
+          count++
+        }
+      }
+    }
+    expect(count).toBeGreaterThan(10)
   })
 
   test('nothing that its file does not name, also when the package has it', async () => {

@@ -9,7 +9,7 @@
  */
 import { createHash } from 'node:crypto'
 import { parseExpression } from '@nexgile/agent-spec/expr'
-import { whyNotInUse, type Action, type AgentPackage, type Read } from '@nexgile/agent-spec/schema'
+import { jsonSchemaOf, whyNotInUse, type Action, type AgentPackage, type Read } from '@nexgile/agent-spec/schema'
 import type { ActionGateway, ActionResult, ApprovalState, Clock, Json, JsonObject, RunScope, ToolRef } from '../contracts/index.ts'
 import { canonicalJson, spelled } from '../ledger/key.ts'
 
@@ -293,7 +293,8 @@ function toolsIn(agent: OutsideAgent, { pkg, today }: DoorRelease): DoorTool[] {
     ref,
     title: entry.title,
     description: entry.description ?? entry.title,
-    input: entry.input as unknown as JsonObject,
+    // plain JSON Schema: a vendor refuses every request of an agent that has a tool with words of the package format, such as `minimum: "0.01"`
+    input: jsonSchemaOf(entry.input),
     needsCase: ref.kind === 'action' && (entry as Action).key.some(namesTheRun),
   }))
 }

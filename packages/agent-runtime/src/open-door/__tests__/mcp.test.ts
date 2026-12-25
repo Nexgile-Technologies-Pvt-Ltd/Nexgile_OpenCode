@@ -5,6 +5,7 @@
 import { Client as NewerClient, StreamableHTTPClientTransport as NewerTransport } from '@modelcontextprotocol/client'
 import { Client as OlderClient } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport as OlderTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { jsonSchemaOf } from '@nexgile/agent-spec/schema'
 import { afterEach, describe, expect, test } from 'bun:test'
 import type { JsonObject } from '../../contracts/index.ts'
 import { MAY_HAVE_HAPPENED, NEEDS_CASE } from '../door.ts'
@@ -90,14 +91,14 @@ for (const kind of Object.keys(CLIENTS)) {
       expect(seen.some(({ mcpMethod }) => mcpMethod !== null)).toBe(kind === 'the official client of 2026-07-28')
     })
 
-    test('sees the tools of its agent with the words and the schemas of the package, and the two tools of the door', async () => {
+    test('sees the tools of its agent with the words of the package, plain schemas, and the two tools of the door', async () => {
       const { w, url } = served()
       const tools = await (await speaker(kind, url, 'case-1')).list()
       expect(tools.map(({ name }) => name)).toEqual(['get-invoice', 'book-refund', APPROVAL_TOOL, CLOSE_TOOL])
       expect(tools[0]).toMatchObject({ title: 'Read an invoice', description: 'Gives one invoice by its id, with its total and what was paid back already.', annotations: { readOnlyHint: true } })
       expect(tools[1]).toMatchObject({ title: 'Book a refund', annotations: { readOnlyHint: false } })
-      expect(tools[0]!.inputSchema).toEqual(w.pkg.reads['get-invoice']!.input as never)
-      expect(tools[1]!.inputSchema).toEqual(w.pkg.actions['book-refund']!.input as never)
+      expect(tools[0]!.inputSchema).toEqual(jsonSchemaOf(w.pkg.reads['get-invoice']!.input))
+      expect(tools[1]!.inputSchema).toEqual(jsonSchemaOf(w.pkg.actions['book-refund']!.input))
       // without a case there is nothing to close
       expect((await (await speaker(kind, url)).list()).map(({ name }) => name)).toEqual(['get-invoice', 'book-refund', APPROVAL_TOOL])
     })
@@ -131,6 +132,22 @@ for (const kind of Object.keys(CLIENTS)) {
       expect(errors).toEqual([])
     })
 
+    test('a case with signs that programs send in different ways is refused with what to do, and never becomes two cases (#1512)', async () => {
+      const { w, url, errors } = served()
+      // "ü" as a program in TypeScript sends it, and as one in Python does: in UTF-8, which arrives as two signs
+      for (const name of ['Brief M\u00fcller 4711', 'Brief M\u00c3\u00bcller 4711', '\u00e9']) {
+        const client = await speaker(kind, url, name)
+        // a program that asks for the tools first hears it at its first call
+        expect((await client.list()).map((tool) => tool.name)).toEqual(['get-invoice', 'book-refund', APPROVAL_TOOL])
+        for (const [tool, input] of [['get-invoice', { invoiceId: 'inv-1' }], ['book-refund', refund('inv-1', '10.00')]] as const) {
+          const answer = await client.call(tool, input)
+          expect([answerOf(answer), answer.isError]).toEqual([{ state: 'refused', code: 'bad_input', message: expect.stringContaining('only the letters a to z, digits and signs') }, true])
+        }
+      }
+      expect([w.runs.runs, w.gateway.requests, errors]).toEqual([[], [], []])
+      expect(answerOf(await (await speaker(kind, url, 'Brief Mueller 4711 / #7 ~')).call('get-invoice', { invoiceId: 'inv-1' })).state).toBe('done')
+    })
+
     test('the same call again, as a kit sends it after its own timeout, books once', async () => {
       const { w, url } = served()
       const client = await speaker(kind, url, 'case-1')
@@ -143,15 +160,15 @@ for (const kind of Object.keys(CLIENTS)) {
       const { w, url } = served()
       const open = await speaker(kind, url, 'open case')
       await open.call('get-invoice', { invoiceId: 'inv-1' })
-      const before = w.pkg.actions['book-refund']!.input
+      const before = jsonSchemaOf(w.pkg.actions['book-refund']!.input)
       const newer = examplePackage()
       const input = newer.actions['book-refund']!.input as unknown as { properties: Record<string, unknown>; required: string[] }
       input.properties.note = { type: 'string' }
       input.required.push('note')
       w.activate(newer, 'd'.repeat(64))
 
-      expect((await open.list())[1]!.inputSchema).toEqual(before as never)
-      for (const other of [await speaker(kind, url, 'new case'), await speaker(kind, url)]) expect((await other.list())[1]!.inputSchema).toEqual(newer.actions['book-refund']!.input as never)
+      expect((await open.list())[1]!.inputSchema).toEqual(before)
+      for (const other of [await speaker(kind, url, 'new case'), await speaker(kind, url)]) expect((await other.list())[1]!.inputSchema).toEqual(jsonSchemaOf(newer.actions['book-refund']!.input))
       // what the list of the open case says is what its calls are checked by: the call goes to the gateway with the release of its run
       await open.call('book-refund', refund('inv-1', '10.00'))
       expect(w.gateway.requests.at(-1)!.scope).toMatchObject({ caseId: 'open case', releaseDigest: DIGEST })

@@ -72,6 +72,8 @@ What the agent does without the door is not seen at all. An agent that also has 
    | Header `Authorization` | `Bearer nxd_…` |
    | Header `Nexgile-Case` | The id of the case that these calls belong to, see below |
 
+The fields of each tool come as plain JSON Schema (2020-12), as the vendors of models ask for it. What it has no word for, such as a currency or the smallest amount, stands in the description of the field.
+
 The door keeps no connection open and sends nothing by itself. When a release is activated, the list of tools is another one at the next `tools/list`.
 
 ## Two example agents
@@ -125,7 +127,7 @@ The test `apps/agent-runtime/src/__tests__/kits.integration.ts` runs both exampl
 
 ## Cases
 
-One request of a customer, one letter, one ticket: that is a case. Your program names it in the header `Nexgile-Case` of each request, with an id of its own: one line of at most 200 characters. Take letters, digits and `-`, because a header carries nothing else safely. More spaces and signs that nobody sees do not make another case, as for [the key of a case](starts.md#one-key-however-it-is-written) that a workflow makes.
+One request of a customer, one letter, one ticket: that is a case. Your program names it in the header `Nexgile-Case` of each request, with an id of its own: one line of at most 200 characters. Take the letters a to z, digits and signs such as `-`: a header carries nothing else safely. One program sends `ü` in UTF-8, another one in Latin-1, and the same letter would be two cases. So every call with such an id is refused (`bad_input`), and it does nothing. More spaces and signs that nobody sees do not make another case, as for [the key of a case](starts.md#one-key-however-it-is-written) that a workflow makes.
 
 - Calls with the same id belong to one run of the workflow. The record shows them together, and an action can rest on what the agent read before in the same case.
 - The time that the workflow gives a case (`deadline`) counts from the first call. After it, the run ends as overdue, and the next call with the same id begins a new run of the same case. A yes of a person that came in time and was not fetched until then is not used any more: `state_of_approval` answers `refused`.
