@@ -78,6 +78,22 @@ export function invalidFields(error: unknown): string[] {
   return invalidPaths(error).map(path => path.split('.')[0]!)
 }
 
+/**
+ * The most characters a text may have, when `validation_failed` says that one is too long; undefined for any other fault.
+ * Only the schema's own words hold the number: zod's for `.max()`, ours for a limit counted in whole characters.
+ */
+export function tooLongLimit(error: unknown): number | undefined {
+  if (codeOf(error) !== 'validation_failed') return undefined
+  const details = asError(error).details
+  if (!Array.isArray(details)) return undefined
+  const limits = details.flatMap(issue => {
+    const message = issue && typeof issue === 'object' ? (issue as { message?: unknown }).message : undefined
+    const found = typeof message === 'string' ? /(?:to have <=|at most )(\d+) characters/.exec(message) : null
+    return found ? [Number(found[1])] : []
+  })
+  return limits.length > 0 ? Math.min(...limits) : undefined
+}
+
 /** The whole paths of those fields, without `body.`: a change of many items names `set.assigneeId`. */
 export function invalidPaths(error: unknown): string[] {
   if (codeOf(error) !== 'validation_failed') return []

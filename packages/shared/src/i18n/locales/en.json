@@ -21471,6 +21471,7 @@
   "specs.project.errors.rateLimited": "Too many requests. Try again in {{seconds}} seconds.",
   "specs.project.errors.repositoryConnected": "This repository is already connected to this project.",
   "specs.project.errors.specNameTaken": "A spec with this name already exists in the project. Choose a different name.",
+  "specs.project.errors.tooLong": "This text is too long. Use at most {{max}} characters.",
   "specs.project.errors.unavailable": "Specs are not available right now. Try again in a moment.",
   "specs.project.errors.unexpected": "Something went wrong. Try again.",
   "specs.project.errors.unexpectedWithId": "Something went wrong. Try again. If it keeps happening, give support this reference: {{requestId}}.",

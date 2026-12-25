@@ -4,6 +4,8 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { ERROR_CODES } from '@nexgile/platform-client'
+import { WorkItemTitle } from '@nexgile/platform-client/schemas/specs-work-items'
+import { CreateWorkItemPhaseBody } from '@nexgile/platform-client/schemas/specs-views'
 import { specsProblem, SPECS_CODE_KEYS } from '../specs-errors'
 import { en } from './fixtures'
 
@@ -86,6 +88,15 @@ describe('specsProblem', () => {
     expect(specsProblem(error(400, 'validation_failed', { details: [{ path: 'body.key', message: 'x' }] }))).toEqual({ key: 'specs.project.errors.invalidKey', field: 'key' })
     expect(specsProblem(error(400, 'validation_failed', { details: [{ path: 'body.name', message: 'x' }] }))).toEqual({ key: 'specs.project.errors.invalidText', field: 'name' })
     expect(specsProblem(error(400, 'validation_failed', { details: [{ path: 'body.description', message: 'x' }] }))).toEqual({ key: 'specs.project.errors.invalidText' })
+  })
+
+  // the schemas themselves, so that other words of theirs (or of zod) fail here and not on the screen
+  test('validation: a text over its limit is said to be too long, with the limit', () => {
+    const refused = (path: string, result: { success: boolean; error?: { issues: Array<{ message: string }> } }) => error(0, 'validation_failed', { details: result.error!.issues.map(i => ({ path, message: i.message })) })
+    expect(specsProblem(refused('name', CreateWorkItemPhaseBody.safeParse({ name: 'x'.repeat(101) })))).toEqual({ key: 'specs.project.errors.tooLong', values: { max: 100 }, field: 'name' })
+    expect(specsProblem(refused('body.title', WorkItemTitle.safeParse('y'.repeat(301))))).toEqual({ key: 'specs.project.errors.tooLong', values: { max: 300 } })
+    expect(specsProblem(refused('body.title', WorkItemTitle.safeParse('y'.repeat(5000))))).toEqual({ key: 'specs.project.errors.tooLong', values: { max: 300 } })
+    expect(specsProblem(refused('body.title', WorkItemTitle.safeParse('a\u0007b')))).toEqual({ key: 'specs.project.errors.invalidText' })
   })
 
   test('a 401 or a suspension is the session\'s: nothing shown', () => {

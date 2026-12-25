@@ -6,7 +6,7 @@
  * (it signs the tab in again): nothing is shown.
  */
 import { ERROR_CODES } from '@nexgile/platform-client'
-import { codeOf, detailNumber, detailString, invalidFields, isHandledBySession, reasonOf, requestIdOf, retryAfterOf, statusOf } from '../shell/errors'
+import { codeOf, detailNumber, detailString, invalidFields, isHandledBySession, reasonOf, requestIdOf, retryAfterOf, statusOf, tooLongLimit } from '../shell/errors'
 import { personalDataErrorKey } from './personal-data/model'
 import { hostProblem } from './repo/host-words'
 
@@ -107,6 +107,8 @@ export function specsProblem(error: unknown): SpecsProblem {
   if (code === 'validation_failed') {
     const fields = invalidFields(error)
     if (fields.some(f => f === 'key' || f.endsWith('.key'))) return { key: 'specs.project.errors.invalidKey', field: 'key' }
+    const max = tooLongLimit(error)
+    if (max !== undefined) return { key: 'specs.project.errors.tooLong', values: { max }, ...(fields.some(f => f === 'name' || f.endsWith('.name')) ? { field: 'name' as const } : {}) }
     if (fields.some(f => f === 'name' || f.endsWith('.name'))) return { key: 'specs.project.errors.invalidText', field: 'name' }
     return { key: 'specs.project.errors.invalidText' }
   }
