@@ -158,8 +158,11 @@ describe('export and import', () => {
     await apply(there.id)
     const [copy] = (await x.w.t.admin`select id from specs where project_id = ${second.projectId} and slug = ${spec.slug}`) as Array<{ id: string }>
     for (const [name, text] of Object.entries(files)) expect((await contractNamed(copy!.id, name))!.markdown === text).toBe(true)
-    // and its export writes the same blobs again: nothing changed in the repository
-    await exportAndMerge(second)
+    // and its export has nothing to write, because the repository has the same bytes already
+    const { exportId } = await startExport(exportEnv(), { orgId: x.A, projectId: second.projectId, actor: actor(), body: { repositoryId: second.repositoryId } })
+    await runExport(exportEnv(), x.A, exportId)
+    const [again] = await x.w.t.admin`select status, error, error_details ->> 'reason' as reason from spec_exports where id = ${exportId}`
+    expect(again).toEqual({ status: 'failed', error: 'conflict', reason: 'already_in_repository' })
     for (const [name, text] of Object.entries(files)) expect(host.fileAt('main', `${ROOT}/${spec.slug}/api/${name}`) === text).toBe(true)
   })
 
