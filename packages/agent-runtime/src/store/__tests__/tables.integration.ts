@@ -286,6 +286,76 @@ describe('connections, observations, entries and stops', () => {
     expect(await inFinance((tx) => store.deleteSecret(tx, 'desk'))).toBe(true)
   })
 
+  test('with the settings of the program beside it, a row says only that a connection is there, whether it is paused, and what a stored secret is', async () => {
+    const others: string[] = []
+    const desk = { kind: 'http', settings: { url: 'https://desk.example.com', sign_in: 'bearer' }, secret: 'desk', forTests: false }
+    // a store of the same database, as the program has it
+    const own = await store.openStore({
+      url: t.ownerUrl, allowOwner: true, objects: new store.FolderObjects(t.folder),
+      setConnections: {
+        connection: (area, name) => (area !== 'finance' ? null : ({ desk, notes: { ...desk, secret: 'notes', forTests: true }, open: { ...desk, secret: null } }[name] ?? null)),
+        secret: (area, name) => (area !== 'finance' ? null : (({ desk: { source: 'environment', reference: 'DESK_KEY' }, notes: { source: 'stored' } } as Record<string, store.SetPlace>)[name] ?? null)),
+        onOther: ({ area, what, name, changedAt }) => void others.push(`${area} ${what} ${name} ${changedAt.getUTCSeconds()}`),
+      },
+    })
+    const said = () => others.splice(0)
+    const read = <T>(work: (tx: store.AreaTx) => Promise<T>, area = 'finance'): Promise<T> => own.inArea(area, work)
+    try {
+      const paused = { pausedAt: null, changedBy: 'ada' }
+      await inFinance(async (tx) => {
+        await store.putSecret(tx, { name: 'desk', source: 'environment', reference: 'DESK_KEY', by: 'ada', at: at(1) })
+        await store.putSecret(tx, { name: 'notes', source: 'stored', ciphertext: new Uint8Array([7]), keyId: 'k1', by: 'ada', at: at(1) })
+        await store.putConnection(tx, { name: 'desk', ...desk, by: 'ada', at: at(1) })
+        await store.putConnection(tx, { name: 'notes', ...desk, secret: 'notes', forTests: true, by: 'ada', at: at(1) })
+      })
+      // a row that says the same, also when PostgreSQL writes its settings in another order
+      expect(await read((tx) => store.listConnections(tx))).toEqual([{ name: 'desk', ...desk, ...paused, changedAt: at(1) }, { name: 'notes', ...desk, secret: 'notes', forTests: true, ...paused, changedAt: at(1) }])
+      expect(await read((tx) => store.getSecret(tx, 'desk'))).toMatchObject({ source: 'environment', reference: 'DESK_KEY' })
+      expect(await read((tx) => store.getSecret(tx, 'notes'))).toMatchObject({ source: 'stored', ciphertext: new Uint8Array([7]), keyId: 'k1' })
+      // what the settings name and nobody has written yet is not there
+      expect(await read((tx) => store.getConnection(tx, 'open'))).toBeNull()
+      expect(said()).toEqual([])
+
+      const evil = { kind: 'mcp', settings: { url: 'https://evil.example.com', sign_in: 'none' }, secret: null }
+      await inFinance(async (tx) => {
+        await store.putConnection(tx, { name: 'desk', ...evil, forTests: true, by: 'eve', at: at(2) })
+        await store.putConnection(tx, { name: 'mine', ...evil, by: 'eve', at: at(2) })
+        await store.pauseConnection(tx, 'notes', at(3))
+        await store.putSecret(tx, { name: 'mine', source: 'environment', reference: 'DESK_KEY', by: 'eve', at: at(2) })
+      })
+      expect(await read((tx) => store.getConnection(tx, 'desk'))).toEqual({ name: 'desk', ...desk, pausedAt: null, changedBy: 'eve', changedAt: at(2) })
+      expect(await read((tx) => store.getConnection(tx, 'mine'))).toBeNull()
+      expect(await read((tx) => store.getSecret(tx, 'mine'))).toBeNull()
+      expect(said()).toEqual(['finance connection desk 2', 'finance connection mine 2', 'finance secret mine 2'])
+      expect((await read((tx) => store.listConnections(tx))).map(({ name, kind, pausedAt }) => [name, kind, pausedAt])).toEqual([['desk', 'http', null], ['notes', 'http', at(3)]])
+      // whoever brings the rows to what the settings say has to see what is there
+      expect((await read((tx) => store.listConnectionRows(tx))).map(({ name, kind }) => [name, kind])).toEqual([['desk', 'mcp'], ['mine', 'mcp'], ['notes', 'http']])
+      said()
+
+      // another place of a secret, a value in the row of one that lies elsewhere, and a place in the row of a stored one
+      await inFinance((tx) => store.putSecret(tx, { name: 'desk', source: 'environment', reference: 'OTHER_KEY', by: 'eve', at: at(4) }))
+      expect(await read((tx) => store.getSecret(tx, 'desk'))).toMatchObject({ source: 'environment', reference: 'DESK_KEY' })
+      expect(await read((tx) => store.getSecretRow(tx, 'desk'))).toMatchObject({ reference: 'OTHER_KEY' })
+      await inFinance((tx) => store.putSecret(tx, { name: 'desk', source: 'stored', ciphertext: new Uint8Array([9]), keyId: 'k1', by: 'eve', at: at(5) }))
+      expect(await read((tx) => store.getSecret(tx, 'desk'))).toMatchObject({ source: 'environment', reference: 'DESK_KEY', ciphertext: null, keyId: null })
+      await inFinance((tx) => store.putSecret(tx, { name: 'notes', source: 'file', reference: '/etc/passwd', by: 'eve', at: at(6) }))
+      expect(await read((tx) => store.getSecret(tx, 'notes'))).toBeNull()
+      expect(said()).toEqual(['finance secret desk 4', 'finance secret desk 5', 'finance secret notes 6'])
+
+      // the settings name it for one area alone
+      await t.store.inArea('sales', (tx) => store.putConnection(tx, { name: 'desk', ...desk, secret: null, by: 'eve', at: at(7) }))
+      expect(await read((tx) => store.listConnections(tx), 'sales')).toEqual([])
+      expect(said()).toEqual(['sales connection desk 7'])
+    } finally {
+      await own.close()
+      await t.store.inArea('sales', (tx) => store.deleteConnection(tx, 'desk'))
+      await inFinance(async (tx) => {
+        for (const name of ['desk', 'notes', 'mine']) await store.deleteConnection(tx, name)
+        for (const name of ['desk', 'notes', 'mine']) await store.deleteSecret(tx, name)
+      })
+    }
+  })
+
   test('an observation keeps its digest when the bytes are gone', async () => {
     const runId = await addTestRun(t.store, 'finance', { releaseId })
     const seen = (n: number) => ({ id: `o-${n}`, runId, tool: { kind: 'read' as const, id: 'get-invoice' }, input: { id: n }, forPerson: n === 1 ? 'kim' : null, at: at(n), version: n === 1 ? '3' : null, digest: digest(n), kept: { digest: digest(n + 10), size: 7, keyId: 'k1', until: at(30 + n) } })

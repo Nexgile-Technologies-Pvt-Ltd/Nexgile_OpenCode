@@ -3,6 +3,7 @@
  * else has functions, so that every query of the Runtime can be read in one folder and none is made from a text.
  */
 import type { FragmentTag, SqlTag } from '@nexgile/db/src/sql-tag.ts'
+import type { SetConnections } from './connections.ts'
 
 /** A transaction in one area. Whoever has it can only read and write rows of this area: PostgreSQL holds it to them. */
 export interface AreaTx {
@@ -14,10 +15,18 @@ export interface AdminTx {
   readonly area: '*'
 }
 
-const tags = new WeakMap<object, { sql: SqlTag; part: FragmentTag }>()
+/** What a transaction of the store works with. */
+interface Tools {
+  sql: SqlTag
+  part: FragmentTag
+  /** What the settings of the program say about connections (`connections.ts`). */
+  setBy: SetConnections | null
+}
 
-export function bindSql<T extends AreaTx | AdminTx>(tx: T, sql: SqlTag, part: FragmentTag): T {
-  tags.set(tx, { sql, part })
+const tags = new WeakMap<object, Tools>()
+
+export function bindSql<T extends AreaTx | AdminTx>(tx: T, tools: Tools): T {
+  tags.set(tx, tools)
   return tx
 }
 
@@ -25,7 +34,7 @@ export function unbindSql(tx: AreaTx | AdminTx): void {
   tags.delete(tx)
 }
 
-function tagsOf(tx: AreaTx | AdminTx): { sql: SqlTag; part: FragmentTag } {
+function tagsOf(tx: AreaTx | AdminTx): Tools {
   const found = tags.get(tx)
   if (!found) throw new TypeError('this transaction of the store is over, or was not made by the store')
   return found
@@ -34,6 +43,7 @@ function tagsOf(tx: AreaTx | AdminTx): { sql: SqlTag; part: FragmentTag } {
 export const sqlOf = (tx: AreaTx | AdminTx): SqlTag => tagsOf(tx).sql
 /** The tag for a piece that several queries of the same transaction have in common, such as a list of columns. Alone it is not sent. */
 export const partOf = (tx: AreaTx | AdminTx): FragmentTag => tagsOf(tx).part
+export const setByOf = (tx: AreaTx): SetConnections | null => tagsOf(tx).setBy
 
 /** The rows alone, as a plain list: a driver's result carries the statement's name and count beside them. */
 export function all<T>(rows: readonly T[]): T[] {

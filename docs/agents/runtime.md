@@ -165,7 +165,7 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `areas.<id>.connections.<name>.test` | no | `true`: the system behind it is there for tests. Only then does a [draft that somebody tries](try-a-draft.md) reach it, and only in an area with `forTests` |
 | `areas.<id>.roles` | yes | Who has which role, by group or by email address. At least an administrator |
 
-An area that is taken out of the file is closed at the next start: nothing new starts in it, and its record stays. A connection that is taken out is gone at the next start, with where its secret is. A secret that cannot be read stops the calls of its connection and not the program; the log says so at the start (`connection_secret_missing`). Several programs on one database must have the same settings.
+An area that is taken out of the file is closed at the next start: nothing new starts in it, and its record stays. A connection that is taken out is gone at the next start, with where its secret is. A secret that cannot be read stops the calls of its connection and not the program; the log says so at the start (`connection_secret_missing`). Several programs on one database must have the same settings: each one works with the connections of its own file, whatever the database says. A row of the database that says something else about a connection or the place of its secret stands in the log as `connection_is_not_as_set`, with the area, the name and when the row was changed. While you start several programs with changed settings one after the other, this is normal for a moment. At any other time somebody has written into the database: find out who.
 
 Your own certificate authority: set `NODE_EXTRA_CA_CERTS` to its PEM file.
 

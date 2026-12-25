@@ -46,7 +46,7 @@ const events = async () => ((await inFinance((tx) => listAreaEvents(tx, { limit:
 beforeAll(async () => {
   t = await createInstallation((text) => text.replace('  finance:\n', '  finance:\n    releasesFolder: ./drop\n') + MODELS)
   await mkdir(join(t.folder, 'drop'))
-  program = await t.start({ env: {}, clock: quick })
+  program = await t.start({ env: {}, clock: quick, connectionsIn: 'database' })
   operator = await addPerson(program, 'Olga', { finance: ['operator'] })
   server = await addKey(program, 'finance', 'operator')
   auditor = await addPerson(program, 'Ada', { finance: ['auditor'] })
@@ -279,7 +279,7 @@ test('20 runs that wait on version 1 end with its limit although version 2 with 
 
   // another process goes on with them, and reads both packages again
   await program.stop()
-  program = await t.start({ env: {}, clock: quick })
+  program = await t.start({ env: {}, clock: quick, connectionsIn: 'database' })
   expect(await sayGo('20.00', 'go-1')).toBe(21)
   const next = await start(null)
   await areAll([...old, between, next], 'done')

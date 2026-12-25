@@ -16,6 +16,7 @@ import { PoolGate } from '@nexgile/db/src/pool-gate.ts'
 import { createFragmentTag, createSqlTag, type QueryObserver } from '@nexgile/db/src/sql-tag.ts'
 import type { Json } from '../contracts/json.ts'
 import { encryptionProblem, openingError, StoreError, storeError } from './errors.ts'
+import type { SetConnections } from './connections.ts'
 import { bindSql, unbindSql, type AdminTx, type AreaTx } from './internal.ts'
 import type { ObjectStore } from './objects.ts'
 import { keepValue, loadValue, type Kept, type Owner } from './values.ts'
@@ -166,6 +167,8 @@ export interface OpenStoreOptions {
   observer?: QueryObserver & {
     onPool?(inUse: number, waiting: number): void
   }
+  /** The connections of the areas as the settings of the program say them. Then nobody leads one to another place by writing into the database. */
+  setConnections?: SetConnections
   /** Hears of work that asks for a second connection while it holds one. It goes on after that, except in a test. */
   onInside?(calls: { outer: string; inner: string }): void
 }
@@ -265,7 +268,7 @@ export async function openStore(options: OpenStoreOptions): Promise<Store> {
         await raw`
           select set_config('role', ${PROGRAM_ROLE}, true), set_config('agent_runtime.area_id', ${tx.area}, true), set_config('statement_timeout', ${statementTimeout}, true), set_config('jit', 'off', true),
             set_config('bytea_output', 'hex', true), set_config('TimeZone', 'UTC', true), set_config('DateStyle', 'ISO, YMD', true), set_config('IntervalStyle', 'postgres', true), set_config('extra_float_digits', '1', true)`
-        bindSql(tx, createSqlTag(raw, name, options.observer), createFragmentTag(raw))
+        bindSql(tx, { sql: createSqlTag(raw, name, options.observer), part: createFragmentTag(raw), setBy: options.setConnections ?? null })
         try {
           return { value: await holding.run(mine, () => work(tx)) }
         } finally {

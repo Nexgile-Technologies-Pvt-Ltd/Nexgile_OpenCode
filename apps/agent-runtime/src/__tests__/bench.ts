@@ -107,7 +107,7 @@ const asking = new Map<string, Refunds>()
 const start = async (consoleFolder = CONSOLE_FOLDER) => {
   // The browser asks the real sign-in service, so the Runtime does too
   // The watch would take away each change that a test makes: no source is really another one here
-  program = await installation.start({ env: LEDGERLY_ENV, fetch: (url, init) => fetch(url, init), consoleFolder, parts: (base) => partsOf(base).filter((part) => part !== base.watch) })
+  program = await installation.start({ env: LEDGERLY_ENV, connectionsIn: 'database', fetch: (url, init) => fetch(url, init), consoleFolder, parts: (base) => partsOf(base).filter((part) => part !== base.watch) })
 }
 await start()
 

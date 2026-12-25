@@ -214,7 +214,7 @@ ${models}  areas:
 `)
   try {
     writeFileSync(join(installation.folder, 'mia.pem.pub'), publicKey)
-    const program = await installation.start({ parts: () => [] })
+    const program = await installation.start({ parts: () => [], connectionsIn: 'database' })
     await program.runtime.store.inArea('finance', (tx) => putConnection(tx, { name: 'ledgerly', kind: 'http', settings: {}, by: 'mia', at: new Date() }), 'test')
     const operator = await addKey(program, 'finance', 'operator')
     const env = { NEXGILE_RUNTIME: program.url, NEXGILE_ACCESS_KEY: operator.headers.authorization!.replace('Bearer ', '') }

@@ -144,7 +144,7 @@ beforeAll(async () => {
   areas:
     finance: { main: { connection: own, model: made-up, prices: { input: "3.00", output: "15.00" } } }
 `)
-  program = await t.start({ fetch: (url, init) => (String(url).startsWith(model.url) ? fetch(url, init) : quietSignInService(url, init)) })
+  program = await t.start({ connectionsIn: 'database', fetch: (url, init) => (String(url).startsWith(model.url) ? fetch(url, init) : quietSignInService(url, init)) })
   const { connectors, store, clock, identities } = program.runtime
   const of = connectors.of.bind(connectors)
   connectors.of = async (area, name) => systems[name] ?? of(area, name)

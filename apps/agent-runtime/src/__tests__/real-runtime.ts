@@ -41,7 +41,7 @@ export class RealRuntime implements RuntimeOfTests {
     const quick: Partial<WorkerTimes> = Object.fromEntries(Object.entries(times).filter(([, ms]) => ms !== undefined))
     if (Object.keys(quick).length > 0) quick.roundMs = 200
     // the engine is not there: one process can have only one
-    const program = await t.start({ workerTimes: quick, parts: ({ workers }) => [workers] })
+    const program = await t.start({ connectionsIn: 'database', workerTimes: quick, parts: ({ workers }) => [workers] })
     const caller = await addKey(program, 'finance', 'worker', { worker: { connection: 'probe', functions: FUNCTIONS } })
     const releaseId = await addTestRelease(program.runtime.store, 'finance')
     const door = createServer((request, response) => void real.pass(request, response).catch(() => response.destroy()))

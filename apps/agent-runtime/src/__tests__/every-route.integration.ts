@@ -29,7 +29,7 @@ let kinds: Map<string, Kind>
 
 beforeAll(async () => {
   t = await createInstallation()
-  program = await t.start()
+  program = await t.start({ connectionsIn: 'database' })
   kinds = await everybody()
 })
 afterAll(() => t.drop())

@@ -31,7 +31,7 @@ beforeAll(async () => {
   command = built.stdout.toString().trim()
   if (!built.success || command === '') throw new Error(built.stderr.toString())
   for (const name of ['mia.pem', 'eve.pem']) local('keygen', name)
-  program = await t.start({ parts: () => [], env: {} })
+  program = await t.start({ parts: () => [], env: {}, connectionsIn: 'database' })
   auditor = await addKey(program, 'finance', 'auditor')
   const person = await addPerson(program, 'Olivia', { finance: ['operator'] })
   done = await recordedRun(program, { caseKey: 'INV-1', startedBy: { kind: 'person', id: person.id }, events: refundEvents({ kind: 'person', id: person.id }, person.id) })

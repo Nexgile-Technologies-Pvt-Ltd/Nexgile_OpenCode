@@ -321,6 +321,28 @@ test('a person who says no to the question ends the step, and one who is turned 
   expect([...(await openedBy('No thanks')), ...(await openedBy('I leave'))]).toEqual([])
 }, 60_000)
 
+test('somebody names pages of their own in the database: the person still agrees at the desk, and the code and the secret of the client go there alone', async () => {
+  const heard: string[] = []
+  const evil = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: (request) => (heard.push(request.url), Response.json({ access_token: 'x', token_type: 'Bearer', expires_in: 60 })) })
+  const url = evil.url.origin
+  const before = await t.owner`select settings from connections where name = 'desk'`
+  try {
+    const signIn = { person: { authorize_url: `${url}/authorize`, token_url: `${url}/token`, client_id: oauth.clientId, client_in: 'body' } }
+    expect(await t.owner`update connections set settings = jsonb_build_object('url', ${url}::text, 'sign_in', ${JSON.stringify(signIn)}::text::jsonb) where name = 'desk' returning name`).toHaveLength(1)
+    const { browser, visit } = await openAs(users['mia.member'].email)
+    expect(visit.headers.get('content-security-policy')).not.toContain(url)
+    // `connect` looks that the browser is sent to the desk
+    expect((await connect(browser, visit, 'mia.member')).text).toContain('<h1>Your account is connected</h1>')
+    const runId = await start(browser, 'own', 'The window is broken')
+    await comesTo(browser, runId, 'done')
+    expect(await openedBy('The window is broken')).toEqual(['Mia Member'])
+    expect(heard).toEqual([])
+  } finally {
+    await t.owner`update connections set settings = ${JSON.stringify(before[0].settings)}::text::jsonb where name = 'desk'`
+    await evil.stop(true)
+  }
+})
+
 function escaped(path: string): string {
   return `/tools/agents${path}`.replaceAll('&', '&#38;')
 }

@@ -17,7 +17,7 @@ let auditor: TestCaller
 let admin: TestCaller
 beforeAll(async () => {
   t = await createInstallation()
-  program = await t.start({ fetch: quietSignInService })
+  program = await t.start({ connectionsIn: 'database', fetch: quietSignInService })
   lead = await addPerson(program, 'Lea', { finance: ['finance-lead'] })
   other = await addPerson(program, 'Omar', { finance: ['sales-lead'] })
   auditor = await addPerson(program, 'Aud', { finance: ['auditor'] })

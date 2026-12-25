@@ -44,7 +44,7 @@ const WITH_MODEL = `models:
 
 beforeAll(async () => {
   t = await createInstallation((text) => text + WITH_MODEL)
-  program = await t.start({ parts: () => [] })
+  program = await t.start({ parts: () => [], connectionsIn: 'database' })
   admin = await addPerson(program, 'Ada', { finance: ['administrator'], sales: ['administrator'] })
 }, 30_000)
 afterAll(() => t?.drop())

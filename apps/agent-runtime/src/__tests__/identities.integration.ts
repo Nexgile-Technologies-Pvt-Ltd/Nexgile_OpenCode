@@ -39,7 +39,7 @@ const clock = new ManualClock(new Date('2027-01-04T09:00:00Z'))
 beforeAll(async () => {
   ;[t, mcp] = await Promise.all([createInstallation(), new MadeUpServer({ protocol: '2026-07-28', tools: [GET], run: (_, input) => ({ result: { content: [], structuredContent: { id: String(input.id), name: 'Ada' } } }) }).open()])
   // without the engine, of which one process can have only one
-  program = await t.start({ clock, parts: ({ watch }) => [watch] })
+  program = await t.start({ clock, connectionsIn: 'database', parts: ({ watch }) => [watch] })
   admin = await addPerson(program, 'Olivia', { finance: ['administrator'] }, { endsAt: new Date('2027-12-01T00:00:00Z') })
   ann = await addPerson(program, 'Ann', { finance: ['operator'] })
   const { store } = program.runtime

@@ -21,7 +21,7 @@ import type { TryTimes } from '@nexgile/agent-runtime/tries'
 import { WorkerConnector, type WorkerTimes } from '@nexgile/agent-runtime/workers'
 import { closeArea, listAreas, listForgottenKeyNames, migrateStore, openingError, openStore, putArea, StoreError, usedBy, type ObjectStore, type Store } from '@nexgile/agent-runtime/store'
 import { CONSOLE_FOLDER, openConsole } from './console.ts'
-import { connectorsInWorld, createConnectors, createPersonAccess, createSecrets, putConnections } from './connectors-part.ts'
+import { connectorsInWorld, createConnectors, createPersonAccess, createSecrets, putConnections, setConnections } from './connectors-part.ts'
 import { createEngine, enginePart } from './engine-part.ts'
 import { createDoor } from './door-part.ts'
 import { createGateway } from './gateway-part.ts'
@@ -83,6 +83,8 @@ export interface ProgramOptions {
   /** Other parts and routes, for tests. Without the part `engine`, several programs can run in one process: its library allows one engine. */
   parts?: (base: PartsBase) => Part[]
   routes?: readonly Route[]
+  /** `database`: whoever starts the program writes the connections into the database, such as the tests of a package, in which each test has systems of its own. */
+  connectionsIn?: 'settings' | 'database'
   /** Stands around each call to a business system, unless a recording does. */
   aroundCalls?: GatewayParts['aroundCalls']
   /** The same for the calls to models. */
@@ -153,7 +155,7 @@ async function assertOwnDatabase(ownerUrl: string): Promise<void> {
 /** What `putAreas` writes into an area in development. */
 const isDevelopment = (settings: unknown): boolean => (settings as { development?: unknown } | null)?.development === true
 
-async function openDatabase(settings: Settings, objects: ObjectStore, waitMs: number, log: Log, clock: Clock, signal?: AbortSignal): Promise<Store> {
+async function openDatabase(settings: Settings, objects: ObjectStore, waitMs: number, log: Log, clock: Clock, { signal, connectionsIn = 'settings' }: Pick<ProgramOptions, 'signal' | 'connectionsIn'>): Promise<Store> {
   const { url, ownerUrl, connections } = settings.database
   const end = clock.now().getTime() + waitMs
   let field = 'database.url'
@@ -168,6 +170,7 @@ async function openDatabase(settings: Settings, objects: ObjectStore, waitMs: nu
       field = 'database.url'
       return await openStore({
         url, objects, connections, onNewer: ({ version, migrations }) => log.warn('database_is_newer', { version, migrations: migrations.join(', ') }),
+        ...(connectionsIn === 'settings' && { setConnections: setConnections(settings, log) }),
         // a defect of ours: it goes on, and stands still only when as many of them come together as there are connections
         onInside: ({ outer, inner }) => log.warn(CALL_INSIDE, { outer, inner }),
       })
@@ -218,7 +221,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
   await objects.check().catch((err: unknown) => {
     throw asSettingsProblem(err, `objects.${settings.objects.kind}`)
   })
-  const store = await openDatabase(settings, objects, waitForDatabaseMs, log, clock, options.signal)
+  const store = await openDatabase(settings, objects, waitForDatabaseMs, log, clock, options)
   logSender?.start(network.fetch)
   const closing = new AbortController()
   try {

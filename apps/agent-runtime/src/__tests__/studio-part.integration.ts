@@ -39,7 +39,7 @@ afterAll(async () => {
 })
 let programs: Program[] = []
 const start = async (own = settings) => {
-  const program = await t.start({}, own)
+  const program = await t.start({ connectionsIn: 'database' }, own)
   programs.push(program)
   return program
 }

@@ -66,6 +66,7 @@ Before you say yes to a package, look at its limits and ask one question: **coul
 | A password stands in an ordinary sentence, such as "the code is 4711". Nobody can know that it is one (S1) | Tell people not to write passwords into cases |
 | A business system repeats the secret that it was called with in a form that no system uses, such as backwards (S1) | Give each system a secret of its own, which opens nothing else |
 | Whoever may change the settings of the server can send an access to another address (S2) | Treat the settings like the keys of the house, with two people for each change |
+| Somebody who may write into the database makes an access key for an [action worker](workers.md) there. With it they get the secrets of your own functions, and no other ones (S2) | Give nobody a login that may write. Let the secrets of your functions open only what these functions need |
 | Names, addresses and dates of birth go to the vendor of the model (S3) | Choose a vendor with a contract for this, or a model in your own network. The [settings of the area](content-checks.md#what-an-area-chooses) say what is hidden before |
 | An administrator of the database reads the names in the cases (S4) | Encrypt the disks. Give this login to few people |
 | An administrator lets values into the traces for a time, and the traces go to many people (S5) | Ask who reads your system for traces before you allow it. It ends by itself after 31 days at the latest |

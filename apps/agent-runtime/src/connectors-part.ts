@@ -14,7 +14,7 @@ import type { Clock, JsonObject, ToolConnector } from '@nexgile/agent-runtime/co
 import type { Network } from '@nexgile/agent-runtime/http'
 import type { PostgresQuestions } from '@nexgile/agent-runtime/people'
 import { AreaSecrets, keyServices, localSecrets, outerPlace, referenceOf, SECRET_PLACES, secretPlace, SecretUnreadable, type SecretPlace } from '@nexgile/agent-runtime/secrets'
-import { deleteConnection, deleteSecret, getSecret, listConnections, listSecrets, putConnection, putSecret, type AreaTx, type Store } from '@nexgile/agent-runtime/store'
+import { deleteConnection, deleteSecret, getSecretRow, listConnectionRows, listSecrets, putConnection, putSecret, type AreaTx, type SetConnection, type SetConnections, type Store } from '@nexgile/agent-runtime/store'
 import { WORKER_SECRET, workerSecretName, WorkerSettingsSchema } from '@nexgile/agent-runtime/workers'
 import type { Log } from './log.ts'
 import type { Environment } from './models-part.ts'
@@ -119,18 +119,43 @@ export interface ConnectionSettings {
 /** Whoever changed a row in another way keeps it: only what came from the settings goes with them. */
 const BY = 'settings'
 
+const setConnection = ({ name, kind, settings, forTests, secret }: Pick<ConnectionSettings, 'name' | 'kind' | 'settings' | 'forTests' | 'secret'>): SetConnection => ({ kind, settings, forTests, secret: secret && name })
+
+/**
+ * What the program believes about its connections: what its own settings say, and not what the database says. Whoever may write into the
+ * database could else lead a connection to another address, or name another place for a secret, and get what the Runtime signs in with.
+ */
+export function setConnections({ areas, folder }: Pick<Settings, 'areas' | 'folder'>, log: Log): SetConnections {
+  const connections = new Map(areas.map(({ id, connections }) => [id, new Map(connections.map((one) => [one.name, setConnection(one)]))]))
+  const places = new Map(areas.map(({ id, connections }) => [id, new Map(connections.flatMap(({ name, secret, functionSecrets = [] }) => [
+    ...(secret ? [[name, secret === 'stored' ? { source: secret } : referenceOf(secret, folder)] as const] : []),
+    ...functionSecrets.map((one) => [one.name, referenceOf(one.place, folder)] as const),
+  ]))]))
+  const told = new Set<string>()
+  return {
+    connection: (area, name) => connections.get(area)?.get(name) ?? null,
+    secret: (area, name) => places.get(area)?.get(name) ?? null,
+    onOther({ area, what, name, changedAt }) {
+      const key = JSON.stringify([area, what, name, changedAt])
+      if (told.has(key)) return
+      told.add(key)
+      log.warn('connection_is_not_as_set', { area, what, name, changed_at: changedAt.toISOString() })
+    },
+  }
+}
+
 /** Brings the connections of every area to what the settings say. A row that says the same already stays as it is. */
 export async function putConnections({ areas, folder }: Pick<Settings, 'areas' | 'folder'>, store: Store, log: Log, at: Date): Promise<void> {
   for (const { id, connections } of areas) {
     const gone = await store.inArea(
       id,
       async (tx) => {
-        const known = await listConnections(tx)
+        const known = await listConnectionRows(tx)
         const rows = await listSecrets(tx)
         for (const { name, kind, settings, forTests, secret: place, functionSecrets = [] } of connections) {
           for (const one of functionSecrets) await keepPlace(tx, one.name, one.place, folder, at)
           const row = known.find((one) => one.name === name)
-          const wanted = { kind, settings, forTests, secret: place && name }
+          const wanted = setConnection({ name, kind, settings, forTests, secret: place })
           if (place && place !== 'stored') await keepPlace(tx, name, place, folder, at)
           else if (row?.secret === name && rows.some((one) => one.name === name && one.changedBy === BY)) {
             // what an administrator gives comes later, and until then the place of before holds no more
@@ -155,7 +180,7 @@ export async function putConnections({ areas, folder }: Pick<Settings, 'areas' |
 /** Only where it is. The value never comes into the database. */
 async function keepPlace(tx: AreaTx, name: string, place: Exclude<SecretPlace, 'stored'>, folder: string, at: Date): Promise<void> {
   const wanted = referenceOf(place, folder)
-  const row = await getSecret(tx, name)
+  const row = await getSecretRow(tx, name)
   if (row?.source !== wanted.source || row.reference !== wanted.reference) await putSecret(tx, { name, ...wanted, by: BY, at })
 }
 

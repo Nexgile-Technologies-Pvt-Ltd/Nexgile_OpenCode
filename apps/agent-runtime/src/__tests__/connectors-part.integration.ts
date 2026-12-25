@@ -5,7 +5,7 @@ import { rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { RunScope, ToolCall } from '@nexgile/agent-runtime/contracts'
 import { sealSecret } from '@nexgile/agent-runtime/secrets'
-import { getSecret, listConnections, listSecrets, putConnection, putSecret, type AreaTx } from '@nexgile/agent-runtime/store'
+import { listConnectionRows, listConnections, listSecrets, putConnection, putSecret, type AreaTx } from '@nexgile/agent-runtime/store'
 import { addTestRun, openConnections } from '@nexgile/agent-runtime/store/testing'
 import { madeUpVault } from '@nexgile/agent-runtime/testing'
 import { WorkerConnector } from '@nexgile/agent-runtime/workers'
@@ -43,7 +43,7 @@ const start = async (connections: string, env: Record<string, string> = {}, more
   running = await t.start({ parts: ({ actions }) => [actions], env }, settings)
   return running.runtime
 }
-const rows = ({ store }: Runtime, area = 'finance') => store.inArea(area, async (tx: AreaTx) => ({ connections: await listConnections(tx), secrets: await listSecrets(tx) }))
+const rows = ({ store }: Runtime, area = 'finance') => store.inArea(area, async (tx: AreaTx) => ({ connections: await listConnectionRows(tx), secrets: await listSecrets(tx) }))
 
 const INVOICE: Omit<ToolCall, 'areaId'> = {
   connection: 'ledgerly',
@@ -75,7 +75,11 @@ test('the database has the settings and where each secret is, and never a secret
   expect(await rows(running!.runtime, 'sales')).toEqual({ connections: [], secrets: [] })
 
   // the same settings change nothing: no new version, and no other time
-  expect(await rows(await start(LEDGERLY() + TOOLS, { TOOLS_TOKEN: 'made-up-token-of-tools' }))).toEqual(first)
+  const { store } = await start(LEDGERLY() + TOOLS, { TOOLS_TOKEN: 'made-up-token-of-tools' })
+  expect(await rows(running!.runtime)).toEqual(first)
+  // what the program works with is the same, and the log has nothing to say about a row
+  expect(await store.inArea('finance', (tx) => listConnections(tx))).toEqual(first.connections)
+  expect(t.lines.filter(({ event }) => event === 'connection_is_not_as_set')).toEqual([])
 })
 
 test('what changed in the settings changes, what they no longer name goes, and what somebody else put there stays', async () => {

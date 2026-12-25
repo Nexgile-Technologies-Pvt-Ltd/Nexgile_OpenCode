@@ -28,6 +28,36 @@ output: { note: "\${input.note}" }
 deadline: 10d
 `
 
+/** A draft that asks the business system something. */
+const ASKS = {
+  'workflows/asks.yaml': `id: asks
+title: Asks
+time_zone: UTC
+case: { key: "\${run.id}" }
+triggers: [{ id: by-hand, kind: manual }]
+input: { type: object, properties: { note: { type: string } }, required: [note] }
+steps: [{ id: look, title: Look, kind: read, read: look, with: { note: "\${input.note}" } }]
+output: { note: "\${steps.look.output.note}" }
+deadline: 1d
+`,
+  'connections.yaml': 'connections: { ledger: { kind: http, title: The ledger, access: itself } }\n',
+  'ontology/reads/look.yaml': `id: look
+title: Look at a note
+connection: ledger
+call: { method: GET, path: /notes, query: { note: "\${input.note}" } }
+input: { type: object, properties: { note: { type: string } }, required: [note] }
+output: { type: object, properties: { note: { type: string } }, required: [note] }
+state: approved
+source: { kind: document, ref: notes.pdf }
+owner: role:finance-head
+valid: { from: 2026-01-01, until: null }
+`,
+  'policies/asks.cedar': 'permit (principal == Workflow::"asks", action, resource);\n',
+}
+
+/** The real system of the company. The drafts of Studio must not reach it. */
+const real = { calls: 0 }
+const system = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () => (real.calls++, Response.json({ note: 'from the real books' })) })
 let studio: MadeUpStudio
 let server: ReturnType<MadeUpStudio['serve']>
 let t: TestInstallation
@@ -37,7 +67,7 @@ beforeAll(async () => {
   studio = new MadeUpStudio(systemClock)
   server = studio.serve()
   t = await createInstallation((text) => `${text.replace('https://studio.example.com', `${server.url}\n  orders: [releases, try]`)}
-  try-out: { name: Try out, timeZone: UTC, forTests: true, roles: { administrator: { people: [owner@acme.test] } } }
+  try-out: { name: Try out, timeZone: UTC, forTests: true, connections: { ledger: { kind: http, settings: { url: '${system.url.origin}', sign_in: none } } }, roles: { administrator: { people: [owner@acme.test] } } }
 `)
   program = await t.start()
   studio.codes.set('1111-BBBB-CCCC-DDDD', 'Acme GmbH')
@@ -47,14 +77,15 @@ beforeAll(async () => {
 afterAll(async () => {
   await t?.drop()
   await server?.stop()
+  await system.stop(true)
 })
 
-function draft(): Uint8Array {
-  const packed = packPackage(new Map([['agent-package.yaml', HEAD], ['workflows/waits.yaml', WAITS]].map(([path, text]) => [path!, new TextEncoder().encode(text)])))
+function draft(files: Record<string, string>): Uint8Array {
+  const packed = packPackage(new Map([['agent-package.yaml', HEAD], ...Object.entries(files)].map(([path, text]) => [path!, new TextEncoder().encode(text)])))
   if (!packed.ok) throw new Error(JSON.stringify(packed.problems))
   return packed.archive
 }
-const order = (id: string, more: object = {}) => studio.order({ do: 'try', id, link: 1, area: 'try-out', start: { workflow: 'waits' }, input: { note: 'x' }, ...more } as Parameters<MadeUpStudio['order']>[0], draft())
+const order = (id: string, more: object = {}, files: Record<string, string> = { 'workflows/waits.yaml': WAITS }) => studio.order({ do: 'try', id, link: 1, area: 'try-out', start: { workflow: 'waits' }, input: { note: 'x' }, ...more } as Parameters<MadeUpStudio['order']>[0], draft(files))
 /** The first answer to it. */
 const answered = async (id: string) => {
   await until('the order is answered', () => studio.answers.has(id), 20_000)
@@ -91,4 +122,18 @@ test('P7 a try that says it goes on from a run of a release gets nothing of it',
   const id = Bun.randomUUIDv7()
   order(id, { from: { order: runId, step: 'pause' } })
   expect(await answered(id)).toMatchObject({ failed: 'input_refused', message: expect.stringContaining('is not kept here') })
+})
+
+test('P7 somebody marks the real system as one for tests in the database: a draft still does not reach it', async () => {
+  const refused = async () => {
+    const id = Bun.randomUUIDv7()
+    order(id, { start: { workflow: 'asks' } }, ASKS)
+    return answered(id)
+  }
+  const refusal = { result: { state: 'failed', problem: { code: 'no_access', message: expect.stringContaining('The connection "ledger" is not marked as one for tests') } } }
+  expect(await refused()).toMatchObject(refusal)
+  expect(await t.owner`update connections set for_tests = true where area_id = 'try-out' and name = 'ledger' returning name`).toHaveLength(1)
+  expect(await refused()).toMatchObject(refusal)
+  expect(real.calls).toBe(0)
+  expect(t.lines.filter(({ event }) => event === 'connection_is_not_as_set')).toMatchObject([{ level: 'warn', area: 'try-out', what: 'connection', name: 'ledger' }])
 })
