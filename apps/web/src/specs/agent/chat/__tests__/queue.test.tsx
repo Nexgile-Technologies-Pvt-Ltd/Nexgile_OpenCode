@@ -323,6 +323,9 @@ describe('as drawn', () => {
     // the steer comes right before the answer that read it
     expect(html.indexOf('Only admin')).toBeLessThan(html.indexOf('data-chat-message="agent"'))
     expect(inChatOrder([first, answering, steer]).map((m) => m.id)).toEqual([Q1, steer.id, A1])
+    // the messages that still wait come last: once the first one is asked, it and its answer stand above the second
+    const later = queued('01a2273d-97a2-7000-9e62-0000000000b9', 'third', { queuedAt: LATER })
+    expect(inChatOrder([later, queued(Q2, 'second'), first, answering]).map((m) => m.id)).toEqual([Q1, A1, Q2, later.id])
     // a steer that waits says the answer could not take it
     expect(textOf(view({ messages: [first, answering, queued(Q2, 'late', { delivery: 'steer' })] }))).toContain(en('specs.agent.chat.queue.waitingSteer'))
   })

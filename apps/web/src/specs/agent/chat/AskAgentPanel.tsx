@@ -786,7 +786,9 @@ function AnswerChanges({ message, place, onFollow }: { message: AgentChatMessage
 
 /**
  * AGT-9: the chat as the person reads it: a steer right before the answer that read it (it was sent while that answer
- * was written, so it comes after the answer began), as the export and the agent's own conversation have it.
+ * was written, so it comes after the answer began), as the export and the agent's own conversation have it; and the
+ * messages that wait at the end, in the order they are asked. The answer to the first of them starts while the next
+ * ones still wait: these are older than that question's new place, and stood above it.
  */
 export function inChatOrder(messages: readonly AgentChatMessage[]): AgentChatMessage[] {
   const present = new Set(messages.map((m) => m.id))
@@ -794,10 +796,11 @@ export function inChatOrder(messages: readonly AgentChatMessage[]): AgentChatMes
   for (const m of messages) if (m.steeredInto && present.has(m.steeredInto)) steers.set(m.steeredInto, [...(steers.get(m.steeredInto) ?? []), m])
   const out: AgentChatMessage[] = []
   for (const m of messages) {
-    if (m.steeredInto && present.has(m.steeredInto)) continue
+    if (m.status === 'queued' || (m.steeredInto && present.has(m.steeredInto))) continue
     out.push(...(steers.get(m.id) ?? []), m)
   }
-  return out
+  const waiting = messages.filter((m) => m.status === 'queued').sort((a, b) => (a.queuedAt ?? a.createdAt).localeCompare(b.queuedAt ?? b.createdAt))
+  return [...out, ...waiting]
 }
 
 function Message({ message, props }: { message: AgentChatMessage; props: AskAgentViewProps }) {

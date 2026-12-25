@@ -652,6 +652,23 @@ describe('when it cannot start, Remove, and the kill switch', () => {
 // ── what the person keeps ───────────────────────────────────────────────────
 
 describe('the export and the share copy', () => {
+  test('the export has what still waits at the end, below the question asked before it', async () => {
+    const { chatId, first, turn } = await streamingChat()
+    const next = await sent(P.owner, chatId, 'Asked next', { delivery: 'queue' })
+    const last = await sent(P.owner, chatId, 'Waits longer', { delivery: 'queue' })
+    turn.done('The first answer.')
+    await endedAnswer(first.answer.id)
+    const second = await answerAfter(chatId, next.question.id)
+    const text = String((await api.call(P.owner, 'GET', `${chatPath(chatId)}/export.md`)).text)
+    expect(text.indexOf('The first answer.')).toBeLessThan(text.indexOf('Asked next'))
+    expect(text.indexOf('Asked next')).toBeLessThan(text.indexOf('Waits longer'))
+    for (const answer of [second, null]) {
+      const id = (answer ?? (await answerAfter(chatId, last.question.id))).id
+      ;(await turnOf(id)).done()
+      await endedAnswer(id)
+    }
+  })
+
   test('the export says what waits and what a steer was; the share copy leaves waiting messages out and puts a steer before its answer', async () => {
     const { chatId, first, turn } = await streamingChat()
     await sent(P.owner, chatId, 'Read during the answer', { delivery: 'steer' })

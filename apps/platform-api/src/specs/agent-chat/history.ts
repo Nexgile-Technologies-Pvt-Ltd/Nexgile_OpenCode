@@ -277,12 +277,16 @@ function referenceText(r: AgentChatMessageReference): string {
   }
 }
 
-/** An answer's text with each citation's marker made a link (each marker once, the longest first). */
+/**
+ * An answer's text with each citation's marker made a link (each marker once, the longest first). A marker the agent
+ * wrote as code (between backticks, as it writes paths) loses them: a link inside code would stand there as its source.
+ */
 export function linkedAnswerText(text: string, citations: readonly AgentChatCitation[], place: ChatExportPlace): string {
   let out = text
   for (const c of [...citations].sort((a, b) => b.marker.length - a.marker.length)) {
     if (!out.includes(c.marker)) continue
-    out = out.split(c.marker).join(link(citationText(c), citationUrl(c, place)))
+    const cited = link(citationText(c), citationUrl(c, place))
+    out = out.split(`\`${c.marker}\``).join(cited).split(c.marker).join(cited)
   }
   return out
 }
@@ -306,8 +310,10 @@ export function chatMarkdown(chat: AgentChatRow, messages: readonly AgentChatMes
   if (chat.automationName) out.push(`- Started by the automation: ${linkText(chat.automationName)}`)
   out.push(`- Downloaded: ${when(opts.now)}`)
   out.push(`- Messages: ${messages.length}`, '')
-  // AGT-9: a steer comes right before the answer that read it
-  for (const m of steersBeforeTheirAnswers(messages)) {
+  // AGT-9: a steer comes right before the answer that read it, and what still waits comes last, in the order it is asked
+  const waits = (m: AgentChatMessageRow) => m.status === 'queued'
+  const waiting = messages.filter(waits).sort((a, b) => (a.queuedAt ?? a.createdAt).getTime() - (b.queuedAt ?? b.createdAt).getTime())
+  for (const m of [...steersBeforeTheirAnswers(messages.filter((m) => !waits(m))), ...waiting]) {
     out.push('---', '')
     if (m.role === 'person') {
       // AGT-9: a message sent while an answer streamed is dated when it was sent
