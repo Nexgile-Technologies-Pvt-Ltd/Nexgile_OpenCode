@@ -266,8 +266,15 @@ export async function documentMentions(tx: OrgTx, documentId: string): Promise<D
 
 // ── the picker ──────────────────────────────────────────────────────────────
 
-/** `%`, `_` and `\` taken literally in a LIKE pattern. */
-const likeOf = (q: string) => `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
+/**
+ * The LIKE pattern of a query: its words in their order, with anything between them (`late train requirements` finds
+ * "Compensation for a late train: Requirements"). `%`, `_` and `\` are taken literally.
+ */
+export const likeOf = (q: string): string =>
+  `%${q
+    .replace(/[\\%_]/g, (c) => `\\${c}`)
+    .split(/\s+/)
+    .join('%')}%`
 
 /**
  * What `@` offers for `q` in the project (see the file comment): each kind's best matches, a title that starts with
@@ -300,7 +307,8 @@ export async function mentionTargets(tx: OrgTx, projectId: string, q: string, ki
       from spec_documents d left join specs s on s.org_id = d.org_id and s.id = d.spec_id
       where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.deleted_at is null and (d.spec_id is null or s.deleted_at is null)
         and d.kind <> 'knowledge'
-        and (d.title ilike ${like} or s.title ilike ${like} or d.name ilike ${like} or s.slug ilike ${like})
+        -- the first is the name the picker shows, "<spec>: <document>", so typing what one sees finds it
+        and (concat_ws(': ', s.title, d.title) ilike ${like} or d.name ilike ${like} or s.slug ilike ${like})
       -- A project document has no spec, so s.title ilike is null, and so is the "or" when the title of the document
       -- does not start with the query. Null sorts first in desc, ahead of every title that does: the built-in skills
       -- of SSK-3.1 (Review design) came before the Design of a spec, which 8 such skills could push off the list.

@@ -256,8 +256,8 @@ Limits, on purpose:
 Besides what you are looking at, a question can point the agent at more (AGT-4). Each item and file is a chip above
 the question box, with × to remove it, and goes with the next question only:
 
-- **@** (the **@ Add item** button, or `@` typed at the start of a word) opens a picker that finds by name, as you type,
-  the project's documents (choose one, then the whole document or one of its headings), work items (by key or title),
+- **@** (the **@ Add item** button, or `@` typed at the start of a word) opens a picker that finds by name, as you type
+  (the words of the name in their order: `late train requirements`), the project's documents (choose one, then the whole document or one of its headings), work items (by key or title),
   knowledge files, feedback items, themes and the project's members. The arrow keys move, Enter chooses, and Escape
   closes the picker and leaves the `@` as you typed it; a chosen item takes the place of the typed `@`. An address
   such as `ana@example.com` never opens it.

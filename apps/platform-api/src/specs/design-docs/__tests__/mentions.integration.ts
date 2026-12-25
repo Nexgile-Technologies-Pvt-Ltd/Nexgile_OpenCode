@@ -292,6 +292,9 @@ describe('the picker', () => {
     expect((await refs(key.split('-')[1]!)).sort()).toEqual([fb, key, thm].sort())
     const percent = await w.call(P.viewer, 'GET', `${org()}/spec-projects/${m.projectId}/mention-targets?q=%25`)
     expect((percent.body as MentionTargetList).items).toEqual([])
+    // the words of the name the picker shows, "<spec>: <document>", in their order and with anything between them
+    const found = async (q: string) => ((await w.call(P.viewer, 'GET', `${org()}/spec-projects/${m.projectId}/mention-targets?q=${encodeURIComponent(q)}`)).body as MentionTargetList).items.map((i) => i.documentKind ?? i.ref)
+    expect([await found('checkout: Requirements'), await found('checkout  design'), await found('design checkout'), await found('checkout%design'), await found('checkout slow')]).toEqual([['requirements'], ['design'], [], [], [fb]])
     const steering = await w.call(P.viewer, 'GET', `${org()}/spec-projects/${m.projectId}/mention-targets?q=house&kind=document`)
     expect((steering.body as MentionTargetList).items.map((i) => [i.documentId, i.path])).toEqual([[m.steeringId, '.nexgile/steering/rules.md']])
     // AGT-4.3: each item comes with its row's id, which Ask the agent's references name; a document has none
