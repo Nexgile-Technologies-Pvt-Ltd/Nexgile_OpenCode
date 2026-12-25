@@ -126,7 +126,7 @@ export type DoorAnswer =
 const noDoor = (): DoorAnswer => ({ state: 'refused', code: 'not_valid', message: 'This agent has no access here now.' })
 
 /** For an action that is done once for each case, when the call names none. The program around the agent has to change, not the agent. */
-export const NEEDS_CASE = 'This is done once for each case, and this call names no case. Nothing has happened. The program that calls these tools has to send the id of the case with each request.'
+export const NEEDS_CASE = 'This is done once for each case, and this call names no case. This call did nothing. The program that calls these tools has to send the id of the case with each request.'
 
 /**
  * What is added to the words of the gateway when it could not check. Its own words say that nothing was done now, and an agent that asked
@@ -267,11 +267,11 @@ function answerOf(result: ActionResult): DoorAnswer {
     case 'waiting':
       return { state: 'waits_for_approval', approvalId: result.approvalId, message: 'A person has to say yes first. Nothing has happened yet. Ask later how it stands, with this approvalId.' }
     case 'needs_access':
-      return { state: 'needs_access', message: 'A person has to connect their account first. They were asked. Nothing has happened yet. Ask again later with the same input.' }
+      return { state: 'needs_access', message: 'A person has to connect their account first. They were asked. This call has done nothing yet. Ask again later with the same input.' }
     case 'failed':
       return { state: 'failed', code: result.code, message: result.message }
     case 'needs_worker':
-      return { state: 'failed', code: 'no_worker', message: 'The program of the customer that does this is not there now. Nothing has happened. Ask again later with the same input.' }
+      return { state: 'failed', code: 'no_worker', message: 'The program of the customer that does this is not there now. This call did nothing. Ask again later with the same input.' }
     case 'unknown':
       return { state: 'unknown', message: 'Nobody can say yet whether this happened. A person looks at it. Do not ask for it in another way. Ask for the same again later to hear how it ended: nothing is sent a second time.' }
   }

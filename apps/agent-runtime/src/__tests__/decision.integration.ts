@@ -79,7 +79,8 @@ describe('who may', () => {
     for (const page of ['', '/page']) {
       const answer = await get(run, who[name], page)
       expect([page, answer.status]).toEqual([page, status])
-      if (status !== 200) expect(JSON.stringify(answer.body)).not.toMatch(/Ada|INV-7|120|money/)
+      // the number of the request is made by chance and can hold "120": it is no word of the case, so it is not looked at
+      if (status !== 200) expect(JSON.stringify({ ...answer.body, error: { ...answer.body.error, requestId: undefined } })).not.toMatch(/Ada|INV-7|120|money/)
     }
   })
 

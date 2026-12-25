@@ -11,7 +11,7 @@ import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { KnownPart, Page } from '../../ui/Page.tsx'
-import { dollarsIn, STATE_TONES, type AgentRow } from '../words.ts'
+import { dollarsIn, doorLine, STATE_TONES, type AgentRow } from '../words.ts'
 import { StopButton } from './StopButton.tsx'
 import { maySetStops, StopsThatHold, useStops } from './StopsThatHold.tsx'
 
@@ -105,7 +105,8 @@ export function AgentList({ area, me }: Pick<ConsolePageProps, 'area' | 'me'>) {
 }
 
 function Row({ area, agent }: { area: string; agent: AgentRow }) {
-  const { t, language } = useTexts()
+  const texts = useTexts()
+  const { t, language } = texts
   const { today, problems, sponsor } = agent
   return (
     <li className="grid gap-x-6 gap-y-1 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_13rem]">
@@ -114,7 +115,7 @@ function Row({ area, agent }: { area: string; agent: AgentRow }) {
           {visible(agent.title)}
         </Link>
         <p className="text-label break-words text-secondary">
-          {visible(agent.packageTitle)} {agent.release.version} · {t('agents.level.native')}
+          {visible(agent.packageTitle)} {agent.release.version} · {t(agent.level === 'governed' ? 'agents.level.governed' : 'agents.level.native')}
         </p>
       </div>
       <div className="min-w-0 text-label">
@@ -125,6 +126,7 @@ function Row({ area, agent }: { area: string; agent: AgentRow }) {
       <div className="text-label text-secondary">
         <p>{t('agents.today.runs', { count: today.runs })}</p>
         <p>{t('agents.today.cost', { amount: dollarsIn(language, today.costUsd) })}</p>
+        {agent.door && <p className={agent.door.runsWithoutCase > 0 ? 'font-medium' : undefined}>{doorLine(texts, agent.door)}</p>}
       </div>
     </li>
   )

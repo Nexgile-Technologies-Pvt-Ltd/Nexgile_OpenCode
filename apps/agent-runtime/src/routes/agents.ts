@@ -25,8 +25,18 @@ const Agent = z.object({
   packageTitle: z.string(),
   id: Id,
   title: z.string(),
-  /** `native`: it runs in this Runtime, and only the gateway acts for it. */
-  level: z.enum(['native']),
+  /**
+   * `native`: it runs in this Runtime, and only the gateway acts for it. `governed`: a program of another kit works as this agent through
+   * the open door (docs/agents/open-door.md). Its reads and actions take the way of the gateway; its model, its instructions and its
+   * steps are outside, and the Runtime promises nothing about them.
+   */
+  level: z.enum(['native', 'governed']),
+  /**
+   * Of a governed agent: `keys` are its access keys that are valid now, `runs` the runs that it began in the last 24 hours, and
+   * `runsWithoutCase` those of them that are one call without a case id. Limits for a case do not hold for such calls, and no action
+   * of them is checked against what the agent read before.
+   */
+  door: z.object({ keys: z.number(), runs: z.number(), runsWithoutCase: z.number() }).nullable(),
   /** The active one. When the package has none any more: the newest with an open run. */
   release: z.object({ id: Id, version: z.string(), isActive: z.boolean() }),
   /** Where it works, also those in which another agent asks it. */
@@ -46,8 +56,8 @@ const Agent = z.object({
   problems: z.array(z.enum(AGENT_PROBLEMS)),
 })
 
-const shown = ({ one: { agent, pkg, release, workflows }, identity, state, stops, today: { runs, costUsd, callsWithoutPrice }, openRuns, problems }: AgentOverview): z.input<typeof Agent> => ({
-  package: release.package, packageTitle: pkg.manifest.title, id: agent.id, title: agent.title, level: 'native',
+const shown = ({ one: { agent, pkg, release, workflows }, identity, state, stops, today: { runs, costUsd, callsWithoutPrice }, openRuns, problems, door }: AgentOverview): z.input<typeof Agent> => ({
+  package: release.package, packageTitle: pkg.manifest.title, id: agent.id, title: agent.title, level: door ? 'governed' : 'native', door,
   release: { id: release.id, version: release.version, isActive: release.isActive }, workflows: workflows.map((one) => ({ ...one, openRuns: openRuns.get(one.id) ?? 0 })),
   sponsor: identity && { id: identity.sponsor, name: identity.sponsorName, isHere: identity.sponsorIsHere }, until: identity?.until ?? null,
   state, stops: stops.map(({ stopId }) => stopId), today: { runs, costUsd, callsWithoutPrice }, openRuns: [...openRuns.values()].reduce((sum, open) => sum + open, 0), problems,

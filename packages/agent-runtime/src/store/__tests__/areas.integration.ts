@@ -434,6 +434,8 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listSeenByRun: { call: (tx, ids) => store.listSeenByRun(tx, ids.runId, 10), answer: [] },
   listOverdueDoorRuns: { call: (tx) => store.listOverdueDoorRuns(tx, new Date('2030-01-01')), answer: [] },
   makerOfDoorRun: { call: (tx, ids) => store.makerOfDoorRun(tx, ids.runId), answer: null },
+  listDoorOfRuns: { call: (tx, ids) => store.listDoorOfRuns(tx, [ids.runId]), answer: [] },
+  countDoorUse: { call: (tx) => store.countDoorUse(tx, { now: at, since: new Date(0) }), answer: [] },
   // agents.ts
   sumCosts: { call: (tx) => store.sumCosts(tx, { from: '2026-12-01', to: '2026-12-31', timeZone: 'Europe/Berlin' }), answer: { total: { costUsd: '0', calls: 0, callsWithoutPrice: 0, runs: 0, tokensIn: 0, tokensOut: 0 }, days: [], agents: [], workflows: [], models: [] } },
   countOpenRunsOfWorkflows: { call: (tx) => store.countOpenRunsOfWorkflows(tx), answer: [] },
@@ -674,6 +676,17 @@ describe('no function reaches a row of another area', () => {
         expect((await store.doorRunOfCase(tx, grant, 'letter 1'))?.runId).toBe('door-run')
         expect(await store.makerOfDoorRun(tx, 'door-run')).toBe('maker')
         expect(await store.listOverdueDoorRuns(tx, new Date('2030-01-01'))).toEqual([{ runId: 'door-run', agent: 'booker' }])
+        // what the Console shows of it: which runs are its own, and how it used the door
+        expect(await store.listDoorOfRuns(tx, ['door-run', ids.runId, 'no-such-run'])).toEqual([{ runId: 'door-run', agent: 'booker', namedCase: true }])
+        expect(await store.listDoorOfRuns(tx, [])).toEqual([])
+        expect(await store.openDoorRun(tx, { ...grant, key: null, runId: 'bare-run', caseId: 'bare-case', releaseId: ids.releaseId, accessKey: 'key-of-agent', at, deadlineAt: null })).toMatchObject({ isNew: true, run: { namedCase: false } })
+        expect(await store.openDoorRun(tx, { ...grant, key: 'letter 2', runId: 'second-run', caseId: 'second-case', releaseId: ids.releaseId, accessKey: 'key-of-agent', at, deadlineAt: null })).toMatchObject({ isNew: true, run: { namedCase: true } })
+        // three runs, and one of them is a call without a case
+        expect(await store.countDoorUse(tx, { now: at, since: at })).toEqual([{ package: 'refunds', agent: 'booker', keys: 1, runs: 3, runsWithoutCase: 1 }])
+        // a key that is over or revoked opens nothing, and runs from before the time asked for are not counted
+        expect(await store.countDoorUse(tx, { now: new Date('2027-01-01'), since: new Date(at.getTime() + 1) })).toEqual([])
+        expect(await store.revokeAccessKey(tx, 'key-of-agent', { by: 'maker', at })).toBeTruthy()
+        expect(await store.countDoorUse(tx, { now: at, since: at })).toEqual([{ package: 'refunds', agent: 'booker', keys: 0, runs: 3, runsWithoutCase: 1 }])
         await store.addObservation(tx, { id: 'seen-by-door', runId: 'door-run', tool: { kind: 'read', id: 'get-invoice' }, input: {}, forPerson: null, at, version: null, digest: 'd', kept: { digest: 'd', size: 1, keyId: null, until: at } })
         expect(await store.listSeenByRun(tx, 'door-run', 10)).toEqual(['seen-by-door'])
         // what was read and is not kept any more is nothing that an action can rest on

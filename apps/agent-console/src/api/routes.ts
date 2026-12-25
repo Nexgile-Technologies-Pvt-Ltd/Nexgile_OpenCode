@@ -486,7 +486,12 @@ export interface ApiRoutes {
         packageTitle: string
         id: string
         title: string
-        level: "native"
+        level: "native" | "governed"
+        door: {
+          keys: number
+          runs: number
+          runsWithoutCase: number
+        } | null
         release: {
           id: string
           version: string
@@ -539,7 +544,12 @@ export interface ApiRoutes {
         packageTitle: string
         id: string
         title: string
-        level: "native"
+        level: "native" | "governed"
+        door: {
+          keys: number
+          runs: number
+          runsWithoutCase: number
+        } | null
         release: {
           id: string
           version: string
@@ -1606,6 +1616,10 @@ export interface ApiRoutes {
           since: string
           until: string
         }>
+        door: {
+          agent: string
+          namedCase: boolean
+        } | null
       }>
       next: string | null
     }
@@ -1642,6 +1656,10 @@ export interface ApiRoutes {
         since: string
         until: string
       }>
+      door: {
+        agent: string
+        namedCase: boolean
+      } | null
       release: {
         version: string
         digest: string

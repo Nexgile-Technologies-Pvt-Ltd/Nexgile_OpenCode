@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { textsOf } from '../../i18n/index.ts'
-import { actionsText, approvalCondition, canEnd, coveredBy, dollarsIn, effectOf, limitText, stopCommand, toolSentences, usedText, type Limit, type OpenStop, type StopTarget, type Tool } from '../words.ts'
+import { actionsText, approvalCondition, canEnd, coveredBy, dollarsIn, doorLine, doorWords, effectOf, limitText, NOT_GIVEN, stopCommand, toolSentences, usedText, type Limit, type OpenStop, type StopTarget, type Tool } from '../words.ts'
 
 const en = textsOf('en')
 const de = textsOf('de')
@@ -85,3 +85,37 @@ test('the actions that were at work: how many, and what became of each', () => {
   expect(actionsText(en, { running: 1, done: 2, failed: 0, unknown: 1 })).toEqual({ summary: '4 actions were at work when the stop came:', ends: ['1 is still running', '2 were done', '1 ended without anybody knowing how'], isRunning: true })
   expect(actionsText(en, { running: 0, done: 0, failed: 1, unknown: 0 })).toEqual({ summary: '1 action was at work when the stop came:', ends: ['1 failed: nothing happened'], isRunning: false })
 })
+
+test('the open door of an agent of another kit: its keys, how often it came, and what calls without a case mean', () => {
+  expect(doorWords(en, { keys: 1, runs: 3, runsWithoutCase: 0 })).toEqual({ keys: '1 access key opens the door for it now.', runs: 'It began 3 runs through the door in the last 24 hours.', noCase: null })
+  expect(doorWords(en, { keys: 2, runs: 1, runsWithoutCase: 1 })).toEqual({
+    keys: '2 access keys open the door for it now.',
+    runs: 'It began 1 run through the door in the last 24 hours.',
+    noCase: {
+      title: '1 call in the last 24 hours named no case',
+      more: 'Each such call is a case of its own. Limits for a case do not hold for it, and its action is not checked against what the agent read before. Limits for the agent and for a day still hold. The program around the agent has to send the header Nexgile-Case with each request.',
+    },
+  })
+  // nothing is valid and nothing came: it says so, and not "0 keys"
+  expect(doorWords(en, { keys: 0, runs: 0, runsWithoutCase: 0 })).toEqual({ keys: 'No access key of it is valid now, so nothing of it comes in.', runs: 'It did not come through the door in the last 24 hours.', noCase: null })
+  expect(doorWords(de, { keys: 1, runs: 2000, runsWithoutCase: 1500 })).toMatchObject({ keys: '1 Zugangsschlüssel öffnet ihm jetzt die Tür.', runs: 'Er hat in den letzten 24 Stunden 2.000 Läufe durch die Tür begonnen.', noCase: { title: '1.500 Aufrufe in den letzten 24 Stunden haben keinen Fall genannt' } })
+})
+
+test('the line of the list for the open door says the calls without a case only when there are some', () => {
+  expect(doorLine(en, { keys: 1, runs: 1, runsWithoutCase: 0 })).toBe('1 run through the open door in 24 hours')
+  expect(doorLine(en, { keys: 1, runs: 12, runsWithoutCase: 5 })).toBe('12 runs through the open door in 24 hours · 5 of them without a case')
+  expect(doorLine(de, { keys: 0, runs: 0, runsWithoutCase: 0 })).toBe('0 Läufe durch die offene Tür in 24 Stunden')
+})
+
+test('what the governed level does not give has a sentence in each language, and none twice', () => {
+  for (const texts of [en, de]) {
+    const said = NOT_GIVEN.map((key) => texts.t(key))
+    expect(new Set(said).size).toBe(6)
+    for (const sentence of said) expect(sentence.length).toBeGreaterThan(40)
+  }
+  // the three things that the plan names first: its model, restarting where it stopped, and the case that its program names
+  expect(en.t('agents.door.not.model')).toContain('does not see its model')
+  expect(en.t('agents.door.not.steps')).toContain('nothing goes on where it stopped')
+  expect(en.t('agents.door.not.case')).toContain('believes the case that the program names')
+})
+

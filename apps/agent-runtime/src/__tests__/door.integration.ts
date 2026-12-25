@@ -351,3 +351,53 @@ describe('what holds an outside agent back', () => {
     expect((await t.owner`select count(*)::int as n from runs where area_id = 'sales'`) as Array<{ n: number }>).toEqual([{ n: 0 }])
   })
 })
+
+describe('what the Console is told about it', () => {
+  const agentsOf = async (area: string) => (await call(program, operator, 'GET', `/api/v1/areas/${area}/agents`)).body.agents as Array<{ id: string; level: string; door: { keys: number; runs: number; runsWithoutCase: number } | null }>
+  /** What the database has of the runs of the door, counted by hand. */
+  const counted = async (): Promise<{ runs: number; bare: number; keys: number }> =>
+    ((await t.owner`
+      select count(*)::int as runs, count(*) filter (where not door_case)::int as bare, (select count(*)::int from access_keys where area_id = 'finance' and role = 'agent' and revoked_at is null and ends_at > now()) as keys
+      from runs where area_id = 'finance' and door_agent = 'refund-clerk'`) as Array<{ runs: number; bare: number; keys: number }>)[0]!
+
+  test('the agent is "governed", with its keys that are valid and how often it came without a case id', async () => {
+    const before = await counted()
+    // two calls of a program that names no case, and one case with two calls
+    const bare = await agent(null)
+    expect((await bare.call('get-invoice', { invoiceId: 'inv-11' })).state).toBe('done')
+    expect((await bare.call('get-invoice', { invoiceId: 'inv-11' })).state).toBe('done')
+    const named = await agent('letter 90')
+    expect((await named.call('get-invoice', { invoiceId: 'inv-11' })).state).toBe('done')
+    expect((await named.call('get-invoice', { invoiceId: 'inv-12' })).state).toBe('done')
+    const now = await counted()
+    expect([now.runs - before.runs, now.bare - before.bare]).toEqual([3, 2])
+
+    const [clerk] = await agentsOf('finance')
+    // the keys of the tests above that were revoked do not count
+    expect(now.keys).toBeGreaterThan(0)
+    expect(clerk).toMatchObject({ id: 'refund-clerk', level: 'governed', door: { keys: now.keys, runs: now.runs, runsWithoutCase: now.bare } })
+    const one = (await call(program, auditor, 'GET', '/api/v1/areas/finance/agents/refund-clerk/refund-clerk')).body.agent
+    expect([one.level, one.door]).toEqual(['governed', { keys: now.keys, runs: now.runs, runsWithoutCase: now.bare }])
+  })
+
+  test('a run of the door is marked in the list and on its own, with whether the agent named a case', async () => {
+    const { runs } = (await call(program, auditor, 'GET', '/api/v1/areas/finance/runs?limit=200')).body as { runs: Array<{ id: string; caseKey: string; door: { agent: string; namedCase: boolean } | null }> }
+    const rows = (await t.owner`select id, door_case as named from runs where area_id = 'finance' order by id`) as Array<{ id: string; named: boolean }>
+    expect(runs.map(({ id, door }) => [id, door]).sort()).toEqual(rows.map(({ id, named }) => [id, { agent: 'refund-clerk', namedCase: named }]).sort())
+    expect(runs.some(({ door }) => door?.namedCase === false) && runs.some(({ door }) => door?.namedCase === true)).toBe(true)
+    const bare = runs.find(({ door }) => door?.namedCase === false)!
+    expect((await call(program, auditor, 'GET', `/api/v1/areas/finance/runs/${bare.id}`)).body).toMatchObject({ id: bare.id, caseKey: `call ${bare.id}`, door: { agent: 'refund-clerk', namedCase: false } })
+    const named = runs.find(({ caseKey }) => caseKey === 'letter 90')!
+    expect((await call(program, auditor, 'GET', `/api/v1/areas/finance/runs/${named.id}`)).body).toMatchObject({ door: { agent: 'refund-clerk', namedCase: true } })
+  })
+
+  test('a key that is revoked counts no more, and what came through the door before is still told', async () => {
+    const made = await call(program, administrator, 'POST', '/api/v1/areas/finance/access-keys', { name: 'A key for one moment', role: 'agent', agent: GRANT, endsAt: new Date(Date.now() + 86_400_000).toISOString() })
+    const { keys, runs } = await counted()
+    expect((await agentsOf('finance'))[0]!.door!.keys).toBe(keys)
+    expect((await call(program, administrator, 'DELETE', `/api/v1/areas/finance/access-keys/${made.body.id}`)).status).toBe(204)
+    expect((await agentsOf('finance'))[0]).toMatchObject({ level: 'governed', door: { keys: keys - 1, runs } })
+    // a key whose last day is over: the clock of the database is not moved here, so the store's own test has it (areas.integration.ts)
+  })
+})
+

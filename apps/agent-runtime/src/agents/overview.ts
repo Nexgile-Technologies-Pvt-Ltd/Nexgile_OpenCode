@@ -3,7 +3,7 @@ import { needsOf, type ShownIdentity } from '@nexgile/agent-runtime/identity'
 import { dayOf } from '@nexgile/agent-runtime/ledger'
 import type { ModelSettings } from '@nexgile/agent-runtime/models'
 import type { OpenStop } from '@nexgile/agent-runtime/stops'
-import { type AreaTx, type Cost, type Costs, countOpenRunsOfWorkflows, countUnknownOfAgents, getArea, sumCosts } from '@nexgile/agent-runtime/store'
+import { type AreaTx, type Cost, type Costs, countDoorUse, countOpenRunsOfWorkflows, countUnknownOfAgents, type DoorUse, getArea, sumCosts } from '@nexgile/agent-runtime/store'
 import { type Action, toolOf } from '@nexgile/agent-spec/schema'
 import type { Runtime } from '../runtime.ts'
 import { type AgentInUse, agentsInUse } from './in-use.ts'
@@ -44,7 +44,15 @@ export interface AgentOverview {
   /** Of each of its workflows, by the id. */
   openRuns: ReadonlyMap<string, number>
   problems: AgentProblem[]
+  /**
+   * A program of another kit works as this agent through the open door (ADK-7): it has a key that is valid now, or it came in the last
+   * 24 hours. Null: it is an agent of this Runtime alone.
+   */
+  door: Pick<DoorUse, 'keys' | 'runs' | 'runsWithoutCase'> | null
 }
+
+/** How far back the use of the open door is counted. */
+export const DOOR_USE_MS = 24 * 3_600_000
 
 export interface AreaOverview {
   timeZone: string
@@ -104,6 +112,7 @@ interface Numbers {
   open: Map<string, number>
   unknown: Map<string, number>
   limits: UsedLimits
+  door: Map<string, DoorUse>
 }
 
 async function numbersOf(tx: AreaTx, now: Date): Promise<Numbers> {
@@ -115,6 +124,7 @@ async function numbersOf(tx: AreaTx, now: Date): Promise<Numbers> {
     open: new Map((await countOpenRunsOfWorkflows(tx)).map((row) => [keyOf(row.package, row.workflow), row.open])),
     unknown: new Map((await countUnknownOfAgents(tx)).map((row) => [keyOf(row.package, row.agent), row.unknown])),
     limits: await readUsedLimits(tx, now, timeZone),
+    door: new Map((await countDoorUse(tx, { now, since: new Date(now.getTime() - DOOR_USE_MS) })).map((row) => [keyOf(row.package, row.agent), row])),
   }
 }
 
@@ -161,11 +171,13 @@ export async function overviewOf(runtime: Pick<Runtime, 'store' | 'releases' | '
     agents: agents.map((one) => {
       const key = keyOf(one.release.package, one.agent.id)
       const identity = answering.get(key) ?? null
+      const door = numbers.door.get(key)
       return {
         one, identity, ...stoppedBy(one, stops, models, identity?.connections),
         today: costs.get(key) ?? NOTHING,
         openRuns: new Map(one.workflows.map(({ id }) => [id, numbers.open.get(keyOf(one.release.package, id)) ?? 0])),
         problems: problemsOf(one, identity),
+        door: door ? { keys: door.keys, runs: door.runs, runsWithoutCase: door.runsWithoutCase } : null,
       }
     }),
   }

@@ -3870,7 +3870,35 @@
                           "level": {
                             "type": "string",
                             "enum": [
-                              "native"
+                              "native",
+                              "governed"
+                            ]
+                          },
+                          "door": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "keys": {
+                                    "type": "number"
+                                  },
+                                  "runs": {
+                                    "type": "number"
+                                  },
+                                  "runsWithoutCase": {
+                                    "type": "number"
+                                  }
+                                },
+                                "required": [
+                                  "keys",
+                                  "runs",
+                                  "runsWithoutCase"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
                             ]
                           },
                           "release": {
@@ -4022,6 +4050,7 @@
                           "id",
                           "title",
                           "level",
+                          "door",
                           "release",
                           "workflows",
                           "sponsor",
@@ -4222,7 +4251,35 @@
                         "level": {
                           "type": "string",
                           "enum": [
-                            "native"
+                            "native",
+                            "governed"
+                          ]
+                        },
+                        "door": {
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "keys": {
+                                  "type": "number"
+                                },
+                                "runs": {
+                                  "type": "number"
+                                },
+                                "runsWithoutCase": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "keys",
+                                "runs",
+                                "runsWithoutCase"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "null"
+                            }
                           ]
                         },
                         "release": {
@@ -4826,6 +4883,7 @@
                         "id",
                         "title",
                         "level",
+                        "door",
                         "release",
                         "workflows",
                         "sponsor",
@@ -12974,6 +13032,32 @@
                               ],
                               "additionalProperties": false
                             }
+                          },
+                          "door": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "agent": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 200,
+                                    "pattern": "^\\P{Cc}*$"
+                                  },
+                                  "namedCase": {
+                                    "type": "boolean"
+                                  }
+                                },
+                                "required": [
+                                  "agent",
+                                  "namedCase"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           }
                         },
                         "required": [
@@ -12988,7 +13072,8 @@
                           "endedAt",
                           "deadlineAt",
                           "costUsd",
-                          "waitsFor"
+                          "waitsFor",
+                          "door"
                         ],
                         "additionalProperties": false
                       }
@@ -13265,6 +13350,32 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "door": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "agent": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200,
+                              "pattern": "^\\P{Cc}*$"
+                            },
+                            "namedCase": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "agent",
+                            "namedCase"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "release": {
                       "type": "object",
@@ -13585,6 +13696,7 @@
                     "deadlineAt",
                     "costUsd",
                     "waitsFor",
+                    "door",
                     "release",
                     "parentRunId",
                     "children",

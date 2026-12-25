@@ -16,7 +16,7 @@ import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { Page } from '../../ui/Page.tsx'
 import { dayIn } from '../../ui/time.ts'
-import { approvalCondition, dollarsIn, limitText, toolSentences, usedText, type Agent, type Limit, type Problem, type StopTarget, type Tool } from '../words.ts'
+import { approvalCondition, dollarsIn, doorWords, limitText, NOT_GIVEN, toolSentences, usedText, type Agent, type Limit, type Problem, type StopTarget, type Tool } from '../words.ts'
 import { AgentState } from './AgentList.tsx'
 import { StopButton } from './StopButton.tsx'
 import { maySetStops, StopsThatHold, useStops } from './StopsThatHold.tsx'
@@ -51,6 +51,7 @@ export function AgentPage({ area, me, package: name, id }: { area: AreaOfMe; me:
             </Section>
           )}
           <Head agent={agent} />
+          {agent.door && <Door door={agent.door} />}
           {agent.problems.length > 0 && <Problems area={area.id} problems={agent.problems} />}
           <May agent={agent} />
           <Where area={area.id} agent={agent} />
@@ -98,7 +99,7 @@ function Head({ agent }: { agent: Agent }) {
     ['agents.head.sponsor', sponsor ? visible(sponsor.name) + (until ? ` · ${t('agents.until', { day: dayIn(language, until) })}` : '') : t('agents.sponsor.none')],
     ['agents.head.today', `${t('agents.today.runs', { count: today.runs })} · ${t('agents.today.cost', { amount: dollarsIn(language, today.costUsd) })}${today.callsWithoutPrice > 0 ? ` · ${t('agents.today.noPrice', { count: today.callsWithoutPrice })}` : ''}`],
     ['agents.head.release', `${visible(agent.packageTitle)} ${agent.release.version}${agent.release.isActive ? '' : ` · ${t('agents.release.old')}`}`],
-    ['agents.head.level', t('agents.level.native.more')],
+    ['agents.head.level', t(agent.level === 'governed' ? 'agents.level.governed.more' : 'agents.level.native.more')],
     ['agents.head.model', model.name === null ? t('agents.model.none', { role: model.role }) : `${visible(model.name)} (${visible(model.connection ?? '')})`],
     ['agents.head.step', t('agents.step', { amount: step.money.amount, currency: step.money.currency, calls: step.modelCalls })],
   ]
@@ -117,6 +118,35 @@ function Head({ agent }: { agent: Agent }) {
         ))}
       </dl>
     </section>
+  )
+}
+
+/** Of an agent of another kit: how it comes in, and what nobody should expect of this level. */
+function Door({ door }: { door: NonNullable<Agent['door']> }) {
+  const texts = useTexts()
+  const { t } = texts
+  const { keys, runs, noCase } = doorWords(texts, door)
+  return (
+    <Section title={t('agents.door')}>
+      <p className="break-words">
+        {keys} {runs}
+      </p>
+      {noCase && (
+        <div className="mt-3">
+          <Notice title={noCase.title}>
+            <p>{noCase.more}</p>
+          </Notice>
+        </div>
+      )}
+      <h3 className="mt-4 font-medium">{t('agents.door.not')}</h3>
+      <ul className="mt-1 list-disc space-y-1 pl-5 text-label">
+        {NOT_GIVEN.map((key) => (
+          <li key={key} className="break-words">
+            {t(key)}
+          </li>
+        ))}
+      </ul>
+    </Section>
   )
 }
 

@@ -42,8 +42,10 @@ describe('the list', () => {
       {
         id: waits, caseKey: 'INV-2', package: 'refunds', workflow: 'refund', state: 'running', startedBy: { kind: 'api', id: who.key.id, name: 'auditor of finance' }, isTest: false, createdAt: expect.any(String), endedAt: null, deadlineAt: null, costUsd: '0',
         waitsFor: [{ about: 'approval', id: 'approval of 2', role: 'finance-lead', people: [], since: at.toISOString(), until: until.toISOString() }],
+        // no run of an agent of another kit (ADK-7); door.integration.ts has those
+        door: null,
       },
-      { id: done, caseKey: 'INV-1', package: 'refunds', workflow: 'refund', state: 'done', startedBy: { kind: 'person', id: who.operator.id, name: 'operator' }, isTest: false, createdAt: expect.any(String), endedAt: expect.any(String), deadlineAt: null, costUsd: '0', waitsFor: [] },
+      { id: done, caseKey: 'INV-1', package: 'refunds', workflow: 'refund', state: 'done', startedBy: { kind: 'person', id: who.operator.id, name: 'operator' }, isTest: false, createdAt: expect.any(String), endedAt: expect.any(String), deadlineAt: null, costUsd: '0', waitsFor: [], door: null },
     ])
     // neither what came in nor the title of the approval is in the list
     expect(JSON.stringify(body)).not.toContain('Ada')

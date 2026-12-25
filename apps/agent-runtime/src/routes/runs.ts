@@ -5,7 +5,7 @@
  * to those of `VALUES_FOR` (`src/runs/may-see.ts`): for all others the server empties them before they leave, so no page has to hide anything.
  */
 import { exportRecords, verifyRecord } from '@nexgile/agent-runtime/record'
-import { getRunFacts, listRuns, listWaitsFor, namesOfIds, ROLES, searchRuns, type AreaTx, type RunSummary, type RunWaitsFor } from '@nexgile/agent-runtime/store'
+import { getRunFacts, listDoorOfRuns, listRuns, listWaitsFor, namesOfIds, ROLES, searchRuns, type AreaTx, type RunSummary, type RunWaitsFor } from '@nexgile/agent-runtime/store'
 import { whoAskedWhom } from '@nexgile/agent-runtime/teams'
 import { z } from 'zod'
 import { HttpError } from '../http/errors.ts'
@@ -39,6 +39,11 @@ const Run = z.object({
   costUsd: z.string(),
   /** Whom it waits for now. `role`: whoever has it; `people`: these persons. */
   waitsFor: z.array(z.object({ about: z.enum(['approval', 'question']), id: Id, role: z.string().nullable(), people: z.array(z.string()), since: Time, until: Time })),
+  /**
+   * The run of an agent of another kit, which works through the open door (docs/agents/open-door.md): it has no steps, only the calls of
+   * the agent. `namedCase` false: the agent named no case, so the run is one call, and limits for a case do not hold for it.
+   */
+  door: z.object({ agent: Id, namedCase: z.boolean() }).nullable(),
 })
 
 /** Runs with the names of those who started them and of those they wait for. */
@@ -47,10 +52,11 @@ async function described(tx: AreaTx, runs: readonly RunSummary[]): Promise<Array
   const starters = (kind: string): string[] => runs.filter(({ startedBy }) => startedBy.kind === kind).map(({ startedBy }) => startedBy.id)
   const names = await namesOfIds(tx, { people: [...new Set([...starters('person'), ...waits.flatMap(({ people }) => people)])], keys: [...new Set(starters('api'))] })
   const byRun = Map.groupBy(waits, ({ runId }) => runId)
+  const doors = new Map((await listDoorOfRuns(tx, runs.map(({ id }) => id))).map(({ runId, agent, namedCase }) => [runId, { agent, namedCase }]))
   return runs.map((run) => {
     const { id, caseKey, package: pack, workflow, state, startedBy, isTest, createdAt, endedAt, deadlineAt, costUsd } = run
     const name = startedBy.kind === 'person' ? names.people[startedBy.id] : startedBy.kind === 'api' ? names.keys[startedBy.id] : undefined
-    return { id, caseKey, package: pack, workflow, state, startedBy: { ...startedBy, name: name ?? null }, isTest, createdAt, endedAt, deadlineAt, costUsd, waitsFor: (byRun.get(id) ?? []).flatMap((wait) => whom(wait, names.people)) }
+    return { id, caseKey, package: pack, workflow, state, startedBy: { ...startedBy, name: name ?? null }, isTest, createdAt, endedAt, deadlineAt, costUsd, waitsFor: (byRun.get(id) ?? []).flatMap((wait) => whom(wait, names.people)), door: doors.get(id) ?? null }
   })
 }
 

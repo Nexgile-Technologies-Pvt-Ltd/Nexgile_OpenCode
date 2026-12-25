@@ -55,7 +55,7 @@ async function stopped<T>(stop: { covers: 'agent' | 'workflow' | 'tool' | 'conne
 
 test('an agent is shown with who answers for it, where it works and what it may do', async () => {
   expect(await agents()).toMatchObject([
-    { package: 'bookings', packageTitle: 'Bookings', id: 'refund-booker', title: 'Books refunds', level: 'native', release: { id: releaseId, isActive: true }, workflows: [{ id: 'mail', title: 'Refund by mail' }, { id: 'phone' }, { id: 'shop' }], sponsor: null, until: null, state: 'active', stops: [], openRuns: 0, problems: ['no_sponsor'] },
+    { package: 'bookings', packageTitle: 'Bookings', id: 'refund-booker', title: 'Books refunds', level: 'native', door: null, release: { id: releaseId, isActive: true }, workflows: [{ id: 'mail', title: 'Refund by mail' }, { id: 'phone' }, { id: 'shop' }], sponsor: null, until: null, state: 'active', stops: [], openRuns: 0, problems: ['no_sponsor'] },
     { id: 'letter-reader', workflows: [{ id: 'refund' }], problems: ['no_sponsor'] },
   ])
   await answersFor('refund-booker')

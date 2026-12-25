@@ -207,7 +207,7 @@ describe('an action that is done once for each case (#1465)', () => {
     for (const _ of [1, 2]) {
       expect(await w.door.call(CLERK, { tool: 'book-refund', input: refund('inv-1', '10.00'), caseId: null })).toEqual({ state: 'refused', code: 'bad_input', message: NEEDS_CASE })
     }
-    expect(NEEDS_CASE).toBe('This is done once for each case, and this call names no case. Nothing has happened. The program that calls these tools has to send the id of the case with each request.')
+    expect(NEEDS_CASE).toBe('This is done once for each case, and this call names no case. This call did nothing. The program that calls these tools has to send the id of the case with each request.')
     // no run began, and the gateway was not asked: nothing is there that a second call could double
     expect(w.runs.runs).toEqual([])
     expect(w.gateway.requests).toEqual([])
@@ -305,7 +305,7 @@ describe('a case', () => {
   test('no program of the customer is there that does it: nothing happened, and a yes of a person holds until one is', async () => {
     const w = world()
     const act = w.gateway.act.bind(w.gateway)
-    const nobody = { state: 'failed', code: 'no_worker', message: 'The program of the customer that does this is not there now. Nothing has happened. Ask again later with the same input.' } as const
+    const nobody = { state: 'failed', code: 'no_worker', message: 'The program of the customer that does this is not there now. This call did nothing. Ask again later with the same input.' } as const
     let isThere = false
     w.gateway.act = async (request, signal) => (isThere ? act(request, signal) : { kind: 'needs_worker', waitId: 'w-1' })
     const call = { tool: 'book-refund', input: refund('inv-1', '700.00'), caseId: null }

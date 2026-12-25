@@ -4,7 +4,7 @@ Your company has agents that were made with LangGraph, with the Microsoft Agent 
 
 The door is a server of the Model Context Protocol (MCP). Every kit that has an MCP client can use it.
 
-> **Not there yet:** the small example agents for the two kits and the page of the Console that shows the level come with the next parts of ADK-7 (#1421). The door itself, the key of such an agent and its runs are there.
+> **Not there yet:** the small example agents for the two kits come with the next part of ADK-7 (#1421). The door itself, the key of such an agent, its runs and the pages of the Console are there.
 
 ## Two levels
 
@@ -96,7 +96,7 @@ Each answer of a tool has a `state`, as text and as structured content:
 | `done` | It is done, or it was done before with the same input. `output` is the result | Go on |
 | `waits_for_approval` | A person has to say yes first. Nothing has happened. `approvalId` names the request | Ask later with the tool `state_of_approval`. When the person has said yes, that call does the action and gives its result |
 | `refused` | A rule says no, and this call did nothing: `code` and `message` say which rule, such as `over_limit`, `stopped`, `data_changed` | Do not try it another way. Tell a person |
-| `needs_access` | An account that the call needs is not connected. Nothing has happened | Ask again later with the same input |
+| `needs_access` | An account that the call needs is not connected. This call has done nothing yet | Ask again later with the same input |
 | `failed` | This call did nothing. `code` and `message` say why | You may ask again |
 | `not_known_yet` | The Runtime could not check now, for example because its database did not answer. This call did nothing, or nobody looked at what it did. **An earlier call for the same may have done it** | Do not tell anybody that it did not happen. Ask for the same again later: it is done at most once, and that call says how it stands |
 | `unknown` | The call left and no answer came. Nobody can say yet whether it happened. A person looks at it | Do not try it another way. Ask for the same again later to hear how it ended: nothing is sent a second time |
@@ -108,6 +108,18 @@ Only `done` says that something happened, and only `failed` and `refused` say th
 **The same call again does nothing twice.** The same tool with the same input in the same case is the same request, however often it comes and in whatever order its fields stand. So when your kit gives up after its own timeout and tries again, the action is done once and both calls get the same answer.
 
 Ask for the state of an approval once a minute at most. People take hours.
+
+## In the Console
+
+Operators see a governed agent where they see every agent, on the page [Agents](console.md#agents):
+
+- The list and the page of the agent say **governed** in place of **native**, as long as a key of the agent is valid, and for 24 hours after it last began a run through the door.
+- The page of the agent has the part "The open door": how many keys open the door for it now, how many runs it began in the last 24 hours, and the list "What this level does not give".
+- When calls came without a case id, the list and the page say how many, and that limits for a case do not hold for them.
+- On the page [Runs](console.md#runs), a run of the door is marked "open door", or "open door, one call without a case". The page of the run shows the reads and actions of the agent and says that it has no steps.
+- The stop button of the agent is the same as for every agent.
+
+The API has the same: `level` and `door` of an agent in `GET /api/v1/areas/<area>/agents`, and `door` of a run in `GET /api/v1/areas/<area>/runs`.
 
 ## Stops
 

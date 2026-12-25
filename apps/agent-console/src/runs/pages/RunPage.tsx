@@ -11,6 +11,7 @@ import { useAnswer, useConsole, useNow, useTexts } from '../../state/console.tsx
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
+import { visible } from '../../ui/outside.ts'
 import { Page } from '../../ui/Page.tsx'
 import { agoIn, momentIn } from '../../ui/time.ts'
 import { OVER, RunFollower, type Followed } from '../follow.ts'
@@ -144,7 +145,9 @@ function Head({ area, run, times }: { area: string; run: Run; times: Times }) {
   const now = useNow()
   const { startedBy, release, names } = run
   const starter = startedBy.kind === 'workflow' ? <Link to={areaPath(area, 'runs', startedBy.id)} className="underline underline-offset-2">{t('runs.head.otherRun')}</Link> : (startedBy.name ?? startedBy.id)
-  const isQuiet = run.state === 'running' && run.lastEventAt !== null && now - Date.parse(run.lastEventAt) > QUIET_MS
+  // a run of the open door is quiet whenever its agent outside does not ask: that is no sign of trouble
+  const isQuiet = run.state === 'running' && !run.door && run.lastEventAt !== null && now - Date.parse(run.lastEventAt) > QUIET_MS
+  const agentName = run.door ? visible(names.agents[run.door.agent] ?? run.door.agent) : ''
   const facts: Array<[TextKey, React.ReactNode] | null> = [
     ['runs.head.state', <StateMark state={run.state} />],
     ['runs.head.workflow', `${names.workflows[run.workflow] ?? run.workflow} (${run.package} ${release.version})`],
@@ -196,6 +199,7 @@ function Head({ area, run, times }: { area: string; run: Run; times: Times }) {
       <div className="mt-3 max-w-3xl space-y-3">
         <Waits waitsFor={run.waitsFor} since={times.moment} />
         {run.isTest && <Notice>{t('runs.head.test')}</Notice>}
+        {run.door && <Notice title={t(run.door.namedCase ? 'runs.head.door' : 'runs.head.door.noCase')}>{t(run.door.namedCase ? 'runs.head.door.more' : 'runs.head.door.noCase.more', { agent: agentName })}</Notice>}
         {isQuiet && <Notice title={t('runs.head.quiet', { at: times.moment(run.lastEventAt!), ago: agoIn(language, now - Date.parse(run.lastEventAt!)) })}>{t('runs.head.quiet.more')}</Notice>}
         {run.values !== 'shown' && !run.recordDeleted && <Notice>{t(run.values === 'hidden' ? 'runs.head.hidden' : 'runs.head.deleted')}</Notice>}
         <WhyNotAgain area={area} run={run} now={now} times={times} />

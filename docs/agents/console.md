@@ -29,6 +29,8 @@ The address says which area and which page are open, `<address>/areas/<area>/<pa
 
 The page **Runs** (`areas/<area>/runs`) lists the runs of the area, the newest first: the case, its state, whom it waits for, when it began and what its models cost. The search finds the beginning of a case, a whole receipt, or the whole number of a run. It stands in the address, so a link comes to the same list.
 
+A run of an agent of another kit is marked "open door" in the list, and "open door, one call without a case" when its program named no case. Such a case is called `call` and the number of its run. The page of the run says the same above its depths. It has no steps: it holds the reads and actions that the agent asked for.
+
 One run (`runs/<run>`) has four depths, each with an address of its own:
 
 | Depth | Shows |
@@ -76,6 +78,8 @@ It happens once, also after a double click, in two tabs, or when the connection 
 The page **Agents** (`areas/<area>/agents`), for operators, auditors, builders and administrators, lists the agents of the area: who answers for each, whether a stop holds it, how many runs it had today and what they cost, and what is wrong with it. The search finds a name, a package or a person, and stands in the address. Above the list stands everything that is stopped now. [agents.md](agents.md) says what each word and number means.
 
 One agent (`agents/<package>/<agent>`) shows what it may do, in sentences made from the package and never by a model: what each tool changes, what takes that back, who has to say yes, and how much of each limit is used. Below stand its workflows and its last actions.
+
+Each agent has a **level**. **Native**: it runs in this Runtime. **Governed**: a program that was built with another kit works as this agent through the [open door](open-door.md). An agent is shown as governed while an access key of the role `agent` for it is valid, and for 24 hours after it last began a run through the door. The list then says how many runs it began through the door in 24 hours. Its page has the part **The open door**: how many keys open the door for it now, how often it came, and the list **What this level does not give**, so that nobody takes a governed agent for a native one. When calls came without a case id, the list and the page say how many, and what that means: each such call is a case of its own, limits for a case do not hold for it, and no action in it is checked against what the agent read before. "Today" counts the calls of models of this Runtime, so it shows no run and no cost of a governed agent.
 
 **Stop** is red and stands at the right of the heading on every page about agents, releases, cost and problems, and on that of an open run, for operators. It needs one click, a reason and one confirmation:
 

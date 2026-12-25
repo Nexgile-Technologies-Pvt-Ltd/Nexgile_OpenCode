@@ -104,3 +104,26 @@ export function actionsText({ t }: Texts, actions: OpenStop['actions']): { summa
   const ends = ([['running', running], ['done', done], ['failed', failed], ['unknown', unknown]] as const).filter(([, count]) => count > 0).map(([end, count]) => t(`agents.stop.actions.${end}`, { count }))
   return { summary: t('agents.stop.actions', { count: all }), ends, isRunning: running > 0 }
 }
+
+/** What the open door does not give to an agent of another kit, as docs/agents/open-door.md says it at length. */
+export const NOT_GIVEN = ['agents.door.not.model', 'agents.door.not.steps', 'agents.door.not.why', 'agents.door.not.outside', 'agents.door.not.case', 'agents.door.not.tests'] as const satisfies readonly TextKey[]
+
+export interface DoorWords {
+  keys: string
+  runs: string
+  /** Calls came without a case id: what that means, for the person who has to tell the people with the other kit. */
+  noCase: { title: string; more: string } | null
+}
+
+/** How an agent of another kit used the open door, in sentences. */
+export function doorWords({ t }: Texts, door: NonNullable<AgentRow['door']>): DoorWords {
+  return {
+    keys: door.keys === 0 ? t('agents.door.keys.none') : t('agents.door.keys', { count: door.keys }),
+    runs: door.runs === 0 ? t('agents.door.runs.none') : t('agents.door.runs', { count: door.runs }),
+    noCase: door.runsWithoutCase === 0 ? null : { title: t('agents.door.noCase', { count: door.runsWithoutCase }), more: t('agents.door.noCase.more') },
+  }
+}
+
+/** The line of the list for it: `3 runs through the open door in 24 hours · 2 of them without a case`. */
+export const doorLine = ({ t }: Texts, door: NonNullable<AgentRow['door']>): string =>
+  t('agents.door.list', { count: door.runs }) + (door.runsWithoutCase > 0 ? ` · ${t('agents.door.list.noCase', { count: door.runsWithoutCase })}` : '')

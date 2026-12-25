@@ -116,3 +116,38 @@ export async function makerOfDoorRun(tx: AreaTx, runId: string): Promise<string 
   )
   return row?.by ?? null
 }
+
+/** Which of these runs belong to an agent of another kit. `namedCase` false: the agent named no case, and the run is one call. */
+export async function listDoorOfRuns(tx: AreaTx, runIds: readonly string[]): Promise<Array<{ runId: string; agent: string; namedCase: boolean }>> {
+  if (runIds.length === 0) return []
+  return all(
+    await sqlOf(tx)<{ runId: string; agent: string; namedCase: boolean }>`
+      select id as "runId", door_agent as agent, door_case as "namedCase" from runs
+      where area_id = ${tx.area} and id = any(array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb))) and door_agent is not null`,
+  )
+}
+
+export interface DoorUse {
+  package: string
+  agent: string
+  /** Access keys of it that open the door now. */
+  keys: number
+  /** Runs that it began since `since`. A call without a case is a run of its own. */
+  runs: number
+  /** Of these, the calls that named no case. */
+  runsWithoutCase: number
+}
+
+/** The agents of other kits of the area: who has a key now, and what came through the door since `since`. */
+export async function countDoorUse(tx: AreaTx, { now, since }: { now: Date; since: Date }): Promise<DoorUse[]> {
+  return all(
+    await sqlOf(tx)<DoorUse>`
+      select package, agent, sum(keys)::int as keys, sum(runs)::int as runs, sum(bare)::int as "runsWithoutCase" from (
+        select agent ->> 'package' as package, agent ->> 'agent' as agent, 1 as keys, 0 as runs, 0 as bare from access_keys
+        where area_id = ${tx.area} and role = 'agent' and revoked_at is null and ends_at > ${now}
+        union all
+        select package, door_agent, 0, 1, case when door_case then 0 else 1 end from runs
+        where area_id = ${tx.area} and door_agent is not null and created_at >= ${since}
+      ) both_kinds group by package, agent order by package, agent`,
+  )
+}

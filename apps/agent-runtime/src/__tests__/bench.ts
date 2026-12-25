@@ -10,7 +10,7 @@ import { cpSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'no
 import { join } from 'node:path'
 import { workflow } from '@nexgile/agent-runtime/triggers/testing'
 import { deletePersonalData, StoredRunRecord } from '@nexgile/agent-runtime/record'
-import { addApproval, addTrouble, getRun, moveRun } from '@nexgile/agent-runtime/store'
+import { addApproval, addTrouble, getRun, moveRun, revokeAccessKey } from '@nexgile/agent-runtime/store'
 import { startFakeBusiness } from '../../../../infra/dev/fake-business.ts'
 import { startFakeSignIn } from '../../../../infra/dev/fake-sign-in.ts'
 import { CONSOLE_FOLDER } from '../console.ts'
@@ -39,6 +39,8 @@ const areaText = (id: string, at: number): string =>
 
 /** One for each test about agents, with what `bookings` needs: what one test stops, another would see. */
 const BOOKING_AREAS = ['north', 'south', 'east', 'west', 'harbour', 'airport', 'station', 'market', 'bridge', 'island', 'forest', 'river', 'lake', 'hill', 'coast', 'meadow', 'garden', 'valley', 'desert', 'canal', 'tunnel', 'quarry', 'orchard', 'harvest', 'moor', 'heath', 'grove', 'marsh', 'delta', 'glade', 'reef']
+// the areas of the tests of the open door (ADK-7), on a line of their own, so that the next new area of somebody else does not meet them
+BOOKING_AREAS.push('gate', 'ferry')
 const bookingArea = (id: string): string =>
   `  ${id}:\n    name: ${id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n    connections:\n      ledgerly: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n    roles:\n      administrator: { people: [admin@acme.test] }\n`
 
@@ -274,6 +276,29 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
       }
     }
     return { releaseId }
+  },
+  /**
+   * A program of another kit works as `refund-booker` of the package `bookings` through the open door (ADK-7). It gets a key as an
+   * administrator makes one, and makes these calls over HTTP: `{ area, calls: [{ tool, caseId, invoiceId, amount }] }`. `tool` is
+   * `book-refund` when it is left out, or `get-invoice`. A call without `caseId` names no case. `revoke`: afterwards the key is taken back.
+   */
+  async door({ area, calls = [], revoke = false }) {
+    const key = await addKey(program!, area, 'agent', { agent: { package: 'bookings', agent: 'refund-booker', workflow: 'mail' } })
+    const answers: unknown[] = []
+    for (const { tool = 'book-refund', caseId, ...input } of calls as Array<{ tool?: string; caseId?: string; invoiceId: string; amount?: string }>) {
+      const response = await fetch(`${address}/api/v1/door/mcp`, {
+        method: 'POST',
+        headers: { ...key.headers, 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...(caseId === undefined ? {} : { 'nexgile-case': caseId }) },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: tool, arguments: input } }),
+      })
+      const text = await response.text()
+      // one JSON body, or the one event of a stream
+      const message = JSON.parse(response.headers.get('content-type')?.startsWith('text/event-stream') ? text.split('\n').find((line) => line.startsWith('data: '))!.slice(6) : text)
+      if (!message.result) throw new Error(`The door did not answer the call: ${response.status} ${text}`)
+      answers.push(message.result.structuredContent)
+    }
+    if (revoke) await program!.runtime.store.inArea(area, (tx) => revokeAccessKey(tx, key.id, { by: 'test', at: new Date() }))
+    return { answers }
   },
   /** Installed and not active: `BookingOptions`. `asFile`: not installed, but the bytes of the file. */
   async bookingRelease({ area, asFile, ...options }) {
