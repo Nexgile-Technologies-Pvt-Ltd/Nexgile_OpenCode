@@ -33,7 +33,7 @@ describe('tiptap mermaid input helpers', () => {
   it('accepts Mermaid YAML frontmatter before the diagram', () => {
     const source = extractMermaidSource('---\ntitle: Example\n---\ngraph TD\nA-->B')
     expect(source).toBe('---\ntitle: Example\n---\ngraph TD\nA-->B')
-    expect(normalizeMermaidSource(source!)).toBe('graph TD\nA-->B')
+    expect(normalizeMermaidSource(source!)).toBe('graph TD\nA --> B')
   })
 
   it('rejects non-mermaid plain text', () => {

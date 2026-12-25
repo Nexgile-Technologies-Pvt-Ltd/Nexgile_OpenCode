@@ -1,3 +1,5 @@
+import { plainClassDiagram, plainEntityDiagram, plainFlowchart } from './mermaid-flowchart.ts'
+
 const MERMAID_DIAGRAM_PREFIXES = [
   'graph ',
   'flowchart ',
@@ -45,7 +47,16 @@ export function normalizeMermaidSource(code: string): string {
     }
     break
   }
-  return flowchartStatements(lines).join('\n').trimStart()
+  return plainStatements(lines).join('\n').trimStart()
+}
+
+/** The lines with the links and names the renderer knows (`mermaid-flowchart.ts`). */
+function plainStatements(lines: string[]): string[] {
+  const kind = lines[0]?.trim() ?? ''
+  if (/^(?:graph|flowchart)\b/i.test(kind)) return plainFlowchart(flowchartStatements(lines))
+  if (/^classDiagram\b/.test(kind)) return plainClassDiagram(lines)
+  if (/^erDiagram\b/.test(kind)) return plainEntityDiagram(lines)
+  return lines
 }
 
 /**
