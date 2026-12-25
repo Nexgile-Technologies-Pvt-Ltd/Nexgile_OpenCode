@@ -8,16 +8,18 @@
  */
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { DBOS, type DBOSConfig } from '@dbos-inc/dbos-sdk'
+import { DBOSExecutor } from '@dbos-inc/dbos-sdk/internal/dbos-executor'
 import { Client, Pool } from 'pg'
 import { notJson, StepFailed, UnknownProgram, UnknownRun, type DurableContext, type DurableEngine, type Json, type RunState } from '../contracts/index.ts'
+import { Aside } from './aside.ts'
 import { AtWork } from './at-work.ts'
-import { type Activity, Execution, stepKeyOf, stepName, type ExecutionTools } from './execution.ts'
+import { type Activity, Execution, LeftTheMemory, stepKeyOf, stepName, type ExecutionTools } from './execution.ts'
 import { History, undoneBy, type HistoryRecord, type Kept } from './history.ts'
 import { readOpenRuns, type FailedRun, type OpenRun } from './operator.ts'
 import { awayCode, patience, type Patiently } from './outage.ts'
 import { completeSettings, type CompleteSettings, type EngineNotice, type EngineSettings } from './settings.ts'
 import { PROGRAM_ROLE, StoreError } from '../store/index.ts'
-import { EngineTables, LIBRARY_SCHEMA, type Retry } from './tables.ts'
+import { EngineTables, HOLDERS_INDEX, LIBRARY_SCHEMA, PUT_ASIDE, type Retry } from './tables.ts'
 import { Values, type KeptValue } from './values.ts'
 import { Waits } from './waits.ts'
 import { Workers } from './workers.ts'
@@ -55,6 +57,12 @@ export async function migrateEngine(options: { databaseUrl: string }): Promise<v
     for (const [rights, what] of [['usage', 'schema'], ['select, insert, update, delete', 'all tables in schema'], ['usage, select', 'all sequences in schema'], ['execute', 'all functions in schema']]) {
       await lock.query(`grant ${rights} on ${what} ${LIBRARY_SCHEMA} to ${PROGRAM_ROLE}`)
     }
+    // Who holds runs is asked every two seconds. Those that only wait can be a hundred thousand, and nobody holds them
+    const { rows: [index] } = await lock.query<{ valid: boolean }>('select i.indisvalid as valid from pg_index i where i.indexrelid = to_regclass($1)', [`${LIBRARY_SCHEMA}.${HOLDERS_INDEX}`])
+    if (index?.valid !== true) {
+      if (index) await lock.query(`drop index concurrently ${LIBRARY_SCHEMA}.${HOLDERS_INDEX}`)
+      await lock.query(`create index concurrently ${HOLDERS_INDEX} on ${LIBRARY_SCHEMA}.workflow_status (executor_id) where status = 'PENDING' and executor_id <> '${PUT_ASIDE}'`)
+    }
   } finally {
     await lock.end()
   }
@@ -79,8 +87,8 @@ export class PostgresEngine implements DurableEngine {
   /** Runs that wait for a program this process does not know. */
   private readonly unknown = new Map<string, Array<(run: Program) => void>>()
   private readonly executions = new Map<string, Execution>()
-  /** Runs that are at work here, from the first line to the last. */
-  private readonly atHome = new Set<string>()
+  /** Runs that are at work here, from the first line to the last, each with the one time that it is. */
+  private readonly atHome = new Map<string, object>()
   private readonly starting = new Map<string, Promise<unknown>>()
   private readonly closing = new AbortController()
   private readonly pool: Pool
@@ -89,6 +97,7 @@ export class PostgresEngine implements DurableEngine {
   private readonly waits: Waits
   private readonly values: Values
   private readonly workers: Workers
+  private readonly aside: Aside
   private readonly tools: ExecutionTools
   private workflow: ((input: RunInput) => Promise<KeptValue>) | undefined
   /** Runs work outside of any run, also when a step of a run calls the engine. */
@@ -97,7 +106,7 @@ export class PostgresEngine implements DurableEngine {
 
   constructor(settings: EngineSettings) {
     this.settings = completeSettings(settings)
-    const { databaseUrl, role, poolSize, clock, lookEveryMs } = this.settings
+    const { databaseUrl, role, poolSize, clock, lookEveryMs, workerId } = this.settings
     this.pool = new Pool({ connectionString: databaseUrl, max: poolSize, application_name: 'agent-engine', connectionTimeoutMillis: 10_000 })
     this.pool.on('error', () => {})
     this.pool.on('connect', (client) => {
@@ -116,18 +125,30 @@ export class PostgresEngine implements DurableEngine {
     this.patiently = patience(onAway, this.closing.signal)
     this.tables = new EngineTables(this.pool, this.patiently)
     this.values = new Values(this.settings.objects, this.settings.inlineBytes, this.patiently)
-    this.waits = new Waits(this.tables, clock, databaseUrl, lookEveryMs)
+    this.waits = new Waits(this.tables, clock, databaseUrl, lookEveryMs, workerId)
+    const onError = (part: string) => (err: unknown) => {
+      const code = awayCode(err)
+      if (code) onAway(code)
+      else if (this.state === 'open') this.notice({ kind: 'engine_log', level: 'error', message: `${part}: ${errorText(err)}` })
+    }
+    this.aside = new Aside(
+      this.tables,
+      {
+        hold: (atMost) => this.holdStill(atMost),
+        goOn: (runIds) => runIds.forEach((runId) => this.waits.goOn(runId)),
+        leave: (runIds) => runIds.forEach((runId) => this.leave(runId)),
+        takeUp: async (holder) => void (await this.outside(() => DBOS.recoverWorkflows([holder]))),
+      },
+      { workerId, clock, lookEveryMs },
+      onError('aside'),
+    )
     this.workers = new Workers(
       this.tables,
-      { id: this.settings.workerId, codeVersion: this.settings.codeVersion, programs: () => [...this.programs.keys()] },
+      { id: workerId, codeVersion: this.settings.codeVersion, programs: () => [...this.programs.keys()] },
       { beatMs: this.settings.beatEveryMs, deadMs: this.settings.deadAfterMs },
       (workerId) => this.takeOver(workerId),
       () => this.beginAgain(),
-      (err) => {
-        const code = awayCode(err)
-        if (code) onAway(code)
-        else this.notice({ kind: 'engine_log', level: 'error', message: `workers: ${errorText(err)}` })
-      },
+      onError('workers'),
     )
     this.tools = {
       settings: this.settings,
@@ -202,6 +223,7 @@ export class PostgresEngine implements DurableEngine {
     await this.workers.start()
     await this.waits.listen().catch(() => {})
     await DBOS.launch()
+    this.aside.start()
   }
 
   /** Rejects when the engine is not open, or when it could not reach the database for so long that the others take it for gone. */
@@ -220,7 +242,7 @@ export class PostgresEngine implements DurableEngine {
     this.state = 'closed'
     this.closing.abort(new Error('The engine closes'))
     await this.tools.atWork.idle(options.graceMs)
-    await this.workers.stop()
+    await Promise.all([this.workers.stop(), this.aside.stop()])
     try {
       await DBOS.deactivateEventReceivers()
       await this.outside(() => DBOS.recoverWorkflows([this.settings.workerId]))
@@ -271,7 +293,10 @@ export class PostgresEngine implements DurableEngine {
     if (status === null) throw new UnknownRun(input.runId)
     if (OVER.has(status.status)) return 'run_over'
     const value = JSON.stringify(await this.values.keep(input.runId, input.value))
-    return (await this.tables.keepSignal({ ...input, value })) ? 'taken' : 'repeated'
+    const { isNew, isAside } = await this.tables.keepSignal({ ...input, value })
+    // When this fails, the next look at the runs that were put aside finds the signal
+    if (isAside) await this.aside.wake(input.runId).catch(() => {})
+    return isNew ? 'taken' : 'repeated'
   }
 
   async cancel(runId: string, reason: string): Promise<void> {
@@ -316,18 +341,27 @@ export class PostgresEngine implements DurableEngine {
    */
   async activity(runId: string): Promise<Activity | null> {
     this.mustBeOpen()
-    const execution = this.executions.get(runId)
-    const before = execution?.activity() ?? null
+    const look = this.executions.has(runId) ? () => this.executions.get(runId)?.activity() ?? null : () => this.asideActivity(runId)
+    const before = await look()
     if (before === null) return null
     const signals = await this.tables.runsWithSignals([runId])
     if (signals.some(({ name }) => before.waits.some(({ signal }) => signal === name))) return null
-    const now = execution!.activity()
+    const now = await look()
     return now?.state === before.state ? now : null
+  }
+
+  /** The same for a run that was put aside. */
+  private async asideActivity(runId: string): Promise<Activity | null> {
+    const waits = await this.tables.asideWaits(runId)
+    const now = this.settings.clock.now()
+    if (waits === null || waits.some(({ until }) => until !== null && until <= now)) return null
+    return { state: ['aside', ...waits.map(({ key }) => key)].join(), steps: [], waits: waits.map(({ signal, until }) => ({ signal, until })) }
   }
 
   /** The clock was set: waits whose time came end now, and not at the next look. */
   clockWasSet(): void {
     this.waits.lookNow()
+    this.aside.lookNow()
   }
 
   // ---- for the operator
@@ -427,7 +461,7 @@ export class PostgresEngine implements DurableEngine {
    * find all their steps done, and end again.
    */
   private async beginAgain(): Promise<void> {
-    for (const runId of await this.tables.heldBut(this.settings.workerId, [...this.atHome], this.settings.deadAfterMs)) await this.outside(() => DBOS.resumeWorkflow(runId))
+    for (const runId of await this.tables.heldBut(this.settings.workerId, [...this.atHome.keys()], this.settings.deadAfterMs)) await this.outside(() => DBOS.resumeWorkflow(runId))
   }
 
   /** The program of a run. One that this process does not know can come with a newer version: the run waits for it. */
@@ -441,16 +475,42 @@ export class PostgresEngine implements DurableEngine {
   /** The one workflow of the library: finds the program and what it did already, and lets it go on. */
   private async run(input: RunInput): Promise<KeptValue> {
     const runId = DBOS.workflowID!
-    this.atHome.add(runId)
+    const here = {}
+    this.atHome.set(runId, here)
+    const isGone = () => {
+      if (this.atHome.get(runId) === here) this.atHome.delete(runId)
+    }
     try {
       return await this.goOn(runId, input)
     } catch (err) {
       // The engine closes while the database is away: the run did not fail, and whoever goes on with it does this once more
       if (this.closes(err)) return await new Promise<never>(() => {})
+      if (err instanceof LeftTheMemory) {
+        isGone()
+        // This call never returns, and the library writes no end of the run. Nothing holds the call: with what it had, it leaves the memory
+        DBOSExecutor.globalInstance?.systemDatabase.forgetRunningWorkflows([runId])
+        return await new Promise<never>(() => {})
+      }
       throw err
     } finally {
-      this.atHome.delete(runId)
+      isGone()
     }
+  }
+
+  /** Runs of this process that only waited for a while. None of them moves from here on. */
+  private holdStill(atMost: number): string[] {
+    const held: string[] = []
+    for (const runId of this.waits.still(this.settings.putAsideAfterMs)) {
+      if (!this.executions.get(runId)?.isStill(this.settings.putAsideAfterMs)) continue
+      this.waits.hold(runId)
+      if (held.push(runId) === atMost) break
+    }
+    return held
+  }
+
+  private leave(runId: string): void {
+    this.executions.get(runId)?.leave()
+    this.waits.leave(runId)
   }
 
   /** What was away is not waited for any more, because the engine closes. */

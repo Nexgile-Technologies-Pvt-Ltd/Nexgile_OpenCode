@@ -1,5 +1,5 @@
 /** What an operator sees of the engine: runs that hang, and why. */
-import { ENGINE_SCHEMA, LIBRARY_SCHEMA, type EngineTables } from './tables.ts'
+import { ENGINE_SCHEMA, LIBRARY_SCHEMA, PUT_ASIDE, type EngineTables } from './tables.ts'
 
 export type RunTrouble =
   /** No living worker knows the program of the run: a newer or an older version of the Runtime has to run. */
@@ -15,7 +15,7 @@ export interface OpenRun {
   runId: string
   program: string
   startedAt: Date
-  /** The worker that holds the run. */
+  /** The worker that holds the run. Null also for a run that only waits: after a minute, no worker holds it. */
   workerId: string | null
   trouble: RunTrouble | null
   /** Steps that are at work, or that wait for another attempt. `failures`: how often it failed; the rest of the attempts was stopped with its process. */
@@ -49,9 +49,9 @@ export async function readOpenRuns(tables: EngineTables, options: { limit: numbe
   const { rows } = await tables.pool.query<OpenRow>(
     `select r.* from (
        select s.workflow_uuid as run_id, s.attributes->>'program' as program, s.created_at::text as started_ms,
-              case when s.status = 'PENDING' then s.executor_id end as worker_id,
+              case when s.status = 'PENDING' and s.executor_id <> '${PUT_ASIDE}' then s.executor_id end as worker_id,
               exists (select 1 from ${ENGINE_SCHEMA}.workers w where s.attributes->>'program' = any(w.programs)) as program_known,
-              s.status = 'PENDING' and exists (select 1 from ${ENGINE_SCHEMA}.workers w where w.worker_id = s.executor_id) as held,
+              s.status = 'PENDING' and (s.executor_id = '${PUT_ASIDE}' or exists (select 1 from ${ENGINE_SCHEMA}.workers w where w.worker_id = s.executor_id)) as held,
               (select json_agg(json_build_object('step', t.step_key, 'attempt', t.attempt, 'failures', t.failures, 'since', t.started_at, 'error', t.error,
                                                  'slow', t.ended_at is null and t.started_at < now() - make_interval(secs => $1)) order by t.started_at)
                  from ${ENGINE_SCHEMA}.steps t where t.run_id = s.workflow_uuid and not t.done) as steps,

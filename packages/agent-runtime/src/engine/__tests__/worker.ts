@@ -13,6 +13,10 @@ export interface WorkerSettings {
   start: { runIds: string[]; rounds: number; stepMs: number } | null
   /** Answer the runs that wait. */
   answer: boolean
+  /** Answer only those that have waited for about this long. */
+  answerAfterMs: number
+  /** When a run that only waits leaves the memory. */
+  putAsideAfterMs: number
   deadAfterMs: number
   /** Write down how much memory this process has, again and again. */
   memory: boolean
@@ -27,7 +31,8 @@ const engine = new PostgresEngine({
   codeVersion: settings.version,
   beatEveryMs: Math.floor(settings.deadAfterMs / 4),
   deadAfterMs: settings.deadAfterMs,
-  lookEveryMs: 200,
+  lookEveryMs: Math.min(200, settings.putAsideAfterMs),
+  putAsideAfterMs: settings.putAsideAfterMs,
   onNotice: (notice) => console.log(JSON.stringify(notice)),
 })
 const began = async (runId: string, step: string, attempt: number) => {
@@ -47,7 +52,7 @@ if (settings.start) {
 if (settings.memory) setInterval(() => console.log(JSON.stringify({ rssMb: Math.round(process.memoryUsage().rss / 1e6) })), 200)
 
 while (settings.answer) {
-  const waiting = (await sql`select run_id, wait_key from agent_engine.waits where outcome is null and signal_name = 'go'`.catch(() => [])) as Array<{ run_id: string; wait_key: string }>
+  const waiting = (await sql`select run_id, wait_key from agent_engine.waits where outcome is null and signal_name = 'go' and opened_at <= now() - make_interval(secs => ${settings.answerAfterMs / 1000} * (0.5 + random()))`.catch(() => [])) as Array<{ run_id: string; wait_key: string }>
   await Promise.all(waiting.map((w) => engine.signal({ runId: w.run_id, name: 'go', signalId: w.wait_key, value: 1 }).catch(() => {})))
   await Bun.sleep(20)
 }

@@ -319,6 +319,8 @@ export function analyzeStatement(statement: Statement): Analysis {
       c.eat('only')
       const table = c.name()
       if (!table) return result
+      // An index lies in the schema of its table, and `create index` cannot name another one
+      if (indexName) indexName = table.slice(0, table.lastIndexOf('.') + 1) + indexName
       if (indexName) result.created.push(`index:${indexName}`)
       result.changes.push({
         kind: concurrently ? 'create-index-concurrently' : 'create-index',

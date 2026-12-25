@@ -1,6 +1,6 @@
 /** One execution of one run in this process: the `DurableContext` that a program works with. */
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { DBOS } from '@dbos-inc/dbos-sdk'
+import { DBOS, DBOSWorkflowConflictError } from '@dbos-inc/dbos-sdk'
 import { pause } from '../clock/index.ts'
 import { notJson, NothingHappened, RunCanceled, StepFailed, type DurableContext, type Json, type StepFailure, type StepOptions } from '../contracts/index.ts'
 import type { AtWork } from './at-work.ts'
@@ -44,6 +44,11 @@ const never = <T>(): Promise<T> => new Promise<T>(() => {})
 
 type Tried = { ok: true; value: Json } | { ok: false; code: StepFailure; message: string; nothingHappened: boolean }
 
+/** The run only waits, and no program holds it any more: this execution is over without an end of the run. */
+export class LeftTheMemory extends Error {
+  override readonly name = 'LeftTheMemory'
+}
+
 /** What an execution does now. */
 export interface Activity {
   /** Another text as soon as something began or ended. */
@@ -60,12 +65,13 @@ export const stepKeyOf = (name: string): string | null => (name.startsWith('step
 
 export class Execution implements DurableContext {
   /**
-   * Rejects with the error of the library that ended this execution from outside: the run was canceled, or another worker
-   * has it now. It never resolves.
+   * Rejects when this execution was ended from outside: with the error of the library when the run was canceled or another worker has it
+   * now, and with `LeftTheMemory`. It never resolves.
    */
   readonly ended: Promise<never>
   private end!: (err: unknown) => void
   private canceled: RunCanceled | undefined
+  /** Another worker has the run, or nobody, because it only waits. */
   private handedOver = false
   private readonly local = new AbortController()
   private readonly steps = new Map<string, Promise<Kept>>()
@@ -74,6 +80,7 @@ export class Execution implements DurableContext {
   /** What the program is waiting for from this execution: a step by its key, and null for a wait until it waits, and once it is over. */
   private readonly doing = new Set<{ step: string | null }>()
   private moves = 0
+  private movedAt = performance.now()
 
   constructor(
     readonly runId: string,
@@ -104,6 +111,12 @@ export class Execution implements DurableContext {
     this.local.abort()
   }
 
+  /** The run only waits and has left the memory: whatever the program holds of it can go. */
+  leave(): void {
+    this.handedOver = true
+    this.end(new LeftTheMemory())
+  }
+
   now(): Date {
     return new Date(this.branch.time)
   }
@@ -116,15 +129,28 @@ export class Execution implements DurableContext {
     return { state: [this.moves, ...waits.map(({ looks }) => looks)].join(), steps: steps as string[], waits: waits.map(({ signal, until }) => ({ signal, until })) }
   }
 
+  /**
+   * True when nothing began and nothing ended for `ms`, and nothing is at work. A program that computes for so long beside a wait cannot be told
+   * from one that waits: a program computes for moments only, and does everything else in steps.
+   */
+  isStill(ms: number): boolean {
+    return this.doing.size === 0 && !this.isOver && performance.now() - this.movedAt >= ms
+  }
+
   /** Notes that something is at work, until the answer is called. */
   private begins(step: string | null): () => void {
     const one = { step }
-    this.moves++
+    this.moved()
     this.doing.add(one)
     return () => {
-      this.moves++
+      this.moved()
       this.doing.delete(one)
     }
+  }
+
+  private moved(): void {
+    this.moves++
+    this.movedAt = performance.now()
   }
 
   async step<T extends Json>(key: string, work: (attempt: number, signal: AbortSignal) => Promise<T>, options: StepOptions): Promise<T> {
@@ -153,7 +179,13 @@ export class Execution implements DurableContext {
 
   async waitFor<T extends Json>(name: string, options: { until?: Date }): Promise<{ kind: 'signal'; value: T } | { kind: 'deadline' }> {
     const signal = await this.decided(name, options.until ?? null)
-    return signal === null ? { kind: 'deadline' } : { kind: 'signal', value: (await this.tools.values.load(this.runId, signal)) as T }
+    if (signal === null) return { kind: 'deadline' }
+    const over = this.begins(null)
+    try {
+      return { kind: 'signal', value: (await this.tools.values.load(this.runId, signal)) as T }
+    } finally {
+      over()
+    }
   }
 
   async sleepUntil(time: Date): Promise<void> {
@@ -203,7 +235,7 @@ export class Execution implements DurableContext {
     } catch (err) {
       // Only the library throws here, or our own tables: what a step throws is a kept result. The library stops an execution that
       // may not write any more. The run was canceled, or another worker has it: only the database knows which
-      if (this.tools.closing.aborted) return never()
+      if (this.tools.closing.aborted || this.handedOver) return never()
       const reason = await this.tools.canceled(this.runId)
       if (reason === null) {
         if ((err as Error | null)?.name !== 'DBOSWorkflowConflictError') throw err
@@ -257,6 +289,8 @@ export class Execution implements DurableContext {
         if (second) return this.failure('error', `Two branches of the program wait for ${JSON.stringify(signalName)} at the same time`, 1)
         now(true)
         const decision = await this.tools.waits.wait({ runId: this.runId, waitKey, signalName, until }, this.cancelSignal()).finally(() => now(false))
+        // The library writes nothing for this error, and lets go of the step
+        if (decision.kind === 'elsewhere') throw new DBOSWorkflowConflictError(this.runId)
         // The text of a signal is a kept value already
         return { ...this.keptAt(), v: decision.kind === 'deadline' ? null : (JSON.parse(decision.value) as Json) }
       })

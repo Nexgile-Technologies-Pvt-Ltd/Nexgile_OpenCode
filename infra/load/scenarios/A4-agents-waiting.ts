@@ -43,6 +43,11 @@ export const A4: Scenario = {
       for (let looks = 0; looks < 600 && (await open()) < given.accepted.size; looks++) await Bun.sleep(1_000)
       const areWaiting = await open()
       log(`${areWaiting} wait: ${given.tally.notes().join('; ')}`)
+      // A run that has only waited for a minute leaves the memory of the program
+      const inMemory = async () => (await installation.owner<Array<{ count: number }>>`select count(*)::int as count from agent_engine_dbos.workflow_status where status = 'PENDING' and executor_id <> 'put-aside'`)[0]!.count
+      for (let looks = 0; looks < 120 && (await inMemory()) > 0; looks++) await Bun.sleep(1_000)
+      const stillHeld = await inMemory()
+      log(`${stillHeld} of them are in the memory of a program`)
       const [memoryAfter, grown] = [usageOf(program.pid)!.memoryBytes, (await databaseBytes(installation.owner)) - bytes]
       const after = await besides('after-')
 
@@ -78,6 +83,7 @@ export const A4: Scenario = {
           // each yes became one payment, and every other case still waits
           'agents.waiting_missing': waiting + 2 * besideWaiting - ids.length - all.result.open,
           'agents.waiting': areWaiting,
+          'agents.waiting_in_memory': stillHeld,
           'agents.decided_not_paid': ids.length - paid,
           'agents.gateway.p95_ms': after.speed.gatewayP95,
           'agents.gateway_before.p95': before.speed.gatewayP95,

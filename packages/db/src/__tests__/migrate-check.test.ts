@@ -224,6 +224,13 @@ describe('index builds', () => {
     expect(check(sql)).toMatchObject({ problems: [], fileProblems: [] })
   })
 
+  test('the index of a table in another schema is dropped where it lies', () => {
+    const create = 'create index concurrently waits_aside on engine.waits (until);'
+    expect(noTransactionProblems('0011_x.sql', `-- migrate: no-transaction\ndrop index concurrently if exists engine.waits_aside;\n${create}`)).toEqual([])
+    // This would look in the schema of the search path, and leave the broken index there
+    expect(noTransactionProblems('0011_x.sql', `-- migrate: no-transaction\ndrop index concurrently if exists waits_aside;\n${create}`)[0]).toContain('put "drop index concurrently if exists engine.waits_aside;"')
+  })
+
   test('a no-transaction file: index not dropped first, unnamed index, other statements, directive not first', () => {
     expect(noTransactionProblems('0011_x.sql', '-- migrate: no-transaction\ncreate index concurrently if not exists users_nick_idx on users (nick);')).toEqual([
       '0011_x.sql:2: put "drop index concurrently if exists users_nick_idx;" before this statement: a failed concurrent build leaves an invalid index, and the file runs again from the top',

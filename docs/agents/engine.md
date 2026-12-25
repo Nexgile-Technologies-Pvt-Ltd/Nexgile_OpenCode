@@ -29,6 +29,17 @@ Every process that opens the engine is a worker. Workers share the runs without 
 - A worker that hangs and wakes up can still be in the middle of a step while another one does the same step. What the first one brings is dropped.
 - The machines of all workers need one time service: a deadline is compared with the clock of the machine that waits.
 
+## Runs that wait
+
+A run that did nothing but wait for a minute leaves the memory, unless its deadline comes within the next minute. It then costs its rows in the database and nothing else, whether it waits for an hour or for sixty days:
+
+- No worker holds it. In the library's table its holder is `put-aside`, and its open waits have the mark `aside`.
+- A signal brings it back at once, through the worker that takes the signal. Beside that, each worker looks once a second for runs whose signal came or whose deadline is over, at most 200 at a time. Whichever worker finds a run first goes on with it from its history, as after a restart. The way back takes up to about a second.
+- A worker that starts, or that takes over from one that is gone, takes in only what is at work and what has waited for less than a minute.
+- For an operator nothing changes: `openRuns()` shows the run with its waits and without trouble. Its `workerId` is null.
+- A program must do everything that takes time in steps. Work outside of them, beside a branch that waits, would be cut off after a minute.
+- An older version of the Runtime, from before this was there, takes such runs into its memory, as it does with all others. So the way back to it is open.
+
 ## Versions
 
 A run keeps the name of its program, such as `workflow@1`. The part after `@` is the version of the program's steps:
@@ -79,7 +90,7 @@ Two schemas in the [Runtime's database](database.md), beside the tables of the a
 
 | Schema | Holds | How long rows stay |
 | --- | --- | --- |
-| `agent_engine` (`migrations/0005_engine.sql`, `0010_retries_recorded.sql`) | `workers`; for each run its `steps` with their attempts, `waits`, `signals`, `cancels` and `retries` | `workers`: until the worker is gone. The others: until `forget(runId)` |
+| `agent_engine` (`migrations/0005_engine.sql`, `0010_retries_recorded.sql`, `0046_aside.sql`) | `workers`; for each run its `steps` with their attempts, `waits`, `signals`, `cancels` and `retries` | `workers`: until the worker is gone. The others: until `forget(runId)` |
 | `agent_engine_dbos` (made by `migrateEngine`) | The library's own tables: each run with its input, the result of each step, its output | Until `forget(runId)` |
 
 - Results and signals up to 64 KB stand in these tables, larger ones in the object store under `_engine/<run>/<sha256>`. So the tables hold what the run read and wrote, also personal data. Whoever deletes a run calls `forget(runId)`.
@@ -90,7 +101,7 @@ Two schemas in the [Runtime's database](database.md), beside the tables of the a
 ## Limits
 
 - One process has one engine, because the library has one for each process. A test that starts two programs in one process gives the second one other `parts`.
-- A run that waits stays in memory. 1,000 waiting runs took 218 MB while they began and 140 MB after a restart, the whole process counted. A run with 10,000 steps did them, ten at once, in 4.7 seconds, and went on 1.2 seconds after a restart (4 processors, PostgreSQL on the same machine).
+- In the first minute of its wait a run is in memory. 1,000 such runs took 212 MB while they began and 148 MB after a restart, the whole process counted. A run with 10,000 steps did them, ten at once, in 4.7 seconds, and went on 1.2 seconds after a restart (4 processors, PostgreSQL on the same machine).
 - Measured with 200 hard stops: 440 runs with 22,000 steps, 791 of them interrupted and done again, no finished step ran twice. With a PostgreSQL that was stopped hard and away for 60 seconds: 20 runs with 800 steps, all ended 5 seconds after it was back, and no step ran twice.
 - A cancel that another process asked for ends a waiting run after at most about a second.
 - After an outage, the library tries again after 1 second, then 2, 4 and so on up to 60. So a run can go on up to a minute after the database is back. `start`, `signal` and `status` wait for the database in the same way.
@@ -105,4 +116,6 @@ TEST_DATABASE_URL=postgres://postgres@127.0.0.1:5433/postgres bun run test:platf
 cd packages/agent-runtime
 ENGINE_STOPS=200 ENGINE_AWAY_MS=60000 bun test ./src/engine/__tests__/stops.integration.ts
 ENGINE_WAITING=10000 bun test ./src/engine/__tests__/waiting.integration.ts
+# 100 hard stops while runs leave the memory and come back
+ENGINE_STOPS=100 bun test ./src/engine/__tests__/aside-stops.integration.ts
 ```

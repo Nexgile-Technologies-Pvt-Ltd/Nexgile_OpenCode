@@ -9,8 +9,16 @@ import type { Patiently } from './outage.ts'
 export const ENGINE_SCHEMA = 'agent_engine'
 export const LIBRARY_SCHEMA = 'agent_engine_dbos'
 export const SIGNAL_CHANNEL = 'agent_engine_signal'
+/** The holder of the runs that no program holds, because they only wait. A program that does not know it takes these runs like those of a worker that is gone. */
+export const PUT_ASIDE = 'put-aside'
+/** What the library finds in its table of runs without an index of its own: who holds those that are at work. */
+export const HOLDERS_INDEX = 'agent_engine_holders'
 
-export type WaitDecision = { kind: 'signal'; value: string } | { kind: 'deadline' }
+export type WaitDecision =
+  | { kind: 'signal'; value: string }
+  | { kind: 'deadline' }
+  /** This worker does not hold the run any more, and decides nothing about it. */
+  | { kind: 'elsewhere' }
 export interface Attempt {
   attempt: number
   failures: number
@@ -85,17 +93,19 @@ export class EngineTables {
 
   // ---- signals and waits
 
-  /** Keeps a signal, and wakes the run that waits for it. False: a signal with this id came before. */
-  async keepSignal(input: { runId: string; name: string; signalId: string; value: string }): Promise<boolean> {
-    const rows = await this.rows(
+  /** Keeps a signal, and wakes the run that waits for it in the memory of a program. `isAside`: no program holds it, so somebody has to take it. */
+  async keepSignal(input: { runId: string; name: string; signalId: string; value: string }): Promise<{ isNew: boolean; isAside: boolean }> {
+    const [kept] = await this.rows<{ aside: boolean }>(
       `with kept as (
          insert into ${ENGINE_SCHEMA}.signals (run_id, signal_id, name, value) values ($1, $2, $3, $4)
          on conflict (run_id, signal_id) do nothing returning run_id
        )
-       select pg_notify($5, run_id) from kept`,
+       select pg_notify($5, run_id),
+              exists (select 1 from ${ENGINE_SCHEMA}.waits w where w.run_id = kept.run_id and w.signal_name = $3 and w.aside and w.outcome is null) as aside
+         from kept`,
       [input.runId, input.signalId, input.name, input.value, SIGNAL_CHANNEL],
     )
-    return rows.length > 0
+    return { isNew: kept !== undefined, isAside: kept?.aside ?? false }
   }
 
   async hasSignal(runId: string, signalId: string): Promise<boolean> {
@@ -113,14 +123,17 @@ export class EngineTables {
 
   /**
    * Decides a wait once and for all: the oldest signal of its name that nobody took, else the deadline when `overdue`.
-   * Null: nothing to decide yet. A decision that was made before is given again, also to a second worker.
+   * Null: nothing to decide yet. A decision that was made before is given again, also to a second worker. A new one is made only by the worker
+   * that holds the run: a signal that another one took would not wake the run where it waits now.
    */
-  decideWait(runId: string, waitKey: string, overdue: boolean): Promise<WaitDecision | null> {
+  decideWait(runId: string, waitKey: string, overdue: boolean, workerId: string): Promise<WaitDecision | null> {
     return this.patiently(() =>
       this.transaction(async (client) => {
-        const { rows: [wait] } = await client.query<{ signal_name: string | null; outcome: string | null; signal_id: string | null }>(
-          `select signal_name, outcome, signal_id from ${ENGINE_SCHEMA}.waits where run_id = $1 and wait_key = $2 for update`,
-          [runId, waitKey],
+        const { rows: [wait] } = await client.query<{ signal_name: string | null; outcome: string | null; signal_id: string | null; elsewhere: boolean }>(
+          `select signal_name, outcome, signal_id,
+                  exists (select 1 from ${LIBRARY_SCHEMA}.workflow_status s where s.workflow_uuid = $1 and s.status = 'PENDING' and s.executor_id <> $3) as elsewhere
+             from ${ENGINE_SCHEMA}.waits where run_id = $1 and wait_key = $2 for update of waits`,
+          [runId, waitKey, workerId],
         )
         if (!wait) throw new Error(`The wait ${waitKey} of the run ${runId} is not in the database`)
         if (wait.outcome === 'deadline') return { kind: 'deadline' }
@@ -131,6 +144,7 @@ export class EngineTables {
           )
           return { kind: 'signal', value: rows[0]!.value }
         }
+        if (wait.elsewhere) return { kind: 'elsewhere' }
         if (wait.signal_name !== null) {
           const { rows: [signal] } = await client.query<{ signal_id: string; value: string }>(
             `update ${ENGINE_SCHEMA}.signals set taken_by = $3 where run_id = $1 and signal_id = (
@@ -174,6 +188,76 @@ export class EngineTables {
       [runId],
     )
     return row!.waits && !row!.works
+  }
+
+  // ---- runs that only wait, and that no program holds
+
+  /**
+   * Lets go of runs that this worker holds and that only wait. Gives back those that nobody holds now: also one of a call before, of which the
+   * answer was lost. A run whose signal lies there stays with the worker. The library writes nothing any more for who had it.
+   */
+  putAside(workerId: string, runIds: string[]): Promise<string[]> {
+    return this.patiently(async () => {
+      const rows = await this.rows<{ id: string }>(
+        `with mine as materialized (
+           select s.workflow_uuid as id from ${LIBRARY_SCHEMA}.workflow_status s
+            where s.workflow_uuid = any($1) and s.status = 'PENDING' and s.executor_id = $2
+              and not exists (select 1 from ${ENGINE_SCHEMA}.waits w join ${ENGINE_SCHEMA}.signals g on g.run_id = w.run_id and g.name = w.signal_name and g.taken_by is null
+                               where w.run_id = s.workflow_uuid and w.outcome is null)
+            order by s.workflow_uuid for update of s
+         ), marked as (
+           update ${ENGINE_SCHEMA}.waits w set aside = true from mine where w.run_id = mine.id and w.outcome is null returning w.run_id
+         ), aside as (
+           update ${LIBRARY_SCHEMA}.workflow_status set executor_id = $3, owner_xid = null, updated_at = (extract(epoch from now()) * 1000)::bigint
+            where workflow_uuid in (select run_id from marked) returning workflow_uuid as id
+         )
+         select id from aside
+         union select workflow_uuid from ${LIBRARY_SCHEMA}.workflow_status where workflow_uuid = any($1) and status = 'PENDING' and executor_id = $3`,
+        [runIds, workerId, PUT_ASIDE],
+      )
+      return rows.map((r) => r.id)
+    })
+  }
+
+  /**
+   * Gives runs that nobody holds to `holder`: one, or those whose signal came or whose time is over. Two workers never get the same one. The
+   * row of the run is locked first, here and in `putAside`, so a mark is never taken away from a run that was just put aside again.
+   */
+  async claimAside(holder: string, which: { runId: string } | { until: Date; atMost: number }): Promise<number> {
+    const [wanted, values]: [string, unknown[]] =
+      'runId' in which
+        ? ['select $3::text as id', [holder, PUT_ASIDE, which.runId]]
+        : [
+            `(select run_id as id from ${ENGINE_SCHEMA}.waits where aside and outcome is null and until <= $3 order by until limit $4)
+             union
+             (select g.run_id from (select distinct run_id, name from ${ENGINE_SCHEMA}.signals where taken_by is null offset 0) g
+               where exists (select 1 from ${ENGINE_SCHEMA}.waits w where w.run_id = g.run_id and w.signal_name = g.name and w.aside and w.outcome is null) limit $4)`,
+            [holder, PUT_ASIDE, which.until, which.atMost],
+          ]
+    const [claimed] = await this.rows<{ runs: number }>(
+      `with wanted as materialized (${wanted}), locked as materialized (
+         select s.workflow_uuid as id, s.status = 'PENDING' and s.executor_id = $2 as aside from ${LIBRARY_SCHEMA}.workflow_status s
+          where s.workflow_uuid in (select id from wanted) order by s.workflow_uuid for update of s skip locked
+       ), claimed as (
+         update ${LIBRARY_SCHEMA}.workflow_status set executor_id = $1, updated_at = (extract(epoch from now()) * 1000)::bigint
+          where workflow_uuid in (select id from locked where aside) returning 1
+       ), unmarked as (
+         update ${ENGINE_SCHEMA}.waits set aside = false where aside and run_id in (select id from locked)
+       )
+       select count(*)::int as runs from claimed`,
+      values,
+    )
+    return claimed!.runs
+  }
+
+  /** What a run waits for that nobody holds, or null when it was not put aside. */
+  async asideWaits(runId: string): Promise<Array<{ key: string; signal: string | null; until: Date | null }> | null> {
+    const rows = await this.rows<{ key: string; signal: string | null; until: Date | null }>(
+      `select w.wait_key as key, w.signal_name as signal, w.until from ${ENGINE_SCHEMA}.waits w join ${LIBRARY_SCHEMA}.workflow_status s on s.workflow_uuid = w.run_id
+        where w.run_id = $1 and w.aside and w.outcome is null and s.status = 'PENDING' and s.executor_id = $2 order by w.wait_key`,
+      [runId, PUT_ASIDE],
+    )
+    return rows.length > 0 ? rows : null
   }
 
   // ---- cancels
@@ -251,7 +335,7 @@ export class EngineTables {
       `select worker_id as id, beat::text as beat from ${ENGINE_SCHEMA}.workers
        union all
        select distinct executor_id, null from ${LIBRARY_SCHEMA}.workflow_status s
-       where status = 'PENDING' and executor_id is not null
+       where status = 'PENDING' and executor_id <> '${PUT_ASIDE}'
          and not exists (select 1 from ${ENGINE_SCHEMA}.workers w where w.worker_id = s.executor_id)`,
       [],
     )
@@ -261,7 +345,7 @@ export class EngineTables {
   async heldBut(workerId: string, runIds: string[], quietForMs: number): Promise<string[]> {
     const rows = await this.rows<{ id: string }>(
       `select workflow_uuid as id from ${LIBRARY_SCHEMA}.workflow_status
-       where status = 'PENDING' and executor_id = $1 and workflow_uuid <> all($2) and updated_at < (extract(epoch from now()) * 1000)::bigint - $3`,
+       where status = 'PENDING' and executor_id = $1 and executor_id <> '${PUT_ASIDE}' and workflow_uuid <> all($2) and updated_at < (extract(epoch from now()) * 1000)::bigint - $3`,
       [workerId, runIds, quietForMs],
     )
     return rows.map((r) => r.id)

@@ -65,6 +65,7 @@ The adapter has to do these things, because the trial went wrong without them:
 
 - The customer installs the Runtime and one PostgreSQL. A backup of that database holds the open cases too, so both are restored to the same moment.
 - **What we lose without Temporal:** a web page for operators that is ready, a clock on the server, a watch over dead workers that is built in, and waiting runs that hold no memory. With DBOS a waiting run needs about 50 KB in the worker. 1,000 runs were measured, more were not.
+  *Since #1479 (December 2026):* 20,000 waiting runs of the real program took 659 MB, and a program that started again with them did no new work in its first minute. The library can put a waiting run aside, but only in its paid part. The engine now does it itself, with a mark in its own table (`src/engine/aside.ts`), so a run that waits for longer than a minute holds no memory ([engine.md](../agents/engine.md#runs-that-wait)).
 - **The clock:** a deadline is held by the clock of the machine that waits. Five minutes ahead or behind made no difference for a deadline that the run makes itself, which is the only kind the Runtime has. A run that another machine takes over can be early or late by the difference of the two clocks. The machines need one time service.
 - A step that was at work when the process stopped is done again, with either engine. So whatever changes something in another system goes through the action gateway and its ledger, never straight from a step.
 - A worker that hangs and wakes up can do one step a second time, at the same time as the one that took over. Its late result is dropped, and the ledger keeps the effect single.
@@ -80,4 +81,4 @@ Nothing waits: the choice is made. All other issues use the engine in memory of 
 
 ## How to revisit
 
-With a new record, and with the same four tests (`./run-all.sh` on the branch above). Look again when one of these happens: the MIT licence of the library changes, or a function that we call moves into its paid part; a customer needs more waiting runs than one worker's memory holds; or test 1 of RTM-2, which runs again for each release, finds a finished step that ran twice.
+With a new record, and with the same four tests (`./run-all.sh` on the branch above). Look again when one of these happens: the MIT licence of the library changes, or a function that we call moves into its paid part; or test 1 of RTM-2, which runs again for each release, finds a finished step that ran twice.
