@@ -13,8 +13,8 @@ import { workerSignal } from '../contracts/index.ts'
 import type { RuntimeKeys } from '../record/case-keys.ts'
 import { cleanedValue, openSecret, sealSecret, secretCleaner, SecretUnreadable, type SealedPlace } from '../secrets/index.ts'
 import {
-  addTrouble, areasWithUnanswered, askWorkers, type AskedFor, awaitSignal, type CallEnd, type CallError, type AreaTx, deleteOldWorkerRows, deleteWorkerCall, endCall, endCallSignal, endedCalls, endOfCall, type FunctionName, functionOfCall, getConnection,
-  giveCall, hearOfCall, holdCall, inputOfCall, inviteRun, listAskedFor, listDueSignals, listWaiting, listWorkers, lookAfterCalls, NO_WORKER, type NotWanted, noteWorker, type OfferedFunction, runToTell, type Store, takeCallBack,
+  addTrouble, areasWithUnanswered, askWorkers, type AskedFor, awaitSignal, type CallEnd, callOfQuestion, type CallError, type AreaTx, deleteOldWorkerRows, deleteWorkerCall, endCall, endCallSignal, endedCalls, endOfCall, type FunctionName, getConnection,
+  giveCall, hearOfCall, holdCall, inputOfCall, inviteRun, keepCallSecrets, listAskedFor, listDueSignals, listWaiting, listWorkers, lookAfterCalls, NO_WORKER, type NotWanted, noteWorker, type OfferedFunction, runToTell, secretsOfCall, type Store, takeCallBack,
   takeUnanswered, tellAllWorkers, tellWorkers, touchWorker, type NewCall, type Ticket, type Unanswered, type WaitingCall, withdrawCall, workerKeyHolds, type WorkerRow,
 } from '../store/index.ts'
 import { Bell } from './bell.ts'
@@ -151,7 +151,7 @@ function ticketOf(text: string): Ticket | null {
   const found = TICKET.exec(text)
   return found && { id: found.slice(1).join('-'), ticket: text }
 }
-const place = (areaId: string, id: string, part: 'input' | 'output'): SealedPlace => ['worker_call', areaId, id, part]
+const place = (areaId: string, id: string, part: 'input' | 'output' | 'secrets'): SealedPlace => ['worker_call', areaId, id, part]
 const errorName = (error: unknown): string => (error instanceof Error ? error.name : typeof error)
 
 export class WorkerExchange {
@@ -262,6 +262,8 @@ export class WorkerExchange {
     const at = this.deps.clock.now()
     return this.deps.store.inArea(key.area, async (tx) => {
       const call = await holdCall(tx, ticket, key.id, at)
+      // it goes on: when it says how it ended, that is what became of the action
+      if (call === 'lost') return null
       if (typeof call === 'string') return call
       if (call.isNew && !known) return { begins: call.connection }
       if (call.isNew && known?.isStopped) {
@@ -374,6 +376,16 @@ export class WorkerExchange {
     }
   }
 
+  /** What became of the call of an action, as far as it is known now. Null: it is not over, or nobody has asked for it here. */
+  async became({ areaId, runId }: Pick<RunScope, 'areaId' | 'runId'>, question: string): Promise<Ended | null> {
+    const found = await this.deps.store.inArea(areaId, async (tx) => {
+      const id = await callOfQuestion(tx, runId, question)
+      const end = id && (await endOfCall(tx, id))
+      return end && end !== 'open' ? { id: id!, end } : null
+    }, 'workers.end')
+    return found && this.opened(areaId, found.id, found.end)
+  }
+
   /** From now on, the run waits in the engine for `workerSignal(id)`. False: the call has ended already. */
   sleep(area: string, id: string): Promise<boolean> {
     return this.deps.store.inArea(area, (tx) => awaitSignal(tx, id), 'workers.sleep')
@@ -456,8 +468,8 @@ export class WorkerExchange {
   /** Adds the secrets of the function. Without one of them it cannot run, and nothing has happened. */
   private async handOver(key: WorkerKey, { wants, ...call }: Taken): Promise<GivenCall | 'again'> {
     try {
-      const values = await Promise.all(wants.map(async ({ secret, row }) => [secret, await this.deps.secretOf(key.area, row)] as const))
-      return { ...call, secrets: Object.fromEntries(values) }
+      const secrets = Object.fromEntries(await Promise.all(wants.map(async ({ secret, row }) => [secret, await this.deps.secretOf(key.area, row)] as const)))
+      return wants.length === 0 || (await this.keepSecrets(key.area, ticketOf(call.ticket)!, Object.values(secrets))) ? { ...call, secrets } : 'again'
     } catch (error) {
       if (!(error instanceof SecretUnreadable)) throw error
       await this.end(key, ticketOf(call.ticket)!, { error: { code: 'no_secret', message: 'A secret that the settings give to this function cannot be read. The operators know why.', again: true, nothingHappened: true } })
@@ -465,15 +477,17 @@ export class WorkerExchange {
     }
   }
 
+  /** What a worker got stays known until the end of its call: by then somebody may have changed it, or its place may not answer. */
+  private keepSecrets(area: string, ticket: Ticket, values: string[]): Promise<boolean> {
+    const sealed = sealSecret(this.deps.keys, place(area, ticket.id, 'secrets'), JSON.stringify(values))
+    return this.deps.store.inArea(area, (tx) => keepCallSecrets(tx, ticket, sealed), 'workers.next')
+  }
+
   /** A function can give its secrets back, for example in the words of an error. What a run gets, and people read, holds none of them. */
   private async withoutSecrets(area: string, ticket: Ticket, said: SaidEnd): Promise<SaidEnd> {
-    const rows = await this.deps.store.inArea(area, async (tx) => {
-      const call = await functionOfCall(tx, ticket)
-      const connection = call && (await getConnection(tx, call.connection))
-      return connection ? secretsOf(connection.settings, call!.name).map((secret) => workerSecretName(connection.name, secret)) : []
-    }, 'workers.result')
-    const clean = secretCleaner(await Promise.all(rows.map((row) => this.deps.secretOf(area, row))))
-    if ('output' in said) return rows.length === 0 ? said : { output: cleanedValue(said.output, clean) }
+    const sealed = await this.deps.store.inArea(area, (tx) => secretsOfCall(tx, ticket), 'workers.result')
+    const clean = secretCleaner(sealed ? (JSON.parse(openSecret(this.deps.keys, place(area, ticket.id, 'secrets'), sealed)) as string[]) : [])
+    if ('output' in said) return sealed ? { output: cleanedValue(said.output, clean) } : said
     const { code, message, ...more } = said.error
     return { error: { ...more, code: OUR_CODES.has(code) ? 'failed' : code, message: clean(message) } }
   }

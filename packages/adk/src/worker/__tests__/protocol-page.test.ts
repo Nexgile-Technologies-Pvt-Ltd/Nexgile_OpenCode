@@ -31,7 +31,7 @@ test('it has less than 50 lines', () => {
   expect(code.split('\n').filter((line) => line.trim() !== '').length).toBeLessThan(50)
 })
 
-test.concurrent.skipIf(!python)('it computes, says what is wrong, and goes on after an error, a lost answer and a Runtime that is away', async () => {
+test.concurrent.skipIf(!python)('it computes, says what is wrong, and goes on after an error, a lost answer, a Runtime that is away and a page of a proxy', async () => {
   await withWorker(async (played) => {
     const ask = (call: NewCall) => played.when(played.add(call).id)
     expect(await ask(tax('120.00', 'AT'))).toMatchObject({ state: 'done', output: { tax: '24.00' }, begun: 1 })
@@ -43,6 +43,11 @@ test.concurrent.skipIf(!python)('it computes, says what is wrong, and goes on af
     await Bun.sleep(2_500)
     played.mode = 'good'
     expect(await played.when(call.id)).toMatchObject({ state: 'done', output: { tax: '0.38' } })
+    played.mode = 'page'
+    const later = played.add(tax('3.00', 'DE'))
+    await Bun.sleep(2_500)
+    played.mode = 'good'
+    expect(await played.when(later.id)).toMatchObject({ state: 'done', output: { tax: '0.57' } })
   })
 }, 40_000)
 
@@ -52,6 +57,18 @@ test.concurrent.skipIf(!python)('it says that it is alive while a function takes
   await withWorker(async (played) => {
     expect(await played.when(played.add(tax('1.00', 'AT')).id)).toMatchObject({ state: 'done', begun: 1, beats: 2 })
   }, slow)
+}, 40_000)
+
+test.concurrent.skipIf(!python)('it does not go where something in front of the Runtime sends it, so its key stays with the Runtime', async () => {
+  await withWorker(async (played) => {
+    await until(() => played.requests.length > 0)
+    played.mode = 'moved'
+    const call = played.add(tax('1.00', 'AT'))
+    await until(() => played.requests.filter((one) => one.mode === 'moved').length > 1, 20_000)
+    played.mode = 'good'
+    expect(await played.when(call.id)).toMatchObject({ state: 'done', output: { tax: '0.20' }, begun: 1 })
+    expect(played.requests.filter(({ path }) => !path.startsWith('/api/v1/worker/'))).toEqual([])
+  })
 }, 40_000)
 
 test.concurrent.skipIf(!python)('it ends when its key is taken back', async () => {

@@ -7,6 +7,7 @@ import { type ActionRequest, type ActionResult, type JsonObject, type RunScope, 
 import { openConnections } from '../../store/testing/index.ts'
 import { failure, output, WorkersWorld } from '../../workers/__tests__/world.ts'
 import { type SaidEnd, WorkerConnector, type WorkerExchange, type WorkerKey } from '../../workers/index.ts'
+import { READ_WITHIN_MS, WRITE_WITHIN_MS } from '../systems.ts'
 import { refundsPackage } from './package.ts'
 import { book, codeOf, type GatewayWorld, gatewayWorld, STOP } from './world.ts'
 
@@ -22,7 +23,8 @@ let exchange: WorkerExchange
 let key: WorkerKey
 let scope: RunScope
 /** What the functions of the customer did, and what they know. */
-const did: Array<{ name: string; input: JsonObject; key: string }> = []
+const did: Array<{ name: string; input: JsonObject; key: string; timeoutMs: number }> = []
+const tickets: string[] = []
 const refunds = new Map<string, string>()
 let next: Array<(work: () => SaidEnd) => Promise<SaidEnd | null> | SaidEnd | null>
 let working: Array<ReturnType<WorkersWorld['worker']>> = []
@@ -32,6 +34,7 @@ function work(functions: Parameters<WorkersWorld['worker']>[2] = ALL): void {
     workers.worker(exchange, key, functions, (call) => {
       const { name, input } = call
       did.push(call)
+      tickets.push(call.ticket)
       const id = String(input.invoiceId ?? input.refundId)
       const ends: Record<string, () => SaidEnd> = {
         invoice: () => output({ invoiceId: id, amount: '20.00' }),
@@ -73,7 +76,7 @@ beforeEach(async () => {
   w.restart()
   scope = await w.newRun()
   next = []
-  for (const list of [w.trace, workers.signals, did]) list.length = 0
+  for (const list of [w.trace, workers.signals, did, tickets]) list.length = 0
 })
 
 const act = (request: ActionRequest, signal?: AbortSignal): Promise<ActionResult> => w.gateway.act(request, signal)
@@ -107,6 +110,9 @@ test('a read and an action are done by functions of the customer, and the action
   const done = await act(request)
   expect(done).toMatchObject({ kind: 'done', output: { refundId: String(request.input.invoiceId) } })
   expect(namesOf()).toEqual(['invoice', 'book', 'refund'])
+  // the wait for a worker takes nothing of the time that a function has
+  expect(did.map(({ timeoutMs }) => timeoutMs >= READ_WITHIN_MS)).toEqual([true, true, true])
+  expect(did[1]!.timeoutMs).toBeGreaterThanOrEqual(WRITE_WITHIN_MS)
   // the function gets the key of the action, whatever the package says about headers
   expect(did[1]!.key).toMatch(/^[\w:.-]{20,}$/)
   expect(did[1]!.input).toEqual({ invoiceId: request.input.invoiceId!, amount: '100.00' })
@@ -201,6 +207,38 @@ test('the function books and its worker is lost: the look at the refund says tha
   expect(namesOf()).toEqual(['book', 'refund'])
 })
 
+test('the worker was only cut off: its answer counts when it is back, and the look shows what it says', async () => {
+  work()
+  await comes()
+  // the first look finds nothing yet
+  next = [() => null, async () => (await exchange.result(key, tickets[0]!, output({ refundId: 'late' })), output({ status: 'none' })), (end) => (refunds.set(String(did[0]!.input.invoiceId), 'booked'), end())]
+  const silent = act(book(scope))
+  while (did.length === 0) await Bun.sleep(10)
+  workers.forward(130_000)
+  await exchange.round()
+  workers.forward(130_000)
+  await exchange.round()
+  expect(await silent).toMatchObject({ kind: 'done', output: { refundId: 'late' } })
+  expect(namesOf()).toEqual(['book', 'refund', 'refund'])
+})
+
+test('the worker was only cut off and says that it did it, and nothing ever shows it: a person decides, and the key does not go to another attempt', async () => {
+  work()
+  await comes()
+  next = [() => null, async () => (await exchange.result(key, tickets[0]!, output({ refundId: 'late' })), output({ status: 'none' }))]
+  const request = book(scope)
+  const silent = act(request)
+  while (did.length === 0) await Bun.sleep(10)
+  workers.forward(130_000)
+  await exchange.round()
+  workers.forward(130_000)
+  await exchange.round()
+  expect(await silent).toMatchObject({ kind: 'unknown' })
+  expect(await w.attempts(scope)).toMatchObject([{ state: 'unknown' }])
+  expect(await act(request)).toMatchObject({ kind: 'unknown' })
+  expect(namesOf().filter((name) => name === 'book')).toHaveLength(1)
+})
+
 test('a stop in the last moment: the call is held back before it begins, and leaves when the stop is over', async () => {
   const request = book(scope)
   work([])
@@ -236,8 +274,20 @@ test('data that a function read is read again before an action rests on it, and 
   const waits = await act(request)
   expect(waits.kind).toBe('needs_worker')
   expect(namesOf()).toEqual(['invoice'])
+  // it heard that before it gave out a call that nobody takes
+  expect((await workers.sql`select state from worker_calls`) as unknown).toEqual([{ state: 'wanted' }])
+  // both have one name, so one at a time
+  await nobodyWorks()
   work()
   await invited(waits)
+  // the one that reads is known, and takes nothing in time
+  await nobodyWorks()
+  workers.signals.length = 0
+  const again = await act(request)
+  expect(again.kind).toBe('needs_worker')
+  expect(namesOf()).toEqual(['invoice'])
+  work()
+  await invited(again)
   expect(codeOf(await act(request))).toBe('done')
   expect(namesOf()).toEqual(['invoice', 'invoice', 'book', 'refund'])
 })

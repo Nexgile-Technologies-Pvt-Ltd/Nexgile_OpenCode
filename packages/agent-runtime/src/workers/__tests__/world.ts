@@ -21,6 +21,8 @@ export class WorkersWorld {
   /** The connections that a person has stopped. */
   readonly stopped = new Set<string>()
   engineIsAway = false
+  /** What happens while a worker waits for the secrets of its call. */
+  whileReading: () => Promise<unknown> = async () => {}
   private readonly exchanges: WorkerExchange[] = []
   private runs = 0
   private releaseId = ''
@@ -71,6 +73,7 @@ export class WorkersWorld {
         // both need the database, as those of the program do
         secretOf: async (area, name) => {
           await this.look(area)
+          await this.whileReading()
           const value = this.secrets.get(`${area}/${name}`)
           if (value === undefined) throw new SecretUnreadable('not_there', 'It is not there.')
           return value
@@ -141,13 +144,13 @@ export class WorkersWorld {
   }
 
   /** A worker that does one call after the other until `stop` is called. `does` gives the end, or null for a worker that says nothing any more. */
-  worker(exchange: WorkerExchange, key: WorkerKey, functions: OfferedFunction[], does: (call: { name: string; input: JsonObject; key: string }) => Promise<SaidEnd | null> | SaidEnd | null) {
+  worker(exchange: WorkerExchange, key: WorkerKey, functions: OfferedFunction[], does: (call: GivenCall & { input: JsonObject }) => Promise<SaidEnd | null> | SaidEnd | null) {
     const over = new AbortController()
     const work = (async () => {
       while (!over.signal.aborted) {
         const call = await this.next(exchange, key, functions, { waitMs: 2_000, signal: over.signal })
         if (!call || (await exchange.alive(key, call.ticket)) !== null) continue
-        void Promise.resolve(does(call as never)).then((end) => end && exchange.result(key, call.ticket, end))
+        void Promise.resolve(does(call as GivenCall & { input: JsonObject })).then((end) => end && exchange.result(key, call.ticket, end))
       }
     })()
     return { stop: async () => (over.abort(), await work) }

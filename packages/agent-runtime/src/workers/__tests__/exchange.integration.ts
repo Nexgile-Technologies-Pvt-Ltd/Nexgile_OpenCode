@@ -197,7 +197,34 @@ describe('a worker that disappears', () => {
     await x.round()
     expect(await x.wait('finance', id, 0)).toMatchObject({ state: 'unknown', error: { code: 'worker_lost', nothingHappened: false } })
     expect(await w.next(x, key, [BOOK])).toBeNull()
-    expect(await x.result(key, ticket, output(1))).toBe('too_late')
+    // its worker was only cut off. It goes on, and what it says is what became of it
+    expect(await x.alive(key, ticket)).toBeNull()
+    expect((await w.row(id)).state).toBe('unknown')
+    const other = await w.key()
+    expect([await x.result(other, ticket, output(2)), await x.alive(other, ticket)]).toEqual(['too_late', 'too_late'])
+    expect(await x.result(key, ticket, output(1))).toBeNull()
+    expect(await x.wait('finance', id, 0)).toEqual(done(1))
+    expect(await x.result(key, ticket, output(3))).toBeNull()
+    expect(await x.wait('finance', id, 0)).toEqual(done(1))
+    expect(await x.alive(key, ticket)).toBe('too_late')
+  })
+
+  test('while it acts, and then it says that it failed: nobody knows more than before, unless it knows that nothing happened', async () => {
+    const { x, key } = await fresh()
+    await x.round()
+    w.forward(60 * SECOND)
+    const lost = async (said: Parameters<WorkerExchange['result']>[2]) => {
+      const id = await w.ask(x, BOOK, { endsWithRun: false })
+      const { ticket } = (await w.next(x, key, [BOOK]))!
+      await x.alive(key, ticket)
+      w.forward(31 * SECOND)
+      await x.round()
+      expect((await w.row(id)).state).toBe('unknown')
+      expect(await x.result(key, ticket, said)).toBeNull()
+      return x.wait('finance', id, 0)
+    }
+    expect(await lost(failure('broken'))).toMatchObject({ state: 'unknown', error: { code: 'broken', nothingHappened: false } })
+    expect(await lost({ error: { code: 'closed', message: 'The books are closed.', again: false, nothingHappened: true } })).toMatchObject({ state: 'failed', error: { code: 'closed', nothingHappened: true } })
   })
 
   test('is not judged by a program that has just begun, or whose database was away: the silence may have been its own', async () => {
@@ -252,7 +279,10 @@ describe('times', () => {
       w.forward(2 * SECOND)
       await x.round()
       expect(await x.wait('finance', id, 0)).toMatchObject({ state, error: { code: 'timeout', again: true } })
+      // it is told to stop. What an action has done all the same is taken when it says so
       expect(await x.alive(key, ticket)).toBe('too_late')
+      expect(await x.result(key, ticket, output('late'))).toBe(fn === BOOK ? null : 'too_late')
+      expect(await x.wait('finance', id, 0)).toMatchObject(fn === BOOK ? done('late') : { state, error: { code: 'timeout' } })
     }
   })
 
@@ -516,13 +546,96 @@ describe('what a function gives', () => {
       expect(await end(TAX, { error: { code: 'failed', message: `The key ${secret} is wrong.`, again: true, nothingHappened: false } })).toMatchObject({ error: { message: 'The key [secret] is wrong.' } })
       // another function did not get it, so it is only a text
       expect(await end(BOOK, output(secret))).toEqual(done(secret))
-      // it cannot be read any more: the worker tries it again, and nothing is written with the secret in it
+    } finally {
+      await w.connect('finance', 'prices')
+    }
+  })
+
+  const changes: Array<[string, () => unknown]> = [
+    ['has another value', () => w.secrets.set('finance/prices-table', 'made-up-new-secret')],
+    ['cannot be read', () => w.secrets.delete('finance/prices-table')],
+    ['is not named for the function any more', () => w.connect('finance', 'prices')],
+    ['has gone with its connection', () => w.sql`delete from connections where area_id = 'finance' and name = 'prices'`],
+  ]
+  for (const [what, change] of changes) {
+    test(`the secret that the function got is taken out also when it ${what} by the time of the result, and an action that is done is done`, async () => {
+      const { x, key } = await fresh()
+      w.secrets.set('finance/prices-table', 'made-up-old-secret')
+      const own = { secrets: ['table'] }
+      await w.connect('finance', 'prices', { computeTax: own, book: own })
+      try {
+        const begun = async (fn: OfferedFunction) => {
+          const id = await w.ask(x, fn)
+          const call = (await w.next(x, key, [fn]))!
+          expect(call.secrets).toEqual({ table: 'made-up-old-secret' })
+          await x.alive(key, call.ticket)
+          return { id, ticket: call.ticket }
+        }
+        const [read, action, fails] = [await begun(TAX), await begun(BOOK), await begun(TAX)]
+        await change()
+        // another program takes the results
+        const other = w.exchange()
+        expect(await other.result(key, read.ticket, output({ said: 'login with made-up-old-secret' }))).toBeNull()
+        expect(await other.result(key, action.ticket, output('booked with made-up-old-secret'))).toBeNull()
+        expect(await other.result(key, fails.ticket, { error: { code: 'failed', message: 'made-up-old-secret is wrong', again: false, nothingHappened: true } })).toBeNull()
+        expect(await x.wait('finance', read.id, 0)).toEqual(done({ said: 'login with [secret]' }))
+        expect(await x.wait('finance', action.id, 0)).toEqual(done('booked with [secret]'))
+        expect(await x.wait('finance', fails.id, 0)).toMatchObject({ state: 'failed', error: { message: '[secret] is wrong' } })
+        // nothing of it stays, and it never stood there as it is
+        expect((await w.sql`select count(*)::int as n from worker_calls where secrets is not null`)[0].n).toBe(0)
+      } finally {
+        await w.connect('finance', 'prices')
+      }
+    })
+  }
+
+  test('what a worker gets stands sealed beside its call, and the next worker gets what it is then', async () => {
+    const { x, key } = await fresh()
+    w.secrets.set('finance/prices-table', 'made-up-old-secret')
+    await w.connect('finance', 'prices', { computeTax: { secrets: ['table'] } })
+    try {
       const id = await w.ask(x, TAX)
-      const { ticket } = (await w.next(x, key))!
-      await x.alive(key, ticket)
-      w.secrets.delete('finance/prices-table')
-      await expect(x.result(key, ticket, output(secret))).rejects.toThrow('It is not there.')
-      expect(await x.wait('finance', id, 0)).toBeNull()
+      const first = (await w.next(x, key))!
+      const [{ secrets }] = await w.sql`select secrets from worker_calls where id = ${id}`
+      expect(Buffer.from(secrets as Uint8Array).toString('latin1')).not.toContain('made-up')
+      w.secrets.set('finance/prices-table', 'made-up-new-secret')
+      w.forward(11 * SECOND)
+      await x.round()
+      const second = (await w.next(x, key))!
+      expect(second.secrets).toEqual({ table: 'made-up-new-secret' })
+      // and nothing of it stays when a third one gets none
+      const other = await w.ask(x, TAX)
+      await w.next(x, key)
+      await w.connect('finance', 'prices')
+      expect((await w.row(other)).secrets).not.toBeNull()
+      w.forward(5 * SECOND)
+      await x.alive(key, second.ticket)
+      w.forward(6 * SECOND)
+      await x.round()
+      expect((await w.next(x, key))!.secrets).toEqual({})
+      expect((await w.row(other)).secrets).toBeNull()
+      expect(await x.alive(key, first.ticket)).toBe('too_late')
+      await x.alive(key, second.ticket)
+      await x.result(key, second.ticket, output(['made-up-new-secret', 'nothing of the first one']))
+      expect(await x.wait('finance', id, 0)).toEqual(done(['[secret]', 'nothing of the first one']))
+    } finally {
+      await w.connect('finance', 'prices')
+    }
+  })
+
+  test('a call that nobody wants any more when its secrets are there does not leave with them, and the worker gets the next one', async () => {
+    const { x, key } = await fresh()
+    w.secrets.set('finance/prices-table', 'made-up-secret')
+    await w.connect('finance', 'prices', { computeTax: { secrets: ['table'] } })
+    try {
+      const [gone, wanted] = [await w.ask(x, TAX), await w.ask(x, TAX)]
+      w.whileReading = async () => {
+        w.whileReading = async () => {}
+        await x.withdraw('finance', gone, { code: 'canceled', message: 'Nobody waits for it any more.', again: true, nothingHappened: true })
+      }
+      const given = (await w.next(x, key))!
+      expect(await x.alive(key, given.ticket)).toBeNull()
+      expect([(await w.row(gone)).state, (await w.row(wanted)).state]).toEqual(['canceled', 'begun'])
     } finally {
       await w.connect('finance', 'prices')
     }

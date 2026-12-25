@@ -471,7 +471,9 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   inputOfCall: { call: (tx) => store.inputOfCall(tx, 'open-call'), answer: null },
   // the ids are true, and the area is another one
   giveCall: { call: (tx) => store.giveCall(tx, 'open-call', { ticket: 't', keyId: WORKER_KEY, worker: 'w', at }), answer: null },
-  functionOfCall: { call: (tx) => store.functionOfCall(tx, TICKET), answer: null },
+  keepCallSecrets: { call: (tx) => store.keepCallSecrets(tx, { id: 'given-call', ticket: 'ticket' }, SEALED), answer: false },
+  secretsOfCall: { call: (tx) => store.secretsOfCall(tx, TICKET), answer: null },
+  callOfQuestion: { call: (tx, ids) => store.callOfQuestion(tx, ids.runId, 'open-call'), answer: null },
   takeCallBack: { call: (tx) => store.takeCallBack(tx, { id: 'given-call', ticket: 'ticket' }), answer: false },
   inviteRun: { call: (tx) => store.inviteRun(tx, 'wanted-call', at), answer: false },
   holdCall: { call: (tx) => store.holdCall(tx, TICKET, WORKER_KEY, at), answer: 'unknown' },
@@ -678,7 +680,8 @@ describe('no function reaches a row of another area', () => {
       expect((await store.listWaiting(tx, 'waiting', { connection: 'prices', functions: [TAX], now: at, after: null, limit: 10 })).map(({ id }) => id)).toEqual(['open-call'])
       expect(await store.listWaitingFor(tx)).toMatchObject([{ name: 'computeTax', count: 2 }])
       expect([await store.inputOfCall(tx, 'open-call'), await store.endOfCall(tx, 'ended-call'), await store.runToTell(tx, 'ended-call')]).toMatchObject([SEALED, { state: 'done', output: SEALED }, ids.runId])
-      expect([await store.holdCall(tx, TICKET, WORKER_KEY, at), await store.functionOfCall(tx, TICKET)]).toMatchObject([{ id: 'begun-call', isNew: false }, { name: 'computeTax' }])
+      expect(await store.holdCall(tx, TICKET, WORKER_KEY, at)).toMatchObject({ id: 'begun-call', isNew: false })
+      expect([await store.keepCallSecrets(tx, { id: 'given-call', ticket: 'ticket' }, SEALED), await store.secretsOfCall(tx, { id: 'given-call', ticket: 'ticket' }), await store.callOfQuestion(tx, ids.runId, 'open-call')]).toEqual([true, SEALED, 'open-call'])
       expect(await store.endCall(tx, TICKET, WORKER_KEY, { at, error: NOBODY })).toEqual({ isNew: true })
       expect([await store.takeCallBack(tx, { id: 'given-call', ticket: 'ticket' }), await store.awaitSignal(tx, 'given-call'), await store.inviteRun(tx, 'wanted-call', at)]).toEqual([true, true, true])
       expect(await store.takeUnanswered(tx, new Date('2030-01-01'), at)).toMatchObject([{ name: 'computeTax', runs: 1 }])

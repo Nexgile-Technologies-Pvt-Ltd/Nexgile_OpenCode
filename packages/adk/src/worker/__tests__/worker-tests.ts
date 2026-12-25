@@ -218,7 +218,7 @@ export function workerTests(language: string, start: StartWorker, { hasWrongCloc
         expect(noted()).toEqual(['deaf began', 'deaf ended'])
       })
 
-      for (const mode of ['busy', 'closed', 'page'] as const) {
+      for (const mode of ['busy', 'closed', 'page', 'moved'] as const) {
         alone(`goes on when the Runtime is there again (${mode}), and keeps the result until then`, async ({ played, worker, noted, ask }) => {
           const call = played.add({ function: 'deaf', kind: 'action', input: { seconds: 1 } })
           await played.when(call.id, (one) => one.state === 'begun')
@@ -232,6 +232,8 @@ export function workerTests(language: string, start: StartWorker, { hasWrongCloc
           expect(await ask({ function: 'add', input: { a: 1, b: 1 } })).toMatchObject({ state: 'done' })
           // no storm: with growing pauses there are few requests in these seconds
           expect(played.requests.filter((one) => one.mode === mode).length).toBeLessThan(12)
+          // the key goes nowhere else
+          expect(played.requests.filter(({ path }) => !path.startsWith('/api/v1/worker/'))).toEqual([])
           expect(worker.output()).toContain('answer')
         }, { seconds: 45 })
       }

@@ -105,6 +105,8 @@ test('a program that ends lets the run go into the engine at once', async () => 
 test('a cancel ends the wait, and the call stays for the run that comes back', async () => {
   const t = await fresh()
   const over = new AbortController()
+  await expect(t.functions.call(t.call(), AbortSignal.abort(new Error('over before it began')))).rejects.toThrow('over before it began')
+  expect((await w.sql`select count(*)::int as n from worker_calls`)[0].n).toBe(0)
   const result = t.functions.call(t.call(), over.signal)
   await Bun.sleep(100)
   over.abort(new Error('the step takes too long'))

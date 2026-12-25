@@ -114,7 +114,7 @@ Without this answer, do not begin. When none comes, send it again; with `"goOn":
 | `why` | |
 | --- | --- |
 | `canceled` | The run was ended, or nobody waits for the answer any longer |
-| `too_late` | The time of the call was over, or you were silent for too long |
+| `too_late` | The time of the call was over, or you were silent for too long and another worker may have it now. An `action` never goes to another worker, so after a silence it hears `"goOn": true` |
 | `unknown` | There is no such call for this key |
 
 A worker whose functions all end within 20 seconds may leave out the ones while it runs, and never the first one.
@@ -158,6 +158,7 @@ What happens when a worker disappears, because its process was killed or its mac
 | --- | --- | --- |
 | It had not said that it begins | After 10 seconds, another worker gets the call | The same |
 | It had begun | After 30 seconds without a word, another worker gets the call, three times at most | Nobody gets it again. The Runtime does not know whether it happened: it looks with the check of the package, and without one a person decides |
+| It comes back, and says how it ended | Too late when another worker has it | Its word is still taken, and then the check has to show it |
 
 It is the same with the time: when `timeoutSeconds` are over, a `read` has failed and an `action` is not known. And with an error of an `action`: without `"nothingHappened": true` it counts as "it may have happened". So:
 
@@ -167,6 +168,8 @@ It is the same with the time: when `timeoutSeconds` are over, a `read` has faile
 
 ## When something goes wrong
 
+**Do not follow a redirect.** The Runtime never sends one. A status from 300 to 399 comes from something in front of it, for example from the entrance of a company network that wants a person to sign in, and names another address. Many HTTP clients go there by themselves and take the access key with them. Turn that off in yours.
+
 An error has a status from 400 on, and says why:
 
 ```json
@@ -175,7 +178,7 @@ An error has a status from 400 on, and says why:
 
 | Status | What it means | What to do |
 | --- | --- | --- |
-| No answer, 429, 500 and above | The Runtime starts again, or a proxy in front of it has nobody to ask | Wait and ask again: 1 second, then 2, 4, 8 and so on, 30 at most, and each time a random part more, so that not all workers come at once. For `alive`: 5 at most in place of 30. For a result: the same as for work, for 10 minutes |
+| No answer, an answer that is not JSON, 300 to 399, 429, 500 and above | The Runtime starts again, or a proxy in front of it has nobody to ask | Wait and ask again: 1 second, then 2, 4, 8 and so on, 30 at most, and each time a random part more, so that not all workers come at once. For `alive`: 5 at most in place of 30. For a result: the same as for work, for 10 minutes |
 | 400 | The request is wrong. `fields` says what | Repair the worker |
 | 401 | The key is wrong, has ended or was taken back | End the functions that run, and the worker. Asking again does not help |
 | 403 | The key has another role, or may not offer one of these functions. The message names it | The same: an administrator has to make another key |
@@ -223,15 +226,23 @@ def compute_tax(data):
 FUNCTIONS = {("computeTax", "1.2"): ("read", compute_tax)}
 
 
+class StayHere(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *_):
+        return None  # a redirect would take the key to another host
+
+
+reach = urllib.request.build_opener(StayHere).open
+
+
 def ask(path, body, for_seconds=float("inf"), longest=30):
     end, pause = time.monotonic() + for_seconds, 1
     while True:
         request = urllib.request.Request(f"{ADDRESS}/api/v1/worker/{path}", json.dumps(body).encode(), {"Authorization": f"Bearer {KEY}", "Content-Type": "application/json"})
         try:
-            with urllib.request.urlopen(request, timeout=60) as answer:
+            with reach(request, timeout=60) as answer:
                 return json.load(answer)
-        except OSError as error:  # also an answer with an error, and no answer at all
-            if isinstance(error, urllib.error.HTTPError) and error.code < 500 and error.code != 429:
+        except Exception as error:  # no answer, one with an error, or one that is not JSON
+            if isinstance(error, urllib.error.HTTPError) and 400 <= error.code < 500 and error.code != 429:
                 raise SystemExit(error.read().decode())
             if time.monotonic() > end:
                 raise

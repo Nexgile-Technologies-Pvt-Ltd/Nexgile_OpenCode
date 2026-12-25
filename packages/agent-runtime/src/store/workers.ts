@@ -220,15 +220,26 @@ export interface GivenRow {
 export async function giveCall(tx: AreaTx, id: string, to: { ticket: string; keyId: string; worker: string; at: Date }): Promise<GivenRow | null> {
   return one(
     await sqlOf(tx)<GivenRow>`
-      update worker_calls set state = 'given', ticket = ${to.ticket}, access_key = ${to.keyId}, worker = ${to.worker}, given_at = ${to.at}, heard_at = ${to.at}, begun_at = null
+      update worker_calls set state = 'given', ticket = ${to.ticket}, access_key = ${to.keyId}, worker = ${to.worker}, given_at = ${to.at}, heard_at = ${to.at}, begun_at = null, secrets = null, secrets_key = null
       where area_id = ${tx.area} and id = (select id from worker_calls where area_id = ${tx.area} and id = ${id} and state = 'waiting' for update skip locked)
       returning run_id as "runId", step, repeat_key as "repeatKey", timeout_ms as "timeoutMs", times`,
   )
 }
 
-/** Which function a call is about, for the one worker that has it. */
-export async function functionOfCall(tx: AreaTx, { id, ticket }: Ticket): Promise<{ connection: string; name: string } | null> {
-  return one(await sqlOf(tx)<{ connection: string; name: string }>`select connection, function as name from worker_calls where area_id = ${tx.area} and id = ${id} and ticket = ${ticket}`)
+/** Keeps which secrets go out with a call, until its end. False: it does not belong to this ticket any more. */
+export async function keepCallSecrets(tx: AreaTx, { id, ticket }: Ticket, secrets: Sealed): Promise<boolean> {
+  return (await sqlOf(tx)`update worker_calls set secrets = ${secrets.ciphertext}, secrets_key = ${secrets.keyId} where area_id = ${tx.area} and id = ${id} and ticket = ${ticket} and state = 'given' returning id`).length > 0
+}
+
+/** The secrets that went out with this ticket. Null: none did, or the call has its end. */
+export async function secretsOfCall(tx: AreaTx, { id, ticket }: Ticket): Promise<Sealed | null> {
+  const row = one(await sqlOf(tx)<{ secrets: Uint8Array; key: string }>`select secrets, secrets_key as key from worker_calls where area_id = ${tx.area} and id = ${id} and ticket = ${ticket} and secrets is not null`)
+  return row && { ciphertext: new Uint8Array(row.secrets), keyId: row.key }
+}
+
+/** The call that a run has for this question. For an action there is one at most, however it ended. */
+export async function callOfQuestion(tx: AreaTx, runId: string, question: string): Promise<string | null> {
+  return one(await sqlOf(tx)<{ id: string }>`select id from worker_calls where area_id = ${tx.area} and run_id = ${runId} and question = ${question} order by asked_at desc, id desc limit 1`)?.id ?? null
 }
 
 /** The number of a call at one worker. */
@@ -264,18 +275,19 @@ export interface HeardCall {
   isNew: boolean
 }
 
-/** The call behind a ticket, while a worker may work on it. The transaction holds it. */
-export async function holdCall(tx: AreaTx, { id, ticket }: Ticket, keyId: string, now: Date): Promise<HeardCall | NotWanted> {
+/** The call behind a ticket, while a worker may work on it. The transaction holds it. `lost`: an action that a worker had begun and was silent for too long, and it is here again. */
+export async function holdCall(tx: AreaTx, { id, ticket }: Ticket, keyId: string, now: Date): Promise<HeardCall | NotWanted | 'lost'> {
   const row = one(
-    await sqlOf(tx)<HeardCall & { state: CallState; isMine: boolean; isOver: boolean; isLate: boolean }>`
-      select c.id, c.run_id as "runId", c.connection, c.worker, c.state = 'given' as "isNew", c.state, coalesce(c.ticket = ${ticket} and c.access_key = ${keyId}, false) as "isMine",
+    await sqlOf(tx)<HeardCall & { state: CallState; isMine: boolean; isOver: boolean; isLate: boolean; isLost: boolean }>`
+      select c.id, c.run_id as "runId", c.connection, c.worker, c.state = 'given' as "isNew", c.state = 'unknown' and c.error ->> 'code' = 'worker_lost' as "isLost", c.state, coalesce(c.ticket = ${ticket} and c.access_key = ${keyId}, false) as "isMine",
         c.ends_with_run and r.ended_at is not null as "isOver", c.state = 'given' and c.begin_by is not null and c.begin_by <= ${now} as "isLate"
       from worker_calls c join runs r on r.area_id = c.area_id and r.id = c.run_id where c.area_id = ${tx.area} and c.id = ${id} for update of c`,
   )
   if (!row) return 'unknown'
-  const { state, isMine, isOver, isLate, ...call } = row
+  const { state, isMine, isOver, isLate, isLost, ...call } = row
   if (!isMine) return 'too_late'
   if (isOver || state === 'canceled') return 'canceled'
+  if (isLost) return 'lost'
   if (isLate || (state !== 'given' && state !== 'begun')) return 'too_late'
   return call
 }
@@ -286,7 +298,10 @@ export async function hearOfCall(tx: AreaTx, id: string, at: Date): Promise<void
     update worker_calls set state = 'begun', heard_at = ${at}, begun_at = coalesce(begun_at, ${at}), times = times + case state when 'given' then 1 else 0 end where area_id = ${tx.area} and id = ${id}`
 }
 
-/** The end of a call, from its worker or because its secrets could not go with it. The same once more changes nothing. */
+/**
+ * The end of a call, from its worker or because its secrets could not go with it. The same once more changes nothing. That of an action counts
+ * also when its worker was silent for too long: nobody else has done it, and nobody else knows what became of it.
+ */
 export async function endCall(
   tx: AreaTx,
   { id, ticket }: Ticket,
@@ -303,11 +318,12 @@ export async function endCall(
   if (!row.isMine) return 'too_late'
   if (row.isAnswered) return { isNew: false }
   if (state === 'canceled') return 'canceled'
-  if (state !== 'given' && state !== 'begun') return 'too_late'
+  if (state !== 'given' && state !== 'begun' && state !== 'unknown') return 'too_late'
   const output = seal ? seal(id) : null
   const ends: CallState = output ? 'done' : kind === 'action' && !error!.nothingHappened ? 'unknown' : 'failed'
   await sql`
-    update worker_calls set state = ${ends}, ended_at = ${at}, heard_at = ${at}, is_answered = true, output = ${output?.ciphertext ?? null}, output_key = ${output?.keyId ?? null}, error = ${error ? JSON.stringify(error) : null}::text::jsonb
+    update worker_calls set state = ${ends}, ended_at = ${at}, heard_at = ${at}, is_answered = true, output = ${output?.ciphertext ?? null}, output_key = ${output?.keyId ?? null}, error = ${error ? JSON.stringify(error) : null}::text::jsonb,
+      secrets = null, secrets_key = null
     where area_id = ${tx.area} and id = ${id}`
   return { isNew: true }
 }

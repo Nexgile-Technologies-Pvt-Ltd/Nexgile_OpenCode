@@ -107,12 +107,13 @@ export class RealRuntime implements RuntimeOfTests {
     const bytes = Buffer.concat(parts)
     const path = request.url!
     const { mode } = this
-    const body = JSON.parse(bytes.toString('utf8')) as Record<string, any>
+    const body = JSON.parse(bytes.toString('utf8') || '{}') as Record<string, any>
     this.requests.push({ path, body, mode })
     const send = (status: number, type: string, text: string): void => void response.writeHead(status, { 'content-type': type }).end(text)
     if (mode === 'closed') return void response.destroy()
     if (mode === 'busy') return send(503, 'application/json', '{"error":{"code":"unavailable","message":"The Runtime cannot answer at the moment.","requestId":"r"}}')
     if (mode === 'page') return send(200, 'text/html', '<h1>We will be back soon</h1>')
+    if (mode === 'moved') return void response.writeHead(302, { location: `${this.address.replace('127.0.0.1', 'localhost')}/login` }).end()
     if (mode === 'older') return send(404, 'application/json', '{"error":{"code":"not_found","message":"There is nothing at this address.","requestId":"r"}}')
     if (mode === 'small' && bytes.length > 100_000) return send(413, 'text/html', '<h1>413 Request Entity Too Large</h1>')
 

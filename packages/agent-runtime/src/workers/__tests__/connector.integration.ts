@@ -57,6 +57,7 @@ describe('what every connector promises', () => {
     let working: ReturnType<WorkersWorld['worker']> | null = start()
     return {
       connector,
+      findsAnswersOnly: true,
       read: (id) => call(FIND, { input: { id }, outputSchema: RECORD }),
       write: (id) => call(ADD, { input: { id }, outputSchema: RECORD, attemptId: `attempt-${id}-${crypto.randomUUID()}` }),
       knowsKeys: false,
@@ -131,7 +132,37 @@ describe('an action', () => {
     w.forward(41_000)
     await exchange.round()
     expect(await connector.write(same)).toMatchObject({ kind: 'not_known', code: 'timeout' })
+    expect(await connector.findWrite(same)).toBeNull()
     expect(begun).toBe(1)
+    await working.stop()
+  })
+
+  test('of a worker that was cut off is found when the worker is back and says how it ended', async () => {
+    const { exchange, key, connector, call } = await fresh()
+    let ticket = ''
+    const same = call(BOOK, { attemptId: 'attempt-1', timeoutMs: 1_000 })
+    const outcome = connector.write(same)
+    ticket = (await w.next(exchange, key, [BOOK], { waitMs: 400 }))!.ticket
+    await exchange.alive(key, ticket)
+    expect(await connector.findWrite(same)).toBeNull()
+    expect(await outcome).toMatchObject({ kind: 'not_known', code: 'timeout' })
+    await exchange.round()
+    w.forward(41_000)
+    await exchange.round()
+    expect(await connector.write(same)).toMatchObject({ kind: 'not_known' })
+    await exchange.result(key, ticket, output({ number: 7 }))
+    expect(await connector.findWrite(same)).toEqual({ kind: 'answered', output: { number: 7 }, notes: [] })
+    // another attempt, and the same in another run, is another one
+    expect(await connector.findWrite(call(BOOK, { attemptId: 'attempt-2' }))).toBeNull()
+    expect(await connector.findWrite({ ...same, from: { runId: await w.run(), requestKey: 'book' } })).toBeNull()
+  })
+
+  test('that the function refused is not found, also when nobody waited for the answer', async () => {
+    const { exchange, key, connector, call } = await fresh()
+    const working = w.worker(exchange, key, [BOOK], () => ({ error: { code: 'closed', message: 'The books are closed.', again: false, nothingHappened: true } }))
+    const same = call(BOOK, { attemptId: 'attempt-1' })
+    expect(await connector.write(same)).toMatchObject({ kind: 'refused', code: 'closed' })
+    expect(await connector.findWrite(same)).toBeNull()
     await working.stop()
   })
 
@@ -171,6 +202,9 @@ describe('a read', () => {
     const keys = new Set<string>()
     const working = w.worker(exchange, key, [TAX], ({ key: one }) => (keys.add(one), output(++count)))
     expect([await connector.read(call(TAX)), await connector.read(call(TAX))]).toMatchObject([{ output: 1 }, { output: 2 }])
+    // also while the first one runs
+    const both = await Promise.all([connector.read(call(TAX)), connector.read(call(TAX))])
+    expect(both.map((one) => one.kind === 'done' && one.output).sort()).toEqual([3, 4])
     expect([...keys]).toEqual([`${runId}/book`])
     await working.stop()
     expect((await w.sql`select count(*)::int as n from worker_calls`)[0].n).toBe(0)
@@ -185,6 +219,34 @@ describe('a read', () => {
     over.abort()
     expect(await outcome).toMatchObject({ kind: 'not_known', code: 'canceled' })
     expect(await exchange.alive(key, ticket)).toBe('canceled')
+  })
+
+  test('that takes too long ends at its worker too, and the next one is another call', async () => {
+    const { exchange, key, connector, call } = await fresh()
+    const outcome = connector.read(call(TAX, { timeoutMs: 1_000 }))
+    const { ticket } = (await w.next(exchange, key, [TAX], { waitMs: 400 }))!
+    expect(await exchange.alive(key, ticket)).toBeNull()
+    expect(await outcome).toMatchObject({ kind: 'not_known', code: 'timeout' })
+    expect(await exchange.alive(key, ticket)).toBe('canceled')
+    const working = w.worker(exchange, key, [TAX], () => output('now'))
+    expect(await connector.read(call(TAX))).toMatchObject({ kind: 'done', output: 'now' })
+    await working.stop()
+  })
+
+  test('that no worker took keeps the place of its run in the queue', async () => {
+    const { exchange, key, connector, call, runId } = await fresh()
+    expect(await connector.read(call(TAX, { timeoutMs: 200 }))).toMatchObject({ kind: 'not_sent', code: 'no_worker' })
+    w.forward(5_000)
+    const later = await w.ask(exchange, TAX, { runId: await w.run() })
+    w.forward(5_000)
+    const again = connector.read(call(TAX))
+    while ((await w.sql`select count(*)::int as n from worker_calls where state = 'waiting'`)[0].n < 2) await Bun.sleep(10)
+    const given = (await w.next(exchange, key, [TAX]))!
+    expect(given.runId).toBe(runId)
+    await exchange.alive(key, given.ticket)
+    await exchange.result(key, given.ticket, output(1))
+    expect(await again).toMatchObject({ kind: 'done' })
+    expect((await w.row(later)).state).toBe('waiting')
   })
 
   test('its answer is as old as the moment when the worker began', async () => {

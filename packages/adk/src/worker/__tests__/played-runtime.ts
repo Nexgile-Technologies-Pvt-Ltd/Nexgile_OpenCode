@@ -56,10 +56,11 @@ export interface Times {
 
 /**
  * `good`: as it should be. `busy`: 503. `closed`: each connection is cut without an answer. `page`: a proxy answers with a page of its own.
+ * `moved`: it sends the worker to `/login` of another name, as the entrance of a company network does (the test looks whether it goes there).
  * `lostGive`: a call is given out, and its answer is lost on the way; after that, `good` again. `lostTaken`: the same with the answer to a
  * result. `revoked`: the key was taken back. `small`: a proxy takes 100,000 bytes at most. `older`: a Runtime without workers.
  */
-export type Mode = 'good' | 'busy' | 'closed' | 'page' | 'lostGive' | 'lostTaken' | 'revoked' | 'small' | 'older'
+export type Mode = 'good' | 'busy' | 'closed' | 'page' | 'moved' | 'lostGive' | 'lostTaken' | 'revoked' | 'small' | 'older'
 
 interface Poll {
   offer: Offer
@@ -265,6 +266,7 @@ export class PlayedRuntime implements RuntimeOfTests {
     if (mode === 'closed') return void response.destroy()
     if (mode === 'busy') return refuse(503, 'unavailable', 'The Runtime cannot answer at the moment.')
     if (mode === 'page') return void response.writeHead(200, { 'content-type': 'text/html' }).end('<h1>We will be back soon</h1>')
+    if (mode === 'moved') return void response.writeHead(302, { location: `http://localhost:${this.port}/login` }).end()
     if (mode === 'older') return refuse(404, 'not_found', 'There is nothing at this address.')
     if (mode === 'revoked' || request.headers.authorization !== `Bearer ${this.key}`) return refuse(401, 'not_signed_in', 'This access key is not known here, or it has ended.')
     if (request.method !== 'POST') return refuse(405, 'method_not_allowed', 'This address takes POST.')

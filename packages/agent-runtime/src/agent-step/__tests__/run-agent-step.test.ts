@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { type JsonObject, type ModelAnswer, RunCanceled } from '../../contracts/index.ts'
+import { type ActionResult, type JsonObject, type ModelAnswer, RunCanceled } from '../../contracts/index.ts'
 import { asMoney, moneyToBillionths, runAgentStep } from '../index.ts'
 import {
   bookRefund,
@@ -830,8 +830,11 @@ describe('the time of the run', () => {
     expect(parts.ctx.now().getTime()).toBe(begin + HOUR)
   })
 
-  test('is over while a person should allow an action: nothing happens, and the model is not asked again', async () => {
-    const gateway = new PlayedGateway({ 'book-refund': () => ({ kind: 'waiting', approvalId: 'ap-1' }) })
+  test.each<[string, ActionResult]>([
+    ['a person should allow an action', { kind: 'waiting', approvalId: 'ap-1' }],
+    ['no action worker is there', { kind: 'needs_worker', waitId: 'w-1' }],
+  ])('is over while %s: nothing happens, and the model is not asked again', async (_, answer) => {
+    const gateway = new PlayedGateway({ 'book-refund': () => answer })
     const model = new PlayedModel([says('', calls(['book-refund', { number: 'R-1', amount: '900.00' }])), says(GOOD)])
     const parts = services(model, gateway)
     const result = await runAgentStep(inOneHour, parts)

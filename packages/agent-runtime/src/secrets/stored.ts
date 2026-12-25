@@ -8,7 +8,7 @@ import { CannotDecrypt, decrypt, encrypt, type RuntimeKeys } from '../record/cas
 import { SecretUnreadable } from './unreadable.ts'
 
 /** Whose secret it is. Bytes that somebody copied to another place do not open there. */
-export type SealedPlace = readonly ['secret', areaId: string, name: string] | readonly ['access', areaId: string, connection: string, personId: string] | readonly ['studio', runtimeId: string] | readonly ['worker_call', areaId: string, callId: string, part: 'input' | 'output']
+export type SealedPlace = readonly ['secret', areaId: string, name: string] | readonly ['access', areaId: string, connection: string, personId: string] | readonly ['studio', runtimeId: string] | readonly ['worker_call', areaId: string, callId: string, part: 'input' | 'output' | 'secrets']
 
 export interface SealedSecret {
   ciphertext: Uint8Array

@@ -5,7 +5,7 @@
  */
 import { type DataSchema, fitData, FunctionCallSchema, KeySentAsSchema } from '@nexgile/agent-spec/schema'
 import { z } from 'zod'
-import type { ToolCall, ToolConnector, ToolOutcome, WorkerNeed } from '../contracts/index.ts'
+import type { FoundWrite, ToolCall, ToolConnector, ToolOutcome, WorkerNeed } from '../contracts/index.ts'
 import { type CallError, NO_WORKER } from '../store/index.ts'
 import type { AskedCall, Ended, WorkerExchange } from './exchange.ts'
 
@@ -21,7 +21,7 @@ export class WorkerConnector implements ToolConnector {
   readonly kind = 'worker'
 
   constructor(
-    private readonly exchange: Pick<WorkerExchange, 'ask' | 'wait' | 'withdraw' | 'cancelRead' | 'forget' | 'isThere' | 'want'>,
+    private readonly exchange: Pick<WorkerExchange, 'ask' | 'wait' | 'withdraw' | 'cancelRead' | 'forget' | 'isThere' | 'want' | 'became'>,
     private readonly beginWithinMs = BEGIN_WITHIN_MS,
   ) {}
 
@@ -59,6 +59,14 @@ export class WorkerConnector implements ToolConnector {
       const isBack = await this.exchange.withdraw(areaId, id, { ...CANCELED, again: true, nothingHappened: true })
       return { kind: isBack ? 'not_sent' : 'not_known', ...CANCELED }
     }
+  }
+
+  /** A worker that was cut off says how it ended when it is back, also after nobody waits for it here. */
+  async findWrite(call: ToolCall): Promise<FoundWrite | null> {
+    const { areaId, attemptId } = call
+    const ended = attemptId === null ? null : await this.exchange.became({ areaId, runId: call.from!.runId }, attemptId)
+    const outcome = ended && outcomeOf(askedBy(call, 'action', attemptId!), ended)
+    return outcome?.kind === 'done' ? { kind: 'answered', output: outcome.output, notes: [] } : null
   }
 
   async workerFor({ way, isBusy, ...call }: WorkerNeed): Promise<string | null> {
