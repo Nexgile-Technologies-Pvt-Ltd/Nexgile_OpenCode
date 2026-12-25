@@ -19,5 +19,5 @@ test('the page on which it is repaired is one of the Console', () => {
   expect(page('release.refused', { file: 'a.tar.gz' })).toEqual(['releases'])
   expect(page('record.wrong', { run: 'run-1' })).toEqual(['runs', 'run-1'])
   expect([page('record.wrong'), page('model.not_allowed'), page('secret.unreadable')]).toEqual([null, null, null])
-  expect([page('map.stopped'), page('tools.changed'), page('start.refused')]).toEqual([['sources'], ['tools'], ['starts']])
+  expect([page('map.stopped'), page('tools.changed'), page('start.refused'), page('pages.nobody')]).toEqual([['sources'], ['tools'], ['starts'], ['pages']])
 })

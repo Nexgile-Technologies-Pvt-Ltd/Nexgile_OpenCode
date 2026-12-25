@@ -6,18 +6,22 @@ import type { Program } from '../program.ts'
 export const HANDBOOK = 'made-up-handbook'
 /** What the system has now. A test changes it. */
 export const documents = new Map<string, FoundDocument>()
+/** People for whom the system does not answer, by why it does not. */
+export const refusedTo = new Map<string, string>()
 
 const systems = new WeakSet<Program>()
 const connector: ToolConnector = {
   kind: 'made-up',
   read: async ({ input, forPerson }): Promise<ToolOutcome> => {
     if (forPerson === null) throw new Error('Documents are read with the account of a person.')
+    if (refusedTo.has(forPerson)) return { kind: 'refused', code: refusedTo.get(forPerson)!, message: 'A test says so.' }
     const found = [...documents.values()].filter(({ title }) => title.toLowerCase().includes(String(input.question).toLowerCase()))
     return { kind: 'done', output: [], at: new Date().toISOString(), version: null, more: false, notes: [], documents: found.map((one) => ({ ...one, parts: [] })) }
   },
   write: () => Promise.reject(new Error('Nobody writes a document.')),
   document: async ({ page, forPerson }): Promise<DocumentOutcome> => {
     if (forPerson === null) throw new Error('Documents are read with the account of a person.')
+    if (refusedTo.has(forPerson)) return { kind: 'refused', code: refusedTo.get(forPerson)!, message: 'A test says so.' }
     return { kind: 'done', at: new Date().toISOString(), document: documents.get(page) ?? null, notes: [] }
   },
 }
@@ -39,8 +43,8 @@ export async function document(program: Program, { owners = ['finance-lead'], ti
 }
 
 /** The same, approved by somebody. */
-export async function approvedPage(program: Program, { owner = 'finance-lead', ...more }: Partial<ApprovedPageRow> = {}): Promise<{ connection: string; page: string; version: string }> {
-  const name = await document(program, { owners: [owner] })
+export async function approvedPage(program: Program, { owner = 'finance-lead', text, ...more }: Partial<ApprovedPageRow> & { text?: string } = {}): Promise<{ connection: string; page: string; version: string }> {
+  const name = await document(program, { owners: [owner], title: more.title, text })
   const { title, address } = documents.get(name.page)!
   const { store, clock } = program.runtime
   await store.inArea('finance', (tx) => putApprovedPage(tx, { ...name, title, address, owner, from: '2026-01-01', until: '2035-12-31', holdsFor: {}, note: null, approvedBy: 'mia', approvedAt: clock.now(), ...more }))

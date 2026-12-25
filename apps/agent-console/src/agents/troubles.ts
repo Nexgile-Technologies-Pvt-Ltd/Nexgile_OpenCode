@@ -18,6 +18,7 @@ export const TROUBLES = [
   'model.model_gone',
   'model.not_allowed',
   'model.not_set_up',
+  'pages.nobody',
   'record.not_kept',
   'record.wrong',
   'release.refused',
@@ -47,6 +48,7 @@ export function pageOf({ code, about }: Pick<Trouble, 'code' | 'about'>): { part
   if (code === 'record.wrong' && about.run) return { parts: ['runs', about.run], text: 'problems.to.run' }
   if (group === 'release') return about.release ? { parts: ['releases', about.release], text: 'problems.to.release' } : { parts: ['releases'], text: 'problems.to.releases' }
   if (group === 'map') return { parts: ['sources'], text: 'problems.to.sources' }
+  if (group === 'pages') return { parts: ['pages'], text: 'problems.to.pages' }
   if (group === 'tools') return { parts: ['tools'], text: 'problems.to.tools' }
   if (group === 'event' || group === 'start' || group === 'schedule') return { parts: ['starts'], text: 'problems.to.starts' }
   return null

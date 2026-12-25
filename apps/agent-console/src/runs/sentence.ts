@@ -2,7 +2,8 @@
  * One sentence for each event of a run, made by code and never by a model. A sentence says what happened, to what and by whom. The values
  * of the case stand beside it (`facts`), so that a person without the right to them reads the same sentences.
  */
-import type { ContentFinding, Json, RunEvent } from '@nexgile/agent-runtime/contracts'
+import type { ContentFinding, Json, LeftOut, RunEvent } from '@nexgile/agent-runtime/contracts'
+import type { TextKey } from '../i18n/index.ts'
 import { goesBack } from './run-index.ts'
 import type { RunEventView } from './types.ts'
 import { nameIn } from './types.ts'
@@ -109,7 +110,7 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor'>, asked: A
       const request = asked.action(event.requestKey)
       const tool = toolOf(event.requestKey)
       const { receipt } = event
-      const more = [...(request ? askedFacts(request, words) : []), fact('runs.fact.output', event.output), fact('runs.fact.notes', event.v !== 1 && event.notes.length > 0 ? event.notes : null), fact('runs.fact.seen', event.saw), fact('runs.fact.approvedBy', event.allowedBy.length > 0 ? event.allowedBy : null)]
+      const more = [...(request ? askedFacts(request, words) : []), fact('runs.fact.output', event.output), ...(event.v === 3 ? documentFacts(event.documents, words) : []), fact('runs.fact.notes', event.v !== 1 && event.notes.length > 0 ? event.notes : null), fact('runs.fact.seen', event.saw), fact('runs.fact.approvedBy', event.allowedBy.length > 0 ? event.allowedBy : null)]
       if (isRead(event.requestKey)) return say('plain', sentence('runs.story.readDone', { tool }), ...more)
       if (actor.kind === 'person' && isSeen(event.requestKey)) return say('good', sentence('runs.story.actionDoneSeen', { who: words.person(actor.id), tool, receipt }), ...more)
       if (request && request.undoes !== null) {
@@ -195,20 +196,37 @@ function missing(event: never): never {
 
 const bound = (words: Words) => ({ fact: words.fact.bind(words), facts: words.facts.bind(words), sentence: words.sentence.bind(words) })
 
+/** Titles with what belongs to each: facts whose values have names. */
+const named = (words: Words, label: TextKey, values: Array<{ name: string; value: string }>): Fact | null => (values.length === 0 ? null : { label: words.t(label), values })
+
+/** Whose a source is, and how old: "Owner: Legal · changed on 2 January 2027 · approved until 31 December 2027". */
+function sourceLine({ owner, changedAt, until }: { owner: string | null; changedAt: string | null; until: string | null }, words: Words): string {
+  const day = (at: string) => words.times.day(`${at.slice(0, 10)}T12:00:00Z`)
+  return [
+    owner === null ? words.t('runs.source.notApproved') : words.t('runs.source.owner', { owner: words.role(owner) }),
+    changedAt === null ? '' : words.t('runs.source.changed', { day: day(changedAt) }),
+    until === null ? '' : words.t('runs.source.until', { day: day(until) }),
+  ].filter((part) => part !== '').join(' · ')
+}
+const notUsedFact = (notUsed: ReadonlyArray<{ title: string; why: LeftOut }>, words: Words): Fact | null => named(words, 'runs.fact.notUsed', notUsed.map(({ title, why }) => ({ name: title, value: words.t(`runs.leftOut.${why}`) })))
+
+/** The documents behind the answer to a read, with owner and date, and those of which nothing is in it. */
+function documentFacts(documents: Extract<EventOf<'action.done'>, { v: 3 }>['documents'], words: Words): Array<Fact | null> {
+  return [
+    named(words, 'runs.fact.documents', documents.filter(({ why }) => why === null).map(({ title, changedAt, approval }) => ({ name: title, value: sourceLine({ owner: approval?.owner ?? null, changedAt, until: approval?.until ?? null }, words) }))),
+    notUsedFact(documents.flatMap(({ title, why }) => (why === null ? [] : [{ title, why }])), words),
+  ]
+}
+
 /** What was decided and by which sources, what another one says, and what was found and not used. */
 function sourceFacts({ fields, sources, notUsed }: EventOf<'sources.compared'>, words: Words): Array<Fact | null> {
   const titleOf = (key: string) => words.quoted(sources.find((one) => one.key === key)?.title ?? key)
-  const day = (at: string) => words.times.day(`${at.slice(0, 10)}T12:00:00Z`)
-  const named = (label: 'runs.fact.decided' | 'runs.fact.sources' | 'runs.fact.otherSources' | 'runs.fact.notUsed', values: Array<{ name: string; value: string }>): Fact | null => (values.length === 0 ? null : { label: words.t(label), values })
   const valueOf = (value: Json) => words.fact('runs.fact.decided', value)?.values.map((one) => one.value).join(', ') ?? words.t('runs.none')
   return [
-    named('runs.fact.decided', fields.filter(({ said }) => said.some(({ stands }) => stands === 'holds')).map(({ field, value }) => ({ name: field, value: valueOf(value) }))),
-    named('runs.fact.otherSources', fields.flatMap(({ field, said }) => said.filter(({ stands }) => stands !== 'holds').map(({ source, value, stands }) => ({ name: field, value: words.t(`runs.source.${stands as 'wider' | 'other_is_right' | 'open'}`, { source: titleOf(source), value: valueOf(value) }) })))),
-    named('runs.fact.sources', sources.map(({ title, owner, changedAt, until }) => ({
-      name: title,
-      value: [words.t('runs.source.owner', { owner: words.role(owner) }), changedAt === null ? '' : words.t('runs.source.changed', { day: day(changedAt) }), until === null ? '' : words.t('runs.source.until', { day: day(until) })].filter((part) => part !== '').join(' · '),
-    }))),
-    named('runs.fact.notUsed', notUsed.map(({ title, why }) => ({ name: title, value: words.t(`runs.leftOut.${why}`) }))),
+    named(words, 'runs.fact.decided', fields.filter(({ said }) => said.some(({ stands }) => stands === 'holds')).map(({ field, value }) => ({ name: field, value: valueOf(value) }))),
+    named(words, 'runs.fact.otherSources', fields.flatMap(({ field, said }) => said.filter(({ stands }) => stands !== 'holds').map(({ source, value, stands }) => ({ name: field, value: words.t(`runs.source.${stands as 'wider' | 'other_is_right' | 'open'}`, { source: titleOf(source), value: valueOf(value) }) })))),
+    named(words, 'runs.fact.sources', sources.map((source) => ({ name: source.title, value: sourceLine(source, words) }))),
+    notUsedFact(notUsed, words),
   ]
 }
 

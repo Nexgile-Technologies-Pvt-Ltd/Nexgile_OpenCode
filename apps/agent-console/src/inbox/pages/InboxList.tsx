@@ -1,6 +1,7 @@
 /** What waits for the person, the next deadline first. New entries wait behind a button, so that nothing moves while somebody reads. */
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useTimes } from '../../runs/pages/useTimes.ts'
+import { needsOwner } from '../../documents/form.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, useNow, usePlace, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
@@ -156,14 +157,15 @@ function Line({ entry, isGone, to, children }: { entry: Entry; isGone: boolean; 
   )
 }
 
-/** What waits for a person beside approvals and questions: results that nobody knows, and tools and sources that their owner has to look at again. */
+/** What waits for a person beside approvals and questions: results that nobody knows, and tools, sources and documents that their owner has to look at again. */
 function Others({ place, unknown }: { place: Pick<InboxPlace, 'area'>; unknown: number }) {
   const { t } = useTexts()
   const changes = useAnswer('tools.list_changes', { params: { area: place.area.id } }).data?.changes.filter(({ mayConfirm }) => mayConfirm) ?? []
   const sources = useAnswer('sources.list_changes', { params: { area: place.area.id } }).data?.changes.filter(({ mayConfirm }) => mayConfirm) ?? []
+  const documents = useAnswer('pages.list', { params: { area: place.area.id } }).data?.pages.filter(needsOwner).length ?? 0
   // an entry with two changed sources stands there twice, and is one page for its owner
   const entries = new Set(sources.map(({ package: name, entry }) => `${name}/${entry.kind}/${entry.id}`)).size
-  if (unknown + changes.length + entries === 0) return null
+  if (unknown + changes.length + entries + documents === 0) return null
   return (
     <ul className="mb-4 space-y-2">
       {unknown > 0 && (
@@ -189,6 +191,15 @@ function Others({ place, unknown }: { place: Pick<InboxPlace, 'area'>; unknown: 
           <Notice>
             <Link to={areaPath(place.area.id, 'sources')} className="font-medium underline underline-offset-2">
               {t('inbox.list.sources', { count: entries })}
+            </Link>
+          </Notice>
+        </li>
+      )}
+      {documents > 0 && (
+        <li>
+          <Notice>
+            <Link to={areaPath(place.area.id, 'pages')} className="font-medium underline underline-offset-2">
+              {t('inbox.list.documents', { count: documents })}
             </Link>
           </Notice>
         </li>

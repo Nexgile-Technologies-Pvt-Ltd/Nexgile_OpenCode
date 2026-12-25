@@ -10,11 +10,12 @@ import { cpSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'no
 import { join } from 'node:path'
 import { workflow } from '@nexgile/agent-runtime/triggers/testing'
 import { deletePersonalData, StoredRunRecord } from '@nexgile/agent-runtime/record'
-import { addApproval, addTrouble, getRun, moveRun, revokeAccessKey } from '@nexgile/agent-runtime/store'
+import { addApproval, addTrouble, getRun, moveRun, noteSeenVersions, revokeAccessKey } from '@nexgile/agent-runtime/store'
 import { startFakeBusiness } from '../../../../infra/dev/fake-business.ts'
 import { startFakeSignIn } from '../../../../infra/dev/fake-sign-in.ts'
 import { CONSOLE_FOLDER } from '../console.ts'
 import { partsOf, type Program } from '../program.ts'
+import { approvedPage, document, documents, HANDBOOK, refusedTo, sourceAnswer } from './approved-page.ts'
 import { activeBookings, bookingFiles, startOutsideOfBookings } from './agent-things.ts'
 import { readStopsCommand, stopsCommand } from '../stops-command.ts'
 import { addKey, addPerson } from './callers.ts'
@@ -227,6 +228,30 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     if (!heldSince) return
     await program!.runtime.switches.set(area, { covers: 'area', id: null, form: 'pause', reason: 'For a test' }, { kind: 'person', id: 'person-1' })
     await installation.owner`update triggers set next_at = ${new Date(heldSince)} where area_id = ${area} and kind = 'schedule'`
+  },
+  /** `document` and `approvedPage` of approved-page.ts: a document that nobody has approved, and one that somebody has. */
+  async document(options) {
+    return document(program!, options)
+  },
+  async approvedPage(options) {
+    return approvedPage(program!, options)
+  },
+  /** What the document system has now: other words, another version, or nothing at all with `isGone`. `isSeen`: an agent has found it so already. */
+  async documentIs({ page, isGone = false, isSeen = false, text, ...change }) {
+    if (isGone) return void documents.delete(page)
+    const before = documents.get(page)!
+    documents.set(page, { ...before, ...change, parts: text === undefined ? before.parts : [{ place: 'Returns', text }] })
+    const { store, clock } = program!.runtime
+    if (isSeen) await store.inArea('finance', (tx) => noteSeenVersions(tx, HANDBOOK, [{ page, version: documents.get(page)!.version }], clock.now()))
+  },
+  /** The document system says no to this person, or answers them again without a `code`. */
+  async documentsRefused({ person, code = null }) {
+    if (code === null) refusedTo.delete(person)
+    else refusedTo.set(person, code)
+  },
+  /** Somebody has said which of two documents is right. */
+  async sourceAnswer({ run, ...options }) {
+    await sourceAnswer(program!, run, options)
   },
   /** What `changedSource` of changed-source.ts takes: an entry of the map whose source is not as it was. */
   async changedSource({ until = null, ...options }) {

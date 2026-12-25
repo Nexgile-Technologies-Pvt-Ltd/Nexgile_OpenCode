@@ -76,6 +76,10 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
   { type: 'action.done', v: 2, requestKey: 'read', receipt: 'O-1', output: { to: 'Ada Example' }, allowedBy: [], saw: null, notes: ['There is more than this: a limit cut it.'] },
   { type: 'action.done', v: 2, requestKey: 'pay', receipt: 'R-1', output: null, allowedBy: [], saw: null, notes: [] },
   { type: 'action.done', v: 3, requestKey: 'read', receipt: 'O-1', output: ['Ada Example may return it'], allowedBy: [], saw: null, notes: ['There is more than this answer shows.'], documents: [{ page: 'file/library/1', title: 'Letter to Ada Example', address: 'https://acme.test/letter', version: '1.0', changedAt: null, why: null, approval: null }] },
+  { type: 'action.done', v: 3, requestKey: 'read', receipt: 'O-1', output: ['x'], allowedBy: [], saw: null, notes: [], documents: [
+    { page: 'file/library/2', title: 'Returns of Ada Example', address: 'https://acme.test/returns', version: '2.0', changedAt: '2027-01-02T23:30:00Z', why: null, approval: { owner: 'finance-lead', until: '2027-12-31', holdsFor: {} } },
+    ...LEFT_OUT.map((why) => ({ page: `file/library/${why}`, title: 'An old letter to Ada Example', address: 'https://acme.test/old', version: '1.0', changedAt: null, why, approval: null })),
+  ] },
   { type: 'action.done', v: 1, requestKey: 'undo', receipt: 'R-2', output: null, allowedBy: [], saw: null },
   // in the name of a person; and nobody knew it, until a person looked
   [person, { type: 'action.done', v: 1, requestKey: 'undo', receipt: 'R-2', output: null, allowedBy: [], saw: null }],
@@ -129,7 +133,7 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
 const events = views(WAYS)
 
 /** The fields that the Runtime marks as personal, wherever they are (`record/event-schemas.ts`), and how they come without their value. */
-const EMPTY: Record<string, unknown> = { input: {}, output: null, reason: '', title: '', answer: null, decisions: [], saw: null, where: '', words: '', sources: [], fields: [], notUsed: [] }
+const EMPTY: Record<string, unknown> = { input: {}, output: null, reason: '', title: '', answer: null, decisions: [], saw: null, where: '', words: '', sources: [], fields: [], notUsed: [], documents: [] }
 /** The event as somebody without the right to the data gets it. */
 function emptied(event: RunEvent): RunEvent {
   // the answer to a question is a value of the case, and a yes or a no is not

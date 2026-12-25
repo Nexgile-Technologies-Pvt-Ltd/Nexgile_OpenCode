@@ -179,6 +179,16 @@ The page **Changed tools** (`areas/<area>/tools`) lists the tools of MCP servers
 
 The page **Changed sources** (`areas/<area>/sources`) lists the entries of the business map whose database, service or document is not as it was when they were approved, those of the reader first ([map-watch.md](map-watch.md)). It also names the sources that could not be read at the last look. One entry (`sources/<package>/<kind>/<entry>`) shows for each source what has changed in full sentences, whether the entry is still used, and which workflows and agents use it. Only the owner gets the button **It is still right**. As with a changed tool, the text on the page stays as it is while somebody reads, and a confirmation is for the text that was read. The sentences about a change are English in the German Console too.
 
+## Approved documents
+
+The page **Approved documents** (`areas/<area>/pages`) is for the owners of documents ([knowledge.md](knowledge.md#who-approves-a-page)). It lists first what needs the reader: a document with a new version, and one whose last day is over. The Inbox has their number too. Below stands the search. It finds only what the person may read with their own account.
+
+The page of a document shows what is approved now, and the text as an agent gets it. The text is read once, when the page opens, and never changes by itself: otherwise somebody would approve what they have not read. When the document has changed since, nothing is approved, and a button reads the new version. The last day is one year away until the person writes another one. An owner approves and withdraws. An administrator only withdraws, and does not see the text there. Builders, operators and auditors see what is approved and change nothing.
+
+`pages/answers` shows what an owner has said when two sources disagreed, and saves the draft of a rule as a file.
+
+On the page of a run, a read of documents names each document with its owner and its date, and what was found and not used, with the reason.
+
 ## A new page
 
 1. Write `src/pages/<Name>.tsx`, a component that takes `ConsolePageProps` (`area` with the person's roles in it, `me`, and `rest`, the parts of the address after the page) and begins with `<Page title={…} known={…}>`.

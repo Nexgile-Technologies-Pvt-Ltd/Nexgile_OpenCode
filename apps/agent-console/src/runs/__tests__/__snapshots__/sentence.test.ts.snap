@@ -201,7 +201,16 @@ exports[`every event has a sentence in every language en 1`] = `
     (plain)
     With: customer Ada Example · amount 300.00
     Result: Ada Example may return it
+    Documents: Letter to Ada Example Nobody has approved it for decisions
     About the result: There is more than this answer shows."
+,
+  
+"action.done: “Invoice” was read.
+    (plain)
+    With: customer Ada Example · amount 300.00
+    Result: x
+    Documents: Returns of Ada Example Owner: “finance lead” · changed on Saturday, 2 January 2027 · approved until Friday, 31 December 2027
+    Found and not used: An old letter to Ada Example Nobody has approved it · An old letter to Ada Example Another version was approved · An old letter to Ada Example It holds for other cases · An old letter to Ada Example It does not hold on this day · An old letter to Ada Example It is a draft · An old letter to Ada Example It could not be read · An old letter to Ada Example There was no room for it"
 ,
   
 "action.done: “Cancel a refund” took back “R-1”. Receipt: R-2.
@@ -746,7 +755,16 @@ exports[`every event has a sentence in every language de 1`] = `
     (plain)
     Mit: customer Ada Example · amount 300.00
     Ergebnis: Ada Example may return it
+    Dokumente: Letter to Ada Example Niemand hat es für Entscheidungen freigegeben
     Zum Ergebnis: There is more than this answer shows."
+,
+  
+"action.done: „Invoice“ wurde gelesen.
+    (plain)
+    Mit: customer Ada Example · amount 300.00
+    Ergebnis: x
+    Dokumente: Returns of Ada Example Verantwortlich: „finance lead“ · geändert am Samstag, 2. Januar 2027 · freigegeben bis Freitag, 31. Dezember 2027
+    Gefunden und nicht verwendet: An old letter to Ada Example Niemand hat es freigegeben · An old letter to Ada Example Eine andere Version ist freigegeben · An old letter to Ada Example Es gilt für andere Fälle · An old letter to Ada Example Es gilt an diesem Tag nicht · An old letter to Ada Example Es ist ein Entwurf · An old letter to Ada Example Es konnte nicht gelesen werden · An old letter to Ada Example Es war kein Platz dafür"
 ,
   
 "action.done: „Cancel a refund“ hat „R-1“ zurückgenommen. Beleg: R-2.

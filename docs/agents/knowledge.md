@@ -16,6 +16,8 @@ areas:
 
 Without `pageOwners`, nobody can approve a page, and an agent that has to decide finds nothing. A person who has one of these roles looks for a document, reads it as an agent gets it, and approves this version. They read it with [their own account](person-access.md), so nobody sees here what they may not read in SharePoint.
 
+They do it in the Console, on the page [Approved documents](console.md#approved-documents).
+
 | Who | What they may do |
 | --- | --- |
 | The owner: somebody with the role of the page | Approve it, approve its new version, withdraw it |
