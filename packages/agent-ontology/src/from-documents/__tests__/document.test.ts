@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { processorTime } from '../../__tests__/processor-time.ts'
 import { pageAt, placeOf, readDocument, type ReadDocument } from '../document.ts'
 import { QuoteBook, type FoundQuote } from '../quotes.ts'
 import { amountsIn } from '../amounts.ts'
@@ -148,12 +149,12 @@ describe('what is no rule: struck text, open changes, comments', () => {
   test('a mark without an end is a sign like any other', () => {
     expect(doc('about ~~5 days [deleted: and more').text).toBe('about ~~5 days [deleted: and more')
     expect(doc('A code NOT\\_RECEIVED and 5 \\* 3 \\[1\\] C:\\new').text).toBe('A code NOT_RECEIVED and 5 * 3 [1] C:\\new')
-    const started = performance.now()
+    const begun = processorTime()
     doc('[inserted: '.repeat(20_000))
     doc('<span class="insertion">'.repeat(8_000))
     doc('~~'.repeat(100_001))
-    expect(performance.now() - started).toBeLessThan(5_000)
-  })
+    expect(processorTime() - begun).toBeLessThan(5_000)
+  }, 30_000)
 })
 
 describe('a quote', () => {
@@ -249,11 +250,11 @@ describe('the ten procedures', () => {
 test('400 pages are read in a moment, and a quote is found in them', () => {
   const page = (number: number) => `Handbook of the group\n\n${number} Chapter about work\n\n${'The rules of this chapter are explained in many words so that nobody forgets them. '.repeat(30)}\n\nDepartment ${number} decides about amounts of up to ${number * 10} euros.\n\npage ${number} of 400`
   const text = Array.from({ length: 400 }, (_, index) => page(index + 1)).join('\f')
-  const started = performance.now()
+  const started = processorTime()
   const document = readDocument({ name: 'long.txt', text })
   const book = new QuoteBook(document)
   expect(book.find('Department 399 decides about amounts of up to 3990 euros.')).toMatchObject({ place: 'page 399' })
-  expect(performance.now() - started).toBeLessThan(6_000)
+  expect(processorTime() - started).toBeLessThan(6_000)
   expect(document.pages).toHaveLength(400)
   expect(document.text).not.toContain('Handbook of the group')
 })

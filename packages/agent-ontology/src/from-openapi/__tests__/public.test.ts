@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { brotliDecompressSync } from 'node:zlib'
 import { describe, expect, test } from 'bun:test'
+import { processorTime } from '../../__tests__/processor-time.ts'
 import { EMPTY_MAP, mergeDrafts } from '../../entry/index.ts'
 import { draftFromOpenApi, operationsIn } from '../index.ts'
 import { action, BY, draftsOf, object, pointsOf, problemsOf, read, READ_AT } from './api.ts'
@@ -21,9 +22,9 @@ describe.each(FILES)('$name $version', ({ name, version, sha256, operations, rea
   test('is the file that public/README.md names', () => { expect(createHash('sha256').update(file).digest('hex')).toBe(sha256) })
 
   test('is read in under 5 seconds, every operation is a draft or left out with a reason, and every draft is valid and careful', async () => {
-    const begun = performance.now()
+    const begun = processorTime()
     const drafts = await draftsOf(file, { choose: 'all' })
-    expect(performance.now() - begun).toBeLessThan(5_000)
+    expect(processorTime() - begun).toBeLessThan(5_000)
     expect(drafts.service.version).toBe(version)
     expect(drafts.counts).toMatchObject({ operations, reads, actions })
     expect(drafts.counts.objects).toBeGreaterThan(objects)

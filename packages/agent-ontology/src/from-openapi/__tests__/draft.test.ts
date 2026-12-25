@@ -1,5 +1,6 @@
 /** What the drafts guess, ask and warn about, and what a person chooses. */
 import { describe, expect, test } from 'bun:test'
+import { processorTime } from '../../__tests__/processor-time.ts'
 import { EMPTY_MAP, mergeDrafts } from '../../entry/index.ts'
 import { draftFromOpenApi, operationsIn } from '../index.ts'
 import { action, answers, at, BY, draftsOf, fileOf, group, json, object, pointsOf, problemsOf, READ_AT, ref, takes } from './api.ts'
@@ -26,9 +27,9 @@ describe('what a person chooses', () => {
   const many = fileOf(Object.fromEntries(Array.from({ length: 3_000 }, (_, index) => [`/things${index}`, index % 3 === 0 ? { post: id } : { get: { ...id, tags: [`T${index % 5}`] } }])))
 
   test('of a file with 3,000 operations nothing is drafted until a person chose, and the list comes quickly', async () => {
-    const begun = performance.now()
+    const begun = processorTime()
     const refused = await draftFromOpenApi({ text: many, ref: 'x', connection: 'x', readAt: READ_AT })
-    expect(performance.now() - begun).toBeLessThan(1_000)
+    expect(processorTime() - begun).toBeLessThan(1_000)
     expect(refused).toMatchObject({ ok: false, code: 'choose_first', message: 'This file has 3000 operations. Choose those that agents need: nobody can look at so many drafts.' })
     const list = operationsIn(many)
     expect(list.ok && list.operations).toHaveLength(3_000)

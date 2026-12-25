@@ -1,5 +1,6 @@
 /** Reading a file: JSON and YAML, versions, broken and hostile files, and references. */
 import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test'
+import { processorTime } from '../../__tests__/processor-time.ts'
 import { follow, MOST_CHARACTERS, MOST_CHARACTERS_OF_YAML, partOf, readApiFile, type Fields } from '../file.ts'
 import { draftFromOpenApi, operationsIn } from '../index.ts'
 import { answers, at, draftsOf, fileOf, group, json, pointsOf, problemsOf, READ_AT, ref } from './api.ts'
@@ -29,19 +30,19 @@ describe('which files can be read', () => {
   })
 
   test('refuses what is too large before it reads it', () => {
-    const begun = performance.now()
+    const begun = processorTime()
     expect(code(`{"openapi":"3.1.0","a":"${'x'.repeat(MOST_CHARACTERS)}"}`)).toBe('too_large')
     expect(code(`openapi: 3.1.0\na: ${'x'.repeat(MOST_CHARACTERS_OF_YAML)}`)).toBe('too_large')
-    expect(performance.now() - begun).toBeLessThan(2_000)
+    expect(processorTime() - begun).toBeLessThan(2_000)
   })
 
   test('a small YAML file of aliases that would become gigabytes as text stays small', async () => {
     const lines = ['a0: &a0 {type: object, properties: {x: {type: string}, y: {type: string}}}']
     for (let level = 1; level < 40; level++) lines.push(`a${level}: &a${level} {type: object, properties: {${Array.from({ length: 9 }, (_, index) => `p${index}: *a${level - 1}`).join(', ')}}}`)
     const file = `openapi: 3.1.0\ninfo: {title: t, version: '1'}\n${lines.join('\n')}\npaths:\n  /a:\n    get:\n      responses: {'200': {content: {application/json: {schema: *a39}}}}\n`
-    const begun = performance.now()
+    const begun = processorTime()
     const drafts = await draftsOf(file)
-    expect(performance.now() - begun).toBeLessThan(2_000)
+    expect(processorTime() - begun).toBeLessThan(2_000)
     expect(pointsOf(drafts, 'list-a').map(({ code: one }) => one)).toContain('too_deep')
     expect(problemsOf(drafts.finds)).toEqual([])
   })

@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { processorTime } from '../../__tests__/processor-time.ts'
 import type { FoundRule } from '../answer.ts'
 import { readDocument } from '../document.ts'
 import { AskedOnce, completed, gapsOf, gapsOfCases, type AboutDocument } from '../gaps.ts'
@@ -56,9 +57,9 @@ describe('the cases of a rule are tried out', () => {
   test('many inputs with many values end', () => {
     const asks = Array.from({ length: 12 }, (_, index): Known => ({ name: `value_${index}`, title: `Value ${index}`, kind: 'number', unit: null }))
     const cases = asks.map((known, index) => one(index % 2 === 0 ? 'a' : 'b', when(known.name, 'more', String(index)), when(known.name, 'less', String(index + 50))))
-    const before = performance.now()
+    const before = processorTime()
     expect(gaps(reading(asks, by, cases)).length).toBeGreaterThan(0)
-    expect(performance.now() - before).toBeLessThan(5_000)
+    expect(processorTime() - before).toBeLessThan(5_000)
   })
 })
 

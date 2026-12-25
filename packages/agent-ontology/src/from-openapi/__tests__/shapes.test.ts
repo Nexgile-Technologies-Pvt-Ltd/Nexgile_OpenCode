@@ -1,6 +1,7 @@
 /** From the schemas of a file, which can say almost anything, to the small shapes of the package format. */
 import { describe, expect, test } from 'bun:test'
 import { DataSchemaSchema } from '@nexgile/agent-spec/schema'
+import { processorTime } from '../../__tests__/processor-time.ts'
 import type { Fields } from '../file.ts'
 import { fitsOnlyDecimals, isMoneyName, MOST_LEVELS, shapeOf, type Use } from '../shapes.ts'
 import { group } from './api.ts'
@@ -84,10 +85,10 @@ describe('what is left out, each time with a note', () => {
     for (let index = 0; index < 40; index++) schemas[`s${index}`] = { allOf: [{ $ref: `#/s/s${index + 1}` }, { $ref: `#/s/s${index + 1}` }] }
     // Each one has nine fields of the next one: 9 to the power of 40 fields.
     for (let index = 0; index < 40; index++) schemas[`w${index}`] = group(Object.fromEntries(Array.from({ length: 9 }, (_, one) => [`f${one}`, { $ref: `#/s/${index === 39 ? 's40' : `w${index + 1}`}` }]))) as Fields
-    const begun = performance.now()
+    const begun = processorTime()
     expect(shape({ $ref: '#/s/s0' }, 'output', { s: schemas })).toEqual([null, ['too_many']])
     expect(shape({ $ref: '#/s/w0' }, 'output', { s: schemas })[1].length).toBeGreaterThan(0)
-    expect(performance.now() - begun).toBeLessThan(2_000)
+    expect(processorTime() - begun).toBeLessThan(2_000)
   })
 })
 

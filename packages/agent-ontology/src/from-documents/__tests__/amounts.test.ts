@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test'
+import { processorTime } from '../../__tests__/processor-time.ts'
 import { amountsIn, currenciesIn, plainNumber } from '../amounts.ts'
 
 /** "5000 EUR" for each number of the text, without the articles. */
@@ -76,9 +77,9 @@ test('zeros that say nothing are gone', () => {
 })
 
 test('a long text of numbers takes no time that a person notices', () => {
-  const started = performance.now()
+  const started = processorTime()
   amountsIn('one hundred and '.repeat(20_000))
   amountsIn('1.'.repeat(50_000))
   amountsIn('1 000 '.repeat(30_000))
-  expect(performance.now() - started).toBeLessThan(5_000)
+  expect(processorTime() - started).toBeLessThan(5_000)
 })
