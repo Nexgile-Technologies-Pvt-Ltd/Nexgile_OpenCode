@@ -52,7 +52,13 @@ async function giveProgramRole(ownerUrl: string, programUrl: string): Promise<vo
   try {
     const [login] = (await sql`select rolsuper or pg_has_role(rolname, ${PROGRAM_ROLE}, 'set') as may from pg_roles where rolname = ${name}`) as Array<{ may: boolean }>
     if (!login) throw new StoreError('wrong_login', `There is no login ${JSON.stringify(name)} on the server of the database. Make it: create role … login password '…'.`)
-    if (!login.may) await sql.unsafe((await sql`select format('grant %I to %I', ${PROGRAM_ROLE}::text, ${name}::text) as grant`)[0].grant)
+    if (!login.may) {
+      // GRANT takes no parameter: the name goes in as a setting of the transaction, and format() quotes it
+      await sql.begin(async (tx) => {
+        await tx`select set_config('agent_runtime.program_login', ${name}, true)`
+        await tx`do $$ begin execute format('grant nexgile_agents to %I', current_setting('agent_runtime.program_login')); end $$`
+      })
+    }
   } catch (err) {
     // 42501: the role was made by somebody else, who has to give it
     if (sqlState(err) === '42501') throw new StoreError('wrong_login', `The login ${JSON.stringify(name)} is no member of ${PROGRAM_ROLE}, and the owner of the database may not change that. As an administrator of the server: grant ${PROGRAM_ROLE} to <login>.`, { cause: err })
