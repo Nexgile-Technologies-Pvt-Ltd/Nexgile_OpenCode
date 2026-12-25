@@ -51,8 +51,6 @@ describe('what is left out, each time with a note', () => {
     ['a group without names', { type: 'object', additionalProperties: text }, 'no_names'],
     ['a list of anything', { type: 'array' }, 'no_names []'],
     ['the bytes of a file', { type: 'string', format: 'binary' }, 'file'],
-    ['a whole number with an example of 19 digits', { type: 'integer', example: 4_100_000_000_000_000_123 }, 'longest_number'],
-    ['a whole number whose description says 19 digits', { type: 'integer', description: 'The number has 19 digits.' }, 'longest_number'],
     ['lists in lists in lists in lists', { type: 'array', items: { type: 'array', items: { type: 'array', items: { type: 'array', items: text } } } }, 'too_deep [][][]'],
   ])('%s', (_, schema, note) => { expect(shape(schema)).toEqual([null, [note]]) })
 
@@ -98,6 +96,27 @@ describe('numbers, money and texts', () => {
     // A limit that no decimal text can hold is left away.
     expect(shape({ type: 'number', maximum: 1e30 })).toEqual([{ type: 'string', format: 'decimal', sent_as: 'number' }, []])
     expect(shape({ type: 'number', minimum: 5, maximum: 1 })[0]).toEqual({ type: 'string', format: 'decimal', sent_as: 'number' })
+  })
+
+  test('a whole number with 19 digits is left out of what is sent, and is a text in an answer', () => {
+    for (const schema of [{ type: 'integer', example: 4_100_000_000_000_000_123 }, { type: 'integer', description: 'The number has 19 digits.' }]) {
+      expect(shape(schema, 'input')).toEqual([null, ['longest_number']])
+      expect(shape(schema, 'output')).toEqual([{ type: 'string', ...('description' in schema ? { description: schema.description } : {}) }, []])
+    }
+  })
+
+  test('a number that the file itself shows with more than six digits behind the point is a text in an answer', () => {
+    const amount = { type: 'string', format: 'decimal', sent_as: 'number' }
+    for (const shown of [{ example: 48.1371079 }, { examples: [1, -0.00000012] }, { example: 1.23456789012345e-7 }, { multipleOf: 1e-7 }, { default: 0.1234567 }]) {
+      expect({ shown, shape: shape({ type: 'number', description: 'North.', ...shown }) }).toEqual({ shown, shape: [{ type: 'string', description: 'North.' }, []] })
+      // what is sent has to be a number again
+      expect({ shown, shape: shape({ type: 'number', ...shown }, 'input')[0] }).toEqual({ shown, shape: expect.objectContaining(amount) as never })
+    }
+    // six digits fit, what comes from calculating is rounded by the connector, and a limit without a number is none
+    for (const shown of [{ example: 48.137107 }, { example: 59.699999999999996 }, { minimum: -1e300 }, { example: 12345678901234.5 }, { default: null }]) expect({ shown, shape: shape({ type: 'number', ...shown })[0] }).toEqual({ shown, shape: amount })
+    // the same for an amount that is a text
+    expect(shape({ type: 'string', format: 'decimal', example: '0.123456789012345678' })[0]).toEqual({ type: 'string' })
+    expect(shape({ type: 'string', format: 'decimal', example: '0.123456' })[0]).toEqual({ type: 'string', format: 'decimal' })
   })
 
   test('a text whose pattern only fits amounts is an amount', () => {

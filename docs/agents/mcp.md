@@ -62,6 +62,8 @@ output:
     amount: { type: string, format: decimal, sent_as: number }   # the tool gives a JSON number, the agent gets "120.10"
 ```
 
+Numbers with many digits are taken [as from a service](http.md#what-is-known-after-a-call): every digit for a text, and at most six behind the point for an amount.
+
 An action also says with `idempotency` how the server recognises a repeated call. The key goes into a field of the input, or into a header when the tool takes one.
 
 These tools cannot be used, and the command says why:

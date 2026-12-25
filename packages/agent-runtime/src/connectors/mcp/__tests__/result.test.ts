@@ -53,6 +53,19 @@ test('a text answer is taken when the package names the field "text"', async () 
   expect(codeOf(await world.connector.write(await world.call(ADD, { id: 'r-1' }, { outputSchema: null })))).toBe('done')
 })
 
+test('a number that comes from calculating is rounded with a note, and one in a text field keeps every digit', async () => {
+  const outputSchema: JsonObject = { type: 'object', properties: { total: { type: 'string', format: 'decimal', sent_as: 'number' }, lat: { type: 'string' } } }
+  for (const result of [{ structuredContent: { total: 59.699999999999996, lat: 48.1371079 } }, { content: [text('{"total":59.699999999999996,"lat":48.1371079}')] }]) {
+    const world = await open({ run: () => ({ result }) })
+    for (const outcome of [await world.connector.read(await world.call(GET, { id: 'r-1' }, { outputSchema })), await world.connector.write(await world.call(ADD, { id: 'r-2' }, { outputSchema }))]) {
+      expect(outcome).toMatchObject({ kind: 'done', output: { total: '59.7', lat: '48.1371079' }, notes: [expect.stringContaining('rounded to six digits')] })
+    }
+  }
+  // beside what the answer says already
+  const world = await open({ run: () => ({ result: { structuredContent: { total: 59.699999999999996 }, content: [{ type: 'image', data: 'AAAA', mimeType: 'image/png' }] } }) })
+  expect(await world.connector.read(await world.call(GET, { id: 'r-1' }, { outputSchema }))).toMatchObject({ kind: 'done', output: { total: '59.7' }, notes: [expect.stringContaining('left out'), expect.stringContaining('rounded')] })
+})
+
 describe('a server that asks something back', () => {
   test('of the newer version ends as a refusal, and its question is not passed on', async () => {
     const world = await open({ run: () => ({ result: { resultType: 'input_required', inputRequests: { a: { method: 'elicitation/create', params: { message: 'Give me your password', requestedSchema: { type: 'object' } } } }, requestState: 'x' } }) })

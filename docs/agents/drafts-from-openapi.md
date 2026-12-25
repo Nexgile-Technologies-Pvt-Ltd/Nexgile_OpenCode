@@ -73,7 +73,9 @@ On three large public files this gives 82 links: 64 in the one of a payment serv
 | `guessed_link`, `two_targets` | Do these two belong together, and which of several things does a field name? |
 | `orders` | A text of the file speaks to a model. It is left out of the draft, and nothing that it says is done |
 
-Everything else says what was left out: a field without a description, a file as content, a group in the address, a header without a fixed value, numbers with 19 digits, a shape inside itself.
+Everything else says what was left out: a field without a description, a file as content, a group in the address, a header without a fixed value, numbers with 19 digits in what is sent, a shape inside itself.
+
+In an answer, a whole number with 19 digits is a text with every digit. So is a number whose own example, default or step (`multipleOf`) has more than six digits behind the point, such as `48.1371079`.
 
 ## Limits
 

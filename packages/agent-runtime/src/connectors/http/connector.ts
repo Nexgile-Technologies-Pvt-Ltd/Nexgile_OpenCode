@@ -10,6 +10,7 @@ import { fitData, type DataSchema } from '@nexgile/agent-spec/schema'
 import type { Json, ToolCall, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
 import { CallFailure } from '../failure.ts'
 import { textOf } from '../json.ts'
+import { numbersFor } from '../numbers.ts'
 import { fitted, outputSchemaOf } from '../output.ts'
 import { valueIn, type Answer } from './answer.ts'
 import { isSameAddress, operationOf, requestOf, type HttpRequest } from './request.ts'
@@ -38,7 +39,7 @@ export function createHttpConnector(options: HttpConnectorOptions): HttpConnecto
     const isError = operation.is_error === undefined ? null : errorTest(operation.is_error, schema)
     return way.run(kind, call, (system) => {
       const request = requestOf(kind, operation, call, system.settings.url)
-      return system.ask(request, async (response, at) => done(kind, call, schema, isError, await valueIn(response, system.name), response, at, system.name))
+      return system.ask(request, async (response, at) => done(kind, call, schema, isError, withNumbers(schema, await valueIn(response, system.name)), response, at, system.name))
     }, signal)
   }
 
@@ -66,6 +67,12 @@ export function createHttpConnector(options: HttpConnectorOptions): HttpConnecto
     isSameRecord: isSameAddress,
     description,
   }
+}
+
+function withNumbers(schema: DataSchema | null, answer: Answer): Answer {
+  if (answer.value === undefined) return answer
+  const { value, notes } = numbersFor(schema, answer.value)
+  return { value, notes: [...answer.notes, ...notes] }
 }
 
 /** What a good status means: that it was done, unless the answer itself says no. */

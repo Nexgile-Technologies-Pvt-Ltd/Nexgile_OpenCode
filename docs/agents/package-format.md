@@ -268,7 +268,8 @@ Each of them may have `title`, `description` and `nullable`.
 
 - `format` is one of `decimal`, `date`, `date-time`, `time`, `email`, `uri` and `file`.
 - There is no type `number`. An amount is `type: string` with `format: decimal`. When the business system wants a JSON
-  number, add `sent_as: number`: then it is changed on the way out and on the way in.
+  number, add `sent_as: number`: then it is changed on the way out and on the way in. An amount has at most 18 digits before the point
+  and 6 behind it. For a number of an answer with more of them, such as a coordinate, leave `format` out: then it is a text with every digit.
 - A field that is not in `required` may be missing. A field that is not in `properties` is refused in an input, and left
   out of an output.
 - `currency_field: currency` says that the field `currency` beside this one holds the currency.

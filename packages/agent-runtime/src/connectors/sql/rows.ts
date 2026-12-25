@@ -1,10 +1,11 @@
 /** From the rows of a database to the output of a read, as its schema names it. */
 import { decimalProblem, fitData, pathText, type DataSchema } from '@nexgile/agent-spec/schema'
 import type { Json } from '../../contracts/index.ts'
+import { rounded } from '../numbers.ts'
 import { NOTHING_FOUND } from '../output.ts'
 import type { RawAnswer } from './driver.ts'
 import { SqlFailure } from './failure.ts'
-import { numberText, rounded, toJson, type ColumnKind, type Lost, type SimpleKind } from './values.ts'
+import { numberText, toJson, type ColumnKind, type Lost, type SimpleKind } from './values.ts'
 
 export interface Shaped {
   output: Json
@@ -52,6 +53,7 @@ export function shapeRows({ columns, rows }: RawAnswer, schema: DataSchema | nul
       if (!data || result.value === null) return data && data.nullable !== true ? undefined : result.value
       const isFloat = (typeof kind === 'object' ? kind.list : kind) === 'float'
       let isShorter = false
+      // the last digits of such a number come from the arithmetic of the machine: `0.30000000000000004` is `0.3`
       const value = asWanted(result.value, data, (number) => {
         const less = isFloat ? rounded(number) : null
         isShorter ||= less !== null

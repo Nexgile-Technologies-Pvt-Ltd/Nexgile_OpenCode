@@ -5,7 +5,7 @@ import type { RawAnswer } from '../driver.ts'
 import { SqlFailure } from '../failure.ts'
 import { shapeRows } from '../rows.ts'
 import { outputSchemaOf } from '../../output.ts'
-import { exactJson, numberText, rounded, timeForColumn, toJson, type ColumnKind } from '../values.ts'
+import { exactJson, numberText, timeForColumn, toJson, type ColumnKind } from '../values.ts'
 
 const UTC = { name: 'UTC' }
 const value = (text: string, kind: ColumnKind, zone = 'UTC') => {
@@ -79,12 +79,6 @@ describe('one value', () => {
 
   test('JSON as a text is what the database writes, and a text in it loses only its quotes', () => {
     for (const [text, read] of [['{"a":  1.10}', '{"a":  1.10}'], ['[]', '[]'], ['true', 'true'], ['12345678901234567890', '12345678901234567890'], ['"x \\"y\\" 🧾"', 'x "y" 🧾'], ['""', ''], ['null', null]] as const) expect(value(text, 'json_text')).toBe(read)
-  })
-
-  test('a measured number is rounded only when an amount cannot hold it', () => {
-    const numbers = [['0.30000000000000004', '0.3'], ['3.3333333333333335', '3.333333'], ['-2.9999999999', '-3'], ['0.0000006', '0.000001'], ['-0.0000001', '0'], ['100.0000001', '100'], ['10.1234567', '10.123457'], ['123456789012.1234567', '123456789012.123459']] as const
-    for (const [text, short] of numbers) expect({ text, short: rounded(text) }).toEqual({ text, short })
-    for (const text of ['12.5', '0.000001', '-7', '100000000000000000000', '1e+300', '1.500000']) expect({ text, short: rounded(text) }).toEqual({ text, short: null })
   })
 
   test('24:00 is no time of a clock, and stays as a text', () => {

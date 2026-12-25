@@ -93,9 +93,12 @@ describe('the list of questions of issue #1389', () => {
     expect((object(drafts, 'supplier')!['fields'] as Record<string, object>)['status']).not.toHaveProperty('personal')
   })
 
-  test('the number of the journal has 19 digits, so no draft takes it as a whole number', () => {
-    expect(JSON.stringify(drafts.finds.map(({ content }) => content))).not.toContain('"journalNumber"')
-    expect(pointsOf(drafts, 'refund', 'longest_number')[0]!.text).toContain('`journalNumber`')
+  test('the number of the journal has 19 digits, so it is a text wherever it comes back, and no draft takes it as a whole number', () => {
+    const found: unknown[] = []
+    JSON.stringify(drafts.finds.map(({ content }) => content), (name, value: unknown) => { if (name === 'journalNumber') found.push(value); return value })
+    expect(found.length).toBeGreaterThan(1)
+    for (const one of found) expect(one).toMatchObject({ type: 'string' })
+    expect(pointsOf(drafts, 'refund', 'longest_number')).toEqual([])
   })
 
   test('once for the whole service: who is responsible, and from which day', () => {

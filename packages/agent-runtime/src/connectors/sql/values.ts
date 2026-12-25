@@ -3,6 +3,7 @@
  * hold (NaN, infinity, a day before the year 1, a file) is left out with a note and never becomes something else.
  */
 import type { Json } from '../../contracts/index.ts'
+import { withoutExponent } from '../numbers.ts'
 
 export type SimpleKind = 'text' | 'padded' | 'integer' | 'decimal' | 'money' | 'float' | 'boolean' | 'date' | 'time' | 'clock' | 'moment' | 'local_moment' | 'json' | 'json_text' | 'binary'
 export type ColumnKind = SimpleKind | { list: SimpleKind }
@@ -56,19 +57,7 @@ function float(text: string): Read {
   const number = Number(text)
   if (text.trim() === '' || !Number.isFinite(number)) return { lost: 'no_number' }
   // the shortest text that is this number again, without an exponent as long as it can be read
-  return { value: Math.abs(number) >= 1e21 || (number !== 0 && Math.abs(number) < 1e-6) ? plain(String(number)) : String(number) }
-}
-
-/** `1.5e-7` as `0.00000015`. */
-function plain(text: string): string {
-  const [, sign = '', whole = '', fraction = '', exponent = '0'] = /^(-?)(\d+)(?:\.(\d+))?e([+-]\d+)$/.exec(text) ?? []
-  if (whole === '') return text
-  const shift = Number(exponent)
-  if (Math.abs(shift) > 40) return text
-  const digits = whole + fraction
-  const point = whole.length + shift
-  if (point <= 0) return `${sign}0.${'0'.repeat(-point)}${digits}`
-  return point >= digits.length ? `${sign}${digits}${'0'.repeat(point - digits.length)}` : `${sign}${digits.slice(0, point)}.${digits.slice(point)}`
+  return { value: Math.abs(number) >= 1e21 || (number !== 0 && Math.abs(number) < 1e-6) ? withoutExponent(String(number), 40) : String(number) }
 }
 
 function moment(text: string, zone: Zone): Read {
@@ -144,7 +133,7 @@ export function timeForColumn(value: string, kind: 'date' | 'moment' | 'local_mo
 
 /** A value as a number with all its digits and without an exponent, or null when it is none or has more digits than a database can hold. */
 export function numberText(value: unknown): string | null {
-  const text = typeof value === 'number' ? plain(String(value)) : typeof value === 'string' ? value : ''
+  const text = typeof value === 'number' ? withoutExponent(String(value), 40) : typeof value === 'string' ? value : ''
   const [, , whole = '', fraction = ''] = DECIMAL.exec(text) ?? []
   return whole !== '' && whole.length + fraction.length <= 38 ? text : null
 }
@@ -165,19 +154,6 @@ export function exactJson(text: string): Json {
 function jsonText(text: string): string | null {
   const value: unknown = JSON.parse(text)
   return typeof value === 'string' || value === null ? value : text
-}
-
-/** The most digits behind the point that an amount of a package has. */
-const DIGITS = 6
-
-/**
- * A number of a float column as an amount: `0.30000000000000004` is `0.3`. Such a column is never exact, and its last digits come from the
- * arithmetic of the machine. Null when nothing has to be rounded.
- */
-export function rounded(text: string): string | null {
-  if (!((/\.(\d+)$/.exec(text)?.[1]?.length ?? 0) > DIGITS)) return null
-  const short = Number(text).toFixed(DIGITS).replace(/\.?0+$/, '')
-  return short === '-0' ? '0' : short
 }
 
 /** A list as PostgreSQL writes it: `{a,"b c",NULL,{d}}`. */

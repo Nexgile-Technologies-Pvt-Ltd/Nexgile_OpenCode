@@ -156,6 +156,19 @@ function decimalOf(value: unknown): string | undefined {
   return typeof value === 'number' && DECIMAL_PATTERN.test(String(value)) ? String(value) : undefined
 }
 
+/**
+ * True when the file itself shows an exact number that no amount can hold, such as `example: 48.1371079` or steps of 1e-7. A JSON number with
+ * more than 15 digits is no such one: it comes from calculating, and the connector rounds it.
+ */
+function isFinerThanAmounts(schema: Fields): boolean {
+  const shown = ['example', 'default', 'multipleOf', 'minimum', 'maximum'].map((name) => field(schema, name))
+  return [...shown, ...listOf(field(schema, 'examples'))].some((value) => {
+    if (typeof value === 'string') return /^-?\d{1,18}\.\d{7,}$/.test(value)
+    if (typeof value !== 'number' || !Number.isFinite(value) || Math.abs(value) >= 1e15 || DECIMAL_PATTERN.test(String(value))) return false
+    return String(value).replace(/e.*$/, '').replace(/[-.]/g, '').replace(/^0+/, '').length <= 15
+  })
+}
+
 interface Flat {
   schema: Fields
   /** The parts of the file that this schema is, to see a circle. */
@@ -243,6 +256,8 @@ class Walk {
       case 'text': return this.text(schema, base, at)
       case 'integer': return this.whole(schema, base, at)
       case 'number': {
+        // what is sent has to be a number again, and a text would be none
+        if (this.use === 'output' && isFinerThanAmounts(schema)) return { type: 'string', ...base }
         const [minimum, maximum] = [decimalOf(field(schema, 'minimum') ?? field(schema, 'exclusiveMinimum')), decimalOf(field(schema, 'maximum') ?? field(schema, 'exclusiveMaximum'))]
         const inOrder = minimum === undefined || maximum === undefined || Number(minimum) <= Number(maximum)
         return { type: 'string', ...base, format: 'decimal', ...(minimum !== undefined && inOrder ? { minimum } : {}), ...(maximum !== undefined && inOrder ? { maximum } : {}), sent_as: 'number' }
@@ -278,7 +293,7 @@ class Walk {
       return { type: 'string', ...base, enum: choices as string[] }
     }
     const pattern = textOf(field(schema, 'pattern'))
-    if (format === 'decimal' || (pattern !== null && fitsOnlyDecimals(pattern))) return { type: 'string', ...base, format: 'decimal' }
+    if ((format === 'decimal' || (pattern !== null && fitsOnlyDecimals(pattern))) && !isFinerThanAmounts(schema)) return { type: 'string', ...base, format: 'decimal' }
     const known = format === 'date' || format === 'date-time' || format === 'email' || format === 'uri' ? format : undefined
     const result: TextData = { type: 'string', ...base, ...(known === undefined ? {} : { format: known }) }
     const [least, most] = [safeWhole(field(schema, 'minLength')), safeWhole(field(schema, 'maxLength'))]
@@ -291,6 +306,8 @@ class Walk {
     // Said in words or shown by an example, numbers that are too long are certain. `int64` alone only makes them possible.
     const shown = [field(schema, 'example'), ...listOf(field(schema, 'examples')), field(schema, 'minimum')]
     if (/\b(?:1[6-9]|[2-9]\d)[ -]digits?\b/i.test(textOf(field(schema, 'description')) ?? '') || shown.some((value) => typeof value === 'number' && value > Number.MAX_SAFE_INTEGER)) {
+      // in an answer the connector makes a text of it, with every digit
+      if (this.use === 'output') return { type: 'string', ...base }
       this.note('longest_number', at)
       return null
     }

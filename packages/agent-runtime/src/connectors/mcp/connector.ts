@@ -14,6 +14,7 @@ import { cleanedValue, secretCleaner, withoutSecrets } from '../../secrets/witho
 import { checkWay, cleaned, readable } from '../access.ts'
 import { Deadline } from '../deadline.ts'
 import { CallFailure, outcomeOf } from '../failure.ts'
+import { numbersFor } from '../numbers.ts'
 import { fitted, outputSchemaOf } from '../output.ts'
 import { McpClient } from './client.ts'
 import { valueOf } from './result.ts'
@@ -170,8 +171,9 @@ export function createMcpConnector({ connectionOf, confirmed, changed, fetch = g
           const tool = await approved(server, call, operation, signal, { isNew: way === 'write' || attempt > 1 })
           const result = await server.client.call(tool, input, { signal, extra: headers, hasLeft: () => { hasLeft = true } })
           if (result.isError === true) throw new CallFailure('unusable', 'tool_error', `The tool "${operation.tool}" answered that it could not do this.`)
-          const { value, notes } = valueOf(result)
-          return clean({ kind: 'done', output: fitted(schema, value, server.system), at: at.toISOString(), version: null, more: false, notes })
+          const given = valueOf(result)
+          const { value, notes } = numbersFor(schema, given.value)
+          return clean({ kind: 'done', output: fitted(schema, value, server.system), at: at.toISOString(), version: null, more: false, notes: [...given.notes, ...notes] })
         } catch (error) {
           // what goes wrong before the tool is called says only that it was not called
           const failure = error instanceof CallFailure && !hasLeft && error.kind !== 'refused' ? new CallFailure('not_sent', error.code, error.message, error.mayPass, error.waitMs) : error

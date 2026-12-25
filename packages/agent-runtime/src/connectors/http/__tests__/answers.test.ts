@@ -30,6 +30,29 @@ describe('an answer', () => {
     expect(await read(answer(200, '', { 'content-length': '500' }), { outputSchema: object({}) }, { ...GET, method: 'HEAD' })).toMatchObject({ kind: 'done', output: {} })
   })
 
+  test('with a number that comes from calculating is taken, and says that it was rounded: a read and an action', async () => {
+    const amount = text({ format: 'decimal', sent_as: 'number' })
+    const order = { outputSchema: object({ total: amount, place: object({ lat: text() }), number: text() }, ['total']) }
+    const bytes = answer(200, '{"total":59.699999999999996,"place":{"lat":48.1371079},"number":4711}')
+    for (const outcome of [await read(bytes, order), await write(bytes, order)]) {
+      expect(outcome).toMatchObject({ kind: 'done', output: { total: '59.7', place: { lat: '48.1371079' }, number: '4711' }, notes: [expect.stringMatching(/^"total" came with more digits .* rounded to six digits/)] })
+    }
+    // an order that is taken and done later
+    expect(await write(answer(202, '{"total":59.699999999999996}'), order)).toMatchObject({ kind: 'done', output: { total: '59.7' }, notes: [expect.stringContaining('does the work later'), expect.stringContaining('rounded')] })
+    // an exact number is never rounded: the message says what helps
+    expect(await read(answer(200, '{"lat":48.1371079}'), { outputSchema: object({ lat: amount }) })).toMatchObject({ kind: 'refused', code: 'bad_answer', message: expect.stringContaining('"lat" has more digits than an amount can have') })
+    // an answer that says no is found by the text of its number too
+    expect(await write(answer(200, '{"code":17}'), { outputSchema: object({ code: text() }) }, { ...POST, is_error: "${output.code} != '0'" })).toMatchObject({ kind: 'refused', code: 'error_in_answer' })
+  })
+
+  test('of the ledger has a journal number with 19 digits, and a field that is a text gets each of them', async () => {
+    const world = await openLedgerly({ customers: [{ id: 'c-1' }], invoices: [{ id: 'i-1', customerId: 'c-1', total: '10.00' }], refunds: [{ id: 'ref-1', invoiceId: 'i-1', amount: '1.00' }] })
+    const { connector } = connected({ url: world.urls.ledgerly, sign_in: SIGN_INS.header.sign_in() }, SIGN_INS.header.secret)
+    const refund = (journalNumber: JsonObject) => connector.read(callOf({ method: 'GET', path: '/refunds/{id}' }, { id: 'ref-1' }, { outputSchema: object({ journalNumber }, ['journalNumber']) }))
+    expect(await refund(text())).toMatchObject({ kind: 'done', output: { journalNumber: expect.stringMatching(/^1234567890123456\d{3}$/) }, notes: [] })
+    expect(await refund({ type: 'integer' })).toMatchObject({ kind: 'refused', code: 'bad_answer', message: expect.stringContaining('Make this field a text') })
+  })
+
   test('of 50 MB is not read to its end', async () => {
     let sent = 0
     const server = await wire((_, socket) => {
