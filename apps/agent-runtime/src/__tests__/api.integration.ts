@@ -143,7 +143,7 @@ describe('people and roles', () => {
   })
 
   test('the record of the area holds after all this', async () => {
-    expect(await verifyArea({ store: program.runtime.store }, 'finance')).toMatchObject({ problem: null })
+    expect(await verifyArea({ store: program.runtime.store }, 'finance')).toMatchObject({ problems: [] })
   })
 })
 
