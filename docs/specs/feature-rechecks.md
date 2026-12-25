@@ -79,7 +79,7 @@ Each is a [suggestion](suggestions.md) of its own that a person accepts or rejec
 suggestions: what was found is listed beside it.
 
 The page shows each feature with what was found, what it cost, and why one could not be read. **Stop** ends the reading
-after the features it works on; what waits goes on with another press.
+after the features it works on, and the page says how many of them it still finishes; what waits goes on with another press.
 
 ### Rules that people confirmed
 

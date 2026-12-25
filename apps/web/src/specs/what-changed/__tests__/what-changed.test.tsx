@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { AGENT_JOB_ERRORS, FeatureRecheck, FeatureRecheckItem, RECHECK_REASONS, type LatestFeatureRecheck, type RecheckFinding } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
-import { codeWords, groupOf, groupsOf, isQuiet, maySettle, recheckProblem } from '../model'
+import { codeWords, groupOf, groupsOf, isAtWork, isQuiet, maySettle, recheckProblem } from '../model'
 import { WhatChangedView } from '../WhatChangedPage'
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
@@ -54,6 +54,18 @@ describe('before and while somebody looks', () => {
   test('one that failed says why, one that was stopped that it was', () => {
     expect(textOf(view({ recheck: recheck({ state: 'failed', error: 'host_unavailable', lookedAt: null, endedAt: T0 }) }))).toContain(`${en('specs.whatChanged.run.failed')} ${en('specs.whatChanged.reason.hostSilent')}`)
     expect(textOf(view({ recheck: recheck({ state: 'stopped', lookedAt: null }) }))).toContain(en('specs.whatChanged.run.lookStopped'))
+  })
+})
+
+describe('after a reading was stopped', () => {
+  test('the features the agent had begun are finished: the page says so, and asks on until they are', () => {
+    const begun = recheck({ state: 'stopped', items: [changed({ state: 'reading' }), changed({ state: 'reading' }), changed({ state: 'done' })], estimate, allowed: ['start'] })
+    expect(isAtWork(begun)).toBe(true)
+    expect(textOf(view({ recheck: begun }))).toContain('The agent finishes the 2 features it had begun.')
+    const ended = recheck({ state: 'stopped', items: [changed({ state: 'done' }), changed()], estimate, allowed: ['start'] })
+    expect(isAtWork(ended)).toBe(false)
+    expect(view({ recheck: ended })).not.toContain('data-recheck-finishing')
+    expect([isAtWork(null), isAtWork(recheck({ state: 'looking' })), isAtWork(recheck({ state: 'reading' })), isAtWork(recheck({ state: 'done' }))]).toEqual([false, true, true, false])
   })
 })
 

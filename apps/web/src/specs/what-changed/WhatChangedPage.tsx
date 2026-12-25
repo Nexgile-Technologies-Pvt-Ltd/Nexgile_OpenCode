@@ -28,11 +28,10 @@ import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { featurePath, featuresPath } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
-import { CLOSED, codeWords, GROUP_WORDS, groupsOf, isQuiet, recheckProblem, saidByPerson, type Words } from './model'
+import { CLOSED, codeWords, GROUP_WORDS, groupsOf, isAtWork, isQuiet, recheckProblem, saidByPerson, type Words } from './model'
 import { RecheckRow, type RowActions } from './RecheckRow'
 
 const AT_WORK_MS = 4_000
-const isAtWork = (r: FeatureRecheck | null) => r?.state === 'looking' || r?.state === 'reading'
 
 export interface WhatChangedViewProps extends RowActions {
   data: LatestFeatureRecheck
@@ -111,6 +110,7 @@ function RunWords({ recheck, locale }: { recheck: FeatureRecheck; locale: string
   // what a person said to be right is not read by the agent
   const read = items.filter((i) => i.state !== null && !saidByPerson(i))
   const code = recheck.error === null ? null : codeWords(recheck.error)
+  const begun = read.filter((i) => i.state === 'reading').length
   const lines: Words[] =
     state === 'looking'
       ? [{ key: 'specs.whatChanged.run.looking' }]
@@ -130,6 +130,7 @@ function RunWords({ recheck, locale }: { recheck: FeatureRecheck; locale: string
   return (
     <div className="flex min-w-0 flex-col gap-1.5" role="status">
       {lines.map((l) => <p key={l.key} className="min-w-0 text-label wrap-anywhere">{t(l.key, l.values)}{code && <> {t(code.key, code.values)}</>}</p>)}
+      {state === 'stopped' && begun > 0 && <p className="min-w-0 text-label wrap-anywhere" data-recheck-finishing={begun}>{t('specs.whatChanged.run.finishing', n(begun))}</p>}
       {estimate && state !== 'reading' && (
         <>
           <p className="min-w-0 text-label font-semibold wrap-anywhere" data-recheck-estimate={estimate.features}>{t('specs.whatChanged.start.title', n(estimate.features))}</p>

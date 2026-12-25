@@ -4,6 +4,9 @@ import { codeOf, reasonOf } from '../../shell/errors'
 import { agentProblem } from '../agent/model'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
+/** Something may still change by itself: after **Stop** the agent finishes the features it had begun. */
+export const isAtWork = (r: Pick<FeatureRecheck, 'state' | 'items'> | null): boolean => r !== null && (r.state === 'looking' || r.state === 'reading' || (r.state === 'stopped' && r.items.some((i) => i.state === 'reading')))
+
 /** What a person has to look at comes first. */
 export const GROUPS = ['changed', 'left', 'gone', 'moved', 'first', 'same', 'none'] as const
 export type Group = (typeof GROUPS)[number]
