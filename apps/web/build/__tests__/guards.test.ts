@@ -7,6 +7,8 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { build, type Rollup } from 'vite'
+import { ROUTES } from '@nexgile/platform-client'
+import en from '@nexgile/shared/i18n/locales/en.json'
 import { bundleReport, chunksWithDevRunnerMarker, DEV_RUNNER_MARKER_TEXT, devEndpointHostsProblem, findForbiddenWebModules, studioAtStart, webBuildGuards } from '../guards'
 
 const FIXTURES = resolve(import.meta.dir, 'fixtures')
@@ -90,6 +92,11 @@ describe('bundleReport', () => {
 })
 
 describe('studioAtStart (STU-1)', () => {
+  test('no text of Studio has the name of a route: the start knows all routes, so the build would take the route for the text', () => {
+    const texts = Object.keys(en).filter(key => key.startsWith('studio.'))
+    expect(texts.length).toBeGreaterThan(500)
+    expect(Object.keys(ROUTES).filter(id => texts.some(text => text === id || text.startsWith(`${id}_`)))).toEqual([])
+  })
   const bundle = (over: Record<string, Partial<Rollup.OutputChunk> & { code?: string }> = {}) => {
     const chunks: Record<string, Rollup.OutputChunk> = {
       'assets/index.js': chunk('assets/index.js', "t('web.titles.studio'); on('studio.enabled'); may('studio.project.view')", { isEntry: true, imports: ['assets/shared.js', 'assets/locale-en-Abc123.js'], dynamicImports: ['assets/studio.js', 'assets/locale-en-studio-Jkl012.js'], moduleIds: ['/repo/apps/web/src/main.tsx'] }),

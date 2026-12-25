@@ -113,7 +113,7 @@ export function StudioHomeView({ snapshot, orgSlug, mayInvite, onRetry, onNew }:
           {projects.length > 0 ? (
             <section aria-labelledby="studio-projects-heading" className="flex min-w-0 flex-col gap-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 id="studio-projects-heading" className="text-label-lg font-semibold">{t('studio.projects.list')}</h2>
+                <h2 id="studio-projects-heading" className="text-label-lg font-semibold">{t('studio.projects.heading')}</h2>
                 {mayCreate && <PrimaryButton onClick={onNew} data-studio-new="">{t('studio.projects.new')}</PrimaryButton>}
               </div>
               <ProjectList projects={projects} orgSlug={orgSlug} />
