@@ -11,6 +11,8 @@ import type { Scenario } from './types.ts'
 export const WAITING_CASES = 100_000
 /** They are given at this rate, which one program takes easily; the cases beside them come at the second one. */
 const [GIVE_PER_SECOND, BESIDE_PER_SECOND, DECIDED] = [40, 5, 100]
+/** This long after a new start, a program is as fast as before. */
+const SOON_MS = 10_000
 
 export const A4: Scenario = {
   id: 'A4',
@@ -24,10 +26,11 @@ export const A4: Scenario = {
       const waiting = A4.plan(scale).waiting!
       const beside = Math.round((durationMs / 1000) * BESIDE_PER_SECOND)
       const besides = async (run: string) => {
-        const began = new Date()
+        const began = Date.now()
         const given = await giveCases(installation, { ratePerSecond: BESIDE_PER_SECOND, count: beside, run, twiceEvery: 0 })
         await Bun.sleep(5_000)
-        return { given, speed: await speedBetween(installation, began, new Date()) }
+        const [from, soon, end] = [began, began + SOON_MS, Date.now()].map((ms) => new Date(ms)) as [Date, Date, Date]
+        return { given, speed: await speedBetween(installation, from, end), afterSoon: await speedBetween(installation, soon, end) }
       }
       const before = await besides('before-')
       // from here on nobody says yes
@@ -96,6 +99,8 @@ export const A4: Scenario = {
           'agents.decide.p95_ms': percentiles(decideMs).p95,
           'agents.restart_s': Math.round(restartSeconds * 10) / 10,
           'agents.gateway_after_restart.p95_ms': again.speed.gatewayP95,
+          'agents.gateway_soon_after_restart.slower_ratio': ratio(again.afterSoon.gatewayP95, before.afterSoon.gatewayP95),
+          'agents.case_soon_after_restart.slower_ratio': ratio(again.afterSoon.caseSeconds.p95, before.afterSoon.caseSeconds.p95),
           'agents.memory_for_waiting_mib': Math.round((memoryBeside - memoryBefore) / MIB),
           'agents.memory_grown_mib': Math.round((memoryAfter - memoryBefore) / MIB),
           'agents.database_mib_per_1000_waiting': Math.round((grown / MIB / waiting) * 1000 * 100) / 100,
