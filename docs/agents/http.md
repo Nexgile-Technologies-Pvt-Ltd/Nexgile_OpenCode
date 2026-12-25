@@ -68,7 +68,7 @@ key_sent_as: { header: Idempotency-Key }
 | A good status whose answer is no JSON or does not fit | refused | not known |
 | `is_error` is true | refused | refused |
 | 400 to 499, but 407, 408 and 425 | refused | refused |
-| No address for the name, nobody listens, a certificate that is not trusted, 407 of a proxy | not sent | not sent |
+| No address for the name, nobody listens, a certificate that is not trusted, a proxy that lets nothing through | not sent | not sent |
 | The time was over before the call left | not sent | not sent |
 | The time was over, the connection broke, the answer was cut, 408, 425, 500 to 599 | not known | not known |
 | 307 and 308 | refused; the same host is asked again | refused |
@@ -81,11 +81,25 @@ key_sent_as: { header: Idempotency-Key }
 - A number with more digits than JavaScript can hold becomes a text and keeps them all.
 - What a system says about its refusal stands in the message, up to 300 signs. The gateway looks at it like at everything that comes from outside, and secrets are taken out of it.
 
-## Try it
+## Try a connection and a read
+
+`try-read` reads the way an agent reads. It needs no settings of the Runtime and no database, and it changes nothing.
+
+```yaml
+# ledger.yaml
+kind: http
+settings:
+  url: http://127.0.0.1:4151/ledgerly
+  sign_in: { header: X-Api-Key }
+secret: { env: LEDGER_KEY }                # or { file: /run/secrets/ledger }
+```
 
 ```sh
-bun run agents:dev --detach                       # Ledgerly, a made-up finance system, at http://127.0.0.1:4151/ledgerly
-bun test ./packages/agent-runtime/src/connectors/http
+bun run agents:dev --detach                # with Ledgerly, a made-up finance system; http://127.0.0.1:4151/_dev lists its keys
+bun run apps/agent-runtime/src/main.ts try-read --connection ledger.yaml \
+  --read packages/agent-runtime/examples/refund/ontology/reads/get-invoice.yaml --input '{"invoiceId":"inv-1001"}'
 ```
+
+It prints the answer as JSON, with only the fields that the read names. It ends with 1 when the system refuses or does not answer, and with 2 when a file or an argument is wrong. The proxy is the one of the environment (`HTTPS_PROXY`).
 
 [The local stack](local-stack.md) says how to order faults such as a lost answer. To draft reads and actions from the OpenAPI file of a system, see [Drafts from OpenAPI](drafts-from-openapi.md).

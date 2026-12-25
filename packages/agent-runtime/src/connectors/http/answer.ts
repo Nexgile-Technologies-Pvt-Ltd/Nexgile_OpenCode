@@ -27,7 +27,7 @@ export async function failureIn(response: Response, system: string, now: Date): 
     case 403: return refused('not_allowed', `The account of the connection may not do this in ${system} ${http}.`)
     case 404: return refused('not_found', `${system} does not have this ${http}.`)
     // it comes from the way there, not from the system
-    case 407: return new CallFailure('not_sent', 'proxy_refused', `The proxy on the way to ${system} does not accept the login of the Runtime ${http}.`)
+    case 407: return new CallFailure('not_sent', 'proxy_refused', `The proxy on the way to ${system} does not accept the login of the Runtime.`)
     case 412: return refused('version_changed', `The record in ${system} has changed since it was read ${http}.`)
     case 429: return refused('too_many_calls', `${system} takes no more calls for now ${http}.`, true, retryAfterOf(headers, now))
     case 408:

@@ -44,7 +44,15 @@ export function networkFailure(error: unknown, system: string): CallFailure {
   const code = codeOf(error)
   if (NOT_REACHED.test(code)) return new CallFailure('not_sent', 'not_reachable', `${system} cannot be reached (${code}).`, true)
   if (NOT_TRUSTED.test(code)) return new CallFailure('not_sent', 'not_trusted', `The certificate of ${system} is not trusted (${code}). For a company's own certificate authority, add its certificate to the settings of the network.`)
+  // the way through a proxy is opened before anything of the call is sent
+  if (code === 'ERR_PROXY_TUNNEL') return noTunnel(error, system)
   return new CallFailure('not_known', 'connection_lost', `The connection to ${system} broke before the answer was there.`, true)
+}
+
+function noTunnel(error: unknown, system: string): CallFailure {
+  const status = /tunnel: (\d{3})\b/.exec(error instanceof Error ? error.message : '')?.[1]
+  if (status === '407') return new CallFailure('not_sent', 'proxy_refused', `The proxy on the way to ${system} does not accept the login of the Runtime.`)
+  return new CallFailure('not_sent', 'not_reachable', `The proxy opens no way to ${system}${status === undefined ? '' : ` (HTTP ${status})`}.`, true)
 }
 
 function codeOf(error: unknown): string {

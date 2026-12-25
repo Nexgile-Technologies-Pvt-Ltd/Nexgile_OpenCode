@@ -1,77 +1,37 @@
 /**
  * The way outside: a proxy that asks for a login and opens TLS with the certificate of the customer's own authority, as
- * many companies have one. Each call runs in a process of its own (`call-through-proxy.ts`). The made-up proxy answers
- * for every host itself, so no request leaves the machine, whatever address a vendor's client takes.
+ * many companies have one (`company.ts`). Each call runs in a process of its own (`call-through-proxy.ts`).
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import http from 'node:http'
-import net, { type AddressInfo } from 'node:net'
-import { tmpdir } from 'node:os'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import tls from 'node:tls'
 import { madeUpEnv, KINDS } from '../../models/__tests__/setup.ts'
 import { startVendors, type MadeUpVendors } from '../../testing/vendors.ts'
 import { networkSettings, NetworkProblem, openNetwork } from '../index.ts'
+import { hasOpenssl, openCompany, type Company } from './company.ts'
 
 const PASSWORD = 'p@ss:MARKER-7d2/word'
 const LOGIN = `runtime:${PASSWORD}`
 const NAMES = ['models.example.test', 'api.anthropic.com', 'bedrock-runtime.eu-central-1.amazonaws.com', 'europe-west4-aiplatform.googleapis.com', 'oauth2.googleapis.com']
 
-const openssl = Bun.which('openssl')
+let company: Company | null
 let dir: string
 let vendors: MadeUpVendors
-let proxy: http.Server
 let proxyAddress: string
-/** What the proxy was asked to connect to, and whether the login was right. */
-const asked: Array<{ host: string; allowed: boolean }> = []
-
-function certificates(): { key: string; cert: string } {
-  const run = (...args: string[]) => {
-    const result = Bun.spawnSync([openssl!, ...args], { cwd: dir, stdout: 'ignore', stderr: 'pipe' })
-    if (result.exitCode !== 0) throw new Error(result.stderr.toString())
-  }
-  // The configuration of this test alone, so that every openssl makes the same certificates
-  writeFileSync(
-    join(dir, 'test.cnf'),
-    '[req]\ndistinguished_name = dn\n[dn]\n[authority]\nbasicConstraints = critical,CA:TRUE\nkeyUsage = critical,keyCertSign,cRLSign\nsubjectKeyIdentifier = hash\n' +
-      `[server]\nsubjectAltName = ${NAMES.map(name => `DNS:${name}`).join(',')},IP:127.0.0.1\nbasicConstraints = CA:FALSE\nextendedKeyUsage = serverAuth\nauthorityKeyIdentifier = keyid\n`,
-  )
-  run('ecparam', '-name', 'prime256v1', '-genkey', '-noout', '-out', 'ca.key')
-  run('req', '-config', 'test.cnf', '-x509', '-new', '-sha256', '-key', 'ca.key', '-subj', '/CN=Made-up company authority', '-days', '2', '-extensions', 'authority', '-out', 'ca.pem')
-  run('ecparam', '-name', 'prime256v1', '-genkey', '-noout', '-out', 'server.key')
-  run('req', '-config', 'test.cnf', '-new', '-sha256', '-key', 'server.key', '-subj', '/CN=models.example.test', '-out', 'server.csr')
-  run('x509', '-req', '-sha256', '-in', 'server.csr', '-CA', 'ca.pem', '-CAkey', 'ca.key', '-CAcreateserial', '-days', '2', '-extfile', 'test.cnf', '-extensions', 'server', '-out', 'server.pem')
-  return { key: readFileSync(join(dir, 'server.key'), 'utf8'), cert: readFileSync(join(dir, 'server.pem'), 'utf8') }
-}
+let asked: Company['asked'] = []
 
 beforeAll(async () => {
-  dir = mkdtempSync(join(tmpdir(), 'nexgile-network-'))
-  if (!openssl) return
-  vendors = await startVendors(certificates())
-  const behind = Number(new URL(vendors.address).port)
-  proxy = http.createServer((_request, response) => response.writeHead(400).end())
-  proxy.on('connect', (request, socket) => {
-    socket.on('error', () => {})
-    const allowed = request.headers['proxy-authorization'] === `Basic ${Buffer.from(LOGIN).toString('base64')}`
-    asked.push({ host: request.url ?? '', allowed })
-    if (!allowed) return void socket.end('HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic realm="made-up"\r\nContent-Length: 0\r\n\r\n')
-    const onwards = net.connect(behind, '127.0.0.1', () => {
-      socket.write('HTTP/1.1 200 Connection established\r\n\r\n')
-      socket.pipe(onwards).pipe(socket)
-    })
-    onwards.on('error', () => socket.destroy())
-    socket.on('close', () => onwards.destroy())
-  })
-  await new Promise<void>(resolve => proxy.listen(0, '127.0.0.1', resolve))
-  proxyAddress = `http://127.0.0.1:${(proxy.address() as AddressInfo).port}`
+  company = await openCompany({ names: NAMES, login: LOGIN })
+  if (!company) return
+  ;({ dir, asked, address: proxyAddress } = company)
+  vendors = await startVendors(company.server)
+  company.leadTo(Number(new URL(vendors.address).port))
 })
 
 afterAll(async () => {
-  proxy?.closeAllConnections()
-  proxy?.close()
   await vendors?.close()
-  rmSync(dir, { recursive: true, force: true })
+  company?.close()
 })
 
 beforeEach(() => {
@@ -107,7 +67,7 @@ async function callAll(network: unknown, connections: Record<string, unknown> = 
   return { answers: JSON.parse(out) as Printed, all: out + errors }
 }
 
-describe.skipIf(!openssl)('a proxy with a login that opens TLS with its own certificate', () => {
+describe.skipIf(!hasOpenssl)('a proxy with a login that opens TLS with its own certificate', () => {
   const network = () => ({ proxy: proxyAddress, proxyLogin: { env: 'PROXY_LOGIN' }, certificates: [join(dir, 'ca.pem')] })
 
   test('every kind of vendor answers through it, at its usual address', async () => {
@@ -178,7 +138,7 @@ describe('openNetwork', () => {
     expect(tls.getCACertificates('default')).toHaveLength(before)
   })
 
-  test.skipIf(!openssl)('the certificates of the settings count for every call, and a caller who names an authority of its own trusts that one alone', async () => {
+  test.skipIf(!hasOpenssl)('the certificates of the settings count for every call, and a caller who names an authority of its own trusts that one alone', async () => {
     const before = tls.getCACertificates('default')
     try {
       const { fetch } = await open({ certificates: ['ca'] }, { ca: readFileSync(join(dir, 'ca.pem'), 'utf8') })

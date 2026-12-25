@@ -7,7 +7,7 @@
  *     bun run src/main.ts migrate    brings the tables of the database up to date, with the login of its owner
  *     bun run src/main.ts record     checks and exports the record, and deletes the personal data of a case (record-command.ts)
  *     bun run src/main.ts draft-map  drafts the business map from a SQL database, the OpenAPI file of a service or written procedures (draft-map.ts). It needs no settings and no Runtime
- *     bun run src/main.ts try-read   checks a connection to a database, and tries a read of a package with it (try-read.ts). It needs no settings either
+ *     bun run src/main.ts try-read   checks a connection to a database, an HTTP service or an MCP server, and tries a read of a package with it (try-read.ts). It needs no settings either
  *     bun run src/main.ts try-models asks every model of the settings one short question (try-models.ts)
  *     bun run src/main.ts version    prints the version
  *

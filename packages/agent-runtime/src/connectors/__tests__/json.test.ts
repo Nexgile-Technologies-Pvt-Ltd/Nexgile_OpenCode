@@ -77,6 +77,12 @@ describe('a failure on the way', () => {
     for (const code of ['ECONNRESET', 'ETIMEDOUT', 'EPIPE', 'ConnectionClosed', 'UND_ERR_SOCKET', '', 'something else: ECONNREFUSED']) expect({ code, kind: kindOf(code) }).toEqual({ code, kind: 'not_known' })
   })
 
+  test('a proxy that opens no way has not let anything out, and one that wants another login says so', () => {
+    const refused = (status: string) => networkFailure(Object.assign(new Error(`Proxy refused to open a tunnel: ${status}`), { code: 'ERR_PROXY_TUNNEL' }), 'the system')
+    expect(refused('407 Proxy Authentication Required')).toMatchObject({ kind: 'not_sent', code: 'proxy_refused', mayPass: false })
+    expect(refused('502 Bad Gateway')).toMatchObject({ kind: 'not_sent', code: 'not_reachable', mayPass: true, message: 'The proxy opens no way to the system (HTTP 502).' })
+  })
+
   test('an answer that cannot be used gives nothing to a read, and leaves a write open', () => {
     const failure = new CallFailure('unusable', 'bad_answer', 'the system says no')
     expect(outcomeOf(failure, 'read')).toEqual({ kind: 'refused', code: 'bad_answer', message: 'The system says no' })
