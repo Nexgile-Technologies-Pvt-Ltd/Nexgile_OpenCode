@@ -15,6 +15,10 @@ export const UNKNOWN_LOOKS_MS = [15 * MINUTE, HOUR, 4 * HOUR, 16 * HOUR, 64 * HO
 /** After a look or a person settled it. */
 export const SETTLED_LOOKS_MS = [30 * MINUTE, 24 * HOUR] as const
 
+/** For so long a settled attempt is looked for at a system that does not answer: as long as at one with an `unknown` attempt. */
+export const UNSEEN_MS = UNKNOWN_LOOKS_MS.reduce((sum, ms) => sum + ms, 0)
+const MOST_UNSEEN_PAUSE_MS = 4 * HOUR
+
 /** A claim that was not sent for so long is of a process that stopped. It is taken back; nothing was sent. */
 export const STALE_CLAIM_MS = 10 * MINUTE
 
@@ -27,4 +31,12 @@ export function nextLookIn(state: AttemptState, by: SettledBy | null, looks: num
   // the answer of the system itself is proof; a look that saw the result is, too
   if (isAnother || (state === 'failed' && by !== 'answer') || (state === 'done' && by === 'person')) return SETTLED_LOOKS_MS[looks] ?? null
   return null
+}
+
+/**
+ * Milliseconds until the next look when the system did not answer this one: it has shown nothing, so it does not count. Each pause is as long as
+ * all the time since the end, and at most 4 hours. Null: it does not answer for days, and then the look counts all the same.
+ */
+export function lookAgainIn(sinceTheEndMs: number): number | null {
+  return sinceTheEndMs >= UNSEEN_MS ? null : Math.min(Math.max(sinceTheEndMs, SETTLED_LOOKS_MS[0]), MOST_UNSEEN_PAUSE_MS)
 }

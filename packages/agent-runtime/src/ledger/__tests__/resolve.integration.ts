@@ -230,7 +230,10 @@ describe('the sweep', () => {
       bank.faults = [first]
       const claim = refund()
       await carryOut(w.ledger, await claimed(claim), bank.tools, options())
-      w.clock.forward(pause)
+      for (const wait of pause === 0 ? [] : [30 * MINUTE, pause - 30 * MINUTE]) {
+        w.clock.forward(wait)
+        await sweep(bank)
+      }
       const { attemptId, state } = await carryOut(w.ledger, await claimed(claim), bank.tools, options())
       expect(state).toBe('done')
       const next = (await w.ledger.get('finance', attemptId))!.lookAt
@@ -277,10 +280,108 @@ describe('the sweep', () => {
     expect(await w.ledger.get('finance', attemptId)).toMatchObject({ state: 'failed', endedBy: 'check' })
     expect(await nextIn()).toBe(30 * MINUTE)
 
+    w.clock.forward(30 * MINUTE)
     bank.isBlind = true
+    await together()
+    expect(await nextIn()).toBe(30 * MINUTE)
     w.clock.forward(30 * MINUTE)
     await together()
-    expect(await nextIn()).toBe(24 * HOUR)
+    expect(await nextIn()).toBe(HOUR)
+  })
+
+  describe('the system cannot be read when it is time to look again', () => {
+    /** Failed by a look, and the work comes 20 minutes after the call. The system is away from now on. */
+    async function away(): Promise<{ bank: Bank; claim: Claim; first: LedgerAttempt; lookEveryMinuteFor: (ms: number) => Promise<void> }> {
+      await quiet()
+      const bank = new Bank(clock, false)
+      bank.faults = ['late']
+      bank.lateBy = 20 * MINUTE
+      const claim = refund({ limits: [limit('100.00', { per: 'case' })] })
+      const first = await carryOut(w.ledger, await claimed(claim), bank.tools, options())
+      expect([first.state, first.endedBy, bank.booked(first)]).toEqual(['failed', 'check', 0])
+      bank.isBlind = true
+      const lookEveryMinuteFor = async (ms: number) => {
+        for (const until = w.clock.at + ms; w.clock.at < until; ) {
+          // only the moments in which something is due
+          const at = (await w.ledger.get('finance', first.attemptId))!.lookAt?.getTime() ?? until
+          w.clock.at = Math.min(until, Math.max(at, w.clock.at + MINUTE))
+          await sweep(bank)
+        }
+      }
+      return { bank, claim, first, lookEveryMinuteFor }
+    }
+
+    test('half an hour later: the entry comes when the system is back, and the limit counts the money', async () => {
+      const { bank, claim, first, lookEveryMinuteFor } = await away()
+      await lookEveryMinuteFor(3 * HOUR)
+      expect(await w.ledger.get('finance', first.attemptId)).toMatchObject({ contradiction: null })
+      bank.isBlind = false
+      await lookEveryMinuteFor(3 * HOUR)
+      expect(await w.ledger.get('finance', first.attemptId)).toMatchObject({ state: 'failed', contradiction: { kind: 'happened_after_all' }, lookAt: null })
+      expect(await w.ledger.used('finance', claim.limits[0]!, claim.scope.caseId)).toMatchObject({ reserved: '0', spent: '100' })
+    })
+
+    test('and a day later: the second look is done again too', async () => {
+      const { bank, first, lookEveryMinuteFor } = await away()
+      bank.isBlind = false
+      // the first look is clear, and shows nothing: this bank books on the next day
+      bank.lateBy = 25 * HOUR
+      bank.faults = ['late']
+      const second = await carryOut(w.ledger, await claimed({ ...refund(), input: { invoiceId: 'inv-late', amount: '1.00' } }), bank.tools, options())
+      expect(second.state).toBe('failed')
+      await lookEveryMinuteFor(HOUR)
+      expect(await w.ledger.get('finance', first.attemptId)).toMatchObject({ contradiction: { kind: 'happened_after_all' } })
+      const next = async () => (await w.ledger.get('finance', second.attemptId))!
+      w.clock.at = (await next()).lookAt!.getTime()
+      bank.isBlind = true
+      await sweep(bank)
+      expect(await next()).toMatchObject({ contradiction: null })
+      bank.isBlind = false
+      w.clock.at = (await next()).lookAt!.getTime()
+      await sweep(bank)
+      expect(await next()).toMatchObject({ contradiction: { kind: 'happened_after_all' }, lookAt: null })
+    })
+
+    test('after the word of a person too', async () => {
+      await quiet()
+      const bank = new Bank(clock, false)
+      bank.isBlind = true
+      bank.faults = ['error_500']
+      const { attemptId, state } = await carryOut(w.ledger, await claimed(refund()), bank.tools, options())
+      expect(state).toBe('unknown')
+      await w.ledger.answer('finance', attemptId, { person: 'ada', saw: 'happened', where: 'the list', words: 'I see it.' })
+      for (const wait of [30 * MINUTE, 30 * MINUTE, HOUR]) {
+        w.clock.forward(wait)
+        expect(await sweep(bank)).toMatchObject({ looked: 1, contradicted: 0 })
+      }
+      bank.isBlind = false
+      w.clock.forward(2 * HOUR)
+      expect(await sweep(bank)).toMatchObject({ looked: 1, contradicted: 1 })
+      expect(await w.ledger.get('finance', attemptId)).toMatchObject({ state: 'done', contradiction: { kind: 'did_not_happen' } })
+    })
+
+    test('a second attempt more than a day later is looked at for both, as long as no clear look has said that the first one did nothing', async () => {
+      const { bank, claim, lookEveryMinuteFor } = await away()
+      await lookEveryMinuteFor(30 * HOUR)
+      const second = await carryOut(w.ledger, await claimed(claim), { ...bank.tools, look: async () => ({ saw: 'happened', output: null }) }, options())
+      expect(second.state).toBe('done')
+      bank.isBlind = false
+      w.clock.forward(30 * MINUTE)
+      expect(await sweep(bank)).toMatchObject({ contradicted: 1 })
+      expect(await w.ledger.get('finance', second.attemptId)).toMatchObject({ contradiction: { kind: 'more_than_once', times: 2 } })
+    })
+
+    test('it ends when the system never comes back', async () => {
+      const { bank, first } = await away()
+      let looks = 0
+      for (let hour = 0; hour < 14 * 24; hour++) {
+        w.clock.forward(HOUR)
+        looks += (await sweep(bank)).looked
+      }
+      expect(looks).toBeGreaterThan(10)
+      expect(looks).toBeLessThan(30)
+      expect(await w.ledger.get('finance', first.attemptId)).toMatchObject({ state: 'failed', contradiction: null, lookAt: null })
+    })
   })
 
   test('an unknown result settles by itself once the system can be read again', async () => {

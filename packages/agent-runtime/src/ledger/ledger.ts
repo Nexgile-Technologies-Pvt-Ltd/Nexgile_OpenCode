@@ -44,7 +44,7 @@ import { forgottenKeys } from './forgotten.ts'
 import { inputDigest, isUsableKey, keyDigest, sentKey } from './key.ts'
 import { counterIdOf, usedOf } from './left.ts'
 import { type SameInput, sameInput } from './same-input.ts'
-import { nextLookIn, SETTLED_LOOKS_MS } from './schedule.ts'
+import { lookAgainIn, nextLookIn, SETTLED_LOOKS_MS, UNSEEN_MS } from './schedule.ts'
 import { LATE_ANSWER_MS, nextLookAt } from './states.ts'
 import type { ClaimOptions, Contradiction, ContradictionKind, CouldNotTell, Evidence, EvidenceFrom, EvidenceResult, LedgerAttempt, PersonsAnswer } from './types.ts'
 import { windowOf, type Window } from './window.ts'
@@ -253,7 +253,7 @@ export class PostgresLedger implements Ledger {
         if (a.state === 'claimed') throw new LedgerRefused(attemptId, a.state, 'done', 'it was not sent')
         if (evidence.saw === 'said_done' && a.state === 'sent') return { kind: 'same', attempt: (await markAttemptAnswered(tx, a, { at: now, ...output! }))! }
         if (evidence.saw === 'happened' || evidence.saw === 'said_done') return this.happened(tx, a, now, from, evidence.saw === 'happened' ? (evidence.times ?? 1) : 1, output!)
-        if (a.state !== 'sent') return evidence.saw === 'not_happened' ? this.didNotHappen(tx, a, now, from, evidence) : this.lookedAgain(tx, a, now, from)
+        if (a.state !== 'sent') return evidence.saw === 'not_happened' ? this.didNotHappen(tx, a, now, from, evidence) : this.lookedAgain(tx, a, now, from, false)
 
         const answerBy = from === 'answer' && now < a.answerBy! ? now : a.answerBy!
         const lateUntil = later(answerBy, a.lateMs)
@@ -430,18 +430,22 @@ export class PostgresLedger implements Ledger {
     return { kind: 'contradiction', attempt }
   }
 
-  /** Nothing new. After a look, the next one comes later. A look that was not due went on beside another one, and counts as the same. */
-  private async lookedAgain(tx: AreaTx, a: AttemptRow, now: Date, from: EvidenceFrom): Promise<RowResult> {
+  /**
+   * Nothing new. After a look, the next one comes later. A look that was not due went on beside another one, and counts as the same. One that
+   * the system did not answer (`hasSeen`) comes again soon when the attempt is over: its work can come while the system cannot be read.
+   */
+  private async lookedAgain(tx: AreaTx, a: AttemptRow, now: Date, from: EvidenceFrom, hasSeen = true): Promise<RowResult> {
     if (from === 'answer' || a.lookAt === null || a.lookAt > now) return { kind: 'same', attempt: a }
-    const looks = a.looks + 1
+    const again = hasSeen || a.state === 'unknown' ? null : lookAgainIn(now.getTime() - a.changedAt.getTime())
+    const looks = again === null ? a.looks + 1 : a.looks
     // whatever the reason for the first look was, the later ones belong to it
-    const wait = nextLookIn(a.state, a.settledBy, looks, true)
+    const wait = again ?? nextLookIn(a.state, a.settledBy, looks, true)
     return { kind: 'same', attempt: (await markAttemptLooked(tx, a.id, { answerBy: a.answerBy, keyIsSent: a.keyIsSent, looks, lookedAt: a.lookedAt, lookAt: wait === null ? null : later(now, wait) }))! }
   }
 
   private async end(tx: AreaTx, a: AttemptRow, now: Date, end: Omit<AttemptEnd, 'at' | 'lookAt'>): Promise<AttemptRow> {
     if (end.state !== 'unknown') await countReservations(tx, a.id, end.state === 'done' ? 1 : 0, now)
-    const isAnother = await wentOutBefore(tx, { id: a.id, action: a.action, keys: [a.key, ...this.forgotten(a.key)] }, later(now, -DOUBT_MS))
+    const isAnother = await wentOutBefore(tx, { id: a.id, action: a.action, keys: [a.key, ...this.forgotten(a.key)] }, { since: later(now, -DOUBT_MS), looks: SETTLED_LOOKS_MS.length, unseenSince: later(now, -UNSEEN_MS) })
     // a call that never left is not looked at, unless the work of the one before it can still come
     const wait = a.state === 'claimed' && !isAnother ? null : nextLookIn(end.state, end.settledBy, 0, isAnother)
     const attempt = (await endAttempt(tx, a, { ...end, ...(end.problem ? { problem: problemOf(end.problem) } : {}), ...(end.said ? { said: { ...end.said, saw: cut(end.said.saw) } } : {}), at: now, lookAt: wait === null ? null : later(now, wait) }))!

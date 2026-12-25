@@ -238,12 +238,16 @@ export async function replacePlainKeys(tx: AreaTx, attempts: ReadonlyArray<{ id:
     where a.area_id = ${tx.area} and a.id = x.id`
 }
 
-/** Another attempt with one of these keys went out, and since that time only a look or a person said that nothing came of it. */
-export async function wentOutBefore(tx: AreaTx, { action, keys, id }: { action: string; keys: readonly string[]; id: string }, since: Date): Promise<boolean> {
+/**
+ * Another attempt with one of these keys went out, and only a look or a person said that nothing came of it: since that time, or since
+ * `unseenSince` when the business system showed nothing in fewer than `looks` later looks.
+ */
+export async function wentOutBefore(tx: AreaTx, { action, keys, id }: { action: string; keys: readonly string[]; id: string }, { since, looks, unseenSince }: { since: Date; looks: number; unseenSince: Date }): Promise<boolean> {
   const [{ yes }] = (await sqlOf(tx)`
     select exists (
       select 1 from action_attempts
-      where area_id = ${tx.area} and action = ${action} and key in (select jsonb_array_elements_text(${JSON.stringify(keys)}::text::jsonb)) and state = 'failed' and id <> ${id} and sends > 0 and settled_by <> 'answer' and ended_at > ${since}
+      where area_id = ${tx.area} and action = ${action} and key in (select jsonb_array_elements_text(${JSON.stringify(keys)}::text::jsonb)) and state = 'failed' and id <> ${id} and sends > 0 and settled_by <> 'answer'
+        and (ended_at > ${since} or (looks < ${looks} and ended_at > ${unseenSince}))
     ) as yes`) as [{ yes: boolean }]
   return yes
 }
