@@ -1,0 +1,21 @@
+id: get-customer
+title: Read a customer
+object: customer
+connection: ledgerly
+call: { method: GET, path: "/customers/{customerId}" }
+input:
+  type: object
+  properties:
+    customerId: { type: string, minLength: 1, maxLength: 80 }
+  required: [customerId]
+output:
+  type: object
+  properties:
+    id: { type: string }
+    country: { type: string }
+    segment: { type: string, enum: [standard, key_account] }
+  required: [id, segment]
+state: approved
+source: { kind: service, ref: ledgerly, place: "GET /customers/{customerId}" }
+owner: role:finance-head
+valid: { from: 2026-01-01, until: null }

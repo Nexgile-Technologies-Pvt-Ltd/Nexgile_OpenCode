@@ -1,0 +1,8 @@
+# A fixed flow: the steps are known, and a model works at one of them. It reads a letter and fills in a form. Code does the rest.
+# When to use it, and when not: docs/agents/templates.md
+format: nexgile.agents/v1
+name: fixed-flow
+version: "0.1.0"
+title: Refund from a letter
+description: A customer asks for money back in a letter. An agent reads the letter, and code looks at the invoice, decides by a rule and books the refund.
+owner: role:finance-head

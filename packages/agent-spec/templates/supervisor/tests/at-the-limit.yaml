@@ -1,0 +1,12 @@
+id: at-the-limit
+title: Exactly 50 euros needs no second person
+workflow: goodwill
+start:
+  ledgerly:
+    customers: [{ id: cus-1, segment: key_account }, { id: cus-2 }]
+    invoices:
+      - { id: inv-1, customerId: cus-1, total: "250.00", description: Dining table }
+input: { complaintId: complaint-1, customerId: cus-1, complaint: "The dining table wobbles so much that nobody can eat at it. I expect something for this." }
+expect:
+  result: booked
+  actions: [{ action: book-refund, times: 1, with: { amount: "50.00" } }]

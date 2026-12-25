@@ -1,0 +1,30 @@
+id: change-possible
+title: Whether the bank details may be changed
+description: What a program can check, no reviewer has to look at.
+input:
+  type: object
+  properties:
+    from: { type: string, title: The address that the letter came from }
+    email: { type: string, title: The address that we know }
+    status: { type: string, enum: [active, blocked] }
+  required: [from, email, status]
+output:
+  type: object
+  properties:
+    possible: { type: boolean }
+    why: { type: string }
+  required: [possible, why]
+table:
+  fits: first
+  rows:
+    - id: blocked
+      when: { status: blocked }
+      then: { possible: false, why: The supplier is blocked. }
+    - id: another-sender
+      when: { from: { expr: "${input.from} != ${input.email}" } }
+      then: { possible: false, why: The letter does not come from the address that we know. }
+  otherwise: { possible: true, why: Nothing speaks against it. }
+state: approved
+source: { kind: document, ref: supplier-policy.pdf, place: page 1 }
+owner: role:finance-head
+valid: { from: 2026-01-01, until: null }

@@ -1,0 +1,133 @@
+id: bank-details
+title: New bank details of a supplier
+time_zone: Europe/Berlin
+case:
+  key: ${input.letterId}
+  keep: 30d
+triggers:
+  - { id: by-hand, kind: manual }
+input:
+  type: object
+  properties:
+    letterId: { type: string, minLength: 1, maxLength: 80 }
+    supplierId: { type: string, minLength: 1, maxLength: 80 }
+    from: { type: string, maxLength: 320, title: The address that the letter came from }
+    letter: { type: string, maxLength: 20000 }
+  required: [letterId, supplierId, from, letter]
+steps:
+  - id: supplier
+    title: Look at the supplier
+    kind: read
+    read: get-supplier
+    with: { supplierId: "${input.supplierId}" }
+    retry: { attempts: 3, wait: 10s, errors: any_error }
+    on_failure:
+      steps:
+        - { id: not-found, title: There is no such supplier, kind: end, result: to-a-person, message: "Nobody found the supplier ${input.supplierId}. A person reads the letter." }
+      then: stop
+
+  # The maker. In the place of an account number, a model sees a sign such as [iban 2 kfzqt], and the Runtime puts the number back when the
+  # account is changed. So no model can mistype it. It can still take the wrong one.
+  - id: make
+    title: Take the account out of the letter
+    kind: agent
+    agent: clerk
+    with: { letter: "${input.letter}", supplier: "${steps.supplier.output.name}", known_iban: "${steps.supplier.output.iban}" }
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+
+  - id: wanted
+    title: Does the supplier want a change?
+    kind: choose
+    branches:
+      - id: no-change
+        title: No change
+        when: not ${steps.make.output.wants_change} or ${steps.make.output.iban} == 'none'
+        steps:
+          - { id: nothing-to-do, title: Nothing to change, kind: end, result: no-change, message: "The letter ${input.letterId} asks for no change of the bank details." }
+    otherwise: { steps: [] }
+
+  # The reviewer sees the letter and the result. That the maker is sure, and why, is not told to it.
+  - id: review
+    title: Compare the account with the letter
+    kind: agent
+    agent: reviewer
+    with: { letter: "${input.letter}", supplier: "${steps.supplier.output.name}", known_iban: "${steps.supplier.output.iban}", iban: "${steps.make.output.iban}" }
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+
+  # One more try, and no more: two agents that do not agree the second time need a person.
+  - id: agreed
+    title: Do they agree?
+    kind: choose
+    branches:
+      - id: they-agree
+        title: The reviewer found nothing
+        when: ${steps.review.output.verdict} == 'right'
+        steps:
+          - id: possible
+            title: May it be changed?
+            kind: rule
+            rule: change-possible
+            with: { from: "${input.from}", email: "${steps.supplier.output.email}", status: "${steps.supplier.output.status}" }
+          - id: go-on
+            title: Change it or not
+            kind: choose
+            branches:
+              - id: change-it
+                title: It may be changed
+                when: ${steps.possible.output.possible}
+                steps:
+                  - id: change
+                    title: Change the bank account
+                    kind: action
+                    action: change-iban
+                    with: { supplierId: "${input.supplierId}", iban: "${steps.make.output.iban}" }
+                    on_failure:
+                      steps:
+                        - { id: not-changed, title: It was not changed, kind: end, result: not-changed, message: "The bank account of ${input.supplierId} is the old one." }
+                      then: stop
+                  - { id: changed, title: The bank account is changed, kind: end, result: changed, message: "The bank account of ${input.supplierId} is changed." }
+            otherwise:
+              steps:
+                - { id: refused, title: It may not be changed, kind: end, result: refused, message: "The bank account is not changed. ${steps.possible.output.why}" }
+    otherwise:
+      steps:
+        - id: make-again
+          title: Read the letter once more
+          kind: agent
+          agent: clerk
+          with: { letter: "${input.letter}", supplier: "${steps.supplier.output.name}", known_iban: "${steps.supplier.output.iban}", objections: "${steps.review.output.objections}" }
+          retry: { attempts: 2, wait: 10s, errors: any_error }
+        - id: review-again
+          title: Compare once more
+          kind: agent
+          agent: reviewer
+          with: { letter: "${input.letter}", supplier: "${steps.supplier.output.name}", known_iban: "${steps.supplier.output.iban}", iban: "${steps.make-again.output.iban}" }
+          retry: { attempts: 2, wait: 10s, errors: any_error }
+        - id: possible-now
+          title: May it be changed now?
+          kind: rule
+          rule: change-possible
+          with: { from: "${input.from}", email: "${steps.supplier.output.email}", status: "${steps.supplier.output.status}" }
+        - id: agreed-now
+          title: Do they agree now?
+          kind: choose
+          branches:
+            - id: change-it-now
+              title: They agree, and it may be changed
+              when: ${steps.make-again.output.wants_change} and ${steps.make-again.output.iban} != 'none' and ${steps.review-again.output.verdict} == 'right' and ${steps.possible-now.output.possible}
+              steps:
+                - id: change-now
+                  title: Change the bank account
+                  kind: action
+                  action: change-iban
+                  with: { supplierId: "${input.supplierId}", iban: "${steps.make-again.output.iban}" }
+                  on_failure:
+                    steps:
+                      - { id: not-changed-now, title: It was not changed, kind: end, result: not-changed, message: "The bank account of ${input.supplierId} is the old one." }
+                    then: stop
+                - { id: changed-now, title: The bank account is changed, kind: end, result: changed, message: "The bank account of ${input.supplierId} is changed." }
+          otherwise:
+            steps:
+              - { id: for-a-person, title: A person reads the letter, kind: end, result: to-a-person, message: "It is not clear what the letter ${input.letterId} wants. ${steps.review.output.objections}" }
+deadline: 10d
+budget: { money: { amount: "0.20", currency: EUR } }

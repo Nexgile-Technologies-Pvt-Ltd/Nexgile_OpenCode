@@ -15,7 +15,7 @@
     "typecheck": "tsc --noEmit",
     "test": "bun test src",
     "lint": "eslint src/",
-    "docs": "bun scripts/json-schema.ts && bun scripts/format-page.ts && bun scripts/checks-page.ts"
+    "docs": "bun scripts/json-schema.ts && bun scripts/format-page.ts && bun scripts/checks-page.ts && bun scripts/templates.ts"
   },
   "dependencies": {
     "fflate": "0.8.2",

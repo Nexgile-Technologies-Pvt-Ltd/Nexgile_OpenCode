@@ -1,0 +1,33 @@
+id: change-iban
+title: Change the bank account of a supplier
+object: supplier
+connection: ledgerly
+call:
+  method: PATCH
+  path: "/suppliers/{supplierId}"
+  body: { iban: "${input.iban}" }
+input:
+  type: object
+  properties:
+    supplierId: { type: string, minLength: 1, maxLength: 80 }
+    iban: { type: string, minLength: 15, maxLength: 34 }
+  required: [supplierId, iban]
+output:
+  type: object
+  properties:
+    iban: { type: string }
+  required: [iban]
+# What was paid to the wrong account in the meantime does not come back, so nobody calls this one reversible.
+effect: final
+undo: null
+key: ["${input.supplierId}", "${input.iban}"]
+# Ledgerly takes no key for a change. After a lost answer the program looks at the supplier, and never sends it twice.
+key_sent_as: none
+check: { read: get-supplier, expect: "${output.iban} == ${input.iban}" }
+limit: { count_of: actions, max: 10, per: day, for: area }
+# Two agents agree, and still a person decides. A review by a model is a help, and never an approval.
+approval: { when: always, by: role:finance-lead, deadline: 48h, stand_in: role:finance-head }
+state: approved
+source: { kind: document, ref: supplier-policy.pdf, quote: Nobody changes bank details alone. }
+owner: role:finance-head
+valid: { from: 2026-01-01, until: null }

@@ -1,0 +1,89 @@
+id: refund
+title: Refund from a letter
+time_zone: Europe/Berlin
+case:
+  # The number of the letter: the same letter that arrives twice is one case.
+  key: ${input.letterId}
+  keep: 30d
+triggers:
+  - { id: by-hand, kind: manual }
+input:
+  type: object
+  properties:
+    letterId: { type: string, minLength: 1, maxLength: 80 }
+    customerId: { type: string, minLength: 1, maxLength: 80 }
+    letter: { type: string, maxLength: 20000 }
+  required: [letterId, customerId, letter]
+steps:
+  # The one step in which a model works.
+  - id: read-letter
+    title: Read the letter
+    kind: agent
+    agent: letter-reader
+    with: { letter: "${input.letter}" }
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+
+  - id: clear
+    title: Is it clear what the customer wants?
+    kind: choose
+    branches:
+      - id: not-clear
+        title: No refund, or no invoice
+        when: ${steps.read-letter.output.wish} != 'refund' or ${steps.read-letter.output.invoiceId} == 'none'
+        steps:
+          - { id: for-a-person, title: A person reads the letter, kind: end, result: to-a-person, message: "This letter does not ask for a refund, or it names no invoice. A person reads it." }
+    otherwise: { steps: [] }
+
+  - id: invoice
+    title: Look at the invoice
+    kind: read
+    read: get-invoice
+    with: { invoiceId: "${steps.read-letter.output.invoiceId}" }
+    retry: { attempts: 3, wait: 10s, errors: any_error }
+    on_failure:
+      steps:
+        - { id: not-found, title: There is no such invoice, kind: end, result: to-a-person, message: "Nobody found the invoice ${steps.read-letter.output.invoiceId}. A person reads the letter." }
+      then: stop
+
+  - id: decide
+    title: Is the refund allowed?
+    kind: rule
+    rule: refund-allowed
+    with:
+      customerId: ${input.customerId}
+      paidBy: ${steps.invoice.output.customerId}
+      wanted: ${steps.read-letter.output.amount}
+      total: ${steps.invoice.output.total}
+      refunded: ${steps.invoice.output.refunded}
+      currency: ${steps.invoice.output.currency}
+      status: ${steps.invoice.output.status}
+
+  - id: allowed
+    title: Allowed or not
+    kind: choose
+    branches:
+      - id: yes-book
+        title: The refund is allowed
+        when: ${steps.decide.output.allowed}
+        steps:
+          - id: book
+            title: Book the refund
+            kind: action
+            action: book-refund
+            with:
+              invoiceId: ${steps.read-letter.output.invoiceId}
+              amount: ${steps.decide.output.amount}
+              reason: ${steps.read-letter.output.reason}
+            on_failure:
+              steps:
+                - { id: not-booked, title: The refund was not booked, kind: end, result: not-booked, message: "The refund for the invoice ${steps.read-letter.output.invoiceId} was not booked. A person in finance goes on." }
+              then: stop
+          - { id: booked, title: The refund is booked, kind: end, result: booked, message: "${steps.decide.output.amount} euros are paid back for the invoice ${steps.read-letter.output.invoiceId}." }
+    otherwise:
+      steps:
+        - { id: refused, title: No refund, kind: end, result: refused, message: "No refund. ${steps.decide.output.reason}" }
+output:
+  invoiceId: ${steps.read-letter.output.invoiceId}
+  refundId: ${steps.book.output.id}
+deadline: 10d
+budget: { money: { amount: "0.10", currency: EUR } }

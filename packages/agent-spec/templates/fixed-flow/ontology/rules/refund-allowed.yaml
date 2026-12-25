@@ -1,0 +1,49 @@
+id: refund-allowed
+title: When a refund is allowed
+description: A paid invoice in euros can be paid back once, whole or in part, to the customer who paid it.
+input:
+  type: object
+  properties:
+    customerId: { type: string, title: Who wrote the letter }
+    paidBy: { type: string, title: Who paid the invoice }
+    wanted: { type: string, format: decimal, currency: EUR, title: "What the customer wants back, or 0.00 for the whole invoice" }
+    total: { type: string, format: decimal, currency_field: currency }
+    refunded: { type: string, format: decimal, currency_field: currency }
+    currency: { type: string, enum: [EUR, USD, GBP] }
+    status: { type: string, enum: [open, paid, cancelled] }
+  required: [customerId, paidBy, wanted, total, refunded, currency, status]
+output:
+  type: object
+  properties:
+    allowed: { type: boolean }
+    amount: { type: string, format: decimal, currency: EUR }
+    reason: { type: string }
+  required: [allowed, amount, reason]
+table:
+  fits: first
+  rows:
+    - id: somebody-else
+      when: { paidBy: { expr: "${input.paidBy} != ${input.customerId}" } }
+      then: { allowed: false, amount: "0.00", reason: The invoice belongs to another customer. }
+    - id: not-paid
+      when: { status: [open, cancelled] }
+      then: { allowed: false, amount: "0.00", reason: The invoice is not paid. }
+    - id: other-currency
+      when: { currency: [USD, GBP] }
+      then: { allowed: false, amount: "0.00", reason: Only invoices in euros are paid back this way. }
+    - id: refunded-before
+      when: { refunded: { expr: "decimal(${input.refunded}) > 0" } }
+      then: { allowed: false, amount: "0.00", reason: A part of this invoice was paid back before. }
+    - id: more-than-paid
+      when: { wanted: { expr: "${input.currency} != 'EUR' or ${input.wanted} > ${input.total}" } }
+      then: { allowed: false, amount: "0.00", reason: The customer wants more than the invoice. }
+    - id: whole-invoice
+      when: { wanted: "0.00" }
+      then: { allowed: true, amount: "${input.total}", reason: The invoice is paid. }
+    - id: part-of-it
+      when: { status: paid }
+      then: { allowed: true, amount: "${input.wanted}", reason: The invoice is paid. }
+state: approved
+source: { kind: document, ref: refund-policy.pdf, place: page 2, quote: Only paid invoices can be refunded. }
+owner: role:finance-head
+valid: { from: 2026-01-01, until: null }

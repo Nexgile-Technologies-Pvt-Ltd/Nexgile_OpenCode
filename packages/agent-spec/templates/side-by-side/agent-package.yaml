@@ -1,0 +1,8 @@
+# Side by side with a checked join: many equal items, each read by an agent of its own. Code checks each result before they come together.
+# When to use it, and when not: docs/agents/templates.md
+format: nexgile.agents/v1
+name: side-by-side
+version: "0.1.0"
+title: The claims of a day
+description: Many claims arrive on one day. An agent reads each of them, five at a time. Code checks every result with a rule, and only then the refunds are booked.
+owner: role:finance-head

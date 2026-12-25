@@ -1,0 +1,20 @@
+id: lost-answer
+title: Ledgerly changes the account and its answer is lost
+workflow: bank-details
+start:
+  ledgerly:
+    suppliers: [{ id: sup-1, name: Harbour Timber, iban: DE02120300000000202051, email: office@harbour-timber.test }]
+input:
+  letterId: letter-1
+  supplierId: sup-1
+  from: office@harbour-timber.test
+  letter: "Dear team, Harbour Timber has a new bank. From 1 February please pay all our invoices to DE89 3704 0044 0532 0130 00. The old account DE02 1203 0000 0000 2020 51 is closed. Kind regards, Harbour Timber"
+answers:
+  - { step: change, by: role:finance-lead, answer: "yes" }
+faults:
+  - { connection: ledgerly, fault: lost_answer, tool: change-iban }
+expect:
+  result: changed
+  actions: [{ action: change-iban, times: 1, with: { supplierId: sup-1 } }]
+  systems:
+    - { read: get-supplier, with: { supplierId: sup-1 }, expect: "${output.iban} == 'DE89370400440532013000'" }

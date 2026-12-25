@@ -1,0 +1,3 @@
+models:
+  main:
+    description: Reads a letter and fills in a form. A small and fast model is enough.

@@ -1,0 +1,63 @@
+/** What several agents have, given to one. */
+import { type Agent, type DataSchema, durationMs, PACKAGE_LIMITS } from '../schema/index.ts'
+import { Impossible } from './impossible.ts'
+
+/** What counts when the file of an agent says nothing (docs/agents/agent-step.md). */
+const WITHOUT = { answerTokens: 4_096, toolCalls: 50, timeout: '10m' } as const
+
+/** An agent, and how often it may be asked in one case at most. */
+export interface Share {
+  agent: Agent
+  times: number
+}
+
+const once = <T>(lists: ReadonlyArray<readonly T[] | undefined>): T[] => [...new Set(lists.flatMap((list) => list ?? []))]
+
+/** `more`: tools that no agent has, because a step of the workflow used them. */
+export function toolsOf(agents: readonly Agent[], more: readonly string[]): Pick<Agent, 'tools' | 'mode' | 'knows' | 'skills'> {
+  const tools = once([...agents.map((agent) => agent.tools), more])
+  const knows = once(agents.map((agent) => agent.knows))
+  const skills = once(agents.map((agent) => agent.skills))
+  if (tools.length > PACKAGE_LIMITS.tools) throw new Impossible('too_many_tools', `Together they use ${tools.length} tools, and one agent has at most ${PACKAGE_LIMITS.tools}.`)
+  if (knows.length > PACKAGE_LIMITS.tools) throw new Impossible('too_long', `Together they are told about ${knows.length} entries of the business map, and one agent about at most ${PACKAGE_LIMITS.tools}.`)
+  return { tools, mode: tools.some((ref) => ref.startsWith('action:')) ? 'act' : 'read', ...(knows.length > 0 && { knows }), ...(skills.length > 0 && { skills }) }
+}
+
+/** The limits of all of them together. `calls`: how many calls of tools come from steps. */
+export function limitsOf(shares: readonly Share[], calls: number): Pick<Agent, 'max_model_calls' | 'max_tool_calls' | 'max_answer_tokens' | 'timeout'> {
+  const sum = (of: (agent: Agent) => number) => shares.reduce((all, { agent, times }) => all + of(agent) * times, 0)
+  const minutes = Math.ceil(sum(({ timeout }) => durationMs(timeout ?? WITHOUT.timeout) ?? 0) / 60_000)
+  return {
+    max_model_calls: Math.min(PACKAGE_LIMITS.modelCalls, sum((agent) => agent.max_model_calls) + calls),
+    max_tool_calls: Math.min(PACKAGE_LIMITS.toolCalls, sum((agent) => agent.max_tool_calls ?? WITHOUT.toolCalls) + calls),
+    max_answer_tokens: Math.min(LONGEST_ANSWER, sum((agent) => agent.max_answer_tokens ?? WITHOUT.answerTokens)),
+    timeout: `${Math.min(LONGEST_MINUTES, Math.max(1, minutes))}m`,
+  }
+}
+/** Most models write no longer answer, and the budget has to hold for one of this length. */
+const LONGEST_ANSWER = 32_000
+/** A day: nobody waits longer for a test. */
+const LONGEST_MINUTES = 24 * 60
+
+/** The instructions of one agent as a part of those of another one. */
+export function partFor(agent: Agent): string {
+  const finds = Object.entries(agent.output.properties).map(([name, field]) => `- ${name}${field.description === undefined ? '' : `: ${field.description}`}${choicesOf(field)}`)
+  return [`## ${agent.id}: ${agent.title}`, agent.role.trim(), agent.instructions.trim(), `What has to come out of it:\n${finds.join('\n')}`].join('\n\n')
+}
+const choicesOf = (field: DataSchema): string => (field.type === 'string' && field.enum ? ` (${field.enum.join(', ')})` : '')
+
+/** Refuses what the format would refuse, with the reason. */
+export function words(role: string, instructions: string): Pick<Agent, 'role' | 'instructions'> {
+  const length = [...instructions].length
+  if (length > PACKAGE_LIMITS.instructions) throw new Impossible('too_long', `Together their instructions have ${length} characters, and one agent takes at most ${PACKAGE_LIMITS.instructions}.`)
+  return { role, instructions }
+}
+
+/** The role of the models that this work needs: that of the agent with the most to spend. */
+export const modelOf = (agents: readonly Agent[]): string => [...agents].sort((a, b) => Number(b.budget.money.amount) - Number(a.budget.money.amount))[0]!.model
+
+/** What to say when the others work with another model than the one agent. */
+export function notesOnModel(model: string, agents: readonly Agent[]): string[] {
+  const others = [...new Set(agents.map((agent) => agent.model))].filter((other) => other !== model)
+  return others.length === 0 ? [] : [`The one agent works with the model "${model}" alone. In the team, ${others.map((other) => `"${other}"`).join(' and ')} did a part of the work.`]
+}

@@ -1,0 +1,19 @@
+id: one-claim
+title: One claim alone
+workflow: claims
+start:
+  ledgerly:
+    customers: [{ id: cus-1 }, { id: cus-2 }]
+    invoices:
+      - { id: inv-1, customerId: cus-1, total: "120.00", description: Lamp }
+      - { id: inv-2, customerId: cus-2, total: "80.00", description: Chair }
+      - { id: inv-3, customerId: cus-1, total: "45.50", status: open, description: Mirror }
+      - { id: inv-4, customerId: cus-2, total: "900.00", description: Sofa }
+input:
+  day: "2027-01-11"
+  claims:
+    - { claimId: claim-2, customerId: cus-2, text: "The chair of invoice inv-2 came three weeks late. Please give me 15.00 euros back." }
+expect:
+  result: done
+  actions: [{ action: book-refund, times: 1, with: { invoiceId: inv-2, amount: "15.00" } }]
+  output: ["len(${output.claims}) == 1"]

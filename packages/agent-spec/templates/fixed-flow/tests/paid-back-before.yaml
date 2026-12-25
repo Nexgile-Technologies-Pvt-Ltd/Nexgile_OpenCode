@@ -1,0 +1,14 @@
+id: paid-back-before
+title: What was paid back once is not paid back again
+workflow: refund
+start:
+  ledgerly:
+    customers: [{ id: cus-1 }, { id: cus-2 }]
+    invoices: [{ id: inv-1, customerId: cus-1, total: "120.00", description: Lamp }]
+    refunds: [{ id: ref-000001, invoiceId: inv-1, amount: "120.00" }]
+input: { letterId: letter-1, customerId: cus-1, letter: "The lamp of invoice inv-1 arrived broken. I want my money back." }
+expect:
+  result: refused
+  actions: [{ action: book-refund, times: 0 }]
+  systems:
+    - { read: list-refunds, with: { invoiceId: inv-1 }, expect: "len(${output.items}) == 1" }

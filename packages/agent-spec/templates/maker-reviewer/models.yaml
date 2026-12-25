@@ -1,0 +1,3 @@
+models:
+  main:
+    description: Takes the bank details out of a letter, and reviews what came out. Two different models find more mistakes than one.

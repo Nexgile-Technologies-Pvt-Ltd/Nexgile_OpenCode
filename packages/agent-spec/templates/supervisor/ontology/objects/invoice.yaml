@@ -1,0 +1,16 @@
+id: invoice
+title: Invoice
+description: What a customer has to pay, or has paid.
+key: [id]
+fields:
+  id: { type: string, title: Id of the invoice }
+  customerId: { type: string, title: Id of the customer }
+  total: { type: string, format: decimal, currency_field: currency, title: The whole amount }
+  currency: { type: string, enum: [EUR, USD, GBP] }
+  status: { type: string, enum: [open, paid, cancelled] }
+  description: { type: string, title: What was sold }
+  refunded: { type: string, format: decimal, currency_field: currency, title: What was paid back already }
+state: approved
+source: { kind: service, ref: ledgerly, place: "GET /invoices/{invoiceId}" }
+owner: role:finance-head
+valid: { from: 2026-01-01, until: null }

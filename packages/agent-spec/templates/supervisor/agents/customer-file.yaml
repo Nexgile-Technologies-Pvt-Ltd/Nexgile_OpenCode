@@ -1,0 +1,25 @@
+id: customer-file
+title: Looks at the customer
+description: Says what kind of customer it is.
+role: You are a helper in the finance team of a shop. You look up one thing for the agent that asked you.
+instructions: |
+  Read the customer with the tool read:get-customer, and say whether it is a key account.
+model: main
+mode: read
+tools: [read:get-customer]
+input:
+  type: object
+  properties:
+    customerId: { type: string, minLength: 1, maxLength: 80 }
+  required: [customerId]
+output:
+  type: object
+  properties:
+    segment: { type: string, enum: [standard, key_account, unknown], description: "unknown when nobody found the customer" }
+  required: [segment]
+budget:
+  money: { amount: "0.05", currency: EUR }
+max_model_calls: 3
+max_answer_tokens: 500
+max_tool_calls: 2
+timeout: 2m

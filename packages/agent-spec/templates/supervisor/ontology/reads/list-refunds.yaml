@@ -1,0 +1,28 @@
+id: list-refunds
+title: List what a customer got back
+connection: ledgerly
+call: { method: GET, path: /refunds }
+input:
+  type: object
+  properties:
+    customerId: { type: string, minLength: 1, maxLength: 80 }
+  required: [customerId]
+output:
+  type: object
+  properties:
+    items:
+      type: array
+      items:
+        type: object
+        properties:
+          id: { type: string }
+          invoiceId: { type: string }
+          amount: { type: string, format: decimal, currency: EUR }
+          reason: { type: string }
+          status: { type: string, enum: [booked, cancelled] }
+        required: [id, invoiceId, amount, status]
+  required: [items]
+state: approved
+source: { kind: service, ref: ledgerly, place: GET /refunds }
+owner: role:finance-head
+valid: { from: 2026-01-01, until: null }

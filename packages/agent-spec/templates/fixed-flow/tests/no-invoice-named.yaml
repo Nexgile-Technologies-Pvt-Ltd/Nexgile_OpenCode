@@ -1,0 +1,11 @@
+id: no-invoice-named
+title: The letter names no invoice, so a person reads it
+workflow: refund
+start:
+  ledgerly:
+    customers: [{ id: cus-1 }, { id: cus-2 }]
+    invoices: [{ id: inv-1, customerId: cus-1, total: "120.00", description: Lamp }]
+input: { letterId: letter-1, customerId: cus-1, letter: "My lamp arrived broken. I want my money back." }
+expect:
+  result: to-a-person
+  actions: [{ action: book-refund, times: 0 }]

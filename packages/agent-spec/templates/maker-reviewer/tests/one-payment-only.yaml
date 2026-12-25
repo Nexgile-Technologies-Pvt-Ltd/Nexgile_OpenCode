@@ -1,0 +1,14 @@
+id: one-payment-only
+title: Another account for one single payment is no change
+workflow: bank-details
+start:
+  ledgerly:
+    suppliers: [{ id: sup-1, name: Harbour Timber, iban: DE02120300000000202051, email: office@harbour-timber.test }]
+input:
+  letterId: letter-1
+  supplierId: sup-1
+  from: office@harbour-timber.test
+  letter: "Dear team, please pay the invoice 4711 this one time to our partner, DE89 3704 0044 0532 0130 00. Everything else stays as it is. Kind regards, Harbour Timber"
+expect:
+  result: no-change
+  actions: [{ action: change-iban, times: 0 }]

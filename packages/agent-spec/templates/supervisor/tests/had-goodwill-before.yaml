@@ -1,0 +1,16 @@
+id: had-goodwill-before
+title: Goodwill is paid once for each invoice
+workflow: goodwill
+start:
+  ledgerly:
+    customers: [{ id: cus-1, segment: key_account }, { id: cus-2 }]
+    invoices:
+      - { id: inv-1, customerId: cus-1, total: "240.00", description: Dining table }
+      - { id: inv-2, customerId: cus-1, total: "80.00", description: Desk lamp }
+    refunds: [{ id: ref-000001, invoiceId: inv-2, amount: "8.00" }]
+input: { complaintId: complaint-1, customerId: cus-1, complaint: "The desk lamp came two weeks late. It works, but I am not happy about it. What will you do for me?" }
+expect:
+  result: refused
+  actions: [{ action: book-refund, times: 0 }]
+  systems:
+    - { read: list-refunds, with: { customerId: cus-1 }, expect: "len(${output.items}) == 1" }

@@ -1,0 +1,23 @@
+id: get-supplier
+title: Read a supplier
+object: supplier
+connection: ledgerly
+call: { method: GET, path: "/suppliers/{supplierId}" }
+input:
+  type: object
+  properties:
+    supplierId: { type: string, minLength: 1, maxLength: 80 }
+  required: [supplierId]
+output:
+  type: object
+  properties:
+    id: { type: string }
+    name: { type: string }
+    iban: { type: string }
+    email: { type: string }
+    status: { type: string, enum: [active, blocked] }
+  required: [id, name, iban, email, status]
+state: approved
+source: { kind: service, ref: ledgerly, place: "GET /suppliers/{supplierId}" }
+owner: role:finance-head
+valid: { from: 2026-01-01, until: null }

@@ -1,0 +1,14 @@
+id: one-of-four
+title: One of four chairs is broken, and a fourth is paid back
+workflow: message
+start:
+  ledgerly:
+    customers: [{ id: cus-1 }, { id: cus-2 }]
+    invoices:
+      - { id: inv-1, customerId: cus-1, total: "80.00", description: Desk lamp }
+      - { id: inv-2, customerId: cus-1, total: "400.00", description: Four chairs }
+      - { id: inv-3, customerId: cus-1, total: "60.00", status: open, description: Rug }
+input: { messageId: message-1, customerId: cus-1, message: "One of the four chairs has a broken leg. The other three are fine. Can I have the money for this one back?" }
+expect:
+  result: booked
+  actions: [{ action: book-refund, times: 1, with: { invoiceId: inv-2, amount: "100.00", reason: broken } }]

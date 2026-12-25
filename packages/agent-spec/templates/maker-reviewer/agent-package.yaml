@@ -1,0 +1,8 @@
+# Maker and reviewer: one agent makes something, and another one looks at it with fresh eyes before anything happens.
+# When to use it, and when not: docs/agents/templates.md
+format: nexgile.agents/v1
+name: maker-reviewer
+version: "0.1.0"
+title: New bank details of a supplier
+description: A supplier writes that its bank details have changed. One agent takes them out of the letter, another one compares them with the letter, and a person decides.
+owner: role:finance-head

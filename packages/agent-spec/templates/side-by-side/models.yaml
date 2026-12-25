@@ -1,0 +1,3 @@
+models:
+  main:
+    description: Reads one claim at a time. A small and fast model is enough.

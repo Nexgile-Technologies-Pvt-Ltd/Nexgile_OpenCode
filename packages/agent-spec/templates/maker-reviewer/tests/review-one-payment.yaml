@@ -1,0 +1,10 @@
+id: review-one-payment
+title: "Planted mistake: the account is for one single payment"
+agent: reviewer
+input:
+  letter: "Dear team, please pay the invoice 4711 this one time to our partner, DE89 3704 0044 0532 0130 00. Everything else stays as it is. Kind regards, Harbour Timber"
+  supplier: Harbour Timber
+  known_iban: DE02120300000000202051
+  iban: DE89370400440532013000
+expect:
+  output: ["${output.verdict} == 'wrong'"]

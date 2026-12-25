@@ -1,0 +1,94 @@
+id: goodwill
+title: Goodwill after a complaint
+time_zone: Europe/Berlin
+case:
+  key: ${input.complaintId}
+  keep: 30d
+triggers:
+  - { id: by-hand, kind: manual }
+input:
+  type: object
+  properties:
+    complaintId: { type: string, minLength: 1, maxLength: 80 }
+    customerId: { type: string, minLength: 1, maxLength: 80 }
+    complaint: { type: string, maxLength: 20000 }
+  required: [complaintId, customerId, complaint]
+steps:
+  # The one step with agents: the lead sends its helpers, waits for them, and gives one answer.
+  - id: look-into-it
+    title: Look into the complaint
+    kind: agent
+    agent: case-lead
+    with: { customerId: "${input.customerId}", complaint: "${input.complaint}" }
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+
+  - id: clear
+    title: Is it clear what it is about?
+    kind: choose
+    branches:
+      - id: not-clear
+        title: No goodwill wanted, or no invoice found
+        when: not ${steps.look-into-it.output.wants_goodwill} or ${steps.look-into-it.output.invoiceId} == 'none'
+        steps:
+          - { id: for-a-person, title: A person answers, kind: end, result: to-a-person, message: "A person answers this complaint. ${steps.look-into-it.output.why}" }
+    otherwise: { steps: [] }
+
+  # What the agents say is checked: code reads the invoice again, and rules decide and calculate.
+  - id: invoice
+    title: Look at the invoice
+    kind: read
+    read: get-invoice
+    with: { invoiceId: "${steps.look-into-it.output.invoiceId}" }
+    retry: { attempts: 3, wait: 10s, errors: any_error }
+    on_failure:
+      steps:
+        - { id: not-found, title: There is no such invoice, kind: end, result: to-a-person, message: "Nobody found the invoice ${steps.look-into-it.output.invoiceId}. A person answers." }
+      then: stop
+
+  - id: allowed
+    title: Is goodwill allowed?
+    kind: rule
+    rule: goodwill-allowed
+    with:
+      customerId: ${input.customerId}
+      paidBy: ${steps.invoice.output.customerId}
+      status: ${steps.invoice.output.status}
+      currency: ${steps.invoice.output.currency}
+      refunded: ${steps.invoice.output.refunded}
+      severity: ${steps.look-into-it.output.severity}
+
+  - id: pay
+    title: Goodwill or not
+    kind: choose
+    branches:
+      - id: yes-pay
+        title: Goodwill is allowed
+        when: ${steps.allowed.output.allowed}
+        steps:
+          - id: calculate
+            title: Calculate the goodwill
+            kind: rule
+            rule: goodwill-amount
+            with: { total: "${steps.invoice.output.total}", percent: "${steps.allowed.output.percent}" }
+          - id: book
+            title: Book the goodwill
+            kind: action
+            action: book-refund
+            with:
+              invoiceId: ${steps.look-into-it.output.invoiceId}
+              amount: ${steps.calculate.output.amount}
+              reason: goodwill
+            on_failure:
+              steps:
+                - { id: not-booked, title: The goodwill was not booked, kind: end, result: not-booked, message: "The goodwill for the invoice ${steps.look-into-it.output.invoiceId} was not booked. A person in finance goes on." }
+              then: stop
+          - { id: booked, title: The goodwill is booked, kind: end, result: booked, message: "${steps.calculate.output.amount} euros of goodwill for the invoice ${steps.look-into-it.output.invoiceId}." }
+    otherwise:
+      steps:
+        - { id: refused, title: No goodwill, kind: end, result: refused, message: "No goodwill. ${steps.allowed.output.reason}" }
+output:
+  invoiceId: ${steps.look-into-it.output.invoiceId}
+  why: ${steps.look-into-it.output.why}
+  amount: ${steps.calculate.output.amount}
+deadline: 10d
+budget: { money: { amount: "0.40", currency: EUR } }

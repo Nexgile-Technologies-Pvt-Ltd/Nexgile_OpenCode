@@ -1,0 +1,23 @@
+id: one-waits-for-finance
+title: A large one is refused by finance, and the small one behind it is paid
+workflow: claims
+start:
+  ledgerly:
+    customers: [{ id: cus-1 }, { id: cus-2 }]
+    invoices:
+      - { id: inv-1, customerId: cus-1, total: "120.00", description: Lamp }
+      - { id: inv-2, customerId: cus-2, total: "80.00", description: Chair }
+      - { id: inv-3, customerId: cus-1, total: "45.50", status: open, description: Mirror }
+      - { id: inv-4, customerId: cus-2, total: "900.00", description: Sofa }
+input:
+  day: "2027-01-11"
+  claims:
+    - { claimId: claim-1, customerId: cus-2, text: "Invoice inv-4: the sofa arrived broken. I want my money back." }
+    - { claimId: claim-1, customerId: cus-1, text: "Invoice inv-1: the lamp arrived broken. I want my money back." }
+answers:
+  - { step: book, by: role:finance-lead, answer: "no", reason: The sofa is repaired instead., after: 5h }
+expect:
+  result: done
+  actions:
+    - { action: book-refund, times: 1 }
+    - { action: book-refund, times: 1, with: { invoiceId: inv-1, amount: "120.00" } }

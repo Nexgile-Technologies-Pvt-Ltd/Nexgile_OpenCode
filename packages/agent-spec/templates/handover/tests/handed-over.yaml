@@ -1,0 +1,16 @@
+id: handed-over
+title: A small refund goes to finance and is booked
+workflow: message
+start:
+  ledgerly:
+    customers: [{ id: cus-1 }, { id: cus-2 }]
+    invoices:
+      - { id: inv-1, customerId: cus-1, total: "80.00", description: Desk lamp }
+      - { id: inv-2, customerId: cus-1, total: "400.00", description: Four chairs }
+      - { id: inv-3, customerId: cus-1, total: "60.00", status: open, description: Rug }
+input: { messageId: message-1, customerId: cus-1, message: "The desk lamp does not work at all. I want my money back." }
+expect:
+  result: booked
+  actions: [{ action: book-refund, times: 1, with: { invoiceId: inv-1, amount: "80.00", reason: broken } }]
+  systems:
+    - { read: get-invoice, with: { invoiceId: inv-1 }, expect: "decimal(${output.refunded}) == 80" }

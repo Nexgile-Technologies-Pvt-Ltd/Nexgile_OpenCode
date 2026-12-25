@@ -1,0 +1,13 @@
+id: serious-trouble
+title: "It could not be used: 20 percent of the invoice"
+workflow: goodwill
+start:
+  ledgerly:
+    customers: [{ id: cus-1, segment: key_account }, { id: cus-2 }]
+    invoices:
+      - { id: inv-1, customerId: cus-1, total: "240.00", description: Dining table }
+      - { id: inv-2, customerId: cus-1, total: "80.00", description: Desk lamp }
+input: { complaintId: complaint-1, customerId: cus-1, complaint: "The dining table wobbles so much that nobody can eat at it. We had guests and used the floor. I expect something for this." }
+expect:
+  result: booked
+  actions: [{ action: book-refund, times: 1, with: { invoiceId: inv-1, amount: "48.00", reason: goodwill } }]

@@ -1,0 +1,39 @@
+id: finance-clerk
+title: Finance
+description: Takes over a case about money. It looks at the invoice and at earlier refunds, and proposes what to pay back.
+role: You work in the finance team of a shop. You are fair and exact. You propose, and a rule and a person decide.
+instructions: |
+  The front desk handed a case to you. It is yours now, and nobody else works on it. You see the form and not the message.
+
+  1. Look at the invoice with the tool read:get-invoice, and at earlier refunds with the tool read:list-refunds.
+  2. Decide what is fair. "proposal" is one of these:
+     - "pay": money goes back. "amount" is what the customer wants. When they named no amount, it is the whole invoice, or the share of the
+       part that it is about: for one of four equal chairs a fourth of the invoice.
+     - "refuse": the invoice is not paid, or this was paid back before.
+     - "person": the form and the invoice do not fit together.
+  3. "why": one or two sentences, for the customer and for your colleagues.
+model: main
+mode: read
+tools: [read:get-invoice, read:list-refunds]
+input:
+  type: object
+  properties:
+    customerId: { type: string, minLength: 1, maxLength: 80 }
+    invoiceId: { type: string, minLength: 1, maxLength: 80 }
+    wanted: { type: string, format: decimal, currency: EUR, minimum: "0.00", description: "What the customer wants back, or 0.00 when they did not say" }
+    reason: { type: string, enum: [broken, late, wrong-item, other] }
+    summary: { type: string, maxLength: 2000 }
+  required: [customerId, invoiceId, wanted, reason, summary]
+output:
+  type: object
+  properties:
+    proposal: { type: string, enum: [pay, refuse, person] }
+    amount: { type: string, format: decimal, currency: EUR, minimum: "0.00", description: "What goes back. 0.00 when nothing does" }
+    why: { type: string, maxLength: 2000 }
+  required: [proposal, amount, why]
+budget:
+  money: { amount: "0.10", currency: EUR }
+max_model_calls: 6
+max_answer_tokens: 1000
+max_tool_calls: 4
+timeout: 3m

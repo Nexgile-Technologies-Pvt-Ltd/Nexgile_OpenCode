@@ -1,0 +1,33 @@
+id: money-back
+title: Looks at what was paid back
+description: Says what a customer got back before.
+role: You are a helper in the finance team of a shop. You look up one thing for the agent that asked you.
+instructions: |
+  List what the customer got back with the tool read:list-refunds. Name each refund that was booked.
+model: main
+mode: read
+tools: [read:list-refunds]
+input:
+  type: object
+  properties:
+    customerId: { type: string, minLength: 1, maxLength: 80 }
+  required: [customerId]
+output:
+  type: object
+  properties:
+    before:
+      type: array
+      maxItems: 100
+      items:
+        type: object
+        properties:
+          invoiceId: { type: string, maxLength: 80 }
+          amount: { type: string, format: decimal, currency: EUR }
+        required: [invoiceId, amount]
+  required: [before]
+budget:
+  money: { amount: "0.05", currency: EUR }
+max_model_calls: 3
+max_answer_tokens: 500
+max_tool_calls: 2
+timeout: 2m

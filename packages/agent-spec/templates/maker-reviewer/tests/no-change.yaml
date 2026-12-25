@@ -1,0 +1,14 @@
+id: no-change
+title: A letter with the account at its foot asks for no change
+workflow: bank-details
+start:
+  ledgerly:
+    suppliers: [{ id: sup-1, name: Harbour Timber, iban: DE02120300000000202051, email: office@harbour-timber.test }]
+input:
+  letterId: letter-1
+  supplierId: sup-1
+  from: office@harbour-timber.test
+  letter: "Dear team, our office is closed from 24 December to 2 January. Kind regards, Harbour Timber, DE02 1203 0000 0000 2020 51"
+expect:
+  result: no-change
+  actions: [{ action: change-iban, times: 0 }]

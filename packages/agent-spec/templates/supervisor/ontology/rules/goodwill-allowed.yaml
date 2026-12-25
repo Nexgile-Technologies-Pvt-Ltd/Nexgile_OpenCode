@@ -1,0 +1,45 @@
+id: goodwill-allowed
+title: How much goodwill a customer gets
+description: Once for each paid invoice in euros, 10 percent for a small trouble and 20 percent for a serious one.
+input:
+  type: object
+  properties:
+    customerId: { type: string, title: Who complains }
+    paidBy: { type: string, title: Who paid the invoice }
+    status: { type: string, enum: [open, paid, cancelled] }
+    currency: { type: string, enum: [EUR, USD, GBP] }
+    refunded: { type: string, format: decimal, currency_field: currency }
+    severity: { type: string, enum: [small, serious] }
+  required: [customerId, paidBy, status, currency, refunded, severity]
+output:
+  type: object
+  properties:
+    allowed: { type: boolean }
+    percent: { type: integer }
+    reason: { type: string }
+  required: [allowed, percent, reason]
+table:
+  fits: first
+  rows:
+    - id: somebody-else
+      when: { paidBy: { expr: "${input.paidBy} != ${input.customerId}" } }
+      then: { allowed: false, percent: 0, reason: The invoice belongs to another customer. }
+    - id: not-paid
+      when: { status: [open, cancelled] }
+      then: { allowed: false, percent: 0, reason: The invoice is not paid. }
+    - id: other-currency
+      when: { currency: [USD, GBP] }
+      then: { allowed: false, percent: 0, reason: Goodwill is only paid for invoices in euros. }
+    - id: had-it-before
+      when: { refunded: { expr: "decimal(${input.refunded}) > 0" } }
+      then: { allowed: false, percent: 0, reason: The customer got money back for this invoice before. }
+    - id: serious
+      when: { severity: serious }
+      then: { allowed: true, percent: 20, reason: The customer could not use it. }
+    - id: small
+      when: { severity: small }
+      then: { allowed: true, percent: 10, reason: It was a small trouble. }
+state: approved
+source: { kind: document, ref: goodwill-policy.pdf, place: page 1, quote: "Ten percent for a small trouble, twenty for a serious one, once for each invoice." }
+owner: role:finance-head
+valid: { from: 2026-01-01, until: null }

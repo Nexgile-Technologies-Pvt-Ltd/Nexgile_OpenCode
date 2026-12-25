@@ -1,0 +1,94 @@
+id: claims
+title: The claims of a day
+time_zone: Europe/Berlin
+case:
+  key: ${input.day}
+  keep: 30d
+triggers:
+  - { id: by-hand, kind: manual }
+input:
+  type: object
+  properties:
+    day: { type: string, format: date }
+    claims:
+      type: array
+      maxItems: 50
+      items:
+        type: object
+        properties:
+          claimId: { type: string, minLength: 1, maxLength: 80 }
+          customerId: { type: string, minLength: 1, maxLength: 80 }
+          text: { type: string, maxLength: 5000 }
+        required: [claimId, customerId, text]
+  required: [day, claims]
+steps:
+  # Side by side: every claim has an agent of its own, and none of them sees the others.
+  - id: look-at-each
+    title: Look at each claim
+    kind: each
+    items: ${input.claims}
+    at_once: 5
+    max: 50
+    steps:
+      - id: read-claim
+        title: Read the claim
+        kind: agent
+        agent: claim-reader
+        with: { claim: "${item.text}" }
+        retry: { attempts: 2, wait: 10s, errors: any_error }
+      - id: invoice
+        title: Look at the invoice
+        kind: read
+        read: get-invoice
+        with: { invoiceId: "${steps.read-claim.output.invoiceId}" }
+        retry: { attempts: 3, wait: 10s, errors: any_error }
+        # Without an invoice there is no decision about this claim, and a person looks at it. The other claims go on.
+        on_failure: continue
+      # The check in front of the join: no result of an agent goes on without it.
+      - id: check
+        title: Does the claim hold?
+        kind: rule
+        when: not is_missing(${steps.invoice.output.id})
+        rule: claim-holds
+        with:
+          customerId: ${item.customerId}
+          wanted: ${steps.read-claim.output.amount}
+          paidBy: ${steps.invoice.output.customerId}
+          total: ${steps.invoice.output.total}
+          refunded: ${steps.invoice.output.refunded}
+          currency: ${steps.invoice.output.currency}
+          status: ${steps.invoice.output.status}
+    output:
+      claimId: ${item.claimId}
+      invoiceId: ${steps.read-claim.output.invoiceId}
+      reason: ${steps.read-claim.output.reason}
+      decision: ${steps.check.output.decision}
+      amount: ${steps.check.output.amount}
+      why: ${steps.check.output.why}
+
+  # One writes: the refunds are booked one after another, from checked results only.
+  - id: pay-each
+    title: Book the claims that hold
+    kind: each
+    items: ${steps.look-at-each.output}
+    at_once: 1
+    max: 50
+    steps:
+      - id: book
+        title: Book the refund
+        kind: action
+        action: book-refund
+        when: not is_missing(${item.amount}) and not is_missing(${item.decision}) and ${item.decision} == 'pay'
+        with: { invoiceId: "${item.invoiceId}", amount: "${item.amount}", reason: "${item.reason}" }
+        # One refund that nobody approves does not hold up the others.
+        on_failure: continue
+    output:
+      claimId: ${item.claimId}
+      refundId: ${steps.book.output.id}
+
+  - { id: done, title: All claims are looked at, kind: end, result: done, message: "All claims of ${input.day} are looked at." }
+output:
+  claims: ${steps.look-at-each.output}
+  refunds: ${steps.pay-each.output}
+deadline: 10d
+budget: { money: { amount: "1.50", currency: EUR } }

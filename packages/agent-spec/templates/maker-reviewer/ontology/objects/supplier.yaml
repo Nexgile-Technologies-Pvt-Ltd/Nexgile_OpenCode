@@ -1,0 +1,14 @@
+id: supplier
+title: Supplier
+description: Who we buy from.
+key: [id]
+fields:
+  id: { type: string, title: Id of the supplier }
+  name: { type: string, title: Name }
+  iban: { type: string, title: The bank account that we pay to }
+  email: { type: string, title: The address that the supplier writes from }
+  status: { type: string, enum: [active, blocked] }
+state: approved
+source: { kind: service, ref: ledgerly, place: "GET /suppliers/{supplierId}" }
+owner: role:finance-head
+valid: { from: 2026-01-01, until: null }

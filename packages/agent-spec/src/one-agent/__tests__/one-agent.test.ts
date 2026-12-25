@@ -1,0 +1,258 @@
+import * as cedar from '@cedar-policy/cedar-wasm/nodejs'
+import { describe, expect, test } from 'bun:test'
+import { checkPackage } from '../../check/index.ts'
+import { readPackage, writePackage } from '../../files/index.ts'
+import { fixture } from '../../schema/__tests__/fixtures.ts'
+import type { Agent, AgentPackage, PackageTest, Read, Step, Workflow } from '../../schema/index.ts'
+import { TEMPLATE_IDS, templateFiles, type TemplateId } from '../../templates/index.ts'
+import { agentsAtWork, oneAgentOf, teamsOf } from '../index.ts'
+
+const template = async (id: TemplateId): Promise<AgentPackage> => {
+  const read = readPackage(await templateFiles(id))
+  if (!read.ok) throw new Error(JSON.stringify(read.problems))
+  return read.package.model
+}
+const [flow, supervisor, handover] = await Promise.all([template('fixed-flow'), template('supervisor'), template('handover')])
+function made(pkg: AgentPackage) {
+  const one = oneAgentOf(pkg)
+  if (!one.ok) throw new Error(one.message)
+  return one
+}
+const filesFrom = (pkg: AgentPackage) => {
+  const written = writePackage(pkg)
+  if (!written.ok) throw new Error(JSON.stringify(written.problems))
+  return written.files
+}
+const errorsOf = (pkg: AgentPackage) => checkPackage(filesFrom(pkg), { cedar }).findings.filter(({ severity }) => severity === 'error').map(({ code, file, message }) => `${code} ${file}: ${message}`)
+
+/** The workflow `refund` of the fixed flow, changed. */
+const withFlow = (change: Partial<Workflow>, more: Partial<AgentPackage> = {}): AgentPackage => ({ ...flow, ...more, workflows: { ...more.workflows, refund: { ...flow.workflows.refund!, ...change } } })
+const agentOf = (pkg: AgentPackage, id = 'one-agent-refund'): Agent => made(pkg).package.agents[id]!
+const before = (step: Step): Step[] => [step, ...flow.workflows.refund!.steps]
+
+describe('it can be run without a change by hand', () => {
+  test.each([...TEMPLATE_IDS])('the one agent of the template %s passes the check, and is the same each time', async (id) => {
+    const pkg = await template(id)
+    const { package: one, leftOut } = made(pkg)
+    expect(errorsOf(one)).toEqual([])
+    expect(leftOut).toEqual([])
+    expect(made(await template(id))).toEqual(made(pkg))
+    // the same tests, with the same start, the same input and the same end
+    expect(Object.keys(one.tests)).toEqual(Object.values(pkg.tests).filter(({ workflow }) => workflow !== undefined).map((one) => one.id))
+    for (const [name, { answers: _, ...rest }] of Object.entries(one.tests)) {
+      const { answers: __, ...same } = pkg.tests[name]!
+      expect(rest).toEqual(same)
+    }
+    // what holds an action back is the same
+    expect([one.actions, one.reads, one.objects]).toEqual([pkg.actions, pkg.reads, pkg.objects])
+  })
+
+  test.each(['refund', 'complaints', 'credit'])('and so does that of the package %s, or it says why there is none', (name) => {
+    const one = oneAgentOf(fixture(name))
+    if (one.ok) expect(errorsOf(one.package)).toEqual([])
+    else expect([name, one.code, one.message.length > 20]).toEqual([name, 'not_possible', true])
+  })
+
+  test('nothing is changed in the package that was given', async () => {
+    const pkg = await template('handover')
+    made(pkg)
+    expect(pkg).toEqual(await template('handover'))
+  })
+})
+
+describe('a supervisor that works alone', () => {
+  const { package: one } = made(supervisor)
+  const lead = one.agents['case-lead']!
+
+  test('has no team, all tools of its helpers, and the budget that held for all of them', () => {
+    expect(lead.team).toBeUndefined()
+    expect(lead.tools).toEqual(['read:get-customer', 'read:list-invoices', 'read:list-refunds'])
+    expect([lead.mode, lead.budget, lead.input, lead.output]).toEqual(['read', supervisor.agents['case-lead']!.budget, supervisor.agents['case-lead']!.input, supervisor.agents['case-lead']!.output])
+    expect([lead.max_model_calls, lead.max_tool_calls, lead.timeout]).toEqual([6 + 3 * 3, 6 + 3 * 2, '5m'])
+  })
+  test('knows how each of them would have worked', () => {
+    for (const { instructions, role } of ['case-lead', 'customer-file', 'purchases', 'money-back'].map((id) => supervisor.agents[id]!)) {
+      expect(lead.instructions).toContain(instructions.trim())
+      if (role !== lead.role) expect(lead.instructions).toContain(role.trim())
+    }
+    expect(lead.instructions).toContain('You have no helpers')
+  })
+  test('and the workflow around it is the same', () => {
+    expect([one.workflows, one.policies, one.rules]).toEqual([supervisor.workflows, supervisor.policies, supervisor.rules])
+  })
+})
+
+describe('one agent for the whole case', () => {
+  const { package: one } = made(handover)
+  const agent = one.agents['one-agent-message']!
+
+  test('has the tools of the agents and of the steps, and the budget of the case', () => {
+    expect(agent.tools).toEqual(['read:list-invoices', 'read:get-invoice', 'read:list-refunds', 'rule:refund-allowed', 'action:book-refund'])
+    expect([agent.mode, agent.budget]).toEqual(['act', { money: handover.workflows.message!.budget!.money }])
+    // each agent once, and the read, the rule and the action of the workflow
+    expect([agent.max_model_calls, agent.max_tool_calls]).toEqual([5 + 6 + 3, 3 + 4 + 3])
+  })
+  test('reads the steps, and how each agent works', () => {
+    for (const { instructions, id } of ['front-desk', 'finance-clerk'].map((name) => handover.agents[name]!)) {
+      expect(agent.instructions).toContain(`## ${id}: `)
+      expect(agent.instructions).toContain(instructions.trim())
+    }
+    expect(agent.instructions).toContain('rule: refund-allowed')
+    // how often a program tries again is nothing that a model has to know
+    expect(agent.instructions).not.toMatch(/retry:|at_once:/)
+  })
+  test('says at which end it is, and the workflow ends there', () => {
+    expect(agent.output.properties.result).toMatchObject({ enum: ['answered', 'refused', 'to-a-person', 'not-booked', 'booked', 'cannot-go-on'] })
+    const [first, last] = one.workflows.message!.steps
+    expect(first).toMatchObject({ id: 'one-agent', kind: 'agent', agent: 'one-agent-message' })
+    expect(last!.kind === 'choose' && last!.branches.map(({ steps }) => steps[0])).toMatchObject([{ result: 'answered' }, { result: 'refused' }, { result: 'to-a-person' }, { result: 'not-booked' }, { result: 'booked' }, { result: 'cannot-go-on', state: 'failed' }])
+  })
+  test('may do what the workflow and its agents may do, and no more', () => {
+    const text = one.policies['one-agent-message']!
+    expect(text.match(/^permit .*$/gm)).toEqual([
+      'permit (principal == Agent::"one-agent-message", action == Action::"list-invoices", resource);',
+      'permit (principal == Agent::"one-agent-message", action in [Action::"get-invoice", Action::"list-refunds"], resource);',
+      'permit (principal == Agent::"one-agent-message", action == Action::"get-invoice", resource);',
+      'permit (principal == Agent::"one-agent-message", action == Action::"book-refund", resource);',
+    ])
+    const more = `permit (principal == Agent::"front-desk", action == Action::"book-refund", resource)
+when { context.input.amount.lessThan(decimal("50.00")) };
+permit (principal is Workflow, action == Action::"get-invoice", resource);
+permit (principal == Agent::"nobody-here", action == Action::"book-refund", resource);
+permit (principal in Role::"finance-lead", action == Action::"book-refund", resource);
+forbid (principal, action == Action::"book-refund", resource) when { context.area == "sales" };`
+    const added = made({ ...handover, policies: { ...handover.policies, more } }).package.policies
+    // the condition stays, and what is allowed to others is not taken over
+    expect(added['one-agent-message']!.replace(text.trimEnd(), '').trim()).toBe(`permit (principal == Agent::"one-agent-message", action == Action::"book-refund", resource)
+when { context.input.amount.lessThan(decimal("50.00")) };`)
+    // what is forbidden to everybody holds for it too
+    expect(added.more).toBe(more)
+  })
+  test('is asked about its actions where the team was, so that people answer it', () => {
+    expect(one.tests['above-the-limit']!.answers).toEqual([{ step: 'one-agent', by: 'role:finance-lead', answer: 'yes', after: '1h' }])
+    expect(handover.tests['above-the-limit']!.answers![0]!.step).toBe('book')
+  })
+  test('does not take the name of an agent that is there', () => {
+    const taken: AgentPackage = { ...handover, agents: { ...handover.agents, 'one-agent-message': { ...handover.agents['front-desk']!, id: 'one-agent-message' } } }
+    expect(Object.keys(made(taken).package.agents)).toContain('one-agent-message-x')
+  })
+  test('has the work of each item, when the steps go through a list', async () => {
+    const claims = agentOf(await template('side-by-side'), 'one-agent-claims')
+    // 50 claims: 3 calls of a model each, and a read, a rule and an action for each of them
+    expect([claims.max_model_calls, claims.max_tool_calls]).toEqual([300, 150])
+  })
+  test('without a budget for the case, it has that of all agents together, also for each round', () => {
+    const { budget: _, ...withoutBudget } = flow.workflows.refund!
+    expect(agentOf({ ...flow, workflows: { refund: withoutBudget } }).budget).toEqual({ money: { amount: '0.05', currency: 'EUR' } })
+    const [read, ...rest] = withoutBudget.steps
+    const twice: Workflow = { ...withoutBudget, steps: [{ id: 'three-times', title: 'Again', kind: 'repeat', until: 'false', max: 3, steps: [read!] }, ...rest] }
+    expect(agentOf({ ...flow, workflows: { refund: twice } }).budget).toEqual({ money: { amount: '0.15', currency: 'EUR' } })
+  })
+  test('a case that can end without a result says so', () => {
+    const [read, , look] = flow.workflows.refund!.steps
+    const { on_failure: _, ...plain } = look as Extract<Step, { kind: 'read' }>
+    expect(agentOf(withFlow({ steps: [read!, plain] })).output.properties.result).toMatchObject({ enum: ['no-end', 'cannot-go-on'] })
+    const partly = withFlow({ steps: flow.workflows.refund!.steps.slice(0, 3) })
+    expect(agentOf(partly).output.properties.result).toMatchObject({ enum: ['to-a-person', 'no-end', 'cannot-go-on'] })
+  })
+  test('another model did a part of the work: the comparison says it', () => {
+    const cheap: AgentPackage = { ...handover, agents: { ...handover.agents, 'front-desk': { ...handover.agents['front-desk']!, model: 'small', budget: { money: { amount: '0.01', currency: 'EUR' } } } } }
+    expect(made(cheap).notes).toEqual(['The one agent works with the model "main" alone. In the team, "small" did a part of the work.'])
+    expect(made(handover).notes).toEqual([])
+  })
+})
+
+describe('a question to a person', () => {
+  const ask: Step = {
+    id: 'ask-desk', title: 'Ask the service team', kind: 'ask', to: 'role:service-lead', question: 'Who takes care of ${input.letterId}?', deadline: '24h', stand_in: 'role:service-head',
+    form: [{ id: 'go_on', label: 'Go on?', kind: 'choice', required: true, options: [{ value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }] }],
+  }
+  const asked: PackageTest = { ...flow.tests['whole-invoice']!, id: 'asked', answers: [{ step: 'ask-desk', value: { go_on: 'yes' } }] }
+  const { package: one } = made(withFlow({ steps: before(ask) }, { tests: { asked } }))
+
+  test('is a tool that a person answers with the same form', () => {
+    expect(one.agents['one-agent-refund']!.tools).toContain('rule:ask-desk')
+    expect(one.rules['ask-desk']).toMatchObject({ decided_by: 'role:service-lead', output: { properties: { go_on: { enum: ['yes', 'no'] } } } })
+    expect(one.agents['one-agent-refund']!.instructions).toContain('rule:ask-desk for the step "ask-desk"')
+    expect(one.tests.asked!.answers).toEqual([{ step: 'one-agent', value: { go_on: 'yes' } }])
+    expect(errorsOf(one)).toEqual([])
+  })
+  test('and does not take the name of a rule that is there', () => {
+    const both = made(withFlow({ steps: before({ ...ask, id: 'refund-allowed' }) }, { tests: { asked } })).package
+    expect(both.rules['refund-allowed']).toEqual(flow.rules['refund-allowed'])
+    expect(both.rules['refund-allowed-x']).toMatchObject({ decided_by: 'role:service-lead' })
+  })
+})
+
+describe('when it is not possible, it says why', () => {
+  const reads = (count: number): Record<string, Read> => Object.fromEntries(Array.from({ length: count }, (_, index) => [`look-${index}`, { ...supervisor.reads['list-invoices']!, id: `look-${index}` }]))
+  /** A supervisor whose helpers have so many tools of their own. */
+  const crowd = (count: number): AgentPackage => {
+    const more = reads(count)
+    const tools = Object.keys(more).map((id) => `read:${id}`)
+    const half = Math.ceil(count / 2)
+    const helper = (id: string, own: string[]): Agent => ({ ...supervisor.agents[id]!, tools: own })
+    return { ...supervisor, reads: { ...supervisor.reads, ...more }, agents: { ...supervisor.agents, 'customer-file': helper('customer-file', tools.slice(0, half)), purchases: helper('purchases', tools.slice(half)), 'money-back': helper('money-back', []) } }
+  }
+  const whyNot = (pkg: AgentPackage) => {
+    const one = oneAgentOf(pkg)
+    return one.ok ? 'possible' : [one.code, ...one.leftOut.map(({ code }) => code), one.message]
+  }
+
+  test('more tools than one agent can have', () => {
+    expect(whyNot(crowd(100))).toBe('possible')
+    expect(whyNot(crowd(101))).toEqual(['not_possible', 'too_many_tools', 'Together they use 101 tools, and one agent has at most 100.'])
+  })
+  test('longer instructions than one agent can have', () => {
+    const wordy: AgentPackage = { ...handover, agents: Object.fromEntries(Object.entries(handover.agents).map(([id, agent]) => [id, { ...agent, instructions: 'word '.repeat(2_400) }])) }
+    expect(whyNot(wordy)).toEqual(['not_possible', 'too_long', expect.stringMatching(/^Together their instructions have 3\d{4} characters, and one agent takes at most 20000\.$/)])
+  })
+  test('steps for which an agent has no tool', () => {
+    expect(whyNot(withFlow({ steps: before({ id: 'rest', title: 'Rest', kind: 'wait', for: '1h' }) }))).toEqual(['not_possible', 'waits', 'The step "rest" waits for a time or for an event, and an agent has no tool for that.'])
+    expect(whyNot(withFlow({ steps: before({ id: 'own', title: 'Own', kind: 'code', connection: 'ledgerly', function: 'sum', version: '1', output: { type: 'integer' } }) }))).toEqual(['not_possible', 'own_code', 'The step "own" calls the function "sum" of the company, and an agent has no tool for that.'])
+  })
+  test('budgets in several currencies', () => {
+    const { budget: _, ...withoutBudget } = handover.workflows.message!
+    const mixed: AgentPackage = { ...handover, workflows: { message: withoutBudget }, agents: { ...handover.agents, 'front-desk': { ...handover.agents['front-desk']!, budget: { money: { amount: '0.10', currency: 'USD' } } } } }
+    expect(whyNot(mixed)).toEqual(['not_possible', 'budgets_differ', 'Its agents have budgets in several currencies. Write a "budget" for the whole workflow.'])
+  })
+  test('one workflow of two: the tests of the other one are compared', () => {
+    const second: Workflow = { ...flow.workflows.refund!, id: 'second', steps: before({ id: 'rest', title: 'Rest', kind: 'wait', for: '1h' }) }
+    const both = made({ ...flow, workflows: { ...flow.workflows, second }, tests: { ...flow.tests, waits: { ...flow.tests['whole-invoice']!, id: 'waits', workflow: 'second' } } })
+    expect(both.leftOut).toEqual([{ workflow: 'second', code: 'waits', message: expect.any(String) }])
+    expect(Object.keys(both.package.tests)).toEqual(Object.keys(flow.tests))
+    expect(both.package.workflows.second).toBe(second)
+  })
+})
+
+describe('when there is nothing to compare', () => {
+  test('one agent does all the work', () => {
+    const [read] = flow.workflows.refund!.steps
+    expect(oneAgentOf(withFlow({ steps: [read!] }))).toMatchObject({ ok: false, code: 'one_agent_already', message: 'One agent does all the work already.' })
+    expect(oneAgentOf(fixture('smallest'))).toMatchObject({ ok: false, code: 'one_agent_already' })
+  })
+  test('no test starts the team', () => {
+    expect(oneAgentOf({ ...supervisor, tests: {} })).toMatchObject({ ok: false, code: 'one_agent_already', message: 'No test starts a workflow in which several agents work, so there is nothing to compare.' })
+    const alone: PackageTest = { id: 'alone', title: 'Alone', agent: 'purchases', input: { customerId: 'cus-1', complaint: '' }, expect: { output: ['len(${output.fits}) == 0'] } }
+    expect(oneAgentOf({ ...supervisor, tests: { alone } })).toMatchObject({ ok: false, code: 'one_agent_already' })
+  })
+})
+
+describe('who works on a case', () => {
+  test('agents of steps, their helpers, and those of workflows that a step starts', () => {
+    expect(agentsAtWork(supervisor, 'goodwill')).toEqual(['case-lead', 'customer-file', 'purchases', 'money-back'])
+    expect(agentsAtWork(supervisor, 'nothing')).toEqual([])
+    const outer: Workflow = { ...flow.workflows.refund!, id: 'outer', steps: [{ id: 'start', title: 'Start', kind: 'workflow', workflow: 'message', with: {} }] }
+    expect(agentsAtWork({ ...handover, workflows: { ...handover.workflows, outer } }, 'outer')).toEqual(['front-desk', 'finance-clerk'])
+    // a workflow that starts itself is looked at once
+    const round: Workflow = { ...outer, id: 'round', steps: [{ id: 'start', title: 'Start', kind: 'workflow', workflow: 'round', with: {} }] }
+    expect(teamsOf({ ...handover, workflows: { round } })).toEqual([])
+  })
+  test('one agent is a team when it works on many items at the same time, and not when it does something again', () => {
+    const [read] = flow.workflows.refund!.steps
+    const items: Step = { id: 'items', title: 'Items', kind: 'each', items: '${input.letters}', at_once: 2, max: 5, steps: [{ id: 'if', title: 'If', kind: 'choose', branches: [{ id: 'yes', title: 'Yes', when: 'true', steps: [read!] }] }] }
+    expect(teamsOf(withFlow({ steps: [items] }))).toEqual(['refund'])
+    expect(teamsOf(withFlow({ steps: [{ id: 'again', title: 'Again', kind: 'repeat', until: 'true', max: 2, steps: [read!] }] }))).toEqual([])
+    expect(teamsOf(flow)).toEqual([])
+  })
+})

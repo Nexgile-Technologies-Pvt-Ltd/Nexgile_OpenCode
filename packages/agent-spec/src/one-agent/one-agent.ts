@@ -1,0 +1,80 @@
+/**
+ * What becomes one agent, for each workflow that a test starts:
+ *
+ * - The workflow has one agent, and this one asks helpers: the supervisor does their work itself. Everything around it stays as it is.
+ * - Several agents, or an agent and steps of code: one agent does the whole case. Reads, rules and actions are its tools.
+ * - One agent does everything already: there is nothing to compare.
+ */
+import { type AgentPackage, type PackageTest, walkSteps, type Workflow } from '../schema/index.ts'
+import { agentsOfSteps, teamsOf, workflowsOf } from './at-work.ts'
+import { aloneInCase } from './alone-in-case.ts'
+import { Impossible, type NotPossible } from './impossible.ts'
+import { withoutHelpers } from './without-helpers.ts'
+
+export type OneAgent =
+  /** `notes`: what is different from the team, beside the number of agents. `leftOut`: workflows for which it was not possible. */
+  | { ok: true; package: AgentPackage; notes: string[]; leftOut: NotPossible[] }
+  | { ok: false; code: 'one_agent_already' | 'not_possible'; message: string; leftOut: NotPossible[] }
+
+/** The package with one agent in the place of several, and with those of its tests that both can run. */
+export function oneAgentOf(pkg: AgentPackage): OneAgent {
+  let made: AgentPackage = pkg
+  const notes = new Set<string>()
+  const leftOut: NotPossible[] = []
+  /** The steps that an agent does now, by its workflow: a test may answer them. */
+  const replaced = new Map<string, { steps: Set<string>; by: string }>()
+  const changed = new Set<string>()
+
+  const change = (workflow: Workflow): void => {
+    const agents = agentsOfSteps(pkg, [workflow])
+    if (agents.length === 0) return
+    const [first] = agents
+    try {
+      if (agents.length === 1 && first!.team) {
+        const { agent, notes: more } = withoutHelpers(pkg, first!)
+        made = { ...made, agents: { ...made.agents, [agent.id]: agent } }
+        more.forEach((note) => notes.add(note))
+      } else if (agents.length > 1 || first!.team || hasCode(workflow)) {
+        const alone = aloneInCase(pkg, workflow)
+        made = alone.into(made)
+        alone.notes.forEach((note) => notes.add(note))
+        replaced.set(workflow.id, { steps: alone.steps, by: alone.step })
+      } else return
+      changed.add(workflow.id)
+    } catch (error) {
+      if (!(error instanceof Impossible)) throw error
+      leftOut.push({ workflow: workflow.id, code: error.code, message: error.message })
+    }
+  }
+
+  const started = new Set(Object.values(pkg.tests).flatMap(({ workflow }) => (workflow === undefined ? [] : [workflow])))
+  for (const workflow of new Set([...started].flatMap((id) => workflowsOf(pkg, id)))) change(workflow)
+
+  const impossible = new Set(leftOut.map(({ workflow }) => workflow))
+  const tests = Object.values(pkg.tests).filter(({ workflow }) => {
+    if (workflow === undefined) return false
+    const all = workflowsOf(pkg, workflow).map(({ id }) => id)
+    return all.some((id) => changed.has(id)) && !all.some((id) => impossible.has(id))
+  })
+  if (tests.length === 0) {
+    if (leftOut.length > 0) return { ok: false, code: 'not_possible', message: leftOut.map(({ message }) => message).join(' '), leftOut }
+    return { ok: false, code: 'one_agent_already', message: teamsOf(pkg).length > 0 ? 'No test starts a workflow in which several agents work, so there is nothing to compare.' : 'One agent does all the work already.', leftOut }
+  }
+  return { ok: true, package: { ...made, tests: Object.fromEntries(tests.map((test) => [test.id, answered(pkg, test, replaced)])) }, notes: [...notes], leftOut }
+}
+
+/** Whether code does something in this workflow beside starting agents and choosing the way. */
+function hasCode(workflow: Workflow): boolean {
+  let has = false
+  walkSteps(workflow, ({ kind }) => {
+    if (!['agent', 'choose', 'end'].includes(kind)) has = true
+  })
+  return has
+}
+
+/** People answer the one agent now, where they answered a step that it does itself. */
+function answered(pkg: AgentPackage, test: PackageTest, replaced: ReadonlyMap<string, { steps: Set<string>; by: string }>): PackageTest {
+  if (!test.answers) return test
+  const here = workflowsOf(pkg, test.workflow!).flatMap(({ id }) => replaced.get(id) ?? [])
+  return { ...test, answers: test.answers.map((answer) => ({ ...answer, step: here.find(({ steps }) => steps.has(answer.step))?.by ?? answer.step })) }
+}

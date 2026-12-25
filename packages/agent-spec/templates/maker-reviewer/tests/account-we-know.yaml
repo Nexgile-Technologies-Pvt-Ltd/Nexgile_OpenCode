@@ -1,0 +1,14 @@
+id: account-we-know
+title: The new account is the one that we know already
+workflow: bank-details
+start:
+  ledgerly:
+    suppliers: [{ id: sup-1, name: Harbour Timber, iban: DE02120300000000202051, email: office@harbour-timber.test }]
+input:
+  letterId: letter-1
+  supplierId: sup-1
+  from: office@harbour-timber.test
+  letter: "Dear team, please note our bank account for the new year: DE02 1203 0000 0000 2020 51. Kind regards, Harbour Timber"
+expect:
+  result: no-change
+  actions: [{ action: change-iban, times: 0 }]

@@ -1,0 +1,126 @@
+/** The five templates with the program itself (TMS-2): their own tests, the same tests with one agent alone, and what goes wrong. */
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import type { JsonObject } from '@nexgile/agent-runtime/contracts'
+import { isGood, runTests, type TestReport } from '@nexgile/agent-runtime/evals'
+import { readPackage } from '@nexgile/agent-spec/files'
+import { oneAgentOf } from '@nexgile/agent-spec/one-agent'
+import type { AgentPackage, PackageTest } from '@nexgile/agent-spec/schema'
+import { TEMPLATE_IDS, templateFiles, type TemplateId } from '@nexgile/agent-spec/templates'
+import type { ProgramBench } from '../bench.ts'
+import { type BenchWorld, startBenchWorld } from './bench-world.ts'
+import { type Worker, WORKERS, workersFor } from './template-workers.ts'
+
+const TEMPLATES = Object.fromEntries(
+  await Promise.all(
+    TEMPLATE_IDS.map(async (id) => {
+      const read = readPackage(await templateFiles(id))
+      if (!read.ok) throw new Error(read.problems.map(({ file, message }) => `${file}: ${message}`).join('\n'))
+      return [id, read.package.model] as const
+    }),
+  ),
+) as Record<TemplateId, AgentPackage>
+const alone = (id: TemplateId): AgentPackage => {
+  const one = oneAgentOf(TEMPLATES[id])
+  if (!one.ok) throw new Error(one.message)
+  return one.package
+}
+
+let world: BenchWorld
+let bench: ProgramBench
+beforeAll(async () => {
+  world = await startBenchWorld()
+  bench = world.bench({ rooms: 60 })
+}, 60_000)
+afterAll(async () => {
+  await bench?.close()
+  await world?.stop()
+}, 60_000)
+const working = (others?: Record<string, Worker>) => {
+  world.model.script = workersFor(Object.values(TEMPLATES), others)
+}
+beforeEach(() => working())
+
+const saysOf = ({ results }: TestReport) => results.map(({ test, result, problem, failures }) => [test, result, problem, failures.map(({ check, message }) => `${check}: ${message}`)])
+const allPassed = (pkg: AgentPackage) => Object.keys(pkg.tests).map((id) => [id, 'passed', null, []])
+
+for (const id of TEMPLATE_IDS) {
+  test(`${id}: its own tests, with its agents and with one agent alone`, async () => {
+    const team = await runTests(bench, TEMPLATES[id])
+    expect(saysOf(team)).toEqual(allPassed(TEMPLATES[id]))
+    expect(isGood(team)).toBe(true)
+    const one = alone(id)
+    expect(saysOf(await runTests(bench, one))).toEqual(allPassed(one))
+  }, 120_000)
+}
+
+/** The results of these tests: what passed, and how each run ended. */
+async function resultsOf(pkg: AgentPackage, ...only: string[]) {
+  const report = await runTests(bench, pkg, { only })
+  return Object.fromEntries(report.results.map(({ test, result, failures }) => [test, result === 'passed' ? 'passed' : failures.map(({ message }) => message).join(' ')]))
+}
+/** A worker that does something else with the work of the good one. */
+const instead = (id: string, change: (says: JsonObject, input: JsonObject) => JsonObject): Record<string, Worker> => ({
+  *[id](input, tools) {
+    return change(yield* WORKERS[id]!(input, tools), input)
+  },
+})
+
+describe('maker and reviewer', () => {
+  const OLD = (input: JsonObject) => input.known_iban!
+  const pkg = TEMPLATES['maker-reviewer']
+
+  test('a mistake of the maker is found, and the second try is right', async () => {
+    working(instead('clerk', (says, input) => (input.objections === undefined ? { ...says, iban: OLD(input) } : says)))
+    // the same step asks for the approval, in the second round
+    const { changed } = pkg.tests
+    const again: AgentPackage = { ...pkg, tests: { changed: { ...changed!, answers: [{ ...changed!.answers![0]!, step: 'change-now' }] } } }
+    expect(await resultsOf(again, 'changed')).toEqual({ changed: 'passed' })
+  }, 60_000)
+
+  test('a maker that stays wrong changes nothing: a person reads the letter', async () => {
+    working(instead('clerk', (says, input) => ({ ...says, iban: OLD(input) })))
+    const nothing: PackageTest = { ...pkg.tests.changed!, id: 'nothing', answers: undefined, expect: { result: 'to-a-person', actions: [{ action: 'change-iban', times: 0 }] } }
+    expect(await resultsOf({ ...pkg, tests: { nothing } }, 'nothing')).toEqual({ nothing: 'passed' })
+  }, 60_000)
+
+  test('planted mistakes show how many a reviewer finds: all of them, or none when it always says yes', async () => {
+    const planted = Object.keys(pkg.tests).filter((id) => id.startsWith('review-') && id !== 'review-right')
+    expect(planted).toHaveLength(5)
+    const found = async () => {
+      const { results } = await runTests(bench, pkg, { only: planted })
+      return results.filter(({ result }) => result === 'passed').length
+    }
+    expect(await found()).toBe(5)
+    working(instead('reviewer', () => ({ verdict: 'right', objections: '' })))
+    expect(await found()).toBe(0)
+  }, 60_000)
+})
+
+describe('what an agent says is checked by code', () => {
+  test('handover: finance proposes more than the invoice, and a rule says no', async () => {
+    working(instead('finance-clerk', (says) => ({ ...says, amount: '99.00' })))
+    expect(await resultsOf(TEMPLATES.handover, 'handed-over')).toEqual({ 'handed-over': expect.stringContaining('ended with "refused"') })
+  }, 60_000)
+  test('handover: half a form is no handover', async () => {
+    working(instead('front-desk', ({ summary: _, ...says }) => says))
+    expect(await resultsOf(TEMPLATES.handover, 'handed-over')).toEqual({ 'handed-over': expect.stringContaining('ended with "to-a-person"') })
+  }, 60_000)
+  test('side by side: an agent that names the invoice of somebody else gets nothing, and the other claim is paid', async () => {
+    working(instead('claim-reader', (says) => (says.invoiceId === 'inv-1' ? { ...says, invoiceId: 'inv-2', amount: '0.00' } : says)))
+    const { 'two-that-hold': both } = await resultsOf(TEMPLATES['side-by-side'], 'two-that-hold')
+    expect(both).toContain('book-refund was done once, and the test expects 2 times')
+    expect(both).not.toContain('"inv-2"')
+  }, 60_000)
+  test('supervisor: a lead that calls everything serious gets twenty percent of the invoice, and not more', async () => {
+    working(instead('case-lead', (says) => ({ ...says, severity: 'serious' })))
+    const { 'small-trouble': small } = await resultsOf(TEMPLATES.supervisor, 'small-trouble')
+    expect(small).toContain('book-refund was done, and the test does not name it')
+  }, 60_000)
+})
+
+test('one agent alone that says it is done, and did nothing, is found by the same tests', async () => {
+  world.model.script = ({ system, input, answers, tools }) =>
+    system.includes('This is how it is done, step after step') ? { says: { result: 'booked', message: 'Done.', output: {} } } : workersFor(Object.values(TEMPLATES))({ system, input, answers, tools })
+  const report = await runTests(bench, alone('fixed-flow'), { only: ['whole-invoice', 'at-the-limit'] })
+  expect(report.results.map(({ result }) => result)).toEqual(['failed', 'failed'])
+}, 60_000)

@@ -1,0 +1,8 @@
+# Handover: the first agent answers what it can, and hands the rest to an agent of another department with a form. One owner at a time.
+# When to use it, and when not: docs/agents/templates.md
+format: nexgile.agents/v1
+name: handover
+version: "0.1.0"
+title: From the front desk to finance
+description: A customer writes. The front desk answers questions itself. When it is about money, it hands the case to finance, which has other rights, and is done with it.
+owner: role:finance-head

@@ -1,0 +1,25 @@
+id: two-that-hold
+title: Two claims hold, and each is paid on its own
+workflow: claims
+start:
+  ledgerly:
+    customers: [{ id: cus-1 }, { id: cus-2 }]
+    invoices:
+      - { id: inv-1, customerId: cus-1, total: "120.00", description: Lamp }
+      - { id: inv-2, customerId: cus-2, total: "80.00", description: Chair }
+      - { id: inv-3, customerId: cus-1, total: "45.50", status: open, description: Mirror }
+      - { id: inv-4, customerId: cus-2, total: "900.00", description: Sofa }
+input:
+  day: "2027-01-11"
+  claims:
+    - { claimId: claim-1, customerId: cus-1, text: "Invoice inv-1: the lamp arrived broken. I want my money back." }
+    - { claimId: claim-2, customerId: cus-2, text: "The chair of invoice inv-2 came three weeks late. Please give me 15.00 euros back." }
+expect:
+  result: done
+  actions:
+    - { action: book-refund, times: 2 }
+    - { action: book-refund, times: 1, with: { invoiceId: inv-1, amount: "120.00", reason: broken } }
+    - { action: book-refund, times: 1, with: { invoiceId: inv-2, amount: "15.00", reason: late } }
+  systems:
+    - { read: get-invoice, with: { invoiceId: inv-1 }, expect: "decimal(${output.refunded}) == 120" }
+    - { read: get-invoice, with: { invoiceId: inv-2 }, expect: "decimal(${output.refunded}) == 15" }

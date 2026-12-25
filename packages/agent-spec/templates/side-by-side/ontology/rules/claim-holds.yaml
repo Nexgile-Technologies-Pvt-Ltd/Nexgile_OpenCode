@@ -1,0 +1,47 @@
+id: claim-holds
+title: Whether a claim holds
+description: Every claim is checked by itself, before the results come together.
+input:
+  type: object
+  properties:
+    customerId: { type: string, title: Who sent the claim }
+    wanted: { type: string, format: decimal, currency: EUR, title: "What the customer wants back, or 0.00 for the whole invoice" }
+    paidBy: { type: string, title: Who paid the invoice }
+    total: { type: string, format: decimal, currency_field: currency }
+    refunded: { type: string, format: decimal, currency_field: currency }
+    currency: { type: string, enum: [EUR, USD, GBP] }
+    status: { type: string, enum: [open, paid, cancelled] }
+  required: [customerId, wanted, paidBy, total, refunded, currency, status]
+output:
+  type: object
+  properties:
+    decision: { type: string, enum: [pay, refuse, person] }
+    amount: { type: string, format: decimal, currency: EUR }
+    why: { type: string }
+  required: [decision, amount, why]
+table:
+  fits: first
+  rows:
+    - id: somebody-else
+      when: { paidBy: { expr: "${input.paidBy} != ${input.customerId}" } }
+      then: { decision: refuse, amount: "0.00", why: The invoice belongs to another customer. }
+    - id: not-paid
+      when: { status: [open, cancelled] }
+      then: { decision: refuse, amount: "0.00", why: The invoice is not paid. }
+    - id: other-currency
+      when: { currency: [USD, GBP] }
+      then: { decision: person, amount: "0.00", why: Only invoices in euros are paid back this way. }
+    - id: refunded-before
+      when: { refunded: { expr: "decimal(${input.refunded}) > 0" } }
+      then: { decision: refuse, amount: "0.00", why: A part of this invoice was paid back before. }
+    - id: more-than-paid
+      when: { wanted: { expr: "${input.currency} != 'EUR' or ${input.wanted} > ${input.total}" } }
+      then: { decision: person, amount: "0.00", why: The claim is higher than the invoice. }
+    - id: whole-invoice
+      when: { wanted: "0.00" }
+      then: { decision: pay, amount: "${input.total}", why: The claim holds. }
+  otherwise: { decision: pay, amount: "${input.wanted}", why: The claim holds. }
+state: approved
+source: { kind: document, ref: refund-policy.pdf, place: page 3, quote: "Claims are checked one by one. What nobody can decide goes to a person." }
+owner: role:finance-head
+valid: { from: 2026-01-01, until: null }

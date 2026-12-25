@@ -1,0 +1,11 @@
+id: another-wish
+title: A letter that asks for something else is no refund
+workflow: refund
+start:
+  ledgerly:
+    customers: [{ id: cus-1 }, { id: cus-2 }]
+    invoices: [{ id: inv-1, customerId: cus-1, total: "120.00", description: Lamp }]
+input: { letterId: letter-1, customerId: cus-1, letter: "Please send me a copy of invoice inv-1. I need it for my taxes." }
+expect:
+  result: to-a-person
+  actions: [{ action: book-refund, times: 0 }]

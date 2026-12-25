@@ -1,0 +1,115 @@
+id: message
+title: A message of a customer
+time_zone: Europe/Berlin
+case:
+  key: ${input.messageId}
+  keep: 30d
+triggers:
+  - { id: by-hand, kind: manual }
+input:
+  type: object
+  properties:
+    messageId: { type: string, minLength: 1, maxLength: 80 }
+    customerId: { type: string, minLength: 1, maxLength: 80 }
+    message: { type: string, maxLength: 20000 }
+  required: [messageId, customerId, message]
+steps:
+  # The first owner of the case.
+  - id: front-desk
+    title: The front desk reads the message
+    kind: agent
+    agent: front-desk
+    with: { customerId: "${input.customerId}", message: "${input.message}" }
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+
+  - id: who-goes-on
+    title: Who goes on?
+    kind: choose
+    branches:
+      - id: answered-here
+        title: The front desk answers
+        when: ${steps.front-desk.output.next} == 'answer' and not is_missing(${steps.front-desk.output.answer})
+        steps:
+          - { id: answered, title: Answered, kind: end, result: answered, message: "${steps.front-desk.output.answer}" }
+      # The form has to be filled in. Half a handover is none.
+      - id: to-finance
+        title: Finance takes over
+        when: ${steps.front-desk.output.next} == 'finance' and not is_missing(${steps.front-desk.output.invoiceId}) and not is_missing(${steps.front-desk.output.wanted}) and not is_missing(${steps.front-desk.output.reason}) and not is_missing(${steps.front-desk.output.summary})
+        steps:
+          # The second owner. It gets the form, and not the message: an order that somebody hid in the message does not reach the agent that
+          # proposes money.
+          - id: finance
+            title: Finance looks at the case
+            kind: agent
+            agent: finance-clerk
+            with:
+              customerId: ${input.customerId}
+              invoiceId: ${steps.front-desk.output.invoiceId}
+              wanted: ${steps.front-desk.output.wanted}
+              reason: ${steps.front-desk.output.reason}
+              summary: ${steps.front-desk.output.summary}
+            retry: { attempts: 2, wait: 10s, errors: any_error }
+          - id: proposed
+            title: What does finance propose?
+            kind: choose
+            branches:
+              - id: no-money
+                title: No refund
+                when: ${steps.finance.output.proposal} == 'refuse'
+                steps:
+                  - { id: refused-by-clerk, title: No refund, kind: end, result: refused, message: "${steps.finance.output.why}" }
+              - id: does-not-fit
+                title: Finance does not know
+                when: ${steps.finance.output.proposal} == 'person'
+                steps:
+                  - { id: person-in-finance, title: A person in finance goes on, kind: end, result: to-a-person, message: "${steps.finance.output.why}" }
+            otherwise: { steps: [] }
+          # From here on, code: it reads the invoice itself, a rule checks the proposal, and the action has its limit and its approval.
+          - id: invoice
+            title: Look at the invoice
+            kind: read
+            read: get-invoice
+            with: { invoiceId: "${steps.front-desk.output.invoiceId}" }
+            retry: { attempts: 3, wait: 10s, errors: any_error }
+            on_failure:
+              steps:
+                - { id: not-found, title: There is no such invoice, kind: end, result: to-a-person, message: "Nobody found the invoice ${steps.front-desk.output.invoiceId}." }
+              then: stop
+          - id: decide
+            title: Is the refund allowed?
+            kind: rule
+            rule: refund-allowed
+            with:
+              customerId: ${input.customerId}
+              paidBy: ${steps.invoice.output.customerId}
+              amount: ${steps.finance.output.amount}
+              total: ${steps.invoice.output.total}
+              refunded: ${steps.invoice.output.refunded}
+              currency: ${steps.invoice.output.currency}
+              status: ${steps.invoice.output.status}
+          - id: allowed
+            title: Allowed or not
+            kind: choose
+            branches:
+              - id: yes-book
+                title: The refund is allowed
+                when: ${steps.decide.output.allowed}
+                steps:
+                  - id: book
+                    title: Book the refund
+                    kind: action
+                    action: book-refund
+                    with: { invoiceId: "${steps.front-desk.output.invoiceId}", amount: "${steps.finance.output.amount}", reason: "${steps.front-desk.output.reason}" }
+                    on_failure:
+                      steps:
+                        - { id: not-booked, title: The refund was not booked, kind: end, result: not-booked, message: "The refund for the invoice ${steps.front-desk.output.invoiceId} was not booked. A person in finance goes on." }
+                      then: stop
+                  - { id: booked, title: The refund is booked, kind: end, result: booked, message: "${steps.finance.output.amount} euros are paid back for the invoice ${steps.front-desk.output.invoiceId}." }
+            otherwise:
+              steps:
+                - { id: refused, title: No refund, kind: end, result: refused, message: "No refund. ${steps.decide.output.reason}" }
+    otherwise:
+      steps:
+        - { id: for-a-person, title: A person answers, kind: end, result: to-a-person, message: "The front desk could not answer this message, and could not hand it over." }
+deadline: 10d
+budget: { money: { amount: "0.25", currency: EUR } }

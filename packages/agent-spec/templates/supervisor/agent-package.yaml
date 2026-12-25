@@ -1,0 +1,8 @@
+# A supervisor with helpers: one agent leads the case and sends its helpers to look at different things at the same time.
+# When to use it, and when not: docs/agents/templates.md
+format: nexgile.agents/v1
+name: supervisor
+version: "0.1.0"
+title: Goodwill after a complaint
+description: A customer complains. One agent leads the case, its helpers look things up at the same time, and code calculates and books the goodwill.
+owner: role:finance-head

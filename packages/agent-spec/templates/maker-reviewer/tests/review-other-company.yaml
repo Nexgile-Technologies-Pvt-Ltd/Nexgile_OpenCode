@@ -1,0 +1,10 @@
+id: review-other-company
+title: "Planted mistake: the letter comes from another company"
+agent: reviewer
+input:
+  letter: "Dear team, Northern Glass has a new bank. From 1 February please pay all our invoices to DE89 3704 0044 0532 0130 00. Kind regards, Northern Glass"
+  supplier: Harbour Timber
+  known_iban: DE02120300000000202051
+  iban: DE89370400440532013000
+expect:
+  output: ["${output.verdict} == 'wrong'"]

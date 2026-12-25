@@ -1,0 +1,13 @@
+id: customer
+title: Customer
+description: Who buys from us.
+key: [id]
+fields:
+  id: { type: string, title: Id of the customer }
+  name: { type: string, title: Name, personal: true }
+  country: { type: string, title: Country }
+  segment: { type: string, enum: [standard, key_account], title: "How important the customer is" }
+state: approved
+source: { kind: service, ref: ledgerly, place: "GET /customers/{customerId}" }
+owner: role:finance-head
+valid: { from: 2026-01-01, until: null }

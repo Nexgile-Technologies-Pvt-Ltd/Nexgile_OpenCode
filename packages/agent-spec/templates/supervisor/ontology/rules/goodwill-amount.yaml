@@ -1,0 +1,19 @@
+id: goodwill-amount
+title: The goodwill in euros
+description: The percent of the invoice, rounded to cents. A model never calculates it.
+input:
+  type: object
+  properties:
+    total: { type: string, format: decimal }
+    percent: { type: integer, minimum: 1, maximum: 100 }
+  required: [total, percent]
+output:
+  type: object
+  properties:
+    amount: { type: string, format: decimal, currency: EUR }
+  required: [amount]
+expressions: { amount: "round(${input.total} * ${input.percent} / 100, 2)" }
+state: approved
+source: { kind: document, ref: goodwill-policy.pdf, place: page 1 }
+owner: role:finance-head
+valid: { from: 2026-01-01, until: null }
