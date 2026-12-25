@@ -9,9 +9,8 @@
 import type { OrgTx } from '@nexgile/db'
 import { EXPERT_INTERVIEW_LIMITS } from '@nexgile/platform-client'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
-import { EARS_LANGUAGES } from '@nexgile/spec-model/ears-languages'
 import { buildExpertAnswersPrompt, EXPERT_INTERVIEW, parseExpertAnswers, type AnswerOfExpert, type FeatureOfExpert } from '@nexgile/spec-model/expert-interview'
-import { writingLanguageOf } from '@nexgile/spec-model/writing-language'
+import { languageToWrite } from '../agent-language.ts'
 import { AgentJobTargetGone } from '../agent-jobs/document-kinds.ts'
 import { refuseOtherFields } from '../agent-jobs/kinds/report.ts'
 import { invalid, type AgentJobKind } from '../agent-jobs/service.ts'
@@ -98,7 +97,7 @@ export function expertAnswersKind(envOf: () => ExpertInterviewsEnv): AgentJobKin
       const context: ReadContext = { answers: unread.map((q) => ({ id: q.id, at: q.answeredAt!.getTime() })), prompt, features }
       const { language } = await projectWritingStandard(tx, job.projectId)
       return {
-        prompt: buildExpertAnswersPrompt({ answers: prompt, features, language: EARS_LANGUAGES[writingLanguageOf({ kind: 'feature', markdown }, [], language)].englishName }),
+        prompt: buildExpertAnswersPrompt({ answers: prompt, features, language: languageToWrite(markdown, language) }),
         context,
         noFiles: true,
       }

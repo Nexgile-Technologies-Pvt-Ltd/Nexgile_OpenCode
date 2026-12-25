@@ -17,7 +17,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { ProgressBar } from '../rule-checks/ProgressBar'
 import type { SpecsProblem } from '../specs-errors'
 import { QuestionCard, StatementCard } from './ExpertCards'
-import { interviewProblem, keepTyped, questionNow, questionWords, type Typed } from './model'
+import { interviewProblem, keepTyped, questionNow, questionWords, saidIn, type Typed } from './model'
 
 /** An agent that read the answers is its job's event, not one of the interview. */
 const RELEVANT = new Set(['expert_interview.changed', 'agent_job.changed'])
@@ -211,7 +211,7 @@ export function ExpertQuestions({ client, org, project, mine, mayAnswer, onRules
           } : null}
         />
       ) : wantsSentences ? (
-        <StatementCard key={statement.id} statement={statement} busy={busy} focus={acted.current} onSend={(body) => void send(() => client.call('specs.expertQuestions.decide', { params: { ...params, statementId: statement.id }, body }), t('specs.expertInterviews.stored'), () => {})} />
+        <StatementCard key={statement.id} statement={statement} said={saidIn(answered.find((q) => q.id === statement.questionId))} busy={busy} focus={acted.current} onSend={(body) => void send(() => client.call('specs.expertQuestions.decide', { params: { ...params, statementId: statement.id }, body }), t('specs.expertInterviews.stored'), () => {})} />
       ) : mine.reading ? (
         <section className={`${SPECS_PANEL} flex min-w-0 flex-col gap-1 p-4 sm:p-6`} role="status" data-expert-wait="">
           <h2 ref={heading} tabIndex={-1} className="text-label-lg font-semibold outline-none">{t('specs.expertInterviews.reading.title')}</h2>

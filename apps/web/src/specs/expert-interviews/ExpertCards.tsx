@@ -120,6 +120,8 @@ export function QuestionCard({ question, before = null, busy, focus, onSend, onL
 
 export interface StatementCardProps extends CardProps<DecideExpertStatementBody> {
   statement: ExpertStatement
+  /** The answer it was made of, in the person's own words. */
+  said?: string | null
 }
 
 const SAID: Readonly<Record<ExpertStatement['what'], string>> = {
@@ -130,7 +132,7 @@ const SAID: Readonly<Record<ExpertStatement['what'], string>> = {
 }
 
 /** One sentence that was made of an answer, with what will become of it once the person says that it is right. */
-export function StatementCard({ statement, busy, focus, onSend }: StatementCardProps) {
+export function StatementCard({ statement, said, busy, focus, onSend }: StatementCardProps) {
   const { t, i18n } = useTranslation()
   const id = useId()
   const heading = useHeadingFocus(focus)
@@ -161,6 +163,12 @@ export function StatementCard({ statement, busy, focus, onSend }: StatementCardP
         {feature && <p className="min-w-0 wrap-anywhere">{t('specs.expertInterviews.card.about')} <span dir="auto">{feature.title}</span></p>}
       </div>
       <h2 ref={heading} id={`${id}-text`} tabIndex={-1} aria-describedby={`${id}-said`} className={`${HEADING} border-s-4 border-accent-solid ps-3 sm:ps-4`} dir="auto" data-expert-statement-text="">{statement.text}</h2>
+      {said && (
+        <div className="min-w-0 text-label-sm" data-statement-note="said">
+          <span className="text-foreground/70">{t('specs.expertInterviews.statement.said')}</span>
+          <p className="line-clamp-6 min-w-0 whitespace-pre-line wrap-anywhere" dir="auto">{said}</p>
+        </div>
+      )}
       {rule && what === 'change' && note('instead', <><span className="text-foreground/70">{t('specs.expertInterviews.statement.instead')}</span> <span dir="auto">{rule.text}</span></>)}
       {rule && what === 'reason' && note('of', <><span className="text-foreground/70">{t('specs.expertInterviews.statement.of')}</span> <span dir="auto">{rule.text}</span></>)}
       {readInCode && what === 'change' && note('code', t('specs.expertInterviews.statement.code'))}

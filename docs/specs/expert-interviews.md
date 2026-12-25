@@ -57,7 +57,11 @@ An agent reads the answers and writes what they say as single sentences:
 
 **Nothing is added that was not said.** Each sentence names the words of the answer it rests on. The server drops one whose
 words are not in the answer, and one with a number that is in neither the answer nor its question; the editor sees how many
-were dropped. When many words of a sentence are the agent's own, it names them and asks whether they are right.
+were dropped. Numbers and times count however they are written: `三天` and "3 days", `下午两点半` and "14:30". When many words
+of a sentence are the agent's own, it names them and asks whether they are right.
+
+**In the language of the document.** An answer can be in any language; the sentences are in the one of the feature they go
+into. The answer stands under each sentence, in the person's own words.
 
 The person reads each sentence and says **Yes, that is right**, **Correct it** or **No, that is wrong**. Only then something
 becomes of it:

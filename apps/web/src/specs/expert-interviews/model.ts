@@ -34,6 +34,10 @@ export const PROBLEM_WORDS: Readonly<Record<ExpertStatementProblem, string>> = {
   left: 'specs.expertInterviews.outcome.left',
 }
 
+/** What a person answered: the answer they chose, and what they wrote besides. */
+export const saidIn = (question: { answer: { option: string | null; text: string | null } | null } | undefined): string | null =>
+  [question?.answer?.option, question?.answer?.text].filter(Boolean).join('\n') || null
+
 /** The question as the reader reads it: every interview ends with the same one, in their language. */
 export const questionWords = (q: Pick<ExpertQuestion, 'kind' | 'question'>, t: Translate): string => (q.kind === 'last' ? t('specs.expertInterviews.last') : q.question)
 

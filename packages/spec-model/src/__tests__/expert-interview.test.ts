@@ -226,3 +226,39 @@ test('the words of a text that no other has', () => {
   expect(wordsNotIn('The customer pays.', []).words).toEqual(['customer', 'pays']);
   expect(wordsNotIn('', ['x'])).toEqual({ numbers: [], words: [], of: 0 });
 });
+
+describe('answers in Chinese', () => {
+  test.each([
+    ['Refunds are made within 3 days.', '三天内退款'],
+    ['Refunds are made within three days.', '３天内退款'],
+    ['Cancelling starts again at 02:00.', '早上 2 点恢复'],
+    ['Cancelling stops at 14:30.', '下午两点半停'],
+    ['Cancelling stops at 2 in the afternoon.', '下午两点停'],
+    ['A refund above 15,000 yuan needs a signature.', '超过1.5万元要签字'],
+    ['The discount is at most 5%.', '折扣最多百分之五'],
+    ['A member claims it 1 time.', '每人只能领一张'],
+    ['退款在 3 天内完成。', '三天内退款'],
+  ])('the number of "%s" was said: %s', (sentence, answer) => {
+    expect(wordsNotIn(sentence, [answer]).numbers).toEqual([]);
+  });
+
+  test('a number that nobody said is still found', () => {
+    expect(wordsNotIn('Refunds are made within 5 days.', ['三天内退款']).numbers).toEqual(['5']);
+    expect(wordsNotIn('Cancelling starts again at 14:00.', ['早上 2 点恢复']).numbers).toEqual(['14:00']);
+    expect(wordsNotIn('退款在五天内完成。', ['三天内退款']).numbers).toEqual(['5']);
+    // 统一 is no 1, 一般 neither
+    expect(wordsNotIn('A refund takes 1 day.', ['统一处理，一般很快']).numbers).toEqual(['1']);
+  });
+
+  test('a sentence in Chinese shares words with the answer, and what nobody said is named by its characters', () => {
+    expect(wordsNotIn('超过 500 元的退款需要主管签字。', ['退款超过 500 元要主管签字']).words).toEqual([]);
+    expect(wordsNotIn('超过 500 元的退款需要财务签字。', ['退款超过 500 元要主管签字']).words).toEqual(['财务']);
+  });
+
+  const chinese = (text: string, answer: string) => read(answer, [{ what: 'new', text, words: answer }]).statements[0];
+  test('a translation is not called the agent\'s own words, a Chinese sentence about something else is', () => {
+    expect(chinese("A refund above 500 yuan requires a supervisor's signature.", '超过 500 元要主管签字')).toMatchObject({ added: [] });
+    expect(chinese('退款由财务在月底统一核对以后转账。', '超过 500 元要主管签字')!.added.length).toBeGreaterThan(0);
+    expect(chinese('退款超过 500 元需要主管签字。', '超过 500 元要主管签字')).toMatchObject({ added: [] });
+  });
+});

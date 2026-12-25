@@ -53,6 +53,11 @@ describe('a sentence that was made of an answer', () => {
     expect(shown({ what: 'same', rule: LIMIT, readInCode: true })).not.toContain(w('statement.code'))
     expect(shown({ added: ['online', 'storage'] })).toContain('These words are ours, not yours: online and storage. Are they right?')
   })
+  test("stands beside the person's own words, which may be in another language", () => {
+    const mineNow = mine({ statements: [statement(1)], answered: [{ ...question(1, { state: 'answered', answer: { option: 'By finance', text: '超过 500 元要主管签字。', at: '2026-12-25T03:00:00.000Z' } }), mayChange: true }] })
+    const page = textOf(ask({ mine: { ...mineNow, questions: [], statements: [{ ...statement(1), questionId: mineNow.answered[0]!.id }] } }))
+    expect(page).toContain('Sentence number 1. You said: By finance 超过 500 元要主管签字。')
+  })
 })
 
 const ask = (over: Partial<ExpertQuestionsProps> = {}) =>

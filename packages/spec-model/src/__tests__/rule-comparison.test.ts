@@ -42,6 +42,11 @@ describe('two wordings of a rule', () => {
     expect(compareRules([said('…')], [said('…')])).toEqual([{ first: 0, second: 0, by: 'words', difference: null }]);
   });
 
+  test('Chinese rules that say the same in other words', () => {
+    const [first, second] = [['超过 500 元的退款需要主管签字。', '订单 60 分钟未付款自动取消。', '会员可以领取优惠券。'], ['优惠券可以被会员领取。', '六十分钟没有付款的订单会自动取消。', '退款超过五百元要主管签字。']];
+    expect(compareRules(first.map((t) => said(t)), second.map((t) => said(t))).map((p) => [p.first, p.second, p.difference])).toEqual([[0, 2, null], [1, 1, null], [2, 0, null]]);
+  });
+
   test('other scripts and signs', () => {
     expect(difference('注文は500円から送料無料です。', '注文は500円から送料無料です。')).toBeNull();
     expect(difference('Заказ можно отменить до отправки.', 'Отменить заказ можно только до отправки.')).toBeNull();
@@ -59,7 +64,10 @@ describe('a pair that says something else', () => {
     ['注文は500円から送料無料です。', '注文は300円から送料無料です。', 'number'],
     ['A customer can cancel a paid order.', 'A customer cannot cancel a paid order.', 'negation'],
     ['Ein Kunde kann eine bezahlte Bestellung stornieren.', 'Ein Kunde kann eine bezahlte Bestellung nicht stornieren.', 'negation'],
+    ['已发货的订单可以取消。', '已发货的订单不能取消。', 'negation'],
+    ['退款在三天内完成。', '退款在 5 天内完成。', 'number'],
     ['Only owners can invite people.', 'Only admins can invite people.', 'term'],
+    ['退款由财务处理。', '退款由客服处理。', 'term'],
     ['Orders above 500 € need approval.', 'Orders below 500 € need approval.', 'term'],
   ] as const)('%s / %s: %s', (first, second, reason) => {
     expect(difference(first, second)).toBe(reason);

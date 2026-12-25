@@ -9,8 +9,8 @@
 import type { OrgTx } from '@nexgile/db'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { knowledgeStateLine } from '@nexgile/spec-model'
-import { EARS_LANGUAGES } from '@nexgile/spec-model/ears-languages'
 import { buildExpertQuestionsPrompt, EXPERT_INTERVIEW, parseExpertQuestions } from '@nexgile/spec-model/expert-interview'
+import { languageToWrite } from '../agent-language.ts'
 import { AgentJobTargetGone } from '../agent-jobs/document-kinds.ts'
 import { refuseOtherFields } from '../agent-jobs/kinds/report.ts'
 import { invalid, type AgentJobKind } from '../agent-jobs/service.ts'
@@ -126,7 +126,7 @@ export function expertQuestionsKind(envOf: () => ExpertInterviewsEnv): AgentJobK
             asked,
             code: ctx.repositoryAvailable,
             tools: ctx.specsTools ?? null,
-            language: EARS_LANGUAGES[language].englishName,
+            language: languageToWrite(context.gaps.map((g) => g.text).join('\n'), language),
           })
         },
       }

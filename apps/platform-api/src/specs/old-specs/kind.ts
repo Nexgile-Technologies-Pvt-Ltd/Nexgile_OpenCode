@@ -14,10 +14,10 @@ import type { OrgTx } from '@nexgile/db'
 import { OLD_SPEC_LIMITS } from '@nexgile/platform-client'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { documentPassages, quoteIndex } from '@nexgile/spec-model'
-import { EARS_LANGUAGES } from '@nexgile/spec-model/ears-languages'
 import { buildOldSpecsPrompt, OLD_SPECS_DOCUMENTS, parseOldSpecsReply, partEnd, type OldSpecAnswer, type OldSpecCode, type OldSpecText } from '@nexgile/spec-model/old-specs'
 import { textKey } from '@nexgile/spec-model/quote-find'
 import { REPOSITORY_MOUNT_ROOT } from '../../modules/runners/control.ts'
+import { languageToWrite } from '../agent-language.ts'
 import { AgentJobTargetGone } from '../agent-jobs/document-kinds.ts'
 import { refuseOtherFields, saveReport } from '../agent-jobs/kinds/report.ts'
 import { invalid, type AgentJobKind } from '../agent-jobs/service.ts'
@@ -116,7 +116,7 @@ export function compareOldSpecsKind(envOf: () => OldSpecsEnv): AgentJobKind {
       const { documents, more } = await todaysDocuments(tx, job.projectId)
       const { language } = await projectWritingStandard(tx, job.projectId)
       return {
-        prompt: buildOldSpecsPrompt({ files: texts, documents, moreDocuments: more, repository: repository?.fullName ?? null, tools: { ...specsTools, outline: false }, language: EARS_LANGUAGES[language].englishName }),
+        prompt: buildOldSpecsPrompt({ files: texts, documents, moreDocuments: more, repository: repository?.fullName ?? null, tools: { ...specsTools, outline: false }, language: languageToWrite(texts.map((f) => f.markdown).join('\n'), language) }),
         context: { planId: plan.id, files } satisfies RunContext,
         ...(repository ? { checkout: { repositoryPath: `${REPOSITORY_MOUNT_ROOT}/${repository.fullName}`, ref: `refs/heads/${repository.defaultBranch}` } } : { noFiles: true }),
         specsTools: true,

@@ -13,11 +13,10 @@
  * - A weakness in the code goes to the project's security contacts and into no rule (`../job-weaknesses.ts`).
  */
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
-import { EARS_LANGUAGES } from '@nexgile/spec-model/ears-languages'
 import { compareRules, COMPARED_RULES_MAX, type ComparedRule } from '@nexgile/spec-model/rule-comparison'
 import { buildSecondLookPrompt, parseSecondLookReply, type SecondLookCode } from '@nexgile/spec-model/second-look'
-import { writingLanguageOf } from '@nexgile/spec-model/writing-language'
 import { REPOSITORY_MOUNT_ROOT } from '../../modules/runners/control.ts'
+import { languageToWrite } from '../agent-language.ts'
 import { AgentJobTargetGone, invalidTarget } from '../agent-jobs/document-kinds.ts'
 import { refuseOtherFields, saveReport } from '../agent-jobs/kinds/report.ts'
 import { invalid, type AgentJobKind } from '../agent-jobs/service.ts'
@@ -136,7 +135,7 @@ export function secondLookKind(envOf: () => SecondLookEnv): AgentJobKind {
         prompt: buildSecondLookPrompt({
           feature: { title: doc.title, ...(await titlesAround(tx, job.projectId, documentId)) },
           ...places,
-          language: EARS_LANGUAGES[writingLanguageOf({ kind: 'feature', markdown: text?.markdown ?? '' }, [], language)].englishName,
+          language: languageToWrite(text?.markdown ?? '', language),
         }),
         context: { documents: places.documents } satisfies LookContext,
         checkout: { repositoryPath: `${REPOSITORY_MOUNT_ROOT}/${repository.fullName}`, ref: `refs/heads/${repository.defaultBranch || 'main'}` },

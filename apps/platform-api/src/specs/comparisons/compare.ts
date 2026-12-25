@@ -12,9 +12,9 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { COMPARISON_LIMITS, isFinalAgentJobStatus } from '@nexgile/platform-client'
-import { EARS_LANGUAGES } from '@nexgile/spec-model/ears-languages'
 import { buildFeatureComparisonPrompt, comparisonFits, parseFeatureComparison, type ComparedSystem } from '@nexgile/spec-model/feature-comparison'
 import { ApiError } from '../../http/errors.ts'
+import { languageToWrite } from '../agent-language.ts'
 import { agentReadiness } from '../agent-jobs/readiness.ts'
 import { AgentJobTargetGone } from '../agent-jobs/document-kinds.ts'
 import { refuseOtherFields, saveReport } from '../agent-jobs/kinds/report.ts'
@@ -95,7 +95,8 @@ export const compareFeaturesKind: AgentJobKind = {
     if (!hasRules(compared.systems) || !comparisonFits(compared.systems)) throw new AgentJobTargetGone('nothing_to_compare')
     const { language } = await projectWritingStandard(tx, job.projectId)
     const context: Compared = { comparisonId: open.row.id, ...compared }
-    const prompt = buildFeatureComparisonPrompt({ systems: compared.systems, language: EARS_LANGUAGES[language].englishName })
+    const rules = compared.systems.flatMap((s) => s.features.flatMap((f) => f.rules.map((r) => r.text)))
+    const prompt = buildFeatureComparisonPrompt({ systems: compared.systems, language: languageToWrite(rules.join('\n'), language) })
     // the switch may have been turned since somebody asked: then no turn is paid for
     return { prompt, context, noFiles: true, collect: async () => (isOn(env, job.orgId, job.requestedBy) ? prompt : TURNED_OFF) }
   },

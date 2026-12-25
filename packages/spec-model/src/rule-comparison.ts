@@ -8,7 +8,7 @@
  *   (a line has another number after a push). Several rules can come from one line, so the wording has the last word
  *   among them;
  * - then by what they **say**: the words they share, a rare word counting more than one that every rule has, and
- *   numbers most, in whatever order and form (`approved`, `approval`; `five`, `5`; `€`, `euros`).
+ *   numbers most, in whatever order and form (`approved`, `approval`; `five`, `5`; `€`, `euros`; `三天`, `3 天`).
  *
  * A pair **says something else** when both name a number that the other does not have, when one says "not" and the rest
  * is the same, when one word of nearly the same sentence is another one, or when they come from the same lines and share
@@ -16,6 +16,7 @@
  */
 import { EARS_LANGUAGES, SPEC_LANGUAGES } from './ears-languages.ts';
 import { ruleKey } from './feature-rules.ts';
+import { numbersInDigits } from './written-numbers.ts';
 
 /** Lines of code that a rule was read from; `text`: the lines, when they are known. */
 export interface ComparedCode {
@@ -86,11 +87,13 @@ const UNITS: ReadonlyArray<[RegExp, string]> = [
   [/\$|(?<!\p{L})(?:usd|dollars?)(?!\p{L})/gu, ' $ollar '],
   [/£|(?<!\p{L})(?:gbp|pounds?)(?!\p{L})/gu, ' £ound '],
   [/%|(?<!\p{L})(?:percent|per cent|prozent|pour cent)(?!\p{L})/gu, ' %ercent '],
+  [/[¥￥]|(?<=\d\s{0,2})[元圆円]|(?<!\p{L})(?:cny|rmb|yuan|renminbi|jpy|yen)(?!\p{L})/gu, ' ¥uan '],
 ];
 
-const NOT = /(?<!\p{L})(?:not|no|never|none|cannot|\p{L}+n['’]t|nicht|nie|niemals|kein\p{L}{0,2}|ne|pas|jamais|aucune?)(?!\p{L})/u;
+const NOT_UNSPACED = '不(?:得|能|可以?|会|會|允许|允許|再|应|應|需)|禁止|无法|無法|没有|沒有|ません|しない|できない';
+const NOT = new RegExp(`(?<!\\p{L})(?:not|no|never|none|cannot|\\p{L}+n['’]t|nicht|nie|niemals|kein\\p{L}{0,2}|ne|pas|jamais|aucune?)(?!\\p{L})|${NOT_UNSPACED}`, 'u');
 /** Words that turn a sentence round or limit it: "until it is shipped" and "no longer once it is shipped" are the same. */
-const LIMITS = /(?<!\p{L})(?:until|unless|except|only|before|without|once|longer|other than|bis|außer|nur|bevor|ohne|sobald|mehr|jusqu'?\p{L}*|sauf|seul\p{L}*|avant|sans)(?!\p{L})/u;
+const LIMITS = /(?<!\p{L})(?:until|unless|except|only|before|without|once|longer|other than|bis|außer|nur|bevor|ohne|sobald|mehr|jusqu'?\p{L}*|sauf|seul\p{L}*|avant|sans)(?!\p{L})|直到|除非|除了|只有|只能|仅|僅|之前|以前|之后|之後|以后|一旦|まで|以外|だけ/u;
 
 const COMMON: ReadonlySet<string> = new Set([
   ...SPEC_LANGUAGES.flatMap((l) => EARS_LANGUAGES[l].stopWords),
@@ -106,6 +109,8 @@ interface Word {
   stem: string;
   /** Of a number that belongs to a name (`HTTP/2`, `SHA-256`, `OAuth2`): the name. */
   name?: string;
+  /** Of two characters of a writing without spaces between its words: the run they stand in, and their place in it. */
+  run?: { text: string; at: number };
 }
 
 /** Endings of forms of one word, in the three languages that specs are written in. */
@@ -125,7 +130,14 @@ function plainNumber(written: string): string {
   return Number.isFinite(value) ? String(value) : written;
 }
 
-const TOKENS = /\d{1,2}:\d{2}(?!\d)|\d{1,3}(?:[ \u00a0\u202f'’]\d{3})+(?!\d)|\p{N}+(?:[.,]\p{N}+)*|[€$£%]?\p{L}[\p{L}\p{M}]*/gu;
+/** Chinese and Japanese are written without spaces: their words are read as pairs of characters, `退款需要` as 退款, 款需, 需要. */
+const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー]+/gu;
+const EACH_UNSPACED = new RegExp(`(${UNSPACED.source.slice(0, -1)})`, 'gu');
+/** "one", which `wordsOf` leaves out as it is an article in two languages: whoever said it said 1. */
+const ONE = /(?<!\p{L})(?:one|once|eine?[mnrs]?|eins|einmal|une?)(?!\p{L})|(?<![统統万萬])一(?![般起样樣定直些切])/iu;
+/** Characters and words of Chinese that join others, as `the`, `is`, `must` and `not` do. */
+const JOINING = new RegExp(`[的了着]|必须|必須|应该|應該|应当|應當|需要|${NOT_UNSPACED}|可以|如果|或者|以及|并且|並且|那么`, 'gu');
+const TOKENS = /\d{1,2}:\d{2}(?!\d)|\d{1,3}(?:[ \u00a0\u202f'’]\d{3})+(?!\d)|\p{N}+(?:[.,]\p{N}+)*|[€$£%¥]?\p{L}[\p{L}\p{M}]*/gu;
 
 const numberWord = (text: string, name?: string): Word => ({ number: true, text, stem: text, ...(name ? { name } : {}) });
 
@@ -135,17 +147,25 @@ function nameBefore(text: string, at: number): string | undefined {
   return name && !COMMON.has(name) ? name : undefined;
 }
 
+/** The pairs of characters of one run; a character that stands alone is one by itself. */
+const pairsOf = (run: string): Word[] => {
+  const pair = (text: string, at: number): Word => ({ number: false, text, stem: text, run: { text: run, at } });
+  return run.length === 1 ? [pair(run, 0)] : Array.from({ length: run.length - 1 }, (_, at) => pair(run.slice(at, at + 2), at));
+};
+
 /** The words of a rule that say what it is about, and its numbers. */
 function wordsOf(text: string): Word[] {
-  let plain = ruleKey(text);
+  let plain = ruleKey(numbersInDigits(text));
   for (const [sign, word] of UNITS) plain = plain.replace(sign, word);
-  return [...plain.matchAll(TOKENS)].flatMap((m): Word[] => {
+  const runs = plain.match(UNSPACED) ?? [];
+  if (runs.length > 0) plain = plain.replace(UNSPACED, ' ');
+  return [...runs.flatMap((run) => run.replace(JOINING, ' ').split(' ').filter(Boolean).flatMap(pairsOf)), ...[...plain.matchAll(TOKENS)].flatMap((m): Word[] => {
     const token = m[0];
     if (/^\p{N}/u.test(token)) return [numberWord(plainNumber(token), nameBefore(plain, m.index))];
     const number = NUMBER_WORDS.get(token);
     if (number !== undefined) return number === '1' ? [] : [numberWord(number)];
-    return COMMON.has(token) || (token.length < 2 && !/\p{Script=Han}/u.test(token)) ? [] : [{ number: false, text: token, stem: stemOf(token) }];
-  });
+    return COMMON.has(token) || token.length < 2 ? [] : [{ number: false, text: token, stem: stemOf(token) }];
+  })];
 }
 
 /** Whether two words are forms of one: `approved` and `approval`, `mail` and `email`, `ship` and `shipping`. */
@@ -161,14 +181,63 @@ function sameWord(a: Word, b: Word): boolean {
   return same >= 4 && same >= long.length * 0.55;
 }
 
+/**
+ * The words that `missing` are, a run of characters without spaces as the parts of it that nobody said: of 退款需要签字
+ * beside 退款 and 签字 it is 需要. One character left between two words that were said joins them and is none.
+ */
+function namesOf(missing: readonly Word[], own: readonly Word[]): string[] {
+  const names = missing.flatMap((w) => (w.run ? [] : [w.text]));
+  for (const run of new Set(own.flatMap((w) => (w.run ? [w.run.text] : [])))) {
+    const said = new Set(own.flatMap((w) => (w.run?.text === run && !missing.includes(w) ? [w.run.at, w.run.at + 1] : [])));
+    const left = [...run].map((c, at) => (said.has(at) ? ' ' : c)).join('');
+    names.push(...left.split(' ').filter((part) => part.length > 1));
+  }
+  return names;
+}
+
+const HOUR = /^(\d{1,2}):00$/;
+/** Whether `number` is the hour that was said as "at 2" or "2 点", or the other way round. */
+const sameHour = (number: string, said: ReadonlySet<string>): boolean => {
+  const hour = HOUR.exec(number)?.[1];
+  return hour !== undefined ? said.has(hour) : said.has(`${number}:00`) || said.has(`${Number(number) + 12}:00`);
+};
+
 /** The numbers and the words with a meaning of a text that stand in none of the others in any form, and how many words with a meaning it has. */
 export function wordsNotIn(text: string, others: readonly string[]): { numbers: string[]; words: string[]; of: number } {
   const own = wordsOf(text);
   const there = others.flatMap(wordsOf);
-  const missing = own.filter((w) => !there.some((o) => sameWord(w, o)));
-  const pick = (number: boolean) => [...new Set(missing.flatMap((w) => (w.number === number ? [w.text] : [])))];
-  return { numbers: pick(true), words: pick(false), of: own.filter((w) => !w.number).length };
+  const numbers = new Set(there.flatMap((w) => (w.number ? [w.text] : [])));
+  if (others.some((o) => ONE.test(o))) numbers.add('1');
+  const missing = own.filter((w) => (w.number ? !numbers.has(w.text) && !sameHour(w.text, numbers) : !there.some((o) => sameWord(w, o))));
+  return {
+    numbers: [...new Set(missing.flatMap((w) => (w.number ? [w.text] : [])))],
+    words: [...new Set(namesOf(missing.filter((w) => !w.number), own))],
+    of: own.filter((w) => !w.number && !w.run).length + Math.ceil(own.filter((w) => w.run).length / 2),
+  };
 }
+
+const UNSPACED_WORD = new RegExp(`^${UNSPACED.source}$`, 'u');
+/** How many words `words` of `wordsNotIn` are: two characters without spaces around them are about one. */
+export const wordCount = (words: readonly string[]): number => words.reduce((n, w) => n + (UNSPACED_WORD.test(w) ? Math.ceil(w.length / 2) : 1), 0);
+
+/** Whether two texts are written with the same kind of characters. A sentence in English shares no word with an answer in Chinese. */
+export function sameWriting(a: string, b: string): boolean {
+  const [x, y] = [writingOf(a), writingOf(b)];
+  return x === null || y === null || x === y;
+}
+
+const WRITINGS: ReadonlyArray<[string, RegExp, number]> = [
+  // one character says about as much as half a word
+  ['han', UNSPACED, 3],
+  ['latin', /\p{Script=Latin}/gu, 1],
+  ['hangul', /\p{Script=Hangul}/gu, 2],
+  ...['Cyrillic', 'Greek', 'Arabic', 'Hebrew', 'Thai', 'Devanagari'].map((s): [string, RegExp, number] => [s, new RegExp(`\\p{Script=${s}}`, 'gu'), 1]),
+];
+const writingOf = (text: string): string | null =>
+  WRITINGS.reduce<{ name: string | null; most: number }>((best, [name, sign, weight]) => {
+    const found = (text.match(sign) ?? []).join('').length * weight;
+    return found > best.most ? { name, most: found } : best;
+  }, { name: null, most: 0 }).name;
 
 interface Read {
   words: Word[];
@@ -183,6 +252,9 @@ interface Read {
   limited: boolean;
 }
 
+/** Every word of a text, small ones too; a writing without spaces by its characters. */
+const sentenceOf = (text: string): string[] => (text.match(/[\p{L}\p{N}]+/gu) ?? []).flatMap((word) => word.split(EACH_UNSPACED).filter(Boolean));
+
 /** The rules of both lists read once. A word that many rules have says little about one of them. */
 function readAll(texts: readonly string[]): Read[] {
   const all = texts.map(wordsOf);
@@ -194,7 +266,7 @@ function readAll(texts: readonly string[]): Read[] {
     const weights = words.map(weight);
     const numbers = new Map<string, string | undefined>();
     for (const w of words) if (w.number) numbers.set(w.text, numbers.has(w.text) && numbers.get(w.text) !== w.name ? undefined : w.name);
-    return { words, weights, total: weights.reduce((n, w) => n + w, 0), numbers, sentence: key.match(/[\p{L}\p{N}]+/gu) ?? [], not: NOT.test(key), limited: LIMITS.test(key) };
+    return { words, weights, total: weights.reduce((n, w) => n + w, 0), numbers, sentence: sentenceOf(numbersInDigits(key)), not: NOT.test(key), limited: LIMITS.test(key) };
   });
 }
 
@@ -231,7 +303,7 @@ function otherTerm(a: Read, b: Read): boolean {
     same++;
   }
   if ((2 * same) / (a.sentence.length + b.sentence.length) < SAME_SENTENCE) return false;
-  const missing = (x: Read, y: Read) => x.words.some((w) => !y.words.some((o) => sameWord(w, o)));
+  const missing = (x: Read, y: Read) => namesOf(x.words.filter((w) => !y.words.some((o) => sameWord(w, o))), x.words).length > 0;
   return missing(a, b) && missing(b, a);
 }
 

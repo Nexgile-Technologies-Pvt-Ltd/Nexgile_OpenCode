@@ -15,7 +15,7 @@
  */
 import { escapeUntrustedData, toolsSection, untrustedAttr, type SpecAgentJobTools } from './agent-jobs.ts';
 import { ruleKey, splitRuleRef, type FeatureRuleSection } from './feature-rules.ts';
-import { wordsNotIn } from './rule-comparison.ts';
+import { sameWriting, wordCount, wordsNotIn } from './rule-comparison.ts';
 
 export const EXPERT_QUESTIONS_LANGUAGE = 'expert-questions';
 export const EXPERT_ANSWERS_LANGUAGE = 'expert-answers';
@@ -337,7 +337,7 @@ export interface ExpertStatement {
   section: FeatureRuleSection;
   /** The rule as it has to read, or the reason; for `same` the rule's own words. */
   text: string;
-  /** Words with a meaning that nobody said, when they are many. */
+  /** Words with a meaning that nobody said, when they are many. None for a translation: an English sentence has no word of a Chinese answer. */
   added: string[];
 }
 
@@ -375,7 +375,8 @@ function statementOf(raw: Record<string, unknown>, answer: AnswerOfExpert, featu
   if (rule && what === 'change' && textKey(text) === textKey(rule.text)) return { what: 'same', ...at, text: rule.text, added: [] };
   const added = wordsNotIn(text, [answer.answer, answer.question, answer.context, ...(answer.after ? [answer.after.question, answer.after.answer] : []), ...(rule ? [rule.text] : []), ...(feature === null ? [] : [features[feature]!.title])]);
   if (added.numbers.length > 0) return null;
-  return { what, ...at, text, added: added.words.length > Math.max(2, added.of * OWN_WORDS) ? added.words.slice(0, L.addedWords) : [] };
+  const many = sameWriting(text, words.join(' ')) && wordCount(added.words) > Math.max(2, added.of * OWN_WORDS);
+  return { what, ...at, text, added: many ? added.words.slice(0, L.addedWords) : [] };
 }
 
 /** What each answer says, by its place; null when the reply holds no answer. An answer the agent left out says nothing. */
