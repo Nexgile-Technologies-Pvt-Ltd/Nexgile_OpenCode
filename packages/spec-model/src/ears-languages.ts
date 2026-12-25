@@ -312,7 +312,7 @@ const en: EarsLanguage = {
       suitability: /\b(appropriate(ly)?|adequate(ly)?|reasonable|reasonably|suitable|sufficient(ly)?|proper(ly)?|correct(ly)?|relevant|enough|useful|meaningful|important|usual|(?:un)?necessarily|unnecessary|as needed|as required|if necessary|(?:if|when|where) (?:possible|applicable)|as (?:applicable|appropriate)|as far as (?:possible|practicable|feasible|reasonable))\b/i,
       quality: /\b(robust|flexible|scalable|efficient(ly)?|reliable|secure(ly)?|optimal|optimi[sz]ed?|best(?![- ]before\b)|as [\w-]+ as possible|good(?! time\b)|high[- ]quality|highly available|maintainable|performs? well|state[- ]of[- ]the[- ]art)\b|(?<=\bshall )(?:improve|minimi[sz]e(?! the (?:window|dialog|panel|pane)\b)|maximi[sz]e(?! the (?:window|dialog|panel|pane)\b)|(?:try|attempt) to)\b/i,
       amount: /\b(some|several|(?<!-to-)many(?!-to-)|few|various|numerous|(?<!\bat )most|a lot of|large|small|big|huge|minimal|maximal|approximately|roughly|(?:about|around)(?= \d))\b/i,
-      frequency: /\b(often|usually|normally|typically|generally|sometimes|occasionally|frequently|regularly|(?:at|in) regular intervals|from time to time|rarely|periodically)\b/i,
+      frequency: /\b((?<!\b(?:how|more|less) )often|usually|normally|typically|generally|sometimes|occasionally|frequently|regularly|(?:at|in) regular intervals|from time to time|rarely|periodically)\b/i,
       comparison: /\b(?:faster|slower|better|worse|easier|simpler|cheaper|(?:uses?|needs?|takes?) (?:less|fewer)|(?:less|more|fewer)(?: [\w-]+){1,2} than (?:today|now|before|the (?:old|current|previous))|(?:like|as) (?:in )?the (?:old|current|previous) (?:system|version|app|application|software|program))\b(?! than \d)/i,
       absolute: /\bnever (?:fails?|crash(?:es)?|goes? down)\b|\b100 ?% (?:of the time|available|availability|uptime)|\bat (?:all|any) times?\b/i,
       // "within 5.", "for 15 THEN": a time or a number of what? A year stands alone.
@@ -351,7 +351,7 @@ const en: EarsLanguage = {
       limits: {
         when: /\b(limit|limits|maximum|minimum|max|min|size|length|quota|up to|at most|at least|no more than)\b/i,
         // "refuse a third pause" is what happens past two; "under the same limits" are another requirement's
-        covered: /\b(exceed(s|ed)?|over|above|below|more than|less than|greater than|fewer than|reach(es)?|at the limit|boundary|too (large|many|long)|(?:has|have) passed|elapse[sd]?|expire[sd]?|(?:refuse|reject|deny|decline|block)s? (?:an?|any|every|the) (?:second|third|fourth|fifth|sixth|further|additional|another|extra|\d+(?:st|nd|rd|th))|the same (?:[\w-]+ (?:and|or) )?limits)\b/i,
+        covered: /\b(exceed(s|ed)?|over|above|below|more (?:often )?than|less (?:often )?than|greater than|fewer than|reach(es)?|at the limit|boundary|too (large|many|long)|(?:has|have) passed|elapse[sd]?|expire[sd]?|(?:refuse|reject|deny|decline|block)s? (?:(?:an?|any|every|the) (?:second|third|fourth|fifth|sixth|further|additional|another|extra|\d+(?:st|nd|rd|th))|further|additional|extra)|the same (?:[\w-]+ (?:and|or) )?limits)\b/i,
         suggestion: 'IF the <quantity> exceeds <limit> THEN THE system SHALL <response>',
       },
       permissions: {
@@ -468,7 +468,7 @@ const de: EarsLanguage = {
       suitability: word('angemessen(?:e[rsnm]?)?|geeignet(?:e[rsnm]?)?|passend(?:e[rsnm]?)?|ausreichend(?:e[rsnm]?)?|vernünftig(?:e[rsnm]?)?|ordnungsgemäß(?:e[rsnm]?)?|korrekt(?:e[rsnm]?)?|richtig(?:e[rsnm]?)?|relevant(?:e[rsnm]?)?|(?:bei|nach) bedarf|(?:falls|wenn|soweit|sofern) (?:nötig|möglich|erforderlich|zutreffend|anwendbar)|gegebenenfalls|ggf\\.?'),
       quality: word('robust(?:e[rsnm]?)?|flexib(?:el|le[rsnm]?)|skalierbar(?:e[rsnm]?)?|effizient(?:e[rsnm]?)?|zuverlässig(?:e[rsnm]?)?|sicher(?:e[rsnm]?)?|optimal(?:e[rsnm]?)?|optimiert(?:e[rsnm]?)?|bestmöglich(?:e[rsnm]?)?|hochverfügbar(?:e[rsnm]?)?|verbessern|(?<!(?:fenster|dialog) )(?:minimieren|maximieren)'),
       amount: word('einige[rsnm]?|mehrere[rsnm]?|viele[rsnm]?|wenige[rsnm]?(?!\\s+als)|verschiedene[rsnm]?|zahlreiche[rsnm]?|die meisten|ungefähr|circa|ca\\.|(?:etwa|rund)(?=\\s\\d)|groß(?:e[rsnm]?)?|klein(?:e[rsnm]?)?|riesig(?:e[rsnm]?)?'),
-      frequency: word('oft|häufig(?:e[rsnm]?)?|üblicherweise|normalerweise|in der regel|meist(?:ens)?|typischerweise|manchmal|gelegentlich(?:e[rsnm]?)?|regelmäßig(?:e[rsnm]?)?|von zeit zu zeit|ab und zu|selten(?:e[rsnm]?)?|periodisch(?:e[rsnm]?)?'),
+      frequency: word('oft|häufig(?:e[rsnm]?)?(?! als)|üblicherweise|normalerweise|in der regel|meist(?:ens)?|typischerweise|manchmal|gelegentlich(?:e[rsnm]?)?|regelmäßig(?:e[rsnm]?)?|von zeit zu zeit|ab und zu|selten(?:e[rsnm]?)?|periodisch(?:e[rsnm]?)?'),
       comparison: word('(?:schneller|langsamer|besser|schlechter|einfacher|leichter|günstiger)(?:e[rsnm]?)?(?! als \\d)|(?:weniger|mehr)(?: [\\p{L}-]+){1,2} als (?:heute|bisher|vorher|(?:der|die|das) (?:alte|bisherige|heutige))'),
       absolute: word('niemals? (?:ausfallen|abstürzen|fehlschlagen)|zu jeder zeit|jederzeit|100 ?% (?:verfügbar|der zeit)'),
       // the verb stands last ("innerhalb von 5 annehmen"): a small word in -en, as a unit such as "Sekunden" has a capital
@@ -499,7 +499,7 @@ const de: EarsLanguage = {
       },
       limits: {
         when: stem('grenz|limit|maximal|höchstens|mindestens|minimal|größe|länge|kontingent|bis zu|nicht mehr als'),
-        covered: stem('überschreit|überschritten|übersteig|unterschreit|unterschritten|mehr als|weniger als|(?:größer|kleiner|länger|kürzer) als|erreicht|zu (?:groß|viele|lang)|abgelaufen|verstrichen|(?:zweite|dritte|vierte|fünfte|weitere|zusätzliche)[nrsm]? [^.;]{1,60}(?:ablehn|abweis|verweiger|zurückweis)|(?:dieselben|die gleichen) (?:[\\p{L}-]+ und )?grenz'),
+        covered: stem('überschreit|überschritten|übersteig|unterschreit|unterschritten|mehr als|weniger als|(?:größer|kleiner|länger|kürzer|öfter|häufiger) als|erreicht|zu (?:groß|viele|lang)|abgelaufen|verstrichen|(?:zweite|dritte|vierte|fünfte|weitere|zusätzliche)[nrsm]? [^.;]{1,60}(?:ablehn|abweis|verweiger|zurückweis)|(?:dieselben|die gleichen) (?:[\\p{L}-]+ und )?grenz'),
         suggestion: 'FALLS <die Menge> <die Grenze> überschreitet, DANN MUSS das System <Reaktion>',
       },
       permissions: {
@@ -616,7 +616,7 @@ const fr: EarsLanguage = {
       suitability: word("approprié(?:e|s|es)?|adéquat(?:e|s|es)?|adapté(?:e|s|es)?|raisonnables?|suffisant(?:e|s|es)?|suffisamment|convenables?|correct(?:e|s|es|ement)?|pertinent(?:e|s|es)?|si (?:nécessaire|besoin|possible|applicable)|au besoin|le cas échéant|autant que possible|dans la mesure du possible"),
       quality: word('robustes?|flexibles?|évoluti(?:f|fs|ve|ves)|efficaces?|efficacement|performant(?:e|s|es)?|fiables?|sécurisé(?:e|s|es)?|optima(?:l|le|les|ux)|optimisé(?:e|s|es)?|meilleur(?:e|s|es)?|hautement disponibles?|améliorer|(?:minimiser|maximiser)(?! la fenêtre)'),
       amount: word('quelques|plusieurs|environ|approximativement|à peu près|certaine?s|divers(?:es)?|nombreu(?:x|ses)|la plupart|beaucoup|peu de|grande?s?|petite?s?|énormes?'),
-      frequency: word('souvent|habituellement|normalement|généralement|en général|parfois|fréquemment|rarement|régulièrement|périodiquement|de temps en temps'),
+      frequency: word('souvent(?! que)|habituellement|normalement|généralement|en général|parfois|fréquemment|rarement|régulièrement|périodiquement|de temps en temps'),
       comparison: word('plus (?:rapides?|vite|lente?s?|faciles?|simples?)(?! que \\d)|mieux|(?:moins|plus) (?:de |d.)[\\p{L}-]+ (?:que |qu.)(?:aujourd.hui|avant|actuellement|(?:le |la |l.)ancien(?:ne)?)'),
       absolute: word('ne (?:doit )?jamais (?:tomber en panne|échouer)|à tout moment|en permanence|100 ?% (?:du temps|disponible)'),
       unit: /(?<!\p{L})(?:en moins de|dans les|après|pendant|sous|toutes les|tous les|depuis)\s+(?!(?:19|20)\d\d(?!\d))\d+(?:[.,]\d+)?(?=\s*(?:[;,]\s|[.;]?\s*$))/iu,
@@ -646,7 +646,7 @@ const fr: EarsLanguage = {
       },
       limits: {
         when: word("limites?|maximums?|minimums?|maximale?s?|minimale?s?|tailles?|longueurs?|quotas?|jusqu['’]à|au plus|au moins|pas plus de"),
-        covered: word("dépass(?:e|ent|er|é|ée)|excède(?:nt)?|plus (?:de|grande?|longue?) que|plus de|moins de|supérieure?s? à|inférieure?s? à|attein(?:t|te|dre)|trop (?:grande?s?|longs?|longues?|nombreux|de)|écoulée?s?|expirée?s?|(?:refuse|rejette|refuser|rejeter) (?:une?|toute?) (?:deuxième|troisième|quatrième|cinquième|autre|nouvelle?)|les mêmes (?:[\\p{L}-]+ et )?limites"),
+        covered: word("dépass(?:e|ent|er|é|ée)|excède(?:nt)?|plus (?:de|grande?|longue?) que|plus souvent que|plus de|moins de|supérieure?s? à|inférieure?s? à|attein(?:t|te|dre)|trop (?:grande?s?|longs?|longues?|nombreux|de)|écoulée?s?|expirée?s?|(?:refuse|rejette|refuser|rejeter) (?:une?|toute?) (?:deuxième|troisième|quatrième|cinquième|autre|nouvelle?)|les mêmes (?:[\\p{L}-]+ et )?limites"),
         suggestion: 'SI <la quantité> dépasse <la limite>, ALORS le système DOIT <réponse>',
       },
       permissions: {

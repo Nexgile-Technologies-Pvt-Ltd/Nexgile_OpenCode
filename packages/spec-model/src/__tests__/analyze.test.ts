@@ -251,6 +251,7 @@ describe('words that only look like what the analysis asks about', () => {
     expect(messages(doc('How often', '', most, refusal))).toEqual([beyond]);
     expect(messages(doc('How often', '', most, 'IF a contract has had 2 pauses in a year THEN THE system SHALL refuse a third pause'))).toEqual([]);
     expect(messages(doc('How often', '', most, 'IF a contract is paused THEN THE system SHALL refuse the second pause'))).toEqual([]);
+    expect(messages(doc('How often', '', 'THE system SHALL limit how often one caller may ask: at most 60 times an hour', 'IF a caller asks more often than this limit THEN THE system SHALL refuse further questions'))).toEqual([]);
     // a refusal of something else says nothing of the limit
     expect(messages(doc('How often', '', most, 'IF a contract has ended THEN THE system SHALL refuse a pause'))).toEqual([beyond]);
     expect(messages(doc('At the counter', '', 'WHEN a cashier enters a pause THEN THE system SHALL apply the same checks and limits as for a pause asked for in the app', refusal))).toEqual([]);
@@ -261,7 +262,15 @@ describe('words that only look like what the analysis asks about', () => {
     const german = (...criteria: string[]) =>
       messages(`---\nlanguage: de\n---\n# Anforderungsdokument: x\n\n## Anforderungen\n\n### Anforderung 1: Wie oft\n\n**User Story:** Als Kunde möchte ich pausieren, damit ich nichts bezahle\n\n#### Akzeptanzkriterien\n\n${criteria.map((c, i) => `${i + 1}. ${c}`).join('\n')}\n`).filter((m) => m.includes('limit'));
     expect(german('DAS System MUSS höchstens zwei Pausen im Jahr erlauben')).toEqual([beyond]);
+    expect(german('DAS System MUSS höchstens 60 Fragen in der Stunde erlauben', 'WENN ein Anrufer häufiger als erlaubt fragt, DANN MUSS das System die Frage ablehnen')).toEqual([]);
     expect(german('DAS System MUSS höchstens zwei Pausen im Jahr erlauben', 'FALLS ein Vertrag schon zweimal pausierte, DANN MUSS das System eine dritte Pause in diesem Jahr ablehnen')).toEqual([]);
+  });
+
+  it('"often" is vague, "how often" and "more often than" are not', () => {
+    const vague = (text: string) => messages(doc('Ask', '', text, refusal)).filter((m) => m.includes('vague'));
+    expect(vague('THE system SHALL often write a report')).toEqual(['Criterion 1.1 uses the vague term "often".']);
+    expect(vague('THE system SHALL limit how often one caller may ask to 60 times an hour')).toEqual([]);
+    expect(vague('WHEN a caller asks more often than allowed THEN THE system SHALL refuse the question')).toEqual([]);
   });
 
   it('"support" is vague as what a system does, not as the name of a team', () => {
