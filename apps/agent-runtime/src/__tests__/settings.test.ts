@@ -37,7 +37,7 @@ describe('settings without a mistake', () => {
       objects: { kind: 'folder', folder: join(folder, 'objects') },
       signIn: { issuer: 'https://sign-in.example.com', clientId: 'agents', clientSecret: 'hidden-word', scopes: ['openid', 'profile', 'email', 'offline_access'], groupsClaim: 'groups', trustAddresses: false, sessionHours: 12 },
       mail: { kind: 'folder', folder: join(folder, 'mail') },
-      studio: { address: 'https://studio.example.com' },
+      studio: { address: 'https://studio.example.com', orders: ['releases'] },
     })
     expect(settings.encryptionKeys).toEqual({ current: 'key-1', keys: new Map([['key-1', Buffer.alloc(32, 7)]]) })
     expect(settings.areas.map(({ id, roles }) => [id, Object.keys(roles)])).toEqual([['finance', ['administrator', 'approver', 'finance-lead']], ['sales', ['administrator']]])
@@ -110,6 +110,23 @@ describe('what goes to other systems', () => {
     ['half a pair', '{ url: https://logs.example.com, certificate: { file: ca.pem } }', 'telemetry.record', 'needs "certificate" and "key" together'],
   ])('refuses %s', (_, text, field, message) => {
     expect(problems(stream(text))).toMatchObject([{ field, message: expect.stringContaining(message) }])
+  })
+})
+
+describe('Studio', () => {
+  const orders = (text: string) => but('  address: https://studio.example.com\n', `  address: https://studio.example.com/\n  orders: ${text}\n`)
+  test('may tell of releases, and drafts only when the settings say so; or nothing', () => {
+    expect(read(orders('[try, releases, tests, try]')).studio).toEqual({ address: 'https://studio.example.com', orders: ['try', 'releases', 'tests'] })
+    expect(read(orders('[]')).studio).toEqual({ address: 'https://studio.example.com', orders: [] })
+  })
+
+  test.each([
+    ['an order that there is none of', orders('[releases, activate]'), 'studio.orders.1', 'is no order of Studio. Possible are releases, try, tests'],
+    ['one without a list', orders('try'), 'studio.orders', 'has to be a list'],
+    ['no address', but('  address: https://studio.example.com\n', '  orders: [try]\n'), 'studio.address', 'is missing'],
+    ['no encryption', but('https://studio.example.com', 'http://studio.example.com'), 'studio.address', 'has to begin with https://'],
+  ])('refuses %s', (_, text, field, message) => {
+    expect(problems(text)).toMatchObject([{ field, message: expect.stringContaining(message) }])
   })
 })
 

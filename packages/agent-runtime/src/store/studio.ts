@@ -1,0 +1,61 @@
+/** What an area counts for Studio and tells of itself (STU-12). What is of the whole Runtime, such as its key, is in `admin.ts`. */
+import { sqlOf, type AreaTx } from './internal.ts'
+
+/** What one event adds to the numbers of its day. */
+export interface StudioCount {
+  at: Date
+  package: string
+  started: 0 | 1
+  /** How the run ended, when the event is its end. */
+  ended: 'done' | 'failed' | 'canceled' | 'overdue' | null
+  costUsd: string
+}
+
+export interface StudioDay {
+  area: string
+  /** `2027-01-31` in the time zone of the area. */
+  day: string
+  package: string
+  started: number
+  done: number
+  failed: number
+  canceled: number
+  overdue: number
+  /** With at most six digits after the point. */
+  costUsd: string
+  /** Of this row: which one was told. */
+  version: number
+}
+
+/** Adds events to the numbers of their days. Call it in the transaction that deletes their notes, so each counts once. */
+export async function addStudioCounts(tx: AreaTx, counts: readonly StudioCount[]): Promise<void> {
+  if (counts.length === 0) return
+  await sqlOf(tx)`
+    insert into studio_days (area_id, day, package, started, done, failed, canceled, overdue, cost_usd)
+    select a.id, (x.at at time zone a.time_zone)::date, x.package, sum(x.started), count(*) filter (where x.ended = 'done'), count(*) filter (where x.ended = 'failed'),
+      count(*) filter (where x.ended = 'canceled'), count(*) filter (where x.ended = 'overdue'), sum(x."costUsd")
+    from jsonb_to_recordset(${JSON.stringify(counts)}::text::jsonb) as x (at timestamptz, package text, started int, ended text, "costUsd" numeric) join areas a on a.id = ${tx.area}
+    group by 1, 2, 3 order by 2, 3
+    on conflict (area_id, day, package) do update set started = studio_days.started + excluded.started, done = studio_days.done + excluded.done, failed = studio_days.failed + excluded.failed,
+      canceled = studio_days.canceled + excluded.canceled, overdue = studio_days.overdue + excluded.overdue, cost_usd = studio_days.cost_usd + excluded.cost_usd, version = studio_days.version + 1`
+}
+
+export interface StudioAreaState {
+  /** Runs that did not end yet. */
+  open: number
+  active: Array<{ package: string; version: string; digest: string }>
+  /** What an operator has to look at, by its code. */
+  troubles: Record<string, number>
+}
+
+/** What an area tells Studio: ids, versions, codes and counts. */
+export async function readStudioArea(tx: AreaTx): Promise<StudioAreaState> {
+  const [row] = await sqlOf(tx)<{ state: string }>`
+    select json_build_object(
+      'open', (select count(*) from runs where area_id = ${tx.area} and ended_at is null),
+      'active', (select coalesce(json_agg(json_build_object('package', r.package, 'version', r.version, 'digest', r.digest) order by r.package), '[]')
+        from active_releases a join releases r on r.area_id = a.area_id and r.id = a.release_id where a.area_id = ${tx.area}),
+      'troubles', (select coalesce(json_object_agg(code, n), '{}') from (select code, count(*) as n from troubles where area_id = ${tx.area} and noted_at is null group by code) x)
+    )::text as state`
+  return JSON.parse(row!.state) as StudioAreaState
+}

@@ -1,0 +1,353 @@
+/**
+ * The connection with Studio while the program runs (STU-12). It asks what is new, does the orders that the settings take, and tells the
+ * numbers of each day. It is never in the way of the work: nothing here is needed to start, end or stop a run, to ask for an approval, or
+ * to be ready. When Studio is away, it tries again, and what it did not tell is told later.
+ */
+import { readOrder, STUDIO_LINK_LIMITS as L, STUDIO_LINK_VERSION, StudioLinkAsk, type StudioLinkAnswer, type StudioLinkDay, type StudioLinkNews, type StudioLinkTakes } from '@nexgile/agent-spec/studio-link'
+import type { Clock, Json } from '../contracts/index.ts'
+import type { Fetch } from '../http/index.ts'
+import type { RuntimeKeys } from '../record/index.ts'
+import { addTrouble, getStudioLink, listUntoldDays, markDaysTold, noteStudioAnswer, putStudioReleases, readStudioArea, type Store, type StudioLinkRow } from '../store/index.ts'
+import { StudioAway, type StudioClient, StudioRefused } from './client.ts'
+import { acceptedOrder, answerWith, failure, OrderFailed, type OrderRunners, takesOf } from './orders.ts'
+import { clientOf } from './pairing.ts'
+
+/** What the log says. No field has a text of Studio or of a run in it. */
+export type StudioSaying =
+  | { event: 'studio_connected'; runtime: string }
+  | { event: 'studio_away'; code: string; awaySeconds: number }
+  | { event: 'studio_back'; awaySeconds: number }
+  | { event: 'studio_refused'; code: string }
+  | { event: 'studio_clock_wrong'; behindSeconds: number }
+  | { event: 'studio_releases'; releases: number }
+  | { event: 'studio_order_taken'; order: string; kind: string; area: string }
+  | { event: 'studio_order_answered'; order: string; answer: string }
+  | { event: 'studio_order_stopped'; order: string }
+
+export interface StudioLinkOptions {
+  store: Store
+  clock: Clock
+  keys: RuntimeKeys
+  fetch: Fetch
+  /** Of Studio, as the settings say. */
+  address: string
+  version: string
+  /** The areas of the settings. */
+  areas: ReadonlyArray<{ id: string; forTests: boolean }>
+  /** What the settings let Studio order. */
+  takes: readonly StudioLinkTakes[]
+  runners?: OrderRunners
+  /** Whether the program can work now, and which of its parts cannot. */
+  health(): Promise<{ ready: boolean; parts: string[] }>
+  say(saying: StudioSaying): void
+  /** Something is wrong here and not in Studio, such as a database that is away. */
+  onError(err: unknown): void
+}
+
+const SECOND = 1000
+const MINUTE = 60 * SECOND
+/** How often it looks whether somebody paired the Runtime, or paired it anew. */
+const LOOK_MS = 5 * SECOND
+const FIRST_WAIT_MS = SECOND
+const LONGEST_WAIT_MS = MINUTE
+/** Studio said no. It is asked again after a while, because a switch can be turned on again. */
+const REFUSED_WAIT_MS = 5 * MINUTE
+const SAY_AGAIN_MS = 60 * MINUTE
+/** Something on the way cuts questions that stay open. Then short ones go, with a pause, and after a while a long one is tried again. */
+const CUTS = 2
+const SHORT_FOR_MS = 10 * MINUTE
+const SHORT_EVERY_MS = 10 * SECOND
+/** So many answers may come at once, one after another, as with several orders. After that something is wrong there, and a second passes between two questions. */
+const QUICK = 20
+const TELL_EVERY_MS = 5 * MINUTE
+/** What the messages take as the code of a trouble or the name of a part. */
+const WORD = /^[a-z][a-z0-9._-]{0,99}$/
+/** Packages that are active, in all areas of one question together: more would not fit into it. */
+const MOST_ACTIVE = 5000
+
+/** The order is not this program's any more: somebody ended it, it was given to another program, or the Runtime was disconnected. */
+const isForNobody = (err: unknown): boolean => err instanceof StudioRefused && err.code !== 'bad_request'
+
+export class StudioLink {
+  private readonly over = new AbortController()
+  private readonly working = new Map<string, { stopped: AbortController; done: Promise<void> }>()
+  private loops: Promise<unknown> = Promise.resolve()
+  /** Ends a question that is open, because this program can take an order again. */
+  private wake = new AbortController()
+  private known: { row: StudioLinkRow; client: StudioClient } | null = null
+  /** What was said last, so that it is said once. */
+  private said: { away: { since: Date; at: number } | null; refused: string | null; isClockWrong: boolean; connected: string | null } = { away: null, refused: null, isClockWrong: false, connected: null }
+
+  constructor(private readonly options: StudioLinkOptions) {}
+
+  /** `teller`: of several programs, the one that counts also tells, so that no older number comes after a newer one. */
+  start(teller: { readonly isTaken: boolean }): void {
+    this.loops = Promise.all([this.askAgainAndAgain(), this.tellAgainAndAgain(teller)])
+  }
+
+  /** Takes no new order. What is at work may answer until `deadline`; after it, another program goes on with it. */
+  async stop(deadline: Date): Promise<void> {
+    const ended = new AbortController()
+    const orders = Promise.allSettled([...this.working.values()].map(({ done }) => done)).then(() => ended.abort())
+    this.isStopping = true
+    // the question ends at once. An order that ends can still be answered, because that is another request
+    this.wake.abort()
+    await Promise.race([orders, this.options.clock.waitUntil(deadline, ended.signal).catch(() => {})])
+    this.over.abort()
+    await Promise.allSettled([this.loops, ...[...this.working.values()].map(({ done }) => done)])
+  }
+  private isStopping = false
+
+  /** The pairing and its client, or null while there is none. A new pairing is seen at the next look. */
+  async open(): Promise<{ row: StudioLinkRow; client: StudioClient } | null> {
+    const row = await this.options.store.asAdministrator(getStudioLink, 'studio.link')
+    if (!row) return (this.known = null)
+    if (this.known?.row.publicKey !== row.publicKey) this.known = { row, client: clientOf(this.options, row) }
+    else this.known.row = row
+    return this.known
+  }
+
+  // ── asking ─────────────────────────────────────────────────────────────────
+
+  private async askAgainAndAgain(): Promise<void> {
+    let wait = FIRST_WAIT_MS
+    let cuts = 0
+    let quick = 0
+    let shortUntil = Number.NEGATIVE_INFINITY
+    /** Whether the question before was answered. After one that was not, a short one says whether Studio is there. */
+    let isThere = false
+    while (!this.isStopping && !this.over.signal.aborted) {
+      const now = () => this.options.clock.now().getTime()
+      const isLong = isThere && now() >= shortUntil
+      let pause = 0
+      try {
+        const link = await this.open()
+        if (!link) {
+          isThere = false
+          pause = LOOK_MS
+        } else {
+          this.wake = new AbortController()
+          if (this.isStopping) return
+          const asked = now()
+          const news = await link.client.ask(await this.question(isLong), AbortSignal.any([this.over.signal, this.wake.signal]))
+          await this.isBack(link)
+          await this.take(link, news)
+          isThere = true
+          wait = FIRST_WAIT_MS
+          if (isLong) cuts = 0
+          else if (now() < shortUntil) pause = SHORT_EVERY_MS
+          quick = now() - asked < SECOND ? quick + 1 : 0
+          if (quick > QUICK) pause = Math.max(pause, SECOND)
+        }
+      } catch (err) {
+        if (this.isStopping || this.over.signal.aborted) return
+        if (this.wake.signal.aborted) continue
+        if (err instanceof StudioRefused) {
+          isThere = false
+          pause = REFUSED_WAIT_MS
+          await this.isRefused(err.code)
+        } else if (err instanceof StudioAway && isLong && ++cuts >= CUTS) {
+          cuts = 0
+          shortUntil = now() + SHORT_FOR_MS
+          isThere = false
+        } else {
+          isThere = false
+          pause = wait
+          wait = Math.min(wait * 2, LONGEST_WAIT_MS)
+          // the first time a long question can have been cut, and the short one after it says more
+          if (err instanceof StudioAway) isLong || this.isAway(err.code)
+          else this.options.onError(err)
+        }
+      }
+      if (pause > 0) await this.pause(pause)
+    }
+  }
+
+  /** Waits, and not longer than until somebody pairs the Runtime anew. */
+  private async pause(ms: number): Promise<void> {
+    const { clock, store } = this.options
+    const until = clock.now().getTime() + ms
+    const before = this.known?.row.publicKey
+    for (;;) {
+      const now = clock.now().getTime()
+      if (now >= until || this.isStopping) return
+      await clock.waitUntil(new Date(Math.min(until, now + LOOK_MS)), this.over.signal).catch(() => {})
+      if (this.over.signal.aborted) return
+      const row = await store.asAdministrator(getStudioLink, 'studio.link').catch(() => null)
+      if (row && row.publicKey !== before) return
+    }
+  }
+
+  private async question(wait: boolean): Promise<StudioLinkAsk> {
+    const { areas, store, takes, runners = {}, version, health } = this.options
+    const { ready, parts } = await health()
+    const troubles = new Map<string, number>()
+    const said: StudioLinkAsk['areas'] = []
+    let active = MOST_ACTIVE
+    for (const { id, forTests } of areas.slice(0, L.areas)) {
+      const state = await store.inArea(id, readStudioArea, 'studio.area')
+      for (const [code, count] of Object.entries(state.troubles)) troubles.set(code, (troubles.get(code) ?? 0) + count)
+      said.push({ id, isTest: forTests, open: state.open, active: state.active.slice(0, Math.min(L.packages, active)) })
+      active -= said.at(-1)!.active.length
+    }
+    const { row, client } = this.known!
+    return StudioLinkAsk.parse({
+      link: STUDIO_LINK_VERSION, version, takes: takesOf({ takes, runners }),
+      health: { ready, parts: parts.filter((part) => WORD.test(part)).slice(0, 50), troubles: [...troubles].filter(([code]) => WORD.test(code)).slice(0, 100).map(([code, count]) => ({ code, count })) },
+      areas: said, releases: takes.includes('releases') ? row.releasesDigest : null, clockBehindMs: client.clockBehindMs,
+      busy: [...this.working.keys()], free: L.atOnce - this.working.size, wait,
+    } satisfies StudioLinkAsk)
+  }
+
+  private async take({ row, client }: { row: StudioLinkRow; client: StudioClient }, { orders, stopped, releases }: StudioLinkNews): Promise<void> {
+    for (const id of stopped) {
+      if (this.working.has(id)) this.options.say({ event: 'studio_order_stopped', order: id })
+      this.working.get(id)?.stopped.abort()
+    }
+    for (const value of orders) this.begin(client, value)
+    if (releases) {
+      await this.options.store.asAdministrator((tx) => putStudioReleases(tx, row.publicKey, { digest: releases.digest, releases: releases.releases as unknown as Json }), 'studio.releases')
+      this.options.say({ event: 'studio_releases', releases: releases.releases.length })
+    }
+  }
+
+  // ── orders ─────────────────────────────────────────────────────────────────
+
+  private begin(client: StudioClient, value: unknown): void {
+    const { id } = readOrder(value)
+    // one without an id cannot be answered. One that is at work here came again, because this program was away for too long
+    if (id === null || this.working.has(id)) return
+    const stopped = new AbortController()
+    const done = this.work(client, id, value, stopped.signal)
+      .catch((err: unknown) => this.over.signal.aborted || this.options.onError(err))
+      .then(() => {
+        const wasFull = this.working.size >= L.atOnce
+        this.working.delete(id)
+        if (wasFull) this.wake.abort()
+      })
+    this.working.set(id, { stopped, done })
+  }
+
+  private async work(client: StudioClient, id: string, value: unknown, stopped: AbortSignal): Promise<void> {
+    const { takes, areas, runners = {}, say, onError } = this.options
+    const leaving = this.over.signal
+    let answer: StudioLinkAnswer
+    try {
+      const { order, run } = acceptedOrder(value, { takes, areas, runners })
+      say({ event: 'studio_order_taken', order: id, kind: order.do, area: order.area })
+      const ended = AbortSignal.any([stopped, leaving])
+      const archive = await this.untilThere((signal) => client.package(id, signal), ended)
+      answer = answerWith(await run({ order, archive, stopped, leaving }))
+    } catch (err) {
+      // nobody waits for it, or the next program goes on with it
+      if (stopped.aborted || leaving.aborted || isForNobody(err)) return
+      if (!(err instanceof OrderFailed)) onError(err)
+      answer = failure(err instanceof OrderFailed ? err : new OrderFailed('could_not_run', 'The Runtime could not do it. The log of the Runtime names the order and the kind of the error.'))
+    }
+    if (stopped.aborted) return
+    await this.untilThere((signal) => client.answer(id, answer, signal), AbortSignal.any([stopped, leaving])).catch((err: unknown) => {
+      if (!isForNobody(err)) throw err
+    })
+    say({ event: 'studio_order_answered', order: id, answer: 'failed' in answer ? answer.failed : 'done' })
+  }
+
+  /** Does a request again until Studio answers it. The order stays with this program meanwhile, as far as Studio hears of it. */
+  private async untilThere<T>(request: (signal: AbortSignal) => Promise<T>, signal: AbortSignal): Promise<T> {
+    for (let wait = FIRST_WAIT_MS; ; wait = Math.min(wait * 2, LONGEST_WAIT_MS)) {
+      try {
+        return await request(signal)
+      } catch (err) {
+        signal.throwIfAborted()
+        if (!(err instanceof StudioAway)) throw err
+        const { clock } = this.options
+        await clock.waitUntil(new Date(clock.now().getTime() + wait), signal)
+      }
+    }
+  }
+
+  // ── numbers ────────────────────────────────────────────────────────────────
+
+  /** Tells every day that changed since Studio heard of it. */
+  async tellDays(): Promise<void> {
+    const { store } = this.options
+    for (;;) {
+      this.over.signal.throwIfAborted()
+      const link = await this.open()
+      if (!link || link.row.refused !== null) return
+      const days = await store.asAdministrator((tx) => listUntoldDays(tx, L.numbers), 'studio.days')
+      if (days.length === 0) return
+      await link.client.tell(days.map(({ version: _, ...day }): StudioLinkDay => day), this.over.signal)
+      await store.asAdministrator(async (tx) => {
+        // paired anew in the meantime: the other place has none of them yet
+        if ((await getStudioLink(tx))?.publicKey === link.row.publicKey) await markDaysTold(tx, days)
+      }, 'studio.told')
+    }
+  }
+
+  private async tellAgainAndAgain(teller: { readonly isTaken: boolean }): Promise<void> {
+    const { clock, onError } = this.options
+    const { signal } = this.over
+    while (!signal.aborted) {
+      let wait = TELL_EVERY_MS
+      try {
+        // the one that counts has nothing for a moment after the start
+        if (teller.isTaken) await this.tellDays()
+        else wait = LOOK_MS
+      } catch (err) {
+        if (signal.aborted) return
+        wait = MINUTE
+        // the questions say whether Studio is there, and what it does not want
+        if (!(err instanceof StudioAway || (err instanceof StudioRefused && err.code !== 'bad_request'))) onError(err)
+      }
+      await clock.waitUntil(new Date(clock.now().getTime() + wait), signal).catch(() => {})
+    }
+  }
+
+  // ── what people hear of it ─────────────────────────────────────────────────
+
+  private isAway(code: string): void {
+    const now = this.options.clock.now()
+    const away = (this.said.away ??= { since: now, at: Number.NEGATIVE_INFINITY })
+    if (now.getTime() - away.at < SAY_AGAIN_MS) return
+    away.at = now.getTime()
+    this.options.say({ event: 'studio_away', code, awaySeconds: Math.round((now.getTime() - away.since.getTime()) / SECOND) })
+  }
+
+  private async isBack({ row, client }: { row: StudioLinkRow; client: StudioClient }): Promise<void> {
+    const { clock, say, store } = this.options
+    const now = clock.now()
+    if (this.said.away) say({ event: 'studio_back', awaySeconds: Math.round((now.getTime() - this.said.away.since.getTime()) / SECOND) })
+    if (this.said.connected !== row.publicKey) say({ event: 'studio_connected', runtime: row.runtimeId })
+    Object.assign(this.said, { away: null, refused: null, connected: row.publicKey })
+    await store.asAdministrator((tx) => noteStudioAnswer(tx, row.publicKey, { at: now, refused: null, clockBehindMs: client.clockBehindMs }), 'studio.heard')
+    const isClockWrong = client.clockBehindMs !== 0
+    if (isClockWrong && !this.said.isClockWrong) {
+      say({ event: 'studio_clock_wrong', behindSeconds: Math.round(client.clockBehindMs / SECOND) })
+      await this.trouble('studio.clock', `${clockWords(client.clockBehindMs)} Times in the record, deadlines and schedules follow this clock. Put it right, for example with NTP. The connection with Studio works all the same.`)
+    }
+    this.said.isClockWrong = isClockWrong
+  }
+
+  private async isRefused(code: string): Promise<void> {
+    const { clock, say, store } = this.options
+    const link = this.known
+    if (link) await store.asAdministrator((tx) => noteStudioAnswer(tx, link.row.publicKey, { at: clock.now(), refused: code, clockBehindMs: link.client.clockBehindMs }), 'studio.refused').catch(this.options.onError)
+    this.said.away = null
+    if (this.said.refused === code) return
+    this.said.refused = code
+    say({ event: 'studio_refused', code })
+    // Studio is turned off there: nobody here can do anything about it
+    if (code !== 'studio_off') await this.trouble('studio.refused', `Studio does not hear this Runtime any more (${code}). ${code === 'runtime_unknown' ? 'Its key was taken back there, or it was removed. Agents work on. To connect it again, make a new code in Studio and run "studio pair".' : 'Agents work on. Run "studio status" on the server.'}`)
+  }
+
+  private async trouble(code: string, message: string): Promise<void> {
+    const { areas, store, clock, onError } = this.options
+    for (const { id } of areas) await store.inArea(id, (tx) => addTrouble(tx, { code, about: {}, message, at: clock.now() }), 'studio.trouble').catch(onError)
+  }
+}
+
+/** `The clock of this server is 10 minutes behind the clock of Studio.` */
+export function clockWords(behindMs: number): string {
+  const minutes = Math.max(1, Math.round(Math.abs(behindMs) / MINUTE))
+  return `The clock of this server is ${minutes.toLocaleString('en')} ${minutes === 1 ? 'minute' : 'minutes'} ${behindMs > 0 ? 'behind' : 'ahead of'} the clock of Studio.`
+}

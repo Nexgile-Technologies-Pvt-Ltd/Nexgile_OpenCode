@@ -17,6 +17,7 @@ bun run apps/agent-runtime/src/main.ts <command> [--settings <file>]
 | `migrate` | Brings the tables up to date, with the login of the database's owner |
 | `record` | Checks and exports the record of the runs, and deletes the personal data of a case: [record.md](record.md) |
 | `stops` | Stops a run, an agent, a tool or everything, lists what is stopped, and lets it go on, also when the sign-in service or the Runtime is down: [stops.md](stops.md#how-to-stop-something) |
+| `studio` | Connects this Runtime with Nexgile Studio, says how the connection is, and ends it ([connect-studio.md](connect-studio.md#pair-a-runtime)) |
 | `draft-map` | Drafts the business map from a SQL database ([business-map.md](business-map.md#drafts-from-a-database)), from the OpenAPI file of a service ([drafts-from-openapi.md](drafts-from-openapi.md)), or from written procedures ([drafts-from-documents.md](drafts-from-documents.md)). It needs no settings and no running Runtime |
 | `try-read` | Checks a connection to a database ([databases.md](databases.md#try-a-connection-and-a-read)) or names the tools of an MCP server ([mcp.md](mcp.md#find-a-tool-and-its-digest)), and tries a read of a package with it, also from an HTTP service ([http.md](http.md#try-a-connection-and-a-read)). It needs no settings and no running Runtime |
 | `try-models` | Asks every model of the settings one short question: does it answer, can it call a tool, what did it cost ([models.md](models.md#try-the-models)). It needs no running Runtime and no database |
@@ -62,6 +63,8 @@ record:
 
 studio:
   address: https://app.example.com
+  # what Studio may ask for: also drafts of people who build agents, for the area with "forTests"
+  orders: [releases, try, tests]
 
 # Whose signature makes a package one that may run here
 releases:
@@ -122,7 +125,8 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `network` | no | The company's proxy and its own certificate authorities, for every call that leaves the program ([models.md](models.md#proxy-and-certificates)) |
 | `models` | no | The connections to models, and which model each area has for `main`, `reserve` and `judge` ([models.md](models.md#settings)). Without it, steps that ask an agent fail |
 | `secrets` | no | The company's key services, where secrets of connections can lie: `vault`, `aws` and `azure` ([secrets.md](secrets.md#how-the-runtime-gets-into-a-key-service)) |
-| `studio.address` | no | Where releases come from. Without it, packages are installed as files |
+| `studio.address` | no | Nexgile Studio, which this Runtime can be [connected with](connect-studio.md). Without it the program calls no Studio, and packages are installed as files |
+| `studio.orders` | no | What Studio may ask for: `releases` (hear which releases there are), `try` (run a draft once) and `tests` (run the tests of a draft). `[releases]` without it, `[]` for nothing. Drafts run only in areas with `forTests` |
 | `releases.keys` | no | The public keys whose [releases](releases.md) may be installed. Without one, none can |
 | `telemetry.record` | no | Every new event of the record as a line of JSON to your own system: to `url`, or into `file` ([telemetry.md](telemetry.md#the-record-as-a-stream)) |
 | `telemetry.openTelemetry` | no | Traces, numbers and the log to a collector ([telemetry.md](telemetry.md#traces)) |
@@ -135,7 +139,7 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `….settings` | yes | Where the system is and how the Runtime signs in, as the page of the kind says |
 | `….secret` | when it signs in, secret | Where the key, the token or the password lies: a file, a variable, a key service, or `stored` in the Runtime ([secrets.md](secrets.md#where-a-secret-can-lie)). A changed secret works without a restart |
 | `areas.<id>.releasesFolder` | no | A folder whose releases are [installed by themselves](releases.md#three-ways-to-install) |
-| `areas.<id>.forTests` | no | `true`: an area for trying things out, which also takes a release without a test report |
+| `areas.<id>.forTests` | no | `true`: an area for trying things out. It also takes a release without a test report, and drafts from Studio when `studio.orders` has them. Give it no connection to a system with real work |
 | `areas.<id>.roles` | yes | Who has which role, by group or by email address. At least an administrator |
 
 An area that is taken out of the file is closed at the next start: nothing new starts in it, and its record stays. A connection that is taken out is gone at the next start, with where its secret is. A secret that cannot be read stops the calls of its connection and not the program; the log says so at the start (`connection_secret_missing`). Several programs on one database must have the same settings.

@@ -129,8 +129,8 @@ test('numbers and the log go to a collector, each only where it is asked for', a
   }
 }, 60_000)
 
-test('without the setting nothing is noted for anybody', async () => {
-  const program = await t.start({}, t.settings((text) => text.replace(/telemetry:\n.*\n/, '')))
+test('without the setting nothing is noted for anybody, and Studio has a setting of its own', async () => {
+  const program = await t.start({}, t.settings((text) => text.replace(/telemetry:\n.*\n/, '').replace(/studio:\n.*\n/, '')))
   await recordedRun(program)
   expect(await t.owner`select 1 from unsent_events`).toHaveLength(0)
   await program.stop()

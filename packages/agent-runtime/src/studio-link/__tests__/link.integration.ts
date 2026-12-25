@@ -1,0 +1,601 @@
+/** The connection with Studio as the program holds it (STU-12), with a database and a made-up Studio, on a clock that only the test moves. */
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'bun:test'
+import { STUDIO_LINK_LIMITS, type StudioLinkOrder } from '@nexgile/agent-spec/studio-link'
+import { addStudioCounts, addTrouble, deleteOldStudioDays, getStudioLink, getStudioReleases, listTroubles, type Store } from '../../store/index.ts'
+import { addTestRelease, addTestRun, createTestStore, type TestStore } from '../../store/testing/index.ts'
+import { ManualClock, turn } from '../../testing/manual-clock.ts'
+import { leaveStudio, OrderFailed, type OrderInput, type OrderRunners, pairRuntime, StudioLink, type StudioLinkOptions, type StudioSaying } from '../index.ts'
+import { newStudioKey } from '../client.ts'
+import { DRAFT, MadeUpStudio } from '../testing/index.ts'
+
+const SECOND = 1000
+const MINUTE = 60 * SECOND
+const HOUR = 60 * MINUTE
+const address = 'https://studio.example.com'
+const keys = { current: 'test', keys: new Map([['test', new Uint8Array(32).fill(7)]]) }
+
+let t: TestStore
+let clock: ManualClock
+let studio: MadeUpStudio
+let programs: StudioLink[] = []
+/** Transactions that are open now, so that the clock moves only when everybody waits for it. */
+let busy = 0
+/** What the database does instead of its work. */
+let broken: Error | null = null
+beforeAll(async () => {
+  t = await createTestStore({ connections: 10 })
+  await addTestRelease(t.store, 'finance')
+})
+afterAll(() => t?.drop())
+beforeEach(async () => {
+  clock = new ManualClock('2027-01-04T08:00:00.000Z')
+  studio = new MadeUpStudio(clock)
+  broken = null
+  await leaveStudio(t.store)
+  await t.store.asAdministrator((tx) => deleteOldStudioDays(tx, '2100-01-01'))
+})
+afterEach(async () => {
+  const ending = Promise.all(programs.map((program) => program.stop(clock.now())))
+  programs = []
+  await ending
+})
+
+const counted = async <T>(work: () => Promise<T>): Promise<T> => {
+  busy++
+  try {
+    if (broken) throw broken
+    return await work()
+  } finally {
+    busy--
+  }
+}
+const store = (): Store => ({ ...t.store, inArea: (area, work, name) => counted(() => t.store.inArea(area, work, name)), asAdministrator: (work, name) => counted(() => t.store.asAdministrator(work, name)) })
+async function settle(): Promise<void> {
+  for (let quiet = 0; quiet < 12; quiet++) {
+    await turn()
+    if (busy > 0) quiet = 0
+  }
+}
+/** Lets time pass, and everything on the way happen. */
+async function pass(ms: number): Promise<void> {
+  const end = clock.now().getTime() + ms
+  for (;;) {
+    await settle()
+    const next = clock.next?.getTime() ?? Number.POSITIVE_INFINITY
+    const now = clock.now().getTime()
+    if (next > end) return clock.advance(end - now)
+    await clock.advance(next - now)
+  }
+}
+
+interface Program {
+  link: StudioLink
+  said: StudioSaying[]
+  errors: unknown[]
+  events(): string[]
+}
+function program(change: Partial<StudioLinkOptions> = {}, teller = { isTaken: true }): Program {
+  const said: StudioSaying[] = []
+  const errors: unknown[] = []
+  const link = new StudioLink({
+    store: store(), clock, keys, address, fetch: studio.fetch, version: '1.2.3', areas: [{ id: 'finance', forTests: false }, { id: 'sales', forTests: true }], takes: ['releases', 'try'],
+    health: async () => ({ ready: true, parts: [] }), say: (one) => said.push(one), onError: (err) => errors.push(err), ...change,
+  })
+  programs.push(link)
+  link.start(teller)
+  return { link, said, errors, events: () => said.map(({ event }) => event) }
+}
+let codes = 0
+/** With a code of its own each time. */
+async function pair() {
+  const code = `${String(1000 + ++codes)}-BBBB-CCCC-DDDD`
+  studio.codes.set(code, 'Acme GmbH')
+  return pairRuntime({ store: t.store, clock, keys, fetch: studio.fetch, address }, { code, version: '1.2.3', by: 'sam' })
+}
+const link = () => t.store.asAdministrator(getStudioLink)
+const order = (area = 'sales'): StudioLinkOrder => ({ do: 'try', id: crypto.randomUUID(), link: 1, area, start: { workflow: 'refund' }, input: { order: 4711 } })
+const count = (at: string, packageName = 'refunds') => t.store.inArea('finance', (tx) => addStudioCounts(tx, [{ at: new Date(at), package: packageName, started: 1, ended: 'done', costUsd: '0.5' }]))
+const troubles = async (area: string) => (await t.store.inArea(area, (tx) => listTroubles(tx, { limit: 100 }))).filter(({ code }) => code.startsWith('studio.'))
+/** A part that runs orders, and holds each of them until the test ends it. */
+function runner() {
+  const inputs: OrderInput<'try'>[] = []
+  const ends = new Map<string, (result: Record<string, unknown> | Error) => void>()
+  const runners: OrderRunners = {
+    try: (input) => {
+      inputs.push(input)
+      return new Promise((resolve, reject) => {
+        ends.set(input.order.id, (result) => (result instanceof Error ? reject(result) : resolve(result)))
+        for (const signal of [input.stopped, input.leaving]) signal.addEventListener('abort', () => reject(signal.reason))
+      })
+    },
+  }
+  return { inputs, runners, end: (id: string, result: Record<string, unknown> | Error) => ends.get(id)!(result) }
+}
+
+test('without a pairing it calls nobody. Within seconds of one it asks, first shortly and then with an open question, and says what it is', async () => {
+  const runId = await addTestRun(t.store, 'finance', { releaseId: 'finance-refunds-1.0.0' })
+  await t.store.inArea('sales', (tx) => addTrouble(tx, { code: 'connector.failed', about: { connector: 'Mail of Mia Chen' }, message: 'The mailbox mia.chen@example.com is full.', at: clock.now() }))
+  const one = program({ health: async () => ({ ready: false, parts: ['engine', 'A part of Mia Chen'] }) })
+  await pass(HOUR)
+  expect(studio.seen).toEqual([])
+  expect((await pair()).kind).toBe('paired')
+  await pass(5 * SECOND)
+  expect(one.said).toEqual([{ event: 'studio_connected', runtime: (await link())!.runtimeId }])
+  expect(studio.asked.map(({ wait }) => wait)).toEqual([false, true])
+  expect(studio.open).toBe(1)
+  expect(studio.asked[1]).toEqual({
+    link: 1, version: '1.2.3', takes: ['releases'], health: { ready: false, parts: ['engine'], troubles: [{ code: 'connector.failed', count: 1 }] },
+    areas: [{ id: 'finance', isTest: false, open: 1, active: [] }, { id: 'sales', isTest: true, open: 0, active: [] }],
+    releases: null, clockBehindMs: 0, busy: [], free: 4, wait: true,
+  })
+  expect((await link())!.heardAt).toEqual(clock.now())
+  // about one question in 25 seconds, and no more
+  studio.asked.length = 0
+  await pass(10 * MINUTE)
+  expect(studio.asked.length).toBe(24)
+  expect(JSON.stringify(studio.seen)).not.toMatch(/Mia|mia\.chen/)
+  expect(one.errors).toEqual([])
+  expect(runId).toBeString()
+})
+
+test('a day without Studio: nothing fails, it is said once an hour, few requests go out, and afterwards all numbers are there', async () => {
+  await pair()
+  const one = program()
+  await pass(MINUTE)
+  await count('2027-01-04T09:00:00Z')
+  studio.does = 'away'
+  studio.seen.length = 0
+  for (const hour of ['12', '20']) await count(`2027-01-04T${hour}:00:00Z`)
+  await pass(12 * HOUR)
+  await count('2027-01-05T06:00:00Z', 'invoices')
+  await pass(12 * HOUR)
+  expect(one.events().filter((event) => event === 'studio_away')).toHaveLength(24)
+  expect(one.said.find(({ event }) => event === 'studio_away')).toEqual({ event: 'studio_away', code: 'connection', awaySeconds: 0 })
+  // one a minute for the question, and one a minute for the numbers
+  expect(studio.seen.length).toBeLessThan(2 * 24 * 60 + 20)
+  expect(studio.days.size).toBe(0)
+  studio.does = 'work'
+  await pass(6 * MINUTE)
+  expect(one.said.at(-1)).toEqual({ event: 'studio_back', awaySeconds: expect.any(Number) })
+  expect([...studio.days.values()]).toEqual([
+    { day: '2027-01-04', area: 'finance', package: 'refunds', started: 3, done: 3, failed: 0, canceled: 0, overdue: 0, costUsd: '1.5' },
+    { day: '2027-01-05', area: 'finance', package: 'invoices', started: 1, done: 1, failed: 0, canceled: 0, overdue: 0, costUsd: '0.5' },
+  ])
+  expect(one.errors).toEqual([])
+  expect(await troubles('finance')).toEqual([])
+  // and they are not told again
+  studio.seen.length = 0
+  await pass(HOUR)
+  expect(studio.seen.filter(({ url }) => url.endsWith('/numbers'))).toEqual([])
+}, 60_000)
+
+test('more lines than one request takes go in several; of two programs only the one that counts tells; a new day is told within five minutes', async () => {
+  await pair()
+  program({}, { isTaken: false })
+  for (let i = 0; i < 3; i++) await t.store.inArea('finance', (tx) => addStudioCounts(tx, Array.from({ length: 800 }, (_, n) => ({ at: clock.now(), package: `p${i}-${n}`, started: 1, ended: null, costUsd: '0' }))))
+  await pass(10 * MINUTE)
+  expect(studio.days.size).toBe(0)
+  program()
+  await pass(SECOND)
+  expect(studio.seen.filter(({ url }) => url.endsWith('/numbers')).map(({ body }) => (JSON.parse(body) as { days: unknown[] }).days.length)).toEqual([1000, 1000, 400])
+  expect(studio.days.size).toBe(2400)
+  await count('2027-01-04T09:00:00Z')
+  await pass(5 * MINUTE)
+  expect(studio.days.get('2027-01-04 finance refunds')).toMatchObject({ started: 1 })
+})
+
+test('a key that was taken back: it is said once and stands in every area, no number goes out, and a new code connects it again at once', async () => {
+  await pair()
+  const one = program()
+  await count('2027-01-04T09:00:00Z')
+  await pass(6 * MINUTE)
+  const before = (await link())!
+  expect(studio.days.size).toBe(1)
+  // the open question ends with it
+  studio.takeKeyBack(before.runtimeId)
+  await pass(SECOND)
+  expect(one.said.at(-1)).toEqual({ event: 'studio_refused', code: 'runtime_unknown' })
+  expect((await link())!.refused).toBe('runtime_unknown')
+  for (const area of ['finance', 'sales']) expect(await troubles(area)).toMatchObject([{ code: 'studio.refused', message: expect.stringContaining('Agents work on.') }])
+  const refusedAt = (await link())!.refusedAt
+  studio.seen.length = 0
+  await count('2027-01-05T09:00:00Z')
+  await pass(HOUR)
+  expect(studio.seen.length).toBeGreaterThanOrEqual(11)
+  expect(studio.seen.length).toBeLessThanOrEqual(13)
+  expect(studio.seen.every(({ url }) => url.endsWith('/ask'))).toBe(true)
+  expect(one.events().filter((event) => event === 'studio_refused')).toHaveLength(1)
+  // since when, and not when it was asked last; and a refusal is no answer
+  const { refusedAt: since, heardAt } = (await link())!
+  expect([since, heardAt]).toEqual([refusedAt, before.heardAt])
+
+  studio.days.clear()
+  expect((await pair()).kind).toBe('paired')
+  await pass(5 * SECOND)
+  expect(one.said.at(-1)).toEqual({ event: 'studio_connected', runtime: (await link())!.runtimeId })
+  expect(await link()).toMatchObject({ refused: null, refusedAt: null })
+  expect((await link())!.publicKey).not.toBe(before.publicKey)
+  // the Studio of the new pairing has none of the numbers yet
+  await pass(5 * MINUTE)
+  expect(studio.days.size).toBe(2)
+  expect(one.errors).toEqual([])
+})
+
+test('another program was paired in its place there: the key is refused, and a new code connects it again too', async () => {
+  await pair()
+  const one = program()
+  await pass(10 * SECOND)
+  const { runtimeId } = (await link())!
+  studio.keys.set(runtimeId, newStudioKey().publicKey)
+  await pass(MINUTE)
+  expect(one.said.at(-1)).toEqual({ event: 'studio_refused', code: 'signature_invalid' })
+  expect((await pair()).kind).toBe('paired')
+  await pass(5 * SECOND)
+  expect(one.said.at(-1)).toMatchObject({ event: 'studio_connected' })
+})
+
+test('paired anew while numbers are on the way: the answer to the old key says nothing about what the new Studio has', async () => {
+  await pair()
+  await count('2027-01-04T09:00:00Z')
+  let isPairedAnew = false
+  program({
+    async fetch(url, init) {
+      const answer = await studio.fetch(url, init)
+      if (!String(url).endsWith('/numbers') || isPairedAnew) return answer
+      isPairedAnew = true
+      await counted(async () => {
+        await leaveStudio(t.store)
+        await pair()
+      })
+      return answer
+    },
+  })
+  const before = (await link())!.runtimeId
+  await pass(SECOND)
+  const after = (await link())!.runtimeId
+  expect(studio.seen.filter(({ url }) => url.endsWith('/numbers')).map(({ headers }) => headers['x-nexgile-runtime'])).toEqual([before, after])
+  expect(before).not.toBe(after)
+})
+
+test('Studio is turned off there: that is no trouble of anybody here, and the Runtime is back within five minutes after it', async () => {
+  await pair()
+  const one = program()
+  studio.does = (request) => (request.url.endsWith('/ask') ? Response.json({ error: { code: 'feature_disabled', message: 'x' } }, { status: 403 }) : null)
+  const before = await troubles('finance')
+  await pass(HOUR)
+  expect(one.said).toEqual([{ event: 'studio_refused', code: 'studio_off' }])
+  expect(await troubles('finance')).toEqual(before)
+  studio.does = 'work'
+  await pass(5 * MINUTE)
+  expect(one.said.at(-1)).toMatchObject({ event: 'studio_connected' })
+})
+
+test('the clock of this server is 10 minutes wrong: it works all the same, and an operator of every area reads it, once', async () => {
+  await pair()
+  studio.aheadMs = 10 * MINUTE
+  const one = program()
+  await pass(HOUR)
+  expect(one.said).toEqual([{ event: 'studio_connected', runtime: expect.any(String) }, { event: 'studio_clock_wrong', behindSeconds: 600 }])
+  for (const area of ['finance', 'sales']) {
+    const [clockTrouble] = (await troubles(area)).filter(({ code }) => code === 'studio.clock')
+    expect(clockTrouble!.message).toBe('The clock of this server is 10 minutes behind the clock of Studio. Times in the record, deadlines and schedules follow this clock. Put it right, for example with NTP. The connection with Studio works all the same.')
+  }
+  expect(studio.asked.at(-1)!.clockBehindMs).toBe(10 * MINUTE)
+  expect((await link())!.clockBehindMs).toBe(10 * MINUTE)
+  // somebody puts it right
+  studio.aheadMs = 0
+  await pass(MINUTE)
+  expect(studio.asked.at(-1)!.clockBehindMs).toBe(0)
+  expect((await link())!.clockBehindMs).toBe(0)
+  expect(one.said).toHaveLength(2)
+})
+
+test('an order comes at once to a question that is open, with its draft, and its result goes back', async () => {
+  await pair()
+  const work = runner()
+  const one = program({ runners: work.runners })
+  await pass(10 * SECOND)
+  expect(studio.asked.at(-1)!.takes).toEqual(['releases', 'try'])
+  const given = order()
+  studio.order(given)
+  await settle()
+  expect(work.inputs).toHaveLength(1)
+  expect(work.inputs[0]!.order).toEqual(given as OrderInput<'try'>['order'])
+  expect(DRAFT.ok && Buffer.compare(work.inputs[0]!.archive, DRAFT.archive)).toBe(0)
+  expect(studio.asked.at(-1)).toMatchObject({ busy: [given.id], free: 3 })
+  // it takes longer than Studio waits for a program that is gone
+  await pass(10 * MINUTE)
+  expect(work.inputs).toHaveLength(1)
+  work.end(given.id, { output: { amount: 40 } })
+  await settle()
+  expect(studio.answers.get(given.id)).toEqual([{ result: { output: { amount: 40 } } }])
+  expect(one.said.slice(1)).toEqual([{ event: 'studio_order_taken', order: given.id, kind: 'try', area: 'sales' }, { event: 'studio_order_answered', order: given.id, answer: 'done' }])
+  await pass(MINUTE)
+  expect(studio.asked.at(-1)).toMatchObject({ busy: [], free: 4 })
+  expect(one.errors).toEqual([])
+})
+
+test('two programs ask at the same moment: each order is done once, and each program takes four at most and the next as soon as one ends', async () => {
+  await pair()
+  const [a, b] = [runner(), runner()]
+  program({ runners: a.runners })
+  program({ runners: b.runners }, { isTaken: false })
+  await pass(10 * SECOND)
+  expect(studio.open).toBe(2)
+  const given = Array.from({ length: 10 }, () => studio.order(order()))
+  await settle()
+  expect([a.inputs.length, b.inputs.length]).toEqual([4, 4])
+  // no time passes: the program that is full had an open question, and it asks anew when it can take one more
+  a.end(a.inputs[0]!.order.id, {})
+  await settle()
+  expect([a.inputs.length, b.inputs.length]).toEqual([5, 4])
+  b.end(b.inputs[0]!.order.id, {})
+  await settle()
+  const done = [...a.inputs, ...b.inputs].map(({ order: { id } }) => id)
+  expect(done.toSorted()).toEqual(given.toSorted())
+  for (const { order: { id } } of a.inputs.slice(1)) a.end(id, {})
+  for (const { order: { id } } of b.inputs.slice(1)) b.end(id, {})
+  await settle()
+  expect([...studio.answers.values()].map((answers) => answers.length)).toEqual(Array(10).fill(1))
+})
+
+test('the program stops while an order is at work: what ends in time is still answered, and the rest is given to the next program', async () => {
+  await pair()
+  const [a, b] = [runner(), runner()]
+  const one = program({ runners: a.runners })
+  await pass(10 * SECOND)
+  const [quick, slow] = [studio.order(order()), studio.order(order())]
+  await settle()
+  expect(a.inputs).toHaveLength(2)
+  let isStopped = false
+  const stopping = one.link.stop(new Date(clock.now().getTime() + 20 * SECOND)).then(() => (isStopped = true))
+  const late = studio.order(order())
+  await pass(10 * SECOND)
+  a.end(quick, { output: 1 })
+  await settle()
+  expect(studio.answers.get(quick)).toEqual([{ result: { output: 1 } }])
+  expect(a.inputs[1]!.leaving.aborted).toBe(false)
+  expect(isStopped).toBe(false)
+  await pass(10 * SECOND)
+  await stopping
+  expect(a.inputs[1]!.leaving.aborted).toBe(true)
+  expect(a.inputs[1]!.stopped.aborted).toBe(false)
+  // it took nothing new, and it answered nothing for what it left
+  expect(a.inputs).toHaveLength(2)
+  expect(studio.answers.size).toBe(1)
+  expect(one.errors).toEqual([])
+
+  program({ runners: b.runners })
+  await pass(2 * MINUTE)
+  expect(b.inputs.map(({ order: { id } }) => id).toSorted()).toEqual([slow, late].toSorted())
+  b.end(slow, { output: 2 })
+  await settle()
+  expect(studio.answers.get(slow)).toEqual([{ result: { output: 2 } }])
+})
+
+test('stop is quick when nothing is at work, also while Studio is away or a question is open', async () => {
+  await pair()
+  const later = () => new Date(clock.now().getTime() + HOUR)
+  const one = program()
+  await pass(10 * SECOND)
+  expect(studio.open).toBe(1)
+  await one.link.stop(later())
+  expect(studio.open).toBe(0)
+  studio.does = 'away'
+  const two = program()
+  await pass(10 * SECOND)
+  await two.link.stop(later())
+  const seen = studio.seen.length
+  await pass(HOUR)
+  expect(studio.seen.length).toBe(seen)
+})
+
+test('nobody waits for the order any more: its work ends, and nothing is answered', async () => {
+  await pair()
+  const work = runner()
+  const one = program({ runners: work.runners })
+  await pass(10 * SECOND)
+  const [stopped, other] = [studio.order(order()), studio.order(order())]
+  await settle()
+  studio.stopOrder(stopped)
+  await settle()
+  expect(work.inputs.map(({ order: { id }, stopped: signal }) => [id, signal.aborted])).toEqual([[stopped, true], [other, false]])
+  expect(one.said.at(-1)).toEqual({ event: 'studio_order_stopped', order: stopped })
+  await pass(MINUTE)
+  expect(studio.answers.size).toBe(0)
+  expect(studio.asked.at(-1)).toMatchObject({ busy: [other], free: 3 })
+  expect(one.errors).toEqual([])
+})
+
+test('an answer that does not arrive goes again until Studio has it, and the work is not done twice meanwhile', async () => {
+  await pair()
+  const work = runner()
+  const one = program({ runners: work.runners })
+  await pass(10 * SECOND)
+  const id = studio.order(order())
+  await settle()
+  studio.does = 'away'
+  work.end(id, { output: 'x' })
+  // the time that Studio gives the program ends in between, so Studio would give the order to somebody again
+  await pass(5 * MINUTE)
+  expect(studio.answers.size).toBe(0)
+  studio.does = 'work'
+  await pass(MINUTE)
+  expect(studio.answers.get(id)).toEqual([{ result: { output: 'x' } }])
+  expect(work.inputs).toHaveLength(1)
+  // the key is taken back while one is at work: its answer is for nobody, and that is no error of this program
+  const late = studio.order(order())
+  await settle()
+  studio.takeKeyBack((await link())!.runtimeId)
+  await settle()
+  work.end(late, {})
+  await pass(MINUTE)
+  expect(studio.answers.has(late)).toBe(false)
+  expect(one.errors).toEqual([])
+})
+
+test('an order that comes again while it is at work is not begun again, and one whose draft is gone meanwhile is left alone', async () => {
+  await pair()
+  const work = runner()
+  const one = program({ runners: work.runners })
+  await pass(10 * SECOND)
+  const [twice, gone] = [order(), order()]
+  let isGiven = true
+  studio.does = ({ url }) => {
+    if (url.endsWith(`${gone.id}/package`)) return Response.json({ error: { code: 'not_found', message: 'x' } }, { status: 404 })
+    if (url.endsWith('/package')) return new Response(new Uint8Array([1]))
+    return url.endsWith('/ask') && isGiven ? Response.json({ orders: [twice, gone], stopped: [], releases: null }) : null
+  }
+  studio.seen.length = 0
+  await pass(MINUTE)
+  isGiven = false
+  // a Studio that has something new without an end is asked once a second, and not as fast as the machine can
+  expect(studio.seen.filter(({ url }) => url.endsWith('/ask')).length).toBeWithin(60, 100)
+  expect(work.inputs.map(({ order: { id } }) => id)).toEqual([twice.id])
+  expect(one.errors).toEqual([])
+  expect(studio.answers.size).toBe(0)
+})
+
+test('the settings of the Runtime decide what is done, whatever Studio gives: nothing is fetched, nothing runs, and the person reads why', async () => {
+  await pair()
+  const work = runner()
+  const one = program({ runners: work.runners })
+  await pass(10 * SECOND)
+  const real = studio.order(order('finance'))
+  const unknown = studio.order(order('hr'))
+  await settle()
+  expect(studio.answers.get(real)).toEqual([{ failed: 'area_not_for_tests', message: 'The area "finance" is for real work. A draft runs only in one that the settings mark with "forTests".' }])
+  expect(studio.answers.get(unknown)).toEqual([{ failed: 'area_unknown', message: 'This Runtime has no area "hr".' }])
+  // a Studio that gives what nobody takes, what nobody knows, and what has no id
+  const [tests, newer] = [crypto.randomUUID(), crypto.randomUUID()]
+  let given = [{ do: 'tests', id: tests, link: 1, area: 'sales', tests: null, times: 1 }, { do: 'activate', id: newer, link: 9 }, { do: 'try' }, null] as unknown[]
+  const answered: Record<string, unknown> = {}
+  studio.does = ({ url, body }) => {
+    const id = /orders\/([^/]+)\/answer$/.exec(url)?.[1]
+    if (id) answered[id] = JSON.parse(body)
+    if (id) return new Response(null, { status: 204 })
+    if (!url.endsWith('/ask')) return null
+    const orders = given
+    given = []
+    return orders.length === 0 ? null : Response.json({ orders, stopped: [], releases: null })
+  }
+  await pass(MINUTE)
+  expect(answered).toEqual({
+    [tests]: { failed: 'not_allowed', message: 'The settings of this Runtime do not take "tests" from Studio.' },
+    [newer]: { failed: 'not_understood', message: 'This Runtime does not know what this order means. Install a newer version of it.' },
+  })
+  expect(work.inputs).toEqual([])
+  expect(studio.seen.filter(({ url }) => url.endsWith('/package'))).toEqual([])
+  expect(one.errors).toEqual([])
+})
+
+test('what goes wrong in an order: the person reads the words of the part that ran it, and of any other error only that there was one', async () => {
+  await pair()
+  const work = runner()
+  const one = program({ runners: work.runners })
+  await pass(10 * SECOND)
+  const answerOf = async (result: Record<string, unknown> | Error) => {
+    const id = studio.order(order())
+    await settle()
+    work.end(id, result)
+    await settle()
+    return studio.answers.get(id)?.[0]
+  }
+  expect(await answerOf(new OrderFailed('package_refused', 'x'.repeat(5000)))).toEqual({ failed: 'package_refused', message: 'x'.repeat(2000) })
+  expect(one.errors).toEqual([])
+  const secret = new Error('postgres://nexgile:secret@db/agents')
+  expect(await answerOf(secret)).toEqual({ failed: 'could_not_run', message: 'The Runtime could not do it. The log of the Runtime names the order and the kind of the error.' })
+  expect(one.errors).toEqual([secret])
+  expect(await answerOf({ output: 'y'.repeat(STUDIO_LINK_LIMITS.resultBytes) })).toEqual({ failed: 'could_not_run', message: 'It ran, but its result has 17 MB, and at most 16 MB can be shown.' })
+})
+
+test('something on the way cuts long questions: short ones take their place, orders come within seconds, and nobody hears that Studio is away', async () => {
+  await pair()
+  const work = runner()
+  studio.cutsAfterMs = 12 * SECOND
+  const one = program({ runners: work.runners })
+  await pass(5 * MINUTE)
+  expect(studio.asked.slice(-10).every(({ wait }) => !wait)).toBe(true)
+  studio.order(order())
+  await pass(10 * SECOND)
+  expect(work.inputs).toHaveLength(1)
+  expect(one.events()).toEqual(['studio_connected', 'studio_order_taken'])
+  // it was repaired: after a while a long one is tried again
+  studio.cutsAfterMs = Number.POSITIVE_INFINITY
+  await pass(10 * MINUTE)
+  expect(studio.asked.at(-1)!.wait).toBe(true)
+  studio.asked.length = 0
+  await pass(10 * MINUTE)
+  expect(studio.asked.length).toBeLessThan(26)
+})
+
+test('the list of releases is kept, and comes again only when it changed', async () => {
+  await pair()
+  const one = program()
+  const release = { package: 'refunds', version: '1.4.0', digest: 'a'.repeat(64), file: { digest: 'b'.repeat(64), bytes: 10 }, state: 'published' as const }
+  await pass(10 * SECOND)
+  studio.publish([release])
+  await settle()
+  expect(await t.store.asAdministrator(getStudioReleases)).toEqual({ digest: studio.releases.digest, releases: [release] })
+  await pass(MINUTE)
+  expect(studio.asked.at(-1)!.releases).toBe(studio.releases.digest)
+  expect(one.events().filter((event) => event === 'studio_releases')).toHaveLength(1)
+  studio.publish([])
+  await settle()
+  expect(await t.store.asAdministrator(getStudioReleases)).toMatchObject({ releases: [] })
+  // one whose settings take no releases hears of none
+  await one.link.stop(clock.now())
+  studio.publish([release])
+  program({ takes: [] })
+  await pass(MINUTE)
+  expect(studio.asked.at(-1)).toMatchObject({ takes: [], releases: null })
+  expect(await t.store.asAdministrator(getStudioReleases)).toMatchObject({ releases: [] })
+})
+
+test('the database is away, or another page answers in the place of Studio: it goes on when that is over, and follows no redirect', async () => {
+  await pair()
+  const one = program()
+  await pass(10 * SECOND)
+  broken = new Error('made-up: no database')
+  await pass(10 * MINUTE)
+  expect(one.errors.length).toBeGreaterThan(0)
+  expect(one.errors.length).toBeLessThan(40)
+  broken = null
+  studio.does = 302
+  await pass(HOUR)
+  expect(one.said.at(-1)).toMatchObject({ event: 'studio_away', code: 'http_302' })
+  expect(studio.seen.every(({ url }) => url.startsWith(address))).toBe(true)
+  studio.does = () => new Response('<html>Please sign in to the network</html>')
+  await pass(HOUR)
+  expect(one.said.at(-1)).toMatchObject({ event: 'studio_away', code: 'not_studio' })
+  studio.does = 'work'
+  await pass(2 * MINUTE)
+  expect(one.said.at(-1)).toMatchObject({ event: 'studio_back' })
+})
+
+test('a Runtime belongs to one organisation: a second code is refused and stays good, and after `leave` the program calls nobody', async () => {
+  const [first, second] = [await pair(), await pair()]
+  expect(first).toMatchObject({ kind: 'paired', link: { organization: 'Acme GmbH', name: 'Plant Nürnberg' } })
+  expect(second).toMatchObject({ kind: 'there_is_one', link: { organization: 'Acme GmbH' } })
+  expect(studio.codes.size).toBe(2)
+  const row = (await link())!
+  // the private key lies there encrypted: 32 bytes of it, and what the encryption adds
+  expect(row.privateKey.length).toBeGreaterThan(43)
+  const one = program()
+  await pass(10 * SECOND)
+  await leaveStudio(t.store)
+  await pass(MINUTE)
+  const seen = studio.seen.length
+  await pass(HOUR)
+  expect(studio.seen.length).toBe(seen)
+  expect(one.errors).toEqual([])
+  expect(await leaveStudio(t.store)).toBeNull()
+  // two people type a code at the same moment: one of them is told that there is a connection already
+  expect((await Promise.all([pair(), pair()])).map(({ kind }) => kind).toSorted()).toEqual(['paired', 'there_is_one'])
+  // with another key in the settings, the key of the connection cannot be read: nothing goes out, and the log says it
+  const { link: other, errors, said } = program({ keys: { current: 'test', keys: new Map([['test', new Uint8Array(32).fill(8)]]) } })
+  await pass(MINUTE)
+  expect(errors[0]).toMatchObject({ name: 'SecretUnreadable' })
+  expect(said).toEqual([])
+  await other.stop(clock.now())
+})

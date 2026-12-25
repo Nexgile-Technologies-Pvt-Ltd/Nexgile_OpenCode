@@ -1,0 +1,31 @@
+/** The numbers of each day (STU-12): counted from the events of the record, once each, and told when Studio is there. */
+import { addStudioCounts, type RunEventRow, type StudioCount } from '../store/index.ts'
+import type { Receiver } from '../telemetry/index.ts'
+import { byRun } from '../telemetry/past.ts'
+
+/** The fields without personal data. What came out of a run is not among them, so they are never so many that they lie elsewhere. */
+const saidOf = ({ details }: RunEventRow) => (details && 'inline' in details ? details.inline : {}) as { result?: StudioCount['ended']; costUsd?: string | null }
+
+/** Counts what the runs did. Nothing goes out here. */
+export function dayCounter(): Receiver {
+  return {
+    name: 'studio',
+    async send(_area, events, had) {
+      const counts: StudioCount[] = []
+      for (const { run, events: ofRun } of byRun(events)) {
+        // what people try out is no work
+        if (run.isTest) continue
+        // a run that a run started is a part of it: its models cost something, and it is no other piece of work
+        const isWork = run.parentRunId === null
+        for (const event of ofRun) {
+          const said = saidOf(event)
+          const count: StudioCount = { at: event.at, package: run.package, started: 0, ended: null, costUsd: '0' }
+          if (event.type === 'model.called') counts.push({ ...count, costUsd: said.costUsd ?? '0' })
+          else if (event.type === 'run.started' && isWork) counts.push({ ...count, started: 1 })
+          else if (event.type === 'run.finished' && isWork) counts.push({ ...count, ended: said.result ?? null })
+        }
+      }
+      await had(events, (tx) => addStudioCounts(tx, counts))
+    },
+  }
+}

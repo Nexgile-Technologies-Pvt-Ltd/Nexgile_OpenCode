@@ -15,6 +15,7 @@ import { readRuntimeKeys, type RuntimeKeys } from '@nexgile/agent-runtime/record
 import { secretServicesSettings, type SecretServicesSettings } from '@nexgile/agent-runtime/secrets'
 import { assertAreaId } from '@nexgile/agent-runtime/store'
 import { isPublicKey, type TrustedKey } from '@nexgile/agent-spec/release'
+import { STUDIO_LINK_TAKES, type StudioLinkTakes } from '@nexgile/agent-spec/studio-link'
 import { isMap, isScalar, LineCounter, parseDocument, type Document } from 'yaml'
 import { z } from 'zod'
 import { connectionsSchema, type ConnectionSettings } from './connectors-part.ts'
@@ -40,7 +41,7 @@ export interface AreaSettings {
   connections: ConnectionSettings[]
   /** A folder whose releases are installed by themselves. Null: they come through the API alone. */
   releasesFolder: string | null
-  /** An area for trying things out: it also takes a release without a test report. */
+  /** An area for trying things out: it also takes a release without a test report, and drafts from Studio when `studio.orders` has them. */
   forTests: boolean
   /** By role: one of the five of the Runtime, or a role that a package names. */
   roles: Record<string, RoleHolders>
@@ -95,8 +96,8 @@ export interface Settings {
   signIn: SignInSettings
   /** Null: nobody gets an email. The inbox shows everything all the same. */
   mail: MailSettings | null
-  /** Nexgile Studio, where releases come from. Null: packages are installed as files. */
-  studio: { address: string } | null
+  /** Nexgile Studio, and what it may order here: the list of releases, one try of a draft, the tests of a draft. Null: the Runtime calls nobody. */
+  studio: { address: string; orders: StudioLinkTakes[] } | null
   /** The keys whose signature makes a release one that may run here, also those that are revoked. */
   releases: { keys: TrustedKey[] }
   telemetry: TelemetrySettings
@@ -335,7 +336,13 @@ function schemas({ folder, env }: SettingsSource) {
       })
       .nullish()
       .transform((v): MailSettings | null => (!v ? null : v.smtp ? { kind: 'smtp', ...v.smtp } : { kind: 'folder', folder: v.folder! })),
-    studio: z.strictObject({ address: Web.transform((v) => v.replace(/\/+$/, '')) }).nullish().transform((v) => v ?? null),
+    studio: z
+      .strictObject({
+        address: Web.transform((v) => v.replace(/\/+$/, '')),
+        orders: z.array(z.enum(STUDIO_LINK_TAKES, { error: `is no order of Studio. Possible are ${STUDIO_LINK_TAKES.join(', ')}` })).max(10).default(['releases']).transform((orders) => [...new Set(orders)]),
+      })
+      .nullish()
+      .transform((v) => v ?? null),
     releases: z
       .strictObject({ keys: z.array(trustedKey).max(100).default([]).refine((keys) => new Set(keys.map(({ name }) => name)).size === keys.length, 'has two keys with the same name') })
       .nullish()

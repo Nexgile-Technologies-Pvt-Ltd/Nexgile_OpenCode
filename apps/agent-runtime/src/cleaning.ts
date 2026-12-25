@@ -3,7 +3,7 @@
  * Several programs may do it at the same time; what one has deleted, another does not find.
  */
 import type { Clock } from '@nexgile/agent-runtime/contracts'
-import { deleteOldGroupRoles, deleteOldSignIns, deleteOldTriggerEvents, deleteOldTroubles, type Store } from '@nexgile/agent-runtime/store'
+import { deleteOldGroupRoles, deleteOldSignIns, deleteOldStudioDays, deleteOldTriggerEvents, deleteOldTroubles, type Store } from '@nexgile/agent-runtime/store'
 import { errorWords, type Log } from './log.ts'
 import type { Part } from './parts.ts'
 import type { Settings } from './settings.ts'
@@ -21,6 +21,8 @@ const KEEP_GROUP_ROLES_MS = 90 * DAY
 const KEEP_TROUBLES_MS = 90 * DAY
 /** The names that senders gave to their events and requests. When one comes again later than this, the key of its case still holds it back for as long as the workflow says. */
 const KEEP_EVENT_NAMES_MS = 30 * DAY
+/** The numbers of a day for Studio, which shows no older ones. */
+const KEEP_STUDIO_DAYS_MS = 400 * DAY
 
 export function cleaning({ settings, store, clock, log }: { settings: Settings; store: Store; clock: Clock; log: Log }): Part {
   const stopped = new AbortController()
@@ -28,7 +30,7 @@ export function cleaning({ settings, store, clock, log }: { settings: Settings; 
 
   const clean = async (): Promise<Record<string, number>> => {
     const before = (ms: number) => new Date(clock.now().getTime() - ms)
-    const done = await store.asAdministrator(async (tx) => ({ sessions: await deleteOldSignIns(tx, before(KEEP_SESSIONS_MS)), roles: await deleteOldGroupRoles(tx, before(KEEP_GROUP_ROLES_MS)) }), 'cleaning')
+    const done = await store.asAdministrator(async (tx) => ({ sessions: await deleteOldSignIns(tx, before(KEEP_SESSIONS_MS)), roles: await deleteOldGroupRoles(tx, before(KEEP_GROUP_ROLES_MS)), studioDays: await deleteOldStudioDays(tx, before(KEEP_STUDIO_DAYS_MS).toISOString().slice(0, 10)) }), 'cleaning')
     let troubles = 0
     let eventNames = 0
     for (const { id } of settings.areas) {

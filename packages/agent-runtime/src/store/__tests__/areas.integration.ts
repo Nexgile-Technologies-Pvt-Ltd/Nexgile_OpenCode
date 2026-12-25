@@ -51,6 +51,15 @@ const OVER_ALL_AREAS: Record<string, string> = {
   deleteOldUnsent: 'as putReceivers',
   countUnsent: 'what waits is a matter of the installation',
   areasWithStarts: 'says in which areas a schedule or an event waits',
+  getStudioLink: 'a Runtime is paired with Studio once, for all areas',
+  addStudioLink: 'as getStudioLink',
+  deleteStudioLink: 'as getStudioLink',
+  noteStudioAnswer: 'as getStudioLink',
+  putStudioReleases: 'the releases of the organisation, which every area may install',
+  getStudioReleases: 'as putStudioReleases',
+  listUntoldDays: 'the numbers of all areas go to Studio in one request',
+  markDaysTold: 'as listUntoldDays',
+  deleteOldStudioDays: 'cleaning up',
 }
 
 const at = new Date('2026-12-04T10:00:00Z')
@@ -77,6 +86,8 @@ const NEW_EVENT = { at, type: 'run.started', v: 1, actor: { kind: 'system' }, re
  */
 const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; answer: unknown }> = {
   getArea: { call: (tx) => store.getArea(tx).then((area) => area?.id), answer: 'finance' },
+  addStudioCounts: { call: (tx) => store.addStudioCounts(tx, [{ at, package: 'refunds', started: 1, ended: 'failed', costUsd: '2' }]), answer: undefined },
+  readStudioArea: { call: (tx) => store.readStudioArea(tx), answer: { open: 0, active: [], troubles: {} } },
   getTraceContent: { call: (tx) => store.getTraceContent(tx), answer: null },
   setTraceContent: { call: (tx) => store.setTraceContent(tx, { from: at, until: new Date('2030-01-01') }), answer: undefined },
   // runs.ts
@@ -382,6 +393,7 @@ beforeAll(async () => {
     await store.addObservation(tx, { id: 'seen', runId, tool: { kind: 'read', id: 'get-invoice' }, input: { id: 7 }, forPerson: null, at, version: '3', digest: 'd', kept: { digest: 'd', size: 1, keyId: 'k1', until: at } })
     await store.hideValues(tx, { caseId: 'case-of-sales', tag: 'ccccc', values: [{ kind: 'card', digests: ['digest'], ciphertext: new Uint8Array([1]), keyId: 'k1' }], at })
     await store.addEventCounts(tx, [COUNT])
+    await store.addStudioCounts(tx, [{ at, package: 'refunds', started: 1, ended: 'done', costUsd: '1' }])
     await store.putEventWait(tx, { runId, step: 'wait', event: 'paid', key: 'R-1', until: at, at })
     await store.setEntryState(tx, { package: 'refunds', entry: 'invoice', digest: 'd1', state: 'approved', at })
     await store.putToolVersion(tx, { connection: 'service-desk', tool: 'pay', digest: TOOL.new, definition: { name: 'pay' }, at })
@@ -453,7 +465,7 @@ describe('no function reaches a row of another area', () => {
       await t.store.inArea('finance', (tx) => call(tx, ids)).catch(() => {})
       expect(await rowsOfSales()).toEqual(before)
       await owner`update areas set event_count = 0, event_digest = null where id = 'finance'`
-      for (const table of ['event_counts', 'tool_changes', 'tool_looks', 'tool_versions', 'stopped_runs', 'event_waits', 'record_list_runs', 'record_lists', 'troubles', 'notices', 'hidden_values', 'case_signs', 'area_events', 'connections', 'secrets', 'entry_states', 'stops', 'triggers', 'area_roles', 'access_keys', 'active_releases', 'run_steps', 'runs', 'cases', 'releases']) await owner.unsafe(`delete from ${table} where area_id = 'finance'`)
+      for (const table of ['studio_days', 'event_counts', 'tool_changes', 'tool_looks', 'tool_versions', 'stopped_runs', 'event_waits', 'record_list_runs', 'record_lists', 'troubles', 'notices', 'hidden_values', 'case_signs', 'area_events', 'connections', 'secrets', 'entry_states', 'stops', 'triggers', 'area_roles', 'access_keys', 'active_releases', 'run_steps', 'runs', 'cases', 'releases']) await owner.unsafe(`delete from ${table} where area_id = 'finance'`)
     })
   }
 
@@ -480,6 +492,7 @@ describe('no function reaches a row of another area', () => {
       expect(await store.readAreaStanding(tx, new Date(at.getTime() + 60_000))).toEqual({
         runs: { running: 1 }, approvals: { waiting: 1, oldest: 60 }, questions: { waiting: 1, oldest: 60 }, unknownActions: { open: 0, oldest: null }, troubles: { 'model.gone': 1 }, scheduleLate: 60, sinceWatch: 60,
       })
+      expect(await store.readStudioArea(tx)).toEqual({ open: 1, active: [{ package: 'refunds', version: '1.0.0', digest: expect.any(String) }], troubles: { 'model.gone': 1 } })
       expect((await store.getHiddenValues(tx, 'case-of-sales', [{ kind: 'card', number: 1 }])).map((x) => x.tag)).toEqual(['ccccc'])
       expect((await store.listTriggers(tx)).map((x) => x.id)).toEqual(['daily', 'form'])
       const operator = { personId: PERSON, who: ['operator'] }

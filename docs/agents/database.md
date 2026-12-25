@@ -39,7 +39,7 @@ Copy the database before each update.
 
 ## Areas
 
-An area is a part of the company with its own agents, people, connections and limits, such as Finance. Every table except `people`, `sign_ins`, `program_versions` and `schema_migrations` has the area in each row, and two walls keep the areas apart:
+An area is a part of the company with its own agents, people, connections and limits, such as Finance. Every table except `people`, `sign_ins`, `receivers`, `studio_link`, `program_versions` and `schema_migrations` has the area in each row, and two walls keep the areas apart:
 
 1. Every function of the store works in a transaction of one area and names the area in its query. The functions over all areas are in one file, `admin.ts`.
 2. PostgreSQL shows a transaction only the rows of its area (row-level security on the setting `agent_runtime.area_id`). A query that forgets the area finds nothing. A row cannot point to a row of another area, because each foreign key holds the area too.
@@ -69,6 +69,8 @@ An area is a part of the company with its own agents, people, connections and li
 | `run_events` | The [record](record.md) of a run: what happened, in order, each with the digest of the event before it | Program, **only added** | With their run |
 | `area_events` | The record of the area: activations, roles, keys, stops | Program, **only added** | Always |
 | `receivers`, `unsent_events` | The customer's systems that hear of events ([telemetry](telemetry.md)), and which event each of them has not had yet. Only numbers, never a content | Program, a trigger with each event | Until the receiver has the event |
+| `studio_link` | The connection with Nexgile Studio ([connect-studio](connect-studio.md)): the name that the Runtime has there, its key (encrypted), when Studio answered last, and the list of the organisation's releases | `studio pair`, program | Until `studio leave` |
+| `studio_days` | The numbers for Studio: how many runs each package had in an area on a day, how they ended, what the models cost, and whether Studio has them. No content | Program | 400 days |
 | `event_counts` | The numbers for the customer's collector ([telemetry](telemetry.md#numbers)): how many of what there were. Names of the package and codes, never a content | Program | Always |
 | `record_lists`, `record_list_runs` | Once an hour a signed list of the last event of each run that changed, and of the area's record. The key that signs is never in this database | Program, **only added** | Always |
 | `action_attempts` | The ledger: each action in a business system, its key, its state, its proof | Gateway | Its values with their run. The key stays, so that no action is ever done a second time |

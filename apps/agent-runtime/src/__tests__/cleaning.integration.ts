@@ -1,6 +1,6 @@
 /** What the program deletes by itself, once a day. */
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { addTrouble, listTroubles, noteTrouble, rolesInAreas, setGroupRoles } from '@nexgile/agent-runtime/store'
+import { addStudioCounts, addTrouble, listTroubles, listUntoldDays, noteTrouble, rolesInAreas, setGroupRoles } from '@nexgile/agent-runtime/store'
 import { ManualClock, until } from '@nexgile/agent-runtime/testing'
 import { cleaning } from '../cleaning.ts'
 import type { Program } from '../program.ts'
@@ -29,7 +29,7 @@ async function pass(days: number): Promise<void> {
   }
 }
 
-test('sessions 30 days after their end, roles of groups after 90 days without the person, problems 90 days after somebody took note', async () => {
+test('sessions 30 days after their end, roles of groups after 90 days without the person, problems 90 days after somebody took note, numbers for Studio after 400 days', async () => {
   const { store } = program.runtime
   await until('it has cleaned at the start', () => cleaned().length === 1)
   const at = clock.now()
@@ -44,14 +44,18 @@ test('sessions 30 days after their end, roles of groups after 90 days without th
     await noteTrouble(tx, one.id, { by: here.id, at, times: 1 })
     return [one.id, two.id]
   })
+  await store.inArea('finance', (tx) => addStudioCounts(tx, [370, 0].map((days) => ({ at: new Date(at.getTime() - days * DAY), package: 'refunds', started: 1, ended: null, costUsd: '0' }))))
+  const studioDays = () => store.asAdministrator(async (tx) => (await listUntoldDays(tx, 10)).map(({ day }) => day))
   const sessions = async () => (await t.owner`select person_id from sign_ins order by 1`).map((row: { person_id: string }) => row.person_id)
   const roles = (id: string) => store.asAdministrator(async (tx) => (await rolesInAreas(tx, id)).map(({ role }) => role).sort())
   const troubles = () => store.inArea('finance', async (tx) => (await listTroubles(tx, { withNoted: true })).map(({ id }) => id).sort())
 
   await pass(30)
   expect(await sessions()).toEqual([gone.id, here.id].sort())
+  expect(await studioDays()).toEqual(['2025-12-30', '2027-01-04'])
   await pass(2)
   expect(await sessions()).toEqual([here.id])
+  expect(await studioDays()).toEqual(['2027-01-04'])
   await pass(57)
   expect((await call(program, here, 'GET', '/api/v1/me')).status).toBe(200)
   expect(await roles(gone.id)).toEqual(['approver', 'auditor'])

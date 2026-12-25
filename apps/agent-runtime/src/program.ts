@@ -25,6 +25,7 @@ import { createModels, openOutside, type Environment } from './models-part.ts'
 import { startParts, STOP_MS, stopParts, type Part } from './parts.ts'
 import { recordPart } from './record-part.ts'
 import { createReleases, releasesPart } from './releases-part.ts'
+import { readiness } from './routes/health.ts'
 import { ROUTES } from './routes/index.ts'
 import type { Runtime } from './runtime.ts'
 import { SessionChecks } from './sign-in/checks.ts'
@@ -33,6 +34,7 @@ import { sessionCaller } from './sign-in/session.ts'
 import { SettingsError, type ObjectSettings, type Settings } from './settings.ts'
 import { createStarts } from './starts-part.ts'
 import { createSwitches } from './stops-part.ts'
+import { createStudio, studioPart } from './studio-part.ts'
 import { telemetryPart } from './telemetry-part.ts'
 import { VERSION } from './version.ts'
 
@@ -56,7 +58,7 @@ export interface ProgramOptions {
   consoleFolder?: string
 }
 
-export type PartsBase = Pick<Runtime, 'settings' | 'store' | 'record' | 'engine' | 'approvals' | 'questions' | 'content' | 'stops' | 'releases' | 'network' | 'models' | 'workflows' | 'log' | 'clock'> & {
+export type PartsBase = Pick<Runtime, 'settings' | 'store' | 'record' | 'engine' | 'approvals' | 'questions' | 'content' | 'stops' | 'releases' | 'network' | 'models' | 'workflows' | 'studio' | 'log' | 'clock'> & {
   inbox: Part
   recordKeeper: Part
   actions: Part
@@ -70,7 +72,10 @@ export type PartsBase = Pick<Runtime, 'settings' | 'store' | 'record' | 'engine'
  * What works by itself, in the order in which it starts. The systems that hear of events come before anything that makes one. The releases
  * come before the engine, which lets open runs go on: by then it is known whose key is trusted no more.
  */
-const partsOf = (base: PartsBase): Part[] => [telemetryPart(base), releasesPart(base), base.actions, enginePart(base.engine, base.clock), base.inbox, base.stopKeeper, base.startKeeper, base.recordKeeper, cleaning(base)]
+function partsOf(base: PartsBase): Part[] {
+  const telemetry = telemetryPart(base)
+  return [telemetry, releasesPart(base), base.actions, enginePart(base.engine, base.clock), base.inbox, base.stopKeeper, base.startKeeper, base.recordKeeper, ...(base.studio ? [studioPart(base.studio, telemetry)] : []), cleaning(base)]
+}
 
 export interface Program {
   readonly runtime: Runtime
@@ -156,14 +161,21 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const workflows = connectInterpreter({ settings, store, record, engine, gateway, approvals, questions, content, models, stops, releases, clock })
     const { part: stopKeeper, switches } = createSwitches({ store, record, engine, workflows, clock, log })
     const { part: startKeeper, starts } = createStarts({ store, releases, content, engine, workflows, clock, log })
+    const studio = createStudio({
+      settings, store, network, clock, log,
+      async health() {
+        const { ready, parts: states } = await readiness(runtime)
+        return { ready, parts: Object.entries(states).filter(([, state]) => state !== 'ok').map(([name]) => name) }
+      },
+    })
     const { origin, path } = settings.address
     const service = new SignInService(settings.signIn, { clock, fetch: options.fetch ?? network.fetch, redirectUri: `${origin}${path}/sign-in/callback` })
     const checks = new SessionChecks({ settings, store, clock, log, service })
     const copies = settings.record.copies && objectsOf(settings.record.copies)
     const recordKeeper = recordPart({ settings, store, engine, log, clock }, copies)
     const recordCheck = { store, verifier: createRecordVerifier(signersOf(settings.encryptionKeys).map(({ publicKey }) => publicKey)), ...(copies ? { copies } : {}) }
-    const parts = [...(options.parts ?? partsOf)({ settings, store, record, engine, approvals, questions, content, stops, releases, network, models, workflows, inbox, recordKeeper, actions, stopKeeper, startKeeper, programId, log, clock }), checks]
-    const runtime: Runtime = { settings, store, record, recordCheck, engine, secrets, connectors, gateway, ledger, approvals, questions, content, stops, switches, releases, network, models, starts, workflows, signIn: { service, checks }, clock, log, version: VERSION, parts, stopping: false }
+    const parts = [...(options.parts ?? partsOf)({ settings, store, record, engine, approvals, questions, content, stops, releases, network, models, workflows, studio, inbox, recordKeeper, actions, stopKeeper, startKeeper, programId, log, clock }), checks]
+    const runtime: Runtime = { settings, store, record, recordCheck, engine, secrets, connectors, gateway, ledger, approvals, questions, content, stops, switches, releases, network, models, starts, workflows, studio, signIn: { service, checks }, clock, log, version: VERSION, parts, stopping: false }
     await startParts(runtime.parts, log, clock)
 
     const consoleFiles = openConsole(options.consoleFolder ?? CONSOLE_FOLDER, { basePath: settings.address.path, version: VERSION })

@@ -1,0 +1,124 @@
+/** `studio pair`, `studio status` and `studio leave`: the connection with Nexgile Studio, for whoever may use the server. The Runtime may run meanwhile, and it sees the change within seconds. */
+import { userInfo } from 'node:os'
+import { parseArgs } from 'node:util'
+import { PAIRING_CODE, STUDIO_LINK_LIMITS } from '@nexgile/agent-spec/studio-link'
+import { systemClock } from '@nexgile/agent-runtime/clock'
+import { getStudioLink, listUntoldDays, openStore, type Store, type StudioLinkRow } from '@nexgile/agent-runtime/store'
+import { clockWords, leaveStudio, pairRuntime, StudioAway, StudioRefused } from '@nexgile/agent-runtime/studio-link'
+import type { Output } from './main.ts'
+import { type Environment, openOutside } from './models-part.ts'
+import { objectsOf } from './program.ts'
+import { SettingsError, type Settings } from './settings.ts'
+import { VERSION } from './version.ts'
+
+export const STUDIO_USAGE = `Usage: studio pair --code <code>    connects this Runtime with the organisation in Studio that made the code
+       studio status                says whether it is connected, and when Studio answered last
+       studio leave                 forgets the connection. Take the key back in Studio too
+Each takes --settings <file>. pair and leave take --by <your name>; without it, the login on this machine is noted.`
+
+const text = { type: 'string' } as const
+const OPTIONS = { pair: { settings: text, by: text, code: text }, status: { settings: text }, leave: { settings: text, by: text } } as const
+
+export type StudioCommand = { settings?: string } & ({ what: 'pair'; code: string; by: string } | { what: 'status' } | { what: 'leave'; by: string })
+
+/** Null: this is no such command. */
+export function readStudioCommand(args: string[]): StudioCommand | null {
+  const [what, ...rest] = args
+  if (what === undefined || !Object.hasOwn(OPTIONS, what)) return null
+  let values: Record<string, string | undefined>
+  try {
+    values = parseArgs({ args: rest, options: OPTIONS[what as keyof typeof OPTIONS], allowPositionals: false }).values as typeof values
+  } catch {
+    return null
+  }
+  if (Object.values(values).includes('')) return null
+  const { settings, code, by = userInfo().username } = values
+  const common = settings === undefined ? {} : { settings }
+  if (what === 'status') return { what, ...common }
+  if (what === 'leave') return { what, by, ...common }
+  return code === undefined ? null : { what: 'pair', code, by, ...common }
+}
+
+const AWAY: Record<string, string> = {
+  certificate: 'its certificate is not trusted here. When the company looks into HTTPS, name its authority in "network.certificates"',
+  proxy: 'the proxy did not let the request through: see "network.proxy" and "network.proxyLogin"',
+  connection: 'no connection came to be. Look at the address, at the firewall and at "network.proxy"',
+  timeout: 'nothing came back in time',
+  not_studio: 'something answered that is not Studio, such as a page of a proxy',
+}
+
+/** Runs the command; the answer is the exit code. 1: it was refused, or Studio cannot be reached. */
+export async function studioCommand(command: StudioCommand, settings: Settings, output: Output, env: Environment): Promise<number> {
+  const store = await openStore({ url: settings.database.url, objects: objectsOf(settings.objects), connections: Math.min(settings.database.connections, 2) })
+  try {
+    switch (command.what) {
+      case 'pair':
+        return await pair(command, settings, store, output, env)
+      case 'status':
+        return await status(settings, store, output)
+      case 'leave': {
+        const link = await leaveStudio(store)
+        if (!link) {
+          output.err('This Runtime is not connected with Studio.')
+          return 1
+        }
+        output.out(`This Runtime left ${placeOf(link)}. Its key is deleted here. Take it back in Studio too, on the page of the Runtimes: a copy of this database would still have it.`)
+        return 0
+      }
+    }
+  } finally {
+    await store.close()
+  }
+}
+
+const placeOf = ({ name, organization }: Pick<StudioLinkRow, 'name' | 'organization'>): string => `${JSON.stringify(name)} of ${JSON.stringify(organization)}`
+
+async function pair({ code: written, by }: Extract<StudioCommand, { what: 'pair' }>, settings: Settings, store: Store, output: Output, env: Environment): Promise<number> {
+  if (!settings.studio) throw new SettingsError([{ field: 'studio.address', message: 'is missing: write the address of Studio, such as https://studio.example.com' }])
+  const code = written.trim().toUpperCase()
+  if (!PAIRING_CODE.test(code)) {
+    output.err('This is no code of Studio. It looks like ABCD-EFGH-JKMN-PQRS.')
+    return 1
+  }
+  const { address } = settings.studio
+  try {
+    const { fetch } = await openOutside(settings, env)
+    const result = await pairRuntime({ store, clock: systemClock, keys: settings.encryptionKeys, fetch, address }, { code, version: VERSION, by })
+    if (result.kind === 'there_is_one') {
+      output.err(`This Runtime is connected already: it is ${placeOf(result.link)}. A Runtime belongs to one organisation. To connect it with another one, first: studio leave`)
+      return 1
+    }
+    output.out(`Connected: this Runtime is ${JSON.stringify(result.link.name)} of ${JSON.stringify(result.link.organization)} now. Is that not your organisation? Then: studio leave`)
+    output.out('A Runtime that runs begins to speak with Studio in the next seconds.')
+    return 0
+  } catch (err) {
+    if (err instanceof StudioRefused && err.code === 'code_invalid') output.err(`Studio does not take this code. It is wrong, was used, or is older than ${STUDIO_LINK_LIMITS.codeMinutes} minutes. Make a new one in Studio.`)
+    else if (err instanceof StudioRefused && err.code === 'studio_off') output.err('Studio is turned off there at the moment. The code can be used later, while it is fresh.')
+    else if (err instanceof StudioRefused) output.err(`Studio refused it (${err.code}). Is this version of the Runtime too old for it?`)
+    else if (err instanceof StudioAway) output.err(`Studio cannot be reached at ${address} (${err.code})${AWAY[err.code] ? `: ${AWAY[err.code]}` : ''}. The code can be used again.`)
+    else throw err
+    return 1
+  }
+}
+
+const REFUSED: Record<string, string> = {
+  runtime_unknown: 'Studio does not know this Runtime any more: its key was taken back, or it was removed. Make a new code in Studio, then: studio pair',
+  signature_invalid: 'Studio has another key for this Runtime: another program was paired in its place. Make a new code in Studio, then: studio pair',
+  studio_off: 'Studio is turned off for this organisation at the moment. The Runtime asks again every five minutes.',
+}
+
+/** 0: Studio hears this Runtime. 1: it does not. */
+async function status(settings: Settings, store: Store, output: Output): Promise<number> {
+  const [link, waiting] = await store.asAdministrator(async (tx) => [await getStudioLink(tx), (await listUntoldDays(tx, 1000)).length] as const, 'studio.status')
+  if (!link) {
+    output.out(settings.studio ? `Not connected. Make a code in Studio at ${settings.studio.address}, then: studio pair --code <code>` : 'Not connected, and the settings name no Studio ("studio.address").')
+    return 1
+  }
+  output.out(`This Runtime is ${placeOf(link)}. Connected on ${link.pairedAt.toISOString()} by ${link.pairedBy}.`)
+  output.out(settings.studio ? `It speaks with ${settings.studio.address}, which may order: ${settings.studio.orders.join(', ') || 'nothing'}.` : 'The settings name no Studio ("studio.address"), so it speaks with none.')
+  output.out(link.heardAt ? `Studio answered last on ${link.heardAt.toISOString()}.` : 'Studio has not answered a signed request yet. Does the Runtime run?')
+  if (waiting > 0) output.out(`Not told yet: ${waiting === 1000 ? '1,000 or more lines' : waiting === 1 ? '1 line' : `${waiting} lines`} of daily numbers.`)
+  if (link.clockBehindMs !== 0) output.out(`${clockWords(link.clockBehindMs)} Put it right.`)
+  if (link.refused) output.err(`${REFUSED[link.refused] ?? `Studio refuses this Runtime (${link.refused}).`} Agents work on without it.`)
+  return link.refused ? 1 : 0
+}

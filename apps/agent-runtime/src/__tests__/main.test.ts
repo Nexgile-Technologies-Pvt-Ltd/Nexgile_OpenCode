@@ -7,6 +7,7 @@ import { main } from '../main.ts'
 import { RECORD_USAGE } from '../record-command.ts'
 import { DEFAULT_PORT } from '../settings.ts'
 import { readStopsCommand, STOPS_USAGE } from '../stops-command.ts'
+import { readStudioCommand, STUDIO_USAGE } from '../studio-command.ts'
 import { ENV, SOUND } from './sound-settings.ts'
 
 async function run(args: string[], env: Record<string, string> = {}) {
@@ -27,8 +28,8 @@ describe('the program', () => {
   })
 
   test('refuses a command that it does not know, and no command, and says which there are', async () => {
-    expect(await run(['fly'])).toEqual({ code: 2, out: [], err: ['Unknown command "fly". There are: run, check, migrate, record, stops, draft-map, try-read, try-models, version'] })
-    expect(await run([])).toEqual({ code: 2, out: [], err: ['Name a command: run, check, migrate, record, stops, draft-map, try-read, try-models, version'] })
+    expect(await run(['fly'])).toEqual({ code: 2, out: [], err: ['Unknown command "fly". There are: run, check, migrate, record, stops, studio, draft-map, try-read, try-models, version'] })
+    expect(await run([])).toEqual({ code: 2, out: [], err: ['Name a command: run, check, migrate, record, stops, studio, draft-map, try-read, try-models, version'] })
     for (const args of [['run', '--setting', 'x'], ['run', '--settings'], ['check', 'x'], ['check', '--settings', 'x', 'y']]) expect(await run(args)).toMatchObject({ code: 2, err: [`Usage: ${args[0]} [--settings <file>]`] })
   })
 
@@ -49,6 +50,14 @@ describe('the program', () => {
     expect(readStopsCommand(['set', '--area', 'finance', '--model', 'glm-4', '--allows-reserve', '--by', 'Otto', ...why])).toEqual({ what: 'set', everything: false, area: 'finance', by: 'Otto', stop: { covers: 'model', id: 'glm-4', form: 'pause', allowsReserve: true, reason: 'x' } })
     expect(readStopsCommand(['set', '--area', 'finance', '--release', 'r-1', '--by', 'Otto', ...why])).toMatchObject({ stop: { covers: 'release', id: 'r-1' } })
     expect(readStopsCommand(['set', '--area', 'finance', ...why])).toMatchObject({ stop: { covers: 'area', id: null, allowsReserve: false }, by: expect.stringMatching(/./) })
+  })
+
+  test('studio: refuses what it does not know or what lacks something, and says how it is used', async () => {
+    const wrong = [[], ['fly'], ['toString'], ['pair'], ['pair', '--code'], ['pair', '--code', ''], ['pair', 'AAAA-BBBB-CCCC-DDDD'], ['pair', '--code', 'x', '--by', ''], ['status', '--code', 'x'], ['status', '--by', 'x'], ['leave', '--code', 'x'], ['leave', 'now']]
+    for (const args of wrong) expect([args, await run(['studio', ...args])]).toEqual([args, { code: 2, out: [], err: [STUDIO_USAGE] }])
+    expect(readStudioCommand(['pair', '--code', 'c', '--by', 'Otto', '--settings', 'x.yaml'])).toEqual({ what: 'pair', code: 'c', by: 'Otto', settings: 'x.yaml' })
+    expect(readStudioCommand(['leave'])).toEqual({ what: 'leave', by: expect.stringMatching(/./) })
+    expect(readStudioCommand(['status'])).toEqual({ what: 'status' })
   })
 
   test('record key: prints the public key of the settings, the same each time, and never the key itself', async () => {

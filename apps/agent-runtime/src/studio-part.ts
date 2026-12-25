@@ -1,0 +1,29 @@
+/**
+ * The connection with Nexgile Studio in the program (STU-12, docs/agents/connect-studio.md). It has no `check`: agents run without Studio,
+ * so it has no say in whether the program is ready.
+ */
+import type { Clock } from '@nexgile/agent-runtime/contracts'
+import type { Network } from '@nexgile/agent-runtime/http'
+import type { Store } from '@nexgile/agent-runtime/store'
+import { StudioLink } from '@nexgile/agent-runtime/studio-link'
+import { errorWords, type Log } from './log.ts'
+import type { Part } from './parts.ts'
+import type { Settings } from './settings.ts'
+import type { TelemetryPart } from './telemetry-part.ts'
+import { VERSION } from './version.ts'
+
+/** Null: the settings name no Studio, and the program calls none. */
+export function createStudio({ settings, store, network, clock, log, health }: { settings: Settings; store: Store; network: Network; clock: Clock; log: Log; health: () => Promise<{ ready: boolean; parts: string[] }> }): StudioLink | null {
+  if (!settings.studio) return null
+  return new StudioLink({
+    store, clock, health, keys: settings.encryptionKeys, fetch: network.fetch, address: settings.studio.address, version: VERSION, areas: settings.areas, takes: settings.studio.orders,
+    say: ({ event, ...fields }) => log[['studio_away', 'studio_refused', 'studio_clock_wrong'].includes(event) ? 'warn' : 'info'](event, fields),
+    onError: (err) => log.error('studio_failed', errorWords(err)),
+  })
+}
+
+export const studioPart = (studio: StudioLink, telemetry: Pick<TelemetryPart, 'studioCounter'>): Part => ({
+  name: 'studio',
+  start: async () => studio.start(telemetry.studioCounter),
+  stop: (deadline) => studio.stop(deadline),
+})

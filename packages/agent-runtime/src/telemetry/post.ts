@@ -48,7 +48,8 @@ export async function post(send: Post, { url, headers, tls }: Target, contentTyp
   throw new NotSent(`http_${response.status}`, [400, 413, 422].includes(response.status))
 }
 
-function codeOf(err: unknown): string {
+/** Why nobody answered, as a word: never the text of the error, which can name an address or a login. */
+export function codeOf(err: unknown): string {
   const code = String((err as { code?: unknown } | null)?.code ?? '')
   if (/CERT|SELF_SIGNED|ISSUER|VERIFY|ALTNAME/i.test(code)) return 'certificate'
   // Also when the receiver refuses our certificate, or misses one: it ends the talk without a word

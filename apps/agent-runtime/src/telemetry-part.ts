@@ -5,15 +5,21 @@
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import type { Network } from '@nexgile/agent-runtime/http'
 import { addTrouble, putReceivers, type ReceiverName, type Store } from '@nexgile/agent-runtime/store'
+import { dayCounter } from '@nexgile/agent-runtime/studio-link'
 import { eventCounter, Follower, type FollowerOptions, MetricsSender, recordStream, traces, type Receiver, type Service } from '@nexgile/agent-runtime/telemetry'
 import { errorWords, type Log } from './log.ts'
 import type { Part } from './parts.ts'
 import type { Settings } from './settings.ts'
 import { VERSION } from './version.ts'
 
-const WORDS: Record<ReceiverName, string> = { record: 'the stream of the record', traces: 'the traces', metrics: 'the numbers' }
+const WORDS: Record<ReceiverName, string> = { record: 'the stream of the record', traces: 'the traces', metrics: 'the numbers', studio: 'the numbers of each day' }
 
-export function telemetryPart({ settings, network, programId, store, log, clock }: { settings: Settings; network: Network; programId: string; store: Store; log: Log; clock: Clock }): Part {
+export interface TelemetryPart extends Part {
+  /** Whether this program is the one that counts for Studio, of several with one database. */
+  readonly studioCounter: { readonly isTaken: boolean }
+}
+
+export function telemetryPart({ settings, network, programId, store, log, clock }: { settings: Settings; network: Network; programId: string; store: Store; log: Log; clock: Clock }): TelemetryPart {
   const { record, openTelemetry } = settings.telemetry
   const service: Service = { version: VERSION, instance: programId }
   const makers: Partial<Record<ReceiverName, (salt: Uint8Array) => Receiver>> = {}
@@ -23,6 +29,8 @@ export function telemetryPart({ settings, network, programId, store, log, clock 
   }
 
   if (openTelemetry?.metrics) makers.metrics = () => eventCounter(store)
+  // counted also before the Runtime is paired, so that Studio then has the days before too
+  if (settings.studio) makers.studio = () => dayCounter()
 
   const saying: Pick<FollowerOptions, 'onAway' | 'onBack' | 'onGivenUp' | 'onError'> = {
     onAway({ receiver, code, since, areas }) {
@@ -37,8 +45,10 @@ export function telemetryPart({ settings, network, programId, store, log, clock 
   }
 
   const working: Array<{ start(): void; stop(): Promise<void> }> = []
+  let studio: Follower | undefined
   return {
     name: 'telemetry',
+    studioCounter: { get isTaken() { return studio?.isTaken ?? false } },
     async start() {
       const names = Object.keys(makers) as ReceiverName[]
       const known = await store.asAdministrator((tx) => putReceivers(tx, names, clock.now()), 'telemetry.receivers')
@@ -46,6 +56,7 @@ export function telemetryPart({ settings, network, programId, store, log, clock 
         const { salt, since } = known.get(name)!
         const follower = new Follower({ store, clock, program: programId, receiver: makers[name]!(salt), ...saying })
         working.push(follower)
+        if (name === 'studio') studio = follower
         if (name === 'metrics') working.push(new MetricsSender({ store, clock, target: openTelemetry!.target, send: network.fetch, version: VERSION, counter: follower, since, ...saying }))
       }
       for (const one of working) one.start()

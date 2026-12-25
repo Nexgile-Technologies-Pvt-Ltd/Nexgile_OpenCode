@@ -29,9 +29,20 @@ tests, and the settings decide whether the Runtime takes drafts at all.
 
 1. An Owner or Admin connects a Runtime in Studio and gives it a name. Studio shows a code such as `8KZW-3M4T-Q0XR-7HJN`. It works once, for
    15 minutes.
-2. An administrator of the Runtime gives the code to the program. The program makes a key (Ed25519) and sends the public half with the
-   code. The private half never leaves the Runtime's database, where it is encrypted.
-3. From then on the program signs every request with its key.
+2. An administrator writes Studio's address into the settings of the Runtime (`studio.address`), starts it anew, and gives the code to the
+   program, on the same server or in the same container:
+
+   ```sh
+   bun run apps/agent-runtime/src/main.ts studio pair --code 8KZW-3M4T-Q0XR-7HJN
+   ```
+
+   The program makes a key (Ed25519) and sends the public half with the code. The private half never leaves the Runtime's database, where it
+   is encrypted. The answer names the organisation. Is it not yours, then `studio leave`.
+3. The Runtime begins to speak with Studio within seconds, without a restart, and signs every request with its key. Several programs with one
+   database share the key.
+
+`studio status` says whether the two are connected, when Studio answered last, and what is in the way. It ends with 0 when Studio hears this
+Runtime, and with 1 when not. `studio leave` deletes the key in the Runtime.
 
 A new code for a Runtime that is connected already replaces it: when a program uses the code, the one before is refused.
 
@@ -40,6 +51,53 @@ Studio hears nothing of it any more. The numbers that it told stay until the Run
 
 A Runtime belongs to one organisation. On Studio's side every pairing has its own key, so the same Runtime could be paired with a second
 organisation; each of the two knows only its own half.
+
+## What the administrator of the Runtime decides
+
+```yaml
+studio:
+  address: https://app.example.com
+  orders: [releases, try, tests]
+areas:
+  sandbox:
+    name: Sandbox
+    forTests: true
+    ...
+```
+
+| Setting | What it means |
+| --- | --- |
+| `studio.address` | The one address that the Runtime calls. It follows no redirect to another one. Without it the program calls no Studio |
+| `studio.orders` | `releases`: hear which releases the organisation has. `try`: run a draft once. `tests`: run the tests of a draft. Without the setting: `[releases]`. With `[]`, Studio hears how the Runtime is and can ask for nothing |
+| `areas.<id>.forTests` | Drafts run only in such an area. A draft is not signed and nobody approved it, so give the area connections to test systems and none to a system with real work |
+
+The program says that it takes `try` and `tests` when it has the part that runs them. This version has none yet.
+
+Studio shows people what these settings say, and does not offer what they do not take. The Runtime looks at them once more with every order,
+whatever Studio looked at.
+
+**The way out.** The firewall has to let HTTPS out to the host of `studio.address`, port 443, and nothing in. The company's proxy and its own
+certificate authority are those of [`network`](models.md#proxy-and-certificates). Some proxies cut requests that stay open for 25 seconds. The
+Runtime notices, and asks shortly every 10 seconds from then on.
+
+## When something is wrong
+
+Agents work on in each of these cases. The log has a line for each, and what an operator has to do stands among the
+[troubles](runtime.md#what-an-operator-has-to-repair) of each area too.
+
+| `studio status` or the log says | What it means, and what to do |
+| --- | --- |
+| `studio_away` with `connection`, `timeout` or `http_…` | Studio cannot be reached. The Runtime tries again, at least once a minute, and the log says it once an hour. The numbers wait for up to 400 days and are told when the line is back |
+| `studio_away` with `certificate` | The certificate is not trusted here: a proxy that looks into HTTPS? Name its authority in `network.certificates` |
+| `studio_away` with `not_studio` | Something else answered, such as a sign-in page of the network |
+| `studio_clock_wrong`, "The clock of this server is 10 minutes behind …" | The connection works all the same, because the Runtime signs with Studio's time. But the record, deadlines and schedules follow the server's clock: put it right. The page in Studio shows the same |
+| `studio_refused` with `runtime_unknown` | The key was taken back in Studio, or the Runtime or its organisation was removed. The Runtime asks every 5 minutes. To connect it again: a new code, then `studio pair` |
+| `studio_refused` with `signature_invalid` | Another program was paired in the place of this one. The same way back |
+| `studio_refused` with `studio_off` | Studio is turned off for the organisation. Nothing has to be done here |
+
+A restored copy of the Runtime's database holds the key of its day. Is it still the newest one, the Runtime goes on with it; else it needs a
+new code. **Two Runtimes must not have the same key**: before a copy of the database is started as a second Runtime, for example for tests,
+run `studio leave` in the copy.
 
 ## For developers
 
@@ -55,6 +113,13 @@ organisation; each of the two knows only its own half.
 - **The messages** are Zod schemas in `packages/agent-spec/src/studio-link`, because both sides may import this package. Studio's side is
   `apps/platform-api/src/studio/runtimes`. What the signature covers, the pairing code and the reading of a signed body are shared with the
   [relay](../adr/0031-relay-inside-the-company-network.md) (`apps/platform-api/src/signed-link`).
+- **The Runtime's side** is `packages/agent-runtime/src/studio-link`: `client.ts` signs and sends, `link.ts` asks, tells and holds the orders,
+  `days.ts` counts. `studio-link/testing` has a Studio for tests. Whoever adds a kind of order gives `StudioLink` a runner for it
+  (`orders.ts`); without one, the Runtime does not say that it takes the kind.
+- **The numbers** come from the events of the record, each counted once in the transaction that deletes its note, like those for the
+  customer's own [collector](telemetry.md#numbers). They are counted from the first start with `studio.address` on, also before the Runtime is
+  paired. Runs for tests are not in them. A run that a run started counts with its costs alone. A run that a person lets go on after it
+  failed counts as failed on the one day, and with its new end on the other.
 - **A signature** covers the method, the path, the time, a word that is used once and the SHA-256 of the body. A request is refused with 401
   and `details.reason`: `signature_invalid`; `replayed`, when it came before; `clock`, when its time is more than 5 minutes from Studio's,
   with Studio's time; `runtime_unknown`, when the key was taken back, or the Runtime or its organisation is gone.

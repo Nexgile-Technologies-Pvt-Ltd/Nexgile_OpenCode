@@ -1,0 +1,159 @@
+/** The numbers of each day (STU-12): each event counts once, on the day of its area, whatever stops, starts again or is deleted meanwhile. */
+import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
+import type { Clock, Json, RunEvent, RunScope } from '../../contracts/index.ts'
+import { type RecordWorld, recordWorld } from '../../record/__tests__/db.ts'
+import { addStudioLink, deleteOldStudioDays, deleteStudioLink, listUntoldDays, markDaysTold, putReceivers, type StudioDay } from '../../store/index.ts'
+import { Follower } from '../../telemetry/index.ts'
+import { dayCounter } from '../days.ts'
+
+let w: RecordWorld
+beforeAll(async () => {
+  w = await recordWorld()
+})
+afterAll(() => w?.drop())
+beforeEach(async () => {
+  const put = (names: Array<'studio' | 'record'>) => w.t.store.asAdministrator((tx) => putReceivers(tx, names, w.clock.now()))
+  await put([])
+  await put(['studio'])
+  await w.t.store.asAdministrator((tx) => deleteOldStudioDays(tx, '2100-01-01'))
+  w.clock.at = Date.UTC(2027, 0, 4, 9)
+})
+
+const counter = (program = 'one') => new Follower({ store: w.t.store, clock: w.clock as unknown as Clock, program, receiver: dayCounter(), onAway: () => {}, onBack: () => {}, onGivenUp: () => {}, onError: () => {} })
+const untold = (limit = 100) => w.t.store.asAdministrator((tx) => listUntoldDays(tx, limit))
+const short = ({ area, day, package: name, started, done, failed, canceled, overdue, costUsd }: StudioDay) => `${day} ${area} ${name}: ${started} started, ${done} done, ${failed} failed, ${canceled} canceled, ${overdue} overdue, $${costUsd}`
+const days = async () => (await untold()).map(short)
+
+let count = 0
+async function then(run: RunScope, event: RunEvent, at = w.clock.at, key = event.type === 'run.finished' ? 'run.finished:0' : `event ${++count}`): Promise<void> {
+  w.clock.at = at
+  await w.record.append({ scope: run, eventKey: key, actor: { kind: 'system' }, event })
+}
+const began: RunEvent = { type: 'run.started', v: 1, workflow: 'refund', startedBy: { kind: 'person', id: 'p' }, input: { customer: 'Mia Chen' } }
+const ended = (result: 'done' | 'failed' | 'canceled' | 'overdue', output: Json = null): RunEvent => ({ type: 'run.finished', v: 1, result, output, problem: null, costUsd: '0' })
+const model = (costUsd: string | null): RunEvent => ({ type: 'model.called', v: 1, step: 'read', role: 'reasoning', model: { connection: 'models', model: 'model-a', version: null }, usage: null, costUsd, failure: null })
+const at = (text: string) => new Date(text).getTime()
+
+test('a run counts on the day it started, on the day it ended, and its models on the day of each call, by the clock of its area', async () => {
+  const berlin = await w.newRun()
+  // 23:30 in Berlin, and half an hour later it is the next day there
+  await then(berlin, began, at('2027-01-04T22:30:00Z'))
+  await then(berlin, model('0.25'), at('2027-01-04T22:40:00Z'))
+  await then(berlin, model('0.5'), at('2027-01-04T23:10:00Z'))
+  await then(berlin, model(null), at('2027-01-04T23:11:00Z'))
+  await then(berlin, ended('done'), at('2027-01-04T23:12:00Z'))
+  const newYork = await w.newRun('sales')
+  await then(newYork, began, at('2027-01-05T04:59:59Z'))
+  await then(newYork, ended('failed'), at('2027-01-05T05:00:00Z'))
+  // a day on which no price is known
+  await then(newYork, model(null), at('2027-01-06T12:00:00Z'))
+  await counter().sendAll()
+  expect(await days()).toEqual([
+    '2027-01-04 finance refunds: 1 started, 0 done, 0 failed, 0 canceled, 0 overdue, $0.25',
+    '2027-01-04 sales refunds: 1 started, 0 done, 0 failed, 0 canceled, 0 overdue, $0',
+    '2027-01-05 finance refunds: 0 started, 1 done, 0 failed, 0 canceled, 0 overdue, $0.5',
+    '2027-01-05 sales refunds: 0 started, 0 done, 1 failed, 0 canceled, 0 overdue, $0',
+    '2027-01-06 sales refunds: 0 started, 0 done, 0 failed, 0 canceled, 0 overdue, $0',
+  ])
+})
+
+test('every end counts as what it is; a hundred calls below a cent are not nothing; the day on which the clocks change is one day', async () => {
+  const day = '2027-03-28'
+  for (const result of ['done', 'done', 'failed', 'canceled', 'overdue'] as const) {
+    const run = await w.newRun()
+    // Berlin has 23 hours on this day
+    await then(run, began, at(`${day}T00:30:00Z`))
+    for (let i = 0; i < 20; i++) await then(run, model('0.0000004'))
+    await then(run, ended(result), at(`${day}T21:59:59Z`))
+  }
+  await counter().sendAll()
+  expect(await days()).toEqual([`${day} finance refunds: 5 started, 2 done, 1 failed, 1 canceled, 1 overdue, $0.00004`])
+})
+
+test('a run for tests is not in them. A run that a run started is no other piece of work, and its models cost something', async () => {
+  const [trial, parent, inner] = [await w.newRun(), await w.newRun(), await w.newRun()]
+  await w.sql`update runs set is_test = true where id = ${trial.runId}`
+  await w.sql`update runs set parent_run_id = ${parent.runId} where id = ${inner.runId}`
+  for (const run of [trial, parent, inner]) {
+    await then(run, began)
+    await then(run, model('1'))
+    await then(run, ended('done'))
+  }
+  await counter().sendAll()
+  expect(await days()).toEqual(['2027-01-04 finance refunds: 1 started, 1 done, 0 failed, 0 canceled, 0 overdue, $2'])
+})
+
+test('a run whose output is too large for the database counts, and an event that the record cannot name any more holds nothing up', async () => {
+  const [large, empty, after] = [await w.newRun(), await w.newRun(), await w.newRun()]
+  await then(large, ended('done', 'x'.repeat(200_000)))
+  await then(empty, ended('done'))
+  await w.sql`alter table run_events disable trigger user`
+  await w.sql`update run_events set details = null where run_id = ${empty.runId}`
+  await w.sql`alter table run_events enable trigger user`
+  await then(after, ended('failed'))
+  await counter().sendAll()
+  expect(await days()).toEqual(['2027-01-04 finance refunds: 0 started, 1 done, 1 failed, 0 canceled, 0 overdue, $0'])
+})
+
+test('two programs, and one that stops in the middle: each event counts once', async () => {
+  const runs = await Promise.all(Array.from({ length: 30 }, () => w.newRun()))
+  for (const run of runs) await then(run, began)
+  const [one, two] = [counter('one'), counter('two')]
+  expect((await Promise.all([one.sendAll(), two.sendAll()])).filter(Boolean)).toHaveLength(1)
+  await one.stop()
+  await two.stop()
+  for (const run of runs) await then(run, ended('done'))
+  // the transaction of the numbers fails: the notes of the events stay, and the next look counts them
+  await w.sql`alter table studio_days add constraint made_up_failure check (done = 0)`
+  expect(await counter('three').sendAll().catch(() => 'failed')).toBe('failed')
+  await w.sql`alter table studio_days drop constraint made_up_failure`
+  const three = counter('three')
+  await three.sendAll()
+  await three.sendAll()
+  expect(await days()).toEqual(['2027-01-04 finance refunds: 30 started, 30 done, 0 failed, 0 canceled, 0 overdue, $0'])
+})
+
+test('only the three kinds of events that count are noted, and nothing is without a Studio in the settings', async () => {
+  const notes = async () => (await w.sql`select e.type, u.receiver from unsent_events u join run_events e on e.run_id = u.run_id and e.number = u.number order by u.id`).map((row: { type: string; receiver: string }) => `${row.receiver} ${row.type}`)
+  const run = await w.newRun()
+  await then(run, began)
+  await then(run, { type: 'step.started', v: 1, step: 'read', kind: 'agent' }, undefined, 'step.started:read:0')
+  await then(run, model('1'))
+  await then(run, ended('done'))
+  expect(await notes()).toEqual(['studio run.started', 'studio model.called', 'studio run.finished'])
+  await w.t.store.asAdministrator((tx) => putReceivers(tx, ['record'], w.clock.now()))
+  const other = await w.newRun()
+  await then(other, began)
+  await then(other, { type: 'step.started', v: 1, step: 'read', kind: 'agent' }, undefined, 'step.started:read:0')
+  expect(await notes()).toEqual(['record run.started', 'record step.started'])
+})
+
+test('what was told is told again only when it changed, and all of it to a Studio that is new; old days go', async () => {
+  const run = await w.newRun()
+  const mark = (some: StudioDay[]) => w.t.store.asAdministrator((tx) => markDaysTold(tx, some))
+  await then(run, began)
+  await counter().sendAll()
+  const first = await untold()
+  await then(run, ended('done'))
+  await counter().sendAll()
+  // it was counted between the request and the note that Studio has it
+  await mark(first)
+  expect(await days()).toEqual(['2027-01-04 finance refunds: 1 started, 1 done, 0 failed, 0 canceled, 0 overdue, $0'])
+  const now = await untold()
+  await mark(now)
+  // an answer that comes late takes nothing back
+  await mark(first)
+  expect(await untold()).toEqual([])
+
+  const link = { runtimeId: 'r', name: 'Plant', organization: 'Acme', publicKey: 'A'.repeat(43), privateKey: new Uint8Array([1]), keyId: 'test', pairedBy: 'sam', pairedAt: w.clock.now() }
+  expect(await w.t.store.asAdministrator((tx) => addStudioLink(tx, link))).toBe(true)
+  expect(await untold()).toHaveLength(1)
+  await mark(now)
+  // there is one already: nothing changes
+  expect(await w.t.store.asAdministrator((tx) => addStudioLink(tx, { ...link, publicKey: 'B'.repeat(43) }))).toBe(false)
+  expect(await untold()).toEqual([])
+  expect(await w.t.store.asAdministrator((tx) => deleteStudioLink(tx, 'B'.repeat(43)))).toBe(false)
+  expect(await w.t.store.asAdministrator((tx) => deleteStudioLink(tx, link.publicKey))).toBe(true)
+  expect(await w.t.store.asAdministrator((tx) => deleteOldStudioDays(tx, '2027-01-04'))).toBe(0)
+  expect(await w.t.store.asAdministrator((tx) => deleteOldStudioDays(tx, '2027-01-05'))).toBe(1)
+})

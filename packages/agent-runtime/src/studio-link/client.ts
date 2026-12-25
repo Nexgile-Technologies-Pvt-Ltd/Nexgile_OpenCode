@@ -1,0 +1,204 @@
+/**
+ * The requests to Studio (STU-12), each signed with the Runtime's key. This is the only file that sends something there, always to the one
+ * address of the settings, and it follows no redirect to another one.
+ */
+import { createHash, createPrivateKey, generateKeyPairSync, randomBytes, sign, type KeyObject } from 'node:crypto'
+import {
+  STUDIO_LINK_HEADERS, STUDIO_LINK_LIMITS, studioLinkSignedText, StudioLinkNews, StudioLinkPaired,
+  type StudioLinkAnswer, type StudioLinkAsk, type StudioLinkDay, type StudioLinkPair,
+} from '@nexgile/agent-spec/studio-link'
+import type { Clock } from '../contracts/index.ts'
+import type { Fetch } from '../http/index.ts'
+import { codeOf } from '../telemetry/post.ts'
+
+const LINK = '/api/v1/studio-link'
+const TIMEOUT_MS = 30_000
+/** On top of the time for which Studio holds a question that has no answer yet. */
+const WAIT_MORE_MS = 15_000
+const FILE_TIMEOUT_MS = 10 * 60_000
+const MOST = { short: 64 * 1024, news: 48 * 1024 * 1024, file: 64 * 1024 * 1024 } as const
+/** The clocks of two servers are never the same. Below this, nothing has to be said or corrected. */
+export const CLOCK_FINE_MS = 60_000
+
+/** Studio cannot be reached, or it cannot answer now: the same request can work later. */
+export class StudioAway extends Error {
+  override readonly name = 'StudioAway'
+  constructor(
+    /** Such as `connection`, `certificate`, `timeout`, `http_503`, or `not_studio` when something else answered. */
+    readonly code: string,
+  ) {
+    super(`Studio did not answer: ${code}`)
+  }
+}
+
+/** Studio does not want to hear this Runtime, or not this request. The same request will not work later by itself. */
+export class StudioRefused extends Error {
+  override readonly name = 'StudioRefused'
+  constructor(
+    /** `runtime_unknown`: the key was taken back, or the Runtime or its organisation is gone. `studio_off`, `signature_invalid`, `code_invalid`, `not_found`, or `bad_request`. */
+    readonly code: string,
+  ) {
+    super(`Studio refused it: ${code}`)
+  }
+}
+
+export interface StudioKey {
+  publicKey: string
+  /** 32 bytes as base64url. A secret. */
+  privateKey: string
+}
+
+export function newStudioKey(): StudioKey {
+  const { x, d } = generateKeyPairSync('ed25519').privateKey.export({ format: 'jwk' }) as { x: string; d: string }
+  return { publicKey: x, privateKey: d }
+}
+
+/** The body of an answer, up to `most` bytes. */
+async function bytesOf(response: Response, most: number): Promise<Uint8Array> {
+  const parts: Uint8Array[] = []
+  let size = 0
+  for await (const part of (response.body ?? []) as AsyncIterable<Uint8Array>) {
+    size += part.length
+    // leaving the loop ends the request
+    if (size > most) throw new StudioAway('answer_too_large')
+    parts.push(part)
+  }
+  return new Uint8Array(Buffer.concat(parts))
+}
+
+const json = (bytes: Uint8Array): unknown => {
+  try {
+    return JSON.parse(new TextDecoder().decode(bytes))
+  } catch {
+    return undefined
+  }
+}
+
+interface Refusal {
+  code?: unknown
+  details?: { reason?: unknown; time?: unknown } | Array<{ reason?: unknown }>
+}
+
+interface Sending {
+  body?: string
+  timeoutMs?: number
+  most?: number
+  signal?: AbortSignal
+}
+
+async function send(options: { fetch: Fetch; address: string }, method: 'GET' | 'POST', path: string, headers: Record<string, string>, { body, timeoutMs = TIMEOUT_MS, most = MOST.short, signal }: Sending): Promise<{ status: number; bytes: Uint8Array; refusal: Refusal }> {
+  const time = AbortSignal.timeout(timeoutMs)
+  try {
+    const response = await options.fetch(`${options.address}${path}`, {
+      method,
+      headers: { ...headers, 'user-agent': 'nexgile-agent-runtime', ...(body !== undefined && { 'content-type': 'application/json' }) },
+      ...(body !== undefined && { body }),
+      redirect: 'manual',
+      signal: signal ? AbortSignal.any([signal, time]) : time,
+    })
+    if (response.ok) return { status: response.status, bytes: await bytesOf(response, most), refusal: {} }
+    // of a refusal the status counts, also when a long page of a proxy comes with it
+    const bytes = await bytesOf(response, MOST.short).catch(() => new Uint8Array())
+    const error = (json(bytes) as { error?: Refusal } | null | undefined)?.error
+    return { status: response.status, bytes, refusal: typeof error === 'object' && error !== null ? error : {} }
+  } catch (err) {
+    signal?.throwIfAborted()
+    throw err instanceof StudioAway ? err : new StudioAway(time.aborted ? 'timeout' : codeOf(err))
+  }
+}
+
+/** What an answer that is not 2xx means. */
+function problemOf(status: number, { code, details }: Refusal): StudioAway | StudioRefused {
+  const reason = Array.isArray(details) ? details[0]?.reason : details?.reason
+  if (code === 'feature_disabled') return new StudioRefused('studio_off')
+  if (code === 'unauthenticated' && (reason === 'runtime_unknown' || reason === 'signature_invalid')) return new StudioRefused(reason)
+  if (code === 'validation_failed') return new StudioRefused(reason === 'code_invalid' ? reason : 'bad_request')
+  if (code === 'not_found') return new StudioRefused(code)
+  // a page of a proxy, a server that starts, too many requests: another time it can be another answer
+  return new StudioAway(`http_${status}`)
+}
+
+/** Gives the one-time code for the public key. Nothing is signed yet, and nobody has to be signed in. */
+export async function pairWithStudio(options: { fetch: Fetch; address: string }, pair: StudioLinkPair): Promise<StudioLinkPaired> {
+  const { status, bytes, refusal } = await send(options, 'POST', `${LINK}/pair`, {}, { body: JSON.stringify(pair) })
+  if (status !== 200) throw problemOf(status, refusal)
+  const paired = StudioLinkPaired.safeParse(json(bytes))
+  if (!paired.success) throw new StudioAway('not_studio')
+  return paired.data
+}
+
+export interface StudioClientOptions {
+  address: string
+  fetch: Fetch
+  clock: Pick<Clock, 'now'>
+  runtimeId: string
+  key: StudioKey
+  /** How far the clock of this server was behind Studio's when somebody looked last. */
+  clockBehindMs?: number
+}
+
+export class StudioClient {
+  private readonly key: KeyObject
+  private behind: number
+
+  constructor(private readonly options: StudioClientOptions) {
+    this.key = createPrivateKey({ key: { kty: 'OKP', crv: 'Ed25519', x: options.key.publicKey, d: options.key.privateKey }, format: 'jwk' })
+    this.behind = options.clockBehindMs ?? 0
+  }
+
+  /** How far the clock of this server is behind Studio's, as Studio's answers say; 0 when it is right. */
+  get clockBehindMs(): number {
+    return this.behind
+  }
+
+  /** Asks what is new. With `ask.wait`, the answer comes when there is something, or after 25 seconds. */
+  async ask(ask: StudioLinkAsk, signal?: AbortSignal): Promise<StudioLinkNews> {
+    const bytes = await this.signed('POST', '/ask', { body: JSON.stringify(ask), most: MOST.news, timeoutMs: ask.wait ? STUDIO_LINK_LIMITS.waitMs + WAIT_MORE_MS : TIMEOUT_MS, ...(signal && { signal }) })
+    const news = StudioLinkNews.safeParse(json(bytes))
+    if (!news.success) throw new StudioAway('not_studio')
+    return news.data
+  }
+
+  async tell(days: readonly StudioLinkDay[], signal?: AbortSignal): Promise<void> {
+    await this.signed('POST', '/numbers', { body: JSON.stringify({ days }), ...(signal && { signal }) })
+  }
+
+  /** The file of a release that stands in Studio's list. The caller checks its bytes and its signature. */
+  release(digest: string, signal?: AbortSignal): Promise<Uint8Array> {
+    return this.signed('GET', `/releases/${digest}`, { most: MOST.file, timeoutMs: FILE_TIMEOUT_MS, ...(signal && { signal }) })
+  }
+
+  /** The draft of an order. */
+  package(orderId: string, signal?: AbortSignal): Promise<Uint8Array> {
+    return this.signed('GET', `/orders/${orderId}/package`, { most: MOST.file, timeoutMs: FILE_TIMEOUT_MS, ...(signal && { signal }) })
+  }
+
+  async answer(orderId: string, answer: StudioLinkAnswer, signal?: AbortSignal): Promise<void> {
+    await this.signed('POST', `/orders/${orderId}/answer`, { body: JSON.stringify(answer), timeoutMs: FILE_TIMEOUT_MS, ...(signal && { signal }) })
+  }
+
+  private async signed(method: 'GET' | 'POST', path: string, sending: Sending): Promise<Uint8Array> {
+    const { clock, runtimeId } = this.options
+    const H = STUDIO_LINK_HEADERS
+    for (let again = false; ; again = true) {
+      const at = clock.now().getTime()
+      const signed = { method, path: `${LINK}${path}`, time: String(at + this.behind), nonce: randomBytes(16).toString('base64url'), digest: createHash('sha256').update(sending.body ?? '').digest('hex') }
+      const { status, bytes, refusal } = await send(this.options, method, signed.path, {
+        [H.id]: runtimeId, [H.time]: signed.time, [H.nonce]: signed.nonce, [H.digest]: signed.digest, [H.signature]: sign(null, Buffer.from(studioLinkSignedText(signed)), this.key).toString('base64url'),
+      }, sending)
+      if (status >= 200 && status < 300) return bytes
+      const details = Array.isArray(refusal.details) ? undefined : refusal.details
+      if (!again && refusal.code === 'unauthenticated') {
+        // this server's clock is wrong, or it was wrong and somebody put it right: Studio says what time it is, and the request goes again
+        if (details?.reason === 'clock' && typeof details.time === 'number' && Number.isFinite(details.time)) {
+          const behind = Math.round(details.time - clock.now().getTime())
+          this.behind = Math.abs(behind) < CLOCK_FINE_MS ? 0 : behind
+          continue
+        }
+        // something on the way sent it twice, and the second one was answered
+        if (details?.reason === 'replayed') continue
+      }
+      throw problemOf(status, refusal)
+    }
+  }
+}

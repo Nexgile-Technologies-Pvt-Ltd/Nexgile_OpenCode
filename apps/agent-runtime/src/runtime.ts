@@ -12,6 +12,7 @@ import type { AreaSecrets } from '@nexgile/agent-runtime/secrets'
 import type { StopSwitches, StoredStops } from '@nexgile/agent-runtime/stops'
 import type { Starts } from '@nexgile/agent-runtime/triggers'
 import type { Store } from '@nexgile/agent-runtime/store'
+import type { StudioLink } from '@nexgile/agent-runtime/studio-link'
 import type { Workflows } from './interpreter-part.ts'
 import type { Log } from './log.ts'
 import type { Part } from './parts.ts'
@@ -54,6 +55,8 @@ export interface Runtime {
   readonly starts: Starts
   /** What reaches the runs of workflows from outside: events, and the end by a person. */
   readonly workflows: Workflows
+  /** The connection with Nexgile Studio. Null: the settings name none. */
+  readonly studio: StudioLink | null
   /** The company's sign-in service, and the part that asks it again about people who are signed in. */
   readonly signIn: { readonly service: SignInService; readonly checks: SessionChecks }
   readonly clock: Clock

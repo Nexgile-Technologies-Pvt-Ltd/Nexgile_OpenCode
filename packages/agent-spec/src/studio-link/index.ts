@@ -161,7 +161,7 @@ export const StudioLinkDay = z.object({
   failed: Count,
   canceled: Count,
   overdue: Count,
-  /** What the models of the steps cost that ended on this day, in US dollars. */
+  /** What the models cost that answered on this day, in US dollars. */
   costUsd: z.string().regex(/^\d{1,12}(?:\.\d{1,6})?$/),
 })
 export type StudioLinkDay = z.infer<typeof StudioLinkDay>

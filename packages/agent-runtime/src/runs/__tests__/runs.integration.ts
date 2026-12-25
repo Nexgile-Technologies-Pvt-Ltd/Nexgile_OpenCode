@@ -240,7 +240,8 @@ describe('a cancel', () => {
     const inner = innerRunId(runId, 'more')
     const question = await w.question(inner)
     await w.until(async () => (await w.states(inner)).paid === 'waiting')
-    expect((await w.row(inner)).state).toBe('waiting')
+    // the run says so a moment after its step
+    await w.until(async () => (await w.row(inner)).state === 'waiting')
     expect((await w.row(runId)).state).toBe('waiting')
 
     expect(await w.cancel(runId, 'The customer has called.')).toBe(true)

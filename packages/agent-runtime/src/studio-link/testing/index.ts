@@ -1,0 +1,185 @@
+/**
+ * A Studio for tests (STU-12): it looks at each signature as platform-api does, holds a question until there is something new, and gives an
+ * order again when nobody speaks of it. Names of headers and the signed text are written a second time here, from the words of the protocol.
+ * The tests with the real Studio are beside it, in `apps/platform-api/src/studio/runtimes`.
+ */
+import { createHash, createPublicKey, verify } from 'node:crypto'
+import { packPackage } from '@nexgile/agent-spec/release'
+import type { StudioLinkAnswer, StudioLinkAsk, StudioLinkDay, StudioLinkOrder, StudioLinkReleases } from '@nexgile/agent-spec/studio-link'
+import type { Clock } from '../../contracts/index.ts'
+import type { Fetch } from '../../http/index.ts'
+
+const LINK = '/api/v1/studio-link'
+const LEASE_MS = 90_000
+const CLOCK_MS = 5 * 60_000
+const WAIT_MS = 25_000
+
+export interface SeenRequest {
+  method: string
+  url: string
+  headers: Record<string, string>
+  body: string
+}
+
+interface Waiting {
+  order: StudioLinkOrder
+  takenUntil: number | null
+  tries: number
+}
+
+const refuse = (status: number, code: string, details?: unknown) => Response.json({ error: { code, message: 'x', ...(details !== undefined && { details }) } }, { status })
+export const DRAFT = packPackage(new Map([['agent-package.yaml', new TextEncoder().encode('id: refunds\ntitle: Refunds\nversion: 0.1.0\n')]]))
+
+export class MadeUpStudio {
+  /** The codes that work, each once, and the name of the organisation that comes with it. */
+  readonly codes = new Map<string, string>([['AAAA-BBBB-CCCC-DDDD', 'Acme GmbH']])
+  readonly keys = new Map<string, string>()
+  readonly seen: SeenRequest[] = []
+  readonly asked: StudioLinkAsk[] = []
+  readonly answers = new Map<string, StudioLinkAnswer[]>()
+  /** The numbers, by day, area and package: the last ones hold. */
+  readonly days = new Map<string, StudioLinkDay>()
+  releases: StudioLinkReleases = { digest: 'e'.repeat(64), releases: [] }
+  readonly files = new Map<string, Uint8Array>()
+  /** What it does instead of its work: `away` cuts the line, a number is the status of an empty answer, a function answers itself. */
+  does: 'work' | 'away' | number | ((request: SeenRequest) => Response | null) = 'work'
+  /** Questions that stay open for longer than this are cut by something on the way. */
+  cutsAfterMs = Number.POSITIVE_INFINITY
+  /** How far its clock is ahead of the test's. */
+  aheadMs = 0
+  /** Questions that are open now. */
+  open = 0
+  private readonly waiting = new Map<string, Waiting>()
+  private readonly nonces = new Set<string>()
+  private news = new AbortController()
+
+  constructor(private readonly clock: Clock) {}
+
+  /** The way to it: hand it to the program as its `fetch`. */
+  readonly fetch: Fetch = async (input, init) => {
+    const request = new Request(input as string, init as RequestInit)
+    if (init?.signal) init.signal.throwIfAborted()
+    return this.answer(request, init?.signal ?? undefined)
+  }
+
+  /** The same Studio on a port, for a program of its own process. */
+  serve(port = 0): { url: string; stop(): Promise<void> } {
+    const server = Bun.serve({ port, hostname: '127.0.0.1', idleTimeout: 60, fetch: (request) => this.answer(request, request.signal).catch(() => new Response(null, { status: 502 })) })
+    return { url: `http://127.0.0.1:${server.port}`, stop: () => server.stop(true) }
+  }
+
+  order(order: StudioLinkOrder): string {
+    this.waiting.set(order.id, { order, takenUntil: null, tries: 0 })
+    this.tell()
+    return order.id
+  }
+
+  /** Nobody waits for it any more. */
+  stopOrder(id: string): void {
+    this.waiting.delete(id)
+    this.tell()
+  }
+
+  publish(releases: StudioLinkReleases['releases']): void {
+    this.releases = { digest: createHash('sha256').update(JSON.stringify(releases)).digest('hex'), releases }
+    this.tell()
+  }
+
+  takeKeyBack(runtimeId: string): void {
+    this.keys.delete(runtimeId)
+    this.tell()
+  }
+
+  private tell(): void {
+    this.news.abort()
+    this.news = new AbortController()
+  }
+  private now(): number {
+    return this.clock.now().getTime() + this.aheadMs
+  }
+
+  private async answer(request: Request, signal?: AbortSignal): Promise<Response> {
+    const body = await request.text()
+    const seen: SeenRequest = { method: request.method, url: request.url, headers: Object.fromEntries(request.headers), body }
+    this.seen.push(seen)
+    if (this.does === 'away') throw Object.assign(new Error('made-up: no line'), { code: 'ConnectionRefused' })
+    if (typeof this.does === 'number') return new Response(null, { status: this.does, ...(this.does >= 300 && this.does < 400 && { headers: { location: 'https://elsewhere.example.com/' } }) })
+    if (typeof this.does === 'function') {
+      const own = this.does(seen)
+      if (own) return own
+    }
+    const path = new URL(request.url).pathname
+    if (path === `${LINK}/pair`) return this.pair(body)
+    const id = request.headers.get('x-nexgile-runtime') ?? ''
+    const [time, nonce, digest, signature] = ['time', 'nonce', 'digest', 'signature'].map((name) => request.headers.get(`x-nexgile-${name}`) ?? '')
+    const publicKey = this.keys.get(id)
+    if (!publicKey) return refuse(401, 'unauthenticated', { reason: 'runtime_unknown' })
+    const text = ['nexgile-studio-link-1', request.method, path, time, nonce, digest].join('\n')
+    const isRight = verify(null, Buffer.from(text), createPublicKey({ key: { kty: 'OKP', crv: 'Ed25519', x: publicKey }, format: 'jwk' }), Buffer.from(signature!, 'base64url'))
+    if (!isRight || digest !== createHash('sha256').update(body).digest('hex')) return refuse(401, 'unauthenticated', { reason: 'signature_invalid' })
+    if (Math.abs(this.now() - Number(time)) > CLOCK_MS) return refuse(401, 'unauthenticated', { reason: 'clock', time: this.now() })
+    if (this.nonces.has(nonce!)) return refuse(401, 'unauthenticated', { reason: 'replayed' })
+    this.nonces.add(nonce!)
+    if (path === `${LINK}/ask`) return this.ask(JSON.parse(body) as StudioLinkAsk, id, signal)
+    if (path === `${LINK}/numbers`) {
+      for (const line of (JSON.parse(body) as { days: StudioLinkDay[] }).days) this.days.set(`${line.day} ${line.area} ${line.package}`, line)
+      return new Response(null, { status: 204 })
+    }
+    const [, kind, name, what] = /^\/api\/v1\/studio-link\/(releases|orders)\/([^/]+)(?:\/(package|answer))?$/.exec(path) ?? []
+    if (kind === 'releases') return this.files.has(name!) ? new Response(this.files.get(name!)) : refuse(404, 'not_found')
+    const order = this.waiting.get(name ?? '')
+    if (what === 'package') return order?.takenUntil ? new Response(DRAFT.ok ? DRAFT.archive : null) : refuse(404, 'not_found')
+    if (what === 'answer') {
+      if (order?.takenUntil) {
+        this.answers.set(name!, [...(this.answers.get(name!) ?? []), JSON.parse(body) as StudioLinkAnswer])
+        this.waiting.delete(name!)
+      }
+      return new Response(null, { status: 204 })
+    }
+    return refuse(404, 'not_found')
+  }
+
+  private pair(body: string): Response {
+    const { code, publicKey } = JSON.parse(body) as { code: string; publicKey: string }
+    const organization = this.codes.get(code)
+    if (!organization) return refuse(400, 'validation_failed', [{ path: 'code', message: 'x', reason: 'code_invalid' }])
+    this.codes.delete(code)
+    const runtimeId = crypto.randomUUID()
+    this.keys.set(runtimeId, publicKey)
+    return Response.json({ runtimeId, name: 'Plant Nürnberg', organization })
+  }
+
+  private async ask(ask: StudioLinkAsk, runtimeId: string, signal?: AbortSignal): Promise<Response> {
+    this.asked.push(ask)
+    this.open++
+    const line = AbortSignal.any([...(signal ? [signal] : [])])
+    const since = this.clock.now().getTime()
+    const cutAt = since + this.cutsAfterMs
+    try {
+      for (const id of ask.busy) {
+        const order = this.waiting.get(id)
+        if (order?.takenUntil) order.takenUntil = this.clock.now().getTime() + LEASE_MS
+      }
+      for (;;) {
+        if (!this.keys.has(runtimeId)) return refuse(401, 'unauthenticated', { reason: 'runtime_unknown' })
+        const now = this.clock.now().getTime()
+        const stopped = ask.busy.filter((id) => !this.waiting.get(id)?.takenUntil)
+        const orders: StudioLinkOrder[] = []
+        for (const one of this.waiting.values()) {
+          if (orders.length >= ask.free || ask.busy.includes(one.order.id) || !ask.takes.includes(one.order.do)) continue
+          if (one.takenUntil !== null && one.takenUntil >= now) continue
+          Object.assign(one, { takenUntil: now + LEASE_MS, tries: one.tries + 1 })
+          orders.push(one.order)
+        }
+        const releases = ask.takes.includes('releases') && ask.releases !== this.releases.digest && !(ask.releases === null && this.releases.releases.length === 0) ? this.releases : null
+        if (orders.length + stopped.length > 0 || releases || !ask.wait || now >= since + WAIT_MS) return Response.json({ orders, stopped, releases })
+        const until = new Date(Math.min(since + WAIT_MS, cutAt))
+        await this.clock.waitUntil(until, AbortSignal.any([this.news.signal, line])).catch(() => {})
+        line.throwIfAborted()
+        if (this.clock.now().getTime() >= cutAt) throw Object.assign(new Error('made-up: cut'), { code: 'ECONNRESET' })
+      }
+    } finally {
+      this.open--
+    }
+  }
+}

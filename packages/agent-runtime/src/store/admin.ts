@@ -8,6 +8,7 @@ import { all, one, sqlOf, type AdminTx } from './internal.ts'
 import type { ReceiverName } from './events.ts'
 import type { Role } from './people.ts'
 import type { StopRow } from './stops.ts'
+import type { StudioDay } from './studio.ts'
 import type { Stop } from '../contracts/stops.ts'
 
 /** Makes an area, or changes its name, zone and settings: they come from the settings of the installation at each start. */
@@ -287,4 +288,86 @@ export async function countUnsent(tx: AdminTx): Promise<Array<{ receiver: Receiv
     await sqlOf(tx)<{ receiver: ReceiverName; events: number; oldestAt: Date | null }>`
       select r.name as receiver, count(u.id)::int as events, min(u.at) as "oldestAt" from receivers r left join unsent_events u on u.receiver = r.name group by r.name order by r.name`,
   )
+}
+
+/** How this Runtime is known in Studio, and what Studio said last (STU-12). */
+export interface StudioLinkRow {
+  runtimeId: string
+  /** What the people in Studio call it, and their organisation. */
+  name: string
+  organization: string
+  publicKey: string
+  /** Encrypted with the key `keyId` of the settings. */
+  privateKey: Uint8Array
+  keyId: string
+  pairedBy: string
+  pairedAt: Date
+  heardAt: Date | null
+  refused: string | null
+  refusedAt: Date | null
+  clockBehindMs: number
+  releasesDigest: string | null
+}
+
+export async function getStudioLink(tx: AdminTx): Promise<StudioLinkRow | null> {
+  const row = one(
+    await sqlOf(tx)<StudioLinkRow>`
+      select runtime_id as "runtimeId", name, organization, public_key as "publicKey", private_key as "privateKey", key_id as "keyId", paired_by as "pairedBy", paired_at as "pairedAt",
+        heard_at as "heardAt", refused, refused_at as "refusedAt", clock_behind_ms::float8 as "clockBehindMs", releases_digest as "releasesDigest" from studio_link`,
+  )
+  return row && { ...row, privateKey: new Uint8Array(row.privateKey) }
+}
+
+/** Keeps the key of a new pairing. False: there is one already, and somebody has to leave it first. Studio gets the numbers of every day again. */
+export async function addStudioLink(tx: AdminTx, link: Pick<StudioLinkRow, 'runtimeId' | 'name' | 'organization' | 'publicKey' | 'privateKey' | 'keyId' | 'pairedBy' | 'pairedAt'>): Promise<boolean> {
+  const sql = sqlOf(tx)
+  const rows = await sql`
+    insert into studio_link (runtime_id, name, organization, public_key, private_key, key_id, paired_by, paired_at)
+    values (${link.runtimeId}, ${link.name}, ${link.organization}, ${link.publicKey}, ${link.privateKey}, ${link.keyId}, ${link.pairedBy}, ${link.pairedAt})
+    on conflict (only_one) do nothing returning runtime_id`
+  if (rows.length === 0) return false
+  await sql`update studio_days set told = 0 where told > 0`
+  return true
+}
+
+/** Forgets the key, if it is still this one. The numbers of the days stay. */
+export async function deleteStudioLink(tx: AdminTx, publicKey: string): Promise<boolean> {
+  return (await sqlOf(tx)`delete from studio_link where public_key = ${publicKey} returning runtime_id`).length > 0
+}
+
+/** Studio answered, or it did not want to hear this Runtime. For the pairing with this key alone: another one may be there by now. */
+export async function noteStudioAnswer(tx: AdminTx, publicKey: string, answer: { at: Date; refused: string | null; clockBehindMs: number }): Promise<void> {
+  await sqlOf(tx)`
+    update studio_link set heard_at = case when ${answer.refused}::text is null then ${answer.at} else heard_at end, clock_behind_ms = ${answer.clockBehindMs},
+      refused = ${answer.refused}, refused_at = case when ${answer.refused}::text is null then null when refused = ${answer.refused} then refused_at else ${answer.at} end
+    where public_key = ${publicKey}`
+}
+
+/** The list of the organisation's releases, as Studio said it last. The caller knows what is in it. */
+export async function putStudioReleases(tx: AdminTx, publicKey: string, list: { digest: string; releases: Json }): Promise<void> {
+  await sqlOf(tx)`update studio_link set releases_digest = ${list.digest}, releases = ${JSON.stringify(list.releases)}::text::jsonb where public_key = ${publicKey}`
+}
+
+export async function getStudioReleases(tx: AdminTx): Promise<{ digest: string; releases: Json } | null> {
+  const row = one(await sqlOf(tx)<{ digest: string | null; releases: string }>`select releases_digest as digest, releases::text as releases from studio_link`)
+  return row?.digest ? { digest: row.digest, releases: JSON.parse(row.releases) as Json } : null
+}
+
+/** The days that changed since Studio heard of them, the oldest first. */
+export async function listUntoldDays(tx: AdminTx, limit: number): Promise<StudioDay[]> {
+  return all(await sqlOf(tx)<StudioDay>`
+    select area_id as area, to_char(day, 'YYYY-MM-DD') as day, package, started, done, failed, canceled, overdue, trim_scale(round(cost_usd, 6))::text as "costUsd", version
+    from studio_days where told < version order by studio_days.day, area_id, package limit ${limit}`)
+}
+
+/** Studio has these. What was counted in the meantime stays to be told. */
+export async function markDaysTold(tx: AdminTx, days: ReadonlyArray<Pick<StudioDay, 'area' | 'day' | 'package' | 'version'>>): Promise<void> {
+  await sqlOf(tx)`
+    update studio_days d set told = x.version from jsonb_to_recordset(${JSON.stringify(days)}::text::jsonb) as x (area text, day date, package text, version int)
+    where d.area_id = x.area and d.day = x.day and d.package = x.package and d.told < x.version`
+}
+
+/** Deletes the days before `before` (`2026-01-31`), which no page of Studio shows any more. */
+export async function deleteOldStudioDays(tx: AdminTx, before: string): Promise<number> {
+  return (await sqlOf(tx)`delete from studio_days where day < ${before}::date returning day`).length
 }
