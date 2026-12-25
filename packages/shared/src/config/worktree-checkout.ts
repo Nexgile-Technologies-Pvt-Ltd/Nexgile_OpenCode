@@ -6,7 +6,7 @@
  * It is read from Git's two links, and both must agree: the worktree's `.git` file
  * (`gitdir: <checkout>/.git/worktrees/<id>`) and that folder's `gitdir` file pointing back at the worktree's `.git`.
  */
-import { lstatSync, readFileSync } from 'node:fs'
+import { existsSync, lstatSync, readFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { resolveConfigDir } from './paths.ts'
 import { isPathInside, normalizeFolderPath } from './trusted-folders.ts'
@@ -43,4 +43,16 @@ export function checkoutFolderOf(folder: string): string | null {
   const [name, ...inside] = relative(base, target).split(/[\\/]/)
   const checkout = name ? checkoutOfWorktree(join(base, name)) : null
   return checkout ? normalizeFolderPath(join(checkout, ...inside)) : null
+}
+
+/**
+ * True for a path in a worktree of `<config>/worktrees` that is no longer there: its thread was finished (merged,
+ * archived or deleted) and the app removed the folder. A file that is missing there was not deleted by anybody.
+ */
+export function isInRemovedWorktree(path: string): boolean {
+  const base = normalizeFolderPath(join(resolveConfigDir(), 'worktrees'))
+  const target = normalizeFolderPath(path)
+  if (!isPathInside(base, target)) return false
+  const name = relative(base, target).split(/[\\/]/)[0]
+  return !!name && !existsSync(join(base, name))
 }

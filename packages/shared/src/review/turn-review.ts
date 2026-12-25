@@ -16,6 +16,7 @@
 
 import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { isInRemovedWorktree } from '../config/worktree-checkout.ts'
 import { missingCharacters, readTextBytes, UTF8, writeTextBytes, type TextForm } from '../utils/text-file.ts'
 import { readFileBaseline, toolCallIdToFileName, type FileBaseline } from './file-baselines.ts'
 import { acceptHunk, computeHunks, hunkStats, revertHunk, type ReviewHunk } from './line-diff.ts'
@@ -160,12 +161,16 @@ export async function getTurnReview(request: TurnReviewRequest): Promise<TurnRev
   const files: ReviewFile[] = []
   for (const [filePath, { first, toolCallIds: fileCallIds }] of byFile) {
     const current = await readCurrent(filePath).catch(() => null)
-    const problem = first.skipped ?? (current ? current.unreadable : 'unreadable')
+    // The folder of a finished thread is removed with everything in it. Its files are not "deleted": to accept that
+    // means nothing, and to reject it would write files into a folder that Git no longer knows.
+    const folderGone = current?.exists === false && isInRemovedWorktree(filePath)
+    const problem = first.skipped ?? (folderGone ? 'folder-gone' : current ? current.unreadable : 'unreadable')
     if (problem || !current) {
       const reason = problem === 'too-large' ? 'The file is too large to review per change.'
         : problem === 'binary' ? 'Binary files cannot be reviewed per change.'
           : problem === 'characters' ? 'The file mixes character sets, so its changes cannot be put back one by one.'
-            : 'The file could not be read.'
+            : problem === 'folder-gone' ? 'The working folder of this thread was removed, so its changes can no longer be accepted or rejected.'
+              : 'The file could not be read.'
       files.push({
         filePath,
         toolCallIds: fileCallIds,

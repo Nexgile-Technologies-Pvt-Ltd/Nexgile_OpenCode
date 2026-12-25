@@ -240,4 +240,33 @@ describe('files that are not UTF-8', () => {
     expect(empty).toMatchObject({ reviewable: true, status: 'modified', additions: 1, deletions: 0 })
     expect(binary).toMatchObject({ reviewable: false, notReviewableReason: 'Binary files cannot be reviewed per change.' })
   })
+
+  it('does not call the files of a finished thread deleted once its folder was removed', async () => {
+    const configDir = process.env.NEXGILE_CONFIG_DIR
+    process.env.NEXGILE_CONFIG_DIR = join(root, 'config')
+    try {
+      project = join(root, 'config', 'worktrees', 'thread-shop-1a2b')
+      mkdirSync(project, { recursive: true })
+      writeFileSync(join(project, 'a.txt'), 'one\n')
+      writeFileSync(join(project, 'b.txt'), 'one\n')
+      await agentWrites('c1', 'a.txt', 'two\n')
+      await agentWrites('c2', 'b.txt', 'two\n')
+
+      // One file is gone while the thread's folder is there: somebody deleted it, and that can be rejected
+      rmSync(join(project, 'a.txt'))
+      const [deleted] = (await getTurnReview(request(['c1', 'c2']))).files
+      expect(deleted).toMatchObject({ reviewable: true, status: 'deleted' })
+
+      rmSync(project, { recursive: true })
+      const review = await getTurnReview(request(['c1', 'c2']))
+      expect(review.pendingHunks).toBe(0)
+      expect(review.files.map(file => [file.reviewable, file.status, file.deletions])).toEqual([[false, 'modified', 0], [false, 'modified', 0]])
+      expect(review.files[0]!.notReviewableReason).toContain('working folder of this thread was removed')
+      await applyReviewAction(request(['c1', 'c2']), { type: 'reject', scope: 'all' })
+      expect(existsSync(project)).toBe(false)
+    } finally {
+      if (configDir === undefined) delete process.env.NEXGILE_CONFIG_DIR
+      else process.env.NEXGILE_CONFIG_DIR = configDir
+    }
+  })
 })
