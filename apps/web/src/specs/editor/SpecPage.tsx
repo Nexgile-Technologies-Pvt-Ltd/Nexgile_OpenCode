@@ -353,8 +353,9 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, cl
                         ))}
                         {listed.map(item => (
                           <li key={item.id} className="min-w-0">
-                            <ShellLink href={specContractPath(org.slug, project.key, ready.slug, item.id)} aria-current={item.id === contractId ? 'page' : undefined} data-contract-tab={item.name} title={item.name} className={`${tabClass(item.id === contractId)} max-w-64 truncate`}>
-                              {item.name}
+                            <ShellLink href={specContractPath(org.slug, project.key, ready.slug, item.id)} aria-current={item.id === contractId ? 'page' : undefined} data-contract-tab={item.name} title={item.name} className={`${tabClass(item.id === contractId)} max-w-64`}>
+                              {/* a flex box cuts its own text off without the dots */}
+                              <span className="min-w-0 truncate">{item.name}</span>
                             </ShellLink>
                           </li>
                         ))}

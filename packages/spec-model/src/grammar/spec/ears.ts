@@ -87,8 +87,11 @@ function wordsOf(text: string): Word[] {
 }
 
 const CONDITIONS = new Set(["while", "when", "if"])
-/** "as if it did not exist" compares, and "even when it is off" says that the condition changes nothing: no clause opens. */
-const NO_CLAUSE_AFTER = new Set(["as", "even"])
+/**
+ * "as if it did not exist" compares, "even when it is off" says that the condition changes nothing, and "until when the scope is
+ * frozen" asks for a time: no clause opens.
+ */
+const NO_CLAUSE_AFTER = new Set(["as", "even", "until", "till", "since"])
 /** "shows when the twin was retired" and "who retired it, and when" say what is shown: no clause opens either. */
 const TELLS = /^(?:show|say|tell|state|note|record|log|name|display|remember|know|see)s?$/
 /** "answers that a birth is late when it is registered after 365 days": what is said has clauses of its own. */

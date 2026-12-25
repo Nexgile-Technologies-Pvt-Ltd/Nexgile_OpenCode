@@ -97,6 +97,10 @@ describe("EARS checks", () => {
 	it("EARS004: a comparison and a concession after SHALL are no clause", () => {
 		expect(codes("IF a tenant asks for the cost of another tenant THEN THE frontend SHALL answer as if that tenant did not exist")).toEqual([])
 		expect(codes("WHEN a user signs out THE SYSTEM SHALL end the session even when the browser is offline")).toEqual([])
+		// a time that is asked for, not a condition (#1111)
+		expect(codes("WHEN two freezes overlap THEN THE SYSTEM SHALL answer until when the scope is frozen")).toEqual([])
+		expect(codes("WHEN a guest asks THEN THE SYSTEM SHALL show since when the room is free")).toEqual([])
+		expect(codes("THE SYSTEM SHALL keep the room free until, when the guest comes, WHEN it is paid")).toEqual(["EARS004"])
 		expect(codes("THE SYSTEM SHALL answer as before if the store is full")).toEqual(["EARS004"])
 	})
 

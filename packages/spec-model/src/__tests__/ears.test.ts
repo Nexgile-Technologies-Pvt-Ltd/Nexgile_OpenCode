@@ -22,6 +22,22 @@ describe('parseEarsStatement', () => {
     expect(parseEarsStatement('WHILE offline WHEN the user saves THEN THE app SHALL queue the change')).toMatchObject({ pattern: 'complex', state: 'offline', trigger: 'the user saves' });
   });
 
+  it('a THE in capitals names the system, also where a comma of the clause stands in a list (#1111)', () => {
+    expect(parseEarsStatement('WHILE an exception has the status "Waiting", "Refused" or "Cancelled" THE Change calendar SHALL NOT allow a deployment')).toMatchObject({
+      pattern: 'state',
+      state: 'an exception has the status "Waiting", "Refused" or "Cancelled"',
+      system: 'THE Change calendar',
+      negative: true,
+    });
+    expect(parseEarsStatement('WHEN a clerk, a manager or a guest signs in THE front desk of the hotel SHALL greet them')).toMatchObject({ trigger: 'a clerk, a manager or a guest signs in', system: 'THE front desk of the hotel' });
+    // a longer name without any comma was no EARS at all
+    expect(parseEarsStatement('WHILE the shop is open THE online order service SHALL take orders')).toMatchObject({ state: 'the shop is open', system: 'THE online order service' });
+    // the comma before the system goes on naming it, and a THE inside a message or a system's own name does not
+    expect(parseEarsStatement('WHEN the reader taps THE button, the app SHALL save')).toMatchObject({ trigger: 'the reader taps THE button', system: 'the app' });
+    expect(parseEarsStatement('WHEN the shop closes, THE keeper of THE keys SHALL lock it')).toMatchObject({ trigger: 'the shop closes', system: 'THE keeper of THE keys' });
+    expect(parseEarsStatement('WHEN the page says "Press THE button", the app SHALL wait')).toMatchObject({ system: 'the app' });
+  });
+
   it('rejects prose', () => {
     expect(isEarsStatement('The page should load fast')).toBe(false);
     expect(isEarsStatement('Users can sign in with Google')).toBe(false);

@@ -238,8 +238,13 @@ export function parseEarsStatement(text: string, language: SpecLanguage = 'en'):
 
 /** `the user saves, the system` → clause `the user saves`, subject `the system`. */
 function splitClauseAndSubject(text: string): { clause: string; subject: string } | null {
+  const seen = maskNames(text);
   // (the comma of `3,000,000` ends no clause)
-  const comma = maskNames(text).search(/,(?!\d)(?!.*,(?!\d))/s);
+  const comma = seen.search(/,(?!\d)(?!.*,(?!\d))/s);
+  const from = comma > 0 ? comma + 1 : 0;
+  // `has the status "New", "Open" or "Held" THE desk`: the comma stands in a list, and the THE in capitals names the system
+  const named = /^\s*THE\s/.test(seen.slice(from)) ? -1 : seen.slice(from).search(/\sTHE\s+\S/);
+  if (named > 0) return { clause: text.slice(0, from + named).trim(), subject: text.slice(from + named).trim() };
   if (comma > 0) return { clause: text.slice(0, comma).trim(), subject: text.slice(comma + 1).trim() };
   // No comma: take a trailing "the <word(s)>" as the subject.
   const m = /^(.*\S)\s+(the\s+\S+(?:\s+\S+)?)$/i.exec(text);

@@ -336,9 +336,11 @@ const en: EarsLanguage = {
     refusal: /^(?:refuse|reject|deny|decline|block|keep|leave)\b.*?\band\s+(?:show|display|return|notify|tell)\b/i,
     edgeCases: {
       'invalid-input': {
-        when: /\b(input|enter|enters|type|types|form|field|submit|upload|import|paste|password|name|value|email (?:address|field))(?:es|s)?\b/i,
-        // "apply the same checks as for a pause asked for in the app": another requirement says what they are
-        covered: /\b(invalid|malformed|wrong|incorrect|empty|blank|missing|too long|too short|exceeds?|format|valid(ate|ation)?|unknown|not found|match(?:es)? no|(?:does|do) not (?:match|exist)|the same (?:[\w-]+ (?:and|or) )?(?:checks|validations?|rules))\b/i,
+        // "the scope it names" and "a freeze that names a region" say what something holds, and nobody types a name there
+        when: /\b(input|enter|enters|type|types|form|field|submit|upload|import|paste|password|name(?!s (?:an?|the|no|one|both|its?|another)\b)(?<!\b(?:it|they) name(?=s?\b))|value|email (?:address|field))(?:es|s)?\b/i,
+        // "IF it is saved without a start" is an empty field, and "the end is before its start" a wrong value; "apply the same
+        // checks as for a pause asked for in the app": another requirement says what they are
+        covered: /\b(invalid|malformed|wrong|incorrect|empty|blank|missing|too long|too short|exceeds?|format|valid(ate|ation)?|unknown|not found|match(?:es)? no|(?:does|do) not (?:match|exist)|the same (?:[\w-]+ (?:and|or) )?(?:checks|validations?|rules)|if (?:(?!\b(?:then|shall)\b).){0,200}?without (?:an?|any|its|their) (?!(?:[\w-]+ ){0,3}(?:permissions?|access|rights?|role)\b)[\w-]+|(?:is|are|lies|lie) (?:before|after|earlier than|later than) (?:its|their|the) (?:start|end|beginning))\b/i,
         suggestion: 'IF the <input> is empty or invalid THEN THE system SHALL <reject it with a message>',
       },
       failure: {

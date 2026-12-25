@@ -149,6 +149,24 @@ describe('analyzeRequirements', () => {
     expect(edgeCases('WHEN a person opens the page, THE watch SHALL answer within the maximum time')).toEqual([expect.stringContaining('names a limit')]);
   });
 
+  it('#1111: a field left out and an end before its start are invalid input, and what a thing names is none', () => {
+    const input = (...criteria: string[]) => analyzeRequirements(`# Requirements\n\n### Requirement 1: One\n\n#### Acceptance Criteria\n\n${criteria.map((c, i) => `${i + 1}. ${c}`).join('\n')}\n`).findings.filter((f) => f.message.includes('invalid, empty')).length;
+    const enters = 'WHEN a person enters a freeze THEN THE calendar SHALL record it';
+    expect(input(enters)).toBe(1);
+    expect(input(enters, 'IF a freeze is saved without a start or without an end THEN THE calendar SHALL refuse it')).toBe(0);
+    expect(input(enters, 'IF the end of a freeze is before its start THEN THE calendar SHALL refuse it')).toBe(0);
+    // who may not do it is another case, and a result without a delay is none
+    expect(input(enters, 'IF a person without a release manager role enters a freeze THEN THE calendar SHALL refuse it')).toBe(1);
+    expect(input(enters, 'THE calendar SHALL show the freeze without any delay')).toBe(1);
+    expect(input('WHEN a manager confirms a freeze that names a region THEN THE calendar SHALL block the scope it names')).toBe(0);
+    expect(input('WHEN a person fills in the names of the guests THEN THE calendar SHALL show them')).toBe(1);
+  });
+
+  it('#1111: a list of states with commas is no second name of the system', () => {
+    const { findings } = analyzeRequirements('# Requirements\n\n### Requirement 1: One\n\n#### Acceptance Criteria\n\n1. WHEN a manager agrees THEN THE Change calendar SHALL say so\n2. WHILE it is "Waiting", "Refused" or "Cancelled" THE Change calendar SHALL NOT allow a deployment\n');
+    expect(findings.filter((f) => f.message.includes('different ways'))).toEqual([]);
+  });
+
   it('#1121: a second requirement of the template is not called a copy of the first', () => {
     const same = (criterion: string) => analyzeRequirements(`# Requirements\n\n### Requirement 1: One\n\n#### Acceptance Criteria\n\n1. ${criterion}\n\n### Requirement 2: Two\n\n#### Acceptance Criteria\n\n1. ${criterion}\n`).findings.map((f) => f.message).filter((m) => m.includes('say the same thing'));
     expect(same('WHEN <trigger> THEN THE <system> SHALL <response>')).toEqual([]);
