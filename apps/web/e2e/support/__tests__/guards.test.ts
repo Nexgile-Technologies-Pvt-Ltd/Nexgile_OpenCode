@@ -158,6 +158,7 @@ describe('ConsoleGuard', () => {
     const guard = new ConsoleGuard().attach(p)
     p.emit('pageerror', new TypeError('Importing a module script failed.'))
     p.emit('console', message('error', 'Cannot load http://localhost:5180/@fs/repo/packages/spec-model/src/ears.ts due to access control checks.', 'http://localhost:5180/@fs/repo/packages/spec-model/src/ears.ts'))
+    p.emit('pageerror', new Error('Cannot load http: /localhost:5180/studio/code/check-worker.ts?worker_file&type=module due to access control checks.'))
     expect(guard.problems()).toEqual([])
     // another site, the cause of a real failure, or more words still fail
     p.emit('console', message('error', 'Cannot load https://evil.example/x.js due to access control checks.'))

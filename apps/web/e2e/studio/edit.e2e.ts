@@ -11,6 +11,7 @@
  * - The forms of a step, of an action and of the workflow in the light and in the dark theme, and on a phone (320 px).
  * - A viewer sees the picture as before.
  */
+import { STEP_KINDS } from '@nexgile/agent-spec/schema'
 import type { Locator, Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { copyElsewhere } from '../support/clipboard.ts'
@@ -218,7 +219,8 @@ test('everything with the keyboard alone, also moving a step', async ({ page, or
   await page.keyboard.press('Tab')
   await page.keyboard.press('Tab')
   await page.keyboard.press('Space')
-  await page.keyboard.press('ArrowUp')
+  // To the last one. Safari does not go from the first to the last with one press.
+  for (let place = 1; place < STEP_KINDS.length; place++) await page.keyboard.press('ArrowDown')
   await expect(page.locator('[data-new-step-kind="end"]')).toBeChecked()
   await page.keyboard.press('ArrowUp')
   await page.keyboard.press('ArrowUp')

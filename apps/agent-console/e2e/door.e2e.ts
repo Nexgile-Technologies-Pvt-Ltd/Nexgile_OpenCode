@@ -42,8 +42,8 @@ test('an agent of another kit is "governed": the list, its page and its runs say
   // the refund of this package is done once for each case, so the door refuses it without one, and no run begins for it
   expect(answers[3]).toMatchObject({ code: 'bad_input', message: expect.stringContaining('this call names no case') })
 
-  // the list asks again by itself
-  await expect(booker(page)).toContainText(/Bookings 1\.0\.\d+ · governed/)
+  // the list asks again by itself, every 10 seconds
+  await expect(booker(page)).toContainText(/Bookings 1\.0\.\d+ · governed/, { timeout: 25_000 })
   await expect(booker(page)).toContainText('3 new runs through the open door in 24 hours · 2 of them without a case')
   // the other agent of the package has no key, and stays what it was
   await expect(main(page).getByRole('listitem').filter({ hasText: 'Reads the letter of the customer' })).toContainText('· native')

@@ -24,11 +24,13 @@ import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { example, makeProject, type TextFile } from './support/projects.ts'
 import { addReport, approveMap, changed, filesOf, FLOW, numbered, releasesPath, reportOf, save, teamOf, testsOf } from './support/releases.ts'
-import { closeStudio, expectNoSidewaysScroll, openStudio } from './support/studio.ts'
+import { closeStudio, expectNoSidewaysScroll, openStudio, studioPaths } from './support/studio.ts'
 
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
   await openStudio(page.request, org)
+  // Keys and decisions need a sign-in of the last 15 minutes, and a run of all tests is longer
+  await signInAs(page, org.owner.email, studioPaths.home(org.slug), { fresh: true })
 })
 test.afterEach(async ({ page, org }) => closeStudio(page.request, org))
 

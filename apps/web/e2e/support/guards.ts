@@ -83,8 +83,9 @@ export const DEFAULT_CONSOLE_ALLOW: ReadonlyArray<{ pattern: RegExp; where?: Reg
   {
     // WebKit also writes a module load of the app's own origin that a navigation cut off as "Cannot load … due to
     // access control checks", although a same-origin load has none (as for `fetch` above). Only the app's own
-    // origin (the dev server serves the packages' sources under /@fs/).
-    pattern: /^Cannot load https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/\S+ due to access control checks\.$/,
+    // origin (the dev server serves the packages' sources under /@fs/). A worker's module gives an uncaught error with
+    // the address as `http: /localhost:5180/…`.
+    pattern: /^Cannot load https?: ?\/{1,2}(?:localhost|127\.0\.0\.1)(?::\d+)?\/\S+ due to access control checks\.$/,
     reason: 'WebKit reports a same-origin module load that a navigation cancelled as an access control error',
   },
   {

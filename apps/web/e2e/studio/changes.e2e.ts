@@ -285,6 +285,8 @@ test('500 changes and a text of 20,000 characters', async ({ page, org }) => {
   await expect(sentences(page)).toHaveCount(501)
   // The last one can be reached, and scrolling there is smooth
   const last = sentences(page).last()
+  // Its box first: what is not drawn yet has no place that Playwright's WebKit could go to
+  await page.locator('[data-changed-thing]').last().scrollIntoViewIfNeeded()
   await last.scrollIntoViewIfNeeded()
   await expect(last).toBeInViewport()
   await page.locator('[data-comparison-view="files"]').click()
