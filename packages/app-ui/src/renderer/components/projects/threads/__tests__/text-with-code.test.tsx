@@ -29,6 +29,12 @@ describe('TextWithCode', () => {
     expect(shown('**Run `make` first**, then go.')).toBe('<strong class="font-semibold">Run <code>make</code> first</strong>, then go.')
   })
 
+  test('a link is shown as its words, not as Markdown', () => {
+    expect(shown('Done on `main`, with PR [#5](https://git.example.test/acme/shop/pull/5) open.')).toBe('Done on <code>main</code>, with PR #5 open.')
+    expect(shown('[`a.ts`](http://localhost:3000/a) and **[PR](https://x.test/1)**')).toBe('<code>a.ts</code> and <strong class="font-semibold">PR</strong>')
+    expect(shown('list[0](x) and [a](javascript:alert(1))')).toBe('list[0](x) and [a](javascript:alert(1))')
+  })
+
   test('everything else stays as it was written', () => {
     expect(shown('two\nlines, *one star* and a cut `off')).toBe('two\nlines, *one star* and a cut `off')
     expect(shown('src/**/api/** and **/*.ts, 2 ** 3 ** 4, `a` - b')).toBe('src/**/api/** and **/*.ts, 2 ** 3 ** 4, <code>a</code> - b')
