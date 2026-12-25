@@ -40,7 +40,7 @@ Each limit is checked before a call, with the most that this call can cost. A ca
 | `max_model_calls` | Always there | `too_many_calls` |
 | `max_tool_calls` | 50 | `too_many_calls` |
 | `max_answer_tokens` | 4096 | `answer_cut`, after two tries to write a shorter answer |
-| `timeout` | 10 minutes | `too_slow`. Waiting for a person, or for a provider that is away, does not count |
+| `timeout` | 10 minutes | `too_slow`. Waiting for a person, or for a [model that is away](#a-model-that-is-away), does not count |
 
 **The budget has to hold for one whole answer.** The highest cost of a call counts every byte of the messages as one token, and `max_answer_tokens` as written. An agent with a small budget, an expensive model and long answers ends with `budget_reached` before its first call. The message has both numbers.
 
@@ -54,12 +54,30 @@ The answer has to be one JSON value that fits `output`, with nothing around it. 
 
 | Code | What it means | What helps |
 | --- | --- | --- |
-| `model_unavailable` | The provider did not answer in four tries over about six minutes | The retry of the step in the workflow, or an operator who lets it go again |
+| `model_unavailable` | The provider did not answer in four tries over about six minutes, and the step [does not wait longer](#a-model-that-is-away). Or its answer broke off four times | The `on_failure` of the step, or an operator who lets it go again |
 | `step_too_large` | The messages are longer than the model can read | Give the step less input, or split it. Nothing is left out of the conversation without a word |
 | `content_refused` | The area does not let a value go to a model, or a person said no | [Content checks](content-checks.md) |
 | `action_unknown` | An action was started, and nobody knows whether it happened. The agent is not asked again | A person looks into the business system |
 | `overdue` | The time of the run is over | A longer `deadline` of the workflow |
 | `in_circles` | An agent with helpers asked one of them the same again and again, and nothing new came | [Teams](teams.md#when-a-helper-fails) |
+
+## A model that is away
+
+A vendor can be away for hours: no connection, 429, or errors of the server. A call that failed for this has cost nothing and is no use of a limit. The step tries again after 10 seconds, 1 minute and 5 minutes, or when the vendor says so, at most an hour later. What comes then depends on whether somebody has an answer to a failure:
+
+| Step | What it does |
+| --- | --- |
+| Nobody has: the case would fail, and a person would have to start it again | It waits until the `deadline` of the workflow. It tries again after a quarter of the time that the model has been away, at least 5 and at most 30 minutes. Then it goes on where it was, and pays for no answer again |
+| It, or a step around it, has an `on_failure` other than `stop`. Or such a step started this run | It fails with `model_unavailable`, so that what the package says comes after about six minutes and not after hours |
+| It is in a [test](tests.md), in a Runtime on your own machine, or in a try in Studio | The same, because a person waits for the result |
+| It comes after the deadline, in the `on_failure` of the workflow | The same, because nothing would end the wait |
+
+- The `on_failure` of the workflow is no answer to this: when it begins, the case has failed. A `retry` of the step is none either, and counts for other failures.
+- The time of the wait counts for the `deadline`. Is there something better to do than to wait, such as asking a person? Then write an `on_failure` at the step.
+- A vendor that takes the question and says nothing for two minutes (`firstAnswerWithin` in the [settings of the models](models.md#settings)) counts as away. A step with a shorter `timeout` ends with `too_slow` before.
+- An answer that breaks off can have cost something. After the fourth one the step fails, whatever else holds.
+- The operators [hear of it](models.md#when-a-model-does-not-answer). A person can stop the model, let the reserve do its work, or cancel the case, at any time.
+- A case that a version of the Runtime without this wait has begun fails after six minutes, also in this one.
 
 ## After a stop of the program
 

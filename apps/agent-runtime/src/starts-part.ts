@@ -25,7 +25,8 @@ export interface StartsBase {
 }
 
 export function createStarts({ settings, store, releases, content, hidesInName, engine, workflows, stops, secretsOf, clock, log, onNew }: StartsBase): { part: Part; starts: Starts; eventDoor: EventDoor } {
-  const keeper = new StartKeeper({ store, engine, clock, log, cancel: (run) => workflows.cancel(run), startSchedules: (areaId) => schedules.startDue(areaId), openAnswers: () => starts.openAnswers })
+  const isTest = settings.development !== null
+  const keeper = new StartKeeper({ store, engine, clock, log, isTest, cancel: (run) => workflows.cancel(run), startSchedules: (areaId) => schedules.startDue(areaId), openAnswers: () => starts.openAnswers })
   const stopped = new AbortController()
   let loop = Promise.resolve()
   const starts = new Starts({
@@ -38,7 +39,7 @@ export function createStarts({ settings, store, releases, content, hidesInName, 
     // While the program stops, the engine takes nothing. The next program finds what was written down
     onReady: (start) => void (stopped.signal.aborted || keeper.give(start)),
     onWaits: () => keeper.wake(),
-    isTest: settings.development !== null,
+    isTest,
     onNew,
   })
   const schedules = new Schedules({ store, clock, starts, stops, log })

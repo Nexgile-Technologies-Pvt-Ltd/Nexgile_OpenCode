@@ -114,17 +114,19 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
       } catch {
         return { answer: failed('stopped', chosen, 'Nobody can say now whether it is allowed, so nothing was sent.', tries), goesOn: false, isStopped: true }
       }
-      const answer = await once(request, chosen, tries, signal)
+      const about = { isSilent: false }
+      const answer = await once(request, chosen, tries, about, signal)
       const isAway = answer.kind === 'failed' && MAY_PASS.has(answer.code)
-      if (!isAway || count >= MOST_TRIES) return { answer, goesOn: isAway }
+      // A vendor that takes a question and says nothing costs minutes of the step. Whoever waits longer than here may ask it again
+      if (!isAway || about.isSilent || count >= MOST_TRIES) return { answer, goesOn: isAway }
       const wait = answer.retryAfterMs ?? WAITS_MS[count - 1]! * (0.75 + random() * 0.5)
       if (wait > LONGEST_WAIT_MS) return { answer, goesOn: true }
       await pause(parts.clock, wait, signal)
     }
   }
 
-  /** One request to one vendor. */
-  async function once(request: ModelRequest, chosen: Chosen, tries: ModelTry[], signal?: AbortSignal): Promise<ModelAnswer> {
+  /** One request to one vendor. `about.isSilent`: nothing at all came until its time was over. */
+  async function once(request: ModelRequest, chosen: Chosen, tries: ModelTry[], about: { isSilent: boolean }, signal?: AbortSignal): Promise<ModelAnswer> {
     const ended = new AbortController()
     const both = signal ? AbortSignal.any([signal, ended.signal]) : ended.signal
     const seen: { status: number | null; retryAfterMs: number | null; networkError: string | null; tooLarge: string | null } = { status: null, retryAfterMs: null, networkError: null, tooLarge: null }
@@ -229,6 +231,7 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
               begun: pieces > 0 && (answer.content.length > 0 || counted.usage !== 'none'),
             })
     record(code)
+    about.isSilent = late === 'first'
     const within = late === 'first' ? chosen.connection.firstAnswerWithin : chosen.connection.nextPieceWithin
     // The vendor did work as soon as it sent a piece of an answer, and it may count that work
     const paid = code === 'broken_answer' || (code === 'filtered' && pieces > 0)

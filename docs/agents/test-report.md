@@ -106,7 +106,7 @@ A Runtime asks all of this [when a release is activated](releases.md#its-tests).
 
 A reserve model does the same work with other answers, so it has to pass the same cases. The report has one part for the models of the
 package and one for each reserve model. When the part of a reserve model fails, the release can still be passed: this model is then not used,
-and the runs wait until the main model is back. `passedWithReserve(report, 'main', 'made-up-small-1')` says whether it may be used.
+and the runs [wait until the main model is back](agent-step.md#a-model-that-is-away). `passedWithReserve(report, 'main', 'made-up-small-1')` says whether it may be used.
 
 ## Locked cases
 

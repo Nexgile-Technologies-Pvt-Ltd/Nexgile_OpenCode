@@ -113,7 +113,7 @@ export class TestArea {
     }
     const log = { warn: (event: string, details: object) => void warnings.push(`${event} ${JSON.stringify(details)}`) }
     const keeper: StartKeeper = new StartKeeper({
-      store, engine, clock, log,
+      store, engine, clock, log, isTest,
       cancel: ({ runId, reason }) => this.inArea((tx) => moveRun(tx, runId, { from: ['queued'], to: 'canceled', at: clock.now(), error: { code: 'canceled', message: reason } })),
       startSchedules: (areaId) => schedules.startDue(areaId),
       openAnswers: () => program.openAnswers,

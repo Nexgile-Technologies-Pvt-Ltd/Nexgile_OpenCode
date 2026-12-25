@@ -2,6 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import type { JsonObject, ModelMessage, RunEvent, Stop, Stops } from '../../contracts/index.ts'
+import type { RunStart } from '../../interpreter/index.ts'
 import { MemoryGateway, MemoryWorkflows, type MemoryWorkflowsOptions, type ScriptedAnswer, type ScriptedModelOptions, SystemSays } from '../../testing/index.ts'
 import { agentOf, allOf, asks, creditPackage, CUSTOMER, givenTo, GOOD, inFile, INPUT, inOrder, MadeUpShop, modelOf, says, type Scripts, TEXT } from './credit.ts'
 
@@ -9,12 +10,13 @@ const PACKAGE = creditPackage()
 
 interface Played {
   pkg?: AgentPackage
-  scripts?: Scripts
+  scripts?: Scripts | ((now: () => number) => Scripts)
   shop?: MadeUpShop
   input?: JsonObject
   options?: MemoryWorkflowsOptions
   prices?: ScriptedModelOptions
   react?: (workflows: MemoryWorkflows) => Promise<boolean>
+  start?: Partial<RunStart>
 }
 
 /** Whoever is asked leaves the limit as it is. */
@@ -24,11 +26,11 @@ async function leaveIt({ questions }: MemoryWorkflows): Promise<boolean> {
   return open !== undefined
 }
 
-async function play({ pkg = PACKAGE, scripts = {}, shop = new MadeUpShop(), input = INPUT, options = {}, prices, react = leaveIt }: Played = {}) {
-  const models = modelOf(pkg, { ...GOOD, ...scripts }, prices)
+async function play({ pkg = PACKAGE, scripts = {}, shop = new MadeUpShop(), input = INPUT, options = {}, prices, react = leaveIt, start = {} }: Played = {}) {
+  const models = modelOf(pkg, { ...GOOD, ...(typeof scripts === 'function' ? scripts(() => workflows.clock.now().getTime()) : scripts) }, prices)
   const gateway = new MemoryGateway({ reads: shop.reads, actions: shop.actions })
-  const workflows = new MemoryWorkflows(pkg, { models, gateway, ...options })
-  const result = await workflows.run('credit', input, react)
+  const workflows: MemoryWorkflows = new MemoryWorkflows(pkg, { models, gateway, ...options })
+  const result = await workflows.play(await workflows.start('credit', input, start), react)
   const kept = (await workflows.record.read({ areaId: 'finance', runId: 'run-credit', after: 0, limit: 500 })).map(({ event, actor }) => ({ event, actor }))
   const events = <T extends RunEvent['type']>(type: T) => kept.flatMap(({ event, actor }) => (event.type === type ? [{ ...(event as Extract<RunEvent, { type: T }>), actor }] : []))
   const requestsOf = (agent: string) => models.requests.filter((request) => agentOf(pkg, request) === agent)
@@ -223,6 +225,25 @@ describe('the step of an agent with helpers', () => {
     const { result, shop } = await play({ pkg, scripts: breaks(asks(['clerk', { ...CUSTOMER, note: TEXT }])) })
     expect(result).toMatchObject({ result: 'failed' })
     expect(shop.notes).toEqual([TEXT])
+  })
+
+  test.each([
+    ['waits for it, and the agent that asked waits for the helper', { waitsForModels: true } as const, false, 120, 150],
+    ['says after some minutes that it cannot, in a run that waits for no model', {}, true, 6, 7],
+  ])('a helper whose model is away for two hours %s', async (_what, start, isError, least, most) => {
+    let begun: number | null = null
+    const { result, workflows, heard, events, requestsOf } = await play({
+      start,
+      scripts: (now) => ({ payments: (request, place, signal) => (now() < (begun ??= now()) + 2 * 3_600_000 ? { fails: 'server_error' } : GOOD.payments!(request, place, signal)) }),
+    })
+    expect(result.result).toBe('done')
+    const minutes = (workflows.clock.now().getTime() - begun!) / 60_000
+    expect(minutes).toBeGreaterThanOrEqual(least)
+    expect(minutes).toBeLessThanOrEqual(most)
+    expect(heard().map((one) => [one.name, one.isError])).toEqual([['payments', isError], ['orders', false], ['letters', false], ['clerk', false]])
+    // the others have worked once, and so has the agent that asked
+    expect(events('helper.asked')).toHaveLength(4)
+    expect(requestsOf('lead')).toHaveLength(3)
   })
 
   test('has cost what its helpers did cost too', async () => {

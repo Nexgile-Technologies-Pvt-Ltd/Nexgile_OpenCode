@@ -18,7 +18,7 @@ The code is in `packages/agent-runtime/src/interpreter`. It runs on the [durable
 | --- | --- | --- |
 | `read` | The gateway gave the data, in the shape that the package says | The gateway or the system refused, or was not there after all attempts |
 | `action` | The business system has done it. While a person decides, the step waits | It was refused, by a rule, a limit, a person or the system (`approval_refused` when nobody answered in time), or nobody knows whether it happened |
-| `agent` | The answer has the shape of the agent's `output` | A limit was reached, or the answer was wrong again after the repairs. `retry` starts the agent anew |
+| `agent` | The answer has the shape of the agent's `output` | A limit was reached, or the answer was wrong again after the repairs. `retry` starts the agent anew. While its model is away, it [waits](agent-step.md#a-model-that-is-away), and fails only where an `on_failure` has an answer |
 | `rule` | The rule was decided. A rule with `decided_by` that has no answer of its own asks this role, for 2 days | No row fits, nobody answered, or the rule must not decide now (`rule_not_in_use`) |
 | `ask` | A person answered. After `deadline` the stand-in is asked once more | Nobody answered: `no_answer` |
 | `code` | The [function of the customer](workers.md#use-it-in-a-package) gave a result in the shape of `output`. While no worker has it, the step waits | It failed, or its result has another shape |

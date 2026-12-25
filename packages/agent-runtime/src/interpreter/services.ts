@@ -42,6 +42,11 @@ export interface RunStart {
   budgets?: readonly HeldBudget[]
   /** Somebody tries a draft (`../tries`). Left out: it is no try. */
   trial?: Trial
+  /**
+   * While a model is away, the agents of this run wait for it until the deadline, because nobody has an answer to a failure. Left out: a person
+   * watches (a test, a try), a step with an `on_failure` started the run, or it began before this was there.
+   */
+  waitsForModels?: true
 }
 
 /** What whoever tries a draft wants to be otherwise. The runs that it starts have it too, without `from`. */

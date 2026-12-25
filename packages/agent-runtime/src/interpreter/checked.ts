@@ -31,6 +31,7 @@ export class CheckedWorkflow {
   private readonly paths = new Map<Step, string>()
   private readonly orders = new Map<readonly Step[], Order>()
   private readonly rules = new Map<string, CheckedRule>()
+  private readonly answered = new Set<Step>()
 
   constructor(
     readonly pkg: AgentPackage,
@@ -44,7 +45,13 @@ export class CheckedWorkflow {
       if (this.paths.has(step)) throw new CannotRun(`${file}: the step "${step.id}" stands at two places.`)
       this.paths.set(step, keyOf(path))
       this.named(step, `${file}, ${keyOf(path)}`)
-      for (const { steps } of listsInside(step)) this.order(steps, file)
+      const isAnswered = this.answered.has(step) || (step.kind !== 'end' && step.on_failure !== undefined && step.on_failure !== 'stop')
+      if (isAnswered) this.answered.add(step)
+      // a failure in what a step does after its own is the failure of that step
+      for (const { steps } of listsInside(step)) {
+        this.order(steps, file)
+        if (isAnswered && !isOnFailure(step, steps)) for (const one of steps) this.answered.add(one)
+      }
     })
     for (const place of placesOfWorkflow(workflow, pkg)) {
       // What starts a run is none of its steps
@@ -129,6 +136,14 @@ export class CheckedWorkflow {
     const path = `${this.paths.get(step)!}.`
     const others = listsSeenFrom(step).flatMap(inside => inside.map(one => `${this.paths.get(one)!}.`))
     return [...this.parts].flatMap(([place, part]) => (place.startsWith(path) && !others.some(other => place.startsWith(other)) ? [part] : []))
+  }
+
+  /**
+   * Whether the package says what happens when this step fails: by an `on_failure` of its own, or of a step around it. What the workflow does
+   * after a failure (its own `on_failure`) is no such thing, because the run has failed then, and nor is "stop", which is the usual.
+   */
+  answersFailureOf(step: Step): boolean {
+    return this.answered.has(step)
   }
 
   /** Whether a run of this workflow can change something outside. */

@@ -3,7 +3,8 @@ import { describe, expect, test } from 'bun:test'
 import { notPutBack } from '../../content-checks/signs.ts'
 import { type ActionGateway, type ActionRequest, type ActionResult, approvalSignal, continueSignal, type JsonObject, questionSignal, type RunEvent, workerSignal } from '../../contracts/index.ts'
 import { StoreError } from '../../store/index.ts'
-import type { FunctionCall, FunctionResult } from '../index.ts'
+import type { AgentPackage } from '@nexgile/agent-spec/schema'
+import type { FunctionCall, FunctionResult, RunStart } from '../index.ts'
 import { MemoryGateway, MemoryWorkflows, type MemoryWorkflowsOptions, ScriptedModel, SystemSays, turn } from '../../testing/index.ts'
 import { flow, packageWith, workflowFile } from './made-up.ts'
 
@@ -858,6 +859,120 @@ describe('agents', () => {
     expect(await workflows.run('flow')).toMatchObject({ result: 'overdue' })
     expect(workflows.clock.now().getTime() - begun).toBe(30_000)
     expect(ends(workflows)).toEqual({ letter: 'canceled' })
+  })
+})
+
+describe('an agent whose model is away for hours', () => {
+  const MINUTE = 60_000
+  const letter = (more = '') => `{ id: letter, title: Letter, kind: agent, agent: letter-reader, with: { invoiceId: R-1, letter: Please. }${more} }`
+  const book = (id: string, more = '') => `{ id: ${id}, title: ${id}, kind: action, action: book-refund, with: { invoiceId: ${id}, amount: "1.00" }${more} }`
+  const waits = { waitsForModels: true } as const
+  /** The model reads an invoice first, and is away from its second answer on for so long. */
+  const awayFor = (minutes: number, clock: () => { now(): Date }) => {
+    let back: number | null = null
+    return new ScriptedModel(({ messages }) => {
+      if (messages.length === 1) return { calls: [{ name: 'get-invoice', input: { invoiceId: 'R-1' } }] }
+      return clock().now().getTime() < (back ??= clock().now().getTime() + minutes * MINUTE) ? { fails: 'no_connection' } : '{"amount":"40.00","reason":"late"}'
+    })
+  }
+  const played = async (steps: string | AgentPackage, { minutes = 120, more, start = waits as Partial<RunStart>, react }: { minutes?: number; more?: string; start?: Partial<RunStart>; react?: (workflows: MemoryWorkflows) => Promise<boolean> } = {}) => {
+    const models = awayFor(minutes, () => workflows.clock)
+    const workflows: MemoryWorkflows = new MemoryWorkflows(typeof steps === 'string' ? flow(steps, more) : steps, { gateway: bank(), models })
+    const begun = workflows.clock.now().getTime()
+    const run = await workflows.play(await workflows.start('flow', {}, start), react)
+    return { run, workflows, models, minutes: (workflows.clock.now().getTime() - begun) / MINUTE, done: (workflows.gateway as MemoryGateway).calls.filter(({ id }) => id === 'book-refund').map(({ input }) => input.invoiceId) }
+  }
+
+  test('the case goes on where it was, and nothing that was paid or done comes twice', async () => {
+    const { run, workflows, models, minutes, done } = await played(`- ${book('before')}\n- ${letter()}\n- ${book('after')}`)
+    expect(run).toMatchObject({ result: 'done', problem: null })
+    expect(minutes).toBeGreaterThanOrEqual(120)
+    expect(minutes).toBeLessThanOrEqual(150)
+    expect(done).toEqual(['before', 'after'])
+    expect(models.requests.filter(({ messages }) => messages.length === 1)).toHaveLength(1)
+    const called = workflows.record.of(RUN, 'model.called')
+    expect(called.filter(({ failure }) => failure === null)).toHaveLength(2)
+    expect(called.filter(({ failure }) => failure === 'no_connection').length).toBeGreaterThan(4)
+    expect(workflows.record.of(RUN, 'step.finished').map(({ step, result }) => [step, result])).toEqual([['before', 'done'], ['letter', 'done'], ['after', 'done']])
+  })
+
+  test('so it does when the program stops again and again in the meantime', async () => {
+    let stops = 0
+    const { run, models, done } = await played(`- ${book('before')}\n- ${letter()}\n- ${book('after')}`, {
+      react: async (workflows) => {
+        // Once in each wait: whenever nothing is at work, and time has gone on since the last time
+        if (stops === workflows.record.of(RUN, 'model.called').length || workflows.journal.runs.get(RUN)?.result) return false
+        stops = workflows.record.of(RUN, 'model.called').length
+        workflows.restart()
+        return true
+      },
+    })
+    expect(run).toMatchObject({ result: 'done' })
+    expect(stops).toBeGreaterThan(6)
+    expect(done).toEqual(['before', 'after'])
+    expect(models.requests.filter(({ messages }) => messages.length === 1)).toHaveLength(1)
+  })
+
+  test.each([
+    ['its own "on_failure: continue"', `- ${letter(', on_failure: continue')}\n- ${book('after')}`, 'done', ['after']],
+    ['steps of its own', `- ${letter(`, on_failure: { steps: [${book('repair')}], then: continue }`)}\n- ${book('after')}`, 'done', ['repair', 'after']],
+    ['steps of its own, and the run stops', `- ${letter(`, on_failure: { steps: [${book('repair')}], then: stop }`)}`, 'failed', ['repair']],
+    ['a step around it', `- { id: all, title: All, kind: each, items: "\${input.list}", at_once: 1, max: 2, steps: [${letter()}], on_failure: continue }\n- ${book('after')}`, 'done', ['after']],
+    ['a step far around it', `- { id: all, title: All, kind: each, items: "\${input.list}", at_once: 1, max: 2, on_failure: continue, steps: [{ id: may, title: May, kind: choose, branches: [{ id: go, title: Go, when: 'true', steps: [${letter()}] }] }] }\n- ${book('after')}`, 'done', ['after']],
+  ])('where the package says what else to do, by %s, that comes after some minutes', async (_what, steps, result, expected) => {
+    const { run, minutes, done } = await played(steps, { start: { ...waits, input: { list: ['a'] } } })
+    expect(run.result).toBe(result as 'done')
+    expect(done).toEqual(expected)
+    expect(minutes).toBeLessThan(7)
+  })
+
+  test.each([
+    ['the workflow has an "on_failure": the run has failed then', letter(), 'deadline: 1d\non_failure: { steps: [{ id: tell, title: Tell, kind: action, action: book-refund, with: { invoiceId: tell, amount: "1.00" } }] }'],
+    ['it can be tried again, and then the run fails', letter(', retry: { attempts: 3, wait: 1m, errors: any_error }'), undefined],
+    ['its failure stops the run, as the file says and as it would without it', letter(', on_failure: stop'), undefined],
+    ['another step has an answer to its own failure', `${book('other', ', on_failure: continue')}\n- ${letter()}`, undefined],
+    ['it comes after the failure of another step, whose own failure nobody answers', `${read('bad', `, on_failure: { steps: [${letter()}], then: continue }`)}`, undefined],
+  ])('it waits also when %s', async (_what, steps, more) => {
+    const models = awayFor(120, () => workflows.clock)
+    const workflows: MemoryWorkflows = make(`- ${steps}`, more, { gateway: bank({ bad: no('closed') }), models })
+    const begun = workflows.clock.now().getTime()
+    expect(await workflows.play(await workflows.start('flow', {}, waits))).toMatchObject({ result: 'done' })
+    expect(workflows.clock.now().getTime() - begun).toBeGreaterThanOrEqual(2 * HOUR)
+    expect(ends(workflows).letter).toBe('done')
+    expect(ends(workflows).tell).toBeUndefined()
+  })
+
+  test.each([
+    ['left alone, it waits as the other one would', '', 'done', 120],
+    ['with an answer to its failure, it fails after some minutes', ', on_failure: continue', 'done', 0],
+  ])('in a run that another one started: %s', async (_what, more, result, least) => {
+    const pkg = packageWith(workflowFile('flow', `- { id: more, title: More, kind: workflow, workflow: inner${more} }\n- ${book('after')}`), workflowFile('inner', `- ${letter()}`))
+    const { run, workflows, minutes, done } = await played(pkg)
+    expect(run.result).toBe(result as 'done')
+    expect(minutes).toBeGreaterThanOrEqual(least)
+    if (least === 0) expect(minutes).toBeLessThan(7)
+    expect(done).toEqual(['after'])
+    expect(workflows.record.of(`${RUN}>more`, 'run.finished')[0]).toMatchObject(least > 0 ? { result: 'done' } : { result: 'failed', problem: { code: 'model_unavailable' } })
+  })
+
+  test('somebody who tries it out hears it after some minutes, and so does a run that began before runs waited', async () => {
+    const { run, minutes } = await played(`- ${letter()}`, { start: {} })
+    expect(run).toMatchObject({ result: 'failed', problem: { code: 'model_unavailable', details: { step: 'letter' } } })
+    expect(minutes).toBeLessThan(7)
+  })
+
+  test('the deadline of the run ends the wait', async () => {
+    const { run, minutes } = await played(`- ${letter()}`, { minutes: 10 * 24 * 60, more: 'deadline: 5h' })
+    expect(run).toMatchObject({ result: 'overdue' })
+    expect(minutes).toBe(300)
+  })
+
+  test('a person can cancel it in the meantime', async () => {
+    const { run, minutes } = await played(`- ${letter()}\n- ${book('after')}`, {
+      react: async (workflows) => (workflows.record.of(RUN, 'model.called').length < 8 || workflows.journal.runs.get(RUN)?.result ? false : workflows.cancel(RUN, 'Nobody needs it.')),
+    })
+    expect(run).toMatchObject({ result: 'canceled', problem: { message: 'Nobody needs it.' } })
+    expect(minutes).toBeLessThan(60)
   })
 })
 

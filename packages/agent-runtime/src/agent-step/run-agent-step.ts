@@ -260,7 +260,7 @@ class AgentStep {
   /** One call of the model with everything around it. Null: the step is over, and `ending` says why. */
   private async ask(key: string, request: ModelRequest, counted: { messages: number; tokens: number }, mostCalls: number): Promise<Extract<ModelAnswer, { kind: 'answer' }> | null> {
     const { ctx, models, stops, content, questions, budgets } = this.services
-    const { agent, scope, workflowId, until = null, calledBy } = this.request
+    const { agent, scope, workflowId, until = null, waitsForModel = false, calledBy } = this.request
     const result = await callModel({
       ctx,
       models,
@@ -279,6 +279,7 @@ class AgentStep {
       budgets,
       shared: this.budgets,
       until,
+      waitsForModel,
       use: this.use,
       counted,
       report: (callKey, answer, note) => this.recordCall(callKey, answer, note),

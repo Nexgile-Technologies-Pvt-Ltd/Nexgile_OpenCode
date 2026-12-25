@@ -25,6 +25,10 @@ const CROWDED_MS = [1_000, 2_000, 4_000, 8_000, 16_000, 30_000]
 const GRACE_MS = 60_000
 /** Failures that can be over in a minute. Every other one gives the same answer again. */
 const RETRIED = new Set(['no_connection', 'rate_limited', 'server_error', 'broken_answer'])
+/** Those of them in which the vendor did no work, so that asking costs nothing. An answer that breaks off is paid each time. */
+const AWAY = new Set(['no_connection', 'rate_limited', 'server_error'])
+/** Between two calls of a model that is away for longer: a quarter of the time that it has been away, and not less or more than this. */
+const AWAY_PAUSE_MS = { least: 300_000, most: 1_800_000 }
 
 type Answered = Extract<ModelAnswer, { kind: 'answer' }>
 type Failed = Extract<ModelAnswer, { kind: 'failed' }>
@@ -66,6 +70,8 @@ export interface ModelStepInput {
   shared: readonly SharedBudget[]
   /** When the time of the run is over: no call begins after it. */
   until: Date | null
+  /** While the model is away, the step waits for it until then, and does not give up after some minutes. Without an end, it never does. */
+  waitsForModel: boolean
   /** Is changed by the call: what it used is added. */
   use: StepUse
   /** The messages whose tokens the provider has counted already. */
@@ -88,6 +94,8 @@ export async function callModel(input: ModelStepInput): Promise<ModelStepResult>
   const { ctx, use, report, until } = input
   const latest = (time: Date) => (until !== null && until < time ? until : time)
   let retries = 0
+  let triedAway = 0
+  let awaySince: Date | null = null
   let crowded = 0
   let hasWaited = false
   // Which model a role means, only the client knows. When it says that this one is stopped, the next question names it
@@ -96,7 +104,7 @@ export async function callModel(input: ModelStepInput): Promise<ModelStepResult>
     if (until !== null && ctx.now() >= until) return { kind: 'overdue' }
     const key = round === 1 ? input.key : `${input.key}/again-${round}`
     const saved = await oneCall(input, key, stopped, hasWaited)
-    addUse(use, saved)
+    addUse(use, saved, input.waitsForModel)
     if (saved.taken.length > 0) await settle(input, key, saved.taken)
     if (saved.kind === 'limit') return saved
     if (saved.kind === 'crowded') {
@@ -124,8 +132,10 @@ export async function callModel(input: ModelStepInput): Promise<ModelStepResult>
       continue
     }
     if (!RETRIED.has(answer.code)) return { kind: 'failed', answer, triedOften: false }
-    const wait = RETRY_AFTER_MS[retries++]
-    if (wait === undefined) return { kind: 'failed', answer, triedOften: true }
+    const waits = input.waitsForModel && until !== null && AWAY.has(answer.code)
+    if (waits) awaySince ??= ctx.now()
+    const wait = RETRY_AFTER_MS[waits ? triedAway++ : retries++] ?? (waits ? awayPauseMs(ctx.now().getTime() - awaySince!.getTime()) : null)
+    if (wait === null) return { kind: 'failed', answer, triedOften: true }
     await ctx.sleepUntil(latest(later(ctx.now(), retryWait(wait, answer.retryAfterMs))))
   }
 }
@@ -189,13 +199,13 @@ async function oneCall(input: ModelStepInput, key: string, stopped: Pick<StopQue
   return { taken: [], ...(saved as object) } as unknown as SavedCall
 }
 
-function addUse(use: StepUse, saved: SavedCall): void {
-  Object.assign(use, plus(use, { ...saved.lost, ms: saved.ms }))
-  if (saved.kind !== 'called') return
-  const { cost, tokens } = useOf(saved.answer)
-  // A request that the provider turned away used nothing, so it is no call: an outage must not look like a limit.
-  const calls = saved.answer.kind === 'answer' || tokens > 0 || cost > 0 ? 1 : 0
-  Object.assign(use, plus(use, { calls, cost, tokens, ms: 0 }))
+function addUse(use: StepUse, saved: SavedCall, waitsForModel: boolean): void {
+  Object.assign(use, plus(use, { ...saved.lost, ms: 0 }))
+  const { cost, tokens } = saved.kind === 'called' ? useOf(saved.answer) : { cost: 0, tokens: 0 }
+  // A request that the provider turned away used nothing, so it is no call: an outage must not look like a limit. Nor does its time count for a
+  // step that waits for its model: a provider that takes a question and says nothing would use it up in a few calls
+  const isUsed = saved.kind !== 'called' || saved.answer.kind === 'answer' || tokens > 0 || cost > 0
+  Object.assign(use, plus(use, { calls: saved.kind === 'called' && isUsed ? 1 : 0, cost, tokens, ms: isUsed || !waitsForModel ? saved.ms : 0 }))
 }
 
 function useOf({ usage, costUsd }: ModelAnswer): CallUse {
@@ -238,6 +248,9 @@ export function highestTokens(request: ModelRequest, counted: { messages: number
       : request.messages.slice(counted.messages)
   return counted.tokens + Math.ceil(Buffer.byteLength(JSON.stringify(rest)) / 2) + request.maxOutputTokens
 }
+
+/** How long a step waits before it asks a model again that has been away for so long. */
+const awayPauseMs = (awayMs: number): number => Math.min(Math.max(Math.round(awayMs / 4), AWAY_PAUSE_MS.least), AWAY_PAUSE_MS.most)
 
 export function retryWait(waitMs: number, askedMs: number | null): number {
   return Math.min(Math.max(waitMs, askedMs ?? 0), LONGEST_WAIT_MS)

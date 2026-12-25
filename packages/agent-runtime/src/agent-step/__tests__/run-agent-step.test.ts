@@ -1,6 +1,6 @@
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, spyOn, test } from 'bun:test'
 import { type ActionResult, type JsonObject, type ModelAnswer, RunCanceled } from '../../contracts/index.ts'
-import { asMoney, moneyToBillionths, runAgentStep } from '../index.ts'
+import { type AgentStepRequest, asMoney, moneyToBillionths, runAgentStep } from '../index.ts'
 import { MemorySourceAnswers } from '../../testing/memory-sources.ts'
 import {
   bookRefund,
@@ -631,6 +631,9 @@ describe('the limits', () => {
   })
 })
 
+/** A step that waits for its model, in a run that ends after so many minutes. */
+const waiting = (minutes = 30 * 24 * 60): AgentStepRequest => ({ ...stepRequest(), waitsForModel: true, until: new Date(new TestContext(nothingKept()).now().getTime() + minutes * 60_000) })
+
 describe('a provider that fails', () => {
   test.each(['rate_limited', 'server_error', 'no_connection', 'broken_answer'] as const)('%s: waits in the engine and tries again', async (code) => {
     let tries = 0
@@ -656,6 +659,14 @@ describe('a provider that fails', () => {
     expect(model.requests).toHaveLength(4)
   })
 
+  test('an answer that breaks off again and again is given up as well, however long a step may wait: each one is paid', async () => {
+    const model = new PlayedModel([fails('broken_answer')])
+    const { result, parts } = await runOnce(model, undefined, waiting())
+    expect(failure(result)).toBe('model_unavailable')
+    expect(model.requests).toHaveLength(4)
+    expect(parts.ctx.sleeps).toEqual([10_000, 60_000, 300_000])
+  })
+
   test.each(['not_allowed', 'model_gone', 'filtered', 'not_set_up', 'bad_request'] as const)('%s is not tried again', async (code) => {
     const model = new PlayedModel([fails(code)])
     const { result, parts } = await runOnce(model)
@@ -667,6 +678,134 @@ describe('a provider that fails', () => {
   test('a step that is too long for its model says so in plain words', async () => {
     const { result } = await runOnce(new PlayedModel([fails('too_long')]))
     expect(result).toMatchObject({ code: 'step_too_large', message: expect.stringContaining('Split the step') })
+  })
+})
+
+describe('a step that waits for its model', () => {
+  const MINUTE = 60_000
+  /** Away from the start until so many minutes later, by the clock of the engine. */
+  const awayFor = (minutes: number, ctx: TestContext, code: 'no_connection' | 'rate_limited' | 'server_error' = 'no_connection') => {
+    const back = ctx.now().getTime() + minutes * MINUTE
+    return () => (ctx.now().getTime() < back ? fails(code) : says(GOOD))
+  }
+  const play = async (model: (ctx: TestContext) => PlayedModel, request = waiting()) => {
+    const ctx = new TestContext(nothingKept())
+    const played = model(ctx)
+    const parts = services(played, invoice(), { ctx })
+    const begun = ctx.now().getTime()
+    const result = await runAgentStep(request, parts)
+    return { result, parts, model: played, minutes: (ctx.now().getTime() - begun) / MINUTE }
+  }
+
+  test.each(['no_connection', 'rate_limited', 'server_error'] as const)('%s for hours: it asks more and more seldom, and goes on when the model is back', async (code) => {
+    const { result, parts, minutes } = await play((ctx) => new PlayedModel([awayFor(300, ctx, code)]))
+    // What failed cost nothing and is no use of a limit
+    expect(result).toMatchObject({ kind: 'done', use: { modelCalls: 1 }, costUsd: '0.0001' })
+    const { sleeps } = parts.ctx
+    expect(sleeps.slice(0, 6)).toEqual([10_000, MINUTE, 5 * MINUTE, 5 * MINUTE, 5 * MINUTE, 5 * MINUTE])
+    for (const [at, sleep] of sleeps.entries()) expect(sleep).toBeGreaterThanOrEqual(at === 0 ? 0 : sleeps[at - 1]!)
+    expect(sleeps.at(-1)).toBe(30 * MINUTE)
+    expect(sleeps.length).toBeLessThan(25)
+    // The case goes on at most half an hour after the model
+    expect(minutes).toBeLessThanOrEqual(330)
+  })
+
+  test('what the model said before it was away is not asked and not paid again', async () => {
+    const { result, model, parts } = await play((ctx) => {
+      let back: number | null = null
+      return new PlayedModel([
+        says('Let me look.', calls(['get-invoice', { number: 'R-1' }])),
+        () => ctx.now().getTime() < (back ??= ctx.now().getTime() + 120 * MINUTE) ? fails('no_connection') : says(GOOD),
+      ])
+    })
+    expect(result).toMatchObject({ kind: 'done', use: { modelCalls: 2, toolCalls: 1 }, costUsd: '0.0002' })
+    expect(model.requests.filter(({ messages }) => messages.length === 1)).toHaveLength(1)
+    expect((parts.gateway as PlayedGateway).requests).toHaveLength(1)
+  })
+
+  test('each time that the model is away counts from its own beginning', async () => {
+    const { parts } = await play((ctx) => {
+      const first = ctx.now().getTime() + 180 * MINUTE
+      let second: number | null = null
+      return new PlayedModel([
+        () => (ctx.now().getTime() < first ? fails('server_error') : says('Let me look.', calls(['get-invoice', { number: 'R-1' }]))),
+        () => ctx.now().getTime() < (second ??= ctx.now().getTime() + MINUTE) ? fails('server_error') : says(GOOD),
+      ])
+    })
+    expect(parts.ctx.sleeps.slice(-2)).toEqual([10_000, MINUTE])
+  })
+
+  test('it waits as long as the provider asks, and at most an hour', async () => {
+    const asked = [20 * MINUTE, 30 * 24 * 60 * MINUTE]
+    const { parts } = await play(() => new PlayedModel([() => (asked.length > 0 ? fails('rate_limited', { retryAfterMs: asked.shift()! }) : says(GOOD))]))
+    expect(parts.ctx.sleeps).toEqual([20 * MINUTE, 60 * MINUTE])
+  })
+
+  test('the end of the run ends the wait', async () => {
+    const { result, minutes } = await play(() => new PlayedModel([fails('no_connection')]), waiting(200))
+    expect(failure(result)).toBe('overdue')
+    expect(minutes).toBe(200)
+  })
+
+  test('a run without an end does not wait for ever', async () => {
+    const { result, minutes } = await play(() => new PlayedModel([fails('no_connection')]), { ...waiting(), until: null })
+    expect(failure(result)).toBe('model_unavailable')
+    expect(minutes).toBeLessThan(7)
+  })
+
+  test('answers that broke off in between do not use up the tries of a model that is away, and the other way round', async () => {
+    const said = ['no_connection', 'broken_answer', 'no_connection', 'no_connection', 'broken_answer', 'no_connection', 'no_connection', 'broken_answer'] as const
+    let at = 0
+    const { result } = await play(() => new PlayedModel([() => (at < said.length ? fails(said[at++]!) : says(GOOD))]))
+    expect(result.kind).toBe('done')
+  })
+
+  test.each(['not_allowed', 'model_gone', 'filtered', 'not_set_up', 'bad_request'] as const)('%s fails at once: it is no matter of time', async (code) => {
+    const { result, minutes } = await play(() => new PlayedModel([fails(code)]))
+    expect(failure(result)).toBe(code)
+    expect(minutes).toBe(0)
+  })
+
+  test.each([['waits for its model', waiting(), 'done', 1], ['does not wait for it', stepRequest(), 'too_slow', 3]] as const)('a provider that takes the question and says nothing for minutes, in a step that %s', async (_what, request, ends, counted) => {
+    // Each look at the clock of the machine is 200 seconds later, so each call has taken as long. The step may work for 600
+    let machine = 0
+    const now = spyOn(performance, 'now').mockImplementation(() => (machine += 200_000))
+    try {
+      let calls = 0
+      const { result } = await play(() => new PlayedModel([() => (++calls < 10 ? fails('server_error') : says(GOOD))]), { ...request, agent: { ...request.agent, limits: { ...request.agent.limits, activeMs: 600_000 } } })
+      expect(result.kind === 'done' ? 'done' : result.code).toBe(ends)
+      expect(result.use.activeMs).toBe(counted * 200_000)
+    } finally {
+      now.mockRestore()
+    }
+  })
+
+  test('a cancel ends the wait', async () => {
+    const { ctx } = services(new PlayedModel([]))
+    const model = new PlayedModel([() => (ctx.sleeps.length === 6 && ctx.cancelRun(), fails('no_connection'))])
+    const failed = await runAgentStep(waiting(), services(model, undefined, { ctx })).then(() => null, (error: Error) => error)
+    expect(failed?.name).toBe('RunCanceled')
+    expect(model.requests).toHaveLength(7)
+  })
+
+  test('a program that stops after any step of the wait goes on with the same pauses', async () => {
+    const back = new TestContext(nothingKept()).now().getTime() + 90 * MINUTE
+    const answers = (ctx: () => TestContext) => new PlayedModel([() => (ctx().now().getTime() < back ? fails('no_connection') : says(GOOD))])
+    let ctx = new TestContext(nothingKept())
+    const whole = await runAgentStep(waiting(), services(answers(() => ctx), undefined, { ctx }))
+    const { sleeps } = ctx
+    const steps = ctx.kept.steps.size
+    expect(steps).toBeGreaterThan(8)
+    for (let after = 1; after <= steps; after++) {
+      const kept = nothingKept()
+      ctx = new TestContext(kept, { after, result: 'kept' })
+      const first = await runAgentStep(waiting(), services(answers(() => ctx), undefined, { ctx })).then(() => null, (error: unknown) => error)
+      expect(first).toBeInstanceOf(ProcessStopped)
+      ctx = new TestContext(kept)
+      const again = await runAgentStep(waiting(), services(answers(() => ctx), undefined, { ctx }))
+      expect(again).toEqual({ ...whole, use: { ...whole.use, activeMs: again.use.activeMs } })
+      expect(ctx.sleeps).toEqual(sleeps)
+    }
   })
 })
 

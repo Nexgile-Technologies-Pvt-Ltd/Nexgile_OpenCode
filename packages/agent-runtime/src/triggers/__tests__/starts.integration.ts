@@ -38,7 +38,7 @@ describe('a start', () => {
     const digest = ((await world.sql`select digest from releases where id = ${releaseId}`) as Array<{ digest: string }>)[0]!.digest
     expect(area.program.given).toEqual([{
       scope: { areaId: area.id, runId, caseId: run.caseId, releaseDigest: digest }, workflow: 'returns', startedBy: { kind: 'person', id: 'mia' }, forPerson: 'mia', input: { order: 'A-17', pieces: 2 }, content: null,
-      startedAt: at.toISOString(), level: 1, parentRunId: null,
+      startedAt: at.toISOString(), level: 1, parentRunId: null, waitsForModels: true,
     }])
     // Nothing is left to do, also later
     await area.pass(10_000)
@@ -480,6 +480,9 @@ describe('a trial', () => {
     const named = { ...trial, idempotencyKey: 'once' }
     const third = await area.started({ order: 'A-17' }, named, program)
     expect(await area.start({ order: 'A-17' }, named, program)).toEqual({ kind: 'started', runId: third, isNew: false })
+    // somebody waits for how it ends, so it does not wait for hours for a model that is away
+    await program.keeper.idle()
+    expect(program.given.map(({ scope, waitsForModels }) => [scope.runId, waitsForModels])).toEqual([first, second, third].map((runId) => [runId, undefined]))
   })
 
   test('takes every kind of start, one by hand first, and a schedule with the input that was given', async () => {

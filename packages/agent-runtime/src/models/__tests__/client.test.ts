@@ -140,14 +140,24 @@ describe('repeats', () => {
   })
 
   test.each(KINDS.filter(kind => !kind.startsWith('bedrock')))('%s: a vendor that says nothing', async kind => {
-    vendors.plan({ kind: 'silent' }, { kind: 'silent' }, { kind: 'silent' })
+    vendors.plan({ kind: 'silent' })
     const slow = { ...connections(vendors)[kind], firstAnswerWithin: 1, nextPieceWithin: 1 }
     const started = Date.now()
     const answer = (await makeClient(vendors, settingsOf(vendors, { main: { ...main, connection: 'slow' } }, { slow })).client.call(request())) as Failed
     expect(answer.code).toBe('server_error')
     expect(answer.message).toContain('Nothing came for 1 seconds')
     expect(answer.costUsd).toBe('0')
+    // Each more would take as long as the first: with the 120 seconds of a real connection, minutes that the step does not have
+    expect(answer.tries).toHaveLength(1)
     expect(Date.now() - started).toBeLessThan(4_500)
+  })
+
+  test('a vendor that says nothing: the reserve is asked after the first time', async () => {
+    vendors.plan({ kind: 'silent' }, { kind: 'text', text: ['Hello.'] })
+    const slow = { ...connections(vendors).anthropic, firstAnswerWithin: 1 }
+    const answer = await makeClient(vendors, settingsOf(vendors, { main: { ...main, connection: 'slow' }, reserve }, { slow }), tested).client.call(request())
+    expect(answer).toMatchObject({ kind: 'answer', model: { model: 'made-up-reserve' } })
+    expect(answer.tries.map(({ failure }) => failure)).toEqual(['server_error', null])
   })
 
   test('a vendor that begins an answer and then says nothing: it can cost something, so it is not repeated', async () => {

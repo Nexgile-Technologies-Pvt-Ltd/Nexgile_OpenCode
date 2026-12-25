@@ -88,6 +88,11 @@ export interface AgentStepRequest {
   hasDecisions: boolean
   /** When the time of the run is over. From then on the step waits for nobody and starts nothing, and ends with `overdue`. */
   until?: Date | null
+  /**
+   * While its model is away, the step waits for it until then, however long that is: nobody has said what else to do, so the run would fail.
+   * Without it, the step fails with `model_unavailable` after four tries over about six minutes.
+   */
+  waitsForModel?: boolean
   /** The budgets that this agent shares with others, beside its own limits. */
   budgets?: readonly SharedBudget[]
   /** The agent that asked, when this one works as its helper. */
@@ -118,7 +123,7 @@ export interface AgentStepServices {
 export type AgentStepFailure =
   | LimitCode
   | Exclude<ModelFailure, 'too_long' | 'stopped'>
-  /** The provider could not answer, also not after several tries over some minutes. */
+  /** The provider could not answer, also not after several tries over some minutes. Only of a step that does not wait for it (`waitsForModel`). */
   | 'model_unavailable'
   /** The messages are longer than the model can read. */
   | 'step_too_large'

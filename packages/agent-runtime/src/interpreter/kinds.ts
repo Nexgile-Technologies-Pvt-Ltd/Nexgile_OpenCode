@@ -218,13 +218,14 @@ async function agent(run: WorkflowRun, work: Work<AgentStep>): Promise<Done> {
   if (begun === null) return OVERDUE
   const { value, rests } = input as Extract<typeof input, { value: unknown }>
   const budgets = sharedBudgets(budgetsOver(start, run.checked.pkg, ctx.retries), run.checked.pkg, services.agents)
+  const waitsForModel = start.waitsForModels === true && !run.checked.answersFailureOf(step)
   let { retries } = begun.value
   for (let attempt = 1, failures = 0; ; attempt++) {
     const key = attempt === 1 ? name.key : `${name.key}/attempt-${attempt}`
     const request = services.agents.requestFor({ pkg: run.checked.pkg, agentId: step.agent, key, scope, workflowId: start.workflow, forPerson: start.forPerson, input: value, observationIds: rests, ...run.seen(rests), startedAt: start.startedAt, ...(start.trial?.model !== undefined && { model: start.trial.model }) })
     const { limits } = request.agent
     const activeMs = step.timeout === undefined ? limits.activeMs : Math.min(limits.activeMs, lengthOf(step.timeout))
-    const result = await runAgentStep({ ...request, budgets, until: frame.deadline, agent: { ...request.agent, limits: { ...limits, activeMs } } }, { ctx, ...services })
+    const result = await runAgentStep({ ...request, budgets, until: frame.deadline, waitsForModel, agent: { ...request.agent, limits: { ...limits, activeMs } } }, { ctx, ...services })
     addCost(work, result.costUsd)
     if (result.receipts.length > 0 || (result.kind === 'failed' && result.code === 'action_unknown')) hasActed(step.id, frame.stretch)
     if (result.kind === 'failed' && result.code === 'overdue') return OVERDUE
@@ -260,7 +261,10 @@ async function workflow(run: WorkflowRun, work: Work<WorkflowStep>): Promise<Don
   const begun = await run.first(work, input, async () => {
     await mustFit(run, input, takes, `the workflow "${step.workflow}"`)
     const { value } = input as Extract<typeof input, { value: unknown }>
-    const runId = await services.runs.start({ parent: { ...start, budgets: budgetsOver(start, run.checked.pkg, ctx.retries) }, key: name.key, workflow: step.workflow, input: value, rests: { input: [...restsOf(input)], because: [...frame.because], ...run.seen(together(restsOf(input), frame.because)) } })
+    const parent = { ...start, budgets: budgetsOver(start, run.checked.pkg, ctx.retries) }
+    // Its failure has an answer here, which must not come hours later
+    if (run.checked.answersFailureOf(step)) delete parent.waitsForModels
+    const runId = await services.runs.start({ parent, key: name.key, workflow: step.workflow, input: value, rests: { input: [...restsOf(input)], because: [...frame.because], ...run.seen(together(restsOf(input), frame.because)) } })
     await services.journal.stepWaits(scope, name)
     return runId
   })

@@ -34,6 +34,8 @@ export interface StartKeeperOptions {
   clock: Clock
   /** Ends a run that can never begin. */
   cancel(run: { areaId: string; runId: string; parentRunId: string | null; reason: string }): Promise<boolean>
+  /** Every run that begins here counts as a test: a Runtime in development. Its agents do not wait for hours for a model that is away. */
+  isTest?: boolean
   log: { warn(event: string, details: Record<string, string | number | null>): void }
   /** Starts what the schedules of an area have for now. */
   startSchedules(areaId: string): Promise<void>
@@ -190,11 +192,11 @@ export class StartKeeper {
   }
 
   private async giveOne(start: RunStart): Promise<boolean> {
-    const { store, engine, clock, log } = this.options
+    const { store, engine, clock, log, isTest = false } = this.options
     const { areaId, runId } = start.scope
     await this.answersFirst()
     try {
-      await engine.start({ runId, program: PROGRAM, input: start as unknown as Json })
+      await engine.start({ runId, program: PROGRAM, input: { ...start, ...(!isTest && { waitsForModels: true }) } as unknown as Json })
       const row = await store.inArea(areaId, async (tx) => {
         await markStartsGiven(tx, [runId], clock.now())
         return getRun(tx, runId)
