@@ -1,0 +1,154 @@
+/** The key that signs the releases of an organisation, and for how long a test report counts (STU-8). Everybody sees the public key; Owners and Admins change it. */
+import { useCallback, useEffect, useId, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { STUDIO_RELEASE_LIMITS, type StudioSetKey, type StudioSigning, type StudioSigningKey } from '@nexgile/platform-client'
+import { formatDateTime, formatNumber } from '../../format'
+import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
+import { ToldValue, ToldValues } from '../../settings/components/ToldValues'
+import { Problem, Reading } from '../changes/parts'
+import { useKept } from '../tests/use-kept'
+import type { ReleasesProps } from './Overview'
+import { FIELD, LABEL, Part, Refused, SUMMARY, useStep } from './parts'
+import { nameOr } from './words'
+
+/** A private key never leaves the browser: whoever chose the wrong file is told so before anything is sent. */
+export const isPrivateKey = (text: string): boolean => /PRIVATE KEY/i.test(text)
+
+function KeyFacts({ signingKey: { name, heldBy, publicKey, keyId, createdBy, createdAt, replacedAt } }: { signingKey: StudioSigningKey }) {
+  const { t } = useTranslation()
+  return (
+    <div className="flex min-w-0 flex-col gap-2" data-signing-key={keyId} data-held-by={heldBy}>
+      <p dir="auto" className="wrap-anywhere">{t(heldBy === 'studio' ? 'studio.releases.key.heldByStudio' : 'studio.releases.key.heldByCustomer')}</p>
+      <p dir="auto" className="text-label-sm text-secondary wrap-anywhere">
+        {t('studio.releases.key.madeBy', { name: nameOr(t, createdBy), time: formatDateTime(createdAt) })}{replacedAt && ` ${t('studio.releases.key.replaced', { time: formatDateTime(replacedAt) })}`}
+      </p>
+      <ToldValues>
+        <ToldValue name={`public-key-${name}`} label={t('studio.releases.key.publicKey')} value={publicKey.trim()} copy />
+        <ToldValue name={`key-id-${name}`} label={t('studio.releases.key.id')} value={keyId} />
+      </ToldValues>
+    </div>
+  )
+}
+
+function SetKey({ client, params, now, onSet, onChanged }: Pick<ReleasesProps, 'client' | 'params'> & { now: StudioSigningKey | null; onSet(signing: StudioSigning): void; onChanged(): void }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const [heldBy, setHeldBy] = useState<StudioSetKey['heldBy']>('studio')
+  const [name, setName] = useState('')
+  const [publicKey, setPublicKey] = useState('')
+  const [isTouched, setTouched] = useState(false)
+  const { busy, error, run } = useStep(onChanged)
+  const isPrivate = heldBy === 'customer' && isPrivateKey(publicKey)
+  const noName = isTouched && name.trim() === ''
+  const noKey = isTouched && heldBy === 'customer' && publicKey.trim() === ''
+  const submit = () => {
+    setTouched(true)
+    if (name.trim() === '' || isPrivate || (heldBy === 'customer' && publicKey.trim() === '')) return
+    void run('set', async () => {
+      const instead = now?.id ?? null
+      onSet(await client.call('studio.signing.setKey', { params: { orgId: params.orgId }, body: heldBy === 'studio' ? { heldBy, name, instead } : { heldBy, name, publicKey, instead } }))
+      setName('')
+      setPublicKey('')
+      setTouched(false)
+    })
+  }
+  return (
+    <form noValidate onSubmit={(event) => { event.preventDefault(); submit() }} className="flex min-w-0 max-w-2xl flex-col gap-4" data-set-key="">
+      {now && <p data-replaces={now.id}>{t('studio.releases.key.replaceAbout', { name: now.name })}</p>}
+      <fieldset className="flex min-w-0 flex-col gap-2" disabled={busy !== null}>
+        <legend className={`${LABEL} mb-1`}>{t('studio.releases.key.who')}</legend>
+        {(['studio', 'customer'] as const).map((one) => (
+          <label key={one} className="flex min-w-0 items-start gap-2">
+            <input type="radio" name={`${id}-who`} value={one} checked={heldBy === one} onChange={() => setHeldBy(one)} className="mt-1 size-4 shrink-0" data-held-by-choice={one} />
+            <span className="min-w-0 wrap-anywhere"><span className="font-medium">{t(one === 'studio' ? 'studio.releases.key.studio' : 'studio.releases.key.customer')}</span> <span className="text-secondary">{t(one === 'studio' ? 'studio.releases.key.studioAbout' : 'studio.releases.key.customerAbout')}</span></span>
+          </label>
+        ))}
+      </fieldset>
+      <TextField id={`${id}-name`} label={t('studio.releases.key.name')} hint={t('studio.releases.key.nameHint')} value={name} maxLength={STUDIO_RELEASE_LIMITS.keyName} autoComplete="off" dir="auto" disabled={busy !== null} error={noName ? t('studio.releases.key.nameMissing') : null} onChange={(event) => setName(event.target.value)} />
+      {heldBy === 'customer' && (
+        <div className="flex min-w-0 flex-col gap-1">
+          <label htmlFor={`${id}-public`} className={LABEL}>{t('studio.releases.key.publicKey')}</label>
+          <p id={`${id}-public-hint`} className="text-label-sm text-secondary">{t('studio.releases.key.publicKeyHint')}</p>
+          <textarea
+            id={`${id}-public`} rows={4} dir="ltr" spellCheck={false} autoComplete="off" value={publicKey} maxLength={1_000} disabled={busy !== null} aria-invalid={noKey || isPrivate || undefined} aria-describedby={`${id}-public-hint`}
+            onChange={(event) => setPublicKey(event.target.value)} className={`${FIELD} w-full py-1.5 font-mono`} data-public-key=""
+          />
+          {noKey && <p className="text-label-sm text-destructive">{t('studio.releases.key.publicKeyMissing')}</p>}
+          {isPrivate && <Notice>{t('studio.releases.refused.privateKeyHere')}</Notice>}
+        </div>
+      )}
+      <Refused error={error} />
+      <PrimaryButton type="submit" disabled={busy !== null || isPrivate} className="w-fit">{t(busy ? 'studio.releases.key.busy' : now ? 'studio.releases.key.replace' : heldBy === 'studio' ? 'studio.releases.key.make' : 'studio.releases.key.add')}</PrimaryButton>
+    </form>
+  )
+}
+
+function ReportDays({ client, params, signing, onSet }: Pick<ReleasesProps, 'client' | 'params'> & { signing: StudioSigning; onSet(signing: StudioSigning): void }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const [text, setText] = useState(signing.reportDays === null ? '' : String(signing.reportDays))
+  const { busy, error, run } = useStep()
+  const days = text.trim() === '' ? null : Number(text)
+  const isWrong = days !== null && !(Number.isInteger(days) && days >= 1 && days <= STUDIO_RELEASE_LIMITS.reportDays)
+  if (!signing.mayChange) return <p data-report-days={signing.reportDays ?? ''}>{signing.reportDays === null ? t('studio.releases.days.none') : t('studio.releases.days.now', { count: signing.reportDays, number: formatNumber(signing.reportDays) })}</p>
+  return (
+    <form
+      noValidate className="flex min-w-0 max-w-2xl flex-col gap-3" data-report-days={signing.reportDays ?? ''}
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (!isWrong) void run('days', async () => onSet(await client.call('studio.signing.update', { params: { orgId: params.orgId }, body: { reportDays: days } })))
+      }}
+    >
+      <TextField id={id} inputMode="numeric" autoComplete="off" label={t('studio.releases.days.label')} hint={t('studio.releases.days.hint')} value={text} disabled={busy !== null} error={isWrong ? t('studio.releases.days.wrong', { max: formatNumber(STUDIO_RELEASE_LIMITS.reportDays) }) : null} onChange={(event) => setText(event.target.value)} />
+      <Refused error={error} />
+      <SecondaryButton type="submit" disabled={busy !== null || isWrong || days === signing.reportDays} className="w-fit">{t(busy ? 'studio.releases.days.busy' : 'studio.releases.days.save')}</SecondaryButton>
+    </form>
+  )
+}
+
+export function KeyPage({ client, params, heading, onArrived, onSay }: ReleasesProps) {
+  const { t } = useTranslation()
+  const read = useCallback((signal: AbortSignal) => client.call('studio.signing.get', { params: { orgId: params.orgId } }, { signal }), [client, params.orgId])
+  const { value, error, again } = useKept(read)
+  const isThere = value !== null
+  useEffect(() => {
+    if (isThere) onArrived()
+  }, [isThere, onArrived])
+  if (!value) return error === null ? <Reading text={t('studio.releases.key.reading')} /> : <Problem error={error} onRetry={again} />
+  return (
+    <>
+      {error !== null && <Problem error={error} onRetry={again} />}
+      <Keys client={client} params={params} heading={heading} onSay={onSay} signing={value} onChanged={again} />
+    </>
+  )
+}
+
+export function Keys({ client, params, heading, onSay, signing, onChanged }: Pick<ReleasesProps, 'client' | 'params' | 'heading' | 'onSay'> & { signing: StudioSigning; onChanged(): void }) {
+  const { t } = useTranslation()
+  const { key, older, mayChange } = signing
+  const isSet = (words: string) => () => {
+    onSay(words)
+    onChanged()
+  }
+  return (
+    <div className="flex min-w-0 flex-col gap-4" data-key-page={key?.heldBy ?? 'none'}>
+      <h2 ref={heading} tabIndex={-1} className="text-label-lg font-semibold outline-none">{t('studio.releases.key.title')}</h2>
+      <p className="text-secondary">{t('studio.releases.key.about')}</p>
+      <Part title={key ? t('studio.releases.key.now', { name: key.name }) : t('studio.releases.key.none')} name="key">
+        {key ? <KeyFacts signingKey={key} /> : <p data-no-key="">{t(mayChange ? 'studio.releases.key.noneAbout' : 'studio.releases.key.noneView')}</p>}
+        {mayChange && (key
+          ? <details data-replace-key=""><summary className={SUMMARY}>{t('studio.releases.key.another')}</summary><div className="mt-3"><SetKey client={client} params={params} now={key} onSet={isSet(t('studio.releases.done.key'))} onChanged={onChanged} /></div></details>
+          : <SetKey client={client} params={params} now={null} onSet={isSet(t('studio.releases.done.key'))} onChanged={onChanged} />)}
+      </Part>
+      {older.length > 0 && (
+        <Part title={t('studio.releases.key.older')} name="older-keys">
+          <p>{t('studio.releases.key.olderAbout')}</p>
+          <ul role="list" className="flex min-w-0 flex-col gap-3">{older.map((one) => <li key={one.id} className="min-w-0"><details><summary dir="auto" className={SUMMARY}>{one.name}</summary><div className="mt-2"><KeyFacts signingKey={one} /></div></details></li>)}</ul>
+        </Part>
+      )}
+      <Part title={t('studio.releases.days.title')} name="days">
+        <ReportDays key={String(signing.reportDays)} client={client} params={params} signing={signing} onSet={isSet(t('studio.releases.done.days'))} />
+      </Part>
+    </div>
+  )
+}

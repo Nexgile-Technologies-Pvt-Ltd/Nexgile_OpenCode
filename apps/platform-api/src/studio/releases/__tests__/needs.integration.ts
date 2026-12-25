@@ -49,7 +49,7 @@ describe('each condition', () => {
     await r.m.save(id, [{ path: RULE_FILE, content: rule.replaceAll('5000.00', '9000.00') }])
     await r.addReport(id)
     await expectMissing(id, 'map', '1 entry of the business map is not approved. Ask its owner')
-    expect((await r.page(id)).needs[1]).toMatchObject({ waiting: [RULE_FILE], total: 5 })
+    expect((await r.page(id)).needs[1]).toMatchObject({ waiting: [RULE_FILE], left: 1, total: 5 })
     await r.m.approve(id, 'rule/refund-allowed', A.admin)
     // the approval wrote into the file, so the tests have to run once more
     expect(await r.missing(id)).toEqual(['tests'])

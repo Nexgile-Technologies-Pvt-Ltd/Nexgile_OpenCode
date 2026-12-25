@@ -68,7 +68,7 @@ describe('a release from the request to the signature', () => {
     await r.number(id, '1.1.0', A.admin)
     await r.addReport(id)
     const page = await r.page(id)
-    expect(page).toMatchObject({ before: { id: first.id, version: '1.0.0', projectVersion: first.projectVersion }, editors: { people: [{ person: { id: A.admin.userId }, versions: 1 }] }, open: null })
+    expect(page).toMatchObject({ before: { id: first.id, version: '1.0.0', projectVersion: first.projectVersion }, editors: { people: [{ person: { id: A.admin.userId }, versions: 1 }] }, open: [] })
     const next = await r.ask(id, {}, A.admin)
     expect(await r.get(id, next.id, A.admin)).toMatchObject({ before: { id: first.id }, mayNotReview: 'edited_by_you' })
     // the editor wrote everything before 1.0.0 and nothing since, but their role does not release
@@ -159,7 +159,7 @@ describe('a change after the review', () => {
     await r.approve(id, second.id)
     // one byte after the approval
     await touch(id, A.owner)
-    expect((await r.page(id)).open).toMatchObject({ id: second.id, state: 'approved', isOutdated: true })
+    expect((await r.page(id)).open).toMatchObject([{ id: second.id, state: 'approved', isOutdated: true }])
     const { key } = await r.key()
     expect(await r.conflict(r.call(A.owner, 'POST', id, `/releases/${second.id}/sign`, { keyId: key!.id }))).toMatchObject({ reason: 'outdated', message: expect.stringContaining('Ask for a new release') })
     expect((await r.call(A.owner, 'GET', id, `/releases/${second.id}/file`)).status).toBe(404)

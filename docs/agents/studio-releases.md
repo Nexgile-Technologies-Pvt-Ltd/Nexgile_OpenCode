@@ -4,7 +4,20 @@ A Runtime works with a package only when it is [signed](release.md). In Studio, 
 approved. This page says how a project becomes a release, who decides what, and how a release is taken back.
 
 The code is in `apps/platform-api/src/studio/releases`, the schemas and routes are in
-`packages/platform-client/src/schemas/studio-releases.ts`, the tables in migration `0365_studio_releases.sql`.
+`packages/platform-client/src/schemas/studio-releases.ts`, the tables in migration `0365_studio_releases.sql`. The page is the view
+**Releases** of a project (`apps/web/src/studio/release`).
+
+## The page
+
+- **Releases** shows what the newest version still needs, each thing with what to do and a link to where it is done. When nothing is missing,
+  one sentence and one press ask for the release. Below are the test report, a release for tests only, and all releases so far.
+- **One release** has everything that the second person decides about: who wrote it, what is different since the release before in words (and a
+  link to them as a picture), the test report, and what nobody tested. They write a sentence and approve or refuse. After that an
+  Owner or Admin signs it here. The page reads again every 15 seconds, so whoever asked sees the answer without a reload.
+- **Signing key** has the public key to copy for the operators, the older keys, and how many days a test report counts. The text of a private
+  key is recognised before it leaves the browser.
+
+What somebody writes stays in the tab until it is sent, because approving and signing can ask for a new sign-in in between.
 
 ## The way of a release
 

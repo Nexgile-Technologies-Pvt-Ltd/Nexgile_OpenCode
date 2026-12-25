@@ -10,6 +10,7 @@ import { Notice, PrimaryButton, SecondaryButton, SECONDARY_BUTTON_CLASS } from '
 import { reasonOf } from '../../shell/errors'
 import { ShellLink } from '../../shell/ShellLink'
 import { FOCUS } from '../changes/parts'
+import { contentOf } from '../content-of'
 import type { StudioClient } from '../home-store'
 import { ColumnsForm } from './ColumnsForm'
 import { FileCases } from './FileCases'
@@ -31,16 +32,6 @@ interface FilePageProps {
 
 type Look = Pick<StudioPastLook, 'content' | 'characters' | 'separator'>
 const LARGEST = STUDIO_TESTS_LIMITS.fileBytes
-
-/** A file as base64, without a line of code for its bytes. */
-export function contentOf(file: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(String(reader.result).split(',')[1] ?? '')
-    reader.onerror = () => reject(reader.error ?? new Error('unreadable'))
-    reader.readAsDataURL(file)
-  })
-}
 
 export function FilePage({ client, params, hrefOf, onMove, heading, set, testedTitle, model, onKept }: FilePageProps) {
   const { t } = useTranslation()

@@ -1,0 +1,81 @@
+/** A project that can be released, for the browser tests of its releases (STU-8). The test reports are made up: no model ran. */
+import type { APIRequestContext } from '@playwright/test'
+import { readPackage } from '@nexgile/agent-spec/files'
+import { digestPackage } from '@nexgile/agent-spec/release'
+import { makeReport, writeReport, type TestedRun } from '@nexgile/agent-spec/test-report'
+import type { StudioProject } from '@nexgile/platform-client'
+import { platformClient } from '../../support/platform.ts'
+import { projectPath, type TextFile } from './projects.ts'
+import type { StudioOrg } from './studio.ts'
+
+export const HEAD = 'agent-package.yaml'
+export const FLOW = 'workflows/refund.yaml'
+/** What the example's map has: an object, two reads, a rule and an action that cannot be taken back. */
+const ENTRIES = [['object', 'invoice'], ['read', 'get-invoice'], ['read', 'get-refund'], ['rule', 'refund-allowed'], ['action', 'book-refund']] as const
+
+type Project = Pick<StudioProject, 'id'>
+export const releasesPath = (org: StudioOrg, project: Project, query: Record<string, string> = {}): string => {
+  const search = new URLSearchParams(query).toString()
+  return `${projectPath(org, project)}/releases${search && `?${search}`}`
+}
+
+/** `files` with one text of one of them changed. */
+export function changed(files: readonly TextFile[], path: string, from: string | RegExp, to: string): TextFile[] {
+  return files.map((file) => {
+    if (file.path !== path) return file
+    if (file.content.split(from).length !== 2) throw new Error(`${path} does not have ${String(from)} once`)
+    return { path, content: file.content.replace(from, to) }
+  })
+}
+export const numbered = (files: readonly TextFile[], version: string): TextFile[] => changed(files, HEAD, /^version: .*$/m, `version: "${version}"`)
+
+/** The newest version as it is signed: an approval in the map is in the files too. */
+export async function filesOf(request: APIRequestContext, org: StudioOrg, project: Project): Promise<{ version: number; files: TextFile[] }> {
+  const client = platformClient(request)
+  const params = { orgId: org.id, projectId: project.id }
+  const { version } = await client.call('studio.projects.get', { params })
+  const { files } = await client.call('studio.versions.package', { params: { ...params, version } })
+  return { version, files: files.map(({ path, content }) => ({ path, content })) }
+}
+
+/** Saves another state of the newest files, and gives them back. */
+export async function save(request: APIRequestContext, org: StudioOrg, project: Project, change: (files: readonly TextFile[]) => TextFile[]): Promise<TextFile[]> {
+  const { version, files: before } = await filesOf(request, org, project)
+  const after = change(before)
+  const files = after.filter(({ path, content }) => before.find((one) => one.path === path)?.content !== content)
+  await platformClient(request).call('studio.versions.save', { params: { orgId: org.id, projectId: project.id }, body: { base: version, message: 'A change', files, deleted: [] } })
+  return after
+}
+
+/** Each entry of the map, by everybody who has to: an action that cannot be taken back needs two people. */
+export async function approveMap(org: StudioOrg, project: Project, people: readonly APIRequestContext[]): Promise<void> {
+  for (const [kind, entryId] of ENTRIES) {
+    const params = { orgId: org.id, projectId: project.id, kind, entryId }
+    for (const request of people) {
+      const client = platformClient(request)
+      const now = await client.call('studio.map.get', { params })
+      if (now.approvals.given.length < now.approvals.needed && now.state !== 'approved') await client.call('studio.map.decide', { params, body: { decision: 'approve', seen: now.digest!, revision: now.revision } })
+    }
+  }
+}
+
+/** The file of `testRelease`: each test ran three times. `failed`: tests that failed once. */
+export async function reportOf(files: readonly TextFile[], { failed = [], at = new Date(Date.now() - 3_600_000), before }: { failed?: readonly string[]; at?: Date; before?: { version: string; digest: string } } = {}): Promise<Buffer> {
+  const map = new Map(files.map(({ path, content }) => [path, new TextEncoder().encode(content)]))
+  const [read, digest] = [readPackage(map), await digestPackage(map)]
+  if (!read.ok || !digest.ok) throw new Error('nobody can test this package')
+  const pkg = read.package.model
+  const runs = (bad: readonly string[]): TestedRun[] => Object.keys(pkg.tests).flatMap((test) => [1, 2, 3].map((run) => {
+    const isBad = run === 2 && bad.includes(test)
+    return { test, result: isBad ? 'failed' as const : 'passed' as const, failures: isBad ? [{ check: 'result', forbidden: false, step: null, message: `${test} ended as "refused", and "booked" was expected.` }] : [], problem: null, costUsd: '0.01', ms: 900 }
+  }))
+  const part = { models: { main: { name: 'made-up', version: null } }, firstRunAt: at, lastRunAt: at, results: runs(failed), before: before ? { ...before, results: runs([]) } : null }
+  return Buffer.from(await writeReport(await makeReport({ package: pkg, digest: digest.digest, parts: [part], madeAt: at, madeBy: 'person:tester@acme.test', program: { name: 'nexgile-agents', version: '0.1.0' } })))
+}
+export const testsOf = (files: readonly TextFile[]): string[] => Object.keys(readPackage(new Map(files.map(({ path, content }) => [path, new TextEncoder().encode(content)]))).package.model.tests)
+
+/** A report about the newest version, added without the page. */
+export async function addReport(request: APIRequestContext, org: StudioOrg, project: Project, options: Parameters<typeof reportOf>[1] = {}): Promise<void> {
+  const report = await reportOf((await filesOf(request, org, project)).files, options)
+  await platformClient(request).call('studio.releases.addReport', { params: { orgId: org.id, projectId: project.id }, body: { content: report.toString('base64') } })
+}

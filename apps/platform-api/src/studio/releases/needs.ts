@@ -52,7 +52,7 @@ function checkNeed({ errors: own, findings, notApproved, map }: ReleaseFacts, fo
 
 function mapNeed({ map: { approved, notApproved } }: ReleaseFacts): StudioReleaseNeed {
   const message = notApproved.length === 0 ? '' : `${count(notApproved.length, 'entry of the business map is', 'entries of the business map are')} not approved. Ask ${notApproved.length === 1 ? 'its owner' : 'their owners'} to approve ${notApproved.length === 1 ? 'it' : 'them'} on the page of the map.`
-  return { code: 'map', ok: notApproved.length === 0, message, waiting: notApproved.slice(0, L.entries), total: approved.length + notApproved.length }
+  return { code: 'map', ok: notApproved.length === 0, message, waiting: notApproved.slice(0, L.entries), left: notApproved.length, total: approved.length + notApproved.length }
 }
 
 function testsNeed({ reasons }: ReleaseFacts): StudioReleaseNeed {

@@ -1,0 +1,264 @@
+/**
+ * One release of a project (STU-8): what happened to it, and for the second person everything that they decide about: what is different since
+ * the release before, what the tests say, and what nobody tested. Then the signature, the file, and taking it back.
+ */
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { PackageModel } from '@nexgile/agent-spec/files'
+import { studioReleaseFilePath, type StudioRelease, type StudioReleaseDetails, type StudioReviewRefusal, type StudioTestRule } from '@nexgile/platform-client'
+import { formatBytes, formatList, formatNumber } from '../../format'
+import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
+import { statusOf } from '../../shell/errors'
+import { ShellLink } from '../../shell/ShellLink'
+import { comparisonPath, stepTitles } from '../changes/comparison'
+import { InWords, talkOf } from '../changes/InWords'
+import { LINK, Problem, Reading } from '../changes/parts'
+import { useKept } from '../tests/use-kept'
+import { Untouched } from '../tests/Untouched'
+import { Needs } from './Needs'
+import type { ReleasesProps } from './Overview'
+import { LABEL, Marks, Part, Refused, Step, useStep, WordsField } from './parts'
+import { Report } from './Report'
+import { Sign } from './Sign'
+import { useUnsent } from './unsent'
+import { nameOf, nameOr } from './words'
+
+/** The person who asked waits for somebody else here. */
+const LOOK_AGAIN_MS = 15_000
+const NOT: Readonly<Record<Exclude<StudioReviewRefusal, 'not_open'>, string>> = {
+  role: 'studio.releases.review.not.role', edited_by_you: 'studio.releases.review.not.editedByYou', asked_by_you: 'studio.releases.review.not.askedByYou', personal_space: 'studio.releases.review.not.personalSpace',
+}
+
+interface ReleasePageProps extends ReleasesProps {
+  /** The newest version of the project, whose steps have the titles that a condition speaks of. */
+  newest: { version: number; model: PackageModel }
+}
+
+/** The changes since the release before, in words. For the first release: what the package is. */
+function Different({ client, params, orgSlug, release, before, newest }: Pick<ReleasePageProps, 'client' | 'params' | 'orgSlug' | 'newest'> & { release: StudioRelease; before: StudioReleaseDetails['before'] }) {
+  const { t } = useTranslation()
+  const { orgId, projectId } = params
+  const [from, to] = [before?.projectVersion ?? null, release.projectVersion]
+  const pathOf = useCallback((place: object) => comparisonPath(orgSlug, projectId, { from, to, ...place }), [orgSlug, projectId, from, to])
+  const read = useCallback((signal: AbortSignal) => client.call('studio.versions.compare', { params: { orgId, projectId }, query: { to, ...(from !== null && { from }) } }, { signal }), [client, orgId, projectId, from, to])
+  const { value: comparison, error, again } = useKept(read)
+  const talk = useMemo(() => comparison && talkOf(comparison, pathOf), [comparison, pathOf])
+  const titles = useMemo(() => stepTitles(newest.model), [newest.model])
+  return (
+    <Part title={t('studio.releases.different.title')} name="different">
+      <p>{before ? t('studio.releases.different.since', { version: before.version }) : t('studio.releases.different.first')}</p>
+      <ShellLink href={pathOf({})} className={`${LINK} w-fit`} data-open-comparison="">{t('studio.releases.different.link')}</ShellLink>
+      {error !== null && <Problem error={error} onRetry={again} />}
+      {!comparison && error === null && <Reading text={t('studio.changes.reading')} />}
+      {comparison && talk && (from === null
+        // everything is new: a list of all of it says less than the picture
+        ? <details data-first-release=""><summary className="w-fit cursor-pointer rounded-sm font-medium">{t('studio.releases.different.all')}</summary><div className="mt-2"><InWords comparison={comparison} talk={talk} titles={titles} /></div></details>
+        : <InWords comparison={comparison} talk={talk} titles={titles} />)}
+    </Part>
+  )
+}
+
+/** What nobody tested: rules, steps and actions without a test, and what the report could not check. */
+function NotTested({ client, params, report }: Pick<ReleasePageProps, 'client' | 'params'> & { report: StudioReleaseDetails['report'] }) {
+  const { t } = useTranslation()
+  const read = useCallback((signal: AbortSignal) => client.call('studio.tests.get', { params }, { signal }), [client, params])
+  const { value: tests, error, again } = useKept(read)
+  // Without a comparison, both rules that need one say so. One sentence is enough
+  const notChecked = report?.rules.filter(({ rule, outcome }) => outcome === 'not_checked' && (report.comparedWith || (rule !== 'not_worse' && rule !== 'cost'))) ?? []
+  const failedReserves = report?.reserves.filter(({ passed }) => !passed) ?? []
+  const open = tests?.sets.reduce((sum, { cases }) => sum + cases.open, 0) ?? 0
+  return (
+    <Part title={t('studio.releases.notTested.title')} name="not-tested">
+      <p className="text-secondary">{t('studio.releases.notTested.about')}</p>
+      <ul role="list" className="flex min-w-0 list-disc flex-col gap-1 ps-5">
+        {report && !report.comparedWith && <li data-not-compared="">{t('studio.releases.notTested.noComparison')}</li>}
+        {notChecked.map(({ rule, message }) => <li key={rule} dir="auto" className="wrap-anywhere" data-not-checked={rule}>{message}</li>)}
+        {report && report.reserves.length === 0 && <li data-no-reserve="">{t('studio.releases.notTested.noReserve')}</li>}
+        {failedReserves.length > 0 && <li dir="auto" className="wrap-anywhere">{t('studio.releases.notTested.reserveFailed', { count: failedReserves.length, models: formatList(failedReserves.map(({ name }) => name)) })}</li>}
+        {open > 0 && <li data-open-cases={open}>{t('studio.releases.notTested.openCases', { count: open, number: formatNumber(open) })}</li>}
+      </ul>
+      {error !== null && <Problem error={error} onRetry={again} />}
+      {!tests && error === null && <Reading text={t('studio.tests.reading')} />}
+      {tests && (tests.untouched
+        ? <Untouched untouched={tests.untouched} mayDecide={tests.mayDecide} hasLocked={tests.sets.some(({ locked }) => (locked ?? 0) > 0)} />
+        : <p>{t('studio.releases.notTested.tooLarge')}</p>)}
+    </Part>
+  )
+}
+
+/** The second person: a sentence, and yes or no. */
+function Review({ client, params, details: { release, report, needs, editors, mayNotReview }, onDone, onChanged }: Pick<ReleasePageProps, 'client' | 'params'> & { details: StudioReleaseDetails; onDone(words: string): void; onChanged(): void }) {
+  const { t } = useTranslation()
+  const [words, setWords] = useUnsent(`review.${release.id}`)
+  const [wroteNone, setWroteNone] = useState(false)
+  const [isTouched, setTouched] = useState(false)
+  const { busy, error, run } = useStep(onChanged)
+  const at = { params: { ...params, releaseId: release.id } }
+  const missing = needs.filter(({ ok, code }) => !ok && code !== 'key')
+  const isMissing = isTouched && words.trim() === ''
+  if (mayNotReview !== null) return mayNotReview === 'not_open' ? null : <p data-may-not-review={mayNotReview}>{t(NOT[mayNotReview])}</p>
+  const decide = (step: 'approve' | 'refuse') => {
+    setTouched(true)
+    if (words.trim() === '') return
+    void run(step, async () => {
+      if (step === 'approve') await client.call('studio.releases.approve', { ...at, body: { words, report: report!.id, wroteNone } })
+      else await client.call('studio.releases.refuse', { ...at, body: { words } })
+      setWords('')
+      onDone(t(step === 'approve' ? 'studio.releases.done.approved' : 'studio.releases.done.refused'))
+    })
+  }
+  return (
+    <form noValidate onSubmit={(event) => event.preventDefault()} className="flex min-w-0 flex-col gap-3" data-review-form="">
+      <WordsField name="review" label={t('studio.releases.review.words')} hint={t('studio.releases.review.wordsHint')} value={words} onChange={setWords} isMissing={isMissing} disabled={busy !== null} />
+      {editors.unknown.length > 0 && (
+        <label className={`${LABEL} flex min-w-0 items-start gap-2`} data-unknown-writers={editors.unknown.length}>
+          <input type="checkbox" checked={wroteNone} onChange={(event) => setWroteNone(event.target.checked)} disabled={busy !== null} className="mt-1 size-4 shrink-0" />
+          <span className="wrap-anywhere">{t('studio.releases.review.wroteNone', { count: editors.unknown.length, versions: formatList(editors.unknown.map(formatVersion)) })}</span>
+        </label>
+      )}
+      {missing.length > 0 && <Notice>{t('studio.releases.review.notReady')}</Notice>}
+      <Refused error={error} />
+      <div className="flex min-w-0 flex-wrap gap-3">
+        <PrimaryButton onClick={() => decide('approve')} disabled={busy !== null || missing.length > 0 || (editors.unknown.length > 0 && !wroteNone)} data-approve="">{t(busy === 'approve' ? 'studio.releases.review.approving' : 'studio.releases.review.approve')}</PrimaryButton>
+        <DangerButton onClick={() => decide('refuse')} disabled={busy !== null} data-refuse="">{t(busy === 'refuse' ? 'studio.releases.review.refusing' : 'studio.releases.review.refuse')}</DangerButton>
+      </div>
+    </form>
+  )
+}
+
+const formatVersion = (version: number): string => String(version)
+
+/** Why nobody should use it any more. Everybody who has it reads this. */
+function TakeBackDialog({ client, params, release, onDone, onClose }: Pick<ReleasePageProps, 'client' | 'params'> & { release: StudioRelease; onDone(words: string): void; onClose(): void }) {
+  const { t } = useTranslation()
+  const [words, setWords] = useState('')
+  const [isTouched, setTouched] = useState(false)
+  const { busy, error, run } = useStep()
+  const submit = () => {
+    setTouched(true)
+    if (words.trim() === '') return
+    void run('takeBack', async () => {
+      await client.call('studio.releases.takeBack', { params: { ...params, releaseId: release.id }, body: { words } })
+      onDone(t('studio.releases.done.takenBack'))
+    })
+  }
+  return (
+    <SettingsDialog
+      name="take-back-release" title={t('studio.releases.takeBack.title', { name: nameOf(release) })} description={<p>{t('studio.releases.takeBack.about')}</p>} busy={busy !== null} onClose={onClose} onSubmit={submit}
+      actions={<><SecondaryButton onClick={onClose} disabled={busy !== null}>{t('cloud.common.cancel')}</SecondaryButton><DangerButton type="submit" disabled={busy !== null}>{t(busy ? 'studio.releases.takeBack.busy' : 'studio.releases.takeBack.press')}</DangerButton></>}
+    >
+      <WordsField name="take-back" label={t('studio.releases.takeBack.why')} hint={t('studio.releases.takeBack.whyHint')} value={words} onChange={setWords} isMissing={isTouched && words.trim() === ''} disabled={busy !== null} />
+      <Refused error={error} />
+    </SettingsDialog>
+  )
+}
+
+export function ReleasePage({ id, ...shared }: ReleasePageProps & { id: string }) {
+  const { t } = useTranslation()
+  const { client, params, newest, onArrived } = shared
+  const at = useMemo(() => ({ ...params, releaseId: id }), [params, id])
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- a new version of the project makes a request old
+  const read = useCallback((signal: AbortSignal) => client.call('studio.releases.get', { params: at }, { signal }), [client, at, newest.version])
+  const { value: details, error, reading, again } = useKept(read)
+  const isOpen = details !== null && (details.release.state === 'asked' || details.release.state === 'approved')
+  usePeriodicRefresh(() => {
+    if (isOpen && !reading) again()
+  }, LOOK_AGAIN_MS)
+  const isThere = details !== null
+  useEffect(() => {
+    if (isThere) onArrived()
+  }, [isThere, onArrived])
+  if (!details) {
+    if (error === null) return <Reading text={t('studio.releases.reading')} />
+    return statusOf(error) === 404 ? <p data-release-gone="">{t('studio.releases.gone')}</p> : <Problem error={error} onRetry={again} />
+  }
+  return (
+    <>
+      {error !== null && <Problem error={error} onRetry={again} />}
+      <OneRelease {...shared} details={details} onChanged={again} />
+    </>
+  )
+}
+
+export function OneRelease({ client, params, orgSlug, isPersonal, heading, hrefOf, onMove, onSay, newest, details, onChanged }: ReleasePageProps & { details: StudioReleaseDetails; /** Reads it again. */ onChanged(): void }) {
+  const { t } = useTranslation()
+  const [isTakingBack, setTakingBack] = useState(false)
+  const { busy, error: refused, run } = useStep(onChanged)
+  const done = (words: string) => {
+    onSay(words)
+    onChanged()
+  }
+  const { release, needs, before, editors, report, may } = details
+  const { asked, reviewed, published, takenBack, state, isOutdated, forTests } = release
+  const isLive = (state === 'asked' || state === 'approved') && !isOutdated
+  const allow = report && isLive && details.mayNotReview === null
+    ? async (rule: StudioTestRule, words: string, until: string, idempotencyKey: string) => {
+        await client.call('studio.releases.allow', { params: { ...params, reportId: report.id }, body: { rule, words, until } }, { idempotencyKey })
+        done(t('studio.releases.done.allowed'))
+      }
+    : null
+  return (
+    <article className="flex min-w-0 flex-col gap-4" data-release={release.id} data-state={state} data-outdated={isOutdated || undefined}>
+      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+        <h2 ref={heading} tabIndex={-1} dir="auto" className="min-w-0 text-label-lg font-semibold outline-none wrap-anywhere">{nameOf(release)}</h2>
+        <Marks release={release} />
+      </div>
+      {isOutdated && <Notice>{t('studio.releases.outdatedAbout')} <ShellLink href={hrefOf({})} onClick={onMove} className="underline underline-offset-2" data-ask-again="">{t('studio.releases.askAgain')}</ShellLink></Notice>}
+      {forTests && <Notice tone="info">{t('studio.releases.tests.mark')}</Notice>}
+      <Part title={t('studio.releases.steps.title')} name="steps">
+        <ol role="list" className="flex min-w-0 flex-col gap-3">
+          <Step name="asked" words="studio.releases.happened.asked" said={asked} />
+          {reviewed && <Step name="reviewed" words={state === 'refused' ? 'studio.releases.happened.refused' : 'studio.releases.happened.approved'} said={reviewed} />}
+          {published && <Step name="published" words="studio.releases.happened.published" said={published} />}
+          {takenBack && <Step name="taken_back" words="studio.releases.happened.takenBack" said={takenBack} />}
+          {state === 'withdrawn' && <li data-release-step="withdrawn">{t('studio.releases.happened.withdrawn')}</li>}
+        </ol>
+        <p className="text-label-sm text-secondary">{t('studio.releases.steps.version', { version: release.projectVersion })} <span className="font-mono wrap-anywhere" data-digest="">{release.digest}</span></p>
+        {may.withdraw && (
+          <>
+            <Refused error={refused} />
+            <SecondaryButton onClick={() => void run('withdraw', async () => { await client.call('studio.releases.withdraw', { params: { ...params, releaseId: release.id } }); done(t('studio.releases.done.withdrawn')) })} disabled={busy !== null} className="w-fit" data-withdraw="">{t('studio.releases.withdrawPress')}</SecondaryButton>
+          </>
+        )}
+      </Part>
+
+      {published && (
+        <Part title={t('studio.releases.file.title')} name="file">
+          <p dir="auto" className="wrap-anywhere">{t('studio.releases.file.signedWith', { key: published.key })} {t(state === 'taken_back' ? 'studio.releases.file.takenBack' : 'studio.releases.file.about')}</p>
+          <p><a href={studioReleaseFilePath({ ...params, releaseId: release.id })} download className={LINK} data-release-file="">{t('studio.releases.file.load', { size: formatBytes(published.file.bytes) })}</a></p>
+          {may.takeBack && <DangerButton onClick={() => setTakingBack(true)} className="w-fit" data-take-back="">{t('studio.releases.takeBack.press')}</DangerButton>}
+        </Part>
+      )}
+
+      {isLive && needs.some(({ ok }) => !ok) && (
+        <Part title={t('studio.releases.missing.title')} name="missing">
+          <Needs needs={needs.filter(({ ok }) => !ok)} named={{ name: release.package, version: release.version }} orgSlug={orgSlug} projectId={params.projectId} isPersonal={isPersonal} keyHref={hrefOf({ page: 'key' })} />
+        </Part>
+      )}
+      {isLive && !forTests && (
+        <Part title={t('studio.releases.editors.title')} name="editors">
+          <p dir="auto" className="wrap-anywhere">
+            {editors.people.length > 0 && t('studio.releases.editors.people', { names: formatList(editors.people.map(({ person }) => nameOr(t, person))) })}{' '}
+            {editors.unknown.length > 0 && t('studio.releases.editors.unknown', { count: editors.unknown.length, versions: formatList(editors.unknown.map(formatVersion)) })}
+          </p>
+        </Part>
+      )}
+      <Different client={client} params={params} orgSlug={orgSlug} release={release} before={before} newest={newest} />
+      {!forTests && (
+        <Part title={t('studio.releases.report.title')} name="report">
+          {report ? <Report report={report} onAllow={allow} /> : <p data-no-report="">{t('studio.releases.report.none')}</p>}
+        </Part>
+      )}
+      {isLive && !forTests && <NotTested client={client} params={params} report={report} />}
+      {isLive && state === 'asked' && <Part title={t('studio.releases.review.title')} name="review"><Review key={release.id} client={client} params={params} details={details} onDone={done} onChanged={onChanged} /></Part>}
+      {isLive && state === 'approved' && (
+        <Part title={t('studio.releases.sign.title')} name="sign">
+          {may.sign ? <Sign client={client} params={params} release={release} isReady={needs.every(({ ok }) => ok)} keyHref={hrefOf({ page: 'key' })} onDone={done} onChanged={onChanged} /> : <p data-may-not-sign="">{t('studio.releases.sign.notForRole')}</p>}
+        </Part>
+      )}
+      {isTakingBack && <TakeBackDialog client={client} params={params} release={release} onClose={() => { setTakingBack(false); onChanged() }} onDone={(words) => { setTakingBack(false); done(words) }} />}
+    </article>
+  )
+}

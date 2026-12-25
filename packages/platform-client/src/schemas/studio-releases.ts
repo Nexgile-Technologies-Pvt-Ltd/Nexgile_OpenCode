@@ -132,7 +132,7 @@ export const StudioReleaseNeed = z.discriminatedUnion('code', [
   /** The check of the package has no error (docs/agents/checks.md). An entry of the map that waits for its approval is in `map`. */
   need('check', { errors: Count, findings: z.array(StudioFinding).max(L.findings) }),
   /** Every entry of the business map was approved in Studio, for exactly what its file says. */
-  need('map', { waiting: z.array(z.string()).max(L.entries), total: Count }),
+  need('map', { /** The files of those that wait, the first ones. */ waiting: z.array(z.string()).max(L.entries), left: Count, total: Count }),
   /** The newest test report about these files proves them. */
   need('tests', { reasons: z.array(Reason).max(20) }),
   /** The version number of the package is free, and has no word behind it. `lowerThan`: a newer number was published before, which is no mistake. */
@@ -207,8 +207,8 @@ export const StudioReleasePage = z.strictObject({
   editors: StudioReleaseEditors,
   /** The newest report about exactly these files. */
   report: StudioTestReport.nullable(),
-  /** The request that waits for somebody, if there is one, also one that is outdated. */
-  open: StudioRelease.nullable(),
+  /** The requests that wait for somebody, also one that is outdated: one for the real work and one that is only for tests at most, in this order. */
+  open: z.array(StudioRelease).max(2),
   /** What the caller may do. */
   may: z.strictObject({ ask: z.boolean(), askForTests: z.boolean(), addReport: z.boolean(), allow: z.boolean() }),
 })
@@ -303,6 +303,10 @@ const ONE = `${PROJECT}/releases/:releaseId`
 const SIGNING = '/api/v1/orgs/:orgId/studio/signing'
 const session = { auth: 'session', scope: 'org' } as const
 const release = { params: ReleaseParams, response: StudioRelease, ...session } as const
+
+/** The address of the signed file, for a link that a browser loads by itself. */
+export const studioReleaseFilePath = ({ orgId, projectId, releaseId }: z.infer<typeof ReleaseParams>): string =>
+  `${ONE}/file`.replace(':orgId', encodeURIComponent(orgId)).replace(':projectId', encodeURIComponent(projectId)).replace(':releaseId', encodeURIComponent(releaseId))
 
 export const STUDIO_RELEASE_ROUTES = {
   'studio.releases.page': defineRoute({ id: 'studio.releases.page', method: 'GET', path: `${PROJECT}/release`, params: ProjectParams, response: StudioReleasePage, ...session }),

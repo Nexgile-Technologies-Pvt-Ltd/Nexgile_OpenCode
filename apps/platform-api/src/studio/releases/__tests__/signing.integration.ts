@@ -178,15 +178,15 @@ describe('with a key that stays with the customer', () => {
     const instead = (await r.key()).key!.id
     const add = (text: string) => setKey({ heldBy: 'customer', name: 'Mine', publicKey: text, instead })
     const secret = privateKey.export({ type: 'pkcs8', format: 'pem' }) as string
-    expect(await r.refused(add(secret))).toMatchObject({ status: 400, message: expect.stringContaining('This is a private key. Never give it to anybody') })
+    expect(await r.refused(add(secret))).toMatchObject({ status: 400, message: expect.stringContaining('This is a private key. Never give it to anybody'), details: { field: 'publicKey', reason: 'private_key' } })
     for (const text of ['hello', pemOf(generateKeyPairSync('rsa', { modulusLength: 2048 }).publicKey), pemOf(generateKeyPairSync('ec', { namedCurve: 'P-256' }).publicKey)]) {
-      expect(await r.refused(add(text))).toMatchObject({ status: 400, message: expect.stringContaining('This is no public Ed25519 key'), details: { field: 'publicKey' } })
+      expect(await r.refused(add(text))).toMatchObject({ status: 400, message: expect.stringContaining('This is no public Ed25519 key'), details: { field: 'publicKey', reason: 'not_a_key' } })
     }
     expect((await add(pemOf(publicKey).split('\n')[1]!)).status).toBe(200)
     const { key } = await r.key()
     // the form of the file, whatever was typed
     expect([key!.publicKey, key!.keyId]).toEqual([pemOf(publicKey), (await readPublicKey(pemOf(publicKey)))!.id])
-    expect(await r.refused(setKey({ heldBy: 'customer', name: 'Again', publicKey: pemOf(publicKey), instead: key!.id }))).toMatchObject({ status: 400, message: expect.stringContaining('stands here already') })
+    expect(await r.refused(setKey({ heldBy: 'customer', name: 'Again', publicKey: pemOf(publicKey), instead: key!.id }))).toMatchObject({ status: 400, message: expect.stringContaining('stands here already'), details: { reason: 'known_key' } })
     // Studio gives out nothing to sign when it signs itself
     await setKey({ heldBy: 'studio', name: 'Acme again', instead: key!.id })
     const { id, release } = await approved()

@@ -1,0 +1,472 @@
+/**
+ * The releases of a project (STU-8) on the local stack:
+ *
+ * - From the first look to a signed file: what is missing with what to do about it, the request, the second person with the changes, the
+ *   report and a sentence, the signature with a key that Studio keeps, the file that verifies with the public key alone, and taking it back.
+ * - A change after the approval, a request that is old, whoever wrote something and cannot approve, two people at once, tests that failed.
+ * - A key that stays with the customer: a private key does not leave the browser, a wrong signature, the right one.
+ * - A new sign-in in the middle keeps what somebody wrote. A connection that is lost. A personal space.
+ * - A phone (320 px), the keyboard, axe in both themes, Arabic and emoji, code in a text.
+ */
+import { generateKeyPairSync, sign } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import type { APIRequestContext, Browser, Locator, Page } from '@playwright/test'
+import { verifyRelease } from '@nexgile/agent-spec/release'
+import type { StudioRelease, StudioSigning } from '@nexgile/platform-client'
+import { expectNoSeriousViolations } from '../support/axe.ts'
+import { expect, signInAs, signedInRequestContext, test, type TestOrg } from '../support/fixtures.ts'
+import { atProvider, pressOnProvider, STAGING_DIR } from '../support/people.ts'
+import { platformClient } from '../support/platform.ts'
+import { en } from '../support/session-checks.ts'
+import { example, makeProject, type TextFile } from './support/projects.ts'
+import { addReport, approveMap, changed, filesOf, FLOW, numbered, releasesPath, reportOf, save, testsOf } from './support/releases.ts'
+import { closeStudio, expectNoSidewaysScroll, openStudio } from './support/studio.ts'
+
+test.beforeEach(async ({ page, org }) => {
+  test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
+  await openStudio(page.request, org)
+})
+test.afterEach(async ({ page, org }) => closeStudio(page.request, org))
+
+type Project = { id: string }
+const EDITOR = 'editor@acme.test', ADMIN = 'admin@acme.test', VIEWER = 'viewer@acme.test'
+const ONE = numbered(example('refund'), '1.0.0')
+
+const view = (page: Page, name: string): Locator => page.locator(`[data-releases-view="${name}"]`)
+const need = (page: Page, code: string): Locator => page.locator(`[data-release-part="next"] [data-need="${code}"]`)
+const part = (page: Page, name: string): Locator => page.locator(`[data-release-part="${name}"]`)
+const words = (page: Page, name: string): Locator => page.locator(`[data-release-words="${name}"]`)
+const done = (page: Page): Locator => page.locator('[data-release-done]')
+const state = (page: Page): Locator => page.locator('article[data-release]')
+/** The window of a project scrolls by itself, so a picture of all of it needs a tall browser. */
+async function shot(page: Page, name: string): Promise<void> {
+  const before = page.viewportSize()!
+  await page.setViewportSize({ width: before.width, height: 2_400 })
+  await page.screenshot({ path: test.info().outputPath(`${name}.png`) })
+  await page.setViewportSize(before)
+}
+async function expectAccessible(page: Page): Promise<void> {
+  for (const colorScheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme })
+    await expectNoSeriousViolations(page)
+  }
+}
+async function pageOf(browser: Browser, email: string, path: string, use: (page: Page) => Promise<void>): Promise<void> {
+  const context = await browser.newContext()
+  try {
+    const theirs = await context.newPage()
+    // approving and signing need a sign-in of the last 15 minutes
+    await signInAs(theirs, email, path, { fresh: true })
+    await use(theirs)
+  } finally {
+    await context.close()
+  }
+}
+async function as<T>(email: string, use: (request: APIRequestContext) => Promise<T>): Promise<T> {
+  const { request } = await signedInRequestContext(email)
+  try {
+    return await use(request)
+  } finally {
+    await request.dispose()
+  }
+}
+const chooseReport = (page: Page, content: Buffer | string, name = 'test-report.json') => page.locator('[data-report-file]').setInputFiles({ name, mimeType: 'application/json', buffer: Buffer.from(content) })
+
+/** A project of the editor with a map that is approved, and an organisation with a key. */
+async function readyProject(page: Page, org: TestOrg, addMember: (org: TestOrg, email: string, role: 'admin' | 'editor' | 'viewer') => Promise<unknown>, files: TextFile[] = ONE): Promise<Project> {
+  await addMember(org, EDITOR, 'editor')
+  await addMember(org, ADMIN, 'admin')
+  const project = await as(EDITOR, (request) => makeProject(request, org, 'Refund a customer', files))
+  await as(ADMIN, (admin) => approveMap(org, project, [admin, page.request]))
+  return project
+}
+const makeKey = (request: APIRequestContext, org: TestOrg): Promise<StudioSigning> => platformClient(request).call('studio.signing.setKey', { params: { orgId: org.id }, body: { heldBy: 'studio', name: 'Key of 2027', instead: null } })
+const ask = async (request: APIRequestContext, org: TestOrg, project: Project, text = 'Refunds up to 5,000.'): Promise<StudioRelease> => {
+  const { version } = await filesOf(request, org, project)
+  return platformClient(request).call('studio.releases.ask', { params: { orgId: org.id, projectId: project.id }, body: { version, words: text } })
+}
+
+test('from what is missing to a signed file, and back again', async ({ page, org, addMember, browser }) => {
+  test.slow()
+  await addMember(org, EDITOR, 'editor')
+  await addMember(org, ADMIN, 'admin')
+  const draft = numbered(ONE, '1.0.0-draft')
+  const project = await as(EDITOR, (request) => makeProject(request, org, 'Refund a customer', draft))
+  const releases: { id?: string } = {}
+
+  // The editor sees what is missing, and what to do about each of it
+  await pageOf(browser, EDITOR, releasesPath(org, project), async (theirs) => {
+    await expect(view(theirs, 'all')).toBeVisible()
+    for (const [code, ok] of [['check', true], ['map', false], ['tests', false], ['number', false], ['second_person', true], ['key', false]] as const) await expect(need(theirs, code)).toHaveAttribute('data-ok', String(ok))
+    await expect(need(theirs, 'number')).toContainText('The number 1.0.0-draft is a draft. Write 1.0.0 into agent-package.yaml')
+    await expect(need(theirs, 'map')).toContainText('5 of 5 entries aren’t approved yet.')
+    await expect(theirs.locator('[data-not-yet="3"]')).toBeVisible()
+    await expect(theirs.locator('[data-ask-form], [data-for-tests-form]')).toHaveCount(0)
+    await expectAccessible(theirs)
+    await shot(theirs, 'missing')
+    await need(theirs, 'number').locator('[data-need-link]').click()
+    await expect(theirs).toHaveURL(/\/code\?file=agent-package\.yaml/)
+    await theirs.goBack()
+    await expect(view(theirs, 'all')).toBeVisible()
+
+    await as(ADMIN, (admin) => approveMap(org, project, [admin, page.request]))
+    const files = await save(theirs.request, org, project, (now) => numbered(now, '1.0.0'))
+    await theirs.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await expect(need(theirs, 'number')).toContainText('The number 1.0.0 is free.')
+    await expect(need(theirs, 'map')).toContainText('All 5 entries are approved.')
+
+    // A file that is no report, one about other files, and the right one
+    await chooseReport(theirs, '{"hello": 1}')
+    await expect(theirs.locator('[data-add-report]')).toContainText('This file isn’t a test report.')
+    await chooseReport(theirs, await reportOf(draft))
+    await expect(theirs.locator('[data-add-report]')).toContainText('This report is about other files than the newest version.')
+    await expect(theirs.locator('[data-ask-form]')).toHaveCount(0)
+    await chooseReport(theirs, await reportOf(files))
+    await expect(done(theirs)).toHaveText('The report is added.')
+    await expect(theirs.locator('[data-test-report="passed"]')).toContainText('That was today.')
+    await expect(need(theirs, 'tests')).toHaveAttribute('data-ok', 'true')
+
+    // The key is needed for the signature only
+    const form = theirs.locator('[data-ask-form="real"]')
+    await form.getByRole('button').click()
+    await expect(form.locator('[data-words-missing]')).toBeVisible()
+    await words(theirs, 'ask').fill('الحد 5,000 € 💶\n<script>alert(1)</script>')
+    await form.getByRole('button').dblclick()
+    await expect(state(theirs)).toHaveAttribute('data-state', 'asked')
+    await expect(theirs.getByRole('heading', { name: 'refund 1.0.0' })).toBeFocused()
+    await expect(done(theirs)).toContainText('waiting for a second person')
+    await expect(theirs.locator('[data-release-step="asked"]')).toContainText('<script>alert(1)</script>')
+    await expect(theirs.locator('[data-may-not-review="role"]')).toBeVisible()
+    await expect(theirs.locator('[data-review-form]')).toHaveCount(0)
+    releases.id = (await state(theirs).getAttribute('data-release'))!
+    // one press asked once
+    expect((await platformClient(theirs.request).call('studio.releases.list', { params: { orgId: org.id, projectId: project.id }, query: {} })).releases).toHaveLength(1)
+  })
+
+  // The second person: what is new, what the tests say, what nobody tested, and a sentence
+  await pageOf(browser, ADMIN, releasesPath(org, project), async (theirs) => {
+    await theirs.locator('[data-open-request] [data-open-release]').click()
+    await expect(state(theirs)).toHaveAttribute('data-state', 'asked')
+    await expect(part(theirs, 'different')).toContainText('This is the first release of this project')
+    await expect(part(theirs, 'different').locator('[data-first-release]')).toBeVisible()
+    await expect(part(theirs, 'report').locator('[data-report-rule="nothing_forbidden"]')).toHaveAttribute('data-outcome', 'held')
+    await expect(part(theirs, 'not-tested').locator('[data-not-compared]')).toBeVisible()
+    await expect(part(theirs, 'editors')).toContainText('can’t approve this one')
+    await expectAccessible(theirs)
+    await shot(theirs, 'review')
+    await theirs.locator('[data-approve]').click()
+    await expect(part(theirs, 'review').locator('[data-words-missing]')).toBeVisible()
+    await words(theirs, 'review').fill('I read every file and the tests.')
+    await theirs.locator('[data-approve]').click()
+    await expect(state(theirs)).toHaveAttribute('data-state', 'approved')
+    await expect(done(theirs)).toContainText('You approved the release.')
+    // nobody has made a key yet
+    await expect(part(theirs, 'sign').locator('[data-no-key]')).toBeVisible()
+  })
+
+  // The owner makes the key and signs
+  await page.goto(releasesPath(org, project, { release: releases.id! }))
+  await part(page, 'sign').locator('[data-no-key] a').click()
+  await expect(page.locator('[data-key-page="none"]')).toBeVisible()
+  await page.getByRole('button', { name: 'Make the key' }).click()
+  await expect(page.getByText('Enter a name.')).toBeVisible()
+  await page.getByLabel('Name of the key').fill('Key of 2027')
+  await page.getByRole('button', { name: 'Make the key' }).click()
+  await expect(page.locator('[data-key-page="studio"]')).toBeVisible()
+  await expect(done(page)).toContainText('The new key signs from now on.')
+  await expectAccessible(page)
+  await shot(page, 'key')
+  const publicKey = await page.locator('[data-signing-key]').first().getByText('-----BEGIN PUBLIC KEY-----').innerText()
+  await page.goto(releasesPath(org, project, { release: releases.id! }))
+  await expect(page.locator('[data-signs-with="Key of 2027"]')).toBeVisible()
+  await shot(page, 'sign')
+  await page.locator('[data-sign-release]').click()
+  await expect(state(page)).toHaveAttribute('data-state', 'published')
+  await expect(page.locator('[data-release-step="published"]')).toBeVisible()
+  await expectAccessible(page)
+
+  // The file, checked elsewhere with the public key alone
+  const [download] = await Promise.all([page.waitForEvent('download'), page.locator('[data-release-file]').click()])
+  const bytes = new Uint8Array(readFileSync(await download.path()))
+  expect(download.suggestedFilename()).toContain('1.0.0')
+  const verified = await verifyRelease(bytes, { keys: [{ name: 'Acme', public_key: publicKey, state: 'active' }] })
+  expect(verified.ok).toBe(true)
+  await shot(page, 'published')
+
+  // The number is taken, and the release can be taken back, with a reason
+  await page.locator('[data-releases-back]').click()
+  await expect(page.getByRole('heading', { name: 'Releases', exact: true })).toBeFocused()
+  await expect(page.locator(`[data-release-row="${releases.id}"] [data-release-state="published"]`)).toBeVisible()
+  await page.locator(`[data-open-release="${releases.id}"]`).click()
+  await page.locator('[data-take-back]').click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('Take back refund 1.0.0?')
+  await dialog.getByRole('button', { name: 'Take back' }).click()
+  await expect(dialog.locator('[data-words-missing]')).toBeVisible()
+  await dialog.locator('textarea').fill('It pays twice.')
+  await expectAccessible(page)
+  await dialog.getByRole('button', { name: 'Take back' }).click()
+  await expect(state(page)).toHaveAttribute('data-state', 'taken_back')
+  await expect(page.locator('[data-release-step="taken_back"]')).toContainText('It pays twice.')
+  await expect(page.locator('[data-take-back]')).toHaveCount(0)
+  await expect(page.locator('[data-release-file]')).toBeVisible()
+  await shot(page, 'taken-back')
+})
+
+test('a change after the approval ends it, and whoever wrote something decides nothing', async ({ page, org, addMember, browser }) => {
+  test.slow()
+  const project = await readyProject(page, org, addMember)
+  await makeKey(page.request, org)
+  // The first release, by three people
+  await as(EDITOR, async (editor) => {
+    await addReport(editor, org, project)
+    const { id } = await ask(editor, org, project)
+    const at = { orgId: org.id, projectId: project.id, releaseId: id }
+    await as(ADMIN, async (admin) => {
+      const { report } = await platformClient(admin).call('studio.releases.get', { params: at })
+      await platformClient(admin).call('studio.releases.approve', { params: at, body: { words: 'All read.', report: report!.id } })
+    })
+    const { key } = await platformClient(page.request).call('studio.signing.get', { params: { orgId: org.id } })
+    await platformClient(page.request).call('studio.releases.sign', { params: at, body: { keyId: key!.id } })
+  })
+
+  // The second one is a change of the admin
+  const title = ONE.find(({ path }) => path === FLOW)!.content.match(/^title: (.*)$/m)![1]!
+  await as(ADMIN, async (admin) => {
+    await save(admin, org, project, (now) => numbered(changed(now, FLOW, `title: ${title}`, 'title: Refund a customer in one day'), '1.1.0'))
+    await addReport(admin, org, project)
+    await ask(admin, org, project, 'A better title.')
+  })
+  await pageOf(browser, ADMIN, releasesPath(org, project), async (theirs) => {
+    await theirs.locator('[data-open-request] [data-open-release]').click()
+    await expect(theirs.locator('[data-may-not-review="edited_by_you"]')).toBeVisible()
+    await expect(theirs.locator('[data-approve]')).toHaveCount(0)
+  })
+  await page.goto(releasesPath(org, project))
+  await expect(page.locator('[data-release-part="next"]')).toContainText('The last release for the real work is 1.0.0, made from version')
+  await page.locator('[data-open-request] [data-open-release]').click()
+  await expect(part(page, 'different')).toContainText('Compared with release 1.0.0')
+  await expect(part(page, 'different')).toContainText('Refund a customer in one day')
+  await shot(page, 'review-with-changes')
+  await words(page, 'review').fill('Only the title is new.')
+  await page.locator('[data-approve]').click()
+  await expect(page.locator('[data-sign="studio"]')).toBeVisible()
+
+  // Somebody changes a word while the page is open: it says so by itself, and nothing can be signed
+  const three = await as(EDITOR, (editor) => save(editor, org, project, (now) => changed(now, FLOW, 'in one day', 'in two days')))
+  await expect(state(page)).toHaveAttribute('data-outdated', 'true', { timeout: 30_000 })
+  await expect(page.locator('[data-sign-release]')).toHaveCount(0)
+  await expect(page.locator('[data-release-state][data-outdated]')).toHaveText('Out of date')
+  await expectAccessible(page)
+  await shot(page, 'outdated')
+  await page.locator('[data-ask-again]').click()
+  await expect(view(page, 'all')).toBeVisible()
+  await expect(need(page, 'tests')).toHaveAttribute('data-ok', 'false')
+  await expect(page.locator('[data-open-request]')).toContainText('Open the old request')
+
+  // Tests that failed: the page says which one, and a second person can allow it with a reason
+  const [failing] = testsOf(three)
+  await as(EDITOR, async (editor) => addReport(editor, org, project, { failed: [failing!] }))
+  await page.reload()
+  await expect(page.locator('[data-test-report="failed"]')).toBeVisible()
+  await expect(page.locator(`[data-not-passed-one="${failing}"]`)).toContainText('(passed 2 of 3 runs)')
+  await expect(need(page, 'tests')).toHaveAttribute('data-ok', 'false')
+  await shot(page, 'failed-tests')
+  const exception = page.locator('[data-allow-exception]')
+  if ((await exception.count()) > 0) {
+    await exception.locator('summary').click()
+    await words(page, 'exception').fill('The test is wrong, the agent is right.')
+    await expectAccessible(page)
+    await exception.getByRole('button', { name: 'Allow the exception' }).click()
+    await expect(page.locator('[data-test-report="passed_with_exception"]')).toContainText('The test is wrong, the agent is right.')
+    await expect(need(page, 'tests')).toHaveAttribute('data-ok', 'true')
+  }
+})
+
+test('a key that stays with the customer signs a file, and a private key does not leave the browser', async ({ page, org, addMember, consoleGuard }) => {
+  test.slow()
+  consoleGuard.allow(/status of (400|409)/)
+  const project = await readyProject(page, org, addMember)
+  const keys = generateKeyPairSync('ed25519')
+  const [privateText, publicText] = [keys.privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(), keys.publicKey.export({ type: 'spki', format: 'pem' }).toString()]
+  const sent: string[] = []
+  page.on('request', (request) => void sent.push(request.postData() ?? ''))
+  await page.goto(releasesPath(org, project, { page: 'key' }))
+  await page.locator('[data-held-by-choice="customer"]').check()
+  await page.getByLabel('Name of the key').fill('Card in the safe')
+  const text = page.locator('textarea[data-public-key]')
+  await text.fill(privateText)
+  await expect(page.locator('[data-set-key]')).toContainText('This is a private key. It hasn’t left your browser.')
+  await expect(page.getByRole('button', { name: 'Add the public key' })).toBeDisabled()
+  await text.press('Enter')
+  await text.fill('no key')
+  await page.getByRole('button', { name: 'Add the public key' }).click()
+  await expect(page.locator('[data-set-key]')).toContainText('This isn’t a public Ed25519 key.')
+  await text.fill(publicText)
+  await page.getByRole('button', { name: 'Add the public key' }).click()
+  await expect(page.locator('[data-key-page="customer"]')).toBeVisible()
+  const secret = privateText.split('\n')[1]!
+  expect(sent.join('\n')).not.toContain(secret)
+  // How long a report counts
+  await page.getByLabel('Days that a test report counts').fill('0')
+  await expect(page.getByText('Enter a whole number from 1 to 3,650, or leave it empty.')).toBeVisible()
+  await page.getByLabel('Days that a test report counts').fill('30')
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(page.locator('form[data-report-days="30"]')).toBeVisible()
+  await shot(page, 'key-of-customer')
+
+  const { id } = await as(EDITOR, async (editor) => {
+    await addReport(editor, org, project)
+    return ask(editor, org, project)
+  })
+  await page.goto(releasesPath(org, project, { release: id }))
+  await expect(part(page, 'report')).toContainText('It counts for 30 days.')
+  await words(page, 'review').fill('Read.')
+  await page.locator('[data-approve]').click()
+  await expect(page.locator('[data-sign-elsewhere]')).toBeVisible()
+  await expect(page.locator('[data-sign-release]')).toBeDisabled()
+  await expectAccessible(page)
+  await shot(page, 'sign-elsewhere')
+  const [download] = await Promise.all([page.waitForEvent('download'), page.locator('[data-load-to-sign]').click()])
+  const toSign = readFileSync(await download.path())
+  await page.locator('[data-signature]').fill(sign(null, Buffer.from('other bytes'), keys.privateKey).toString('base64'))
+  await page.locator('[data-sign-release]').click()
+  await expect(part(page, 'sign')).toContainText('This signature doesn’t fit the file and the key.')
+  await expect(state(page)).toHaveAttribute('data-state', 'approved')
+  // as base64 breaks its lines
+  await page.locator('[data-signature]').fill(` ${sign(null, toSign, keys.privateKey).toString('base64')} `)
+  await page.locator('[data-sign-release]').click()
+  await expect(state(page)).toHaveAttribute('data-state', 'published')
+  const [file] = await Promise.all([page.waitForEvent('download'), page.locator('[data-release-file]').click()])
+  expect((await verifyRelease(new Uint8Array(readFileSync(await file.path())), { keys: [{ name: 'Acme', public_key: publicText, state: 'active' }] })).ok).toBe(true)
+})
+
+test('two people at once, a lost connection, and a new sign-in in the middle', async ({ page, org, addMember, browser, consoleGuard }) => {
+  test.slow()
+  consoleGuard.allow(/status of (401|409)|net::ERR_FAILED/)
+  const project = await readyProject(page, org, addMember)
+  await makeKey(page.request, org)
+  const { id } = await as(EDITOR, async (editor) => {
+    await addReport(editor, org, project)
+    return ask(editor, org, project)
+  })
+  const path = releasesPath(org, project, { release: id })
+  await signInAs(page, org.owner.email, path, { fresh: true })
+  await words(page, 'review').fill('I looked at the rule.')
+  await page.route('**/approve', (route) => route.abort('failed'), { times: 1 })
+  await page.locator('[data-approve]').click()
+  await expect(page.getByText(en('cloud.common.offline')).first()).toBeVisible()
+  await expect(words(page, 'review')).toHaveValue('I looked at the rule.')
+
+  // The sign-in is too old: the shell asks for a new one, and the sentence is still there after it
+  await page.route('**/approve', (route) => route.fulfill({
+    status: 401, contentType: 'application/json', body: JSON.stringify({ error: { code: 'reauth_required', message: 'Sign in again.', requestId: 'req_e2e_release', details: { signInUrl: '/api/v1/auth/sign-in?prompt=login&returnTo=%2F' } } }),
+  }), { times: 1 })
+  await page.locator('[data-approve]').click()
+  await expect(page.getByRole('alert').filter({ hasText: en('web.signIn.reauthRequired') })).toBeVisible()
+  await atProvider(page)
+  await pressOnProvider(page, page.getByRole('button', { name: new RegExp(org.owner.email.replace(/[.@]/g, '\\$&')) }))
+  await expect(state(page)).toHaveAttribute('data-state', 'asked')
+  await expect(words(page, 'review')).toHaveValue('I looked at the rule.')
+
+  // Somebody else says no first
+  await pageOf(browser, ADMIN, path, async (theirs) => {
+    await words(theirs, 'review').fill('The limit is too high.')
+    await theirs.locator('[data-refuse]').click()
+    await expect(state(theirs)).toHaveAttribute('data-state', 'refused')
+  })
+  await page.locator('[data-approve]').click()
+  await expect(state(page)).toHaveAttribute('data-state', 'refused')
+  await expect(page.locator('[data-release-step="reviewed"]')).toContainText('The limit is too high.')
+  // and the editor asks again
+  await pageOf(browser, EDITOR, path, async (theirs) => {
+    await expect(theirs.locator('[data-withdraw]')).toHaveCount(0)
+    await theirs.locator('[data-releases-back]').click()
+    await words(theirs, 'ask').fill('The limit stays, as the owner said.')
+    await theirs.locator('[data-ask-form="real"]').getByRole('button').click()
+    await expect(state(theirs)).toHaveAttribute('data-state', 'asked')
+    await theirs.locator('[data-withdraw]').click()
+    await expect(state(theirs)).toHaveAttribute('data-state', 'withdrawn')
+    await theirs.goto(releasesPath(org, project))
+    await expect(theirs.locator('[data-release-row]')).toHaveCount(2)
+  })
+})
+
+test('a viewer, an address that is wrong, and a phone with the keyboard only', async ({ page, org, addMember, browser, consoleGuard }) => {
+  test.slow()
+  consoleGuard.allow(/status of 404/)
+  const project = await readyProject(page, org, addMember)
+  await makeKey(page.request, org)
+  await addMember(org, VIEWER, 'viewer')
+  const { id } = await as(EDITOR, async (editor) => {
+    await addReport(editor, org, project)
+    return ask(editor, org, project, `${'ein-sehr-langes-wort'.repeat(20)} استرداد 💶`)
+  })
+  await pageOf(browser, VIEWER, releasesPath(org, project), async (theirs) => {
+    await expect(theirs.locator('[data-may-not-ask]')).toBeVisible()
+    await theirs.locator('[data-open-request] [data-open-release]').click()
+    await expect(theirs.locator('[data-may-not-review="role"]')).toBeVisible()
+    await expect(theirs.locator('article form, [data-withdraw]')).toHaveCount(0)
+    await theirs.goto(releasesPath(org, project, { page: 'key' }))
+    await expect(theirs.locator('[data-key-page="studio"]')).toBeVisible()
+    await expect(theirs.locator('form, [data-replace-key]')).toHaveCount(0)
+    await shot(theirs, 'key-as-viewer')
+  })
+
+  await page.goto(releasesPath(org, project, { release: '0190c0de-0000-7000-8000-00000000beef' }))
+  await expect(page.locator('[data-release-gone]')).toBeVisible()
+
+  await page.setViewportSize({ width: 320, height: 640 })
+  for (const [name, query] of [['overview', {}], ['release', { release: id }], ['key', { page: 'key' }]] as const) {
+    await page.goto(releasesPath(org, project, query))
+    await expect(page.locator('[data-releases-view] h2').first()).toBeVisible()
+    await expectNoSidewaysScroll(page, name)
+    const wide = await page.locator('[data-releases-view]').evaluate((box) => [box.scrollWidth, box.clientWidth] as const)
+    expect(wide[0], name).toBeLessThanOrEqual(wide[1] + 1)
+    await expectAccessible(page)
+    await shot(page, `phone-${name}`)
+  }
+  // From the sentence to the approval and the signature, without a mouse
+  await signInAs(page, org.owner.email, releasesPath(org, project, { release: id }), { fresh: true })
+  await words(page, 'review').focus()
+  await page.keyboard.type('Read on the way home.')
+  await page.keyboard.press('Tab')
+  await expect(page.locator('[data-approve]')).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(state(page)).toHaveAttribute('data-state', 'approved')
+  await expect(page.locator('[data-sign-release]')).toBeEnabled()
+  await page.locator('[data-sign-release]').focus()
+  await page.keyboard.press('Enter')
+  await expect(state(page)).toHaveAttribute('data-state', 'published')
+})
+
+test('alone in a personal space: a release that is only for tests', async ({ signInNew, browser }) => {
+  test.slow()
+  const context = await browser.newContext()
+  const mine = await context.newPage()
+  await signInNew(mine, `stu8-${test.info().workerIndex}-${Date.now().toString(36)}@example.test`, '/welcome')
+  const { org } = await platformClient(mine.request).call('me.personalSpace.create', {})
+  await openStudio(mine.request, org)
+  try {
+    const project = await makeProject(mine.request, org, 'Refund a customer', numbered(example('refund'), '0.1.0-draft'))
+    await mine.goto(releasesPath(org, project))
+    await expect(need(mine, 'second_person')).toContainText('You are alone here')
+    await expect(mine.locator('[data-ask-form="real"]')).toHaveCount(0)
+    await words(mine, 'tests').fill('To try it.')
+    await mine.locator('[data-ask-form="tests"]').getByRole('button').click()
+    await expect(state(mine)).toHaveAttribute('data-state', 'approved')
+    await expect(mine.locator('article [data-for-tests]')).toBeVisible()
+    await mine.locator('[data-no-key] a').click()
+    await mine.getByLabel('Name of the key').fill('Mine')
+    await mine.getByRole('button', { name: 'Make the key' }).click()
+    await expect(mine.locator('[data-key-page="studio"]')).toContainText('a release really comes from you')
+    await expectAccessible(mine)
+    await mine.goBack()
+    await mine.locator('[data-sign-release]').click()
+    await expect(state(mine)).toHaveAttribute('data-state', 'published')
+    await shot(mine, 'only-for-tests')
+  } finally {
+    await closeStudio(mine.request, org)
+    await context.close()
+  }
+})

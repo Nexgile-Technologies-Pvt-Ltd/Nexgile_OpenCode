@@ -151,8 +151,7 @@ export async function pageOf(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, pr
     before: beforeJson(editors.before),
     editors: editors.json,
     report: report?.shown ?? null,
-    // the one for the real work first
-    open: open.toSorted((a, b) => Number(a.forTests) - Number(b.forTests)).map((row) => releaseJson(row, digest))[0] ?? null,
+    open: open.toSorted((a, b) => Number(a.forTests) - Number(b.forTests)).map((row) => releaseJson(row, digest)),
     may: {
       ask: mayEdit(actor.role), askForTests: mayManage(actor.role), addReport: mayEdit(actor.role),
       allow: mayApprove(actor.role) && !facts.isPersonal && !editors.ids.includes(actor.userId),

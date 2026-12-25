@@ -83,6 +83,13 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'studio.tests.refused.owner': 'team',
   'studio.tests.sets.noOwner': 'team',
   'studio.tests.untouched.withoutLocked': 'team',
+  // The releases of a project: what somebody below admin is told, and the second person that a personal space never has
+  'studio.releases.ask.notForRole': 'team',
+  'studio.releases.key.noneView': 'team',
+  'studio.releases.need.person.alone': 'organisations',
+  'studio.releases.need.person.missing': 'team',
+  'studio.releases.review.not.role': 'team',
+  'studio.releases.sign.notForRole': 'team',
 
   // Specs: a project's members and visibility (not shown in a personal space), and refusals by role
   'specs.approvals.templates.defaultReadOnly': 'team',

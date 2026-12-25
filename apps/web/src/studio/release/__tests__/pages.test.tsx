@@ -1,0 +1,241 @@
+/** The pages about the releases of a project (STU-8) as HTML, for each role and state. In the browser: apps/web/e2e/studio/release.e2e.ts. */
+import { describe, expect, test } from 'bun:test'
+import type { ComponentProps, ReactNode } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { I18nextProvider } from 'react-i18next'
+import { STUDIO_RELEASE_REFUSALS, STUDIO_REVIEW_REFUSALS, type StudioReleaseDetails, type StudioReleasePage, type StudioSigning } from '@nexgile/platform-client'
+import { i18n, setupI18n } from '@nexgile/shared/i18n'
+import { errorAnswer, fakeFetch, IDS } from '../../../shell/__tests__/fake-fetch'
+import { createWebPlatformClient } from '../../../shell/platform'
+import { REFUND_MODEL } from '../../tests/__tests__/made-up'
+import { isPrivateKey, Keys } from '../KeyPage'
+import { Overview } from '../Overview'
+import { placeOf, queryOf, type ReleasesPlace } from '../place'
+import { releaseProblem } from '../problems'
+import { OneRelease } from '../ReleasePage'
+import { nameOf, stateWords } from '../words'
+import { AT, BROKEN, details, KEY, needs, OLIVIA, page, PUBLISHED, release, report, said, signing } from './made-up'
+
+setupI18n()
+const html = (node: ReactNode) => renderToStaticMarkup(<I18nextProvider i18n={i18n}>{node}</I18nextProvider>)
+const words = (text: string) => text.replaceAll(/<[^>]+>/g, ' ').replaceAll('&quot;', '"').replaceAll('&#x27;', "'").replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&').replaceAll(/\s+/g, ' ')
+/** Every text of the page is a text, and none is the name of one. */
+const whole = (shown: string) => {
+  expect(words(shown)).not.toMatch(/\{\{|studio\.releases|undefined|\[object|NaN/)
+  expect(shown).not.toMatch(/<script|<b>/)
+  return shown
+}
+const { fetch } = fakeFetch(() => errorAnswer(500, 'internal'))
+const client = createWebPlatformClient({ onUnauthorized: () => {}, fetch })
+const shared = {
+  client, params: { orgId: IDS.acme, projectId: IDS.created }, orgSlug: 'acme', isPersonal: false, heading: { current: null }, hrefOf: (to: Partial<ReleasesPlace>) => `/releases?${new URLSearchParams(Object.entries(to) as [string, string][])}`,
+  onMove: () => {}, onArrived: () => {}, onSay: () => {}, onChanged: () => {},
+}
+const contains = (shown: string, parts: readonly string[]) => {
+  for (const part of parts) expect(words(shown), part).toContain(part)
+}
+
+describe('the next release', () => {
+  const show = (more: Partial<StudioReleasePage> = {}, props: Partial<ComponentProps<typeof Overview>> = {}) => whole(html(<Overview {...shared} page={page(more)} list={{ releases: [], next: null }} onAsked={() => {}} {...props} />))
+  const missing = (shown: string) => [...shown.matchAll(/data-need="(\w+)" data-ok="false"/g)].map(([, code]) => code)
+
+  test('nothing is missing: one form asks for it, and each condition says that it is there', () => {
+    const shown = show()
+    contains(shown, [
+      'Next release: refund 1.4.0, from version 7 of the project', 'The last release for the real work is 1.3.0, made from version 4 of the project.', 'The check found no errors.', 'All 5 entries are approved.',
+      'The test report for exactly these files passes all rules.', 'The number 1.4.0 is free.', '2 people can approve it.', 'There is a key to sign with.', 'What is this release for?', 'There is no release yet.',
+    ])
+    expect(shown).toContain('data-ask-form="real"')
+    expect(shown.match(/data-need="\w+" data-ok="true"/g)!.length).toBe(6 + 3)
+  })
+  test('each missing condition has a sentence what to do, and then nobody can ask', () => {
+    const finding = { code: 'refs.tool', severity: 'error' as const, file: 'agents/a.yaml', path: ['tools', 0], line: 3, message: 'There is no tool "x".', fix: 'Write its name.' }
+    const shown = show({
+      needs: needs({
+        check: { errors: 30, findings: [finding] }, map: { waiting: ['ontology/a.yaml'], left: 1, total: 5 }, tests: { reasons: [{ code: 'failed', message: 'A rule of the tests is broken: must_pass.' }] },
+        number: { problem: 'taken', lowerThan: '1.10.0' }, second_person: { people: 0 }, key: {},
+      }),
+    })
+    contains(shown, [
+      'The check found 30 errors. Repair them first.', 'There is no tool "x".', 'These are the first 1 of 30 errors.', 'One of 5 entries isn’t approved yet.', 'The report for these files isn’t enough:', 'A rule of the tests is broken: must_pass.',
+      'There is a release 1.4.0 already, with other files. Write a higher number into agent-package.yaml. It is lower than 1.10.0, the last release.', 'Every Owner and Admin changed something in it', 'There is no key to sign with yet.', '5 things are missing.',
+    ])
+    expect(missing(shown)).toEqual(['check', 'map', 'tests', 'number', 'second_person', 'key'])
+    expect(shown).not.toContain('data-ask-form="real"')
+    // each leads to where it is done
+    for (const link of ['code', 'map', 'number', 'key']) expect(shown).toContain(`data-need-link="${link}"`)
+  })
+  test('a missing key alone does not stop the request', () => {
+    expect(show({ needs: needs({ key: {} }) })).toContain('data-ask-form="real"')
+  })
+  test('other numbers and words of the conditions', () => {
+    contains(show({ needs: needs({ number: { problem: 'draft' }, tests: { reasons: [] } }), package: { name: 'refund', version: '1.4.0-draft.2+b1' }, before: null }), ['The number 1.4.0-draft.2+b1 is a draft. Write 1.4.0 into agent-package.yaml', 'There is no test report for these files yet.'])
+    contains(show({ needs: needs({ number: { problem: 'missing' } }), package: null, report: null }), ['Next release, from version 7 of the project', 'The package has no name or no number yet.', 'There is no report for these files yet.'])
+    contains(show({ needs: needs().map((need) => (need.code === 'map' ? { ...need, total: 0 } : need)) }), ['This package has no business map'])
+    // the names of the first hundred are here, and the number of all of them
+    contains(show({ needs: needs({ map: { waiting: Array(100).fill('ontology/a.yaml'), left: 1_234, total: 1_300 } }) }), ['1,234 of 1,300 entries aren’t approved yet.'])
+  })
+  test('alone in a personal space: for the real work a second person is missing, and the form for tests is open', () => {
+    const shown = show({ needs: needs({ second_person: { people: 0 } }), may: { ask: true, askForTests: true, addReport: true, allow: false } }, { isPersonal: true })
+    contains(shown, ['You are alone here, and nobody approves their own work.'])
+    expect(shown).toMatch(/<details[^>]*open=""[^>]*data-for-tests-form|<details[^>]*data-for-tests-form=""[^>]*open=""/)
+    expect(shown).toContain('data-ask-form="tests"')
+  })
+  test('a viewer reads all of it and changes nothing', () => {
+    const shown = show({ may: { ask: false, askForTests: false, addReport: false, allow: false }, report: BROKEN })
+    expect(shown).not.toMatch(/<form|<button|<input/)
+    contains(shown, ['You can read everything here.'])
+  })
+  test('a request that waits is shown instead of the form, one for tests beside it, and an old one leads to a new one', () => {
+    const waits = release()
+    const tests = release({ id: IDS.user, forTests: true, state: 'approved' })
+    const both = show({ open: [waits, tests] })
+    expect([...both.matchAll(/data-open-request="([\w-]+)"/g)].map(([, id]) => id)).toEqual([waits.id, tests.id])
+    expect(both).not.toContain('data-ask-form')
+    contains(both, ['Waiting for a second person', 'Only for tests', 'asked for it on', 'Open and decide', 'Open and sign'])
+    // one kind does not hide the form of the other
+    expect(show({ open: [waits] })).toContain('data-ask-form="tests"')
+    expect(show({ open: [tests] })).toContain('data-ask-form="real"')
+    const old = show({ open: [release({ isOutdated: true })] })
+    expect(old).toContain('data-ask-form="real"')
+    contains(old, ['Out of date', 'Somebody changed the project after this request', 'Open the old request'])
+  })
+  test('all releases with what happened to each last', () => {
+    const list = { releases: [release({ state: 'published', reviewed: said(OLIVIA), published: PUBLISHED }), release({ id: IDS.user, state: 'taken_back', version: '1.3.0', published: PUBLISHED, takenBack: said(null) })], next: IDS.user }
+    const shown = show({}, { list })
+    contains(shown, ['refund 1.4.0 Published Olivia Owner signed and published it on', 'refund 1.3.0 Taken back Somebody whose account is gone took it back on', 'Show older releases'])
+    expect(show({}, { list: { ...list, next: null } })).not.toContain('data-more-releases')
+  })
+})
+
+describe('the test report', () => {
+  const show = (of = report(), mayAllow = true) => whole(html(<Overview {...shared} page={page({ report: of, may: { ask: true, askForTests: false, addReport: false, allow: mayAllow } })} list={{ releases: [], next: null }} onAsked={() => {}} />))
+
+  test('says how old it is, how long it counts, who added it and what each rule says', () => {
+    contains(show(), ['1,200 cases ran on', '6,000 runs in all.', 'That was 3 days ago.', 'It counts without a limit.', 'Eddie <b>Editor</b> added it as a file on', 'Studio can’t check that these tests really ran.', 'Models: model-a (2027-01)', 'Nothing forbidden happened: yes', 'Nothing got worse since the last release: yes', 'run with release 1.3.0 for comparison', 'Replacement model model-b: passed'])
+    contains(show(report({ source: 'runtime', ageDays: 0, countsDays: { report: 90, organization: 30 }, counts: { cases: 1, must: 1, locked: 1, runs: 5 } })), ['A connected Runtime ran the tests.', 'One case ran 5 times on', 'That was today.', 'It counts for 30 days.', 'One of the cases is locked.'])
+    contains(show(report({ countsDays: { report: 1, organization: null } })), ['It counts for one day.'])
+  })
+  test('that failed: which cases, a locked one only by its number, and an exception only where one can be given', () => {
+    const shown = show(BROKEN)
+    contains(shown, ['All cases that have to pass passed: no', 'Nothing got worse since the last release: not checked', '2 cases that didn’t pass every time', 'A refund <script>after</script> a year (passed 2 of 5 runs) It has to pass.', 'It said yes.', 'Locked case 3 (passed 0 of 5 runs)', 'Allow an exception from a rule'])
+    expect([...shown.matchAll(/<option value="(\w+)"/g)].map(([, rule]) => rule)).toEqual(['must_pass'])
+    expect(show(BROKEN, false)).not.toContain('data-allow-exception')
+    expect(show(report({ ...BROKEN, rules: BROKEN.rules.filter(({ rule }) => rule === 'nothing_forbidden') }))).not.toContain('data-allow-exception')
+    contains(show(report({ exceptions: [{ rule: 'cost', person: 'Olivia Owner', reason: 'It is a small one.', until: '2027-04-01' }] })), ['Olivia Owner allowed an exception until Apr 1, 2027 from the rule “The cost stays within its limit”: It is a small one.'])
+  })
+})
+
+describe('one release', () => {
+  const show = (of: Partial<Parameters<typeof release>[0]> = {}, more: Partial<StudioReleaseDetails> = {}) =>
+    whole(html(<OneRelease {...shared} newest={{ version: 7, model: REFUND_MODEL }} details={details(of, more)} />))
+  const parts = (shown: string) => [...shown.matchAll(/data-release-part="([\w-]+)"/g)].map(([, name]) => name)
+
+  test('that waits: the second person sees the changes, the report and what nobody tested, and writes a sentence', () => {
+    const shown = show()
+    expect(parts(shown)).toEqual(['steps', 'editors', 'different', 'report', 'not-tested', 'review'])
+    contains(shown, ['refund 1.4.0', 'asked for it on', 'The limit is lower now.', 'can’t approve this one: Eddie <b>Editor</b>.', 'Compared with release 1.3.0, the last one for the real work.', 'What do you say to it?', 'Approve', 'Refuse', 'Withdraw the request'])
+    expect(shown).not.toContain('type="checkbox"')
+    expect(shown).not.toMatch(/disabled=""[^>]*data-approve/)
+  })
+  test('nobody knows who wrote a version: the reviewer has to say that it was not them', () => {
+    const shown = show({}, { editors: { people: [], unknown: [5, 6] } })
+    contains(shown, ['Nobody knows who wrote versions 5 and 6. They came from Git.', 'I wrote none of these versions: 5 and 6.'])
+    expect(shown).toContain('type="checkbox"')
+    expect(shown).toMatch(/disabled=""[^>]*data-approve=""/)
+    contains(show({}, { editors: { people: [], unknown: [5] } }), ['I didn’t write version 5.'])
+  })
+  test('something is missing now: it can be refused and not approved', () => {
+    const shown = show({}, { needs: needs({ tests: { reasons: [{ code: 'too_old_here', message: 'The report is too old.' }] } }) })
+    expect(parts(shown)).toContain('missing')
+    contains(shown, ['The report is too old.', 'It can’t be approved now'])
+    expect(shown).toMatch(/disabled=""[^>]*data-approve=""/)
+    expect(shown).not.toMatch(/disabled=""[^>]*data-refuse=""/)
+  })
+  test('whoever may not decide reads why', () => {
+    const why = { role: 'An Owner or Admin decides', edited_by_you: 'You changed something in it', asked_by_you: 'You asked for this release', personal_space: 'you are alone' }
+    for (const [mayNotReview, sentence] of Object.entries(why)) {
+      const shown = show({}, { mayNotReview: mayNotReview as keyof typeof why, may: { sign: false, takeBack: false, withdraw: false } })
+      expect(shown).not.toMatch(/data-review-form|data-withdraw|data-allow-exception/)
+      contains(shown, [sentence])
+    }
+    expect(Object.keys(why).toSorted()).toEqual(STUDIO_REVIEW_REFUSALS.filter((one) => one !== 'not_open').toSorted())
+  })
+  test('approved: whoever may not sign waits for an Owner or Admin', () => {
+    const approved = { state: 'approved' as const, reviewed: said(OLIVIA, 'I read every change.') }
+    const shown = show(approved, { mayNotReview: 'not_open' })
+    contains(shown, ['Olivia Owner approved it on', 'I read every change.', 'An Owner or Admin signs it now.'])
+    expect(parts(shown)).not.toContain('review')
+    expect(show(approved, { mayNotReview: 'not_open', may: { sign: true, takeBack: false, withdraw: true } })).not.toContain('data-may-not-sign')
+  })
+  test('out of date: nobody can approve or sign it, and the page leads to the newest version', () => {
+    for (const state of ['asked', 'approved'] as const) {
+      const shown = show({ state, isOutdated: true, ...(state === 'approved' && { reviewed: said(OLIVIA) }) }, { needs: [], mayNotReview: 'not_open' })
+      expect(parts(shown)).toEqual(['steps', 'different', 'report'])
+      contains(shown, ['Out of date', 'Ask for a release of the newest version.', 'Go to the newest version'])
+    }
+  })
+  test('published: the file and taking back; taken back: the file, and why', () => {
+    const published = show({ state: 'published', reviewed: said(OLIVIA), published: PUBLISHED }, { mayNotReview: 'not_open', needs: [], may: { sign: false, takeBack: true, withdraw: false } })
+    contains(published, ['Olivia Owner signed and published it on', 'It is signed with the key Key of 2027.', 'Load the signed file (20.0 kB)', 'Take back'])
+    expect(published).toContain(`href="/api/v1/orgs/${IDS.acme}/studio/projects/${IDS.created}/releases/${IDS.created}/file"`)
+    expect(parts(published)).toEqual(['steps', 'file', 'different', 'report'])
+    const back = show({ state: 'taken_back', reviewed: said(OLIVIA), published: PUBLISHED, takenBack: said(OLIVIA, 'It pays twice.') }, { mayNotReview: 'not_open', needs: [], may: { sign: false, takeBack: false, withdraw: false } })
+    contains(back, ['Olivia Owner took it back on', 'It pays twice.', 'Nobody should start it any more.'])
+    expect(back).not.toMatch(/data-take-back|<form/)
+  })
+  test('for tests: no second person, no report, and the page says so', () => {
+    const shown = show({ state: 'approved', forTests: true }, { report: null, mayNotReview: 'not_open', editors: { people: [], unknown: [] }, before: null })
+    expect(parts(shown)).toEqual(['steps', 'different', 'sign'])
+    contains(shown, ['This release is only for tests. A Runtime doesn’t take it for the real work.', 'This is the first release of this project'])
+  })
+  test('refused and withdrawn', () => {
+    contains(show({ state: 'refused', reviewed: said(OLIVIA, 'Not yet.') }, { mayNotReview: 'not_open', needs: [] }), ['Olivia Owner refused it on', 'Not yet.'])
+    contains(show({ state: 'withdrawn' }, { mayNotReview: 'not_open', needs: [] }), ['The request was withdrawn.'])
+  })
+})
+
+describe('the key', () => {
+  const show = (more: Partial<StudioSigning> = {}) => whole(html(<Keys {...shared} signing={signing(more)} />))
+
+  test('there is one: its public half is there to copy, and another one says what to do first', () => {
+    const shown = show({ older: [{ ...KEY, id: IDS.user, name: 'Key of 2026', heldBy: 'customer', replacedAt: AT }] })
+    contains(shown, ['The key that signs now: Key of 2027', 'Studio keeps the private key encrypted.', '-----BEGIN PUBLIC KEY-----', 'The new key signs in place of Key of 2027. A Runtime refuses new releases until it has the new public key', 'Older keys', 'Key of 2026', 'You keep the private key yourselves.', 'It was replaced on'])
+    expect(shown).toContain('data-set-key')
+  })
+  test('there is none, and who may not add one', () => {
+    contains(show({ key: null }), ['No key yet', 'You need one key for all projects.', 'Make the key'])
+    const viewer = show({ key: null, mayChange: false, reportDays: 90 })
+    contains(viewer, ['An Owner or Admin can add one.', 'A test report counts for 90 days.'])
+    expect(viewer).not.toMatch(/<form|<input/)
+    contains(show({ mayChange: false }), ['There is no limit.'])
+  })
+  test('a private key is known before it leaves the browser', () => {
+    for (const text of ['-----BEGIN PRIVATE KEY-----\nabc', '-----BEGIN OPENSSH PRIVATE KEY-----', '-----BEGIN ENCRYPTED PRIVATE KEY-----', 'begin private key']) expect(isPrivateKey(text)).toBe(true)
+    for (const text of ['', KEY.publicKey, 'MCowBQYDK2VwAyEA']) expect(isPrivateKey(text)).toBe(false)
+  })
+})
+
+describe('words, addresses and problems', () => {
+  test('an address opens what it names, and one that is wrong opens the first page', () => {
+    for (const place of [{ release: IDS.created, page: null }, { release: null, page: 'key' as const }, { release: null, page: null }]) expect(placeOf(new URLSearchParams(Object.entries(queryOf(place)).filter((one): one is [string, string] => one[1] !== null)).toString())).toEqual(place)
+    expect(placeOf(`release=${IDS.created.toUpperCase()}`).release).toBe(IDS.created)
+    for (const text of ['release=1', 'release=../../x', 'page=keys', 'release=', '%E0%A4%A']) expect(placeOf(text)).toEqual({ release: null, page: null })
+  })
+  test('every refusal of a step has a sentence, and a faster person has a name in it', () => {
+    const failed = (code: string, more: object) => Object.assign(new Error('English of the server'), { name: 'ApiError', status: 409, code, details: more })
+    const seen = new Set<string>()
+    for (const reason of STUDIO_RELEASE_REFUSALS) {
+      const problem = releaseProblem(i18n.t, failed('conflict', { reason, ...(reason === 'not_open' && { release: release({ state: 'refused', reviewed: said(OLIVIA) }) }) }))
+      expect('text' in problem && problem.text).toMatch(/^[A-Z].*\.$/)
+      seen.add((problem as { text: string }).text)
+    }
+    expect(seen.size).toBe(STUDIO_RELEASE_REFUSALS.length)
+    expect([...seen].join(' ')).toContain('Somebody was faster. Olivia Owner refused it on')
+    expect(JSON.stringify([...seen])).not.toMatch(/English|studio\./)
+  })
+  test('each state in words, also without the person', () => {
+    expect(nameOf(release())).toBe('refund 1.4.0')
+    expect(stateWords(i18n.t, release({ state: 'approved', forTests: true, asked: said(null) }))).toMatch(/^Somebody whose account is gone asked for it on /)
+  })
+})

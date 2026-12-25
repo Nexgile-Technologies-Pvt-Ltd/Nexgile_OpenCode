@@ -22,13 +22,13 @@ export async function signingOf(tx: OrgTx, mayChange: boolean): Promise<StudioSi
   return { key: keys.find(({ replacedAt }) => replacedAt === null) ?? null, older: keys.filter(({ replacedAt }) => replacedAt !== null), reportDays: await reportDays(tx), mayChange }
 }
 
-const refuseText = (message: string): ApiError => new ApiError('validation_failed', message, { details: { field: 'publicKey' } })
+const refuseText = (reason: 'private_key' | 'not_a_key' | 'known_key', message: string): ApiError => new ApiError('validation_failed', message, { details: { field: 'publicKey', reason } })
 
 /** The text of a public key in the form in which its file has it, and its id. */
 async function publicPart(text: string): Promise<{ publicKey: string; keyId: string }> {
-  if (/PRIVATE KEY/.test(text)) throw refuseText('This is a private key. Never give it to anybody, also not to Studio. If you sent it anywhere, make a new one. The public key begins with "-----BEGIN PUBLIC KEY-----".')
+  if (/PRIVATE KEY/.test(text)) throw refuseText('private_key', 'This is a private key. Never give it to anybody, also not to Studio. If you sent it anywhere, make a new one. The public key begins with "-----BEGIN PUBLIC KEY-----".')
   const key = await readPublicKey(text)
-  if (!key) throw refuseText('This is no public Ed25519 key. Its file begins with "-----BEGIN PUBLIC KEY-----".')
+  if (!key) throw refuseText('not_a_key', 'This is no public Ed25519 key. Its file begins with "-----BEGIN PUBLIC KEY-----".')
   const inner = text.replace(/-----(BEGIN|END) PUBLIC KEY-----/g, '').replace(/\s/g, '')
   return { publicKey: `-----BEGIN PUBLIC KEY-----\n${inner}\n-----END PUBLIC KEY-----\n`, keyId: key.id }
 }
@@ -46,7 +46,7 @@ export async function setKey(env: ReleaseEnv, tx: OrgTx, actor: Person, body: St
     sealed = packEncrypted(await env.encryptForOrg(tx, { label: LABEL, id }, made.private_key))
   } else {
     part = await publicPart(body.publicKey)
-    if (await hasKeyId(tx, part.keyId)) throw refuseText('This key stands here already. Make a new one.')
+    if (await hasKeyId(tx, part.keyId)) throw refuseText('known_key', 'This key stands here already. Make a new one.')
   }
   await insertKey(tx, { id, name: body.name, ...part, sealed, userId: actor.userId, at: new Date(env.now()) })
   await env.audit.record({ orgId: tx.orgId, actor: actor.audit, action: 'studio.signing.key_set', target: { type: 'organization', id: tx.orgId }, outcome: 'success', ...actor.meta, details: { fingerprint: part.keyId, heldBy: body.heldBy, instead: now?.keyId ?? null } }, tx)

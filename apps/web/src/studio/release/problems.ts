@@ -1,0 +1,37 @@
+/** Why a step of a release was refused, in words (STU-8). */
+import type { TFunction } from 'i18next'
+import { StudioReleaseConflict, type StudioReleaseRefusal } from '@nexgile/platform-client'
+import { codeOf, detailsOf, reasonOf, statusOf } from '../../shell/errors'
+import { studioProblem, type StudioProblem } from '../studio-errors'
+import { stateWords } from './words'
+
+const STEPS: Readonly<Record<Exclude<StudioReleaseRefusal, 'not_open'>, string>> = {
+  not_ready: 'studio.releases.refused.notReady', newer_version: 'studio.releases.refused.newerVersion', outdated: 'studio.releases.refused.outdated',
+  already_asked: 'studio.releases.refused.alreadyAsked', report_changed: 'studio.releases.refused.reportChanged', key_changed: 'studio.releases.refused.keyChanged',
+  no_key: 'studio.releases.refused.noKey', signature: 'studio.releases.refused.signature', someone_has_to_say: 'studio.releases.refused.someoneHasToSay',
+}
+/** What is wrong with a file or a text that a person gave, and with who they are. */
+const REASONS: Readonly<Record<string, string>> = {
+  not_a_report: 'studio.releases.refused.notAReport', another_package: 'studio.releases.refused.anotherPackage', another_test_set: 'studio.releases.refused.anotherTestSet',
+  another_tool: 'studio.releases.refused.anotherTool', another_model: 'studio.releases.refused.anotherModel', result_differs: 'studio.releases.refused.resultDiffers',
+  exception_ended: 'studio.releases.refused.hasExceptions', has_exceptions: 'studio.releases.refused.hasExceptions', from_the_future: 'studio.releases.refused.fromTheFuture',
+  too_large: 'studio.releases.refused.tooLarge', too_long: 'studio.releases.refused.tooLong',
+  private_key: 'studio.releases.refused.privateKey', not_a_key: 'studio.releases.refused.notAKey', known_key: 'studio.releases.refused.knownKey',
+  edited_by_you: 'studio.releases.review.not.editedByYou', asked_by_you: 'studio.releases.review.not.askedByYou',
+}
+
+export function releaseProblem(t: TFunction, error: unknown): StudioProblem | { text: string } {
+  if (codeOf(error) === 'conflict') {
+    const { data } = StudioReleaseConflict.safeParse(detailsOf(error))
+    if (data?.reason === 'not_open') return { text: data.release ? t('studio.releases.refused.notOpen', { state: stateWords(t, data.release) }) : t('studio.releases.refused.changed') }
+    return { text: t(data ? STEPS[data.reason] : 'studio.releases.refused.changed') }
+  }
+  const { limit, max, field } = detailsOf(error)
+  if (limit === 'studio_releases_per_org') return { text: t('studio.releases.refused.limit', { max: String(max) }) }
+  const key = REASONS[reasonOf(error) ?? '']
+  if (key) return { text: t(key) }
+  if (field === 'until') return { text: t('studio.releases.refused.until') }
+  if (field === 'rule') return { text: t('studio.releases.refused.rule') }
+  if (codeOf(error) === 'payload_too_large' || statusOf(error) === 413) return { text: t('studio.releases.refused.tooLarge') }
+  return studioProblem(error)
+}

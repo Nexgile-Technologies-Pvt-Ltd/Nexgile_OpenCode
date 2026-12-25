@@ -1,0 +1,84 @@
+/**
+ * The releases of a project (STU-8, docs/agents/studio-releases.md): what the next one needs, one release with its review and its signature,
+ * and the key that signs. The address names which of them is open.
+ */
+import { useCallback, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useCurrentOrg } from '../../shell/OrgRoute'
+import { platform } from '../../shell/platform'
+import { navigateShell, useShellSearch } from '../../shell/router'
+import { ShellLink } from '../../shell/ShellLink'
+import { LINK, Problem, Reading, SCROLLS } from '../changes/parts'
+import type { StudioClient } from '../home-store'
+import { studioProjectPath } from '../paths'
+import type { ProjectViewProps } from '../project/views'
+import { useKept } from '../tests/use-kept'
+import { KeyPage } from './KeyPage'
+import { Overview, type ReleasesProps } from './Overview'
+import { placeOf, queryOf, type ReleasesPlace } from './place'
+import { ReleasePage } from './ReleasePage'
+
+function All({ version, onOpen, ...shared }: ReleasesProps & { version: number; onOpen(id: string, words: string): void }) {
+  const { t } = useTranslation()
+  const { client, params } = shared
+  const read = useCallback(async (signal: AbortSignal) => {
+    const [page, list] = await Promise.all([client.call('studio.releases.page', { params }, { signal }), client.call('studio.releases.list', { params, query: {} }, { signal })])
+    return { page, list }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a new version of the project needs its own check, tests and approval
+  }, [client, params, version])
+  const { value, error, again } = useKept(read)
+  return (
+    <>
+      {error !== null && <Problem error={error} onRetry={again} />}
+      {!value && error === null && <Reading text={t('studio.releases.reading')} />}
+      {value && <Overview {...shared} {...value} onChanged={again} onAsked={({ id, forTests }) => onOpen(id, t(forTests ? 'studio.releases.done.askedForTests' : 'studio.releases.done.asked'))} />}
+    </>
+  )
+}
+
+export default function ReleasesView({ project, version, read, client = platform }: ProjectViewProps & { client?: StudioClient }) {
+  const { t } = useTranslation()
+  const org = useCurrentOrg()
+  const search = useShellSearch()
+  const place = useMemo(() => placeOf(search), [search])
+  const params = useMemo(() => ({ orgId: org.orgId, projectId: project.id }), [org.orgId, project.id])
+  const hrefOf = useCallback((to: Partial<ReleasesPlace>) => studioProjectPath(org.slug, project.id, 'releases', queryOf(to)), [org.slug, project.id])
+  /** What the person just did, for them to read and for a screen reader to say. */
+  const [done, setDone] = useState<string | null>(null)
+
+  // The focus follows what the person does, and stays where it is when a page opens by its address
+  const heading = useRef<HTMLHeadingElement>(null)
+  const isMoving = useRef(false)
+  const onMove = useCallback(() => {
+    isMoving.current = true
+    setDone(null)
+  }, [])
+  const onArrived = useCallback(() => {
+    if (!isMoving.current) return
+    isMoving.current = false
+    heading.current?.focus()
+  }, [])
+  const newest = useMemo(() => ({ version, model: read.package.model }), [version, read])
+  const shared = { client, params, orgSlug: org.slug, isPersonal: org.personal, heading, hrefOf, onMove, onArrived, onSay: setDone }
+  const where = place.release ?? place.page ?? 'all'
+  return (
+    <div className={SCROLLS} data-releases-view={place.release ? 'release' : where}>
+      <div className="mx-auto flex w-full max-w-4xl min-w-0 flex-col gap-4 text-label">
+        {where !== 'all' && <p><ShellLink href={hrefOf({})} onClick={onMove} className={LINK} data-releases-back="">{t('studio.releases.back')}</ShellLink></p>}
+        <p role="status" className="rounded-md bg-fill-selected px-3 py-2 text-label-sm empty:hidden" data-release-done="">{done}</p>
+        {place.release !== null ? <ReleasePage key={place.release} {...shared} id={place.release} newest={newest} />
+        : place.page === 'key' ? <KeyPage {...shared} />
+        : (
+          <All
+            {...shared} version={version}
+            onOpen={(id, words) => {
+              isMoving.current = true
+              setDone(words)
+              navigateShell(hrefOf({ release: id }))
+            }}
+          />
+        )}
+      </div>
+    </div>
+  )
+}
