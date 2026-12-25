@@ -44,6 +44,8 @@ export interface Stretch {
   back: Set<string>
   /** The steps that have changed something, and that a person lets the stretch go back over. */
   allowed: Set<string>
+  /** How often a person had let the run go on when it was last sent back. A later one is about what was found since. */
+  retries: number
 }
 /** A step, and the steps inside it that others can see. */
 export interface KeptStep {
@@ -53,7 +55,7 @@ export interface KeptStep {
   steps: Array<{ id: string; result: StepResult; rests: readonly string[] | undefined; end: 'finished' | 'skipped' | undefined }>
 }
 export const newStretch = (steps: readonly Step[], outer: Stretch['outer'] = null): Stretch => ({
-  steps, outer, readBy: new Map(), ended: new Map(), acted: new Set(), kept: new Map(), back: new Set(), allowed: new Set(),
+  steps, outer, readBy: new Map(), ended: new Map(), acted: new Set(), kept: new Map(), back: new Set(), allowed: new Set(), retries: 0,
 })
 export const ITEM = ''
 
@@ -74,7 +76,7 @@ export interface Failed { kind: 'failed'; problem: Problem; /** The step that fa
 export interface Ended { kind: 'ended'; state: 'done' | 'failed'; result: string; message: string | null; step: string }
 export interface Overdue { kind: 'overdue' }
 /** What the action rests on has changed, so the stretch goes back to the step that read it. */
-export interface Back { kind: 'back'; problem: Problem; /** The name of the action. */ step: string; /** How often a person had let the run go again by then. */ retries: number }
+export interface Back { kind: 'back'; problem: Problem; /** The name of the action. */ step: string }
 export type ListEnd = { kind: 'finished' } | Failed | Ended | Overdue
 export type StepEnd = ListEnd | Back | { kind: 'skipped' }
 

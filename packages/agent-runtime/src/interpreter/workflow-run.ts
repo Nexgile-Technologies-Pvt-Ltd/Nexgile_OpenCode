@@ -101,7 +101,7 @@ export class WorkflowRun {
       const over = this.changedAfter(back, frame)
       if (over.length > 0) {
         try {
-          await this.untilAllowed(`${end.step}@back-over`, end, over)
+          await this.untilAllowed(`${end.step}@back-over`, end.problem, frame.stretch.retries, over)
         } catch (error) {
           if (StepFailed.is(error)) return asFailed(end.step, error).failed
           throw error
@@ -148,19 +148,21 @@ export class WorkflowRun {
   async sendBack({ step, name, frame }: Work, { readAgain, over, message, retries }: { readAgain: string[]; over: string[]; message: string; retries: number }): Promise<Back> {
     const place = placeOf(step, frame)
     const times = this.sentBack.get(place) ?? 0
-    const back: Back = { kind: 'back', problem: { code: 'data_changed', message, details: { readAgain } }, step: name.key, retries }
+    const problem = { code: 'data_changed', message, details: { readAgain } }
     const isOften = times >= MOST_BACK
-    if (isOften || over.length > 0) await this.untilAllowed(`${name.key}@back`, back, over)
+    const seen = isOften || over.length > 0 ? await this.untilAllowed(`${name.key}@back`, problem, retries, over) : retries
     this.sentBack.set(place, isOften ? 1 : times + 1)
-    for (const id of over) frame.stretch.allowed.add(id)
-    for (const id of [...readAgain, step.id]) frame.stretch.back.add(id)
-    return back
+    const { stretch } = frame
+    stretch.retries = Math.max(stretch.retries, seen)
+    for (const id of over) stretch.allowed.add(id)
+    for (const id of [...readAgain, step.id]) stretch.back.add(id)
+    return { kind: 'back', problem, step: name.key }
   }
 
-  /** Fails, until a person lets the run go on from here. */
-  private untilAllowed(key: string, { problem, retries }: Back, over: readonly string[]): Promise<null> {
+  /** Fails, until a person lets the run go on from here. Tells how often one had let it go on by then. */
+  private untilAllowed(key: string, problem: Problem, retries: number, over: readonly string[]): Promise<number> {
     return this.durable(key, async () => {
-      if (this.ctx.retries > retries) return null
+      if (this.ctx.retries > retries) return this.ctx.retries
       const why = over.length > 0 ? `Since then the run has changed something with it (${over.slice(0, 5).join(', ')}${over.length > 5 ? ', …' : ''}), so it does not read again by itself.` : `The run has read it again ${MOST_BACK} times already.`
       throw new StepProblem('data_changed', `${problem.message} ${why}`)
     })
