@@ -2,7 +2,7 @@
 import type { Clock, ContentChecks } from '@nexgile/agent-runtime/contracts'
 import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
 import type { Store } from '@nexgile/agent-runtime/store'
-import { EventDoor, type EventDoorOptions, StartKeeper, Starts, type StartsOptions } from '@nexgile/agent-runtime/triggers'
+import { EventDoor, type EventDoorOptions, Schedules, type SchedulesOptions, StartKeeper, Starts, type StartsOptions } from '@nexgile/agent-runtime/triggers'
 import type { Workflows } from './interpreter-part.ts'
 import type { Log } from './log.ts'
 import type { Part } from './parts.ts'
@@ -15,13 +15,14 @@ export interface StartsBase {
   content: ContentChecks
   engine: PostgresEngine
   workflows: Pick<Workflows, 'cancel'>
+  stops: SchedulesOptions['stops']
   secretsOf: EventDoorOptions['secretsOf']
   clock: Clock
   log: Log
 }
 
-export function createStarts({ settings, store, releases, content, engine, workflows, secretsOf, clock, log }: StartsBase): { part: Part; starts: Starts; eventDoor: EventDoor } {
-  const keeper = new StartKeeper({ store, engine, clock, log, cancel: (run) => workflows.cancel(run) })
+export function createStarts({ settings, store, releases, content, engine, workflows, stops, secretsOf, clock, log }: StartsBase): { part: Part; starts: Starts; eventDoor: EventDoor } {
+  const keeper = new StartKeeper({ store, engine, clock, log, cancel: (run) => workflows.cancel(run), startSchedules: (areaId) => schedules.startDue(areaId) })
   const stopped = new AbortController()
   let loop = Promise.resolve()
   const starts = new Starts({
@@ -34,6 +35,7 @@ export function createStarts({ settings, store, releases, content, engine, workf
     onWaits: () => keeper.wake(),
     isTest: settings.development !== null,
   })
+  const schedules = new Schedules({ store, clock, starts, stops, log })
   return {
     starts,
     eventDoor: new EventDoor({ store, clock, starts, secretsOf }),

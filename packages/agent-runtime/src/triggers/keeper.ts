@@ -2,7 +2,7 @@
  * Lets starts begin: it gives each run to the engine, and lets those in that wait in line.
  *
  * `give` is the short way, for a run whose rows were written a moment ago. The rounds find everything else: a start whose process stopped
- * after the answer, one that another program took, and lines that move because a run is over or an hour has passed. The engine takes a run
+ * after the answer, one that another program took, lines that move because a run is over or an hour has passed, and schedules. The engine takes a run
  * once, however often it hears of it, so several programs can do this at the same time.
  */
 import type { Clock, DurableEngine, Json, JsonObject } from '../contracts/index.ts'
@@ -28,6 +28,8 @@ export interface StartKeeperOptions {
   /** Ends a run that can never begin. */
   cancel(run: { areaId: string; runId: string; parentRunId: string | null; reason: string }): Promise<boolean>
   log: { warn(event: string, details: Record<string, string | number | null>): void }
+  /** Starts what the schedules of an area have for now. */
+  startSchedules(areaId: string): Promise<void>
   pauseMs?: number
 }
 
@@ -91,6 +93,7 @@ export class StartKeeper {
       if (signal?.aborted) return done
       // What goes wrong in one area does not stop the others
       try {
+        await this.options.startSchedules(areaId)
         const { letIn, waiting } = await this.moveLines(areaId)
         done.letIn += letIn.length
         done.waiting += waiting
@@ -185,7 +188,7 @@ export class StartKeeper {
 }
 
 /** Never the text of an error: it can hold anything. */
-const nameOfError = (error: unknown): string => {
+export const nameOfError = (error: unknown): string => {
   const code = (error as { code?: unknown } | null)?.code
   return typeof code === 'string' && /^\w{1,60}$/.test(code) ? code : error instanceof Error ? error.name : 'unknown'
 }

@@ -114,6 +114,25 @@ The operators of the area see each of these but the last two in their [list](run
 
 A step of the kind `wait` can wait for an event of a name and a key. A program with an access key, or a person, brings it with `POST /api/v1/areas/<area>/events` and `{ "event": "parcel-came", "key": "A-17", "value": { … } }`. It needs the role `operator` or `builder`. The answer is `{ "heard": 1 }`: so many steps waited for it. With `heard: 0` nobody did, and nobody keeps the event: send it again later. With `Idempotency-Key`, a request that is sent again is heard once.
 
+## The clock
+
+```yaml
+time_zone: Europe/Berlin
+triggers:
+  - { id: nightly, kind: schedule, cron: "30 2 * * *", case_key: today(), input: { since: "${run.startedAt}" } }
+```
+
+`cron` has five fields: minute, hour, day of the month, month and day of the week. `1-5` is a range, `5,35` a list, `*/20` every 20, and `5/20` every 20 from 5 on. When both a day of the month and a day of the week stand there, one of them is enough. The zone is the one of the workflow, or `time_zone` of the start.
+
+- **The key.** Give it a `case_key` that changes with each time: `today()` for one case a day, `${run.id}` for a case each time. When a person has started the case of the day by hand, the schedule starts nothing. When the schedule itself has started it at an earlier time, the operators read `schedule.same_case`, because its key is always the same.
+- **The day.** In `input` and `case_key`, `today()` and `run.startedAt` are the planned time, also when the run begins late. In the steps they are the time when it was started.
+- **When the clock changes.** A time that does not exist on that day comes later by the hour that is left out: 02:30 comes at 03:30. A time that comes twice counts once, the first time. A schedule of every hour, such as `*/20 * * * *`, goes on through both hours.
+- **When the program was off.** All times that were missed make one run, for the last of them. With `when_missed: never`, a time that is more than a minute over starts nothing.
+- **While a [stop](stops.md) holds** the workflow, the release or the area, the schedule waits. When the stop is lifted, it is as if the program had been off.
+- **A new release** with the same times changes nothing. Other times begin with the activation. When a release is retired, its schedules end, and what they miss is over.
+
+Several programs on one database start each time once.
+
 ## Limits and the line
 
 With `limit`, a start lets in at most `at_once` runs that are open at the same time, and `per_hour` starts in any 60 minutes. What comes above it is accepted and waits in line: its run is `queued`, and `GET /runs?state=queued` lists it. The oldest is let in first, as soon as there is a place. A run that waits for a person is open too.
@@ -125,4 +144,4 @@ With `limit`, a start lets in at most `at_once` runs that are open at the same t
 
 ## In the log
 
-`starts.run_not_given` names a run that the engine did not take, and `starts.round_failed` or `starts.area_failed` says that the database was away. The program tries again every second. Nothing is lost in between.
+`starts.schedule_late` names a schedule that comes more than a minute after its time, and `starts.schedule_failed` one that could not be started just now and is tried again. `starts.run_not_given` names a run that the engine did not take, and `starts.round_failed` or `starts.area_failed` says that the database was away. The program tries again every second. Nothing is lost in between.

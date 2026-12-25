@@ -238,11 +238,11 @@ export async function areasWithStops(tx: AdminTx, remindBefore: Date): Promise<s
     order by a.id`).map((row) => row.id)
 }
 
-/** The areas in which a schedule is due, a start waits in line, or a run waits for the engine, so that the program looks only at those. */
+/** The areas in which a schedule is due, a start waits in line, or a run waits for the engine, so that the program looks only at those. In an area that is closed, nothing new starts. */
 export async function areasWithStarts(tx: AdminTx, now: Date): Promise<string[]> {
   return all(await sqlOf(tx)<{ id: string }>`
     select a.id from areas a
-    where exists (select 1 from triggers t where t.area_id = a.id and t.next_at <= ${now} and t.paused_at is null)
+    where (a.closed_at is null and exists (select 1 from triggers t where t.area_id = a.id and t.next_at <= ${now} and t.paused_at is null))
       or exists (select 1 from starts s where s.area_id = a.id and s.given_at is null)
     order by a.id`).map((row) => row.id)
 }

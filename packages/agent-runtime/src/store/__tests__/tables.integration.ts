@@ -103,30 +103,31 @@ describe('releases', () => {
 })
 
 describe('schedules and events', () => {
-  test('two programs look at the same moment: each time starts once', async () => {
+  test('a schedule is due from its time on, and of several programs one moves it', async () => {
+    const due = async (n: number) => (await inFinance((tx) => store.listDueSchedules(tx, at(n)))).map(({ id }) => id)
     await inFinance((tx) => store.putTrigger(tx, { id: 'six-oclock', package: 'refunds', workflow: 'refund', kind: 'schedule', settings: {}, nextAt: at(10), at: at(0) }))
     expect(await asAdmin((tx) => store.areasWithStarts(tx, at(9)))).toEqual([])
-    expect(await inFinance((tx) => store.takeDueSchedule(tx, at(9)))).toBeNull()
+    expect(await due(9)).toEqual([])
     expect(await asAdmin((tx) => store.areasWithStarts(tx, at(10)))).toEqual(['finance'])
-    let starts = 0
-    const look = () =>
-      inFinance(async (tx) => {
-        const due = await store.takeDueSchedule(tx, at(10))
-        if (!due) return
-        starts++
-        await Bun.sleep(5) // the start of the run, while the other looks
-        await store.moveSchedule(tx, due.id, { lastAt: at(10), nextAt: at(20) })
-      })
-    await Promise.all(Array.from({ length: 8 }, look))
-    await look()
-    expect(starts).toBe(1)
+    expect(await due(10)).toEqual(['six-oclock'])
+    // In an area that the settings do not name any more, nothing starts
+    await asAdmin((tx) => store.closeArea(tx, 'finance', at(10)))
+    expect(await asAdmin((tx) => store.areasWithStarts(tx, at(10)))).toEqual([])
+    const [area] = (await asAdmin((tx) => store.listAreas(tx))).filter(({ id }) => id === 'finance')
+    await asAdmin((tx) => store.putArea(tx, { ...area!, at: at(10) }))
+    const move = (lastAt: Date | null, nextAt = at(20)) => inFinance((tx) => store.moveSchedule(tx, 'six-oclock', { from: at(10), lastAt, nextAt }))
+    expect((await Promise.all(Array.from({ length: 8 }, () => move(at(10))))).filter(Boolean)).toHaveLength(1)
     expect(await inFinance((tx) => store.getTrigger(tx, 'six-oclock'))).toMatchObject({ lastAt: at(10), nextAt: at(20) })
+    expect(await due(19)).toEqual([])
+    // A time that starts nothing leaves the last start as it was
+    expect(await inFinance((tx) => store.moveSchedule(tx, 'six-oclock', { from: at(20), lastAt: null, nextAt: at(30) }))).toBe(true)
+    expect(await inFinance((tx) => store.getTrigger(tx, 'six-oclock'))).toMatchObject({ lastAt: at(10), nextAt: at(30) })
     // a new release changes it: the last start stays
     await inFinance((tx) => store.putTrigger(tx, { id: 'six-oclock', package: 'refunds', workflow: 'refund', kind: 'schedule', settings: { a: 1 }, nextAt: at(40), at: at(12) }))
     expect(await inFinance((tx) => store.getTrigger(tx, 'six-oclock'))).toMatchObject({ lastAt: at(10), nextAt: at(40), settings: { a: 1 }, goneAt: null })
     // a release without it: nothing starts any more, and its row stays
     expect(await inFinance((tx) => store.endTriggers(tx, 'refunds', [], at(13)))).toBe(1)
-    expect(await inFinance((tx) => store.takeDueSchedule(tx, at(50)))).toBeNull()
+    expect(await due(50)).toEqual([])
     expect(await inFinance((tx) => store.listTriggers(tx))).toEqual([])
     expect(await inFinance((tx) => store.getTrigger(tx, 'six-oclock'))).toMatchObject({ lastAt: at(10), nextAt: null, goneAt: at(13) })
   })

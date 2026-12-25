@@ -5,7 +5,7 @@
  * What makes it safe: the case with its key, the run, and what the run begins with are written in ONE transaction, and only then somebody
  * gets an answer. The engine hears of the run afterwards. When the process stops in between, `StartKeeper` tells it.
  */
-import { evaluate, type ExprValues } from '@nexgile/agent-spec/expr'
+import { evaluate, evaluateValue, type ExprValues } from '@nexgile/agent-spec/expr'
 import { type AgentPackage, checkData, type DataProblem, fitData } from '@nexgile/agent-spec/schema'
 import { type ContentNote, saysSomething } from '../agent-step/content-step.ts'
 import type { Json, JsonObject } from '../contracts/index.ts'
@@ -15,7 +15,7 @@ import {
 } from '../store/index.ts'
 import { checkedStart, type CheckedStart, type CheckedTrigger } from './checked-start.ts'
 import { hasLimit, nameInFile } from './rows.ts'
-import type { EventStart, StartRefusal, StartRefused, StartRequest, StartResult, StartsOptions } from './types.ts'
+import type { EventStart, ScheduleStart, StartRefusal, StartRefused, StartRequest, StartResult, StartsOptions } from './types.ts'
 
 /** A release may become active in the middle of a start. Then it begins anew, with that one. */
 const MOST_TRIES = 5
@@ -32,11 +32,13 @@ interface Asked {
   areaId: string
   /** The workflow and, when it has several, its start; or the id of the start. */
   find: { workflow: string; package?: string; trigger?: string } | { id: string }
-  kind: 'manual' | 'api' | 'event'
+  kind: 'manual' | 'api' | 'event' | 'schedule'
   by: { kind: StarterKind; id: string }
   forPerson: string | null
   accessKey: string | null
   input: unknown
+  /** The package has the input of a schedule. It and the key of the case are made for this time. */
+  plannedAt?: Date
   /** Another system sends what it has: a field that the workflow does not know is left out, and never kept. */
   leavesOut?: true
   /** The sender's name for it, and the digest that has to be the same the next time. */
@@ -73,6 +75,11 @@ export class Starts {
     return this.untilDone({ areaId, find: { id: trigger }, kind: 'event', by: { kind: 'event', id: trigger }, forPerson: null, accessKey, input, leavesOut: true, name })
   }
 
+  /** For the clock. The planned time is the name of the start, so several programs can come with the same one. */
+  async startBySchedule({ areaId, trigger, plannedAt }: ScheduleStart): Promise<StartResult> {
+    return this.untilDone({ areaId, find: { id: trigger }, kind: 'schedule', by: { kind: 'schedule', id: trigger }, ...NOBODY, input: null, plannedAt, name: { key: plannedAt.toISOString(), digest: null } })
+  }
+
   /** An event that is not even an input. The operators of the area see it with the other refusals. */
   refuseEvent({ areaId, trigger }: Pick<EventStart, 'areaId' | 'trigger'>, reason: StartRefusal, message: string): Promise<StartRefused> {
     return this.refuse({ areaId, by: { kind: 'event', id: trigger } }, trigger, reason, message)
@@ -93,8 +100,15 @@ export class Starts {
     const { areaId } = asked
     const opened = await this.open(asked)
     if ('kind' in opened) return opened
-    const { row, start } = opened
+    const { row, start, trigger } = opened
+    const at = this.options.clock.now()
+    const run: ExprValues['run'] = { id: Bun.randomUUIDv7(), caseId: null, startedAt: (asked.plannedAt ?? at).toISOString(), timeZone: start.workflow.time_zone }
     let { input } = asked
+    if (trigger.input) {
+      const made = evaluateValue(trigger.input, { run })
+      if (!made.ok) return this.refuse(asked, row.id, 'input_wrong', `The input of this schedule cannot be made: ${made.problem.message}`)
+      input = made.value
+    }
     let problems: DataProblem[]
     if (asked.leavesOut) {
       const fitted = fitData(start.workflow.input, input)
@@ -102,16 +116,15 @@ export class Starts {
       problems = fitted.ok ? [] : fitted.problems
     } else problems = checkData(start.workflow.input, input)
     if (problems.length > 0) return this.refuse(asked, row.id, 'input_wrong', `The input does not fit the workflow "${row.workflow}".`, problems)
-    return this.begin(asked, opened, input as JsonObject, areaId)
+    return this.begin(asked, opened, { input: input as JsonObject, run, at })
   }
 
   /** The case, its key, the checks, and the rows. */
-  private async begin(asked: Asked, { row, start, trigger }: Opened, input: JsonObject, areaId: string): Promise<StartResult> {
-    const { store, clock } = this.options
-    const at = clock.now()
-    const runId = Bun.randomUUIDv7()
-    const values: ExprValues = { input, run: { id: runId, caseId: null, startedAt: at.toISOString(), timeZone: start.workflow.time_zone } }
-    const given = evaluate(trigger.key, values)
+  private async begin(asked: Asked, { row, start, trigger }: Opened, { input, run, at }: { input: JsonObject; run: NonNullable<ExprValues['run']>; at: Date }): Promise<StartResult> {
+    const { store } = this.options
+    const { areaId } = asked
+    const { id: runId } = run
+    const given = evaluate(trigger.key, { input, run })
     if (!given.ok) return this.refuse(asked, row.id, 'no_case_key', `This start has no key for its case: ${given.problem.message}`)
     const text = typeof given.value === 'string' ? given.value : JSON.stringify(given.value)
     if (text.trim() === '') return this.refuse(asked, row.id, 'no_case_key', 'The key of the case is empty, and all cases would become one. Give the fields that it is made of a value.')
@@ -183,7 +196,10 @@ export class Starts {
       if (all[0]) return this.read(asked, all[0])
       // The run of this very event is there all the same, when it came the first time while there was such a release
       const event = asked.name && (await store.inArea(areaId, (tx) => getTriggerEvent(tx, find.id, asked.name!.key), 'starts.look'))
-      return event ? sameAgain(asked, event) : this.refuse(asked, find.id, 'no_such_workflow', 'No active release has this start any more.')
+      if (event) return sameAgain(asked, event)
+      const words = 'No active release has this start any more.'
+      // A schedule goes with its release. Whoever sends an event does not know that
+      return kind === 'schedule' ? refused('no_such_workflow', words) : this.refuse(asked, find.id, 'no_such_workflow', words)
     }
     if (all.length === 0) return refused('no_such_workflow', `No active release of this area has a workflow "${find.workflow.slice(0, 100)}" that can be started.`)
     const fitting = all.filter((row) => row.kind === kind && (find.trigger === undefined || nameInFile(row) === find.trigger))
@@ -242,7 +258,7 @@ export class Starts {
   }
 }
 
-const WAYS = { manual: 'by hand', api: 'by a program', event: 'by an event' } as const
+const WAYS = { manual: 'by hand', api: 'by a program', event: 'by an event', schedule: 'by the clock' } as const
 const refused = (reason: StartRefusal, message: string): StartRefused => ({ kind: 'refused', reason, message })
 
 /** The way to a field that the workflow names, and what is wrong with it. A name that the sender made up is not repeated: it can hold anything. */

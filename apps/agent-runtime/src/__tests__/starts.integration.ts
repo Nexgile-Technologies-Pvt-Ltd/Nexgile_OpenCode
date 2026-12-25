@@ -64,6 +64,20 @@ test('what is refused says why, and names each field', async () => {
   expect((body.troubles as Array<{ code: string; about: object }>).filter(({ code }) => code === 'start.refused').map(({ about }) => about)).toContainEqual({ trigger: 'orders.returns.from-shop', reason: 'input_wrong' })
 })
 
+test('a schedule whose time has come starts a run that comes to its end', async () => {
+  await activate(program, workflow({ triggers: '- { id: by-hand, kind: manual }\n  - { id: each-minute, kind: schedule, cron: "* * * * *", case_key: "${run.id}", input: { order: "${run.startedAt}" } }' }))
+  // As after five minutes in which no program was there
+  await t.owner`update triggers set next_at = date_trunc('minute', now()) - interval '5 minutes' where id = 'orders.returns.each-minute'`
+  const runs = async () => ((await call(program, mia, 'GET', '/api/v1/areas/finance/runs?limit=200')).body.runs as Array<{ id: string; startedBy: { kind: string; id: string } }>).filter(({ startedBy }) => startedBy.kind === 'schedule')
+  await until('the run of the schedule', async () => (await runs()).length > 0)
+  const [first] = await runs()
+  await isDone(first!.id)
+  expect(first!.startedBy).toMatchObject({ kind: 'schedule', id: 'orders.returns.each-minute' })
+  // One for the five minutes that were missed, and at most one more when a new minute began just now
+  expect((await runs()).length).toBeLessThanOrEqual(2)
+  await ordersIn(program)
+})
+
 test('above a limit a run waits, visible as queued, until the one before it is over', async () => {
   // The first step waits, so that the first run stays open until it is canceled
   await activate(program, {

@@ -5,10 +5,11 @@ import type { DurableEngine } from '../../contracts/index.ts'
 import type { RunStart } from '../../interpreter/index.ts'
 import { StoredReleases } from '../../releases/index.ts'
 import { type TestKey, testKey, testRelease } from '../../releases/testing/index.ts'
+import { StoredStops } from '../../stops/index.ts'
 import { addAccessKey, type AreaTx, getRun, listRuns, listTroubles, moveRun, type RunRow, type RunState } from '../../store/index.ts'
 import { createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { ManualClock } from '../../testing/manual-clock.ts'
-import { EventDoor, type EventFromSender, type EventResult, keyOfSecret, signatureOf, StartKeeper, Starts, type StartRequest, type StartResult } from '../index.ts'
+import { EventDoor, type EventFromSender, type EventResult, keyOfSecret, Schedules, signatureOf, StartKeeper, Starts, type StartRequest, type StartResult } from '../index.ts'
 import { packageOf, workflow } from '../testing/index.ts'
 
 export { workflow } from '../testing/index.ts'
@@ -65,6 +66,8 @@ export class TestArea {
   readonly releases: StoredReleases
   readonly program: TestProgram
   policy: ContentPolicy = DEFAULT_CONTENT_POLICY
+  /** It takes a release whose tests are older than 90 days: for a clock that shows another time of the year. */
+  isForTests = false
   /** By the trigger: what the settings of the area name. */
   readonly secrets = new Map<string, Array<() => Promise<string>>>([[SHOP, [() => Promise.resolve(SECRET)]]])
   private versions = 0
@@ -80,7 +83,7 @@ export class TestArea {
   }
 
   private newReleases(): StoredReleases {
-    return new StoredReleases({ store: this.world.t.store, clock: this.clock, keys: [this.key.trust], models: () => ({ main: 'made-up' }), isForTests: () => false })
+    return new StoredReleases({ store: this.world.t.store, clock: this.clock, keys: [this.key.trust], models: () => ({ main: 'made-up' }), isForTests: () => this.isForTests })
   }
 
   /** `isNewProcess`: it has read no release yet. */
@@ -102,12 +105,15 @@ export class TestArea {
       },
       cancel: async (runId) => void canceled.push(runId),
     }
-    const keeper = new StartKeeper({
-      store, engine, clock, log: { warn: (event, details) => void warnings.push(`${event} ${JSON.stringify(details)}`) },
+    const log = { warn: (event: string, details: object) => void warnings.push(`${event} ${JSON.stringify(details)}`) }
+    const keeper: StartKeeper = new StartKeeper({
+      store, engine, clock, log,
       cancel: ({ runId, reason }) => this.inArea((tx) => moveRun(tx, runId, { from: ['queued'], to: 'canceled', at: clock.now(), error: { code: 'canceled', message: reason } })),
+      startSchedules: (areaId) => schedules.startDue(areaId),
     })
     const content = createContentChecks({ values: storedHiddenValues({ store, keys: KEYS }), policyOf: () => this.policy })
     const starts = new Starts({ store, releases, content, clock, onReady: (start) => keeper.give(start), onWaits: () => keeper.wake() })
+    const schedules = new Schedules({ store, clock, starts, stops: new StoredStops({ store, clock, record: { appendIn: () => Promise.reject(new Error('Nothing is written down here')) } }), log })
     const eventDoor = new EventDoor({ store, clock, starts, secretsOf: (_, trigger) => this.secrets.get(trigger) ?? [] })
     return Object.assign(program, { keeper, starts, eventDoor })
   }

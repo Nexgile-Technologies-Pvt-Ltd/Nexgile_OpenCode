@@ -75,21 +75,20 @@ export async function findTriggers(tx: AreaTx, by: { workflow: string; package?:
   return rows.map(toTrigger)
 }
 
-/**
- * Takes the schedule that is due the longest and holds it until the end of the transaction: another program passes over it. The caller
- * starts the run and calls `moveSchedule` in the same transaction, so that each time starts one run. Null: none is due.
- */
-export async function takeDueSchedule(tx: AreaTx, now: Date): Promise<TriggerRow | null> {
-  const row = one(
-    await sqlOf(tx)<RawTrigger>`
-      select id, package, workflow, kind, settings::text as settings, next_at as "nextAt", last_at as "lastAt", paused_at as "pausedAt", gone_at as "goneAt" from triggers
-      where area_id = ${tx.area} and kind = 'schedule' and next_at <= ${now} and paused_at is null order by next_at, id limit 1 for no key update skip locked`,
-  )
-  return row && toTrigger(row)
+/** The schedules whose time has come, the oldest first, each with its release. */
+export async function listDueSchedules(tx: AreaTx, now: Date): Promise<ReadyTrigger[]> {
+  const rows = await sqlOf(tx)<RawTrigger & Pick<ReadyTrigger, 'releaseId' | 'releaseDigest' | 'releaseState'>>`
+    select t.id, t.package, t.workflow, t.kind, t.settings::text as settings, t.next_at as "nextAt", t.last_at as "lastAt", t.paused_at as "pausedAt", t.gone_at as "goneAt",
+      r.id as "releaseId", r.digest as "releaseDigest", r.state as "releaseState"
+    from triggers t join active_releases a on a.area_id = t.area_id and a.package = t.package join releases r on r.area_id = a.area_id and r.id = a.release_id
+    where t.area_id = ${tx.area} and t.kind = 'schedule' and t.next_at <= ${now} and t.paused_at is null order by t.next_at, t.id`
+  return rows.map(toTrigger)
 }
 
-export async function moveSchedule(tx: AreaTx, triggerId: string, times: { lastAt: Date; nextAt: Date | null }): Promise<boolean> {
-  return (await sqlOf(tx)`update triggers set last_at = ${times.lastAt}, next_at = ${times.nextAt} where area_id = ${tx.area} and id = ${triggerId} returning id`).length > 0
+/** False: another program has moved it from `from` on already, or a new release brought other times. `lastAt`: when it started a run, or null when it started none. */
+export async function moveSchedule(tx: AreaTx, triggerId: string, times: { from: Date; lastAt: Date | null; nextAt: Date | null }): Promise<boolean> {
+  return (await sqlOf(tx)`
+    update triggers set last_at = coalesce(${times.lastAt}::timestamptz, last_at), next_at = ${times.nextAt} where area_id = ${tx.area} and id = ${triggerId} and next_at = ${times.from} returning id`).length > 0
 }
 
 /** A start that its sender gave a name. */

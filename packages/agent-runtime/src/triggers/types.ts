@@ -68,6 +68,14 @@ export interface EventStart {
   input: unknown
 }
 
+/** The time of a schedule has come. */
+export interface ScheduleStart {
+  areaId: string
+  trigger: string
+  /** When it was planned for. In the input of the schedule and in the key of its case, `today()` is this day, also when the start is late. */
+  plannedAt: Date
+}
+
 export interface StartsOptions {
   store: Store
   releases: {

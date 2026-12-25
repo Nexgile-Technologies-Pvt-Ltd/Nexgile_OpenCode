@@ -187,7 +187,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const { part: stopKeeper, switches } = createSwitches({ store, record, engine, workflows, clock, log })
     const secretsOf = eventSecrets(settings, secrets)
     await lookAtEventSecrets(settings, secretsOf, log)
-    const { part: startKeeper, starts, eventDoor } = createStarts({ settings, store, releases, content, engine, workflows, secretsOf, clock, log })
+    const { part: startKeeper, starts, eventDoor } = createStarts({ settings, store, releases, content, engine, workflows, stops, secretsOf, clock, log })
     const studio = createStudio({
       settings, store, network, releases, clock, log,
       async health() {
