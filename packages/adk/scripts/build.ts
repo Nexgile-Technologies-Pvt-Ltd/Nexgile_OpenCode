@@ -27,8 +27,11 @@ const cedarInside: BunPlugin = {
   },
 }
 
+/** What becomes one file, and how. */
+export const ONE_FILE = { entrypoints: [join(HERE, 'src/cli/main.ts')], target: 'node', format: 'esm', minify: { syntax: true, whitespace: true } } as const
+
 export async function buildCommand(folder = join(HERE, 'dist')): Promise<string> {
-  const made = await Bun.build({ entrypoints: [join(HERE, 'src/cli/main.ts')], outdir: folder, naming: 'nexgile-agents.mjs', target: 'node', format: 'esm', minify: { syntax: true, whitespace: true }, plugins: [cedarInside] })
+  const made = await Bun.build({ ...ONE_FILE, entrypoints: [...ONE_FILE.entrypoints], outdir: folder, naming: 'nexgile-agents.mjs', plugins: [cedarInside] })
   if (!made.success) throw new AggregateError(made.logs, 'The command line could not be built')
   const path = join(folder, 'nexgile-agents.mjs')
   chmodSync(path, 0o755)

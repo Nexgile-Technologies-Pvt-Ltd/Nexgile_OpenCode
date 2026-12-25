@@ -7,6 +7,7 @@ import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { unpackPackage } from '@nexgile/agent-spec/release'
 import { TEMPLATE_IDS, TEMPLATES } from '@nexgile/agent-spec/templates'
 import { COMMANDS } from '../commands/index.ts'
+import { ONE_FILE } from '../../../scripts/build.ts'
 import { buildCli, type TestCli } from './cli.ts'
 import { broken, refund } from './exit-codes.ts'
 
@@ -391,7 +392,19 @@ test('the built file needs nothing beside it', () => {
   const alone = join(cwd, 'alone.mjs')
   cpSync(cli.program, alone)
   expect(spawnSync('node', [alone, 'version'], { cwd: '/', encoding: 'utf8' }).stdout).toContain('nexgile-agents')
-  // 2.3 MB of it are the driver for SQL Server, and with it the ways to sign in at Azure, and 1.5 MB are Cedar, which reads the policies.
-  // The rest is ours, 1 MB, of which 0.12 MB are the templates. The limit is a little above that, so that a new package from outside is noticed.
-  expect(statSync(alone).size).toBeLessThan(5_000_000)
+  // 1.5 MB of it are the engine of Cedar, which reads the policies, 2.2 MB the packages from outside, and 1.4 MB are ours
+  expect(statSync(alone).size).toBeLessThan(5_500_000)
+})
+
+test('no new package from outside is in the built file without a word', async () => {
+  const { metafile } = await Bun.build({ ...ONE_FILE, entrypoints: [...ONE_FILE.entrypoints], metafile: true })
+  const outside = new Map<string, number>()
+  for (const [path, { bytesInOutput }] of Object.values(metafile!.outputs).flatMap(({ inputs }) => Object.entries(inputs))) {
+    const name = /.*node_modules\/((?:@[^/]+\/)?[^/]+)/.exec(path)?.[1]
+    if (name) outside.set(name, (outside.get(name) ?? 0) + bytesInOutput)
+  }
+  // 1.6 MB of them come with the driver for SQL Server: the ways to sign in at Azure, and every character set. The limit is a little above
+  // what there is, so whoever brings something larger decides here that it is worth it
+  expect([...outside.keys()]).toContain('tedious')
+  expect([...outside.values()].reduce((sum, size) => sum + size, 0)).toBeLessThan(2_200_000)
 })
