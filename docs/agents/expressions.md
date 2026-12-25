@@ -126,6 +126,7 @@ The check of a package also looks at the rows together ([Decision tables](checks
 A step knows the input of the workflow and the results of the steps that are always finished before it: those in its `after`, or the step above it when there is no `after`, and the ones before those.
 
 - A step with a `when`, a step with `on_failure: continue` and a step in a branch of `choose` may have no result. Using it gives a warning until you ask with `is_missing`, in the expression itself or in the `when` around it.
+- A `choose` and a `parallel` have no result of their own. What the steps in their branches found out is known after them, each under the id of its step.
 - When all other branches of `choose` end the run, the steps of the last one are always there after it.
 - The branches of `parallel` do not know each other. After it, the steps of all branches are known.
 - What happens inside `each` and `repeat` is known outside only through the `output` of that step.

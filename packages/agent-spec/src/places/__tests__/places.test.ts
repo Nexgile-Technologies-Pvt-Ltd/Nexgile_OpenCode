@@ -132,6 +132,15 @@ describe('what a step knows', () => {
     expect(messages[1]).toBe('There is no step "zebra" in this workflow.')
   })
 
+  test('the message says of a step without a result that it has none, not that it is not finished', () => {
+    const messageOf = (steps: string, id: string) =>
+      placesOfWorkflow(workflow(`  - ${steps}\n  - ${say('b', `\${steps.${id}.output.branch}`, `, after: [${id}]`)}`), known).flatMap((place) => checkPlace(place).errors.map(({ message }) => message))
+    const both = `[{ id: one, title: One, steps: [${look('a')}] }, { id: two, title: Two, steps: [${look('c')}] }]`
+    expect(messageOf(`{ id: way, title: Way, kind: choose, branches: [{ id: one, title: One, when: "true", steps: [${look('a')}] }] }`, 'way')).toEqual(['Step "way" is a "choose" and has no result of its own. Use the results of the steps in its branches.'])
+    expect(messageOf(`{ id: all, title: All, kind: parallel, branches: ${both} }`, 'all')).toEqual(['Step "all" is a "parallel" and has no result of its own. Use the results of the steps in its branches.'])
+    expect(messageOf('{ id: over, title: Over, kind: end, result: done, when: "false" }', 'over')).toEqual(['Step "over" ends the run and has no result that another step could use.'])
+  })
+
   test('with "after" only the named steps are finished, and those before them', () => {
     const three = (after: string, message: string) => `  - ${look('a')}\n  - ${look('b', ', after: [a]')}\n  - ${look('c', ', after: [a]')}\n  - ${say('d', message, `, after: [${after}]`)}`
     expect(problems(three('b', '${steps.b.output.status} ${steps.a.output.status}'))).toEqual([])

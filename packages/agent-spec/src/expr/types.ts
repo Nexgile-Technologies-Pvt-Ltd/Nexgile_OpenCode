@@ -31,6 +31,8 @@ export interface ExprTypes {
   steps?: Readonly<Record<string, ExprField>>
   /** Other steps of the workflow, so that a message can say that one is there and not finished yet. */
   otherSteps?: readonly string[]
+  /** The steps of the workflow that never have a result, by their id: what kind of step each one is. */
+  withoutResult?: Readonly<Record<string, 'choose' | 'parallel' | 'end'>>
   /** True where a connector fills in the values: it knows the input and nothing of the run. */
   hasNoRun?: boolean
   /** Only inside `each`. `${index}` is known when this is. */

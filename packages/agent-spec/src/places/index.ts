@@ -74,6 +74,7 @@ const join = (there: ReadonlySet<string> | undefined, more: ReadonlySet<string>)
 class WorkflowPlaces {
   readonly places: Place[] = []
   private readonly ids: string[] = []
+  private readonly withoutResult: Record<string, 'choose' | 'parallel' | 'end'> = {}
   private readonly outputs = new Map<string, ExprType>()
   private readonly input: ExprType
   /** The steps after all are finished, for the output of the workflow. */
@@ -88,7 +89,10 @@ class WorkflowPlaces {
     this.known = known
     this.inWorkflows = inWorkflows
     this.input = typeOfData(workflow.input)
-    walkSteps(workflow, (step) => this.ids.push(step.id))
+    walkSteps(workflow, (step) => {
+      this.ids.push(step.id)
+      if (step.kind === 'choose' || step.kind === 'parallel' || step.kind === 'end') this.withoutResult[step.id] = step.kind
+    })
     this.list(workflow.steps, ['steps'], { steps: {} })
     this.atEnd = this.givenAtEnd(workflow.steps, false)
     // a run can fail at any step, so none of them is sure to have a result
@@ -114,7 +118,7 @@ class WorkflowPlaces {
   }
 
   private types({ steps, item, there }: Around): ExprTypes {
-    return { input: this.input, steps, otherSteps: this.ids, ...(item && { item }), ...(there && { there }) }
+    return { input: this.input, steps, otherSteps: this.ids, withoutResult: this.withoutResult, ...(item && { item }), ...(there && { there }) }
   }
 
   /** Where this condition was true, or where it was false. */

@@ -249,6 +249,9 @@ class Checker {
         const steps = this.types.steps ?? {}
         const step = Object.hasOwn(steps, reference.step) ? steps[reference.step] : undefined
         if (step) return this.inside(step, `\${steps.${reference.step}.output`, reference.path, at)
+        const kind = Object.hasOwn(this.types.withoutResult ?? {}, reference.step) ? this.types.withoutResult![reference.step]! : undefined
+        if (kind === 'end') return unknown(`Step ${shown(reference.step)} ends the run and has no result that another step could use.`)
+        if (kind) return unknown(`Step ${shown(reference.step)} is a "${kind}" and has no result of its own. Use the results of the steps in its branches.`)
         const near = this.guess(reference.step, Object.keys(steps))
         if (this.types.otherSteps?.includes(reference.step)) {
           return unknown(`Step ${shown(reference.step)} is not always finished before this place. Name it in "after", or use its value in a later step. A step inside "each" or "repeat" is used through the output of that step.`)
