@@ -8,7 +8,8 @@
  *   routine `YEARLY` of `OLD_API`, and an address with or without what a gateway puts before it is one of the route.
  * - **Not seen** needs more. The list has the name with no call, or it does not have the name although it has others of the same
  *   sort of this repository. A list of jobs says nothing of the programs that they run, and a coverage file nothing of a file that
- *   it does not have. Addresses are of a service: the log of one says nothing of the routes of another in the same repository.
+ *   it does not have. Nor does a list of scripts of the script that it does not have: a repository has some that a person or a build
+ *   starts, and a scheduler knows its own. Addresses are of a service: the log of one says nothing of the routes of another in the same repository.
  */
 import type { UsageListKind } from '@nexgile/platform-client'
 import type { UsageEntry } from './list-file.ts'
@@ -71,7 +72,8 @@ function ofNames(things: readonly Thing[], entries: readonly UsageEntry[], kind:
   const matched = new Set<number>()
   const spoken = new Set<string>()
   const calls = things.map((thing) => {
-    const own = nameParts(thing.name, 'routines')
+    // a list has `digest.py` or `digest`, and a file that nothing reaches is here by its whole name
+    const own = nameParts(thing.name, thing.what === 'file' ? 'programs' : 'routines')
     const outer = thing.in === null ? [] : nameParts(thing.in, 'routines')
     const full = [...outer, ...own]
     let said = NOTHING_SAID
@@ -92,7 +94,7 @@ function ofNames(things: readonly Thing[], entries: readonly UsageEntry[], kind:
         }
       }
     }
-    if (said !== NOTHING_SAID && thing.sort === sort) spoken.add(kind === 'programs' ? thing.what : sort)
+    if (said !== NOTHING_SAID && thing.sort === sort && thing.what !== 'script') spoken.add(kind === 'programs' ? thing.what : sort)
     return said
   })
   const absent = (thing: Thing) => thing.sort === sort && spoken.has(kind === 'programs' ? thing.what : sort)

@@ -24,6 +24,12 @@ describe('what a list of programs says', () => {
     expect(said(things, 'programs', [entry('PAYROLL', 12), entry('OTHER', 3)])).toEqual({ calls: [12, 0, N, N], matched: 1 })
   })
 
+  test('a script is known by its file, with or without its ending, and one that the list does not have is another matter', () => {
+    const scripts = [used('digest', { what: 'script', file: 'freeze-digest/digest.py' }), used('postInstall', { what: 'script', file: 'gate/pkg/postInstall.sh' }), thing('store_exe.py', { what: 'file', sort: null, file: 'tools/store_exe.py' })]
+    expect(said(scripts, 'programs', [entry('digest.py', 1), entry('store_exe.py', 0)])).toEqual({ calls: [1, N, 0], matched: 2 })
+    expect(said(scripts, 'programs', [entry('python3 /opt/desk/digest.py --month 11', 4), entry('store_exe', 2)]).calls).toEqual([4, N, 2])
+  })
+
   test('a list of jobs says nothing of the programs that they run', () => {
     expect(said(things, 'programs', [entry('PAYJOB', 30)])).toEqual({ calls: [N, N, 30, N], matched: 1 })
   })

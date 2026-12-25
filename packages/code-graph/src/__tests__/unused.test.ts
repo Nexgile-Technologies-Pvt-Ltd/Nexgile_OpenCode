@@ -106,6 +106,10 @@ describe.if(hasNode)('code that nothing uses', () => {
     expect(startable('PAYROLL')).toMatchObject({ sort: 'program', used: true, service: null })
     // the office is built by itself, so its routes are of another service
     expect(startable('GET /office/keys')).toMatchObject({ file: 'office/src/server.ts', service: 'office' })
+    expect(answer.startable.filter(one => one.what === 'script')).toEqual([
+      { name: 'digest', what: 'script', sort: 'program', file: 'tools/digest.py', line: 1, in: null, used: true, runs: null, service: null },
+      { name: 'rotate_logs', what: 'script', sort: 'program', file: 'tools/rotate_logs.sh', line: 1, in: null, used: true, runs: null, service: null },
+    ])
     expect(startable('ALONE_BY_NAME')).toMatchObject({ sort: 'routine', used: true })
     expect(answer.startable.some(one => ['OLDPROG', 'NEVER_CALLED'].includes(one.name))).toBe(false)
     expect(answer.startableTotal).toBe(answer.startable.length)

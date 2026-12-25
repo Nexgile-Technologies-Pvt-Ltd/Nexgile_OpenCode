@@ -11,8 +11,9 @@
  * What only unused code uses is unused too (`only_unused`). A trigger, a table and a paragraph of a program are never claimed:
  * the database runs the one, others may fill the other, and a paragraph is also run from the one above it.
  *
- * `startable` is what a list of calls can name and is not claimed: the routes, jobs, programs and routines. Nothing in the code
- * can say whether a route is still asked for or a job still runs (`used` false).
+ * `startable` is what a list of calls can name and is not claimed: the routes, jobs, programs, scripts and routines. Nothing in
+ * the code can say whether a route is still asked for or a job still runs (`used` false). A script is a file that somebody
+ * starts by its name. Nobody looked for what starts it, so it is not said to be unused (`used` true).
  *
  * A line that imports something is no code that runs, and is not listed. Neither is a method that only reads or sets a field of
  * its object where libraries find it by the field's name (`BY_FIELD`): the graph has no caller for `getLogo`, and every answer
@@ -106,6 +107,11 @@ const C_HEADER = /\.(?:h|hh|hpp|hxx|ipp|inl)$/
 const C_STATEMENT = /^\s*(?:return|else|case|goto|new|delete|throw|co_return|co_await|co_yield)\b/
 /** Files that say how what is in their folder is built, or put into an image: it is a service or a module of its own. */
 const BUILT_BY = /^(?:pom\.xml|.+\.gradle(?:\.kts)?|build\.(?:sbt|mill|xml)|package\.json|deno\.jsonc?|go\.mod|Cargo\.toml|pyproject\.toml|setup\.(?:py|cfg)|requirements\.txt|Pipfile|composer\.json|Gemfile|mix\.exs|rebar\.config|Package\.swift|Dockerfile|.+\.(?:cs|fs|vb)proj)$/i
+/** Files that are started by their name. */
+const SCRIPTS = new Set(['sh', 'ksh', 'bash', 'zsh', 'bat', 'cmd', 'ps1', 'pl'])
+/** And those that are when they say it: with `#!` as their first characters, or, in Python, with what runs when they are started. */
+const MAY_START = new Set(['py', 'rb', 'js', 'mjs', 'cjs', 'ts', 'mts', 'php', 'lua', 'r'])
+const STARTS_IN_PYTHON = /^if\s+__name__\s*==\s*["']__main__["']/m
 /** Words that start what comes after them. */
 const RUNS = /\b(?:call|exec|execute|begin|perform|run|submit|start)\s+(?:["\w$#]+\.)*"?$/i
 
@@ -421,13 +427,27 @@ function unusedOf(entry, view, args, { buildDeadCodeReport, buildUnreachedFilesR
       }
     })
   }
+  const isScript = file => {
+    const extension = extensionOf(file)
+    if (SCRIPTS.has(extension)) return true
+    if (!MAY_START.has(extension)) return false
+    for (const { text, first } of piecesOf(file)) {
+      if (first === 1 && text.startsWith('#!')) return true
+      if (extension !== 'py') return false
+      if (STARTS_IN_PYTHON.test(text)) return true
+    }
+    return false
+  }
+  const scripts = []
   const inGraph = new Set(graph.getFiles().map(file => file.path))
   // Counted from here: a report of a large repository would use it up, and a name that stands in a file be claimed
   until = Date.now() + (Number(args.maxMs) || MAX_MS)
+  const listed = [...inGraph].filter(file => !hiddenFiles.has(file))
+  const beside = root === null ? [] : filesBeside(root, inGraph)
+  // What nothing reaches is on the other list, and a hidden file beside the graph is not known as one
+  if (root !== null) for (const file of listed.slice(0, MAX_FILES)) if (!isTest(file) && !alone.has(file) && !lines.has(file) && isScript(file)) scripts.push(file)
   if (anyCase.size + exact.size + fileNames.size > 0 || routesOf !== null) {
-    const listed = [...inGraph].filter(file => !hiddenFiles.has(file))
     if (listed.length > MAX_FILES) cut = true
-    const beside = root === null ? [] : filesBeside(root, inGraph)
     if (beside.length > MAX_BESIDE) cut = true
     // The reader's rules for hidden files know the graph's files only, so one beside it is not named
     const files = [...listed.slice(0, MAX_FILES).map(file => [file, true]), ...beside.slice(0, MAX_BESIDE).map(file => [file, false])]
@@ -536,6 +556,7 @@ function unusedOf(entry, view, args, { buildDeadCodeReport, buildUnreachedFilesR
     const handler = links.filter(link => link.source === node.id).map(link => handlers.get(link.target)).find(one => seen(one) && ['function', 'method', 'class'].includes(one.kind))
     startable.push(row(node, { used: asked.has(node.id), runs: handler ? { name: short(handler.name), file: handler.filePath, line: handler.startLine } : null, service: serviceOf(node.filePath) }))
   }
+  for (const file of scripts) startable.push({ name: short(path.posix.basename(file, path.posix.extname(file))), what: 'script', sort: 'program', file, line: 1, in: null, used: true, runs: null, service: null })
   startable.sort(inOrder)
 
   return {

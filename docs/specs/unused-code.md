@@ -92,7 +92,9 @@ says nothing about this one. **A repository with several services** is no differ
 and say nothing of the routes of another one. A service is a folder with a build file or a Dockerfile of its own. An address
 that several of them have, such as `/health`, counts for the one with the most addresses of the list. The page names beside each list
 the services that it is about; import a list for each of the others. And a list says nothing about what it cannot see: a list of jobs says nothing of the programs that the jobs
-run, and coverage says nothing of files that it does not have. Tell your coverage tool to list files that were never loaded.
+run, a list of scripts nothing of a script that it does not have (a person or a build may start that one), and coverage nothing of files that it does not have.
+A script is a file of a shell, PowerShell or Perl, or one of Python, Ruby, JavaScript, PHP, Lua or R that begins with `#!` or has a
+`__main__` part. It is found by the name of its file, with or without its ending (`digest.py`, `python3 /opt/desk/digest.py --all`). Tell your coverage tool to list files that were never loaded.
 
 A coverage file confirms single functions when it names them (LCOV, JaCoCo). Some tools write none into Cobertura's format, such as
 coverage.py. Then only a whole file can be confirmed, when no line of it ran.

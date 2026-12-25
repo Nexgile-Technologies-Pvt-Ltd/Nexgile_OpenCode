@@ -105,6 +105,10 @@ const office = express()
 office.get('/office/keys', (req: any, res: any) => res.json([]))
 office.listen(8081)
 `,
+  // two files that somebody starts, and one that others import
+  'tools/digest.py': 'import textwrap\n\nfrom paper import wide\n\n\ndef main():\n    print(textwrap.fill(wide()))\n\n\nif __name__ == "__main__":\n    main()\n',
+  'tools/paper.py': 'def wide():\n    return "a page"\n',
+  'tools/rotate_logs.sh': 'mv app.log app.log.1\n',
   'api/orders.ts': `export function listOrders(req: any, res: any) { res.json([]) }
 export function oldReport(req: any, res: any) { db.run('BEGIN from_the_web; END;') }
 export function neverWired(req: any, res: any) { res.json([]) }
