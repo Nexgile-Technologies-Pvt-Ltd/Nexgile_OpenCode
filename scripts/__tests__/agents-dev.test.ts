@@ -705,12 +705,15 @@ describe('the lock file of a cluster that was not stopped in order', () => {
   })
 })
 
+/** A public key in the form of the file that agents:dev writes beside its settings. It is the public half only, of a key that nobody holds. */
+const A_PUBLIC_KEY = 'MCowBQYDK2VwAyEAGb9ECWmEzf6FQbrBZ9w7lshQhqowtrbLDFw4rXAxZuE='
+
 describe('the settings that the Runtime gets', () => {
   const ports: AgentsPorts = { runtime: 4150, business: 4151, model: 4152, signIn: 4153, console: 5182, postgres: 5443 }
   const key = Buffer.alloc(32, 7).toString('base64')
   const folder = temp()
   writeFileSync(join(folder, RUNTIME_KEY_FILE), `${key}\n`)
-  writeFileSync(join(folder, `${RELEASE_KEY_FILE}.pub`), 'MCowBQYDK2VwAyEAGb9ECWmEzf6FQbrBZ9w7lshQhqowtrbLDFw4rXAxZuE=\n')
+  writeFileSync(join(folder, `${RELEASE_KEY_FILE}.pub`), `${A_PUBLIC_KEY}\n`)
   const env = { [RUNTIME_DATABASE_VARIABLE]: 'postgres://agent_runtime_program@127.0.0.1:5443/agent_runtime', [RUNTIME_DATABASE_OWNER_VARIABLE]: 'postgres://nexgile@127.0.0.1:5443/agent_runtime', [SIGN_IN_SECRET_VARIABLE]: 'a-made-up-word' }
   const read = (text: string) => parseSettings(text, { folder, env })
 
@@ -913,6 +916,7 @@ describe('the guide docs/agents/local-stack.md', () => {
     expect(guide).toContain(`# ok     ${SCRIPTED_MODEL} on "scripted" (finance.main, support.main): answers`)
     const folder = temp()
     writeFileSync(join(folder, RUNTIME_KEY_FILE), `${Buffer.alloc(32, 7).toString('base64')}\n`)
+    writeFileSync(join(folder, `${RELEASE_KEY_FILE}.pub`), `${A_PUBLIC_KEY}\n`)
     // The values of the guide's own command are enough for the reader of the settings
     const settings = parseSettings(runtimeSettings(ports, 'a-client'), { folder, env: { [RUNTIME_DATABASE_VARIABLE]: `postgres://nexgile@127.0.0.1:${ports.postgres}/${RUNTIME_DATABASE}`, [RUNTIME_DATABASE_OWNER_VARIABLE]: `postgres://nexgile@127.0.0.1:${ports.postgres}/${RUNTIME_DATABASE}`, [SIGN_IN_SECRET_VARIABLE]: 'made-up' } })
     // What the example needs is in the settings: the two models, and somebody with the role that approves

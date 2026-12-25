@@ -305,6 +305,7 @@ NEXGILE_DEV_AGENT_RUNTIME_PORT=4250 NEXGILE_DEV_BUSINESS_PORT=4251 NEXGILE_DEV_A
 | `the cluster in … was made by PostgreSQL 16, and this machine now has PostgreSQL 17` | `bun run agents:dev reset --yes`, then start again |
 | `Stockly, the made-up database, could not be installed … tables in the schemas public and archive that are not Stockly's` | The database `stockly` of this cluster is Stockly's alone, and each start replaces it. Move your tables to a database of another name, or delete the cluster with `reset --yes` |
 | `status` shows `down` for Stockly while the rest is up | The stack was started before Stockly came. `bun run agents:dev stop`, then start again |
+| `port 5182 (the console) is in use on 127.0.0.1` although `status` says that agents:dev is not running | A part was ended by force and not by `stop`, and a child of it still holds the port: the console is a `vite` that a `bun` started, and that `bun` is gone. `stop` ends only what a start recorded, so end this one yourself. On Linux `lsof -ti tcp:5182` prints its number for `kill` |
 | A part `did not answer in 60 seconds` or `ended with code …` | The message has the last lines of its log. The logs are `infra/.data/logs/agents-<part>.log` |
 
 `reset` without `--yes` deletes nothing and lists what it would delete. It deletes the folder of the cluster only when it is a cluster of PostgreSQL or is empty.
