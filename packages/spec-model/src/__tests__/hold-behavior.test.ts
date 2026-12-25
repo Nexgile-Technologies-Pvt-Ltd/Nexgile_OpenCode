@@ -53,6 +53,17 @@ describe('limitsOfRule', () => {
     expect(values('Interest is the balance times the rate divided by 1200, in 1300-B-WRITE-TX.')).toEqual(['1199 1200 1201']);
   });
 
+  test('a value that the program writes is no limit, one that it asks for is', () => {
+    // "Values to test: -1, 0 and 1" for a field that is always 0
+    expect(values('Each tax head estimate becomes a demand detail with the estimated tax amount, collection amount 0 and the tenant.')).toEqual([]);
+    expect(values('An absent offset defaults to 0 and the number of trips to 3.')).toEqual(['2 3 4']);
+    expect(values('The number of trips defaults to `1`; the sequence starts at 11, and ts is set to 1.')).toEqual([]);
+    expect(values('The early trigger waits 60 seconds (default 8080), with version 0.')).toEqual(['59 60 61']);
+    expect(values('IF the stock is 0 THEN the product is hidden.')).toEqual(['-1 0 1']);
+    expect(values('Cash is chosen when the cheque id is null or `0`.')).toEqual(['-1 0 1']);
+    expect(values('A start at 10 or later is refused.')).toEqual(['9 10 11']);
+  });
+
   test('codes of an answer, ports and dates in words are no limits, wherever the rule names them', () => {
     // the code is named once, then only its number stands before the message
     expect(values('It requires inDate (HTTP 400 "Please specify inDate") and hotelId (400 "Please specify hotelId"), and else 400.')).toEqual([]);
@@ -119,7 +130,7 @@ describe('limitsOfRule', () => {
   test('a power is its value, and none without its exponent', () => {
     expect(limitsOfRule('It is refused when the gap is at most 2^28, the UE is told.')).toEqual([{ words: 'at most 2^28', values: ['268435455', '268435456', '268435457'] }]);
     expect(values('A gap of more than 2**10 or 10 to the power of 3 at least.')).toEqual(['1023 1024 1025', '999 1000 1001']);
-    expect(values('Subscribers are split across 10 to the power of sid_digits files, the rest goes to bucket 0.')).toEqual(['-1 0 1']);
+    expect(values('Subscribers are split across 10 to the power of sid_digits files, the rest goes to bucket 0, after 5 minutes.')).toEqual(['4 5 6']);
     expect(values('At most 9^99 of them.')).toEqual([]);
   });
 

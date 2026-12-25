@@ -140,6 +140,14 @@ describe('the pending list', () => {
     expect(textOf(render(<SuggestionsPanelView {...props({ pending: [record(9, { truncated: true })] })} />))).toContain(en('specs.suggestions.panel.truncated'))
   })
 
+  test('#1121: each passage of a change starts on a line of its own', () => {
+    // one change of the agent in two criteria read "15 15 days have passed"
+    const one = record(1, { beforeText: '15\n15 days have passed', afterText: '21\n21 days have passed' })
+    const item = items(render(<SuggestionsPanelView {...props({ pending: [one] })} />)).get(id(1))!
+    expect(item).toMatch(/<span class="[^"]*\bwhitespace-pre-line\b[^"]*"><span class="sr-only">Deletes: <\/span><del [^>]*>15\n15 days have passed<\/del>/)
+    expect(item).toMatch(/<span class="[^"]*\bwhitespace-pre-line\b[^"]*"><span class="sr-only">Inserts: <\/span><ins [^>]*>21\n21 days have passed<\/ins>/)
+  })
+
   test('#1121: shows where two long texts begin to differ, not twice the words they share', () => {
     const table = Array.from({ length: 60 }, (_, i) => `row ${i} keeps its words`).join(' ')
     const change = shortChange(`${table} and ends here`, `${table} and names the amendment service 🕰️`)

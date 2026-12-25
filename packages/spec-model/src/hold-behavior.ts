@@ -59,6 +59,12 @@ const NAME_AT = new RegExp(String.raw`^(?!(?:[KMGT]i?(?:B|b|Hz|W|bit|bps|byte)s?
 /** `0x10`, and the 5 of `seq << 5`: neither is an amount. */
 const isHex = (number: string, after: string): boolean => number === '0' && /^x[\da-f]/i.test(after);
 const SHIFTED = /(?:<<|>>)\s*$/;
+/** What a program puts into a field: `defaults to 25`, `is set to 1`, `a sequence starting at 11`. Nothing happens beside it. */
+const PUT = /\b(?:default(?:s|ed|ing)?(?: value)?(?: (?:to|of|is))?|(?:re)?set(?:s|ting)?(?: [^.;:,]{1,40})? to|start(?:s|ed|ing)? (?:at|from|with))\s*[`'"“(]?$/iu;
+/** A zero is asked for in `if the stock is 0`, and only written in `with collection amount 0`. */
+const ZERO = /^[-−]?0+(?:[.,]0+)?$/;
+const ASKED = /(?:\b(?:is|are|was|were|be|becomes?|equals?|equal to|of|n?or|not|ist|sind|gleich|von|oder|nicht)|=)\s*[`'"“]?$/iu;
+const isPut = (number: string, before: string): boolean => PUT.test(before) || (ZERO.test(number) && !ASKED.test(before));
 const isNameOrCode = (number: string, before: string, after: string): boolean =>
   NAME_AFTER.test(after) || NAME_AT.test(after) || /^0\d/.test(number) || before.endsWith('(+') || isHex(number, after) || SHIFTED.test(before);
 
@@ -140,7 +146,7 @@ function numbersIn(text: string): Found[] {
     const inRange = last !== undefined && !isListed && (RANGE.test(between!) || LISTED.test(between!)) && between!.length <= 20;
     if (inRange && !last.isLimit) last.isLimit = true;
     const isLimit = inRange || BEFORE.test(before) || AFTER.test(after);
-    if (!isLimit && (names.has(from) || codes.has(m[0]) || (/^[1-5]\d\d$/.test(m[0]) && MESSAGE_AFTER.test(after)) || isAnswerCode(m[0], before, after) || (isAboutPorts && isPort(m[0], after)))) continue;
+    if (!isLimit && (names.has(from) || codes.has(m[0]) || (/^[1-5]\d\d$/.test(m[0]) && MESSAGE_AFTER.test(after)) || isAnswerCode(m[0], before, after) || isPut(m[0], before) || (isAboutPorts && isPort(m[0], after)))) continue;
     out.push({ from, to, number, isMoney: coin !== undefined, isWhole: coin !== undefined && WHOLE_MONEY.test(coin), isLimit, isListed: isListed && !isLimit });
   }
   // "between 1 and 10 EUR": the coin is said once
