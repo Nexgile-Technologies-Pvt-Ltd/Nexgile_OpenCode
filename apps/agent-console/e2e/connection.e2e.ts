@@ -10,6 +10,9 @@ const pick = (page: Page, name: string) => page.getByRole('link', { name: new Re
 const mark = (page: Page) => page.evaluate(() => void Object.assign(window, { marked: true }))
 const isMarked = (page: Page) => page.evaluate(() => 'marked' in window)
 
+/** What the frame says about the Runtime. A page can have a place for its own words below it. */
+const statusOf = (page: Page) => page.getByRole('status').first()
+
 test('sign in at the sign-in service, back to the wanted page, and sign out', async ({ page, bench }) => {
   await page.goto(`${bench.address}/areas/finance/access?from=mail`)
   await expect(page.getByRole('heading', { level: 1, name: 'Nexgile Console' })).toBeVisible()
@@ -73,7 +76,7 @@ test('while the Runtime is away, the page says since when, keeps what it shows w
   await bench.tell('stop')
   // It asks when it is looked at, and not only by the clock
   await page.getByRole('combobox', { name: 'Area' }).selectOption('Sales')
-  const status = page.getByRole('status')
+  const status = statusOf(page)
   await expect(status).toContainText('The Runtime has not answered since')
   await expect(page.getByText('Nothing came yet. It goes on when the Runtime answers.')).toBeVisible()
   await expectAccessible(page)
@@ -96,13 +99,13 @@ test('a new version while the page is open: a notice, and a page whose code is g
   await bench.tell('start', { next: true })
   try {
     await page.getByRole('link', { name: 'People and keys' }).click()
-    await expect(page.getByRole('status')).toContainText('There is a new version of this page')
+    await expect(statusOf(page)).toContainText('There is a new version of this page')
     await expect(page.getByRole('alert')).toContainText('This page could not be loaded')
     await expectAccessible(page)
     expect(await isMarked(page)).toBe(true)
     await page.getByRole('alert').getByRole('button', { name: 'Load again' }).click()
     await expect(page.getByRole('heading', { level: 1, name: 'People and keys' })).toBeVisible()
-    await expect(page.getByRole('status')).toBeEmpty()
+    await expect(statusOf(page)).toBeEmpty()
     expect(await isMarked(page)).toBe(false)
   } finally {
     await bench.tell('stop')
