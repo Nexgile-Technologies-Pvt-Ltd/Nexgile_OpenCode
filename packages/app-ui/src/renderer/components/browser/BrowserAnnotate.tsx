@@ -191,10 +191,10 @@ export function AnnotateBar({ items, active, full, stale, sending, onNote, onRem
           {sending ? t('browser.annotate.sending') : t('browser.annotate.send')}
         </button>
       </div>
-      <div role={full ? 'alert' : undefined} data-full={full || undefined} className={cn('mt-0.5 text-secondary', full && 'text-warning')}>
+      <div role={full ? 'alert' : undefined} data-full={full || undefined} className={cn('mt-0.5 text-secondary', full && 'text-info')}>
         {full ? t('browser.annotate.full', { count: items.length }) : t('browser.annotate.hint')}
       </div>
-      {stale && <div role="note" className="mt-1.5 rounded bg-warning-tint px-2 py-1 text-warning">{t('browser.annotate.stale')}</div>}
+      {stale && <div role="note" className="mt-1.5 rounded bg-info-tint px-2 py-1 text-info">{t('browser.annotate.stale')}</div>}
       <div className="mt-2 max-h-[104px] overflow-y-auto">
         {items.length === 0 ? (
           <p className="text-tertiary">{t('browser.annotate.empty')}</p>

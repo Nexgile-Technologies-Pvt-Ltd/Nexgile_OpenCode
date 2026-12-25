@@ -65,7 +65,7 @@ export function CardFace({ item, orgSlug }: { item: WorkItemListItem; orgSlug: s
           </span>
         )}
         {waits > 0 && (
-          <span className="rounded-sm border border-warning px-1.5 text-warning" data-card-waits={waits}>
+          <span className="rounded-sm border border-info px-1.5 text-info" data-card-waits={waits}>
             {t('specs.views.board.waitsFor', { count: waits })}
           </span>
         )}

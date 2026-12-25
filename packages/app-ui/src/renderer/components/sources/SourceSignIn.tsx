@@ -81,7 +81,7 @@ export function EgressRefusedNotice({ refused, className }: { refused: readonly 
   const { t } = useTranslation()
   if (refused.length === 0) return null
   return (
-    <ul className={className ?? 'flex flex-col gap-1 text-label text-warning'} data-testid="source-egress-refused">
+    <ul className={className ?? 'flex flex-col gap-1 text-label text-info'} data-testid="source-egress-refused">
       {refused.map(({ name, why }) => (
         <li key={name}>{t(REFUSED_HOST_KEYS[why], { host: name })}</li>
       ))}

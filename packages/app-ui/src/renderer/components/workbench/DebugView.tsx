@@ -354,7 +354,7 @@ const CONSOLE_COLORS: Record<DebugConsoleEntry['category'], string> = {
   stdout: 'text-foreground',
   stderr: 'text-destructive',
   console: 'text-tertiary',
-  important: 'text-warning',
+  important: 'text-info',
   input: 'text-secondary',
   result: 'text-foreground',
   error: 'text-destructive',
@@ -482,7 +482,7 @@ export default function DebugView({ root, sessionId }: DebugViewProps) {
           </option>
           {configs.map(config => <option key={config.name} value={config.name}>{config.name}</option>)}
         </select>
-        {configError && <p className="text-label-sm text-warning">{configError}</p>}
+        {configError && <p className="text-label-sm text-info">{configError}</p>}
         {skipped && <p className="text-label-sm text-tertiary [overflow-wrap:anywhere]">{t('debug.skippedConfigs', { names: skipped.join(', ') })}</p>}
         {!active && (
           <Button

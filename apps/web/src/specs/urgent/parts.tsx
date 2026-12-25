@@ -10,7 +10,7 @@ export const FIELD = 'h-9 w-full min-w-0 rounded-md border border-[color:var(--b
 export const TEXT_AREA = 'w-full min-w-0 rounded-md border border-[color:var(--border-control)] bg-background p-2 text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60'
 
 const TONES: Readonly<Record<UrgentFixFilter, { mark: string; tone: string }>> = {
-  open: { mark: '●', tone: 'border-warning/50 bg-warning/10' },
+  open: { mark: '●', tone: 'border-info/50 bg-info/10' },
   overdue: { mark: '!', tone: 'border-destructive bg-destructive/15 font-semibold' },
   done: { mark: '✓', tone: 'border-border bg-foreground/[0.04]' },
   withdrawn: { mark: '⊘', tone: 'border-border bg-foreground/[0.04]' },

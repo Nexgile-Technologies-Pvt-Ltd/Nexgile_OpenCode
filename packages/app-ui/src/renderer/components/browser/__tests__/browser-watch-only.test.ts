@@ -73,7 +73,8 @@ describe('a viewer\'s Browser panel', () => {
 
   test('each button of the toolbar says why the browser refuses it: the agent has it, or a colleague does', () => {
     const dock = readFileSync(join(import.meta.dir, '..', 'BrowserDock.tsx'), 'utf8')
-    const calls = [...dock.matchAll(/browserPane\.(navigate|goBack|goForward|reload|stop)\([^)]*\)(\.catch\(tellRefusal\))?/g)]
+    // `navigate` also tells the address box that it was refused, so its refusal is the second handler of a `then`
+    const calls = [...dock.matchAll(/browserPane\.(navigate|goBack|goForward|reload|stop)\([^)]*\)(\.catch\(tellRefusal\)|\.then\(\(\) => true, error => \{ tellRefusal\(error\); return false \}\))?/g)]
     expect(new Set(calls.map(call => call[1]))).toEqual(new Set(['navigate', 'goBack', 'goForward', 'reload', 'stop']))
     expect(calls.filter(call => !call[2]).map(call => call[0])).toEqual([])
   })

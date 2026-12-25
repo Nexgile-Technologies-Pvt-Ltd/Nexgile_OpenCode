@@ -66,7 +66,7 @@ function ScanGateNotice({ status, onConfirm, onDismiss }: {
   const canConfirm = error.code === 'findings' && gate.kind !== 'blocked' && (!isUpdate || Boolean(treeSha))
   const allowed = skillScanAllows(scan, scanPolicy, accepted)
   return (
-    <div role="alert" data-testid="skill-scan-gate-notice" data-error-code={error.code} className="flex flex-col gap-2 rounded-[8px] border border-warning/40 px-3 py-2 text-label-sm">
+    <div role="alert" data-testid="skill-scan-gate-notice" data-error-code={error.code} className="flex flex-col gap-2 rounded-[8px] border border-info/40 px-3 py-2 text-label-sm">
       <div className="flex flex-col gap-1">
         <span className="font-medium">{t(`skillsMarketplace.errors.${error.code}`)}</span>
         {error.message && <span className="break-words text-secondary">{error.message}</span>}
@@ -123,7 +123,7 @@ export function InstallBadges({ states, detail }: { states: MarketplaceInstallSt
         </span>
       )}
       {states.some(state => state.modifiedLocally) && (
-        <span className="inline-flex items-center gap-1 rounded-sm bg-warning/10 px-1.5 py-px text-caption text-warning" data-testid="skills-marketplace-modified">
+        <span className="inline-flex items-center gap-1 rounded-sm bg-info/10 px-1.5 py-px text-caption text-info" data-testid="skills-marketplace-modified">
           <PenLine className="size-3" aria-hidden />
           {t('skillsMarketplace.badge.modifiedLocally')}
         </span>
@@ -287,7 +287,7 @@ export function SkillInstallActions({ detail, installed, hasProject, status, onI
         <DialogContent className="sm:max-w-[440px]" data-testid="skill-modified-dialog">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <AlertTriangle className="size-4 text-warning" aria-hidden />
+              <AlertTriangle className="size-4 text-info" aria-hidden />
               {t('skillsMarketplace.modifiedDialog.title')}
             </DialogTitle>
             <DialogDescription>{t('skillsMarketplace.modifiedDialog.description')}</DialogDescription>

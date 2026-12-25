@@ -189,10 +189,10 @@ export function BrowserSessionBar({ sessions, current, infos, waitingForUser, on
         // In a narrow panel the buttons wrap under the status rather than squeezing it out
         'flex min-h-9 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-subtle px-3 py-1 text-[13px]',
         driver === 'agent' && 'bg-accent-tint',
-        driver === 'waiting' && 'bg-warning-tint',
+        driver === 'waiting' && 'bg-info-tint',
         driver === 'user' && 'bg-success-tint',
         driver === 'member' && 'bg-fill-hover',
-        paused && !takeover && 'bg-warning-tint',
+        paused && !takeover && 'bg-info-tint',
       )}
     >
       {sessions.length > 1 ? (
@@ -214,7 +214,7 @@ export function BrowserSessionBar({ sessions, current, infos, waitingForUser, on
       )}
 
       {isTask && info?.anySite && (
-        <span title={t('browser.sessions.anySiteHint')} data-any-site="true" className="shrink-0 rounded bg-warning-tint px-1.5 py-0.5 text-[12px] text-warning">
+        <span title={t('browser.sessions.anySiteHint')} data-any-site="true" className="shrink-0 rounded bg-info-tint px-1.5 py-0.5 text-[12px] text-info">
           {t('browser.sessions.anySite')}
         </span>
       )}
@@ -224,7 +224,7 @@ export function BrowserSessionBar({ sessions, current, infos, waitingForUser, on
           title={t('browser.sessions.mockedHint', {
             what: [...mocked.routes, ...(mocked.offline ? [t('browser.sessions.mockedOffline')] : [])].join('; '),
           })}
-          className="shrink-0 rounded bg-warning-tint px-1.5 py-0.5 text-[12px] text-warning"
+          className="shrink-0 rounded bg-info-tint px-1.5 py-0.5 text-[12px] text-info"
         >
           {t('browser.sessions.mocked')}
         </span>
@@ -249,7 +249,7 @@ export function BrowserSessionBar({ sessions, current, infos, waitingForUser, on
         </span>
       )}
       {info?.offline && (
-        <span data-browser-offline="" title={t('browser.sessions.offlineHint')} className="shrink-0 rounded bg-warning-tint px-1.5 py-0.5 text-[12px] text-warning">
+        <span data-browser-offline="" title={t('browser.sessions.offlineHint')} className="shrink-0 rounded bg-info-tint px-1.5 py-0.5 text-[12px] text-info">
           {t('browser.sessions.offline')}
         </span>
       )}

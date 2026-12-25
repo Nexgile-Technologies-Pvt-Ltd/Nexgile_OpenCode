@@ -112,12 +112,12 @@ const STATUS_LETTER: Record<SourceControlFileStatus, string> = {
 }
 
 const STATUS_COLOR: Record<SourceControlFileStatus, string> = {
-  modified: 'text-warning',
+  modified: 'text-info',
   added: 'text-success',
   deleted: 'text-destructive',
   renamed: 'text-info',
   copied: 'text-info',
-  'type-changed': 'text-warning',
+  'type-changed': 'text-info',
   untracked: 'text-success',
   conflicted: 'text-destructive',
 }

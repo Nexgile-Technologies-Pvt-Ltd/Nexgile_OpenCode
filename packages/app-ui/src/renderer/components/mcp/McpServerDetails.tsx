@@ -133,7 +133,7 @@ function ResourceRow({ item }: { item: McpServerResource }) {
 function LogRow({ entry }: { entry: McpServerLogEntry }) {
   const { i18n } = useTranslation()
   const color = entry.level === 'error' ? 'border-destructive text-destructive'
-    : entry.level === 'warn' ? 'border-warning text-warning'
+    : entry.level === 'warn' ? 'border-info text-info'
     : 'border-success text-foreground'
   return (
     <div className={cn('border-l-2 bg-foreground/[0.03] p-2 text-label-sm', color.split(' ')[0])} data-testid="mcp-log-row" data-level={entry.level}>

@@ -267,7 +267,7 @@ export function ProjectLibrarySection({ workspaceId, projectSlug, inline, thread
                     <div className="text-label-sm text-tertiary" data-testid="library-left-out">{t('projectLibrary.leftOut', { count: entry.leftOut })}</div>
                   ) : null}
                   {(entry.changed || entry.sourceGone) && (
-                    <div className="mt-1 flex flex-wrap items-center gap-2 text-label-sm text-warning" role="status">
+                    <div className="mt-1 flex flex-wrap items-center gap-2 text-label-sm text-info" role="status">
                       <span>{entry.sourceGone ? t('projectLibrary.originalGone') : t('projectLibrary.originalChanged')}</span>
                       <Button size="sm" variant="secondary" onClick={() => { void replace(entry) }} disabled={busy}>
                         <Replace className="size-3.5" />

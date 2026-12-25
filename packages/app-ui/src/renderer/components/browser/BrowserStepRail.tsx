@@ -69,7 +69,7 @@ export function BrowserStepRail({ steps, onOpenArtifact, onClose }: BrowserStepR
       <div className="flex h-9 shrink-0 items-center gap-1 border-b border-subtle pl-3 pr-1">
         <span className="flex min-w-0 flex-1 items-center gap-1.5 font-medium text-foreground">
           {t('browser.steps.title')}
-          {steps.length > 0 && <span className="rounded bg-fill-subtle px-1.5 text-[11px] text-secondary">{steps.length}</span>}
+          {steps.length > 0 && <span className="rounded bg-fill-hover px-1.5 text-[11px] text-secondary">{steps.length}</span>}
         </span>
         <button
           type="button"

@@ -640,7 +640,7 @@ function HistorySessionRow({
                   : t("session.showSubSessions", { count: subSessionCount })}
                 title={t("session.subSessionCount", { count: subSessionCount })}
                 onClick={(e) => { e.stopPropagation(); onToggleSubSessions() }}
-                className="flex shrink-0 items-center gap-0.5 rounded px-1 text-label-sm tabular-nums text-accent-text hover:bg-fill-pressed"
+                className="flex shrink-0 items-center gap-0.5 rounded px-1 text-label-sm tabular-nums text-accent hover:bg-fill-pressed"
               >
                 <GitBranch className="size-3.5" aria-hidden="true" />
                 {subSessionCount}

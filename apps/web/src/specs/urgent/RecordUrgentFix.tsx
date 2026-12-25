@@ -49,7 +49,7 @@ export function RecordForm({ orgSlug, projectKey, values, owners, list, itemKey,
   const set = (change: Partial<RecordValues>) => onChange({ ...values, ...change })
   return (
     <>
-      {list?.blocked && <p className="rounded-md border border-warning/50 bg-warning/10 px-3 py-2 text-label-sm" data-urgent-blocked="">{t('specs.urgentFixes.blocked', { count: list.counts.open })}</p>}
+      {list?.blocked && <p className="rounded-md border border-info/50 bg-info/10 px-3 py-2 text-label-sm" data-urgent-blocked="">{t('specs.urgentFixes.blocked', { count: list.counts.open })}</p>}
       <TextField
         id={`${id}-text`}
         label={t('specs.urgentFixes.field.text')}

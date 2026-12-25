@@ -33,7 +33,7 @@ export function ThreadFolderRequest({ thread, workspaceId, projectSlug }: { thre
   return (
     <div className="flex min-w-0 flex-col gap-1.5 rounded-md bg-fill-hover px-2.5 py-2 text-label" data-testid="thread-folder-request" data-path={request.path} data-access={request.access}>
       <div className="flex min-w-0 items-start gap-1.5">
-        <FolderLock className="mt-0.5 size-3.5 shrink-0 text-warning" aria-hidden="true" />
+        <FolderLock className="mt-0.5 size-3.5 shrink-0 text-info" aria-hidden="true" />
         <div className="min-w-0 flex-1">
           <div className="break-words font-medium">{t(request.access === 'change' ? 'threads.folders.askChange' : 'threads.folders.askRead', { path: request.path })}</div>
           {request.reason && <div className="whitespace-pre-wrap break-words text-secondary" data-testid="thread-folder-request-reason">{request.reason}</div>}
@@ -71,7 +71,7 @@ export function ThreadFolderRequestRow({ thread, onOpen }: { thread: ThreadRecor
   if (!request) return null
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-2 text-label-sm" data-testid="overview-row-folder-request" data-path={request.path}>
-      <FolderLock className="size-3.5 shrink-0 text-warning" aria-hidden="true" />
+      <FolderLock className="size-3.5 shrink-0 text-info" aria-hidden="true" />
       <span className="min-w-0 truncate text-secondary" title={request.path}>{t('threads.folders.overviewRow', { path: request.path })}</span>
       <Button size="sm" variant="secondary" onClick={onOpen} data-testid="overview-row-open-folder-request">{t('threads.folders.openRequest')}</Button>
     </div>

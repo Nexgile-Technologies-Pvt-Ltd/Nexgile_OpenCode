@@ -53,7 +53,7 @@ export function EarsCheck({ markdown }: { markdown: string }) {
           <ul className="divide-y divide-separator" data-ears-status="issues">
             {issues.map(issue => (
               <li key={`${issue.criterionId}-${issue.line}`} className="flex gap-3 px-4 py-2.5 text-sm" data-ears-issue={issue.criterionId}>
-                <span className={issue.severity === 'error' ? 'shrink-0 font-medium text-destructive' : 'shrink-0 font-medium text-warning'}>
+                <span className={issue.severity === 'error' ? 'shrink-0 font-medium text-destructive' : 'shrink-0 font-medium text-info'}>
                   {issue.criterionId}
                 </span>
                 <span className="text-secondary">{issue.message}</span>

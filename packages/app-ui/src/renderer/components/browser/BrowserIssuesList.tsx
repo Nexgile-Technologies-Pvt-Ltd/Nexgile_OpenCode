@@ -75,10 +75,10 @@ const sourceText = (source: BrowserDiagnostic['source']): string | undefined =>
 
 /** The badge's colour by kind: errors red, warnings amber, blocked requests neutral. */
 function badgeClass(group: BrowserDiagnosticGroup): string {
-  if (group.kind === 'blocked') return 'bg-fill-subtle text-secondary'
-  if (group.level === 'warning') return 'bg-warning-tint text-warning'
+  if (group.kind === 'blocked') return 'bg-fill-hover text-secondary'
+  if (group.level === 'warning') return 'bg-info-tint text-info'
   if (group.level === 'error') return 'bg-destructive-tint text-destructive'
-  return 'bg-fill-subtle text-secondary'
+  return 'bg-fill-hover text-secondary'
 }
 
 export function BrowserIssuesList({ issues, onSendToChat, onClear, onOpenSource }: BrowserIssuesListProps) {
@@ -278,7 +278,7 @@ function IssueDetails({ id, group, copied, onCopy, onSendToChat, onOpenSource }:
   }
 
   return (
-    <div id={id} ref={detailsRef} className="mb-1 ml-5 rounded-md bg-fill-subtle px-2.5 py-2">
+    <div id={id} ref={detailsRef} className="mb-1 ml-5 rounded-md bg-fill-hover px-2.5 py-2">
       <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-3 gap-y-1">
         {rows.map(row => (
           <React.Fragment key={row.label}>

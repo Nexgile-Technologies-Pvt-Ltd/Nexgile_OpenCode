@@ -76,7 +76,7 @@ function RenderSection({ workspaceId, artifactId, version, render }: { workspace
         </p>
       ) : (
         <>
-          <p className="mb-2 inline-flex items-center gap-1.5 text-label-sm text-warning">
+          <p className="mb-2 inline-flex items-center gap-1.5 text-label-sm text-info">
             <AlertTriangle className="size-3.5" aria-hidden /> {t('artifacts.checks.findings', { count: render.findings.length })}
           </p>
           {render.fixPass && <p className="mb-2 text-label-sm text-tertiary">{t('artifacts.checks.fixPass')}</p>}
@@ -138,7 +138,7 @@ function RunCheckButton({ workspaceId, artifactId, version }: { workspaceId: str
         {state === 'running' ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : <ScanLine className="size-3.5" aria-hidden />}
         {t(state === 'running' ? 'artifacts.checks.running' : 'artifacts.checks.run')}
       </button>
-      {state === 'failed' && <span className="text-label-sm text-warning" role="status">{t('artifacts.checks.runFailed')}</span>}
+      {state === 'failed' && <span className="text-label-sm text-info" role="status">{t('artifacts.checks.runFailed')}</span>}
     </div>
   )
 }
@@ -172,7 +172,7 @@ export function ArtifactChecks({ workspaceId = '', artifactId = '', type, versio
             </p>
           ) : (
             <>
-              <p className="mb-2 inline-flex items-center gap-1.5 text-label-sm text-warning">
+              <p className="mb-2 inline-flex items-center gap-1.5 text-label-sm text-info">
                 <AlertTriangle className="size-3.5" aria-hidden /> {t('artifacts.checks.findings', { count: lint.length })}
               </p>
               <FindingList findings={lint} />

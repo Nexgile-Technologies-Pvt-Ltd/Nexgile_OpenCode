@@ -57,7 +57,7 @@ export function ForkFields({ form, data, busy, tried, onChange }: { form: ForkFo
           </ul>
         </fieldset>
       )}
-      {lost.length > 0 && <p className="rounded-md border border-warning/50 bg-warning/10 px-3 py-2 text-label-sm wrap-anywhere" role="status" data-forks-lost={lost.length}>{t('specs.forks.edit.lost', { names: formatList(lost, { locale: i18n.language || 'en' }) })}</p>}
+      {lost.length > 0 && <p className="rounded-md border border-info/50 bg-info/10 px-3 py-2 text-label-sm wrap-anywhere" role="status" data-forks-lost={lost.length}>{t('specs.forks.edit.lost', { names: formatList(lost, { locale: i18n.language || 'en' }) })}</p>}
       {whole && <p className="text-label-sm text-destructive" role="alert" data-forks-problem="">{t(whole.key, 'values' in whole ? (whole.values as Record<string, number>) : undefined)}</p>}
     </>
   )

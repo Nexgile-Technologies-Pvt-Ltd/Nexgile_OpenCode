@@ -105,7 +105,7 @@ export default function ProjectMcpReviewDialog({ workspaceId, review, onDecided,
                     <p key={name} className="mt-1 text-label-sm text-muted-foreground" data-testid="project-mcp-variable">{t('mcpProject.variableApproved', { name })}</p>
                   ) : (
                     <div key={name} className="mt-1 flex flex-wrap items-center gap-2" data-testid="project-mcp-variable">
-                      <p className="text-label-sm text-warning">{t('mcpProject.variableNotApproved', { name })}</p>
+                      <p className="text-label-sm text-info">{t('mcpProject.variableNotApproved', { name })}</p>
                       {mayApproveVariables && (
                         <Button variant="secondary" size="sm" onClick={() => { void approve(name) }}>{t('sourceInfo.approveEnvVar', { name })}</Button>
                       )}
@@ -126,7 +126,7 @@ export default function ProjectMcpReviewDialog({ workspaceId, review, onDecided,
           </ul>
 
           {review.errors.length > 0 && (
-            <ul className="flex flex-col gap-1 text-label-sm text-warning">
+            <ul className="flex flex-col gap-1 text-label-sm text-info">
               {review.errors.map((e) => <li key={e} className="[overflow-wrap:anywhere]">{e}</li>)}
             </ul>
           )}

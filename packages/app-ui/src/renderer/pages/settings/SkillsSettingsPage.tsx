@@ -248,7 +248,7 @@ function SkillProblems({ problems }: { problems: SkillProblem[] }) {
               <li key={`${problem.file}:${problem.reason}`} className="flex items-start gap-3 px-3.5 py-2.5" data-skill-problem={problem.name}>
                 {problem.severity === 'error'
                   ? <XCircle className="mt-0.5 size-4 shrink-0 text-destructive" aria-label={t(problem.reason === 'isFolder' ? 'settings.skills.problems.notRead' : 'settings.skills.problems.error')} />
-                  : <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" aria-label={t('settings.skills.problems.warning')} />}
+                  : <AlertTriangle className="mt-0.5 size-4 shrink-0 text-info" aria-label={t('settings.skills.problems.warning')} />}
                 <div className="min-w-0 flex-1">
                   <div className="break-words text-label text-primary">{problemMessage(t, problem)}</div>
                   {problem.reason === 'hiddenByOrg' && (
@@ -404,7 +404,7 @@ function SkillRow({ row, windowDays, onChange, onDelete, onConfigureModes, modeN
         {offeredFor && <div className="mt-0.5 text-label-sm text-tertiary [overflow-wrap:anywhere]" data-skill-paths>{offeredFor}</div>}
         {mcp && <div className="mt-0.5 text-label-sm text-tertiary [overflow-wrap:anywhere]" data-skill-mcp={row.mcp?.state}>{mcp}</div>}
         {row.mcp?.problem && (
-          <div className="mt-0.5 text-label-sm text-warning [overflow-wrap:anywhere]" data-skill-mcp-problem>{t('settings.skills.mcp.problem', { problem: row.mcp.problem })}</div>
+          <div className="mt-0.5 text-label-sm text-info [overflow-wrap:anywhere]" data-skill-mcp-problem>{t('settings.skills.mcp.problem', { problem: row.mcp.problem })}</div>
         )}
         <div className="mt-0.5 text-label-sm text-tertiary" data-skill-uses>
           {t('settings.skills.usage.uses', { count: row.usesInWindow, days: windowDays })}
@@ -703,7 +703,7 @@ function OrgSkillsSection({ org, rows, onReload, ...rowProps }: { org: OrgSkills
         )}
       </SettingsCard>
       {org.problems.length > 0 && (
-        <ul className="space-y-0.5 text-label-sm text-warning" data-testid="org-skills-problems">
+        <ul className="space-y-0.5 text-label-sm text-info" data-testid="org-skills-problems">
           {org.problems.map((problem, index) => <li key={index}>{orgErrorText(t, problem)}</li>)}
         </ul>
       )}

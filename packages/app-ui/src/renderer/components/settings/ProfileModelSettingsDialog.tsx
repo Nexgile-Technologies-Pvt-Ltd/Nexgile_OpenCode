@@ -333,7 +333,7 @@ export function ProfileModelSettingsDialog({ profile, onOpenChange, onSave, onRe
             </div>
           </section>
           {mistakeLimitZero && (
-            <p className="flex items-start gap-1.5 text-label-sm text-warning" data-testid="profile-mistake-limit-warning">
+            <p className="flex items-start gap-1.5 text-label-sm text-info" data-testid="profile-mistake-limit-warning">
               <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
               {t("settings.ai.profiles.modelSettings.mistakeLimitWarning")}
             </p>

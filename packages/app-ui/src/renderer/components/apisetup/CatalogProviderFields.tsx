@@ -159,7 +159,7 @@ export function QwenCodeFields({
       <p className="text-label-sm text-tertiary">{t("apiSetup.provider.qwenOauthPathDescription")}</p>
       <p className="text-label-sm text-tertiary">{t("apiSetup.provider.qwenDescription")}</p>
       <p className="text-label-sm text-tertiary whitespace-pre-line">{t("apiSetup.provider.qwenSteps")}</p>
-      <p className="text-label-sm text-warning">{t("apiSetup.provider.qwenDiscontinued")}</p>
+      <p className="text-label-sm text-info">{t("apiSetup.provider.qwenDiscontinued")}</p>
       <ExternalLinkButton url="https://github.com/QwenLM/qwen-code/blob/main/README.md">
         {t("apiSetup.provider.qwenSetupInstructions")}
       </ExternalLinkButton>
@@ -499,7 +499,7 @@ export function LmStudioDraftModelFields({
             </div>
           )}
           {modelsListed && models.length === 0 && (
-            <p className="text-label-sm text-warning">{t("apiSetup.provider.lmStudioNoDraftModelsFound")}</p>
+            <p className="text-label-sm text-info">{t("apiSetup.provider.lmStudioNoDraftModelsFound")}</p>
           )}
           <p className="text-label-sm text-tertiary">{t("apiSetup.provider.lmStudioDraftModelDesc")}</p>
         </div>

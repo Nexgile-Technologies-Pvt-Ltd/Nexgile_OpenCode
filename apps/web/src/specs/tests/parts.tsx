@@ -55,7 +55,7 @@ const RESULT_MARKS: Readonly<Record<TestResult, string>> = { pass: '✓', fail: 
 const RESULT_TONES: Readonly<Record<TestResult, string>> = {
   pass: 'border-success/50 bg-success/10',
   fail: 'border-destructive/50 bg-destructive/10',
-  blocked: 'border-warning/50 bg-warning/10',
+  blocked: 'border-info/50 bg-info/10',
   skipped: 'border-border bg-foreground/[0.04]',
   invalid: 'border-border bg-foreground/[0.04]',
   untested: 'border-dashed border-border',

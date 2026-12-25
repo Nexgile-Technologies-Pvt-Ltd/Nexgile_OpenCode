@@ -152,7 +152,7 @@ export function SourcesListPanel({
           subtitle: blocked ? (
             <span className="text-destructive" data-testid="source-blocked-by-organization">{t('sourcesList.statusBlockedByOrganization')}</span>
           ) : projectMcp && projectStatus && projectStatus !== 'approved' ? (
-            <span className={projectStatus === 'pending' ? 'text-warning' : 'text-tertiary'} data-testid="source-project-mcp-status">
+            <span className={projectStatus === 'pending' ? 'text-info' : 'text-tertiary'} data-testid="source-project-mcp-status">
               {t(projectStatus === 'pending' ? 'mcpProject.waitingForApproval' : 'mcpProject.statusDisabledShort')}
             </span>
           ) : projectMcp && !statusConfig ? (

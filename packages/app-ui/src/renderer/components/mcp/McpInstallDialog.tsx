@@ -112,13 +112,13 @@ export default function McpInstallDialog({ workspaceId, request, onClose }: McpI
               {preview.kind === 'remote' && !!preview.headerNames?.length && (
                 <p className="mt-1.5 text-label-sm text-muted-foreground">{t('mcpInstall.headers', { names: preview.headerNames.join(', ') })}</p>
               )}
-              <EgressRefusedNotice refused={refused} className="mt-1.5 flex flex-col gap-1 text-label-sm text-warning" />
+              <EgressRefusedNotice refused={refused} className="mt-1.5 flex flex-col gap-1 text-label-sm text-info" />
             </div>
 
             {!!preview.findings?.length && (
               <ul className="flex flex-col gap-1" aria-label={t('mcpInstall.findings')}>
                 {preview.findings.map((finding, index) => (
-                  <li key={index} className="flex items-start gap-1.5 text-label text-warning">
+                  <li key={index} className="flex items-start gap-1.5 text-label text-info">
                     <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
                     <span>{finding.message}</span>
                   </li>
@@ -154,7 +154,7 @@ export default function McpInstallDialog({ workspaceId, request, onClose }: McpI
               ))}
             </fieldset>
 
-            {replaces && <p className="text-label text-warning">{t('mcpInstall.replaces')}</p>}
+            {replaces && <p className="text-label text-info">{t('mcpInstall.replaces')}</p>}
             <p className="text-label-sm text-muted-foreground">{t('mcpInstall.trustWarning')}</p>
           </div>
         )}

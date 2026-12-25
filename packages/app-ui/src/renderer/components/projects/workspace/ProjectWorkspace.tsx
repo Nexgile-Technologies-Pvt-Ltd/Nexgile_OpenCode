@@ -592,7 +592,7 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
           data-testid="project-threads-button"
         />
         {waiting > 0 && (
-          <span className="pointer-events-none absolute -top-0.5 -right-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-warning px-1 text-[10px] font-semibold text-background tabular-nums" aria-hidden="true">
+          <span className="pointer-events-none absolute -top-0.5 -right-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-info px-1 text-[10px] font-semibold text-background tabular-nums" aria-hidden="true">
             {waiting}
           </span>
         )}

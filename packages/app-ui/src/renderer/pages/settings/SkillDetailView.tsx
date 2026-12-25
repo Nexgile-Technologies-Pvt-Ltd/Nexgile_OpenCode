@@ -100,7 +100,7 @@ function Tag({ children, tone = 'neutral' }: { children: React.ReactNode; tone?:
         'inline-flex items-center gap-1 rounded-sm px-1.5 py-px text-caption',
         tone === 'accent' && 'bg-accent/10 text-accent',
         tone === 'success' && 'bg-success/10 text-success',
-        tone === 'warning' && 'bg-warning/10 text-warning',
+        tone === 'warning' && 'bg-info/10 text-info',
         tone === 'neutral' && 'bg-fill-hover text-secondary',
       )}
     >
@@ -199,9 +199,9 @@ export function SkillDetailView({ skill: catalogSkill, detail, loading, onBack, 
             <div
               role="note"
               data-testid="skill-detail-scripts"
-              className="flex items-start gap-2 rounded-[8px] border border-warning/40 bg-warning/5 px-3 py-2.5 text-label-sm"
+              className="flex items-start gap-2 rounded-[8px] border border-info/40 bg-info/5 px-3 py-2.5 text-label-sm"
             >
-              <FileCode2 className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
+              <FileCode2 className="mt-0.5 size-4 shrink-0 text-info" aria-hidden />
               <div className="flex flex-col gap-0.5">
                 <span className="font-semibold text-foreground">{t('skillsMarketplace.detail.scriptsTitle')}</span>
                 <span className="text-secondary">{t('skillsMarketplace.detail.scriptsNotice')}</span>
@@ -215,7 +215,7 @@ export function SkillDetailView({ skill: catalogSkill, detail, loading, onBack, 
               data-testid="skill-detail-unverified"
               className="flex items-start gap-2 rounded-[8px] border border-border/60 px-3 py-2.5 text-label-sm"
             >
-              <ShieldAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
+              <ShieldAlert className="mt-0.5 size-4 shrink-0 text-info" aria-hidden />
               <div className="flex flex-col gap-0.5">
                 <span className="font-semibold text-foreground">{t('skillsMarketplace.detail.unverifiedTitle')}</span>
                 <span className="text-secondary">{t('skillsMarketplace.detail.unverifiedNotice')}</span>
@@ -228,7 +228,7 @@ export function SkillDetailView({ skill: catalogSkill, detail, loading, onBack, 
               <span className="font-medium">{t('skillsMarketplace.detail.warningsTitle')}</span>
               <ul className="m-0 flex list-none flex-col gap-1 p-0">
                 {loaded.warnings.map((warning, index) => (
-                  <li key={index} className="flex items-start gap-1.5 text-warning">
+                  <li key={index} className="flex items-start gap-1.5 text-info">
                     <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
                     <span className="break-words">{warningText(t, warning)}</span>
                   </li>

@@ -57,10 +57,10 @@ type TrustState = 'trusted' | 'untrusted' | 'stale' | 'folder' | 'blocked' | 'no
 
 const TRUST_PRESENTATION: Record<TrustState, { icon: typeof ShieldCheck; className: string; labelKey: string; canReview: boolean; canRevoke: boolean; box?: string }> = {
   trusted: { icon: ShieldCheck, className: 'text-success', labelKey: 'settings.hooks.trust.trusted', canReview: true, canRevoke: true },
-  untrusted: { icon: ShieldAlert, className: 'text-warning', labelKey: 'settings.hooks.trust.untrusted', canReview: true, canRevoke: false, box: 'rounded-md border border-warning/40 bg-warning/5 p-3' },
+  untrusted: { icon: ShieldAlert, className: 'text-info', labelKey: 'settings.hooks.trust.untrusted', canReview: true, canRevoke: false, box: 'rounded-md border border-info/40 bg-info/5 p-3' },
   // Approved once, changed since (the reference's "stale"): waits for a new review
-  stale: { icon: ShieldAlert, className: 'text-warning', labelKey: 'settings.hooks.trust.stale', canReview: true, canRevoke: true, box: 'rounded-md border border-warning/40 bg-warning/5 p-3' },
-  folder: { icon: ShieldAlert, className: 'text-warning', labelKey: 'settings.hooks.trust.folderNotTrusted', canReview: true, canRevoke: false, box: 'rounded-md border border-warning/40 bg-warning/5 p-3' },
+  stale: { icon: ShieldAlert, className: 'text-info', labelKey: 'settings.hooks.trust.stale', canReview: true, canRevoke: true, box: 'rounded-md border border-info/40 bg-info/5 p-3' },
+  folder: { icon: ShieldAlert, className: 'text-info', labelKey: 'settings.hooks.trust.folderNotTrusted', canReview: true, canRevoke: false, box: 'rounded-md border border-info/40 bg-info/5 p-3' },
   // Set to Never: Review is offered here too (as in the hooks panel), so the choice can be changed in one step
   blocked: { icon: ShieldX, className: 'text-destructive', labelKey: 'settings.hooks.trust.blocked', canReview: true, canRevoke: true, box: 'rounded-md border border-destructive/40 bg-destructive/5 p-3' },
   none: { icon: CircleSlash, className: 'text-tertiary', labelKey: 'settings.hooks.trust.none', canReview: false, canRevoke: false },
@@ -284,7 +284,7 @@ export default function HooksSettingsPage() {
         </div>
         {file && <span className="text-label-sm text-tertiary font-mono break-all">{file.path}</span>}
         {scope === 'project' && settings?.projectHooksAllowed === false && (
-          <div className="border-l-2 border-warning pl-3 text-label-sm text-secondary" data-testid="hooks-policy-disabled">
+          <div className="border-l-2 border-info pl-3 text-label-sm text-secondary" data-testid="hooks-policy-disabled">
             {t('settings.hooks.policyDisabled')}
           </div>
         )}

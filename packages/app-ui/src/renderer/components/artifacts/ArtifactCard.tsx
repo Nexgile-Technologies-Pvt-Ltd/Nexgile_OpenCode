@@ -340,7 +340,7 @@ function SavedArtifactCard({ card, compact }: { card: Extract<TurnArtifactCard, 
           )}
           {leftText && left && (
             <div
-              className="mt-0.5 flex min-w-0 items-center gap-1 text-label-sm text-warning"
+              className="mt-0.5 flex min-w-0 items-center gap-1 text-label-sm text-info"
               title={left.lines.join('\n')}
               data-testid="artifact-card-left"
               data-left-kinds={left.labels.join(' ')}

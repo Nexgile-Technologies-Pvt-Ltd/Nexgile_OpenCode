@@ -62,7 +62,7 @@ function FileChangePreview({ change }: { change: PermissionFileChange }) {
   return (
     <>
       {change.replaces !== undefined && (
-        <p className="mt-2 text-label text-warning" data-permission-replaces>{t('chat.permissionReplacesFile', { count: change.replaces })}</p>
+        <p className="mt-2 text-label text-info" data-permission-replaces>{t('chat.permissionReplacesFile', { count: change.replaces })}</p>
       )}
       {change.lines.length > 0 && (
         <DecisionPreview

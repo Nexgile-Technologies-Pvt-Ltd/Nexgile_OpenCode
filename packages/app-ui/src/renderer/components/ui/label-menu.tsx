@@ -364,7 +364,7 @@ export function InlineLabelMenu({
                       <span className="shrink-0 font-mono text-secondary">#</span>
                       <div className="flex-1 min-w-0 truncate">
                         <span>{provider.label ?? provider.id}</span>
-                        <span className={provider.unavailable ? 'text-warning' : 'text-tertiary'}> · {provider.description}</span>
+                        <span className={provider.unavailable ? 'text-info' : 'text-tertiary'}> · {provider.description}</span>
                       </div>
                     </div>
                   )

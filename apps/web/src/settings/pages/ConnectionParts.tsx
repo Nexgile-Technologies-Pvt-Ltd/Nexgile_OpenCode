@@ -287,7 +287,7 @@ function RelayFindings({ relay, locale }: { relay: KnowledgeRelay; locale: strin
 
 const FINDING_TONE = {
   error: 'border-destructive/40 bg-destructive/5 text-destructive',
-  warning: 'border-info-border bg-info-tint text-info-text',
+  warning: 'border-info/40 bg-info-tint text-info',
   note: 'border-border bg-sunken text-foreground',
 } as const
 
@@ -367,7 +367,7 @@ function ReadersFinding({ connection: c }: { connection: KnowledgeConnection }) 
 export function ExcessQuestion({ kind, excess }: { kind: KnowledgeConnectionKind; excess: Excess }) {
   const { t } = useTranslation()
   return (
-    <div role="alert" className="flex flex-col gap-2 rounded-md border border-info-border bg-info-tint px-3 py-3 text-label-sm text-info-text [overflow-wrap:anywhere]" data-excess-question="">
+    <div role="alert" className="flex flex-col gap-2 rounded-md border border-info/40 bg-info-tint px-3 py-3 text-label-sm text-info [overflow-wrap:anywhere]" data-excess-question="">
       <ExcessWords kind={kind} excess={excess} />
       <p>{t('web.settings.connections.excess.question')}</p>
     </div>

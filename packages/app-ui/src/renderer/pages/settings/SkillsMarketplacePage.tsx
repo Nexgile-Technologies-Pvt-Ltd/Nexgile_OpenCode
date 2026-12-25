@@ -345,7 +345,7 @@ function StatusBanner({ page, offline, onRetry, retrying }: { page: MarketplaceP
         <div
           role="status"
           data-testid="skills-marketplace-rate-limit"
-          className="flex items-start gap-3 rounded-[8px] border border-warning/40 bg-warning/5 px-3 py-2.5 text-label-sm text-secondary"
+          className="flex items-start gap-3 rounded-[8px] border border-info/40 bg-info/5 px-3 py-2.5 text-label-sm text-secondary"
         >
           <div className="min-w-0 flex-1">
             <p className="text-foreground">

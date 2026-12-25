@@ -117,7 +117,7 @@ export function ThreadQuestion({ thread, workspaceId, projectSlug, readOnly }: {
       data-testid="thread-question"
     >
       <div className="flex items-start gap-2">
-        <MessageCircleQuestion className="mt-0.5 size-3.5 shrink-0 text-warning" aria-hidden="true" />
+        <MessageCircleQuestion className="mt-0.5 size-3.5 shrink-0 text-info" aria-hidden="true" />
         <span className="min-w-0 flex-1 whitespace-pre-wrap break-words" data-testid="thread-question-text"><TextWithCode text={question.text} /></span>
       </div>
       {question.suggestions.length > 0 && (

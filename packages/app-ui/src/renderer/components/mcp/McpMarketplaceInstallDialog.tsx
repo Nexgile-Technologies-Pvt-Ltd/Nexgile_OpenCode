@@ -148,7 +148,7 @@ export default function McpMarketplaceInstallDialog({ workspaceId, sessionId, re
               <code className="mt-1.5 block break-all font-mono text-mono-ui text-foreground" data-testid="mcp-marketplace-install-target">
                 {local ? [entry.mcp.command, ...(entry.mcp.args ?? [])].join(' ') : entry.mcp.url}
               </code>
-              <EgressRefusedNotice refused={refused} className="mt-1.5 flex flex-col gap-1 text-label-sm text-warning" />
+              <EgressRefusedNotice refused={refused} className="mt-1.5 flex flex-col gap-1 text-label-sm text-info" />
             </div>
 
             {info.runtime && (
@@ -159,7 +159,7 @@ export default function McpMarketplaceInstallDialog({ workspaceId, sessionId, re
               >
                 {info.runtime.installed
                   ? <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-success" aria-hidden />
-                  : <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-warning" aria-hidden />}
+                  : <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-info" aria-hidden />}
                 <div className="min-w-0">
                   <p className="text-foreground">
                     {info.runtime.runtime === 'remote'
@@ -167,7 +167,7 @@ export default function McpMarketplaceInstallDialog({ workspaceId, sessionId, re
                       : t('mcpMarketplace.install.requires', { runtime: t(RUNTIME_KEYS[info.runtime.runtime]) })}
                   </p>
                   {info.runtime.runtime !== 'remote' && (
-                    <p className={cn('text-label-sm', info.runtime.installed ? 'text-secondary' : 'text-warning')}>
+                    <p className={cn('text-label-sm', info.runtime.installed ? 'text-secondary' : 'text-info')}>
                       {info.runtime.installed && info.runtime.found
                         ? t('mcpMarketplace.install.runtimeFound', { command: info.runtime.found.command, path: info.runtime.found.path })
                         : t('mcpMarketplace.install.runtimeMissing', { commands: info.runtime.commands.join(', ') })}
@@ -180,7 +180,7 @@ export default function McpMarketplaceInstallDialog({ workspaceId, sessionId, re
             {info.findings.length > 0 && (
               <ul className="flex flex-col gap-1" aria-label={t('mcpInstall.findings')}>
                 {info.findings.map((finding, index) => (
-                  <li key={index} className="flex items-start gap-1.5 text-label text-warning">
+                  <li key={index} className="flex items-start gap-1.5 text-label text-info">
                     <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
                     <span>{finding.message}</span>
                   </li>
@@ -222,7 +222,7 @@ export default function McpMarketplaceInstallDialog({ workspaceId, sessionId, re
                 )
               })}
             </fieldset>
-            {installedHere && <p className="text-label text-warning">{t('mcpMarketplace.install.reinstall')}</p>}
+            {installedHere && <p className="text-label text-info">{t('mcpMarketplace.install.reinstall')}</p>}
 
             {inputs.length > 0 && (
               <section className="flex flex-col gap-2" aria-label={t('mcpMarketplace.install.credentials')} data-testid="mcp-marketplace-credentials">

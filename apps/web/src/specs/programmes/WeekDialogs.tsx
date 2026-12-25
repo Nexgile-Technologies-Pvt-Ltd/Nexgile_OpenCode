@@ -31,7 +31,7 @@ export function UnknownNumbers({ numbers }: { numbers: readonly string[] }) {
   const { t } = useTranslation()
   if (numbers.length === 0) return null
   return (
-    <div className="flex flex-col gap-1 rounded-md border border-warning/50 bg-warning/10 px-3 py-2 text-label-sm" data-week-unknown-numbers={numbers.length}>
+    <div className="flex flex-col gap-1 rounded-md border border-info/50 bg-info/10 px-3 py-2 text-label-sm" data-week-unknown-numbers={numbers.length}>
       <p>{t('specs.programmes.weeks.unknownNumbers')}</p>
       <p className="font-medium wrap-anywhere">{numbers.join(', ')}</p>
     </div>

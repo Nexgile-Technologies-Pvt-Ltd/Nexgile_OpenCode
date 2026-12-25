@@ -394,7 +394,7 @@ export default function ModesSettingsPage() {
       actions={<HeaderMenu route={routes.view.settings('modes')} />}
     >
       {listing && !listing.folderTrusted && (
-        <p className="m-0 rounded-[8px] border border-warning/30 bg-warning/5 px-3 py-2 text-label-sm text-warning" data-testid="modes-folder-untrusted">
+        <p className="m-0 rounded-[8px] border border-info/30 bg-info/5 px-3 py-2 text-label-sm text-info" data-testid="modes-folder-untrusted">
           {t('prompts.modes.folderUntrusted')}
         </p>
       )}
@@ -405,7 +405,7 @@ export default function ModesSettingsPage() {
       ))}
       {/* Mode files read with a problem (MSH-06): an unknown key, a skipped mode, a model ignored in an untrusted folder */}
       {(listing?.warnings ?? []).map(warning => (
-        <p key={warning} className="m-0 rounded-[8px] border border-warning/30 bg-warning/5 px-3 py-2 text-label-sm text-warning [overflow-wrap:anywhere]" data-testid="modes-warning">
+        <p key={warning} className="m-0 rounded-[8px] border border-info/30 bg-info/5 px-3 py-2 text-label-sm text-info [overflow-wrap:anywhere]" data-testid="modes-warning">
           {warning}
         </p>
       ))}

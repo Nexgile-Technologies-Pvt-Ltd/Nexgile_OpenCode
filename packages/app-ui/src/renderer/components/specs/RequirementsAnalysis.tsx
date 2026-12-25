@@ -77,7 +77,7 @@ export function RequirementsAnalysis({ markdown, onAnalyzeWithAgent, busy }: Req
                 <ul className="space-y-2">
                   {analysis.findings.filter(f => f.category === category).map(finding => (
                     <li key={finding.id} className="flex gap-3 text-sm" data-finding={finding.id} data-criterion={finding.criterionId ?? ''}>
-                      <span className={cn('w-10 shrink-0 font-medium tabular-nums', finding.severity === 'error' ? 'text-destructive' : finding.severity === 'warning' ? 'text-warning' : 'text-tertiary')}>
+                      <span className={cn('w-10 shrink-0 font-medium tabular-nums', finding.severity === 'error' ? 'text-destructive' : finding.severity === 'warning' ? 'text-info' : 'text-tertiary')}>
                         {finding.criterionId ?? (finding.requirementId ? `R${finding.requirementId}` : '')}
                       </span>
                       <span className="min-w-0 flex-1 space-y-0.5">

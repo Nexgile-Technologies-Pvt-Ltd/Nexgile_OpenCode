@@ -49,7 +49,7 @@ export function UrgentFixesView({ orgSlug, projectKey, list, head, filter, onFil
   const column = 'px-3 py-2 text-left font-medium text-foreground/70'
   return (
     <div className="flex min-w-0 flex-col gap-4">
-      {head?.blocked && <p className="rounded-md border border-warning/50 bg-warning/10 px-3 py-2 text-label-sm" data-urgent-blocked="">{t('specs.urgentFixes.blocked', { count: head.counts.open })}</p>}
+      {head?.blocked && <p className="rounded-md border border-info/50 bg-info/10 px-3 py-2 text-label-sm" data-urgent-blocked="">{t('specs.urgentFixes.blocked', { count: head.counts.open })}</p>}
       <div className="flex min-w-0 flex-wrap items-end justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-1">
           <label htmlFor={`${id}-show`} className="text-label-sm font-medium">{t('specs.urgentFixes.list.show')}</label>

@@ -15,7 +15,7 @@ const L = AI_TEST_LIMITS
 const SEARCH_SETTLE_MS = 300
 const LOOK: Readonly<Record<NonNullable<AiTestCase['outcome']>, readonly [mark: string, tone: string]>> = {
   right: ['✓', 'border-success/50 bg-success/10'],
-  wrong: ['✕', 'border-warning/50 bg-warning/10'],
+  wrong: ['✕', 'border-info/50 bg-info/10'],
   dangerous: ['!', 'border-destructive/50 bg-destructive/10'],
 }
 const FILTERS: Readonly<Record<CasesFilter, string>> = { all: 'specs.ai.sets.filter.all', not_right: 'specs.ai.sets.filter.notRight', worse: 'specs.ai.sets.filter.worse' }

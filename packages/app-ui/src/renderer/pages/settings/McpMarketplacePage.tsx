@@ -232,7 +232,7 @@ function MarketplaceRow({ item, workspaceId, onInstall, onShowInstalled, onChang
           {needsCredentials(entry) && (
             <>
               <span aria-hidden>·</span>
-              <span className="inline-flex items-center gap-1 text-warning" data-testid="mcp-marketplace-needs-credentials">
+              <span className="inline-flex items-center gap-1 text-info" data-testid="mcp-marketplace-needs-credentials">
                 <KeyRound className="size-3" aria-hidden />
                 {t('mcpMarketplace.needsCredentials')}
               </span>
@@ -334,8 +334,8 @@ function InstalledRow({ item, workspaceId, onChanged }: { item: McpInstalledItem
           ].filter(Boolean).join(' · ')}
         </p>
         <p className="mt-0.5 truncate font-mono text-caption text-tertiary" title={install.configPath} data-testid="mcp-installed-path">{install.configPath}</p>
-        {item.error && <p className="mt-0.5 text-caption text-warning">{t('mcpMarketplace.installed.checkFailed', { error: item.error })}</p>}
-        {item.notInCatalog && <p className="mt-0.5 text-caption text-warning" data-testid="mcp-installed-not-in-catalog">{t('mcpMarketplace.install.notFound')}</p>}
+        {item.error && <p className="mt-0.5 text-caption text-info">{t('mcpMarketplace.installed.checkFailed', { error: item.error })}</p>}
+        {item.notInCatalog && <p className="mt-0.5 text-caption text-info" data-testid="mcp-installed-not-in-catalog">{t('mcpMarketplace.install.notFound')}</p>}
       </div>
       <div className="flex shrink-0 items-center gap-2">
         {busy && <Spinner className="text-sm" />}

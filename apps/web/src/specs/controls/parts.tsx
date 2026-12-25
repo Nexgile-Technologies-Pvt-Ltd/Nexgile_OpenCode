@@ -9,8 +9,8 @@ import { CONTROL_REASON_KEYS, CONTROL_STATE_KEYS, testedOf, testsOf } from './mo
 
 const LOOKS: Readonly<Record<ControlState, string>> = {
   covered_proved: 'border-success/40 text-success',
-  covered_no_proof: 'border-info-border text-info-text',
-  proof_too_old: 'border-info-border text-info-text',
+  covered_no_proof: 'border-info/40 text-info',
+  proof_too_old: 'border-info/40 text-info',
   not_covered: 'border-destructive/40 text-destructive',
   not_relevant: 'border-border text-foreground/70',
 }

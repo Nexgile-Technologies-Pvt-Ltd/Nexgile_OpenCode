@@ -45,7 +45,7 @@ export function FileLabels({ file, busy, locale, load, onSet }: FileLabelsProps)
         {labels && (
           <ul className="flex min-w-0 flex-wrap items-center gap-1" aria-label={t('specs.knowledge.labels.ofFile')}>
             {labels.labels.map((label) => (
-              <li key={label.id} className="min-w-0 wrap-anywhere rounded-full border border-warning/40 px-2 py-0.5" dir="auto" data-knowledge-file-label={label.from}>{labelName(label.name, t)}</li>
+              <li key={label.id} className="min-w-0 wrap-anywhere rounded-full border border-info/40 px-2 py-0.5" dir="auto" data-knowledge-file-label={label.from}>{labelName(label.name, t)}</li>
             ))}
           </ul>
         )}

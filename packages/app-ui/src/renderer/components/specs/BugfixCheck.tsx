@@ -51,7 +51,7 @@ export function BugfixCheck({ markdown }: { markdown: string }) {
             )
           })}
           {warnings.map(w => (
-            <li key={`w-${w.section}`} className="px-4 py-2.5 text-sm text-warning" data-bugfix-warning={w.section}>
+            <li key={`w-${w.section}`} className="px-4 py-2.5 text-sm text-info" data-bugfix-warning={w.section}>
               {w.message}
             </li>
           ))}

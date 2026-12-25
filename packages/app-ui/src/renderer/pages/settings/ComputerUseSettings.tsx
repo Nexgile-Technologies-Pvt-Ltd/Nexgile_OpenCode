@@ -126,7 +126,7 @@ export function ComputerUseSettings() {
                   </>
                 ) : (
                   <>
-                    <TriangleAlert className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
+                    <TriangleAlert className="mt-0.5 size-4 shrink-0 text-info" aria-hidden />
                     <span className="min-w-0 flex-1 text-foreground">
                       {t('settings.computerUse.statusUnavailable', { reason: status.reason ?? '' })}
                     </span>
@@ -166,7 +166,7 @@ export function ComputerUseSettings() {
                 <p className="text-label-sm text-tertiary">{t('settings.computerUse.allowedAppsEmpty')}</p>
               )}
               {allowedButBlocked.length > 0 && (
-                <p className="mt-2 text-label-sm text-warning">
+                <p className="mt-2 text-label-sm text-info">
                   {t('settings.computerUse.allowedButBlocked', { apps: allowedButBlocked.join(', ') })}
                 </p>
               )}

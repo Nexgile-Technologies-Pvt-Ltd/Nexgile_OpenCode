@@ -729,7 +729,7 @@ function BeforeYouStart({
               {t(githubReadyKey(gh.check, inCloud))}
             </div>
           ) : (
-            <div className="flex items-start gap-2 text-label-sm text-warning" data-gh-state={gh.check.problem}>
+            <div className="flex items-start gap-2 text-label-sm text-info" data-gh-state={gh.check.problem}>
               <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
               <span className="min-w-0">
                 {t(githubProblemKey(gh.check, inCloud))}
@@ -755,7 +755,7 @@ export function FolderChecks({ check, refusal }: { check: ProjectFolderCheck; re
         </li>
       )}
       {check.problems.map(problem => (
-        <li key={problem.code} className={cn('flex items-start gap-2 text-label-sm', check.readable ? 'text-warning' : 'text-destructive')}>
+        <li key={problem.code} className={cn('flex items-start gap-2 text-label-sm', check.readable ? 'text-info' : 'text-destructive')}>
           <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
           <span className="min-w-0">
             {t(`newProject.problem.${problem.code}`)}
@@ -764,7 +764,7 @@ export function FolderChecks({ check, refusal }: { check: ProjectFolderCheck; re
         </li>
       ))}
       {check.readable && refusal && (
-        <li className="flex items-start gap-2 text-label-sm text-warning">
+        <li className="flex items-start gap-2 text-label-sm text-info">
           <AlertTriangle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
           <span className="min-w-0">{t('newProject.problem.never-trusted', { reason: refusal })}</span>
         </li>

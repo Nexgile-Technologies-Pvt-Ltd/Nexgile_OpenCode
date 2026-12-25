@@ -25,7 +25,7 @@ const levelOf = (scan: SkillScanSummary | undefined, level: SkillsPolicyScanLeve
 /** Colour pairs with the severity word, never stands in for it */
 const SEVERITY_CLASS: Record<SkillScanSeverity, string> = {
   high: 'text-destructive',
-  medium: 'text-warning',
+  medium: 'text-info',
   low: 'text-tertiary',
 }
 
@@ -40,7 +40,7 @@ function FindingRow({ finding, showNew }: { finding: SkillScanFinding; showNew: 
       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
         <span className={cn('font-semibold', SEVERITY_CLASS[finding.severity])}>{t(`${S}.severity.${finding.severity}`)}</span>
         {showNew && finding.isNew && (
-          <span className="rounded border border-warning px-1 text-[10px] text-warning" data-testid="skill-scan-new">{t(`${S}.new`)}</span>
+          <span className="rounded border border-info px-1 text-[10px] text-info" data-testid="skill-scan-new">{t(`${S}.new`)}</span>
         )}
         <code className="break-all">{finding.line > 0 ? `${finding.file}:${finding.line}` : finding.file}</code>
       </div>

@@ -117,7 +117,7 @@ export function HeldTextsView({ texts, isPage = false, busy, problem, onDecide }
     )
   }
   return (
-    <section aria-labelledby={`${id}-title`} className="flex min-w-0 flex-col gap-2 rounded-md border border-warning/50 p-2 text-label-sm sm:p-3" data-held-texts={texts.length}>
+    <section aria-labelledby={`${id}-title`} className="flex min-w-0 flex-col gap-2 rounded-md border border-info/50 p-2 text-label-sm sm:p-3" data-held-texts={texts.length}>
       <h3 id={`${id}-title`} className="font-semibold">{t('specs.restricted.waiting.count', { count: texts.length, n: formatNumber(texts.length, { locale: i18n.language || 'en' }) })}</h3>
       <p className="text-foreground/70">{t('specs.restricted.waiting.hint')}</p>
       <ul className="flex min-w-0 flex-col gap-2">

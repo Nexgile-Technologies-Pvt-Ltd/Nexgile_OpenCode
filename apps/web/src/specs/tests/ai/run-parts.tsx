@@ -18,7 +18,7 @@ const NUMBER = `${CELL} whitespace-nowrap tabular-nums`
 const VERDICT_LOOK: Readonly<Record<AiVerdict, readonly [mark: string, tone: string]>> = {
   reached: ['✓', 'border-success/50 bg-success/10'],
   missed: ['✕', 'border-destructive/50 bg-destructive/10'],
-  too_few: ['■', 'border-warning/50 bg-warning/10'],
+  too_few: ['■', 'border-info/50 bg-info/10'],
   unknown: ['○', 'border-dashed border-border'],
 }
 const CHANGE_LOOK: Readonly<Record<AiGroupChange, readonly [mark: string, tone: string]>> = {

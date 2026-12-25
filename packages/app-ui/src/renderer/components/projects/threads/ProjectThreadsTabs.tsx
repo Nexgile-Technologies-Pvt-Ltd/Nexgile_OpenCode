@@ -309,7 +309,7 @@ export function ProjectChatColumn({ workspaceId, projectSlug, projectName, goal,
           {/* THR-09: one turn over 5 minutes: Restart (Project settings > General has it too). */}
           {state.coordinatorSilent && (
             <div className="flex flex-wrap items-center gap-2 rounded-md px-3 py-2 text-label inset-ring inset-ring-border" role="status" data-testid="project-chat-silent">
-              <AlertTriangle className="size-4 shrink-0 text-warning" aria-hidden="true" />
+              <AlertTriangle className="size-4 shrink-0 text-info" aria-hidden="true" />
               <span className="flex-1">{t('threads.chat.silent')}</span>
               <Button size="sm" variant="secondary" onClick={() => void restart()} data-testid="project-chat-restart">
                 <RotateCcw className="size-3.5" aria-hidden="true" />
@@ -663,7 +663,7 @@ function UpdateFromBaseLine({ entry, thread }: { entry: Extract<ProjectChatEntry
   const warn = !updateFromBaseWentWell(entry.outcome)
   return (
     <li className="flex items-start gap-2 px-1 py-1 text-label text-secondary" data-chat-kind="update-from-base" data-outcome={entry.outcome}>
-      {warn ? <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden="true" /> : <GitMerge className="mt-0.5 size-4 shrink-0" aria-hidden="true" />}
+      {warn ? <AlertTriangle className="mt-0.5 size-4 shrink-0 text-info" aria-hidden="true" /> : <GitMerge className="mt-0.5 size-4 shrink-0" aria-hidden="true" />}
       <span>{text}</span>
     </li>
   )
@@ -738,7 +738,7 @@ function ThreadReportItem({ entry, workspaceId, projectSlug }: {
         {/* #343-#345: what the app itself found of the report, never folded away. */}
         {report.appChecks?.map(check => (
           <div key={check.kind} className="flex items-start gap-1.5 text-label-sm" data-testid="thread-report-app-check" data-kind={check.kind}>
-            <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-warning" aria-hidden="true" />
+            <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-info" aria-hidden="true" />
             <div className="min-w-0 break-words">
               <span className="font-medium">{t(APP_CHECK_LABEL_KEYS[check.kind])}</span>
               {report.reportedOutcome && check.kind === 'not_verified' && (

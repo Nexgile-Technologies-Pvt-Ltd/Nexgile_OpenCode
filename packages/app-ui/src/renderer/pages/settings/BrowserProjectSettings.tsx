@@ -121,7 +121,7 @@ export function BrowserProjectFileCard({ project }: { project: ProjectFile }) {
         label={t('settings.browser.sites.projectFile')}
         description={info.path}
       >
-        <span role="status" aria-label={t('settings.browser.sites.projectFile')} className={cn('block max-w-80 text-label-sm @min-[449px]/panel:text-right', info.state === 'trusted' ? 'font-medium text-success' : needsApproval ? 'font-medium text-warning' : 'text-secondary')}>
+        <span role="status" aria-label={t('settings.browser.sites.projectFile')} className={cn('block max-w-80 text-label-sm @min-[449px]/panel:text-right', info.state === 'trusted' ? 'font-medium text-success' : needsApproval ? 'font-medium text-info' : 'text-secondary')}>
           {t(projectFileStateKey(info.state, mayApprove))}
         </span>
       </SettingsRow>
@@ -147,7 +147,7 @@ export function BrowserProjectFileCard({ project }: { project: ProjectFile }) {
             </ul>
           )}
           {info.warnings.length > 0 && (
-            <ul className="list-disc pl-4 text-warning">
+            <ul className="list-disc pl-4 text-info">
               {info.warnings.map(warning => <li key={warning}>{warning}</li>)}
             </ul>
           )}

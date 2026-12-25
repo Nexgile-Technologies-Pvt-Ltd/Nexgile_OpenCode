@@ -177,7 +177,7 @@ export function PrWatchLine({ entry, thread }: { entry: Extract<ProjectChatEntry
   const warn = entry.news === 'conflict' || entry.news === 'merge_failed' || entry.news === 'repair_stopped' || entry.news === 'closed'
   return (
     <li className="ml-4 flex items-start gap-2 px-1 py-1 text-label text-secondary" data-chat-kind="pr-watch" data-thread-id={entry.threadId} data-pr-news={entry.news} data-pr-number={entry.number}>
-      {warn ? <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden="true" /> : <GitMerge className="mt-0.5 size-4 shrink-0" aria-hidden="true" />}
+      {warn ? <AlertTriangle className="mt-0.5 size-4 shrink-0 text-info" aria-hidden="true" /> : <GitMerge className="mt-0.5 size-4 shrink-0" aria-hidden="true" />}
       <span>
         {prNewsText(entry, thread, t)}
         {repoName && <span className="text-tertiary" data-testid="pr-watch-repo"> · {repoName}</span>}

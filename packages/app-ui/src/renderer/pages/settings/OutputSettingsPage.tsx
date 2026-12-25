@@ -48,7 +48,7 @@ export const meta: DetailsPageMeta = {
 const LEVEL_CLASS: Record<OutputLogEntry['level'], string> = {
   debug: 'text-tertiary',
   info: 'text-secondary',
-  warn: 'text-warning',
+  warn: 'text-info',
   error: 'text-destructive',
 }
 

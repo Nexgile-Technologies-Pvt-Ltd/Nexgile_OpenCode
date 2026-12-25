@@ -25,7 +25,7 @@ export function ThreadWaitsLine({ thread, threads, ways }: { thread: ThreadRecor
   // One it waits for is Blocked: it waits on the person's answer there.
   const blocked = line.key === 'threads.waits.waitsForBlocked'
   return (
-    <span className={`flex min-w-0 gap-1 text-label-sm ${ways ? 'items-start' : 'items-center'} ${failed ? 'text-destructive' : blocked ? 'text-warning' : 'text-tertiary'}`} data-testid="thread-waits" data-wait-failed={failed ? 'true' : undefined} data-wait-blocked={blocked ? 'true' : undefined}>
+    <span className={`flex min-w-0 gap-1 text-label-sm ${ways ? 'items-start' : 'items-center'} ${failed ? 'text-destructive' : blocked ? 'text-info' : 'text-tertiary'}`} data-testid="thread-waits" data-wait-failed={failed ? 'true' : undefined} data-wait-blocked={blocked ? 'true' : undefined}>
       <Hourglass className={`size-3 shrink-0 ${ways ? 'mt-0.5' : ''}`} aria-hidden="true" />
       <span className={ways ? 'min-w-0 break-words' : 'truncate'}>
         {failed ? t(line.key, { title: line.title, why: line.why }) : t(line.key, { titles: line.titles })}
@@ -59,7 +59,7 @@ export function ThreadBudgetLine({ thread, workspaceId, projectSlug }: { thread:
       </span>
       {budget.ask && (
         <div className="flex flex-wrap items-center gap-2 rounded-md bg-fill-hover px-2.5 py-2 text-label" data-testid="thread-budget-ask">
-          <Clock className="size-3.5 shrink-0 text-warning" aria-hidden="true" />
+          <Clock className="size-3.5 shrink-0 text-info" aria-hidden="true" />
           <span className="min-w-0 flex-1">{t('threads.budget.ask', { more: usd(budget.base), budget: usd(budget.usd) })}</span>
           <Button size="sm" variant="secondary" disabled={busy} onClick={() => void answer(true)} data-testid="thread-budget-approve">{t('threads.budget.approve')}</Button>
           <Button size="sm" variant="ghost" disabled={busy} onClick={() => void answer(false)} data-testid="thread-budget-deny">{t('threads.budget.deny')}</Button>

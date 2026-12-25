@@ -184,8 +184,8 @@ function waitReason(thread: ThreadRecord): string | undefined {
 const STATE_ICONS: Record<ThreadState, { icon: React.ComponentType<{ className?: string }>; className: string }> = {
   working: { icon: StarSpinner, className: 'text-accent' },
   queued: { icon: CircleDashed, className: 'text-tertiary' },
-  needs_you: { icon: CircleAlert, className: 'text-warning' },
-  blocked: { icon: CircleAlert, className: 'text-warning' },
+  needs_you: { icon: CircleAlert, className: 'text-info' },
+  blocked: { icon: CircleAlert, className: 'text-info' },
   failed: { icon: CircleX, className: 'text-destructive' },
   stopped: { icon: CirclePause, className: 'text-secondary' },
   finished: { icon: CircleCheck, className: 'text-success' },

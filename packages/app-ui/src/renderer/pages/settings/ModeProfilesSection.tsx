@@ -70,7 +70,7 @@ export function ModeProfilesSection({ workspaceId, connections }: ModeProfilesSe
         />
       </SettingsCard>
       {locked && (
-        <p className="mt-2 flex items-start gap-1.5 text-label-sm text-warning" data-mode-profiles-locked>
+        <p className="mt-2 flex items-start gap-1.5 text-label-sm text-info" data-mode-profiles-locked>
           <Lock className="mt-0.5 size-3.5 shrink-0" aria-hidden />
           {t('settings.ai.modeProfiles.locked')}
         </p>

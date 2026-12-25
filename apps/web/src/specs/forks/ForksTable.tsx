@@ -18,7 +18,7 @@ import { notesOf, rowsShown, SHOW_WORDS, SHOWS, VERDICT_WORDS, verdictOf, type S
 const TONE: Readonly<Record<ForkVerdict, string>> = {
   same: '',
   different: 'border-accent/50 bg-accent/10 font-medium',
-  missing: 'border-warning/50 bg-warning/10 font-medium',
+  missing: 'border-info/50 bg-info/10 font-medium',
   only: 'border-info/50 bg-info-tint font-medium',
   unknown: 'border-dashed',
 }

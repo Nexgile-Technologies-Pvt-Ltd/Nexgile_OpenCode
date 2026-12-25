@@ -76,7 +76,7 @@ export function CheckpointChangeList({ changes }: { changes: readonly Checkpoint
                 {actionLabel(change.action)}
               </span>
             </div>
-            {change.changedSince && <p className="text-label-sm text-warning" data-checkpoint-changed-since>{t("chat.checkpoint.changedSince")}</p>}
+            {change.changedSince && <p className="text-label-sm text-info" data-checkpoint-changed-since>{t("chat.checkpoint.changedSince")}</p>}
           </li>
         ))}
       </ul>

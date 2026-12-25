@@ -98,7 +98,7 @@ function Servers({ choices, fields }: { choices: ServerChoices; fields: FormFiel
 function ServerProblem({ server, locale }: { server: ServerChoice; locale: string }) {
   const { t } = useTranslation()
   const problem = relayProblem({ problem: server.relayIsAway ? 'relay_away' : server.problem, lastSeenAt: server.lastSeenAt }, locale, Date.now())
-  return problem && <span className="text-info-text" data-relay-server-problem="">{t(problem.key, problem.values)}</span>
+  return problem && <span className="text-info" data-relay-server-problem="">{t(problem.key, problem.values)}</span>
 }
 
 /** Why there is nothing to choose, and where that is changed. */

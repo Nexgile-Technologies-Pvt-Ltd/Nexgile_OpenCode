@@ -189,7 +189,7 @@ export function ThreadCardChecks({ workspaceId, projectSlug, thread, folded = fa
             ? <ShieldCheck className="mt-0.5 size-3.5 shrink-0 text-success" aria-hidden="true" />
             : verify.key === 'threads.verify.unchecked'
               ? <ShieldQuestion className="mt-0.5 size-3.5 shrink-0 text-tertiary" aria-hidden="true" />
-              : <ShieldAlert className="mt-0.5 size-3.5 shrink-0 text-warning" aria-hidden="true" />}
+              : <ShieldAlert className="mt-0.5 size-3.5 shrink-0 text-info" aria-hidden="true" />}
           <span className="whitespace-pre-wrap break-words">{t(verify.key, verify.values)}</span>
         </div>
       )}

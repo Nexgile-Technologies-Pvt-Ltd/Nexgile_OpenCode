@@ -305,7 +305,7 @@ function AddRegistry({ onAdded }: { onAdded: (view: CatalogSettingsView) => void
           {t('settings.directory.addRegistryButton')}
         </Button>
       </div>
-      <EgressRefusedNotice refused={refused} className="flex flex-col gap-1 text-label-sm text-warning" />
+      <EgressRefusedNotice refused={refused} className="flex flex-col gap-1 text-label-sm text-info" />
     </div>
   )
 }
@@ -462,7 +462,7 @@ function AddMarketplace({ onAdded }: { onAdded: (view: MarketplacesView) => void
           {t('settings.directory.addMarketplaceFailed', { error })}
         </p>
       )}
-      <EgressRefusedNotice refused={refused} className="flex flex-col gap-1 text-label-sm text-warning" />
+      <EgressRefusedNotice refused={refused} className="flex flex-col gap-1 text-label-sm text-info" />
     </div>
   )
 }

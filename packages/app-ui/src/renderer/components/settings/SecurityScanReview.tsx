@@ -34,7 +34,7 @@ const SEVERITY_ORDER: ScanSeverity[] = ['critical', 'high', 'medium', 'low', 'in
 const SEVERITY_TEXT: Record<ScanSeverity, string> = {
   critical: 'text-destructive',
   high: 'text-destructive',
-  medium: 'text-warning',
+  medium: 'text-info',
   low: 'text-secondary',
   info: 'text-tertiary',
 }
@@ -135,7 +135,7 @@ export function SecurityReviewDialog({ open, report, blockedByPolicy, mode = 'in
       <DialogContent className="sm:max-w-[640px]">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <ShieldAlert className={cn('size-5', critical ? 'text-destructive' : 'text-warning')} aria-hidden />
+            <ShieldAlert className={cn('size-5', critical ? 'text-destructive' : 'text-info')} aria-hidden />
             {t('settings.plugins.securityReviewTitle')}
           </DialogTitle>
           <DialogDescription>

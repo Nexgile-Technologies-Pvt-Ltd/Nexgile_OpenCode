@@ -258,7 +258,7 @@ export function WorkItemDetail({
                 <FolderGit2 className="size-3.5 shrink-0 text-tertiary" />
                 <span className="font-medium">{target.projectName}</span>
                 <span className="min-w-0 truncate font-mono text-label-sm text-tertiary">{target.folder}</span>
-                {!target.trusted && <span className="text-label-sm text-warning">{t('specs.workItems.desktop.notTrusted')}</span>}
+                {!target.trusted && <span className="text-label-sm text-info">{t('specs.workItems.desktop.notTrusted')}</span>}
               </li>
             ))}
           </ul>

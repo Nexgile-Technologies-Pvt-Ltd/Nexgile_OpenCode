@@ -37,7 +37,7 @@ export function ThreadSetupLine({ thread, onAction, className = 'px-3 pb-2' }: {
   return (
     <div className={cn('space-y-1.5 text-label-sm', className)} data-testid="thread-setup-failed">
       <div className="flex items-center gap-2 text-secondary">
-        <AlertTriangle className="size-3.5 shrink-0 text-warning" aria-hidden="true" />
+        <AlertTriangle className="size-3.5 shrink-0 text-info" aria-hidden="true" />
         <span>{t(setup.state === 'timed_out' ? 'threads.card.setupTimedOut' : 'threads.card.setupFailed')}</span>
       </div>
       {setup.output && (

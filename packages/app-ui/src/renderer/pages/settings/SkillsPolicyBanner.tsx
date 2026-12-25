@@ -73,8 +73,8 @@ export function SkillsPolicyBanner({ policy }: { policy: SkillsPolicySummary | u
 
   if (policy.failedClosed !== undefined) {
     return (
-      <div role="alert" data-testid="skills-policy-banner" data-state="failed-closed" className="flex items-start gap-2 rounded-[8px] border border-warning/40 bg-warning/5 p-2.5 text-label-sm">
-        <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-warning" aria-hidden />
+      <div role="alert" data-testid="skills-policy-banner" data-state="failed-closed" className="flex items-start gap-2 rounded-[8px] border border-info/40 bg-info/5 p-2.5 text-label-sm">
+        <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-info" aria-hidden />
         <div className="flex min-w-0 flex-col gap-1">
           <span>{t(`${K}.failedClosed`, { reason: policy.failedClosed })}</span>
           {fileLine}
@@ -124,7 +124,7 @@ export function SkillsPolicyBanner({ policy }: { policy: SkillsPolicySummary | u
           </div>
         )}
         {policy.missingRequired.length > 0 && (
-          <span className="text-warning">{t(`${K}.missingRequired`, { names: policy.missingRequired.join(', ') })}</span>
+          <span className="text-info">{t(`${K}.missingRequired`, { names: policy.missingRequired.join(', ') })}</span>
         )}
         {fileLine}
       </div>

@@ -1146,7 +1146,7 @@ function DocumentFormattedMarkdownOverlayPlayground({
     <div className="p-8">
       <button
         onClick={() => setIsOpen(true)}
-        className="px-4 py-2 bg-accent text-accent-foreground rounded-lg text-sm font-medium hover:bg-accent/90"
+        className="px-4 py-2 bg-accent-solid text-on-accent rounded-lg text-sm font-medium hover:bg-accent/90"
       >
         Open Document Overlay
       </button>
@@ -1858,7 +1858,7 @@ function DataTableOverlayPlayground({
     <div className="p-8">
       <button
         onClick={() => setIsOpen(true)}
-        className="px-4 py-2 bg-accent text-accent-foreground rounded-lg text-sm font-medium hover:bg-accent/90"
+        className="px-4 py-2 bg-accent-solid text-on-accent rounded-lg text-sm font-medium hover:bg-accent/90"
       >
         Open Data Table
       </button>

@@ -157,7 +157,7 @@ export function WorkItemRun({
       {(queued || run?.pending?.prUrl || run?.pending?.commentNotSent) && (
         <div className="flex flex-wrap items-center gap-2">
           {run?.pending?.commentNotSent && (
-            <span className="flex items-center gap-1.5 text-label text-warning" data-testid="work-item-comment-not-sent">
+            <span className="flex items-center gap-1.5 text-label text-info" data-testid="work-item-comment-not-sent">
               <MessageSquareWarning className="size-3.5" /> {t('specs.workItems.desktop.commentNotSent')}
             </span>
           )}

@@ -29,7 +29,7 @@ export function WaitingChildApprovals({ sessionId }: { sessionId: string }) {
         <button key={meta.id} type="button"
           onClick={() => navigate(routes.view.allSessions(meta.id))}
           className="flex min-w-0 items-center gap-2 rounded-lg border border-border bg-background px-3 py-2 text-left text-label hover:bg-fill-hover">
-          <CircleAlert aria-hidden className="size-4 shrink-0 text-info-text" />
+          <CircleAlert aria-hidden className="size-4 shrink-0 text-info" />
           <span className="shrink-0">{t('chat.waiting')}</span>
           <span className="truncate">{getSessionTitle(meta)}</span>
         </button>
@@ -185,7 +185,7 @@ function WaitingSessionCards({ excludeSessionId }: { excludeSessionId?: string }
           onClick={() => navigate(routes.view.allSessions(meta.id))}
           className="pointer-events-auto flex h-[52px] w-[min(400px,100%)] items-center gap-1.5 rounded-xl border border-border bg-background px-4 text-left text-[15px] text-foreground transition-[background-color] duration-micro hover:bg-fill-hover"
         >
-          <span className="shrink-0 text-info-text">{t('chat.waiting')}</span>
+          <span className="shrink-0 text-info">{t('chat.waiting')}</span>
           <span className="min-w-0 truncate">{getSessionTitle(meta)}</span>
         </button>
       ))}

@@ -135,7 +135,7 @@ function CommandRow({ file, files, onDelete }: { file: CommandFileInfo; files: r
         </div>
         {file.description && <div className="mt-1 line-clamp-3 text-caption text-muted-foreground">{file.description}</div>}
         <div className="mt-0.5 truncate text-caption text-muted-foreground/80 [overflow-wrap:anywhere]">{file.displayPath}</div>
-        {note && <div className="mt-1 text-caption text-warning" data-testid="unused-command-note">{note}</div>}
+        {note && <div className="mt-1 text-caption text-info" data-testid="unused-command-note">{note}</div>}
       </div>
       <div className="flex shrink-0 items-center gap-1">
         <Button variant="ghost" size="icon-sm" aria-label={t('settings.slashCommands.editCommand')} title={t('settings.slashCommands.editCommand')}
@@ -194,7 +194,7 @@ function BuiltInCommands({ files }: { files: readonly CommandFileInfo[] }) {
               <div className="font-medium text-label">/{row.name}</div>
               <div className="mt-0.5 text-caption text-muted-foreground">{row.description}</div>
               {'replaced' in row && row.replaced && (
-                <div className="mt-0.5 text-caption text-warning">{t('settings.slashCommands.builtInReplaced', { path: row.replaced.displayPath })}</div>
+                <div className="mt-0.5 text-caption text-info">{t('settings.slashCommands.builtInReplaced', { path: row.replaced.displayPath })}</div>
               )}
             </div>
           ))}
@@ -444,7 +444,7 @@ export default function SlashCommandsSettingsPage() {
       </SettingsSection>
 
       {hasFolder && view && !view.folderTrusted && (
-        <p className="m-0 rounded-[8px] border border-warning/30 bg-warning/5 px-3 py-2 text-label-sm text-warning" data-testid="slash-commands-folder-untrusted">
+        <p className="m-0 rounded-[8px] border border-info/30 bg-info/5 px-3 py-2 text-label-sm text-info" data-testid="slash-commands-folder-untrusted">
           {t('settings.slashCommands.folderUntrusted')}
         </p>
       )}

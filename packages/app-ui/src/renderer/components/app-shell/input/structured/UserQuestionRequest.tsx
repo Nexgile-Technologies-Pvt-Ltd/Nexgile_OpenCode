@@ -175,11 +175,11 @@ function SpecCheckpointSummary({ spec, title }: { spec: SpecCheckpointCard; titl
           </Button>
         )}
       </div>
-      {spec.returned && <span className="text-label-sm text-warning" data-spec-checkpoint-returned>{t('chat.specCheckpoint.returned')}</span>}
+      {spec.returned && <span className="text-label-sm text-info" data-spec-checkpoint-returned>{t('chat.specCheckpoint.returned')}</span>}
       {counts.length > 0 && <span className="text-label-sm text-secondary" data-spec-checkpoint-counts>{counts.join(' · ')}</span>}
       {spec.warnings.length > 0 && (
         <div className="mt-1 flex flex-col gap-1 text-label-sm" data-spec-checkpoint-warnings>
-          <span className="flex items-center gap-1.5 font-medium text-warning">
+          <span className="flex items-center gap-1.5 font-medium text-info">
             <TriangleAlert className="size-3.5 shrink-0" aria-hidden />
             {t('chat.specCheckpoint.warnings', { count: spec.warnings.length + more })}
           </span>

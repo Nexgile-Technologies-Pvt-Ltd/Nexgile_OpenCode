@@ -74,7 +74,7 @@ function statusDotClass(status: McpServerStatus): string {
     case 'connected': return 'bg-success'
     case 'cached': return 'bg-info'
     case 'connecting':
-    case 'pending-approval': return 'bg-warning'
+    case 'pending-approval': return 'bg-info'
     case 'disconnected': return 'bg-destructive'
     default: return 'bg-foreground/30'
   }
@@ -490,8 +490,8 @@ export default function McpServersSettingsPage() {
             )}
           >
             {!!view.fileErrors?.length && (
-              <div className="mb-3 flex flex-col gap-1 rounded-md border border-warning/40 bg-warning/5 px-4 py-3" role="status" data-testid="mcp-file-errors">
-                <span className="flex items-center gap-1.5 text-label font-medium text-warning">
+              <div className="mb-3 flex flex-col gap-1 rounded-md border border-info/40 bg-info/5 px-4 py-3" role="status" data-testid="mcp-file-errors">
+                <span className="flex items-center gap-1.5 text-label font-medium text-info">
                   <AlertTriangle className="size-3.5" aria-hidden />
                   {t('mcpServers.fileErrors.title')}
                 </span>
@@ -522,8 +522,8 @@ export default function McpServersSettingsPage() {
             ) : (
               <>
                 {tooMany && (
-                  <div className="mb-3 flex flex-col gap-1 rounded-md border border-warning/40 bg-warning/5 px-4 py-3" role="status" data-testid="mcp-too-many-tools">
-                    <span className="flex items-center gap-1.5 text-label font-medium text-warning">
+                  <div className="mb-3 flex flex-col gap-1 rounded-md border border-info/40 bg-info/5 px-4 py-3" role="status" data-testid="mcp-too-many-tools">
+                    <span className="flex items-center gap-1.5 text-label font-medium text-info">
                       <AlertTriangle className="size-3.5" aria-hidden />
                       {t('mcpServers.tooManyTools.title')}
                     </span>

@@ -287,8 +287,8 @@ function DiffBody({ diff, mode }: { diff: ArtifactVersionDiff; mode: 'split' | '
 
 const STATUS_TONE: Record<string, string> = {
   same: 'text-tertiary',
-  changed: 'bg-warning/10',
-  edited: 'bg-warning/10',
+  changed: 'bg-info/10',
+  edited: 'bg-info/10',
   moved: 'bg-info/10',
   added: 'bg-success/10',
   removed: 'bg-destructive/10',

@@ -311,7 +311,7 @@ export function HooksListPanel({ workspaceId, workingDirectory, selected, onHook
   const openHookSettings = () => navigate(routes.view.settings('hooks'))
   // Settings → Hooks → Enable hooks off: say so above everything (MSH-17)
   const offBanner = data.settings?.enabled === false ? (
-    <div role="status" data-testid="hooks-off-banner" className="mx-gutter mt-3 flex flex-col gap-2 rounded-md border border-warning/40 bg-warning/5 p-3 text-label-sm text-secondary">
+    <div role="status" data-testid="hooks-off-banner" className="mx-gutter mt-3 flex flex-col gap-2 rounded-md border border-info/40 bg-info/5 p-3 text-label-sm text-secondary">
       <span>{t('hooks.offBanner')}</span>
       <Button variant="secondary" size="sm" className="self-start" onClick={openHookSettings}>{t('hooks.openSettings')}</Button>
     </div>

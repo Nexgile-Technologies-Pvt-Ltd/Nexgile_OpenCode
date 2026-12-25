@@ -73,7 +73,7 @@ export function FinishView({ orgSlug, projectKey, fix, values, cases, busy, onCh
       </div>
       {waits === 'draft' && <p className="text-label-sm" data-urgent-waits="draft">{t('specs.urgentFixes.finish.waitsForDraft')}</p>}
       {waits === 'suggestions' && (
-        <div className="flex min-w-0 flex-col gap-1 rounded-md border border-warning/50 bg-warning/10 px-3 py-2 text-label-sm" data-urgent-waits="suggestions">
+        <div className="flex min-w-0 flex-col gap-1 rounded-md border border-info/50 bg-info/10 px-3 py-2 text-label-sm" data-urgent-waits="suggestions">
           <p>{t('specs.urgentFixes.finish.waitsForSuggestions', { count: fix.draft!.pending })}</p>
           <ul className="flex flex-col gap-1">
             {suggestedFeatures(fix).map(f => (
