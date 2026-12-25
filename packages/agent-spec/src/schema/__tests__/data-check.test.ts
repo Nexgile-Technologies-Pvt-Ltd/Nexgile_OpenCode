@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { checkData, fitData, jsonSchemaOf, type DataSchema } from '../index.ts'
+import { checkData, fitData, jsonSchemaOf, sentData, type DataSchema } from '../index.ts'
 
 const invoice: DataSchema = {
   type: 'object',
@@ -81,6 +81,32 @@ describe('fitting what comes back', () => {
     const value = { id: 'a', extra: 1 }
     fitData(invoice, value)
     expect(value).toEqual({ id: 'a', extra: 1 })
+  })
+})
+
+describe('what goes to a system', () => {
+  const number: DataSchema = { type: 'string', format: 'decimal', sent_as: 'number' }
+
+  test('an amount becomes a JSON number only where the schema says so, also inside a list', () => {
+    const lines: DataSchema = { type: 'object', properties: { total: { type: 'string', format: 'decimal' }, note: { type: 'string' }, prices: { type: 'array', items: { ...number, nullable: true } } } }
+    expect(sentData(lines, { total: '120.50', note: '7', prices: ['120.50', '-0.01', null, '0'] })).toEqual({ ok: true, value: { total: '120.50', note: '7', prices: [120.5, -0.01, null, 0] } })
+    expect(sentData(invoice, { id: 'a', amount: '5000.00' })).toEqual({ ok: true, value: { id: 'a', amount: 5000 } })
+  })
+
+  test('a number that would lose a digit is never sent, and each other one comes back as it was', () => {
+    for (const [amount, sent] of [['0.1', 0.1], ['999999999.999999', 999999999.999999], ['9007199254740991', 9007199254740991], ['-0.000001', -0.000001], ['100000000000000000', 1e17]] as const) {
+      expect(sentData(number, amount)).toEqual({ ok: true, value: sent })
+      expect(checkData(number, (fitData(number, sent) as { value: string }).value)).toEqual([])
+    }
+    for (const amount of ['9007199254740993', '123456789012345678', '12345678901234.123456', '999999999999999999.999999']) {
+      expect(sentData(number, amount)).toMatchObject({ ok: false, problems: [{ path: [], code: 'wrong_value' }] })
+    }
+  })
+
+  test('a value that does not fit is refused as everywhere', () => {
+    expect(sentData(invoice, { id: 'a', amount: '5000.01' }).ok).toBe(false)
+    expect(sentData(invoice, { id: 'a', extra: 1 }).ok).toBe(false)
+    expect(sentData(invoice, { id: 'a', amount: 12 }).ok).toBe(false)
   })
 })
 

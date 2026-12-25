@@ -60,7 +60,8 @@ describe('the JSON Schema files', () => {
       }
     }
     expect(refused).toBeGreaterThan(300)
-  })
+    // 3 s of calculation alone, and more on a machine that runs other tests beside it
+  }, 30_000)
 
   test('refuse an action without one of the fields that decide what it may do, and a field that nobody knows', () => {
     for (const field of ['effect', 'undo', 'key', 'key_sent_as', 'check', 'limit', 'approval', 'state', 'source', 'owner', 'valid']) {

@@ -3,7 +3,8 @@
  *
  * `checkData` refuses a field that the schema does not name: use it for everything that goes into an action, an agent or a workflow.
  * `fitData` leaves such fields out and turns a JSON number into the text of an amount where the schema says `sent_as: number`: use it for
- * what comes back from a business system. `jsonSchemaOf` gives plain JSON Schema for a model or an editor.
+ * what comes back from a business system. `sentData` is the other way: what goes to one. `jsonSchemaOf` gives plain JSON Schema for a
+ * model or an editor.
  */
 import type { DataSchema, TextData } from './data.ts'
 import { compareDecimals } from './data.ts'
@@ -21,8 +22,8 @@ const MOST_PROBLEMS = 50
 const MOST_LEVELS = 64
 
 interface Work {
-  /** What is not named is left out, and numbers become amounts. */
-  fit: boolean
+  /** `check`: the value stays as it is. `fit`: what is not named is left out, and numbers become amounts. `send`: amounts become numbers. */
+  way: 'check' | 'fit' | 'send'
   problems: DataProblem[]
 }
 
@@ -69,7 +70,7 @@ function look(schema: DataSchema, value: unknown, path: (string | number)[], wor
     case 'string': {
       if (typeof value === 'number' && schema.format === 'decimal') {
         const text = String(value)
-        if (work.fit && schema.sent_as === 'number') {
+        if (work.way === 'fit' && schema.sent_as === 'number') {
           if (!DECIMAL_PATTERN.test(text)) return report('wrong_value', `The number ${text} has more digits than an amount can hold.`)
           const problem = textProblemOf(schema, text)
           return problem ? report('wrong_value', problem) : text
@@ -79,7 +80,12 @@ function look(schema: DataSchema, value: unknown, path: (string | number)[], wor
       }
       if (typeof value !== 'string') return wrong()
       const problem = textProblemOf(schema, value)
-      return problem ? report('wrong_value', problem) : value
+      if (problem) return report('wrong_value', problem)
+      if (work.way !== 'send' || schema.format !== 'decimal' || schema.sent_as !== 'number') return value
+      const number = Number(value)
+      const text = String(number)
+      if (!DECIMAL_PATTERN.test(text) || compareDecimals(text, value) !== 0) return report('wrong_value', `The system takes this amount as a JSON number, and that cannot hold all digits of "${value}".`)
+      return number
     }
     case 'integer':
       if (typeof value !== 'number') return wrong()
@@ -106,7 +112,7 @@ function look(schema: DataSchema, value: unknown, path: (string | number)[], wor
         }
         result[name] = look(field, fields[name], [...path, name], work)
       }
-      if (!work.fit) {
+      if (work.way !== 'fit') {
         for (const name of Object.keys(fields)) if (!Object.hasOwn(schema.properties, name)) report('unknown_field', `There is no field "${name.slice(0, 60)}" here.`, [...path, name])
       }
       return result
@@ -116,17 +122,27 @@ function look(schema: DataSchema, value: unknown, path: (string | number)[], wor
 
 /** What is wrong with a value, or an empty list. A field that the schema does not name is wrong. */
 export function checkData(schema: DataSchema, value: unknown): DataProblem[] {
-  const work: Work = { fit: false, problems: [] }
+  const work: Work = { way: 'check', problems: [] }
   look(schema, value, [], work)
   return work.problems
 }
 
-/** The value as the schema names it: other fields are left out, and an amount that came as a JSON number is a text. */
-export function fitData(schema: DataSchema, value: unknown): { ok: true; value: Json } | { ok: false; problems: DataProblem[] } {
-  const work: Work = { fit: true, problems: [] }
+type Changed = { ok: true; value: Json } | { ok: false; problems: DataProblem[] }
+
+function changed(way: 'fit' | 'send', schema: DataSchema, value: unknown): Changed {
+  const work: Work = { way, problems: [] }
   const result = look(schema, value, [], work)
   return work.problems.length === 0 ? { ok: true, value: result } : { ok: false, problems: work.problems }
 }
+
+/** The value as the schema names it: other fields are left out, and an amount that came as a JSON number is a text. */
+export const fitData = (schema: DataSchema, value: unknown): Changed => changed('fit', schema, value)
+
+/**
+ * The value as a business system takes it: an amount with `sent_as: number` is a JSON number. One whose digits a number cannot hold is a
+ * problem and is never sent. A key, a limit and an approval are made from the value before this.
+ */
+export const sentData = (schema: DataSchema, value: unknown): Changed => changed('send', schema, value)
 
 /** Plain JSON Schema (2020-12) of a shape: without the words that only this format has. */
 export function jsonSchemaOf(schema: DataSchema): { [key: string]: Json } {
