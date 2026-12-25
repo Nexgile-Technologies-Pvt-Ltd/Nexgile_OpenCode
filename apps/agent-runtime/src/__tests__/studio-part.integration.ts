@@ -87,7 +87,8 @@ test('a Runtime that runs is connected by a command beside it, tells what it is 
     await program.runtime.studio!.tellDays()
     return studio.days.size === 2
   })
-  expect([...studio.days.values()]).toMatchObject([{ area: 'finance', package: 'refunds', started: 1, done: 1, failed: 0 }, { area: 'sales', started: 1, done: 1 }])
+  // shortly before midnight in UTC the two areas have another day already or not yet
+  expect([...studio.days.values()].sort((a, b) => (a.area < b.area ? -1 : 1))).toMatchObject([{ area: 'finance', package: 'refunds', started: 1, done: 1, failed: 0 }, { area: 'sales', started: 1, done: 1 }])
   const sent = JSON.stringify(studio.seen)
   for (const word of ['Ada Example', 'INV-', 'Otto', '300.00', 'owner@acme.test', 'Finance', 'person-1', 'hidden-word', 'finance-lead']) expect([word, sent.includes(word)]).toEqual([word, false])
 

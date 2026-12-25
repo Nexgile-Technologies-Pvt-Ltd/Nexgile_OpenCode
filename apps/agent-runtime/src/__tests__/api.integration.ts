@@ -104,7 +104,7 @@ describe('people and roles', () => {
     expect((await call(program, bo, 'GET', '/api/v1/areas/finance')).status).toBe(404)
     for (const name of ['auditor', 'finance-lead', 'auditor']) expect((await call(program, admin, 'PUT', role(bo.id, name))).status).toBe(204)
     expect((await call(program, bo, 'GET', '/api/v1/me')).body.areas).toEqual([{ id: 'finance', name: 'Finance', roles: ['auditor', 'finance-lead'] }])
-    expect((await call(program, bo, 'GET', '/api/v1/areas/finance/people?role=finance-lead')).body).toEqual({ people: [{ id: bo.id, name: 'Bo', email: `${bo.id}@acme.test`, lastSeenAt: expect.any(String), roles: [{ role: 'auditor', source: 'hand' }, { role: 'finance-lead', source: 'hand' }] }], more: false })
+    expect((await call(program, bo, 'GET', '/api/v1/areas/finance/people?role=finance-lead')).body).toEqual({ people: [{ id: bo.id, name: 'Bo', email: `${bo.id}@acme.test`, lastSeenAt: expect.any(String), roles: [{ role: 'auditor', source: 'hand' }, { role: 'finance-lead', source: 'hand' }] }], more: false, next: null })
     expect((await call(program, admin, 'DELETE', role(bo.id, 'auditor'))).body).toEqual({ staysThroughSettings: false })
     expect((await call(program, bo, 'GET', '/api/v1/areas/finance/people')).status).toBe(403)
     expect((await call(program, admin, 'DELETE', role(bo.id, 'auditor'))).status).toBe(404)
