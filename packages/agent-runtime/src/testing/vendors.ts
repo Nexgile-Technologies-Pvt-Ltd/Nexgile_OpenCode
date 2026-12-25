@@ -50,8 +50,8 @@ export interface MadeUpVendors {
   seen: SeenRequest[]
   /** The bytes of an endless answer that somebody has read, or that wait in between. */
   endlessBytes: number
-  /** The answers to the next requests, in their order. */
-  plan(...plans: VendorPlan[]): void
+  /** The answers to the next requests, in their order. A function looks at the request first: for requests that come side by side. */
+  plan(...plans: Array<VendorPlan | ((request: SeenRequest) => VendorPlan)>): void
   /** Forgets the plans that nobody used and the requests so far. */
   reset(): void
   close(): Promise<void>
@@ -61,7 +61,7 @@ export const MADE_UP_USAGE: MadeUpUsage = { input: 600, output: 25, cacheRead: 4
 export const MADE_UP_VERSION = 'made-up-1-20260930'
 
 export async function startVendors(tls?: { key: string; cert: string }): Promise<MadeUpVendors> {
-  const plans: VendorPlan[] = []
+  const plans: Array<VendorPlan | ((request: SeenRequest) => VendorPlan)> = []
   const seen: SeenRequest[] = []
   const answer = (request: http.IncomingMessage, response: http.ServerResponse): void => {
     const pieces: Buffer[] = []
@@ -75,8 +75,10 @@ export async function startVendors(tls?: { key: string; cert: string }): Promise
         response.end(JSON.stringify({ access_token: 'made-up-google-token', expires_in: 3600, token_type: 'Bearer' }))
         return
       }
-      seen.push({ method: request.method ?? '', path, headers: request.headers, body: text === '' ? {} : (JSON.parse(text) as Record<string, unknown>) })
-      const plan = plans.shift() ?? { kind: 'text' }
+      const asked: SeenRequest = { method: request.method ?? '', path, headers: request.headers, body: text === '' ? {} : (JSON.parse(text) as Record<string, unknown>) }
+      seen.push(asked)
+      const next = plans.shift() ?? { kind: 'text' }
+      const plan = typeof next === 'function' ? next(asked) : next
       if (plan.kind === 'endless') return void writeEndless(response, vendors)
       void write(shapeOf(path), plan, response)
     })

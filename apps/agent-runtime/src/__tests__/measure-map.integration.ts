@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { SQL } from 'bun'
 import { answer, companyProcedures, row, rule, value, type WayFile } from '@nexgile/agent-ontology/bench'
-import { startVendors } from '@nexgile/agent-runtime/testing'
+import { type SeenRequest, startVendors } from '@nexgile/agent-runtime/testing'
 import { testAdminUrl } from '@nexgile/db/src/testing.ts'
 
 setDefaultTimeout(120_000)
@@ -70,7 +70,9 @@ describe('our own drafts', () => {
       const { quote } = returns!.rules.find(({ bounds }) => bounds?.includes('at_most 150 EUR'))!
       const desk = rule('Who decides', quote, { asks: [value('amount', 'Amount', 'amount:EUR')], gives: value('decides', 'Who decides', 'role'), rows: [row(['amount at_most 150'], 'desk agent')] })
       const says = (said: unknown) => ({ kind: 'text' as const, text: [JSON.stringify(said)] })
-      vendors.plan(says(answer([desk])), says(answer([rule(claims!.rules[0]!.rule, claims!.rules[0]!.quote)])), says({ same: [], against: [], exceptions: [] }))
+      // the two procedures are read side by side, and either of them can be the first
+      const drafted = ({ body }: SeenRequest) => says(answer([JSON.stringify(body).includes(quote) ? desk : rule(claims!.rules[0]!.rule, claims!.rules[0]!.quote)]))
+      vendors.plan(drafted, drafted, says({ same: [], against: [], exceptions: [] }))
       const { exit, way, said, error, out } = await measure('model', ['--way', 'ours', '--runs', '1', '--model', 'made-up-1', '--model-service', `${vendors.address}/v1`, '--model-key', 'MADE_UP_KEY', '--price', '1000000,2500000,EUR'], { MADE_UP_KEY: KEY })
       expect({ exit, error }).toEqual({ exit: 0, error: '' })
       expect(vendors.seen[0]!.headers.authorization).toBe(`Bearer ${KEY}`)

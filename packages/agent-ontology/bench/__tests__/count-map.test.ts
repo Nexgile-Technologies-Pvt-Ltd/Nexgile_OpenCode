@@ -63,6 +63,8 @@ describe('rules', () => {
     expect(count({ ...rule('Something else entirely.', [{ is: 'at_most', value: 150 }], ['desk']), sentences: ['Something else entirely.', UP_TO] })).toMatchObject({ found: 1, wrong: [] })
     expect(count(rule(UP_TO, [{ is: 'at_most', value: 150 }]), rule(UP_TO, [], ['desk']))).toMatchObject({ found: 1, incomplete: [], wrong: [] })
     expect(count(rule(UP_TO, [{ is: 'at_most', value: 100 }], ['desk']), rule(UP_TO, [], ['desk'])).incomplete).toHaveLength(1)
+    // a limit more than the list names, such as "within 30 days" beside the count of requests, takes nothing away
+    expect(count(rule(UP_TO, [{ is: 'at_most', value: 150 }, { is: 'at_most', value: 30 }], ['desk']))).toMatchObject({ found: 1, incomplete: [], wrong: [] })
   })
   test('without the limit, with the limit on the other side, or without the person is half of it', () => {
     const [none, side, nobody] = [[], [{ is: 'at_least' as const, value: 150 }], [{ is: 'at_most' as const, value: 150 }]].map((limits, index) => count(rule(UP_TO, limits, index === 2 ? ['somebody'] : index === 0 ? [] : ['desk'])).incomplete)
