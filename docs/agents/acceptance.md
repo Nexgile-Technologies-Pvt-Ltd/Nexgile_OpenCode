@@ -32,7 +32,36 @@ Who did what, and how long it took, is written to `journey-times.md` beside the 
 
 **What is made up:** the models (a few rules: `infra/dev/made-up-agents.ts` for the agent, `apps/web/e2e/studio/support/refund-desk.ts` for Studio's assistant), the finance system, the data of the warehouse and the people. **What is real:** Studio with its assistant, its checks and its signature, the command line, the kit, the Runtime, the gateway, the Console, PostgreSQL, the worker with the company's function, and the client of the open door.
 
+**In Firefox and in WebKit,** Safari's engine: `--project=firefox` or `--project=webkit`. Where these browsers cannot be installed, they run in Playwright's own container, and the tests on the machine as always. The image has the version of `node_modules/playwright-core`. Whoever knows the address can start programs in the container, so it has a random path and only this machine reaches it.
+
+```sh
+P=/$(openssl rand -hex 16)
+docker run -d --rm --name pw-browsers --network host --ipc host --init -e HOME=/root -w /tmp \
+  -v "$PWD/node_modules/playwright-core:/pw:ro" mcr.microsoft.com/playwright:v1.63.0-noble \
+  node /pw/cli.js run-server --port 3377 --host 127.0.0.1 --path $P --unsafe
+export PW_TEST_CONNECT_WS_ENDPOINT=ws://127.0.0.1:3377$P
+docker rm -f pw-browsers   # when you are done
+```
+
+**Several companies at the same moment** need room in PostgreSQL: each Runtime opens up to 21 connections, and the tests of a draft as many again. The server of the local stack has 100 in all, and Studio uses 40 of them.
+
 In CI, company A runs in the job "Phase 4 acceptance journey" of `web-e2e.yml`, and company B in `agents-e2e.yml`.
+
+## What was played
+
+On 25 December 2026, on one Linux machine with 4 processors and 16 GB, with the Runtime from the image of `infra/Dockerfile.agent-runtime` and the command line as it is built for people (`packages/adk/scripts/build.ts`).
+
+| | Chromium | Firefox | WebKit |
+| --- | --- | --- | --- |
+| Company A | 3 of 3 (3.7 minutes each) | 1 of 1 (3.9 minutes) | 1 of 1 (5.0 minutes) |
+| Company A, in German and with the keyboard alone | 3 of 3 (3.7 minutes) | | |
+| Company A, slow network, two people at once | 3 of 3 (5.7 minutes) | | |
+| Company B | 3 of 3 (1.7 minutes) | 1 of 1 (1.7 minutes) | 1 of 1 (1.7 minutes) |
+| Company B, slow network, two people at once | 3 of 3 (3.1 minutes) | | |
+
+The image was built from b17e59b7a. Both also passed from the sources in a fresh clone of 17ad53197 (company B: 07156e68) with an empty home folder. Not played: Windows and macOS, a real phone (the finance lead's phone is a window of its size), and a real model.
+
+Playing on the image and side by side found four defects that no other test had seen, and each has a test now: two runs of `nexgile-agents test` took the same port; the Runtime had no folder for the tests of a draft when its file system is only read; its health check asked at the wrong port; and the report of a test that got no connection to the database spoke in the words of the database.
 
 ## Company A
 
