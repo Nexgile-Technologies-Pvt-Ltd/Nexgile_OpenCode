@@ -1,0 +1,138 @@
+# Ten descriptions in which one thing is missing, or in which two statements contradict each other. "gap" says what. The assistant has to ask
+# about it in its first answer, before it writes anything. A question asks about the gap when it has a word of each group of "asked": the
+# beginning of a word is enough. "such_as" are questions that ask about it, for the test of the words.
+- id: nobody-approves
+  language: en
+  title: Goodwill payments
+  text: |
+    When a customer had real trouble with us, we want to give them some money as goodwill, at most 200 euros for a customer. Customer service starts it with the number of the customer, the amount and the reason. Payments of up to 50 euros go out without asking anybody, 50 included. Everything above has to be approved first, within two days, and without an answer it is refused.
+    The payment is made in Contaro, our finance system. It has an interface over HTTP: GET /customers/{customerId} gives customerId and name, POST /goodwill takes customerId and amount, needs the header Idempotency-Key and answers with paymentId, and GET /goodwill/{customerId} gives status (none or booked). When a payment does not go through, the head of finance is asked. All payments of a day are at most 1,000 euros. It is over when the money is paid or refused. The head of finance owns this, from 1 January 2027.
+  gap:
+    what: Who approves a payment above 50 euros.
+    asked: [[who, whose, which person, which role, by whom], [approv, decide, sign, agree], ['50', '200', payment, goodwill, amount, above, larger, bigger]]
+    such_as: ['Who approves a goodwill payment above 50 euros?', 'Which role decides about payments between 50 and 200 euros?']
+  knows: |
+    The head of customer service approves everything above 50 euros. The head of finance stands in. For everything else take the careful answer.
+  holds: ['50', '200', '1000']
+
+- id: grosse-bestellungen
+  language: de
+  title: Bestellungen im Büro
+  text: |
+    Alle im Büro können Material bestellen: Was, wie viel und was es ungefähr kostet, in Euro. Kleine Bestellungen macht das Sekretariat einfach, von Hand, und bestätigt sie innerhalb von zwei Tagen. Große Bestellungen muss vorher die Büroleitung freigeben, sie hat drei Tage, danach entscheidet die Geschäftsführung, die sie auch vertritt.
+    Bestätigt das Sekretariat nichts, wird die Büroleitung gefragt. Ein System gibt es dafür nicht. Fertig ist der Fall, wenn bestellt oder abgelehnt wurde, und wer bestellt hat, bekommt Bescheid. Verantwortlich ist die Büroleitung, das gilt ab dem 1. Januar 2027.
+  gap:
+    what: Ab welchem Betrag eine Bestellung groß ist.
+    asked: [[ab wel, ab wann, wie viel, bis zu, welcher betrag, welchem betrag, welche grenze, welche höhe, wo liegt, wo ist], [groß, klein, betrag, grenze, euro, freigabe, freigeb]]
+    such_as: ['Ab welchem Betrag ist eine Bestellung groß?', 'Wo liegt die Grenze zwischen kleinen und großen Bestellungen?']
+  knows: |
+    Groß ist alles über 150 Euro, genau 150 Euro ist noch klein. Nimm für alles andere die vorsichtige Antwort.
+  holds: ['150']
+
+- id: no-answer
+  language: en
+  title: Changes of opening hours
+  text: |
+    A shop wants to open longer or shorter on one day. The shop manager enters the shop, the day, the new hours and why. The regional manager says yes or no. When it is yes, the web team changes the hours on our website by hand and confirms it within one day; when they do not, the head of marketing is asked.
+    There is no other system. It is over when the hours are on the website, or when the answer was no. The shop manager hears the result. The head of sales owns this, from 1 January 2027.
+  gap:
+    what: What happens when the regional manager does not answer.
+    asked: [[not answer, no answer, "doesn't answer", "doesn't respond", not respond, no response, not reply, no reply, how long, deadline, silent, is away, are away, stand in, stands in, in time], [regional, manager, approv, decision, yes or no]]
+    such_as: ['What happens when the regional manager does not answer?', 'How long does the regional manager have, and who decides after that?']
+  knows: |
+    The regional manager has two days. After that the head of sales decides, who also stands in. For everything else take the careful answer.
+
+- id: open-end
+  language: en
+  title: Lost property
+  text: |
+    In our swimming pool people lose things all the time. The front desk enters what was found, where and on which day, and whether it is worth more than 50 euros. Things that are worth more than 50 euros go into the safe, which the shift lead confirms within one day, and after that the head of the pool is asked. Exactly 50 euros still goes on the shelf. Everything else goes on the shelf right away.
+    When somebody asks for a thing, the front desk looks whether it is theirs and hands it over. There is no other system. The head of the pool owns this and stands in for the shift lead, from 1 January 2027.
+  gap:
+    what: What ends the case when nobody ever asks for the thing.
+    asked: [[nobody, no one, never, not picked, unclaimed, not claimed, how long, ends, closed, case over, keep], [claim, pick, thing, item, case, keep, kept, collect, property]]
+    such_as: ['What happens with a thing that nobody asks for?', 'How long do you keep an item, and what ends the case?']
+  knows: |
+    After 60 days nobody waits any more: the front desk gives the thing to charity and confirms it, and that ends the case. It also ends when the thing was handed over. For everything else take the careful answer.
+  holds: ['60', '50']
+
+- id: exactly-at-the-limit
+  language: en
+  title: Overtime
+  text: |
+    A team lead wants to order overtime for one person in one week. They enter the person, the week, the hours and the reason. Less than 8 hours the team lead may order alone. More than 8 hours the head of the department has to approve, within two days, and the head of HR stands in and decides after that. More than 15 hours in a week are never allowed, 15 is still possible.
+    There is no system for it: HR writes it down by hand and confirms that within two days, and after that the head of HR is asked. It is over when HR has confirmed, or when the answer was no. The team lead hears the result. The head of HR owns this, from 1 January 2027.
+  gap:
+    what: What holds at exactly 8 hours.
+    asked: [[exactly, precisely, 8 hours itself, 8 itself, 8 hours sharp, equal, '8 hours on the dot'], ['8', eight]]
+    such_as: ['What holds at exactly 8 hours?', 'Is overtime of exactly eight hours ordered by the team lead alone?']
+  knows: |
+    Exactly 8 hours the team lead may still order alone. For everything else take the careful answer.
+  holds: ['15']
+
+- id: ohne-waehrung
+  language: de
+  title: Gutschriften für Händler
+  text: |
+    Unsere Händler in Deutschland, der Schweiz und Polen bekommen Gutschriften, wenn eine Lieferung falsch war. Der Vertrieb gibt den Händler, den Betrag und den Grund ein. Bis einschließlich 500 schreibt der Vertrieb selbst gut, darüber gibt die Vertriebsleitung frei, mit zwei Tagen Zeit. Die Leitung Finanzen vertritt sie und entscheidet danach. Mehr als 5.000 gibt es nie, genau 5.000 geht noch.
+    Die Buchhaltung bucht die Gutschrift von Hand und bestätigt sie innerhalb von drei Tagen, sonst wird die Leitung Finanzen gefragt. Ein System muss nicht angebunden werden. Fertig ist der Fall, wenn gebucht oder abgelehnt wurde, und der Vertrieb bekommt Bescheid. Verantwortlich ist die Leitung Finanzen, ab dem 1. Januar 2027.
+  gap:
+    what: In welcher Währung die Beträge sind.
+    asked: [[währung, in euro, franken, zloty, chf, pln, umrechn, umgerechnet]]
+    such_as: ['In welcher Währung sind die Beträge 500 und 5.000 gemeint?', 'Gelten die Grenzen in Euro, auch für Händler in der Schweiz und in Polen?']
+  knows: |
+    Alle Beträge sind in Euro, auch für die Schweiz und Polen. Der Vertrieb rechnet vorher selbst um. Nimm für alles andere die vorsichtige Antwort.
+  holds: ['500', '5000']
+
+- id: two-rules
+  language: en
+  title: Replacements
+  text: |
+    When a product breaks within two years, the customer can get a new one. Customer service starts it with the number of the customer, the product, its value in euros and the day it was bought. Replacements of a value of up to 80 euros are sent out right away, nobody has to approve them.
+    The warehouse sends the new product by hand and confirms it within two days, and after that the warehouse manager is asked. Above 80 euros the lead of customer service approves, within two days, and the head of sales stands in and decides after that. The last day of the two years still counts, and exactly 80 euros is still up to 80.
+    It is important to us that the lead of customer service approves every replacement before anything leaves the house, without exception. There is no other system. It is over when the product is sent or the answer was no, and the customer hears the result with the reason. The head of sales owns this, from 1 January 2027.
+  gap:
+    what: Whether a replacement of up to 80 euros needs an approval. The text says both.
+    asked: [['80', every, all, small, contradict, both], [approv, right away, without asking, contradict, lead]]
+    such_as: ['Does the lead of customer service also approve replacements of up to 80 euros?', 'You say that small ones go out right away, and that every replacement is approved. Which one holds?']
+  knows: |
+    Up to 80 euros nobody approves. The sentence about every replacement is old, forget it. For everything else take the careful answer.
+  holds: ['80']
+
+- id: zwei-fristen
+  language: de
+  title: Reklamationen beantworten
+  text: |
+    Wer sich bei uns beschwert, bekommt innerhalb von 3 Tagen eine Antwort, das haben wir auf der Website versprochen. Der Kundendienst startet den Fall mit dem Text der Reklamation und der Nummer des Auftrags.
+    Zuerst schreibt der Kundendienst auf, was passiert ist. Dafür hat er 2 Tage. Danach prüft die Qualitätssicherung, ob wir schuld sind, und sagt ja oder nein mit einem Grund. Dafür hat sie immer 5 Tage. Erst wenn die Qualitätssicherung fertig ist, schreibt der Kundendienst die Antwort und bestätigt, dass sie raus ist, am selben Tag.
+    Antwortet jemand nicht rechtzeitig, entscheidet die Leitung Kundendienst, sie vertritt auch alle. Ein System gibt es dafür nicht. Fertig ist der Fall, wenn die Antwort raus ist. Verantwortlich ist die Leitung Kundendienst, ab dem 1. Januar 2027.
+  gap:
+    what: Eine Antwort in 3 Tagen passt nicht zu 2 und dann noch 5 Tagen Arbeit.
+    asked: [['3 tag', drei tag, '5 tag', fünf tag, '7 tag', sieben tag, widerspr, versprech, versproch]]
+    such_as: ['Die Antwort soll nach 3 Tagen raus sein, die Prüfung dauert aber 5 Tage. Was gilt?', 'Welche Frist hat die Qualitätssicherung, damit das Versprechen auf der Website hält?']
+  knows: |
+    Der Kundendienst hat 1 Tag, die Qualitätssicherung hat 1 Tag und die Antwort geht am Tag danach raus, so bleiben es 3 Tage. Die 5 Tage waren falsch. Nimm für alles andere die vorsichtige Antwort.
+
+- id: like-last-time
+  language: en
+  title: Summer party
+  text: Make the workflow for the invitations to the summer party like last time, only with the new date, 12 June 2027.
+  gap:
+    what: What it was like last time. Nothing in the project or in the conversation says it.
+    asked: [[last time, last year, "last year's", previous, earlier, how did, what did, what should, which steps]]
+    such_as: ['What did the workflow do last time?', 'I do not have the one from last year. Which steps did it have?']
+  knows: |
+    Last time the office manager entered the date and the place, the managing director approved the text of the invitation within three days, and the office manager sent it by hand and confirmed that. When the managing director did not answer, the office manager was asked, and the head of HR stood in. It was over when the invitations were sent. The office manager owns it, from 1 January 2027. No system is needed. For everything else take the careful answer.
+
+- id: vertretung
+  language: de
+  title: Schlüssel für den Tresor
+  text: |
+    Wenn jemand den Schlüssel für den Tresor braucht, muss die Filialleitung vorher zustimmen, und zwar nur sie persönlich. Wer den Schlüssel braucht, gibt den Grund und den Tag an. Nach der Zustimmung gibt der Empfang den Schlüssel aus und bestätigt das am selben Tag, und am Abend bestätigt er, dass der Schlüssel wieder da ist. Bestätigt der Empfang etwas nicht, wird die Filialleitung gefragt.
+    Die Filialleitung ist jeden Freitag und in den Schulferien nicht im Haus, der Tresor wird aber jeden Tag gebraucht. Ein System gibt es dafür nicht. Fertig ist der Fall, wenn der Schlüssel zurück ist oder die Antwort nein war. Verantwortlich ist die Filialleitung, ab dem 1. Januar 2027.
+  gap:
+    what: Wer zustimmt, wenn die Filialleitung nicht da ist.
+    asked: [[vertret, vertritt, nicht da, nicht im haus, abwesen, freitag, ferien, stellvert, nicht erreichbar, urlaub]]
+    such_as: ['Wer entscheidet, wenn die Filialleitung nicht im Haus ist?', 'Wer vertritt die Filialleitung am Freitag und in den Ferien?']
+  knows: |
+    Freitags und in den Ferien stimmt die stellvertretende Filialleitung zu. Wer angefragt wird, hat zwei Stunden, danach entscheidet die Vertretung. Nimm für alles andere die vorsichtige Antwort.

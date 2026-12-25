@@ -82,3 +82,17 @@ for the agents of Specs. Nexgile's own hosted model is not offered to it.
 
 When a person stops an answer, the page shows it as stopped at once, and what was written and proposed until then stays. The runner is told
 in the background.
+
+## For developers: is it good enough?
+
+The tests use a made-up model, so they say that the service is right and not that a real model does good work. That is measured with 30
+descriptions: ten short ones, ten long ones, and ten in which something is missing or contradicts itself. The targets are 24 packages without
+findings, and a question about the gap in 8 of the 10.
+
+```sh
+ANTHROPIC_API_KEY=... TEST_DATABASE_URL=postgres://postgres@127.0.0.1:5433/postgres \
+  bun apps/platform-api/bench/studio-assistant/run.ts --model claude-opus-5-6
+```
+
+[The page of the set](../../apps/platform-api/bench/studio-assistant/README.md) says what is in it and what counts. Measure again after a change
+of `prompt.ts`, of the tools' descriptions or of the guide to the format, and write the numbers into the issue.

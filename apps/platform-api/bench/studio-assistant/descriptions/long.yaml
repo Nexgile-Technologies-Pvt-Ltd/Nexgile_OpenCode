@@ -1,0 +1,212 @@
+# Ten descriptions of a page, with everything in them that somebody knows who does this work, and with things that are not needed.
+- id: supplier-onboarding
+  language: en
+  title: New suppliers
+  text: |
+    I want to get rid of the way we take in new suppliers, because it lives in the heads of two people and in a folder of old mails.
+
+    Somebody in purchasing starts it. They give the name of the company, its country, its tax number, what we want to buy there and how much we expect to spend in a year, in euros. They also paste the text of what the supplier sent us about itself, which is sometimes one paragraph and sometimes four pages.
+
+    First somebody or something should read that text and write down in a few words what the company does and whether anything in it needs a second look: a new company, a bank account in another country than its address, no contact person. That is only a note for the people after it. It decides nothing.
+
+    Then the quality team says whether we can work with them. They get five working days, let us say seven days, and if they do not answer the head of quality decides. If quality says no, that is it, the person in purchasing gets the reason and we stop.
+
+    If quality says yes and we expect to spend up to 25,000 euros a year, the purchasing manager approves it. Above 25,000 euros it is the head of finance. Exactly 25,000 is still the purchasing manager. Both have three days, and the managing director stands in for both and decides when nobody answers.
+
+    At the end accounts sets the supplier up in our finance system by hand and confirms it here. They have two days, and when nothing happens we ask the head of finance what to do. Then purchasing gets a message that the supplier can be used.
+
+    We had a tool for this years ago that nobody liked because it had forty fields. Please keep it short. The purchasing manager owns the process, and all of this holds from 1 January 2027.
+  knows: |
+    Everything I know is in my first message. No system has to be connected: accounts works by hand. Reading the text of one supplier may cost at most 0.50 euros. When the reading fails, go on without the note. Take the careful answer for everything else.
+  holds: ['25000']
+
+- id: travel-costs
+  language: en
+  title: Travel costs
+  text: |
+    This is how we pay back travel costs, written down so that it can be built.
+
+    An employee hands in one trip: where, from which day to which day, what for, and the total in euros. The receipts are in Tripfolio, our travel tool. Tripfolio has an interface over HTTP. GET /trips/{tripId} gives tripId, employeeId, total (in euros), missingReceipts (a number) and status, which is open, approved or paid. POST /payments takes tripId and amount and pays with the next salary. It wants the header Idempotency-Key and answers with paymentId. GET /payments/{tripId} gives status, none or booked.
+
+    When receipts are missing, the employee is asked for them. They have ten days to add them in Tripfolio and say here that they did. When they do not answer, the trip is closed without payment, and they can hand it in again.
+
+    A trip of up to 300 euros is paid without anybody looking at it, 300 included. Up to 2,500 euros the manager of the employee approves, 2,500 included. Above that the head of finance approves. The manager has four days and the head of finance has four days. The head of finance stands in for managers, and the managing director stands in for the head of finance.
+
+    Nobody can get more than the total of the trip, and all payments of one day together are at most 15,000 euros. If a payment does not go through, the payroll team is asked whether they pay it by hand.
+
+    The employee always hears how it ended: paid with the amount, refused with the reason, or closed because receipts are missing.
+
+    What we do not need: currencies other than euros, advances, and the car fleet, which has its own process. The head of finance owns the rules. They hold from 1 January 2027.
+  knows: |
+    Everything I know is in my first message. The total comes from Tripfolio and not from the employee. When Tripfolio cannot be reached, try it again a few times, and then ask the payroll team. Take the careful answer for everything else.
+  holds: ['300', '2500', '15000']
+
+- id: schadensmeldung
+  language: de
+  title: Schadensmeldungen
+  text: |
+    Wir sind eine kleine Versicherung für Fahrräder und möchten, dass Schadensmeldungen schneller durchlaufen.
+
+    Eine Kundin oder ein Kunde meldet einen Schaden über unser Formular. Es kommt die Nummer des Vertrags mit, der Tag des Schadens, eine Beschreibung in eigenen Worten und der Betrag, der verlangt wird, in Euro. Unser Bestandssystem heißt Velotreu und hat eine Schnittstelle über HTTP: GET /policies/{policyId} liefert policyId, customerId, status (active, ended), coveredUpTo (Euro) und validFrom (Datum). POST /claims/payments nimmt policyId und amount, braucht den Header Idempotency-Key und antwortet mit paymentId. GET /claims/payments/{policyId} liefert status (none, booked).
+
+    Zuerst wird geschaut, ob der Vertrag am Tag des Schadens läuft. Wenn nicht, gibt es eine Absage mit dem Grund. Danach soll ein Modell die Beschreibung lesen und sagen, worum es geht: Diebstahl, Unfall, Vandalismus oder etwas anderes, und ob eine Angabe fehlt. Es entscheidet nichts.
+
+    Bei Diebstahl brauchen wir immer die Anzeige bei der Polizei. Die Sachbearbeitung fragt danach und trägt das Aktenzeichen ein, dafür sind 14 Tage Zeit. Kommt nichts, wird der Fall geschlossen.
+
+    Bis einschließlich 250 Euro zahlen wir sofort aus, außer bei Diebstahl. Alles andere entscheidet die Sachbearbeitung innerhalb von fünf Tagen. Über 3.000 Euro entscheidet die Schadenleitung, genau 3.000 Euro darf die Sachbearbeitung noch selbst. Die Schadenleitung vertritt die Sachbearbeitung, und die Geschäftsführung vertritt die Schadenleitung. Nie zahlen wir mehr als coveredUpTo, und alle Auszahlungen eines Tages zusammen sind höchstens 20.000 Euro.
+
+    Wenn eine Auszahlung nicht klappt, wird die Schadenleitung gefragt. Am Ende bekommt die Kundin oder der Kunde immer eine Nachricht mit dem Ergebnis und dem Grund. Wer mit einer Absage nicht einverstanden ist, schreibt innerhalb von 30 Tagen an die Schadenleitung, die neu entscheidet.
+
+    Die Schadenleitung ist verantwortlich für die Regeln. Sie gelten ab dem 1. Januar 2027.
+  knows: |
+    Alles, was ich weiß, steht in meiner ersten Nachricht. Das Lesen einer Meldung darf höchstens 0,20 Euro kosten. Geht das Lesen nicht, entscheidet die Sachbearbeitung. Nimm für alles andere die vorsichtige Antwort.
+  holds: ['250', '3000', '20000']
+
+- id: credit-limit
+  language: en
+  title: Credit limits of customers
+  text: |
+    Our sales people keep promising customers that they can buy on account for more than we agreed. I need one way to raise a credit limit.
+
+    The sales person asks for it with the number of the customer, the new limit in euros and why. The customer is in Contaro, our finance system, which has an interface over HTTP: GET /customers/{customerId} gives customerId, name, creditLimit (euros), openAmount (euros), overdueInvoices (a number) and blocked (true or false). PUT /customers/{customerId}/credit-limit takes limit, wants the header Idempotency-Key and gives changeId. The old limit can be set again with the same call.
+
+    These are the rules, and there are no others:
+    A customer who is blocked never gets a higher limit. A customer with an overdue invoice does not get one either, the sales person is told to come back when it is paid.
+    A new limit of up to 10,000 euros is approved by the lead of accounts receivable. Above 10,000 and up to 50,000 euros it is the head of finance. More than 50,000 euros we never give. The amounts themselves belong to the lower step, so 10,000 is still the lead and 50,000 is still the head of finance.
+    Lowering a limit is not part of this. If the new limit is not higher than the old one, say so and stop.
+
+    The lead has two days, the head of finance has three. The head of finance stands in for the lead, and the managing director for the head of finance. Whoever stands in also decides when the time is over.
+
+    On one day at most 20 limits may be raised, whoever approves them. When the change in Contaro does not go through, the lead of accounts receivable is asked what to do, and after a day the head of finance.
+
+    The sales person hears the result with the reason. The head of finance owns the rules, which hold from 1 January 2027. We looked at credit agencies too, but that is for next year, so please leave it out.
+  knows: |
+    Everything I know is in my first message. After the change, GET /customers/{customerId} shows the new creditLimit. When Contaro cannot be reached, try again a few times and then tell the sales person that it did not work. Take the careful answer for everything else.
+  holds: ['10000', '50000']
+
+- id: access-request
+  language: en
+  title: Access to shared folders
+  text: |
+    People ask our IT desk about thirty times a week for access to a shared folder, and half of the time nobody knows whether they may have it.
+
+    Somebody asks for access and says which folder, whether they want to read or to change files, why, and until which day. Without a day it is one year at most.
+
+    Each folder has an owner, and only the owner knows who may look into it. So the owner of the folder decides, always, also when the head of IT asks. The person who asks types in which role owns the folder, because it is on the front page of each folder. The owner has three days. When they do not answer, the head of the department that owns the folder decides, and when they do not answer either within three more days, the answer is no.
+
+    For the folders of HR and of the managing directors there is one more step: the data protection officer has to agree after the owner did. They have five days, and nobody stands in for them but their deputy. If they say no, it is no.
+
+    When it was agreed, the IT desk gives the access by hand, because our folders have no interface that we could use. They confirm it here within one day. When they do not, the head of IT is asked what is going on.
+
+    On the last day of the access the IT desk is asked to take it away again, and confirms that too. This is the part that never happened until now, and the auditors told us so twice.
+
+    The person who asked hears yes or no with the reason, and hears again when the access is gone. The head of IT owns the process, from 1 January 2027. Please do not build anything for passwords, that is another team.
+  knows: |
+    Everything I know is in my first message. The person who asks says with a yes or no whether it is a folder of HR or of the managing directors. Take the careful answer for everything else.
+
+- id: retouren
+  language: de
+  title: Rücksendungen
+  text: |
+    Bei uns im Versandhandel kommen am Tag etwa 60 Rücksendungen an, und bisher entscheidet jeder im Lager nach Gefühl, was damit passiert.
+
+    So soll es laufen: Das Lager startet den Fall mit der Nummer der Bestellung und dem Zustand der Ware. Der Zustand ist neuwertig, gebraucht oder kaputt. Die Bestellung steht in Kassaro, unserem Shopsystem mit einer Schnittstelle über HTTP. GET /orders/{orderId} liefert orderId, customerId, amount (Euro), deliveredOn (Datum) und status (delivered, returned, refunded). POST /refunds nimmt orderId und amount, braucht den Header Idempotency-Key und antwortet mit refundId. GET /refunds/{orderId} liefert status (none, booked).
+
+    Zurückgeben kann man 30 Tage lang ab der Lieferung, der 30. Tag zählt noch mit. Danach gibt es kein Geld zurück, und die Ware geht an die Kundin oder den Kunden zurück. Das bestätigt das Lager.
+
+    Innerhalb der 30 Tage gilt: Neuwertige Ware wird ganz erstattet. Gebrauchte Ware wird zur Hälfte erstattet. Bei kaputter Ware entscheidet der Kundendienst, ob ganz, zur Hälfte oder gar nicht erstattet wird, denn manchmal war sie schon beim Versand kaputt. Der Kundendienst hat dafür zwei Tage, danach entscheidet die Leitung Kundendienst.
+
+    Erstattungen über 400 Euro gibt immer die Leitung Kundendienst frei, egal in welchem Zustand die Ware ist, genau 400 Euro gehen noch ohne Freigabe. Sie hat zwei Tage, ihre Vertretung ist die Leitung Finanzen. Am Tag werden höchstens 5.000 Euro erstattet. Wenn die Erstattung nicht klappt, wird die Leitung Finanzen gefragt.
+
+    Zum Schluss geht eine kurze Nachricht mit dem Betrag und dem Grund raus. Die Leitung Kundendienst ist verantwortlich, die Regeln gelten ab dem 1. Januar 2027. Umtausch in eine andere Größe machen wir später.
+  knows: |
+    Alles, was ich weiß, steht in meiner ersten Nachricht. Die Hälfte wird auf den Cent gerundet. Ist Kassaro nicht erreichbar, soll es ein paar Mal neu versucht und dann der Kundendienst gefragt werden. Nimm für alles andere die vorsichtige Antwort.
+  holds: ['400', '5000']
+
+- id: machine-faults
+  language: en
+  title: Faults of machines
+  text: |
+    We make parts for doors on eleven machines. When one of them stops, today somebody shouts across the hall. I want this instead.
+
+    The operator reports the fault: the number of the machine, what they see, in their own words, and whether the machine stands still. The words are often half a sentence. A model should read them and suggest what kind of fault it is, electrical, mechanical, software or unclear, together with one sentence for the mechanic. It is a suggestion and the mechanic can say that it is something else.
+
+    When the machine stands still, the mechanic on shift has 30 minutes to say that they take it. After that the head of maintenance is asked, who also stands in for the mechanic. When the machine still runs, the mechanic has eight hours.
+
+    The mechanic then writes down what they found, whether a part is needed, and what the part costs in euros. Without a part they repair it and confirm that the machine runs. For a part of up to 500 euros, 500 included, they just take it from the store or order it. For a more expensive part the head of maintenance approves within four hours. Above 5,000 euros the plant manager approves, also within four hours, and 5,000 itself is still for the head of maintenance. The plant manager stands in for the head of maintenance and the managing director for the plant manager.
+
+    Ordering is done by hand by the store, who confirms the day on which the part comes. Then the mechanic repairs the machine and confirms that it runs. They have ten days for that. When they do not confirm, the head of maintenance is asked.
+
+    It is over when the machine runs, or when the plant manager decides that it is not repaired any more. The operator gets a message in both cases.
+
+    There is no system to connect. We have a list in a spreadsheet, and I am happy to see it go. The head of maintenance owns the process, from 1 January 2027.
+  knows: |
+    Everything I know is in my first message. Reading one report may cost at most 0.10 euros. When the reading fails, go on without a suggestion. The plant manager decides not to repair a machine at the same place where they approve the part. Take the careful answer for everything else.
+  holds: ['500', '5000']
+
+- id: foerderantrag
+  language: de
+  title: Förderung für Vereine
+  text: |
+    Unsere Stiftung gibt Vereinen im Landkreis Geld für kleine Vorhaben, und ich möchte die Anträge ordentlich durch das Haus bringen.
+
+    Ein Verein schickt den Antrag über unser Formular: Name des Vereins, Vorhaben in eigenen Worten, Betrag in Euro, Beginn des Vorhabens und ob der Verein gemeinnützig ist.
+
+    Ist der Verein nicht gemeinnützig, müssen wir ablehnen, das steht in unserer Satzung. Beträge über 5.000 Euro fördern wir nicht, genau 5.000 Euro geht noch. Und das Vorhaben darf noch nicht begonnen haben: Liegt der Beginn vor dem heutigen Tag, lehnen wir ab.
+
+    Danach fasst ein Modell das Vorhaben in drei Sätzen zusammen und sagt, was für die Entscheidung noch fehlt. Mehr soll es nicht tun, vor allem soll es nicht sagen, ob das Vorhaben gut ist.
+
+    Fehlt etwas, fragt die Geschäftsstelle beim Verein nach und trägt die Antwort ein. Dafür sind drei Wochen Zeit. Kommt nichts, wird der Antrag geschlossen.
+
+    Bis einschließlich 1.000 Euro entscheidet die Geschäftsstelle allein, mit zehn Tagen Zeit. Über 1.000 Euro entscheidet der Vorstand, er hat 30 Tage. Vertreten wird die Geschäftsstelle durch den Vorstand, und der Vorstand durch den Vorsitz des Beirats. Wenn die Zeit um ist, entscheidet die Vertretung.
+
+    Nach einer Zusage überweist die Buchhaltung den Betrag von Hand und bestätigt das innerhalb von fünf Tagen. Passiert das nicht, wird die Geschäftsstelle gefragt. Der Verein bekommt in jedem Fall eine Nachricht mit dem Ergebnis und dem Grund. Gegen eine Ablehnung kann er innerhalb eines Monats beim Vorstand Widerspruch einlegen, dann schaut dort eine Person neu darauf.
+
+    Verantwortlich ist der Vorstand, die Regeln gelten ab dem 1. Januar 2027.
+  knows: |
+    Alles, was ich weiß, steht in meiner ersten Nachricht. Ein System muss nicht angebunden werden. Das Zusammenfassen eines Antrags darf höchstens 0,20 Euro kosten. Geht es nicht, macht die Geschäftsstelle ohne Zusammenfassung weiter. Nimm für alles andere die vorsichtige Antwort.
+  holds: ['1000', '5000']
+
+- id: price-change
+  language: en
+  title: Changes of prices
+  text: |
+    Every month our product managers change about forty prices in the shop, and twice this year somebody typed a price with the comma in the wrong place. That was expensive.
+
+    A product manager starts it for one article, with its number, the new price in euros and the reason. The shop system is Kassaro, with an interface over HTTP. GET /articles/{articleId} gives articleId, title, price and purchasePrice, both in euros. PUT /articles/{articleId}/price takes price, needs the header Idempotency-Key and answers with changeId. It can be taken back with the same call and the old price.
+
+    Compare the new price with the old one. When it goes up or down by no more than 10 percent, it is changed right away. Exactly 10 percent is still right away. When it changes by more than 10 percent, the head of product approves it. When it changes by more than 40 percent, it is most likely a mistake: the product manager is asked first whether they really mean it, and only then does the head of product get it.
+
+    A price below the purchase price is never set, whoever asks for it. Say so and stop.
+
+    The head of product has one day. After that, and when they are away, it is the managing director. The product manager has one day to confirm a large change, and when they do not, nothing is changed.
+
+    On one day at most 60 prices may be changed. If the shop does not take the new price, the team of the shop is asked, with one day, and then the head of product. After the change, look into the shop again whether the new price is really there.
+
+    The product manager hears the result, with the old and the new price. The head of product owns the rules, which hold from 1 January 2027. Prices for single customers are something else and not part of this.
+  knows: |
+    Everything I know is in my first message. When Kassaro cannot be reached, try again a few times and then tell the product manager that nothing was changed. Take the careful answer for everything else.
+  holds: ['40', '60']
+
+- id: data-request
+  language: en
+  title: People ask for their data
+  text: |
+    Under data protection law everybody can ask us what we know about them, and we have one month to answer. Last year we were late three times.
+
+    A request comes in by mail. Our front office starts the case with the name, the address the request came from and the text of the request. The clock starts on that day. The whole case has 28 days, so that two days are left.
+
+    First a model reads the text and says what the person wants: a copy of their data, a correction, a deletion, or something else. The front office looks at that, corrects it when it is wrong, and confirms it within one day. After that the data protection officer is asked.
+
+    Then we have to be sure that it is really this person. The front office checks it the way it always does and says yes or no. They have five days, because the person has to answer. If we cannot be sure, we write to the person that we cannot help them without it, and the case is closed.
+
+    Then three teams look for the data at the same time: customer service, accounts and marketing. Each writes down what it has, or that it has nothing, within seven days. When a team is late, its head is asked, and the case waits until all three have answered.
+
+    For a deletion or a correction the data protection officer decides what is deleted or corrected and what has to stay because of the law, and says why. For a copy they only look over what was found. They have five days in both cases, and their deputy stands in. Nothing is sent out before they agreed.
+
+    In the end the front office sends the answer by post and confirms it here. When they do not confirm within two days, the data protection officer is asked.
+
+    Nothing is deleted by this workflow. The teams do that by hand, after the officer has decided, and each confirms it within seven days. The data protection officer owns the process, from 1 January 2027.
+  knows: |
+    Everything I know is in my first message. No system has to be connected. Reading one request may cost at most 0.20 euros, and when it fails the front office says what the person wants. Take the careful answer for everything else.
+  holds: ['28']

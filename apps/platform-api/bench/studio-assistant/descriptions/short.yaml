@@ -1,0 +1,102 @@
+# Ten descriptions of one or two sentences, as people write them. "knows" is what the person says when the assistant asks.
+- id: refunds
+  language: en
+  title: Refunds
+  text: When a customer asks for their money back, look at the order. Up to 100 euros we pay it back right away, above that the head of the shop decides.
+  knows: |
+    The orders are in Kassaro, our shop system, which has an interface over HTTP. GET /orders/{orderId} gives orderId, customerId, amount in euros and status (open, paid or refunded). POST /refunds takes orderId and amount, needs the header Idempotency-Key and answers with refundId. GET /refunds/{orderId} gives status (none or booked).
+    Exactly 100 euros is still paid right away. All refunds of a day together are at most 2,000 euros. Only a paid order can be refunded, and never more than its amount.
+    The head of finance stands in for the head of the shop, and decides when there was no answer after two days. When the booking fails, the head of finance is asked what to do.
+    It is over when the refund is booked or refused. All of this holds from 1 January 2027, and the head of finance owns these rules.
+  holds: ['100', '2000']
+
+- id: holiday
+  language: en
+  title: Holiday requests
+  text: An employee asks for holiday. Their manager says yes or no, and HR writes it down.
+  knows: |
+    There is no system for it: HR keeps a list by hand and only confirms that it is written down. The employee gives the first day, the last day and a note.
+    The manager has three days. After that the head of HR decides, who also stands in when the manager is away. HR has two days to write it down, and the head of HR is asked when nothing happens.
+    It is over when HR has confirmed it, or when the answer was no. The head of HR owns this process. It holds from 1 January 2027.
+
+- id: rechnung-freigeben
+  language: de
+  title: Rechnungen freigeben
+  text: Rechnungen von Lieferanten über 1.000 € soll die Einkaufsleitung freigeben, alles darunter geht direkt in die Zahlung.
+  knows: |
+    Die Rechnungen stehen in Buchwerk, unserer Buchhaltung, mit einer Schnittstelle über HTTP. GET /invoices/{invoiceId} liefert invoiceId, supplierId, amount in Euro und status (received, released, paid). POST /releases nimmt invoiceId und amount, braucht den Header Idempotency-Key und antwortet mit releaseId. GET /releases/{invoiceId} liefert status (none oder released).
+    Genau 1.000 € geht noch direkt in die Zahlung. Am Tag werden ohne Freigabe höchstens 20.000 € angewiesen.
+    Die Leitung der Buchhaltung vertritt die Einkaufsleitung und entscheidet, wenn nach drei Tagen keine Antwort da ist. Klappt die Anweisung nicht, wird die Leitung der Buchhaltung gefragt.
+    Fertig ist der Fall, wenn die Rechnung angewiesen oder abgelehnt ist. Das gilt ab dem 1. Januar 2027, verantwortlich ist die Leitung der Buchhaltung.
+  holds: ['1000', '20000']
+
+- id: complaints
+  language: en
+  title: Sort complaints
+  text: Read every complaint that comes in, sort it into delivery, product or invoice, and give it to the right team.
+  knows: |
+    The text of the complaint comes in from our mailbox through the interface of Nexgile, with a number for each complaint. No other system is needed.
+    The teams are the delivery team, the product team and the accounts team. When it is not clear which one it is, the lead of customer service chooses. The team confirms that it has taken the complaint, within one day. After that the lead of customer service is asked.
+    Reading one complaint may cost at most 0.10 euros. It is over when a team has confirmed. The lead of customer service owns this process.
+
+- id: first-day
+  language: en
+  title: Before the first day
+  text: A new colleague needs a laptop, an account and a key card before the first day. Make sure that all three are there.
+  knows: |
+    HR starts it with the name, the first day and the department. IT does the laptop and the account, facility management does the key card. They do it by hand and confirm it here, all three at the same time.
+    Each has five days. When one is late or something goes wrong, the head of IT is asked for the laptop and the account, and the head of facility management for the key card.
+    It is over when all three are confirmed, and then HR gets a message with what was done. The head of HR owns this process.
+
+- id: zahlungserinnerung
+  language: de
+  title: Zahlungserinnerungen
+  text: Wenn eine Rechnung 14 Tage überfällig ist, soll eine Zahlungserinnerung rausgehen.
+  knows: |
+    Die Rechnungen stehen in Buchwerk, mit einer Schnittstelle über HTTP. GET /invoices/{invoiceId} liefert invoiceId, customerId, amount in Euro, dueOn (Datum) und status (open oder paid). POST /reminders nimmt invoiceId, verschickt die Erinnerung mit unserem festen Text, braucht den Header Idempotency-Key und antwortet mit reminderId. GET /reminders/{invoiceId} liefert status (none oder sent).
+    Buchwerk startet den Ablauf je Rechnung über die Schnittstelle, sobald sie überfällig ist. Ab dem 14. Tag geht die Erinnerung raus, vorher passiert nichts. Je Rechnung geht genau eine Erinnerung raus, am Tag höchstens 200.
+    Vor dem Versand muss niemand zustimmen, das hat die Leitung der Buchhaltung so festgelegt. Bei Rechnungen über 10.000 € gibt sie die Erinnerung aber selbst frei, mit zwei Tagen Zeit, ihre Vertretung ist die Geschäftsführung. Klappt der Versand nicht, wird die Leitung der Buchhaltung gefragt.
+    Fertig ist der Fall, wenn die Erinnerung verschickt ist oder die Rechnung bezahlt wurde. Das gilt ab dem 1. Januar 2027.
+  holds: ['14', '10000']
+
+- id: discount
+  language: en
+  title: Discounts
+  text: Sales people want a discount for a customer. Up to 5 percent is fine, up to 15 percent the sales lead decides, and more than that nobody gives.
+  knows: |
+    There is no system: the sales person enters the name of the customer, the discount in percent and the reason, and gets the answer here. Exactly 5 percent is fine without asking, and exactly 15 percent can still be given by the sales lead.
+    The sales lead has one day. The head of sales stands in and decides after that. It is over when the sales person has the answer, yes or no, with the reason.
+    The head of sales owns this rule. It holds from 1 January 2027.
+  holds: ['15']
+
+- id: contract-end
+  language: en
+  title: Contracts that end
+  text: Remind the owner of a contract 90 days before it ends, and ask whether we keep it.
+  knows: |
+    The contracts are in Papyra, our contract archive, with an interface over HTTP. GET /contracts/{contractId} gives contractId, title, ownerRole and endsOn (a date). Papyra starts this for each contract through the interface of Nexgile, 90 days before the end. We only read there and change nothing.
+    The question goes to the contract manager, who answers keep, change or end, with a note, within 14 days. After that the head of legal is asked, who also stands in. When Papyra does not answer, the contract manager is told and looks it up by hand.
+    It is over with the answer. When the answer is change or end, the legal department confirms within 30 days that it has taken over. The head of legal owns this process.
+  holds: ['90']
+
+- id: neue-adresse
+  language: de
+  title: Neue Adresse
+  text: Ein Kunde meldet eine neue Adresse. Prüfen, ob sie vollständig ist, und dann im Kundensystem ändern.
+  knows: |
+    Das Kundensystem heißt Kundolino und hat eine Schnittstelle über HTTP. GET /customers/{customerId} liefert customerId, street, postcode, city und country. PUT /customers/{customerId}/address nimmt street, postcode, city und country, braucht den Header Idempotency-Key und antwortet mit changeId. Die alte Adresse kann man mit demselben Aufruf wieder eintragen.
+    Vollständig heißt: Straße mit Hausnummer, Postleitzahl, Ort und Land. Fehlt etwas, fragt der Kundendienst nach und trägt es innerhalb von fünf Tagen nach, sonst endet der Fall ohne Änderung.
+    Jede Änderung gibt eine Person im Kundendienst frei, innerhalb von einem Tag, die Vertretung ist die Leitung Kundendienst. Am Tag sind höchstens 100 Änderungen erlaubt. Klappt die Änderung nicht, wird die Leitung Kundendienst gefragt.
+    Fertig ist der Fall, wenn die Adresse geändert ist. Verantwortlich ist die Leitung Kundendienst, ab dem 1. Januar 2027.
+  holds: ['100']
+
+- id: spare-parts
+  language: en
+  title: Spare parts
+  text: When the stock of a spare part falls below its minimum, order more of it.
+  knows: |
+    The stock is in Lagerix, our warehouse system, with an interface over HTTP. GET /parts/{partId} gives partId, title, stock, minimum, orderQuantity and orderValue in euros. POST /orders takes partId, quantity and value, needs the header Idempotency-Key and answers with orderId. GET /orders/{partId} gives status (none or ordered). An order can be cancelled with DELETE /orders/{orderId} until the evening.
+    Lagerix starts this for one part through the interface of Nexgile. We order the orderQuantity of the part. When the stock is not below the minimum any more, nothing is ordered.
+    An order of up to 3,000 euros goes out by itself, exactly 3,000 included. Above that the warehouse manager approves it within one day, and the head of operations stands in. All orders of a day together are at most 10,000 euros.
+    When the order fails, the warehouse manager is asked what to do. It is over when the order is placed or refused. The head of operations owns these rules, which hold from 1 January 2027.
+  holds: ['3000', '10000']

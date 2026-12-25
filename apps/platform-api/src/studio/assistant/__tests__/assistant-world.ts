@@ -16,6 +16,7 @@ import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../../test/he
 import { authHeaders } from '../../../../test/helpers/sign-in.ts'
 import { BASE, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import type { SpecsAgentConfig } from '../../../config.ts'
+import type { RateLimitStore } from '../../../http/middleware/rate-limit.ts'
 import { RunnerCallError } from '../../../modules/runners/call-runner.ts'
 import { REFUND } from '../../ontology/__tests__/map-world.ts'
 import { assistantTurnsIdle, resetAssistantTurnsForTests } from '../turns.ts'
@@ -33,6 +34,8 @@ export function edited(path: string, from: string | RegExp, to: string, files = 
 }
 
 const ENGINE = 'engine-ws-studio'
+const ALLOWED = { allowed: true, remaining: 1, resetAt: 0 }
+const NO_LIMITS: RateLimitStore = { hit: () => Promise.resolve(ALLOWED), peek: () => Promise.resolve(ALLOWED) }
 const USAGE = { inputTokens: 900, outputTokens: 80, costUsd: 0.02, model: 'made-up-model', toolCalls: 1 }
 
 export interface ToolSaid {
@@ -133,7 +136,8 @@ export async function until<T>(what: string, read: () => Promise<T> | T, fits: (
   }
 }
 
-export async function assistantWorld(tag: string): Promise<AssistantWorld> {
+/** `withoutLimits`: as many requests as somebody wants, for a run that measures the assistant and not the service. */
+export async function assistantWorld(tag: string, { withoutLimits = false } = {}): Promise<AssistantWorld> {
   resetAssistantTurnsForTests()
   const w = await orgsWorld()
   const c = await twoOrgs(w, tag)
@@ -152,7 +156,7 @@ export async function assistantWorld(tag: string): Promise<AssistantWorld> {
     if (!workspaces.has(orgId)) workspaces.set(orgId, madeWorkspace(orgId))
     return { id: await workspaces.get(orgId)! }
   }
-  const app = w.app({ config: { specsAgent: cfg }, deps: { runnerCalls: { ...runner.deps, openConnections: () => 0, close: () => {} }, runners: Object.assign(Object.create(w.deps.runners), { createStudioWorkspace }) } })
+  const app = w.app({ config: { specsAgent: cfg }, deps: { runnerCalls: { ...runner.deps, openConnections: () => 0, close: () => {} }, runners: Object.assign(Object.create(w.deps.runners), { createStudioWorkspace }), ...(withoutLimits && { rateLimitStore: NO_LIMITS }) } })
   const clients: Client[] = []
   const streams: AnswerStream[] = []
 
