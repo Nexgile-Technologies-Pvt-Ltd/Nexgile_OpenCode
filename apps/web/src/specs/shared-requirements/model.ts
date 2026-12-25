@@ -8,6 +8,7 @@ import { serializeSpecDoc } from '@nexgile/spec-editor'
 import { requirementTextsOf, type RequirementText } from '@nexgile/spec-model/shared-requirements'
 import { sourceAnchorsOf } from '@nexgile/spec-model/source-anchors'
 import { formatNumber } from '../../format'
+import { createSha256 } from '../../host/files/sha256'
 import { codeOf, detailNumber, detailString, reasonOf } from '../../shell/errors'
 import type { SpecDocumentContext } from '../editor/registries'
 import { placesIn } from '../sources/useRequirementSources'
@@ -106,6 +107,15 @@ export function requirementsIn(editor: Pick<Editor, 'state'>): { items: Requirem
 /** The shared requirement that a place of a document is; also a withdrawn one. */
 export const sharedAt = (items: readonly SharedRequirement[], documentId: string, anchor: string): SharedRequirement | null =>
   items.find((s) => s.documentId === documentId && s.anchor === anchor && s.draft.state !== 'gone') ?? null
+
+/**
+ * Whether what the platform compared with the last version (`draft`) is older than the text on the screen: a document reaches the
+ * table that lists are made of some seconds after somebody typed. `draft.digest` is the SHA-256 of the text it compared.
+ */
+export function isDraftBehind(there: Pick<SharedRequirement, 'draft' | 'withdrawn'>, text: Pick<RequirementText, 'markdown'>): boolean {
+  if (there.withdrawn || !there.draft.digest) return false
+  return there.draft.digest !== createSha256().update(new TextEncoder().encode(text.markdown)).hex()
+}
 
 type Ctx = Pick<SpecDocumentContext, 'orgId' | 'kind' | 'mode' | 'editor' | 'allowed' | 'shared' | 'part'>
 const onRequirements = (ctx: Ctx, isOn: (orgId: string) => boolean) => ctx.kind === 'requirements' && !ctx.shared && !ctx.part && ctx.editor !== null && isOn(ctx.orgId)

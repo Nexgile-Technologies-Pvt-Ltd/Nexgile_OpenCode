@@ -25,7 +25,7 @@ import { SourceRow } from '../../sources-to-check/SourcesToCheckPage'
 import { suggestionAuthorLabel } from '../../suggestions/marks-view'
 import { sourceBadge } from '../../suggestions/panel-model'
 import { AvailableList } from '../InsertDialog'
-import { countWords, mayInsertShared, maySharePlace, PROBLEM_KEYS, sharedActions, sharedAt, sharedProblem, STATE_KEYS } from '../model'
+import { countWords, isDraftBehind, mayInsertShared, maySharePlace, PROBLEM_KEYS, sharedActions, sharedAt, sharedProblem, STATE_KEYS } from '../model'
 import { DraftState, WhereUsed } from '../SharedRequirementPage'
 import { SharedList } from '../SharedRequirementsPage'
 import { SharedLines, type SharedAnswering } from '../SharedLines'
@@ -219,6 +219,16 @@ describe('the project that shares', () => {
     expect(textOf(draft(requirement({ draft: { state: 'gone', problem: null, changes: [], digest: null } })))).toContain('no longer in its document')
     expect(textOf(draft({ ...changed, withdrawn: { at: AT, by: null, note: null } }))).toContain('shares the requirement again')
   })
+  test('words typed a moment ago: what was compared is older than the text on the screen, so nothing is said about it yet', () => {
+    const markdown = '### REQ-SEC-003: Session timeout\n\n1. WHEN a session is 14 hours old – 時 – THE system SHALL end it\n'
+    const compared = (text: string, over: Partial<SharedRequirement> = {}) => requirement({ draft: { state: 'same', problem: null, changes: [], digest: new Bun.CryptoHasher('sha256').update(text).digest('hex') }, ...over })
+    expect(isDraftBehind(compared(markdown), { markdown })).toBe(false)
+    expect(isDraftBehind(compared(markdown.replace('14', '12')), { markdown })).toBe(true)
+    // publishing a withdrawn one takes the text of the document as it is; one that is gone has nothing to compare
+    expect(isDraftBehind(compared('else', { withdrawn: { at: AT, by: null, note: null } }), { markdown })).toBe(false)
+    expect(isDraftBehind(requirement({ draft: { state: 'gone', problem: null, changes: [], digest: null } }), { markdown })).toBe(false)
+  })
+
   test('a place of a document is one that is shared, as long as its requirement is there', () => {
     const items = [requirement(), requirement({ id: ID(2), anchor: '4', draft: { state: 'gone', problem: null, changes: [], digest: null } })]
     expect([sharedAt(items, DOCUMENT, 'REQ-SEC-003')?.id, sharedAt(items, DOCUMENT, '4'), sharedAt(items, ID(9), 'REQ-SEC-003')]).toEqual([ID(1), null, null])

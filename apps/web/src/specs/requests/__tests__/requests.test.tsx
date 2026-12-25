@@ -15,7 +15,7 @@ import { dayWords, ownerChoices } from '../../urgent/model'
 import { DateField } from '../AnswerDialogs'
 import { AskForm, type AskFormProps } from '../AskProject'
 import { ItemRequestsSection } from '../ItemRequests'
-import { askBodyOf, editBodyOf, LIST_FILTERS, promiseOf, requestProblem, todayOf, viewOf, viewSearch, type AskValues } from '../model'
+import { askBodyOf, editBodyOf, LIST_FILTERS, promiseOf, requestProblem, todayOf, viewOf, viewSearch, withdrawKeyOf, type AskValues } from '../model'
 import { RequestSettingsForm } from '../RequestSettings'
 import { RequestView } from '../RequestPage'
 import { RequestsView, type RequestsViewProps } from '../RequestsPage'
@@ -57,6 +57,11 @@ const summary = (o: Partial<ProjectRequest> = {}): ProjectRequestSummary => {
   return rest
 }
 const refused = (code: string, details: Record<string, unknown> = {}, status = 409) => new PlatformApiError({ status, code: code as never, message: 'no', details } as never)
+
+test('withdrawing one that was sent for a spec says nothing of a work item that waits', () => {
+  expect(en(withdrawKeyOf(request()))).toStartWith('Your work item no longer waits')
+  expect(en(withdrawKeyOf(request({ item: null, spec: { id: id(5), slug: 'orders', title: 'Orders' } })))).toStartWith('The spec no longer lists it')
+})
 
 describe('the list an address asks for', () => {
   test('Needed from others and the open ones are the start; an unknown word is the start too', () => {

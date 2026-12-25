@@ -145,3 +145,6 @@ export function requestProblem(error: unknown): RequestProblem {
   }
   return specsProblem(error)
 }
+
+/** What withdrawing means: a request sent for a spec has no work item that waits for it. */
+export const withdrawKeyOf = (request: Pick<ProjectRequest, 'spec'>): string => (request.spec ? 'specs.projectRequests.withdraw.descriptionSpec' : 'specs.projectRequests.withdraw.description')

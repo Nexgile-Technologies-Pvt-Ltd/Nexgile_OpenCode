@@ -30,8 +30,8 @@ A work item can have 20 open requests and a project 500.
 The person the project names for requests hears of a new one, or its Owners and Admins when it names nobody. All of them
 may answer, from the notice or from the list **Others need from us**.
 
-- **Accept** needs a date. It makes a work item of the type Task with the title and the words of the request, or takes one
-  the project has already. The date becomes the due date of that work item. When it is later than the date it is needed by,
+- **Accept** needs a date. It makes a work item of the type Feature with the title and the words of the request, or takes
+  one the project has already. The date becomes the due date of that work item. When it is later than the date it is needed by,
   the dialog says so, and the asking project is warned.
 - **Refuse** needs a reason, which the asking project reads. A request that was accepted can still be refused; the work
   item then stays as it is.

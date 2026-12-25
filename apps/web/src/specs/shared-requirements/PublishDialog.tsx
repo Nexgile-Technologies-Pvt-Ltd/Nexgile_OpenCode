@@ -15,7 +15,7 @@ import { SPECS_FIELD } from '../components/SpecsScreen'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { describedBy, Field } from '../parity/parts'
 import { sharedRequirementsPath } from '../paths'
-import { PROBLEM_KEYS, sharedAt, sharedProblem, type requirementsIn, type SharedProblem } from './model'
+import { isDraftBehind, PROBLEM_KEYS, sharedAt, sharedProblem, type requirementsIn, type SharedProblem } from './model'
 import { SharedText, TextChanges } from './parts'
 
 interface Params {
@@ -90,6 +90,9 @@ export function VersionDialog({ item, client = platform, params, onClose, onPubl
   )
 }
 
+/** How often the list is read again while it does not know the last words of the document, and how long to wait between. */
+const BEHIND = { reads: 20, waitMs: 1_000 }
+
 export interface PublishDialogProps extends Params {
   orgSlug: string
   projectKey: string
@@ -109,6 +112,7 @@ export default function PublishDialog({ orgId, projectId, orgSlug, projectKey, d
   const [isTouched, setIsTouched] = useState(false)
   const [note, setNote] = useState('')
   const [made, setMade] = useState<SharedRequirement | null>(null)
+  const [reads, setReads] = useState(0)
   const load = useCallback(async () => {
     setLoadProblem(null)
     try {
@@ -123,7 +127,14 @@ export default function PublishDialog({ orgId, projectId, orgSlug, projectKey, d
   const text: RequirementText | null = open.items.find((r) => r.id === chosen) ?? null
   const there = list && text ? sharedAt(list.items, documentId, text.id) : null
   const unfit = text ? open.problem(text.id) : null
-  const isSame = there !== null && there.withdrawn === null && there.draft.state === 'same'
+  // what was typed a moment ago is not in the list yet: read it again; a text that never becomes the same is not waited for
+  const isBehind = there !== null && text !== null && reads < BEHIND.reads && isDraftBehind(there, text)
+  useEffect(() => {
+    if (!isBehind) return
+    const timer = setTimeout(() => void load().then(() => setReads((n) => n + 1)), BEHIND.waitMs)
+    return () => clearTimeout(timer)
+  }, [isBehind, reads, load])
+  const isSame = there !== null && there.withdrawn === null && !isBehind && there.draft.state === 'same'
   const fault = unfit ? t(PROBLEM_KEYS[unfit]) : isTouched && !text ? t('specs.shared.publish.missing') : null
   const link = (sharedId: string, words: ReactNode) => <ShellLink href={sharedRequirementsPath(orgSlug, projectKey, sharedId)} className="rounded-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" data-shared-page="">{words}</ShellLink>
 
@@ -147,12 +158,12 @@ export default function PublishDialog({ orgId, projectId, orgSlug, projectKey, d
       onSubmit={() => {
         setIsTouched(true)
         if (!text || unfit) return document.getElementById(`${id}-which`)?.focus()
-        if (list && !isSame) void publish({ documentId, requirementId: text.id, note: there ? note : '', digest: there?.withdrawn === null ? there.draft.digest : null })
+        if (list && !isSame && !isBehind) void publish({ documentId, requirementId: text.id, note: there ? note : '', digest: there?.withdrawn === null ? there.draft.digest : null })
       }}
       actions={
         <>
           <SecondaryButton onClick={onClose} disabled={busy}>{t('specs.project.cancel')}</SecondaryButton>
-          <PrimaryButton type="submit" disabled={busy || !list || isSame} aria-disabled={busy || !list || isSame} data-shared-publish="">
+          <PrimaryButton type="submit" disabled={busy || !list || isSame || isBehind} aria-disabled={busy || !list || isSame || isBehind} data-shared-publish="">
             {t(busy ? 'specs.shared.publish.busy' : there ? 'specs.shared.publish.next' : 'specs.shared.publish.confirm', { version: (there?.version ?? 0) + 1 })}
           </PrimaryButton>
         </>
@@ -184,12 +195,14 @@ export default function PublishDialog({ orgId, projectId, orgSlug, projectKey, d
         <>
           {there?.withdrawn ? (
             <Notice tone="info">{t('specs.shared.publish.again', { version: there.version + 1 })}</Notice>
+          ) : isBehind ? (
+            <Notice tone="info">{t('specs.shared.publish.behind')}</Notice>
           ) : isSame ? (
             <Notice tone="info">{t('specs.shared.publish.same', { version: there.version })} {link(there.id, t('specs.shared.publish.where'))}</Notice>
           ) : there ? (
             <p className="text-label-sm">{t('specs.shared.publish.nextText', { count: there.counts.places })}</p>
           ) : null}
-          {there && !there.withdrawn && there.draft.changes.length > 0 ? <TextChanges changes={there.draft.changes} /> : <SharedText markdown={text.markdown} label={t('specs.shared.insert.text')} />}
+          {there && !there.withdrawn && !isBehind && there.draft.changes.length > 0 ? <TextChanges changes={there.draft.changes} /> : <SharedText markdown={text.markdown} label={t('specs.shared.insert.text')} />}
           {there && !isSame && <NoteField value={note} busy={busy} onChange={setNote} label={t('specs.shared.publish.note')} hint={t('specs.shared.publish.noteHint')} />}
         </>
       )}

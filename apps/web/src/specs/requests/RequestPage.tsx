@@ -147,7 +147,7 @@ function RequestController({ org, project, requestId, client }: { org: CurrentOr
       {open?.act === 'refuse' && <RefuseDialog request={open.request} onClose={close} onRefuse={reason => inDialog(() => client.call('specs.projectRequests.refuse', { params, body: { version, reason } }), t('specs.projectRequests.said.refused'))} />}
       {open?.act === 'move' && <MoveDialog request={open.request} today={today} onClose={close} onMove={date => inDialog(() => client.call('specs.projectRequests.move', { params, body: { version, date } }), t('specs.projectRequests.said.moved'))} />}
       {open?.act === 'edit' && <EditRequestDialog request={open.request} today={today} onClose={close} onSave={change => inDialog(() => client.call('specs.projectRequests.update', { params, body: { version, ...change } }), t('specs.projectRequests.said.changed'))} />}
-      {open?.act === 'withdraw' && <WithdrawDialog onClose={close} onWithdraw={() => inDialog(() => client.call('specs.projectRequests.withdraw', { params, body: { version } }), t('specs.projectRequests.said.withdrawn'))} />}
+      {open?.act === 'withdraw' && <WithdrawDialog request={open.request} onClose={close} onWithdraw={() => inDialog(() => client.call('specs.projectRequests.withdraw', { params, body: { version } }), t('specs.projectRequests.said.withdrawn'))} />}
     </ProjectFrame>
   )
 }

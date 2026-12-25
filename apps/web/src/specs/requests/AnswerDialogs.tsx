@@ -10,7 +10,7 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
 import { FIELD, Labelled, TEXT_AREA } from '../urgent/parts'
 import { dayWords } from '../urgent/model'
-import { promiseOf } from './model'
+import { promiseOf, withdrawKeyOf } from './model'
 import { useRun } from './parts'
 
 interface DialogProps {
@@ -131,7 +131,7 @@ export function RefuseDialog({ request, onRefuse, onClose }: Omit<DialogProps, '
   )
 }
 
-export function WithdrawDialog({ onWithdraw, onClose }: { onWithdraw(): Promise<void>; onClose(): void }) {
+export function WithdrawDialog({ request, onWithdraw, onClose }: { request: Pick<ProjectRequest, 'spec'>; onWithdraw(): Promise<void>; onClose(): void }) {
   const { t } = useTranslation()
   const { busy, problem, run } = useRun()
   return (
@@ -139,7 +139,7 @@ export function WithdrawDialog({ onWithdraw, onClose }: { onWithdraw(): Promise<
       name="request-withdraw"
       busy={busy}
       title={t('specs.projectRequests.withdraw.title')}
-      description={<p>{t('specs.projectRequests.withdraw.description')}</p>}
+      description={<p>{t(withdrawKeyOf(request))}</p>}
       onClose={onClose}
       onSubmit={() => run(onWithdraw)}
       actions={
