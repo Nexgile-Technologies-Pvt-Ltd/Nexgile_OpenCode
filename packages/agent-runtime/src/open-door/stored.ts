@@ -8,8 +8,9 @@
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import type { ActionGateway, Approvals, Clock, RunScope } from '../contracts/index.ts'
 import { CannotRun, checkedWorkflow, type Journal } from '../interpreter/index.ts'
-import { dayOf } from '../ledger/index.ts'
-import { doorRun, doorRunById, doorRunOfCase, type DoorRunRow, findReleaseByDigest, getArea, letGoOfDoorCase, listOverdueDoorRuns, listSeenByRun, openDoorRun, releaseForNewRun, type Store } from '../store/index.ts'
+import { dayOf, keyedDigests } from '../ledger/index.ts'
+import type { RuntimeKeys } from '../record/index.ts'
+import { doorRun, doorRunById, doorRequest, doorRunOfCase, type DoorRunRow, findReleaseByDigest, getArea, letGoOfDoorCase, listOverdueDoorRuns, listSeenByRun, openDoorRun, releaseForNewRun, type Store } from '../store/index.ts'
 import { OpenDoor, type DoorRelease, type DoorRun, type DoorRuns, type OutsideAgent, type WaitingRequest } from './door.ts'
 
 /** An action rests on the last answers to so many different questions of its run. What was asked before these is not compared (docs/agents/open-door.md). */
@@ -25,6 +26,7 @@ export interface StoredDoorOptions {
   /** Writes the beginning and the end of a run into its record. */
   journal: Pick<Journal, 'runBegins' | 'runEnds'>
   releases: { load(areaId: string, digest: string): Promise<AgentPackage | null> }
+  keys: RuntimeKeys
   clock: Pick<Clock, 'now'>
 }
 
@@ -40,7 +42,8 @@ export interface StoredDoor {
 }
 
 export function createStoredDoor(options: StoredDoorOptions): StoredDoor {
-  const { store, gateway, approvals, releases, clock } = options
+  const { store, gateway, approvals, releases, keys, clock } = options
+  const digests = keyedDigests(keys, 'requests of outside agents: digest')
   const runs = new StoredDoorRuns(options)
 
   const release = async (agent: OutsideAgent, digest?: string): Promise<DoorRelease | null> => {
@@ -67,8 +70,13 @@ export function createStoredDoor(options: StoredDoorOptions): StoredDoor {
     return { state: approval.state, scope, requestKey, actionId, input, observationIds }
   }
 
+  const keyed = (digest: string): [string, ...string[]] => {
+    const [first, ...others] = digests(digest)
+    return [first.digest, ...others.map((one) => one.digest), digest]
+  }
+
   return {
-    door: new OpenDoor({ gateway, release, runs, waiting, clock }),
+    door: new OpenDoor({ gateway, release, runs, waiting, keyed, clock }),
     endOverdue: async (areaId) => {
       const overdue = await store.inArea(areaId, (tx) => listOverdueDoorRuns(tx, clock.now()), 'door.overdue')
       for (const { runId } of overdue) await runs.end(areaId, runId, 'overdue')
@@ -131,6 +139,10 @@ class StoredDoorRuns implements DoorRuns {
     const run = await store.inArea(agent.areaId, (tx) => doorRunOfCase(tx, { package: agent.package, agent: agent.agentId, workflow: agent.workflowId }, caseId), 'door.case')
     // a run whose time is over is ended by the next call, and that call begins a new one
     return run && !(run.deadlineAt !== null && run.deadlineAt <= clock.now()) ? run.releaseDigest : null
+  }
+
+  async asked({ areaId, runId }: RunScope, requestKeys: readonly string[]): Promise<string | null> {
+    return this.options.store.inArea(areaId, (tx) => doorRequest(tx, runId, requestKeys), 'door.asked')
   }
 
   async closeCase(agent: OutsideAgent, caseId: string): Promise<boolean> {

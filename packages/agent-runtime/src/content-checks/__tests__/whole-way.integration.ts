@@ -8,6 +8,7 @@ import { calls, nothingKept, PlayedModel, PlayedStops, says, stepRequest, TestCo
 import type { RunScope } from '../../contracts/index.ts'
 import { type GatewayWorld, gatewayWorld } from '../../gateway/__tests__/world.ts'
 import { StoredSourceAnswers } from '../../knowledge/index.ts'
+import { inputDigest, PostgresLedger } from '../../ledger/index.ts'
 import { PostgresQuestions } from '../../people/index.ts'
 import { StoredBudgets, StoredRights } from '../../teams/index.ts'
 import { MemoryRules } from '../../testing/index.ts'
@@ -138,4 +139,42 @@ test('what a person answers: it is kept with signs, an order in it makes the nex
   expect(w.finance.writes).toHaveLength(1)
   holdsNoValue(await rows())
   holdsNoValue(JSON.stringify([w.people.engine.told.slice(signalsBefore), await w.people.sql`select q::text from questions q where run_id = ${scope.runId}`]))
+})
+
+test('whoever tries every number finds no digest that proves one, and the same request again is still known', async () => {
+  w.finance.invoices.set('inv-guess', { invoiceId: 'inv-guess', amount: '20.00', words: 'The lamp arrived broken.' })
+  /** A person or an outside agent asks, and writes the value itself. */
+  const inputWith = (note: string, amount = '20.00') => ({ invoiceId: 'inv-guess', amount, note })
+  /** The digests from before this: of what was asked for, and of what goes out, with its amount in the shortest spelling. */
+  const [asked, sent] = [inputDigest(inputWith(`To ${IBAN}`)), inputDigest(inputWith(`To ${VALUES[1]}`, '20'))]
+  const ask = (requestKey: string, note = `To ${IBAN}`) => w.gateway.act({ scope, requestKey, tool: { kind: 'action', id: 'book-refund' }, input: inputWith(note), agentId: null, forPerson: null, observationIds: [] })
+  const { ledger, keys } = w
+  try {
+    const first = await ask('guess-1')
+    expect(first.kind).toBe('done')
+    const kept = await rows()
+    for (const digest of [asked, sent]) expect(kept).not.toContain(digest)
+    // in both columns of the row, and what was asked for in its note
+    expect(kept.match(/hidden:[0-9a-f]{64}/g)).toHaveLength(3)
+
+    expect(await ask('guess-1')).toEqual(first)
+    // the same work once more, by another step, and after the Runtime has got a new key
+    w.parts.ledger = new PostgresLedger({ store: w.people.t.store, now: w.people.clock.now, keys: { current: 'new', keys: new Map([['new', new Uint8Array(32).fill(8)], ...keys.keys]) } })
+    w.restart()
+    expect(await ask('guess-1')).toEqual(first)
+    expect((await ask('guess-2')).kind).toBe('done')
+    expect(await ask('guess-3', 'To GB29 NWBK 6016 1331 9268 19')).toMatchObject({ kind: 'refused' })
+    // from before this: the plain digests
+    await w.people.sql.begin(async (tx) => {
+      // nobody changes an attempt but a test
+      await tx`set local session_replication_role = replica`
+      await tx`update action_attempts set input_canonical = ${sent}, note = note || ${JSON.stringify({ asked })}::text::jsonb where run_id = ${scope.runId}`
+    })
+    expect(await ask('guess-1')).toEqual(first)
+    expect((await ask('guess-4')).kind).toBe('done')
+    expect(w.finance.writes).toHaveLength(1)
+  } finally {
+    w.parts.ledger = ledger
+    w.restart()
+  }
 })

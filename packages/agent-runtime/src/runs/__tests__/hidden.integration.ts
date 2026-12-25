@@ -8,6 +8,7 @@ import type { Json, JsonObject } from '../../contracts/index.ts'
 import { eventSignal } from '../../interpreter/index.ts'
 import { flow } from '../../interpreter/__tests__/made-up.ts'
 import type { RuntimeKeys } from '../../record/index.ts'
+import { listWaitsFor } from '../../store/index.ts'
 import { MemoryGateway } from '../../testing/index.ts'
 import { StoredEventWaits } from '../index.ts'
 import { KEYS, RunsWorld } from './world.ts'
@@ -64,6 +65,8 @@ test('it decides about the true value, hears its event by the true key, and no t
   await comes(runId)
   const [row] = (await w.sql`select key from event_waits where run_id = ${runId}`) as Array<{ key: string }>
   expect(row!.key).toMatch(/^hidden:[0-9a-f]{64}$/)
+  // the list of the runs does not show the digest as if it were the key
+  expect(await w.t.store.inArea('finance', (tx) => listWaitsFor(tx, [runId]))).toMatchObject([{ about: 'event', name: 'paid', key: null }])
   expect(await placesWith(IBAN)).toEqual([])
   const event = { areaId: 'finance', event: 'paid', key: IBAN, value: { amount: '1.00' }, eventId: 'e-1' }
   expect(await w.waits.tell({ ...event, key: IBAN.toLowerCase() })).toBe(0)

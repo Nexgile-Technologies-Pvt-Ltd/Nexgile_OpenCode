@@ -9,7 +9,7 @@ import type { Part } from './parts.ts'
 import type { Settings } from './settings.ts'
 
 export interface StartsBase {
-  settings: Pick<Settings, 'development'>
+  settings: Pick<Settings, 'development' | 'encryptionKeys'>
   store: Store
   releases: StartsOptions['releases']
   content: ContentChecks
@@ -30,6 +30,7 @@ export function createStarts({ settings, store, releases, content, engine, workf
     store,
     releases,
     content,
+    keys: settings.encryptionKeys,
     clock,
     // While the program stops, the engine takes nothing. The next program finds what was written down
     onReady: (start) => void (stopped.signal.aborted || keeper.give(start)),

@@ -37,11 +37,13 @@ import {
   type Kept,
   type Store,
 } from '../store/index.ts'
+import { signsIn } from '../content-checks/signs.ts'
 import { isAmount } from './amount.ts'
 import type { RuntimeKeys } from '../record/case-keys.ts'
 import { forgottenKeys } from './forgotten.ts'
 import { inputDigest, isUsableKey, keyDigest, sentKey } from './key.ts'
 import { counterIdOf, usedOf } from './left.ts'
+import { type SameInput, sameInput } from './same-input.ts'
 import { nextLookIn, SETTLED_LOOKS_MS } from './schedule.ts'
 import { LATE_ANSWER_MS, nextLookAt } from './states.ts'
 import type { ClaimOptions, Contradiction, ContradictionKind, CouldNotTell, Evidence, EvidenceFrom, EvidenceResult, LedgerAttempt, PersonsAnswer } from './types.ts'
@@ -53,7 +55,7 @@ export interface LedgerOptions {
   now?: () => Date
   /** Called in the transaction of each change of an attempt, for the run record. When it rejects, nothing changed. */
   onChange?: (tx: AreaTx, change: LedgerChange) => Promise<void>
-  /** The keys of the Runtime. Only with them it finds the actions of cases that were forgotten, so a program always gives them. */
+  /** The keys of the Runtime. Only with them it finds the actions of cases that were forgotten, and keeps no digest of a hidden value that somebody could guess, so a program always gives them. */
   keys?: RuntimeKeys
 }
 
@@ -82,6 +84,17 @@ class Without extends Error {
   }
 }
 
+export interface InputDigests {
+  /** What to keep of an input to know it again. `shown`: the same input, with signs in place of what the area hides. */
+  digestOf(input: JsonObject, shown: JsonObject): string
+  isSame(digest: string | undefined, input: JsonObject): boolean
+}
+
+const inputDigests = (same: SameInput): InputDigests => ({
+  digestOf: (input, shown) => same.write(inputDigest(input), signsIn(JSON.stringify(shown)).length > 0),
+  isSame: (digest, input) => digest !== undefined && same.is(digest, inputDigest(input)),
+})
+
 /** At most so often a claim looks who has the key: the holder can fail between two statements. */
 const CLAIM_TRIES = 5
 
@@ -90,19 +103,21 @@ export class PostgresLedger implements Ledger {
   private readonly now: () => Date
   private readonly onChange: (tx: AreaTx, change: LedgerChange) => Promise<void>
   private readonly forgotten: (digest: string) => string[]
+  readonly inputs: InputDigests
 
   constructor(options: LedgerOptions) {
     this.store = options.store
     this.now = options.now ?? (() => new Date())
     this.onChange = options.onChange ?? (async () => {})
     this.forgotten = options.keys ? forgottenKeys(options.keys) : () => []
+    this.inputs = inputDigests(sameInput(options.keys))
   }
 
   async claim(claim: Claim, options: ClaimOptions = {}): Promise<ClaimResult> {
     const { areaId, runId } = claim.scope
     // the gateway refuses it before; a key with a gap would make different work look the same
     if (!isUsableKey(claim.key)) throw new TypeError('ledger: a key field has no value that can be used')
-    const digests = { key: keyDigest(areaId, claim.actionId, claim.key), input: inputDigest(claim.input) }
+    const digests = { key: keyDigest(areaId, claim.actionId, claim.key), input: this.inputs.digestOf(claim.input, options.shown?.input ?? claim.input) }
     const input = await this.store.keep(areaId, `runs/${runId}`, options.shown?.input ?? claim.input)
     for (let i = 0; i < CLAIM_TRIES; i++) {
       try {
@@ -124,7 +139,7 @@ export class PostgresLedger implements Ledger {
     // a failure that happened after all keeps the key: another attempt would be the second booking
     // so does one whose case was forgotten since. If that happens in this moment, the row above waited for it
     const other = mine ? await this.findOver(tx, claim.actionId, digests.key) : await findAttempt(tx, claim.actionId, digests.key)
-    if (other) throw new Without({ kind: other.inputDigest === digests.input ? 'exists' : 'key_reused', attempt: other })
+    if (other) throw new Without({ kind: this.inputs.isSame(other.inputDigest, claim.input) ? 'exists' : 'key_reused', attempt: other })
     if (!mine) {
       const undo = options.undoes === undefined ? null : await findUndoOf(tx, options.undoes)
       if (undo) throw new Without({ kind: 'exists', attempt: undo })
@@ -146,7 +161,7 @@ export class PostgresLedger implements Ledger {
     const { areaId } = claim.scope
     const key = keyDigest(areaId, claim.actionId, claim.key)
     const row = await this.store.inArea(areaId, async (tx) => (await findAttempt(tx, claim.actionId, key)) ?? (await this.findOver(tx, claim.actionId, key)), 'ledger.find')
-    return row && { kind: row.inputDigest === inputDigest(claim.input) ? 'exists' : 'key_reused', attempt: await this.whole(areaId, row) }
+    return row && { kind: this.inputs.isSame(row.inputDigest, claim.input) ? 'exists' : 'key_reused', attempt: await this.whole(areaId, row) }
   }
 
   /** An attempt that holds the key although its row is not in the way of another one. */

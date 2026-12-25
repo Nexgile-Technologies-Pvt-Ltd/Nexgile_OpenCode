@@ -2,6 +2,7 @@
 import type { AgentPackage, ObjectData } from '@nexgile/agent-spec/schema'
 import type { Clock, ContentChecks, JsonObject } from '../contracts/index.ts'
 import type { RunStart } from '../interpreter/index.ts'
+import type { RuntimeKeys } from '../record/index.ts'
 import type { Store, TriggerKind } from '../store/index.ts'
 import type { FieldCode } from './field-code.ts'
 
@@ -100,6 +101,8 @@ export interface StartsOptions {
     load(areaId: string, releaseDigest: string): Promise<AgentPackage | null>
   }
   content: Pick<ContentChecks, 'check'>
+  /** The keys of the Runtime, for the digest of an input that holds something hidden. */
+  keys: RuntimeKeys
   clock: Pick<Clock, 'now'>
   /** A run may begin now. Its rows are written, so nothing is lost when this is never called: the keeper finds it. */
   onReady(start: RunStart): void

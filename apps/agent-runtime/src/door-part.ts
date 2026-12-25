@@ -21,7 +21,7 @@ import { VERSION } from './version.ts'
 const LOOK_EVERY_MS = 60_000
 
 export interface DoorBase {
-  settings: Pick<Settings, 'areas'>
+  settings: Pick<Settings, 'areas' | 'encryptionKeys'>
   store: Store
   record: StoredRunRecord
   gateway: ActionGateway
@@ -39,7 +39,7 @@ export interface DoorInProgram {
 
 export function createDoor({ settings, store, record, gateway, approvals, releases, clock, log }: DoorBase): DoorInProgram {
   const journal = new StoredJournal({ store, record, clock })
-  const stored = createStoredDoor({ store, gateway, approvals, journal, releases, clock })
+  const stored = createStoredDoor({ store, gateway, approvals, journal, releases, keys: settings.encryptionKeys, clock })
   // the words of an error can hold what a request said: the log gets its name and its words as every other error of the program
   const handler = createDoorHandler(stored.door, { version: VERSION, onError: (err) => log.warn('door_error', errorWords(err)) })
   const limit = new DoorLimit(clock)

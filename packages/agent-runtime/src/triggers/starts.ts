@@ -11,6 +11,7 @@ import { type ContentNote, saysSomething } from '../content-checks/note.ts'
 import type { Json, JsonObject } from '../contracts/index.ts'
 import { CannotRun, type RunStart } from '../interpreter/index.ts'
 import { spelled } from '../ledger/key.ts'
+import { type SameInput, sameInput } from '../ledger/same-input.ts'
 import {
   addRun, addStart, addTrouble, type AreaTx, endTriggerEvent, findCase, findTriggers, forgetHiddenValues, getTriggerEvent, keepTriggerEvent, type Kept, letGoOfCase, type ReadyTrigger, releaseForNewRun, sha256, type StarterKind, takeCase,
   type TriggerEventRow,
@@ -46,7 +47,7 @@ interface Asked {
   leavesOut?: true
   /** `StartRequest.isTrial` */
   isTrial?: true
-  /** The sender's name for it, and the digest that has to be the same the next time. */
+  /** The sender's name for it, and the plain digest of the input, which has to be the same the next time. */
   name: { key: string; digest: string | null } | null
 }
 
@@ -62,7 +63,11 @@ export class Starts {
   /** How many callers wait for their answer now. */
   openAnswers = 0
 
-  constructor(private readonly options: StartsOptions) {}
+  private readonly same: SameInput
+
+  constructor(private readonly options: StartsOptions) {
+    this.same = sameInput(options.keys)
+  }
 
   /** For a person who presses a button and for a program that calls the API. */
   async start(request: StartRequest): Promise<StartResult> {
@@ -167,7 +172,7 @@ export class Starts {
       if (asked.isTrial && !event) await letGoOfCase(tx, { ...place, at })
       return { event, there: await findCase(tx, { ...place, at }) }
     }, 'starts.look')
-    if (event) return sameAgain(asked, event)
+    if (event) return this.sameAgain(asked, event)
     if (there?.isHeld && !asked.name) return { kind: 'started', runId: there.runId, isNew: false }
 
     // The signs of what the area hides belong to the case, so its id has to be known before
@@ -188,8 +193,10 @@ export class Starts {
       if (release.kind === 'none' || release.release.id !== row.releaseId || release.release.state !== row.releaseState) throw new Again()
       const eventId = Bun.randomUUIDv7()
       if (asked.name) {
-        const known = await keepTriggerEvent(tx, { id: eventId, triggerId: row.id, ...asked.name, at })
-        if (known) return sameAgain(asked, known)
+        const { key, digest } = asked.name
+        // when the case is there already, nobody has looked whether the input holds something that the area hides
+        const known = await keepTriggerEvent(tx, { id: eventId, triggerId: row.id, key, digest: digest && this.same.write(digest, checked?.hides !== false), at })
+        if (known) return this.sameAgain(asked, known)
       }
       const taken = await takeCase(tx, { ...place, caseId, runId, until: new Date(at.getTime() + start.keepMs), at })
       if (taken.isTaken) {
@@ -233,7 +240,7 @@ export class Starts {
       if (all[0]) return this.read(asked, all[0])
       // The run of this very event is there all the same, when it came the first time while there was such a release
       const event = asked.name && (await store.inArea(areaId, (tx) => getTriggerEvent(tx, find.id, asked.name!.key), 'starts.look'))
-      if (event) return sameAgain(asked, event)
+      if (event) return this.sameAgain(asked, event)
       // A schedule goes with its release. Whoever sends an event does not know that
       return kind === 'schedule' ? refused('no_such_workflow', GONE) : this.refuse(asked, find.id, 'no_such_workflow', GONE)
     }
@@ -282,6 +289,12 @@ export class Starts {
     return { hides, input: value, content: saysSomething(note) ? note : null }
   }
 
+  /** The request came before, and its run is the answer. */
+  private sameAgain({ name }: Asked, event: TriggerEventRow): StartResult {
+    if (name!.digest !== null && event.digest !== null && !this.same.is(event.digest, name!.digest)) return refused('other_input', 'This Idempotency-Key came with another input before. A new request needs a new one.')
+    return { kind: 'started', runId: event.runId, isNew: false }
+  }
+
   // --- Refusals ---------------------------------------------------------------------------------------------------------------------------
 
   /** A person reads the answer. Of a program nobody may read it, so the operators of the area see it too, without a value of the input. */
@@ -324,11 +337,6 @@ const PROBLEMS: Record<DataProblem['code'], string> = { missing: 'is missing', w
 const placeWithoutNames = ({ path, code }: DataProblem): string => {
   const known = code === 'unknown_field' ? path.slice(0, -1) : path
   return `${known.length === 0 ? 'The input' : `"${known.join('.')}"`} ${PROBLEMS[code]}`
-}
-
-function sameAgain({ name }: Asked, event: TriggerEventRow): StartResult {
-  if (name!.digest !== null && event.digest !== null && event.digest !== name!.digest) return refused('other_input', 'This Idempotency-Key came with another input before. A new request needs a new one.')
-  return { kind: 'started', runId: event.runId, isNew: false }
 }
 
 function opened(pkg: AgentPackage, workflow: string): CheckedStart | null {

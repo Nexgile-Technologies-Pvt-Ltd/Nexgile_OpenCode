@@ -126,7 +126,7 @@ test('what a run waits for when it is no person: events with their key, the time
   // many steps that wait at the same time, the one that goes on first in the middle
   for (let n = 0; n < 20; n++) await step('outside', `sleep/${n}`, minute(n === 7 ? 30 : 60 + n))
   await step('outside', 'waits for a run')
-  for (let n = 0; n < 12; n++) await event('outside', `money/${String(n).padStart(2, '0')}`, n === 1 ? `sha256:${'a'.repeat(64)}` : `INV-${n}`, minute(2))
+  for (let n = 0; n < 12; n++) await event('outside', `money/${String(n).padStart(2, '0')}`, n === 1 ? `sha256:${'a'.repeat(64)}` : n === 2 ? `hidden:${'a'.repeat(64)}` : `INV-${n}`, minute(2))
   await call('wanted', 'wanted')
   await call('invited', 'invited', 'now()')
   // a run that is over, and one from before the time was written down
@@ -139,7 +139,7 @@ test('what a run waits for when it is no person: events with their key, the time
   const found = await of('outside')
   const nobody = { runId: 'outside', role: null, standIn: null, people: [] }
   expect(found[0]).toEqual({ ...nobody, about: 'time', id: 'sleep/7', name: null, key: null, since: minute(1), until: minute(30) })
-  expect(found.slice(1, 11).map(({ id, name, key, until }) => [id, name, key, until])).toEqual(Array.from({ length: 10 }, (_, n) => [`money/0${n}`, 'invoice-paid', n === 1 ? null : `INV-${n}`, minute(90)]))
+  expect(found.slice(1, 11).map(({ id, name, key, until }) => [id, name, key, until])).toEqual(Array.from({ length: 10 }, (_, n) => [`money/0${n}`, 'invoice-paid', n === 1 || n === 2 ? null : `INV-${n}`, minute(90)]))
   expect(found.slice(11)).toEqual([{ ...nobody, about: 'worker', id: 'wanted', name: 'shop', key: 'get-order', since: minute(4), until: null }])
   expect([await of('over'), await of('old')]).toEqual([[], []])
 

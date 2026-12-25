@@ -2,8 +2,8 @@
 import { jsonSchemaOf } from '@nexgile/agent-spec/schema'
 import { AjvJsonSchemaValidator } from '@modelcontextprotocol/client/validators/ajv'
 import { describe, expect, test } from 'bun:test'
-import { isCaseId, MAY_HAVE_HAPPENED, MOST_CASE_ID, NEEDS_CASE, requestKeyOf, type DoorAnswer, type OutsideAgent } from '../door.ts'
-import { CLERK, DIGEST, examplePackage, NOT_CHECKED, packageIn, refund, world } from './world.ts'
+import { isCaseId, MAY_HAVE_HAPPENED, MOST_CASE_ID, NEEDS_CASE, requestKeysOf, type DoorAnswer, type OutsideAgent } from '../door.ts'
+import { CLERK, DIGEST, examplePackage, keyed, NOT_CHECKED, packageIn, refund, world } from './world.ts'
 
 const UNKNOWN = 'Nobody can say yet whether this happened. A person looks at it. Do not ask for it in another way. Ask for the same again later to hear how it ended: nothing is sent a second time.'
 
@@ -110,7 +110,7 @@ describe('a call', () => {
     const w = world()
     expect(await w.door.call(CLERK, { tool: 'get-invoice', input: { invoiceId: 'inv-1' }, caseId: 'refund 17' })).toEqual({ state: 'done', output: { id: 'inv-1', customerId: 'cus-1', total: '900.00', currency: 'EUR', status: 'paid', refunded: '0.00' }, receipt: 'observation-1' })
     expect(w.gateway.requests).toEqual([
-      { scope: { areaId: 'finance', runId: 'door-run-1', caseId: 'refund 17', releaseDigest: DIGEST }, requestKey: requestKeyOf({ kind: 'read', id: 'get-invoice' }, { invoiceId: 'inv-1' }), tool: { kind: 'read', id: 'get-invoice' }, input: { invoiceId: 'inv-1' }, agentId: 'refund-clerk', accessKey: 'key-1', forPerson: null, observationIds: [] },
+      { scope: { areaId: 'finance', runId: 'door-run-1', caseId: 'refund 17', releaseDigest: DIGEST }, requestKey: requestKeysOf({ kind: 'read', id: 'get-invoice' }, { invoiceId: 'inv-1' }, keyed)[0], tool: { kind: 'read', id: 'get-invoice' }, input: { invoiceId: 'inv-1' }, agentId: 'refund-clerk', accessKey: 'key-1', forPerson: null, observationIds: [] },
     ])
   })
 

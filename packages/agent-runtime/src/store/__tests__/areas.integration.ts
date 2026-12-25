@@ -448,6 +448,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   doorRun: { call: (tx, ids) => store.doorRun(tx, { package: 'refunds', agent: 'booker' }, ids.runId), answer: null },
   doorRunById: { call: (tx, ids) => store.doorRunById(tx, ids.runId), answer: null },
   doorRunOfCase: { call: (tx, ids) => store.doorRunOfCase(tx, { package: 'refunds', agent: 'booker', workflow: 'refund' }, `case of ${ids.runId}`), answer: null },
+  doorRequest: { call: (tx, ids) => store.doorRequest(tx, ids.runId, ['refund/1', 'refund/2']), answer: null },
   letGoOfDoorCase: { call: (tx, ids) => store.letGoOfDoorCase(tx, ids.runId, at), answer: undefined },
   listSeenByRun: { call: (tx, ids) => store.listSeenByRun(tx, ids.runId, 10), answer: [] },
   listOverdueDoorRuns: { call: (tx) => store.listOverdueDoorRuns(tx, new Date('2030-01-01')), answer: [] },

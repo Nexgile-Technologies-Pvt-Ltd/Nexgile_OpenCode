@@ -70,7 +70,7 @@ export async function listWaitsFor(tx: AreaTx, runIds: readonly string[]): Promi
     with asked as (select id from runs where area_id = ${tx.area} and ended_at is null and id = any(array(select jsonb_array_elements_text(${ids}::text::jsonb)))),
     outside as (
       select *, row_number() over (partition by run_id, about order by since, id) as place from (
-        select run_id, 'event' as about, step as id, event as name, case when key like 'sha256:%' then null else key end as key, created_at as since, until
+        select run_id, 'event' as about, step as id, event as name, case when key like 'sha256:%' or key like 'hidden:%' then null else key end as key, created_at as since, until
           from event_waits where area_id = ${tx.area} and run_id in (select id from asked)
         union all
         select run_id, 'worker', id, connection, function, asked_at, begin_by from worker_calls where area_id = ${tx.area} and state = 'wanted' and run_id in (select id from asked)

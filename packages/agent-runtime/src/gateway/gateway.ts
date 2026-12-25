@@ -358,7 +358,7 @@ export class Gateway implements ActionGateway {
     const { request, release } = p
     // Whatever was decided since: what this request did already is told, and never as a refusal. Unless a person takes it back: then it is not done
     const before = await this.parts.ledger.findRequest(request.scope.areaId, { runId: request.scope.runId, requestKey: request.requestKey, actionId: request.tool.id })
-    if (before && before.state !== 'claimed' && noteOf(before).asked === inputDigest(request.input) && !(await this.undoOfDone(p, before))) return this.answer(p, await this.outcome(p, before))
+    if (before && before.state !== 'claimed' && this.parts.ledger.inputs.isSame(noteOf(before).asked, request.input) && !(await this.undoOfDone(p, before))) return this.answer(p, await this.outcome(p, before))
 
     const known = release.tool(request.tool)
     await this.stop(p, known) // 1
@@ -838,7 +838,7 @@ export class Gateway implements ActionGateway {
   /** What is kept beside a claim. */
   private beside(p: Passage, tool: PreparedAction, input: CheckedInput, timeZone: string, more: Pick<AttemptNote, 'allowedBy' | 'version' | 'versionOf' | 'foundAfter'>) {
     const accounts = Object.fromEntries(connectionsOf(tool).map((name) => [name, p.accounts.get(name)!]))
-    const note: AttemptNote = { by: p.by, forPerson: p.request.forPerson, ...more, asked: inputDigest(p.request.input), accounts }
+    const note: AttemptNote = { by: p.by, forPerson: p.request.forPerson, ...more, asked: this.parts.ledger.inputs.digestOf(p.request.input, p.shown), accounts }
     return { shown: { input: input.shown, key: this.shownKey(p, tool, input, timeZone) }, note, ...(p.undoes === null ? {} : { undoes: p.undoes }) }
   }
 

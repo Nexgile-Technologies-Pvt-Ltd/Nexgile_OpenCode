@@ -6,8 +6,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import type { JsonObject } from '../../contracts/index.ts'
 import { gatewayWorld, STOP, type GatewayWorld } from '../../gateway/__tests__/world.ts'
 import { refundsPackage } from '../../gateway/__tests__/package.ts'
+import { inputDigest } from '../../ledger/index.ts'
 import { deleteOldObservations } from '../../observations/index.ts'
-import { verifyRecord } from '../../record/index.ts'
+import { verifyRecord, type RuntimeKeys } from '../../record/index.ts'
 import { StoredJournal } from '../../runs/index.ts'
 import { activateRelease, addAccessKey, addObservation, deactivateRelease, listSeenByRun, openDoorRun, setReleaseState, sha256 } from '../../store/index.ts'
 import { addTestRelease, addTestRun } from '../../store/testing/index.ts'
@@ -74,8 +75,8 @@ beforeEach(async () => {
 })
 
 /** The door in front of the gateway as it is now. Again after `w.restart()`, which makes a new gateway. */
-function openDoor(): void {
-  stored = createStoredDoor({ store: w.people.t.store, gateway: w.gateway, approvals: w.people.approvals, journal, releases: { load: async () => w.package }, clock: w.people.clock })
+function openDoor(keys: RuntimeKeys = w.keys): void {
+  stored = createStoredDoor({ store: w.people.t.store, gateway: w.gateway, approvals: w.people.approvals, journal, releases: { load: async () => w.package }, keys, clock: w.people.clock })
   door = stored.door
 }
 
@@ -125,6 +126,64 @@ describe('the refund task', () => {
     expect((await w.people.approvals.decide({ areaId: 'finance', approvalId, person: 'cora', answer: 'yes', reason: null })).kind).toBe('refused')
     await w.people.take('cora', 'finance-lead')
   })
+})
+
+test('an agent that writes an account: whoever tries every account finds no digest of the call that proves it', async () => {
+  const { invoiceId, caseId } = fresh()
+  const input = { ...refund(invoiceId, '120.00'), note: 'To DE89370400440532013000' }
+  const call = () => door.call(CLERK, { tool: 'book-refund', input, caseId })
+  const first = await call()
+  expect(first.state).toBe('done')
+  expect(await call()).toEqual(first)
+  expect(w.finance.writes.map((write) => write.input.note)).toEqual([input.note])
+  const { id: runId } = (await doorRuns('door case %')).at(-1)!
+  const rows = JSON.stringify(await Promise.all(['action_attempts', 'run_events'].map((table) => w.people.sql.unsafe(`select x::text from ${table} x where run_id = $1`, [runId]))))
+  expect(rows).toMatch(/To \[iban 1 \w+\]/)
+  expect(rows).toMatch(/door\/action\/book-refund\/[0-9a-f]{32}/)
+  // as the agent wrote it, and as it goes out, with the amount in its shortest spelling
+  for (const amount of ['120.00', '120']) expect(rows).not.toContain(inputDigest({ ...input, amount }).slice(0, 32))
+})
+
+test('the same call after a new key of the Runtime, or after an update from a version whose names had no key, is the same request', async () => {
+  const withNewKey: RuntimeKeys = { current: 'new', keys: new Map([['new', new Uint8Array(32).fill(8)], ...w.keys.keys]) }
+  const { sql } = w.people
+  const names = async (caseId: string) => [...(await sql`select a.request_key as name from approvals a join runs r on r.id = a.run_id join cases c on c.id = r.case_id where c.key = ${caseId}`)].map(({ name }) => name as string)
+  for (const way of ['new key', 'update'] as const) {
+    openDoor()
+    // each has its own day, and so its own limit
+    w.people.clock.forward(24 * 3_600_000)
+    w.finance.writes.length = 0
+    const [small, large] = [fresh(), fresh()]
+    const book = ({ invoiceId, caseId }: typeof small, amount: string) => door.call(CLERK, { tool: 'book-refund', input: refund(invoiceId, amount), caseId })
+    const done = await book(small, '20.00')
+    expect(done.state).toBe('done')
+    const approvalId = idOf(await book(large, '700.00'))
+
+    if (way === 'new key') openDoor(withNewKey)
+    else {
+      await sql.begin(async (tx) => {
+        await tx`set local session_replication_role = replica`
+        for (const [{ invoiceId }, amount] of [[small, '20.00'], [large, '700.00']] as const) {
+          const [{ name }] = (await tx`select ${'door/action/book-refund/' + inputDigest(refund(invoiceId, amount)).slice(0, 32)} as name`) as unknown as [{ name: string }]
+          await tx`update action_attempts set request_key = ${name} where input->>'invoiceId' = ${invoiceId}`
+          await tx`update approvals set request_key = ${name} where request->'input'->>'invoiceId' = ${invoiceId}`
+        }
+      })
+    }
+    // also when a stop came since: what was done already is told, and not refused
+    w.stop = () => STOP
+    expect(await book(small, '20.00')).toEqual(done)
+    w.stop = () => null
+    // nobody is asked a second time, and the yes for the first call counts for the second
+    expect(idOf(await book(large, '700.00'))).toBe(approvalId)
+    expect((await names(large.caseId)).length).toBe(1)
+    await approve(approvalId)
+    expect((await door.approval(CLERK, approvalId)).state).toBe('done')
+    expect((await book(large, '700.00')).state).toBe('done')
+    expect(w.finance.writes.map(({ input }) => input.invoiceId)).toEqual([small.invoiceId, large.invoiceId])
+    // another input is another request
+    expect((await book(small, '21.00')).state).toBe('refused')
+  }
 })
 
 describe('what an outside agent sees', () => {
@@ -653,7 +712,7 @@ describe('what the second look at slice 2 found (#1473)', () => {
     const serve = (): void => {
       parts.packages = { load }
       w.restart()
-      stored = createStoredDoor({ store, gateway: w.gateway, approvals: w.people.approvals, journal, releases: { load }, clock: w.people.clock })
+      stored = createStoredDoor({ store, gateway: w.gateway, approvals: w.people.approvals, journal, releases: { load }, keys: w.keys, clock: w.people.clock })
       door = stored.door
     }
     const fieldsOf = async (caseId: string | null): Promise<string[]> => Object.keys(((await door.tools(CLERK, caseId)).find(({ name }) => name === 'book-refund')!.input as { properties: object }).properties)
@@ -734,7 +793,7 @@ describe('what the active release takes away while an approval waits (#1497)', (
     const kept = parts.packages
     parts.packages = { load }
     w.restart()
-    stored = createStoredDoor({ store, gateway: w.gateway, approvals: w.people.approvals, journal, releases: { load }, clock: w.people.clock })
+    stored = createStoredDoor({ store, gateway: w.gateway, approvals: w.people.approvals, journal, releases: { load }, keys: w.keys, clock: w.people.clock })
     door = stored.door
     let active: string | null = RELEASE_ID
     const activate = async (which: 'older' | 'newer' | null): Promise<void> => {

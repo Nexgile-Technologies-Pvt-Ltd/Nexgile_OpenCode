@@ -105,6 +105,19 @@ export async function doorRunOfCase(tx: AreaTx, grant: DoorGrant, key: string): 
   )
 }
 
+/** Which of these names a request of the run for an action has: one that was done or tried, or that waits for a person. */
+export async function doorRequest(tx: AreaTx, runId: string, names: readonly string[]): Promise<string | null> {
+  const found = one(
+    await sqlOf(tx)<{ name: string }>`
+      with names as (select jsonb_array_elements_text(${JSON.stringify(names)}::text::jsonb) as name)
+      select name from names
+      where exists (select 1 from action_attempts where area_id = ${tx.area} and run_id = ${runId} and request_key = name)
+        or exists (select 1 from approvals where area_id = ${tx.area} and run_id = ${runId} and request_key = name)
+      limit 1`,
+  )
+  return found?.name ?? null
+}
+
 /** The key of the case is free again: the next call with it begins a new run of the same case. */
 export async function letGoOfDoorCase(tx: AreaTx, runId: string, at: Date): Promise<void> {
   await sqlOf(tx)`

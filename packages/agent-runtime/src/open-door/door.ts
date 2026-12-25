@@ -7,12 +7,11 @@
  *
  * This file knows nothing about MCP. `./mcp.ts` puts it behind an MCP server.
  */
-import { createHash } from 'node:crypto'
 import { parseExpression } from '@nexgile/agent-spec/expr'
 import { jsonSchemaOf, whyNotInUse, type Action, type AgentPackage, type Read } from '@nexgile/agent-spec/schema'
 import { toolNames } from '../agent-step/index.ts'
 import type { ActionGateway, ActionResult, ApprovalState, Clock, Json, JsonObject, RunScope, ToolRef } from '../contracts/index.ts'
-import { canonicalJson, spelled } from '../ledger/key.ts'
+import { inputDigest, spelled } from '../ledger/key.ts'
 
 /** An agent of another kit, as its area knows it. */
 export interface OutsideAgent {
@@ -85,6 +84,8 @@ export interface DoorRuns {
    * active by now. Null: nothing is open for the case, or its time is over, so the next call begins a new run with the active release.
    */
   releaseOf(agent: OutsideAgent, caseId: string): Promise<string | null>
+  /** Which of these names a request for an action of this run has already. Null: none of them. */
+  asked(scope: RunScope, requestKeys: readonly string[]): Promise<string | null>
 }
 
 export interface DoorParts {
@@ -98,6 +99,12 @@ export interface DoorParts {
   runs: DoorRuns
   /** Null: there is no such approval in the area. */
   waiting(areaId: string, approvalId: string): Promise<WaitingRequest | null>
+  /**
+   * From the digest of an input to digests that nobody can guess who has only a copy of the database: the agent writes true values, and the
+   * area may hide some of them (SHP-3). The first is for a new request. Behind it are all that an earlier call may have got: with an older
+   * key of the Runtime, or from a version that had none for this.
+   */
+  keyed(digest: string): readonly [string, ...string[]]
   clock: Pick<Clock, 'now'>
 }
 
@@ -210,7 +217,10 @@ export class OpenDoor {
     const ofRun = run.scope.releaseDigest === releases.own.digest ? releases : await this.releasesOf(agent, call.caseId, run.scope.releaseDigest)
     const tool = ofRun ? named(ofRun) : undefined
     if (!tool) return notNamed(call.tool)
-    const requestKey = requestKeyOf(tool.ref, call.input)
+    const [newest, ...earlier] = requestKeysOf(tool.ref, call.input, this.parts.keyed)
+    // a read gives a new answer each time, and a run of one call has no earlier one
+    const isRepeatable = tool.ref.kind === 'action' && !run.isOfOneCall && earlier.length > 0
+    const requestKey = (isRepeatable ? await this.parts.runs.asked(run.scope, [newest, ...earlier]) : null) ?? newest
     const result = await this.parts.gateway.act({ scope: run.scope, requestKey, tool: tool.ref, input: call.input, agentId: agent.agentId, accessKey: agent.keyId, forPerson: null, observationIds: [...run.observationIds] }, signal)
     if (result.kind === 'done' && tool.ref.kind === 'read') await this.parts.runs.saw(run.scope, result.receipt)
     // a call without a case is over with its answer, unless a person still has to decide about it
@@ -262,8 +272,10 @@ export class OpenDoor {
  * Names a request within its run by what is asked: the same tool with the same input is the same request, so a kit that sends a call
  * again after its own timeout does not ask for a second thing. Fields in another order are the same input.
  */
-export function requestKeyOf(tool: ToolRef, input: JsonObject): string {
-  return `door/${tool.kind}/${tool.id}/${createHash('sha256').update(canonicalJson(input)).digest('hex').slice(0, 32)}`
+export function requestKeysOf(tool: ToolRef, input: JsonObject, keyed: DoorParts['keyed']): [string, ...string[]] {
+  const nameOf = (digest: string) => `door/${tool.kind}/${tool.id}/${digest.slice(0, 32)}`
+  const [newest, ...earlier] = keyed(inputDigest(input))
+  return [nameOf(newest), ...earlier.map(nameOf)]
 }
 
 /** The tools of the release of a case (`own`). What the active release does not name for the agent any more stays closed, also in a case that began before. */

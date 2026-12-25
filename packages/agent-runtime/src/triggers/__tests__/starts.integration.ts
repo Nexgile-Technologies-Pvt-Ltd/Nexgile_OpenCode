@@ -357,6 +357,25 @@ describe('an Idempotency-Key', () => {
     expect(reasonOf(await area.start({ order: 'A-18' }, { idempotencyKey: 'request 2' }))).toBe('other_input')
     expect(await area.runs()).toBe(1)
   })
+
+  test('with a card number in the input leaves no digest that proves the number, and is known again', async () => {
+    await area.activate()
+    const [input, another] = [{ order: 'A-17', note: 'Card 4111 1111 1111 1111' }, { order: 'A-17', note: 'Card 5555 5555 5555 4444' }]
+    const digests = async () => ((await world.sql`select body_digest as digest from trigger_events where area_id = ${area.id} order by key`) as Array<{ digest: string }>).map(({ digest }) => digest)
+    const first = await area.started(input, { idempotencyKey: 'request 1' })
+    // a second name for the case that is there: nobody looked into this input
+    expect(await area.start(another, { idempotencyKey: 'request 2' })).toEqual({ kind: 'started', runId: first, isNew: false })
+    expect(await digests()).toEqual([expect.stringMatching(/^hidden:[0-9a-f]{64}$/), expect.stringMatching(/^hidden:[0-9a-f]{64}$/)])
+    expect(await area.start(input, { idempotencyKey: 'request 1' })).toEqual({ kind: 'started', runId: first, isNew: false })
+    expect(reasonOf(await area.start(another, { idempotencyKey: 'request 1' }))).toBe('other_input')
+    // one from before this
+    await world.sql`update trigger_events set body_digest = ${sha256(JSON.stringify(input))} where area_id = ${area.id}`
+    expect(await area.start(input, { idempotencyKey: 'request 1' })).toEqual({ kind: 'started', runId: first, isNew: false })
+    expect(reasonOf(await area.start(another, { idempotencyKey: 'request 1' }))).toBe('other_input')
+    // without anything hidden it stays as it was
+    await area.started({ order: 'A-18' }, { idempotencyKey: 'request 3' })
+    expect((await digests()).at(-1)).toBe(sha256(JSON.stringify({ order: 'A-18' })))
+  })
 })
 
 describe('at the same moment', () => {

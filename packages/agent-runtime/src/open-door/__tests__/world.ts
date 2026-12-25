@@ -25,6 +25,8 @@ export function packageIn(path: string): AgentPackage {
 }
 
 export const DIGEST = 'c'.repeat(64)
+/** The Runtime makes it with a key. */
+export const keyed = (digest: string): [string] => [[...digest].reverse().join('')]
 export const CLERK: OutsideAgent = { areaId: 'finance', package: 'refund-clerk', agentId: 'refund-clerk', workflowId: 'refunds-by-clerk', keyId: 'key-1' }
 
 /** The runs of outside agents, kept in memory. It holds what `DoorRuns` promises. */
@@ -57,6 +59,11 @@ export class MemoryDoorRuns implements DoorRuns {
 
   async releaseOf(agent: OutsideAgent, caseId: string): Promise<string | null> {
     return this.runs.find((one) => one.isOpen && sameAgent(one.agent, agent) && one.scope.caseId === caseId)?.scope.releaseDigest ?? null
+  }
+
+  /** There is one name for each request here. */
+  async asked(): Promise<string | null> {
+    return null
   }
 
   async closeCase(agent: OutsideAgent, caseId: string): Promise<boolean> {
@@ -139,7 +146,7 @@ export function world(): World {
     const approval = gateway.approvals.find((one) => one.approvalId === approvalId && one.request.scope.areaId === areaId)
     return approval ? { state: approval.state, scope: approval.request.scope, requestKey: approval.request.requestKey, actionId: approval.request.tool.id, input: approval.request.input, observationIds: approval.request.observationIds } : null
   }
-  const door = new OpenDoor({ gateway, runs, waiting, clock, release: async (agent, digest) => {
+  const door = new OpenDoor({ gateway, runs, waiting, keyed, clock, release: async (agent, digest) => {
     if (!w.hasDoor || agent.areaId !== 'finance' || agent.package !== 'refund-clerk') return null
     const pkg = digest === undefined || digest === w.digest ? w.pkg : older.get(digest)
     return pkg ? { id: `release-${digest ?? w.digest}`, digest: digest ?? w.digest, pkg, today: '2027-01-04' } : null

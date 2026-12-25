@@ -72,6 +72,21 @@ What a sign stands for lies encrypted in the Runtime's database (`hidden_values`
 never in the database. When the key of the case is destroyed to delete its personal data, the hidden values are deleted in
 the same moment: the signs in the record mean nothing any more, and no later value gets one of them.
 
+Digests say nothing about a hidden value either. The Runtime keeps digests to see whether an action, a start or a call is the
+one that came before. Next to an input that can be read, the plain digest of its true values would tell a card number to whoever
+tries them all. So where an input holds a sign, its digest is made once more with a key of the Runtime:
+
+| Digest | Where |
+| --- | --- |
+| Of the input of an action | `action_attempts`, and the note that waits for an approval |
+| Of what a start or an event brought | `trigger_events` |
+| Of the key that a step `wait` listens to | `event_waits` |
+| Of the call of an outside agent, in the key of its request | `action_attempts`, the record, approvals |
+
+After a new key first in `encryptionKeys`, the ones made with the old key are still known as long as that stays behind it. One
+thing can still be guessed: the `key` that a package writes for an action is kept as a digest without a key, because it has to be the
+same for ever. So write a number of the business into it, such as the invoice, and no card number or IBAN.
+
 ## What a workflow does with it
 
 The steps of a workflow hold the signs, and so do the record, the rows of the steps and what the engine keeps. What *decides* in a
