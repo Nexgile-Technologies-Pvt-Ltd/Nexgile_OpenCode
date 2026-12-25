@@ -1,0 +1,626 @@
+/**
+ * `bun run agents:dev`: the whole agent stack on this machine, without Docker (AFD-5, #1357; docs/agents/local-stack.md).
+ * It needs Bun and an installed PostgreSQL 16 or later, and nothing else: no shared database, no customer's system, no
+ * paid model, no internet. It runs:
+ *
+ *   PostgreSQL        a cluster of its own in infra/.data/agents-pg, on 127.0.0.1:5443
+ *   the Runtime       apps/agent-runtime on 4150, with settings that this command writes (infra/.data/agents-runtime.yaml)
+ *   made-up systems   infra/dev/fake-business.ts on 4151: business systems that answer late, twice or not at all on request
+ *   scripted model    infra/dev/fake-llm.ts on 4152: OpenAI-compatible, no key
+ *   the console       apps/agent-console on 5182
+ *
+ *   bun run agents:dev [--detach]   start everything; wait for Ctrl+C, or with --detach exit once it answers
+ *   bun run agents:dev status       what answers now
+ *   bun run agents:dev stop         stop what a start left running, and nothing else
+ *   bun run agents:dev reset --yes  stop it, and delete its database and its logs
+ *
+ * It works on a database of this machine only. It never reads infra/dev/staging-db.env, and no address of a database or
+ * of platform-api in the shell reaches a part that it starts. Of infra/.env.local it reads the five ports below, when
+ * the file is there, and nothing else.
+ */
+import { randomBytes } from 'node:crypto'
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:net'
+import { join, resolve } from 'node:path'
+import { clusterExists, clusterOwner, clusterUrl, ensureDatabases, ensureLogin, listening, lockOf, lockPid, madeBy, makeCluster, otherOwner, releaseStaleLock, startCluster, stopCluster, type Cluster, type ClusterOwner } from './agents-dev/cluster.ts'
+import { endTree, processMark, stillOurs, type Started } from './agents-dev/processes.ts'
+import { parseEnvFile, portOf } from './cloud-dev/env.ts'
+import { locatePostgres, MIN_POSTGRES_MAJOR, postgresBinCandidates } from './cloud-dev/local-postgres.ts'
+import { loopbackNoProxy } from './cloud-dev/loopback.ts'
+import { REPO_ROOT } from './cloud-dev/paths.ts'
+import { STACK_PORTS } from './cloud-dev/ports.ts'
+
+export const AGENTS_DEV_USAGE = `Usage:
+  bun run agents:dev [--detach]   start PostgreSQL, the Runtime, the made-up business systems, the scripted model and the console
+  bun run agents:dev status       what answers now
+  bun run agents:dev stop         stop what a start left running
+  bun run agents:dev reset --yes  stop it, and delete its database and its logs
+
+Everything runs on this machine (127.0.0.1) and holds made-up data only.`
+
+export type AgentsDevCommand = 'start' | 'stop' | 'status' | 'reset' | 'help'
+const COMMANDS: readonly AgentsDevCommand[] = ['start', 'stop', 'status', 'reset', 'help']
+
+export interface AgentsDevArgs {
+  command: AgentsDevCommand
+  detach: boolean
+  yes: boolean
+}
+
+export function parseAgentsDevArgs(argv: readonly string[]): AgentsDevArgs {
+  let command: AgentsDevCommand | null = null
+  let detach = false
+  let yes = false
+  for (const arg of argv) {
+    if (arg === '--detach') detach = true
+    else if (arg === '--yes') yes = true
+    else if (arg === '--help' || arg === '-h') command = 'help'
+    else if ((COMMANDS as readonly string[]).includes(arg) && command === null) command = arg as AgentsDevCommand
+    else throw new Error(`unknown argument "${arg.slice(0, 40)}"`)
+  }
+  command ??= 'start'
+  if (detach && command !== 'start') throw new Error('--detach goes with a start')
+  if (yes && command !== 'reset') throw new Error('--yes goes with reset')
+  return { command, detach, yes }
+}
+
+/** The ports of the agent stack and the variable of each. The defaults are in scripts/cloud-dev/ports.ts. */
+export const AGENTS_PORTS = {
+  runtime: 'NEXGILE_DEV_AGENT_RUNTIME_PORT',
+  business: 'NEXGILE_DEV_BUSINESS_PORT',
+  model: 'NEXGILE_DEV_AGENTS_LLM_PORT',
+  console: 'NEXGILE_DEV_AGENT_CONSOLE_PORT',
+  postgres: 'NEXGILE_DEV_AGENTS_PG_PORT',
+} as const
+export type PortName = keyof typeof AGENTS_PORTS
+export type AgentsPorts = Record<PortName, number>
+
+const PORT_LABEL: Record<PortName, string> = { runtime: 'the Runtime', business: 'the made-up business systems', model: 'the scripted model', console: 'the console', postgres: 'the PostgreSQL of agents:dev' }
+
+/** Names another folder for the cluster, for a machine where the user `postgres` cannot reach the repository. */
+export const PG_DIR_VARIABLE = 'NEXGILE_DEV_AGENTS_PG_DIR'
+/**
+ * A database of this machine for the Runtime, in place of the one in the cluster of agents:dev: the address with the
+ * program's login, and the address with the login of the database's owner (docs/agents/database.md). The names are the
+ * ones of docs/agents/runtime.md.
+ */
+export const RUNTIME_DATABASE_VARIABLE = 'AGENTS_DATABASE_URL'
+export const RUNTIME_DATABASE_OWNER_VARIABLE = 'AGENTS_DATABASE_OWNER_URL'
+export const RUNTIME_DATABASE = 'agent_runtime'
+/** The login of the Runtime in the cluster of agents:dev. It owns nothing and may not change a table: the Runtime refuses a login that may. */
+export const RUNTIME_LOGIN = 'agent_runtime_program'
+
+type Env = Readonly<Record<string, string | undefined>>
+
+/** The five ports: from the shell, else from the text of infra/.env.local, else the usual ones. Two parts cannot share one. */
+export function agentsPorts(env: Env, envLocal: string | null = null): AgentsPorts {
+  const local = new Map((envLocal === null ? [] : parseEnvFile(envLocal)).map(e => [e.key, e.value]))
+  const ports = {} as AgentsPorts
+  for (const [name, variable] of Object.entries(AGENTS_PORTS) as Array<[PortName, string]>) {
+    const usual = STACK_PORTS.find(p => p.env === variable)
+    if (!usual) throw new Error(`scripts/cloud-dev/ports.ts does not know ${variable}`)
+    const value = env[variable] || local.get(variable) || ''
+    ports[name] = portOf({ [variable]: value }, variable, usual.default)
+  }
+  const names = Object.keys(ports) as PortName[]
+  for (const a of names) {
+    const b = names.find(other => other !== a && ports[other] === ports[a])
+    if (b) throw new Error(`${AGENTS_PORTS[a]} and ${AGENTS_PORTS[b]} are both ${ports[a]}: each part needs a port of its own`)
+  }
+  return ports
+}
+
+/** The sentence for a port that something else holds. It names the settings that give this clone other ports. */
+export function portTaken(name: PortName, ports: AgentsPorts, holder = ''): string {
+  const moved = (Object.keys(AGENTS_PORTS) as PortName[]).map(n => `${AGENTS_PORTS[n]}=${ports[n] + 100}`).join(' ')
+  return `port ${ports[name]} (${PORT_LABEL[name]}) is in use on 127.0.0.1${holder}. Stop what listens there. If another clone of this repository runs agents:dev, give this one other ports: ${moved} bun run agents:dev`
+}
+
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]', '::1'])
+const REDIRECTING_PARAMETERS = ['host', 'hostaddr', 'port', 'service', 'servicefile'] as const
+
+/** Refuses an address of a database that is not on this machine. The sentence names the host and never the rest of the value. */
+function onThisMachine(variable: string, given: string): string {
+  let url: URL
+  try {
+    url = new URL(given)
+  } catch {
+    throw new Error(`${variable} is not a URL`)
+  }
+  if (url.protocol !== 'postgres:' && url.protocol !== 'postgresql:') throw new Error(`${variable} must be a postgres:// URL`)
+  if (!LOOPBACK_HOSTS.has(url.hostname)) throw new Error(`${variable} names the host ${url.hostname}: agents:dev works on a database of this machine only (127.0.0.1). Take the variable out of the shell to use the cluster of agents:dev.`)
+  // A client of PostgreSQL takes the server from these parameters and not from the host in front
+  const elsewhere = REDIRECTING_PARAMETERS.find(name => url.searchParams.has(name))
+  if (elsewhere) throw new Error(`${variable} has the parameter ${elsewhere}, which can name another server: agents:dev works on a database of this machine only (127.0.0.1). Take the parameter out.`)
+  return url.href
+}
+
+export interface RuntimeDatabase {
+  /** The address with the program's login. */
+  url: string
+  /** The address with the owner's login, which brings the tables up to date at each start. Null: the developer does that. */
+  ownerUrl: string | null
+  /** True for the database in the cluster of agents:dev, which this command makes. */
+  own: boolean
+}
+
+/**
+ * The Runtime's database. Usually the one in the cluster of agents:dev. A developer may name another one of this machine
+ * in AGENTS_DATABASE_URL (and its owner's login in AGENTS_DATABASE_OWNER_URL); a database on any other host is refused,
+ * and the message never shows the value.
+ */
+export function runtimeDatabase(env: Env, postgresPort: number): RuntimeDatabase {
+  const given = env[RUNTIME_DATABASE_VARIABLE]
+  const owner = env[RUNTIME_DATABASE_OWNER_VARIABLE]
+  if (!given) {
+    if (owner) throw new Error(`${RUNTIME_DATABASE_OWNER_VARIABLE} is set and ${RUNTIME_DATABASE_VARIABLE} is not: set both for a database of your own, or neither for the one of agents:dev`)
+    return { url: clusterUrl(postgresPort, RUNTIME_DATABASE, RUNTIME_LOGIN), ownerUrl: clusterUrl(postgresPort, RUNTIME_DATABASE), own: true }
+  }
+  return { url: onThisMachine(RUNTIME_DATABASE_VARIABLE, given), ownerUrl: owner ? onThisMachine(RUNTIME_DATABASE_OWNER_VARIABLE, owner) : null, own: false }
+}
+
+/** The file with the key that encrypts what the Runtime keeps hidden in its database. Made at the first start, never in the repository. */
+export const RUNTIME_KEY_FILE = 'agents-runtime.key'
+export const RUNTIME_SETTINGS_FILE = 'agents-runtime.yaml'
+
+/**
+ * The settings of the Runtime on this machine, as the text of its YAML file (docs/agents/runtime.md). The file lies in
+ * the data folder, so the folders in it are named from there. Nothing secret stands in it: the addresses of the
+ * database come from the environment of the Runtime's process, the key from its file.
+ *
+ * Two areas, with the people of infra/dev/seed/users.json: `finance` for the people of acme.test, `support` for the
+ * people of globex.test, so that the wall between areas can be tried.
+ */
+export function runtimeSettings(ports: AgentsPorts, signInPort: number): string {
+  return `# Written by \`bun run agents:dev\` at each start: change scripts/agents-dev.ts, not this file.
+# The settings of the Runtime on this machine. docs/agents/runtime.md explains each field.
+address: http://127.0.0.1:${ports.runtime}
+listen: 127.0.0.1:${ports.runtime}
+database:
+  url: { env: ${RUNTIME_DATABASE_VARIABLE} }
+  ownerUrl: { env: ${RUNTIME_DATABASE_OWNER_VARIABLE} }
+objects:
+  folder: ./agents-objects
+encryptionKeys:
+  - { id: dev-1, key: { file: ./${RUNTIME_KEY_FILE} } }
+signIn:
+  # The development sign-in of \`bun run local:dev\`. agents:dev starts none of its own yet (#1357)
+  issuer: http://127.0.0.1:${signInPort}
+  clientId: nexgile-agents-dev
+mail:
+  folder: ./agents-mail
+areas:
+  finance:
+    name: Finance
+    timeZone: Europe/Berlin
+    roles:
+      administrator: { people: [owner@acme.test, admin@acme.test] }
+      operator: { people: [admin@acme.test] }
+      builder: { people: [editor@acme.test, member@acme.test] }
+      approver: { people: [owner@acme.test, admin@acme.test] }
+      auditor: { people: [viewer@acme.test] }
+      finance-lead: { people: [owner@acme.test] }
+  support:
+    name: Support
+    timeZone: America/New_York
+    roles:
+      administrator: { people: [owner@globex.test] }
+      operator: { people: [owner@globex.test] }
+      builder: { people: [member@globex.test] }
+      approver: { people: [owner@globex.test] }
+      auditor: { people: [viewer@globex.test] }
+`
+}
+
+/**
+ * What a part that agents:dev starts gets from the shell: everything except the addresses of databases and the settings
+ * of platform-api. So a shell that was prepared for staging or for `local:dev` cannot send a part there.
+ */
+export function partEnv(env: Env): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const [key, value] of Object.entries(env)) {
+    if (value === undefined) continue
+    if (/(^|_)DATABASE(_[A-Z]+)?_URL$/.test(key) || /^PLATFORM_/.test(key) || /^PG[A-Z]+$/.test(key)) continue
+    out[key] = value
+  }
+  return out
+}
+
+/** The sentence for a machine without a PostgreSQL that can be used, with the next step. */
+export function postgresProblem(found: { missing: true } | { tooOld: number }, platform: NodeJS.Platform = process.platform): string {
+  const install = platform === 'win32' ? 'the installer of postgresql.org' : platform === 'darwin' ? '`brew install postgresql@16`' : 'on Debian and Ubuntu `sudo apt install postgresql-16`'
+  return 'tooOld' in found
+    ? `PostgreSQL ${found.tooOld} is installed, and agents:dev needs ${MIN_POSTGRES_MAJOR} or later. Install a newer one beside it (${install}) and start again.`
+    : `PostgreSQL is not installed: no pg_ctl on PATH or in the usual folders. Install PostgreSQL ${MIN_POSTGRES_MAJOR} or later (${install}) and start again. No server has to run, agents:dev starts its own.`
+}
+
+interface Running {
+  startedAt: string
+  ports: AgentsPorts
+  /** The cluster of agents:dev, once it runs. */
+  postgres: { binDir: string; dir: string; logFile: string; owner: ClusterOwner | null } | null
+  children: Started[]
+}
+
+export interface AgentsDevOptions {
+  env?: Env
+  repoRoot?: string
+  /** Where it keeps its cluster, logs and record. `infra/.data` of the repository when it is not given. */
+  dataDir?: string
+  io?: { out(line: string): void; err(line: string): void }
+}
+
+const BUN = process.execPath
+const local = (port: number, path = '') => `http://127.0.0.1:${port}${path}`
+
+function portFree(port: number): Promise<boolean> {
+  return new Promise((done) => {
+    const server = createServer()
+    server.once('error', () => done(false))
+    server.listen(port, '127.0.0.1', () => server.close(() => done(true)))
+  })
+}
+
+async function answers(url: string, holds: (body: string) => boolean = () => true): Promise<boolean> {
+  try {
+    const r = await fetch(url, { signal: AbortSignal.timeout(3000) })
+    const body = await r.text()
+    return r.status === 200 && holds(body)
+  } catch {
+    return false
+  }
+}
+
+interface Part {
+  name: 'runtime' | 'business' | 'model' | 'console'
+  label: string
+  port: PortName
+  /** Shown beside the part once it is up. */
+  where: string
+  health: string
+  /** True when the answer of `health` is this part's and not another program's. */
+  isOurs?: (body: string) => boolean
+  cmd: string[]
+  cwd: string
+  env: Record<string, string>
+  /** How long a stop waits for it before it ends it. 5 seconds when it is not given. */
+  stopMs?: number
+}
+
+function parts(repoRoot: string, dataDir: string, ports: AgentsPorts, database: RuntimeDatabase | null): Part[] {
+  return [
+    {
+      name: 'business',
+      label: 'made-up systems',
+      port: 'business',
+      where: `${local(ports.business, '/_dev')}   (Ledgerly at /ledgerly; faults: POST /_dev/faults; the true state: GET /_dev/state)`,
+      health: local(ports.business, '/healthz'),
+      isOurs: body => body.includes('"fake-business"'),
+      cmd: [BUN, '--no-env-file', 'infra/dev/fake-business.ts', '--port', String(ports.business)],
+      cwd: repoRoot,
+      env: {},
+    },
+    {
+      name: 'model',
+      label: 'scripted model',
+      port: 'model',
+      where: `${local(ports.model, '/v1')}   (OpenAI-compatible, no key)`,
+      health: local(ports.model, '/v1/models'),
+      cmd: [BUN, '--no-env-file', 'infra/dev/fake-llm.ts', '--port', String(ports.model)],
+      cwd: repoRoot,
+      env: {},
+    },
+    {
+      name: 'runtime',
+      label: 'Runtime',
+      port: 'runtime',
+      where: local(ports.runtime),
+      health: local(ports.runtime, '/health/ready'),
+      cmd: [BUN, '--no-env-file', 'apps/agent-runtime/src/main.ts', 'run', '--settings', join(dataDir, RUNTIME_SETTINGS_FILE)],
+      cwd: repoRoot,
+      // The two addresses that the settings file takes from the environment, and nothing else
+      env: database === null ? {} : { [RUNTIME_DATABASE_VARIABLE]: database.url, ...(database.ownerUrl === null ? {} : { [RUNTIME_DATABASE_OWNER_VARIABLE]: database.ownerUrl }) },
+      // It lets running steps come to their end (docs/agents/runtime.md, "The stop")
+      stopMs: 40_000,
+    },
+    {
+      name: 'console',
+      label: 'console',
+      port: 'console',
+      where: local(ports.console),
+      health: local(ports.console, '/'),
+      cmd: [BUN, 'run', 'dev', '--port', String(ports.console), '--strictPort'],
+      cwd: join(repoRoot, 'apps', 'agent-console'),
+      env: {},
+    },
+  ]
+}
+
+const row = (state: 'up' | 'down', label: string, where: string) => `${state.padEnd(8)}${label.padEnd(18)}${where}`
+
+function readState(file: string): Running | null {
+  try {
+    return JSON.parse(readFileSync(file, 'utf8')) as Running
+  } catch {
+    return null
+  }
+}
+
+export async function runAgentsDev(argv: readonly string[], options: AgentsDevOptions = {}): Promise<number> {
+  const io = options.io ?? { out: (l: string) => console.log(l), err: (l: string) => console.error(l) }
+  const env = options.env ?? process.env
+  let args: AgentsDevArgs
+  try {
+    args = parseAgentsDevArgs(argv)
+  } catch (e) {
+    io.err(`agents:dev: ${e instanceof Error ? e.message : String(e)}\n${AGENTS_DEV_USAGE}`)
+    return 2
+  }
+  if (args.command === 'help') {
+    io.out(AGENTS_DEV_USAGE)
+    return 0
+  }
+  if (env.NEXGILE_ENV === 'staging' || env.NEXGILE_ENV === 'production') {
+    io.err(`agents:dev is for development and test only: refusing to run with NEXGILE_ENV=${env.NEXGILE_ENV}.`)
+    return 1
+  }
+  const repoRoot = options.repoRoot ?? REPO_ROOT
+  const dataDir = options.dataDir ?? join(repoRoot, 'infra', '.data')
+  const logsDir = join(dataDir, 'logs')
+  const stateFile = join(dataDir, 'agents-dev.json')
+  const clusterDir = resolve(env[PG_DIR_VARIABLE] || join(dataDir, 'agents-pg'))
+  const logOf = (name: string) => join(logsDir, `agents-${name}.log`)
+  const fail = (message: string): number => {
+    io.err(`agents:dev: ${message}`)
+    return 1
+  }
+
+  // Before the first request to 127.0.0.1, and inherited by everything started below
+  const noProxy = loopbackNoProxy(env)
+  if (noProxy !== null) {
+    process.env.NO_PROXY = noProxy
+    process.env.no_proxy = noProxy
+  }
+
+  let ports: AgentsPorts
+  try {
+    const envLocal = join(repoRoot, 'infra', '.env.local')
+    ports = agentsPorts(env, existsSync(envLocal) ? readFileSync(envLocal, 'utf8') : null)
+  } catch (e) {
+    return fail(e instanceof Error ? e.message : String(e))
+  }
+  const recorded = readState(stateFile)
+
+  /** Ends what a start recorded, and nothing that only has the same number. */
+  async function stop(state: Running | null, say: (line: string) => void): Promise<boolean> {
+    let stopped = false
+    for (const child of [...(state?.children ?? [])].reverse()) {
+      if (stillOurs(child, state?.startedAt ?? '')) {
+        await endTree(child.pid, child.stopMs)
+        say(`stopped ${child.name}`)
+        stopped = true
+      } else {
+        say(`${child.name} was not running any more`)
+      }
+    }
+    // The cluster in our folder is ours, with a record or without one
+    const cluster = state?.postgres ?? (clusterExists(clusterDir) ? ownCluster(state?.ports.postgres ?? ports.postgres, true) : null)
+    if (cluster) {
+      const port = state?.ports.postgres ?? ports.postgres
+      const there = await listening({ dir: cluster.dir, port })
+      // A server that runs in the folder and does not answer (it starts, or it ends) is stopped too
+      if ((there.kind === 'postgres' && there.ours) || lockOf(cluster.dir) === 'held') {
+        const r = stopCluster({ ...cluster, port })
+        say(r.ok ? 'stopped PostgreSQL' : `PostgreSQL did not stop: ${r.says}`)
+        stopped = true
+      }
+    }
+    rmSync(stateFile, { force: true })
+    return stopped
+  }
+
+  /** The cluster of this clone; null (quiet) or an error when the machine has no PostgreSQL that can be used. */
+  function ownCluster(port: number, quiet = false): Cluster | null {
+    const found = locatePostgres(postgresBinCandidates(process.platform, env.PATH ?? ''))
+    if (!('dir' in found)) {
+      if (quiet) return null
+      throw new Error(postgresProblem(found))
+    }
+    let owner: ClusterOwner | null
+    try {
+      owner = clusterOwner()
+    } catch (e) {
+      if (quiet) return null
+      throw e
+    }
+    return { binDir: found.dir, dir: clusterDir, port, logFile: logOf('postgres'), owner }
+  }
+
+  if (args.command === 'stop') {
+    if (!(await stop(recorded, io.out))) io.out(recorded ? 'nothing was running any more' : 'nothing to stop (no start of agents:dev is recorded)')
+    return 0
+  }
+
+  if (args.command === 'reset') {
+    // What the Runtime keeps beside its database: large values, emails as files, its settings, and the key that only opens this database
+    const beside = ['agents-objects', 'agents-mail', RUNTIME_SETTINGS_FILE, RUNTIME_KEY_FILE].map(name => join(dataDir, name))
+    if (!args.yes) {
+      io.err(`agents:dev: reset stops the agent stack and deletes its database and its logs:\n${[clusterDir, ...beside, logOf('*')].map(d => `  ${d}`).join('\n')}\nThey hold made-up data only. To do it, run: bun run agents:dev reset --yes`)
+      return 1
+    }
+    await stop(recorded, io.out)
+    try {
+      // Only a folder that is a cluster, or is empty, is deleted: the variable could name any folder
+      if (existsSync(clusterDir) && !clusterExists(clusterDir) && readdirSync(clusterDir).length > 0) return fail(`${clusterDir} is not a cluster of PostgreSQL (it has no PG_VERSION) and is not empty: it was not deleted`)
+      rmSync(clusterDir, { recursive: true, force: true })
+      for (const path of beside) rmSync(path, { recursive: true, force: true })
+      if (existsSync(logsDir)) for (const name of readdirSync(logsDir)) if (/^agents-[a-z]+\.log$/.test(name)) rmSync(join(logsDir, name), { force: true })
+    } catch (e) {
+      // The cluster of a run as root belongs to the user postgres: another user cannot delete it
+      return fail(`not everything could be deleted (${e instanceof Error ? e.message : String(e)}). If another user made these files (a run as root makes the cluster as the user postgres), run the reset as that user or as root.`)
+    }
+    io.out(`deleted the cluster ${clusterDir} and the logs of agents:dev`)
+    return 0
+  }
+
+  if (args.command === 'status') {
+    const at = recorded?.ports ?? ports
+    let allUp = recorded !== null
+    if (!recorded) io.out('agents:dev is not running (no start is recorded)')
+    const there = await listening({ dir: recorded?.postgres?.dir ?? clusterDir, port: at.postgres })
+    const pgUp = there.kind === 'postgres' && there.ours
+    allUp &&= pgUp
+    io.out(row(pgUp ? 'up' : 'down', 'PostgreSQL', `127.0.0.1:${at.postgres}   (${clusterUrl(at.postgres, RUNTIME_DATABASE)})`))
+    for (const part of parts(repoRoot, dataDir, at, null)) {
+      const up = await answers(part.health, part.isOurs)
+      allUp &&= up
+      io.out(row(up ? 'up' : 'down', part.label, part.where))
+    }
+    return allUp ? 0 : 1
+  }
+
+  // start
+  let database: RuntimeDatabase
+  try {
+    database = runtimeDatabase(env, ports.postgres)
+  } catch (e) {
+    return fail(e instanceof Error ? e.message : String(e))
+  }
+  if (recorded) {
+    const there = await listening({ dir: recorded.postgres?.dir ?? clusterDir, port: recorded.ports.postgres })
+    const running = recorded.children.filter(child => stillOurs(child, recorded.startedAt))
+    if (running.length > 0 || (there.kind === 'postgres' && there.ours)) {
+      const down = recorded.children.filter(child => !running.includes(child)).map(child => child.name)
+      if (down.length === 0 && there.kind === 'postgres') {
+        io.out(`agents:dev runs already (started ${recorded.startedAt}). Nothing was started: \`bun run agents:dev status\` shows it, \`bun run agents:dev stop\` stops it.`)
+        return 0
+      }
+      return fail(`a start of ${recorded.startedAt} is recorded, and ${down.length > 0 ? `${down.join(', ')} of it ${down.length === 1 ? 'does' : 'do'} not run any more` : 'its PostgreSQL does not answer'}. Run \`bun run agents:dev stop\`, then start again.`)
+    }
+    io.out(`The start of ${recorded.startedAt} did not end in order (was the machine switched off?). Nothing of it runs any more: starting again.`)
+    rmSync(stateFile, { force: true })
+  }
+
+  let cluster: Cluster
+  try {
+    cluster = ownCluster(ports.postgres) as Cluster
+  } catch (e) {
+    return fail(e instanceof Error ? e.message : String(e))
+  }
+  const state: Running = { startedAt: new Date().toISOString(), ports, postgres: null, children: [] }
+  const save = () => writeFileSync(stateFile, JSON.stringify(state, null, 2))
+  const giveUp = async (message: string): Promise<number> => {
+    io.err(`agents:dev: ${message}`)
+    await stop(state, io.err)
+    return 1
+  }
+  mkdirSync(logsDir, { recursive: true })
+
+  // PostgreSQL
+  const before = await listening(cluster)
+  if (before.kind === 'postgres' && before.ours) {
+    io.out(`PostgreSQL of agents:dev runs already on 127.0.0.1:${ports.postgres}`)
+  } else {
+    if (before.kind === 'postgres') return fail(portTaken('postgres', ports, `: another PostgreSQL answers there, with its data in ${before.dataDir}`))
+    if (!(await portFree(ports.postgres))) return fail(portTaken('postgres', ports))
+    try {
+      let inFolder: string[] | null
+      try {
+        inFolder = existsSync(cluster.dir) ? readdirSync(cluster.dir) : []
+      } catch {
+        // A cluster that another user made cannot even be listed
+        inFolder = null
+      }
+      if (inFolder === null) return fail(otherOwner(cluster.dir, cluster.owner) ?? `the folder ${cluster.dir} cannot be read: name another one with ${PG_DIR_VARIABLE}`)
+      const made = madeBy(cluster.dir)
+      const major = (locatePostgres([cluster.binDir]) as { major: number }).major
+      if (made !== null && made !== major) return fail(`the cluster in ${cluster.dir} was made by PostgreSQL ${made}, and this machine now has PostgreSQL ${major}. \`bun run agents:dev reset --yes\` deletes it (it holds only made-up data); then start again.`)
+      if (made === null) {
+        if (inFolder.length > 0) return fail(`${cluster.dir} is not empty and is not a cluster of PostgreSQL: name another folder with ${PG_DIR_VARIABLE}, or empty this one`)
+        makeCluster(cluster, PG_DIR_VARIABLE)
+        io.out(`made a PostgreSQL ${major} cluster in ${cluster.dir}${cluster.owner ? ` (as the user ${cluster.owner.name}: PostgreSQL does not run as root)` : ''}`)
+      }
+      const others = made === null ? null : otherOwner(cluster.dir, cluster.owner)
+      if (others !== null) return fail(others)
+      const lock = lockOf(cluster.dir)
+      if (lock === 'held') return fail(`a PostgreSQL still runs in ${cluster.dir} (process ${lockPid(cluster.dir)}) and does not answer on 127.0.0.1:${ports.postgres}. Run \`bun run agents:dev stop\`, then start again.`)
+      if (lock === 'stale') {
+        releaseStaleLock(cluster.dir)
+        io.out('The PostgreSQL of agents:dev was not stopped in order last time: it repairs its data from its log now.')
+      }
+      startCluster(cluster)
+    } catch (e) {
+      return fail(e instanceof Error ? e.message : String(e))
+    }
+    const after = await listening(cluster)
+    if (!(after.kind === 'postgres' && after.ours)) {
+      stopCluster(cluster)
+      return fail(`PostgreSQL started but does not answer ${clusterUrl(ports.postgres, 'postgres')} as the cluster in ${cluster.dir}. Its log is ${cluster.logFile}.`)
+    }
+    io.out(`started PostgreSQL on 127.0.0.1:${ports.postgres}`)
+  }
+  state.postgres = { binDir: cluster.binDir, dir: cluster.dir, logFile: cluster.logFile, owner: cluster.owner }
+  save()
+  try {
+    if (database.own) {
+      const made = await ensureDatabases(ports.postgres, [RUNTIME_DATABASE])
+      for (const name of made) io.out(`created the database ${name}`)
+      if (await ensureLogin(ports.postgres, RUNTIME_LOGIN)) io.out(`created the login ${RUNTIME_LOGIN} (the Runtime's: it may not change a table)`)
+    }
+  } catch (e) {
+    return giveUp(`the databases could not be made: ${e instanceof Error ? e.message : String(e)}`)
+  }
+
+  // What the Runtime reads at its start. The key is made once: what the database keeps encrypted opens only with it
+  const keyFile = join(dataDir, RUNTIME_KEY_FILE)
+  if (!existsSync(keyFile)) writeFileSync(keyFile, `${randomBytes(32).toString('base64')}\n`, { mode: 0o600 })
+  writeFileSync(join(dataDir, RUNTIME_SETTINGS_FILE), runtimeSettings(ports, STACK_PORTS.find(p => p.env === 'NEXGILE_DEV_OIDC_PORT')?.default ?? 9400))
+
+  // The parts, one after the other
+  const childEnv = { ...partEnv(env), ...(noProxy === null ? {} : { NO_PROXY: noProxy, no_proxy: noProxy }) }
+  const lines: string[] = []
+  for (const part of parts(repoRoot, dataDir, ports, database)) {
+    if (!(await portFree(ports[part.port]))) return giveUp(portTaken(part.port, ports))
+    const logFile = logOf(part.name)
+    const fd = openSync(logFile, 'w')
+    const child = Bun.spawn({ cmd: part.cmd, cwd: part.cwd, env: { ...childEnv, ...part.env }, stdin: 'ignore', stdout: fd, stderr: fd, detached: true, windowsHide: true })
+    closeSync(fd)
+    child.unref()
+    state.children.push({ name: part.name, pid: child.pid, mark: processMark(child.pid), ...(part.stopMs === undefined ? {} : { stopMs: part.stopMs }) })
+    save()
+    let up = false
+    const until = Date.now() + 60_000
+    while (!up && child.exitCode === null && Date.now() < until) {
+      up = await answers(part.health, part.isOurs)
+      if (!up) await Bun.sleep(150)
+    }
+    if (up) {
+      lines.push(`${part.label.padEnd(18)}${part.where}`)
+      continue
+    }
+    const log = existsSync(logFile) ? readFileSync(logFile, 'utf8') : ''
+    return giveUp(`${part.label} ${child.exitCode === null ? 'did not answer in 60 seconds' : `ended with code ${child.exitCode}`}: ${log.trim().split('\n').slice(-3).join(' ').slice(0, 400)} (see ${logFile})`)
+  }
+
+  io.out('')
+  for (const line of lines) io.out(line)
+  io.out(`${'Database'.padEnd(18)}${database.own ? clusterUrl(ports.postgres, RUNTIME_DATABASE) : `the one of ${RUNTIME_DATABASE_VARIABLE}, on this machine`}   (the Runtime's own; no password, this machine only)`)
+  io.out(`${'Settings'.padEnd(18)}${join(dataDir, RUNTIME_SETTINGS_FILE)}   (the Runtime's, written at each start)`)
+  io.out(`${'Logs'.padEnd(18)}${logOf('*')}`)
+  io.out('')
+  if (args.detach) {
+    io.out('Running in the background: `bun run agents:dev status` shows it, `bun run agents:dev stop` stops it.')
+    return 0
+  }
+  io.out('Ctrl+C stops it.')
+  // (the cast: the type settings that check this file know no signal names)
+  const signals = process as unknown as { on(event: 'SIGINT' | 'SIGTERM', listener: () => void): void }
+  await new Promise<void>((done) => {
+    signals.on('SIGINT', () => done())
+    signals.on('SIGTERM', () => done())
+  })
+  await stop(state, io.out)
+  return 0
+}
+
+if (import.meta.main) process.exit(await runAgentsDev(process.argv.slice(2)))

@@ -2,7 +2,8 @@
  * The ports of the local stack (#367 conventions, "Ports in the local stack", plus 4112, the fake
  * GitHub's HTTPS listener). Each is overridable with its NEXGILE_DEV_* variable. The doctor checks
  * all of them, including the ones reserved for services later issues add (4111, 4130, 5181), so
- * those issues do not change the doctor.
+ * those issues do not change the doctor. The five ports of the agent stack (`bun run agents:dev`,
+ * docs/agents/local-stack.md) are here too: that command checks them, the doctor does not.
  */
 import { portOf } from './env.ts'
 
@@ -13,7 +14,7 @@ export interface StackPort {
   label: string
   /** The Compose service that publishes it, when it is a container port. */
   compose?: 'postgres' | 'mail' | 's3' | 'otel'
-  /** Checked only when this Compose profile is on. */
+  /** Checked only when this Compose profile is on. `agents`: a port of `bun run agents:dev` (AFD-5), which checks its ports itself. */
   profile?: string
 }
 
@@ -40,6 +41,11 @@ export const STACK_PORTS: StackPort[] = [
   { env: 'NEXGILE_DEV_S3_CONSOLE_PORT', default: 9501, label: 'S3 console', compose: 's3' },
   { env: 'NEXGILE_DEV_OTLP_PORT', default: 4318, label: 'OTLP over HTTP (OPS-04)', compose: 'otel', profile: 'otel' },
   { env: 'NEXGILE_DEV_GRAFANA_PORT', default: 3300, label: 'Grafana (OPS-04)', compose: 'otel', profile: 'otel' },
+  { env: 'NEXGILE_DEV_AGENT_RUNTIME_PORT', default: 4150, label: 'agent Runtime (AFD-5)', profile: 'agents' },
+  { env: 'NEXGILE_DEV_BUSINESS_PORT', default: 4151, label: 'made-up business systems (AFD-5)', profile: 'agents' },
+  { env: 'NEXGILE_DEV_AGENTS_LLM_PORT', default: 4152, label: 'scripted model of the agent stack (AFD-5)', profile: 'agents' },
+  { env: 'NEXGILE_DEV_AGENT_CONSOLE_PORT', default: 5182, label: 'agent console (AFD-5)', profile: 'agents' },
+  { env: 'NEXGILE_DEV_AGENTS_PG_PORT', default: 5443, label: 'PostgreSQL of the agent stack (AFD-5)', profile: 'agents' },
 ]
 
 export interface ResolvedPort extends StackPort { port: number }

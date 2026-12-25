@@ -35,17 +35,23 @@
  */
 import { SQL } from 'bun'
 import { spawnSync } from 'node:child_process'
-import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
-import { delimiter, join, resolve } from 'node:path'
+import { join, resolve } from 'node:path'
 import { PROXY_VARIABLES, ROUTE_LABEL, TUNNEL_ROUTES, type Attempt, type TunnelRoute } from './local-dev-tunnel.ts'
 import { GLOBEX_DEV, GLOBEX_ROLES } from '../infra/dev/seed/isolation-fixtures.ts'
 import { ACME_DEV, ACME_ROLES, readUsers, seedOrgsAndMembers, seedPeople } from '../infra/dev/seed/orgs-and-members.ts'
 import { ACCEPTED_DOCUMENTS, currentLegalVersion } from '../packages/platform-client/src/legal.ts'
 import { loadStackEnv, parseEnvFile, portOf } from './cloud-dev/env.ts'
+import { exe, locatePostgres, MIN_POSTGRES_MAJOR, postgresBinCandidates } from './cloud-dev/local-postgres.ts'
+import { loopbackNoProxy } from './cloud-dev/loopback.ts'
 import { stackPaths, type StackPaths } from './cloud-dev/paths.ts'
 import { port } from './cloud-dev/ports.ts'
 import { platformApiWithheld } from './cloud-dev/services.ts'
+
+// Shared with `bun run agents:dev` (scripts/agents-dev.ts), and still offered from here
+export { MIN_POSTGRES_MAJOR, postgresBinCandidates, postgresMajor } from './cloud-dev/local-postgres.ts'
+export { loopbackNoProxy } from './cloud-dev/loopback.ts'
 
 export const LOCAL_DEV_USAGE = `Usage:
   bun run local:dev [--local-db] [--detach]   start the development sign-in, platform-api and the web app
@@ -59,7 +65,6 @@ The database is staging's (infra/dev/staging-db.env). With --local-db it is a Po
 Set NEXGILE_DEV_SMTP_URL_FILE to use SMTP with staging's database. Otherwise mail is written to files.
 Where port 5432 is closed (a Claude Code web session), staging's database is reached through its relay on port 443.`
 
-export const MIN_POSTGRES_MAJOR = 16
 /** A local API's share of staging's connections: the two developers' logins may hold 40 each, for every machine. */
 export const STAGING_POOL_MAX = 5
 
@@ -240,20 +245,6 @@ export function readTunnelLog(text: string): TunnelReport {
   return report
 }
 
-const LOOPBACK_NO_PROXY = ['127.0.0.1', 'localhost', '::1']
-
-/**
- * With a proxy in the environment, Bun's fetch sends a request for 127.0.0.1 to the proxy too, which cannot reach
- * this machine. Returns the NO_PROXY value that keeps the loopback out of it, or null when nothing needs to change.
- */
-export function loopbackNoProxy(env: Readonly<Record<string, string | undefined>>): string | null {
-  if (!PROXY_VARIABLES.some(name => env[name])) return null
-  const entries = (env.NO_PROXY ?? env.no_proxy ?? '').split(',').map(e => e.trim()).filter(Boolean)
-  if (entries.includes('*')) return null
-  const missing = LOOPBACK_NO_PROXY.filter(host => !entries.includes(host))
-  return missing.length > 0 ? [...entries, ...missing].join(',') : null
-}
-
 /** The certificate authority of staging's database server (its public half, in the repository). */
 /**
  * What to do when no way reaches staging's database: the relay's host to allow where HTTPS goes out through a proxy
@@ -368,65 +359,16 @@ export function readMigrationStatus(output: string): { pending: string[]; change
   return { pending, changed }
 }
 
-/** The major version of a `postgres --version` or `pg_ctl --version` line, or null. */
-export function postgresMajor(versionLine: string): number | null {
-  const m = /\(PostgreSQL\)\s+(\d+)/.exec(versionLine)
-  return m ? Number(m[1]) : null
-}
-
-/** Where PostgreSQL's programs usually are, newest first, after the folders of PATH. */
-export function postgresBinCandidates(platform: NodeJS.Platform, pathVar: string, list: (dir: string) => string[] = safeList, sep: string = delimiter): string[] {
-  const out = pathVar.split(sep).filter(Boolean)
-  const versioned = (root: string, bin: (name: string) => string, pick: (name: string) => number | null) => {
-    const found = list(root)
-      .map(name => ({ name, major: pick(name) }))
-      .filter((e): e is { name: string; major: number } => e.major !== null)
-    for (const e of found.sort((a, b) => b.major - a.major)) out.push(bin(e.name))
-  }
-  const digits = (name: string) => (/^\d+$/.test(name) ? Number(name) : null)
-  if (platform === 'win32') {
-    versioned('C:\\Program Files\\PostgreSQL', name => `C:\\Program Files\\PostgreSQL\\${name}\\bin`, digits)
-  } else if (platform === 'darwin') {
-    const brew = (name: string) => {
-      const m = /^postgresql@(\d+)$/.exec(name)
-      return m ? Number(m[1]) : null
-    }
-    versioned('/opt/homebrew/opt', name => `/opt/homebrew/opt/${name}/bin`, brew)
-    versioned('/usr/local/opt', name => `/usr/local/opt/${name}/bin`, brew)
-    out.push('/Applications/Postgres.app/Contents/Versions/latest/bin')
-  } else {
-    versioned('/usr/lib/postgresql', name => `/usr/lib/postgresql/${name}/bin`, digits)
-    versioned('/usr/pgsql', name => `/usr/pgsql/${name}/bin`, digits)
-  }
-  return [...new Set(out)]
-}
-
-function safeList(dir: string): string[] {
-  try {
-    return readdirSync(dir)
-  } catch {
-    return []
-  }
-}
-
-const exe = (name: string) => (process.platform === 'win32' ? `${name}.exe` : name)
 /** The Bun that runs this script: a `bun` found on PATH may be a shim that starts another shell around the service. */
 const BUN = process.execPath
 
 /** The first folder that holds `pg_ctl` and `initdb` of PostgreSQL 16 or later, or a sentence saying what is missing. */
 export function findPostgresBin(candidates: readonly string[]): { dir: string; major: number } | { problem: string } {
-  let tooOld: number | null = null
-  for (const dir of candidates) {
-    if (!existsSync(join(dir, exe('pg_ctl'))) || !existsSync(join(dir, exe('initdb')))) continue
-    const r = spawnSync(join(dir, exe('pg_ctl')), ['--version'], { encoding: 'utf8', windowsHide: true })
-    const major = r.status === 0 ? postgresMajor(r.stdout) : null
-    if (major === null) continue
-    if (major >= MIN_POSTGRES_MAJOR) return { dir, major }
-    tooOld = Math.max(tooOld ?? 0, major)
-  }
+  const found = locatePostgres(candidates)
+  if ('dir' in found) return found
   return {
-    problem: tooOld
-      ? `PostgreSQL ${tooOld} is installed; ${MIN_POSTGRES_MAJOR} or later is needed`
+    problem: 'tooOld' in found
+      ? `PostgreSQL ${found.tooOld} is installed; ${MIN_POSTGRES_MAJOR} or later is needed`
       : `PostgreSQL is not installed (no pg_ctl on PATH or in the usual folders): install PostgreSQL ${MIN_POSTGRES_MAJOR} or later, or start one that answers at DATABASE_URL, or leave --local-db out`,
   }
 }

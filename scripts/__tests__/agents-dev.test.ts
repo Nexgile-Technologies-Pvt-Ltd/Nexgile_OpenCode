@@ -1,0 +1,945 @@
+/**
+ * `bun run agents:dev` (scripts/agents-dev.ts; AFD-5, #1357): its arguments, its ports, the refusal of a database that
+ * is not on this machine, what `stop` may end, and the cluster of PostgreSQL that it keeps. The last part runs the real
+ * command with a real PostgreSQL, the real made-up systems and the real console, on a machine that has PostgreSQL 16
+ * or later (it is skipped on one that has none).
+ */
+import { afterAll, describe, expect, test } from 'bun:test'
+import { spawn } from 'node:child_process'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { parseSettings } from '../../apps/agent-runtime/src/settings.ts'
+import { DEV_LEDGERLY, FAULT_KINDS } from '../../infra/dev/fake-business.ts'
+import {
+  AGENTS_DEV_USAGE,
+  AGENTS_PORTS,
+  agentsPorts,
+  type AgentsPorts,
+  parseAgentsDevArgs,
+  partEnv,
+  PG_DIR_VARIABLE,
+  portTaken,
+  postgresProblem,
+  runAgentsDev,
+  RUNTIME_DATABASE_OWNER_VARIABLE,
+  RUNTIME_DATABASE_VARIABLE,
+  RUNTIME_KEY_FILE,
+  RUNTIME_SETTINGS_FILE,
+  runtimeDatabase,
+  runtimeSettings,
+} from '../agents-dev.ts'
+import { clusterOwner, lockOf, lockPid, type LockProbe, otherOwner, ownerFromPasswd, postgresEnv, releaseStaleLock, ROOT_WITHOUT_POSTGRES } from '../agents-dev/cluster.ts'
+import { alive, type Probe, processMark, readStat, stillOurs } from '../agents-dev/processes.ts'
+import { locatePostgres, postgresBinCandidates } from '../cloud-dev/local-postgres.ts'
+import { STACK_PORTS } from '../cloud-dev/ports.ts'
+
+const ROOT = resolve(import.meta.dir, '..', '..')
+const VARIABLES = Object.values(AGENTS_PORTS)
+
+const temps: string[] = []
+/** A folder for one test. As root it is opened for the user `postgres`, who runs the cluster then. */
+function temp(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'agents-dev-'))
+  if (process.platform !== 'win32') chmodSync(dir, 0o755)
+  temps.push(dir)
+  return dir
+}
+
+function capture() {
+  const out: string[] = []
+  const err: string[] = []
+  return { out, err, io: { out: (l: string) => out.push(l), err: (l: string) => err.push(l) }, all: () => [...out, ...err].join('\n') }
+}
+
+type Shell = Record<string, string | undefined>
+const used = new Map<string, Shell>()
+/** Runs the command with its data in `dataDir`. Whatever it leaves running is stopped at the end of this file, also after a failed test. */
+async function agents(argv: string[], env: Shell, dataDir: string) {
+  used.set(dataDir, env)
+  const seen = capture()
+  const code = await runAgentsDev(argv, { io: seen.io, env, dataDir })
+  return { code, out: seen.out, err: seen.err, said: seen.all() }
+}
+
+afterAll(async () => {
+  for (const [dataDir, env] of used) {
+    // Without the settings that make the command refuse: a stop must always be possible here
+    const shell = { ...env }
+    delete shell.NEXGILE_ENV
+    delete shell[RUNTIME_DATABASE_VARIABLE]
+    delete shell[RUNTIME_DATABASE_OWNER_VARIABLE]
+    await runAgentsDev(['stop'], { io: capture().io, env: shell, dataDir })
+  }
+  for (const dir of temps) rmSync(dir, { recursive: true, force: true })
+})
+
+function freePort(): Promise<number> {
+  return new Promise((done, fail) => {
+    const server = createServer()
+    server.once('error', fail)
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address()
+      server.close(() => done(typeof address === 'object' && address ? address.port : 0))
+    })
+  })
+}
+
+/** Five ports that nothing listens on, as the variables of the command. */
+async function freePorts(): Promise<Record<string, string>> {
+  const found = new Set<number>()
+  while (found.size < VARIABLES.length) found.add(await freePort())
+  const ports = [...found]
+  return Object.fromEntries(VARIABLES.map((variable, i) => [variable, String(ports[i])]))
+}
+
+/** A process that does nothing, as something `stop` must not end. */
+function bystander() {
+  return spawn(process.execPath, ['-e', 'setTimeout(() => {}, 120000)'], { stdio: 'ignore' })
+}
+
+async function until(holds: () => boolean, ms = 10_000): Promise<boolean> {
+  const end = Date.now() + ms
+  while (Date.now() < end) {
+    if (holds()) return true
+    await new Promise(r => setTimeout(r, 25))
+  }
+  return holds()
+}
+
+describe('the arguments', () => {
+  test('no word is a start, and each command is read with its switch', () => {
+    expect(parseAgentsDevArgs([])).toEqual({ command: 'start', detach: false, yes: false })
+    expect(parseAgentsDevArgs(['--detach'])).toEqual({ command: 'start', detach: true, yes: false })
+    expect(parseAgentsDevArgs(['start', '--detach'])).toEqual({ command: 'start', detach: true, yes: false })
+    expect(parseAgentsDevArgs(['stop'])).toEqual({ command: 'stop', detach: false, yes: false })
+    expect(parseAgentsDevArgs(['status'])).toEqual({ command: 'status', detach: false, yes: false })
+    expect(parseAgentsDevArgs(['reset'])).toEqual({ command: 'reset', detach: false, yes: false })
+    expect(parseAgentsDevArgs(['reset', '--yes'])).toEqual({ command: 'reset', detach: false, yes: true })
+    expect(parseAgentsDevArgs(['--yes', 'reset'])).toEqual({ command: 'reset', detach: false, yes: true })
+    for (const help of ['help', '--help', '-h']) expect(parseAgentsDevArgs([help]).command).toBe('help')
+  })
+
+  test('a switch that belongs to another command is refused, so that a slip of the hand deletes nothing', () => {
+    expect(() => parseAgentsDevArgs(['stop', '--detach'])).toThrow('--detach goes with a start')
+    expect(() => parseAgentsDevArgs(['status', '--detach'])).toThrow('--detach goes with a start')
+    expect(() => parseAgentsDevArgs(['--yes'])).toThrow('--yes goes with reset')
+    expect(() => parseAgentsDevArgs(['stop', '--yes'])).toThrow('--yes goes with reset')
+  })
+
+  test('an unknown word, a second command and a very long word are refused', () => {
+    expect(() => parseAgentsDevArgs(['--port', '1'])).toThrow('unknown argument "--port"')
+    expect(() => parseAgentsDevArgs(['stop', 'status'])).toThrow('unknown argument "status"')
+    expect(() => parseAgentsDevArgs(['RESET'])).toThrow('unknown argument "RESET"')
+    expect(() => parseAgentsDevArgs([''])).toThrow('unknown argument ""')
+    let said = ''
+    try {
+      parseAgentsDevArgs(['x'.repeat(5000)])
+    } catch (e) {
+      said = (e as Error).message
+    }
+    expect(said).toBe(`unknown argument "${'x'.repeat(40)}"`)
+  })
+
+  test('the command answers a wrong argument with 2 and the usage, and help with 0', async () => {
+    const wrong = capture()
+    expect(await runAgentsDev(['--nope'], { io: wrong.io, env: {} })).toBe(2)
+    expect(wrong.err.join('\n')).toContain('unknown argument "--nope"')
+    expect(wrong.err.join('\n')).toContain(AGENTS_DEV_USAGE)
+    const help = capture()
+    expect(await runAgentsDev(['help'], { io: help.io, env: { NEXGILE_ENV: 'production' } })).toBe(0)
+    expect(help.out).toEqual([AGENTS_DEV_USAGE])
+    for (const word of ['--detach', 'status', 'stop', 'reset --yes']) expect(AGENTS_DEV_USAGE).toContain(word)
+  })
+})
+
+describe('the ports', () => {
+  const usual: AgentsPorts = { runtime: 4150, business: 4151, model: 4152, console: 5182, postgres: 5443 }
+
+  test('the usual ones are those of the plan and of scripts/cloud-dev/ports.ts', () => {
+    expect(agentsPorts({})).toEqual(usual)
+    for (const variable of VARIABLES) {
+      const row = STACK_PORTS.find(p => p.env === variable)
+      expect(row?.profile).toBe('agents')
+    }
+    // No other part of the development stacks has one of them
+    for (const port of Object.values(usual)) expect(STACK_PORTS.filter(p => p.default === port).length).toBe(1)
+  })
+
+  test('the shell comes first, then infra/.env.local, then the usual port', () => {
+    const file = 'NEXGILE_DEV_BUSINESS_PORT=4999\nNEXGILE_DEV_AGENTS_PG_PORT=5999\n'
+    expect(agentsPorts({}, file)).toEqual({ ...usual, business: 4999, postgres: 5999 })
+    expect(agentsPorts({ NEXGILE_DEV_BUSINESS_PORT: '4777' }, file)).toEqual({ ...usual, business: 4777, postgres: 5999 })
+    // An empty value is no value
+    expect(agentsPorts({ NEXGILE_DEV_BUSINESS_PORT: '' }, file)).toEqual({ ...usual, business: 4999, postgres: 5999 })
+  })
+
+  test('of infra/.env.local only the five ports are read: an address of a database in it changes nothing', () => {
+    const file = 'DATABASE_URL=postgres://someone:a-password@db.example.test:5432/app\nAGENTS_DATABASE_URL=postgres://db.example.test/x\nNEXGILE_ENV=production\nNEXGILE_DEV_AGENT_CONSOLE_PORT=5999\n'
+    expect(agentsPorts({}, file)).toEqual({ ...usual, console: 5999 })
+    expect(runtimeDatabase({}, agentsPorts({}, file).postgres).url).toBe('postgres://agent_runtime_program@127.0.0.1:5443/agent_runtime')
+  })
+
+  test('a value that is no port is refused with the name of its variable', () => {
+    for (const value of ['abc', '0', '65536', '-1', '4151.5', '4151x', '４１５１', ' ']) {
+      expect(() => agentsPorts({ NEXGILE_DEV_BUSINESS_PORT: value })).toThrow('NEXGILE_DEV_BUSINESS_PORT=')
+    }
+    expect(agentsPorts({ NEXGILE_DEV_BUSINESS_PORT: '1' }).business).toBe(1)
+    expect(agentsPorts({ NEXGILE_DEV_BUSINESS_PORT: '65535' }).business).toBe(65535)
+    expect(() => agentsPorts({}, 'NEXGILE_DEV_AGENTS_PG_PORT=none\n')).toThrow('NEXGILE_DEV_AGENTS_PG_PORT=none is not a port number')
+  })
+
+  test('two parts cannot have one port, wherever the two values come from', () => {
+    expect(() => agentsPorts({ NEXGILE_DEV_BUSINESS_PORT: '4150' })).toThrow('NEXGILE_DEV_AGENT_RUNTIME_PORT and NEXGILE_DEV_BUSINESS_PORT are both 4150: each part needs a port of its own')
+    expect(() => agentsPorts({ NEXGILE_DEV_AGENT_CONSOLE_PORT: '7000' }, 'NEXGILE_DEV_AGENTS_PG_PORT=7000\n')).toThrow('are both 7000')
+  })
+
+  test('a taken port: one sentence that names the port, the part and the five settings for a second clone', () => {
+    const said = portTaken('business', usual)
+    expect(said).toBe(
+      'port 4151 (the made-up business systems) is in use on 127.0.0.1. Stop what listens there. If another clone of this repository runs agents:dev, give this one other ports: NEXGILE_DEV_AGENT_RUNTIME_PORT=4250 NEXGILE_DEV_BUSINESS_PORT=4251 NEXGILE_DEV_AGENTS_LLM_PORT=4252 NEXGILE_DEV_AGENT_CONSOLE_PORT=5282 NEXGILE_DEV_AGENTS_PG_PORT=5543 bun run agents:dev',
+    )
+    // The ports it offers are ports again, and the offer is one that the command takes
+    const offered = Object.fromEntries([...said.matchAll(/(NEXGILE_DEV_[A-Z_]+)=(\d+)/g)].map(m => [m[1] as string, m[2] as string]))
+    expect(agentsPorts(offered)).toEqual({ runtime: 4250, business: 4251, model: 4252, console: 5282, postgres: 5543 })
+    expect(portTaken('postgres', usual, ': another PostgreSQL answers there, with its data in /somewhere')).toContain('port 5443 (the PostgreSQL of agents:dev) is in use on 127.0.0.1: another PostgreSQL answers there, with its data in /somewhere. Stop')
+  })
+
+  test('the script and the example settings name them', () => {
+    const scripts = (JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { scripts: Record<string, string> }).scripts
+    // --no-env-file: Bun would load a .env of the folder by itself, and with it the settings of another environment
+    expect(scripts['agents:dev']).toBe('bun --no-env-file scripts/agents-dev.ts')
+    const example = readFileSync(join(ROOT, 'infra', '.env.example'), 'utf8')
+    for (const variable of VARIABLES) expect(example).toContain(`${variable}=`)
+  })
+})
+
+describe('the database of the Runtime', () => {
+  test('without a setting it is the one in the cluster of agents:dev, on 127.0.0.1 and without a password', () => {
+    // Two logins, as the Runtime wants them: its own, which may not change a table, and the owner's, which migrates
+    expect(runtimeDatabase({}, 5443)).toEqual({ url: 'postgres://agent_runtime_program@127.0.0.1:5443/agent_runtime', ownerUrl: 'postgres://nexgile@127.0.0.1:5443/agent_runtime', own: true })
+    expect(runtimeDatabase({ [RUNTIME_DATABASE_VARIABLE]: '', [RUNTIME_DATABASE_OWNER_VARIABLE]: '' }, 6000).url).toBe('postgres://agent_runtime_program@127.0.0.1:6000/agent_runtime')
+  })
+
+  test('a database of this machine may be named, with the login of its owner or without', () => {
+    for (const host of ['127.0.0.1', 'localhost', '[::1]']) {
+      const given = `postgres://me:word@${host}:5433/mine`
+      expect(runtimeDatabase({ [RUNTIME_DATABASE_VARIABLE]: given }, 5443)).toEqual({ url: given, ownerUrl: null, own: false })
+      const owner = `postgres://owner:word@${host}:5433/mine`
+      expect(runtimeDatabase({ [RUNTIME_DATABASE_VARIABLE]: given, [RUNTIME_DATABASE_OWNER_VARIABLE]: owner }, 5443)).toEqual({ url: given, ownerUrl: owner, own: false })
+    }
+    expect(runtimeDatabase({ [RUNTIME_DATABASE_VARIABLE]: 'postgresql://127.0.0.1/mine?sslmode=disable' }, 5443).own).toBe(false)
+  })
+
+  test('the login of the owner alone is refused: it would migrate one database and run on another', () => {
+    expect(() => runtimeDatabase({ [RUNTIME_DATABASE_OWNER_VARIABLE]: 'postgres://owner:a-secret-word@127.0.0.1/mine' }, 5443)).toThrow('AGENTS_DATABASE_OWNER_URL is set and AGENTS_DATABASE_URL is not: set both for a database of your own, or neither for the one of agents:dev')
+  })
+
+  test('the login of the owner on another host is refused like the program\'s', () => {
+    let said = ''
+    try {
+      runtimeDatabase({ [RUNTIME_DATABASE_VARIABLE]: 'postgres://me:word@127.0.0.1/mine', [RUNTIME_DATABASE_OWNER_VARIABLE]: 'postgres://owner:a-secret-word@db.example.test/mine' }, 5443)
+    } catch (e) {
+      said = (e as Error).message
+    }
+    expect(said).toBe('AGENTS_DATABASE_OWNER_URL names the host db.example.test: agents:dev works on a database of this machine only (127.0.0.1). Take the variable out of the shell to use the cluster of agents:dev.')
+  })
+
+  test('a database on any other host is refused, and the sentence shows the host and never the rest', () => {
+    const foreign = [
+      'postgres://someone:a-secret-word@db.example.test:5432/app',
+      'postgres://someone:a-secret-word@nexgile-staging-db.fly.dev:5432/app?sslmode=verify-full',
+      // Looks like this machine and is not
+      'postgres://127.0.0.1:a-secret-word@db.example.test/app',
+      'postgres://someone:a-secret-word@127.0.0.1.example.test/app',
+      'postgres://someone:a-secret-word@localhost.example.test/app',
+      'postgres://someone:a-secret-word@127.0.0.2/app',
+      'postgres://someone:a-secret-word@0.0.0.0/app',
+      'postgres://someone:a-secret-word@10.0.0.5/app',
+      'postgres://someone:a-secret-word@[::2]/app',
+      // Two hosts: a client tries the second when the first does not answer
+      'postgres://someone:a-secret-word@127.0.0.1,db.example.test/app',
+    ]
+    for (const given of foreign) {
+      let said = ''
+      try {
+        runtimeDatabase({ [RUNTIME_DATABASE_VARIABLE]: given }, 5443)
+      } catch (e) {
+        said = (e as Error).message
+      }
+      expect(said).toContain('agents:dev works on a database of this machine only (127.0.0.1)')
+      expect(said).not.toContain('a-secret-word')
+      expect(said).not.toContain('someone')
+    }
+  })
+
+  test('a parameter that sends a client to another server is refused, although the host in front is this machine', () => {
+    for (const parameter of ['host=db.example.test', 'hostaddr=10.0.0.5', 'port=6543', 'service=staging', 'servicefile=/tmp/x']) {
+      let said = ''
+      try {
+        runtimeDatabase({ [RUNTIME_DATABASE_VARIABLE]: `postgres://someone:a-secret-word@127.0.0.1:5432/app?sslmode=disable&${parameter}` }, 5443)
+      } catch (e) {
+        said = (e as Error).message
+      }
+      expect(said).toContain(`has the parameter ${parameter.split('=')[0]}, which can name another server`)
+      expect(said).not.toContain('a-secret-word')
+      expect(said).not.toContain('example.test')
+    }
+  })
+
+  test('a value that is no address of PostgreSQL is refused without being shown', () => {
+    for (const given of ['a-secret-word', 'db.example.test:5432', 'https://127.0.0.1/a-secret-word', 'mysql://a-secret-word@127.0.0.1/x', 'file:///etc/passwd']) {
+      let said = ''
+      try {
+        runtimeDatabase({ [RUNTIME_DATABASE_VARIABLE]: given }, 5443)
+      } catch (e) {
+        said = (e as Error).message
+      }
+      expect(said).toStartWith(RUNTIME_DATABASE_VARIABLE)
+      expect(said).not.toContain('a-secret-word')
+      expect(said).not.toContain('example.test')
+    }
+  })
+
+  test('the command refuses it before it makes or starts anything', async () => {
+    const dataDir = join(temp(), 'data')
+    const env = { ...(await freePorts()), PATH: process.env.PATH, [RUNTIME_DATABASE_VARIABLE]: 'postgres://someone:a-secret-word@db.example.test:5432/app' }
+    const seen = await agents(['--detach'], env, dataDir)
+    expect(seen.code).toBe(1)
+    expect(seen.err).toEqual([`agents:dev: ${RUNTIME_DATABASE_VARIABLE} names the host db.example.test: agents:dev works on a database of this machine only (127.0.0.1). Take the variable out of the shell to use the cluster of agents:dev.`])
+    expect(seen.out).toEqual([])
+    expect(existsSync(dataDir)).toBe(false)
+  })
+})
+
+describe('what a part gets from the shell', () => {
+  test('no address of a database and no setting of platform-api, so that a shell prepared for staging sends no part there', () => {
+    const shell = {
+      PATH: '/usr/bin',
+      HOME: '/home/me',
+      NEXGILE_ENV: 'development',
+      DATABASE_URL: 'postgres://a',
+      DATABASE_SYSTEM_URL: 'postgres://b',
+      DATABASE_RELAY_URL: 'https://c',
+      TEST_DATABASE_URL: 'postgres://d',
+      AGENTS_DATABASE_URL: 'postgres://e',
+      AGENTS_DATABASE_OWNER_URL: 'postgres://e2',
+      PLATFORM_MASTER_KEY: 'f',
+      PLATFORM_ROLE: 'api',
+      PGHOST: 'g',
+      PGPASSWORD: 'h',
+      PGSERVICE: 'i',
+      UNSET: undefined,
+    }
+    expect(partEnv(shell)).toEqual({ PATH: '/usr/bin', HOME: '/home/me', NEXGILE_ENV: 'development' })
+  })
+
+  test('every name of infra/dev/staging-db.env is one that is kept away', () => {
+    const names = readFileSync(join(ROOT, 'infra', 'dev', 'staging-db.env'), 'utf8')
+      .split('\n')
+      .map(line => /^([A-Z][A-Z0-9_]*)=/.exec(line)?.[1])
+      .filter((name): name is string => name !== undefined)
+    expect(names.length).toBeGreaterThan(0)
+    expect(partEnv(Object.fromEntries(names.map(name => [name, 'x'])))).toEqual({})
+  })
+
+  test('the programs of PostgreSQL get no variable that names another server or folder', () => {
+    expect(postgresEnv({ PATH: '/usr/bin', PGHOST: 'db.example.test', PGPORT: '1', PGDATA: '/x', PGPASSWORD: 'y', PGUSER: 'z', PGSERVICEFILE: '/s', LANG: 'C', PGX: undefined })).toEqual({ PATH: '/usr/bin', LANG: 'C' })
+  })
+
+  test('the command and its helpers load nothing of local:dev, of staging or of platform-api', () => {
+    for (const file of ['scripts/agents-dev.ts', 'scripts/agents-dev/cluster.ts', 'scripts/agents-dev/processes.ts', 'scripts/cloud-dev/local-postgres.ts']) {
+      const imports = [...readFileSync(join(ROOT, file), 'utf8').matchAll(/^import .* from '([^']+)'$/gm)].map(m => m[1] as string)
+      expect(imports.length).toBeGreaterThan(0)
+      for (const from of imports) expect(from).toMatch(/^(bun|node:[a-z_/]+|\.\/agents-dev\/[a-z]+\.ts|\.\/[a-z]+\.ts|\.\.?\/cloud-dev\/(env|local-postgres|loopback|paths|ports)\.ts)$/)
+      expect(imports).not.toContain('./local-dev.ts')
+    }
+    // The file with staging's settings is named in a comment only: nothing reads it
+    const code = readFileSync(join(ROOT, 'scripts/agents-dev.ts'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
+    expect(code).not.toContain('staging-db')
+  })
+})
+
+describe('a shared environment', () => {
+  test('with NEXGILE_ENV staging or production the command does nothing at all', async () => {
+    for (const name of ['production', 'staging']) {
+      for (const command of [['--detach'], ['status'], ['stop'], ['reset', '--yes']]) {
+        const dataDir = join(temp(), 'data')
+        const seen = await agents(command, { ...(await freePorts()), NEXGILE_ENV: name, PATH: process.env.PATH }, dataDir)
+        expect(seen.code).toBe(1)
+        expect(seen.err).toEqual([`agents:dev is for development and test only: refusing to run with NEXGILE_ENV=${name}.`])
+        expect(existsSync(dataDir)).toBe(false)
+      }
+    }
+  })
+})
+
+describe('a machine without a PostgreSQL that can be used', () => {
+  test('the newest folder with version 16 or later is taken, in the order of the list', () => {
+    const versions: Record<string, string | null> = { '/a': 'pg_ctl (PostgreSQL) 15.9', '/b': 'pg_ctl (PostgreSQL) 16.4', '/c': 'pg_ctl (PostgreSQL) 17.2', '/none': null, '/odd': 'something else' }
+    const versionOf = (dir: string) => versions[dir] ?? null
+    expect(locatePostgres(['/none', '/odd', '/a', '/b', '/c'], versionOf)).toEqual({ dir: '/b', major: 16 })
+    expect(locatePostgres(['/c', '/b'], versionOf)).toEqual({ dir: '/c', major: 17 })
+    expect(locatePostgres(['/a'], versionOf)).toEqual({ tooOld: 15 })
+    expect(locatePostgres(['/none', '/odd'], versionOf)).toEqual({ missing: true })
+    expect(locatePostgres([], versionOf)).toEqual({ missing: true })
+    expect(locatePostgres(['/old', '/a'], dir => (dir === '/old' ? 'pg_ctl (PostgreSQL) 9.6.24' : versionOf(dir)))).toEqual({ tooOld: 15 })
+    expect(locatePostgres(['/beta'], () => 'pg_ctl (PostgreSQL) 18beta1')).toEqual({ dir: '/beta', major: 18 })
+  })
+
+  test('not installed: one sentence with the next step for each system', () => {
+    expect(postgresProblem({ missing: true }, 'linux')).toBe('PostgreSQL is not installed: no pg_ctl on PATH or in the usual folders. Install PostgreSQL 16 or later (on Debian and Ubuntu `sudo apt install postgresql-16`) and start again. No server has to run, agents:dev starts its own.')
+    expect(postgresProblem({ missing: true }, 'darwin')).toContain('(`brew install postgresql@16`)')
+    expect(postgresProblem({ missing: true }, 'win32')).toContain('(the installer of postgresql.org)')
+  })
+
+  test('version 15: one sentence that names the version found and the one needed', () => {
+    expect(postgresProblem({ tooOld: 15 }, 'linux')).toBe('PostgreSQL 15 is installed, and agents:dev needs 16 or later. Install a newer one beside it (on Debian and Ubuntu `sudo apt install postgresql-16`) and start again.')
+    expect(postgresProblem({ tooOld: 9 }, 'darwin')).toContain('PostgreSQL 9 is installed, and agents:dev needs 16 or later')
+  })
+
+  test('the command says it and starts nothing, when PATH and the usual folders hold none', async () => {
+    const found = locatePostgres(postgresBinCandidates(process.platform, ''))
+    // Only a machine whose PostgreSQL is found through PATH alone can show this with the real search
+    if ('dir' in found) return
+    const seen = await agents(['--detach'], { ...(await freePorts()), PATH: '' }, join(temp(), 'data'))
+    expect(seen.code).toBe(1)
+    expect(seen.err.join('\n')).toContain(postgresProblem(found))
+  })
+})
+
+describe('started as root', () => {
+  const passwd = 'root:x:0:0:root:/root:/bin/bash\n# a comment\npostgres:x:102:104:PostgreSQL administrator,,,:/var/lib/postgresql:/bin/bash\nme:x:1000:1000::/home/me:/bin/sh\n'
+
+  test('the line of a user is read from the text of /etc/passwd', () => {
+    expect(ownerFromPasswd(passwd)).toEqual({ name: 'postgres', uid: 102, gid: 104 })
+    expect(ownerFromPasswd(passwd, 'me')).toEqual({ name: 'me', uid: 1000, gid: 1000 })
+    expect(ownerFromPasswd(passwd, 'nobody')).toBeNull()
+    expect(ownerFromPasswd('postgres:x:abc:104::/:/bin/sh\n')).toBeNull()
+    expect(ownerFromPasswd('postgresql:x:1:1::/:/bin/sh\n')).toBeNull()
+    expect(ownerFromPasswd('')).toBeNull()
+  })
+
+  test('a user who is not root runs the cluster as themselves', () => {
+    const never = () => {
+      throw new Error('not asked')
+    }
+    expect(clusterOwner(1000, never, never)).toBeNull()
+    // Windows has no user numbers
+    expect(clusterOwner(null, never, never)).toBeNull()
+  })
+
+  test('root runs it as the user postgres, found in /etc/passwd or through the system', () => {
+    expect(clusterOwner(0, () => passwd, () => null)).toEqual({ name: 'postgres', uid: 102, gid: 104 })
+    expect(clusterOwner(0, () => 'root:x:0:0::/root:/bin/sh\n', flag => (flag === '-u' ? '70' : '71'))).toEqual({ name: 'postgres', uid: 70, gid: 71 })
+    const unreadable = () => {
+      throw new Error('EACCES')
+    }
+    expect(clusterOwner(0, unreadable, flag => (flag === '-u' ? '70' : '71'))).toEqual({ name: 'postgres', uid: 70, gid: 71 })
+  })
+
+  test('root on a machine without that user gets the command that makes it', () => {
+    expect(() => clusterOwner(0, () => 'root:x:0:0::/root:/bin/sh\n', () => null)).toThrow(ROOT_WITHOUT_POSTGRES)
+    expect(ROOT_WITHOUT_POSTGRES).toContain('useradd --system --create-home postgres')
+    expect(ROOT_WITHOUT_POSTGRES).toContain('PostgreSQL does not run as root')
+  })
+
+  test('a cluster that another user made is not started: the sentence says whose it is and what to do', () => {
+    const postgres = { name: 'postgres', uid: 102, gid: 104 }
+    expect(otherOwner('/x/agents-pg', null, 1000, () => 1000)).toBeNull()
+    expect(otherOwner('/x/agents-pg', postgres, 0, () => 102)).toBeNull()
+    expect(otherOwner('/x/agents-pg', null, 1000, () => 102)).toBe(
+      'the cluster in /x/agents-pg belongs to the user with the number 102, and PostgreSQL runs only as the owner of its data: here it would run as you (user number 1000). Run this command as the user that made the cluster, or let that user (or root) delete it with `bun run agents:dev reset --yes`; it holds only made-up data.',
+    )
+    expect(otherOwner('/x/agents-pg', postgres, 0, () => 1000)).toContain('here it would run as the user postgres (number 102), because PostgreSQL does not run as root')
+    // Windows: no numbers, no such rule
+    expect(otherOwner('/x/agents-pg', null, null, () => 0)).toBeNull()
+    expect(
+      otherOwner('/x/agents-pg', null, 1000, () => {
+        throw new Error('ENOENT')
+      }),
+    ).toBeNull()
+  })
+})
+
+describe('what stop may end', () => {
+  const started = { name: 'business', pid: 4242, mark: 'boot-1:900' }
+  const probe = (over: Partial<Probe>): Probe => ({ alive: () => true, mark: () => 'boot-1:900', uptime: () => 3600, now: () => Date.parse('2026-12-25T12:00:00Z'), ...over })
+
+  test('the start of a process is field 22 of its line, whatever its name holds', () => {
+    const rest = 'S 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 987654 20 21'
+    expect(readStat(`4242 (bun) ${rest}`)).toEqual({ state: 'S', start: '987654' })
+    expect(readStat(`4242 (my (odd) prog 1 2 3) ${rest}`)).toEqual({ state: 'S', start: '987654' })
+    expect(readStat(`4242 (a) b) Z 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 5 20`)).toEqual({ state: 'Z', start: '5' })
+    expect(readStat('4242 (bun) S 1 2')).toBeNull()
+    expect(readStat('nothing')).toBeNull()
+    expect(readStat('')).toBeNull()
+  })
+
+  test('a process that is gone is not ours', () => {
+    expect(stillOurs(started, '2026-12-25T11:30:00Z', probe({ alive: () => false }))).toBe(false)
+  })
+
+  test('the same number with the same start is ours', () => {
+    expect(stillOurs(started, '2026-12-25T11:30:00Z', probe({}))).toBe(true)
+  })
+
+  test('the same number with another start is another program: the machine gave the number out again', () => {
+    expect(stillOurs(started, '2026-12-25T11:30:00Z', probe({ mark: () => 'boot-1:55555' }))).toBe(false)
+    // After the machine was switched off and on: the same ticks can come again, the id of the start cannot
+    expect(stillOurs(started, '2026-12-25T11:30:00Z', probe({ mark: () => 'boot-2:900' }))).toBe(false)
+  })
+
+  test('where the system does not say when a process started, a start before the machine started is not ours', () => {
+    const noMark = probe({ mark: () => null })
+    // The machine runs for an hour: a start 30 minutes ago is from this run of the machine, one of two hours ago is not
+    expect(stillOurs(started, '2026-12-25T11:30:00Z', noMark)).toBe(true)
+    expect(stillOurs(started, '2026-12-25T10:00:00Z', noMark)).toBe(false)
+    expect(stillOurs({ ...started, mark: null }, '2026-12-25T11:30:00Z', probe({}))).toBe(true)
+    expect(stillOurs({ ...started, mark: null }, '2026-12-25T10:00:00Z', probe({}))).toBe(false)
+    expect(stillOurs({ ...started, mark: null }, 'not a time', probe({}))).toBe(false)
+    expect(stillOurs({ ...started, mark: null }, '', probe({}))).toBe(false)
+  })
+
+  test('this system says when a process started, and says the same each time', () => {
+    const mark = processMark(process.pid)
+    expect(mark).not.toBeNull()
+    expect(processMark(process.pid)).toBe(mark)
+    expect(alive(process.pid)).toBe(true)
+    const other = bystander()
+    try {
+      expect(processMark(other.pid as number)).not.toBeNull()
+      expect(processMark(other.pid as number)).not.toBe(mark)
+    } finally {
+      other.kill('SIGKILL')
+    }
+    expect(processMark(2147483646)).toBeNull()
+    expect(alive(2147483646)).toBe(false)
+  })
+
+  test('stop ends the process that a start recorded, and not one that only has a recorded number', async () => {
+    const dataDir = join(temp(), 'data')
+    mkdirSync(dataDir, { recursive: true })
+    const ours = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 120000)'], { stdio: 'ignore', detached: true })
+    const other = bystander()
+    const untouched = bystander()
+    try {
+      const ports = await freePorts()
+      const record = {
+        startedAt: new Date().toISOString(),
+        ports: agentsPorts(ports),
+        postgres: null,
+        children: [
+          { name: 'business', pid: ours.pid, mark: processMark(ours.pid as number) },
+          // The number of a running process, with the start of another one: what a number looks like after the machine gave it out again
+          { name: 'model', pid: other.pid, mark: 'another-start' },
+          { name: 'console', pid: 2147483646, mark: 'gone' },
+        ],
+        missing: [],
+      }
+      writeFileSync(join(dataDir, 'agents-dev.json'), JSON.stringify(record))
+      const seen = await agents(['stop'], { ...ports, PATH: process.env.PATH }, dataDir)
+      expect(seen.code).toBe(0)
+      expect(seen.out).toEqual(['console was not running any more', 'model was not running any more', 'stopped business'])
+      expect(await until(() => !alive(ours.pid as number))).toBe(true)
+      expect(alive(other.pid as number)).toBe(true)
+      expect(alive(untouched.pid as number)).toBe(true)
+      // The record is gone: a second stop has nothing to do
+      expect(existsSync(join(dataDir, 'agents-dev.json'))).toBe(false)
+      const again = await agents(['stop'], { ...ports, PATH: process.env.PATH }, dataDir)
+      expect(again.code).toBe(0)
+      expect(again.out).toEqual(['nothing to stop (no start of agents:dev is recorded)'])
+    } finally {
+      for (const child of [ours, other, untouched]) child.kill('SIGKILL')
+    }
+  })
+
+  test('status without a start says so, shows every part as down and answers 1', async () => {
+    const ports = await freePorts()
+    const seen = await agents(['status'], { ...ports, PATH: process.env.PATH }, join(temp(), 'data'))
+    expect(seen.code).toBe(1)
+    expect(seen.out[0]).toBe('agents:dev is not running (no start is recorded)')
+    expect(seen.out.slice(1).map(line => line.split(/\s+/)[0])).toEqual(['down', 'down', 'down', 'down', 'down'])
+    expect(seen.out.join('\n')).toContain(`127.0.0.1:${ports.NEXGILE_DEV_BUSINESS_PORT}/_dev`)
+  })
+})
+
+describe('reset', () => {
+  test('without --yes it deletes nothing, lists what it would delete and answers 1', async () => {
+    const dataDir = join(temp(), 'data')
+    mkdirSync(join(dataDir, 'agents-pg'), { recursive: true })
+    writeFileSync(join(dataDir, 'agents-pg', 'PG_VERSION'), '16\n')
+    mkdirSync(join(dataDir, 'logs'), { recursive: true })
+    writeFileSync(join(dataDir, 'logs', 'agents-business.log'), 'x')
+    const seen = await agents(['reset'], { ...(await freePorts()), PATH: process.env.PATH }, dataDir)
+    expect(seen.code).toBe(1)
+    const said = seen.err.join('\n')
+    expect(said).toContain('reset stops the agent stack and deletes its database and its logs:')
+    expect(said).toContain(join(dataDir, 'agents-pg'))
+    expect(said).toContain('To do it, run: bun run agents:dev reset --yes')
+    expect(existsSync(join(dataDir, 'agents-pg', 'PG_VERSION'))).toBe(true)
+    expect(existsSync(join(dataDir, 'logs', 'agents-business.log'))).toBe(true)
+  })
+
+  test('with --yes it deletes the cluster and its own logs, and no other file of the folder', async () => {
+    const dataDir = join(temp(), 'data')
+    mkdirSync(join(dataDir, 'agents-pg', 'base'), { recursive: true })
+    writeFileSync(join(dataDir, 'agents-pg', 'PG_VERSION'), '16\n')
+    mkdirSync(join(dataDir, 'agents-objects'), { recursive: true })
+    writeFileSync(join(dataDir, 'agents-objects', 'a'), 'x')
+    mkdirSync(join(dataDir, 'agents-mail'), { recursive: true })
+    writeFileSync(join(dataDir, 'agents-mail', 'a.eml'), 'x')
+    writeFileSync(join(dataDir, RUNTIME_KEY_FILE), 'x')
+    writeFileSync(join(dataDir, RUNTIME_SETTINGS_FILE), 'x')
+    // The key and the record of local:dev are not ours
+    writeFileSync(join(dataDir, 'local-dev.json'), 'x')
+    mkdirSync(join(dataDir, 'logs'), { recursive: true })
+    for (const name of ['agents-business.log', 'agents-postgres.log', 'local-api.log', 'agents-notes.txt', 'agents-.log']) writeFileSync(join(dataDir, 'logs', name), 'x')
+    // What local:dev keeps beside it
+    mkdirSync(join(dataDir, 'local-pg'), { recursive: true })
+    writeFileSync(join(dataDir, 'local-pg', 'PG_VERSION'), '16\n')
+    const seen = await agents(['reset', '--yes'], { ...(await freePorts()), PATH: process.env.PATH }, dataDir)
+    expect(seen.code).toBe(0)
+    expect(seen.out.at(-1)).toBe(`deleted the cluster ${join(dataDir, 'agents-pg')} and the logs of agents:dev`)
+    expect(existsSync(join(dataDir, 'agents-pg'))).toBe(false)
+    for (const gone of ['agents-objects', 'agents-mail', RUNTIME_KEY_FILE, RUNTIME_SETTINGS_FILE]) expect(existsSync(join(dataDir, gone))).toBe(false)
+    expect(existsSync(join(dataDir, 'local-dev.json'))).toBe(true)
+    expect(existsSync(join(dataDir, 'logs', 'agents-business.log'))).toBe(false)
+    expect(existsSync(join(dataDir, 'logs', 'agents-postgres.log'))).toBe(false)
+    for (const kept of ['local-api.log', 'agents-notes.txt', 'agents-.log']) expect(existsSync(join(dataDir, 'logs', kept))).toBe(true)
+    expect(existsSync(join(dataDir, 'local-pg', 'PG_VERSION'))).toBe(true)
+  })
+
+  test('a folder named by the setting that is not a cluster is never deleted', async () => {
+    const dataDir = join(temp(), 'data')
+    const precious = join(temp(), 'my documents')
+    mkdirSync(precious, { recursive: true })
+    writeFileSync(join(precious, 'thesis.txt'), 'years of work')
+    const seen = await agents(['reset', '--yes'], { ...(await freePorts()), PATH: process.env.PATH, [PG_DIR_VARIABLE]: precious }, dataDir)
+    expect(seen.code).toBe(1)
+    expect(seen.err.join('\n')).toContain(`${precious} is not a cluster of PostgreSQL (it has no PG_VERSION) and is not empty: it was not deleted`)
+    expect(readFileSync(join(precious, 'thesis.txt'), 'utf8')).toBe('years of work')
+  })
+
+  test('a start does not make its cluster in such a folder either', async () => {
+    const found = locatePostgres(postgresBinCandidates(process.platform, process.env.PATH ?? ''))
+    if (!('dir' in found)) return
+    const dataDir = join(temp(), 'data')
+    const precious = join(temp(), 'my documents')
+    mkdirSync(precious, { recursive: true })
+    writeFileSync(join(precious, 'thesis.txt'), 'years of work')
+    const seen = await agents(['--detach'], { ...(await freePorts()), PATH: process.env.PATH, [PG_DIR_VARIABLE]: precious }, dataDir)
+    expect(seen.code).toBe(1)
+    expect(seen.err.join('\n')).toContain(`${precious} is not empty and is not a cluster of PostgreSQL: name another folder with ${PG_DIR_VARIABLE}, or empty this one`)
+    expect(readFileSync(join(precious, 'thesis.txt'), 'utf8')).toBe('years of work')
+  })
+})
+
+describe('the lock file of a cluster that was not stopped in order', () => {
+  const postgresHere = (dir: string): LockProbe => ({ alive: () => true, program: () => 'postgres', folder: () => dir })
+  const cluster = (firstLine: string | null): string => {
+    const dir = temp()
+    if (firstLine !== null) writeFileSync(join(dir, 'postmaster.pid'), `${firstLine}\n${dir}\n1798170000\n5443\n\n127.0.0.1\n  5443001         0\nready   \n`)
+    return dir
+  }
+
+  test('no file, or a file without a number: there is no lock', () => {
+    expect(lockOf(cluster(null), postgresHere('/'))).toBe('none')
+    expect(lockOf(cluster('not a number'), postgresHere('/'))).toBe('none')
+    expect(lockOf(cluster('0'), postgresHere('/'))).toBe('none')
+    expect(lockOf(cluster('-5'), postgresHere('/'))).toBe('none')
+    expect(lockPid(cluster('4242'))).toBe(4242)
+  })
+
+  test('the number names no process: the lock is left over', () => {
+    expect(lockOf(cluster('4242'), { ...postgresHere('/'), alive: () => false })).toBe('stale')
+  })
+
+  test('the number names another program, as after a restart of the machine: the lock is left over', () => {
+    const dir = cluster('4242')
+    for (const program of ['bash', 'bun', 'postgres-exporter', 'systemd']) expect(lockOf(dir, { ...postgresHere(dir), program: () => program })).toBe('stale')
+  })
+
+  test('the number names a PostgreSQL of another folder: the lock is left over', () => {
+    const dir = cluster('4242')
+    expect(lockOf(dir, postgresHere(temp()))).toBe('stale')
+  })
+
+  test('a PostgreSQL runs in this folder: the lock is held, and nothing is touched', () => {
+    const dir = cluster('4242')
+    for (const program of ['postgres', 'postmaster', 'postgres.exe']) expect(lockOf(dir, { ...postgresHere(dir), program: () => program })).toBe('held')
+  })
+
+  test('where the system does not say enough, the lock counts as held', () => {
+    const dir = cluster('4242')
+    expect(lockOf(dir, { ...postgresHere(dir), program: () => null })).toBe('held')
+    expect(lockOf(dir, { ...postgresHere(dir), folder: () => null })).toBe('held')
+  })
+
+  test('a lock that is left over is made harmless, not deleted: only the number changes, to one that names no process', () => {
+    const dir = cluster('4242')
+    const before = readFileSync(join(dir, 'postmaster.pid'), 'utf8').split('\n')
+    releaseStaleLock(dir)
+    const after = readFileSync(join(dir, 'postmaster.pid'), 'utf8').split('\n')
+    expect(after[0]).toBe('2147483646')
+    expect(after.slice(1)).toEqual(before.slice(1))
+    expect(alive(2147483646)).toBe(false)
+    // Asked with the real system now
+    expect(lockOf(dir)).toBe('stale')
+  })
+})
+
+describe('the settings that the Runtime gets', () => {
+  const ports: AgentsPorts = { runtime: 4150, business: 4151, model: 4152, console: 5182, postgres: 5443 }
+  const key = Buffer.alloc(32, 7).toString('base64')
+  const folder = temp()
+  writeFileSync(join(folder, RUNTIME_KEY_FILE), `${key}\n`)
+  const read = (text: string) => parseSettings(text, { folder, env: { [RUNTIME_DATABASE_VARIABLE]: 'postgres://agent_runtime_program@127.0.0.1:5443/agent_runtime', [RUNTIME_DATABASE_OWNER_VARIABLE]: 'postgres://nexgile@127.0.0.1:5443/agent_runtime' } })
+
+  test('the Runtime\'s own reader takes the file without a complaint', () => {
+    const settings = read(runtimeSettings(ports, 9400))
+    expect(settings.address).toEqual({ origin: 'http://127.0.0.1:4150', path: '', secure: false })
+    expect(settings.listen).toEqual({ host: '127.0.0.1', port: 4150 })
+    expect(settings.database.url).toBe('postgres://agent_runtime_program@127.0.0.1:5443/agent_runtime')
+    expect(settings.database.ownerUrl).toBe('postgres://nexgile@127.0.0.1:5443/agent_runtime')
+    expect(settings.objects).toEqual({ kind: 'folder', folder: join(folder, 'agents-objects') })
+    expect(settings.mail).toEqual({ kind: 'folder', folder: join(folder, 'agents-mail') })
+    expect(settings.signIn.issuer).toBe('http://127.0.0.1:9400')
+    expect(settings.studio).toBeNull()
+    expect(settings.areas.map(area => area.id)).toEqual(['finance', 'support'])
+  })
+
+  test('it listens on this machine only, on the port of the command', () => {
+    const settings = read(runtimeSettings({ ...ports, runtime: 4250 }, 9400))
+    expect(settings.listen).toEqual({ host: '127.0.0.1', port: 4250 })
+    expect(settings.address.origin).toBe('http://127.0.0.1:4250')
+  })
+
+  test('nothing secret stands in the file: no address of a database and no key', () => {
+    const text = runtimeSettings(ports, 9400)
+    expect(text).not.toContain('postgres://')
+    expect(text).not.toContain(key)
+    expect(text).toContain(`url: { env: ${RUNTIME_DATABASE_VARIABLE} }`)
+    expect(text).toContain(`key: { file: ./${RUNTIME_KEY_FILE} }`)
+  })
+
+  test('every person in it is one of the seeded test people, each area has its five roles, and no person is in both areas', () => {
+    const seeded = new Set((JSON.parse(readFileSync(join(ROOT, 'infra', 'dev', 'seed', 'users.json'), 'utf8')) as Array<{ email: string }>).map(user => user.email))
+    const settings = read(runtimeSettings(ports, 9400))
+    const peopleOf = (id: string) => new Set(Object.values(settings.areas.find(area => area.id === id)?.roles ?? {}).flatMap(holders => holders.people))
+    for (const area of settings.areas) {
+      for (const role of ['administrator', 'operator', 'builder', 'approver', 'auditor']) expect(area.roles[role]?.people.length).toBeGreaterThan(0)
+      for (const person of peopleOf(area.id)) {
+        expect(seeded.has(person)).toBe(true)
+        expect(person.endsWith('.test')).toBe(true)
+      }
+      // Nobody may approve what they started: an area needs two people who can approve, or one who cannot start
+      expect(new Set([...(area.roles.approver?.people ?? []), ...(area.roles.operator?.people ?? [])]).size).toBeGreaterThan(0)
+    }
+    expect([...peopleOf('finance')].filter(person => peopleOf('support').has(person))).toEqual([])
+    expect(settings.areas.find(area => area.id === 'finance')?.roles['finance-lead']?.people).toEqual(['owner@acme.test'])
+  })
+})
+
+describe('the guide docs/agents/local-stack.md', () => {
+  const guide = readFileSync(join(ROOT, 'docs', 'agents', 'local-stack.md'), 'utf8')
+  const code = ['scripts/agents-dev.ts', 'scripts/agents-dev/cluster.ts'].map(file => readFileSync(join(ROOT, file), 'utf8')).join('\n')
+
+  test('names every port with its variable, every fault, and every command', () => {
+    for (const row of STACK_PORTS.filter(p => p.profile === 'agents')) expect(guide).toContain(`| ${row.default} | \`${row.env}\` |`)
+    for (const fault of FAULT_KINDS) expect(guide).toContain(`| \`${fault}\` |`)
+    for (const command of ['agents:dev --detach', 'agents:dev status', 'agents:dev stop', 'agents:dev reset --yes']) expect(guide).toContain(`bun run ${command}`)
+    for (const variable of [RUNTIME_DATABASE_VARIABLE, RUNTIME_DATABASE_OWNER_VARIABLE, PG_DIR_VARIABLE]) expect(guide).toContain(variable)
+  })
+
+  test('the settings it prints for a second clone are the ones that the command prints', () => {
+    const offered = /give this one other ports: (.*) bun run agents:dev$/.exec(portTaken('business', agentsPorts({})))?.[1]
+    expect(guide).toContain(`${offered} bun run agents:dev --detach`)
+  })
+
+  test('each message in its table of problems is one that the code says', () => {
+    const said = [
+      'PostgreSQL is not installed',
+      'is installed, and agents:dev needs',
+      'is in use on 127.0.0.1',
+      'PostgreSQL does not run as root, and this machine has no user `postgres`',
+      'cannot reach the folder',
+      'belongs to the user with the number',
+      'The PostgreSQL of agents:dev was not stopped in order last time',
+      'was made by PostgreSQL',
+      'did not answer in 60 seconds',
+      'ended with code',
+    ]
+    for (const words of said) expect(code).toContain(words)
+    for (const words of ['PostgreSQL is not installed', 'PostgreSQL does not run as root, and this machine has no user', 'belongs to the user with the number', 'The PostgreSQL of agents:dev was not stopped in order last time', 'did not answer in 60 seconds']) expect(guide.replaceAll('`', '')).toContain(words.replaceAll('`', ''))
+  })
+
+  test('the people of its table of areas are the ones of the settings', () => {
+    const settings = runtimeSettings(agentsPorts({}), 9400)
+    for (const person of new Set(settings.match(/[a-z]+@[a-z]+\.test/g))) expect(guide).toContain(`\`${person}\``)
+  })
+})
+
+// The real command with the real parts
+const found = locatePostgres(postgresBinCandidates(process.platform, process.env.PATH ?? ''))
+let canRun = 'dir' in found
+try {
+  clusterOwner()
+} catch {
+  canRun = false
+}
+
+describe.skipIf(!canRun)('the real command, with a real PostgreSQL, the real made-up systems and the real console', () => {
+  const dataDir = join(temp(), 'data')
+  let env: Shell = {}
+  let ports: AgentsPorts
+  const run = (...argv: string[]) => agents(argv, env, dataDir)
+  const record = () => JSON.parse(readFileSync(join(dataDir, 'agents-dev.json'), 'utf8')) as { children: Array<{ name: string; pid: number }>; missing: string[] }
+  const ledgerly = (path: string, init: RequestInit = {}) => fetch(`http://127.0.0.1:${ports.business}/ledgerly${path}`, { ...init, headers: { 'x-api-key': DEV_LEDGERLY.apiKeys.clerk, 'content-type': 'application/json', ...init.headers } })
+
+  test(
+    'start, status, a second start, stop, a start after a power cut, and reset',
+    async () => {
+      const variables = await freePorts()
+      env = { ...partEnv(process.env), ...variables }
+      ports = agentsPorts(variables)
+      const untouched = bystander()
+      try {
+        // The first start makes the cluster and the Runtime's database
+        const first = await run('--detach')
+        expect(first.said).toContain(`made a PostgreSQL ${(found as { major: number }).major} cluster in ${join(dataDir, 'agents-pg')}`)
+        expect(first.said).toContain(`started PostgreSQL on 127.0.0.1:${ports.postgres}`)
+        expect(first.said).toContain('created the database agent_runtime')
+        expect(first.said).toContain('created the login agent_runtime_program')
+        expect(first.said).toContain(`postgres://nexgile@127.0.0.1:${ports.postgres}/agent_runtime`)
+        expect(first.err).toEqual([])
+        expect(first.code).toBe(0)
+
+        // Each part is up
+        const status = await run('status')
+        expect(Object.fromEntries(status.out.map(line => [line.slice(8, 26).trim(), line.split(/\s+/)[0]]))).toEqual({ PostgreSQL: 'up', 'made-up systems': 'up', 'scripted model': 'up', Runtime: 'up', console: 'up' })
+        expect(status.code).toBe(0)
+
+        // The Runtime is the real program: it made its tables with the owner's login, and works with its own
+        const ready = await fetch(`http://127.0.0.1:${ports.runtime}/health/ready`)
+        expect(ready.status).toBe(200)
+        expect(await ready.json()).toEqual({ ready: true, stopping: false, parts: { database: 'ok', objects: 'ok', engine: 'ok' } })
+        const runtimeLog = readFileSync(join(dataDir, 'logs', 'agents-runtime.log'), 'utf8')
+        expect(runtimeLog).toContain('"event":"database_migrated"')
+        expect(runtimeLog).toContain('"event":"listening"')
+        // Its key was made on this machine, for the owner of the files alone, and its settings hold no secret
+        expect(readFileSync(join(dataDir, RUNTIME_KEY_FILE), 'utf8')).toMatch(/^[A-Za-z0-9+/]{43}=\n$/)
+        if (process.platform !== 'win32') expect(statSync(join(dataDir, RUNTIME_KEY_FILE)).mode & 0o077).toBe(0)
+        expect(readFileSync(join(dataDir, RUNTIME_SETTINGS_FILE), 'utf8')).toBe(runtimeSettings(ports, 9400))
+        const firstKey = readFileSync(join(dataDir, RUNTIME_KEY_FILE), 'utf8')
+
+        // The parts are the real ones: a refund is booked in Ledgerly and is in its true state
+        const health = (await (await fetch(`http://127.0.0.1:${ports.business}/healthz`)).json()) as { name: string; pid: number }
+        expect(health.name).toBe('fake-business')
+        expect(record().children.find(child => child.name === 'business')?.pid).toBe(health.pid)
+        const booked = await ledgerly('/refunds', { method: 'POST', headers: { 'idempotency-key': 'agents-dev-test-1' }, body: JSON.stringify({ invoiceId: 'inv-1001', amount: '10.00', currency: 'EUR', reason: 'a test of agents:dev' }) })
+        expect(booked.status).toBe(201)
+        const state = (await (await fetch(`http://127.0.0.1:${ports.business}/_dev/state`)).json()) as { ledgerly: { refunds: Array<{ invoiceId: string; amount: string }> } }
+        expect(state.ledgerly.refunds.filter(refund => refund.invoiceId === 'inv-1001').map(refund => refund.amount)).toEqual(['10.00'])
+        expect((await fetch(`http://127.0.0.1:${ports.model}/v1/models`)).status).toBe(200)
+        const page = await fetch(`http://127.0.0.1:${ports.console}/`)
+        expect(page.status).toBe(200)
+        expect(await page.text()).toContain('<div id="root">')
+
+        // A second start says that it runs already and starts nothing
+        const before = record().children.map(child => child.pid)
+        const second = await run('--detach')
+        expect(second.out).toEqual([expect.stringContaining('agents:dev runs already (started ')])
+        expect(second.code).toBe(0)
+        expect(record().children.map(child => child.pid)).toEqual(before)
+
+        // reset without --yes while it runs: nothing stops, nothing is deleted
+        const asked = await run('reset')
+        expect(asked.code).toBe(1)
+        expect((await run('status')).code).toBe(0)
+
+        // stop ends every process that the start recorded, and no other
+        const stopped = await run('stop')
+        expect(stopped.code).toBe(0)
+        expect(stopped.out.at(-1)).toBe('stopped PostgreSQL')
+        for (const pid of before) expect(await until(() => !alive(pid))).toBe(true)
+        expect(alive(untouched.pid as number)).toBe(true)
+        expect(existsSync(join(dataDir, 'agents-dev.json'))).toBe(false)
+        expect((await run('stop')).out).toEqual(['nothing to stop (no start of agents:dev is recorded)'])
+        const down = await run('status')
+        expect(down.code).toBe(1)
+        expect(down.out.slice(1).map(line => line.split(/\s+/)[0])).toEqual(['down', 'down', 'down', 'down', 'down'])
+
+        // A start again uses the cluster, the database, the login and the key that are there
+        const again = await run('--detach')
+        expect(again.said).not.toContain('made a PostgreSQL')
+        expect(again.said).not.toContain('created the')
+        expect(again.code).toBe(0)
+        expect(readFileSync(join(dataDir, RUNTIME_KEY_FILE), 'utf8')).toBe(firstKey)
+        expect((await fetch(`http://127.0.0.1:${ports.runtime}/health/ready`)).status).toBe(200)
+
+        // The machine is switched off: every process ends at once, and nothing is tidied up
+        const postmaster = lockPid(join(dataDir, 'agents-pg')) as number
+        for (const child of record().children) {
+          try {
+            process.kill(process.platform === 'win32' ? child.pid : -child.pid, 'SIGKILL')
+          } catch {
+            /* gone */
+          }
+        }
+        process.kill(postmaster, 'SIGKILL')
+        expect(await until(() => !alive(postmaster))).toBe(true)
+        expect(existsSync(join(dataDir, 'agents-dev.json'))).toBe(true)
+        // The helper processes of the dead server notice it and end; a start before that is told to stop first
+        let after = await run('--detach')
+        for (let i = 0; i < 40 && after.code !== 0; i++) {
+          await new Promise(r => setTimeout(r, 250))
+          await run('stop')
+          after = await run('--detach')
+        }
+        expect(after.said).toContain(`started PostgreSQL on 127.0.0.1:${ports.postgres}`)
+        expect(after.code).toBe(0)
+        expect((await run('status')).code).toBe(0)
+
+        // reset --yes while it runs: it stops first, then deletes
+        const reset = await run('reset', '--yes')
+        expect(reset.out).toContain('stopped PostgreSQL')
+        expect(reset.out.at(-1)).toBe(`deleted the cluster ${join(dataDir, 'agents-pg')} and the logs of agents:dev`)
+        expect(reset.code).toBe(0)
+        // With the database goes what only belongs to it: the key, the settings, the files of large values and the emails
+        for (const name of ['agents-pg', 'agents-objects', 'agents-mail', RUNTIME_KEY_FILE, RUNTIME_SETTINGS_FILE]) expect(existsSync(join(dataDir, name))).toBe(false)
+        expect(alive(untouched.pid as number)).toBe(true)
+      } finally {
+        untouched.kill('SIGKILL')
+      }
+    },
+    240_000,
+  )
+
+  test(
+    'a port that another program holds: one sentence with the settings, and what was started is stopped again',
+    async () => {
+      const variables = await freePorts()
+      env = { ...partEnv(process.env), ...variables }
+      ports = agentsPorts(variables)
+      // It hangs up on every caller, so that closing it at the end waits for nobody
+      const holder = createServer(socket => socket.destroy())
+      await new Promise<void>(done => holder.listen(ports.model, '127.0.0.1', () => done()))
+      try {
+        const start = await run('--detach')
+        expect(start.code).toBe(1)
+        expect(start.err[0]).toBe(`agents:dev: ${portTaken('model', ports)}`)
+        // The parts that were up by then are down again, and no record is left
+        expect(start.err).toContain('stopped business')
+        expect(start.err).toContain('stopped PostgreSQL')
+        expect(existsSync(join(dataDir, 'agents-dev.json'))).toBe(false)
+        expect((await run('status')).code).toBe(1)
+        expect(holder.listening).toBe(true)
+      } finally {
+        await new Promise(done => holder.close(done))
+      }
+    },
+    240_000,
+  )
+})

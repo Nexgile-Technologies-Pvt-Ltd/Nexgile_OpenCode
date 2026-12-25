@@ -1,0 +1,132 @@
+# The agent stack on your machine
+
+`bun run agents:dev` starts everything that an agent needs on one machine: the Runtime with a database of its own, made-up business systems that an agent can read and change, a scripted model, and the console. It needs Bun and an installed PostgreSQL 16 or later. It needs no Docker, no shared database, no customer's system, no paid model and no internet.
+
+```sh
+bun install
+bun run agents:dev --detach     # starts everything and returns when it answers (a few seconds)
+bun run agents:dev status       # what answers now; ends with 1 when a part is down
+bun run agents:dev stop         # stops what the start left running, and nothing else
+bun run agents:dev reset --yes  # stops it, and deletes its database, its key and its logs
+```
+
+Without `--detach` the command stays in the foreground until Ctrl+C. A second start says that it runs already and starts nothing.
+
+| Part | Address | What it is |
+| --- | --- | --- |
+| Runtime | http://127.0.0.1:4150 | `apps/agent-runtime`, the real program ([runtime.md](runtime.md)). `/health/ready` says whether it works |
+| Made-up business systems | http://127.0.0.1:4151 | `infra/dev/fake-business.ts`. `/_dev` says what is there |
+| Scripted model | http://127.0.0.1:4152/v1 | `infra/dev/fake-llm.ts`: speaks like the API of OpenAI, takes no key, and answers what a test tells it |
+| Console | http://127.0.0.1:5182 | `apps/agent-console` in Vite's development mode |
+| PostgreSQL | 127.0.0.1:5443 | A cluster of its own in `infra/.data/agents-pg`, with the Runtime's database `agent_runtime` |
+
+Everything listens on `127.0.0.1` only and holds made-up data only.
+
+## What it never touches
+
+- **No shared environment.** The command never reads `infra/dev/staging-db.env`. Of `infra/.env.local` it reads the five ports below and nothing else. A part that it starts gets no address of a database and no setting of platform-api from your shell, so a shell that was prepared for staging or for `bun run local:dev` sends nothing there.
+- **No database on another machine.** You may give the Runtime a database of your own in `AGENTS_DATABASE_URL` (the program's login) and `AGENTS_DATABASE_OWNER_URL` (the owner's login). Both must be on `127.0.0.1`, `localhost` or `[::1]`. Any other host is refused, and so is an address with a parameter that can name another server (`host`, `hostaddr`, `port`, `service`, `servicefile`). The message names the host and never the rest of the value.
+- **No run outside development.** With `NEXGILE_ENV=staging` or `NEXGILE_ENV=production` the command and the made-up systems refuse to start.
+
+## The Runtime
+
+At each start the command writes the Runtime's settings to `infra/.data/agents-runtime.yaml` and starts `apps/agent-runtime/src/main.ts run --settings` with it. To change a setting, change `runtimeSettings` in `scripts/agents-dev.ts`.
+
+- **Two logins**, as [database.md](database.md) asks: `nexgile` owns the database and brings its tables up to date at each start, and `agent_runtime_program` is the Runtime's own login, which may not change a table. The cluster asks nobody for a password, and takes connections from this machine only.
+- **The key** that encrypts what the Runtime keeps hidden is made on your machine at the first start, in `infra/.data/agents-runtime.key`. It is in no repository. `reset --yes` deletes it together with the database that it belongs to.
+- **Emails** of the inbox become files in `infra/.data/agents-mail`. Large values lie in `infra/.data/agents-objects`.
+- **Two areas**, with the test people of `infra/dev/seed/users.json`, so that the wall between areas can be tried:
+
+| Area | administrator | operator | builder | approver | auditor | Other roles |
+| --- | --- | --- | --- | --- | --- | --- |
+| `finance` | `owner@acme.test`, `admin@acme.test` | `admin@acme.test` | `editor@acme.test`, `member@acme.test` | `owner@acme.test`, `admin@acme.test` | `viewer@acme.test` | `finance-lead`: `owner@acme.test` |
+| `support` | `owner@globex.test` | `owner@globex.test` | `member@globex.test` | `owner@globex.test` | `viewer@globex.test` | none |
+
+The command starts no sign-in service yet. The settings name the development sign-in of `bun run local:dev` (port 9400) as the place where people will sign in.
+
+## The made-up business systems
+
+One program on port 4151 plays the systems of a company. Nothing in it is a real company, person or account. It keeps everything in memory: a new start, or `POST /_dev/reset`, brings back what it starts with.
+
+### Ledgerly, a made-up finance system
+
+A REST API at `http://127.0.0.1:4151/ledgerly` with customers, invoices, refunds and supplier records. Its description in OpenAPI 3.1 is at `/ledgerly/openapi.json`, and `GET /_dev` lists its made-up sign-ins: two API keys (one may only read), a name with a password, and an OAuth client whose tokens last 300 seconds.
+
+A refund can be booked on two routes, and that is on purpose:
+
+| Route | Key | What a second call with the same content does |
+| --- | --- | --- |
+| `POST /ledgerly/refunds` | The header `Idempotency-Key` is required | Answers the first refund again, with `Idempotent-Replayed: true`. The same key with other content is refused with 409 |
+| `POST /ledgerly/invoices/{invoiceId}/refund` | None | Books a second refund. This route also answers 200 with `ok: false` when it refuses |
+
+```sh
+# LEDGERLY_KEY: the made-up key of the clerk, as GET /_dev lists it
+curl -X POST http://127.0.0.1:4151/ledgerly/refunds \
+  -H "X-Api-Key: $LEDGERLY_KEY" -H 'Idempotency-Key: refund-1' -H 'Content-Type: application/json' \
+  -d '{"invoiceId":"inv-1001","amount":"10.00","currency":"EUR","reason":"damaged"}'
+```
+
+Amounts are texts with two decimal places (`"10.00"`), never numbers. A refund has a `journalNumber` of 19 digits, which is more than a JavaScript number holds: a client that reads it as a number loses its last digits.
+
+### Faults on request
+
+A test asks for a fault for the next calls, and the made-up systems behave like a business system on a bad day:
+
+```sh
+curl -X POST http://127.0.0.1:4151/_dev/faults -H 'Content-Type: application/json' \
+  -d '{"fault":"lost_answer","times":1,"system":"ledgerly","method":"POST","path":"/refunds"}'
+```
+
+| Fault | Is the work done? | What the caller gets |
+| --- | --- | --- |
+| `slow` | Once, when the call arrives | The usual answer, after `ms` milliseconds |
+| `lost_answer` | Once | Nothing: the connection is closed |
+| `late` | Once, `after_ms` milliseconds later (5000 when it is not given) | 504 at once |
+| `twice` | Twice, as if the call arrived two times | The usual answer of the first time |
+| `error_500` | No | 500 |
+| `limit_429` | No | 429 with `Retry-After` (`retry_after` seconds, 2 when it is not given) |
+| `wrong_shape` | Once | 200 with a body of another shape (`as`: `json`, `text` or `broken_json`) |
+
+An order holds for the next `times` calls that match its `system`, `method` and `path` (each may be left out), and orders are used in the order in which they were given. `GET /_dev/faults` shows the orders that wait, `DELETE /_dev/faults` takes them back, and `POST /_dev/settle` does the work of every late call now, so that no test has to wait five seconds.
+
+### The true state
+
+`GET /_dev/state` shows everything that is in the systems now, and what still waits. A test compares it with what an agent said: after `lost_answer` the agent got no answer, and the refund is in the state all the same. `GET /_dev/calls` lists the last 500 calls with the fault that each met.
+
+## Ports, and two clones on one machine
+
+| Port | Variable |
+| --- | --- |
+| 4150 | `NEXGILE_DEV_AGENT_RUNTIME_PORT` |
+| 4151 | `NEXGILE_DEV_BUSINESS_PORT` |
+| 4152 | `NEXGILE_DEV_AGENTS_LLM_PORT` |
+| 5182 | `NEXGILE_DEV_AGENT_CONSOLE_PORT` |
+| 5443 | `NEXGILE_DEV_AGENTS_PG_PORT` |
+
+The shell comes first, then `infra/.env.local`, then the port of the table. When a port is taken, the command says which one and prints the five settings for a second clone, ready to copy:
+
+```sh
+NEXGILE_DEV_AGENT_RUNTIME_PORT=4250 NEXGILE_DEV_BUSINESS_PORT=4251 NEXGILE_DEV_AGENTS_LLM_PORT=4252 NEXGILE_DEV_AGENT_CONSOLE_PORT=5282 NEXGILE_DEV_AGENTS_PG_PORT=5543 bun run agents:dev --detach
+```
+
+`stop` and `status` know the ports of the start that they belong to: they need the variables only for a new start. Each clone stops only what it started itself.
+
+## When something is wrong
+
+| What you see | What to do |
+| --- | --- |
+| `PostgreSQL is not installed` | Install PostgreSQL 16 or later. No server has to run: the command starts its own. It looks on `PATH` and in the usual folders of Windows, macOS and Linux |
+| `PostgreSQL 15 is installed, and agents:dev needs 16 or later` | Install a newer one beside it |
+| `port … is in use` | Stop what listens there, or give this clone other ports (above) |
+| `PostgreSQL does not run as root, and this machine has no user postgres` | As root (a cloud session, a container), the cluster runs as the user `postgres`. Make that user, or run the command as another user |
+| `the user postgres cannot reach the folder …` | Name a folder that it can reach: `NEXGILE_DEV_AGENTS_PG_DIR=/var/tmp/nexgile-agents-pg` |
+| `the cluster in … belongs to the user with the number …` | Somebody ran the command once as another user or as root. Run it as that user, or let that user delete the cluster with `reset --yes` |
+| `The PostgreSQL of agents:dev was not stopped in order last time` | Nothing. The machine was switched off while the cluster ran, and PostgreSQL repairs its data from its log |
+| `the cluster in … was made by PostgreSQL 16, and this machine now has PostgreSQL 17` | `bun run agents:dev reset --yes`, then start again |
+| A part `did not answer in 60 seconds` or `ended with code …` | The message has the last lines of its log. The logs are `infra/.data/logs/agents-<part>.log` |
+
+`reset` without `--yes` deletes nothing and lists what it would delete. It deletes the folder of the cluster only when it is a cluster of PostgreSQL or is empty.
+
+## What is not there yet
+
+These come with the next parts of [#1357](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1357): Servicely (a made-up service desk), Stockly (a made-up database in the same cluster), the example package `packages/agent-runtime/examples/refund`, and a sign-in service for the console.
