@@ -89,7 +89,7 @@ describe('releases', () => {
   })
 
   test('500 releases: the list stays fast and says how many runs are open', async () => {
-    for (let i = 0; i < 500; i++) await inFinance((tx) => store.addRelease(tx, { id: `many-${i}`, package: 'many', version: `1.0.${i}`, digest: store.sha256(`${i}`), format: 'nexgile.agents/v1', signer: 's', signedAt: at(0), statement: {}, archive: { digest: store.sha256('a'), size: 1 }, needsConnections: ['a', 'b "c"'], installedBy: 'p', installedAt: at(Math.floor(i / 3)) }))
+    for (let i = 0; i < 500; i++) await inFinance((tx) => store.addRelease(tx, { id: `many-${i}`, package: 'many', version: `1.0.${i}`, digest: store.sha256(`${i}`), format: 'nexgile.agents/v1', signer: 's', signedAt: at(0), statement: {}, archive: { digest: store.sha256('a'), size: 1 }, needsConnections: ['a', 'b "c"'], keyIds: ['k'], installedBy: 'p', installedAt: at(Math.floor(i / 3)) }))
     const started = performance.now()
     const page = await inFinance((tx) => store.listReleases(tx, { package: 'many', limit: 20 }))
     expect(performance.now() - started).toBeLessThan(200)

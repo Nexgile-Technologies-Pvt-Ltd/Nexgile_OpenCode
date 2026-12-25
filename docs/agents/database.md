@@ -55,7 +55,7 @@ An area is a part of the company with its own agents, people, connections and li
 | `sign_ins` | Sessions: the hash of the token, the groups | Sign-in | Until 30 days after their end |
 | `area_roles` | Who has which role in an area, through a group or by hand | Sign-in, administrators | Until the role ends |
 | `access_keys` | Keys of programs: hash, role, end date (at most a year). Never the key | Administrators | Always, to say later who a key belonged to |
-| `releases` | Installed packages: version, digest, signer, state | Operators | Until an operator deletes one that no run used |
+| `releases` | Installed packages: version, digest, who signed it, state | Operators, the watched folder | Until an operator deletes one that no run used |
 | `active_releases` | Which release new runs take | Operators | One row for each package |
 | `connections` | Addresses of business systems and models, without a secret | Administrators | Until deleted |
 | `secrets` | Encrypted access, or where to find it. The key to decrypt it is never in this database | Administrators | Until deleted. A new version replaces the old one |

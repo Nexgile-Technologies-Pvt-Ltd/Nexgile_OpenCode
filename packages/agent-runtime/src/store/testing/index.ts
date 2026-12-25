@@ -59,6 +59,7 @@ export async function addTestRelease(store: Store, area: string, version = '1.0.
       statement: { name: 'refunds', version },
       archive: { digest: sha256(`archive ${version}`), size: 1000 },
       needsConnections: ['service-desk'],
+      keyIds: [],
       installedBy: 'operator-1',
       installedAt: at,
     }),

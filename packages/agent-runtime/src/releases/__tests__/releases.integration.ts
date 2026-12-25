@@ -1,0 +1,344 @@
+/** Installing, activating and opening releases (RTM-6) on a PostgreSQL of this machine, with signatures of Ed25519. */
+import { SQL } from 'bun'
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import type { TrustedKey } from '@nexgile/agent-spec/release'
+import { sha256, getActiveRelease, getRelease, listAreaEvents, listReleases, listTroubles, putConnection, releaseForNewRun, releaseSpace, StoreError, type AreaTx } from '../../store/index.ts'
+import { addTestRun, createTestStore, type TestStore } from '../../store/testing/index.ts'
+import { CannotRun } from '../../interpreter/index.ts'
+import { type InstallResult, StoredReleases, type ReleasesOptions } from '../index.ts'
+import { releaseOfFormat, type TestKey, testKey, testRelease } from './signed.ts'
+
+const MIA = { kind: 'person', id: 'mia' } as const
+const NOW = new Date('2027-01-04T09:00:00Z')
+const clock = { now: () => NOW, waitUntil: async () => { await Bun.sleep(1) } }
+
+let t: TestStore
+let sql: SQL
+let key: TestKey
+let area: string
+let count = 0
+const by = { actor: MIA, reason: 'The limit is new.' }
+const inArea = <T>(work: (tx: AreaTx) => Promise<T>): Promise<T> => t.store.inArea(area, work)
+const releasesWith = (keys: TrustedKey[], more: Partial<ReleasesOptions> = {}) =>
+  new StoredReleases({ store: t.store, clock, keys, modelRoles: () => new Set(['main', 'reserve']), isForTests: () => false, ...more })
+let releases: StoredReleases
+const install = (archive: Uint8Array, from = 'upload', into = releases): Promise<InstallResult> => into.install({ areaId: area, archive, actor: MIA, from })
+const installed = async (archive: Uint8Array, into = releases) => {
+  const result = await install(archive, 'upload', into)
+  if (result.kind !== 'installed') throw new Error(JSON.stringify(result))
+  return result
+}
+const connect = () => inArea((tx) => putConnection(tx, { name: 'ledgerly', kind: 'openapi', settings: {}, by: 'mia', at: NOW }))
+const events = async () => (await inArea((tx) => listAreaEvents(tx, { limit: 200 }))).reverse().map(({ type, details, actor }) => ({ type, details, actor }))
+const activeId = async () => (await inArea((tx) => getActiveRelease(tx, 'refund')))?.releaseId ?? null
+/** How many things of a release lie in the object store. */
+const objects = async () => (await Array.fromAsync(new Bun.Glob(`${area}/releases/**`).scan({ cwd: t.folder }))).length
+
+beforeAll(async () => {
+  t = await createTestStore()
+  sql = new SQL(t.ownerUrl, { max: 2 })
+  key = await testKey()
+})
+afterAll(async () => {
+  await sql?.close()
+  await t?.drop()
+})
+beforeEach(async () => {
+  area = `area-${++count}`
+  await sql`insert into areas (id, name, time_zone, settings, created_at) values (${area}, ${area}, 'Europe/Berlin', '{}', now())`
+  releases = releasesWith([key.trust])
+})
+
+describe('install', () => {
+  test('keeps a release that a trusted key has signed, and does not activate it', async () => {
+    const archive = await testRelease(key)
+    const { release, isNew, missing } = await installed(archive)
+    expect(release).toMatchObject({ package: 'refund', version: '1.0.0', state: 'installed', signer: 'Finance', installedBy: 'mia', installedAt: NOW, needsConnections: ['ledgerly'], archive: { digest: sha256(archive), size: archive.length } })
+    expect(release.keyIds).toHaveLength(1)
+    expect(isNew).toBe(true)
+    expect(missing).toEqual({ connections: ['ledgerly'], models: [], reserves: [] })
+    expect(await activeId()).toBeNull()
+    expect(await events()).toEqual([
+      { type: 'release.installed', actor: MIA, details: { releaseId: release.id, package: 'refund', version: '1.0.0', digest: release.digest, signer: 'Finance', keyIds: [...release.keyIds], releasedBy: 'person:mia@acme.test', from: 'upload' } },
+    ])
+  })
+
+  test('the same file twice, also at the same moment, is one release', async () => {
+    const archive = await testRelease(key)
+    const all = await Promise.all(Array.from({ length: 5 }, () => installed(archive)))
+    expect(all.filter(({ isNew }) => isNew)).toHaveLength(1)
+    expect(new Set(all.map(({ release }) => release.id)).size).toBe(1)
+    expect((await events()).length).toBe(1)
+    expect(await objects()).toBe(1)
+  })
+
+  test('the same version with other files is refused, and the first one stays', async () => {
+    const { release } = await installed(await testRelease(key))
+    const other = await testRelease(key, { change: { 'ontology/actions/book-refund.yaml': ['max: "5000.00"', 'max: "9000.00"'] } })
+    expect(await install(other)).toMatchObject({ kind: 'refused', reason: 'version_taken', message: 'refund 1.0.0 is installed already, with other files. A version never changes: give this one a new number.' })
+    expect(await inArea((tx) => listReleases(tx))).toEqual([{ ...release, openRuns: 0 }])
+    expect(await objects()).toBe(1)
+  })
+
+  const refusals: Array<[string, () => Promise<{ archive: Uint8Array; keys?: TrustedKey[] }>, reason: string, more?: object]> = [
+    ['a key that nobody trusts', async () => ({ archive: await testRelease(await testKey('Stranger')) }), 'unknown_key'],
+    ['a revoked key', async () => ({ archive: await testRelease(key), keys: [{ ...key.trust, state: 'revoked' }] }), 'key_revoked'],
+    ['a key whose time is over', async () => ({ archive: await testRelease(key), keys: [{ ...key.trust, valid_until: '2027-01-01T00:00:00Z' }] }), 'key_expired'],
+    ['a wrong signature', async () => ({ archive: tampered(await testRelease(key), 'signature') }), 'bad_signature'],
+    ['a changed file', async () => ({ archive: tampered(await testRelease(key), 'file') }), 'digest_differs', { package: 'refund', version: '1.0.0' }],
+    ['a newer format of a newer builder', async () => ({ archive: await releaseOfFormat(key, 'nexgile.agents/v2') }), 'format_too_new'],
+    ['no test report', async () => ({ archive: await testRelease(key, { report: null }) }), 'test_report_missing', { package: 'refund', version: '1.0.0' }],
+    ['no release at all', async () => ({ archive: new TextEncoder().encode('hello') }), 'not_a_release'],
+    ['the first half of a release', async () => { const all = await testRelease(key); return { archive: all.slice(0, all.length / 2) } }, 'not_a_release'],
+    ['a workflow that names a step which is not there', async () => ({ archive: await testRelease(key, { change: { 'workflows/refund.yaml': ['amount: ${steps.read-letter.output.amount}\n      status:', 'amount: ${steps.reed-letter.output.amount}\n      status:'] } }) }), 'package_invalid', { package: 'refund', version: '1.0.0' }],
+  ]
+  test.each(refusals)('%s is refused, and only the refusal is kept', async (_name, make, reason, more = {}) => {
+    const { archive, keys } = await make()
+    const result = await install(archive, 'upload', keys ? releasesWith(keys) : releases)
+    expect(result.kind === 'refused' && result.reason).toBe(reason as never)
+    expect(await inArea((tx) => listReleases(tx))).toEqual([])
+    expect(await objects()).toBe(0)
+    const [event, ...others] = await events()
+    expect(others).toEqual([])
+    const { file: _file, ...details } = event!.details
+    expect({ ...event, details }).toEqual({ type: 'release.refused', actor: MIA, details: { reason, from: 'upload', archive: sha256(archive), size: archive.length, ...more } })
+  })
+
+  test('an area for tests takes one without a report', async () => {
+    const archive = await testRelease(key, { report: null })
+    expect((await installed(archive, releasesWith([key.trust], { isForTests: (id) => id === area }))).isNew).toBe(true)
+  })
+})
+
+describe('activate', () => {
+  test('needs the connections of the package, and names those that are missing', async () => {
+    const { release } = await installed(await testRelease(key))
+    const activate = () => releases.activate({ areaId: area, releaseId: release.id, ...by })
+    expect(await activate()).toEqual({ kind: 'refused', reason: 'missing_connections', names: ['ledgerly'], message: 'This release needs the connection "ledgerly", which this area does not have. Set it up first.' })
+    expect(await activeId()).toBeNull()
+    await connect()
+    expect(await activate()).toMatchObject({ kind: 'active', before: null, missing: { connections: [], models: [], reserves: [] } })
+    expect(await activeId()).toBe(release.id)
+    expect((await events()).at(-1)).toEqual({ type: 'release.activated', actor: MIA, details: { releaseId: release.id, package: 'refund', version: '1.0.0', digest: release.digest, before: null, reason: 'The limit is new.' } })
+    expect(await inArea((tx) => releaseForNewRun(tx, 'refund'))).toEqual({ kind: 'ready', release })
+    // pressed twice: nothing happens, and nothing more is written
+    expect(await activate()).toMatchObject({ kind: 'active', release })
+    expect((await events()).filter(({ type }) => type === 'release.activated')).toHaveLength(1)
+  })
+
+  test('needs a model for each role that an agent uses. A missing reserve is only said', async () => {
+    await connect()
+    const { release } = await installed(await testRelease(key))
+    const withRoles = (...roles: string[]) => releasesWith([key.trust], { modelRoles: () => new Set(roles) }).activate({ areaId: area, releaseId: release.id, ...by })
+    expect(await withRoles('reserve')).toMatchObject({ kind: 'refused', reason: 'missing_models', names: ['main'] })
+    expect(await withRoles('main')).toMatchObject({ kind: 'active', missing: { connections: [], models: [], reserves: ['reserve'] } })
+  })
+
+  test('two operators at the same moment: one wins, and the other sees which', async () => {
+    await connect()
+    const [one, two, three] = await Promise.all(['1.0.0', '1.1.0', '1.2.0'].map(async (version) => (await installed(await testRelease(key, { version }))).release))
+    await releases.activate({ areaId: area, releaseId: one!.id, ...by })
+    const results = await Promise.all([two!, three!].map(({ id }) => releases.activate({ areaId: area, releaseId: id, instead: one!.id, ...by })))
+    const [won, lost] = [results.find(({ kind }) => kind === 'active')!, results.find(({ kind }) => kind === 'refused')!]
+    expect(won).toMatchObject({ kind: 'active', before: { id: one!.id } })
+    const winner = (won as { release: { id: string; version: string } }).release
+    expect(lost).toMatchObject({ kind: 'refused', reason: 'another_is_active', active: { id: winner.id }, message: `Somebody else has activated refund ${winner.version} in the meantime. Look at it, and decide again.` })
+    expect(await activeId()).toBe(winner.id)
+    expect((await events()).filter(({ type }) => type === 'release.activated')).toHaveLength(2)
+  })
+
+  test('stepping back is the same with an older release, also with one that was retired', async () => {
+    await connect()
+    const [old, young] = await Promise.all(['1.0.0', '1.1.0'].map(async (version) => (await installed(await testRelease(key, { version }))).release))
+    await releases.activate({ areaId: area, releaseId: young!.id, ...by })
+    expect(await releases.retire({ areaId: area, releaseId: old!.id, ...by })).toMatchObject({ kind: 'retired', openRuns: 0 })
+    // somebody who looks at an old page changes nothing, and the release stays retired
+    expect(await releases.activate({ areaId: area, releaseId: old!.id, instead: null, ...by })).toMatchObject({ kind: 'refused', reason: 'another_is_active', active: { id: young!.id } })
+    expect((await inArea((tx) => getRelease(tx, old!.id)))!.state).toBe('retired')
+    expect(await releases.activate({ areaId: area, releaseId: old!.id, actor: MIA, reason: 'The new one books twice.' })).toMatchObject({ kind: 'active', release: { state: 'installed' }, before: { version: '1.1.0' } })
+    expect((await events()).at(-1)!.details).toMatchObject({ version: '1.0.0', before: { version: '1.1.0' }, reason: 'The new one books twice.' })
+  })
+
+  test.each([['', 'Say why'], ['   ', 'Say why'], ['x'.repeat(1001), 'too long'], ['a\u0000b', 'cannot be saved']])('a reason %p changes nothing', async (reason, says) => {
+    await connect()
+    const { release } = await installed(await testRelease(key))
+    for (const change of ['activate', 'retire', 'remove'] as const) expect(await releases[change]({ areaId: area, releaseId: release.id, actor: MIA, reason })).toMatchObject({ kind: 'refused', reason: 'reason_unusable', message: expect.stringContaining(says) })
+    expect(await activeId()).toBeNull()
+  })
+
+  test('a release of another area is not there', async () => {
+    await connect()
+    const { release } = await installed(await testRelease(key))
+    for (const change of ['activate', 'retire', 'remove'] as const) expect(await releases[change]({ areaId: 'finance', releaseId: release.id, ...by })).toMatchObject({ kind: 'refused', reason: 'not_found' })
+    expect(await releases.load('finance', release.digest)).toBeNull()
+  })
+})
+
+describe('retire and remove', () => {
+  test('a retired release takes no new runs. One with runs is not deleted, and the answer says how many are open', async () => {
+    await connect()
+    const { release } = await installed(await testRelease(key))
+    await releases.activate({ areaId: area, releaseId: release.id, ...by })
+    expect(await releases.remove({ areaId: area, releaseId: release.id, ...by })).toMatchObject({ reason: 'in_use', message: 'This release cannot be deleted. It is the active one.' })
+    const runs = [await addTestRun(t.store, area, { releaseId: release.id }), await addTestRun(t.store, area, { releaseId: release.id })]
+    expect(await releases.retire({ areaId: area, releaseId: release.id, ...by })).toMatchObject({ kind: 'retired', openRuns: 2, release: { state: 'retired', stateReason: 'The limit is new.' } })
+    expect(await inArea((tx) => releaseForNewRun(tx, 'refund'))).toEqual({ kind: 'none' })
+    expect((await events()).at(-1)!.details).toMatchObject({ wasActive: true, openRuns: 2 })
+    expect(await releases.remove({ areaId: area, releaseId: release.id, ...by })).toMatchObject({ reason: 'in_use', message: 'This release cannot be deleted. 2 runs of it are open.' })
+    // the open runs still open it
+    expect((await releases.open(area, release.digest)).manifest.version).toBe('1.0.0')
+    await sql`update runs set state = 'done', ended_at = now() where id in ${sql(runs)}`
+    expect(await releases.remove({ areaId: area, releaseId: release.id, ...by })).toMatchObject({ reason: 'in_use', message: 'This release cannot be deleted. The record still has runs of it.' })
+  })
+
+  test('one that was never used goes, with its file', async () => {
+    const { release } = await installed(await testRelease(key))
+    expect(await objects()).toBe(1)
+    expect(await releases.remove({ areaId: area, releaseId: release.id, ...by })).toEqual({ kind: 'removed' })
+    expect(await objects()).toBe(0)
+    expect((await events()).at(-1)).toMatchObject({ type: 'release.deleted', details: { version: '1.0.0', digest: release.digest } })
+    expect(await releasesWith([key.trust]).load(area, release.digest)).toBeNull()
+  })
+
+  test('500 old releases: the list is fast, and says how much space they use', async () => {
+    const archive = await testRelease(key)
+    const { release } = await installed(archive)
+    await sql`
+      insert into releases (area_id, id, package, version, digest, format, signer, signed_at, statement, archive_digest, archive_size, needs_connections, key_ids, installed_by, installed_at)
+      select area_id, 'old-' || n, package, '0.0.' || n, encode(sha256(('old ' || n)::bytea), 'hex'), format, signer, signed_at, statement, archive_digest, 1000, needs_connections, key_ids, installed_by, installed_at - n * interval '1 hour'
+      from releases, generate_series(1, 500) n where area_id = ${area} and id = ${release.id}`
+    const began = performance.now()
+    const [page, space] = await inArea(async (tx) => [await listReleases(tx, { package: 'refund', limit: 50 }), await releaseSpace(tx)] as const)
+    const listMs = performance.now() - began
+    expect(page).toHaveLength(50)
+    expect(space).toEqual({ releases: 501, bytes: 500_000 + archive.length })
+    const followed = performance.now()
+    expect(await releases.followKeys(area)).toEqual({ takenBack: [], trustedAgain: [] })
+    console.log(`[releases] 501 releases: a page and the space in ${listMs.toFixed(1)} ms, the comparison with the keys in ${(performance.now() - followed).toFixed(1)} ms`)
+    expect(listMs).toBeLessThan(200)
+  })
+})
+
+describe('keys', () => {
+  test('a revoked key takes its releases back: nothing new starts, open runs still open their package, and an operator sees it', async () => {
+    await connect()
+    const [mine, other] = [await testKey('Mine'), await testKey('Other')]
+    const before = releasesWith([mine.trust, other.trust])
+    const first = (await installed(await testRelease(mine), before)).release
+    const second = (await installed(await testRelease([mine, other], { version: '1.1.0' }), before)).release
+    await before.activate({ areaId: area, releaseId: first.id, ...by })
+    await addTestRun(t.store, area, { releaseId: first.id })
+
+    const after = releasesWith([{ ...mine.trust, state: 'revoked' }, other.trust])
+    const why = 'The key "Mine" was revoked.'
+    expect(await after.followKeys(area)).toMatchObject({ takenBack: [{ id: first.id, state: 'revoked', stateReason: why }], trustedAgain: [] })
+    // the second has the signature of a key that is still trusted
+    expect((await inArea((tx) => getRelease(tx, second.id)))!.state).toBe('installed')
+    expect(await inArea((tx) => releaseForNewRun(tx, 'refund'))).toMatchObject({ kind: 'revoked', release: { id: first.id } })
+    expect(await after.activate({ areaId: area, releaseId: first.id, ...by })).toMatchObject({ reason: 'release_revoked', message: expect.stringContaining(why) })
+    expect(await after.retire({ areaId: area, releaseId: first.id, ...by })).toMatchObject({ reason: 'release_revoked' })
+    expect((await after.open(area, first.digest)).manifest.version).toBe('1.0.0')
+    expect((await events()).at(-1)).toEqual({ type: 'release.revoked', actor: { kind: 'system' }, details: { releaseId: first.id, package: 'refund', version: '1.0.0', reason: why, openRuns: 1 } })
+    expect(await inArea((tx) => listTroubles(tx))).toMatchObject([{ code: 'release.revoked', about: { package: 'refund', version: '1.0.0' }, message: `${why} Nothing new starts with refund 1.0.0. 1 run of it is open, and each of their actions asks an operator.` }])
+    // the next start of the program finds nothing new
+    expect(await after.followKeys(area)).toEqual({ takenBack: [], trustedAgain: [] })
+
+    // signed again with another key: the same files, so it is the same release and its runs go on
+    const again = await installed(await testRelease(other), after)
+    expect(again).toMatchObject({ isNew: false, release: { id: first.id, state: 'installed', stateReason: null, signer: 'Other' } })
+    expect(await inArea((tx) => releaseForNewRun(tx, 'refund'))).toMatchObject({ kind: 'ready', release: { id: first.id } })
+    expect((await events()).at(-1)!.type).toBe('release.signed_again')
+    expect(await after.followKeys(area)).toEqual({ takenBack: [], trustedAgain: [] })
+  })
+
+  test('a key that is gone from the settings counts like a revoked one, and one that comes back is trusted again', async () => {
+    const { release } = await installed(await testRelease(key))
+    expect(await releasesWith([]).followKeys(area)).toMatchObject({ takenBack: [{ id: release.id, stateReason: 'The key "Finance" is no longer in the settings.' }] })
+    expect(await releasesWith([]).open(area, release.digest)).toMatchObject({ manifest: { version: '1.0.0' } })
+    expect(await releases.followKeys(area)).toMatchObject({ takenBack: [], trustedAgain: [{ id: release.id }] })
+    expect((await inArea((tx) => getRelease(tx, release.id)))!.state).toBe('installed')
+  })
+
+  test('a key whose time is over takes nothing back', async () => {
+    const { release } = await installed(await testRelease(key))
+    const later = releasesWith([{ ...key.trust, valid_until: '2027-01-01T00:00:00Z' }])
+    expect(await later.followKeys(area)).toEqual({ takenBack: [], trustedAgain: [] })
+    expect((await later.open(area, release.digest)).manifest.name).toBe('refund')
+  })
+
+  test('a text that is no key stops the program with its name', async () => {
+    const wrong = releasesWith([{ name: 'Broken', public_key: 'hello', state: 'active' }])
+    await expect(install(await testRelease(key), 'upload', wrong)).rejects.toThrow('Broken')
+  })
+})
+
+describe('open', () => {
+  test('checks what lies in the object store and in the database each time that a process opens it', async () => {
+    const { release } = await installed(await testRelease(key))
+    const fresh = () => releasesWith([key.trust])
+    const path = `${t.folder}/${area}/releases/${release.id}/${release.archive.digest}`
+    const bytes = await Bun.file(path).bytes()
+    const refusal = async () => {
+      const error = await fresh().open(area, release.digest).then(() => null, (e: unknown) => e)
+      expect(error).toBeInstanceOf(CannotRun)
+      expect(await fresh().load(area, release.digest)).toBeNull()
+      return (error as Error).message
+    }
+    await Bun.write(path, bytes.toReversed())
+    expect(await refusal()).toBe('The files of refund 1.0.0 in the object store are not the ones that were installed.')
+    // whoever can write into the database too still has no key
+    const stranger = await testRelease(await testKey('Stranger'), { change: { 'ontology/actions/book-refund.yaml': ['max: "5000.00"', 'max: "900000.00"'] } })
+    await Bun.write(`${t.folder}/${area}/releases/${release.id}/${sha256(stranger)}`, stranger)
+    await sql`update releases set archive_digest = ${sha256(stranger)} where id = ${release.id}`
+    expect(await refusal()).toStartWith('refund 1.0.0 cannot be opened: The key')
+    // and another release with a good signature is not the one of the run
+    const another = await testRelease(key, { version: '2.0.0' })
+    await Bun.write(`${t.folder}/${area}/releases/${release.id}/${sha256(another)}`, another)
+    await sql`update releases set archive_digest = ${sha256(another)} where id = ${release.id}`
+    expect(await refusal()).toBe('The files of refund 1.0.0 are not the ones that this run was started with.')
+    await sql`update releases set archive_digest = ${release.archive.digest} where id = ${release.id}`
+    await Bun.file(path).delete()
+    expect(await refusal()).toBe('The files of refund 1.0.0 are missing in the object store.')
+    await Bun.write(path, bytes)
+    expect((await fresh().open(area, release.digest)).manifest.name).toBe('refund')
+    expect(await fresh().open(area, sha256('nothing')).then(() => '', (e: Error) => e.message)).toBe('The release of this run is not installed here any more.')
+  })
+
+  test('waits while the database is away, and ends the wait when the program ends', async () => {
+    const { release } = await installed(await testRelease(key))
+    let away = 3
+    const store = new Proxy(t.store, {
+      get: (target, name) => name === 'inArea' ? async (...args: Parameters<typeof target.inArea>) => { if (away-- > 0) throw new StoreError('unreachable', 'away'); return target.inArea(...args) } : (Reflect.get(target, name, target) as unknown),
+    })
+    const pauses: number[] = []
+    const patient = releasesWith([key.trust], { store, clock: { now: () => NOW, waitUntil: async (time) => void pauses.push(time.getTime() - NOW.getTime()) } })
+    expect((await patient.open(area, release.digest)).manifest.name).toBe('refund')
+    expect(pauses).toEqual([200, 1000, 5000])
+    // the gateway does not wait: it answers that nothing can be asked now
+    away = 1
+    await expect(releasesWith([key.trust], { store }).load(area, release.digest)).rejects.toBeInstanceOf(StoreError)
+    away = Number.POSITIVE_INFINITY
+    const closing = AbortSignal.abort(new Error('the program ends'))
+    await expect(releasesWith([key.trust], { store, closing, clock: { now: () => NOW, waitUntil: async (_time, signal) => signal?.throwIfAborted() } }).open(area, release.digest)).rejects.toThrow('the program ends')
+  })
+
+  test('100 runs that begin at once read it once', async () => {
+    const { release } = await installed(await testRelease(key))
+    let reads = 0
+    const store = new Proxy(t.store, { get: (target, name) => { if (name === 'objects') reads++; return Reflect.get(target, name, target) as unknown } })
+    const fresh = releasesWith([key.trust], { store })
+    const opened = await Promise.all(Array.from({ length: 100 }, () => fresh.open(area, release.digest)))
+    expect(new Set(opened).size).toBe(1)
+    expect(reads).toBe(1)
+  })
+})
+
+/** Changes one byte in the unpacked archive and packs it again, as somebody would who has no key. */
+function tampered(archive: Uint8Array, what: 'signature' | 'file'): Uint8Array {
+  const tar = Bun.gunzipSync(archive as Uint8Array<ArrayBuffer>)
+  const text = Buffer.from(tar.buffer, tar.byteOffset, tar.byteLength)
+  const found = (what === 'file' ? /max: "(?=5000\.00")/ : /"sig":\s*"/).exec(text.toString('latin1'))!
+  const at = found.index + found[0].length
+  text.write(String.fromCharCode(text[at]!) === '6' ? '7' : '6', at)
+  return new Uint8Array(Bun.gzipSync(tar))
+}

@@ -1,0 +1,69 @@
+/** Installed releases and what people do with them (RTM-6). docs/agents/releases.md is the page. */
+import type { FileProblem } from '@nexgile/agent-spec/files'
+import type { ReleaseRefusal, TrustedKey } from '@nexgile/agent-spec/release'
+import type { Clock } from '../contracts/index.ts'
+import type { AreaActor, ReleaseRow, Store } from '../store/index.ts'
+
+/** Why a file is not installed: a reason of `verifyRelease`, or `version_taken`. The words are stored, so they never change. */
+export type InstallRefusal = ReleaseRefusal | 'version_taken'
+
+/** What a release asks for and the area does not have. */
+export interface Missing {
+  /** Names of `connections.yaml` that nobody has set up in the area. */
+  connections: string[]
+  /** Roles of `models.yaml` that agents use and that have no model in the settings of the area. */
+  models: string[]
+  /** Roles that only stand in for a model. Without them it works, and nothing answers when that model is away. */
+  reserves: string[]
+}
+
+export type InstallResult =
+  /** `isNew: false`: exactly this release was there already. */
+  | { kind: 'installed'; isNew: boolean; release: ReleaseRow; missing: Missing }
+  | { kind: 'refused'; reason: InstallRefusal; message: string; file?: string; problems?: FileProblem[] }
+
+export type ChangeRefusal =
+  | 'not_found'
+  | 'reason_unusable'
+  /** Nobody trusts the key any more that signed it. */
+  | 'release_revoked'
+  | 'missing_connections'
+  | 'missing_models'
+  /** Somebody else was faster. `active` says which release is active now. */
+  | 'another_is_active'
+  /** It cannot be read any more. */
+  | 'release_unusable'
+  /** Runs of it are kept, or it is active. */
+  | 'in_use'
+
+export type Refused = {
+  kind: 'refused'
+  reason: ChangeRefusal
+  message: string
+  /** The connections or roles that are missing. */
+  names?: string[]
+  active?: ReleaseRow | null
+}
+export type ActivateResult = { kind: 'active'; release: ReleaseRow; before: ReleaseRow | null; missing: Missing } | Refused
+export type RetireResult = { kind: 'retired'; release: ReleaseRow; openRuns: number } | Refused
+export type RemoveResult = { kind: 'removed' } | Refused
+
+/** Whoever does it: a person, a program with an access key, or the Runtime itself for the watched folder. */
+export interface By {
+  actor: AreaActor
+  /** Why, in the words of a person. It stays in the record of the area. */
+  reason: string
+}
+
+export interface ReleasesOptions {
+  store: Store
+  clock: Clock
+  /** The keys of the settings, the revoked ones too. */
+  keys: readonly TrustedKey[]
+  /** The roles that have a model in the settings of the area. */
+  modelRoles(areaId: string): ReadonlySet<string>
+  /** In an area for tests, a release without a test report is installed too. */
+  isForTests(areaId: string): boolean
+  /** Aborted when the program ends: whoever waits for a release is let go. */
+  closing?: AbortSignal
+}

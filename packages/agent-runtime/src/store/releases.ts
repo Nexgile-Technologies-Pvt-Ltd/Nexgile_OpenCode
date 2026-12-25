@@ -20,6 +20,8 @@ export interface NewRelease {
   /** The archive's bytes in the object store. */
   archive: { digest: string; size: number }
   needsConnections: readonly string[]
+  /** The SHA-256 of each public key that signed it and that is trusted here. */
+  keyIds: readonly string[]
   installedBy: string
   installedAt: Date
 }
@@ -41,6 +43,7 @@ interface RawRelease {
   archive_digest: string
   archive_size: string
   needs_connections: string
+  key_ids: string
   state: ReleaseState
   state_reason: string | null
   installed_by: string
@@ -58,6 +61,7 @@ const toRelease = (row: RawRelease): ReleaseRow => ({
   statement: JSON.parse(row.statement) as Json,
   archive: { digest: row.archive_digest, size: Number(row.archive_size) },
   needsConnections: JSON.parse(row.needs_connections) as string[],
+  keyIds: JSON.parse(row.key_ids) as string[],
   state: row.state,
   stateReason: row.state_reason,
   installedBy: row.installed_by,
@@ -67,9 +71,9 @@ const toRelease = (row: RawRelease): ReleaseRow => ({
 /** Installs a release. The version that is there already is answered instead: with another digest it is another package. */
 export async function addRelease(tx: AreaTx, release: NewRelease): Promise<{ isAdded: true } | { isAdded: false; there: ReleaseRow }> {
   const rows = await sqlOf(tx)`
-    insert into releases (area_id, id, package, version, digest, format, signer, signed_at, statement, archive_digest, archive_size, needs_connections, installed_by, installed_at)
+    insert into releases (area_id, id, package, version, digest, format, signer, signed_at, statement, archive_digest, archive_size, needs_connections, key_ids, installed_by, installed_at)
     values (${tx.area}, ${release.id}, ${release.package}, ${release.version}, ${release.digest}, ${release.format}, ${release.signer}, ${release.signedAt}, ${JSON.stringify(release.statement)}::text::jsonb,
-      ${release.archive.digest}, ${release.archive.size}, array(select jsonb_array_elements_text(${JSON.stringify(release.needsConnections)}::text::jsonb)), ${release.installedBy}, ${release.installedAt})
+      ${release.archive.digest}, ${release.archive.size}, array(select jsonb_array_elements_text(${JSON.stringify(release.needsConnections)}::text::jsonb)), array(select jsonb_array_elements_text(${JSON.stringify(release.keyIds)}::text::jsonb)), ${release.installedBy}, ${release.installedAt})
     on conflict (area_id, package, version) do nothing returning id`
   if (rows.length > 0) return { isAdded: true }
   return { isAdded: false, there: (await findRelease(tx, release.package, release.version))! }
@@ -78,7 +82,7 @@ export async function addRelease(tx: AreaTx, release: NewRelease): Promise<{ isA
 export async function getRelease(tx: AreaTx, releaseId: string): Promise<ReleaseRow | null> {
   const row = one(
     await sqlOf(tx)<RawRelease>`
-      select id, package, version, digest, format, signer, signed_at, statement::text as statement, archive_digest, archive_size, to_jsonb(needs_connections)::text as needs_connections, state, state_reason, installed_by, installed_at
+      select id, package, version, digest, format, signer, signed_at, statement::text as statement, archive_digest, archive_size, to_jsonb(needs_connections)::text as needs_connections, to_jsonb(key_ids)::text as key_ids, state, state_reason, installed_by, installed_at
       from releases where area_id = ${tx.area} and id = ${releaseId}`,
   )
   return row && toRelease(row)
@@ -87,17 +91,44 @@ export async function getRelease(tx: AreaTx, releaseId: string): Promise<Release
 export async function findRelease(tx: AreaTx, packageName: string, version: string): Promise<ReleaseRow | null> {
   const row = one(
     await sqlOf(tx)<RawRelease>`
-      select id, package, version, digest, format, signer, signed_at, statement::text as statement, archive_digest, archive_size, to_jsonb(needs_connections)::text as needs_connections, state, state_reason, installed_by, installed_at
+      select id, package, version, digest, format, signer, signed_at, statement::text as statement, archive_digest, archive_size, to_jsonb(needs_connections)::text as needs_connections, to_jsonb(key_ids)::text as key_ids, state, state_reason, installed_by, installed_at
       from releases where area_id = ${tx.area} and package = ${packageName} and version = ${version}`,
   )
   return row && toRelease(row)
+}
+
+/** The release that a run names. A digest holds the version, so there is at most one. */
+export async function findReleaseByDigest(tx: AreaTx, digest: string): Promise<ReleaseRow | null> {
+  const row = one(
+    await sqlOf(tx)<RawRelease>`
+      select id, package, version, digest, format, signer, signed_at, statement::text as statement, archive_digest, archive_size, to_jsonb(needs_connections)::text as needs_connections, to_jsonb(key_ids)::text as key_ids, state, state_reason, installed_by, installed_at
+      from releases where area_id = ${tx.area} and digest = ${digest}`,
+  )
+  return row && toRelease(row)
+}
+
+/** The release that a new run of this package takes, and holds it until the transaction ends. `revoked`: one is active, but nobody trusts its key any more. */
+export async function releaseForNewRun(tx: AreaTx, packageName: string): Promise<{ kind: 'ready' | 'revoked'; release: ReleaseRow } | { kind: 'none' }> {
+  const active = one(
+    await sqlOf(tx)<{ id: string }>`
+      select r.id from active_releases a join releases r on r.area_id = a.area_id and r.id = a.release_id where a.area_id = ${tx.area} and a.package = ${packageName} for share`,
+  )
+  const release = active && (await getRelease(tx, active.id))
+  if (!release) return { kind: 'none' }
+  return { kind: release.state === 'installed' ? 'ready' : 'revoked', release }
+}
+
+/** How many releases an area keeps, and the space of their archives. */
+export async function releaseSpace(tx: AreaTx): Promise<{ releases: number; bytes: number }> {
+  const [row] = await sqlOf(tx)<{ releases: number; bytes: string }>`select count(*)::int as releases, coalesce(sum(archive_size), 0)::text as bytes from releases where area_id = ${tx.area}`
+  return { releases: row!.releases, bytes: Number(row!.bytes) }
 }
 
 /** The newest first, with the number of open runs on each. */
 export async function listReleases(tx: AreaTx, filter: { package?: string; before?: { installedAt: Date; id: string }; limit?: number } = {}): Promise<Array<ReleaseRow & { openRuns: number }>> {
   const at = filter.before?.installedAt ?? null
   const rows = await sqlOf(tx)<RawRelease & { open_runs: number }>`
-    select id, package, version, digest, format, signer, signed_at, statement::text as statement, archive_digest, archive_size, to_jsonb(needs_connections)::text as needs_connections, state, state_reason, installed_by, installed_at,
+    select id, package, version, digest, format, signer, signed_at, statement::text as statement, archive_digest, archive_size, to_jsonb(needs_connections)::text as needs_connections, to_jsonb(key_ids)::text as key_ids, state, state_reason, installed_by, installed_at,
       (select count(*)::int from runs r where r.area_id = releases.area_id and r.release_id = releases.id and r.ended_at is null) as open_runs
     from releases
     where area_id = ${tx.area} and (${filter.package ?? null}::text is null or package = ${filter.package ?? null})
@@ -108,6 +139,15 @@ export async function listReleases(tx: AreaTx, filter: { package?: string; befor
 
 export async function setReleaseState(tx: AreaTx, releaseId: string, state: ReleaseState, reason: string): Promise<boolean> {
   return (await sqlOf(tx)`update releases set state = ${state}, state_reason = ${reason} where area_id = ${tx.area} and id = ${releaseId} returning id`).length > 0
+}
+
+/** The same files with the signature of another key, after the first one was revoked. */
+export async function signReleaseAgain(tx: AreaTx, releaseId: string, signed: Pick<NewRelease, 'signer' | 'signedAt' | 'statement' | 'archive' | 'keyIds'>): Promise<boolean> {
+  const rows = await sqlOf(tx)`
+    update releases set signer = ${signed.signer}, signed_at = ${signed.signedAt}, statement = ${JSON.stringify(signed.statement)}::text::jsonb, archive_digest = ${signed.archive.digest}, archive_size = ${signed.archive.size},
+      key_ids = array(select jsonb_array_elements_text(${JSON.stringify(signed.keyIds)}::text::jsonb)), state = 'installed', state_reason = null
+    where area_id = ${tx.area} and id = ${releaseId} and state = 'revoked' returning id`
+  return rows.length > 0
 }
 
 /** Deletes a release that no run ever used and that is not active. False: it is needed, or not there. */
@@ -157,4 +197,9 @@ export async function activateRelease(tx: AreaTx, input: { releaseId: string; in
           where area_id = ${tx.area} and package = ${release.package} and release_id = ${input.instead} returning package`
   if (rows.length > 0) return { isActive: true }
   return { isActive: false, activeReleaseId: (await getActiveRelease(tx, release.package))?.releaseId ?? null }
+}
+
+/** From now on no release of this package is active, if it was this one. */
+export async function deactivateRelease(tx: AreaTx, releaseId: string): Promise<boolean> {
+  return (await sqlOf(tx)`delete from active_releases where area_id = ${tx.area} and release_id = ${releaseId} returning package`).length > 0
 }

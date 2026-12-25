@@ -262,12 +262,17 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   addRelease: {
     // the same version may be installed in both, with another digest too
     call: (tx) =>
-      store.addRelease(tx, { id: 'mine', package: 'refunds', version: '1.0.0', digest: store.sha256('x'), format: 'nexgile.agents/v1', signer: 's', signedAt: at, statement: {}, archive: { digest: store.sha256('y'), size: 1 }, needsConnections: [], installedBy: 'p', installedAt: at }),
+      store.addRelease(tx, { id: 'mine', package: 'refunds', version: '1.0.0', digest: store.sha256('x'), format: 'nexgile.agents/v1', signer: 's', signedAt: at, statement: {}, archive: { digest: store.sha256('y'), size: 1 }, needsConnections: [], keyIds: [], installedBy: 'p', installedAt: at }),
     answer: { isAdded: true },
   },
   getRelease: { call: (tx, ids) => store.getRelease(tx, ids.releaseId), answer: null },
   findRelease: { call: (tx) => store.findRelease(tx, 'refunds', '1.0.0'), answer: null },
+  findReleaseByDigest: { call: (tx) => store.findReleaseByDigest(tx, store.sha256('refunds 1.0.0')), answer: null },
+  releaseForNewRun: { call: (tx) => store.releaseForNewRun(tx, 'refunds'), answer: { kind: 'none' } },
+  releaseSpace: { call: (tx) => store.releaseSpace(tx), answer: { releases: 0, bytes: 0 } },
   listReleases: { call: (tx) => store.listReleases(tx), answer: [] },
+  signReleaseAgain: { call: (tx, ids) => store.signReleaseAgain(tx, ids.releaseId, { signer: 's', signedAt: at, statement: {}, archive: { digest: store.sha256('y'), size: 1 }, keyIds: [] }), answer: false },
+  deactivateRelease: { call: (tx, ids) => store.deactivateRelease(tx, ids.releaseId), answer: false },
   setReleaseState: { call: (tx, ids) => store.setReleaseState(tx, ids.releaseId, 'revoked', 'x'), answer: false },
   deleteRelease: { call: (tx, ids) => store.deleteRelease(tx, ids.otherReleaseId), answer: false },
   getActiveRelease: { call: (tx) => store.getActiveRelease(tx, 'refunds'), answer: null },
