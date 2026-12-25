@@ -85,6 +85,8 @@ export interface ProgramOptions {
   routes?: readonly Route[]
   /** `database`: whoever starts the program writes the connections into the database, such as the tests of a package, in which each test has systems of its own. */
   connectionsIn?: 'settings' | 'database'
+  /** Answers in place of Microsoft: in the tests of a package, the documents stand in the test. */
+  documentsFetch?: ConnectorsParts['documentsFetch']
   /** Stands around each call to a business system, unless a recording does. */
   aroundCalls?: GatewayParts['aroundCalls']
   /** The same for the calls to models. */
@@ -246,7 +248,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const { workers, part: workersPart } = createWorkers({ settings, store, engine, secrets, stops, time, log }, options.workerTimes)
     const worker = new WorkerConnector(workers)
     const toolChanged: ConnectorsParts['toolChanged'] = ({ areaId, connection, tool, seen }) => tools.sawAtCall(areaId, connection, tool, seen)
-    const connectors = await createConnectors({ settings, store, network, secrets, worker: tape?.worker(worker) ?? worker, people: personAccess, log, toolChanged })
+    const connectors = await createConnectors({ settings, store, network, secrets, worker: tape?.worker(worker) ?? worker, people: personAccess, log, toolChanged, documentsFetch: options.documentsFetch })
     const trySystems = new TrySystems({ settings, store, clock, fetch: network.fetch, log, connect: (urlOf) => connectorsInWorld({ store, network, secrets, toolChanged }, urlOf) }, options.tryTimes?.systemsMs)
     const tools = new ToolWatch({ store, clock, packagesOf: (area) => releases.inUse(area), look: (area, connection, signal) => connectors.lookAtTools(area, connection, signal), log })
     const sources = new SourceWatch({

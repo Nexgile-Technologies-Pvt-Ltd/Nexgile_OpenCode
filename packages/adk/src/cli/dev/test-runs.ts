@@ -156,10 +156,13 @@ export function sayBeside(beside: Beside): string[] {
 type OwnConnections = Record<string, { kind?: unknown; test?: unknown } | null>
 const usedBy = (pkg: PackageModel): string[] => [...Object.keys(pkg.connections?.connections ?? {}), ...[...Object.values(pkg.reads), ...Object.values(pkg.actions)].map(({ connection }) => connection)]
 
+/** The documents of a test stand in the test itself, so nothing is asked of the system behind such a connection. */
+const areInTest = (pkg: PackageModel, name: string): boolean => pkg.connections?.connections[name]?.kind === 'sharepoint'
+
 /** The connections of the packages that are tested. `withoutTest`: a test cannot use them. `functions`: they lead to functions of the person. */
 export function connectionsOf(packages: readonly PackageModel[], connections: unknown): { withoutTest: string[]; functions: string[] } {
   const there = (typeof connections === 'object' && connections !== null ? connections : {}) as OwnConnections
   const settingsOf = (name: string) => (Object.hasOwn(there, name) ? there[name] : null)
-  const used = [...new Set(packages.flatMap(usedBy))].sort()
+  const used = [...new Set(packages.flatMap((pkg) => usedBy(pkg).filter((name) => !areInTest(pkg, name))))].sort()
   return { functions: used.filter((name) => settingsOf(name)?.kind === 'worker'), withoutTest: used.filter((name) => (settingsOf(name)?.test ?? null) === null) }
 }

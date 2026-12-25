@@ -85,6 +85,14 @@ test('each connection that the package uses needs a system for tests, and so doe
   expect(connectionsOf([pkg, before], { ledgerly: { kind: 'worker', test: true }, mail: { test: true }, archive: { test: true }, desk: { kind: 'worker' } })).toEqual({ withoutTest: ['desk'], functions: ['desk', 'ledgerly'] })
 })
 
+test('a SharePoint needs none, because its documents stand in the tests, whatever the settings say of it', () => {
+  const pkg = { connections: { connections: { handbook: { kind: 'sharepoint' }, desk: { kind: 'servicenow' } } }, reads: { 'find-rules': { connection: 'handbook' } }, actions: {} } as unknown as Parameters<typeof connectionsOf>[0][number]
+  for (const handbook of [{}, { handbook: { kind: 'sharepoint', secret: { env: 'X' } } }, { handbook: { kind: 'sharepoint', test: true } }]) {
+    expect(connectionsOf([pkg], { desk: { test: true }, ...handbook })).toEqual({ withoutTest: [], functions: [] })
+  }
+  expect(connectionsOf([pkg], undefined).withoutTest).toEqual(['desk'])
+})
+
 test('a program whose lines somebody reads: every line comes before its end, and only its other output is in the log', async () => {
   const folder = realpathSync(mkdtempSync(join(tmpdir(), 'dev lines ')))
   try {

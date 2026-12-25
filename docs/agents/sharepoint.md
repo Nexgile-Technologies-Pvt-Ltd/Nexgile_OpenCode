@@ -161,6 +161,8 @@ bun run apps/agent-runtime/src/main.ts try-read --connection handbook.yaml \
 
 Run it with the token of a person with many rights and with that of a person with few. The answers have to differ as their rights do.
 
+**The tests of a package never ask Microsoft.** Their documents [stand in the test](tests.md#documents), with who sees them, what the owner approved and what changes meanwhile.
+
 ## For developers
 
 - **The made-up Microsoft.** `infra/dev/fake-documents.ts` answers for `login.microsoftonline.com`, `graph.microsoft.com` and the host of the sites, with people, groups, rights on sites, folders and files, links, versions and drafts. `graph.asPerson.index.hold()` makes its search late, as a real one is. It is written after Microsoft's public pages. The connector has not been tried with a real SharePoint yet (#1445).

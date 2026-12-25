@@ -90,7 +90,10 @@ beforeAll(async () => {
     roles: { administrator: { people: [owner@acme.test] } }
     connections: { ledgerly: ${connection} }`
   const world = `test: { worlds: "${business.url}/_dev/worlds", system: ledgerly }`
-  t = await createInstallation((text) => `${text.replace('https://studio.example.com', `${server.url}\n  orders: [releases, tests]\n  testDatabase: { url: { env: TESTS_URL }, ownerUrl: { env: TESTS_OWNER_URL } }`)}${area('try-out', ledgerly(`{ env: LEDGERLY_KEY }, ${world}`))}${area('stored', ledgerly(`stored, ${world}`))}${area('real-system', ledgerly('{ env: LEDGERLY_KEY }'))}
+  // as for real work, with a secret that an administrator gave: nothing here is for tests
+  const signIn = `{ authorize_url: "${business.url}/login", token_url: "${business.url}/token", client_id: acme, scope: Sites.Read.All }`
+  const handbook = `{ kind: sharepoint, settings: { sites: ["https://acme.sharepoint.com/sites/handbook"], url: "${business.url}/microsoft", sign_in: { person: ${signIn} } }, secret: stored }`
+  t = await createInstallation((text) => `${text.replace('https://studio.example.com', `${server.url}\n  orders: [releases, tests]\n  testDatabase: { url: { env: TESTS_URL }, ownerUrl: { env: TESTS_OWNER_URL } }`)}${area('try-out', `${ledgerly(`{ env: LEDGERLY_KEY }, ${world}`)}, handbook: ${handbook}`)}${area('stored', ledgerly(`stored, ${world}`))}${area('real-system', ledgerly('{ env: LEDGERLY_KEY }'))}
 network: { noProxy: [127.0.0.1] }
 models:
   exchangeRates: { EUR: "1.10" }
@@ -188,6 +191,33 @@ describe('the tests of a draft', () => {
     expect((await store.asAdministrator(listAreas)).map(({ id: area }) => area).toSorted()).toEqual(['finance', 'real-system', 'sales', 'stored', 'try-out'])
     expect((await t.owner`select count(*)::int as n from runs`)[0].n).toBe(0)
     expect(studio.answers.get(id)).toHaveLength(1)
+  }, 90_000)
+
+  test('of a package that reads a SharePoint have its documents in themselves: the one of the area is not asked, and its settings stay as they are', async () => {
+    const page = (more: string) => `  handbook:\n    - { title: Rules for refunds, text: Up to 500 euros nobody has to agree., ${more} }\n`
+    const read = (account: string, pages: number) => `person: { account: ${account} }\nexpect:\n  systems:\n    - { read: find-rules, with: { question: refunds euros }, expect: "len(\${output}) == ${pages}" }\n`
+    const change = (of: Parameters<typeof read>, more: string) => (all: Files) => {
+      const [file, connections] = ['tests/small-refund.yaml', 'connections.yaml']
+      all.set(connections, `${all.get(connections)!}  handbook: { kind: sharepoint, title: Handbook, access: person }\n`)
+      all.set('policies/people.cedar', 'permit (principal is Person, action, resource);\n')
+      all.set('ontology/reads/find-rules.yaml', `id: find-rules
+title: Search the handbook
+connection: handbook
+call: { search: "\${input.question}", limit: 5 }
+input: { type: object, properties: { question: { type: string, maxLength: 100 } }, required: [question] }
+output: { type: array, maxItems: 5, items: { type: object, properties: { title: { type: string }, text: { type: string } }, required: [title, text] } }
+state: approved
+source: { kind: document, ref: handbook }
+owner: role:finance-lead
+valid: { from: 2026-01-01, until: null }
+`)
+      all.set(file, all.get(file)!.replace('start:\n', `start:\n${page(more)}`).replace('expect:\n  result: booked\n  systems:\n', read(...of).replace('expect:\n', 'expect:\n  result: booked\n')))
+    }
+    const report = async (...of: Parameters<typeof change>) => reportOf(order({}, packed(files(change(...of)))))
+    expect((await report(['mia.member', 1], 'seen_by: [mia.member]')).result).toBe('passed')
+    // the same page, and somebody who may not see it
+    const other = await report(['victor.viewer', 1], 'seen_by: [mia.member]')
+    expect(other.parts[0]!.cases.map(({ id, runs }) => [id, runs[0]!.result])).toEqual([['large-refund', 'passed'], ['small-refund', 'failed']])
   }, 90_000)
 
   test('that failed are a report too, and so are those that a model that is away does not let run', async () => {

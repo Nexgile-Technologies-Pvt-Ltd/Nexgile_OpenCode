@@ -137,6 +137,8 @@ Another agent can say something else than what was decided, so what was decided 
 
 This also holds when one of the steps is in a [run of its own](interpreter.md). For what another agent has said, the record has a second number of each read, `<read>~<step>`, and under this one the read is not decided.
 
+**To test all this without a SharePoint**, write the pages [into the test](tests.md#documents): who approved which version, for which cases, until when, and what changes while a person thinks.
+
 One thing is not checked. When the last day of a rule of the map is over between the decision and a later action, the action is still done: it was decided while the rule held.
 
 ## Forty questions

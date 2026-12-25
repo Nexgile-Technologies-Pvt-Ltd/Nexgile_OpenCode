@@ -215,10 +215,10 @@ export function createPersonAccess({ settings, store, network, secrets, question
   })
 }
 
-type ConnectorsBase = Pick<Base, 'settings' | 'store' | 'network' | 'log'> & { secrets: AreaSecrets; worker: ToolConnector } & Pick<ConnectorsParts, 'people' | 'toolChanged'>
+type ConnectorsBase = Pick<Base, 'settings' | 'store' | 'network' | 'log'> & { secrets: AreaSecrets; worker: ToolConnector } & Pick<ConnectorsParts, 'people' | 'toolChanged' | 'documentsFetch'>
 
 /** One for the whole program: the limits of a system and its access tokens hold for all runs together. */
-export async function createConnectors({ settings, store, network, secrets, worker, people, log, toolChanged }: ConnectorsBase): Promise<Connectors> {
+export async function createConnectors({ settings, store, network, secrets, worker, people, log, toolChanged, documentsFetch }: ConnectorsBase): Promise<Connectors> {
   // like the key of a model, a secret that is not there stops one connection and not the program. A key service is not asked: it may be slow
   for (const { id, connections } of settings.areas) {
     const all = connections.flatMap(({ name, secret: place, functionSecrets = [] }) => [{ row: name, place, field: `${name}.secret` }, ...functionSecrets.map((one) => ({ row: one.name, place: one.place, field: `${name}.secrets.${one.field}` }))])
@@ -232,7 +232,7 @@ export async function createConnectors({ settings, store, network, secrets, work
       }
     }
   }
-  return connectorsOf({ store, people, toolChanged, fetch: network.fetch, secretOf: (areaId, name) => secrets.read(areaId, name), others: { worker } })
+  return connectorsOf({ store, people, toolChanged, fetch: network.fetch, documentsFetch, secretOf: (areaId, name) => secrets.read(areaId, name), others: { worker } })
 }
 
 /**

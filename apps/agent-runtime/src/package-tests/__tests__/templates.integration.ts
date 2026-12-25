@@ -169,8 +169,8 @@ describe('before a release, a team is compared with one agent alone', () => {
 })
 
 test('one agent alone that says it is done, and did nothing, is found by the same tests', async () => {
-  world.model.script = ({ system, input, answers, tools }) =>
-    system.includes('This is how it is done, step after step') ? { says: { result: 'booked', message: 'Done.', output: {} } } : workersFor(Object.values(TEMPLATES))({ system, input, answers, tools })
+  world.model.script = (say) =>
+    say.system.includes('This is how it is done, step after step') ? { says: { result: 'booked', message: 'Done.', output: {} } } : workersFor(Object.values(TEMPLATES))(say)
   const report = await runTests(bench, alone('fixed-flow'), { only: ['whole-invoice', 'at-the-limit'] })
   expect(report.results.map(({ result }) => result)).toEqual(['failed', 'failed'])
 }, 60_000)

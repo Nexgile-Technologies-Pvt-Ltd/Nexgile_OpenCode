@@ -22,6 +22,8 @@ export interface ConnectorsParts {
   toolChanged?: McpConnectorOptions['changed']
   /** `Network.fetch` of the program. */
   fetch?: McpConnectorOptions['fetch']
+  /** In the tests of a package, what answers in place of Microsoft: the documents stand in the test. */
+  documentsFetch?: McpConnectorOptions['fetch']
   /** The connectors of the other kinds of connections, such as `worker`. */
   others?: Partial<Record<string, ToolConnector>>
   /** For systems that are made for one try: where each connection leads there. One without an address there does not exist: it may lead to a real system. */
@@ -46,7 +48,7 @@ export interface Connectors {
 export { personSignInOf, settingsAt } from './settings.ts'
 
 /** The connection, its settings and its secret are read again for each call: a change works at once, without a restart. */
-export function connectorsOf({ store, secretOf, people, toolChanged, fetch, others = {}, urlOf }: ConnectorsParts): Connectors {
+export function connectorsOf({ store, secretOf, people, toolChanged, fetch, documentsFetch = fetch, others = {}, urlOf }: ConnectorsParts): Connectors {
   const rowOf = async (areaId: string, name: string): Promise<ConnectionRow | null> => {
     const url = urlOf?.(name)
     if (url === null) return null
@@ -74,7 +76,7 @@ export function connectorsOf({ store, secretOf, people, toolChanged, fetch, othe
   }
   const http = createHttpConnector({ connectionOf: connectionsOf('http'), fetch })
   const servicenow = createServiceNowConnector({ connectionOf: connectionsOf('servicenow'), fetch })
-  const sharepoint = createSharePointConnector({ connectionOf: connectionsOf('sharepoint'), fetch })
+  const sharepoint = createSharePointConnector({ connectionOf: connectionsOf('sharepoint'), fetch: documentsFetch })
   const mcp = createMcpConnector({
     connectionOf: connectionsOf('mcp'),
     confirmed: ({ areaId, connection, tool, digest }) => store.inArea(areaId, (tx) => confirmedToolDigests(tx, { connection, tool, pinnedDigest: digest }), 'connectors.confirmed_tools'),

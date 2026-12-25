@@ -29,7 +29,7 @@ export async function runTest(bench: Bench, pkg: AgentPackage, test: PackageTest
   try {
     const checked = new CheckedTest(pkg, test)
     for (const connection of connectionsOf(pkg, test)) {
-      const isForTests = bench.isForTests(connection)
+      const isForTests = bench.isForTests(connection, pkg)
       if (isForTests !== true) throw new CannotTest('not_for_tests', `The connection "${connection}" is ${isForTests === null ? 'not set up here' : 'not marked as test'}. A test never touches it.`)
     }
     room = await bench.open(pkg, test)

@@ -12,6 +12,7 @@ import { CannotTest, type FaultOrder, type TestSystem } from '@nexgile/agent-run
 import type { Fetch } from '../sign-in/service.ts'
 import type { ConnectionSettings, TestWorlds } from '../connectors-part.ts'
 import { accountIn, askPlace, closeWorld, openWorld, urlIn, type World } from '../worlds.ts'
+import type { Shelf } from './documents.ts'
 
 const State = z.record(z.string(), z.json())
 
@@ -36,12 +37,12 @@ const placeOf = ({ test: { worlds, system } }: Named): string => `${worlds} ${sy
  */
 export const isShared = ({ name, kind, test }: ConnectionSettings, acts: (connection: string) => boolean): boolean => test === true && kind !== 'sql' && (kind !== 'worker' || acts(name))
 
-/** `acts`: whether the package has an action of this connection. */
-export async function openSystems(connections: readonly ConnectionSettings[], start: Readonly<Record<string, Json>>, fetch: Fetch, acts: (connection: string) => boolean): Promise<OpenSystems> {
+/** `acts`: whether the package has an action of this connection. `shelves`: the documents of this test, by the names of their connections. */
+export async function openSystems(connections: readonly ConnectionSettings[], start: Readonly<Record<string, Json>>, fetch: Fetch, acts: (connection: string) => boolean, shelves: ReadonlyMap<string, Shelf>): Promise<OpenSystems> {
   const shared = connections.filter(({ test }) => test === true)
   const made = connections.filter((one): one is Named => typeof one.test === 'object')
   for (const name of Object.keys(start)) {
-    if (!made.some((one) => one.name === name)) throw new CannotTest('no_own_system', `The test says with what "${name}" begins. But this connection leads to a system that all tests share, and nobody can set its state here.`)
+    if (!shelves.has(name) && !made.some((one) => one.name === name)) throw new CannotTest('no_own_system', `The test says with what "${name}" begins. But this connection leads to a system that all tests share, and nobody can set its state here.`)
   }
   /** The first connection to each system. */
   const first = new Map<string, Named>()
@@ -50,7 +51,7 @@ export async function openSystems(connections: readonly ConnectionSettings[], st
     const own = made.find(({ name }) => name === connection)
     return own ? first.get(placeOf(own))!.name : connection
   }
-  const systems = new Map<string, TestSystem>(shared.map((one) => [one.name, isShared(one, acts) ? SHARED : ONLY_ASKED]))
+  const systems = new Map<string, TestSystem>([...shared.map((one) => [one.name, isShared(one, acts) ? SHARED : ONLY_ASKED] as const), ...[...shelves].map(([name, { system }]) => [name, system] as const)])
   const urls = new Map<string, string>()
   const open: MadeWorld[] = []
   /** The world behind each connection of the test. */
@@ -59,9 +60,11 @@ export async function openSystems(connections: readonly ConnectionSettings[], st
     const own = connections.filter(({ settings }) => personSignInOf(settings))
     const alone = own.find(({ name }) => !behind.has(name))
     if (alone) throw new CannotTest('no_accounts', `The test runs for "${account}", who needs an account at "${alone.name}". Only a system that is made for each test can give one: "test: { worlds, system }".`)
-    return new Map(await Promise.all(own.map(async (one) => [one.name, await behind.get(one.name)!.account(one as Named, account)] as const)))
+    const given = await Promise.all(own.map(async (one) => [one.name, await behind.get(one.name)!.account(one as Named, account)] as const))
+    return new Map([...given, ...[...shelves].map(([name, shelf]) => [name, shelf.accountOf(account)] as const)])
   }
   const close = async (): Promise<void> => {
+    for (const shelf of shelves.values()) shelf.close()
     await Promise.all(open.splice(0).map((world) => world.close()))
   }
   try {

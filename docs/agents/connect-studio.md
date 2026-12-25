@@ -102,6 +102,7 @@ has nothing of the real work:
 - **Only systems for tests:** of the connections of the area, those with [`test`](tests.md#business-systems-for-tests). With
   `{ worlds, system }`, each test gets a system of its own; with `true`, all of them share one, and run one after the other. Their secrets come from
   a file, a variable or a key service, and not from an administrator in the Console, because the tests do not have that database.
+  A SharePoint needs nothing: [its documents stand in the test](tests.md#documents), and yours is not asked.
 - **No [functions of your own](tests.md#your-own-functions).** Their worker would have to find a program that is there for a few minutes. When the
   area has a connection to one for tests, the page says so: run these tests with `nexgile-agents test`, and add the report by hand.
 - **The models of the area,** with the roles `reserve` and `judge` when it has them. They cost as in the real work: each case runs three times,

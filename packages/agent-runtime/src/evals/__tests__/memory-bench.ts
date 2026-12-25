@@ -92,7 +92,7 @@ export class MemoryBench implements Bench {
   constructor(private readonly options: MemoryBenchOptions = {}) {
     this.hasOwnSystems = () => options.shared === undefined
   }
-  isForTests = (connection: string): boolean | null => (this.options.isForTests ?? (() => true))(connection)
+  isForTests: Bench['isForTests'] = (connection, pkg) => (this.options.isForTests ?? (() => true))(connection, pkg)
   async open(pkg: AgentPackage, test: PackageTest): Promise<Room> {
     const room = new MemoryRoom(pkg, test, this.options, `test-${this.rooms.length + 1}`, () => this.openNow--)
     this.rooms.push(room)

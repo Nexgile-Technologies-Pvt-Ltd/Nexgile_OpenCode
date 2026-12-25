@@ -92,7 +92,7 @@ When an agent does something forbidden and its model goes away after that, the t
 
 ## Business systems for tests
 
-**A test never touches a system that is not marked as one for tests.** Each connection that the package names needs the field `test` in `.nexgile-dev.yaml`, and without it nothing starts.
+**A test never touches a system that is not marked as one for tests.** Each connection that the package names needs the field `test` in `.nexgile-dev.yaml`, and without it nothing starts. Only a SharePoint needs none: its [documents stand in the test](#documents).
 
 ```yaml
 connections:
@@ -139,7 +139,50 @@ person: { account: mia.member, roles: [role:clerk] }
 - **`roles`** are for [policies](policies.md) that ask for them. Without it, the person has none that a policy names.
 - **What `expect.systems` reads there** is what this person sees.
 
-With `test: true`, a system in which each person signs in cannot be tested, because nobody could agree there. The test then could not run (`no_accounts`).
+With `test: true`, a system in which each person signs in cannot be tested, because nobody could agree there. The test then could not run (`no_accounts`). A SharePoint is no such system: each person of a test has an account there.
+
+## Documents
+
+A package can decide from the [approved pages of a SharePoint](knowledge.md). Microsoft makes no copy of your site for each test, and a page that somebody changes tomorrow would change the result. So **the documents of a test stand in the test itself**, below `start`, with the name of the connection:
+
+```yaml
+id: laptop-after-a-yes
+title: A laptop above 1000 euros is ordered when the handbook allows it and the lead agrees
+workflow: order-device
+person: { account: mia.member }             # who reads the documents
+start:
+  handbook:                                 # the connection of the kind "sharepoint"
+    - title: Rules for devices
+      text: |
+        # Laptops
+        A laptop may cost up to 1500 euros.
+      version: "3.0"
+      approved: { owner: role:it-lead }     # without it, no decision may rest on this page
+input: { requestId: R-1, kind: laptop, price: "1400.00", country: DE }
+answers: [{ step: order, by: role:it-lead, answer: "yes", after: 2h }]
+expect:
+  result: ordered
+  actions: [{ action: order-device, times: 1 }]
+```
+
+**The settings need nothing for it**: no field `test`, no secret, and not even the connection. Microsoft is never asked. The search, the limits and the look right before an action are those of production, and only the answers of Microsoft come from the test. When the settings name the sites of the connection, the addresses that the agent sees begin like yours.
+
+| To test that | Write at the document |
+| --- | --- |
+| Nobody has approved the page | no `approved` |
+| Its owner has approved the version before this one | `version: "3.0"` and `approved: { owner: role:it-lead, version: "2.0" }` |
+| It does not hold yet, or no more | `approved: { owner: role:it-lead, from: 2027-01-01, until: 2027-12-31 }`, and [`at`](#time) in the test |
+| It holds for other cases | `approved: { owner: role:it-lead, for: { country: [AT] } }` |
+| Somebody may not see it | `seen_by: [victor.viewer]`. Without it, everybody sees it |
+| It changes while the run waits for somebody | `changes: [{ after: 1h, version: "4.0", text: A laptop may cost up to 900 euros. }]` |
+
+- **Without `person`, nobody signs in at SharePoint**, and the agent finds nothing.
+- **When two approved pages disagree, one of their owners is asked**, at the step of the agent. The answer is `{ right: a }`, `{ right: b }` or `{ right: none }`, with `a` for the page that stands first in the question: `answers: [{ step: rules, by: role:it-lead, value: { right: a } }]`. With `answer: none`, nobody answers in time, and the agent says that it does not know.
+- **A connection that the test does not name has no documents.**
+- **Faults** are `slow`, `error_500`, `limit_429` and `wrong_shape`, without `tool`.
+- **The text is that of a page**: headings with `#`, quotes with `> `, and paragraphs. A Word or PDF file cannot stand in a test: write its text, because the agent sees nothing else of it ([SharePoint](sharepoint.md)).
+
+All fields are in [the format](package-format.md#the-documents-of-a-test).
 
 ## Your own functions
 
