@@ -8,7 +8,7 @@ import { describe, expect, test } from 'bun:test'
 import { TEST_AGENT_LIMITS, type AttachmentSummary, type TestAgentRun, type TestAgentRunAnswer, type TestExecution, type TestExecutionSummary, type TestRun, type TestRunAnswer, type TestsAction } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { ItemAttachmentsView, previewKind } from '../../items/ItemAttachments'
-import { agentButtonState, agentRunLive, agentRunProblem, agentRunSentence, checkAgentRun, codePoints, startAgentRunBody, usd, type AgentRunValues } from '../agent-run'
+import { agentButtonState, agentRunLive, agentRunProblem, agentRunSentence, checkAgentRun, codePoints, flashThatStands, startAgentRunBody, usd, type AgentRunValues } from '../agent-run'
 import { ExecutionView } from '../ExecutionPanel'
 import { NO_EXECUTION_FILTERS } from '../runs-model'
 import { AgentRunPanel } from '../RunWithAgent'
@@ -295,6 +295,14 @@ describe("the agent's progress", () => {
   test('live while queued or running; money with two decimals', () => {
     expect([agentRunLive(agentRun({ status: 'queued' })), agentRunLive(agentRun()), agentRunLive(agentRun({ status: 'finished' })), agentRunLive(null)]).toEqual([true, true, false, false])
     expect([usd(0), usd(0.4567), usd(1.005), usd(20)]).toEqual(['0.00', '0.46', '1.01', '20.00'])
+  })
+
+  test('"The agent will run 3 cases" goes when the run ends or is stopped, whatever else the page said stays', () => {
+    const started = { kind: 'agentStarted', count: 3 }
+    expect(flashThatStands(started, true)).toBe(started)
+    expect(flashThatStands(started, agentRunLive(agentRun({ status: 'stopped' })))).toBeNull()
+    expect(flashThatStands({ kind: 'assigned', count: 3 }, false)).toEqual({ kind: 'assigned', count: 3 })
+    expect(flashThatStands(null, true)).toBeNull()
   })
 
   test('the panel: what runs now, the cost, who started it, and Stop for who may stop it', () => {

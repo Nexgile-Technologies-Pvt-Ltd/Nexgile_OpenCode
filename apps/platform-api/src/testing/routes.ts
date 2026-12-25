@@ -60,7 +60,7 @@ import { runExportFileName, testRunCsv } from './run-csv.ts'
 import { allExecutions, caseExecutions, executionJson, listExecutions, listRuns, nextUntestedId, readExecution, readRun, runAnswerJson, type ExecutionRow, type RunRow } from './run-store.ts'
 import { addTestRunCases, assignTestExecutions, createTestRun, deleteTestRun, endTestRun, mayManageRun, startTestRun, updateTestRun, type RunRights } from './runs.ts'
 import { addTestCaseComment, bulkTestCases, createTestCase, deleteTestCase, updateTestCase, type TestsActor, type TestsEnv } from './service.ts'
-import { caseJson, commentJson, criteriaTextOf, criterionCounts, eventJson, listCases, listComments, listEvents, readCase, type CaseRow } from './store.ts'
+import { caseJson, commentJson, criteriaTextOf, criterionCounts, eventJson, labelsInUse, listCases, listComments, listEvents, readCase, type CaseRow } from './store.ts'
 
 type R = typeof SPECS_TESTS_ROUTES
 
@@ -230,7 +230,8 @@ export function testsHandlers(deps: AppDeps): Handlers<R> {
         const { tx } = orgScope(ctx)
         traceProject(ctx, params.projectId)
         const page = await listCases(tx, params.projectId, query, viewerOf(ctx))
-        return { ...page, allowed: await allowedTestsActions(tx, ctx.principal, params.projectId) }
+        const allowed = await allowedTestsActions(tx, ctx.principal, params.projectId)
+        return query.cursor ? { ...page, allowed } : { ...page, labels: await labelsInUse(tx, params.projectId), allowed }
       },
     },
 

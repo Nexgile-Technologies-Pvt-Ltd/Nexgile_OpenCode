@@ -43,7 +43,7 @@ import { useFlag } from '../../shell/flags'
 import { useProjectEvents } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { testBugPath, testRunPath, testRunsPath } from '../paths'
-import { AGENT_RUN_POLL_MS, agentButtonState, agentRunLive, agentRunProblem, type AgentButtonState, type AgentRead, type AgentRunProblem } from './agent-run'
+import { AGENT_RUN_POLL_MS, agentButtonState, agentRunLive, agentRunProblem, flashThatStands, type AgentButtonState, type AgentRead, type AgentRunProblem } from './agent-run'
 import { BugsSection, NewBugDialog, useBugList } from './bug-parts'
 import { bugFiltersOf, bugFiltersSearch, bugNumberOf, NO_BUG_FILTERS, type BugFilters } from './bugs-model'
 import { testsProblem, type TestsProblem } from './errors'
@@ -911,7 +911,7 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
           collapsed={collapsed}
           now={now}
           busy={busy}
-          notice={open ? null : <FlashNotice flash={flash} orgSlug={org.slug} projectKey={project.key} />}
+          notice={open ? null : <FlashNotice flash={flashThatStands(flash, agentLive)} orgSlug={org.slug} projectKey={project.key} />}
           problem={open ? null : problem}
           assignBusy={assignBusy}
           panel={

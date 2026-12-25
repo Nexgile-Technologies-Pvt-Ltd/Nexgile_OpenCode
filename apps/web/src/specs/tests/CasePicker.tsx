@@ -13,6 +13,7 @@ import { SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { testsProblem, type TestsProblem } from './errors'
+import { labelsOfPage } from './model'
 import { CaseStatusBadge, FIELD, LabelChips, TestsProblemNotice } from './parts'
 import { selectAllOf } from './runs-model'
 
@@ -199,7 +200,7 @@ export function CasePicker({
       try {
         const page = await client.call('specs.testCases.list', { params: { orgId, projectId }, query: query(cursor) })
         if (!alive.current || n !== read.current) return
-        for (const c of page.items) for (const l of c.labels) labels.current.set(l.id, l.name)
+        for (const l of labelsOfPage(page)) labels.current.set(l.id, l.name)
         const count = (status: string) => page.groups.find((g) => g.value === status)?.count ?? 0
         setState((s) => ({
           status: 'ready',

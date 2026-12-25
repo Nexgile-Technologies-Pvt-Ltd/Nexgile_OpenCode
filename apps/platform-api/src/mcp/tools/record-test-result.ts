@@ -28,7 +28,7 @@ import { readExecution } from '../../testing/run-store.ts'
 import { updateTestExecution } from '../../testing/runs.ts'
 import type { TestsEnv } from '../../testing/service.ts'
 import { McpToolFailure } from '../errors.ts'
-import { checkTestTurnWrite, testTurnOf } from '../test-turn.ts'
+import { checkTestTurnWrite, testTurnOf, testTurnStart } from '../test-turn.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
 import { requireTests } from './list-test-cases.ts'
 
@@ -87,7 +87,7 @@ export const recordTestResultTool = defineSpecsTool('record_test_result', async 
       if (!(await mayOnTests(tx, ctx.actor.userId, row.projectId, 'tests.write'))) throw new McpToolFailure('forbidden', 'You cannot record results in this project any more: it needs the Editor role or above. Stop here.')
       const manage = await mayOnTests(tx, ctx.actor.userId, row.projectId, 'tests.manage')
       try {
-        const out = await updateTestExecution(tx, testsEnvOf(deps, ctx), { ...ctx.actor, meta: ctx.meta }, row.id, { version: row.version, result, comment }, { manage })
+        const out = await updateTestExecution(tx, testsEnvOf(deps, ctx), { ...ctx.actor, meta: ctx.meta }, row.id, { version: row.version, result, comment, ...(await testTurnStart(tx, turn)) }, { manage })
         // what the platform attaches after the turn (the agent run's turn state, read by testing/agent-run.ts)
         await tx.named('mcp.record_test_result.turn')`
           update test_agent_runs set turn_recorded = true, turn_evidence = ${`{${evidence.join(',')}}`}::text[], updated_at = now()

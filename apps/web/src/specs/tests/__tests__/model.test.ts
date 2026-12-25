@@ -17,6 +17,7 @@ import {
   groupCases,
   hasFilters,
   historyLine,
+  labelsOfPage,
   listQuery,
   moveStep,
   NO_FILTERS,
@@ -268,4 +269,13 @@ describe('one change of many cases', () => {
     })
     expect(out).toEqual({ changed: 100, deleted: 0, left: ids.slice(100), error: refused })
   })
+})
+
+test('the filter offers every label of the project, also one that only cases further down the list have', () => {
+  const [smoke, night] = [{ id: 'a', name: 'smoke', colour: 'gray' }, { id: 'b', name: 'night', colour: 'gray' }]
+  const items = [{ labels: [smoke] }] as unknown as TestCaseSummary[]
+  const names = (page: Parameters<typeof labelsOfPage>[0]) => [...new Map(labelsOfPage(page).map((l) => [l.id, l.name])).values()]
+  expect(names({ items, labels: [night, smoke] as never })).toEqual(['night', 'smoke'])
+  // a later page has no list of its own
+  expect(names({ items })).toEqual(['smoke'])
 })

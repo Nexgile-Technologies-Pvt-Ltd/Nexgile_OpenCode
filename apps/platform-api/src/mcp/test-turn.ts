@@ -16,6 +16,7 @@
  * - What the turn records acts as the person with source `agent` (actor.ts) and the agent run as its reference: the
  *   result's `recorded_source` is `agent`.
  */
+import type { OrgTx } from '@nexgile/db'
 import type { McpToolContext, McpToolDeps } from './tools/define.ts'
 import { McpToolFailure } from './errors.ts'
 
@@ -34,6 +35,13 @@ export function testTurnOf(ctx: Pick<McpToolContext, 'testTurn'>): TestTurnRef |
 }
 
 /** `sourceRef` of a test agent turn's actor, and the reference its bugs keep (and are counted by). */
+/** When the turn of this execution began, as `startedAt` of its result: the time the agent took for it, not that of the record. */
+export async function testTurnStart(tx: OrgTx, turn: Pick<TestTurnRef, 'agentRunId' | 'executionId'>): Promise<{ startedAt?: string }> {
+  const [row] = await tx.named('tests.agent_turn_start')<{ at: Date | null }>`
+    select turn_started_at as at from test_agent_runs where org_id = ${tx.orgId} and id = ${turn.agentRunId} and current_execution_id = ${turn.executionId}`
+  return row?.at ? { startedAt: new Date(row.at).toISOString() } : {}
+}
+
 export const testAgentSourceRef = (turn: Pick<TestTurnRef, 'agentRunId'>): string => `test-agent:${turn.agentRunId}`
 export const testTurnBugRef = (turn: Pick<TestTurnRef, 'agentRunId' | 'executionId'>): string => `test-agent:${turn.agentRunId}:${turn.executionId}`
 

@@ -102,7 +102,7 @@ import {
 import type { NexgileEnv, SpecsTestAgentConfig } from '../config.ts'
 import { ApiError } from '../http/errors.ts'
 import type { JobContext, JobRegistry } from '../jobs/registry.ts'
-import { testAgentSourceRef } from '../mcp/test-turn.ts'
+import { testAgentSourceRef, testTurnStart } from '../mcp/test-turn.ts'
 import { INTERNAL_AGENT_TOKEN_MAX_TTL_SECONDS, issueInternalAgentToken, revokeInternalAgentToken } from '../modules/oauth/internal-agent.ts'
 import { RunnerCallError, type RunnerCallDeps, type RunnerCallTarget } from '../modules/runners/call-runner.ts'
 import { REPOSITORY_MOUNT_ROOT } from '../modules/runners/control.ts'
@@ -1067,7 +1067,7 @@ async function recordBlocked(env: TestAgentEnv, turn: Turn, comment: string): Pr
           if (!(await mayOnTests(tx, turn.startedBy, e.projectId, 'tests.write'))) return false
           const manage = await mayOnTests(tx, turn.startedBy, e.projectId, 'tests.manage')
           if (!manage && e.runOwnerId !== turn.startedBy && e.testerId !== null && e.testerId !== turn.startedBy) return false
-          await updateTestExecution(tx, env.tests(), agentActorOf(turn), e.id, { version: e.version, result: 'blocked', comment }, { manage })
+          await updateTestExecution(tx, env.tests(), agentActorOf(turn), e.id, { version: e.version, result: 'blocked', comment, ...(await testTurnStart(tx, { agentRunId: row.id, executionId: e.id })) }, { manage })
           return true
         },
         { userId: turn.startedBy, name: 'tests.agent_run.blocked' },

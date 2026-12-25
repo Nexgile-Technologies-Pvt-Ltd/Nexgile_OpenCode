@@ -37,6 +37,7 @@ import {
   type TestStepView,
   type WorkItemLabel,
   type WorkItemStatus,
+  WORK_ITEM_LIMITS,
 } from '@nexgile/platform-client'
 import { parseBugfix, parseRequirements } from '@nexgile/spec-model/grammar'
 import { ApiError } from '../http/errors.ts'
@@ -449,6 +450,16 @@ export async function listCases(tx: OrgTx, projectId: string, q: TestCaseListQue
     total: count?.n ?? 0,
     groups,
   }
+}
+
+/** Every label that a live case of the project has, by name: what the lists can be filtered by. */
+export async function labelsInUse(tx: OrgTx, projectId: string): Promise<WorkItemLabel[]> {
+  return tx.named('tests.labels_in_use')<WorkItemLabel>`
+    select l.id, l.name, l.colour from work_item_labels l
+    where l.org_id = ${tx.orgId} and l.project_id = ${projectId} and exists (
+      select 1 from test_case_labels cl join test_cases c on c.org_id = cl.org_id and c.id = cl.case_id
+      where cl.org_id = l.org_id and cl.label_id = l.id and c.deleted_at is null)
+    order by lower(l.name) limit ${WORK_ITEM_LIMITS.labelsPerProject}`
 }
 
 // ---- criteria counts (the requirements page) ----

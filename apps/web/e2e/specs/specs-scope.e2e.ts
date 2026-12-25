@@ -383,6 +383,7 @@ test('a release has a board of its own, records what was decided, and says later
     // its board is closed now
     await openShown(page, team, scopePath(team, target), page.locator(`[data-scope-board="spec:${target.spec.id}"]`))
     // an old link to it leads to what was decided
+    team.owner.consoleGuard.allow(new RegExp(`/scope\\?releaseId=${release.id}$`))
     await openShown(page, team, `${scopePath(team, target)}?release=${release.id}`, page.locator('[data-scope-frozen-link]'))
     await page.locator('[data-scope-frozen-link]').click()
     await expect(page.locator('[data-release-scope]')).toBeVisible()

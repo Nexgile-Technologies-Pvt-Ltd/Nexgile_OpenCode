@@ -10,7 +10,7 @@ import { describe, expect, test } from 'bun:test'
 import { TEST_ACCOUNTS_FILE_STATES, type TestAccountsFile, type TestAccountsFileAnswer } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { matchSpecsRoute } from '../../paths'
-import { checkSecretInput, FILE_STATE_KEYS, FileView, secretKeysOfFile, testAccountsProblem } from '../TestAccountsSettings'
+import { checkSecretInput, FILE_STATE_KEYS, FileView, MissingKey, secretKeysOfFile, testAccountsProblem } from '../TestAccountsSettings'
 
 const DIGEST = 'ab'.repeat(32)
 const FILE: TestAccountsFile = {
@@ -64,6 +64,18 @@ describe('a key and a value before they are sent', () => {
     const twice: TestAccountsFile = { ...FILE, environments: [...FILE.environments, { ...FILE.environments[0]!, name: 'preview', kind: 'preview' }] }
     expect(secretKeysOfFile(twice)).toEqual(['staging-admin', 'staging-totp'])
     expect(secretKeysOfFile(null)).toEqual([])
+  })
+})
+
+describe('a name of the file without a value', () => {
+  test('one the cloud can keep has Set value; one with a slash says how to write it instead', () => {
+    const kept = render(<ul><MissingKey name="staging-admin" onSet={() => {}} /></ul>)
+    expect(kept).toContain('data-test-account-set="staging-admin"')
+    expect(kept).not.toContain('data-test-account-refused')
+    const slash = render(<ul><MissingKey name="staging/admin" onSet={() => {}} /></ul>)
+    expect(slash).not.toContain('data-test-account-set')
+    expect(textOf(slash)).toContain(en('cloud.browser.testAccountKeyRefused', { detail: 'staging/admin', suggestion: 'staging-admin' }))
+    expect(render(<ul><MissingKey name="staging-admin" onSet={null} /></ul>)).not.toContain('data-test-account-set')
   })
 })
 

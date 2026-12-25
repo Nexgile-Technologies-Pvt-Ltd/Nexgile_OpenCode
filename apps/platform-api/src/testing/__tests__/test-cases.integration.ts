@@ -576,6 +576,10 @@ describe('the list: filters, grouping, search and paging', () => {
     expect([keysOf(first), first.body.total]).toEqual([[one.key, two.key], 3])
     const next = await list(P.viewer, p, { limit: '2', cursor: first.body.nextCursor })
     expect([keysOf(next), next.body.nextCursor]).toEqual([[three.key], null])
+    // the first page names every label of the project's cases, whatever the filters show: the web's filter offers them
+    const labelled = byLabel.body.groups.flatMap((g: { value: string | null }) => (g.value ? [g.value] : [])).sort()
+    expect((await list(P.viewer, p, { limit: '1', q: 'nothing like it' })).body.labels.map((l: { id: string }) => l.id).sort()).toEqual(labelled)
+    expect(next.body.labels).toBeUndefined()
     expect(errorOf(await list(P.viewer, p, { cursor: 'nonsense' }))).toEqual([400, 'validation_failed'])
     expect(errorOf(await list(P.viewer, p, { limit: '101' }))).toEqual([400, 'validation_failed'])
   })

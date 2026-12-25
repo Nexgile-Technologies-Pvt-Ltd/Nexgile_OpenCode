@@ -17,7 +17,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import { TEST_CASE_GROUPS, TEST_CASE_STATUSES, TEST_RESULTS, type SpecProjectDetail, type SpecProjectMember, type TestCaseGroupCount, type TestCaseListFilters, type TestCaseStatus, type TestCaseSummary, type TestResult, type TestsAction } from '@nexgile/platform-client'
+import { TEST_CASE_GROUPS, TEST_CASE_STATUSES, TEST_RESULTS, type SpecProjectDetail, type SpecProjectMember, type TestCaseGroupCount, type TestCaseListFilters, type TestCasePage as TestCasePageAnswer, type TestCaseStatus, type TestCaseSummary, type TestResult, type TestsAction } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import type { ProjectVariants } from '@nexgile/spec-model/variant-marks'
 import { Notice, PrimaryButton, SecondaryButton, DangerButton } from '../../pages/page-parts'
@@ -39,7 +39,7 @@ import { VariantSelects } from '../variants/fields'
 import { markWords } from '../variants/model'
 import { useProjectVariants } from '../variants/project-variants'
 import { testsProblem, type TestsProblem } from './errors'
-import { bulkInGroups, filtersOf, filtersSearch, GROUP_KEYS, groupCases, hasFilters, listQuery, NO_FILTERS, parseLabelLine, STATUS_KEYS, testsRights, type CaseFilters, type TestsRights } from './model'
+import { bulkInGroups, filtersOf, filtersSearch, GROUP_KEYS, groupCases, hasFilters, labelsOfPage, listQuery, NO_FILTERS, parseLabelLine, STATUS_KEYS, testsRights, type CaseFilters, type TestsRights } from './model'
 import { ImportCasesDialog } from './ImportCasesDialog'
 import { NewTestCaseDialog } from './NewTestCaseDialog'
 import { DraftFromRequirementsDialog, type DraftableSpec } from './DraftFromRequirementsDialog'
@@ -505,8 +505,8 @@ function CasesController({ org, project, client }: { org: CurrentOrg; project: S
     void draftTestCasesWithAgent({ orgId: org.orgId, projectId: project.id, request, reference: criteriaReference(spec, spec.document), from: draftButton.current })
   }
 
-  const remember = (items: readonly TestCaseSummary[]) => {
-    for (const c of items) for (const l of c.labels) labels.current.set(l.id, l.name)
+  const remember = (page: Pick<TestCasePageAnswer, 'items' | 'labels'>) => {
+    for (const l of labelsOfPage(page)) labels.current.set(l.id, l.name)
   }
 
   const load = useCallback(
@@ -516,7 +516,7 @@ function CasesController({ org, project, client }: { org: CurrentOrg; project: S
       try {
         const page = await client.call('specs.testCases.list', { params: { orgId: org.orgId, projectId: project.id }, query: listQuery(f) as unknown as TestCaseListFilters })
         if (n !== read.current) return
-        remember(page.items)
+        remember(page)
         setList({ status: 'ready', items: page.items, next: page.nextCursor, total: page.total, groups: page.groups, allowed: page.allowed, problem: null, more: false })
         setNow(Date.now())
         setSelected((current) => new Set([...current].filter((id) => page.items.some((c) => c.id === id))))
@@ -550,7 +550,7 @@ function CasesController({ org, project, client }: { org: CurrentOrg; project: S
     try {
       const page = await client.call('specs.testCases.list', { params: { orgId: org.orgId, projectId: project.id }, query: listQuery(filters, list.next) as unknown as TestCaseListFilters })
       if (n !== read.current) return
-      remember(page.items)
+      remember(page)
       setList((current) => ({ ...current, status: 'ready', items: [...current.items, ...page.items.filter((c) => !current.items.some((x) => x.id === c.id))], next: page.nextCursor, total: page.total, groups: page.groups, problem: null, more: false }))
     } catch (error) {
       if (n !== read.current) return
@@ -657,7 +657,7 @@ function CasesController({ org, project, client }: { org: CurrentOrg; project: S
           onCreated={(answer) => {
             setCreating(false)
             setCreated({ key: answer.testCase.key, number: answer.testCase.number })
-            remember([answer.testCase])
+            remember({ items: [answer.testCase] })
             void load(filters)
             newButton.current?.focus()
           }}

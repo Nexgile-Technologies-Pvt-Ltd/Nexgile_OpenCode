@@ -145,6 +145,13 @@ export function agentRunProblem(error: unknown): AgentRunProblem {
 /** A run that is queued or running: the page reads it again until it ends. */
 export const agentRunLive = (a: TestAgentRun | null | undefined): boolean => a?.status === 'queued' || a?.status === 'running'
 
+/**
+ * What the page still says of the last thing done: "The agent will run 3 cases" is about to happen only while that run
+ * is live. Once it ended or was stopped, the panel says how it ended, and the promise would contradict it.
+ */
+export const flashThatStands = <F extends { kind: string }>(flash: F | null, live: boolean): F | null =>
+  flash?.kind === 'agentStarted' && !live ? null : flash
+
 export interface AgentButtonState {
   /** Shown at all: a person who may write tests, the kill switch on. */
   show: boolean

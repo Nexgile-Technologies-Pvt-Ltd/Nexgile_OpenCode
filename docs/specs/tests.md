@@ -146,7 +146,7 @@ Routes under `/api/v1/orgs/:orgId` (schemas in `packages/platform-client/src/sch
 
 | Route | Right | What it does |
 |---|---|---|
-| `GET /spec-projects/:projectId/test-cases` | `tests.read` | The list. Filters: `q` (words of the title, or a key such as `TC-12`), `status`, `assignee` (a person's id, `me` or `none`), `label` (a label's id), `workItem` (key or id), `criterion` (`cart:2.3`); `groupBy` `status`, `assignee`, `label` or `none` (the answer's `groups` counts the whole filtered list); `limit` up to 100, `cursor`. The answer also has `total` and the caller's `allowed` actions |
+| `GET /spec-projects/:projectId/test-cases` | `tests.read` | The list. Filters: `q` (words of the title, or a key such as `TC-12`), `status`, `assignee` (a person's id, `me` or `none`), `label` (a label's id), `workItem` (key or id), `criterion` (`cart:2.3`); `groupBy` `status`, `assignee`, `label` or `none` (the answer's `groups` counts the whole filtered list); `limit` up to 100, `cursor`. The answer also has `total`, the caller's `allowed` actions and, on the first page, `labels`: every label that a case of the project has |
 | `POST /spec-projects/:projectId/test-cases` | `tests.write` | Create a case (201; `Idempotency-Key` supported) |
 | `POST /spec-projects/:projectId/test-cases/bulk` | `tests.write` (`tests.manage` to delete) | Up to 100 `ids` and one change: `status`, `defaultAssigneeId`, `labelsAdd` and `labelsRemove`, or `delete`. All or nothing: a case that is not a live case of the project answers 404 with `details.missing` and nothing changes |
 | `GET /spec-projects/:projectId/test-criteria?specId=` | `tests.read` | `counts`: each criterion of the spec with how many **Active** cases check it (criteria with none are left out); `criteria`: the spec's criteria now, in the document's order, each with its text cut to 300 characters (at most 2,000; the case page's picker) |
@@ -795,7 +795,8 @@ test accounts are not approved ([ADR 0016](../adr/0016-test-accounts-for-the-tes
 - **Secret values**: the values the file's `secret:<key>` entries name, set, replaced and deleted here. They are
   write-only (a password field; nothing reads a value back), encrypted with the organisation's key, decrypted only for
   a test run's turn in the agent workspace, typed by its browser, and scrubbed from results, comments and logs. The keys
-  the file names without a value are listed with **Set value**; at most 200 values of at most 4 KB each, keys of 1 to
+  the file names without a value are listed with **Set value** (a name with a slash, which only the desktop can keep,
+  says how to write it instead); at most 200 values of at most 4 KB each, keys of 1 to
   100 letters, digits, dots, dashes or underscores.
 
 The API (session only, except the first; `tests.manage`, which no API token has, except the first):

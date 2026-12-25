@@ -24,6 +24,7 @@ import {
   type TestCaseEvent,
   type TestEventSource,
   type TestCaseGroup,
+  type TestCasePage,
   type TestCaseStatus,
   type TestCaseSummary,
   type TestFieldProblem,
@@ -144,6 +145,11 @@ export function filtersSearch(f: CaseFilters): string {
   if (f.group !== 'none') p.set('group', f.group)
   const s = p.toString()
   return s ? `?${s}` : ''
+}
+
+/** The labels a page of cases names: all that cases of the project have (on the first page), and those of the page's own cases. */
+export function labelsOfPage(page: Pick<TestCasePage, 'items' | 'labels'>): Array<{ id: string; name: string }> {
+  return [...(page.labels ?? []), ...page.items.flatMap((c) => c.labels)]
 }
 
 /** The list route's query for the filters (and a page's cursor). */

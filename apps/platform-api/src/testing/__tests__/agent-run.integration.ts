@@ -581,8 +581,9 @@ describe('a run of three executions, one turn each', () => {
     const rec1 = recording(webm(40))
     const shot1 = screenshot(png(30))
     const tokensDuring: number[] = []
+    const longer = async () => void (w.clock.now += 20_000)
     plan = (req, n) => {
-      if (n === 1) return { record: { result: 'pass', evidence: ['recording.webm'] }, files: [rec1, recording(webm(10), 'recording-2.gif'), shot1], finish: { kind: 'done', costUsd: 0.2 } }
+      if (n === 1) return { before: longer, record: { result: 'pass', evidence: ['recording.webm'] }, files: [rec1, recording(webm(10), 'recording-2.gif'), shot1], finish: { kind: 'done', costUsd: 0.2 } }
       if (n === 2) return { before: async () => void tokensDuring.push(await liveTokens(P.editor.userId)), record: { result: 'fail', comment: COMMENT }, files: [shot1], finish: { kind: 'done', costUsd: 0.1 } }
       return { files: [recording(webm(20))], finish: { kind: 'done', costUsd: 0.05 } }
     }
@@ -612,6 +613,8 @@ describe('a run of three executions, one turn each', () => {
     expect(e1.recordedBy).toEqual({ id: P.editor.userId, name: 'Eddie Editor' })
     expect(e2).toMatchObject({ result: 'fail', comment: COMMENT, recordedSource: 'agent' })
     expect(e3).toMatchObject({ result: 'blocked', comment: BLOCKED_COMMENTS.noRecord(), recordedSource: 'agent' })
+    // it began with its turn, so the exported duration is the time the agent took
+    expect(Date.parse(e1.finishedAt!) - Date.parse(e1.startedAt!)).toBe(20_000)
     // the named recording and the final screenshot (not the second recording), read in parts, as they were
     expect(await evidenceOf(executions[0]!.id)).toEqual([
       { name: `${e1.caseKey}-final-screenshot.png`, contentType: 'image/png', sizeBytes: shot1.data.byteLength, sha256: sha(shot1.data), status: 'ready', createdBy: P.editor.userId },

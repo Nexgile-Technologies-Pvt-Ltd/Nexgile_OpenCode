@@ -491,6 +491,8 @@ export const TestCasePage = z.strictObject({
   total: z.number().int().min(0),
   /** With `groupBy` other than `none`: each group's size (a case with two labels counts in both). */
   groups: z.array(TestCaseGroupCount).max(1000),
+  /** On the first page: every label that a case of the project has, whatever the filters are, by name. */
+  labels: z.array(WorkItemLabel).max(WORK_ITEM_LIMITS.labelsPerProject).optional(),
   allowed: z.array(z.enum(TESTS_ACTIONS)).max(TESTS_ACTIONS.length),
 })
 export type TestCasePage = z.infer<typeof TestCasePage>

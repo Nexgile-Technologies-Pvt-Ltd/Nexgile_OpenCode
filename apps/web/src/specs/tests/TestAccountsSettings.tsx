@@ -27,6 +27,7 @@ import {
   type TestAccountsFileField,
   type TestAccountsFileState,
 } from '@nexgile/platform-client'
+import { cloudSecretKeyFor, isCloudSecretKey } from '@nexgile/shared/config/browser-secret-key'
 import { formatNumber } from '../../format'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
@@ -326,14 +327,7 @@ export function TestAccountsSettings({ org, project, client, onNotAllowed }: { o
             <h4 className="text-label-sm font-semibold">{t('specs.tests.accounts.missingTitle')}</h4>
             <ul className="flex flex-col gap-2">
               {missing.map((key) => (
-                <li key={key} className="flex flex-wrap items-center gap-2" data-test-account-missing={key}>
-                  <code className="min-w-0 break-all font-mono text-label-sm">{secretRef(key)}</code>
-                  {mayManage && !full && (
-                    <SecondaryButton onClick={() => setAdding((a) => ({ key, round: a.round + 1, focus: 'value' }))} aria-label={t('specs.tests.accounts.setNamed', { key })} data-test-account-set={key}>
-                      {t('specs.tests.accounts.set')}
-                    </SecondaryButton>
-                  )}
-                </li>
+                <MissingKey key={key} name={key} onSet={mayManage && !full ? () => setAdding((a) => ({ key, round: a.round + 1, focus: 'value' })) : null} />
               ))}
             </ul>
           </div>
@@ -418,6 +412,28 @@ export function TestAccountsSettings({ org, project, client, onNotAllowed }: { o
         />
       )}
     </div>
+  )
+}
+
+/** A `secret:` name of the file without a value: **Set value**, or, for a name the cloud cannot keep (one with a slash), how to write it. */
+export function MissingKey({ name, onSet }: { name: string; onSet: (() => void) | null }) {
+  const { t } = useTranslation()
+  const refused = !isCloudSecretKey(name)
+  return (
+    <li className="flex flex-wrap items-center gap-2" data-test-account-missing={name}>
+      <code className="min-w-0 break-all font-mono text-label-sm">{secretRef(name)}</code>
+      {refused ? (
+        <p className="basis-full text-label-sm text-destructive" data-test-account-refused="">
+          {t('cloud.browser.testAccountKeyRefused', { detail: name, suggestion: cloudSecretKeyFor(name) })}
+        </p>
+      ) : (
+        onSet && (
+          <SecondaryButton onClick={onSet} aria-label={t('specs.tests.accounts.setNamed', { key: name })} data-test-account-set={name}>
+            {t('specs.tests.accounts.set')}
+          </SecondaryButton>
+        )
+      )}
+    </li>
   )
 }
 
