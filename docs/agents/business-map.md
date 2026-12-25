@@ -107,6 +107,10 @@ Drafts from both databases are the same for the same tables. `bun run test:sqlse
 
 On platform-api's own schema (438 tables, all 1,371 foreign keys taken away, made-up rows), 1,338 links were found again (97.6 %) in 10 seconds without a model.
 
+## Drafts from a service
+
+The OpenAPI file of a service gives objects, reads and actions, each with its guesses, questions and warnings: [drafts-from-openapi.md](drafts-from-openapi.md).
+
 ## Owners who left
 
 `withoutOwner(map, people)` names the entries that nobody can decide about. What they approved stays in use, because they had the right when they signed. The new owner is a change of the entry, so the new owner approves it again.

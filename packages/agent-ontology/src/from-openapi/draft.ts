@@ -16,7 +16,7 @@ import { pointOfCall, pointsOfNotes } from './points.ts'
 import { recordsOf, schemaName, thingOf, type ApiRecord, type Records } from './records.ts'
 import { isMoneyName, type Note } from './shapes.ts'
 import { AFTER_DELETE, changingWord, isBankField, isRightsField, looksLikeSearch, oppositesOf, saysDone, sortOf, speaksToModel, TURNS_PAGES, WAYS_BACK, type Sort } from './signs.ts'
-import { cleanLine, cleanText, sayNames, singular, wordsOf } from './words.ts'
+import { agree, cleanLine, cleanText, sayNames, singular, wordsOf } from './words.ts'
 
 /** Of a file with more operations nothing is drafted until a person chose. */
 export const MOST_WITHOUT_CHOICE = 200
@@ -256,7 +256,7 @@ class Drafts {
     const names = Object.keys(input.properties)
     const bank = names.filter(isBankField)
     const rights = names.filter(isRightsField)
-    const amounts = names.filter((name) => { const one = input.properties[name]!; return isMoneyName(name) && (one.type === 'integer' || (one.type === 'string' && one.format === 'decimal')) })
+    const amounts = amountsIn(input)
     const risk: Risk = sort === 'other' && bank.length + rights.length + amounts.length === 0 ? 'middle' : 'high'
     const lower: Risk = risk === 'high' ? 'middle' : 'low'
     const object = this.changedObject(operation)
@@ -273,7 +273,7 @@ class Drafts {
       },
       {
         kind: 'question', code: 'limit', field: 'limit', risk,
-        text: `How ${amounts.length > 0 ? 'much, and how often,' : 'often'} may ${says} happen? The draft allows it once in a month for the whole area.${amounts.length > 0 ? ` ${sayNames(amounts)} looks like the amount, so a limit in money is possible.` : ''}`,
+        text: `How ${amounts.length > 0 ? 'much, and how often,' : 'often'} may ${says} happen? The draft allows it once in a month for the whole area.${amounts.length > 0 ? ` ${sayNames(amounts)} ${agree(amounts, 'looks', 'look')} like the amount, so a limit in money is possible.` : ''}`,
       },
       { kind: 'guess', code: 'same_order', field: 'key', risk, text: `When are two calls of ${says} the same order, so that the second one does not happen? The draft says: ${order.says}.`, value: order.key, reason: order.reason },
       ...(object.id === undefined ? [{ kind: 'question', code: 'object', field: 'object', risk: lower, text: `What does ${says} change? The file has no read that shows such a thing.` } as const] : object.guessed ? [{ kind: 'guess', code: 'object', field: 'object', risk: 'low', text: `Does ${says} change this: ${object.title}?`, value: object.id, reason: object.guessed } as const] : []),
@@ -281,8 +281,8 @@ class Drafts {
       ...(key ? [] : [{ kind: 'question', code: 'repeat', field: 'key_sent_as', risk: lower, text: `Does the service notice when the same call of ${says} comes twice? The file says nothing about it. So when an answer is lost, the program never sends it again by itself.` } as const]),
       ...(failed ? [failed] : []),
       ...this.twoWays(operation, says, risk),
-      ...(bank.length > 0 ? [{ kind: 'warning', code: 'bank_account', field: 'input', risk: 'high', text: `${sayNames(bank)} says where money goes. Changing a bank account is how fraud is done. Is an agent allowed to do that at all?` } as const] : []),
-      ...(rights.length > 0 ? [{ kind: 'warning', code: 'rights', field: 'input', risk: 'high', text: `${sayNames(rights)} says who may do what. Is an agent allowed to change that at all?` } as const] : []),
+      ...(bank.length > 0 ? [{ kind: 'warning', code: 'bank_account', field: 'input', risk: 'high', text: `${sayNames(bank)} ${agree(bank, 'says', 'say')} where money goes. Changing a bank account is how fraud is done. Is an agent allowed to do that at all?` } as const] : []),
+      ...(rights.length > 0 ? [{ kind: 'warning', code: 'rights', field: 'input', risk: 'high', text: `${sayNames(rights)} ${agree(rights, 'says', 'say')} who may do what. Is an agent allowed to change that at all?` } as const] : []),
       ...(looksLikeSearch(operation.path, operation.name) && sort === 'other' ? [{ kind: 'guess', code: 'only_a_search', risk: 'low', text: `${says} may be a search that changes nothing. Then make a read of it, with the method POST.`, reason: 'Its name says so.' } as const] : []),
       ...points,
       ...ready.calls.map(pointOfCall),
@@ -525,9 +525,14 @@ function lastWord(path: string): string | null {
   return word === '' ? null : word.toLowerCase()
 }
 
+/** The fields that look like an amount of money: `amount`, and `amount_money.amount` one level inside. */
+const amountsIn = (group: ObjectData, inside = ''): string[] =>
+  Object.entries(group.properties).filter(([name]) => isMoneyName(name)).flatMap(([name, one]) => (one.type === 'integer' || (one.type === 'string' && one.format === 'decimal') ? [`${inside}${name}`] : one.type === 'object' && inside === '' ? amountsIn(one, `${name}.`) : []))
+
+const SAID_ONCE: ReadonlySet<string> = new Set(['currency', 'smallest_unit', 'long_number', 'longest_number'])
 /** The notes about an answer without those that the draft of its object says already about the same field. */
 const newBeside = (record: ApiRecord | undefined, notes: readonly Note[]): Note[] =>
-  notes.filter(({ code, field: at }) => !record?.notes.some((one) => one.code === code && one.field === at.split('.').at(-1)) || (code !== 'currency' && code !== 'longest_number' && code !== 'long_number'))
+  notes.filter(({ code, field: at }) => !record?.notes.some((one) => one.code === code && one.field === at.split('.').at(-1)) || !SAID_ONCE.has(code))
 
 const cleanDescription = (text: string | undefined): string | undefined => (text === undefined || speaksToModel(text) ? undefined : text)
 

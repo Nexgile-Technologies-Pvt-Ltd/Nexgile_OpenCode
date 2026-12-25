@@ -76,7 +76,8 @@ export function operationsOf({ root }: ApiFile): OperationList {
         method,
         path,
         name,
-        title: summary !== undefined && !speaksToModel(summary) ? summary : titleOf(name !== null && wordsOf(name).length > 0 ? name : own),
+        // Some files write a name there, `RefundPayment`, and not words.
+        title: summary !== undefined && !speaksToModel(summary) ? (/^\w+$/.test(summary) && wordsOf(summary).length > 1 ? titleOf(summary) : summary) : titleOf(name !== null && wordsOf(name).length > 0 ? name : own),
         group: cleanLine(listOf(field(raw, 'tags')).find((tag) => typeof tag === 'string'), 100) ?? partsOf(path).find((part) => !isParameter(part) && !IN_FRONT.test(part)) ?? '/',
         becomes: method === 'GET' || method === 'HEAD' ? 'read' : method === 'OPTIONS' || method === 'TRACE' ? null : 'action',
         deprecated: field(raw, 'deprecated') === true,

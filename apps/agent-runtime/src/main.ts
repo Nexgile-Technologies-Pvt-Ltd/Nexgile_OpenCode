@@ -6,7 +6,7 @@
  *     bun run src/main.ts check      reads the settings and says everything that is wrong with them
  *     bun run src/main.ts migrate    brings the tables of the database up to date, with the login of its owner
  *     bun run src/main.ts record     checks and exports the record, and deletes the personal data of a case (record-command.ts)
- *     bun run src/main.ts draft-map  drafts the business map from a SQL database (draft-map.ts). It needs no settings and no Runtime
+ *     bun run src/main.ts draft-map  drafts the business map from a SQL database or the OpenAPI file of a service (draft-map.ts). It needs no settings and no Runtime
  *     bun run src/main.ts version    prints the version
  *
  * The others take `--settings <file>`, or the file that NEXGILE_AGENTS_SETTINGS names, or /etc/nexgile-agents/runtime.yaml. It ends with 2 when a

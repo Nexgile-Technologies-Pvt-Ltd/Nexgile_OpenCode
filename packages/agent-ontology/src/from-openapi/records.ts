@@ -27,8 +27,10 @@ export interface Records {
 
 const PAGE_FIELDS = /^(?:content|data|elements|entries|items|list|records|results?|rows|value|values)$/i
 const ONE_FIELDS = /^(?:data|item|record|result)$/i
+/** Fields beside the record: errors, the next page, how many there are. */
+const AROUND = /^_?(?:count|cursor|errors?|has_?(?:more|next)|links|meta|next(?:_?(?:cursor|link|page|page_?token|token|url))?|object|ok|page|pagination|paging|per_?page|prev(?:ious)?|request_?id|self|size|success|total(?:_?(?:count|items|pages|size))?|warnings?)$/i
 /** What programs put behind the name of a thing. */
-const ENDINGS = /(?:[\s_.-]*(?:Dto|DTO|Entity|Model|Out|Output|Read|Representation|Resource|Response|Result|Schema|View))+$/
+const ENDINGS = /(?:[\s_.-]*(?:Bean|Dto|DTO|Json|Entity|Model|Out|Output|Read|Representation|Resource|Response|Result|Schema|View))+$/
 const KEY_NAMES = ['id', 'uuid', 'guid', '_id', 'key', 'number', 'code', 'slug', 'uid', 'reference']
 
 /** The name of a schema without what programs add: `io.k8s.api.core.v1.Pod` is "Pod", `InvoiceResponse` is "Invoice". */
@@ -56,11 +58,12 @@ function recordIn(shapes: Shapes, answer: Value | undefined): Found | null {
   if (!properties) return null
   const names = Object.keys(properties)
   if (names.some((name) => KEY_NAMES.includes(name))) return { value: answer!, name: whole.name, many: false }
-  const inside = names.map((name) => ({ name, flat: shapes.flat(properties[name]) })).filter(({ flat }) => flat !== null)
+  // `{ "refund": …, "errors": … }`: what stands around the record says how the call went, and not what it gave.
+  const inside = names.filter((name) => !AROUND.test(name)).map((name) => ({ name, flat: shapes.flat(properties[name]) })).filter(({ flat }) => flat !== null)
   const lists = inside.filter(({ flat }) => field(flat!.schema, 'items') !== undefined).map(({ name, flat }) => ({ name, items: field(flat!.schema, 'items')!, inner: shapes.flat(field(flat!.schema, 'items')) })).filter(({ inner }) => inner && field(inner.schema, 'properties') !== undefined)
   const list = lists.find(({ name }) => PAGE_FIELDS.test(name)) ?? (lists.length === 1 && names.length <= 8 ? lists[0] : undefined)
   if (list) return { value: list.items, name: list.inner!.name, many: true }
-  const one = names.length <= 4 ? inside.find(({ name, flat }) => ONE_FIELDS.test(name) && field(flat!.schema, 'properties') !== undefined) : undefined
+  const one = names.length <= 4 || inside.length === 1 ? inside.find(({ name, flat }) => (ONE_FIELDS.test(name) || inside.length === 1) && field(flat!.schema, 'properties') !== undefined) : undefined
   if (one) return { value: properties[one.name]!, name: one.flat!.name, many: false }
   return { value: answer!, name: whole.name, many: false }
 }

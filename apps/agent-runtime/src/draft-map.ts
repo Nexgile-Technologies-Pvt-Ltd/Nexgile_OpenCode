@@ -1,22 +1,22 @@
 /**
  * Drafts the business map from a SQL database (ONT-2): objects, links and what only a person can answer, as a file that `mergeDrafts` can
- * meet again. Nothing is approved here, and the database is only read. docs/agents/business-map.md is the guide.
+ * meet again. Nothing is approved here, and the database is only read. docs/agents/business-map.md is the guide. With `--openapi`, the
+ * drafts come from the description of a service (ONT-3, draft-map-openapi.ts).
  *
  *     draft-map --database ORDERS_DATABASE_URL                                   which tables there are, and what a draft would cost
  *     draft-map --database ORDERS_DATABASE_URL --tables 'sales.*' --out map.json
  */
-import { chmodSync, existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { parseArgs } from 'node:util'
 import { parse as parseYaml } from 'yaml'
-import { z } from 'zod'
-import { ENTRY_KINDS } from '@nexgile/agent-ontology'
-import { EMPTY_MAP, type BusinessMap } from '@nexgile/agent-ontology/entry'
 import { ConnectionLost, SqlFailed, draftFromDatabase, emptyProgress, estimateDraft, placeDrafts, placeOf, type DraftModel, type DraftProgress, type DraftStep, type ModelPrice, type TableListing } from '@nexgile/agent-ontology/from-sql'
 import { systemClock } from '@nexgile/agent-runtime/clock'
 import { openNetwork, networkSettings } from '@nexgile/agent-runtime/http'
 import { createModelClient, listedModel, localSecrets, readModelSettings } from '@nexgile/agent-runtime/models'
 import { DraftModelFailed, WrongAddress, draftModel, openDatabase, type OpenedDatabase } from '@nexgile/agent-runtime/sql-reader'
+import { count, number, readMap, sayReport, WrongCall, writeWhole } from './draft-map-file.ts'
+import { draftMapFromOpenApi, OPENAPI_USAGE } from './draft-map-openapi.ts'
 import type { Output } from './main.ts'
 
 const USAGE = `Usage: draft-map --database <variable> [--tables <pattern>]... [--out <file>]
@@ -28,24 +28,17 @@ const USAGE = `Usage: draft-map --database <variable> [--tables <pattern>]... [-
   --example-values       Also read different values of columns that look like a list of choices. Off without it
   --models <file>        Ask a model for titles and meanings: a file with "models:" as in docs/agents/models.md
   --area <id>            The area in that file whose model "main" is asked
-  --yes                  Start, although a model costs money`
+  --yes                  Start, although a model costs money
+${OPENAPI_USAGE}`
 
 /** What was read before a break is used again for this long. After it, the database may have changed. */
 const GOES_ON_FOR_MS = 24 * 3_600_000
 const WRITE_EVERY_MS = 5_000
 const BY = { kind: 'program', name: 'draft-map' } as const
 
-/** A mistake of the person who called it: one sentence, and the exit code 2. */
-class WrongCall extends Error {}
-
-const mapFile = z.object({
-  entries: z.array(z.object({ kind: z.enum(ENTRY_KINDS), content: z.looseObject({ id: z.string() }), state: z.string(), writtenBy: z.looseObject({ kind: z.string() }), writtenAt: z.string() }).loose()),
-  removed: z.array(z.looseObject({ kind: z.enum(ENTRY_KINDS), id: z.string() })),
-})
-
 export async function draftMap(args: string[], output: Output, env: Record<string, string | undefined>, signal?: AbortSignal): Promise<number> {
   try {
-    return await run(args, output, env, signal)
+    return args.some((arg) => arg.split('=')[0] === '--openapi') ? await draftMapFromOpenApi(args, output) : await run(args, output, env, signal)
   } catch (error) {
     if (error instanceof WrongCall) { output.err(error.message); return 2 }
     // What the database says can name the account, and never the password or the address
@@ -101,7 +94,7 @@ async function run(args: string[], output: Output, env: Record<string, string | 
     const links = drafts.links
     const guessed = links.filter((link) => link.how !== 'key').length
     output.out(`Found: ${count(drafts.tables.length, 'object')} and ${count(links.length, 'link')}. The database declares ${links.length - guessed} of the links, and ${guessed} are guesses.`)
-    for (const [what, report] of [['Objects', placed.objects], ['Links', placed.links]] as const) output.out(`${what}: ${report.added.length} new, ${report.updated.length} changed, ${report.unchanged.length} as before, ${report.proposed.length} proposed beside what a person wrote, ${report.stayRemoved.length} stay removed.`)
+    for (const [what, report] of [['Objects', placed.objects], ['Links', placed.links]] as const) output.out(`${what}: ${sayReport(report)}`)
     const questions = placed.map.entries.flatMap((entry) => entry.open ?? []).filter((point) => point.kind === 'question')
     if (questions.length + placed.questions.length > 0) {
       output.out(`${count(questions.length + placed.questions.length, 'question')} for a person:`)
@@ -203,17 +196,6 @@ async function openModel(path: string, area: string, env: Record<string, string 
   return { model: draftModel(client, area, signal), name: choice.model, price: prices ? { input: prices.input, output: prices.output, currency: 'USD' } : null }
 }
 
-function readMap(path: string): BusinessMap {
-  if (!existsSync(path)) return EMPTY_MAP
-  try {
-    const value: unknown = JSON.parse(readFileSync(path, 'utf8'))
-    mapFile.parse(value)
-    return value as BusinessMap
-  } catch {
-    throw new WrongCall(`${path} is there and is no business map. It was not changed. Name another file with --out.`)
-  }
-}
-
 interface Reading {
   path: string
   progress: DraftProgress
@@ -244,18 +226,6 @@ function openProgress(path: string, about: { database: string; exampleValues: bo
   return { path, progress, write, save: () => { if (Date.now() - written >= WRITE_EVERY_MS) write() }, remove: () => rmSync(path, { force: true }) }
 }
 
-function writeWhole(path: string, text: string): void {
-  const beside = `${path}.${process.pid}.tmp`
-  try {
-    writeFileSync(beside, text, { mode: 0o600 })
-    chmodSync(beside, 0o600)
-    renameSync(beside, path)
-  } catch (error) {
-    rmSync(beside, { force: true })
-    throw new WrongCall(`${path} cannot be written (${(error as { code?: string }).code ?? 'unknown'}).`)
-  }
-}
-
 const STEPS: Record<DraftStep, string> = { describe: 'Reading the tables', examples: 'Reading example values', keys: 'Looking for keys', matches: 'Comparing values', search: 'Looking for values in other tables', model: 'Asking the model' }
 /** One line for each step, and one more every ten seconds. */
 function steps(output: Output): (step: DraftStep, done: number, of: number) => void {
@@ -268,6 +238,3 @@ function steps(output: Output): (step: DraftStep, done: number, of: number) => v
     output.out(`${STEPS[step]}: ${number(done)} of ${number(of)}`)
   }
 }
-
-const number = (value: number): string => value.toLocaleString('en-US')
-const count = (value: number, word: string): string => `${number(value)} ${word}${value === 1 ? '' : 's'}`

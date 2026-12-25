@@ -2,13 +2,13 @@
 import type { OpenPoint, Risk } from '../entry/index.ts'
 import type { CallNote } from './operations.ts'
 import type { Note, NoteCode } from './shapes.ts'
-import { sayNames } from './words.ts'
+import { agree, sayNames } from './words.ts'
 
 /** Left out by these, so a call that needs the field cannot be made. */
 const LEFT_OUT: ReadonlySet<NoteCode> = new Set(['circle', 'no_names', 'bad_name', 'too_deep', 'too_many', 'missing_part', 'file', 'longest_number'])
 
 /** `is` for one field, and `are` for several. */
-const be = (notes: readonly Note[], one: string, several: string): string => (new Set(notes.map(({ field }) => field)).size > 1 ? several : one)
+const be = (notes: readonly Note[], one: string, several: string): string => agree([...new Set(notes.map(({ field }) => field))], one, several)
 
 const SENTENCES: Record<NoteCode, (names: string, notes: readonly Note[]) => string> = {
   circle: (names, notes) => `${names} would hold the same shape inside itself again. The draft leaves ${be(notes, 'it', 'them')} out.`,
@@ -25,6 +25,7 @@ const SENTENCES: Record<NoteCode, (names: string, notes: readonly Note[]) => str
   long_number: (names) => `${names} can have up to 19 digits. A program holds at most 15 of a whole number exactly, and refuses a longer one. Ask whether such numbers happen, and take the field out if they do.`,
   longest_number: (names, notes) => `${names} ${be(notes, 'is a whole number', 'are whole numbers')} with more than 15 digits, which a program does not hold exactly. The draft leaves ${be(notes, 'it', 'them')} out, so that no wrong number gets through.`,
   currency: (names, notes) => `${names} ${be(notes, 'is', 'are')} money, in the currency that stands in ${sayNames([...new Set(notes.map(({ more }) => more ?? ''))])}.`,
+  smallest_unit: (names, notes) => `${names} ${be(notes, 'is a whole number', 'are whole numbers')} beside a currency. Many services count the smallest unit there: 1050 is 10.50. Is it so here? A limit in money and a text for a person would be wrong a hundred times.`,
   orders: (names) => `The description of ${names} speaks to a model instead of a developer. The draft leaves this text out. Read it in the file, and ask where it comes from.`,
 }
 
@@ -38,9 +39,10 @@ export function pointsOfNotes(notes: readonly Note[], field: 'input' | 'output' 
     const says = names.every((name) => name === '') ? whole : sayNames(names.filter((name) => name !== ''))
     const sentence = SENTENCES[code](says, all)
     const stuck = field === 'input' && LEFT_OUT.has(code) && all.some((note) => note.needed)
-    const risk: Risk = code === 'orders' ? 'high' : stuck || (field === 'input' && (code === 'several_shapes' || code === 'one_of_them')) ? 'middle' : 'low'
+    const risk: Risk = code === 'orders' ? 'high' : stuck || (field === 'input' && (code === 'several_shapes' || code === 'one_of_them' || code === 'smallest_unit')) ? 'middle' : 'low'
     const text = `${sentence[0] === '`' ? sentence : sentence[0]!.toUpperCase() + sentence.slice(1)}${stuck ? ' The service needs it, so add it before anybody uses this.' : ''}`
     if (code === 'currency') return { kind: 'guess', code, field, risk, text, value: Object.fromEntries(all.map((note) => [note.field, note.more ?? ''])), reason: 'The two fields stand side by side, and the names say it.' }
+    if (code === 'smallest_unit') return { kind: 'question', code, field, risk, text }
     if (code === 'several_kinds') return { kind: 'guess', code, field, risk, text, reason: 'The simplest kind can be read and written without knowing more.' }
     return { kind: 'warning', code, field, risk, text }
   })
@@ -50,8 +52,8 @@ export function pointOfCall(note: CallNote): OpenPoint {
   const warning = (field: string, risk: Risk, text: string): OpenPoint => ({ kind: 'warning', code: note.code, field, risk, text })
   switch (note.code) {
     case 'parameter_missing': return warning('input', 'middle', `One of its parameters is not described in this file: ${note.text}`)
-    case 'not_in_address': return warning('input', note.needed ? 'middle' : 'low', `${sayNames(note.names)} is a list or a group in the address of the call, which the draft cannot write.${note.needed ? ' The service needs it.' : ' The draft leaves it out.'}`)
-    case 'header': return warning('call.headers', note.needed ? 'middle' : 'low', `The service ${note.needed ? 'needs' : 'knows'} the header ${sayNames(note.names)}. A header has a fixed value here: write it into \`call.headers\`${note.needed ? '' : ' if you want it'}.`)
+    case 'not_in_address': return warning('input', note.needed ? 'middle' : 'low', `${sayNames(note.names)} ${agree(note.names, 'is a list or a group', 'are lists or groups')} in the address of the call, which the draft cannot write.${note.needed ? ' The service needs' : ' The draft leaves'} ${agree(note.names, 'it', 'them')}${note.needed ? '' : ' out'}.`)
+    case 'header': return warning('call.headers', note.needed ? 'middle' : 'low', `The service ${note.needed ? 'needs' : 'knows'} the header ${sayNames(note.names)}. A header has a fixed value here: write ${agree(note.names, 'it', 'them')} into \`call.headers\`${note.needed ? '' : ` if you want ${agree(note.names, 'it', 'them')}`}.`)
     case 'cookie': return warning('call', 'middle', `The service needs the cookie ${sayNames(note.names)}. A call cannot send one.`)
     case 'body_unknown': return { kind: 'question', code: note.code, field: 'input', risk: note.needed ? 'middle' : 'low', text: 'Which fields are sent? The file does not name them.' }
     case 'body_ignored': return warning('input', 'middle', 'The file describes something that is sent with this read. A read only has an address, so the draft leaves it out.')
@@ -59,6 +61,6 @@ export function pointOfCall(note: CallNote): OpenPoint {
     case 'answer_unknown': return { kind: 'question', code: note.code, field: 'output', risk: 'middle', text: 'What comes back? The file does not name the fields of the answer, and a read has to say them.' }
     case 'answer_is_no_group': return warning('output', 'low', 'The answer is a list or a single value. The answer of an action is a group of fields, so the draft leaves it out.')
     case 'later': return { kind: 'question', code: note.code, field: 'check.late', risk: 'middle', text: 'The service answers "accepted" and does the work later. After what time is it done for certain?' }
-    case 'renamed': return warning('input', 'low', `${sayNames(note.names)} has another name here, because a field cannot be called so, or because two inputs would have the same name. The service gets the right one.`)
+    case 'renamed': return warning('input', 'low', `${sayNames(note.names)} ${agree(note.names, 'has another name', 'have other names')} here, because a field cannot be called so, or because two inputs would have the same name. The service gets the right one.`)
   }
 }

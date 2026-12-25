@@ -36,6 +36,8 @@ export type NoteCode =
   | 'longest_number'
   /** An amount beside a field that names a currency. */
   | 'currency'
+  /** A whole number beside a currency, which may count cents. */
+  | 'smallest_unit'
   /** Its description speaks to a model. */
   | 'orders'
 
@@ -74,7 +76,7 @@ const SAY_KIND: Record<Kind, string> = { text: 'a text', integer: 'a whole numbe
 
 /** Words in the name of a field that holds money. */
 const MONEY_WORDS = new Set(['amount', 'balance', 'charge', 'cost', 'credit', 'debit', 'discount', 'due', 'fee', 'gross', 'net', 'paid', 'payment', 'price', 'refund', 'refundable', 'refunded', 'subtotal', 'sum', 'tax', 'total'])
-const MONEY_UNITS = new Set(['cent', 'cents', 'eur', 'minor', 'usd', 'units', 'value'])
+const MONEY_UNITS = new Set(['cent', 'cents', 'eur', 'minor', 'money', 'usd', 'units', 'value'])
 /** `totalAmount`, `price` and `amount_in_cents`, but not `paymentTerms` or `amountType`. */
 export function isMoneyName(name: string): boolean {
   const words = wordsOf(name)
@@ -349,9 +351,12 @@ class Walk {
     const currency = CURRENCY_NAMES.find((name) => Object.hasOwn(properties, name) && properties[name]!.type === 'string')
     if (currency === undefined) return
     for (const [name, schema] of Object.entries(properties)) {
-      if (schema.type !== 'string' || schema.format !== 'decimal' || !isMoneyName(name)) continue
+      if (!isMoneyName(name)) continue
+      const place = { field: at.field === '' ? name : `${at.field}.${name}`, needed: false }
+      if (schema.type === 'integer') this.note('smallest_unit', place, currency)
+      if (schema.type !== 'string' || schema.format !== 'decimal') continue
       properties[name] = { ...schema, currency_field: currency }
-      this.note('currency', { field: at.field === '' ? name : `${at.field}.${name}`, needed: false }, currency)
+      this.note('currency', place, currency)
     }
   }
 

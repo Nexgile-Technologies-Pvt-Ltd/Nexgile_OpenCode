@@ -30,7 +30,7 @@ export function wordsOf(name: string): string[] {
 }
 
 /** Names of things in services that follow no rule. */
-const ONE_OF: Readonly<Record<string, string>> = { aliases: 'alias', children: 'child', cookies: 'cookie', movies: 'movie', people: 'person', statuses: 'status' }
+const ONE_OF: Readonly<Record<string, string>> = { aliases: 'alias', caches: 'cache', children: 'child', cookies: 'cookie', movies: 'movie', people: 'person', statuses: 'status' }
 
 /** One of several, for English names: `invoices` is `invoice`, `addresses` is `address`, `status` stays. */
 export function singular(word: string): string {
@@ -38,7 +38,7 @@ export function singular(word: string): string {
   if (known !== undefined && Object.hasOwn(ONE_OF, word.toLowerCase())) return known
   if (/(ss|us|is|news|series)$/i.test(word) || word.length < 4) return word
   if (/ies$/i.test(word)) return `${word.slice(0, -3)}y`
-  if (/(ch|sh|x|ss|z)es$/i.test(word)) return word.slice(0, -2)
+  if (/(ch|sh|x|ss|zz)es$/i.test(word)) return word.slice(0, -2)
   return /s$/i.test(word) ? word.slice(0, -1) : word
 }
 
@@ -55,6 +55,9 @@ export function inputName(name: string, taken: ReadonlySet<string>): string {
   if (!taken.has(wanted)) return wanted
   for (let number = 2; ; number++) if (!taken.has(`${wanted}_${number}`)) return `${wanted}_${number}`
 }
+
+/** `is` for one, and `are` for several. */
+export const agree = (names: readonly unknown[], one: string, several: string): string => (names.length > 1 ? several : one)
 
 /** Several names for a sentence: `a, b and c`, and "and 12 more" when there are many. */
 export function sayNames(names: readonly string[], most = 8): string {
