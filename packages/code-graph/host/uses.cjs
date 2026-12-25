@@ -18,7 +18,8 @@
  *
  * A class that stands for a table (`[Table("orders")]`, `@Table(name = "orders")`, `@TableName("orders")`,
  * `@Entity('orders')`, `__tablename__ = "orders"`) uses it, and what uses the class does through it. The engine keeps
- * that a class has such a mark and on which line, not what it says: the line is read.
+ * that a class has such a mark and on which line, not what it says: the line is read. The classes of Entity Framework seldom
+ * have one: `entity-framework.cjs` says which table is whose, and who reads and changes it.
  *
  * A topic or a queue that messages go through is a thing too. It is in no file, so it is answered without one.
  *
@@ -36,6 +37,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { SYSTEM_CARD, dataFiles } = require('./data-files.cjs')
 const { tableNameOf } = require('./entities.cjs')
+const { entityFramework } = require('./entity-framework.cjs')
 const { messages } = require('./messages.cjs')
 const { openCalls } = require('./open-calls.cjs')
 
@@ -297,14 +299,17 @@ function reader({ graph, db }, view, hiddenFiles) {
       if (![mapped.name, name].includes(wanted) || !seen(graph.getNode(mapped.source))) continue
       // Who asks for the class `Limit` does not mean the table `limit`
       if (mapped.byName && text !== lower(text)) continue
+      // `Orders` of a context is its table already
+      if (mapped.byName && declared.some(thing => thing.nodes.some(node => mapped.sets?.includes(node.id)))) continue
       const isIt = other => other === name || other === mapped.name || (!mapped.schema && other.endsWith(`.${mapped.name}`))
       if (declared.some(thing => ['table', 'view'].includes(what(thing.first)) && isIt(plain(thing.first.qualifiedName))) || [...refs.keys()].some(isIt)) continue
-      refs.set(name, [{ name }])
+      refs.set(name, [{ name: mapped.written ?? name }])
     }
     return [...declared, ...[...refs.values()].map(list => ({ name: list[0].name, first: null, nodes: [], refs: list.filter(ref => ref.source) }))]
   }
 
   let classesRead = null
+  let framework = null
   /** The classes that stand for a table, each with the table it names. Read once, within bounds. */
   const mappedClasses = () => {
     if (classesRead) return classesRead
@@ -346,13 +351,28 @@ function reader({ graph, db }, view, hiddenFiles) {
     for (const node of nodesOf(left.keys())) {
       if (node.kind === 'class') classesRead.push({ source: node.id, line: left.get(node.id), name: tableNameOf(node.name), schema: null, byName: true })
     }
+    framework = entityFramework({ graph, db, seen, linesOf })
+    classesRead.push(...framework.mappedClasses(named))
     return classesRead
   }
-  /** What names `thing`, a table or a view, by a class that stands for it. */
+  /** What Entity Framework keeps, for the columns of a table and who changes it. */
+  const ofFramework = () => (mappedClasses(), framework)
+  /** `DbSet<Order> Orders` */
+  const isSet = node => node.language === 'csharp' && /\bI?DbSet</.test(node.signature ?? '')
+  /** What names `thing`, a table or a view, by a class that stands for it; and what reads and changes the table of a set (`DbSet<Order> Orders`). */
   const standFor = thing => {
+    if (thing.first && isSet(thing.first)) return ofFramework().linksToSet(thing.first)
     if (thing.first && !['table', 'view'].includes(what(thing.first))) return []
     const [name, schema] = plain(thing.first?.qualifiedName ?? thing.name).split('.').reverse()
-    return mappedClasses().filter(mapped => mapped.name === name && (!mapped.schema || !schema || mapped.schema === schema)).map(mapped => ({ source: mapped.source, kind: 'stands_for', line: mapped.line }))
+    return mappedClasses().filter(mapped => mapped.name === name && (!mapped.schema || !schema || mapped.schema === schema))
+      .flatMap(mapped => [{ source: mapped.source, kind: 'stands_for', line: mapped.line }, ...(mapped.links?.() ?? [])])
+  }
+
+  /** The same for who asks by a name: links to the table that a class of the code stands for, or to that of the sets among `nodes`. */
+  const tableLinks = (text, nodes) => {
+    const wanted = plain(text)
+    const tables = mappedClasses().filter(({ name, schema, byName }) => [name, `${schema}.${name}`].includes(wanted) && !(byName && text !== lower(text)))
+    return [...tables.flatMap(({ name, schema }) => standFor({ name: schema ? `${schema}.${name}` : name, first: null })), ...nodes.filter(isSet).flatMap(node => ofFramework().linksToSet(node))]
   }
 
   /** Who sends to a topic and who receives from it: the engine leaves these links out of those it gives of code. */
@@ -595,7 +615,7 @@ function reader({ graph, db }, view, hiddenFiles) {
     }))
   }
 
-  return { graph, db, hiddenFiles: hidden, files, seen, readLines, mappedClasses, things, thingOf, holders, withParts, matchOf, listed, usesNow, pick, usersOf, naming, said }
+  return { graph, db, hiddenFiles: hidden, files, seen, readLines, mappedClasses, ofFramework, tableLinks, things, thingOf, holders, withParts, matchOf, listed, usesNow, pick, usersOf, naming, said }
 }
 
 /** Code that calls something of the thing's name without a link, as rows: each once, and none that is a use already. */

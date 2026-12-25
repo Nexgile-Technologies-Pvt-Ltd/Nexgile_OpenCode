@@ -46,6 +46,17 @@ Java and Kotlin, `@TableName("orders")` of MyBatis-Plus, `@Entity('orders')` of 
 Python. A class with `@Entity` of Java or Kotlin whose mark names no table stands for the one that Hibernate makes of its name:
 `PriceConfig` for `price_config`. The code that works with the class follows as a use through it.
 
+**Entity Framework** (EF Core and EF 6) needs no mark. The class of a table is the one that `ToTable("orders")` is said for, in a
+configuration of the class or in the context, with a schema of its own or that of `HasDefaultSchema`. Without `ToTable` it is what the
+model's snapshot beside the migrations says, else the name of the set (`DbSet<Order> Orders`). The answer says who reads and who
+changes the table, for the table's name and for the set's:
+
+- `context.Orders.Where(…)` reads it; `Add`, `Update`, `Remove`, `ExecuteUpdate` and `ExecuteDelete` change it;
+- a routine that reads an object, sets a value of it or calls one of its methods, and saves (`SaveChanges`) changes it too, and so does
+  `context.Remove(order)` after the read;
+- an object that is changed far from where it is read and saved is not seen as a change of the table. Look at what uses the class;
+- `context.Set<Order>()`, `context.Add(order)` alone, and a name that is put together when the program runs are not found.
+
 A Java system with **MyBatis** or iBATIS keeps its SQL in XML files, or in annotations such as `@Select("…")`. Each statement is
 listed as code that changes or reads the table, at the line that names it, and the Java that runs the statement follows as a use
 through it. A fragment (`<include>`) counts for the statement that includes it, for a column too, and so does every branch of

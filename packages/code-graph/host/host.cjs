@@ -43,7 +43,7 @@ const { findPackageSources } = require('./packages.cjs')
 const { reachOf } = require('./reach.cjs')
 const { settingsOf } = require('./settings.cjs')
 const { unusedOf } = require('./unused.cjs')
-const { isTest, usesOf } = require('./uses.cjs')
+const { isTest, reader, usesOf } = require('./uses.cjs')
 const { leaveOutWrittenByTools } = require('./written-by-tools.cjs')
 
 const ENGINE = '@nexgile-technologies-pvt-ltd/nxgraph'
@@ -395,7 +395,13 @@ function dataLinks(findAllSymbols) {
    * What `symbol` names, and how the code writes it: SQL, PL/SQL and COBOL do not tell upper from lower case, the
    * engine's lookup does. With several spellings nothing is chosen: the engine then suggests them.
    */
-  const lookUp = ({ graph, db }, symbol) => {
+  const lookUp = (entry, symbol) => {
+    const found = spelledSo(entry, symbol)
+    return { ...found, tables: tablesOf(entry).tableLinks(symbol, found.nodes) }
+  }
+  /** The tables that classes stand for, which no SQL has to name. */
+  const tablesOf = entry => (entry.reader ??= reader(entry, entry.view))
+  const spelledSo = ({ graph, db }, symbol) => {
     const nodes = findAllSymbols(graph, symbol).nodes
     if (nodes.length > 0) return { name: symbol, nodes, refs: [] }
     const spelled = new Set()
@@ -425,7 +431,7 @@ function dataLinks(findAllSymbols) {
   }
 
   /** One row for each piece of code and what it uses: `node` or, when it is not declared here, `name`. */
-  const linksOf = ({ graph, db }, { nodes, refs }, direction) => {
+  const linksOf = ({ graph, db }, { nodes, refs, tables = [] }, direction) => {
     const own = new Set(nodes.map(node => node.id))
     const rows = new Map()
     const add = (key, row, kind) => {
@@ -434,7 +440,7 @@ function dataLinks(findAllSymbols) {
       rows.set(key, held)
     }
     if (direction === 'incoming') {
-      const links = [...graph.getIncomingEdgesTo([...own], DATA_LINKS), ...refs]
+      const links = [...graph.getIncomingEdgesTo([...own], DATA_LINKS), ...refs, ...tables]
       for (const { source, kind, line } of links) {
         const node = graph.getNode(source)
         // Shown where it reads, not where it starts, and with the package or program it is a part of
@@ -485,7 +491,7 @@ function dataLinks(findAllSymbols) {
     const title = direction === 'incoming' ? `What reads, writes or runs ${found.name}` : `What ${found.name} reads, writes or runs`
     const shown = rows.slice(offset, offset + limit).map(({ node, name, file, line, from, kinds }) => {
       const what = node ? `${node.name} (${node.kind}) - ${node.filePath}` : `${name} (not declared in this repository) - ${file}`
-      return `- ${what}${line ? `:${line}` : ''} — via ${[...kinds].join(', ')}${from ? `, in ${from.name}` : ''}`
+      return `- ${what}${line ? `:${line}` : ''} — via ${[...kinds].map(kind => ({ stands_for: 'standing for it', references: 'naming it' })[kind] ?? kind).join(', ')}${from ? `, in ${from.name}` : ''}`
     })
     const cut = shown.length < rows.length ? `\n\n> Showing ${shown.length} of ${rows.length}${offset ? `, after the first ${offset}` : ''}; pass \`limit\` (up to 100) or \`offset\` for the others.` : ''
     return `**${title} (${rows.length} found)**\n\n${shown.join('\n')}${cut}`
@@ -545,7 +551,7 @@ function serve() {
       for (const [other, held] of open) if (path.dirname(held.database) === store && held.database !== database) close(other)
       const connection = DatabaseConnection.open(database, { readOnly: true })
       const graph = NxGraph.fromReadOnly(connection, view, { mode: 'shared', readOnly: true })
-      entry = { graph, db: connection.getDb(), handler: new ToolHandler(graph), database }
+      entry = { graph, db: connection.getDb(), handler: new ToolHandler(graph), database, view }
     }
     open.set(key, entry)
     while (open.size > MAX_OPEN) close(open.keys().next().value)

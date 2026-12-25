@@ -5,7 +5,7 @@
  * A table is one when code reads it and none writes it, or when its name (`T_LIMITS`, `tax_rates`) or its columns (a key
  * and a value; a limit or a rate with the day from which it holds) say so. What a script of the database writes outside of
  * any routine is what the table was filled with, not code that writes it. A class of Java that Hibernate keeps a table for
- * is read with its repositories (`entities.cjs`). Tables of what the business does are left out:
+ * is read with its repositories (`entities.cjs`), one of C# with the sets of Entity Framework (`entity-framework.cjs`). Tables of what the business does are left out:
  * those with a column for whose they are (`customer_id`), and logs, archives and the like. What belongs to the database
  * itself, such as Db2's `SYSIBM.SYSDUMMY1` and its catalogue, is nobody's table.
  *
@@ -41,7 +41,7 @@ const DATABASE_TABLE = /^(?:dual|sysdummy[0-9a-z]?|sys(?:objects|columns|indexes
 const isOfDatabase = name => OF_DATABASE.test(name) || DATABASE_TABLE.test(name.split('.').pop())
 
 function settingsOf(entry, view, args) {
-  const { graph, db, seen, said, mappedClasses, readLines } = reader(entry, view, args.hidden)
+  const { graph, db, seen, said, mappedClasses, ofFramework, readLines } = reader(entry, view, args.hidden)
 
   // Tables by the end of their name: one script may write `shop.t_limits`, and the code `T_LIMITS`
   const tables = new Map()
@@ -68,12 +68,15 @@ function settingsOf(entry, view, args) {
     if (isOfDatabase(plain(ref.name)) && !tables.has(plain(ref.name).split('.').pop())) continue
     tableOf(ref.name)?.links.push(ref)
   }
-  // Those that Hibernate and the like keep for a class: its repositories read and change them, and no SQL says so
+  // Those that Hibernate, Entity Framework and the like keep for a class: its repositories or sets read and change them, and no SQL says so
   const ofClasses = entities({ graph, db, seen, readLines })
   for (const mapped of mappedClasses()) {
     const node = graph.getNode(mapped.source)
-    if (node && seen(node) && !isTest(node.filePath)) tableOf(mapped.name)?.classes.push(node)
+    if (node && seen(node) && !isTest(node.filePath)) tableOf(mapped.written ?? mapped.name)?.classes.push(node)
   }
+
+  /** What reads the columns and users of a class's table, by its language. */
+  const readerOf = entity => (['java', 'kotlin'].includes(entity.language) ? ofClasses : entity.language === 'csharp' ? ofFramework() : null)
 
   const sources = graph.getNodesByIds([...new Set([...tables.values()].flatMap(table => table.links.map(link => link.source)))])
   const columnsOf = new Map()
@@ -107,7 +110,7 @@ function settingsOf(entry, view, args) {
     let isUnsure = false
     for (const entity of table.classes) {
       isTable = true
-      const users = ['java', 'kotlin'].includes(entity.language) ? ofClasses.usersOf(entity) : null
+      const users = readerOf(entity)?.usersOf(entity) ?? null
       if (!users?.known) isUnsure = true
       const nodes = graph.getNodesByIds((users ? [...users.reads, ...users.changes] : []).map(use => use.source))
       const isCode = use => seen(nodes.get(use.source)) && !isTest(nodes.get(use.source).filePath)
@@ -124,7 +127,7 @@ function settingsOf(entry, view, args) {
     const made = first ?? table.classes[0] ?? null
 
     const nodes = first ? (columnsOf.get(first.id) ?? []).sort((a, b) => a.startLine - b.startLine || a.startColumn - b.startColumn) : []
-    const columns = [...new Set(first ? nodes.map(node => node.name) : made ? ofClasses.columnsOf(made) : [])].slice(0, MAX_COLUMNS)
+    const columns = [...new Set(first ? nodes.map(node => node.name) : made ? readerOf(made)?.columnsOf(made) ?? [] : [])].slice(0, MAX_COLUMNS)
     const all = columns.map(words)
     const some = test => all.some(name => test.test(name))
     const name = words(table.name)
