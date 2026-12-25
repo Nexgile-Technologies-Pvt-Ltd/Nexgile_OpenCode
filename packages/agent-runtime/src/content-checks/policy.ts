@@ -1,5 +1,5 @@
 /**
- * What an area does with each kind in each place, and with the marks. Stored with the settings of the area; what is missing
+ * What an area does with each kind in each place, and with the marks. It stands in the settings of the area; what is missing
  * or not known gets the value of `DEFAULT_CONTENT_POLICY`, which is the careful one.
  */
 
@@ -45,11 +45,13 @@ export function parseContentPolicy(stored: unknown): ContentPolicy {
   }
 }
 
-/** What these checks do not do. An area sees it beside its settings, in these words. */
-export const CONTENT_CHECK_LIMITS: readonly string[] = [
-  'Text in pictures, scans, sound and video is not looked at. A text that holds a picture is noted in the record.',
-  'Names, postal addresses and dates of birth are not looked for: they have no shape that a rule can check.',
-  'A password without a known shape is not found.',
-  'A number that is spread over several fields of a system, or written in words, is not found.',
-  'The marks for hidden orders know the usual sentences in English, German and Spanish. Somebody who knows the rules can write around them. The limits, rules and approvals of an action hold in any case.',
-]
+/**
+ * What these checks do not do. An area reads it beside its settings, in its language (the Console has the sentences).
+ *
+ * - `pictures`: text in pictures, scans, sound and video. A text that holds a picture is noted in the record
+ * - `names`: names, postal addresses and dates of birth have no shape that a rule can check
+ * - `passwords`: one without a known shape
+ * - `spread`: a number that is spread over several fields of a system, or written in words
+ * - `other_orders`: the marks know the usual sentences in English, German and Spanish, and somebody who knows the rules can write around them
+ */
+export const CONTENT_CHECK_LIMITS = ['pictures', 'names', 'passwords', 'spread', 'other_orders'] as const

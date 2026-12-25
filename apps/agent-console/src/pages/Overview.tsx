@@ -3,6 +3,7 @@ import type { TextKey } from '../i18n/index.ts'
 import { useAnswer, useNow, useTexts } from '../state/console.tsx'
 import { Page } from '../ui/Page.tsx'
 import { clockIn } from '../ui/time.ts'
+import { ContentRules } from './ContentRules.tsx'
 import type { ConsolePageProps } from './index.ts'
 
 const ROLES: Record<string, { name: TextKey; does: TextKey }> = {
@@ -33,6 +34,7 @@ export function Overview({ area }: ConsolePageProps) {
         </dl>
       </section>
       {known.data && <p className="mt-6 text-label text-secondary">{t('overview.timeZone', { zone: known.data.timeZone, time: clockIn(language, now, known.data.timeZone) })}</p>}
+      {known.data && <ContentRules {...known.data.content} />}
     </Page>
   )
 }

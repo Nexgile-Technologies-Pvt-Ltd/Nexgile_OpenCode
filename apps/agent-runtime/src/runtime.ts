@@ -1,5 +1,5 @@
 /** What the routes and the parts of the program share. */
-import type { Clock } from '@nexgile/agent-runtime/contracts'
+import type { Clock, ContentChecks } from '@nexgile/agent-runtime/contracts'
 import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
 import type { PostgresApprovals, PostgresQuestions } from '@nexgile/agent-runtime/people'
 import type { CheckOptions, StoredRunRecord } from '@nexgile/agent-runtime/record'
@@ -21,6 +21,8 @@ export interface Runtime {
   /** What a run asks people for, and what they decide and answer. */
   readonly approvals: PostgresApprovals
   readonly questions: PostgresQuestions
+  /** Looks at every text before it goes on, with the rules of its area. */
+  readonly content: ContentChecks
   /** The company's sign-in service, and the part that asks it again about people who are signed in. */
   readonly signIn: { readonly service: SignInService; readonly checks: SessionChecks }
   readonly clock: Clock

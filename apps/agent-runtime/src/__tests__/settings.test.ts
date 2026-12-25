@@ -1,3 +1,4 @@
+import { DEFAULT_CONTENT_POLICY } from '@nexgile/agent-runtime/content-checks'
 import { describe, expect, test } from 'bun:test'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -86,6 +87,28 @@ describe('the record', () => {
     const both = (one: string, other: string) => but('  folder: ./objects', `  s3: ${bucket(one)}\nrecord:\n  copies:\n    s3: ${bucket(other)}`)
     expect(problems(both('a', 'a/'))).toMatchObject([{ field: 'record.copies' }])
     expect(problems(both('a', 'b'))).toEqual([])
+  })
+})
+
+describe('what happens with personal data in texts', () => {
+  const content = (yaml: string) => but('areas:\n  finance:\n', `areas:\n  finance:\n    content: ${yaml}\n`)
+
+  test('the careful rules hold, and an area changes single ones', () => {
+    expect(read(SOUND).areas.map((area) => area.content)).toEqual([DEFAULT_CONTENT_POLICY, DEFAULT_CONTENT_POLICY])
+    const [finance, sales] = read(content('{ places: { to_model: { email: hide }, to_system: { secret: refuse } }, marks: { coded_part: note }, outsideCheckFails: refuse }')).areas
+    expect([finance!.content.places.to_model.email, finance!.content.places.to_model.card, finance!.content.places.to_system.secret, finance!.content.places.input.email]).toEqual(['hide', 'hide', 'refuse', 'let_through'])
+    expect([finance!.content.marks.coded_part, finance!.content.marks.speaks_to_model, finance!.content.outsideCheckFails]).toEqual(['note', 'approval', 'refuse'])
+    expect(sales!.content).toEqual(DEFAULT_CONTENT_POLICY)
+  })
+
+  test.each([
+    ['a place that does not exist', '{ places: { to_models: { email: hide } } }', 'places.to_models', 'is not a setting'],
+    ['a kind that does not exist', '{ places: { to_model: { mail: hide } } }', 'places.to_model.mail', 'is not a setting'],
+    ['a rule that does not exist', '{ places: { to_model: { email: hidden-word } } }', 'places.to_model.email', 'Invalid option'],
+    ['a mark that refuses', '{ marks: { coded_part: refuse } }', 'marks.coded_part', 'Invalid option'],
+  ])('%s is a mistake, so that nobody believes in a rule that does not hold', (_, yaml, field, says) => {
+    expect(problems(content(yaml))).toMatchObject([{ field: `areas.finance.content.${field}`, line: expect.any(Number), message: expect.stringContaining(says) }])
+    expect(JSON.stringify(problems(content(yaml)))).not.toContain('hidden-word')
   })
 })
 

@@ -103,6 +103,7 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `areas.<id>` | at least one | A part of the company with its own agents, people, connections and limits. The id never changes; it has small letters, digits and `-` |
 | `areas.<id>.timeZone` | yes | Limits "per day" and schedules follow it |
 | `areas.<id>.recordDays` | no | How many days after the end of a run its record is deleted. Without it, records stay for ever |
+| `areas.<id>.content` | no | What happens with card numbers, email addresses, keys and hidden orders in texts ([content-checks.md](content-checks.md#what-an-area-chooses)). Without it, the careful values hold |
 | `areas.<id>.roles` | yes | Who has which role, by group or by email address. At least an administrator |
 
 An area that is taken out of the file is closed at the next start: nothing new starts in it, and its record stays. Several programs on one database must have the same settings.

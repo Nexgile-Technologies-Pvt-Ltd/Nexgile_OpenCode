@@ -32,16 +32,22 @@ hide a value.
 
 ## What an area chooses
 
-For each place and kind one of `let_through`, `hide`, `ask` (a person decides) and `refuse`. It is stored with the settings
-of the area under `content`. What is missing or not known gets the careful value of the table above:
+For each place and kind one of `let_through`, `hide`, `ask` (a person decides) and `refuse`. It stands under `content` in the
+settings of the area ([runtime.md](runtime.md#settings)). What is missing gets the careful value of the table above, and a word
+that is not known is a mistake in the settings: the Runtime says so and does not start.
 
-```json
-{
-  "places": { "to_model": { "email": "hide", "phone": "hide" }, "to_system": { "secret": "refuse" } },
-  "marks": { "coded_part": "note" },
-  "outsideCheckFails": "approval"
-}
+```yaml
+areas:
+  finance:
+    content:
+      places:
+        to_model: { email: hide, phone: hide }
+        to_system: { secret: refuse }
+      marks: { coded_part: note }
+      outsideCheckFails: approval
 ```
+
+Everybody with a role in the area sees on the first page of the Console what holds there.
 
 ## Signs
 
@@ -92,7 +98,7 @@ A reader of files that sees more than the text (white words in a PDF) hands its 
 
 ## What is not looked at
 
-An area sees these sentences beside its settings (`CONTENT_CHECK_LIMITS`):
+The Console shows an area these limits on its first page, beside what is looked for (`CONTENT_CHECK_LIMITS`):
 
 - Text in pictures, scans, sound and video. A text that holds a picture is noted in the record.
 - Names, postal addresses and dates of birth: they have no shape that a rule can check

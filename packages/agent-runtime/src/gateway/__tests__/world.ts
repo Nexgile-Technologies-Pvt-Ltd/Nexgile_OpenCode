@@ -4,7 +4,7 @@
  * writes down that it was asked, so that a test sees what ran and what did not.
  */
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
-import { createContentChecks, DEFAULT_CONTENT_POLICY, MemoryHiddenValues, type ContentPolicy } from '../../content-checks/index.ts'
+import { createContentChecks, DEFAULT_CONTENT_POLICY, storedHiddenValues, type ContentPolicy } from '../../content-checks/index.ts'
 import type { ActionRequest, ActionResult, Json, JsonObject, Observation, Observations, PolicyAnswer, PolicyQuestion, RunEvent, RunScope, Stop, StopQuestion, ToolCall, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
 import { inputDigest, PostgresLedger } from '../../ledger/index.ts'
 import { peopleWorld, type PeopleWorld } from '../../people/__tests__/world.ts'
@@ -149,7 +149,8 @@ export async function gatewayWorld(): Promise<GatewayWorld> {
       if (people.clock.at < time.getTime()) people.clock.at = time.getTime()
     },
   }
-  const record = new StoredRunRecord({ store: t.store, clock, keys: { current: 'test', keys: new Map([['test', new Uint8Array(32).fill(7)]]) } })
+  const keys = { current: 'test', keys: new Map([['test', new Uint8Array(32).fill(7)]]) }
+  const record = new StoredRunRecord({ store: t.store, clock, keys })
   const ledger = new PostgresLedger({ store: t.store, now: clock.now, onChange: attemptEvents(record, t.store) })
   const observations = new MadeUpObservations()
   const stored = new StoredFacts(t.store)
@@ -211,7 +212,7 @@ export async function gatewayWorld(): Promise<GatewayWorld> {
     }),
     stops: watched('stops', { covering: async (question: StopQuestion) => world.stop(question) }),
     policy: watched('policy', { decide: async (question: PolicyQuestion) => world.policy(question) }),
-    content: watched('content', createContentChecks({ values: new MemoryHiddenValues(), policyOf: () => world.content })),
+    content: watched('content', createContentChecks({ values: storedHiddenValues({ store: t.store, keys }), policyOf: () => world.content })),
     observations: watched('observations', observations),
     approvals: watched('approvals', people.approvals),
     ledger: watched('ledger', ledger),

@@ -7,6 +7,8 @@
  */
 import { readFileSync } from 'node:fs'
 import { dirname, isAbsolute, resolve } from 'node:path'
+import { parseContentPolicy, type ContentPolicy } from '@nexgile/agent-runtime/content-checks'
+import { CONTENT_KINDS, CONTENT_MARKS, CONTENT_PLACES, CONTENT_RULES } from '@nexgile/agent-runtime/contracts'
 import { readRuntimeKeys, type RuntimeKeys } from '@nexgile/agent-runtime/record'
 import { assertAreaId } from '@nexgile/agent-runtime/store'
 import { isMap, isScalar, LineCounter, parseDocument, type Document } from 'yaml'
@@ -27,6 +29,8 @@ export interface AreaSettings {
   timeZone: string
   /** For how many days after its end the record of a run stays. Null: for ever. */
   recordDays: number | null
+  /** What happens with personal data, keys and hidden orders in texts. */
+  content: ContentPolicy
   /** By role: one of the five of the Runtime, or a role that a package names. */
   roles: Record<string, RoleHolders>
 }
@@ -179,10 +183,21 @@ function schemas({ folder, env }: SettingsSource) {
     })
     .transform((v): ObjectSettings => (v.s3 ? { kind: 's3', ...v.s3 } : { kind: 'folder', folder: v.folder! }))
 
+  const partly = <K extends string, T extends z.ZodType>(names: readonly K[], value: T) => z.strictObject(Object.fromEntries(names.map((name) => [name, value.optional()])))
+  const content = z
+    .strictObject({
+      places: partly(CONTENT_PLACES, partly(CONTENT_KINDS, z.enum(CONTENT_RULES))).optional(),
+      marks: partly(CONTENT_MARKS, z.enum(['approval', 'note'])).optional(),
+      outsideCheckFails: z.enum(['approval', 'note', 'refuse']).optional(),
+    })
+    .nullish()
+    .transform(parseContentPolicy)
+
   const area = z.strictObject({
     name: text(200),
     timeZone: z.string().refine(isTimeZone, 'is not a time zone such as Europe/Berlin or UTC'),
     recordDays: z.int().min(1).max(36_500).nullish().transform((v) => v ?? null),
+    content,
     roles: z.record(z.string(), holders),
   })
 

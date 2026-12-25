@@ -3,6 +3,7 @@
  * other way round, so that the port answers as long as something still works.
  */
 import type { Clock } from '@nexgile/agent-runtime/contracts'
+import { createContentChecks, DEFAULT_CONTENT_POLICY, storedHiddenValues } from '@nexgile/agent-runtime/content-checks'
 import { systemClock } from '@nexgile/agent-runtime/clock'
 import { migrateEngine } from '@nexgile/agent-runtime/engine'
 import { createRecordVerifier, recordRetry, signersOf, StoredRunRecord } from '@nexgile/agent-runtime/record'
@@ -43,7 +44,7 @@ export interface ProgramOptions {
   consoleFolder?: string
 }
 
-export type PartsBase = Pick<Runtime, 'settings' | 'store' | 'record' | 'engine' | 'approvals' | 'questions' | 'log' | 'clock'> & { inbox: Part; recordKeeper: Part }
+export type PartsBase = Pick<Runtime, 'settings' | 'store' | 'record' | 'engine' | 'approvals' | 'questions' | 'content' | 'log' | 'clock'> & { inbox: Part; recordKeeper: Part }
 
 /** What works by itself, in the order in which it starts. */
 const partsOf = (base: PartsBase): Part[] => [enginePart(base.engine, base.clock), base.inbox, base.recordKeeper, cleaning(base)]
@@ -113,14 +114,16 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const record = new StoredRunRecord({ store, clock, keys: settings.encryptionKeys })
     const engine = createEngine({ settings, objects, log, clock, onRetry: (retry) => recordRetry({ store, record, clock }, retry) })
     const { part: inbox, approvals, questions } = createInbox({ settings, store, record, engine, log, clock })
+    const policies = new Map(settings.areas.map(({ id, content }) => [id, content]))
+    const content = createContentChecks({ values: storedHiddenValues({ store, keys: settings.encryptionKeys }), policyOf: (area) => policies.get(area) ?? DEFAULT_CONTENT_POLICY })
     const { origin, path } = settings.address
     const service = new SignInService(settings.signIn, { clock, fetch: options.fetch ?? fetch, redirectUri: `${origin}${path}/sign-in/callback` })
     const checks = new SessionChecks({ settings, store, clock, log, service })
     const copies = settings.record.copies && objectsOf(settings.record.copies)
     const recordKeeper = recordPart({ settings, store, engine, log, clock }, copies)
     const recordCheck = { store, verifier: createRecordVerifier(signersOf(settings.encryptionKeys).map(({ publicKey }) => publicKey)), ...(copies ? { copies } : {}) }
-    const parts = [...(options.parts ?? partsOf)({ settings, store, record, engine, approvals, questions, inbox, recordKeeper, log, clock }), checks]
-    const runtime: Runtime = { settings, store, record, recordCheck, engine, approvals, questions, signIn: { service, checks }, clock, log, version: VERSION, parts, stopping: false }
+    const parts = [...(options.parts ?? partsOf)({ settings, store, record, engine, approvals, questions, content, inbox, recordKeeper, log, clock }), checks]
+    const runtime: Runtime = { settings, store, record, recordCheck, engine, approvals, questions, content, signIn: { service, checks }, clock, log, version: VERSION, parts, stopping: false }
     await startParts(runtime.parts, log, clock)
 
     const consoleFiles = openConsole(options.consoleFolder ?? CONSOLE_FOLDER, { basePath: settings.address.path, version: VERSION })

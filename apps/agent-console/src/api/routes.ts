@@ -75,7 +75,7 @@ export interface ApiRoutes {
       version: string
     }
   }
-  /** The name and the time zone of an area. */
+  /** The name and the time zone of an area, and what is looked for in its texts. */
   'area.get': {
     params: {
       area: string
@@ -86,6 +86,50 @@ export interface ApiRoutes {
       id: string
       name: string
       timeZone: string
+      content: {
+        places: {
+          input: {
+            card: "let_through" | "hide" | "ask" | "refuse"
+            iban: "let_through" | "hide" | "ask" | "refuse"
+            us_ssn: "let_through" | "hide" | "ask" | "refuse"
+            email: "let_through" | "hide" | "ask" | "refuse"
+            phone: "let_through" | "hide" | "ask" | "refuse"
+            secret: "let_through" | "hide" | "ask" | "refuse"
+          }
+          from_outside: {
+            card: "let_through" | "hide" | "ask" | "refuse"
+            iban: "let_through" | "hide" | "ask" | "refuse"
+            us_ssn: "let_through" | "hide" | "ask" | "refuse"
+            email: "let_through" | "hide" | "ask" | "refuse"
+            phone: "let_through" | "hide" | "ask" | "refuse"
+            secret: "let_through" | "hide" | "ask" | "refuse"
+          }
+          to_model: {
+            card: "let_through" | "hide" | "ask" | "refuse"
+            iban: "let_through" | "hide" | "ask" | "refuse"
+            us_ssn: "let_through" | "hide" | "ask" | "refuse"
+            email: "let_through" | "hide" | "ask" | "refuse"
+            phone: "let_through" | "hide" | "ask" | "refuse"
+            secret: "let_through" | "hide" | "ask" | "refuse"
+          }
+          to_system: {
+            card: "let_through" | "hide" | "ask" | "refuse"
+            iban: "let_through" | "hide" | "ask" | "refuse"
+            us_ssn: "let_through" | "hide" | "ask" | "refuse"
+            email: "let_through" | "hide" | "ask" | "refuse"
+            phone: "let_through" | "hide" | "ask" | "refuse"
+            secret: "let_through" | "hide" | "ask" | "refuse"
+          }
+        }
+        marks: {
+          speaks_to_model: "approval" | "note"
+          invisible_characters: "approval" | "note"
+          unseen_text: "approval" | "note"
+          coded_part: "approval" | "note"
+          foreign_sign: "approval" | "note"
+        }
+        limits: Array<"pictures" | "names" | "passwords" | "spread" | "other_orders">
+      }
     }
   }
   /** Everybody who has a role in the area, by name, and where each role comes from. */

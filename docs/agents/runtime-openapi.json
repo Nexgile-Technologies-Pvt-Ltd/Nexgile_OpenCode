@@ -487,7 +487,7 @@
     "/api/v1/areas/{area}": {
       "get": {
         "operationId": "area.get",
-        "summary": "The name and the time zone of an area.",
+        "summary": "The name and the time zone of an area, and what is looked for in its texts.",
         "description": "Needs the role builder or approver or operator or auditor or administrator in the area.",
         "parameters": [
           {
@@ -518,12 +518,369 @@
                     },
                     "timeZone": {
                       "type": "string"
+                    },
+                    "content": {
+                      "type": "object",
+                      "properties": {
+                        "places": {
+                          "type": "object",
+                          "properties": {
+                            "input": {
+                              "type": "object",
+                              "properties": {
+                                "card": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "iban": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "us_ssn": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "email": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "phone": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "secret": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "card",
+                                "iban",
+                                "us_ssn",
+                                "email",
+                                "phone",
+                                "secret"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "from_outside": {
+                              "type": "object",
+                              "properties": {
+                                "card": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "iban": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "us_ssn": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "email": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "phone": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "secret": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "card",
+                                "iban",
+                                "us_ssn",
+                                "email",
+                                "phone",
+                                "secret"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "to_model": {
+                              "type": "object",
+                              "properties": {
+                                "card": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "iban": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "us_ssn": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "email": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "phone": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "secret": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "card",
+                                "iban",
+                                "us_ssn",
+                                "email",
+                                "phone",
+                                "secret"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "to_system": {
+                              "type": "object",
+                              "properties": {
+                                "card": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "iban": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "us_ssn": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "email": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "phone": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                },
+                                "secret": {
+                                  "type": "string",
+                                  "enum": [
+                                    "let_through",
+                                    "hide",
+                                    "ask",
+                                    "refuse"
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "card",
+                                "iban",
+                                "us_ssn",
+                                "email",
+                                "phone",
+                                "secret"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
+                          "required": [
+                            "input",
+                            "from_outside",
+                            "to_model",
+                            "to_system"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "marks": {
+                          "type": "object",
+                          "properties": {
+                            "speaks_to_model": {
+                              "type": "string",
+                              "enum": [
+                                "approval",
+                                "note"
+                              ]
+                            },
+                            "invisible_characters": {
+                              "type": "string",
+                              "enum": [
+                                "approval",
+                                "note"
+                              ]
+                            },
+                            "unseen_text": {
+                              "type": "string",
+                              "enum": [
+                                "approval",
+                                "note"
+                              ]
+                            },
+                            "coded_part": {
+                              "type": "string",
+                              "enum": [
+                                "approval",
+                                "note"
+                              ]
+                            },
+                            "foreign_sign": {
+                              "type": "string",
+                              "enum": [
+                                "approval",
+                                "note"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "speaks_to_model",
+                            "invisible_characters",
+                            "unseen_text",
+                            "coded_part",
+                            "foreign_sign"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "limits": {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "enum": [
+                              "pictures",
+                              "names",
+                              "passwords",
+                              "spread",
+                              "other_orders"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "places",
+                        "marks",
+                        "limits"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [
                     "id",
                     "name",
-                    "timeZone"
+                    "timeZone",
+                    "content"
                   ],
                   "additionalProperties": false
                 }

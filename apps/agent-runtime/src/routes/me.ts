@@ -1,11 +1,25 @@
 /** Who the caller is, and what they may do where. The first request of the console, and of a program that tests its key. */
 import { getArea, rolesInAreas, ROLES } from '@nexgile/agent-runtime/store'
+import { CONTENT_CHECK_LIMITS, DEFAULT_CONTENT_POLICY } from '@nexgile/agent-runtime/content-checks'
+import { CONTENT_KINDS, CONTENT_MARKS, CONTENT_PLACES, CONTENT_RULES } from '@nexgile/agent-runtime/contracts'
 import { z } from 'zod'
 import { HttpError } from '../http/errors.ts'
 import { Id, RoleName } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 
+/** The same schema under each name. */
+const record = <K extends string, T extends z.ZodType>(names: readonly K[], value: T) => Object.fromEntries(names.map((name) => [name, value])) as Record<K, T>
+
 const Area = z.object({ id: Id, name: z.string(), roles: z.array(RoleName) })
+
+const Content = z.object({
+  /** What happens with each kind of value, in each place on its way. */
+  places: z.object(record(CONTENT_PLACES, z.object(record(CONTENT_KINDS, z.enum(CONTENT_RULES))))),
+  /** What a sign of a hidden order leads to. */
+  marks: z.object(record(CONTENT_MARKS, z.enum(['approval', 'note']))),
+  /** What nobody looks at. */
+  limits: z.array(z.enum(CONTENT_CHECK_LIMITS)),
+})
 
 export const meRoutes = [
   route({
@@ -36,12 +50,13 @@ export const meRoutes = [
     method: 'GET',
     path: '/api/v1/areas/:area',
     who: { kind: 'roles', roles: ROLES },
-    summary: 'The name and the time zone of an area.',
-    answer: z.object({ id: Id, name: z.string(), timeZone: z.string() }),
+    summary: 'The name and the time zone of an area, and what is looked for in its texts.',
+    answer: z.object({ id: Id, name: z.string(), timeZone: z.string(), content: Content }),
     handle: async ({ runtime, area }) => {
       const found = await runtime.store.inArea(area, (tx) => getArea(tx))
       if (!found) throw new HttpError('not_found', 'There is no such area, or you have no role in it.')
-      return found
+      const { places, marks } = runtime.settings.areas.find(({ id }) => id === area)?.content ?? DEFAULT_CONTENT_POLICY
+      return { id: found.id, name: found.name, timeZone: found.timeZone, content: { places, marks, limits: [...CONTENT_CHECK_LIMITS] } }
     },
   }),
 ]

@@ -74,6 +74,21 @@ describe('the start', () => {
     }
   })
 
+  test('each area has its own rules for texts, and a hidden value is known after a restart', async () => {
+    const own = t.settings((text) => text.replace('areas:\n  finance:\n', 'areas:\n  finance:\n    content: { places: { to_model: { email: hide } } }\n'))
+    const one = await t.start({}, own)
+    const read = async (areaId: string) => (await one.runtime.content.check({ areaId, caseId: 'case-1', place: 'to_model', value: 'Write to kim@example.com, card 4111 1111 1111 1111' })).value
+    expect(await read('sales')).toMatch(/^Write to kim@example\.com, card \[card 1 \w+\]$/)
+    const hidden = await read('finance')
+    expect(hidden).toMatch(/^Write to \[email 1 \w+\], card \[card 1 \w+\]$/)
+    await one.stop()
+    const two = await t.start({}, own)
+    expect((await two.runtime.content.reveal({ areaId: 'finance', caseId: 'case-1', value: hidden })).value).toBe('Write to kim@example.com, card 4111111111111111')
+    await two.stop()
+    // the lines of the log hold neither the value nor the text
+    expect(JSON.stringify(t.lines)).not.toContain('kim@example.com')
+  })
+
   test('waits for a database that comes later', async () => {
     const target = new URL(t.env.DB_URL!)
     const free = startTcpProxy({ host: target.hostname, port: Number(target.port) })
