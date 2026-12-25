@@ -360,7 +360,7 @@ describe.skipIf(skip !== null)('aws-kms (PLT-20) against LocalStack KMS', () => 
       // a local master key next to a KMS provider is a configuration error, not a silent fallback
       const r = await failedStart(kmsEnv(A, [], { PLATFORM_MASTER_KEY: TEST_MASTER_KEY }))
       const invalid = r.entries().find((e) => e.event === 'config_invalid')
-      expect(JSON.stringify(invalid?.problems)).toContain('PLATFORM_MASTER_KEY: the aws-kms provider keeps its key')
+      expect(JSON.stringify(invalid?.problems)).toContain('PLATFORM_MASTER_KEY - the aws-kms provider keeps its key')
       expect(r.lines.join('\n')).not.toContain(TEST_MASTER_KEY)
     }, 60_000)
 

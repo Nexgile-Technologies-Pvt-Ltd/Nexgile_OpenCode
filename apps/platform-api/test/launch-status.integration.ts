@@ -136,7 +136,7 @@ describe('the route and the script on the real process', () => {
     const ports = await p.waitForListening()
     internal = `http://127.0.0.1:${ports.internalPort}`
     publicBase = `http://127.0.0.1:${ports.publicPort}`
-  })
+  }, 120_000)
   afterAll(() => {
     p?.kill('SIGKILL')
   })

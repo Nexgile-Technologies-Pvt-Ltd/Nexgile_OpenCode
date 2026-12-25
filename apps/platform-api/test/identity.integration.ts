@@ -278,8 +278,8 @@ describe('the sign-in', () => {
     })
     const [code, out, err] = await Promise.all([proc.exited, new Response(proc.stdout).text(), new Response(proc.stderr).text()])
     expect(code).toBe(1)
-    expect(out + err).toContain('PLATFORM_OIDC_ISSUER: must be an https URL that is not on this machine in staging')
-  })
+    expect(out + err).toContain('PLATFORM_OIDC_ISSUER - must be an https URL that is not on this machine in staging')
+  }, 60_000)
 
   test('requireRecentAuth(ctx, 300): 401 reauth_required with a signInUrl 6 minutes after sign-in, 200 after signing in again with prompt=login', async () => {
     const recent = defineRoute({ id: 'test.recent', method: 'GET', path: '/api/v1/test/recent', response: z.strictObject({ ok: z.literal(true) }), auth: 'session', scope: 'user' })

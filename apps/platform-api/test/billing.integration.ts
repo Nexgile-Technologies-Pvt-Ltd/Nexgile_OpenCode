@@ -182,6 +182,7 @@ describe('checkout and the fake pages', () => {
       plan: { id: 'default', name: 'Default' },
       currentPeriodEnd: null,
       cancelAtPeriodEnd: false,
+      graceEndsAt: null,
       billingEmail: u!.email_verified ? u!.primary_email : null,
       allowedRedirectOrigins: [ORIGIN],
     })

@@ -3528,7 +3528,7 @@ function studioReleaseFixture(request: { state?: 'asked' | 'approved' | 'publish
       const p = await aStudioProject(ctx)
       const state = request.state ?? 'published'
       const [release, report, key] = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7()]
-      const [name, words, digest] = [`a-secret-package-${++n}`, `A secret reason ${n}`, createHash('sha256').update(release).digest('hex')]
+      const [name, words, digest] = [`a-secret-package-${++n}`, `Why a secret package goes out ${n}`, createHash('sha256').update(release).digest('hex')]
       const { userId } = ctx.members.A.admin
       const db = ctx.world.t.admin
       await db`
@@ -3542,12 +3542,12 @@ function studioReleaseFixture(request: { state?: 'asked' | 'approved' | 'publish
         values (${release}, ${A(ctx)}, ${p.projectId}, 2, ${name}, '1.0.0', ${digest}, ${state}, ${report}, ${userId}, now(), ${words},
           ${reviewed ? userId : null}, ${reviewed ? new Date() : null}, ${reviewed ? words : null}, ${reviewed ? '{"a":"secret statement"}' : null}::bytea,
           ${published ? key : null}, ${published ? userId : null}, ${published ? new Date() : null}, ${published ? digest : null}, ${published ? 16 : null})`
-      if (published) await db`insert into studio_release_files (org_id, release_id, archive) values (${A(ctx)}, ${release}, 'a secret archive')`
+      if (published) await db`insert into studio_release_files (org_id, release_id, archive) values (${A(ctx)}, ${release}, 'the file of a secret package')`
       const make = (orgId: string): FixtureRequest => ({
         params: { orgId, projectId: p.projectId, ...(request.ofRelease && { releaseId: release }), ...(request.ofReport && { reportId: report }) },
         ...(request.body !== undefined && { body: request.body }),
       })
-      return { input: make(A(ctx)), ids: [...p.ids, release, report, key, name, words, digest, 'secret report', 'secret statement', 'a secret archive', 'A secret key of A'], mixed: make(B(ctx)) }
+      return { input: make(A(ctx)), ids: [...p.ids, release, report, key, name, words, digest, 'secret report', 'secret statement', 'the file of a secret package', 'A secret key of A'], mixed: make(B(ctx)) }
     },
   }
 }
@@ -3656,7 +3656,7 @@ function studioGitFixture(request: { connect?: true; body?: (commit: string) => 
       const { repoId, fullName } = await aInstallation(ctx)
       const [folder, commit] = [`a-secret-folder-${++n}`, createHash('sha1').update(p.projectId).digest('hex')]
       if (!request.connect) {
-        const problem = { code: 'both_changed', since: '2027-01-01T00:00:00.000Z', commit, version: 2, conflicts: [{ file: 'agents/secret-of-a.yaml', path: ['id'], what: 'changed_twice', mine: 'a secret value of A' }], total: 1 }
+        const problem = { code: 'both_changed', since: '2027-01-01T00:00:00.000Z', commit, version: 2, conflicts: [{ file: 'agents/secret-of-a.yaml', path: ['id'], what: 'value', mine: 'a secret value of A' }], total: 1 }
         await ctx.world.t.admin`
           insert into studio_git_links (org_id, project_id, repository_id, folder, branch, mode, connected_by, connected_at, place, problem, done)
           values (${A(ctx)}, ${p.projectId}, ${repoId}, ${folder}, 'main', 'branch', ${ctx.members.A.owner.userId}, now(), ${{ version: 1, commit, together: null }}::jsonb, ${problem}::jsonb, 1)`

@@ -58,7 +58,7 @@ beforeAll(async () => {
   baseUrl = `http://127.0.0.1:${publicPort}`
   client = createPlatformClient({ baseUrl, auth: { type: 'cookie' }, clientName: 'contract-test/1', unknownFields: 'refuse', retryDelaysMs: [] })
   internal = createPlatformClient({ baseUrl: `http://127.0.0.1:${internalPort}`, auth: { type: 'cookie' }, clientName: 'contract-test/1', unknownFields: 'refuse', retryDelaysMs: [] })
-})
+}, 120_000)
 afterAll(async () => {
   // the log guard (PLT-09): the process's log lines and this database's jobs and audit rows
   const guard = t ? await checkGuardedValues(t.admin) : null

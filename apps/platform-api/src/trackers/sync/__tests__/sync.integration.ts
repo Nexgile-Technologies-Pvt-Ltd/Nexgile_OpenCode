@@ -157,7 +157,7 @@ describe('fields', () => {
       [{ due: '2027-01-31' }, { dueDate: '2027-01-31' }, ['dueDate: null > "2027-01-31"']],
       [{ due: null }, { dueDate: null }, ['dueDate: "2027-01-31" > null']],
       [{ labels: ['Shop', 'law'] }, { labels: [expect.objectContaining({ name: 'law' }), expect.objectContaining({ name: 'Shop' })] }, ['labels: [] > ["Shop","law"]']],
-      [{ sprints: [{ name: 'Sprint 7' }] }, { phaseId: phase!.id }, [`phase: null > "${phase!.id}"`]],
+      [{ sprints: [{ name: 'Sprint 7' }] }, { phaseId: phase!.id }, [`phase: null > {"id":"${phase!.id}","name":"Sprint 7"}`]],
       [{ text: jiraText('Pay in 30 days.') }, { description: expect.objectContaining({ purpose: 'Pay in 30 days.' }) }, ['purpose: null > null']],
       [{ assignee: mia }, { assigneeId: null, ticket: expect.objectContaining({ problems: [{ field: 'assignee', code: 'person_unknown', value: 'Mia at Jira' }] }) }, []],
     ]

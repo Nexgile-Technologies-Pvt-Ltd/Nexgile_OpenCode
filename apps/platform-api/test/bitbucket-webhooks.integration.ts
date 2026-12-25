@@ -240,7 +240,9 @@ describe('events', () => {
     expect((await until(() => deliveries(s), (r) => r[0]?.status === 'failed', 15_000)).map((r) => r.status)).toEqual(['failed'])
     expect(mine(s)).toEqual([])
     bb.server.clearFaults()
-    await w.t.admin`update jobs set run_at = now() - interval '1 second' where org_id = ${s.org.id} and kind = 'bitbucket.webhook'`
+    // the delivery is marked before the worker gives the job back and sets when it runs again
+    const due = () => w.t.admin`update jobs set run_at = now() - interval '1 second' where org_id = ${s.org.id} and kind = 'bitbucket.webhook' and status = 'failed' returning id`
+    expect(await until(due, (rows) => rows.length > 0, 15_000)).toHaveLength(1)
     await until(() => deliveries(s), finished, 15_000)
     expect(mine(s).map((e) => (e.payload as { pullRequest: { headSha: string } }).pullRequest.headSha)).toEqual([head])
   })
