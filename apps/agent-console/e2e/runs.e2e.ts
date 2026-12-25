@@ -143,42 +143,47 @@ test('a role without the right to the values reads the same story without them, 
   expect(answers.join()).not.toContain('Ada Example')
 })
 
-test('a decision about a person has a page to print, in both languages, for whoever may read it', async ({ page, context, bench }) => {
-  const message = 'You do not get the money back. There is nothing to give back.'
-  const events = [started(), begin('refused', 'end'), end('refused', { result: 'refused', message }), finished]
-  const { id } = await bench.tell('run', { caseKey: 'INV-decided', isOfRefund: true, events })
-  await reader(bench, context)
-  await open(page, bench, id)
-  await expect(page.getByText('Decision record')).toBeVisible()
-  await expectAccessible(page)
-  const pages: string[] = []
-  for (const [language, question] of [['English', 'You can ask that a person looks at the decision again.'], ['Deutsch', 'Sie können verlangen, dass ein Mensch']] as const) {
-    await page.getByRole('link', { name: language }).click()
-    await expect(page.getByText(message).first()).toBeVisible()
-    await expect(page.getByText(question).first()).toBeVisible()
-    await expect(page.locator('html')).toHaveAttribute('lang', language === 'English' ? 'en' : 'de')
-    await page.setViewportSize({ width: 320, height: 640 })
-    await noSideways(page)
-    await page.setViewportSize({ width: 1280, height: 720 })
-    pages.push(await page.content())
-    await page.goBack()
-  }
-  // a run that decides about nobody, and somebody who may not
-  const { id: other } = await bench.tell('run', { caseKey: 'INV-other' })
-  await open(page, bench, other)
-  await expect(page.getByRole('heading', { level: 1, name: 'INV-other' })).toBeVisible()
-  await expect(page.getByText('Decision record')).toHaveCount(0)
-  await reader(bench, context, 'approver')
-  await open(page, bench, id)
-  await expect(story(page).last()).toContainText('The run is done.')
-  await expect(page.getByText('Decision record')).toHaveCount(0)
-  // nothing runs in the page where it lives, also not what checks it: so its text is checked in an empty one. It is a new one, because
-  // WebKit keeps the policy of the page before
-  const empty = await context.newPage()
-  for (const html of pages) {
-    await empty.setContent(html)
-    await expectAccessible(empty)
-  }
+test.describe('the page to print', () => {
+  // A recording of Playwright puts a script into each page, and the policy of this one refuses every script
+  test.use({ isRefusal: /^Blocked script execution in '[^']*\/decision\/page\?/ })
+
+  test('a decision about a person has a page to print, in both languages, for whoever may read it', async ({ page, context, bench }) => {
+    const message = 'You do not get the money back. There is nothing to give back.'
+    const events = [started(), begin('refused', 'end'), end('refused', { result: 'refused', message }), finished]
+    const { id } = await bench.tell('run', { caseKey: 'INV-decided', isOfRefund: true, events })
+    await reader(bench, context)
+    await open(page, bench, id)
+    await expect(page.getByText('Decision record')).toBeVisible()
+    await expectAccessible(page)
+    const pages: string[] = []
+    for (const [language, question] of [['English', 'You can ask that a person looks at the decision again.'], ['Deutsch', 'Sie können verlangen, dass ein Mensch']] as const) {
+      await page.getByRole('link', { name: language }).click()
+      await expect(page.getByText(message).first()).toBeVisible()
+      await expect(page.getByText(question).first()).toBeVisible()
+      await expect(page.locator('html')).toHaveAttribute('lang', language === 'English' ? 'en' : 'de')
+      await page.setViewportSize({ width: 320, height: 640 })
+      await noSideways(page)
+      await page.setViewportSize({ width: 1280, height: 720 })
+      pages.push(await page.content())
+      await page.goBack()
+    }
+    // a run that decides about nobody, and somebody who may not
+    const { id: other } = await bench.tell('run', { caseKey: 'INV-other' })
+    await open(page, bench, other)
+    await expect(page.getByRole('heading', { level: 1, name: 'INV-other' })).toBeVisible()
+    await expect(page.getByText('Decision record')).toHaveCount(0)
+    await reader(bench, context, 'approver')
+    await open(page, bench, id)
+    await expect(story(page).last()).toContainText('The run is done.')
+    await expect(page.getByText('Decision record')).toHaveCount(0)
+    // nothing runs in the page where it lives, also not what checks it: so its text is checked in an empty one. It is a new one, because
+    // WebKit keeps the policy of the page before
+    const empty = await context.newPage()
+    for (const html of pages) {
+      await empty.setContent(html)
+      await expectAccessible(empty)
+    }
+  })
 })
 
 test('live: a new step shows within two seconds, also after the Runtime was away, and the end changes the state', async ({ page, context, bench }) => {
