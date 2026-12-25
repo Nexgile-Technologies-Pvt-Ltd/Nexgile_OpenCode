@@ -67,8 +67,14 @@ export const REFUSALS = {
   data_changed: 'What the decision rests on has changed since it was read',
   over_limit: 'The limit does not leave this amount',
   unavailable: 'A check could not be made, so nothing is allowed',
+  cannot_undo: 'This action cannot be taken back',
 } as const
 export type Refusal = keyof typeof REFUSALS
+
+/** The request key of the undo of an action. No step of a run has such a key, because the id of a step has no colon. */
+export const undoKey = (attemptId: string): string => `undo:${attemptId}`
+/** A person takes something back. That is allowed after the run is over, and an approval for it does not end with the run. */
+export const isUndoKey = (requestKey: string): boolean => requestKey.startsWith('undo:')
 
 /** The name of the signal that brings the decision about an approval to its run. */
 export const approvalSignal = (approvalId: string): string => `approval:${approvalId}`

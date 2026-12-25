@@ -1,6 +1,6 @@
 /** Approvals on a real PostgreSQL (GTW-4): used once, bound to one request, decided by who may do it now. */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import type { Approval, ApprovalRequest } from '../../contracts/index.ts'
+import { type Approval, type ApprovalRequest, undoKey } from '../../contracts/index.ts'
 import { approvalDigest, SUBJECT_PARTS, type ApprovalSubject, type SubjectPart } from '../index.ts'
 import { digestOfText, HOUR, peopleWorld, refundRequest, type PeopleWorld } from './world.ts'
 
@@ -344,6 +344,17 @@ describe('taken back', () => {
     expect(a.state).toBe('withdrawn')
     expect(await w.notices(a.approvalId)).toEqual([])
     expect(codeOf(await decide(a.approvalId, 'ada'))).toBe('late')
+  })
+
+  test('what a person asks for to take an action back is asked after the run too, and does not end with it', async () => {
+    const a = await asked({ requestKey: undoKey('attempt-1') })
+    await w.approvals.withdraw('finance', a.runId, 'The run is over.')
+    expect(await w.approvals.get('finance', a.id)).toMatchObject({ state: 'open' })
+    await w.sql`update runs set state = 'done', ended_at = now() where id = ${a.runId}`
+    const later = await w.approvals.ask({ ...a.request, requestKey: undoKey('attempt-2'), digest: digestOfText('another refund') })
+    expect(later.state).toBe('open')
+    expect((await decide(later.approvalId, 'ada')).kind).toBe('taken')
+    expect(await w.approvals.use({ ...area, approvalId: later.approvalId, runId: a.runId, requestKey: undoKey('attempt-2'), digest: digestOfText('another refund') })).toEqual({ kind: 'ok', people: ['ada'] })
   })
 })
 

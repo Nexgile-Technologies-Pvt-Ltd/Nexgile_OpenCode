@@ -7,7 +7,7 @@
  * - The decision, its event in the run record and the emails are one transaction. The signal to the run follows, and is sent again until the
  *   engine has it.
  */
-import type { Approval, ApprovalRequest, Approvals, Json, JsonObject } from '../contracts/index.ts'
+import { type Approval, type ApprovalRequest, type Approvals, isUndoKey, type Json, type JsonObject } from '../contracts/index.ts'
 import {
   addApproval, addDecision, addQuestion, getApproval, getPersonInArea, getQuestion, listDecisions, listLiveApprovals, listOpenQuestions, listQuestionsAbout, lockApprovalsLike,
   lockInboxOfRun, moveApproval, sha256, useApproval, type ApprovalRow, type AreaTx, type DecisionRow, type Kept, type PersonInArea,
@@ -38,7 +38,8 @@ export class PostgresApprovals implements Approvals {
     const kept = await this.deps.store.keep(areaId, `runs/${runId}`, request as unknown as Json)
     const found = await this.deps.store.inArea(areaId, async tx => {
       const now = this.deps.clock.now()
-      const { isOver } = await lockInboxOfRun(tx, runId)
+      // A person takes back what a run did: that is asked after its end too
+      const isOver = (await lockInboxOfRun(tx, runId)).isOver && !isUndoKey(request.requestKey)
       const known = await lockApprovalsLike(tx, { runId, requestKey: request.requestKey, digest: request.digest })
       const same = known.find(row => row.digest === request.digest && answersFor(row, request.requestKey))
       if (same) return await this.found(tx, same)
@@ -198,7 +199,7 @@ export class PostgresApprovals implements Approvals {
       await lockInboxOfRun(tx, runId)
       for (const id of await listLiveApprovals(tx, runId)) {
         const row = await getApproval(tx, id, 'wait')
-        if (row?.state === 'open' || row?.state === 'given') await finishApproval(this.deps, tx, row, 'withdrawn', reason, now)
+        if ((row?.state === 'open' || row?.state === 'given') && !isUndoKey(row.requestKey)) await finishApproval(this.deps, tx, row, 'withdrawn', reason, now)
       }
       for (const id of await listOpenQuestions(tx, runId)) {
         const row = await getQuestion(tx, { id }, 'wait')
