@@ -112,8 +112,8 @@ export class PostgresQuestions implements Questions {
       })
       const after = await finishQuestion(this.deps, tx, row, { state: 'answered', reason: null, answer: kept, value: answer, person: may.person }, now)
       if (saysSomething(note)) await record.appendIn(tx, { scope: scopeOf(tx, row), actor: { kind: 'system' }, ...noteEvent(row.requestKey, 'input', note) })
-      // Who asked back hears that they can go on
-      if (row.about) await addNotices(tx, { about: 'approval', id: row.about.approvalId }, 'answered', [row.about.askedBy], now)
+      // Who asked back hears that they can go on, after each answer: so it is about the question, and the email leads to the approval
+      if (row.about) await addNotices(tx, { about: 'question', id: row.id }, 'answered', [row.about.askedBy], now)
       return { row: after, no: null }
     }, 'questions.answer')
     return told(result.row, result.no ?? 'taken')

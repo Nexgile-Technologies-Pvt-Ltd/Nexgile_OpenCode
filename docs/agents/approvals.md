@@ -35,9 +35,9 @@ With a deadline of 48 hours:
 | After | What happens |
 | --- | --- |
 | 0 | Everybody with the role hears that it waits. When fewer people have the role than are needed, the operators hear it now, not after the deadline |
-| 24 hours | Who has not answered is reminded |
-| 48 hours | The stand-in is asked, and has the same time again. When that is the same person, or nobody, the operators hear it |
-| 72 hours | The stand-in is reminded |
+| 24 hours | Who has not answered is reminded. When fewer are left than are needed, because somebody has gone or lost the role, the operators hear it |
+| 48 hours | The stand-in is asked, and has the same time again. When that is the same person, or nobody, or still too few, the operators hear it |
+| 72 hours | The stand-in is reminded, and the operators hear it when too few are left |
 | 96 hours | It is over. **No answer is never a yes.** The step ends as the package says in `on_failure` |
 
 **When people come and go while something waits**, the Runtime looks again within 10 seconds, or as soon as a program runs:
@@ -83,8 +83,9 @@ An email says that something waits, until when, and where. It never says what: n
 
 - The first email goes out at once (within 10 seconds). What comes in the next 10 minutes is one email. Up to 20 things have a line of their own.
 - Whether an email is still needed is looked up when it is sent. Nobody gets one about what is decided.
-- **A yes that led to nothing.** When the gateway refuses the action although people had said yes, because a rule has changed or a limit has no room, or when the run asks for something else instead, everybody who said yes gets an email. The page of the approval says why (`endedReason`). Nobody hears it while something is only stopped or away: the run waits and comes again.
-- When the mail server does not answer, there are 8 tries in about ten hours. An address that the server refuses is not tried again. A refused login or sender is a fault of the settings: those emails are tried again. The log names the person's id and the code of the server, never an address or the server's words.
+- Who asked back gets an email for each answer.
+- **A yes that led to nothing.** When the gateway refuses the action although people had said yes, because a rule has changed or a limit has no room, when the run asks for something else instead, or when it ends before the action, everybody who said yes gets an email, unless it was done after all before the email goes out. The page of the approval says why (`endedReason`). Nobody hears it while something is only stopped or away: the run waits and comes again. When another request had asked for the same and it was done for that one, only the page says so.
+- When the mail server does not answer, there are 8 tries in about ten hours for each thing that waits, counted from its own first try. An address that the server refuses is not tried again. A refused login or sender is a fault of the settings: those emails are tried again. The log names the person's id and the code of the server, never an address or the server's words.
 - The emails about the business map say more: which column or sentence has changed, and which workflows use it. They never hold a value of a case ([map-watch.md](map-watch.md#who-is-told)).
 - The settings name the mail server: `mail` in [runtime.md](runtime.md#settings). Without it there are no emails, and the inbox still shows everything.
 

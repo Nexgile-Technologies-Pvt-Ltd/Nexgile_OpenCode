@@ -412,6 +412,9 @@ export class Gateway implements ActionGateway {
         if (!(isOwn(p, attempt) && attempt.state === 'claimed')) {
           const end = await this.outcome(p, attempt)
           if (end.state === 'failed' && end.contradiction === null && !isOwn(p, end)) continue
+          if (request.approvalId !== undefined && !isOwn(p, end)) {
+            await this.tellApprovers(request, request.approvalId, end.state === 'done' ? 'Another request had asked for the same, and it is done.' : 'Another request had asked for the same, and nobody knows yet whether it happened.', true)
+          }
           return this.answer(p, end, tool, input.value)
         }
       }
@@ -1064,15 +1067,15 @@ export class Gateway implements ActionGateway {
     } catch (failed) {
       this.parts.log.warn('refusal_not_written', { tool: request.tool.id, code: refused.code, problem: errorName(failed) })
     }
-    if (request.approvalId !== undefined && !SAYS_NOTHING_ABOUT_A_YES.has(refused.code)) await this.tellApprovers(request, request.approvalId, refused)
+    if (request.approvalId !== undefined && !SAYS_NOTHING_ABOUT_A_YES.has(refused.code)) await this.tellApprovers(request, request.approvalId, refused.message)
     return { kind: 'refused', code: refused.code, message: refused.message, ...(refused.changed ? { changed: refused.changed } : {}), ...(refused instanceof RefusedForNow && { isAway: true as const }) }
   }
 
-  private async tellApprovers({ scope: { areaId, runId }, requestKey, tool }: ActionRequest, approvalId: string, refused: Refused): Promise<void> {
+  private async tellApprovers({ scope: { areaId, runId }, requestKey, tool }: ActionRequest, approvalId: string, reason: string, byAnother = false): Promise<void> {
     try {
-      await this.parts.approvals.notDone?.({ areaId, approvalId, runId, requestKey, reason: refused.message })
+      await this.parts.approvals.notDone?.({ areaId, approvalId, runId, requestKey, reason, ...(byAnother && { byAnother }) })
     } catch (failed) {
-      this.parts.log.warn('approvers_not_told', { tool: tool.id, code: refused.code, problem: errorName(failed) })
+      this.parts.log.warn('approvers_not_told', { tool: tool.id, problem: errorName(failed) })
     }
   }
 

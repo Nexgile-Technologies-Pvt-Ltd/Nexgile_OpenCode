@@ -62,7 +62,10 @@ async function answerers(tx: AreaTx, row: QuestionRow, names: ReadonlyArray<stri
   return await peopleNamed(tx, [...names, ...(row.toPeople ?? []).map(id => `person:${id}`)])
 }
 
-/** The stand-in is asked. When that brings nobody new (the same person, or nobody has the role), the operators hear it. */
+/** So many people have to answer yet. */
+const stillNeeded = async (tx: AreaTx, row: ApprovalRow | QuestionRow): Promise<number> => ('peopleNeeded' in row ? row.peopleNeeded - votesOf(await listDecisions(tx, row.id)).length : 1)
+
+/** The stand-in is asked. When that brings nobody new (the same person, or nobody has the role), or fewer than are needed, the operators hear it. */
 export async function askStandIn(tx: AreaTx, kind: InboxKind, row: ApprovalRow | QuestionRow, now: Date): Promise<void> {
   const on = { about: kind, id: row.id }
   const who = (name: string | null) => (name === null ? Promise.resolve([]) : 'peopleNeeded' in row ? canDecide(tx, row, [name]) : answerers(tx, row, [name]))
@@ -70,6 +73,16 @@ export async function askStandIn(tx: AreaTx, kind: InboxKind, row: ApprovalRow |
   const before = new Set((await who(row.role)).map(p => p.id))
   await addNotices(tx, on, 'stand_in', standIns.map(p => p.id), now)
   if (standIns.every(p => before.has(p.id))) await tellOperators(tx, on, 'nobody_else', now)
+  else if (before.union(new Set(standIns.map(p => p.id))).size < (await stillNeeded(tx, row))) await tellOperators(tx, on, 'nobody', now)
+}
+
+/** Who has not answered hears it once more. When fewer are left than are needed, such as after somebody has gone, the operators hear it too. */
+async function remind(tx: AreaTx, kind: InboxKind, row: ApprovalRow | QuestionRow, now: Date): Promise<void> {
+  const on = { about: kind, id: row.id }
+  const names = [row.role, row.standInAskedAt === null ? null : row.standIn].filter(name => name !== null)
+  const people = 'peopleNeeded' in row ? await canDecide(tx, row, names) : await answerers(tx, row, names)
+  await addNotices(tx, on, 'remind', people.map(p => p.id), now)
+  if (row.role !== TESTER_ROLE && people.length < (await stillNeeded(tx, row))) await tellOperators(tx, on, 'nobody', now)
 }
 
 /** Ends an approval with its event. The run hears of it afterwards (`tellRun`), unless it took the approval back itself. */
@@ -122,7 +135,7 @@ export async function stepApproval(deps: PeopleDeps, tx: AreaTx, row: ApprovalRo
   if (due.nextAt === null) return await finishApproval(deps, tx, due.row, 'over', NOBODY, now)
   await moveApproval(tx, row.id, { ...due.row, nextAt: due.nextAt, at: now })
   if (due.step === 'stand_in') await askStandIn(tx, 'approval', due.row, now)
-  else await remind(tx, 'approval', row.id, await canDecide(tx, due.row, namesAskedNow(due.row)), now)
+  else await remind(tx, 'approval', due.row, now)
   return due.row
 }
 
@@ -132,13 +145,6 @@ export async function stepQuestion(deps: PeopleDeps, tx: AreaTx, row: QuestionRo
   if (due.nextAt === null) return await finishQuestion(deps, tx, due.row, { state: 'over', reason: NOBODY }, now)
   await moveQuestion(tx, row.id, { ...due.row, nextAt: due.nextAt, at: now })
   if (due.step === 'stand_in') await askStandIn(tx, 'question', due.row, now)
-  else await remind(tx, 'question', row.id, await answerers(tx, due.row, namesAskedNow(due.row)), now)
+  else await remind(tx, 'question', due.row, now)
   return due.row
-}
-
-const namesAskedNow = (row: { role: string | null; standIn: string | null; standInAskedAt: Date | null }): string[] =>
-  [row.role, row.standInAskedAt === null ? null : row.standIn].filter(name => name !== null)
-
-async function remind(tx: AreaTx, about: InboxKind, id: string, people: ReadonlyArray<PersonInArea>, now: Date): Promise<void> {
-  await addNotices(tx, { about, id }, 'remind', people.map(p => p.id), now)
 }

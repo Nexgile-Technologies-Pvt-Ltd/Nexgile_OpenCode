@@ -1,7 +1,7 @@
 /** Questions to a person on a real PostgreSQL (GTW-4): the `ask` step, what an approver asks back, and files in an answer. */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { Json, Question, QuestionRequest } from '../../contracts/index.ts'
-import { FORM_LIMITS, MOST_ASKED_BACK } from '../index.ts'
+import { COLLECT_MS, FORM_LIMITS, InboxClockwork, type Mail, type Mailer, MOST_ASKED_BACK } from '../index.ts'
 import { HOUR, peopleWorld, reasonQuestion, refundRequest, type PeopleWorld } from './world.ts'
 
 let w: PeopleWorld
@@ -164,12 +164,33 @@ describe('an approver asks back', () => {
     // nobody else
     expect(codeOf(await answer(questionId!, 'ben', { text: 'Yes.' }))).toBe('not_asked')
     expect((await answer(questionId!, 'sam', { text: 'Yes, two.' })).kind).toBe('taken')
-    expect(await w.notices(approvalId)).toEqual(['answered ada', 'asked ada', 'asked ben'])
+    expect(await w.notices(approvalId)).toEqual(['asked ada', 'asked ben'])
+    expect(await w.notices(questionId!)).toEqual(['answered ada', 'asked sam'])
     // the run does not wait for this one
     expect(w.engine.told.some(s => s.name === `question:${questionId}`)).toBe(false)
     await w.approvals.decide({ ...area, approvalId, person: 'ada', answer: 'yes', reason: null })
     const [row] = await w.sql`select saw from decisions where approval_id = ${approvalId} and answer = 'yes'`
     expect(row.saw).toEndWith('Asked back by Ada: Is there a photo?\n  Sam: Yes, two.')
+  })
+
+  test('the approver hears of the second answer too, after the email about the first one', async () => {
+    const approvalId = await ask()
+    const sent: Mail[] = []
+    const mailer: Mailer = { send: async mail => void sent.push(mail), check: async () => {}, close: async () => {} }
+    const clockwork = new InboxClockwork({ ...w.deps, clock: { now: w.clock.now, waitUntil: async () => {} } }, { mail: { mailer, address: 'https://agents.example.com' } })
+    const toAda = async () => {
+      sent.length = 0
+      w.clock.forward(COLLECT_MS + 1)
+      while ((await clockwork.round()).mails > 0);
+      return sent.filter(({ to }) => to === 'ada@acme.test').flatMap(({ text }) => text.split('\n\n').filter(part => part.includes(approvalId)).map(part => part.split('\n')[0]))
+    }
+    expect(await toAda()).toEqual(['An approval waits for you.'])
+    for (const question of ['Is there a photo?', 'And of the back?']) {
+      await askBack(approvalId, 'ada', question)
+      await answer((await about(approvalId)).at(-1)!, 'sam', { text: 'Yes.' })
+      expect(await toAda()).toEqual(['Your question was answered. The approval still waits for you.'])
+      expect(await toAda()).toEqual([])
+    }
   })
 
   test('the decision may come before the answer, which is not needed any more then', async () => {

@@ -10,7 +10,7 @@
 import { type Approval, type ApprovalRequest, type Approvals, isUndoKey, type Json, type JsonObject } from '../contracts/index.ts'
 import { limitsLeft } from '../ledger/index.ts'
 import {
-  addApproval, addDecision, addQuestion, getApproval, getQuestion, listDecisions, listLiveApprovals, listOpenQuestions, listQuestionsAbout, lockApprovalsLike,
+  addApproval, addDecision, addQuestion, getApproval, getQuestion, listLiveApprovals, listOpenQuestions, listDecisions, listQuestionsAbout, lockApprovalsLike,
   lockInboxOfRun, moveApproval, noteNothingDone, sha256, unsaveableIn, useApproval, type ApprovalRow, type AreaTx, type DecisionRow, type Kept, type PersonInArea,
 } from '../store/index.ts'
 import { stopIn } from '../stops/index.ts'
@@ -216,14 +216,16 @@ export class PostgresApprovals implements Approvals {
   /**
    * The gateway refused the action although people had said yes: they hear that nothing was done, and `reason` is on the page of the
    * approval. The yes stays, because it was not used: the same request may come again when the limit has room.
+   *
+   * `byAnother`: another request had asked for the same action and got it. Then the page says so, and nobody gets an email.
    */
-  async notDone({ areaId, approvalId, runId, requestKey, reason }: { areaId: string; approvalId: string; runId: string; requestKey: string; reason: string }): Promise<void> {
+  async notDone({ areaId, approvalId, runId, requestKey, reason, byAnother = false }: { areaId: string; approvalId: string; runId: string; requestKey: string; reason: string; byAnother?: boolean }): Promise<void> {
     await this.deps.store.inArea(areaId, async tx => {
       const row = await getApproval(tx, approvalId, 'wait')
       // Another request that names an approval which is not its own says nothing about it
       if (row?.state !== 'given' || row.runId !== runId || row.requestKey !== requestKey) return
-      await noteNothingDone(tx, approvalId, `Nothing was done. ${reason}`)
-      await tellYes(tx, row, this.deps.clock.now())
+      await noteNothingDone(tx, approvalId, byAnother ? reason : `Nothing was done. ${reason}`)
+      if (!byAnother) await tellYes(tx, row, this.deps.clock.now())
     }, 'approvals.not_done')
   }
 
@@ -231,13 +233,16 @@ export class PostgresApprovals implements Approvals {
     await this.deps.store.inArea(areaId, async tx => {
       const now = this.deps.clock.now()
       await lockInboxOfRun(tx, runId)
-      for (const id of await listLiveApprovals(tx, runId)) {
+      const live = { approvals: await listLiveApprovals(tx, runId), questions: await listOpenQuestions(tx, runId) }
+      for (const id of live.approvals) {
         const row = await getApproval(tx, id, 'wait')
         if ((row?.state !== 'open' && row?.state !== 'given') || isUndoKey(row.requestKey)) continue
-        // Why nothing was done after the yes says more than that the run ended with it
-        await finishApproval(this.deps, tx, row, 'withdrawn', row.state === 'given' && row.endedReason !== null ? row.endedReason : reason, now)
+        // Why nothing was done after the yes says more than that the run ended with it. Without a reason, who said yes has heard nothing yet
+        const why = row.state === 'given' ? row.endedReason : null
+        await finishApproval(this.deps, tx, row, 'withdrawn', why ?? reason, now)
+        if (row.state === 'given' && why === null) await tellYes(tx, row, now)
       }
-      for (const id of await listOpenQuestions(tx, runId)) {
+      for (const id of live.questions) {
         const row = await getQuestion(tx, { id }, 'wait')
         if (row?.state === 'open') await finishQuestion(this.deps, tx, row, { state: 'withdrawn', reason }, now)
       }
@@ -265,7 +270,8 @@ export class PostgresApprovals implements Approvals {
     const request = await this.requestOf(input.areaId, found.row)
     const result = await this.deps.store.inArea(input.areaId, async tx => {
       const now = this.deps.clock.now()
-      const row = await stepApproval(this.deps, tx, (await getApproval(tx, input.approvalId, 'wait'))!, now)
+      const held = (await getApproval(tx, input.approvalId, 'wait'))!
+      const row = await stepApproval(this.deps, tx, held, now)
       const done = await work(tx, row, now, request)
       return { done, row: done.kind === 'refused' ? row : done.row, votes: votesOf(await listDecisions(tx, row.id)) }
     }, 'approvals.change')

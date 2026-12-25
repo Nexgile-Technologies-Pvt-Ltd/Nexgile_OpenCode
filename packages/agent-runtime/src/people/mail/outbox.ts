@@ -41,7 +41,7 @@ export const pagesLink = (address: string, areaId: string): string => `${address
 /** Where the owner of an entry reads what has changed, and confirms it. */
 export const sourcesLink = (address: string, areaId: string): string => `${address.replace(/\/+$/, '')}/areas/${encodeURIComponent(areaId)}/sources`
 
-type Taken = { person: PersonInArea; area: AreaRow; lines: Line[]; hasMore: boolean; ids: string[]; tries: number }
+type Taken = { person: PersonInArea; area: AreaRow; lines: Line[]; hasMore: boolean; notices: NoticeRow[] }
 /** `dropped`: nobody needed this email. */
 export type SendResult = 'sent' | 'dropped' | 'failed' | 'nothing'
 
@@ -56,7 +56,8 @@ export async function sendNext(deps: PeopleDeps, areaId: string, options: Outbox
     const needed: NoticeRow[] = []
     const lines = new Map<string, Line>()
     let hasMore = false
-    for (const notice of next.notices) {
+    for (const row of next.notices) {
+      const notice = await asRead(tx, row)
       if (lines.size === MOST_LINES && !lines.has(notice.aboutId)) {
         // the email sends the person to the inbox, which knows best what is still there
         hasMore = true
@@ -79,24 +80,31 @@ export async function sendNext(deps: PeopleDeps, areaId: string, options: Outbox
       deps.log.warn('people.no_address', { person: person.id })
       return 'dropped'
     }
-    return { person, area, lines: [...lines.values()], hasMore, ids, tries: needed.reduce((most, n) => Math.max(most, n.tries), 1) }
+    return { person, area, lines: [...lines.values()], hasMore, notices: needed }
   }, 'notices.take')
   if (typeof taken === 'string') return taken
 
+  const ids = taken.notices.map(({ id }) => id)
   const { subject, text } = mailText({ area: taken.area, lines: taken.lines, hasMore: taken.hasMore, inbox: inboxLink(options.address, areaId) })
   try {
-    await options.mailer.send({ id: taken.ids[0]!, to: taken.person.email!, subject, text })
+    await options.mailer.send({ id: ids[0]!, to: taken.person.email!, subject, text })
   } catch (error) {
     const isRefused = error instanceof MailRefused
-    const isLast = taken.tries >= MOST_TRIES
-    deps.log.warn('people.mail_failed', { person: taken.person.id, tries: taken.tries, ends: isRefused ? 'refused' : isLast ? 'given_up' : null, error: codeOf(error) })
+    const tries = Math.max(...taken.notices.map(notice => notice.tries))
+    deps.log.warn('people.mail_failed', { person: taken.person.id, tries, ends: isRefused ? 'refused' : tries >= MOST_TRIES ? 'given_up' : null, error: codeOf(error) })
+    const at = deps.clock.now()
     await deps.store.inArea(areaId, async tx => {
-      if (isRefused || isLast) await endNotices(tx, taken.ids, isRefused ? 'refused' : 'given_up', deps.clock.now())
-      else await delayNotices(tx, taken.ids, new Date(deps.clock.now().getTime() + FIRST_WAIT_MS * 2 ** (taken.tries - 1)))
+      if (isRefused) return await endNotices(tx, ids, 'refused', at)
+      // Each has its own tries: what came just now is not given up with what has waited for hours
+      for (const [tried, notices] of Map.groupBy(taken.notices, notice => notice.tries)) {
+        const these = notices.map(({ id }) => id)
+        if (tried >= MOST_TRIES) await endNotices(tx, these, 'given_up', at)
+        else await delayNotices(tx, these, new Date(at.getTime() + FIRST_WAIT_MS * 2 ** (tried - 1)))
+      }
     }, 'notices.delay')
     return 'failed'
   }
-  await deps.store.inArea(areaId, tx => endNotices(tx, taken.ids, 'sent', deps.clock.now()), 'notices.sent')
+  await deps.store.inArea(areaId, tx => endNotices(tx, ids, 'sent', deps.clock.now()), 'notices.sent')
   return 'sent'
 }
 
@@ -104,6 +112,13 @@ export async function sendNext(deps: PeopleDeps, areaId: string, options: Outbox
 const codeOf = (error: unknown): string => {
   const code = (error as { code?: unknown } | null)?.code
   return typeof code === 'string' && /^\w{1,60}$/.test(code) ? code : error instanceof Error ? error.name : 'unknown'
+}
+
+/** What the person reads. An answer to what they asked back is about its question, and what still waits for them is the approval. */
+async function asRead(tx: AreaTx, notice: NoticeRow): Promise<NoticeRow> {
+  if (notice.about !== 'question' || notice.kind !== 'answered') return notice
+  const question = await getQuestion(tx, { id: notice.aboutId })
+  return question?.about ? { ...notice, about: 'approval', aboutId: question.about.approvalId } : notice
 }
 
 /** Until when the person can do something about it, or null when there is nothing left for them. */
@@ -126,8 +141,11 @@ async function stillWaits(tx: AreaTx, notice: NoticeRow, person: PersonInArea): 
     const stop = await getStop(tx, notice.aboutId)
     return stop?.endedAt === null && person.roles.includes(OPERATOR_ROLE) ? { until: null } : null
   }
-  // Nothing waits here. They think that it was done, and it was not
-  if (notice.kind === 'not_done') return person.roles.length > 0 ? { until: null } : null
+  if (notice.kind === 'not_done') {
+    // Nothing waits here. They think that it was done, and it was not, unless the same request came again since
+    const approval = await getApproval(tx, notice.aboutId)
+    return approval !== null && approval.state !== 'used' && person.roles.length > 0 ? { until: null } : null
+  }
   const row = notice.about === 'approval' ? await getApproval(tx, notice.aboutId) : await getQuestion(tx, { id: notice.aboutId })
   if (row === null || row.state !== 'open') return null
   const isForOperators = notice.kind === 'nobody' || notice.kind === 'nobody_else'

@@ -373,6 +373,23 @@ describe('approvals', () => {
     await approve(id)
   })
 
+  test('two runs ask for the same and get two yes: it is done once, and beside the other yes stands why it was not needed', async () => {
+    const other = await w.newRun()
+    const [one, two] = [book(scope, { invoiceId: 'inv-twice', amount: '600.00' }), book(other, { invoiceId: 'inv-twice', amount: '600.00' })]
+    for (const request of [one, two]) {
+      request.approvalId = await waiting(request)
+      await approve(request.approvalId)
+    }
+    for (const request of [one, two]) expect((await act(request)).kind).toBe('done')
+    expect(w.finance.writes).toHaveLength(1)
+    expect(await saidOf(one.approvalId!)).toEqual(['used', null, []])
+    // nobody hears that nothing was done: it was
+    const why = 'Another request had asked for the same, and it is done.'
+    expect(await saidOf(two.approvalId!)).toEqual(['given', why, []])
+    await w.people.approvals.withdraw('finance', other.runId, 'An operator ended the run.')
+    expect(await saidOf(two.approvalId!)).toEqual(['withdrawn', why, []])
+  })
+
   test('the request says why it asks, what it takes from which limit, and whether several can be decided at once', async () => {
     expect((await act(book(scope, { invoiceId: 'inv-small', amount: '100.00' }))).kind).toBe('done')
     const id = await waiting(book(scope, { amount: '600.00' }))

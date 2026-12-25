@@ -122,8 +122,11 @@ export interface GatewayParts {
   content: ContentChecks
   observations: Observations
   approvals: Pick<Approvals, 'ask' | 'get' | 'use'> & {
-    /** People had said yes, and the gateway refuses for good: they hear that nothing was done, and why. Left out: nobody hears it. */
-    notDone?(what: { areaId: string; approvalId: string; runId: string; requestKey: string; reason: string }): Promise<void>
+    /**
+     * People had said yes, and the gateway refuses for good: they hear that nothing was done, and why. Left out: nobody hears it.
+     * `byAnother`: it was done, but for another request that had asked for the same. That stands beside the approval, and nobody has to hear it.
+     */
+    notDone?(what: { areaId: string; approvalId: string; runId: string; requestKey: string; reason: string; byAnother?: boolean }): Promise<void>
   }
   /** Which agent may change an object in a case. */
   rights: Pick<WriteRights, 'take'>

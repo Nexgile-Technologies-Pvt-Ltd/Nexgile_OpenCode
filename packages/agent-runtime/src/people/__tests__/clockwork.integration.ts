@@ -84,6 +84,41 @@ describe('48 hours for an approval', () => {
     expect(await w.notices(id)).toEqual(['asked ada', 'asked ben', 'remind ben'])
   })
 
+  test('nobody is left who could decide: at the reminder the operators hear it, and not only when it is over', async () => {
+    const { deadline } = refundRequest(w, 'x').people
+    const people = { role: 'person:ada', standInRole: null, deadline, end: deadline }
+    const { id } = await asked({ people })
+    const two = await asked({ twoPeople: true, digest: digestOfText('two') })
+    await w.approvals.decide({ areaId: 'finance', approvalId: two.id, person: 'ben', answer: 'yes', reason: null })
+    const runId = await w.newRun()
+    const { questionId } = await w.questions.ask(reasonQuestion(w, runId, { people }))
+    await w.sql`update people set deactivated_at = now() where id = 'ada'`
+    try {
+      w.clock.forward(24 * HOUR)
+      await newClockwork(false).round()
+    } finally {
+      await w.sql`update people set deactivated_at = null where id = 'ada'`
+    }
+    expect(await w.notices(id)).toEqual(['asked ada', 'nobody otto'])
+    expect(await w.notices(questionId)).toEqual(['asked ada', 'nobody otto'])
+    expect((await w.notices(two.id)).filter(notice => notice.endsWith('otto'))).toEqual(['nobody otto'])
+  })
+
+  test('two are needed, and when the stand-in is asked they are the only one left: the operators hear it then', async () => {
+    const { id } = await asked({ twoPeople: true })
+    w.clock.forward(24 * HOUR)
+    await newClockwork(false).round()
+    expect((await w.notices(id)).filter(notice => notice.endsWith('otto'))).toEqual([])
+    await w.sql`update people set deactivated_at = now() where id in ('ada', 'ben')`
+    try {
+      w.clock.forward(24 * HOUR)
+      await newClockwork(false).round()
+    } finally {
+      await w.sql`update people set deactivated_at = null where id in ('ada', 'ben')`
+    }
+    expect((await w.notices(id)).filter(notice => !/^(asked|remind) /.test(notice))).toEqual(['nobody otto', 'stand_in cora'])
+  })
+
   test('approver and stand-in are the same person: the operators hear at the deadline that there is nobody else', async () => {
     const { id } = await asked({ people: { ...refundRequest(w, 'x').people, role: 'role:one-lead', standInRole: 'role:one-head' } })
     expect(await w.notices(id)).toEqual(['asked dora'])
@@ -231,6 +266,43 @@ describe('emails', () => {
     await w.approvals.decide({ areaId: 'finance', approvalId: id, person: 'ada', answer: 'yes', reason: null })
     await w.approvals.ask(refundRequest(w, runId, { digest: digestOfText('something else') }))
     expect([await stateOf(id), (await w.notices(id)).filter(notice => notice.startsWith('not_done'))]).toEqual(['withdrawn', ['not_done ada']])
+  })
+
+  test('who said yes does not hear that nothing came of it when it was done after all, before the email went out', async () => {
+    const { id, runId } = await asked()
+    await newClockwork().round()
+    await w.approvals.decide({ areaId: 'finance', approvalId: id, person: 'ada', answer: 'yes', reason: null })
+    const { requestKey, digest } = refundRequest(w, runId)
+    await w.approvals.notDone({ areaId: 'finance', approvalId: id, runId, requestKey, reason: 'The limit has no room.' })
+    // the limit has room again, and an operator lets the step go again: all of it within the ten minutes in which one email holds back the next
+    w.clock.forward(MINUTE)
+    expect(await w.approvals.use({ areaId: 'finance', approvalId: id, runId, requestKey, digest })).toMatchObject({ kind: 'ok' })
+    w.clock.forward(COLLECT_MS)
+    await newClockwork().round()
+    expect(mails.map(({ to, subject }) => `${to} ${subject}`).sort()).toEqual(['ada@acme.test Finance: an approval waits', 'ben@acme.test Finance: an approval waits'])
+  })
+
+  test('the run ends before what was approved is done: who said yes hears that nothing came of it', async () => {
+    const [a, b] = [await asked(), await asked()]
+    await w.approvals.decide({ areaId: 'finance', approvalId: a.id, person: 'ada', answer: 'yes', reason: null })
+    for (const { runId } of [a, b]) await w.approvals.withdraw('finance', runId, 'An operator ended the run.')
+    expect([await stateOf(a.id), await stateOf(b.id)]).toEqual(['withdrawn', 'withdrawn'])
+    expect((await w.notices(a.id)).filter(notice => notice.startsWith('not_done'))).toEqual(['not_done ada'])
+    expect((await w.notices(b.id)).filter(notice => notice.startsWith('not_done'))).toEqual([])
+  })
+
+  test('what is asked shortly before an older email is given up has all its tries', async () => {
+    const people = { ...refundRequest(w, 'x').people, role: 'person:ada', standInRole: null, end: new Date(w.clock.at + 400 * HOUR).toISOString() }
+    const old = await asked({ people })
+    answers = Array.from({ length: 1_000 }, () => new MailDelayed('451: later', '451'))
+    // the eighth and last try of the first one is after 635 minutes
+    for (let minute = 0; minute < 600; minute += 5, w.clock.forward(5 * MINUTE)) await newClockwork().round()
+    const young = await asked({ people })
+    for (let minute = 600; minute <= 640; minute += 5, w.clock.forward(5 * MINUTE)) await newClockwork().round()
+    answers = []
+    w.clock.forward(HOUR)
+    await newClockwork().round()
+    expect(mails.map(({ to, text }) => [to, text.includes(old.id), text.includes(young.id)])).toEqual([['ada@acme.test', false, true]])
   })
 
   test('the first goes at once, the next ones within ten minutes are one', async () => {
