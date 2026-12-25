@@ -34,7 +34,7 @@ test('1,000 runs with 20 steps each are written as a run writes them', async () 
         })
         for (let s = 0; s < STEPS; s++) {
           await t.store.inArea(area, (tx) => startStep(tx, { runId, key: `step-${s}`, step: `step-${s}`, kind: 'agent', input, at }))
-          await t.store.inArea(area, (tx) => endStep(tx, { runId, key: `step-${s}`, state: 'done', output: input, costMicros: 100, at }))
+          await t.store.inArea(area, (tx) => endStep(tx, { runId, key: `step-${s}`, state: 'done', output: input, costUsd: '0.0001', at }))
         }
         await t.store.inArea(area, (tx) => moveRun(tx, runId, { from: ['running'], to: 'done', output: input, at }))
       }
@@ -44,7 +44,7 @@ test('1,000 runs with 20 steps each are written as a run writes them', async () 
   console.log(`[speed] ${RUNS} runs with ${STEPS} steps each, every step in two transactions: ${seconds.toFixed(1)} s`)
   const owner = new SQL(t.ownerUrl, { max: 1 })
   expect((await owner`select count(*)::int as n from run_steps where state = 'done'`)[0].n).toBe(RUNS * STEPS)
-  expect((await owner`select min(cost_micros)::int as least, max(cost_micros)::int as most from runs`)[0]).toEqual({ least: STEPS * 100, most: STEPS * 100 })
+  expect((await owner`select min(cost_usd)::text as least, max(cost_usd)::text as most from runs`)[0]).toEqual({ least: '0.002000', most: '0.002000' })
   await owner.close()
   expect(seconds).toBeLessThan(60)
 }, 120_000)

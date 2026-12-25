@@ -1,0 +1,123 @@
+# The Runtime's database
+
+The Runtime runs agent packages in the customer's own cloud. It has a PostgreSQL database of its own (version 16 or later), apart from the database of Nexgile Cloud, and an object store for what is too big for a row. This page says what is in them, who writes it, how long it stays, and how to set it up.
+
+The tables are made by `packages/agent-runtime/migrations`. Every query stands in `packages/agent-runtime/src/store`, one file for each group of tables.
+
+## Two logins
+
+| Login | May | Used by |
+| --- | --- | --- |
+| The owner of the database | Make and change tables | The migrations, once for each new version |
+| The program's login, a member of the role `nexgile_agents` | Read and write rows, as the table below says. Not make, change or drop a table. Not change or delete a row of the record | The Runtime |
+
+```sql
+-- as an administrator of the server
+create role nexgile_agents nologin;
+create role agents_owner login password '…' ;
+create role agents_program login password '…';
+grant nexgile_agents to agents_program;
+grant nexgile_agents to agents_owner with admin option;
+create database nexgile_agents owner agents_owner;
+```
+
+- The program works in every transaction as `nexgile_agents`, whatever else its login may do. It refuses to start with a login that is a superuser or that owns the tables, because then nothing would protect the record.
+- The first migration makes the role when it is missing. For that the owner needs `createrole`.
+- Two programs may start at the same moment, also on an empty database: one migrates, the other waits.
+
+## Versions
+
+The table `schema_migrations` holds the migrations that ran, and `program_versions` the version of the Runtime that brought each. At the start, the program compares them with its own:
+
+| The database | What happens |
+| --- | --- |
+| Lacks a migration | The program does not start, and names the file. Run the migrations with the owner's login |
+| Has a migration that the program does not know (somebody went back to an older version) | The program does not start, and names the version it needs. Start that version, or go back to a copy of the database from before the update |
+| Has another form of a migration | The program does not start |
+
+Copy the database before each update.
+
+## Areas
+
+An area is a part of the company with its own agents, people, connections and limits, such as Finance. Every table except `people`, `sign_ins`, `program_versions` and `schema_migrations` has the area in each row, and two walls keep the areas apart:
+
+1. Every function of the store works in a transaction of one area and names the area in its query. The functions over all areas are in one file, `admin.ts`.
+2. PostgreSQL shows a transaction only the rows of its area (row-level security on the setting `agent_runtime.area_id`). A query that forgets the area finds nothing. A row cannot point to a row of another area, because each foreign key holds the area too.
+
+## Tables
+
+"Program" is the Runtime itself. "Only added" means that PostgreSQL refuses the program every change and every deletion.
+
+| Table | Holds | Written by | How long rows stay |
+| --- | --- | --- | --- |
+| `areas` | Name, time zone, settings, and the end of the area's record | Program, from its settings file | Always. An area that left the settings is closed, not deleted |
+| `people` | Who signed in: the id at the sign-in service, name, email address | Sign-in | Always, because the record names them. Who left is deactivated |
+| `sign_ins` | Sessions: the hash of the token, the groups | Sign-in | Until 30 days after their end |
+| `area_roles` | Who has which role in an area, through a group or by hand | Sign-in, administrators | Until the role ends |
+| `access_keys` | Keys of programs: hash, role, end date (at most a year). Never the key | Administrators | Always, to say later who a key belonged to |
+| `releases` | Installed packages: version, digest, signer, state | Operators | Until an operator deletes one that no run used |
+| `active_releases` | Which release new runs take | Operators | One row for each package |
+| `connections` | Addresses of business systems and models, without a secret | Administrators | Until deleted |
+| `secrets` | Encrypted access, or where to find it. The key to decrypt it is never in this database | Administrators | Until deleted. A new version replaces the old one |
+| `triggers` | Schedules and places for events, with the next time | Program, from the active release | As long as the release has them |
+| `trigger_events` | Events from outside, kept before they are answered | Program | 30 days after they were handled |
+| `cases` | One piece of business work: its key, its newest run, the key of its personal data | Program | As long as its runs |
+| `runs` | A run: release, start, state, input, output, cost of the models | Program | As long as the area says |
+| `run_steps` | Each step of a run with its attempts, input, output, state and times | Program | With their run |
+| `run_events` | The record of a run: what happened, in order, each with the digest of the event before it | Program, **only added** | With their run |
+| `area_events` | The record of the area: activations, roles, keys, stops | Program, **only added** | Always |
+| `action_attempts` | The ledger: each action in a business system, its key, its state, its proof | Gateway | With their run |
+| `limit_counters`, `limit_reservations` | What each limit has reserved and spent in each window | Gateway | With the attempts |
+| `approvals`, `questions` | What waits for a person, and until when | Gateway, interpreter | With their run |
+| `decisions` | What a person answered, and the digest of what they saw | Inbox, **only added** | With their run |
+| `observations` | What an agent read: the question, the digest of the answer, where the encrypted answer lies | Gateway | The row with its run, the answer as long as the area says |
+| `entry_states` | The state of each entry of the business map: approved, outdated | Watch, owners of entries | One row for each entry |
+| `stops` | Stop switches: what they cover, who set and who ended them. A stop of the whole Runtime has no area and is seen in all | Operators | Always |
+| `schema_migrations`, `program_versions` | What ran, and which version brought it | Migrations | Always |
+
+"As long as the area says" and "30 days": the program that deletes comes with the parts that own these tables. Until then rows stay.
+
+## Large values and the object store
+
+A value is an input, an output or an answer. Up to 64 KB it is `jsonb` in its row. A larger one lies in the object store, and the row keeps its SHA-256 and its size. So does a small one that `jsonb` cannot hold: a text with a null byte or with half a character, and lists that are nested more than 500 deep. When it is read, its digest is checked, and bytes that are gone or were changed are an error (`value_lost`), never a wrong value.
+
+There are two forms of object store:
+
+| Form | For |
+| --- | --- |
+| A folder | One machine, or several with a shared disk |
+| A bucket of a service that speaks S3 | Several machines |
+
+The name of an object is `<area>/runs/<run>/<sha256>`, so everything of a run is deleted together. Bytes are written before the row that names them. When the row then fails, they stay until their run is deleted. Copy the object store after the database, so that no row of the copy names bytes that the copy lacks.
+
+## When something is wrong
+
+Errors of the store have a code. Their text holds no address, no password and no value of a row.
+
+| Code | Means | What to do |
+| --- | --- | --- |
+| `busy` | No connection was free for 5 seconds | Raise the number of connections, or look for work that holds one too long |
+| `unreachable` | The database or the object store does not answer | The program goes on by itself when it is back |
+| `too_slow` | A statement ran longer than 15 seconds and was canceled | |
+| `full` | A disk is full. The transaction left nothing behind | Make room. The step that could not end is still open, and ends then |
+| `newer_database`, `older_database` | The database and the program do not fit | See "Versions" |
+| `wrong_login` | The program's login may do too much or too little | See "Two logins" |
+| `refused` | A rule of a table refused a row | A fault of the program. The code names the rule |
+| `value_lost` | Bytes of the object store are gone or were changed | Take them from a copy |
+
+## Measured
+
+On 25 December 2026, on a virtual machine with 4 processors, PostgreSQL 16.13 on the same machine with `fsync` off, by `src/store/__tests__/speed.integration.ts`:
+
+- 1,000 runs with 20 steps each, written by ten at once with two transactions for each step: 6 to 7 seconds.
+- The last 50 runs of an area with about 33,800 runs, 100,000 in the table: 2 to 5 milliseconds, from the index `runs_list_idx`.
+
+## For developers
+
+- A new table or column is a new file in `packages/agent-runtime/migrations`. An applied file never changes. A new table has `area_id` first in its key, row-level security with the policy `one_area`, and grants for `nexgile_agents` in the same file. `schema.integration.ts` says what is missing.
+- A new function of the store gets a line in `areas.integration.ts`, where it is called with the ids of another area.
+- `createTestStore` of `@nexgile/agent-runtime/store/testing` makes a database for one test file with the areas `finance` and `sales`.
+
+```sh
+TEST_DATABASE_URL=postgres://postgres@127.0.0.1:5433/postgres bun run test:platform agent-runtime
+```

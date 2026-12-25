@@ -44,8 +44,8 @@ create table areas (
   settings jsonb not null default '{}',
   created_at timestamptz not null,
   closed_at timestamptz,                           -- nothing new starts; the record stays
-  event_count bigint not null default 0,           -- the last number and hash of area_events
-  event_hash bytea
+  event_count int not null default 0,              -- the last number and digest of area_events
+  event_digest text
 );
 
 -- ---------------------------------------------------------------------------------------------------------------------
@@ -221,20 +221,19 @@ create table runs (
   workflow text not null,
   parent_run_id text,                              -- a workflow that a workflow started
   state text not null check (state in ('queued', 'running', 'waiting', 'paused', 'done', 'failed', 'canceled', 'overdue')),
-  started_by_kind text not null check (started_by_kind in ('person', 'access_key', 'schedule', 'event', 'workflow')),
+  started_by_kind text not null check (started_by_kind in ('person', 'api', 'schedule', 'event', 'workflow')),
   started_by text not null,                        -- the id of the person, key, trigger or run
   is_test boolean not null default false,
   input jsonb, input_digest text, input_size bigint,
   output jsonb, output_digest text, output_size bigint,
   error jsonb,                                     -- { code, message, step }
-  cost_micros bigint not null default 0 check (cost_micros >= 0), -- of the models, in millionths of the unit in `cost_currency`
-  cost_currency text not null default 'USD' check (cost_currency ~ '^[A-Z]{3}$'),
+  cost_usd numeric(18, 6) not null default 0 check (cost_usd >= 0), -- of the models
   created_at timestamptz not null,
   started_at timestamptz,
   deadline_at timestamptz,
   ended_at timestamptz,
-  event_count int not null default 0,              -- the last number and hash of run_events
-  event_hash bytea,
+  event_count int not null default 0,              -- the last number and digest of run_events
+  event_digest text,
   primary key (area_id, id),
   foreign key (area_id, case_id) references cases (area_id, id),
   foreign key (area_id, release_id) references releases (area_id, id),
@@ -258,7 +257,7 @@ create table run_steps (
   input jsonb, input_digest text, input_size bigint,
   output jsonb, output_digest text, output_size bigint,
   error jsonb,
-  cost_micros bigint not null default 0 check (cost_micros >= 0),
+  cost_usd numeric(18, 6) not null default 0 check (cost_usd >= 0),
   started_at timestamptz not null,
   ended_at timestamptz,
   primary key (area_id, run_id, key, attempt),
@@ -291,6 +290,7 @@ create table run_events (
   area_id text not null,
   run_id text not null,
   number int not null check (number >= 1),         -- without a gap within the run
+  key text not null,                               -- names the event in the run: a step that is done again tells it once
   at timestamptz not null,
   type text not null,
   v int not null check (v >= 1),
@@ -299,28 +299,29 @@ create table run_events (
   release_digest text not null,
   details jsonb, details_digest text, details_size bigint,
   private bytea,                                   -- personal data, encrypted with the case's `data_key`
-  previous_hash bytea,                             -- of the event before it in this run
-  hash bytea not null check (length(hash) = 32),
+  previous_digest text,                            -- of the event before it in this run
+  digest text not null check (digest ~ '^[0-9a-f]{64}$'),
   primary key (area_id, run_id, number),
+  unique (area_id, run_id, key),
   foreign key (area_id, run_id) references runs (area_id, id),
-  check ((number = 1) = (previous_hash is null))
+  check ((number = 1) = (previous_digest is null))
 );
 create index run_events_at_idx on run_events (area_id, at);
 create index run_events_type_idx on run_events (area_id, type, at);
 
 create table area_events (
   area_id text not null references areas (id),
-  number bigint not null check (number >= 1),      -- without a gap within the area
+  number int not null check (number >= 1),         -- without a gap within the area
   at timestamptz not null,
   type text not null,                              -- release.activated, role.given, key.created, stop.set, …
   v int not null check (v >= 1),
   actor_kind text not null check (actor_kind in ('person', 'access_key', 'system')),
   actor_id text,
   details jsonb not null default '{}',
-  previous_hash bytea,
-  hash bytea not null check (length(hash) = 32),
+  previous_digest text,
+  digest text not null check (digest ~ '^[0-9a-f]{64}$'),
   primary key (area_id, number),
-  check ((number = 1) = (previous_hash is null))
+  check ((number = 1) = (previous_digest is null))
 );
 
 -- ---------------------------------------------------------------------------------------------------------------------
@@ -330,7 +331,7 @@ create table action_attempts (
   area_id text not null,
   id text not null,
   run_id text not null,
-  step_key text not null,
+  request_key text not null,                       -- names the call in the run: its step and its number
   action text not null,
   key text not null check (length(key) between 1 and 1000), -- of the action's key fields
   input jsonb, input_digest text not null, input_size bigint, -- the digest is always there: the same key with another input is refused
@@ -374,8 +375,9 @@ create table limit_counters (
   reserved numeric(24, 6) not null default 0 check (reserved >= 0),
   spent numeric(24, 6) not null default 0 check (spent >= 0),
   window_ends_at timestamptz,
-  primary key (area_id, id),
-  unique (area_id, limit_id, subject, "window", currency)
+  -- The ledger makes the id from the limit and the window. No second unique key beside it: two inserts at the same moment
+  -- would then wait for each other (a deadlock), or fail on the key that `on conflict` does not name.
+  primary key (area_id, id)
 );
 
 create table limit_reservations (
@@ -400,16 +402,13 @@ create table approvals (
   area_id text not null,
   id text not null,
   run_id text not null,
-  step_key text not null,
-  action text not null,
-  digest text not null,                            -- of action, input, release, case, amount and the data that was seen
-  rule text,                                       -- the rule that asked for it
-  shown jsonb, shown_digest text, shown_size bigint, -- what the person sees
+  request_key text not null,
+  digest text not null,                            -- of everything that is approved: action, input, release, case, amount, data that was seen
+  request jsonb not null,                          -- as it was asked, with what the person sees
   role text not null,                              -- who may answer
-  stand_in text,                                   -- the role or person asked at `due_at`
-  not_by text[] not null default '{}',             -- who may not, because they started it
+  stand_in_role text,                              -- asked at `due_at`
   people_needed int not null default 1 check (people_needed in (1, 2)),
-  state text not null default 'open' check (state in ('open', 'approved', 'refused', 'expired', 'canceled', 'used')),
+  state text not null default 'open' check (state in ('open', 'given', 'refused', 'over', 'withdrawn', 'used')),
   created_at timestamptz not null,
   remind_at timestamptz,
   due_at timestamptz,
@@ -417,27 +416,25 @@ create table approvals (
   reminded_at timestamptz,
   stand_in_asked_at timestamptz,
   ended_at timestamptz,
-  used_by_attempt text,
+  used_by text,                                    -- the `request_key` of the one action that used it
   primary key (area_id, id),
   foreign key (area_id, run_id) references runs (area_id, id),
-  foreign key (area_id, used_by_attempt) references action_attempts (area_id, id),
   check ((state = 'open') = (ended_at is null)),
-  check ((state = 'used') = (used_by_attempt is not null))
+  check ((state = 'used') = (used_by is not null))
 );
 create index approvals_open_idx on approvals (area_id, role, created_at) where state = 'open';
-create index approvals_run_idx on approvals (area_id, run_id);
+create unique index approvals_request_idx on approvals (area_id, run_id, request_key, digest);
 create index approvals_due_idx on approvals (ends_at) where state = 'open';
 
 create table questions (
   area_id text not null,
   id text not null,
   run_id text not null,
-  step_key text not null,
-  text text not null,
-  form jsonb not null,                             -- the schema of the answer
+  request_key text not null,
+  request jsonb not null,                          -- as it was asked, with the form of the answer
   role text not null,
-  stand_in text,
-  state text not null default 'open' check (state in ('open', 'answered', 'expired', 'canceled')),
+  stand_in_role text,
+  state text not null default 'open' check (state in ('open', 'answered', 'over', 'withdrawn')),
   answer jsonb, answer_digest text, answer_size bigint,
   created_at timestamptz not null,
   remind_at timestamptz,
@@ -447,11 +444,11 @@ create table questions (
   stand_in_asked_at timestamptz,
   ended_at timestamptz,
   primary key (area_id, id),
+  unique (area_id, run_id, request_key),
   foreign key (area_id, run_id) references runs (area_id, id),
   check ((state = 'open') = (ended_at is null))
 );
 create index questions_open_idx on questions (area_id, role, created_at) where state = 'open';
-create index questions_run_idx on questions (area_id, run_id);
 create index questions_due_idx on questions (ends_at) where state = 'open';
 
 -- What a person answered. The program can only add rows.
@@ -463,6 +460,7 @@ create table decisions (
   person_id text not null references people (id),
   answer text not null check (answer in ('yes', 'no', 'ask_back', 'answered')),
   reason text,
+  wanted jsonb,                                    -- with a no: the input that the person wants instead
   seen_digest text not null,                       -- of what the person saw
   as_stand_in boolean not null default false,
   at timestamptz not null,
@@ -482,20 +480,22 @@ create table observations (
   area_id text not null,
   id text not null,
   run_id text not null,
-  step_key text not null,
-  connection text not null,
-  asked jsonb not null,                            -- the question to the system
+  tool_kind text not null check (tool_kind in ('read', 'action')),
+  tool text not null,
+  input jsonb not null,                            -- the question to the system
   for_person text,                                 -- whose rights it was read with
   at timestamptz not null,
-  answer_digest text not null,                     -- the bytes lie in the object store, encrypted, until `keep_until`
-  answer_size bigint not null check (answer_size >= 0),
+  version text,                                    -- of the record, when the system tells one
+  digest text not null,                            -- of the answer
+  kept_digest text not null,                       -- the bytes in the object store, encrypted, until `keep_until`
+  kept_size bigint not null check (kept_size >= 0),
   key_id text,
   keep_until timestamptz not null,
   deleted_at timestamptz,
   primary key (area_id, id),
   foreign key (area_id, run_id) references runs (area_id, id)
 );
-create index observations_run_idx on observations (area_id, run_id, step_key);
+create index observations_run_idx on observations (area_id, run_id, at);
 create index observations_keep_idx on observations (keep_until) where deleted_at is null;
 
 create table entry_states (

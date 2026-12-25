@@ -1,0 +1,296 @@
+/** What the functions of the other tables promise (RTM-1): events without a gap, one start for each time, the last administrator, and so on. */
+import { SQL } from 'bun'
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import * as store from '../index.ts'
+import { addTestRelease, addTestRun, createTestStore, type TestStore } from '../testing/index.ts'
+
+let t: TestStore
+let releaseId: string
+beforeAll(async () => {
+  t = await createTestStore({ connections: 20 })
+  releaseId = await addTestRelease(t.store, 'finance')
+})
+afterAll(() => t?.drop())
+
+const at = (seconds: number): Date => new Date(Date.UTC(2026, 11, 5, 9, 0, seconds))
+const inFinance = <T>(work: (tx: store.AreaTx) => Promise<T>): Promise<T> => t.store.inArea('finance', work)
+const asAdmin = <T>(work: (tx: store.AdminTx) => Promise<T>): Promise<T> => t.store.asAdministrator(work)
+const digest = (n: number): string => n.toString(16).padStart(64, '0')
+
+async function addPerson(name: string): Promise<string> {
+  const id = `id-of-${name}`
+  await asAdmin((tx) => store.putPerson(tx, { id, issuer: 'https://id.example.com', subject: name, email: `${name}@example.com`, name, at: at(0) }))
+  return id
+}
+
+describe('the record', () => {
+  const event = (place: store.EventPlace) => ({ at: at(place.number), type: 'step.started', v: 1, actor: { kind: 'agent', id: 'reader' }, releaseDigest: 'r', details: { inline: { n: place.number } }, digest: digest(place.number) }) as const
+
+  test('50 writers of one run and 10 runs beside each other: every number once, each with the digest before it, and no deadlock', async () => {
+    const runIds = await Promise.all(Array.from({ length: 10 }, () => addTestRun(t.store, 'finance', { releaseId })))
+    await Promise.all(runIds.flatMap((runId) => Array.from({ length: 50 }, (_, i) => inFinance((tx) => store.appendRunEvent(tx, runId, `event-${i}`, event)))))
+    for (const runId of runIds) {
+      const events = await inFinance((tx) => store.listRunEvents(tx, runId))
+      expect(events.map((e) => e.number)).toEqual(Array.from({ length: 50 }, (_, i) => i + 1))
+      expect(events.map((e) => e.previousDigest)).toEqual([null, ...events.slice(0, -1).map((e) => e.digest)])
+      expect(new Set(events.map((e) => e.key)).size).toBe(50)
+      expect(events[6]).toMatchObject({ actor: { kind: 'agent', id: 'reader' }, details: { inline: { n: 7 } }, at: at(7) })
+    }
+  })
+
+  test('the same key twice, also at the same moment, is one event', async () => {
+    const runId = await addTestRun(t.store, 'finance', { releaseId })
+    const answers = await Promise.all(Array.from({ length: 10 }, () => inFinance((tx) => store.appendRunEvent(tx, runId, 'paid', event))))
+    expect(answers.filter((a) => a?.isNew)).toHaveLength(1)
+    expect(new Set(answers.map((a) => a?.event.number))).toEqual(new Set([1]))
+    // an event of a transaction that failed leaves no gap
+    await inFinance(async (tx) => {
+      await store.appendRunEvent(tx, runId, 'lost', event)
+      throw new Error('stopped')
+    }).catch(() => {})
+    expect((await inFinance((tx) => store.appendRunEvent(tx, runId, 'next', event)))?.event.number).toBe(2)
+    expect((await inFinance((tx) => store.listRunEvents(tx, runId, { after: 1 }))).map((e) => e.key)).toEqual(['next'])
+  })
+
+  test('an area has a record of its own, newest first', async () => {
+    const made = await Promise.all(Array.from({ length: 20 }, (_, i) => inFinance((tx) => store.appendAreaEvent(tx, (place) => ({ at: at(i), type: i % 2 ? 'role.given' : 'stop.set', v: 1, actor: { kind: 'person', id: 'p' }, details: { i }, digest: digest(place.number) })))))
+    expect(made.map((e) => e!.number).sort((a, b) => a - b)).toEqual(Array.from({ length: 20 }, (_, i) => i + 1))
+    const page = await inFinance((tx) => store.listAreaEvents(tx, { limit: 5 }))
+    expect(page.map((e) => e.number)).toEqual([20, 19, 18, 17, 16])
+    expect((await inFinance((tx) => store.listAreaEvents(tx, { before: 16, limit: 100 }))).map((e) => e.number)).toEqual(Array.from({ length: 15 }, (_, i) => 15 - i))
+    expect((await inFinance((tx) => store.listAreaEvents(tx, { types: ['role.given'] }))).length).toBe(10)
+  })
+})
+
+describe('releases', () => {
+  test('two operators activate two versions at the same moment: one wins, the other sees which', async () => {
+    const [one, two, three] = await Promise.all(['5.0.0', '5.1.0', '5.2.0'].map((version) => addTestRelease(t.store, 'finance', version)))
+    const activate = (id: string, instead: string | null) => inFinance((tx) => store.activateRelease(tx, { releaseId: id, instead, by: 'p', reason: 'r', at: at(1) }))
+    const first = await Promise.all([activate(one!, null), activate(two!, null)])
+    expect(first.filter((x) => x.isActive)).toHaveLength(1)
+    const active = (await inFinance((tx) => store.getActiveRelease(tx, 'refunds')))!.releaseId
+    expect(first.find((x) => !x.isActive)).toEqual({ isActive: false, activeReleaseId: active })
+    const second = await Promise.all([one!, two!, three!].filter((id) => id !== active).map((id) => activate(id, active)))
+    expect(second.filter((x) => x.isActive)).toHaveLength(1)
+    // a retired release is not activated, and an active or a used one is not deleted
+    const now = (await inFinance((tx) => store.getActiveRelease(tx, 'refunds')))!.releaseId
+    expect(await inFinance((tx) => store.deleteRelease(tx, now))).toBe(false)
+    expect(await inFinance((tx) => store.setReleaseState(tx, active, 'retired', 'old'))).toBe(true)
+    expect(await activate(active, now)).toEqual({ isActive: false, activeReleaseId: null })
+    expect(await inFinance((tx) => store.deleteRelease(tx, active))).toBe(true)
+    expect(await inFinance((tx) => store.deleteRelease(tx, releaseId))).toBe(false)
+  })
+
+  test('the same version with another digest is not installed, and the answer shows the one that is there', async () => {
+    const there = (await inFinance((tx) => store.getRelease(tx, releaseId)))!
+    const { state: _state, stateReason: _reason, ...release } = there
+    const answer = await inFinance((tx) => store.addRelease(tx, { ...release, id: 'another', digest: store.sha256('another') }))
+    expect(answer).toEqual({ isAdded: false, there })
+  })
+
+  test('500 releases: the list stays fast and says how many runs are open', async () => {
+    for (let i = 0; i < 500; i++) await inFinance((tx) => store.addRelease(tx, { id: `many-${i}`, package: 'many', version: `1.0.${i}`, digest: store.sha256(`${i}`), format: 'nexgile.agents/v1', signer: 's', signedAt: at(0), statement: {}, archive: { digest: store.sha256('a'), size: 1 }, needsConnections: ['a', 'b "c"'], installedBy: 'p', installedAt: at(Math.floor(i / 3)) }))
+    const started = performance.now()
+    const page = await inFinance((tx) => store.listReleases(tx, { package: 'many', limit: 20 }))
+    expect(performance.now() - started).toBeLessThan(200)
+    expect(page).toHaveLength(20)
+    expect(page[0]).toMatchObject({ needsConnections: ['a', 'b "c"'], openRuns: 0, state: 'installed' })
+    const next = await inFinance((tx) => store.listReleases(tx, { package: 'many', limit: 20, before: page.at(-1)! }))
+    expect(next.filter((r) => page.some((p) => p.id === r.id))).toEqual([])
+    const used = await inFinance((tx) => store.listReleases(tx, { package: 'refunds', limit: 200 }))
+    expect(used.find((r) => r.id === releaseId)!.openRuns).toBeGreaterThan(0)
+  })
+})
+
+describe('schedules and events', () => {
+  test('two programs look at the same moment: each time starts once', async () => {
+    await inFinance((tx) => store.putTrigger(tx, { id: 'six-oclock', package: 'refunds', workflow: 'refund', kind: 'schedule', settings: {}, secret: null, nextAt: at(10), at: at(0) }))
+    expect(await asAdmin((tx) => store.areasWithStarts(tx, at(9)))).toEqual([])
+    expect(await inFinance((tx) => store.takeDueSchedule(tx, at(9)))).toBeNull()
+    expect(await asAdmin((tx) => store.areasWithStarts(tx, at(10)))).toEqual(['finance'])
+    let starts = 0
+    const look = () =>
+      inFinance(async (tx) => {
+        const due = await store.takeDueSchedule(tx, at(10))
+        if (!due) return
+        starts++
+        await Bun.sleep(5) // the start of the run, while the other looks
+        await store.moveSchedule(tx, due.id, { lastAt: at(10), nextAt: at(20) })
+      })
+    await Promise.all(Array.from({ length: 8 }, look))
+    await look()
+    expect(starts).toBe(1)
+    expect(await inFinance((tx) => store.getTrigger(tx, 'six-oclock'))).toMatchObject({ lastAt: at(10), nextAt: at(20) })
+    // paused: it waits
+    await inFinance((tx) => store.pauseTrigger(tx, 'six-oclock', at(11)))
+    expect(await inFinance((tx) => store.takeDueSchedule(tx, at(30)))).toBeNull()
+    // changed by a new release: the last start stays
+    await inFinance((tx) => store.putTrigger(tx, { id: 'six-oclock', package: 'refunds', workflow: 'refund', kind: 'schedule', settings: { a: 1 }, secret: null, nextAt: at(40), at: at(12) }))
+    expect(await inFinance((tx) => store.getTrigger(tx, 'six-oclock'))).toMatchObject({ lastAt: at(10), nextAt: at(40), pausedAt: at(11), settings: { a: 1 } })
+  })
+
+  test('the same event 100 times is kept once, and is handled once', async () => {
+    await inFinance((tx) => store.putTrigger(tx, { id: 'form', package: 'refunds', workflow: 'refund', kind: 'event', settings: {}, secret: null, nextAt: null, at: at(0) }))
+    const body = await t.store.keep('finance', 'triggers/form', { text: 'x\u0000y' })
+    const kept = await Promise.all(Array.from({ length: 100 }, (_, i) => inFinance((tx) => store.keepTriggerEvent(tx, { id: `e-${i}`, triggerId: 'form', key: 'invoice 1', body, at: at(i % 60) }))))
+    expect(kept.filter((k) => k.isNew)).toHaveLength(1)
+    expect(new Set(kept.map((k) => k.event.id)).size).toBe(1)
+    expect(await t.store.load('finance', kept[0]!.event.body)).toEqual({ text: 'x\u0000y' })
+    const runId = await addTestRun(t.store, 'finance', { releaseId })
+    const handled = await Promise.all(
+      [1, 2, 3].map(() =>
+        inFinance(async (tx) => {
+          const event = await store.takeTriggerEvent(tx, 'form')
+          return event ? store.endTriggerEvent(tx, event.id, { state: 'started', runId, at: at(1) }) : false
+        }),
+      ),
+    )
+    expect(handled.filter(Boolean)).toHaveLength(1)
+    expect(await inFinance((tx) => store.takeTriggerEvent(tx))).toBeNull()
+    expect(await inFinance((tx) => store.deleteOldTriggerEvents(tx, at(1)))).toBe(0)
+    expect(await inFinance((tx) => store.deleteOldTriggerEvents(tx, at(2)))).toBe(1)
+  })
+})
+
+describe('people, roles and keys', () => {
+  test('two administrators take the role from each other at the same moment: one of them stays', async () => {
+    for (let round = 0; round < 10; round++) {
+      const [ada, bo] = [await addPerson(`ada-${round}`), await addPerson(`bo-${round}`)]
+      for (const personId of [ada, bo]) expect(await inFinance((tx) => store.giveRole(tx, { personId, role: 'administrator', by: 'settings', at: at(0) }))).toBe(true)
+      const answers = await Promise.all([ada, bo].map((personId) => inFinance((tx) => store.takeRole(tx, { personId, role: 'administrator' }))))
+      expect(answers.sort()).toEqual(['last', 'taken'])
+      const [left] = await inFinance((tx) => store.listAreaPeople(tx, 'administrator'))
+      // one who has the role through a group too is no reason to refuse
+      const group = await addPerson(`group-${round}`)
+      await asAdmin((tx) => store.setGroupRoles(tx, group, [{ area: 'finance', role: 'administrator' }], at(1)))
+      expect(await inFinance((tx) => store.takeRole(tx, { personId: left!.id, role: 'administrator' }))).toBe('taken')
+      await asAdmin((tx) => store.setGroupRoles(tx, group, [], at(2)))
+    }
+  })
+
+  test('the roles of groups follow the groups, and the ones given by hand stay', async () => {
+    const mo = await addPerson('mo')
+    await inFinance((tx) => store.giveRole(tx, { personId: mo, role: 'approver', by: 'ada', at: at(0) }))
+    expect(await inFinance((tx) => store.giveRole(tx, { personId: mo, role: 'approver', by: 'bo', at: at(1) }))).toBe(false)
+    const set = (roles: Array<{ area: string; role: store.Role }>) => asAdmin((tx) => store.setGroupRoles(tx, mo, roles, at(2)))
+    const roles = async () => (await asAdmin((tx) => store.rolesInAreas(tx, mo))).map((r) => `${r.area}:${r.role}`)
+    await set([{ area: 'finance', role: 'operator' }, { area: 'sales', role: 'auditor' }, { area: 'finance', role: 'approver' }, { area: 'finance', role: 'operator' }, { area: 'nowhere', role: 'builder' }])
+    expect(await roles()).toEqual(['finance:approver', 'finance:operator', 'sales:auditor'])
+    await set([{ area: 'sales', role: 'auditor' }])
+    expect(await roles()).toEqual(['finance:approver', 'sales:auditor'])
+    await set([])
+    expect(await roles()).toEqual(['finance:approver'])
+    // who left has none, and gets them again when they come back
+    await asAdmin((tx) => store.deactivatePerson(tx, mo, at(3)))
+    expect(await roles()).toEqual([])
+    expect(await inFinance((tx) => store.rolesOf(tx, mo))).toEqual([])
+    expect((await inFinance((tx) => store.listAreaPeople(tx))).some((p) => p.id === mo)).toBe(false)
+    await asAdmin((tx) => store.deactivatePerson(tx, mo, null))
+    expect(await roles()).toEqual(['finance:approver'])
+  })
+
+  test('a session holds until it ends, is ended, or its person is deactivated', async () => {
+    const kim = await addPerson('kim')
+    const start = (n: number) => asAdmin((tx) => store.addSignIn(tx, { id: `s-${n}`, personId: kim, tokenHash: `t-${n}`, groups: ['Finance, "all"', 'b'], refreshToken: new Uint8Array([7, 0, 9]), at: at(0), endsAt: at(50) }))
+    const find = (n: number, seconds: number) => asAdmin((tx) => store.findSignIn(tx, `t-${n}`, at(seconds)))
+    await start(1)
+    expect(await find(1, 49)).toMatchObject({ personId: kim, groups: ['Finance, "all"', 'b'], refreshToken: new Uint8Array([7, 0, 9]), person: { name: 'kim' } })
+    expect(await find(1, 50)).toBeNull()
+    expect(await find(2, 1)).toBeNull()
+    await asAdmin((tx) => store.touchSignIn(tx, 's-1', { at: at(9), checked: { groups: [], refreshToken: null } }))
+    expect(await find(1, 10)).toMatchObject({ groups: [], refreshToken: null, checkedAt: at(9), lastSeenAt: at(9) })
+    await asAdmin((tx) => store.touchSignIn(tx, 's-1', { at: at(12) }))
+    expect(await find(1, 13)).toMatchObject({ checkedAt: at(9), lastSeenAt: at(12) })
+    expect(await asAdmin((tx) => store.endSignIn(tx, 's-1', at(14)))).toBe(true)
+    expect(await find(1, 15)).toBeNull()
+    await start(2)
+    await asAdmin((tx) => store.deactivatePerson(tx, kim, at(20)))
+    await asAdmin((tx) => store.deactivatePerson(tx, kim, null))
+    expect(await find(2, 21)).toBeNull()
+    expect(await asAdmin((tx) => store.deleteOldSignIns(tx, at(51)))).toBe(2)
+  })
+
+  test('a key works until its end or until it is revoked, for at most a year', async () => {
+    const add = (n: number, endsAt: Date) => inFinance((tx) => store.addAccessKey(tx, { id: `k-${n}`, name: 'nightly', hash: `h-${n}`, start: 'nxa_abcd', role: 'operator', by: 'ada', at: at(0), endsAt }))
+    const find = (n: number, now: Date) => asAdmin((tx) => store.findAccessKey(tx, `h-${n}`, now))
+    await add(1, at(30))
+    expect(await find(1, at(29))).toMatchObject({ area: 'finance', role: 'operator', id: 'k-1' })
+    expect(await find(1, at(30))).toBeNull()
+    expect(await inFinance((tx) => store.revokeAccessKey(tx, 'k-1', { by: 'bo', at: at(5) }))).toMatchObject({ revokedBy: 'bo' })
+    expect(await inFinance((tx) => store.revokeAccessKey(tx, 'k-1', { by: 'cy', at: at(6) }))).toBeNull()
+    expect(await find(1, at(7))).toBeNull()
+    const tooLong = (await add(2, new Date('2028-01-01')).catch((err: unknown) => err)) as store.StoreError
+    expect([tooLong.code, tooLong.rule]).toEqual(['refused', 'access_keys_check'])
+    expect(tooLong.message).not.toContain('nxa_abcd')
+    await add(3, at(40))
+    await asAdmin((tx) => store.touchAccessKey(tx, 'finance', 'k-3', at(8)))
+    await asAdmin((tx) => store.closeArea(tx, 'finance', at(9)))
+    expect(await find(3, at(10))).toBeNull()
+    await asAdmin((tx) => store.putArea(tx, { id: 'finance', name: 'Finance', timeZone: 'Europe/Berlin', at: at(11) }))
+    expect((await find(3, at(12)))?.lastUsedAt).toEqual(at(8))
+  })
+})
+
+describe('connections, observations, entries and stops', () => {
+  test('a secret gets a new version, stays out of lists, and is not deleted while something names it', async () => {
+    const put = (byte: number) => inFinance((tx) => store.putSecret(tx, { name: 'desk', source: 'stored', ciphertext: new Uint8Array([byte, 0]), keyId: 'k1', by: 'ada', at: at(byte) }))
+    expect([await put(1), await put(2)]).toEqual([1, 2])
+    expect((await inFinance((tx) => store.getSecret(tx, 'desk')))?.ciphertext).toEqual(new Uint8Array([2, 0]))
+    expect(Object.keys((await inFinance((tx) => store.listSecrets(tx)))[0]!)).not.toContain('ciphertext')
+    await inFinance((tx) => store.putConnection(tx, { name: 'desk', kind: 'openapi', settings: { address: 'http://desk.example.com' }, secret: 'desk', by: 'ada', at: at(1) }))
+    expect(await inFinance((tx) => store.deleteSecret(tx, 'desk'))).toBe(false)
+    expect(await inFinance((tx) => store.pauseConnection(tx, 'desk', at(2)))).toBe(true)
+    expect(await inFinance((tx) => store.getConnection(tx, 'desk'))).toMatchObject({ kind: 'openapi', settings: { address: 'http://desk.example.com' }, pausedAt: at(2) })
+    expect(await inFinance((tx) => store.deleteConnection(tx, 'desk'))).toBe(true)
+    expect(await inFinance((tx) => store.deleteSecret(tx, 'desk'))).toBe(true)
+  })
+
+  test('an observation keeps its digest when the bytes are gone', async () => {
+    const runId = await addTestRun(t.store, 'finance', { releaseId })
+    const seen = (n: number) => ({ id: `o-${n}`, runId, tool: { kind: 'read' as const, id: 'get-invoice' }, input: { id: n }, forPerson: n === 1 ? 'kim' : null, at: at(n), version: n === 1 ? '3' : null, digest: digest(n), kept: { digest: digest(n + 10), size: 7, keyId: 'k1', until: at(30 + n) } })
+    await inFinance(async (tx) => {
+      await store.addObservation(tx, seen(2))
+      await store.addObservation(tx, seen(1))
+    })
+    expect(await inFinance((tx) => store.listObservations(tx, runId))).toEqual([{ ...seen(1), deletedAt: null }, { ...seen(2), deletedAt: null }])
+    expect((await inFinance((tx) => store.overdueObservations(tx, at(31)))).map((o) => o.id)).toEqual(['o-1'])
+    expect(await inFinance((tx) => store.forgetObservation(tx, 'o-1', at(32)))).toBe(true)
+    expect(await inFinance((tx) => store.forgetObservation(tx, 'o-1', at(33)))).toBe(false)
+    expect((await inFinance((tx) => store.overdueObservations(tx, at(31))))).toEqual([])
+    expect(await inFinance((tx) => store.getObservations(tx, ['o-1', 'gone']))).toEqual([{ ...seen(1), deletedAt: at(32) }])
+  })
+
+  test('an entry that changed again is not confirmed with the old text', async () => {
+    const set = (input: Partial<Parameters<typeof store.setEntryState>[1]>) => inFinance((tx) => store.setEntryState(tx, { package: 'refunds', entry: 'limit', digest: 'v2', state: 'outdated', at: at(1), ...input }))
+    expect(await set({ reason: 'the sentence is gone' })).toBe(true)
+    expect(await set({ state: 'approved', by: 'ada', at: at(2), ifDigest: 'v1' })).toBe(false)
+    expect(await inFinance((tx) => store.listEntryStates(tx, 'refunds', ['limit']))).toMatchObject([{ state: 'outdated', reason: 'the sentence is gone' }])
+    expect(await set({ state: 'approved', by: 'ada', at: at(3), ifDigest: 'v2', endsAt: at(50) })).toBe(true)
+    await inFinance((tx) => store.touchEntries(tx, 'refunds', ['limit'], at(9)))
+    expect(await inFinance((tx) => store.listEntryStates(tx, 'refunds'))).toMatchObject([{ state: 'approved', changedBy: 'ada', changedAt: at(3), lookedAt: at(9), endsAt: at(50), reason: null }])
+    expect(await inFinance((tx) => store.listEntryStates(tx, 'refunds', []))).toEqual([])
+  })
+
+  test('a stop of the whole Runtime is seen in every area, and no area can end it', async () => {
+    await inFinance((tx) => store.addStop(tx, { id: 'one', covers: 'agent', target: 'reader', form: 'pause', reason: 'odd answers', by: 'ada', at: at(1) }))
+    await asAdmin((tx) => store.addRuntimeStop(tx, { id: 'all', form: 'end', reason: 'drill', by: 'ada', at: at(2) }))
+    const open = (area: string) => t.store.inArea(area, (tx) => store.listOpenStops(tx)).then((stops) => stops.map((s) => s.id))
+    expect([await open('finance'), await open('sales')]).toEqual([['one', 'all'], ['all']])
+    const end = { by: 'bo', reason: 'over', at: at(3) }
+    expect(await inFinance((tx) => store.endStop(tx, 'all', end))).toBe(false)
+    // nor with a query of its own: PostgreSQL lets an area read this row and not write it
+    const owner = new SQL(t.ownerUrl, { max: 1 })
+    const change = owner.begin(async (tx) => {
+      await tx`select set_config('role', ${store.PROGRAM_ROLE}, true), set_config('agent_runtime.area_id', 'finance', true)`
+      await tx`update stops set reason = 'x' where id = 'all'`
+    })
+    expect(change).rejects.toThrow('row-level security')
+    await change.catch(() => {})
+    await owner.close()
+    expect(await inFinance((tx) => store.remindStop(tx, 'one', at(3)))).toBe(true)
+    expect(await inFinance((tx) => store.endStop(tx, 'one', end))).toBe(true)
+    expect(await asAdmin((tx) => store.listRuntimeStops(tx))).toMatchObject([{ id: 'all', covers: 'runtime', target: '' }])
+    expect(await asAdmin((tx) => store.endRuntimeStop(tx, 'all', end))).toBe(true)
+    expect([await open('finance'), await open('sales')]).toEqual([[], []])
+  })
+})

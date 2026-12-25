@@ -13,10 +13,11 @@ import { sqlState } from '@nexgile/db/src/errors.ts'
 import { ensureDatabase, pad, planMigrations, readMigrationFiles, runMigrations, type AppliedMigration, type MigrationEvent } from '@nexgile/db/src/migrate.ts'
 import { PoolGate } from '@nexgile/db/src/pool-gate.ts'
 import { createSqlTag, type QueryObserver } from '@nexgile/db/src/sql-tag.ts'
+import type { Json } from '../contracts/json.ts'
 import { StoreError, storeError } from './errors.ts'
 import { bindSql, unbindSql, type AdminTx, type AreaTx } from './internal.ts'
 import type { ObjectStore } from './objects.ts'
-import { keepValue, loadValue, type Json, type Kept, type Owner } from './values.ts'
+import { keepValue, loadValue, type Kept, type Owner } from './values.ts'
 
 export const STORE_MIGRATIONS_DIR = resolve(import.meta.dir, '../../migrations')
 export const PROGRAM_ROLE = 'nexgile_agents'

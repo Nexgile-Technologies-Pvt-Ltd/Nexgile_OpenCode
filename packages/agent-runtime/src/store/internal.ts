@@ -31,6 +31,11 @@ export function sqlOf(tx: AreaTx | AdminTx): SqlTag {
   return tag
 }
 
+/** The rows alone, as a plain list: a driver's result carries the statement's name and count beside them. */
+export function all<T>(rows: readonly T[]): T[] {
+  return Array.from(rows)
+}
+
 /** The one row of a result, or null. */
 export function one<T>(rows: readonly T[]): T | null {
   return rows[0] ?? null

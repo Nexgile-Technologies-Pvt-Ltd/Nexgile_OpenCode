@@ -6,10 +6,9 @@
  * `keep` writes the bytes BEFORE the transaction that names them, so that no connection waits for a bucket, and a row
  * never names bytes that are not there. When the transaction fails, the bytes stay until their run is deleted.
  */
+import { notJson, type Json } from '../contracts/json.ts'
 import { StoreError } from './errors.ts'
 import { assertKey, sha256, type ObjectStore } from './objects.ts'
-
-export type Json = null | boolean | number | string | Json[] | { [key: string]: Json }
 
 /** The largest value in a row, in bytes of its JSON. */
 export const INLINE_BYTES = 64 * 1024
@@ -50,8 +49,9 @@ export function fitsJsonb(text: string): boolean {
 const keyOf = (area: string, owner: Owner, digest: string): string => assertKey(`${area}/${owner}/${digest}`)
 
 export async function keepValue(objects: ObjectStore, area: string, owner: Owner, value: Json): Promise<Kept> {
-  const text = JSON.stringify(value) as string | undefined
-  if (text === undefined) throw new TypeError('this value cannot be kept: it is not JSON')
+  const problem = notJson(value)
+  if (problem) throw new TypeError(`this value cannot be kept, it is not JSON: ${problem}`)
+  const text = JSON.stringify(value)
   // no text needs less than a byte for a character
   if (text.length <= INLINE_BYTES && Buffer.byteLength(text) <= INLINE_BYTES && fitsJsonb(text)) return { inline: value }
   const bytes = new TextEncoder().encode(text)

@@ -1,6 +1,6 @@
 /** The area itself: its name, its time zone and its settings. Areas are made in `admin.ts`. */
+import type { Json } from '../contracts/json.ts'
 import { one, sqlOf, type AreaTx } from './internal.ts'
-import type { Json } from './values.ts'
 
 export interface AreaRow {
   id: string

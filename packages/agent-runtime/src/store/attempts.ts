@@ -2,9 +2,10 @@
  * The attempts of the ledger (GTW-3). `src/ledger` decides what may happen to one; here are the rows. A function that
  * changes an attempt expects that its transaction holds it (`lockAttempt`).
  */
+import type { Json } from '../contracts/json.ts'
 import type { Actor, AttemptState, Problem } from '../contracts/index.ts'
 import { one, pageSize, sqlOf, type AreaTx } from './internal.ts'
-import { fromColumns, toColumns, type Json, type Kept } from './values.ts'
+import { fromColumns, toColumns, type Kept } from './values.ts'
 
 /** What ended an attempt: the answer to the call, a look at the system, or the word of a person. */
 export type SettledBy = 'answer' | 'check' | 'person'
@@ -47,7 +48,7 @@ interface Raw {
   run_id: string
   case_id: string
   release_digest: string
-  step_key: string
+  request_key: string
   action: string
   key: string
   key_fields: string[]
@@ -83,7 +84,7 @@ const toAttempt = (r: Raw): AttemptRow => ({
   runId: r.run_id,
   caseId: r.case_id,
   releaseDigest: r.release_digest,
-  requestKey: r.step_key,
+  requestKey: r.request_key,
   action: r.action,
   key: r.key,
   keyFields: r.key_fields,
@@ -133,7 +134,7 @@ export async function addAttempt(tx: AreaTx, a: NewAttempt): Promise<AttemptRow 
   const input = toColumns(a.input, `runs/${a.runId}`)
   return attemptOf(
     await sqlOf(tx)<Raw>`
-      insert into action_attempts (area_id, id, run_id, case_id, release_digest, step_key, action, key, key_fields, input, input_digest, input_size, input_canonical, is_repeatable, claimed_at, changed_at)
+      insert into action_attempts (area_id, id, run_id, case_id, release_digest, request_key, action, key, key_fields, input, input_digest, input_size, input_canonical, is_repeatable, claimed_at, changed_at)
       values (${tx.area}, ${a.id}, ${a.runId}, ${a.caseId}, ${a.releaseDigest}, ${a.requestKey}, ${a.action}, ${a.key}, ${JSON.stringify(a.keyFields)}::text::jsonb,
         ${input.json}::text::jsonb, ${input.digest ?? a.inputDigest}, ${input.size}, ${a.inputDigest}, ${a.keyIsSent}, ${a.at}, ${a.at})
       on conflict (area_id, action, key) where state <> 'failed' do nothing

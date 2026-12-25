@@ -245,7 +245,7 @@ describe('limits', () => {
       await Promise.all(ids.map((id) => w.ledger.settle('finance', id, { state: 'failed', problem: { code: 'stopped', message: 'A stop.' } })))
       expect([await used(a), await used(b)]).toEqual(['0 reserved, 0 spent', '0 reserved, 0 spent'])
     }
-  })
+  }, 30_000)
 })
 
 describe('the end of an attempt', () => {

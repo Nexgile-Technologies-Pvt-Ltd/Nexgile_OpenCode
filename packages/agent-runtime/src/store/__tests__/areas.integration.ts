@@ -15,13 +15,29 @@ import { addTestRelease, addTestRun, createTestStore, type TestStore } from '../
 const FOLDER = join(import.meta.dir, '..')
 
 /** What is no query: opening the store, the object store, errors and constants. */
-const NO_QUERY = ['ACQUIRE_TIMEOUT_MS', 'FINAL_RUN_STATES', 'FolderObjects', 'INLINE_BYTES', 'PROGRAM_ROLE', 'S3Objects', 'STORE_MIGRATIONS_DIR', 'StoreError', 'assertAreaId', 'migrateStore', 'openStore', 'sha256']
+const NO_QUERY = ['ACQUIRE_TIMEOUT_MS', 'FINAL_RUN_STATES', 'FolderObjects', 'INLINE_BYTES', 'PROGRAM_ROLE', 'ROLES', 'S3Objects', 'STORE_MIGRATIONS_DIR', 'StoreError', 'assertAreaId', 'migrateStore', 'openStore', 'sha256']
 
 /** The functions of `admin.ts`, which see all areas, and why each has to. */
 const OVER_ALL_AREAS: Record<string, string> = {
   putArea: 'the settings of the installation make the areas',
   closeArea: 'as putArea',
   listAreas: 'the program works through all areas: schedules, health, cleaning up',
+  putPerson: 'a person signs in once for all areas',
+  getPerson: 'as putPerson',
+  deactivatePerson: 'who left has no role anywhere',
+  rolesInAreas: 'the first page after the sign-in asks which areas there are',
+  setGroupRoles: 'the sign-in service names groups, and the settings map them to roles in several areas',
+  addSignIn: 'as putPerson',
+  findSignIn: 'a request comes with a token and no area yet',
+  touchSignIn: 'as findSignIn',
+  endSignIn: 'as findSignIn',
+  deleteOldSignIns: 'cleaning up',
+  findAccessKey: 'a program comes with its key, which says itself for which area it is',
+  touchAccessKey: 'as findAccessKey',
+  addRuntimeStop: 'stops every area',
+  endRuntimeStop: 'as addRuntimeStop',
+  listRuntimeStops: 'as addRuntimeStop',
+  areasWithStarts: 'says in which areas a schedule or an event waits',
 }
 
 const at = new Date('2026-12-04T10:00:00Z')
@@ -34,6 +50,10 @@ interface Ids {
   caseId: string
   attemptId: string
 }
+
+/** The other rows of `sales` have these ids. */
+const PERSON = 'person-of-sales'
+const NEW_EVENT = { at, type: 'run.started', v: 1, actor: { kind: 'system' }, releaseDigest: 'x', digest: 'a'.repeat(64) } as const
 
 /**
  * For each function a call in `finance` that names rows of `sales`, and what it answers. `refused` is a refusal of the database.
@@ -58,8 +78,61 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   countOpenRuns: { call: (tx, ids) => store.countOpenRuns(tx, ids.releaseId), answer: 0 },
   startStep: { call: (tx, ids) => store.startStep(tx, { runId: ids.runId, key: 'new', step: 'new', kind: 'agent', at }), answer: 'refused' },
   moveStep: { call: (tx, ids) => store.moveStep(tx, { runId: ids.runId, key: 'read', to: 'waiting' }), answer: false },
-  endStep: { call: (tx, ids) => store.endStep(tx, { runId: ids.runId, key: 'read', state: 'done', costMicros: 5, at }), answer: false },
+  endStep: { call: (tx, ids) => store.endStep(tx, { runId: ids.runId, key: 'read', state: 'done', costUsd: '0.5', at }), answer: false },
   listSteps: { call: (tx, ids) => store.listSteps(tx, ids.runId), answer: [] },
+  // events.ts
+  appendRunEvent: { call: (tx, ids) => store.appendRunEvent(tx, ids.runId, 'another', () => NEW_EVENT), answer: null },
+  listRunEvents: { call: (tx, ids) => store.listRunEvents(tx, ids.runId), answer: [] },
+  // the record of an area begins with its own number 1
+  appendAreaEvent: { call: (tx) => store.appendAreaEvent(tx, () => ({ at, type: 'stop.set', v: 1, actor: { kind: 'system' }, details: {}, digest: 'b'.repeat(64) })).then((e) => [e?.number, e?.previousDigest]), answer: [1, null] },
+  listAreaEvents: { call: (tx) => store.listAreaEvents(tx), answer: [] },
+  // connections.ts
+  putConnection: { call: (tx) => store.putConnection(tx, { name: 'service-desk', kind: 'mcp', settings: {}, by: 'p', at }), answer: undefined },
+  getConnection: { call: (tx) => store.getConnection(tx, 'service-desk'), answer: null },
+  listConnections: { call: (tx) => store.listConnections(tx), answer: [] },
+  pauseConnection: { call: (tx) => store.pauseConnection(tx, 'service-desk', at), answer: false },
+  deleteConnection: { call: (tx) => store.deleteConnection(tx, 'service-desk'), answer: false },
+  putSecret: { call: (tx) => store.putSecret(tx, { name: 'desk-key', source: 'environment', reference: 'DESK_KEY', by: 'p', at }), answer: 1 },
+  getSecret: { call: (tx) => store.getSecret(tx, 'desk-key'), answer: null },
+  listSecrets: { call: (tx) => store.listSecrets(tx), answer: [] },
+  deleteSecret: { call: (tx) => store.deleteSecret(tx, 'free-key'), answer: false },
+  // observations.ts
+  addObservation: {
+    call: (tx, ids) => store.addObservation(tx, { id: 'new', runId: ids.runId, tool: { kind: 'read', id: 'get-invoice' }, input: {}, forPerson: null, at, version: null, digest: 'd', kept: { digest: 'd', size: 1, keyId: null, until: at } }),
+    answer: 'refused',
+  },
+  getObservations: { call: (tx) => store.getObservations(tx, ['seen']), answer: [] },
+  listObservations: { call: (tx, ids) => store.listObservations(tx, ids.runId), answer: [] },
+  overdueObservations: { call: (tx) => store.overdueObservations(tx, new Date('2030-01-01')), answer: [] },
+  forgetObservation: { call: (tx) => store.forgetObservation(tx, 'seen', at), answer: false },
+  // entries.ts
+  setEntryState: { call: (tx) => store.setEntryState(tx, { package: 'refunds', entry: 'invoice', digest: 'd2', state: 'outdated', at }), answer: true },
+  touchEntries: { call: (tx) => store.touchEntries(tx, 'refunds', ['invoice'], new Date('2030-01-01')), answer: undefined },
+  listEntryStates: { call: (tx) => store.listEntryStates(tx, 'refunds'), answer: [] },
+  // stops.ts
+  addStop: { call: (tx, ids) => store.addStop(tx, { id: 'mine', covers: 'run', target: ids.runId, form: 'end', reason: 'r', by: 'p', at }), answer: undefined },
+  listOpenStops: { call: (tx) => store.listOpenStops(tx), answer: [] },
+  endStop: { call: (tx) => store.endStop(tx, 'stop-of-sales', { by: 'p', reason: 'r', at }), answer: false },
+  remindStop: { call: (tx) => store.remindStop(tx, 'stop-of-sales', at), answer: false },
+  // triggers.ts
+  putTrigger: { call: (tx) => store.putTrigger(tx, { id: 'daily', package: 'refunds', workflow: 'refund', kind: 'event', settings: {}, secret: null, nextAt: null, at }), answer: undefined },
+  getTrigger: { call: (tx) => store.getTrigger(tx, 'daily'), answer: null },
+  listTriggers: { call: (tx) => store.listTriggers(tx), answer: [] },
+  pauseTrigger: { call: (tx) => store.pauseTrigger(tx, 'daily', at), answer: false },
+  takeDueSchedule: { call: (tx) => store.takeDueSchedule(tx, new Date('2030-01-01')), answer: null },
+  moveSchedule: { call: (tx) => store.moveSchedule(tx, 'daily', { lastAt: at, nextAt: null }), answer: false },
+  keepTriggerEvent: { call: (tx) => store.keepTriggerEvent(tx, { id: 'new', triggerId: 'form', key: 'k', body: { inline: 1 }, at }), answer: 'refused' },
+  takeTriggerEvent: { call: (tx) => store.takeTriggerEvent(tx), answer: null },
+  endTriggerEvent: { call: (tx) => store.endTriggerEvent(tx, 'event-of-sales', { state: 'refused', error: { code: 'x', message: 'y' }, at }), answer: false },
+  deleteOldTriggerEvents: { call: (tx) => store.deleteOldTriggerEvents(tx, new Date('2030-01-01')), answer: 0 },
+  // people.ts
+  rolesOf: { call: (tx) => store.rolesOf(tx, PERSON), answer: [] },
+  listAreaPeople: { call: (tx) => store.listAreaPeople(tx), answer: [] },
+  giveRole: { call: (tx) => store.giveRole(tx, { personId: PERSON, role: 'operator', by: 'p', at }), answer: true },
+  takeRole: { call: (tx) => store.takeRole(tx, { personId: PERSON, role: 'operator' }), answer: 'not_there' },
+  addAccessKey: { call: (tx) => store.addAccessKey(tx, { id: 'key-of-sales', name: 'n', hash: 'another hash', start: 'nxa_', role: 'operator', by: 'p', at, endsAt: new Date('2027-01-01') }), answer: undefined },
+  listAccessKeys: { call: (tx) => store.listAccessKeys(tx), answer: [] },
+  revokeAccessKey: { call: (tx) => store.revokeAccessKey(tx, 'key-of-sales', { by: 'p', at }), answer: null },
   // releases.ts
   addRelease: {
     // the same version may be installed in both, with another digest too
@@ -113,6 +186,7 @@ let owner: SQL
 beforeAll(async () => {
   t = await createTestStore()
   owner = new SQL(t.ownerUrl, { max: 1 })
+  await t.store.asAdministrator((tx) => store.putPerson(tx, { id: PERSON, issuer: 'https://id.example.com', subject: 's-1', email: 'sam@example.com', name: 'Sam', at }))
   const releaseId = await addTestRelease(t.store, 'sales')
   const otherReleaseId = await addTestRelease(t.store, 'sales', '2.0.0')
   const runId = await addTestRun(t.store, 'sales', { releaseId })
@@ -123,6 +197,19 @@ beforeAll(async () => {
     await store.reserveAmount(tx, { attemptId: 'attempt', counterId: 'counter of sales', limit: 'l', window: 'day:2026-12-04', windowEndsAt: null, currency: 'EUR', amount: '5', max: '10', at })
     await store.markAttemptSent(tx, 'attempt', { at, answerBy: at, lateMs: 1 })
     await store.contradictAttempt(tx, 'attempt', { kind: 'more_than_once' })
+    await store.appendRunEvent(tx, runId, 'start', () => NEW_EVENT)
+    await store.appendAreaEvent(tx, () => ({ at, type: 'release.activated', v: 1, actor: { kind: 'system' }, details: {}, digest: 'c'.repeat(64) }))
+    await store.putSecret(tx, { name: 'desk-key', source: 'stored', ciphertext: new Uint8Array([1, 2]), keyId: 'k1', by: 'p', at })
+    await store.putSecret(tx, { name: 'free-key', source: 'file', reference: '/run/secrets/x', by: 'p', at })
+    await store.putConnection(tx, { name: 'service-desk', kind: 'openapi', settings: { address: 'http://desk.example.com' }, secret: 'desk-key', by: 'p', at })
+    await store.addObservation(tx, { id: 'seen', runId, tool: { kind: 'read', id: 'get-invoice' }, input: { id: 7 }, forPerson: null, at, version: '3', digest: 'd', kept: { digest: 'd', size: 1, keyId: 'k1', until: at } })
+    await store.setEntryState(tx, { package: 'refunds', entry: 'invoice', digest: 'd1', state: 'approved', at })
+    await store.addStop(tx, { id: 'stop-of-sales', covers: 'tool', target: 'book-refund', form: 'pause', reason: 'r', by: 'p', at })
+    await store.putTrigger(tx, { id: 'daily', package: 'refunds', workflow: 'refund', kind: 'schedule', settings: { cron: '0 6 * * *' }, secret: null, nextAt: at, at })
+    await store.putTrigger(tx, { id: 'form', package: 'refunds', workflow: 'refund', kind: 'event', settings: {}, secret: null, nextAt: null, at })
+    await store.keepTriggerEvent(tx, { id: 'event-of-sales', triggerId: 'form', key: 'k', body: { inline: { a: 1 } }, at })
+    await store.giveRole(tx, { personId: PERSON, role: 'operator', by: 'p', at })
+    await store.addAccessKey(tx, { id: 'key-of-sales', name: 'n', hash: 'hash', start: 'nxa_', role: 'operator', by: 'p', at, endsAt: new Date('2027-01-01') })
     return (await store.getRun(tx, runId))!.caseId
   })
   ids = { releaseId, otherReleaseId, runId, caseId, attemptId: 'attempt' }
@@ -163,7 +250,8 @@ describe('no function reaches a row of another area', () => {
       // and once more so that what it writes stays: the rows of the other area are the same
       await t.store.inArea('finance', (tx) => call(tx, ids)).catch(() => {})
       expect(await rowsOfSales()).toEqual(before)
-      for (const table of ['active_releases', 'run_steps', 'runs', 'cases', 'releases']) await owner.unsafe(`delete from ${table} where area_id = 'finance'`)
+      await owner`update areas set event_count = 0, event_digest = null where id = 'finance'`
+      for (const table of ['area_events', 'connections', 'secrets', 'entry_states', 'stops', 'triggers', 'area_roles', 'access_keys', 'active_releases', 'run_steps', 'runs', 'cases', 'releases']) await owner.unsafe(`delete from ${table} where area_id = 'finance'`)
     })
   }
 
@@ -176,6 +264,10 @@ describe('no function reaches a row of another area', () => {
       expect((await store.findAttempt(tx, 'book-refund', 'key of sales'))?.id).toBe(ids.attemptId)
       expect(await store.listAttempts(tx, { list: 'loud' })).toHaveLength(1)
       expect((await store.getCounter(tx, 'counter of sales'))?.reserved).toBe('5')
+      const lists = [store.listRunEvents(tx, ids.runId), store.listAreaEvents(tx), store.listConnections(tx), store.listObservations(tx, ids.runId), store.listEntryStates(tx, 'refunds'), store.listOpenStops(tx), store.listAreaPeople(tx), store.listAccessKeys(tx), store.rolesOf(tx, PERSON)]
+      expect((await Promise.all(lists)).map((list) => list.length)).toEqual(lists.map(() => 1))
+      expect((await store.listTriggers(tx)).map((x) => x.id)).toEqual(['daily', 'form'])
+      expect((await store.listSecrets(tx)).map((x) => x.name)).toEqual(['desk-key', 'free-key'])
     })
   })
 

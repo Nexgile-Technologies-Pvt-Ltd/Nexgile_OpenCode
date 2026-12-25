@@ -1,0 +1,86 @@
+/** What an agent saw (KDL-4): the question and the digest of the answer. The answer itself lies encrypted in the object store. */
+import type { JsonObject } from '../contracts/json.ts'
+import type { ToolRef } from '../contracts/scope.ts'
+import { sqlOf, type AreaTx } from './internal.ts'
+
+export interface ObservationRow {
+  id: string
+  runId: string
+  tool: ToolRef
+  input: JsonObject
+  forPerson: string | null
+  at: Date
+  /** Of the record, when the system tells one. */
+  version: string | null
+  /** SHA-256 of the answer. */
+  digest: string
+  /** The encrypted bytes in the object store. */
+  kept: { digest: string; size: number; keyId: string | null; until: Date }
+  /** The bytes are gone: the time to keep them is over. */
+  deletedAt: Date | null
+}
+
+export async function addObservation(tx: AreaTx, seen: Omit<ObservationRow, 'deletedAt'>): Promise<void> {
+  await sqlOf(tx)`
+    insert into observations (area_id, id, run_id, tool_kind, tool, input, for_person, at, version, digest, kept_digest, kept_size, key_id, keep_until)
+    values (${tx.area}, ${seen.id}, ${seen.runId}, ${seen.tool.kind}, ${seen.tool.id}, ${JSON.stringify(seen.input)}::text::jsonb, ${seen.forPerson}, ${seen.at}, ${seen.version}, ${seen.digest},
+      ${seen.kept.digest}, ${seen.kept.size}, ${seen.kept.keyId}, ${seen.kept.until})`
+}
+
+interface RawObservation {
+  id: string
+  run_id: string
+  tool_kind: ToolRef['kind']
+  tool: string
+  input: string
+  for_person: string | null
+  at: Date
+  version: string | null
+  digest: string
+  kept_digest: string
+  kept_size: string
+  key_id: string | null
+  keep_until: Date
+  deleted_at: Date | null
+}
+
+const toObservation = (row: RawObservation): ObservationRow => ({
+  id: row.id,
+  runId: row.run_id,
+  tool: { kind: row.tool_kind, id: row.tool },
+  input: JSON.parse(row.input) as JsonObject,
+  forPerson: row.for_person,
+  at: row.at,
+  version: row.version,
+  digest: row.digest,
+  kept: { digest: row.kept_digest, size: Number(row.kept_size), keyId: row.key_id, until: row.keep_until },
+  deletedAt: row.deleted_at,
+})
+
+/** Those of `ids` that are there, the oldest first. */
+export async function getObservations(tx: AreaTx, ids: readonly string[]): Promise<ObservationRow[]> {
+  const rows = await sqlOf(tx)<RawObservation>`
+    select id, run_id, tool_kind, tool, input::text as input, for_person, at, version, digest, kept_digest, kept_size, key_id, keep_until, deleted_at
+    from observations where area_id = ${tx.area} and id in (select jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb)) order by at, id`
+  return rows.map(toObservation)
+}
+
+export async function listObservations(tx: AreaTx, runId: string): Promise<ObservationRow[]> {
+  const rows = await sqlOf(tx)<RawObservation>`
+    select id, run_id, tool_kind, tool, input::text as input, for_person, at, version, digest, kept_digest, kept_size, key_id, keep_until, deleted_at
+    from observations where area_id = ${tx.area} and run_id = ${runId} order by at, id`
+  return rows.map(toObservation)
+}
+
+/** Observations whose time is over by `now` and whose bytes are still there, at most `limit`. Delete the bytes, then call `forgetObservation`. */
+export async function overdueObservations(tx: AreaTx, now: Date, limit = 100): Promise<ObservationRow[]> {
+  const rows = await sqlOf(tx)<RawObservation>`
+    select id, run_id, tool_kind, tool, input::text as input, for_person, at, version, digest, kept_digest, kept_size, key_id, keep_until, deleted_at
+    from observations where area_id = ${tx.area} and keep_until <= ${now} and deleted_at is null order by keep_until limit ${limit}`
+  return rows.map(toObservation)
+}
+
+/** Notes that the bytes are gone. The digest stays: it still shows what a decision rested on. */
+export async function forgetObservation(tx: AreaTx, id: string, at: Date): Promise<boolean> {
+  return (await sqlOf(tx)`update observations set deleted_at = ${at} where area_id = ${tx.area} and id = ${id} and deleted_at is null returning id`).length > 0
+}

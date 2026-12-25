@@ -2,9 +2,12 @@
  * The functions that see all areas. They are the only ones without an area, and `src/store/__tests__/areas.integration.ts` lists
  * each of them: a new one is added there by hand, with its reason.
  */
+import type { Json } from '../contracts/json.ts'
 import { toArea, type AreaRow } from './areas.ts'
-import { sqlOf, type AdminTx } from './internal.ts'
-import type { Json } from './values.ts'
+import { all, one, sqlOf, type AdminTx } from './internal.ts'
+import type { Role } from './people.ts'
+import type { StopRow } from './stops.ts'
+import type { Stop } from '../contracts/stops.ts'
 
 /** Makes an area, or changes its name, zone and settings: they come from the settings of the installation at each start. */
 export async function putArea(tx: AdminTx, area: { id: string; name: string; timeZone: string; settings?: Json; at: Date }): Promise<void> {
@@ -23,4 +26,164 @@ export async function closeArea(tx: AdminTx, areaId: string, at: Date): Promise<
 export async function listAreas(tx: AdminTx): Promise<AreaRow[]> {
   return (await sqlOf(tx)<Parameters<typeof toArea>[0]>`
     select id, name, time_zone as "timeZone", settings::text as settings, created_at as "createdAt", closed_at as "closedAt" from areas order by id`).map(toArea)
+}
+
+export interface PersonRow {
+  id: string
+  /** The sign-in service, and the person's id there. */
+  issuer: string
+  subject: string
+  email: string | null
+  name: string
+  createdAt: Date
+  lastSeenAt: Date | null
+  deactivatedAt: Date | null
+}
+
+/** The person whom the sign-in service names, made at the first sign-in. The name and the address follow what the service says. */
+export async function putPerson(tx: AdminTx, person: { id: string; issuer: string; subject: string; email: string | null; name: string; at: Date }): Promise<PersonRow> {
+  const [row] = await sqlOf(tx)<PersonRow>`
+    insert into people (id, issuer, subject, email, name, created_at, last_seen_at) values (${person.id}, ${person.issuer}, ${person.subject}, ${person.email}, ${person.name}, ${person.at}, ${person.at})
+    on conflict (issuer, subject) do update set email = excluded.email, name = excluded.name, last_seen_at = excluded.last_seen_at
+    returning id, issuer, subject, email, name, created_at as "createdAt", last_seen_at as "lastSeenAt", deactivated_at as "deactivatedAt"`
+  return row!
+}
+
+export async function getPerson(tx: AdminTx, personId: string): Promise<PersonRow | null> {
+  return one(
+    await sqlOf(tx)<PersonRow>`
+      select id, issuer, subject, email, name, created_at as "createdAt", last_seen_at as "lastSeenAt", deactivated_at as "deactivatedAt" from people where id = ${personId}`,
+  )
+}
+
+/** A person who left: every session ends at once, and no role counts any more. `at` null takes it back. */
+export async function deactivatePerson(tx: AdminTx, personId: string, at: Date | null): Promise<boolean> {
+  const sql = sqlOf(tx)
+  const rows = await sql`update people set deactivated_at = ${at} where id = ${personId} returning id`
+  if (at) await sql`update sign_ins set ended_at = ${at} where person_id = ${personId} and ended_at is null`
+  return rows.length > 0
+}
+
+/** What a person may do in every area. */
+export async function rolesInAreas(tx: AdminTx, personId: string): Promise<Array<{ area: string; areaName: string; role: Role }>> {
+  return all(await sqlOf(tx)<{ area: string; areaName: string; role: Role }>`
+    select distinct r.area_id as area, a.name as "areaName", r.role from area_roles r join areas a on a.id = r.area_id join people p on p.id = r.person_id
+    where r.person_id = ${personId} and p.deactivated_at is null and a.closed_at is null order by 1, 3`)
+}
+
+/** Puts the roles that a person has through groups in place of the ones from before. Roles that were given by hand stay. */
+export async function setGroupRoles(tx: AdminTx, personId: string, roles: ReadonlyArray<{ area: string; role: Role }>, at: Date): Promise<void> {
+  const sql = sqlOf(tx)
+  const wanted = JSON.stringify(roles)
+  await sql`
+    delete from area_roles where person_id = ${personId} and source = 'group'
+      and (area_id, role) not in (select x.area, x.role from jsonb_to_recordset(${wanted}::text::jsonb) as x (area text, role text))`
+  await sql`
+    insert into area_roles (area_id, person_id, role, source, given_at)
+    select distinct x.area, ${personId}, x.role, 'group', ${at}::timestamptz from jsonb_to_recordset(${wanted}::text::jsonb) as x (area text, role text) join areas a on a.id = x.area
+    on conflict (area_id, person_id, role, source) do nothing`
+}
+
+export interface SignInRow {
+  id: string
+  personId: string
+  groups: string[]
+  refreshToken: Uint8Array | null
+  startedAt: Date
+  checkedAt: Date
+  lastSeenAt: Date
+  endsAt: Date
+}
+
+export async function addSignIn(tx: AdminTx, signIn: { id: string; personId: string; tokenHash: string; groups: readonly string[]; refreshToken: Uint8Array | null; at: Date; endsAt: Date }): Promise<void> {
+  await sqlOf(tx)`
+    insert into sign_ins (id, person_id, token_hash, groups, refresh_token, started_at, checked_at, last_seen_at, ends_at)
+    values (${signIn.id}, ${signIn.personId}, ${signIn.tokenHash}, array(select jsonb_array_elements_text(${JSON.stringify(signIn.groups)}::text::jsonb)), ${signIn.refreshToken}, ${signIn.at}, ${signIn.at}, ${signIn.at}, ${signIn.endsAt})`
+}
+
+/** The session of a token, while it holds: not ended, not over at `now`, and its person not deactivated. */
+export async function findSignIn(tx: AdminTx, tokenHash: string, now: Date): Promise<(SignInRow & { person: PersonRow }) | null> {
+  interface Raw extends Omit<SignInRow, 'groups'> {
+    groups: string
+    p_id: string
+    p_issuer: string
+    p_subject: string
+    p_email: string | null
+    p_name: string
+    p_created_at: Date
+    p_last_seen_at: Date | null
+  }
+  const row = one(
+    await sqlOf(tx)<Raw>`
+      select s.id, s.person_id as "personId", to_jsonb(s.groups)::text as groups, s.refresh_token as "refreshToken", s.started_at as "startedAt", s.checked_at as "checkedAt", s.last_seen_at as "lastSeenAt", s.ends_at as "endsAt",
+        p.id as p_id, p.issuer as p_issuer, p.subject as p_subject, p.email as p_email, p.name as p_name, p.created_at as p_created_at, p.last_seen_at as p_last_seen_at
+      from sign_ins s join people p on p.id = s.person_id where s.token_hash = ${tokenHash} and s.ended_at is null and s.ends_at > ${now} and p.deactivated_at is null`,
+  )
+  if (!row) return null
+  return {
+    id: row.id,
+    personId: row.personId,
+    groups: JSON.parse(row.groups) as string[],
+    refreshToken: row.refreshToken && new Uint8Array(row.refreshToken),
+    startedAt: row.startedAt,
+    checkedAt: row.checkedAt,
+    lastSeenAt: row.lastSeenAt,
+    endsAt: row.endsAt,
+    person: { id: row.p_id, issuer: row.p_issuer, subject: row.p_subject, email: row.p_email, name: row.p_name, createdAt: row.p_created_at, lastSeenAt: row.p_last_seen_at, deactivatedAt: null },
+  }
+}
+
+/** Notes that a session was used, and what the sign-in service said when it was asked again. */
+export async function touchSignIn(tx: AdminTx, signInId: string, seen: { at: Date; checked?: { groups: readonly string[]; refreshToken: Uint8Array | null } }): Promise<boolean> {
+  const sql = sqlOf(tx)
+  const rows = seen.checked
+    ? await sql`
+        update sign_ins set last_seen_at = ${seen.at}, checked_at = ${seen.at}, groups = array(select jsonb_array_elements_text(${JSON.stringify(seen.checked.groups)}::text::jsonb)), refresh_token = ${seen.checked.refreshToken}
+        where id = ${signInId} and ended_at is null returning id`
+    : await sql`update sign_ins set last_seen_at = ${seen.at} where id = ${signInId} and ended_at is null returning id`
+  return rows.length > 0
+}
+
+export async function endSignIn(tx: AdminTx, signInId: string, at: Date): Promise<boolean> {
+  return (await sqlOf(tx)`update sign_ins set ended_at = ${at} where id = ${signInId} and ended_at is null returning id`).length > 0
+}
+
+/** Deletes sessions that ended before `before`. */
+export async function deleteOldSignIns(tx: AdminTx, before: Date): Promise<number> {
+  return (await sqlOf(tx)`delete from sign_ins where ends_at < ${before} or ended_at < ${before} returning id`).length
+}
+
+/** The key of a program, while it holds. The key is looked up by its hash, and says itself for which area it is. */
+export async function findAccessKey(tx: AdminTx, keyHash: string, now: Date): Promise<{ area: string; id: string; name: string; role: Role; createdBy: string; lastUsedAt: Date | null } | null> {
+  return one(
+    await sqlOf(tx)<{ area: string; id: string; name: string; role: Role; createdBy: string; lastUsedAt: Date | null }>`
+      select k.area_id as area, k.id, k.name, k.role, k.created_by as "createdBy", k.last_used_at as "lastUsedAt" from access_keys k join areas a on a.id = k.area_id
+      where k.key_hash = ${keyHash} and k.revoked_at is null and k.ends_at > ${now} and a.closed_at is null`,
+  )
+}
+
+export async function touchAccessKey(tx: AdminTx, area: string, keyId: string, at: Date): Promise<void> {
+  await sqlOf(tx)`update access_keys set last_used_at = ${at} where area_id = ${area} and id = ${keyId}`
+}
+
+/** Stops the whole Runtime: every area sees it. */
+export async function addRuntimeStop(tx: AdminTx, stop: { id: string; form: Stop['form']; reason: string; by: string; at: Date }): Promise<void> {
+  await sqlOf(tx)`insert into stops (id, area_id, covers, target, form, reason, set_by, set_at) values (${stop.id}, null, 'runtime', '', ${stop.form}, ${stop.reason}, ${stop.by}, ${stop.at})`
+}
+
+export async function endRuntimeStop(tx: AdminTx, stopId: string, end: { by: string; reason: string; at: Date }): Promise<boolean> {
+  return (await sqlOf(tx)`update stops set ended_by = ${end.by}, end_reason = ${end.reason}, ended_at = ${end.at} where area_id is null and id = ${stopId} and ended_at is null returning id`).length > 0
+}
+
+export async function listRuntimeStops(tx: AdminTx): Promise<StopRow[]> {
+  return all(await sqlOf(tx)<StopRow>`
+    select id, covers, target, form, reason, set_by as "setBy", set_at as "setAt", reminded_at as "remindedAt", ended_by as "endedBy", ended_at as "endedAt", end_reason as "endReason"
+    from stops where area_id is null and ended_at is null order by set_at, id`)
+}
+
+/** The areas that have a schedule or an event to start now, so that the program looks only at those. */
+export async function areasWithStarts(tx: AdminTx, now: Date): Promise<string[]> {
+  const rows = await sqlOf(tx)<{ area_id: string }>`
+    select area_id from triggers where next_at <= ${now} and paused_at is null union select area_id from trigger_events where state in ('kept', 'waiting') order by 1`
+  return rows.map((row) => row.area_id)
 }

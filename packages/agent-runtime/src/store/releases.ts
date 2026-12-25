@@ -1,6 +1,6 @@
 /** Installed releases, and which one new runs take in an area (RTM-6). */
-import { one, pageSize, sqlOf, type AreaTx } from './internal.ts'
-import type { Json } from './values.ts'
+import type { Json } from '../contracts/json.ts'
+import { all, one, pageSize, sqlOf, type AreaTx } from './internal.ts'
 
 export type ReleaseState = 'installed' | 'retired' | 'revoked'
 
@@ -135,8 +135,8 @@ export async function getActiveRelease(tx: AreaTx, packageName: string): Promise
 }
 
 export async function listActiveReleases(tx: AreaTx): Promise<ActiveRelease[]> {
-  return sqlOf(tx)<ActiveRelease>`
-    select package, release_id as "releaseId", activated_by as "activatedBy", activated_at as "activatedAt", reason from active_releases where area_id = ${tx.area} order by package`
+  return all(await sqlOf(tx)<ActiveRelease>`
+    select package, release_id as "releaseId", activated_by as "activatedBy", activated_at as "activatedAt", reason from active_releases where area_id = ${tx.area} order by package`)
 }
 
 /**

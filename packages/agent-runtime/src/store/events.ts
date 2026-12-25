@@ -1,0 +1,158 @@
+/**
+ * The record on PostgreSQL (RTM-8): what happened in a run, and what people changed in an area. Rows are only added. The numbers have
+ * no gap, also when several programs write at once: who adds an event holds the row of the run (or of the area) until its
+ * transaction ends.
+ */
+import type { Json } from '../contracts/json.ts'
+import type { Actor } from '../contracts/scope.ts'
+import { one, pageSize, sqlOf, type AreaTx } from './internal.ts'
+import { fromColumns, toColumns, type Kept } from './values.ts'
+
+/** The place of the next event: its number, and the digest of the one before it (null for the first). */
+export interface EventPlace {
+  number: number
+  previousDigest: string | null
+}
+
+export interface NewRunEvent {
+  at: Date
+  type: string
+  v: number
+  actor: Actor
+  releaseDigest: string
+  details?: Kept
+  /** Personal data, encrypted with the key of the case. */
+  private?: Uint8Array
+  /** SHA-256 over the event and its place. */
+  digest: string
+}
+
+export interface RunEventRow extends NewRunEvent, EventPlace {
+  key: string
+}
+
+interface RawRunEvent {
+  number: number
+  key: string
+  at: Date
+  type: string
+  v: number
+  actor_kind: Actor['kind']
+  actor_id: string | null
+  release_digest: string
+  details: string | null
+  details_digest: string | null
+  details_size: string | null
+  private: Uint8Array | null
+  previous_digest: string | null
+  digest: string
+}
+
+const toEvent = (runId: string, row: RawRunEvent): RunEventRow => {
+  const details = fromColumns(`runs/${runId}`, row.details, row.details_digest, row.details_size)
+  return {
+    number: row.number,
+    key: row.key,
+    at: row.at,
+    type: row.type,
+    v: row.v,
+    actor: (row.actor_kind === 'system' ? { kind: 'system' } : { kind: row.actor_kind, id: row.actor_id ?? '' }) as Actor,
+    releaseDigest: row.release_digest,
+    ...(details ? { details } : {}),
+    ...(row.private ? { private: new Uint8Array(row.private) } : {}),
+    previousDigest: row.previous_digest,
+    digest: row.digest,
+  }
+}
+
+/**
+ * Adds an event to a run. `key` names it in the run: the event of this name that is there already is answered instead. Null: there is
+ * no such run. `make` gets the place and answers the event; it does not wait for anything outside, because the run is held.
+ */
+export async function appendRunEvent(tx: AreaTx, runId: string, key: string, make: (place: EventPlace) => NewRunEvent): Promise<{ event: RunEventRow; isNew: boolean } | null> {
+  const sql = sqlOf(tx)
+  const run = one(await sql<{ event_count: number; event_digest: string | null }>`select event_count, event_digest from runs where area_id = ${tx.area} and id = ${runId} for no key update`)
+  if (!run) return null
+  // after the lock: whoever wrote this key before us is done
+  const there = one(
+    await sql<RawRunEvent>`
+      select number, key, at, type, v, actor_kind, actor_id, release_digest, details::text as details, details_digest, details_size, private, previous_digest, digest
+      from run_events where area_id = ${tx.area} and run_id = ${runId} and key = ${key}`,
+  )
+  if (there) return { event: toEvent(runId, there), isNew: false }
+  const place: EventPlace = { number: run.event_count + 1, previousDigest: run.event_digest }
+  const event = make(place)
+  const details = toColumns(event.details, `runs/${runId}`)
+  await sql`
+    insert into run_events (area_id, run_id, number, key, at, type, v, actor_kind, actor_id, release_digest, details, details_digest, details_size, private, previous_digest, digest)
+    values (${tx.area}, ${runId}, ${place.number}, ${key}, ${event.at}, ${event.type}, ${event.v}, ${event.actor.kind}, ${'id' in event.actor ? event.actor.id : null}, ${event.releaseDigest},
+      ${details.json}::text::jsonb, ${details.digest}, ${details.size}, ${event.private ?? null}, ${place.previousDigest}, ${event.digest})`
+  await sql`update runs set event_count = ${place.number}, event_digest = ${event.digest} where area_id = ${tx.area} and id = ${runId}`
+  return { event: { ...event, ...place, key }, isNew: true }
+}
+
+/** The events of a run in their order, those after the number `after`: a long record is read page by page. */
+export async function listRunEvents(tx: AreaTx, runId: string, page: { after?: number; limit?: number } = {}): Promise<RunEventRow[]> {
+  const rows = await sqlOf(tx)<RawRunEvent>`
+    select number, key, at, type, v, actor_kind, actor_id, release_digest, details::text as details, details_digest, details_size, private, previous_digest, digest
+    from run_events where area_id = ${tx.area} and run_id = ${runId} and number > ${page.after ?? 0} order by number limit ${pageSize(page.limit, 1000, 200)}`
+  return rows.map((row) => toEvent(runId, row))
+}
+
+export type AreaActor = { kind: 'person'; id: string } | { kind: 'access_key'; id: string } | { kind: 'system' }
+
+export interface NewAreaEvent {
+  at: Date
+  /** Such as `release.activated`, `role.given`, `key.created`, `stop.set`. */
+  type: string
+  v: number
+  actor: AreaActor
+  details: { [name: string]: Json }
+  digest: string
+}
+
+export interface AreaEventRow extends NewAreaEvent, EventPlace {}
+
+/** Adds an event to the record of the area. Null: there is no such area. */
+export async function appendAreaEvent(tx: AreaTx, make: (place: EventPlace) => NewAreaEvent): Promise<AreaEventRow | null> {
+  const sql = sqlOf(tx)
+  const area = one(await sql<{ event_count: number; event_digest: string | null }>`select event_count, event_digest from areas where id = ${tx.area} for no key update`)
+  if (!area) return null
+  const place: EventPlace = { number: area.event_count + 1, previousDigest: area.event_digest }
+  const event = make(place)
+  await sql`
+    insert into area_events (area_id, number, at, type, v, actor_kind, actor_id, details, previous_digest, digest)
+    values (${tx.area}, ${place.number}, ${event.at}, ${event.type}, ${event.v}, ${event.actor.kind}, ${'id' in event.actor ? event.actor.id : null}, ${JSON.stringify(event.details)}::text::jsonb, ${place.previousDigest}, ${event.digest})`
+  await sql`update areas set event_count = ${place.number}, event_digest = ${event.digest} where id = ${tx.area}`
+  return { ...event, ...place }
+}
+
+/** The newest first; `before` is the last number of the page before. */
+export async function listAreaEvents(tx: AreaTx, page: { before?: number; types?: readonly string[]; limit?: number } = {}): Promise<AreaEventRow[]> {
+  interface Raw {
+    number: number
+    at: Date
+    type: string
+    v: number
+    actor_kind: AreaActor['kind']
+    actor_id: string | null
+    details: string
+    previous_digest: string | null
+    digest: string
+  }
+  const rows = await sqlOf(tx)<Raw>`
+    select number, at, type, v, actor_kind, actor_id, details::text as details, previous_digest, digest from area_events
+    where area_id = ${tx.area} and (${page.before ?? null}::int is null or number < ${page.before ?? null})
+      and (${page.types ? page.types.join(',') : null}::text is null or type = any(string_to_array(${page.types?.join(',') ?? ''}, ',')))
+    order by number desc limit ${pageSize(page.limit, 1000)}`
+  return rows.map((row) => ({
+    number: row.number,
+    at: row.at,
+    type: row.type,
+    v: row.v,
+    actor: row.actor_kind === 'system' ? { kind: 'system' } : { kind: row.actor_kind, id: row.actor_id ?? '' },
+    details: JSON.parse(row.details) as { [name: string]: Json },
+    previousDigest: row.previous_digest,
+    digest: row.digest,
+  }))
+}

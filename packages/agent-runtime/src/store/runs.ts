@@ -1,10 +1,11 @@
 /** Cases, runs and their steps (RTM-3, RTM-7). A change names the states it may come from: when it returns false, somebody else was first. */
+import type { Decimal } from '../contracts/json.ts'
 import { one, pageSize, sqlOf, type AreaTx } from './internal.ts'
-import { fromColumns, toColumns, type Json, type Kept } from './values.ts'
+import { fromColumns, toColumns, type Kept } from './values.ts'
 
 export type RunState = 'queued' | 'running' | 'waiting' | 'paused' | 'done' | 'failed' | 'canceled' | 'overdue'
 export const FINAL_RUN_STATES = ['done', 'failed', 'canceled', 'overdue'] as const satisfies readonly RunState[]
-export type StarterKind = 'person' | 'access_key' | 'schedule' | 'event' | 'workflow'
+export type StarterKind = 'person' | 'api' | 'schedule' | 'event' | 'workflow'
 /** Why a run or a step failed. The message is for people and holds no secret. */
 export type RunError = { code: string; message: string; step?: string }
 
@@ -61,7 +62,6 @@ export interface NewRun {
   startedBy: { kind: StarterKind; id: string }
   isTest?: boolean
   input: Kept
-  costCurrency?: string
   at: Date
   deadlineAt?: Date
 }
@@ -70,9 +70,9 @@ export async function addRun(tx: AreaTx, run: NewRun): Promise<void> {
   const input = toColumns(run.input, `runs/${run.id}`)
   await sqlOf(tx)`
     insert into runs (area_id, id, case_id, release_id, package, workflow, parent_run_id, state, started_by_kind, started_by, is_test,
-      input, input_digest, input_size, cost_currency, created_at, started_at, deadline_at)
+      input, input_digest, input_size, created_at, started_at, deadline_at)
     values (${tx.area}, ${run.id}, ${run.caseId}, ${run.releaseId}, ${run.package}, ${run.workflow}, ${run.parentRunId ?? null}, ${run.state}, ${run.startedBy.kind}, ${run.startedBy.id}, ${run.isTest ?? false},
-      ${input.json}::text::jsonb, ${input.digest}, ${input.size}, ${run.costCurrency ?? 'USD'}, ${run.at}, ${run.state === 'running' ? run.at : null}, ${run.deadlineAt ?? null})`
+      ${input.json}::text::jsonb, ${input.digest}, ${input.size}, ${run.at}, ${run.state === 'running' ? run.at : null}, ${run.deadlineAt ?? null})`
 }
 
 export interface RunSummary {
@@ -87,9 +87,8 @@ export interface RunSummary {
   startedBy: { kind: StarterKind; id: string }
   isTest: boolean
   error: RunError | null
-  /** Of the models, in millionths of `costCurrency`. */
-  costMicros: number
-  costCurrency: string
+  /** Of the models. */
+  costUsd: Decimal
   createdAt: Date
   startedAt: Date | null
   deadlineAt: Date | null
@@ -114,8 +113,7 @@ interface RawRun {
   started_by: string
   is_test: boolean
   error: string | null
-  cost_micros: string
-  cost_currency: string
+  cost_usd: string
   created_at: Date
   started_at: Date | null
   deadline_at: Date | null
@@ -135,8 +133,7 @@ function toSummary(row: RawRun): RunSummary {
     startedBy: { kind: row.started_by_kind, id: row.started_by },
     isTest: row.is_test,
     error: row.error === null ? null : (JSON.parse(row.error) as RunError),
-    costMicros: Number(row.cost_micros),
-    costCurrency: row.cost_currency,
+    costUsd: row.cost_usd,
     createdAt: row.created_at,
     startedAt: row.started_at,
     deadlineAt: row.deadline_at,
@@ -156,7 +153,7 @@ export async function getRun(tx: AreaTx, runId: string): Promise<RunRow | null> 
   const row = one(
     await sqlOf(tx)<Raw>`
       select r.id, r.case_id, c.key as case_key, r.release_id, r.package, r.workflow, r.parent_run_id, r.state, r.started_by_kind, r.started_by, r.is_test, r.error::text as error,
-        r.cost_micros, r.cost_currency, r.created_at, r.started_at, r.deadline_at, r.ended_at,
+        trim_scale(r.cost_usd)::text as cost_usd, r.created_at, r.started_at, r.deadline_at, r.ended_at,
         r.input::text as input, r.input_digest, r.input_size, r.output::text as output, r.output_digest, r.output_size
       from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id
       where r.area_id = ${tx.area} and r.id = ${runId}`,
@@ -182,7 +179,7 @@ export async function listRuns(tx: AreaTx, filter: RunFilter = {}): Promise<RunS
   const at = filter.before?.createdAt ?? null
   const rows = await sql<RawRun>`
     select r.id, r.case_id, c.key as case_key, r.release_id, r.package, r.workflow, r.parent_run_id, r.state, r.started_by_kind, r.started_by, r.is_test, r.error::text as error,
-      r.cost_micros, r.cost_currency, r.created_at, r.started_at, r.deadline_at, r.ended_at
+      trim_scale(r.cost_usd)::text as cost_usd, r.created_at, r.started_at, r.deadline_at, r.ended_at
     from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id
     where r.area_id = ${tx.area}
       and (${at}::timestamptz is null or (r.created_at, r.id) < (${at}::timestamptz, ${filter.before?.id ?? ''}))
@@ -247,17 +244,18 @@ export async function moveStep(tx: AreaTx, step: { runId: string; key: string; a
 /** Writes the end of a step, and adds its cost to the run. False: it had ended before, and nothing changed. */
 export async function endStep(
   tx: AreaTx,
-  step: { runId: string; key: string; attempt?: number; state: 'done' | 'failed' | 'skipped' | 'canceled'; output?: Kept; error?: RunError; costMicros?: number; at: Date },
+  step: { runId: string; key: string; attempt?: number; state: 'done' | 'failed' | 'skipped' | 'canceled'; output?: Kept; error?: RunError; costUsd?: Decimal; at: Date },
 ): Promise<boolean> {
   const sql = sqlOf(tx)
   const output = toColumns(step.output, `runs/${step.runId}`)
-  const cost = step.costMicros ?? 0
+  const cost = step.costUsd ?? '0'
   const rows = await sql`
     update run_steps set state = ${step.state}, output = ${output.json}::text::jsonb, output_digest = ${output.digest}, output_size = ${output.size},
-      error = ${step.error ? JSON.stringify(step.error) : null}::text::jsonb, cost_micros = cost_micros + ${cost}, ended_at = ${step.at}
+      error = ${step.error ? JSON.stringify(step.error) : null}::text::jsonb, cost_usd = cost_usd + ${cost}::numeric, ended_at = ${step.at}
     where area_id = ${tx.area} and run_id = ${step.runId} and key = ${step.key} and attempt = ${step.attempt ?? 1} and ended_at is null returning key`
   if (rows.length === 0) return false
-  if (cost > 0) await sql`update runs set cost_micros = cost_micros + ${cost} where area_id = ${tx.area} and id = ${step.runId}`
+  // a run with many branches is one row: it is not touched for nothing
+  if (Number(cost) !== 0) await sql`update runs set cost_usd = cost_usd + ${cost}::numeric where area_id = ${tx.area} and id = ${step.runId}`
   return true
 }
 
@@ -270,7 +268,7 @@ export interface StepRow {
   input: Kept | undefined
   output: Kept | undefined
   error: RunError | null
-  costMicros: number
+  costUsd: Decimal
   startedAt: Date
   endedAt: Date | null
 }
@@ -290,13 +288,13 @@ export async function listSteps(tx: AreaTx, runId: string, keys?: readonly strin
     output_digest: string | null
     output_size: string | null
     error: string | null
-    cost_micros: string
+    cost_usd: string
     started_at: Date
     ended_at: Date | null
   }
   const only = keys ? JSON.stringify(keys) : null
   const rows = await sqlOf(tx)<Raw>`
-    select key, attempt, step, kind, state, input::text as input, input_digest, input_size, output::text as output, output_digest, output_size, error::text as error, cost_micros, started_at, ended_at
+    select key, attempt, step, kind, state, input::text as input, input_digest, input_size, output::text as output, output_digest, output_size, error::text as error, trim_scale(cost_usd)::text as cost_usd, started_at, ended_at
     from run_steps where area_id = ${tx.area} and run_id = ${runId}
       and (${only}::text is null or key in (select jsonb_array_elements_text(${only ?? '[]'}::text::jsonb)))
     order by started_at, key, attempt`
@@ -310,10 +308,8 @@ export async function listSteps(tx: AreaTx, runId: string, keys?: readonly strin
     input: fromColumns(owner, row.input, row.input_digest, row.input_size),
     output: fromColumns(owner, row.output, row.output_digest, row.output_size),
     error: row.error === null ? null : (JSON.parse(row.error) as RunError),
-    costMicros: Number(row.cost_micros),
+    costUsd: row.cost_usd,
     startedAt: row.started_at,
     endedAt: row.ended_at,
   }))
 }
-
-export type { Json }

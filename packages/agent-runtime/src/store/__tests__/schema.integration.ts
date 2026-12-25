@@ -177,8 +177,8 @@ describe('the rights of the program', () => {
     owner = new SQL(t.ownerUrl, { max: 2 })
     const releaseId = await addTestRelease(t.store, 'finance')
     const runId = await addTestRun(t.store, 'finance', { releaseId })
-    await owner`insert into run_events (area_id, run_id, number, at, type, v, actor_kind, release_digest, details, hash) values ('finance', ${runId}, 1, now(), 'run.started', 1, 'system', 'x', '{}', ${Buffer.alloc(32)})`
-    await owner`insert into area_events (area_id, number, at, type, v, actor_kind, hash) values ('finance', 1, now(), 'release.activated', 1, 'system', ${Buffer.alloc(32)})`
+    await owner`insert into run_events (area_id, run_id, number, key, at, type, v, actor_kind, release_digest, details, digest) values ('finance', ${runId}, 1, 'start', now(), 'run.started', 1, 'system', 'x', '{}', ${'0'.repeat(64)})`
+    await owner`insert into area_events (area_id, number, at, type, v, actor_kind, digest) values ('finance', 1, now(), 'release.activated', 1, 'system', ${'0'.repeat(64)})`
   })
   afterAll(async () => {
     await owner?.close()
@@ -208,7 +208,7 @@ describe('the rights of the program', () => {
     expect((await owner`select count(*)::int as n from run_events`)[0].n).toBe(1)
     // nor by the run that the events hang on, nor by making room for another first event
     expect(await asProgram('delete from runs')).toBe('42501')
-    expect(await asProgram(`insert into run_events select area_id, run_id, number, at, 'run.changed', v, actor_kind, actor_id, release_digest, details, details_digest, details_size, private, previous_hash, hash from run_events`)).toBe('23505')
+    expect(await asProgram(`insert into run_events select area_id, run_id, number, 'another', at, 'run.changed', v, actor_kind, actor_id, release_digest, details, details_digest, details_size, private, previous_digest, digest from run_events`)).toBe('23505')
   })
 
   test('the schema: no table is made, changed or dropped', async () => {
