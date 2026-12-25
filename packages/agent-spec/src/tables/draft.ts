@@ -166,7 +166,11 @@ export function readDraft(rule: RuleWithTable, draft: TableDraft, options: Table
   errors.forEach((problem) => place(problem, 'error'))
   warnings.forEach((problem) => place(problem, 'warning'))
   const isRight = problem === null && mistakes.every(({ severity }) => severity !== 'error')
-  return { table: isRight ? table : null, mistakes, problem, check: checkTable({ input, table: judged }, options), checked: isRight ? checked : null }
+  const check = checkTable({ input, table: judged }, options)
+  // a condition that nobody could read is a mistake already, and none that calculates
+  const wrong = new Set(mistakes.flatMap(({ row, column }) => (typeof row === 'number' && typeof column === 'number' ? [`${rows[row]!.id} ${columns[column]!.name}`] : [])))
+  const unknown = check.unknown.filter(({ row, field }) => !wrong.has(`${row} ${field}`))
+  return { table: isRight ? table : null, mistakes, problem, check: { ...check, unknown }, checked: isRight ? checked : null }
 }
 
 // --- Changes ----------------------------------------------------------------------------------------------------------------------------

@@ -50,6 +50,11 @@ describe('an entry', () => {
     expect(folded).not.toContain('data-entry-field="limit"')
   })
 
+  test('a rule with a table leads to its table, and nothing else does', () => {
+    expect(view(entry({ kind: 'rule' }), { tableHref: '/tables?rule=x' })).toContain('href="/tables?rule=x"')
+    expect(view(entry({ kind: 'rule' }))).not.toContain('data-entry-table')
+  })
+
   test('its words from the source are shown, and never when the source may not be read', () => {
     const origin = { kind: 'document', ref: 'Handbook.pdf', place: 'page 4', quote: 'Above 500 euros two people decide.', access: 'open' as const, file: null, readAt: AT, foundBy: { method: 'model', share: null, model: 'made-up' } }
     const open = textOf(view(entry({ origins: [origin] })))

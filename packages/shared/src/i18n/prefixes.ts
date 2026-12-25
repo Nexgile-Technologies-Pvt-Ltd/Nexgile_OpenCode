@@ -516,6 +516,10 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'studio.map.risk.*': 'apps/web/src/studio/ontology/MapList.tsx',
   'studio.map.state.*': 'apps/web/src/studio/ontology/EntryView.tsx',
   // EVL-4: the tests of a project. What a value has to be, the lists of a set, why a case waits and what a file is like.
+  'studio.tables.problem.*': 'apps/web/src/studio/tables/Findings.tsx',
+  'studio.tables.spelling.*': 'apps/web/src/studio/tables/table-words.ts',
+  'studio.tables.state.*': 'apps/web/src/studio/tables/TableEditor.tsx',
+  'studio.tables.written.*': 'apps/web/src/studio/tables/Findings.tsx',
   'studio.tests.wrong.*': 'apps/web/src/studio/tests/parts.tsx',
   'studio.tests.kinds.*': 'apps/web/src/studio/tests/SetForm.tsx',
   'studio.tests.sets.tests.*': 'apps/web/src/studio/tests/Overview.tsx',

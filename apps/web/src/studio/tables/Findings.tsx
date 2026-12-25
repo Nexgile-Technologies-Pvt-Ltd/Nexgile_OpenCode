@@ -1,0 +1,181 @@
+/** What is said about a decision table beside it (STU-9): cells that are not right, cases without a row, rows that overlap or never decide. */
+import { useState, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import { CircleCheck } from 'lucide-react'
+import type { BothChanged, CellMistake, Cases, TableColumn, TableDraft, Writing } from '@nexgile/agent-spec/tables'
+import { SecondaryButton } from '../../pages/page-parts'
+import { FOCUS } from '../changes/parts'
+import type { TableFindings } from './checking'
+import { otherwiseRowOf, textAt } from './edits'
+import type { Place } from './keys'
+import { casesWords, exampleWords, neverWords, numbersOf, rowWords, spellingWords } from './table-words'
+
+/** Nobody reads more of them at once. */
+const MOST_SHOWN = 20
+
+const LINK = `rounded-sm text-start font-medium text-accent underline-offset-2 hover:underline ${FOCUS}`
+const ITEM = 'flex min-w-0 flex-col items-start gap-1 wrap-anywhere'
+
+export interface FindingsProps {
+  columns: readonly TableColumn[]
+  /** The table that the findings are about. */
+  draft: TableDraft
+  findings: TableFindings
+  mayEdit: boolean
+  onGo(place: Place): void
+  onAddRow(gap: Cases): void
+  /** Every empty condition is "any". */
+  onAny(): void
+  onWriting(writing: Partial<Writing>): void
+}
+
+export function Findings({ columns, draft, findings, mayEdit, onGo, onAddRow, onAny, onWriting }: FindingsProps) {
+  const { t } = useTranslation()
+  const { mistakes, problem, check } = findings
+  const numbers = numbersOf(draft.rows)
+  const goTo = (id: string, field?: string) => onGo({ row: id === 'otherwise' ? otherwiseRowOf(draft) : (numbers.get(id) ?? 1) - 1, column: Math.max(0, columns.findIndex(({ kind, name }) => kind === 'input' && name === field)) })
+  const empty = mistakes.filter(({ code, column }) => code === 'empty' && typeof column === 'number' && columns[column]?.kind === 'input')
+  const unclear = mistakes.filter(({ code }) => code === 'unclear')
+  const typesOf = new Set(unclear.map(({ column }) => (typeof column === 'number' && isDay(columns[column]!) ? 'days' : 'decimal')))
+  const isRight = mistakes.length === 0 && problem === null && check.overlaps.length === 0 && check.gaps.length === 0 && check.never.length === 0 && check.spellings.length === 0
+  return (
+    <div className="flex min-w-0 flex-col gap-4">
+      {isRight && <p className="flex items-center gap-1.5 text-secondary" data-table-right=""><CircleCheck aria-hidden="true" className="size-4 shrink-0" />{t(check.unknown.length > 0 || !check.isFinished ? 'studio.tables.findings.noneFound' : draft.fits === 'one' && !draft.otherwise ? 'studio.tables.findings.none' : 'studio.tables.findings.noneFirst')}</p>}
+      {problem !== null && <p className="font-medium text-destructive" data-table-problem={problem}>{t(`studio.tables.problem.${problem}`)}</p>}
+      {mistakes.length > 0 && (
+        <Group title={t('studio.tables.findings.mistakes', { count: mistakes.filter(({ severity }) => severity === 'error').length || mistakes.length })} name="mistakes">
+          {mayEdit && empty.length > 0 && (
+            <div className={ITEM} data-empty-conditions={empty.length}>
+              <p>{t('studio.tables.findings.empty', { count: empty.length })}</p>
+              <SecondaryButton onClick={onAny} data-any-everywhere="">{t('studio.tables.findings.any')}</SecondaryButton>
+            </div>
+          )}
+          {mayEdit && (['decimal', 'days'] as const).filter((kind) => typesOf.has(kind)).map((kind) => <WrittenHow key={kind} kind={kind} onWriting={onWriting} />)}
+          <List items={mistakes.filter((one) => !empty.includes(one))}>{(one, index) => <Mistake key={index} one={one} columns={columns} draft={draft} onGo={onGo} />}</List>
+        </Group>
+      )}
+      {check.gaps.length > 0 && (
+        <Group title={t('studio.tables.findings.gaps')} name="gaps">
+          <List items={check.gaps}>
+            {(gap, index) => (
+              <li key={index} className={ITEM} data-gap={index}>
+                <p dir="auto">{t('studio.tables.findings.gap', { cases: casesWords(t, columns, gap), example: exampleWords(columns, gap) })}</p>
+                {mayEdit && <button type="button" onClick={() => onAddRow(gap)} className={LINK} data-add-row-for={index}>{t('studio.tables.findings.addRow')}</button>}
+              </li>
+            )}
+          </List>
+          {check.isMore.gaps && <p className="text-secondary">{t('studio.tables.findings.moreGaps')}</p>}
+        </Group>
+      )}
+      {check.overlaps.length > 0 && (
+        <Group title={t('studio.tables.findings.overlaps')} name="overlaps">
+          <List items={check.overlaps}>
+            {(overlap, index) => (
+              <li key={index} className={ITEM} data-overlap={overlap.rows.join(' ')}>
+                <p dir="auto">
+                  {t('studio.tables.findings.overlap', { one: rowWords(t, numbers, overlap.rows[0]), other: rowWords(t, numbers, overlap.rows[1]), cases: casesWords(t, columns, overlap), example: exampleWords(columns, overlap) })}
+                  {overlap.isSame && ` ${t('studio.tables.findings.sameResult')}`}
+                </p>
+                <span className="flex flex-wrap gap-x-4">{overlap.rows.map((id) => <button key={id} type="button" onClick={() => goTo(id)} className={LINK}>{t('studio.tables.findings.goTo', { row: rowWords(t, numbers, id) })}</button>)}</span>
+              </li>
+            )}
+          </List>
+          {check.isMore.overlaps > 0 && <p className="text-secondary">{t('studio.tables.findings.moreOverlaps', { count: check.isMore.overlaps })}</p>}
+        </Group>
+      )}
+      {check.never.length > 0 && (
+        <Group title={t('studio.tables.findings.never')} name="never">
+          <List items={check.never}>
+            {(one) => (
+              <li key={one.row} className={ITEM} data-never={one.row}>
+                <p dir="auto">{neverWords(t, columns, numbers, one)}</p>
+                <button type="button" onClick={() => goTo(one.row, one.why.kind === 'impossible' ? one.why.field : undefined)} className={LINK}>{t('studio.tables.findings.goTo', { row: rowWords(t, numbers, one.row) })}</button>
+              </li>
+            )}
+          </List>
+        </Group>
+      )}
+      {check.spellings.length > 0 && (
+        <Group title={t('studio.tables.findings.spellings')} name="spellings">
+          <List items={check.spellings}>{(one, index) => <li key={index} dir="auto" className="wrap-anywhere" data-spelling={one.field}>{spellingWords(t, columns, one)}</li>}</List>
+        </Group>
+      )}
+      {check.unknown.length > 0 && <p className="text-secondary" data-table-unknown={check.unknown.length}>{t('studio.tables.findings.unknown', { count: check.unknown.length })}</p>}
+      {!check.isFinished && <p className="text-secondary" data-table-unfinished="">{t('studio.tables.findings.unfinished')}</p>}
+    </div>
+  )
+}
+
+const isDay = ({ schema }: TableColumn): boolean => schema.type === 'string' && (schema.format === 'date' || schema.format === 'date-time')
+
+function Group({ title, name, children }: { title: string; name: string; children: ReactNode }) {
+  return (
+    <section className="flex min-w-0 flex-col gap-2" data-findings-of={name}>
+      <h4 className="font-semibold">{title}</h4>
+      {children}
+    </section>
+  )
+}
+
+function List<Item>({ items, children }: { items: readonly Item[]; children(item: Item, index: number): ReactNode }) {
+  const { t } = useTranslation()
+  const [shown, setShown] = useState(MOST_SHOWN)
+  return (
+    <>
+      <ul role="list" className="flex min-w-0 flex-col gap-2.5">{items.slice(0, shown).map(children)}</ul>
+      {items.length > shown && <button type="button" onClick={() => setShown(shown + MOST_SHOWN)} className={LINK} data-more-findings="">{t('studio.tables.findings.more', { count: items.length - shown })}</button>}
+    </>
+  )
+}
+
+function Mistake({ one: { row, column, severity, message }, columns, draft, onGo }: { one: CellMistake; columns: readonly TableColumn[]; draft: TableDraft; onGo(place: Place): void }) {
+  const { t } = useTranslation()
+  const place: Place = { row: row === 'otherwise' ? otherwiseRowOf(draft) : row, column: column === 'id' ? 0 : column === 'note' ? columns.length : column }
+  const name = column === 'id' ? t('studio.tables.column.row') : column === 'note' ? t('studio.tables.column.note') : columns[column]!.title
+  return (
+    <li className={ITEM} data-mistake={`${row}:${column}`} data-severity={severity}>
+      <button type="button" onClick={() => onGo(place)} className={LINK}>{t('studio.tables.findings.place', { row: row === 'otherwise' ? t('studio.tables.row.otherwise') : t('studio.tables.row.number', { number: row + 1 }), column: name })}</button>
+      <span dir="auto" className={severity === 'error' ? 'text-destructive' : undefined}>{message}</span>
+    </li>
+  )
+}
+
+/** `1.234` and `03/04/2027` can mean two things each. The person says it once for the whole table. */
+function WrittenHow({ kind, onWriting }: { kind: 'decimal' | 'days'; onWriting(writing: Partial<Writing>): void }) {
+  const { t } = useTranslation()
+  // the two ways as they stand in a cell, in no language
+  const ways: [string, Partial<Writing>][] = kind === 'decimal' ? [['1,234.56', { decimal: '.' }], ['1.234,56', { decimal: ',' }]] : [['31/12/2027', { days: 'dmy' }], ['12/31/2027', { days: 'mdy' }]]
+  return (
+    <div role="group" aria-label={t(`studio.tables.written.${kind}`)} className={ITEM} data-written-how={kind}>
+      <p>{t(`studio.tables.written.${kind}`)}</p>
+      <span className="flex flex-wrap gap-2">{ways.map(([words, writing]) => <SecondaryButton key={words} onClick={() => onWriting(writing)} className="tabular-nums" data-written={words}>{words}</SecondaryButton>)}</span>
+    </div>
+  )
+}
+
+/** Two people wrote into the same cell, or one took out a row that the other changed. Nothing is saved until this person says what holds. */
+export function BothChangedList({ both, columns, draft, onTheirs, onMine, onGo }: { both: readonly BothChanged[]; columns: readonly TableColumn[]; draft: TableDraft; onTheirs(one: BothChanged): void; onMine(one: BothChanged): void; onGo(place: Place): void }) {
+  const { t } = useTranslation()
+  const numbers = numbersOf(draft.rows)
+  return (
+    <List items={both}>
+      {(one, index) => {
+        const { row, column, theirs } = one
+        const place: Place = { row: row === 'otherwise' ? otherwiseRowOf(draft) : (numbers.get(row ?? '') ?? 1) - 1, column: column ?? 0 }
+        const words = column === null
+          ? t(theirs === null ? 'studio.tables.both.theyTookOut' : 'studio.tables.both.youTookOut', { row: rowWords(t, numbers, row ?? '') })
+          : t('studio.tables.both.cell', { row: rowWords(t, numbers, row ?? ''), column: columns[column]?.title ?? t('studio.tables.column.note'), mine: textAt({ columns, draft }, place) || '–', theirs: theirs || '–' })
+        return (
+          <li key={index} className={ITEM} data-both={`${row}:${column ?? ''}`}>
+            <p dir="auto">{words}</p>
+            <span className="flex flex-wrap gap-2">
+              <SecondaryButton onClick={() => onTheirs(one)} data-take-theirs="">{t(column === null ? 'studio.tables.both.takeOut' : 'studio.tables.both.takeTheirs')}</SecondaryButton>
+              <SecondaryButton onClick={() => onMine(one)} data-keep-mine="">{t(column === null ? 'studio.tables.both.keepRow' : 'studio.tables.both.keepMine')}</SecondaryButton>
+              <button type="button" onClick={() => onGo(place)} className={LINK}>{t('studio.tables.both.show')}</button>
+            </span>
+          </li>
+        )
+      }}
+    </List>
+  )
+}

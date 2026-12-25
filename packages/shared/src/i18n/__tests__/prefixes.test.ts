@@ -110,7 +110,7 @@ describe("prefix registry", () => {
     expect(ownerOfKey("")).toBeUndefined();
   });
 
-  it("shares only SPC-16's flow, design level and type labels; the dynamic keys are PLT-12's notification titles and emails, WEB-15's scope areas, categories and unsubscribe questions, PLT-18's test sign-in failures, SPC-08's EARS pattern words, RPL-2's findings, DSI-1's contract findings, changes and views, SCP-1's columns, SRC-3's types of files, SCP-7.2's file for the auditor, DBR-10's steps and columns, SCP-10's findings, STU-7's sentences and words, ONT-6's words of the business map, STU-6's kinds of files, and the menus of the document's toolbar", () => {
+  it("shares only SPC-16's flow, design level and type labels; the dynamic keys are PLT-12's notification titles and emails, WEB-15's scope areas, categories and unsubscribe questions, PLT-18's test sign-in failures, SPC-08's EARS pattern words, RPL-2's findings, DSI-1's contract findings, changes and views, SCP-1's columns, SRC-3's types of files, SCP-7.2's file for the auditor, DBR-10's steps and columns, SCP-10's findings, STU-7's sentences and words, ONT-6's words of the business map, STU-6's kinds of files, STU-9's findings of a table, and the menus of the document's toolbar", () => {
     expect(SHARED_SPECS_KEYS).toEqual([
       "specs.designLevel.highLevel",
       "specs.designLevel.lowLevel",
@@ -180,6 +180,10 @@ describe("prefix registry", () => {
       "studio.map.refused.*": "apps/web/src/studio/ontology/map-words.ts",
       "studio.map.risk.*": "apps/web/src/studio/ontology/MapList.tsx",
       "studio.map.state.*": "apps/web/src/studio/ontology/EntryView.tsx",
+      "studio.tables.problem.*": "apps/web/src/studio/tables/Findings.tsx",
+      "studio.tables.spelling.*": "apps/web/src/studio/tables/table-words.ts",
+      "studio.tables.state.*": "apps/web/src/studio/tables/TableEditor.tsx",
+      "studio.tables.written.*": "apps/web/src/studio/tables/Findings.tsx",
       "studio.tests.wrong.*": "apps/web/src/studio/tests/parts.tsx",
       "studio.tests.kinds.*": "apps/web/src/studio/tests/SetForm.tsx",
       "studio.tests.sets.tests.*": "apps/web/src/studio/tests/Overview.tsx",

@@ -75,7 +75,7 @@ describe('a table as texts', () => {
     expect([table, checked]).toEqual([null, null])
     expect(mistakes.map(({ row, column, code }) => [row, column, code])).toEqual([[0, 1, 'unclear'], [1, 4, 'wrong'], [2, 0, 'wrong']])
     expect(mistakes[2]!.message).toContain('countri')
-    expect(check.unknown).toEqual([{ row: 'small', field: 'amount' }, { row: 'others', field: 'country' }])
+    expect(check.unknown).toEqual([])
     expect(check.gaps).toEqual([])
   })
 
@@ -166,6 +166,8 @@ describe('from a spreadsheet and back', () => {
     const half = clarified(columns, asked.draft, { decimal: '.' })
     expect(readDraft(rule, half).mistakes.map(({ column, code }) => [column, code])).toEqual([[2, 'unclear']])
     expect(readDraft(rule, half).table).toBeNull()
+    // what is not readable is no condition that calculates
+    expect(readDraft(rule, half).check.unknown).toEqual([])
     expect(clarified(columns, draft, { decimal: ',', days: 'mdy' })).toEqual(draft)
   })
 

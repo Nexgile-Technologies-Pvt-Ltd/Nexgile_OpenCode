@@ -47,6 +47,7 @@ export default function MapView({ project, version, read, mayEdit, onReload, cli
 
   const path = useCallback((to: Partial<MapPlace>) => studioProjectPath(org.slug, project.id, 'map', queryOf({ ...place, entry: null, page: null, ...to })), [org.slug, project.id, place])
   const hrefOf = useCallback(({ kind, id }: StudioMapKey) => path({ entry: { kind, id } }), [path])
+  const tableHrefOf = ({ kind, id }: StudioMapKey) => (kind === 'rule' && read.package.model.rules.get(id)?.table ? studioProjectPath(org.slug, project.id, 'tables', { rule: id }) : undefined)
   const onFilters = useCallback((next: MapFilters) => navigateShell(path({ filters: next, entry: openKey, page }), { replace: true }), [path, openKey, page])
 
   // The files of the project can change the map, so a new version is a reason to read again. The version of the person's own decision is not:
@@ -178,6 +179,7 @@ export default function MapView({ project, version, read, mayEdit, onReload, cli
             {isShown && (
               <EntryView
                 ref={heading} entry={shown.entry!} was={shown.was} refused={shown.refused} busy={shown.sending !== null} mayDecide={mayDecide} model={read.package.model} hrefOf={hrefOf}
+                tableHref={tableHrefOf(shown.entry!)}
                 onDecide={(body) => void decide(body)} onSeen={() => { one.seen(); heading.current?.focus() }}
               >
                 {mayDecide && <Decisions key={`${openText} ${shown.entry!.revision}`} entry={shown.entry!} sending={shown.sending} client={client} orgId={params.orgId} roles={roles} onDecide={(body) => void decide(body)} onChange={(content, approve) => void change(content, approve)} onLater={later} />}

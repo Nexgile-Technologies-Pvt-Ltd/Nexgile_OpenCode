@@ -125,13 +125,15 @@ export interface EntryViewProps {
   mayDecide: boolean
   model: PackageModel
   hrefOf(key: StudioMapKey): string
+  /** Where the table of a rule can be tried and changed. */
+  tableHref?: string
   onDecide(body: StudioMapDecide): void
   onSeen(): void
   children?: ReactNode
 }
 
 /** The reference is its heading, which gets the focus when the entry opens. */
-export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function EntryView({ entry, was, refused, busy, mayDecide, model, hrefOf, onDecide, onSeen, children }, heading) {
+export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function EntryView({ entry, was, refused, busy, mayDecide, model, hrefOf, tableHref, onDecide, onSeen, children }, heading) {
   const { t } = useTranslation()
   const sinceSeen = useMemo(() => (was ? changeLines(t, entry.kind, was.content, entry.content) : null), [t, was, entry])
   const sinceApproval = useMemo(() => (entry.approved && entry.approved.changes.length > 0 ? changeLines(t, entry.kind, withSide(entry.content, entry.approved.changes, 'before'), entry.content) : null), [t, entry])
@@ -185,6 +187,7 @@ export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function
 
         <Section title={t('studio.map.part.says')} name="says">
           <Says entry={entry} />
+          {tableHref && <p><ShellLink href={tableHref} className={LINK} data-entry-table="">{t('studio.map.openTable')}</ShellLink></p>}
         </Section>
         {entry.names.length > 0 && (
           <Section title={t('studio.map.part.names')} name="names">

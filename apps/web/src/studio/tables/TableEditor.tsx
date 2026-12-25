@@ -1,0 +1,376 @@
+/**
+ * One decision table (STU-9, docs/agents/decision-tables.md): the grid, what is said about it, "Try it", and the bar that saves it as a new
+ * version of the project.
+ */
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import { ArrowDown, ArrowUp, Copy, Plus, Redo2, Trash2, Undo2, type LucideIcon } from 'lucide-react'
+import { STUDIO_PROJECT_LIMITS, type StudioProject } from '@nexgile/platform-client'
+import type { PackageFiles } from '@nexgile/agent-spec/files'
+import { clarified, paste, readSheet, sheetOf, writeCondition, writeSheet, type BothChanged, type Cases, type Writing } from '@nexgile/agent-spec/tables'
+import { formatDateTime } from '../../format'
+import { RequestError } from '../../notifications/RequestError'
+import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { statusOf } from '../../shell/errors'
+import { useCurrentOrg } from '../../shell/OrgRoute'
+import { guardLeaving } from '../../shell/router'
+import { useKnownSession } from '../../shell/session'
+import { ShellLink } from '../../shell/ShellLink'
+import { FOCUS, LINK } from '../changes/parts'
+import { draftKeeper, type DraftKeeper } from '../code/kept-drafts'
+import { isKey } from '../code/keys'
+import type { StudioClient } from '../home-store'
+import { studioProjectPath } from '../paths'
+import { studioProblem } from '../studio-errors'
+import type { TableQuestion } from './checking'
+import { anyWhereEmpty, clear, fillDown, insertRow, newRowOf, otherwiseRowOf, removeRows, rowsIn, shiftRows, textAt, write } from './edits'
+import { BothChangedList, Findings } from './Findings'
+import { Grid, widthsOf, type GridHandle, type GridProps, type RowMarks } from './Grid'
+import { at, within, type Area, type Place } from './keys'
+import { pathOfRule, type RuleFile } from './rule-file'
+import { TableStore } from './table-store'
+import { cellWords, columnWords, numbersOf, rowWords } from './table-words'
+import { TryIt } from './TryIt'
+import { useTableAnswer } from './use-table-answer'
+
+const LINE = 'flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-border px-3 py-2 text-label-sm sm:px-4'
+const NO_MARKS: ReadonlyMap<string, RowMarks> = new Map()
+
+export interface TableEditorProps {
+  project: StudioProject
+  version: number
+  file: RuleFile
+  /** The row that the address names. */
+  openRow: string | null
+  mayEdit: boolean
+  client: StudioClient
+  keeper?: DraftKeeper
+  back: ReactNode
+  onReload(): Promise<void>
+}
+
+export function TableEditor({ project, version, file, openRow, mayEdit, client, keeper, back, onReload }: TableEditorProps) {
+  const { t } = useTranslation()
+  const id = useId()
+  const org = useCurrentOrg()
+  const userId = useKnownSession().session?.user.id ?? ''
+  const grid = useRef<GridHandle>(null)
+  const params = useMemo(() => ({ orgId: org.orgId, projectId: project.id }), [org.orgId, project.id])
+  const first = useRef({ version, ...file })
+  const store = useMemo(() => new TableStore({ client, ...params, keeper: keeper ?? draftKeeper({ userId, ...params }) }, first.current), [client, params, userId, keeper])
+  const table = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
+  const { base, columns, draft, isChanged } = table
+
+  useEffect(() => {
+    if (mayEdit) void store.open()
+    return () => store.close()
+  }, [store, mayEdit])
+  useEffect(() => store.follow({ version, ...file }), [store, version, file])
+  // The tab may be gone a moment after it is out of sight
+  useEffect(() => {
+    if (!isChanged) return
+    const keep = () => {
+      grid.current?.flush()
+      store.keepNow()
+    }
+    window.addEventListener('beforeunload', keep)
+    window.addEventListener('pagehide', keep)
+    document.addEventListener('visibilitychange', keep)
+    return () => {
+      window.removeEventListener('beforeunload', keep)
+      window.removeEventListener('pagehide', keep)
+      document.removeEventListener('visibilitychange', keep)
+    }
+  }, [store, isChanged])
+
+  // --- The cell with the focus -------------------------------------------------------------------------------------------------------------
+
+  const [asked, setArea] = useState<Area>(() => at(Math.max(0, draft.rows.findIndex((row) => row.id === openRow)), 0))
+  const area = useMemo(() => within(asked, { rows: otherwiseRowOf(draft) + 1, columns: columns.length + 1, page: 1 }), [asked, draft, columns])
+  const show = useCallback((next: Area) => {
+    setArea(next)
+    grid.current?.focus()
+  }, [])
+  const go = useCallback((place: Place) => show(at(place.row, place.column)), [show])
+  const goToRow = useCallback((row: string) => {
+    const { draft: now, columns: all } = store.getSnapshot()
+    const index = row === 'otherwise' ? otherwiseRowOf(now) : now.rows.findIndex((one) => one.id === row)
+    if (index >= 0) go({ row: index, column: row === 'otherwise' ? all.findIndex(({ kind }) => kind === 'output') : 0 })
+  }, [go, store])
+
+  // --- Changes -----------------------------------------------------------------------------------------------------------------------------
+
+  /** What the person said about how this table writes its numbers and days, and what a paste said. */
+  const writing = useRef<Partial<Writing>>({})
+  /** What the last paste or press did, for them to read and for a screen reader to say. */
+  const [told, setTold] = useState<string | null>(null)
+  const now = () => { const { columns: all, draft: last } = store.getSnapshot(); return { columns: all, draft: last } }
+  const onWrite = useCallback((place: Place, text: string) => {
+    const { columns: all, draft: last } = store.getSnapshot()
+    setTold(null)
+    store.change(write({ columns: all, draft: last }, [{ ...place, text }], store.known, writing.current))
+  }, [store])
+  const onPaste = (text: string) => {
+    const sheet = readSheet(text)
+    if (sheet.length === 0) return
+    const { columns: all, draft: last } = now()
+    const [row, column] = [Math.min(area.active.row, area.anchor.row), Math.min(area.active.column, area.anchor.column)]
+    // The line for all other cases takes one line, and it is no row
+    if (row === otherwiseRowOf(last)) return store.change(write(now(), sheet[0]!.map((cell, index) => ({ row, column: column + index, text: cell })), store.known, writing.current))
+    const pasted = paste(all, last, { row, column }, sheet, { writing: writing.current })
+    writing.current = pasted.writing
+    store.change(pasted.draft)
+    setTold([t('studio.tables.told.pasted', { count: pasted.rows.length }), ...(pasted.leftOut > 0 ? [t('studio.tables.told.leftOut', { count: pasted.leftOut })] : []), ...(pasted.unclear > 0 ? [t('studio.tables.told.unclear', { count: pasted.unclear })] : [])].join(' '))
+  }
+  const onCommand: GridProps['onCommand'] = (command) => {
+    setTold(null)
+    switch (command.do) {
+      case 'undo': return store.undo()
+      case 'redo': return store.redo()
+      case 'clear': return store.change(clear(now(), area))
+      case 'fill': return store.change(fillDown(now(), area, store.known))
+      case 'shift': {
+        const rows = rowsIn(now().draft, area)
+        const moved = rows && shiftRows(now().draft, rows, command.by)
+        if (!moved) return
+        store.change(moved)
+        return show({ ...area, active: { ...area.active, row: area.active.row + command.by }, anchor: { ...area.anchor, row: area.anchor.row + command.by } })
+      }
+    }
+  }
+  const press = (command: Parameters<GridProps['onCommand']>[0]) => {
+    grid.current?.flush()
+    onCommand(command)
+  }
+  const chosenRows = rowsIn(draft, area)
+  const addRow = () => {
+    grid.current?.flush()
+    const row = Math.min((rowsIn(now().draft, area)?.to ?? newRowOf(now().draft) - 1) + 1, newRowOf(now().draft))
+    store.change(insertRow(now(), row, store.known))
+    go({ row, column: 0 })
+  }
+  const deleteRows = () => {
+    grid.current?.flush()
+    const rows = rowsIn(now().draft, area)
+    if (!rows) return
+    store.change(removeRows(now().draft, rows))
+    setTold(t('studio.tables.told.deleted', { count: rows.to - rows.from + 1 }))
+    go({ row: rows.from, column: area.active.column })
+  }
+  const copyAll = async () => {
+    grid.current?.flush()
+    try {
+      await navigator.clipboard.writeText(writeSheet(sheetOf(columns, now().draft)))
+      setTold(t('studio.tables.told.copied'))
+    } catch {
+      setTold(t('studio.tables.told.notCopied'))
+    }
+  }
+  const addRowFor = ({ when }: Cases) => {
+    const row = newRowOf(now().draft)
+    store.change(insertRow(now(), row, store.known, { cells: columns.map(({ kind, name, schema }) => (kind === 'input' ? writeCondition(name, when[name], schema) : '')) }))
+    go({ row, column: Math.max(0, columns.findIndex(({ kind }) => kind === 'output')) })
+  }
+  const onWriting = (said: Partial<Writing>) => {
+    writing.current = { ...writing.current, ...said }
+    store.change(clarified(columns, now().draft, said))
+  }
+  const onTheirs = (one: BothChanged) => {
+    const { row, column, theirs } = one
+    const index = row === 'otherwise' ? otherwiseRowOf(now().draft) : now().draft.rows.findIndex((other) => other.id === row)
+    store.settle(one)
+    if (index < 0) return
+    if (column !== null) store.change(write(now(), [{ row: index, column, text: theirs ?? '' }], store.known))
+    else if (row === 'otherwise') store.change({ ...now().draft, otherwise: null })
+    else store.change(removeRows(now().draft, { from: index, to: index }))
+  }
+
+  // --- What is said about the table ----------------------------------------------------------------------------------------------------------
+
+  const question = useMemo<TableQuestion>(() => ({ rule: base.rule, draft, cases: null }), [base.rule, draft])
+  const answered = useTableAnswer(question)
+  const findings = answered?.answer.findings ?? null
+  const about = answered?.question.draft ?? draft
+  const marks = useMemo(() => {
+    if (!findings || findings.mistakes.length === 0) return NO_MARKS
+    const all = new Map<string, RowMarks>()
+    for (const { row, column, severity } of findings.mistakes) {
+      const key = row === 'otherwise' ? row : about.rows[row]!.id
+      const old = all.get(key) ?? {}
+      all.set(key, { ...old, [column]: old[column] === 'error' ? 'error' : severity })
+    }
+    return all
+  }, [findings, about])
+  const flagged = useMemo(() => new Set(findings ? [...findings.check.overlaps.flatMap(({ rows }) => rows), ...findings.check.never.map(({ row }) => row)] : []), [findings])
+  const errors = findings?.mistakes.filter(({ severity }) => severity === 'error').length ?? 0
+  const [decided, setDecided] = useState<string | null>(null)
+  const widths = useMemo(() => widthsOf(columns, first.current.version === base.version ? store.getSnapshot().draft : draft), [columns]) // eslint-disable-line react-hooks/exhaustive-deps -- a column does not become wider while somebody writes into it
+
+  const activeColumn = columns[area.active.column]
+  const activeText = textAt({ columns, draft }, area.active)
+  const activeKey = area.active.row === otherwiseRowOf(draft) ? 'otherwise' : area.active.row
+  const activeMistake = about === draft ? findings?.mistakes.find(({ row, column }) => row === activeKey && column === (activeColumn ? area.active.column : 'note')) : undefined
+  const activeWords = activeMistake?.message ?? (activeColumn && activeKey !== 'otherwise' && area.active.row < draft.rows.length ? cellWords(t, activeColumn, activeText) : '')
+
+  // --- Saving ------------------------------------------------------------------------------------------------------------------------------
+
+  const [message, setMessage] = useState('')
+  const [isRefused, setRefused] = useState(false)
+  const bar = useRef<HTMLFormElement>(null)
+  const news = useRef<HTMLParagraphElement>(null)
+  const decide = useRef<HTMLHeadingElement>(null)
+  const save = async (after?: () => void) => {
+    grid.current?.flush()
+    if (!store.getSnapshot().isChanged) return
+    const isSaved = await store.save(message.trim())
+    const { refused, both } = store.getSnapshot()
+    // a cell that is not right yet keeps the table from being saved, and the list beside it says which
+    setRefused(!isSaved && refused === null && both.length === 0)
+    if (isSaved) {
+      setMessage('')
+      const { activeElement } = document
+      if (activeElement === document.body || bar.current?.contains(activeElement)) news.current?.focus()
+    } else if (both.length > 0) decide.current?.focus()
+    const status = refused && refused !== 'gone' ? statusOf(refused.error) : null
+    if (isSaved || refused === 'gone' || status === 404 || status === 403) void onReload()
+    if (isSaved) after?.()
+  }
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (!isKey(event, 's')) return
+    event.preventDefault()
+    if (mayEdit) void save()
+  }
+  const [leave, setLeave] = useState<{ go(): void; signsOut: boolean } | null>(null)
+  useEffect(() => (isChanged ? guardLeaving((leaveNow, signsOut) => setLeave({ go: leaveNow, signsOut })) : undefined), [isChanged])
+  const saveAndLeave = async () => {
+    await save(leave?.go)
+    setLeave(null)
+  }
+
+  // --- The page ----------------------------------------------------------------------------------------------------------------------------
+
+  const { rule } = base
+  const problem = table.refused && table.refused !== 'gone' ? studioProblem(table.refused.error) : null
+  const mapPath = studioProjectPath(org.slug, project.id, 'map', { entry: `rule/${rule.id}` })
+  return (
+    <div className="flex min-w-0 flex-1 flex-col text-label-sm min-[50rem]:min-h-0" onKeyDown={onKeyDown} data-table-editor={rule.id} data-ready={findings ? '' : undefined} data-table-errors={errors} data-table-checked={about === draft && findings !== null ? '' : undefined}>
+      <div role="status" className="min-w-0 empty:hidden">
+        {table.saved && (
+          <p ref={news} tabIndex={-1} className={`${LINE} bg-fill-selected outline-none`} data-table-saved={table.saved.version}>
+            <span>{t(table.saved.joined ? 'studio.code.savedJoined' : 'studio.code.saved', { version: table.saved.version })}</span>
+            {rule.state !== 'approved' && <ShellLink href={mapPath} className={LINK}>{t('studio.tables.toApprove')}</ShellLink>}
+          </p>
+        )}
+        {told !== null && <p className={LINE} data-table-told="">{told}</p>}
+        {table.brought !== null && table.both.length === 0 && <p className={`${LINE} bg-fill-selected`} data-brought={table.brought}>{t('studio.code.brought', { version: table.brought })}</p>}
+        {mayEdit && !table.keeps && isChanged && <p className={LINE} data-not-kept="">{t('studio.code.notKept')}</p>}
+        {!mayEdit && <p className={LINE} data-only-read="">{t('studio.tables.onlyRead')}</p>}
+      </div>
+      {!isChanged && table.kept.map((draftOfBefore) => (
+        <div key={draftOfBefore.id} className={`${LINE} bg-fill-selected`} data-kept-draft={draftOfBefore.id}>
+          <p className="min-w-0 flex-1 basis-72 wrap-anywhere">{t('studio.tables.kept', { time: formatDateTime(new Date(draftOfBefore.at).toISOString()), version: draftOfBefore.base })}</p>
+          <div className="flex flex-wrap gap-2">
+            <PrimaryButton onClick={() => { store.goOnWith(draftOfBefore); grid.current?.focus() }}>{t('studio.code.kept.goOn')}</PrimaryButton>
+            <SecondaryButton onClick={() => { void store.throwAway(draftOfBefore); grid.current?.focus() }}>{t('studio.code.kept.throwAway')}</SecondaryButton>
+          </div>
+        </div>
+      ))}
+      <div role="alert" className="min-w-0 empty:hidden">
+        {table.refused === 'gone' && <p className={`${LINE} font-medium text-destructive`} data-table-gone="">{t('studio.tables.goneMeanwhile')}</p>}
+        {problem && !problem.silent && <div className={LINE} data-studio-problem={problem.key}><RequestError problem={problem} /></div>}
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col min-[50rem]:min-h-0 min-[64rem]:flex-row">
+        <section aria-labelledby={`${id}-title`} className="flex min-w-0 flex-1 flex-col bg-background min-[50rem]:min-h-0">
+          <header className="flex min-w-0 flex-col gap-1 px-3 py-2 sm:px-4">
+            {back}
+            <h2 id={`${id}-title`} dir="auto" className="text-label font-semibold wrap-anywhere">{rule.title}</h2>
+            {rule.description && <p dir="auto" className="max-w-3xl text-secondary wrap-anywhere">{rule.description}</p>}
+            <p className="flex flex-wrap gap-x-4 gap-y-1">
+              <ShellLink href={mapPath} className={LINK} data-to-map="">{t(`studio.tables.state.${rule.state}`)}</ShellLink>
+              <ShellLink href={studioProjectPath(org.slug, project.id, 'code', { file: pathOfRule(rule.id) })} className={LINK}>{t('studio.tables.toFile')}</ShellLink>
+            </p>
+          </header>
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 px-3 pb-2 sm:px-4" role="group" aria-label={t('studio.tables.tools.label')}>
+            <label className="flex min-w-0 items-center gap-1.5">
+              <span className="text-secondary">{t('studio.tables.fits.label')}</span>
+              <select value={draft.fits} disabled={!mayEdit} onChange={(event) => store.change({ ...now().draft, fits: event.target.value as 'one' | 'first' })} className={`h-8 min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-1.5 ${FOCUS}`} data-table-fits="">
+                <option value="one">{t('studio.tables.fits.one')}</option>
+                <option value="first">{t('studio.tables.fits.first')}</option>
+              </select>
+            </label>
+            {mayEdit && (
+              <span className="flex flex-wrap items-center gap-1">
+                <Tool icon={Undo2} label={t('studio.tables.tools.undo')} disabled={!table.canUndo} onPress={() => press({ do: 'undo' })} name="undo" />
+                <Tool icon={Redo2} label={t('studio.tables.tools.redo')} disabled={!table.canRedo} onPress={() => press({ do: 'redo' })} name="redo" />
+                <Tool icon={Plus} label={t('studio.tables.tools.addRow')} onPress={addRow} name="add-row" withWords />
+                <Tool icon={Trash2} label={t('studio.tables.tools.deleteRows', { count: chosenRows ? chosenRows.to - chosenRows.from + 1 : 1 })} disabled={!chosenRows} onPress={deleteRows} name="delete-rows" withWords />
+                <Tool icon={ArrowUp} label={t('studio.tables.tools.up')} disabled={!chosenRows || chosenRows.from === 0} onPress={() => press({ do: 'shift', by: -1 })} name="row-up" />
+                <Tool icon={ArrowDown} label={t('studio.tables.tools.down')} disabled={!chosenRows || chosenRows.to === draft.rows.length - 1} onPress={() => press({ do: 'shift', by: 1 })} name="row-down" />
+              </span>
+            )}
+            <Tool icon={Copy} label={t('studio.tables.tools.copy')} onPress={() => void copyAll()} name="copy-all" withWords />
+          </div>
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col max-[49.99rem]:h-[70dvh] max-[49.99rem]:flex-none">
+            <Grid
+              ref={grid} label={rule.title} describedBy={`${id}-cell`} columns={columns} widths={widths} draft={draft} marks={marks} flagged={flagged} decided={decided} mayEdit={mayEdit}
+              area={area} onArea={setArea} onWrite={onWrite} onPaste={onPaste} onCommand={onCommand}
+            />
+            <div className="flex min-h-14 min-w-0 flex-col gap-0.5 bg-navigator px-3 py-1.5 sm:px-4" data-cell-bar="">
+              <p className="min-w-0 truncate" dir="auto"><span className="text-secondary" data-cell-place="">{t('studio.tables.findings.place', { row: rowWords(t, numbersOf(draft.rows), activeKey === 'otherwise' ? 'otherwise' : (draft.rows[activeKey]?.id ?? '')), column: activeColumn?.title ?? t('studio.tables.column.note') })}{activeColumn && ` (${columnWords(t, activeColumn.schema)})`}</span> <span data-cell-text="">{activeText}</span></p>
+              <p id={`${id}-cell`} dir="auto" className={`min-w-0 wrap-anywhere ${activeMistake?.severity === 'error' ? 'text-destructive' : 'text-secondary'}`} data-cell-words="">{activeWords}</p>
+            </div>
+            <p className="px-3 py-1.5 text-secondary sm:px-4">{t(mayEdit ? 'studio.tables.grid.keys' : 'studio.tables.grid.keysToRead')}</p>
+          </div>
+        </section>
+        <aside aria-label={t('studio.tables.beside')} className="flex min-w-0 flex-col gap-5 border-t border-border bg-navigator p-3 sm:p-4 min-[50rem]:max-h-[45%] min-[50rem]:overflow-y-auto min-[64rem]:max-h-none min-[64rem]:w-[22rem] min-[64rem]:flex-none min-[64rem]:border-s min-[64rem]:border-t-0">
+          {table.both.length > 0 && (
+            <section className="flex min-w-0 flex-col gap-2" data-both-changed={table.both.length}>
+              <h3 ref={decide} tabIndex={-1} className="font-semibold outline-none">{t('studio.tables.both.title', { version: table.brought ?? base.version })}</h3>
+              <BothChangedList both={table.both} columns={columns} draft={draft} onTheirs={onTheirs} onMine={(one) => store.settle(one)} onGo={go} />
+            </section>
+          )}
+          <section className="flex min-w-0 flex-col gap-2" data-table-findings="">
+            <h3 className="font-semibold">{t('studio.tables.findings.title')}</h3>
+            {findings ? <Findings columns={columns} draft={about} findings={findings} mayEdit={mayEdit} onGo={go} onAddRow={addRowFor} onAny={() => store.change(anyWhereEmpty(now()))} onWriting={onWriting} /> : <p className="text-secondary">{t('studio.code.findings.checking')}</p>}
+          </section>
+          <section className="flex min-w-0 flex-col gap-2" data-table-try="">
+            <h3 className="font-semibold">{t('studio.tables.try.title')}</h3>
+            <TryIt client={client} params={params} version={version} rule={rule} draft={draft} onDecided={setDecided} onShow={goToRow} />
+          </section>
+        </aside>
+      </div>
+      {isChanged && mayEdit && (
+        <form ref={bar} onSubmit={(event: FormEvent) => { event.preventDefault(); void save() }} aria-label={t('studio.code.saveBar')} className="sticky bottom-0 z-[var(--z-sticky)] flex min-w-0 flex-wrap items-end gap-x-3 gap-y-2 border-t border-border bg-background px-3 py-2 sm:px-4" data-save-bar="">
+          <p role="status" className={`self-center font-medium ${isRefused && errors > 0 ? 'text-destructive' : ''}`} data-save-words="">{errors > 0 ? t('studio.tables.save.notRight', { count: errors }) : table.both.length > 0 ? t('studio.tables.save.decide', { count: table.both.length }) : rule.state === 'approved' ? t('studio.tables.save.again') : t('studio.tables.save.changed')}</p>
+          <div className="flex min-w-0 flex-1 basis-56 flex-col gap-1 min-[50rem]:flex-row min-[50rem]:items-center min-[50rem]:gap-2">
+            <label htmlFor={`${id}-message`} className="shrink-0 text-secondary">{t('studio.code.message')}</label>
+            <input id={`${id}-message`} dir="auto" value={message} maxLength={STUDIO_PROJECT_LIMITS.message} onChange={(event) => setMessage(event.target.value)} autoComplete="off" className={`h-8 w-full min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-2 ${FOCUS}`} />
+          </div>
+          <PrimaryButton type="submit" disabled={table.saving} data-save-table="">{t(table.saving ? 'studio.code.saving' : 'studio.code.save')}</PrimaryButton>
+        </form>
+      )}
+      {leave && (
+        <SettingsDialog
+          name="leave-table" title={t('studio.code.leave.title')} busy={table.saving} onClose={() => setLeave(null)} onSubmit={() => void saveAndLeave()}
+          description={<p>{t(leave.signsOut ? 'studio.code.leave.signsOut' : table.keeps ? 'studio.code.leave.about' : 'studio.code.leave.notKept', { count: 1 })}</p>}
+          actions={
+            <>
+              <SecondaryButton onClick={() => setLeave(null)} disabled={table.saving}>{t('studio.code.leave.stay')}</SecondaryButton>
+              <SecondaryButton onClick={leave.go} disabled={table.saving}>{t('studio.code.leave.go')}</SecondaryButton>
+              <PrimaryButton type="submit" disabled={table.saving}>{t(table.saving ? 'studio.code.saving' : 'studio.code.leave.save')}</PrimaryButton>
+            </>
+          }
+        />
+      )}
+    </div>
+  )
+}
+
+function Tool({ icon: Icon, label, onPress, name, disabled = false, withWords = false }: { icon: LucideIcon; label: string; onPress(): void; name: string; disabled?: boolean; withWords?: boolean }) {
+  return (
+    <button type="button" onClick={onPress} disabled={disabled} aria-label={withWords ? undefined : label} title={withWords ? undefined : label} className={`inline-flex h-8 min-w-8 items-center justify-center gap-1.5 rounded-md px-1.5 font-medium hover:bg-fill-hover disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS}`} data-table-tool={name}>
+      <Icon aria-hidden="true" className="size-4" />{withWords && label}
+    </button>
+  )
+}
