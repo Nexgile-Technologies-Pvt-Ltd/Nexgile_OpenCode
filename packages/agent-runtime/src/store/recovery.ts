@@ -121,7 +121,7 @@ export interface OpenWork {
 
 export async function countOpenWork(tx: AreaTx): Promise<OpenWork> {
   const [work] = await sqlOf(tx)<OpenWork>`
-    select r.*, a.* from
+    select r.runs, r.waiting, a."onTheirWay", a.unknown from
       (select count(*)::int as runs, count(*) filter (where state = 'waiting')::int as waiting from runs where area_id = ${tx.area} and ended_at is null) r,
       (select count(*) filter (where state <> 'unknown')::int as "onTheirWay", count(*) filter (where state = 'unknown')::int as unknown
        from action_attempts where area_id = ${tx.area} and state in ('claimed', 'sent', 'unknown')) a`

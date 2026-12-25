@@ -13,7 +13,7 @@ import { mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, st
 import { tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import { testKey, testRelease } from '@nexgile/agent-runtime/releases/testing'
-import { addAccessKey, addSignIn, FolderObjects, giveRole, openStore, putPerson, sha256, type Store } from '@nexgile/agent-runtime/store'
+import { FolderObjects, openStore, sha256, type Store } from '@nexgile/agent-runtime/store'
 import { openConnections } from '@nexgile/agent-runtime/store/testing'
 import { readPackage } from '@nexgile/agent-spec/files'
 import { KEY_START } from '../../../apps/agent-runtime/src/http/caller.ts'
@@ -383,22 +383,24 @@ export class Installation {
     return { status, said: stdout + stderr }
   }
 
-  /** Two people with their roles, and a key for the program that starts the runs. */
+  /** Two people with their roles, and a key for the program that starts the runs. Only with columns that every version has had: see `from`. */
   private async people(): Promise<void> {
-    const { store } = this
-    const at = new Date()
-    for (const id of ['otto', 'lea']) await store.asAdministrator((tx) => putPerson(tx, { id, issuer: 'https://id.example.com', subject: id, email: `${id}@acme.test`, name: id, at }))
-    const key = `${KEY_START}${newSessionToken()}`
-    await store.inArea(AREA, async (tx) => {
-      for (const [personId, role] of [['otto', 'operator'], ['otto', 'administrator'], ['lea', 'finance-lead']] as const) await giveRole(tx, { personId, role, by: 'load', at })
-      await addAccessKey(tx, { id: 'load', name: 'load', hash: sha256(key), start: key.slice(0, 10), role: 'operator', by: 'otto', at, endsAt: new Date(at.getTime() + 30 * DAY) })
-    })
+    const { owner } = this
+    const [at, key] = [new Date(), `${KEY_START}${newSessionToken()}`]
+    for (const id of ['otto', 'lea']) await owner`insert into people (id, issuer, subject, email, name, created_at) values (${id}, 'https://id.example.com', ${id}, ${`${id}@acme.test`}, ${id}, ${at})`
+    for (const [personId, role] of [['otto', 'operator'], ['otto', 'administrator'], ['lea', 'finance-lead']] as const)
+      await owner`insert into area_roles (area_id, person_id, role, source, given_by, given_at) values (${AREA}, ${personId}, ${role}, 'hand', 'load', ${at})`
+    await owner`
+      insert into access_keys (area_id, id, name, key_hash, key_start, role, created_by, created_at, ends_at)
+      values (${AREA}, 'load', 'load', ${sha256(key)}, ${key.slice(0, 10)}, 'operator', 'otto', ${at}, ${new Date(at.getTime() + 30 * DAY)})`
     this.headers = { operator: await this.signIn('otto'), lead: await this.signIn('lea'), program: { authorization: `Bearer ${key}` } }
   }
 
   private async signIn(personId: string): Promise<Record<string, string>> {
     const [token, at] = [newSessionToken(), new Date()]
-    await this.store.asAdministrator((tx) => addSignIn(tx, { id: `sign-in-${crypto.randomUUID()}`, personId, tokenHash: sha256(token), groups: [], refreshToken: null, at, endsAt: new Date(at.getTime() + 30 * DAY) }))
+    await this.owner`
+      insert into sign_ins (id, person_id, token_hash, started_at, checked_at, last_seen_at, ends_at)
+      values (${`sign-in-${crypto.randomUUID()}`}, ${personId}, ${sha256(token)}, ${at}, ${at}, ${at}, ${new Date(at.getTime() + 30 * DAY)})`
     return { cookie: `${cookieName({ secure: false, origin: this.address })}=${token}`, origin: this.address }
   }
 

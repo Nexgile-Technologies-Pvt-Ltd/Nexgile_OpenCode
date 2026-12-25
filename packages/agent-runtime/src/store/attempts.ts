@@ -4,7 +4,7 @@
  */
 import type { Json, JsonObject } from '../contracts/json.ts'
 import type { Actor, AttemptState, Problem } from '../contracts/index.ts'
-import { all, one, pageSize, sqlOf, type AreaTx } from './internal.ts'
+import { all, one, pageSize, partOf, sqlOf, type AreaTx } from './internal.ts'
 import { fromColumns, toColumns, type Kept } from './values.ts'
 
 /** What ended an attempt: the answer to the call, a look at the system, or the word of a person. */
@@ -89,6 +89,15 @@ interface Raw {
   noted_by: string | null
 }
 
+/**
+ * What a `Raw` holds, column by column: with a `*`, the statements that an older program has prepared fail at once and for good when a migration
+ * adds a column ("cached plan must not change result type"), in the middle of an upgrade (SHP-2).
+ */
+const columns = (tx: AreaTx) => partOf(tx)`
+  id, run_id, case_id, release_digest, request_key, action, key, key_fields, input::text as input, input_digest, input_canonical, input_size, is_repeatable, state, sends,
+  output::text as output, output_digest, output_size, notes, error::text as error, settled_by, proof::text as proof, claimed_at, changed_at, sent_at, answer_by, late_ms, looks, looked_at,
+  look_at, answered_at, undoes, note::text as note, contradiction::text as contradiction, noted_by`
+
 const parsed = <T>(text: string | null): T | null => (text === null ? null : (JSON.parse(text) as T))
 
 const toAttempt = (r: Raw): AttemptRow => ({
@@ -156,7 +165,7 @@ export async function addAttempt(tx: AreaTx, a: NewAttempt): Promise<AttemptRow 
       values (${tx.area}, ${a.id}, ${a.runId}, ${a.caseId}, ${a.releaseDigest}, ${a.requestKey}, ${a.action}, ${a.key}, ${JSON.stringify(a.keyFields)}::text::jsonb,
         ${input.json}::text::jsonb, ${input.digest ?? a.inputDigest}, ${input.size}, ${a.inputDigest}, ${a.keyIsSent}, ${a.undoes ?? null}, ${JSON.stringify(a.note ?? {})}::text::jsonb, ${a.at}, ${a.at})
       on conflict do nothing
-      returning *, input::text as input, output::text as output, error::text as error, proof::text as proof, contradiction::text as contradiction, note::text as note`,
+      returning ${columns(tx)}`,
   )
 }
 
@@ -164,7 +173,7 @@ export async function addAttempt(tx: AreaTx, a: NewAttempt): Promise<AttemptRow 
 export async function findAttempt(tx: AreaTx, action: string, key: string): Promise<AttemptRow | null> {
   return attemptOf(
     await sqlOf(tx)<Raw>`
-      select *, input::text as input, output::text as output, error::text as error, proof::text as proof, contradiction::text as contradiction, note::text as note
+      select ${columns(tx)}
       from action_attempts where area_id = ${tx.area} and action = ${action} and key = ${key} and state <> 'failed'`,
   )
 }
@@ -173,7 +182,7 @@ export async function findAttempt(tx: AreaTx, action: string, key: string): Prom
 export async function findAttemptOfRequest(tx: AreaTx, request: { runId: string; requestKey: string; action: string }): Promise<AttemptRow | null> {
   return attemptOf(
     await sqlOf(tx)<Raw>`
-      select *, input::text as input, output::text as output, error::text as error, proof::text as proof, contradiction::text as contradiction, note::text as note
+      select ${columns(tx)}
       from action_attempts where area_id = ${tx.area} and run_id = ${request.runId} and request_key = ${request.requestKey} and action = ${request.action} and state <> 'failed'
       order by claimed_at desc, id desc limit 1`,
   )
@@ -183,7 +192,7 @@ export async function findAttemptOfRequest(tx: AreaTx, request: { runId: string;
 export async function findUndoOf(tx: AreaTx, id: string): Promise<AttemptRow | null> {
   return attemptOf(
     await sqlOf(tx)<Raw>`
-      select *, input::text as input, output::text as output, error::text as error, proof::text as proof, contradiction::text as contradiction, note::text as note
+      select ${columns(tx)}
       from action_attempts where area_id = ${tx.area} and undoes = ${id} and state <> 'failed'`,
   )
 }
@@ -192,7 +201,7 @@ export async function findUndoOf(tx: AreaTx, id: string): Promise<AttemptRow | n
 export async function findContradictedFailure(tx: AreaTx, action: string, key: string): Promise<AttemptRow | null> {
   return attemptOf(
     await sqlOf(tx)<Raw>`
-      select *, input::text as input, output::text as output, error::text as error, proof::text as proof, contradiction::text as contradiction, note::text as note
+      select ${columns(tx)}
       from action_attempts where area_id = ${tx.area} and action = ${action} and key = ${key} and state = 'failed' and contradiction is not null
       order by claimed_at desc, id desc limit 1`,
   )
@@ -204,7 +213,7 @@ export async function findForgottenAttempt(tx: AreaTx, action: string, keys: rea
   const names = JSON.stringify(keys)
   return attemptOf(
     await sqlOf(tx)<Raw>`
-      select *, input::text as input, output::text as output, error::text as error, proof::text as proof, contradiction::text as contradiction, note::text as note
+      select ${columns(tx)}
       from action_attempts where area_id = ${tx.area} and action = ${action} and key in (select jsonb_array_elements_text(${names}::text::jsonb)) and (state <> 'failed' or contradiction is not null)
       order by claimed_at desc, id desc limit 1`,
   )
@@ -244,7 +253,7 @@ export async function endLooksAtFailures(tx: AreaTx, action: string, key: string
 export async function getAttempt(tx: AreaTx, id: string): Promise<AttemptRow | null> {
   return attemptOf(
     await sqlOf(tx)<Raw>`
-      select *, input::text as input, output::text as output, error::text as error, proof::text as proof, contradiction::text as contradiction, note::text as note
+      select ${columns(tx)}
       from action_attempts where area_id = ${tx.area} and id = ${id}`,
   )
 }
@@ -253,7 +262,7 @@ export async function getAttempt(tx: AreaTx, id: string): Promise<AttemptRow | n
 export async function lockAttempt(tx: AreaTx, id: string): Promise<AttemptRow | null> {
   return attemptOf(
     await sqlOf(tx)<Raw>`
-      select *, input::text as input, output::text as output, error::text as error, proof::text as proof, contradiction::text as contradiction, note::text as note
+      select ${columns(tx)}
       from action_attempts where area_id = ${tx.area} and id = ${id} for update`,
   )
 }
@@ -265,7 +274,7 @@ export async function markAttemptSent(tx: AreaTx, id: string, times: { at: Date;
       update action_attempts
       set state = 'sent', sends = sends + 1, sent_at = coalesce(sent_at, ${times.at}), answer_by = ${times.answerBy}, late_ms = ${times.lateMs}, looks = 0, looked_at = null, look_at = ${times.answerBy}, changed_at = ${times.at}
       where area_id = ${tx.area} and id = ${id}
-      returning *, input::text as input, output::text as output, error::text as error, proof::text as proof, contradiction::text as contradiction, note::text as note`,
+      returning ${columns(tx)}`,
   )
 }
 
@@ -275,7 +284,7 @@ export async function markAttemptLooked(tx: AreaTx, id: string, set: { answerBy:
     await sqlOf(tx)<Raw>`
       update action_attempts set answer_by = ${set.answerBy}, is_repeatable = ${set.keyIsSent}, looks = ${set.looks}, looked_at = ${set.lookedAt}, look_at = ${set.lookAt}
       where area_id = ${tx.area} and id = ${id}
-      returning *, input::text as input, output::text as output, error::text as error, proof::text as proof, contradiction::text as contradiction, note::text as note`,
+      returning ${columns(tx)}`,
   )
 }
 
@@ -287,7 +296,7 @@ export async function markAttemptAnswered(tx: AreaTx, attempt: { id: string; run
       update action_attempts set answered_at = ${set.at}, answer_by = ${set.at}, look_at = ${set.at}, output = ${output.json}::text::jsonb, output_digest = ${output.digest}, output_size = ${output.size},
         notes = ${JSON.stringify(set.notes ?? [])}::text::jsonb, error = ${set.problem ? JSON.stringify(set.problem) : null}::text::jsonb
       where area_id = ${tx.area} and id = ${attempt.id}
-      returning *, input::text as input, output::text as output, error::text as error, proof::text as proof, contradiction::text as contradiction, note::text as note`,
+      returning ${columns(tx)}`,
   )
 }
 
@@ -311,7 +320,7 @@ export async function endAttempt(tx: AreaTx, attempt: { id: string; runId: strin
         output = ${output.json}::text::jsonb, output_digest = ${output.digest}, output_size = ${output.size},
         notes = ${JSON.stringify(end.notes ?? [])}::text::jsonb, error = ${end.problem ? JSON.stringify(end.problem) : null}::text::jsonb, proof = ${end.said ? JSON.stringify(end.said) : null}::text::jsonb
       where area_id = ${tx.area} and id = ${attempt.id}
-      returning *, input::text as input, output::text as output, error::text as error, proof::text as proof, contradiction::text as contradiction, note::text as note`,
+      returning ${columns(tx)}`,
   )
 }
 
@@ -321,7 +330,7 @@ export async function contradictAttempt(tx: AreaTx, id: string, contradiction: J
     await sqlOf(tx)<Raw>`
       update action_attempts set contradiction = ${JSON.stringify(contradiction)}::text::jsonb, look_at = null, noted_by = null, noted_at = null
       where area_id = ${tx.area} and id = ${id}
-      returning *, input::text as input, output::text as output, error::text as error, proof::text as proof, contradiction::text as contradiction, note::text as note`,
+      returning ${columns(tx)}`,
   )
 }
 
@@ -349,22 +358,22 @@ export async function listAttempts(tx: AreaTx, which: AttemptList, limit?: numbe
   const rows =
     which.list === 'open'
       ? await sql<Raw>`
-          select *, input::text as input, output::text as output, error::text as error, proof::text as proof, contradiction::text as contradiction, note::text as note
+          select ${columns(tx)}
           from action_attempts where area_id = ${tx.area} and state in ('claimed', 'sent', 'unknown') order by claimed_at, id limit ${most}`
       : which.list === 'unknown'
         ? await sql<Raw>`
-            select *, input::text as input, output::text as output, error::text as error, proof::text as proof, contradiction::text as contradiction, note::text as note
+            select ${columns(tx)}
             from action_attempts where area_id = ${tx.area} and state = 'unknown' order by claimed_at, id limit ${most}`
         : which.list === 'loud'
           ? await sql<Raw>`
-              select *, input::text as input, output::text as output, error::text as error, proof::text as proof, contradiction::text as contradiction, note::text as note
+              select ${columns(tx)}
               from action_attempts where area_id = ${tx.area} and contradiction is not null and noted_by is null order by claimed_at, id limit ${most}`
           : which.list === 'due'
             ? await sql<Raw>`
-                select *, input::text as input, output::text as output, error::text as error, proof::text as proof, contradiction::text as contradiction, note::text as note
+                select ${columns(tx)}
                 from action_attempts where area_id = ${tx.area} and look_at <= ${which.at} order by look_at, id limit ${most}`
             : await sql<Raw>`
-                select *, input::text as input, output::text as output, error::text as error, proof::text as proof, contradiction::text as contradiction, note::text as note
+                select ${columns(tx)}
                 from action_attempts where area_id = ${tx.area} and state = 'claimed' and claimed_at < ${which.at} order by claimed_at, id limit ${most}`
   return rows.map(toAttempt)
 }

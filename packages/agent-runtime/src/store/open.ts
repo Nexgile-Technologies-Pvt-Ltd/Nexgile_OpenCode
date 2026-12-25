@@ -12,7 +12,7 @@ import { resolve } from 'node:path'
 import { sqlState } from '@nexgile/db/src/errors.ts'
 import { ensureDatabase, pad, planMigrations, readMigrationFiles, runMigrations, type AppliedMigration, type MigrationEvent } from '@nexgile/db/src/migrate.ts'
 import { PoolGate } from '@nexgile/db/src/pool-gate.ts'
-import { createSqlTag, type QueryObserver } from '@nexgile/db/src/sql-tag.ts'
+import { createFragmentTag, createSqlTag, type QueryObserver } from '@nexgile/db/src/sql-tag.ts'
 import type { Json } from '../contracts/json.ts'
 import { encryptionProblem, openingError, StoreError, storeError } from './errors.ts'
 import { bindSql, unbindSql, type AdminTx, type AreaTx } from './internal.ts'
@@ -250,7 +250,7 @@ export async function openStore(options: OpenStoreOptions): Promise<Store> {
       // boxed: Bun's begin() takes an array that its function returns for queries to wait for
       const box = (await pool.begin(async (raw) => {
         await raw`select set_config('role', ${PROGRAM_ROLE}, true), set_config('agent_runtime.area_id', ${tx.area}, true), set_config('statement_timeout', ${statementTimeout}, true), set_config('jit', 'off', true)`
-        bindSql(tx, createSqlTag(raw, name, options.observer))
+        bindSql(tx, createSqlTag(raw, name, options.observer), createFragmentTag(raw))
         try {
           return { value: await work(tx) }
         } finally {

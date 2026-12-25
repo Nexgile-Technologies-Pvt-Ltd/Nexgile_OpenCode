@@ -1,0 +1,234 @@
+/**
+ * An upgrade, a step back and a restore while cases are open (SHP-2, #1438), with the images that a customer runs: the older versions of
+ * packages/agent-runtime/upgrades.json and the one of this commit, a PostgreSQL in a container, and the made-up company of the load tests,
+ * which keeps its own books.
+ *
+ *   docker build -f infra/Dockerfile.agent-runtime -t nexgile/agent-runtime:dev .
+ *   NEXGILE_IMAGE_TESTS=1 bun test ./infra/agent-runtime/__tests__/upgrade.test.ts
+ *
+ * Only on Linux: the containers use the network of the machine. Behind a proxy that looks into TLS, name its certificates in RUNNER_BUILD_CA_FILE.
+ */
+import { spawnSync } from 'node:child_process'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
+import { letterOf } from '../../load/agents/cases.ts'
+import { compare } from '../../load/agents/compare.ts'
+import { Installation, type InstallationOptions, until, type Version } from '../../load/agents/installation.ts'
+import { openRuns, toldCases } from '../../load/agents/measure.ts'
+import { imageOf, olderVersions } from '../older.ts'
+
+const ROOT = resolve(import.meta.dir, '../../..')
+const ONLY = process.env.NEXGILE_IMAGE_ONLY
+const ENABLED = process.env.NEXGILE_IMAGE_TESTS === '1' && (!ONLY || ONLY === 'agent-runtime')
+const CURRENT: Version = { image: process.env.NEXGILE_IMAGE_AGENT_RUNTIME || 'nexgile/agent-runtime:dev', migrations: join(ROOT, 'packages/agent-runtime/migrations') }
+const POSTGRES = /image: (pgvector\/pgvector:\S+-pg16\S*@sha256:[0-9a-f]{64})/.exec(readFileSync(join(ROOT, 'infra/compose.yaml'), 'utf8'))![1]!
+const MINUTE = 60_000
+
+const docker = (...args: string[]): string => {
+  const { status, stdout, stderr } = spawnSync('docker', args, { encoding: 'utf8' })
+  if (status !== 0) throw new Error(`docker ${args[0]}: ${stderr}`)
+  return stdout.trim()
+}
+
+interface Database {
+  name: string
+  url: string
+}
+
+/** A PostgreSQL of its own. `megabytes`: its disk is no larger. */
+async function startDatabase(megabytes?: number): Promise<Database> {
+  const [name, password] = [`agents-upgrade-${crypto.randomUUID().slice(0, 8)}`, crypto.randomUUID()]
+  docker('run', '--detach', '--name', name, '--publish', '127.0.0.1::5432', '--env', `POSTGRES_PASSWORD=${password}`, ...(megabytes ? ['--tmpfs', `/var/lib/postgresql/data:size=${megabytes}m`] : []), POSTGRES)
+  await until('the database', async () => spawnSync('docker', ['exec', name, 'pg_isready', '--host', '127.0.0.1']).status === 0)
+  return { name, url: `postgres://postgres:${password}@${docker('port', name, '5432').split('\n')[0]}/postgres` }
+}
+
+/** Numbers of cases, from `first` on. The package asks a person about each tenth number (`waitsForPerson`), and about no other. */
+const forPerson = (count: number, first = 0): string[] => Array.from({ length: count }, (_, at) => `inv-${(first + at + 1) * 10}`)
+const alone = (count: number, first = 0): string[] => Array.from({ length: count }, (_, at) => first + at).map((at) => `inv-${at + Math.floor(at / 9) + 1}`)
+
+describe.skipIf(!ENABLED)(`cases that are open while the version or the database changes (NEXGILE_IMAGE_TESTS=1, ${CURRENT.image})`, () => {
+  let database: Database
+  let world: Installation
+  /** Every case for which the API said that it takes it. */
+  let given: string[]
+  const databases: Database[] = []
+
+  const open = async (options: InstallationOptions): Promise<void> => {
+    given = []
+    world = await Installation.open({ programs: 2, database: database.url, ...options })
+  }
+  const start = async (invoices: string[]): Promise<void> => {
+    await Promise.all(
+      invoices.map(async (invoiceId) => {
+        const { status, body } = await world.call('program', 'POST', '/workflows/refund/runs', { input: { invoiceId, letter: letterOf(invoiceId) } })
+        expect([invoiceId, status, (body as { isNew?: boolean }).isNew]).toEqual([invoiceId, 201, true])
+        given.push(invoiceId)
+      }),
+    )
+  }
+  const waiting = () => world.owner<Array<{ id: string }>>`select id from approvals where state = 'open' order by created_at`
+  /** How the cases stand, for whoever reads that a wait was in vain. */
+  const picture = async (): Promise<string> =>
+    JSON.stringify({
+      approvals: await world.owner`select state, count(*)::int as count from approvals group by state`,
+      runs: await world.owner`select state, count(*)::int as count from runs group by state`,
+      troubles: await world.owner`select kind, count(*)::int as count, min(message) as message from troubles group by kind`,
+    })
+  const waitFor = (count: number) =>
+    until(`${count} approvals`, async () => (await waiting()).length === count, 2 * MINUTE).catch(async (error: Error) => {
+      throw new Error(`${error.message}: ${await picture()}`)
+    })
+  const sayYes = async (count: number): Promise<void> => {
+    for (const { id } of (await waiting()).slice(0, count)) expect(await world.call('lead', 'POST', `/approvals/${id}/decide`, { answer: 'yes' })).toMatchObject({ status: 200 })
+  }
+  const allOver = () => until('the end of every run', async () => (await openRuns(world.owner)) === 0, 4 * MINUTE)
+  const said = (): string => world.programs.map(({ logFile }) => readFileSync(logFile, 'utf8')).join('\n')
+  /** Every case ended, and is paid once. */
+  const allRight = async (): Promise<void> => {
+    await allOver()
+    const { booked } = await world.books()
+    expect(compare(given, await toldCases(world.owner), booked)).toEqual({ cases: given.length, right: given.length, doubled: 0, lost: 0, silent: 0, unknown: 0, notPaid: 0, open: 0, notThere: 0, strange: 0, examples: [] })
+    expect(await world.owner`select count(*)::int as count from runs where state <> 'done'`).toEqual([{ count: 0 }] as never)
+  }
+  const recordIsWhole = (): void => {
+    const { status, said } = world.command(['record', 'check', '--area', 'finance'], CURRENT)
+    expect({ status, said }).toMatchObject({ status: 0 })
+  }
+
+  beforeAll(async () => {
+    docker('image', 'inspect', CURRENT.image)
+    databases.push((database = await startDatabase()))
+  }, 5 * MINUTE)
+  afterEach(() => world?.close(), 2 * MINUTE)
+  afterAll(() => {
+    for (const { name } of databases) docker('rm', '--force', '--volumes', name)
+  })
+
+  describe.each(olderVersions())('$name', (older) => {
+    let version: Version
+    beforeAll(() => {
+      version = imageOf(older)
+    }, 20 * MINUTE)
+
+    test(`100 cases are open, 30 of them wait for a person: the versions work side by side, and then only the new one${older.back ? ', and the old one again' : ''}`, async () => {
+      await open({ from: version, company: { modelMs: 6_000 } })
+      await start(forPerson(30))
+      await waitFor(30)
+      await start(alone(70))
+      expect(await openRuns(world.owner)).toBe(100)
+
+      // the first program of the new version brings the tables up to date, and the old ones work on
+      await world.addProgram({}, CURRENT)
+      expect(await openRuns(world.owner)).toBeGreaterThan(90)
+      await sayYes(5)
+      await start(alone(10, 70))
+      await world.addProgram({}, CURRENT)
+      await world.leave(0)
+      await sayYes(5)
+      await world.leave(0)
+      await start([...forPerson(10, 30), ...alone(10, 80)])
+      await waitFor(30)
+
+      if (older.back) {
+        await start(alone(20, 90))
+        for (let program = 0; program < 2; program++) {
+          await world.addProgram({}, version)
+          await world.leave(0)
+        }
+        expect(said()).toContain('database_is_newer')
+        await start([...forPerson(5, 40), ...alone(5, 110)])
+        await waitFor(35)
+        await sayYes(15)
+        // and once more to the new one, with cases that both have worked on
+        for (let program = 0; program < 2; program++) {
+          await world.addProgram({}, CURRENT)
+          await world.leave(0)
+        }
+      }
+      await sayYes(100)
+      await allRight()
+      recordIsWhole()
+    }, 10 * MINUTE)
+  })
+
+  test('the disk of the database is full in the middle of an upgrade: the new version says so and ends, the old one works on, and with room again the upgrade goes on', async () => {
+    const small = await startDatabase(300)
+    databases.push(small)
+    await open({ database: small.url, from: imageOf(olderVersions()[0]!), company: { modelMs: 3_000 } })
+    await start(forPerson(10))
+    await waitFor(10)
+    await start(alone(10))
+    const applied = async (): Promise<number> => (await world.owner<Array<{ count: number }>>`select count(*)::int as count from schema_migrations`)[0]!.count
+    const before = await applied()
+
+    docker('exec', small.name, 'sh', '-c', 'cat /dev/zero > /var/lib/postgresql/data/filler 2> /dev/null || true')
+    const message = await world.addProgram({}, CURRENT).then(() => 'It started.', String)
+    expect(message).toContain('The program ended with 1')
+    expect(message).toMatch(/could not be brought up to date.*No space left on device/)
+    // some seconds in which nothing can be written
+    await Bun.sleep(10_000)
+    docker('exec', small.name, 'rm', '/var/lib/postgresql/data/filler')
+    // it stopped between two migrations: each one is there as a whole or not at all
+    const all = readdirSync(CURRENT.migrations).filter((file) => file.endsWith('.sql')).length
+    expect(await applied()).toBeGreaterThanOrEqual(before)
+    expect(await applied()).toBeLessThan(all)
+
+    await start(alone(5, 10))
+    await world.addProgram({}, CURRENT)
+    expect(await applied()).toBe(all)
+    await world.leave(0)
+    await world.leave(0)
+    await sayYes(100)
+    await allRight()
+    recordIsWhole()
+  }, 10 * MINUTE)
+
+  test('the database comes back from a backup, and 20 actions were done since: none is done again, and what the business system does not show waits for a person', async () => {
+    await open({ from: CURRENT, company: { modelMs: 200 } })
+    // done before the backup, waiting at the backup and never decided, waiting at the backup and paid after it
+    await start(alone(5))
+    await allOver()
+    await start(forPerson(25))
+    await waitFor(25)
+    const copy = world.backUp()
+    await world.nextMark()
+    await sayYes(20)
+    await until('20 more payments', async () => Object.keys((await world.books()).booked).length === 25)
+    // cases that began after the backup: the Runtime will not know them any more
+    await start(alone(5, 5))
+    await until('5 more payments', async () => Object.keys((await world.books()).booked).length === 30)
+    await until('the end of what was decided', async () => (await openRuns(world.owner)) === 5)
+
+    let looked: ReturnType<Installation['command']> | undefined
+    await world.bringBack(copy, () => {
+      // as the guide says: first the tables and the rights of the login, and then the look
+      expect(world.command(['migrate'])).toMatchObject({ status: 0 })
+      looked = world.command(['recovery', 'check'])
+    })
+    expect(looked).toMatchObject({ status: 0 })
+    expect(said()).toContain('database_came_back')
+
+    // the letters of the lost cases are sent again, and the person says yes once more
+    given = given.slice(0, -5)
+    await start(alone(5, 5))
+    await waitFor(25)
+    await sayYes(25)
+    const waitsForOperator = () => world.owner<Array<{ saw: string; count: number }>>`select saw, count(*)::int as count from recovery_questions group by saw`
+    await until('what waits for an operator', async () => (await waitsForOperator())[0]?.count === 5, MINUTE)
+    await until('the end of what was done before', async () => (await openRuns(world.owner)) === 5, MINUTE)
+    expect(await waitsForOperator()).toEqual([{ saw: 'not_there', count: 5 }] as never)
+    // nothing was called: a second call would be in the books, although its key makes it harmless here
+    const books = await world.books()
+    expect({ paid: Object.keys(books.booked).length, repeated: books.repeated }).toEqual({ paid: 30, repeated: 0 })
+
+    await until('the look whether the other Runtime still works', async () => {
+      const answer = await world.call('operator', 'POST', '/recovery/open', { reason: 'Compared with the list of payments.' })
+      return answer.status === 200
+    }, MINUTE)
+    await allRight()
+    expect((await world.books()).repeated).toBe(0)
+    recordIsWhole()
+  }, 10 * MINUTE)
+})

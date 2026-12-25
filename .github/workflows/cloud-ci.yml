@@ -323,6 +323,15 @@ jobs:
           kind create cluster --name agents --config infra/agent-runtime/kind/cluster.yaml --wait 180s
           bun test ./infra/tests/agent-runtime-chart.test.ts
 
+      # SHP-2: 100 cases are open while the version changes, from each version of packages/agent-runtime/upgrades.json, and a database that
+      # comes back from a backup. Before the first release it builds the older images itself
+      - name: Upgrade, step back and restore with cases open
+        if: ${{ matrix.image == 'agent-runtime' }}
+        env:
+          NEXGILE_IMAGE_TESTS: "1"
+          NEXGILE_IMAGE_AGENT_RUNTIME: ${{ matrix.tag }}
+        run: bun test ./infra/agent-runtime/__tests__/upgrade.test.ts
+
       - name: Smoke test (migrations task, healthy, /healthz)
         if: ${{ matrix.image == 'platform-api' }}
         env:

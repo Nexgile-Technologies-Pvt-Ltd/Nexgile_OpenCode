@@ -350,4 +350,6 @@ NEXGILE_KIND_TESTS=agents bun test ./infra/tests/agent-runtime-chart.test.ts
 
 The workflow [`agents-release.yml`](../../.github/workflows/agents-release.yml) is started by hand on `main` with the number of the version. For each processor it builds the image on a machine of that kind, tests and scans it, and only then pushes it. Then it gives both one name, signs it, adds the lists of its parts (SBOM), and packs the chart, in which the image stands by its digest. A version that is published already is refused.
 
+After the release, add the version to [`upgrades.json`](../../packages/agent-runtime/upgrades.json), so that CI upgrades from it: its tag, the number of its newest migration, `"back": true`, and as `image` the name with the digest that the workflow has written into its summary. [`upgrade.test.ts`](../../infra/agent-runtime/__tests__/upgrade.test.ts) runs both images side by side while 100 cases are open, steps back, and brings a database back from a copy. An entry goes away only when nobody may upgrade from that version in one step any more.
+
 In GitHub, the packages `agent-runtime` and `charts/nexgile-agents` are private at first. An owner of the organisation makes them public once, in the settings of each package.

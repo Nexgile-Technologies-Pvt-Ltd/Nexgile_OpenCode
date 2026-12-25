@@ -706,6 +706,38 @@ describe('no function reaches a row of another area', () => {
     await insert.catch(() => {})
   })
 
+  test('a program works on when a newer version adds a column to each table: the statements that it has prepared give the same as before', async () => {
+    // one connection, so that every statement is prepared where it runs the second time
+    const older = await store.openStore({ url: t.ownerUrl, objects: new store.FolderObjects(t.folder), allowOwner: true, connections: 1 })
+    class Undo extends Error {}
+    const answers = async (): Promise<Record<string, unknown>> => {
+      const all: Record<string, unknown> = {}
+      for (const area of ['finance', 'sales'])
+        for (const [name, { call }] of Object.entries(ATTEMPTS))
+          await older
+            .inArea(area, async (tx) => {
+              all[`${area}: ${name}`] = await call(tx, ids)
+              throw new Undo()
+            })
+            .catch((err: unknown) => {
+              if (!(err instanceof Undo)) all[`${area}: ${name}`] = err instanceof Error ? err.message : err
+            })
+      return all
+    }
+    const tables = ((await owner`select c.relname as name from pg_class c where c.relkind in ('r', 'p') and not c.relispartition and c.relnamespace = 'public'::regnamespace order by 1`) as Array<{ name: string }>).map(({ name }) => name)
+    const change = async (what: (table: string) => string) => {
+      for (const table of tables) await owner.unsafe(what(table))
+    }
+    try {
+      const before = await answers()
+      await change((table) => `alter table "${table}" add column added_later text not null default 'x'`)
+      expect(await answers()).toEqual(before)
+    } finally {
+      await change((table) => `alter table "${table}" drop column if exists added_later`)
+      await older.close()
+    }
+  }, 60_000)
+
   test('an id of an area is a plain word, so that no area is all of them', async () => {
     for (const area of ['*', '', 'Finance', 'a b', '../x', "x' or '1'='1", 'x'.repeat(64)]) expect(t.store.inArea(area, (tx) => store.getArea(tx))).rejects.toThrow('id of an area')
     expect(await t.store.inArea('nowhere', (tx) => store.getArea(tx))).toBeNull()
@@ -720,6 +752,8 @@ describe('no query is made from a text', () => {
     for (const file of files) {
       const text = readFileSync(join(FOLDER, file), 'utf8')
       expect([file, /\.unsafe\(|\.file\(\s*['"`]|\bsql\s*\(\s*['"`]/.test(text)]).toEqual([file, false])
+      // a statement that was prepared with a `*` fails for good when a migration adds a column, in the middle of an upgrade
+      expect([file, text.match(/returning\s+(?:\w+\.)?\*|`\s*select\s+(?:[^()`]*?,\s*)?(?:\w+\.)?\*/g)]).toEqual([file, null])
     }
     expect(Object.keys(store)).not.toContain('sqlOf')
     // the rest of the Runtime uses the functions of the store: `internal.ts` has one kind of reader

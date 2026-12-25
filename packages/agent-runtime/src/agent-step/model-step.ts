@@ -184,7 +184,8 @@ async function oneCall(input: ModelStepInput, key: string, stopped: Pick<StopQue
     },
     modelOptions(leftMs),
   )
-  return saved as unknown as SavedCall
+  // a version before the shared budgets saved nothing about them, and its runs go on in this one
+  return { taken: [], ...(saved as object) } as unknown as SavedCall
 }
 
 function addUse(use: StepUse, saved: SavedCall): void {

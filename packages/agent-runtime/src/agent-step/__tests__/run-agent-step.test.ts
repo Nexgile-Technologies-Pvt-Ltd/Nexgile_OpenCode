@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { type ModelAnswer, RunCanceled } from '../../contracts/index.ts'
+import { type JsonObject, type ModelAnswer, RunCanceled } from '../../contracts/index.ts'
 import { asMoney, moneyToBillionths, runAgentStep } from '../index.ts'
 import {
   bookRefund,
@@ -178,6 +178,20 @@ describe('a stop of the process', () => {
       // The gateway sees one key for one call, however often the call is sent.
       expect(new Set(gateway.requests.map((request) => request.requestKey)).size).toBe(3)
     }
+  })
+
+  test('goes on with what a version before the shared budgets saved of its model calls', async () => {
+    const expected = await runAgentStep(stepRequest(), services(script(), invoice()))
+    const kept = nothingKept()
+    const model = script()
+    const gateway = invoice()
+    await expect(runAgentStep(stepRequest(), services(model, gateway, { ctx: new TestContext(kept, { after: 5, result: 'kept' }) }))).rejects.toBeInstanceOf(ProcessStopped)
+    const answers = [...kept.steps.values()].filter((saved): saved is JsonObject => typeof saved === 'object' && saved !== null && 'taken' in saved)
+    expect(answers.length).toBeGreaterThan(0)
+    for (const saved of answers) delete saved.taken
+    const again = await runAgentStep(stepRequest(), services(model, gateway, { ctx: new TestContext(kept) }))
+    expect({ ...again, use: { ...again.use, activeMs: 0 } }).toEqual({ ...expected, use: { ...expected.use, activeMs: 0 } })
+    expect(model.requests).toHaveLength(5)
   })
 
   test('after every single step, one process for each: still the same', async () => {

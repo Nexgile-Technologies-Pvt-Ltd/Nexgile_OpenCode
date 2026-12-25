@@ -40,7 +40,7 @@ The table `schema_migrations` holds the migrations that ran, and `program_versio
 
 **A migration only adds.** So programs of two versions can work side by side while a new one is put in place, and to step back is to start the older program: the tables stay. When a migration takes something away or gives it another meaning, it has the line `-- needs: 0030`: only a program that knows migration 0030 can work with the tables after it. Such a migration comes one version later than the program that needs the old form no more, and what changed says so.
 
-An upgrade may skip versions: the migrations run in their order. The tables are tested from the oldest version in [`upgrades.json`](../../packages/agent-runtime/upgrades.json).
+An upgrade may skip versions: the migrations run in their order. Both are tested with the images of the versions in [`upgrades.json`](../../packages/agent-runtime/upgrades.json), while 100 cases are open and 30 of them wait for a person ([`upgrade.test.ts`](../../infra/agent-runtime/__tests__/upgrade.test.ts)). There, the disk of the database is also full in the middle of an upgrade: the new version says so and ends, the old one works on, and with room again the upgrade goes on.
 
 ## Areas
 
