@@ -316,6 +316,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   findRelease: { call: (tx) => store.findRelease(tx, 'refunds', '1.0.0'), answer: null },
   findReleaseByDigest: { call: (tx) => store.findReleaseByDigest(tx, store.sha256('refunds 1.0.0')), answer: null },
   wasReleaseActive: { call: (tx, ids) => store.wasReleaseActive(tx, ids.releaseId), answer: false },
+  findReleasesOf: { call: (tx) => store.findReleasesOf(tx, [store.sha256('refunds 1.0.0')]), answer: [] },
   releaseForNewRun: { call: (tx) => store.releaseForNewRun(tx, 'refunds'), answer: { kind: 'none' } },
   releaseSpace: { call: (tx) => store.releaseSpace(tx), answer: { releases: 0, bytes: 0 } },
   listReleasesInUse: { call: (tx) => store.listReleasesInUse(tx), answer: [] },
@@ -503,6 +504,7 @@ describe('no function reaches a row of another area', () => {
       expect(await store.readAreaStanding(tx, new Date(at.getTime() + 60_000))).toEqual({
         runs: { running: 1 }, approvals: { waiting: 1, oldest: 60 }, questions: { waiting: 1, oldest: 60 }, unknownActions: { open: 0, oldest: null }, troubles: { 'model.gone': 1 }, scheduleLate: 60, sinceWatch: 60,
       })
+      expect(await store.findReleasesOf(tx, [store.sha256('refunds 1.0.0'), store.sha256('refunds 2.0.0'), 'x'])).toHaveLength(2)
       expect(await store.readStudioArea(tx)).toEqual({ open: 1, active: [{ package: 'refunds', version: '1.0.0', digest: expect.any(String) }], troubles: { 'model.gone': 1 } })
       expect((await store.getHiddenValues(tx, 'case-of-sales', [{ kind: 'card', number: 1 }])).map((x) => x.tag)).toEqual(['ccccc'])
       expect((await store.listTriggers(tx)).map((x) => x.id)).toEqual(['daily', 'form'])

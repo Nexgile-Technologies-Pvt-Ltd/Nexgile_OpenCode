@@ -182,7 +182,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const { part: stopKeeper, switches } = createSwitches({ store, record, engine, workflows, clock, log })
     const { part: startKeeper, starts } = createStarts({ settings, store, releases, content, engine, workflows, clock, log })
     const studio = createStudio({
-      settings, store, network, clock, log,
+      settings, store, network, releases, clock, log,
       async health() {
         const { ready, parts: states } = await readiness(runtime)
         return { ready, parts: Object.entries(states).filter(([, state]) => state !== 'ok').map(([name]) => name) }

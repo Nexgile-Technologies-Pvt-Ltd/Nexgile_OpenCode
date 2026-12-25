@@ -14,6 +14,7 @@ import { runRoutes } from './runs.ts'
 import { signInRoutes } from './sign-in.ts'
 import { startRoutes } from './starts.ts'
 import { stopRoutes } from './stops.ts'
+import { studioRoutes } from './studio.ts'
 import { telemetryRoutes } from './telemetry.ts'
 import { toolRoutes } from './tools.ts'
 import { troubleRoutes } from './troubles.ts'
@@ -30,6 +31,7 @@ export const ROUTES: readonly Route[] = [
   ...runTroubleRoutes,
   ...troubleRoutes,
   ...stopRoutes,
+  ...studioRoutes,
   ...toolRoutes,
   ...startRoutes,
   ...runRoutes,

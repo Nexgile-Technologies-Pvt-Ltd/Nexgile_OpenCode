@@ -1,0 +1,76 @@
+/** The releases that Nexgile Studio has for this Runtime (STU-12), docs/agents/connect-studio.md. An operator installs one from here; activating it is another step. */
+import { findReleasesOf, getStudioLink, ROLES } from '@nexgile/agent-runtime/store'
+import { StudioAway, StudioRefused } from '@nexgile/agent-runtime/studio-link'
+import { z } from 'zod'
+import { actorOf } from '../http/caller.ts'
+import { HttpError } from '../http/errors.ts'
+import { Id, Time } from '../http/fields.ts'
+import { route } from '../http/routes.ts'
+import { Installed, installedAnswer } from './releases.ts'
+
+const Connection = z.object({
+  /** What the people in Studio call this Runtime, and their organisation. */
+  name: z.string(),
+  organization: z.string(),
+  heardAt: Time.nullable(),
+  /** Why Studio does not hear this Runtime any more, such as `runtime_unknown`. */
+  refused: z.string().nullable(),
+  /** How far the clock of this server is behind Studio's, in milliseconds. */
+  clockBehindMs: z.int(),
+})
+
+const StudioRelease = z.object({
+  package: z.string(),
+  version: z.string(),
+  digest: z.string(),
+  bytes: z.int(),
+  /** `taken_back`: those who released it do not want it to be used any more. */
+  state: z.enum(['published', 'taken_back']),
+  /** The same release in this area. */
+  installed: z.object({ id: Id, state: z.enum(['installed', 'retired', 'revoked']), isActive: z.boolean() }).nullable(),
+})
+
+export const studioRoutes = [
+  route({
+    id: 'studio.releases',
+    method: 'GET',
+    path: '/api/v1/areas/:area/studio/releases',
+    who: { kind: 'roles', roles: ROLES },
+    summary: 'The releases that Studio has for this Runtime, as it said last, and which of them this area has. `connection` is null while the two are not connected.',
+    answer: z.object({ connection: Connection.nullable(), releases: z.array(StudioRelease) }),
+    handle: async ({ runtime, area }) => {
+      const link = runtime.studio && (await runtime.store.asAdministrator(getStudioLink, 'studio.link'))
+      if (!runtime.studio || !link) return { connection: null, releases: [] }
+      const releases = await runtime.studio.releases()
+      const { name, organization, heardAt, refused, clockBehindMs } = link
+      return runtime.store.inArea(area, async (tx) => {
+        const there = new Map((await findReleasesOf(tx, releases.map(({ digest }) => digest))).map(({ digest, ...release }) => [digest, release]))
+        return {
+          connection: { name, organization, heardAt, refused, clockBehindMs },
+          releases: releases.map(({ package: of, version, digest, file, state }) => ({ package: of, version, digest, bytes: file.bytes, state, installed: there.get(digest) ?? null })),
+        }
+      }, 'studio.releases')
+    },
+  }),
+  route({
+    id: 'studio.install',
+    method: 'POST',
+    path: '/api/v1/areas/:area/studio/releases/:digest/install',
+    who: { kind: 'roles', roles: ['operator'] },
+    summary: 'Fetches a release of the list from Studio and installs it. Its signature is checked like that of every other file, so Studio alone brings nothing in. New runs do not take it before it is activated.',
+    params: z.object({ area: z.string(), digest: z.string().regex(/^[0-9a-f]{64}$/) }),
+    errors: ['bad_request', 'conflict'],
+    answer: { own: 'The release. 201: it is new. 200: exactly this release was installed before', json: { 200: Installed, 201: Installed } },
+    handle: async ({ runtime, area, caller, params: { digest } }) => {
+      const release = (await runtime.studio?.releases())?.find((one) => one.digest === digest)
+      if (!release) throw new HttpError('not_found', 'Studio has no such release for this Runtime.')
+      if (release.state === 'taken_back') throw new HttpError('conflict', `${release.package} ${release.version} was taken back in Studio. Install another version.`, { reason: 'taken_back' })
+      const archive = await runtime.studio!.fileOf(release).catch((err: unknown) => {
+        if (err instanceof StudioAway) throw new HttpError('unavailable', `The file did not arrive from Studio (${err.code}). Try again, or install the release as a file.`, { reason: 'studio_away', headers: { 'retry-after': '30' } })
+        if (err instanceof StudioRefused) throw new HttpError('conflict', err.code === 'not_found' ? 'Studio does not have this release any more.' : `Studio does not hear this Runtime (${err.code}).`, { reason: err.code })
+        throw err
+      })
+      return installedAnswer(runtime, area, await runtime.releases.install({ areaId: area, archive, actor: actorOf(caller), from: 'studio', expected: digest }))
+    },
+  }),
+]

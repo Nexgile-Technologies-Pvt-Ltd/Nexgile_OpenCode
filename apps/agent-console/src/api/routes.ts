@@ -729,6 +729,74 @@ export interface ApiRoutes {
     }
     answer: null
   }
+  /** The releases that Studio has for this Runtime, as it said last, and which of them this area has. `connection` is null while the two are not connected. */
+  'studio.releases': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      connection: {
+        name: string
+        organization: string
+        heardAt: string | null
+        refused: string | null
+        clockBehindMs: number
+      } | null
+      releases: Array<{
+        package: string
+        version: string
+        digest: string
+        bytes: number
+        state: "published" | "taken_back"
+        installed: {
+          id: string
+          state: "installed" | "retired" | "revoked"
+          isActive: boolean
+        } | null
+      }>
+    }
+  }
+  /** Fetches a release of the list from Studio and installs it. Its signature is checked like that of every other file, so Studio alone brings nothing in. New runs do not take it before it is activated. */
+  'studio.install': {
+    params: {
+      area: string
+      digest: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      release: {
+        id: string
+        package: string
+        version: string
+        digest: string
+        signer: string
+        signedAt: string
+        state: "installed" | "retired" | "revoked"
+        stateReason: string | null
+        installedAt: string
+        installedBy: {
+          id: string
+          name: string | null
+        }
+        bytes: number
+        isActive: boolean
+        activated: {
+          at: string
+          by: {
+            id: string
+            name: string | null
+          }
+          reason: string
+        } | null
+      }
+      missingConnections: Array<string>
+      missingModels: Array<string>
+      missingReserves: Array<string>
+    }
+  }
   /** The reads and actions whose tool is not the approved one any more, the newest first, 100 at most. None of them is used until its owner confirms the new tool. */
   'tools.list_changes': {
     params: {
@@ -2235,6 +2303,8 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'stops.list': { method: 'GET', path: '/api/v1/areas/{area}/stops', roles: ['*'] },
   'stops.set': { method: 'POST', path: '/api/v1/areas/{area}/stops', roles: ['operator'] },
   'stops.lift': { method: 'DELETE', path: '/api/v1/areas/{area}/stops/{stop}', roles: ['operator'] },
+  'studio.releases': { method: 'GET', path: '/api/v1/areas/{area}/studio/releases', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
+  'studio.install': { method: 'POST', path: '/api/v1/areas/{area}/studio/releases/{digest}/install', roles: ['operator'] },
   'tools.list_changes': { method: 'GET', path: '/api/v1/areas/{area}/tool-changes', roles: ['*'] },
   'tools.get_change': { method: 'GET', path: '/api/v1/areas/{area}/tool-changes/{package}/{kind}/{entry}', roles: ['*'] },
   'tools.confirm_change': { method: 'POST', path: '/api/v1/areas/{area}/tool-changes/{package}/{kind}/{entry}/confirm', roles: ['*'] },

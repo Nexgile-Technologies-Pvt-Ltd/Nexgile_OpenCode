@@ -41,7 +41,7 @@ areas:
 
 The settings are read when the program starts.
 
-## Three ways to install
+## Four ways to install
 
 **With a program**, such as a build server, with an access key that has the role `operator`:
 
@@ -53,6 +53,8 @@ curl --fail-with-body -H "Authorization: Bearer $KEY" -H 'content-type: applicat
 It answers 201 for a new release, and 200 when exactly this release was there, so it can be sent again after a failure.
 
 **With the folder.** Copy the file into the folder of the area. The program looks every five seconds and takes a file whose name ends in `.tar.gz` once it has not changed between two looks. A file that is still being copied waits, also when the copy hangs: only a file that cannot be unpacked and did not change for two minutes is refused. The files stay where they are, and the program only needs to read them. A name that begins with a dot is left alone, so a copy can use one until it is whole. What is refused stands in the list of problems of the area (`release.refused`), once for each file.
+
+**From Studio**, when the Runtime is [connected with it](connect-studio.md) and `studio.orders` has `releases`. The list of the organisation's releases comes by itself; an operator installs one of them. The file is checked like every other, so Studio alone brings nothing in: a key of the settings has to have signed it. A release that was **taken back in Studio** is retired here within seconds: no new run takes it, and its open runs go on. The list of problems says so (`release.taken_back`) when it was the active one. An operator can activate it again all the same, with a reason, because what runs in an area is decided there.
 
 **With a person**, in the console.
 
@@ -110,6 +112,8 @@ Below `/api/v1/areas/<area>`, described in [runtime-openapi.json](runtime-openap
 | `GET /releases` | every role | The releases, the newest first, each with `isActive` and `openRuns`, and `space`: how many there are and how many bytes they take. `package` narrows it, `before` takes `next` of the page before |
 | `GET /releases/<release>` | every role | One release, with the connections and models that the area does not have for it now, and `tests`: what its report says, and the reasons why it is no proof here |
 | `GET /releases/<release>/report` | every role | `{ markdown }`: the test report in the words of a person who was not there |
+| `GET /studio/releases` | every role | `connection`: how the Runtime is known in Studio and when it answered last, or null. `releases`: those that Studio has, each with its `state` there and with the same one of this area (`installed`) |
+| `POST /studio/releases/<digest>/install` | `operator` | Fetches it from Studio and installs it; answers like `POST /releases`. 503 with `studio_away`: the file did not arrive. 409 with `taken_back`: it was taken back |
 | `POST /releases` | `operator` | `{ release, missingConnections, missingModels, missingReserves }` |
 | `POST /releases/<release>/activate` | `operator` | Takes `{ reason, instead? }`, answers `{ release, before, missingReserves, warnings }` |
 | `POST /releases/<release>/retire` | `operator` | Takes `{ reason }`, answers `{ release, openRuns }` |

@@ -1,23 +1,34 @@
 /** The whole program with a made-up Studio beside it (STU-12), and the commands that connect and disconnect the two. */
-import { listTroubles } from '@nexgile/agent-runtime/store'
+import { testKey, testRelease } from '@nexgile/agent-runtime/releases/testing'
+import { listTroubles, putConnection, sha256 } from '@nexgile/agent-runtime/store'
 import { MadeUpStudio } from '@nexgile/agent-runtime/studio-link/testing'
 import { systemClock } from '@nexgile/agent-runtime/clock'
+import { verifyRelease } from '@nexgile/agent-spec/release'
 import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
 import type { PartsBase, Program } from '../program.ts'
 import type { Settings } from '../settings.ts'
 import { readStudioCommand, studioCommand } from '../studio-command.ts'
 import { telemetryPart, type TelemetryPart } from '../telemetry-part.ts'
+import { addPerson, call } from './callers.ts'
+import { newRelease } from './installed-release.ts'
 import { recordedRun } from './recorded-run.ts'
-import { createInstallation, type TestInstallation } from './test-program.ts'
+import { createInstallation, RELEASE_KEY, type TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
 
+const MODELS = `models:
+  connections:
+    claude: { kind: anthropic, address: 'https://models.example.com', key: { env: MODEL_KEY } }
+  areas:
+    finance:
+      main: { connection: claude, model: made-up, prices: { input: "3.00", output: "15.00" } }
+`
 let t: TestInstallation
 const studio = new MadeUpStudio(systemClock)
 let server: ReturnType<MadeUpStudio['serve']>
 let settings: Settings
 beforeAll(async () => {
   server = studio.serve()
-  t = await createInstallation()
+  t = await createInstallation((text) => text + MODELS)
   settings = at(server.url)
   // the tables of the database are made by the first start
   await (await t.start()).stop()
@@ -119,6 +130,69 @@ test('a key that Studio took back: the status and every area say what to do, and
   expect(await run(`pair --code ${newCode()}`)).toMatchObject({ code: 0 })
   await until('it is connected again', () => isSaid('studio_connected'))
   expect(await run('status')).toMatchObject({ code: 0, err: '' })
+}, 60_000)
+
+test('an operator installs a release from the list of Studio, and one that is taken back there starts nothing new', async () => {
+  await run(`pair --code ${newCode()}`)
+  const program = await start()
+  const [operator, auditor] = [await addPerson(program, 'Olga', { finance: ['operator'] }), await addPerson(program, 'Ada', { finance: ['auditor'] })]
+  const at = '/api/v1/areas/finance/studio/releases'
+  const list = async () => (await call(program, auditor, 'GET', at)).body as { connection: unknown; releases: Array<Record<string, unknown>> }
+  await until('it is connected', () => isSaid('studio_connected'))
+  expect(await list()).toEqual({ connection: { name: 'Plant Nürnberg', organization: 'Acme GmbH', heardAt: expect.any(String), refused: null, clockBehindMs: 0 }, releases: [] })
+
+  const file = await newRelease({ version: '4.0.0' })
+  const listed = async (archive: Uint8Array, state: 'published' | 'taken_back' = 'published') => {
+    const read = await verifyRelease(archive, { keys: [RELEASE_KEY.trust] })
+    if (!read.ok) throw new Error(read.message)
+    const { name, version, digest } = read.statement
+    studio.files.set(digest, archive)
+    return { package: name, version, digest, file: { digest: sha256(archive), bytes: archive.length }, state }
+  }
+  const [good, strange, swapped] = [await listed(file), { ...(await listed(await newRelease({ version: '4.1.0' }))), version: '4.1.1' }, await listed(await newRelease({ version: '4.2.0' }))]
+  // the bytes of another release under this digest, and one with a signature that nobody here trusts
+  studio.files.set(swapped.digest, file)
+  Object.assign(swapped, { file: good.file })
+  const stranger = await testRelease(await testKey('Stranger'), { version: '4.3.0' })
+  studio.files.set('c'.repeat(64), stranger)
+  const untrusted = { package: 'refund', version: '4.3.0', digest: 'c'.repeat(64), file: { digest: sha256(stranger), bytes: stranger.length }, state: 'published' as const }
+  const gone = { ...good, version: '3.9.0', digest: 'd'.repeat(64), state: 'taken_back' as const }
+  studio.publish([gone, good, strange, swapped, untrusted])
+  await until('the list is there', async () => (await list()).releases.length === 5)
+  expect((await list()).releases.slice(0, 2)).toEqual([
+    { package: 'refund', version: '3.9.0', digest: gone.digest, bytes: file.length, state: 'taken_back', installed: null },
+    { package: 'refund', version: '4.0.0', digest: good.digest, bytes: file.length, state: 'published', installed: null },
+  ])
+
+  const install = (digest: string, who = operator) => call(program, who, 'POST', `${at}/${digest}/install`)
+  const error = (status: number, code: string, reason?: string) => ({ status, body: { error: { code, ...(reason && { reason }) } } })
+  expect(await install(good.digest, auditor)).toMatchObject(error(403, 'forbidden'))
+  expect(await install('A'.repeat(64))).toMatchObject(error(400, 'bad_request'))
+  expect(await install('9'.repeat(64))).toMatchObject(error(404, 'not_found'))
+  expect(await install(gone.digest)).toMatchObject(error(409, 'conflict', 'taken_back'))
+  expect(await install(swapped.digest)).toMatchObject(error(400, 'bad_request', 'digest_differs'))
+  expect(await install(untrusted.digest)).toMatchObject(error(400, 'bad_request', 'unknown_key'))
+  studio.does = 'away'
+  expect(await install(good.digest)).toMatchObject(error(503, 'unavailable', 'studio_away'))
+  studio.does = 'work'
+  // twice at the same moment
+  const [one, two] = await Promise.all([install(good.digest), install(good.digest)])
+  expect([one.status, two.status].toSorted()).toEqual([200, 201])
+  const { id } = one.body.release
+  expect(one.body.release).toMatchObject({ version: '4.0.0', isActive: false, installedBy: { name: 'Olga' } })
+  await program.runtime.store.inArea('finance', (tx) => putConnection(tx, { name: 'ledgerly', kind: 'openapi', settings: {}, by: 'olga', at: new Date() }))
+  expect((await call(program, operator, 'POST', `/api/v1/areas/finance/releases/${id}/activate`, { reason: 'Tested' })).status).toBe(200)
+  expect((await list()).releases[1]).toMatchObject({ installed: { id, state: 'installed', isActive: true } })
+
+  studio.publish([gone, { ...good, state: 'taken_back' }])
+  await until('it is retired', async () => ((await list()).releases[1]?.installed as { state?: string } | undefined)?.state === 'retired')
+  expect((await list()).releases[1]).toMatchObject({ state: 'taken_back', installed: { id, state: 'retired', isActive: false } })
+  expect(t.lines.find((line) => line.event === 'release_taken_back')).toMatchObject({ level: 'warn', area: 'finance', release: id, version: '4.0.0' })
+  // and what is decided here holds: Studio says the same once more, and nothing happens
+  expect((await call(program, operator, 'POST', `/api/v1/areas/finance/releases/${id}/activate`, { reason: 'Until Friday' })).status).toBe(200)
+  studio.publish([{ ...good, state: 'taken_back' }])
+  await until('the newer list is there', async () => (await list()).releases.length === 1)
+  expect((await list()).releases[0]).toMatchObject({ installed: { isActive: true } })
 }, 60_000)
 
 test('of two programs with one database, one counts and tells; when it ends, the other one does', async () => {

@@ -139,7 +139,7 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `….kind` | yes | `http` ([http.md](http.md)), `mcp` ([mcp.md](mcp.md)) or `sql` ([databases.md](databases.md)) |
 | `….settings` | yes | Where the system is and how the Runtime signs in, as the page of the kind says |
 | `….secret` | when it signs in, secret | Where the key, the token or the password lies: a file, a variable, a key service, or `stored` in the Runtime ([secrets.md](secrets.md#where-a-secret-can-lie)). A changed secret works without a restart |
-| `areas.<id>.releasesFolder` | no | A folder whose releases are [installed by themselves](releases.md#three-ways-to-install) |
+| `areas.<id>.releasesFolder` | no | A folder whose releases are [installed by themselves](releases.md#four-ways-to-install) |
 | `areas.<id>.forTests` | no | `true`: an area for trying things out. It also takes a release without a test report, and drafts from Studio when `studio.orders` has them. Give it no connection to a system with real work |
 | `areas.<id>.roles` | yes | Who has which role, by group or by email address. At least an administrator |
 

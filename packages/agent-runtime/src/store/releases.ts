@@ -107,6 +107,13 @@ export async function findReleaseByDigest(tx: AreaTx, digest: string): Promise<R
   return row && toRelease(row)
 }
 
+/** Which releases with these digests the area has. */
+export async function findReleasesOf(tx: AreaTx, digests: readonly string[]): Promise<Array<{ id: string; digest: string; state: ReleaseState; isActive: boolean }>> {
+  return all(await sqlOf(tx)<{ id: string; digest: string; state: ReleaseState; isActive: boolean }>`
+    select r.id, r.digest, r.state, a.release_id is not null as "isActive" from releases r left join active_releases a on a.area_id = r.area_id and a.release_id = r.id
+    where r.area_id = ${tx.area} and r.digest in (select jsonb_array_elements_text(${JSON.stringify(digests)}::text::jsonb))`)
+}
+
 /** The release that a new run of this package takes, and holds it until the transaction ends. `revoked`: one is active, but nobody trusts its key any more. */
 export async function releaseForNewRun(tx: AreaTx, packageName: string): Promise<{ kind: 'ready' | 'revoked'; release: ReleaseRow } | { kind: 'none' }> {
   const active = one(

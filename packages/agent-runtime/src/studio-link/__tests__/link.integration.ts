@@ -1,7 +1,7 @@
 /** The connection with Studio as the program holds it (STU-12), with a database and a made-up Studio, on a clock that only the test moves. */
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { STUDIO_LINK_LIMITS, type StudioLinkOrder } from '@nexgile/agent-spec/studio-link'
-import { addStudioCounts, addTrouble, deleteOldStudioDays, getStudioLink, getStudioReleases, listTroubles, type Store } from '../../store/index.ts'
+import { addStudioCounts, addTrouble, deleteOldStudioDays, getStudioLink, getStudioReleases, listTroubles, sha256, type Store } from '../../store/index.ts'
 import { addTestRelease, addTestRun, createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { ManualClock, turn } from '../../testing/manual-clock.ts'
 import { leaveStudio, OrderFailed, type OrderInput, type OrderRunners, pairRuntime, StudioLink, type StudioLinkOptions, type StudioSaying } from '../index.ts'
@@ -550,6 +550,57 @@ test('the list of releases is kept, and comes again only when it changed', async
   await pass(MINUTE)
   expect(studio.asked.at(-1)).toMatchObject({ takes: [], releases: null })
   expect(await t.store.asAdministrator(getStudioReleases)).toMatchObject({ releases: [] })
+})
+
+test('a release that was taken back is said once, again after a failure, and not anew to each program that starts', async () => {
+  await pair()
+  const release = (digest: string, state: 'published' | 'taken_back') => ({ package: 'refunds', version: `1.0.${digest}`, digest: digest.repeat(64), file: { digest: 'b'.repeat(64), bytes: 10 }, state })
+  const said: string[][] = []
+  let fails = true
+  const onTakenBack = async (digests: string[]) => {
+    said.push(digests)
+    if (fails) throw new Error('made-up: no database')
+  }
+  const one = program({ onTakenBack })
+  await pass(10 * SECOND)
+  studio.publish([release('1', 'published'), release('2', 'taken_back')])
+  await settle()
+  expect([said.length, one.errors.length]).toEqual([1, 1])
+  // the list was not kept, so Studio sends it again
+  fails = false
+  await pass(MINUTE)
+  expect(said).toEqual([['2'.repeat(64)], ['2'.repeat(64)]])
+  studio.publish([release('1', 'taken_back'), release('2', 'taken_back')])
+  await settle()
+  expect(said.at(-1)).toEqual(['1'.repeat(64)])
+  await one.link.stop(clock.now())
+  program({ onTakenBack })
+  await pass(MINUTE)
+  // it is in the list again, and is taken back once more
+  studio.publish([release('1', 'published'), release('2', 'taken_back')])
+  await settle()
+  expect(said).toHaveLength(3)
+  studio.publish([release('1', 'taken_back'), release('2', 'taken_back')])
+  await settle()
+  expect(said.slice(3)).toEqual([['1'.repeat(64)]])
+})
+
+test('the file of a release: its bytes are those of the list, or it did not arrive', async () => {
+  const one = program()
+  const bytes = new TextEncoder().encode('a release')
+  const release = { package: 'refunds', version: '1.0.0', digest: 'a'.repeat(64), file: { digest: sha256(bytes), bytes: bytes.length }, state: 'published' as const }
+  const codeOf = (work: Promise<unknown>) => work.then(() => 'there', (err: { name: string; code: string }) => `${err.name} ${err.code}`)
+  expect(await codeOf(one.link.fileOf(release))).toBe('StudioRefused runtime_unknown')
+  await pair()
+  expect(await codeOf(one.link.fileOf(release))).toBe('StudioRefused not_found')
+  studio.files.set(release.digest, bytes)
+  expect(await one.link.fileOf(release)).toEqual(bytes)
+  studio.files.set(release.digest, bytes.slice(1))
+  expect(await codeOf(one.link.fileOf(release))).toBe('StudioAway file_damaged')
+  studio.files.set(release.digest, new TextEncoder().encode('A release'))
+  expect(await codeOf(one.link.fileOf(release))).toBe('StudioAway file_damaged')
+  studio.does = 'away'
+  expect(await codeOf(one.link.fileOf(release))).toBe('StudioAway connection')
 })
 
 test('the database is away, or another page answers in the place of Studio: it goes on when that is over, and follows no redirect', async () => {

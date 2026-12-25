@@ -108,6 +108,15 @@ describe('install', () => {
     expect({ ...event, details }).toEqual({ type: 'release.refused', actor: MIA, details: { reason, from: 'upload', archive: sha256(archive), size: archive.length, ...more } })
   })
 
+  test('a file with another release than the one that was chosen from a list is refused', async () => {
+    const [chosen, other] = [await testRelease(key), await testRelease(key, { version: '1.1.0' })]
+    const { digest } = (await installed(chosen)).release
+    const fromList = (archive: Uint8Array) => releases.install({ areaId: area, archive, actor: MIA, from: 'studio', expected: digest })
+    expect(await fromList(other)).toMatchObject({ kind: 'refused', reason: 'digest_differs', message: 'This file holds refund 1.1.0, and that is not what was chosen from the list.' })
+    expect((await events()).at(-1)).toMatchObject({ type: 'release.refused', details: { reason: 'digest_differs', from: 'studio', package: 'refund', version: '1.1.0' } })
+    expect(await fromList(chosen)).toMatchObject({ kind: 'installed', isNew: false })
+  })
+
   test('an area for tests takes one without a report', async () => {
     const archive = await testRelease(key, { report: null })
     expect((await installed(archive, releasesWith([key.trust], { isForTests: (id) => id === area }))).isNew).toBe(true)
@@ -193,6 +202,33 @@ describe('retire and remove', () => {
     expect((await releases.open(area, release.digest)).manifest.version).toBe('1.0.0')
     await sql`update runs set state = 'done', ended_at = now() where id in ${sql(runs)}`
     expect(await releases.remove({ areaId: area, releaseId: release.id, ...by })).toMatchObject({ reason: 'in_use', message: 'This release cannot be deleted. The record still has runs of it.' })
+  })
+
+  test('one that Studio took back takes no new runs, its open runs go on, and an operator can still decide otherwise', async () => {
+    await connect()
+    const { release } = await installed(await testRelease(key))
+    const unused = (await installed(await testRelease(key, { version: '1.1.0' }))).release
+    const other = (await installed(await testRelease(key, { version: '1.2.0' }))).release
+    await releases.activate({ areaId: area, releaseId: release.id, ...by })
+    await addTestRun(t.store, area, { releaseId: release.id })
+    const digests = [release.digest, unused.digest, 'f'.repeat(64)]
+    // two programs hear of it at the same moment
+    const both = await Promise.all([releases.takeBack(area, digests), releasesWith([key.trust]).takeBack(area, digests)])
+    expect(both.flat().map(({ id }) => id)).toEqual([release.id])
+    expect(await inArea((tx) => releaseForNewRun(tx, 'refund'))).toEqual({ kind: 'none' })
+    const states = async () => Object.fromEntries((await inArea((tx) => listReleases(tx))).map(({ version, state, stateReason }) => [version, [state, stateReason]]))
+    expect(await states()).toEqual({ '1.0.0': ['retired', 'It was taken back in Studio.'], '1.1.0': ['retired', 'It was taken back in Studio.'], '1.2.0': ['installed', null] })
+    expect(await inArea((tx) => listTroubles(tx))).toMatchObject([{
+      code: 'release.taken_back', about: { release: release.id, package: 'refund', version: '1.0.0' }, times: 1,
+      message: 'refund 1.0.0 was taken back in Studio. Nothing new starts with it. 1 run of it is open and goes on. Activate another version. If you know better, you can activate this one again.',
+    }])
+    const said = (await events()).filter(({ type }) => type === 'release.retired')
+    expect(said).toHaveLength(2)
+    expect(said[0]).toEqual({ type: 'release.retired', actor: { kind: 'system' }, details: { releaseId: release.id, package: 'refund', version: '1.0.0', wasActive: true, openRuns: 1, reason: 'It was taken back in Studio.' } })
+    expect((await releases.open(area, release.digest)).manifest.version).toBe('1.0.0')
+    expect(await releases.activate({ areaId: area, releaseId: release.id, ...by, reason: 'We need it until Friday' })).toMatchObject({ kind: 'active' })
+    expect(await inArea((tx) => releaseForNewRun(tx, 'refund'))).toMatchObject({ kind: 'ready' })
+    expect((await inArea((tx) => getRelease(tx, other.id)))!.state).toBe('installed')
   })
 
   test('one that was never used goes, with its file', async () => {

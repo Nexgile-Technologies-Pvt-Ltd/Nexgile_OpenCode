@@ -45,7 +45,7 @@ export class StoredReleases implements Releases {
   // --- Install ----------------------------------------------------------------------------------------------------------------------------
 
   /** Checks a release and keeps it. It does not become active. Of one that is refused, only the refusal stays, in the record of the area. */
-  async install(input: { areaId: string; archive: Uint8Array; actor: AreaActor; /** `upload`, or the name of a file in the watched folder. */ from: string }): Promise<InstallResult> {
+  async install(input: { areaId: string; archive: Uint8Array; actor: AreaActor; /** `upload`, `studio`, or the name of a file in the watched folder. */ from: string; /** The digest of the package that the person chose from a list. */ expected?: string }): Promise<InstallResult> {
     const { store, clock, keys, isForTests } = this.options
     const { areaId, archive, actor, from } = input
     const refuse = async (reason: InstallRefusal, message: string, more: { file?: string; problems?: Extract<InstallResult, { kind: 'refused' }>['problems']; name?: string; version?: string } = {}): Promise<InstallResult> => {
@@ -69,6 +69,7 @@ export class StoredReleases implements Releases {
       return refuse(read.reason, read.message, { ...(file === undefined ? {} : { file }), ...(problems ? { problems } : {}), ...(statement ? { name: statement.name, version: statement.version } : {}) })
     }
     const { name, version, digest } = read.statement
+    if (input.expected !== undefined && input.expected !== digest) return refuse('digest_differs', `This file holds ${name} ${version}, and that is not what was chosen from the list.`, { name, version })
     const problems = problemsOf(read.package)
     if (problems.length > 0) return refuse('package_invalid', `This release is signed, but it cannot run here: ${problems[0]!.file}: ${problems[0]!.message}`, { problems, name, version })
 
@@ -176,7 +177,7 @@ export class StoredReleases implements Releases {
 
   /** No new run takes this release. Those that are open go on to their end. */
   async retire({ areaId, releaseId, ...by }: { areaId: string; releaseId: string } & By): Promise<RetireResult> {
-    const { store, clock } = this.options
+    const { store } = this.options
     const reason = by.reason.trim()
     const bad = reasonProblem(reason)
     if (bad) return bad
@@ -184,15 +185,44 @@ export class StoredReleases implements Releases {
       const release = await getRelease(tx, releaseId)
       if (!release) return NOT_FOUND
       if (release.state === 'revoked') return refusedAsRevoked(release)
-      const wasActive = await deactivateRelease(tx, releaseId)
-      if (wasActive) await followRelease(tx, release.package, null, clock.now())
-      const openRuns = await countOpenRuns(tx, releaseId)
-      if (release.state !== 'retired') {
-        await setReleaseState(tx, releaseId, 'retired', reason)
-        await addAreaEvent(tx, clock, { type: 'release.retired', v: 1, actor: by.actor, details: { releaseId, package: release.package, version: release.version, wasActive, openRuns, reason } })
-      }
+      const { openRuns } = await this.retireIn(tx, release, by.actor, reason)
       return { kind: 'retired', release: (await getRelease(tx, releaseId))!, openRuns }
     }, 'releases.retire')
+  }
+
+  private async retireIn(tx: AreaTx, release: ReleaseRow, actor: AreaActor, reason: string): Promise<{ wasActive: boolean; openRuns: number }> {
+    const { clock } = this.options
+    const wasActive = await deactivateRelease(tx, release.id)
+    if (wasActive) await followRelease(tx, release.package, null, clock.now())
+    const openRuns = await countOpenRuns(tx, release.id)
+    // another program may be faster
+    if (await setReleaseState(tx, release.id, 'retired', reason)) {
+      await addAreaEvent(tx, clock, { type: 'release.retired', v: 1, actor, details: { releaseId: release.id, package: release.package, version: release.version, wasActive, openRuns, reason } })
+    }
+    return { wasActive, openRuns }
+  }
+
+  /**
+   * Those who released these in Studio have taken them back: they are retired here, so no new run takes them, and open runs go on. An
+   * operator can activate one again all the same, with a reason, because what runs in an area is decided there. Answers with those that
+   * were active.
+   */
+  async takeBack(areaId: string, digests: readonly string[]): Promise<ReleaseRow[]> {
+    const { store, clock } = this.options
+    const wereActive: ReleaseRow[] = []
+    await store.inArea(areaId, async (tx) => {
+      for (const digest of digests) {
+        const release = await findReleaseByDigest(tx, digest)
+        if (!release) continue
+        const { wasActive, openRuns } = await this.retireIn(tx, release, { kind: 'system' }, 'It was taken back in Studio.')
+        if (!wasActive) continue
+        const { id, package: name, version } = release
+        const open = openRuns === 0 ? 'No run of it is open.' : `${openRuns} ${openRuns === 1 ? 'run of it is open and goes' : 'runs of it are open and go'} on.`
+        await addTrouble(tx, { code: 'release.taken_back', about: { release: id, package: name, version }, message: `${name} ${version} was taken back in Studio. Nothing new starts with it. ${open} Activate another version. If you know better, you can activate this one again.`, at: clock.now() })
+        wereActive.push(release)
+      }
+    }, 'releases.take_back')
+    return wereActive
   }
 
   /** Deletes a release that no run needs, not even one that is over: its record names the steps and rules of the package. */

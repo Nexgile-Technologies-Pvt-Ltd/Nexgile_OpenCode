@@ -21,8 +21,9 @@ as before, and tells its numbers when the line is back.
 **No input, no output and no name** of the real work is in it: no text of a run, no person, no title of an area, no error message. The
 messages have no field for one (`packages/agent-spec/src/studio-link`), and a text in the place of an id is refused.
 
-**Studio cannot** approve, stop, activate or read anything in a Runtime. There is no message for it. The list says which releases exist. An
-operator of the Runtime installs and activates them there. A draft runs only in an area that the Runtime's own settings mark as one for
+**Studio cannot** approve, stop, activate or read anything in a Runtime. There is no message for it. The list says which releases exist, and
+which were taken back. An operator of the Runtime [installs and activates](releases.md#four-ways-to-install) them there. When one was taken
+back, the Runtime lets no new run take it, and an operator can decide otherwise. A draft runs only in an area that the Runtime's own settings mark as one for
 tests, and the settings decide whether the Runtime takes drafts at all.
 
 ## Pair a Runtime

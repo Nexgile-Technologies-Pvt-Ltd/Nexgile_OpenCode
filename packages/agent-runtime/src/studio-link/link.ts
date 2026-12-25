@@ -3,11 +3,11 @@
  * numbers of each day. It is never in the way of the work: nothing here is needed to start, end or stop a run, to ask for an approval, or
  * to be ready. When Studio is away, it tries again, and what it did not tell is told later.
  */
-import { readOrder, STUDIO_LINK_LIMITS as L, STUDIO_LINK_VERSION, StudioLinkAsk, type StudioLinkAnswer, type StudioLinkDay, type StudioLinkNews, type StudioLinkTakes } from '@nexgile/agent-spec/studio-link'
+import { readOrder, STUDIO_LINK_LIMITS as L, STUDIO_LINK_VERSION, StudioLinkAsk, type StudioLinkAnswer, type StudioLinkDay, type StudioLinkNews, type StudioLinkRelease, StudioLinkReleases, type StudioLinkTakes } from '@nexgile/agent-spec/studio-link'
 import type { Clock, Json } from '../contracts/index.ts'
 import type { Fetch } from '../http/index.ts'
 import type { RuntimeKeys } from '../record/index.ts'
-import { addTrouble, getStudioLink, listUntoldDays, markDaysTold, noteStudioAnswer, putStudioReleases, readStudioArea, type Store, type StudioLinkRow } from '../store/index.ts'
+import { addTrouble, getStudioLink, getStudioReleases, listUntoldDays, markDaysTold, noteStudioAnswer, putStudioReleases, readStudioArea, sha256, type Store, type StudioLinkRow } from '../store/index.ts'
 import { StudioAway, type StudioClient, StudioRefused } from './client.ts'
 import { acceptedOrder, answerWith, failure, OrderFailed, type OrderRunners, takesOf } from './orders.ts'
 import { clientOf } from './pairing.ts'
@@ -37,6 +37,8 @@ export interface StudioLinkOptions {
   /** What the settings let Studio order. */
   takes: readonly StudioLinkTakes[]
   runners?: OrderRunners
+  /** The digests of packages that Studio's list calls taken back since this one. It is called before the list is kept, so again after a failure. */
+  onTakenBack?(digests: string[]): Promise<void>
   /** Whether the program can work now, and which of its parts cannot. */
   health(): Promise<{ ready: boolean; parts: string[] }>
   say(saying: StudioSaying): void
@@ -206,9 +208,30 @@ export class StudioLink {
     }
     for (const value of orders) this.begin(client, value)
     if (releases) {
+      const known = new Set((await this.releases()).filter(({ state }) => state === 'taken_back').map(({ digest }) => digest))
+      const since = releases.releases.filter(({ state, digest }) => state === 'taken_back' && !known.has(digest)).map(({ digest }) => digest)
+      if (since.length > 0) await this.options.onTakenBack?.(since)
       await this.options.store.asAdministrator((tx) => putStudioReleases(tx, row.publicKey, { digest: releases.digest, releases: releases.releases as unknown as Json }), 'studio.releases')
       this.options.say({ event: 'studio_releases', releases: releases.releases.length })
     }
+  }
+
+  // ── releases ───────────────────────────────────────────────────────────────
+
+  /** The releases of the organisation, as Studio said last. Empty as long as there is no connection. */
+  async releases(): Promise<StudioLinkRelease[]> {
+    const kept = await this.options.store.asAdministrator(getStudioReleases, 'studio.releases')
+    // kept by an older program perhaps, which knew less
+    return kept ? StudioLinkReleases.parse(kept).releases : []
+  }
+
+  /** The file of a release that stands in the list, for whoever installs it: this looks at its bytes, and not at its signature. */
+  async fileOf({ digest, file }: StudioLinkRelease, signal?: AbortSignal): Promise<Uint8Array> {
+    const link = await this.open()
+    if (!link) throw new StudioRefused('runtime_unknown')
+    const bytes = await link.client.release(digest, signal ? AbortSignal.any([signal, this.over.signal]) : this.over.signal)
+    if (sha256(bytes) !== file.digest) throw new StudioAway('file_damaged')
+    return bytes
   }
 
   // ── orders ─────────────────────────────────────────────────────────────────

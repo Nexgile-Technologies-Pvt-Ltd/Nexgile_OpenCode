@@ -1,12 +1,13 @@
 /** Releases of an area: install, activate, step back, retire, delete (RTM-6). docs/agents/releases.md says what each of them means. */
 import { explainReport } from '@nexgile/agent-runtime/evals/gate'
-import { LARGEST_RELEASE, type ChangeRefusal, type InstallRefusal, type Refused, type ReleaseProblem } from '@nexgile/agent-runtime/releases'
+import { LARGEST_RELEASE, type ChangeRefusal, type InstallRefusal, type InstallResult, type Refused, type ReleaseProblem } from '@nexgile/agent-runtime/releases'
 import { countOpenRuns, getRelease, listActiveReleases, listReleases, namesOfIds, releaseSpace, ROLES, type ActiveRelease, type AreaTx, type ReleaseRow } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { actorOf } from '../http/caller.ts'
 import { HttpError, type HttpErrorCode } from '../http/errors.ts'
 import { Cursor, cursorOf, Id, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
+import type { Runtime } from '../runtime.ts'
 
 const Whom = z.object({ id: z.string(), /** Of a person or of an access key. */ name: z.string().nullable() })
 
@@ -52,7 +53,7 @@ const Tests = z.object({
   reasons: z.array(TestsReason),
 })
 
-const Installed = z.object({ release: Release, ...Missing })
+export const Installed = z.object({ release: Release, ...Missing })
 
 const Path = z.object({ area: z.string(), release: Id })
 const Why = z.string().max(4000)
@@ -99,6 +100,14 @@ const placeOf = ({ file, line, column }: ReleaseProblem): string => [file, line,
 function refused({ reason, message, names = [], reasons = [] }: Pick<Refused, 'message' | 'names' | 'reasons'> & { reason: InstallRefusal | ChangeRefusal }, problems: readonly ReleaseProblem[] = []): HttpError {
   const fields = [...problems.map((problem) => ({ field: placeOf(problem), message: [problem.message, problem.fix].filter(Boolean).join(' ') })), ...names.map((name) => ({ field: name, message: 'is missing in this area' })), ...reasons.map((one) => ({ field: `tests.${one.code}`, message: one.message }))]
   return new HttpError(CODES[reason], message, { reason, ...(fields.length > 0 ? { fields } : {}) })
+}
+
+/** 201 with a release that is new, 200 with one that was there. */
+export async function installedAnswer(runtime: Runtime, area: string, result: InstallResult): Promise<Response> {
+  if (result.kind === 'refused') throw refused(result, result.problems)
+  const [release] = await runtime.store.inArea(area, (tx) => described(tx, [result.release]), 'releases.get')
+  const { connections, models, reserves } = result.missing
+  return Response.json(Installed.parse({ release, missingConnections: connections, missingModels: models, missingReserves: reserves }), { status: result.isNew ? 201 : 200 })
 }
 
 const change = { who: { kind: 'roles', roles: ['operator'] }, params: Path, body: z.strictObject({ reason: Why }), errors: ['conflict'] } as const
@@ -166,11 +175,7 @@ export const releaseRoutes = [
     errors: ['bad_request', 'conflict'],
     answer: { own: 'The release. 201: it is new. 200: exactly this release was installed before', json: { 200: Installed, 201: Installed } },
     handle: async ({ runtime, area, caller, file }) => {
-      const result = await runtime.releases.install({ areaId: area, archive: file, actor: actorOf(caller), from: 'upload' })
-      if (result.kind === 'refused') throw refused(result, result.problems)
-      const [release] = await runtime.store.inArea(area, (tx) => described(tx, [result.release]), 'releases.get')
-      const { connections, models, reserves } = result.missing
-      return Response.json(Installed.parse({ release, missingConnections: connections, missingModels: models, missingReserves: reserves }), { status: result.isNew ? 201 : 200 })
+      return installedAnswer(runtime, area, await runtime.releases.install({ areaId: area, archive: file, actor: actorOf(caller), from: 'upload' }))
     },
   }),
   route({
