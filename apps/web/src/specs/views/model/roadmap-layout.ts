@@ -40,6 +40,15 @@ export function todayOf(now: Date = new Date()): string {
   return now.toISOString().slice(0, 10)
 }
 
+/**
+ * How the days of a period are written: `date` with the year, as soon as one of them is not in the year of today. Two
+ * phases "Winter" of two years otherwise say the same "Jan 1 to Mar 31".
+ */
+export function dayKind(days: readonly (string | null | undefined)[], today: string): 'week' | 'date' {
+  const year = today.slice(0, 4)
+  return days.some((d) => d && d.slice(0, 4) !== year) ? 'date' : 'week'
+}
+
 function monday(date: string): string {
   const day = toDay(date)
   // 1970-01-01 was a Thursday: day 0 is weekday 3 counted from Monday

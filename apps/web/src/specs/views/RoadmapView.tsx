@@ -27,6 +27,7 @@ import {
   dayAt,
   datesOf,
   daysBetween,
+  dayKind,
   LANE_HEAD_PX,
   laneAt,
   layoutRoadmap,
@@ -129,7 +130,9 @@ interface Drag {
   pointerId: number
 }
 
-function useDateLabel(): (date: string, kind: 'day' | 'week' | 'month' | 'quarter') => string {
+type DateKind = 'day' | 'week' | 'date' | 'month' | 'quarter'
+
+function useDateLabel(): (date: string, kind: DateKind) => string {
   const { t, i18n } = useTranslation()
   // one formatter per kind, kept by format.ts: making one is slow, and the lanes' dates are written on every redraw
   const lang = i18n.resolvedLanguage || i18n.language
@@ -137,12 +140,13 @@ function useDateLabel(): (date: string, kind: 'day' | 'week' | 'month' | 'quarte
     () => ({
       day: dateTimeFormat(lang, { day: 'numeric', timeZone: 'UTC' }),
       week: dateTimeFormat(lang, { day: 'numeric', month: 'short', timeZone: 'UTC' }),
+      date: dateTimeFormat(lang, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }),
       month: dateTimeFormat(lang, { month: 'short', year: 'numeric', timeZone: 'UTC' }),
     }),
     [lang],
   )
   return useCallback(
-    (date: string, kind: 'day' | 'week' | 'month' | 'quarter') => {
+    (date: string, kind: DateKind) => {
       const d = new Date(`${date}T00:00:00Z`)
       if (kind === 'quarter') return t('specs.views.roadmap.quarter', { quarter: Math.floor(d.getUTCMonth() / 3) + 1, year: d.getUTCFullYear() })
       return formats[kind].format(d)
@@ -394,14 +398,17 @@ export function RoadmapView(props: RoadmapViewProps) {
             <p className="truncate text-label-sm font-medium">{valueName(t, lanes, lane, props.people)}</p>
             {lane.band && (lane.band.start || lane.band.end) && (
               <p className="truncate text-caption text-foreground/70" data-phase-dates="">
-                {t('specs.views.roadmap.phaseDates', { from: lane.band.start ? label(lane.band.start, 'week') : '…', to: lane.band.end ? label(lane.band.end, 'week') : '…' })}
+                {t('specs.views.roadmap.phaseDates', {
+                  from: lane.band.start ? label(lane.band.start, dayKind([lane.band.start, lane.band.end], props.today)) : '…',
+                  to: lane.band.end ? label(lane.band.end, dayKind([lane.band.start, lane.band.end], props.today)) : '…',
+                })}
               </p>
             )}
           </div>
         ))}
       </div>
     ),
-    [t, lanes, layout.lanes, layout.height, label],
+    [t, lanes, layout.lanes, layout.height, label, props.today],
   )
   const backdrop = useMemo(
     () => (
@@ -518,7 +525,7 @@ export function RoadmapView(props: RoadmapViewProps) {
           </div>
           <span className="inline-flex min-w-0 items-center gap-2 text-label-sm font-medium tabular-nums" aria-live="polite" data-roadmap-range={`${w.from}..${w.to}`}>
             <CalendarDays aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
-            {t('specs.views.roadmap.range', { from: label(w.from, 'week'), to: label(w.to, 'week') })}
+            {t('specs.views.roadmap.range', { from: label(w.from, dayKind([w.from, w.to], props.today)), to: label(w.to, dayKind([w.from, w.to], props.today)) })}
           </span>
         </div>
         <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">

@@ -365,6 +365,16 @@ describe('the board and the roadmap', () => {
     expect(render(<ViewsWorkspace org={org} project={viewer} client={client} lookups={NO_LOOKUPS} stores={{ main: store, unscheduled: null }} search="" kind="board" />)).not.toContain('data-move-to=')
   })
 
+  test('the roadmap: the days of a phase in another year say the year, so two "Winter" phases can be told apart', async () => {
+    const winters = [2027, 2028].map((year, i) => ({ ...PHASES[0]!, id: `00000000-0000-4000-8000-0000000000b${i}`, name: 'Winter', position: i + 1, startDate: `${year}-01-01`, targetDate: `${year}-03-31` }))
+    const phases = [...PHASES, ...winters]
+    const main = await boardStore(phases.map((p) => ({ value: p.id, name: p.name, count: 0 })), [], { group: 'phase', sort: [] })
+    const side = await boardStore([], [], { group: null, sort: [] })
+    const html = render(<ViewsWorkspace org={org} project={project()} client={main.client} lookups={{ ...NO_LOOKUPS, phases }} phases={phases} stores={{ main: main.store, unscheduled: side.store }} search="" kind="roadmap" today="2026-12-03" initialRect={RECT} />)
+    const dates = [...html.matchAll(/data-phase-dates="">([^<]*)</g)].map((m) => m[1])
+    expect(dates).toEqual(['Dec 1 to Dec 14', 'Jan 1, 2027 to Mar 31, 2027', 'Jan 1, 2028 to Mar 31, 2028'])
+  })
+
   test('the roadmap: phase lanes with their dates, bars, late dependency lines, today, Unscheduled and the phases button', async () => {
     const dated = [
       item(1, { startDate: '2026-12-01', dueDate: '2026-12-05', phaseId: PHASES[0]!.id }),
