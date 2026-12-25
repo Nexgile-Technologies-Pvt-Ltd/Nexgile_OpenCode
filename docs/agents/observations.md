@@ -79,6 +79,8 @@ A version speaks of the whole record. So in the last moment a change of a field 
 
 `apps/agent-runtime/src/__tests__/overlaps.integration.ts` plans 100 such overlaps with the real program and Ledgerly: before the second read, during an approval and in the last moment, with fields that count, with others, and with values that are changed back. None is written wrong. Whole runs meet the same overlaps there and go back.
 
+`three-sources.integration.ts` beside it does the same with an agent that decides by a database, documents of SharePoint and a service desk in one run: a change of any of them stops the write, the agent looks again, and the record keeps what it saw both times.
+
 ## When it is different
 
 The agent or the step gets the code `data_changed` and a sentence that names what is different, without the values: "This has changed since it was read: INV-7 refunded." When the key of the object is marked as `personal`, the message says "number 2 of 5" and not whose record it is.
