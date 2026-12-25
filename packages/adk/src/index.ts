@@ -1,5 +1,6 @@
 /**
- * @nexgile/adk: the developer kit. Code that uses it describes the same agent package as Studio does.
+ * @nexgile/adk: the developer kit. Code that uses it describes the same agent package as Studio does. `@nexgile/adk/worker` runs own
+ * functions of the company.
  *
  * It runs in Node.js 22 and in Bun, so it imports no `bun` module, and of this repository only @nexgile/agent-spec and
  * @nexgile/agent-ontology (scripts/__tests__/agent-packages-scope.test.ts).

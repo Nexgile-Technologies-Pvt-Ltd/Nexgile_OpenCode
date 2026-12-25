@@ -1,0 +1,330 @@
+/**
+ * Plays the Runtime for a worker, with the rules of docs/agents/worker-protocol.md: it gives calls out, takes them back, and knows which
+ * worker is lost. For the tests of a worker in any language; that the real one has the same rules is tested in apps/agent-runtime.
+ *
+ * As a program: `bun packages/adk/src/worker/__tests__/play.ts`. It prints `{"address":…,"key":…}`, and a test in another language gives it
+ * calls over `/play/…` (see `play` below).
+ */
+import { randomBytes } from 'node:crypto'
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
+import { createServer as createHttps } from 'node:https'
+import type { AddressInfo } from 'node:net'
+
+/** Made up: a real one is random. */
+export const PLAYED_KEY = `nxr_${'made-up-worker-key'.padEnd(43, '0')}`
+
+export interface NewCall {
+  function: string
+  version?: string
+  kind?: 'read' | 'action'
+  input?: object
+  timeoutSeconds?: number
+  secrets?: Record<string, string>
+}
+
+export interface PlayedCall {
+  id: string
+  function: string
+  version: string
+  kind: 'read' | 'action'
+  input: object
+  timeoutSeconds: number
+  secrets: Record<string, string>
+  key: string
+  /** `unknown`: an action whose worker was lost, or whose time was over. */
+  state: 'waiting' | 'given' | 'begun' | 'done' | 'failed' | 'unknown' | 'canceled'
+  ticket: string | null
+  /** The names of the workers that had it, one for each time that it was given. */
+  givenTo: string[]
+  /** How often a worker heard that it may begin. */
+  begun: number
+  /** How often a worker said that it is alive after that. */
+  beats: number
+  output?: unknown
+  error?: { code: string; message: string; again?: boolean; nothingHappened?: boolean }
+}
+
+export interface Times {
+  /** Given and not begun. */
+  givenMs: number
+  /** Begun and silent. */
+  silentMs: number
+  /** After the time of the call, for a result that is on its way. */
+  graceMs: number
+}
+
+/**
+ * `good`: as it should be. `busy`: 503. `closed`: each connection is cut without an answer. `page`: a proxy answers with a page of its own.
+ * `lostGive`: a call is given out, and its answer is lost on the way; after that, `good` again. `lostTaken`: the same with the answer to a
+ * result. `revoked`: the key was taken back. `small`: a proxy takes 100,000 bytes at most. `older`: a Runtime without workers.
+ */
+export type Mode = 'good' | 'busy' | 'closed' | 'page' | 'lostGive' | 'lostTaken' | 'revoked' | 'small' | 'older'
+
+interface Poll {
+  offer: Offer
+  answer(call: PlayedCall | null): void
+}
+interface Offer {
+  worker: string
+  connection: string
+  functions: Array<{ name: string; version: string; kind: string }>
+  waitSeconds: number
+}
+
+const MOST_BYTES = 10_000_000
+const over = (state: PlayedCall['state']): boolean => !['waiting', 'given', 'begun'].includes(state)
+
+export class PlayedRuntime {
+  readonly key = PLAYED_KEY
+  readonly calls = new Map<string, PlayedCall>()
+  /** Everything that came, for a test that looks at it. */
+  readonly requests: Array<{ path: string; body: any; mode: Mode }> = []
+  mode: Mode = 'good'
+  private readonly polls = new Set<Poll>()
+  private readonly tickets = new Map<string, { call: PlayedCall; limit: NodeJS.Timeout | null; silence: NodeJS.Timeout | null }>()
+  private readonly watchers = new Set<() => void>()
+
+  private constructor(
+    private readonly server: Server,
+    private readonly times: Times,
+    private readonly connection: string,
+  ) {}
+
+  get port(): number {
+    return (this.server.address() as AddressInfo).port
+  }
+  get address(): string {
+    return `http://127.0.0.1:${this.port}`
+  }
+
+  static async start({ port = 0, times = {}, connection = 'probe', certificate }: { port?: number; connection?: string; times?: Partial<Times>; certificate?: { key: string; cert: string } } = {}): Promise<PlayedRuntime> {
+    const answer = (request: IncomingMessage, response: ServerResponse): void => void played.handle(request, response).catch(() => response.destroy())
+    const server = certificate ? createHttps(certificate, answer) : createServer(answer)
+    const played: PlayedRuntime = new PlayedRuntime(server, { givenMs: 10_000, silentMs: 30_000, graceMs: 5_000, ...times }, connection)
+    await new Promise<void>((resolve) => server.listen(port, '127.0.0.1', resolve))
+    return played
+  }
+
+  async close(): Promise<void> {
+    for (const { limit, silence } of this.tickets.values()) [limit, silence].forEach((timer) => timer && clearTimeout(timer))
+    this.server.closeAllConnections()
+    await new Promise((resolve) => this.server.close(resolve))
+  }
+
+  // --- What a workflow would do -----------------------------------------------------------------------------------------------
+
+  add({ function: name, version = '1', kind = 'read', input = {}, timeoutSeconds = 60, secrets = {} }: NewCall): PlayedCall {
+    const call: PlayedCall = { id: randomBytes(8).toString('hex'), function: name, version, kind, input, timeoutSeconds, secrets, key: randomBytes(16).toString('hex'), state: 'waiting', ticket: null, givenTo: [], begun: 0, beats: 0 }
+    this.calls.set(call.id, call)
+    this.give()
+    return call
+  }
+
+  cancel(id: string): void {
+    this.end(this.calls.get(id)!, 'canceled')
+  }
+
+  /** The call, as soon as `holds`. Without one: as soon as it is over. */
+  async when(id: string, holds: (call: PlayedCall) => boolean = (call) => over(call.state), withinMs = 60_000): Promise<PlayedCall> {
+    const call = this.calls.get(id)!
+    return new Promise((resolve, reject) => {
+      const look = () => {
+        if (!holds(call)) return
+        clearTimeout(timer)
+        this.watchers.delete(look)
+        resolve(call)
+      }
+      const timer = setTimeout(() => {
+        this.watchers.delete(look)
+        reject(new Error(`The call of ${call.function} is still ${call.state}: ${JSON.stringify(call).slice(0, 500)}`))
+      }, withinMs)
+      this.watchers.add(look)
+      look()
+    })
+  }
+
+  // --- The rules --------------------------------------------------------------------------------------------------------------
+
+  private changed(): void {
+    for (const look of this.watchers) look()
+  }
+
+  private end(call: PlayedCall, state: PlayedCall['state']): void {
+    if (over(call.state)) return
+    call.state = state
+    const ticket = call.ticket && this.tickets.get(call.ticket)
+    if (ticket) [ticket.limit, ticket.silence].forEach((timer) => timer && clearTimeout(timer))
+    this.changed()
+  }
+
+  private give(): void {
+    for (const call of this.calls.values()) {
+      if (call.state !== 'waiting') continue
+      const poll = [...this.polls].find(({ offer }) => offer.connection === this.connection && offer.functions.some((fn) => fn.name === call.function && fn.version === call.version && fn.kind === call.kind))
+      if (!poll) continue
+      this.polls.delete(poll)
+      call.state = 'given'
+      call.givenTo.push(poll.offer.worker)
+      call.ticket = `wkt_${randomBytes(16).toString('base64url')}`
+      this.tickets.set(call.ticket, { call, limit: null, silence: setTimeout(() => this.takeBack(call), this.times.givenMs) })
+      poll.answer(call)
+      this.changed()
+    }
+  }
+
+  private takeBack(call: PlayedCall): void {
+    call.state = 'waiting'
+    call.ticket = null
+    this.changed()
+    this.give()
+  }
+
+  private lost(call: PlayedCall): void {
+    if (call.kind === 'action') return this.end(call, 'unknown')
+    if (call.givenTo.length >= 3) {
+      call.error = { code: 'worker_lost', message: 'Three workers disappeared while they ran it.', again: true }
+      return this.end(call, 'failed')
+    }
+    this.takeBack(call)
+  }
+
+  private alive(name: string): object {
+    const ticket = this.tickets.get(name)
+    if (!ticket) return { goOn: false, why: 'unknown' }
+    const { call } = ticket
+    if (call.ticket !== name) return { goOn: false, why: 'too_late' }
+    if (over(call.state)) return { goOn: false, why: call.state === 'canceled' ? 'canceled' : 'too_late' }
+    if (ticket.silence) clearTimeout(ticket.silence)
+    ticket.silence = setTimeout(() => this.lost(call), this.times.silentMs)
+    if (call.state === 'given') {
+      call.state = 'begun'
+      call.begun++
+      ticket.limit = setTimeout(() => {
+        call.error = { code: 'timeout', message: 'The function took too long.', again: true }
+        this.end(call, call.kind === 'action' ? 'unknown' : 'failed')
+      }, call.timeoutSeconds * 1_000 + this.times.graceMs)
+    } else call.beats++
+    this.changed()
+    return { goOn: true }
+  }
+
+  private result(name: string, body: { output?: unknown; error?: PlayedCall['error'] }): object {
+    const ticket = this.tickets.get(name)
+    if (!ticket) return { taken: false, why: 'unknown' }
+    const { call } = ticket
+    if (call.ticket !== name) return { taken: false, why: 'too_late' }
+    // the same once more, because the answer was lost
+    if (over(call.state)) return call.state === 'canceled' ? { taken: false, why: 'canceled' } : JSON.stringify({ output: call.output, error: call.error }) === JSON.stringify({ output: body.output, error: body.error }) ? { taken: true } : { taken: false, why: 'too_late' }
+    if (body.error) call.error = body.error
+    else call.output = body.output
+    this.end(call, !body.error ? 'done' : call.kind === 'action' && body.error.nothingHappened !== true ? 'unknown' : 'failed')
+    return { taken: true }
+  }
+
+  // --- The requests ------------------------------------------------------------------------------------------------------------
+
+  private async handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    const parts: Buffer[] = []
+    for await (const part of request) parts.push(part as Buffer)
+    const bytes = Buffer.concat(parts)
+    const path = new URL(request.url!, 'http://localhost').pathname
+    const send = (status: number, body: unknown): void => {
+      response.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
+    }
+    const refuse = (status: number, code: string, message: string): void => send(status, { error: { code, message, requestId: 'request-1' } })
+    const read = (): any => (bytes.length === 0 ? {} : JSON.parse(bytes.toString('utf8')))
+    if (path.startsWith('/play/')) return this.play(path.slice(6), read(), new URL(request.url!, 'http://localhost').searchParams, send)
+
+    const { mode } = this
+    let body: any
+    try {
+      body = read()
+    } catch {
+      return refuse(400, 'bad_request', 'The body is not JSON in UTF-8.')
+    }
+    this.requests.push({ path, body, mode })
+    this.changed()
+    if (mode === 'closed') return void response.destroy()
+    if (mode === 'busy') return refuse(503, 'unavailable', 'The Runtime cannot answer at the moment.')
+    if (mode === 'page') return void response.writeHead(200, { 'content-type': 'text/html' }).end('<h1>We will be back soon</h1>')
+    if (mode === 'older') return refuse(404, 'not_found', 'There is nothing at this address.')
+    if (mode === 'revoked' || request.headers.authorization !== `Bearer ${this.key}`) return refuse(401, 'not_signed_in', 'This access key is not known here, or it has ended.')
+    if (request.method !== 'POST') return refuse(405, 'method_not_allowed', 'This address takes POST.')
+    if (!/^application\/json\b/.test(request.headers['content-type'] ?? '')) return refuse(415, 'wrong_type', 'Send the body as application/json.')
+    if (bytes.length > (mode === 'small' ? 100_000 : MOST_BYTES)) return void response.writeHead(413, { 'content-type': 'text/html' }).end('<h1>413 Request Entity Too Large</h1>')
+
+    if (path === '/api/v1/worker/next') {
+      const wrong = wrongIn(body)
+      if (wrong) return refuse(400, 'bad_request', wrong)
+      const poll: Poll = {
+        offer: body,
+        answer: (call) => {
+          clearTimeout(timer)
+          if (this.mode === 'lostGive') {
+            this.mode = 'good'
+            return void response.destroy()
+          }
+          send(200, { call: call && { ticket: call.ticket, function: call.function, version: call.version, kind: call.kind, input: call.input, secrets: call.secrets, key: call.key, attempt: call.givenTo.length, timeoutSeconds: call.timeoutSeconds, run: 'run-1', step: `step-${call.id}`, somethingNew: { of: 'a newer Runtime' } } })
+        },
+      }
+      const timer = setTimeout(() => {
+        this.polls.delete(poll)
+        poll.answer(null)
+      }, body.waitSeconds * 1_000)
+      response.on('close', () => {
+        clearTimeout(timer)
+        this.polls.delete(poll)
+      })
+      this.polls.add(poll)
+      return this.give()
+    }
+    const [, ticket, what] = /^\/api\/v1\/worker\/calls\/([^/]+)\/(alive|result)$/.exec(path) ?? []
+    if (!ticket) return refuse(404, 'not_found', 'There is nothing at this address.')
+    if (what === 'alive') return send(200, this.alive(ticket))
+    const isError = typeof body.error === 'object' && body.error !== null
+    if (isError === 'output' in body || (isError && (!/^[a-z0-9_]{1,60}$/.test(body.error.code) || typeof body.error.message !== 'string' || Array.from(body.error.message as string).length > 2_000))) return refuse(400, 'bad_request', 'The body is { output } or { error: { code, message } }.')
+    const answer = this.result(ticket, body)
+    if (this.mode === 'lostTaken') {
+      this.mode = 'good'
+      return void response.destroy()
+    }
+    send(200, answer)
+  }
+
+  /**
+   * For a test in another language:
+   *
+   * - `POST /play/calls` with a `NewCall` gives the call with its `id`.
+   * - `GET /play/calls/<id>?within=<ms>` gives the call as soon as it is over, or as it is after this time.
+   * - `POST /play/calls/<id>/cancel`
+   * - `POST /play/mode` with `{ "mode": "busy" }`
+   * - `GET /play/requests`: what came from the worker.
+   */
+  private async play(path: string, body: any, query: URLSearchParams, send: (status: number, body: unknown) => void): Promise<void> {
+    const [, id, what] = /^calls\/([0-9a-f]+)(\/cancel)?$/.exec(path) ?? []
+    if (path === 'calls') return send(200, this.add(body as NewCall))
+    if (path === 'mode') {
+      this.mode = body.mode as Mode
+      return send(200, {})
+    }
+    if (path === 'requests') return send(200, this.requests)
+    if (!id || !this.calls.has(id)) return send(404, {})
+    if (what) this.cancel(id)
+    send(200, await this.when(id, undefined, Number(query.get('within') ?? 60_000)).catch(() => this.calls.get(id)))
+  }
+}
+
+function wrongIn(body: any): string | null {
+  const isText = (value: unknown, most: number): boolean => typeof value === 'string' && value !== '' && value.length <= most
+  if (!isText(body?.worker, 100)) return 'worker: 1 to 100 characters'
+  if (!isText(body.connection, 64)) return 'connection: the name of a connection'
+  if (!(body.waitSeconds >= 0 && body.waitSeconds <= 25)) return 'waitSeconds: 0 to 25'
+  if (!Array.isArray(body.functions) || body.functions.length === 0 || body.functions.length > 200) return 'functions: 1 to 200'
+  for (const fn of body.functions) {
+    if (!isText(fn?.name, 200) || !isText(fn.version, 200) || !['read', 'action'].includes(fn.kind)) return 'functions: name, version, and kind "read" or "action"'
+    const other = Object.keys(fn).find((name) => !['name', 'version', 'kind', 'input', 'output'].includes(name))
+    if (other) return `functions: ${other} is not known`
+  }
+  const other = Object.keys(body).find((name) => !['worker', 'connection', 'functions', 'waitSeconds'].includes(name))
+  return other ? `${other} is not known` : null
+}

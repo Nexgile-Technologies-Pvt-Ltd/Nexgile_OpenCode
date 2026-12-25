@@ -1,10 +1,9 @@
 /** How the commands that ask a Runtime find it, and what they say when it cannot be done. */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { spawnSync } from 'node:child_process'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
-import { connect } from 'node:net'
 import { join } from 'node:path'
+import { companyNetwork, hasOpenssl, NAME, type CompanyNetwork } from '../../__tests__/company-network.ts'
 import { buildCli, type Ended, type TestCli } from './cli.ts'
 import { KEY, listen, RUN, startDouble, type Double, type Mode } from './runtime-double.ts'
 
@@ -113,51 +112,27 @@ describe('what a Runtime answers', () => {
   })
 })
 
-const hasOpenssl = spawnSync('openssl', ['version']).status === 0
 describe.skipIf(!hasOpenssl)('a proxy with a company certificate', () => {
   let double: Double
-  let proxy: { port: number; close(): void; asked: string[] }
-  const NAME = 'agents.company.test'
-  const made = (...args: string[]) => {
-    const { status, stderr } = spawnSync('openssl', args, { cwd: cli.folder })
-    if (status !== 0) throw new Error(String(stderr))
-  }
+  let network: CompanyNetwork
   beforeAll(async () => {
-    writeFileSync(join(cli.folder, 'ca.cnf'), '[req]\ndistinguished_name=dn\nx509_extensions=ca\nprompt=no\n[dn]\nCN=Made-up company\n[ca]\nbasicConstraints=critical,CA:true\nkeyUsage=critical,keyCertSign\n')
-    writeFileSync(join(cli.folder, 'leaf.cnf'), `subjectAltName=DNS:${NAME}\n`)
-    const key = ['-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes']
-    made('req', '-x509', '-config', 'ca.cnf', ...key, '-keyout', 'ca.key', '-out', 'ca.pem', '-days', '2')
-    made('req', '-config', 'ca.cnf', ...key, '-keyout', 'leaf.key', '-out', 'leaf.csr', '-subj', `/CN=${NAME}`)
-    made('x509', '-req', '-in', 'leaf.csr', '-CA', 'ca.pem', '-CAkey', 'ca.key', '-CAcreateserial', '-extfile', 'leaf.cnf', '-out', 'leaf.pem', '-days', '2')
-    // what looks into the traffic of a company answers with a certificate of its own, for every name
-    double = await startDouble('good', { key: readFileSync(join(cli.folder, 'leaf.key'), 'utf8'), cert: readFileSync(join(cli.folder, 'leaf.pem'), 'utf8') })
-    const asked: string[] = []
-    const server = createServer((_, response) => response.writeHead(400).end())
-    server.on('connect', (request, socket) => {
-      asked.push(request.url!)
-      if (request.headers['proxy-authorization'] !== `Basic ${btoa('ada:hidden-word')}`) return void socket.end('HTTP/1.1 407 Proxy Authentication Required\r\n\r\n')
-      const onward = connect(double.port, '127.0.0.1', () => {
-        socket.write('HTTP/1.1 200 Connection Established\r\n\r\n')
-        onward.pipe(socket).pipe(onward)
-      })
-      onward.on('error', () => socket.destroy())
-      socket.on('error', () => onward.destroy())
-    })
-    proxy = { port: await listen(server), asked, close: () => { server.closeAllConnections(); server.close() } }
+    network = await companyNetwork(cli.folder)
+    double = await startDouble('good', network.certificate)
+    network.to(double.port)
   })
   afterAll(() => {
     double.close()
-    proxy.close()
+    network.close()
   })
-  const through = (login: string) => ({ HTTPS_PROXY: `http://${login}@127.0.0.1:${proxy.port}` })
+  const through = (login: string) => ({ HTTPS_PROXY: network.proxy(login) })
   const address = `https://${NAME}/agents`
 
   test('goes through the proxy when this machine trusts the company: by NODE_EXTRA_CA_CERTS, or by the store of the system', async () => {
-    const answer = await runs(address, { ...through('ada:hidden-word'), NODE_EXTRA_CA_CERTS: join(cli.folder, 'ca.pem') })
+    const answer = await runs(address, { ...through('ada:hidden-word'), NODE_EXTRA_CA_CERTS: network.ca })
     expect(brief(answer)).toEqual({ exit: 0, error: '1 in Finance.\n' })
-    expect(proxy.asked).toContain(`${NAME}:443`)
+    expect(network.asked).toContain(`${NAME}:443`)
     // Linux reads the store of the system from here. On Windows and macOS a test would have to change the machine
-    if (process.platform === 'linux') expect((await runs(address, { ...through('ada:hidden-word'), SSL_CERT_FILE: join(cli.folder, 'ca.pem') })).exit).toBe(0)
+    if (process.platform === 'linux') expect((await runs(address, { ...through('ada:hidden-word'), SSL_CERT_FILE: network.ca })).exit).toBe(0)
   })
 
   test('a certificate that nobody trusts, and a proxy that wants a login: 4, with what to do and without the login', async () => {
@@ -169,9 +144,9 @@ describe.skipIf(!hasOpenssl)('a proxy with a company certificate', () => {
   })
 
   test('a Runtime on this machine is asked without the proxy, and NO_PROXY holds', async () => {
-    const before = proxy.asked.length
-    expect((await runs(doubles.good.address, { ...through('ada:hidden-word'), HTTP_PROXY: `http://127.0.0.1:${proxy.port}` })).exit).toBe(0)
+    const before = network.asked.length
+    expect((await runs(doubles.good.address, { ...through('ada:hidden-word'), HTTP_PROXY: network.proxy() })).exit).toBe(0)
     expect((await runs(address, { ...through('ada:hidden-word'), NO_PROXY: '.company.test' })).exit).toBe(4)
-    expect(proxy.asked.length).toBe(before)
+    expect(network.asked.length).toBe(before)
   })
 })

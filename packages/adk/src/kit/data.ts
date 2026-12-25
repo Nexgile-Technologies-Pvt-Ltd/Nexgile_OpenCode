@@ -20,8 +20,8 @@ export type Currency = Uppercase<string>
 
 const FIELD = Symbol('nexgile.adk.field')
 
-/** What the types know about a field. */
-export type Holds =
+/** What the types know about a field. `orNull`: it was made with `nullable: true`. */
+export type Holds = (
   | { kind: 'text'; of: string }
   | { kind: 'integer' }
   | { kind: 'decimal' }
@@ -30,6 +30,15 @@ export type Holds =
   | { kind: 'time' }
   | { kind: 'list'; of: FieldSpec }
   | { kind: 'object'; of: Shape }
+) & { orNull?: true }
+
+/** For a field made with `nullable: true` the types know it, so that a function that gets its value has to look (`@nexgile/adk/worker`). */
+type OrNull<IsNullable extends boolean> = IsNullable extends true ? { orNull: true } : unknown
+/** The options, with `nullable` as the types see it. */
+type Said<Options extends Common, IsNullable extends boolean> = Omit<Options, 'nullable'> & {
+  /** The value may be null, as in a database. */
+  nullable?: IsNullable
+}
 
 /** A field with more to say than one word. Made by `text`, `decimal`, `list` and the others, never by hand. */
 export interface Field<What extends Holds = Holds, IsOptional extends boolean = boolean> {
@@ -101,7 +110,7 @@ function said<T extends object>(value: T): T {
 
 const common = ({ title, description, nullable }: Common) => ({ title, description, nullable })
 
-function textWith<Value extends string>(format: Extract<DataSchema, { type: 'string' }>['format'], options: TextOptions<Value> = {}): Field<{ kind: 'text'; of: Value }, false> {
+function textWith<Value extends string, IsNullable extends boolean = false>(format: Extract<DataSchema, { type: 'string' }>['format'], options: Said<TextOptions<Value>, IsNullable> = {}): Field<{ kind: 'text'; of: Value } & OrNull<IsNullable>, false> {
   return made(said({ type: 'string' as const, ...common(options), format, enum: options.oneOf && [...options.oneOf], minLength: options.minLength, maxLength: options.maxLength }))
 }
 
@@ -111,7 +120,7 @@ function textWith<Value extends string>(format: Extract<DataSchema, { type: 'str
  * @example
  * input: { invoiceId: text({ minLength: 1, maxLength: 80 }), reason: text({ oneOf: ['broken', 'late'] }) }
  */
-export function text<const Value extends string = string>(options?: TextOptions<Value>): Field<{ kind: 'text'; of: Value }, false> {
+export function text<const Value extends string = string, const IsNullable extends boolean = false>(options?: Said<TextOptions<Value>, IsNullable>): Field<{ kind: 'text'; of: Value } & OrNull<IsNullable>, false> {
   return textWith(undefined, options)
 }
 
@@ -131,7 +140,7 @@ export function oneOf<const Value extends string>(...values: Value[]): Field<{ k
  * @example
  * input: { amount: decimal({ currency: 'EUR', minimum: '0.01' }) }
  */
-export function decimal(options: DecimalOptions = {}): Field<{ kind: 'decimal' }, false> {
+export function decimal<const IsNullable extends boolean = false>(options: Said<DecimalOptions, IsNullable> = {}): Field<{ kind: 'decimal' } & OrNull<IsNullable>, false> {
   const { minimum, maximum, currency, currencyField, sentAs } = options
   return made(said({ type: 'string' as const, ...common(options), format: 'decimal' as const, minimum, maximum, currency, currency_field: currencyField, sent_as: sentAs }))
 }
@@ -142,7 +151,7 @@ export function decimal(options: DecimalOptions = {}): Field<{ kind: 'decimal' }
  * @example
  * input: { count: integer({ minimum: 1, maximum: 100 }) }
  */
-export function integer(options: IntegerOptions = {}): Field<{ kind: 'integer' }, false> {
+export function integer<const IsNullable extends boolean = false>(options: Said<IntegerOptions, IsNullable> = {}): Field<{ kind: 'integer' } & OrNull<IsNullable>, false> {
   return made(said({ type: 'integer' as const, ...common(options), enum: options.oneOf && [...options.oneOf], minimum: options.minimum, maximum: options.maximum }))
 }
 
@@ -152,7 +161,7 @@ export function integer(options: IntegerOptions = {}): Field<{ kind: 'integer' }
  * @example
  * output: { allowed: boolean({ title: 'May it be paid back?' }) }
  */
-export function boolean(options: Common = {}): Field<{ kind: 'boolean' }, false> {
+export function boolean<const IsNullable extends boolean = false>(options: Said<Common, IsNullable> = {}): Field<{ kind: 'boolean' } & OrNull<IsNullable>, false> {
   return made(said({ type: 'boolean' as const, ...common(options) }))
 }
 
@@ -162,7 +171,7 @@ export function boolean(options: Common = {}): Field<{ kind: 'boolean' }, false>
  * @example
  * input: { invoiceDate: date() }
  */
-export function date(options: Common = {}): Field<{ kind: 'date' }, false> {
+export function date<const IsNullable extends boolean = false>(options: Said<Common, IsNullable> = {}): Field<{ kind: 'date' } & OrNull<IsNullable>, false> {
   return made(said({ type: 'string' as const, ...common(options), format: 'date' as const }))
 }
 
@@ -172,24 +181,24 @@ export function date(options: Common = {}): Field<{ kind: 'date' }, false> {
  * @example
  * output: { paidAt: dateTime({ nullable: true }) }
  */
-export function dateTime(options: Common = {}): Field<{ kind: 'time' }, false> {
+export function dateTime<const IsNullable extends boolean = false>(options: Said<Common, IsNullable> = {}): Field<{ kind: 'time' } & OrNull<IsNullable>, false> {
   return made(said({ type: 'string' as const, ...common(options), format: 'date-time' as const }))
 }
 
 /** A time of day, such as 14:30. For expressions it is a text. */
-export function time(options: TextOptions = {}): Field<{ kind: 'text'; of: string }, false> {
+export function time<const IsNullable extends boolean = false>(options: Said<TextOptions, IsNullable> = {}): Field<{ kind: 'text'; of: string } & OrNull<IsNullable>, false> {
   return textWith('time', options)
 }
 /** An address for email. For expressions it is a text. */
-export function email(options: TextOptions = {}): Field<{ kind: 'text'; of: string }, false> {
+export function email<const IsNullable extends boolean = false>(options: Said<TextOptions, IsNullable> = {}): Field<{ kind: 'text'; of: string } & OrNull<IsNullable>, false> {
   return textWith('email', options)
 }
 /** An address of the web. For expressions it is a text. */
-export function uri(options: TextOptions = {}): Field<{ kind: 'text'; of: string }, false> {
+export function uri<const IsNullable extends boolean = false>(options: Said<TextOptions, IsNullable> = {}): Field<{ kind: 'text'; of: string } & OrNull<IsNullable>, false> {
   return textWith('uri', options)
 }
 /** A file that a person gave as an answer. For expressions it is a text. */
-export function file(options: Common = {}): Field<{ kind: 'text'; of: string }, false> {
+export function file<const IsNullable extends boolean = false>(options: Said<Common, IsNullable> = {}): Field<{ kind: 'text'; of: string } & OrNull<IsNullable>, false> {
   return textWith('file', options)
 }
 
@@ -199,7 +208,7 @@ export function file(options: Common = {}): Field<{ kind: 'text'; of: string }, 
  * @example
  * output: { invoices: list({ id: 'text', total: 'decimal' }, { maxItems: 50 }) }
  */
-export function list<const Item extends FieldSpec>(items: Item, options: ListOptions = {}): Field<{ kind: 'list'; of: Item }, false> {
+export function list<const Item extends FieldSpec, const IsNullable extends boolean = false>(items: Item, options: Said<ListOptions, IsNullable> = {}): Field<{ kind: 'list'; of: Item } & OrNull<IsNullable>, false> {
   return made(said({ type: 'array' as const, ...common(options), items: dataOf(items), minItems: options.minItems, maxItems: options.maxItems }))
 }
 
@@ -209,7 +218,7 @@ export function list<const Item extends FieldSpec>(items: Item, options: ListOpt
  * @example
  * output: { customer: fields({ id: 'text', country: 'text' }, { nullable: true }) }
  */
-export function fields<const Inside extends Shape>(inside: Inside, options: Common = {}): Field<{ kind: 'object'; of: Inside }, false> {
+export function fields<const Inside extends Shape, const IsNullable extends boolean = false>(inside: Inside, options: Said<Common, IsNullable> = {}): Field<{ kind: 'object'; of: Inside } & OrNull<IsNullable>, false> {
   return made({ ...objectOf(inside), ...said(common(options)) })
 }
 

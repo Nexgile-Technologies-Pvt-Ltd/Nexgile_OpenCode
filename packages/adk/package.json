@@ -2,7 +2,7 @@
   "name": "@nexgile/adk",
   "version": "0.0.0",
   "private": true,
-  "description": "The Nexgile ADK for TypeScript: describe an agent package in code. It describes and runs nothing.",
+  "description": "The Nexgile ADK for TypeScript: describe an agent package in code, and run own functions in a worker beside the Runtime.",
   "license": "Apache-2.0",
   "type": "module",
   "main": "src/index.ts",
