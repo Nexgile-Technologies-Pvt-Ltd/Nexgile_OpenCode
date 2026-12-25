@@ -18,7 +18,10 @@ export interface CoverAxis {
 export type Hole = Map<number, number>
 
 export class Budget {
-  constructor(public left: number) {}
+  left: number
+  constructor(work: number) {
+    this.left = work
+  }
 }
 
 /** More covered sets than this are not compared with a new one. */

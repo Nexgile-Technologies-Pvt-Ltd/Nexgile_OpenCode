@@ -76,13 +76,16 @@ class Table {
   private readonly possible: Bits
   private readonly words: number
   private readonly count: number
+  private readonly input: ObjectData
+  private readonly table: NonNullable<Rule['table']>
+  private readonly most: number
+  private readonly work: number
 
-  constructor(
-    private readonly input: ObjectData,
-    private readonly table: NonNullable<Rule['table']>,
-    private readonly most: number,
-    private readonly work: number,
-  ) {
+  constructor(input: ObjectData, table: NonNullable<Rule['table']>, most: number, work: number) {
+    this.input = input
+    this.table = table
+    this.most = most
+    this.work = work
     const { rows } = table
     this.count = rows.length
     const types = { input: typeOfData(input) }

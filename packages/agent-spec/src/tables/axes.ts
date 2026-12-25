@@ -168,13 +168,16 @@ function compared(expr: Extract<Expr, { kind: 'compare' }>): { op: CompareOp; wi
 class Draft {
   private readonly line: Line | null
   private readonly asked: { row: number; expr: Expr }[] = []
+  private readonly path: readonly string[]
+  private readonly reference: string
+  private readonly schema: DataSchema
+  private readonly isOptional: boolean
 
-  constructor(
-    private readonly path: readonly string[],
-    private readonly reference: string,
-    private readonly schema: DataSchema,
-    private readonly isOptional: boolean,
-  ) {
+  constructor(path: readonly string[], reference: string, schema: DataSchema, isOptional: boolean) {
+    this.path = path
+    this.reference = reference
+    this.schema = schema
+    this.isOptional = isOptional
     this.line = lineOf(schema)
   }
 
