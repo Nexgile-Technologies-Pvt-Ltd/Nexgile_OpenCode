@@ -588,11 +588,12 @@ export async function takeNotices(tx: AreaTx, now: Date, quietSince: Date, lease
   const sql = sqlOf(tx)
   // one program after the other, or two would share what waits for a person, and send two emails
   await sql`select pg_advisory_xact_lock(hashtextextended(${`notices:${tx.area}`}, 0))`
+  // Who has just got one is asked once. Asked for each notice, thousands that wait would be compared with thousands that were sent
   const [next] = await sql<{ person: string }>`
-    select n.person_id as person from notices n
-    where n.area_id = ${tx.area} and n.next_at <= ${now}
-      and not exists (select 1 from notices s where s.area_id = n.area_id and s.person_id = n.person_id and s.result = 'sent' and s.ended_at > ${quietSince})
-    order by n.next_at, n.id limit 1`
+    select person_id as person from notices
+    where area_id = ${tx.area} and next_at <= ${now}
+      and person_id <> all(array(select distinct s.person_id from notices s where s.area_id = ${tx.area} and s.result = 'sent' and s.ended_at > ${quietSince}))
+    order by next_at, id limit 1`
   if (!next) return null
   const notices = await sql<NoticeRow>`
     update notices set next_at = ${leaseUntil}, tries = tries + 1
