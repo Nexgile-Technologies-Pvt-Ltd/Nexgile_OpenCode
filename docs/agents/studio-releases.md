@@ -52,6 +52,16 @@ the approval counts again, because it is about what the second person saw.
 **A newer test report counts.** When the tests ran again with the same files and one failed, the release cannot be signed, also when the
 report that was approved had passed.
 
+**Two projects can release one name.** A Runtime knows a package by its name and not by its project. When the release that is out now under
+the name came from another project, the page of the project says so, and so does the page of the release, before the second person writes
+their sentence: "`refund` 1.0.0 was released from the project “Refunds”. In a Runtime this version takes its place." The need `number` has
+it as `elsewhere`: the version, and the title of the project, which is null when the project is deleted. Nothing is refused, because a new
+project can take over from an old one on purpose. If it is not on purpose, give the package another `name`.
+
+- The release that is out now is the newest one that is published, or the newest one that was taken back when nothing is published any more.
+- Nothing is said when that one came from the same project.
+- A release for the real work looks at releases for the real work only. One that is only for tests looks at both kinds.
+
 ## The second person
 
 Whoever changed something since the last release cannot approve the next one: not with another role, not as the Owner, and not with an API

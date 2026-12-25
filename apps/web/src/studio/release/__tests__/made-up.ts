@@ -16,7 +16,7 @@ export const release = (more: Partial<StudioRelease> = {}): StudioRelease => Stu
 
 const ALL_THERE = {
   check: { code: 'check', ok: true, message: '', errors: 0, findings: [] }, map: { code: 'map', ok: true, message: '', waiting: [], left: 0, total: 5 }, tests: { code: 'tests', ok: true, message: '', reasons: [] },
-  number: { code: 'number', ok: true, message: '', problem: 'none', lowerThan: null }, second_person: { code: 'second_person', ok: true, message: '', people: 2 }, key: { code: 'key', ok: true, message: '' },
+  number: { code: 'number', ok: true, message: '', problem: 'none', lowerThan: null, elsewhere: null }, second_person: { code: 'second_person', ok: true, message: '', people: 2 }, key: { code: 'key', ok: true, message: '' },
 }
 /** All six, of which some say something else. */
 export const needs = (more: Partial<Record<StudioReleaseNeed['code'], object>> = {}): StudioReleaseNeed[] =>

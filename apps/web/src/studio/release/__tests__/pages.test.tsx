@@ -76,6 +76,15 @@ describe('the next release', () => {
     // the names of the first hundred are here, and the number of all of them
     contains(show({ needs: needs({ map: { waiting: Array(100).fill('ontology/a.yaml'), left: 1_234, total: 1_300 } }) }), ['1,234 of 1,300 entries aren’t approved yet.'])
   })
+  test('another project released this name before: the page says from which one, and the form stays', () => {
+    const elsewhere = (project: string | null) => ({ ok: true, message: '', elsewhere: { version: '1.0.0', project } })
+    const shown = show({ needs: needs({ number: elsewhere('Refunds <b>of</b> 2026') }) })
+    contains(shown, ['The number 1.4.0 is free. refund 1.0.0 was released from the project “Refunds <b>of</b> 2026”. In a Runtime this version takes its place.'])
+    expect(shown.match(/data-elsewhere/g)).toHaveLength(1)
+    expect(shown).toContain('data-ask-form="real"')
+    contains(show({ needsForTests: needs({ number: elsewhere(null) }).filter(({ code }) => code === 'number') }), ['refund 1.0.0 was released from another project, which is deleted. In a Runtime this version takes its place.'])
+    expect(show()).not.toContain('data-elsewhere')
+  })
   test('alone in a personal space: for the real work a second person is missing, and the form for tests is open', () => {
     const shown = show({ needs: needs({ second_person: { people: 0 } }), may: { ask: true, askForTests: true, addReport: true, allow: false } }, { isPersonal: true })
     contains(shown, ['You are alone here, and nobody approves their own work.'])
@@ -150,6 +159,18 @@ describe('one release', () => {
     contains(shown, ['refund 1.4.0', 'asked for it on', 'The limit is lower now.', 'can’t approve this one: Eddie <b>Editor</b>.', 'Compared with release 1.3.0, the last one for the real work.', 'What do you say to it?', 'Approve', 'Refuse', 'Withdraw the request'])
     expect(shown).not.toContain('type="checkbox"')
     expect(shown).not.toMatch(/disabled=""[^>]*data-approve/)
+  })
+  test('the first release of this project, and not of this name: the second person reads it before they write their sentence', () => {
+    const from = (project: string | null) => needs({ number: { ok: true, message: '', elsewhere: { version: '1.0.0', project } } })
+    const shown = show({}, { before: null, needs: from('Refunds') })
+    contains(shown, ['This is the first release of this project, so everything in it is new. refund 1.0.0 was released from the project “Refunds”. In a Runtime this version takes its place.'])
+    expect(shown.indexOf('data-elsewhere')).toBeLessThan(shown.indexOf('data-release-words="review"'))
+    // it is no thing that is missing
+    expect(parts(shown)).not.toContain('missing')
+    expect(shown).not.toMatch(/disabled=""[^>]*data-approve/)
+    // also beside an older release of its own, and for whoever signs
+    contains(show({ state: 'approved', reviewed: said(OLIVIA) }, { mayNotReview: 'not_open', needs: from(null) }), ['Compared with release 1.3.0, the last one for the real work. refund 1.0.0 was released from another project, which is deleted.'])
+    for (const quiet of [show(), show({ state: 'published', reviewed: said(OLIVIA), published: PUBLISHED }, { mayNotReview: 'not_open', needs: [] })]) expect(quiet).not.toContain('data-elsewhere')
   })
   test('what the report does not say: no comparison once, no reserve model or one that failed, a rule that nobody checked, and cases that are open', () => {
     const gaps = (more: Parameters<typeof report>[0] = {}, open = 0) => [...whole(html(<Gaps report={report(more)} open={open} />)).matchAll(/<li[^>]* data-([\w-]+)=/g)].map(([, name]) => name)

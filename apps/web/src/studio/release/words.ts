@@ -1,6 +1,6 @@
 /** The words for a release, without React (STU-8). */
 import type { TFunction } from 'i18next'
-import type { StudioRelease } from '@nexgile/platform-client'
+import type { StudioRelease, StudioReleaseNeed } from '@nexgile/platform-client'
 import { activeLanguage, formatDateTime, formatNumber, numberFormat } from '../../format'
 
 /** "refund 1.4.0" */
@@ -11,6 +11,13 @@ export const nameOr = (t: TFunction, person: { name: string | null } | null): st
 
 /** "97.6%", as the report itself says it. */
 export const percentWords = (percent: number): string => numberFormat(activeLanguage(), { style: 'percent', maximumFractionDigits: 1 }).format(percent / 100)
+
+/** What Runtimes have under this name came from another project, and this one takes its place. Null: it came from here, or there is nothing. */
+export function elsewhereWords(t: TFunction, needs: readonly StudioReleaseNeed[], name: string): string | null {
+  const from = needs.find((need) => need.code === 'number')?.elsewhere
+  if (!from) return null
+  return from.project === null ? t('studio.releases.need.number.elsewhereGone', { name, version: from.version }) : t('studio.releases.need.number.elsewhere', { name, version: from.version, project: from.project })
+}
 
 /** How long a run takes, to compare it with another: "0.9 s", "12 s", "4.5 min". */
 export function timeWords(t: TFunction, ms: number): string {

@@ -8,6 +8,7 @@ import { ShellLink } from '../../shell/ShellLink'
 import { FindingLine } from '../canvas/Findings'
 import { LINK } from '../changes/parts'
 import { studioProjectPath } from '../paths'
+import { elsewhereWords } from './words'
 
 const TITLES: Readonly<Record<StudioReleaseNeed['code'], string>> = {
   check: 'studio.releases.need.check.title', map: 'studio.releases.need.map.title', tests: 'studio.releases.need.tests.title',
@@ -52,6 +53,7 @@ function More({ need, orgSlug, projectId, keyHref }: { need: StudioReleaseNeed }
 
 export function Needs({ needs, named, orgSlug, projectId, isPersonal, keyHref }: NeedsProps) {
   const { t } = useTranslation()
+  const elsewhere = elsewhereWords(t, needs, named?.name ?? '')
   const sentence = (need: StudioReleaseNeed): string => {
     switch (need.code) {
       case 'check': return need.ok ? t('studio.releases.need.check.ok') : t('studio.releases.need.check.missing', { count: need.errors, number: formatNumber(need.errors) })
@@ -77,6 +79,7 @@ export function Needs({ needs, named, orgSlug, projectId, isPersonal, keyHref }:
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             <p className="font-medium wrap-anywhere"><span className="sr-only">{t(need.ok ? 'studio.releases.need.isThere' : 'studio.releases.need.isMissing')} </span>{t(TITLES[need.code])}</p>
             <p dir="auto" className={`wrap-anywhere ${need.ok ? 'text-secondary' : ''}`}>{sentence(need)}</p>
+            {need.code === 'number' && elsewhere !== null && <p dir="auto" className="wrap-anywhere" data-elsewhere="">{elsewhere}</p>}
             {!need.ok && <More need={need} orgSlug={orgSlug} projectId={projectId} keyHref={keyHref} />}
           </div>
         </li>

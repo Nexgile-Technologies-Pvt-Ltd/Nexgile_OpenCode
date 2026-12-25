@@ -6,6 +6,7 @@
  * - A change after the approval, a request that is old, whoever wrote something and cannot approve, two people at once, tests that failed.
  * - A key that stays with the customer: a private key does not leave the browser, a wrong signature, the right one.
  * - A team of agents beside one agent alone: the numbers, and a reason when it is not better (TMS-2).
+ * - Two projects with one package name: both pages say from which project the release came that this one replaces (#1483).
  * - A new sign-in in the middle keeps what somebody wrote. A connection that is lost. A personal space.
  * - A phone (320 px), the keyboard, axe in both themes, Arabic and emoji, code in a text.
  */
@@ -325,6 +326,69 @@ test('a team that is not better than one agent: both beside each other, and a re
   await expect(part(page, 'report').locator('[data-team-and-one="2"]')).toBeVisible()
   await expect(part(page, 'report').locator('[data-report-exceptions="1"]')).toBeVisible()
   await shot(page, 'team')
+})
+
+test('two projects with one package name: the editor and the second person read which release this one replaces', async ({ page, org, addMember, browser }) => {
+  test.slow()
+  const TITLE = 'استرداد 💶 <b>Refunds</b> of the whole company, from the counter, the shop and the telephone'
+  await addMember(org, EDITOR, 'editor')
+  await addMember(org, ADMIN, 'admin')
+  await makeKey(page.request, org)
+  const project = async (title: string, version: string): Promise<Project> => {
+    const made = await as(EDITOR, (editor) => makeProject(editor, org, title, numbered(ONE, version)))
+    await as(ADMIN, (admin) => approveMap(org, made, [admin, page.request]))
+    await as(EDITOR, (editor) => addReport(editor, org, made))
+    return made
+  }
+  const [first, second] = [await project(TITLE, '1.0.0'), await project('Refund a customer', '2.0.0')]
+  const says = `refund 1.0.0 was released from the project “${TITLE}”. In a Runtime this version takes its place.`
+  const elsewhere = (scope: Locator) => scope.locator('[data-elsewhere]')
+
+  // The first project releases it: nothing is there that it replaces
+  const { id: one } = await as(EDITOR, (editor) => ask(editor, org, first))
+  await signInAs(page, org.owner.email, releasesPath(org, first, { release: one }), { fresh: true })
+  await expect(part(page, 'different')).toContainText('This is the first release of this project')
+  await expect(elsewhere(page.locator('article[data-release]'))).toHaveCount(0)
+  await words(page, 'review').fill('I read every change.')
+  await page.locator('[data-approve]').click()
+  await expect(state(page)).toHaveAttribute('data-state', 'approved')
+  await page.locator('[data-sign-release]').click()
+  await expect(state(page)).toHaveAttribute('data-state', 'published')
+
+  // The editor of the second one reads it before they ask, and nothing stops them
+  await pageOf(browser, EDITOR, releasesPath(org, second), async (theirs) => {
+    await expect(elsewhere(need(theirs, 'number'))).toHaveText(says)
+    await expect(need(theirs, 'number')).toHaveAttribute('data-ok', 'true')
+    await expectAccessible(theirs)
+    await shot(theirs, 'two-projects')
+    await words(theirs, 'ask').fill('This project takes over.')
+    await theirs.locator('[data-ask-form="real"]').getByRole('button').click()
+    await expect(state(theirs)).toHaveAttribute('data-state', 'asked')
+    await expect(elsewhere(part(theirs, 'different'))).toHaveText(says)
+  })
+
+  // The second person reads it on a phone, writes their sentence, and signs
+  await page.setViewportSize({ width: 320, height: 640 })
+  await page.goto(releasesPath(org, second))
+  await page.locator('[data-open-request] [data-open-release]').click()
+  await expect(part(page, 'different')).toContainText('This is the first release of this project')
+  await expect(elsewhere(part(page, 'different'))).toHaveText(says)
+  await expectNoSidewaysScroll(page, 'two projects')
+  await expectAccessible(page)
+  await shot(page, 'two-projects-phone')
+  await words(page, 'review').fill('It takes over from the old project.')
+  await page.locator('[data-approve]').click()
+  await expect(state(page)).toHaveAttribute('data-state', 'approved')
+  await expect(elsewhere(part(page, 'different'))).toHaveText(says)
+  await page.locator('[data-sign-release]').click()
+  await expect(state(page)).toHaveAttribute('data-state', 'published')
+
+  // Now it is the other way round
+  await page.goto(releasesPath(org, second))
+  await expect(need(page, 'number')).toBeVisible()
+  await expect(elsewhere(page.locator('body'))).toHaveCount(0)
+  await page.goto(releasesPath(org, first))
+  await expect(elsewhere(need(page, 'number'))).toHaveText('refund 2.0.0 was released from the project “Refund a customer”. In a Runtime this version takes its place.')
 })
 
 test('a key that stays with the customer signs a file, and a private key does not leave the browser', async ({ page, org, addMember, consoleGuard }) => {

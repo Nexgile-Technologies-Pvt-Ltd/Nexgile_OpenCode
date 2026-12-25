@@ -23,7 +23,7 @@ import { LABEL, Marks, Part, Refused, Step, useStep, WordsField } from './parts'
 import { Report } from './Report'
 import { Sign } from './Sign'
 import { useUnsent } from './unsent'
-import { nameOf, nameOr } from './words'
+import { elsewhereWords, nameOf, nameOr } from './words'
 
 /** The person who asked waits for somebody else here. */
 const LOOK_AGAIN_MS = 15_000
@@ -37,7 +37,7 @@ interface ReleasePageProps extends ReleasesProps {
 }
 
 /** The changes since the release before, in words. For the first release: what the package is. */
-function Different({ client, params, orgSlug, release, before, newest }: Pick<ReleasePageProps, 'client' | 'params' | 'orgSlug' | 'newest'> & { release: StudioRelease; before: StudioReleaseDetails['before'] }) {
+function Different({ client, params, orgSlug, details: { release, before, needs }, newest }: Pick<ReleasePageProps, 'client' | 'params' | 'orgSlug' | 'newest'> & { details: StudioReleaseDetails }) {
   const { t } = useTranslation()
   const { orgId, projectId } = params
   const [from, to] = [before?.projectVersion ?? null, release.projectVersion]
@@ -46,9 +46,11 @@ function Different({ client, params, orgSlug, release, before, newest }: Pick<Re
   const { value: comparison, error, again } = useKept(read)
   const talk = useMemo(() => comparison && talkOf(comparison, pathOf), [comparison, pathOf])
   const titles = useMemo(() => stepTitles(newest.model), [newest.model])
+  const elsewhere = elsewhereWords(t, needs, release.package)
   return (
     <Part title={t('studio.releases.different.title')} name="different">
       <p>{before ? t('studio.releases.different.since', { version: before.version }) : t('studio.releases.different.first')}</p>
+      {elsewhere !== null && <Notice tone="info"><span dir="auto" className="wrap-anywhere" data-elsewhere="">{elsewhere}</span></Notice>}
       <ShellLink href={pathOf({})} className={`${LINK} w-fit`} data-open-comparison="">{t('studio.releases.different.link')}</ShellLink>
       {error !== null && <Problem error={error} onRetry={again} />}
       {!comparison && error === null && <Reading text={t('studio.changes.reading')} />}
@@ -197,7 +199,7 @@ export function OneRelease({ client, params, orgSlug, isPersonal, heading, hrefO
     onSay(words)
     onChanged()
   }
-  const { release, needs, before, editors, report, may } = details
+  const { release, needs, editors, report, may } = details
   const { asked, reviewed, published, takenBack, state, isOutdated, forTests } = release
   const isLive = (state === 'asked' || state === 'approved') && !isOutdated
   const allow = report && isLive && details.mayNotReview === null
@@ -252,7 +254,7 @@ export function OneRelease({ client, params, orgSlug, isPersonal, heading, hrefO
           </p>
         </Part>
       )}
-      <Different client={client} params={params} orgSlug={orgSlug} release={release} before={before} newest={newest} />
+      <Different client={client} params={params} orgSlug={orgSlug} details={details} newest={newest} />
       {!forTests && (
         <Part title={t('studio.releases.report.title')} name="report">
           {report ? <Report report={report} onAllow={allow} /> : <p data-no-report="">{t('studio.releases.report.none')}</p>}

@@ -31961,6 +31961,8 @@
   "studio.releases.need.map.ok_other": "All {{number}} entries are approved.",
   "studio.releases.need.map.title": "Business map",
   "studio.releases.need.number.draft": "The number {{version}} is a draft. Write {{without}} into agent-package.yaml, or a higher number.",
+  "studio.releases.need.number.elsewhere": "{{name}} {{version}} was released from the project “{{project}}”. In a Runtime this version takes its place.",
+  "studio.releases.need.number.elsewhereGone": "{{name}} {{version}} was released from another project, which is deleted. In a Runtime this version takes its place.",
   "studio.releases.need.number.link": "Open agent-package.yaml",
   "studio.releases.need.number.lower": "It is lower than {{version}}, the last release. That is allowed when it is what you want.",
   "studio.releases.need.number.missing": "The package has no name or no number yet. Write both into agent-package.yaml.",
