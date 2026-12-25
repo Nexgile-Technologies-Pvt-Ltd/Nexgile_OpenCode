@@ -199,7 +199,8 @@ describe('a person lets a failed step go again', () => {
 
   test('an event that did not come is waited for once more', async () => {
     const runId = await w.start(flow('- { id: it, title: It, kind: wait, event: late, key: "\'R-1\'", deadline: 1h }'))
-    await w.until(async () => (await w.states(runId)).it === 'waiting')
+    // the hour counts from the moment in which the engine begins to wait, which is a little after the step says so
+    await w.until(async () => (await w.engine.activity(runId))?.waits.length === 1)
     await w.forward(HOUR)
     expect(await w.over(runId)).toMatchObject({ result: 'failed', problem: { code: 'no_event' } })
     expect(await w.waits.tell({ areaId: 'finance', event: 'late', key: 'R-1', value: {}, eventId: 'e-1' })).toBe(0)
