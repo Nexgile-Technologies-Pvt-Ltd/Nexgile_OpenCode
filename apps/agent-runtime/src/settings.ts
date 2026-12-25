@@ -120,7 +120,16 @@ export interface TelemetrySettings {
   openTelemetry: { target: TargetSettings; traces: boolean; metrics: boolean; logs: boolean } | null
 }
 
+export interface StudioSettings {
+  address: string
+  orders: StudioLinkTakes[]
+  /** A server on which the tests of a draft get a new database each time. Its two logins are as those of `database`. Null: this Runtime runs no tests. */
+  testDatabase: { url: string; ownerUrl: string } | null
+}
+
 export interface Settings {
+  /** The file itself. Null: the settings came as a text. */
+  file: string | null
   /** Where the file with the settings lies: a file that they name is looked for from here on. */
   folder: string
   /** Where people open this Runtime: `https://tools.example.com/agents`, without a slash at the end. */
@@ -139,7 +148,7 @@ export interface Settings {
   /** Null: nobody gets an email. The inbox shows everything all the same. */
   mail: MailSettings | null
   /** Nexgile Studio, and what it may order here: the list of releases, one try of a draft, the tests of a draft. Null: the Runtime calls nobody. */
-  studio: { address: string; orders: StudioLinkTakes[] } | null
+  studio: StudioSettings | null
   /** The keys whose signature makes a release one that may run here, also those that are revoked. */
   releases: { keys: TrustedKey[] }
   telemetry: TelemetrySettings
@@ -172,6 +181,7 @@ export function sayProblem({ field, line, message }: SettingsProblem): string {
 
 /** Where the settings read from: the folder for paths in them, and the environment for secrets. */
 export interface SettingsSource {
+  file?: string
   folder: string
   env: Record<string, string | undefined>
 }
@@ -441,9 +451,10 @@ function schemas({ folder, env }: SettingsSource) {
       .strictObject({
         address: Web.transform((v) => v.replace(/\/+$/, '')),
         orders: z.array(z.enum(STUDIO_LINK_TAKES, { error: `is no order of Studio. Possible are ${STUDIO_LINK_TAKES.join(', ')}` })).max(10).default(['releases']).transform((orders) => [...new Set(orders)]),
+        testDatabase: z.strictObject({ url: databaseUrl, ownerUrl: databaseUrl }).nullish().transform((v) => v ?? null),
       })
       .nullish()
-      .transform((v) => v ?? null),
+      .transform((v): StudioSettings | null => v ?? null),
     releases: z
       .strictObject({ keys: z.array(trustedKey).max(100).default([]).refine((keys) => new Set(keys.map(({ name }) => name)).size === keys.length, 'has two keys with the same name') })
       .nullish()
@@ -543,6 +554,18 @@ function checkDevelopment(given: Record<string, unknown>, found: Partial<Setting
   if (database && database.ownerUrl === null) problem(['database', 'ownerUrl'], 'is missing: in development each start brings the tables up to date')
 }
 
+const databaseOf = (url: string): string => {
+  const { hostname, port, pathname } = new URL(url)
+  return `${hostname}:${port || '5432'}${pathname}`
+}
+/** Tests of drafts run beside the real work, and never in its database. */
+function checkStudio({ studio, database }: Partial<Settings>, problem: (path: string[], message: string) => void): void {
+  if (!studio) return
+  if (!studio.testDatabase) {
+    if (studio.orders.includes('tests')) problem(['studio', 'testDatabase'], 'is missing: for the order "tests", each run of the tests gets a new database on this server')
+  } else if (database && databaseOf(studio.testDatabase.url) === databaseOf(database.url)) problem(['studio', 'testDatabase', 'url'], 'is the database of this Runtime. Tests take another one')
+}
+
 /** Reads the text of a settings file. Throws a `SettingsError` with everything that is wrong. */
 export function parseSettings(text: string, source: SettingsSource): Settings {
   const lines = new LineCounter()
@@ -584,8 +607,9 @@ export function parseSettings(text: string, source: SettingsSource): Settings {
     }
   }
   checkNames(given, problem)
-  const settings = { folder: source.folder, ...found } as unknown as Settings
+  const settings = { file: source.file ?? null, folder: source.folder, ...found } as unknown as Settings
   checkDevelopment(given, settings, problem)
+  checkStudio(settings, problem)
   if (problems.length === 0 && settings.record.copies && placeOf(settings.record.copies) === placeOf(settings.objects)) {
     problem(['record', 'copies'], 'is the same place as "objects": it has to be another one, which the administrator of the database cannot change')
   }
@@ -600,5 +624,5 @@ export function readSettings(path: string, env: Record<string, string | undefine
   } catch (err) {
     throw new SettingsError([{ field: path, message: `cannot be read (${(err as NodeJS.ErrnoException).code ?? 'unknown error'})` }])
   }
-  return parseSettings(text, { folder: dirname(resolve(path)), env })
+  return parseSettings(text, { file: resolve(path), folder: dirname(resolve(path)), env })
 }

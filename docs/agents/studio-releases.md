@@ -147,10 +147,10 @@ The last 20 reports of a project stay, and those of a release as long as the rel
 ### Started from here
 
 `POST …/projects/:projectId/test-runs` with a version, a Runtime and an area starts the tests there. The Runtime gets the files of the
-version, the locked cases, and the release that the new one is compared with ([the order](connect-studio.md#an-order)). It runs every case
+version, the locked cases, and the release that the new one is compared with ([the messages](connect-studio.md#for-developers)). It runs every case
 three times and sends its report.
 
-- **Where:** only in an area for tests of a connected Runtime whose settings take `tests`. The page names those Runtimes, and says of one
+- **Where:** only in an area for tests of a connected Runtime whose [settings](connect-studio.md#the-tests-of-a-draft) take `tests`. The page names those Runtimes, and says of one
   that is silent that it is away.
 - **One at a time:** a project has one run of its tests. Whoever starts a second one reads that the first one runs, and everybody with the
   right to edit can stop it. An answer that comes after that changes nothing.

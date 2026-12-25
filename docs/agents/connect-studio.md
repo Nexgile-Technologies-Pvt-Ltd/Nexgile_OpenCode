@@ -70,6 +70,9 @@ with what their models cost. Owners and Admins connect, rename, take a key back 
 studio:
   address: https://app.example.com
   orders: [releases, try, tests]
+  testDatabase:
+    url: { env: AGENTS_TEST_DATABASE_URL }
+    ownerUrl: { env: AGENTS_TEST_DATABASE_OWNER_URL }
 areas:
   sandbox:
     name: Sandbox
@@ -82,11 +85,30 @@ areas:
 | `studio.address` | The one address that the Runtime calls. It follows no redirect to another one. Without it the program calls no Studio |
 | `studio.orders` | `releases`: hear which releases the organisation has. `try`: run a draft once. `tests`: run the tests of a draft. Without the setting: `[releases]`. With `[]`, Studio hears how the Runtime is and can ask for nothing |
 | `areas.<id>.forTests` | Drafts run only in such an area. A draft is not signed and nobody approved it. So a [try](try-a-draft.md#what-a-try-can-reach) reaches only the connections that have `test: true`. Give the area no connection to a system with real work all the same: its releases may use every one |
-
-The program says that it takes `try` and `tests` when it has the part that runs them. This version runs `try`.
+| `studio.testDatabase` | A PostgreSQL server for the [tests of a draft](#the-tests-of-a-draft). `tests` needs it |
 
 Studio shows people what these settings say, and does not offer what they do not take. The Runtime looks at them once more with every order,
 whatever Studio looked at.
+
+### The tests of a draft
+
+Somebody who builds agents starts them on the page [Releases](studio-releases.md#started-from-here) of Studio, and the report that comes back is
+the one that a release needs. The Runtime runs them as [`nexgile-agents test --release`](test-report.md) does, in a process of their own that
+has nothing of the real work:
+
+- **A new database for each run,** which is deleted at the end. `studio.testDatabase` names the server: `ownerUrl` is a login that may make
+  databases there (`alter role <login> createdb`), `url` the login of the program, which has fewer rights. Take a server that is not
+  busy with real work. One that a killed program left behind is deleted by the next run, after an hour.
+- **Only systems for tests:** of the connections of the area, those with [`test`](tests.md#business-systems-for-tests). With
+  `{ worlds, system }`, each test gets a system of its own; with `true`, all of them share one, and run one after the other. Their secrets come from
+  a file, a variable or a key service, and not from an administrator in the Console, because the tests do not have that database.
+- **The models of the area,** with the roles `reserve` and `judge` when it has them. They cost as in the real work: each case runs three times,
+  as often with the release before and with the reserve, and [one agent alone](teams.md) runs them too in the place of a team.
+- **One run after the other** in each program of the Runtime, and each needs as much memory as a second Runtime.
+- **When the program ends, so do the tests.** The next program begins them again.
+
+What goes wrong is said on the page. The log of the Runtime has the errors of the process with the tests too, with the id of the order, and
+one line `studio_tests_ended` for each run. To see more, run it by hand: `test --settings <file> --area <id> --package <archive> --release`.
 
 **The way out.** The firewall has to let HTTPS out to the host of `studio.address`, port 443, and nothing in. The company's proxy and its own
 certificate authority are those of [`network`](models.md#proxy-and-certificates). Some proxies cut requests that stay open for 25 seconds. The
@@ -129,7 +151,8 @@ run `studio leave` in the copy.
   [relay](../adr/0031-relay-inside-the-company-network.md) (`apps/platform-api/src/signed-link`).
 - **The Runtime's side** is `packages/agent-runtime/src/studio-link`: `client.ts` signs and sends, `link.ts` asks, tells and holds the orders,
   `days.ts` counts. `studio-link/testing` has a Studio for tests. Whoever adds a kind of order gives `StudioLink` a runner for it
-  (`orders.ts`); without one, the Runtime does not say that it takes the kind.
+  (`orders.ts`); without one, the Runtime does not say that it takes the kind. The tests of a draft are `studio-tests.ts` of
+  `apps/agent-runtime`, which starts its own program with the command `test --area`.
 - **The numbers** come from the events of the record, each counted once in the transaction that deletes its note, like those for the
   customer's own [collector](telemetry.md#numbers). They are counted from the first start with `studio.address` on, also before the Runtime is
   paired. Runs for tests are not in them. A run that a run started counts with its costs alone. A run that a person lets go on after it

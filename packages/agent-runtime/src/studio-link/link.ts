@@ -237,12 +237,16 @@ export class StudioLink {
   }
 
   /** The file of a release that stands in the list, for whoever installs it: this looks at its bytes, and not at its signature. */
-  async fileOf({ digest, file }: StudioLinkRelease, signal?: AbortSignal): Promise<Uint8Array> {
+  async fileOf({ digest, file }: Pick<StudioLinkRelease, 'digest' | 'file'>, signal?: AbortSignal): Promise<Uint8Array> {
     const link = await this.open()
     if (!link) throw new StudioRefused('runtime_unknown')
     const bytes = await link.client.release(digest, signal ? AbortSignal.any([signal, this.over.signal]) : this.over.signal)
     if (sha256(bytes) !== file.digest) throw new StudioAway('file_damaged')
     return bytes
+  }
+  /** The same for an order: as long as Studio is away, it is asked again. */
+  fileForOrder(release: Pick<StudioLinkRelease, 'digest' | 'file'>, signal: AbortSignal): Promise<Uint8Array> {
+    return this.untilThere((until) => this.fileOf(release, until), signal)
   }
 
   // ── orders ─────────────────────────────────────────────────────────────────

@@ -16,6 +16,7 @@ import type { ConnectorsParts } from '@nexgile/agent-runtime/connectors'
 import type { GatewayParts } from '@nexgile/agent-runtime/gateway'
 import { StoredObservations } from '@nexgile/agent-runtime/observations'
 import { SourceWatch, ToolWatch } from '@nexgile/agent-runtime/watch'
+import type { StudioLink } from '@nexgile/agent-runtime/studio-link'
 import type { TryTimes } from '@nexgile/agent-runtime/tries'
 import { WorkerConnector, type WorkerTimes } from '@nexgile/agent-runtime/workers'
 import { closeArea, listAreas, listForgottenKeyNames, migrateStore, openingError, openStore, putArea, StoreError, usedBy, type ObjectStore, type Store } from '@nexgile/agent-runtime/store'
@@ -52,6 +53,7 @@ import { eventSecrets, lookAtEventSecrets } from './event-secrets.ts'
 import { createStarts } from './starts-part.ts'
 import { createSwitches } from './stops-part.ts'
 import { createStudio, studioPart } from './studio-part.ts'
+import { createStudioTests } from './studio-tests.ts'
 import { telemetryPart } from './telemetry-part.ts'
 import { createTries } from './tries-part.ts'
 import { TrySystems } from './try-systems.ts'
@@ -258,8 +260,9 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     await lookAtEventSecrets(settings, secretsOf, log)
     const { part: startKeeper, starts, eventDoor } = createStarts({ settings, store, releases, content, engine, workflows, stops, secretsOf, clock, log, ...(tape ? { onNew: (run) => tape.started(run) } : {}) })
     const { part: triesPart, tries } = createTries({ settings, store, keys: settings.encryptionKeys, record, engine, content, approvals, questions, workflows, systems: trySystems, clock, log }, options.tryTimes)
-    const studio = createStudio({
-      settings, store, network, releases, clock, log, runners: { try: tries.run },
+    const tests = createStudioTests({ settings, env, log, fileOf: (release, signal) => studio!.fileForOrder(release, signal) })
+    const studio: StudioLink | null = createStudio({
+      settings, store, network, releases, clock, log, runners: { try: tries.run, ...(tests && { tests }) },
       async health() {
         const { ready, parts: states } = await readiness(runtime)
         return { ready, parts: Object.entries(states).filter(([, state]) => state !== 'ok').map(([name]) => name) }

@@ -153,8 +153,16 @@ describe('what goes to other systems', () => {
 describe('Studio', () => {
   const orders = (text: string) => but('  address: https://studio.example.com\n', `  address: https://studio.example.com/\n  orders: ${text}\n`)
   test('may tell of releases, and drafts only when the settings say so; or nothing', () => {
-    expect(read(orders('[try, releases, tests, try]')).studio).toEqual({ address: 'https://studio.example.com', orders: ['try', 'releases', 'tests'] })
-    expect(read(orders('[]')).studio).toEqual({ address: 'https://studio.example.com', orders: [] })
+    expect(read(orders('[try, releases, try]')).studio).toEqual({ address: 'https://studio.example.com', orders: ['try', 'releases'], testDatabase: null })
+    expect(read(orders('[]')).studio).toEqual({ address: 'https://studio.example.com', orders: [], testDatabase: null })
+  })
+  const testsAt = (url: string, more = ', ownerUrl: { env: DB_OWNER_URL }') => read(orders(`[tests]\n  testDatabase: { url: { env: TESTS_URL }${more} }`), { ...ENV, TESTS_URL: url })
+  test('may order tests when they have a server for their databases, which is not the database of the Runtime', () => {
+    expect(testsAt('postgres://program:hidden-word@tests.example.com/postgres').studio).toEqual({ address: 'https://studio.example.com', orders: ['tests'], testDatabase: { url: 'postgres://program:hidden-word@tests.example.com/postgres', ownerUrl: ENV.DB_OWNER_URL! } })
+    expect(problems(orders('[releases, tests]'))).toMatchObject([{ field: 'studio.testDatabase', message: expect.stringContaining('is missing: for the order "tests"') }])
+    // the same one, however somebody writes it
+    for (const same of ['postgres://program:hidden-word@db.example.com/agents', 'postgresql://other:word@db.example.com:5432/agents']) expect(() => testsAt(same)).toThrow(/studio\.testDatabase\.url.*is the database of this Runtime/)
+    expect(() => testsAt('postgres://program:hidden-word@tests.example.com/postgres', '')).toThrow(/studio\.testDatabase\.ownerUrl.*is missing/)
   })
 
   test.each([

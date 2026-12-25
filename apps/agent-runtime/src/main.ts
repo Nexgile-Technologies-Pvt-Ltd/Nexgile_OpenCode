@@ -46,7 +46,8 @@ const DEVELOPMENT_STOP_MS = 5_000
 /** Aborted when the program is told to stop. A second time ends it at once. */
 function untilStopped(endsWithInput = false): AbortSignal {
   const told = new AbortController()
-  if (endsWithInput) {
+  // nobody holds the other end of a file such as /dev/null, which ends at once. It is a stream without `unref`
+  if (endsWithInput && 'unref' in process.stdin) {
     for (const event of ['end', 'close', 'error']) process.stdin.once(event, () => told.abort())
     process.stdin.resume()
     // else a program that could not start would stay until then
@@ -74,7 +75,7 @@ const OWN_ARGUMENTS: Record<string, ReturnType<typeof withArguments>> = {
   stops: withArguments(STOPS_USAGE, readStopsCommand, stopsCommand),
   recovery: withArguments(RECOVERY_USAGE, readRecoveryCommand, recoveryCommand),
   studio: withArguments(STUDIO_USAGE, readStudioCommand, studioCommand),
-  test: withArguments(TEST_USAGE, readTestCommand, (command, settings, output, env) => testCommand(command, settings, output, env, untilStopped(settings.development?.endsWithInput))),
+  test: withArguments(TEST_USAGE, readTestCommand, (command, settings, output, env) => testCommand(command, settings, output, env, untilStopped(command.area !== undefined || settings.development?.endsWithInput))),
 }
 
 /** Runs one command; the answer is the exit code. */

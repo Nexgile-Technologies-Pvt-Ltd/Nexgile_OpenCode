@@ -70,6 +70,8 @@ studio:
   address: https://app.example.com
   # what Studio may ask for: also drafts of people who build agents, for the area with "forTests"
   orders: [releases, try, tests]
+  # each run of the tests of a draft gets a new database here
+  testDatabase: { url: { env: AGENTS_TEST_DATABASE_URL }, ownerUrl: { env: AGENTS_TEST_DATABASE_OWNER_URL } }
 
 # Whose signature makes a package one that may run here
 releases:
@@ -137,7 +139,8 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `models` | no | The connections to models, and which model each area has for `main`, `reserve` and `judge` ([models.md](models.md#settings)). Without it, steps that ask an agent fail |
 | `secrets` | no | The company's key services, where secrets of connections can lie: `vault`, `aws` and `azure` ([secrets.md](secrets.md#how-the-runtime-gets-into-a-key-service)) |
 | `studio.address` | no | Nexgile Studio, which this Runtime can be [connected with](connect-studio.md). Without it the program calls no Studio, and packages are installed as files |
-| `studio.orders` | no | What Studio may ask for: `releases` (hear which releases there are), `try` ([run a draft once](try-a-draft.md)) and `tests` (run the tests of a draft). `[releases]` without it, `[]` for nothing. Drafts run only in areas with `forTests` |
+| `studio.orders` | no | What Studio may ask for: `releases` (hear which releases there are), `try` ([run a draft once](try-a-draft.md)) and `tests` ([run the tests of a draft](connect-studio.md#the-tests-of-a-draft)). `[releases]` without it, `[]` for nothing. Drafts run only in areas with `forTests` |
+| `studio.testDatabase` | with `tests` in `studio.orders` | A PostgreSQL server with the two logins as in `database`, for the [tests of a draft](connect-studio.md#the-tests-of-a-draft): `url` for the program, `ownerUrl` for a login that may make databases there. It is not the database of this Runtime |
 | `releases.keys` | no | The public keys whose [releases](releases.md) may be installed. Without one, none can |
 | `telemetry.record` | no | Every new event of the record as a line of JSON to your own system: to `url`, or into `file` ([telemetry.md](telemetry.md#the-record-as-a-stream)) |
 | `telemetry.openTelemetry` | no | Traces, numbers and the log to a collector ([telemetry.md](telemetry.md#traces)) |
