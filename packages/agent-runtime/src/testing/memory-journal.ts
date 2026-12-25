@@ -1,4 +1,4 @@
-import type { Json, RunScope } from '../contracts/index.ts'
+import { type Json, recordedProblem, type RunScope } from '../contracts/index.ts'
 import type { Journal, RunEnding, RunResult, RunStart, StepEnding, StepName } from '../interpreter/index.ts'
 import { sum } from '../models/decimal.ts'
 import type { MemoryRecord } from './memory-record.ts'
@@ -36,7 +36,7 @@ export class MemoryJournal implements Journal {
   async runEnds(scope: RunScope, { result, output, problem, retries }: RunEnding): Promise<RunResult> {
     const run = this.runs.get(scope.runId)!
     if (run.result) return run.result
-    await this.record.append({ scope, eventKey: `run.finished:${retries}`, actor: this.workflow(run), event: { type: 'run.finished', v: 1, result, output, problem, costUsd: this.costOf(scope.runId) } })
+    await this.record.append({ scope, eventKey: `run.finished:${retries}`, actor: this.workflow(run), event: { type: 'run.finished', v: 2, result, output, problem: recordedProblem(problem), costUsd: this.costOf(scope.runId) } })
     Object.assign(run, { state: result, result: { result, output, problem } })
     return run.result!
   }
@@ -49,7 +49,7 @@ export class MemoryJournal implements Journal {
     for (const step of this.steps.values()) {
       if (step.runId === runId && (step.state === 'running' || step.state === 'waiting')) await this.stepEnds(scope, { ...step, result: 'canceled', output: null, problem, observationIds: [] })
     }
-    await this.record.append({ scope, eventKey: 'run.finished:canceled', actor: { kind: 'system' }, event: { type: 'run.finished', v: 1, result: 'canceled', output: null, problem, costUsd: this.costOf(runId) } })
+    await this.record.append({ scope, eventKey: 'run.finished:canceled', actor: { kind: 'system' }, event: { type: 'run.finished', v: 2, result: 'canceled', output: null, problem: recordedProblem(problem), costUsd: this.costOf(runId) } })
     Object.assign(run, { state: 'canceled', result: { result: 'canceled', output: null, problem } })
     return true
   }
@@ -72,7 +72,7 @@ export class MemoryJournal implements Journal {
     if (!before || before.state === 'running' || before.state === 'waiting') this.mustBeOpen(scope)
     const { event } = await this.record.append({
       scope, eventKey: `step.finished:${step.key}:${step.retries}`, actor: this.workflow(this.runs.get(scope.runId)!),
-      event: { type: 'step.finished', v: 1, step: step.key, result, output, problem, observationIds },
+      event: { type: 'step.finished', v: 2, step: step.key, result, output, problem: recordedProblem(problem), observationIds },
     })
     const kept = event as Extract<typeof event, { type: 'step.finished' }>
     const { key, id, kind, retries } = step

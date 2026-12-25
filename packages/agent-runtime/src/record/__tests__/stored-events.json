@@ -558,6 +558,159 @@
       },
       "private": "AAH20NMnPlZqMCkX+o7wLuq/ia5GU9BD7RHMx2W4FEAlpREqfoXT8a+g3nCDZ+97Xp9PvqcB2UqcTV2STSNHqYVElfCXFtTTcdm0D377rLbSJ6/n7l8/a6/IpM8=",
       "digest": "4ee37c8da9d5b8a357a215ec69b024db333a4e66aee5177455bf97d656ed0c8d"
+    },
+    {
+      "number": 23,
+      "key": "example-23",
+      "at": "2026-12-04T10:00:23.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "step.finished",
+      "v": 2,
+      "previousDigest": "4ee37c8da9d5b8a357a215ec69b024db333a4e66aee5177455bf97d656ed0c8d",
+      "details": {
+        "type": "step.finished",
+        "v": 2,
+        "step": "check-order",
+        "result": "failed",
+        "problem": {
+          "code": "no_answer",
+          "by": "system"
+        },
+        "observationIds": [
+          "observation-1"
+        ]
+      },
+      "private": "AAFHlw97M1NprmqPq49k6J/Rn6Pa5hztMDuJT37ct9QQDG3Jm8a+oqGpSC9xhaEwOgqloKqXH1mdIZJp75wzgMcZUk6MGeVvLhMJAJWIpLhecEW2nNiz9ACbBI5iFGCu+CW8gkEFyh9DpcfoOQt4/+UhEToQaKvQssQGqF8Eu/rDvisXVwY/iVuPBocs6vLCTOdEKAz+MjNf1qTyBSrILDDZH2vihJHnMMRBC0L22MI8SHQlNOZjVlJAdlDtLc19v/gIu4VPEA==",
+      "digest": "10a8aec628ae6c16ba4afc8539a51b2b8d1be2bc00c2087552c6ed94fddbdcb5"
+    },
+    {
+      "number": 24,
+      "key": "example-24",
+      "at": "2026-12-04T10:00:24.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "action.refused",
+      "v": 2,
+      "previousDigest": "10a8aec628ae6c16ba4afc8539a51b2b8d1be2bc00c2087552c6ed94fddbdcb5",
+      "details": {
+        "type": "action.refused",
+        "v": 2,
+        "requestKey": "pay/2",
+        "problem": {
+          "code": "no_answer",
+          "by": "system"
+        },
+        "allowedBy": []
+      },
+      "private": "AAGVXx/HRPWg5qZBaXU/GFe8jiMqbyzvQhHgU5U6HxKmE0IG7BBIw6HDzOF0DT8upSlzv/q8pdtzwiwg7GcbLm98s5FRYmyz7e6fBWww8tLl7zXnC3NvKXoDoOW8Tx+8zypzxrOHDATwnmelmSUjuAsL22vcErd/Ph2DVjxPHVN9yioDmk31D10Pd5km9EP1maF6SbstAyg3NAs76A6cTw==",
+      "digest": "ce2857db961d017a13173941a78040fa245e40f9fcb496dda2503bd358f1cff4"
+    },
+    {
+      "number": 25,
+      "key": "example-25",
+      "at": "2026-12-04T10:00:25.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "action.failed",
+      "v": 2,
+      "previousDigest": "ce2857db961d017a13173941a78040fa245e40f9fcb496dda2503bd358f1cff4",
+      "details": {
+        "type": "action.failed",
+        "v": 2,
+        "requestKey": "pay/3",
+        "attemptId": "attempt-3",
+        "problem": {
+          "code": "person_saw_nothing",
+          "by": null
+        },
+        "allowedBy": [
+          "small-refund"
+        ]
+      },
+      "private": "AAGqXg6eOh3QhBwh6JvYd5RuoY431NQsdBEIcN7deWoQxsCv914yOAr2cQmlLeWP+hjTZcCqiMZ+q6kh24HvO/7JYUYZul9zKkf14kCPIe1d8O9IUy8v5wmMjxTJDFHwruh/zs2+VlNBjgQEyGQQG6tz7YXh",
+      "digest": "d5cba28c27343367cb914b5100a89ebec10b5b7031c1287c1bcb68d4dc6bb900"
+    },
+    {
+      "number": 26,
+      "key": "example-26",
+      "at": "2026-12-04T10:00:26.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "action.unknown",
+      "v": 2,
+      "previousDigest": "d5cba28c27343367cb914b5100a89ebec10b5b7031c1287c1bcb68d4dc6bb900",
+      "details": {
+        "type": "action.unknown",
+        "v": 2,
+        "requestKey": "pay/4",
+        "attemptId": "attempt-4",
+        "problem": {
+          "code": "no_answer",
+          "by": "system"
+        },
+        "allowedBy": [
+          "small-refund",
+          "approval-4"
+        ]
+      },
+      "private": "AAHrnrdp3zLI0idvkBKVEDW0LYyGNTeohj8Vi2vZpSjPUAJxJS4SjTzTBFIOfK/qjU4rgF/SuYxibtIEP8eBqLoHSQCMNM1uvCX5YRQJWtmTZgR5YiuGi3UykiL2nsBF5pHwyB13n/BJVmS+Q9yy7D2X5B0lsBAI4e1spvXJ4CXeB6Q7z4gObgsFrVa3iLUzBzbjFeQz7fypo7N6nDuoGQ==",
+      "digest": "eef968a58a18ccac1b55a6134ee230e349b9abadc869033f7b1255e9190ec5d8"
+    },
+    {
+      "number": 27,
+      "key": "example-27",
+      "at": "2026-12-04T10:00:27.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "approval.asked",
+      "v": 2,
+      "previousDigest": "eef968a58a18ccac1b55a6134ee230e349b9abadc869033f7b1255e9190ec5d8",
+      "details": {
+        "type": "approval.asked",
+        "v": 2,
+        "approvalId": "approval-1",
+        "requestKey": "pay/1",
+        "role": "finance-lead",
+        "deadline": "2026-12-04T10:30:00.000Z",
+        "askedBy": "over-250"
+      },
+      "private": "AAHXKbugR6piYfX1Dy1+FwJ30DfzUwoyxvUoMuruOAN0+b2AVWRm3k7SUtKQ5oCgZVkR9Xk/mes/Z1HCxBo8yPhrYnDO+sbkJz6cC7zpfsj8yfRPD7L+q0MzbnTq87oOdWuVw6ghkFWrjsK0g85xXFQ09BOCBL6yQxx2CkQEHCynB1GoOXdO12kpkT3168o4AkzFZLs=",
+      "digest": "44897aeca088a1dea622308a482e5b0b93c036b8e58de6620f9bce9c2793632f"
+    },
+    {
+      "number": 28,
+      "key": "example-28",
+      "at": "2026-12-04T10:00:28.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "run.finished",
+      "v": 2,
+      "previousDigest": "44897aeca088a1dea622308a482e5b0b93c036b8e58de6620f9bce9c2793632f",
+      "details": {
+        "type": "run.finished",
+        "v": 2,
+        "result": "canceled",
+        "problem": {
+          "code": "canceled",
+          "by": null
+        },
+        "costUsd": "0.012630"
+      },
+      "private": "AAGXtHaOlJ03j7Umnykv0o2M0kvlIjJhoXhc3JR+scCY/0gULNMHWx1i/zc5+kU62sp7jsMFa8j+MNrkc6u8gI88ScwNq6gUi5rd4Qi76iuxtXqORBXhorcqdMMRN05U+Jg=",
+      "digest": "9147a439802e3ebe62bfd81cea07bfcfabc40f91f190887069dd0b5b381efa4d"
     }
   ]
 }

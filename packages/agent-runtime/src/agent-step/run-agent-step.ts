@@ -18,17 +18,18 @@ import {
 import { createHash } from 'node:crypto'
 import type { Validator } from '@earendil-works/pi-schema'
 import { fitData } from '@nexgile/agent-spec/schema'
-import type {
-  Actor,
-  ContentKind,
-  Json,
-  JsonObject,
-  ModelAnswer,
-  ModelMessage,
-  ModelRequest,
-  Refusal,
-  RunEvent,
-  ToolRef,
+import {
+  type Actor,
+  type ContentKind,
+  type Json,
+  type JsonObject,
+  type ModelAnswer,
+  type ModelMessage,
+  type ModelRequest,
+  recordedProblem,
+  type Refusal,
+  type RunEvent,
+  type ToolRef,
 } from '../contracts/index.ts'
 import { compileSchema, readAnswer, schemaErrors } from './answer.ts'
 import type { SharedBudget } from './budget.ts'
@@ -522,7 +523,7 @@ class AgentStep {
       input: input as JsonObject,
       undoes: null,
     }
-    const refused: RunEvent = { type: 'action.refused', v: 1, requestKey, problem }
+    const refused: RunEvent = { type: 'action.refused', v: 2, requestKey, problem: recordedProblem(problem), allowedBy: [] }
     try {
       await this.write(requestKey, [asked, refused])
     } catch (error) {

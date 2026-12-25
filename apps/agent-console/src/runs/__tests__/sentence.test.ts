@@ -11,8 +11,8 @@ import { NAMES, views, wordsFor } from './made-up.ts'
 type EventName = { [T in RunEventType]: `${T} v${Extract<RunEvent, { type: T }>['v']}` }[RunEventType]
 const all = <K extends string>(names: Record<K, true>): K[] => Object.keys(names) as K[]
 const EVENT_NAMES = all<EventName>({
-  'run.started v1': true, 'step.started v1': true, 'step.finished v1': true, 'step.retried v1': true, 'helper.asked v1': true, 'rule.decided v1': true, 'model.called v1': true, 'action.asked v1': true, 'action.done v1': true, 'action.done v2': true, 'action.refused v1': true,
-  'action.failed v1': true, 'action.unknown v1': true, 'action.looked_for v1': true, 'approval.asked v1': true, 'approval.decided v1': true, 'question.asked v1': true, 'question.answered v1': true, 'content.checked v1': true, 'run.stopped v1': true, 'run.continued v1': true, 'run.finished v1': true,
+  'run.started v1': true, 'step.started v1': true, 'step.finished v1': true, 'step.finished v2': true, 'step.retried v1': true, 'helper.asked v1': true, 'rule.decided v1': true, 'model.called v1': true, 'action.asked v1': true, 'action.done v1': true, 'action.done v2': true, 'action.refused v1': true, 'action.refused v2': true,
+  'action.failed v1': true, 'action.failed v2': true, 'action.unknown v1': true, 'action.unknown v2': true, 'action.looked_for v1': true, 'approval.asked v1': true, 'approval.asked v2': true, 'approval.decided v1': true, 'question.asked v1': true, 'question.answered v1': true, 'content.checked v1': true, 'run.stopped v1': true, 'run.continued v1': true, 'run.finished v1': true, 'run.finished v2': true,
 })
 const REFUSALS = all<Refusal>({ stopped: true, cannot_undo: true, not_valid: true, not_named: true, no_access: true, not_approved: true, outdated: true, bad_input: true, content: true, not_allowed: true, not_the_writer: true, key_reused: true, approval_refused: true, data_changed: true, over_limit: true, unavailable: true })
 const CONTENT_KINDS = all<ContentKind>({ card: true, iban: true, us_ssn: true, email: true, phone: true, secret: true })
@@ -91,6 +91,14 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
   { type: 'run.stopped', v: 1, stopId: 'stop-1', form: 'pause', person: 'person-2', reason: 'Ada Example has called.' },
   { type: 'run.stopped', v: 1, stopId: 'stop-1', form: 'end', person: 'person-2', reason: 'Ada Example has called.' },
   { type: 'run.continued', v: 1, stopId: 'stop-1', person: 'person-2', reason: 'Ada Example has called.' },
+  // since the second version it is told who said what is wrong, and the words of a problem are personal
+  { type: 'action.refused', v: 2, requestKey: 'pay', problem: { ...problem, by: 'gateway' }, allowedBy: [] },
+  { type: 'action.refused', v: 2, requestKey: 'pay', problem: { code: 'closed', message: 'The account of Ada Example is closed.', by: 'system' }, allowedBy: ['small-refund'] },
+  { type: 'action.failed', v: 2, requestKey: 'pay', attemptId: null, problem: { code: 'no_answer', message: 'Ada Example cannot be reached.', by: null }, saw: null, allowedBy: [] },
+  { type: 'action.unknown', v: 2, requestKey: 'pay', attemptId: 'attempt-1', problem: { code: 'timeout', message: 'No answer for 60 seconds.', by: null }, allowedBy: [] },
+  { type: 'step.finished', v: 2, step: 'read-letter', result: 'failed', output: null, problem: { code: 'made_up', message: 'Ada Example asked twice.', by: null }, observationIds: [] },
+  { type: 'run.finished', v: 2, result: 'failed', output: null, problem: { code: 'made_up', message: 'Ada Example asked twice.', by: null }, costUsd: '0.01' },
+  { type: 'approval.asked', v: 2, approvalId: 'approval-1', requestKey: 'pay', title: 'Pay back 300 EUR to Ada Example', digest: 'c'.repeat(64), role: 'role:finance-lead', deadline, askedBy: 'refund-allowed' },
   // the run went back to read again: the action that found out, and one that is done for the second time
   { type: 'step.finished', v: 1, step: 'book', result: 'canceled', output: null, problem: { code: 'data_changed', message: 'This has changed since it was read: INV-1 status.', details: { readAgain: ['invoice'] } }, observationIds: [] },
   { type: 'step.finished', v: 1, step: 'read-letter/back-1', result: 'skipped', output: null, problem: null, observationIds: [] },
@@ -101,7 +109,12 @@ const events = views(WAYS)
 /** The fields that the Runtime marks as personal, wherever they are (`record/event-schemas.ts`), and how they come without their value. */
 const EMPTY: Record<string, unknown> = { input: {}, output: null, reason: '', title: '', answer: null, decisions: [], saw: null, where: '', words: '' }
 /** The event as somebody without the right to the data gets it. */
-const emptied = (event: RunEvent): RunEvent => Object.fromEntries(Object.entries(event).map(([field, value]) => [field, field in EMPTY ? EMPTY[field] : value])) as unknown as RunEvent
+function emptied(event: RunEvent): RunEvent {
+  const fields = Object.entries(event).map(([field, value]) => [field, field in EMPTY ? EMPTY[field] : value])
+  // since their second version, of a problem too
+  const problem = event.v === 2 && 'problem' in event && event.problem ? { problem: { code: event.problem.code, by: event.problem.by, message: '' } } : {}
+  return { ...Object.fromEntries(fields), ...problem } as unknown as RunEvent
+}
 
 describe('every event has a sentence in every language', () => {
   test('the examples have every type and every version', () => {

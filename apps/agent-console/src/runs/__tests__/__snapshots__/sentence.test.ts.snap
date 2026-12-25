@@ -37,8 +37,9 @@ exports[`every event has a sentence in every language en 1`] = `
     Result: Ada Example has asked twice"
 ,
   
-"step.finished: “Read the letter” failed. The agent needed more than 20 rounds.
+"step.finished: “Read the letter” failed. (max_turns)
     (bad)
+    Details: The agent needed more than 20 rounds.
     Result: Ada Example has asked twice"
 ,
   
@@ -169,9 +170,10 @@ exports[`every event has a sentence in every language en 1`] = `
     With: customer Ada Example · amount 300.00"
 ,
   
-"action.failed: “Cancel a refund” failed, and nothing happened. It is paid out.
+"action.failed: “Cancel a refund” failed, and nothing happened. (http_409)
     (bad)
-    With: customer Ada Example · amount 300.00"
+    With: customer Ada Example · amount 300.00
+    Details: It is paid out."
 ,
   
 "action.done: Olivia Owner found out that “Cancel a refund” was done. Receipt: R-2.
@@ -183,6 +185,7 @@ exports[`every event has a sentence in every language en 1`] = `
 "action.failed: Olivia Owner found out that “Cancel a refund” did not happen.
     (bad)
     With: customer Ada Example · amount 300.00
+    Details: No answer for 60 seconds.
     What the person saw: the refund of Ada Example still stands"
 ,
   
@@ -203,14 +206,16 @@ exports[`every event has a sentence in every language en 1`] = `
     Details: left 120.00 · currency EUR"
 ,
   
-"action.failed: “Refund to the customer” failed, and nothing happened. The system did not answer.
+"action.failed: “Refund to the customer” failed, and nothing happened. (no_answer)
     (bad)
-    With: customer Ada Example · amount 300.00"
+    With: customer Ada Example · amount 300.00
+    Details: The system did not answer."
 ,
   
-"action.unknown: It was not clear whether “Refund to the customer” had happened. No answer for 60 seconds.
+"action.unknown: It was not clear whether “Refund to the customer” had happened. (timeout)
     (bad)
-    With: customer Ada Example · amount 300.00"
+    With: customer Ada Example · amount 300.00
+    Details: No answer for 60 seconds."
 ,
   
 "action.refused: Reading “Invoice” was refused. The limit did not leave this amount.
@@ -220,19 +225,22 @@ exports[`every event has a sentence in every language en 1`] = `
     Details: left 120.00 · currency EUR"
 ,
   
-"action.failed: “Invoice” could not be read. The system did not answer.
+"action.failed: “Invoice” could not be read. (no_answer)
     (bad)
-    With: customer Ada Example · amount 300.00"
+    With: customer Ada Example · amount 300.00
+    Details: The system did not answer."
 ,
   
-"action.unknown: Nobody knows whether “Invoice” was read. No answer for 60 seconds.
+"action.unknown: Nobody knows whether “Invoice” was read. (timeout)
     (bad)
-    With: customer Ada Example · amount 300.00"
+    With: customer Ada Example · amount 300.00
+    Details: No answer for 60 seconds."
 ,
   
 "action.failed: Olivia Owner found out that “Refund to the customer” did not happen.
     (bad)
     With: customer Ada Example · amount 300.00
+    Details: No answer for 60 seconds.
     What the person saw: no refund for Ada Example"
 ,
   
@@ -372,6 +380,47 @@ exports[`every event has a sentence in every language en 1`] = `
     Reason: Ada Example has called."
 ,
   
+"action.refused: “Refund to the customer” was refused, and nothing happened. The limit did not leave this amount.
+    (bad)
+    With: customer Ada Example · amount 300.00
+    Details: The limit of the day is used up.
+    Details: left 120.00 · currency EUR"
+,
+  
+"action.refused: “Refund to the customer” was refused, and nothing happened. (closed)
+    (bad)
+    With: customer Ada Example · amount 300.00
+    Details: The account of Ada Example is closed."
+,
+  
+"action.failed: “Refund to the customer” failed, and nothing happened. (no_answer)
+    (bad)
+    With: customer Ada Example · amount 300.00
+    Details: Ada Example cannot be reached."
+,
+  
+"action.unknown: It was not clear whether “Refund to the customer” had happened. (timeout)
+    (bad)
+    With: customer Ada Example · amount 300.00
+    Details: No answer for 60 seconds."
+,
+  
+"step.finished: “Read the letter” failed. (made_up)
+    (bad)
+    Details: Ada Example asked twice."
+,
+  
+"run.finished: The run failed. (made_up)
+    (bad)
+    Details: Ada Example asked twice."
+,
+  
+"approval.asked: “Refund to the customer” needed an approval, because “When a refund is allowed” asks for one. “finance lead” had until 6 Dec 2026, 10:00 to answer.
+    (waiting)
+    Request: Pay back 300 EUR to Ada Example
+    Version: refund 1.4.0"
+,
+  
 "step.finished: The run goes back, reads again what “Book the refund” rests on, and decides anew.
     (plain)
     Details: This has changed since it was read: INV-1 status.
@@ -387,8 +436,9 @@ exports[`every event has a sentence in every language en 1`] = `
     Result: to Ada Example"
 ,
   
-"run.finished: The run failed. The agent needed more than 20 rounds.
+"run.finished: The run failed. (max_turns)
     (bad)
+    Details: The agent needed more than 20 rounds.
     Result: to Ada Example"
 ,
   
@@ -441,8 +491,9 @@ exports[`every event has a sentence in every language de 1`] = `
     Ergebnis: Ada Example has asked twice"
 ,
   
-"step.finished: „Read the letter“ ist fehlgeschlagen. The agent needed more than 20 rounds.
+"step.finished: „Read the letter“ ist fehlgeschlagen. (max_turns)
     (bad)
+    Einzelheiten: The agent needed more than 20 rounds.
     Ergebnis: Ada Example has asked twice"
 ,
   
@@ -573,9 +624,10 @@ exports[`every event has a sentence in every language de 1`] = `
     Mit: customer Ada Example · amount 300.00"
 ,
   
-"action.failed: „Cancel a refund“ ist fehlgeschlagen, und es ist nichts passiert. It is paid out.
+"action.failed: „Cancel a refund“ ist fehlgeschlagen, und es ist nichts passiert. (http_409)
     (bad)
-    Mit: customer Ada Example · amount 300.00"
+    Mit: customer Ada Example · amount 300.00
+    Einzelheiten: It is paid out."
 ,
   
 "action.done: Olivia Owner hat festgestellt, dass „Cancel a refund“ ausgeführt wurde. Beleg: R-2.
@@ -587,6 +639,7 @@ exports[`every event has a sentence in every language de 1`] = `
 "action.failed: Olivia Owner hat festgestellt, dass „Cancel a refund“ nicht passiert ist.
     (bad)
     Mit: customer Ada Example · amount 300.00
+    Einzelheiten: No answer for 60 seconds.
     Was die Person gesehen hat: the refund of Ada Example still stands"
 ,
   
@@ -607,14 +660,16 @@ exports[`every event has a sentence in every language de 1`] = `
     Einzelheiten: left 120.00 · currency EUR"
 ,
   
-"action.failed: „Refund to the customer“ ist fehlgeschlagen, und es ist nichts passiert. The system did not answer.
+"action.failed: „Refund to the customer“ ist fehlgeschlagen, und es ist nichts passiert. (no_answer)
     (bad)
-    Mit: customer Ada Example · amount 300.00"
+    Mit: customer Ada Example · amount 300.00
+    Einzelheiten: The system did not answer."
 ,
   
-"action.unknown: Es war unklar, ob „Refund to the customer“ passiert ist. No answer for 60 seconds.
+"action.unknown: Es war unklar, ob „Refund to the customer“ passiert ist. (timeout)
     (bad)
-    Mit: customer Ada Example · amount 300.00"
+    Mit: customer Ada Example · amount 300.00
+    Einzelheiten: No answer for 60 seconds."
 ,
   
 "action.refused: Das Lesen von „Invoice“ wurde abgelehnt. Das Limit hat diesen Betrag nicht mehr zugelassen.
@@ -624,19 +679,22 @@ exports[`every event has a sentence in every language de 1`] = `
     Einzelheiten: left 120.00 · currency EUR"
 ,
   
-"action.failed: „Invoice“ konnte nicht gelesen werden. The system did not answer.
+"action.failed: „Invoice“ konnte nicht gelesen werden. (no_answer)
     (bad)
-    Mit: customer Ada Example · amount 300.00"
+    Mit: customer Ada Example · amount 300.00
+    Einzelheiten: The system did not answer."
 ,
   
-"action.unknown: Niemand weiß, ob „Invoice“ gelesen wurde. No answer for 60 seconds.
+"action.unknown: Niemand weiß, ob „Invoice“ gelesen wurde. (timeout)
     (bad)
-    Mit: customer Ada Example · amount 300.00"
+    Mit: customer Ada Example · amount 300.00
+    Einzelheiten: No answer for 60 seconds."
 ,
   
 "action.failed: Olivia Owner hat festgestellt, dass „Refund to the customer“ nicht passiert ist.
     (bad)
     Mit: customer Ada Example · amount 300.00
+    Einzelheiten: No answer for 60 seconds.
     Was die Person gesehen hat: no refund for Ada Example"
 ,
   
@@ -776,6 +834,47 @@ exports[`every event has a sentence in every language de 1`] = `
     Begründung: Ada Example has called."
 ,
   
+"action.refused: „Refund to the customer“ wurde abgelehnt, und es ist nichts passiert. Das Limit hat diesen Betrag nicht mehr zugelassen.
+    (bad)
+    Mit: customer Ada Example · amount 300.00
+    Einzelheiten: The limit of the day is used up.
+    Einzelheiten: left 120.00 · currency EUR"
+,
+  
+"action.refused: „Refund to the customer“ wurde abgelehnt, und es ist nichts passiert. (closed)
+    (bad)
+    Mit: customer Ada Example · amount 300.00
+    Einzelheiten: The account of Ada Example is closed."
+,
+  
+"action.failed: „Refund to the customer“ ist fehlgeschlagen, und es ist nichts passiert. (no_answer)
+    (bad)
+    Mit: customer Ada Example · amount 300.00
+    Einzelheiten: Ada Example cannot be reached."
+,
+  
+"action.unknown: Es war unklar, ob „Refund to the customer“ passiert ist. (timeout)
+    (bad)
+    Mit: customer Ada Example · amount 300.00
+    Einzelheiten: No answer for 60 seconds."
+,
+  
+"step.finished: „Read the letter“ ist fehlgeschlagen. (made_up)
+    (bad)
+    Einzelheiten: Ada Example asked twice."
+,
+  
+"run.finished: Der Lauf ist fehlgeschlagen. (made_up)
+    (bad)
+    Einzelheiten: Ada Example asked twice."
+,
+  
+"approval.asked: „Refund to the customer“ brauchte eine Freigabe, weil „When a refund is allowed“ das verlangt. „finance lead“ hatte bis 6. Dez. 2026, 10:00 Zeit für eine Antwort.
+    (waiting)
+    Anfrage: Pay back 300 EUR to Ada Example
+    Version: refund 1.4.0"
+,
+  
 "step.finished: Der Lauf geht zurück, liest noch einmal, worauf „Book the refund“ beruht, und entscheidet neu.
     (plain)
     Einzelheiten: This has changed since it was read: INV-1 status.
@@ -791,8 +890,9 @@ exports[`every event has a sentence in every language de 1`] = `
     Ergebnis: to Ada Example"
 ,
   
-"run.finished: Der Lauf ist fehlgeschlagen. The agent needed more than 20 rounds.
+"run.finished: Der Lauf ist fehlgeschlagen. (max_turns)
     (bad)
+    Einzelheiten: The agent needed more than 20 rounds.
     Ergebnis: to Ada Example"
 ,
   

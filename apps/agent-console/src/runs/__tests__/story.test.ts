@@ -107,7 +107,7 @@ describe('steps that hold others', () => {
     expect(items).toHaveLength(500)
     expect(lines([items[0]!, items[6]!])).toEqual([
       '+ Item 1', '    “Invoice” was read.',
-      '! Item 7', '  ! “Invoice” could not be read. The system did not answer.', '  ! “Check the order” failed. The system did not answer.',
+      '! Item 7', '  ! “Invoice” could not be read. (no_answer)', '  ! “Check the order” failed. (no_answer)',
     ])
     expect(last).toMatchObject({ text: 'The run is done.' })
     expect(storyOf(events, wordsFor('de', events))[1]!.text).toBe('„Go through the orders“: 498 Elemente fertig, 2 Elemente fehlgeschlagen.')
@@ -170,7 +170,7 @@ describe('steps that hold others', () => {
     expect(tell(events).slice(1)).toEqual([
       '  “Assess the customer”: helpers of this agent.',
       '  + The helper “Credit check”', '      “assessor” asked “Credit check” for help.', '      “Invoice” was read.', '    + “Credit check” is done.',
-      '  ! The helper “Ask the lawyers”', '      “assessor” asked “law” for help.', '    ! “Ask the lawyers” failed. The system did not answer.',
+      '  ! The helper “Ask the lawyers”', '      “assessor” asked “law” for help.', '    ! “Ask the lawyers” failed. (no_answer)',
       '+ “Assess the customer” is done.',
     ])
     expect(stepLines(events, wordsFor('en', events)).map(({ title, depth, costUsd }) => `${depth} ${title} ${costUsd}`)).toEqual(['0 Assess the customer 0.0041', '1 Credit check 0.50', '1 Ask the lawyers 0.00'])
@@ -205,7 +205,7 @@ describe('a run that goes back, because the data had changed', () => {
 
   test('says which time it is while a step is under way, and when it failed', () => {
     expect(tell(views([...ONCE, begin('invoice/back-1', 'read')])).at(-1)).toBe('… “Look at the invoice” (time 2) is under way.')
-    expect(tell(views([...ONCE, begin('invoice/back-2', 'read'), end('invoice/back-2', 'failed')])).at(-1)).toBe('! “Look at the invoice” (time 3) failed. The system did not answer.')
+    expect(tell(views([...ONCE, begin('invoice/back-2', 'read'), end('invoice/back-2', 'failed')])).at(-1)).toBe('! “Look at the invoice” (time 3) failed. (no_answer)')
   })
 
   test('an item that went back is as good as its last time, and stands once in its loop', () => {
@@ -248,7 +248,7 @@ describe('a run that does not just go on', () => {
   test('failed, and a person let it go on: the first end is no end', () => {
     const failure = { ...finished, result: 'failed', problem: { code: 'step_failed', message: 'A step failed.' } } as RunEvent
     const events = views([started, begin('read-letter', 'agent'), end('read-letter', 'failed'), failure, { type: 'step.retried', v: 1, step: 'read-letter', person: 'person-2', reason: 'The model works again.' }])
-    expect(tell(events).slice(1)).toEqual(['! “Read the letter” failed. The system did not answer.', '! The run failed. A step failed.', '  Olivia Owner let “Read the letter” try again.', '… “Read the letter” is under way.'])
+    expect(tell(events).slice(1)).toEqual(['! “Read the letter” failed. (no_answer)', '! The run failed. (step_failed)', '  Olivia Owner let “Read the letter” try again.', '… “Read the letter” is under way.'])
     const after = [...events, ...views([end('read-letter'), finished]).map((view, index) => ({ ...view, number: 6 + index }))]
     expect(tell(after).slice(-2)).toEqual(['+ “Read the letter” is done.', '+ The run is done.'])
     expect(stepLines(after, wordsFor('en', after))[0]).toMatchObject({ state: 'done', retries: 1 })

@@ -5,7 +5,7 @@
  * Each function holds the row of the run first. So what is written about one run is written one after the other, and nothing is written once
  * the run is over. A step that is done again after a stop of the process writes nothing new: what is there counts.
  */
-import type { Actor, Clock, Json, JsonObject, Problem, RunEvent, RunScope } from '../contracts/index.ts'
+import { type Actor, type Clock, type Json, type JsonObject, type Problem, recordedProblem, type RunEvent, type RunScope } from '../contracts/index.ts'
 import type { Journal, RunEnding, RunResult, RunStart, StepEnding, StepName } from '../interpreter/index.ts'
 import type { StoredRunRecord } from '../record/index.ts'
 import {
@@ -55,7 +55,7 @@ export class StoredJournal implements Journal {
       if (isOver(run.state)) return false
       await moveRun(tx, scope.runId, { from: OPEN, to: result, at: this.now(), ...(result === 'done' && { output: kept }), ...(problem && { error: errorOf(problem) }) })
       await this.waitsNoMore(tx, scope.runId)
-      await this.tell(tx, scope, `run.finished:${retries}`, workflowOf(run), { type: 'run.finished', v: 1, result, output, problem, costUsd: await this.costOf(tx, scope.runId) })
+      await this.tell(tx, scope, `run.finished:${retries}`, workflowOf(run), { type: 'run.finished', v: 2, result, output, problem: recordedProblem(problem), costUsd: await this.costOf(tx, scope.runId) })
       return true
     })
     return isFirst ? { result, output, problem } : (await this.resultOf(scope.areaId, scope.runId))!
@@ -70,11 +70,11 @@ export class StoredJournal implements Journal {
       const at = this.now()
       for (const { key, attempt } of await listOpenSteps(tx, runId)) {
         await endStep(tx, { runId, key, attempt, state: 'canceled', error: errorOf(problem), at })
-        await this.tell(tx, scope, `step.finished:${key}:${attempt - 1}`, workflowOf(run), { type: 'step.finished', v: 1, step: key, result: 'canceled', output: null, problem, observationIds: [] })
+        await this.tell(tx, scope, `step.finished:${key}:${attempt - 1}`, workflowOf(run), { type: 'step.finished', v: 2, step: key, result: 'canceled', output: null, problem: recordedProblem(problem), observationIds: [] })
       }
       await moveRun(tx, runId, { from: OPEN, to: 'canceled', at, error: errorOf(problem) })
       await this.waitsNoMore(tx, runId)
-      await this.tell(tx, scope, 'run.finished:canceled', SYSTEM, { type: 'run.finished', v: 1, result: 'canceled', output: null, problem, costUsd: await this.costOf(tx, runId) })
+      await this.tell(tx, scope, 'run.finished:canceled', SYSTEM, { type: 'run.finished', v: 2, result: 'canceled', output: null, problem: recordedProblem(problem), costUsd: await this.costOf(tx, runId) })
       return true
     })
   }
@@ -125,7 +125,7 @@ export class StoredJournal implements Journal {
       if (result === 'canceled' || result === 'failed') await deleteStoppedRuns(tx, runId, key)
       await endStep(tx, { runId, key, attempt, state: result, output: kept, ...(problem && { error: errorOf(problem) }), costUsd, at })
       await settleRunState(tx, runId)
-      await this.tell(tx, scope, `step.finished:${key}:${retries}`, workflowOf(run), { type: 'step.finished', v: 1, step: key, result, output, problem, observationIds: [...observationIds] })
+      await this.tell(tx, scope, `step.finished:${key}:${retries}`, workflowOf(run), { type: 'step.finished', v: 2, step: key, result, output, problem: recordedProblem(problem), observationIds: [...observationIds] })
       return null
     })
     if (there === null) return { output, observationIds }

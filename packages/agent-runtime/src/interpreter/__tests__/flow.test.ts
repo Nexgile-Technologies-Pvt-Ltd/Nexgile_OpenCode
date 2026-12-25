@@ -74,7 +74,7 @@ describe('when a step fails', () => {
     )
     expect(await workflows.run('flow')).toMatchObject({ result: 'done' })
     expect(ends(workflows)).toEqual({ bad: 'failed', good: 'done', both: 'failed', after: 'done' })
-    expect(problemOf(workflows, 'both')).toEqual({ code: 'inside_failed', message: 'The step "bad" inside it failed.', details: { step: 'bad', code: 'closed' } })
+    expect(problemOf(workflows, 'both')).toEqual({ code: 'inside_failed', message: 'The step "bad" inside it failed.', details: { step: 'bad', code: 'closed' }, by: null })
   })
 
   test('two branches that fail at the same moment: both are in the record, and the first place counts, whichever was faster', async () => {
@@ -774,5 +774,5 @@ test('the events of a run tell its story in order, and every step that began has
   await workflows.run('flow', { invoiceId: 'R-1' } satisfies JsonObject)
   const told = workflows.record.of(RUN).map((event: RunEvent) => ('step' in event ? `${event.type} ${event.step}` : event.type))
   expect(told).toEqual(['run.started', 'step.started one', 'step.finished one', 'step.started rest', 'step.finished rest', 'step.started done', 'step.finished done', 'run.finished'])
-  expect(workflows.record.of(RUN, 'run.finished')[0]).toEqual({ type: 'run.finished', v: 1, result: 'done', output: { of: 'one' }, problem: null, costUsd: '0' })
+  expect(workflows.record.of(RUN, 'run.finished')[0]).toEqual({ type: 'run.finished', v: 2, result: 'done', output: { of: 'one' }, problem: null, costUsd: '0' })
 })

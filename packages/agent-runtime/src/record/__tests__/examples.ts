@@ -2,12 +2,15 @@
 import type { RunEvent } from '../../contracts/index.ts'
 
 const problem = { code: 'over_limit', message: 'The limit of the day is used up.', details: { left: '120.00', currency: 'EUR' } }
+/** From version 2 on, the words and the details of a problem are personal. */
+const said = { code: 'no_answer', by: 'system', message: 'The system said: the customer Ada Example is unknown.', details: { by: 'system', name: 'Ada Example' } } as const
 const at = '2026-12-04T10:30:00.000Z'
 
 export const EXAMPLES: readonly RunEvent[] = [
   { type: 'run.started', v: 1, workflow: 'refund', startedBy: { kind: 'person', id: 'person-1' }, input: { customer: 'Ada Example', order: 4711, amounts: [12.5, 0], note: null } },
   { type: 'step.started', v: 1, step: 'check-order', kind: 'agent' },
   { type: 'step.finished', v: 1, step: 'check-order', result: 'failed', output: 'Ada Example has asked twice', problem, observationIds: ['observation-1'] },
+  { type: 'step.finished', v: 2, step: 'check-order', result: 'failed', output: 'Ada Example has asked twice', problem: said, observationIds: ['observation-1'] },
   { type: 'step.retried', v: 1, step: 'check-order', person: 'person-4', reason: 'The order of Ada Example was repaired.' },
   { type: 'helper.asked', v: 1, step: 'check-order/clerk/1', helper: 'clerk', input: { customer: 'Ada Example', note: 'Has asked twice.' }, handsOver: ['customer'] },
   { type: 'rule.decided', v: 1, step: 'decide', rule: 'refund-allowed', by: 'table', row: 'over-250', person: null, input: { customer: 'Ada Example', amount: '300.00' }, output: { allowed: true, letter: 'Dear Ada Example' } },
@@ -25,10 +28,14 @@ export const EXAMPLES: readonly RunEvent[] = [
   { type: 'action.done', v: 1, requestKey: 'pay/1', receipt: 'refund-88', output: { id: 'refund-88', to: 'Ada Example' }, allowedBy: ['small-refund', 'approval-1'], saw: 'the refund of Ada Example in the list' },
   { type: 'action.done', v: 2, requestKey: 'pay/1', receipt: 'refund-88', output: { id: 'refund-88', to: 'Ada Example' }, allowedBy: ['small-refund', 'approval-1'], saw: 'the refund of Ada Example in the list', notes: ['A rule of the system changed the field "to".'] },
   { type: 'action.refused', v: 1, requestKey: 'pay/2', problem },
+  { type: 'action.refused', v: 2, requestKey: 'pay/2', problem: said, allowedBy: [] },
   { type: 'action.failed', v: 1, requestKey: 'pay/3', attemptId: null, problem, saw: 'no refund for Ada Example' },
+  { type: 'action.failed', v: 2, requestKey: 'pay/3', attemptId: 'attempt-3', problem: { code: 'person_saw_nothing', by: null, message: 'Ada Example has no refund there' }, saw: 'no refund for Ada Example', allowedBy: ['small-refund'] },
   { type: 'action.unknown', v: 1, requestKey: 'pay/4', attemptId: 'attempt-4', problem: { code: 'timeout', message: 'No answer for 60 seconds.' } },
+  { type: 'action.unknown', v: 2, requestKey: 'pay/4', attemptId: 'attempt-4', problem: said, allowedBy: ['small-refund', 'approval-4'] },
   { type: 'action.looked_for', v: 1, requestKey: 'pay/4', attemptId: 'attempt-4', person: 'person-2', where: 'the list of payments', words: 'Two payments of this size, both to Ada Example.' },
   { type: 'approval.asked', v: 1, approvalId: 'approval-1', requestKey: 'pay/1', title: 'Pay back 300 EUR to Ada Example', digest: 'c'.repeat(64), role: 'finance-lead', deadline: at, askedBy: 'over-250' },
+  { type: 'approval.asked', v: 2, approvalId: 'approval-1', requestKey: 'pay/1', title: 'Pay back 300 EUR to Ada Example', digest: 'c'.repeat(64), role: 'finance-lead', deadline: at, askedBy: 'over-250' },
   {
     type: 'approval.decided',
     v: 1,
@@ -58,4 +65,5 @@ export const EXAMPLES: readonly RunEvent[] = [
   { type: 'run.stopped', v: 1, stopId: 'stop-1', form: 'pause', person: 'person-4', reason: 'Ada Example called: the prices are wrong today.' },
   { type: 'run.continued', v: 1, stopId: 'stop-1', person: 'person-4', reason: 'Ada Example has the right price now.' },
   { type: 'run.finished', v: 1, result: 'done', output: { paid: '300.00', to: 'Ada Example' }, problem: null, costUsd: '0.012630' },
+  { type: 'run.finished', v: 2, result: 'canceled', output: null, problem: { code: 'canceled', by: null, message: 'Ada Example took the order back.' }, costUsd: '0.012630' },
 ]

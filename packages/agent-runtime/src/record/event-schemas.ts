@@ -9,7 +9,7 @@
  */
 
 import { z } from 'zod'
-import { type Json, type JsonObject, notJson, type RunEvent, type RunEventType } from '../contracts/index.ts'
+import { type Json, type JsonObject, notJson, PROBLEM_SAID_BY, type RunEvent, type RunEventType } from '../contracts/index.ts'
 import { CONTENT_GAPS, CONTENT_KINDS, CONTENT_MARKS, CONTENT_PLACES, CONTENT_RULES } from '../contracts/content.ts'
 
 const personalFields = new WeakSet<z.ZodType>()
@@ -33,9 +33,14 @@ const decimal = z.string().regex(/^-?\d{1,30}(\.\d{1,30})?$/)
 const time = z.iso.datetime({ offset: true })
 const count = z.int().min(0)
 const v1 = z.literal(1)
+const v2 = z.literal(2)
 
 const tool = z.strictObject({ kind: z.enum(['read', 'action']), id: name })
 const problem = z.strictObject({ code: name, message: words, details: json.optional() })
+/** From version 2 of its events on: the words and the details are personal, each by itself, and the rest stays. */
+const recordedProblem = z.strictObject({ code: name, by: z.enum(PROBLEM_SAID_BY).nullable(), message: personal(words), details: personal(json.optional()) })
+/** The policies that allowed an action, and the approval that was given for it. */
+const allowedBy = z.array(name).max(1_000)
 const model = z.strictObject({ connection: name, model: name, version: name.nullable() })
 const usage = z.strictObject({ input: count, output: count, cacheRead: count, cacheWrite: count, estimated: z.boolean() })
 const places = z.array(z.string().max(2_000)).max(100)
@@ -69,6 +74,15 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       result: z.enum(['done', 'failed', 'skipped', 'canceled']),
       output: personal(json),
       problem: problem.nullable(),
+      observationIds: z.array(name).max(10_000),
+    }),
+    2: z.strictObject({
+      type: z.literal('step.finished'),
+      v: v2,
+      step: name,
+      result: z.enum(['done', 'failed', 'skipped', 'canceled']),
+      output: personal(json),
+      problem: recordedProblem.nullable(),
       observationIds: z.array(name).max(10_000),
     }),
   },
@@ -123,7 +137,7 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       requestKey: name,
       receipt: name,
       output: personal(json),
-      allowedBy: z.array(name).max(1_000),
+      allowedBy,
       saw: personal(words.nullable()),
     }),
     2: z.strictObject({
@@ -132,12 +146,15 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       requestKey: name,
       receipt: name,
       output: personal(json),
-      allowedBy: z.array(name).max(1_000),
+      allowedBy,
       saw: personal(words.nullable()),
       notes: z.array(words).max(100),
     }),
   },
-  'action.refused': { 1: z.strictObject({ type: z.literal('action.refused'), v: v1, requestKey: name, problem }) },
+  'action.refused': {
+    1: z.strictObject({ type: z.literal('action.refused'), v: v1, requestKey: name, problem }),
+    2: z.strictObject({ type: z.literal('action.refused'), v: v2, requestKey: name, problem: recordedProblem, allowedBy }),
+  },
   'action.failed': {
     1: z.strictObject({
       type: z.literal('action.failed'),
@@ -147,9 +164,19 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       problem,
       saw: personal(words.nullable()),
     }),
+    2: z.strictObject({
+      type: z.literal('action.failed'),
+      v: v2,
+      requestKey: name,
+      attemptId: name.nullable(),
+      problem: recordedProblem,
+      saw: personal(words.nullable()),
+      allowedBy,
+    }),
   },
   'action.unknown': {
     1: z.strictObject({ type: z.literal('action.unknown'), v: v1, requestKey: name, attemptId: name, problem }),
+    2: z.strictObject({ type: z.literal('action.unknown'), v: v2, requestKey: name, attemptId: name, problem: recordedProblem, allowedBy }),
   },
   'action.looked_for': {
     1: z.strictObject({
@@ -170,6 +197,17 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       requestKey: name,
       title: personal(words),
       digest: name,
+      role: name,
+      deadline: time,
+      askedBy: name,
+    }),
+    2: z.strictObject({
+      type: z.literal('approval.asked'),
+      v: v2,
+      approvalId: name,
+      requestKey: name,
+      title: personal(words),
+      digest: personal(name),
       role: name,
       deadline: time,
       askedBy: name,
@@ -246,6 +284,14 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       problem: problem.nullable(),
       costUsd: decimal,
     }),
+    2: z.strictObject({
+      type: z.literal('run.finished'),
+      v: v2,
+      result: z.enum(['done', 'failed', 'canceled', 'overdue']),
+      output: personal(json),
+      problem: recordedProblem.nullable(),
+      costUsd: decimal,
+    }),
   },
 }
 
@@ -269,27 +315,65 @@ export function checkEvent(event: { type: string; v: number }): RunEvent {
   throw new BadEvent(`The event ${JSON.stringify(event.type)} does not have its form: ${problems.join('; ')}`)
 }
 
-/** The names of the fields of an event that can hold personal data. */
+const inside = (schema: z.ZodType): z.ZodType => (schema instanceof z.ZodNullable || schema instanceof z.ZodOptional ? inside(schema.unwrap() as z.ZodType) : schema)
+
+/** The fields of an event that can hold personal data, such as `output`, and `problem.message` for a part of another one. */
 export function personalFieldsOf(type: string, v: number): string[] {
-  const { shape } = formOf(type, v)
-  return Object.keys(shape).filter((field) => personalFields.has(shape[field] as z.ZodType))
+  return Object.entries(formOf(type, v).shape).flatMap(([field, schema]) => {
+    if (personalFields.has(schema as z.ZodType)) return [field]
+    const parts = inside(schema as z.ZodType)
+    return parts instanceof z.ZodObject ? Object.keys(parts.shape).filter((part) => personalFields.has(parts.shape[part] as z.ZodType)).map((part) => `${field}.${part}`) : []
+  })
+}
+
+const asObject = (value: Json | undefined): JsonObject | null => (typeof value === 'object' && value !== null && !Array.isArray(value) ? value : null)
+
+/** The two halves of an event: what stays as long as the record, and what goes with the personal data of its case, by the names of `personalFieldsOf`. */
+export function splitPersonal(event: RunEvent): { clear: JsonObject; personal: JsonObject } {
+  const clear = { ...event } as unknown as JsonObject
+  const personal: JsonObject = {}
+  for (const name of personalFieldsOf(event.type, event.v)) {
+    const [field, part] = name.split('.') as [string, string?]
+    const from = part === undefined ? clear : asObject(clear[field])
+    const { [part ?? field]: value, ...rest } = from ?? {}
+    // a problem that is not there, or one without details
+    if (value === undefined) continue
+    personal[name] = value
+    if (part === undefined) delete clear[field]
+    else clear[field] = rest
+  }
+  return { clear, personal }
+}
+
+/** An event from its two halves. Null: its personal data was deleted or is not shown, and each personal field has the emptiest value that its form allows. */
+export function joinPersonal(clear: JsonObject, personal: JsonObject | null): RunEvent {
+  const { type, v } = clear as { type: string; v: number }
+  const event = { ...clear }
+  for (const [name, value] of Object.entries(personal ?? emptyPersonal(type, v))) {
+    const [field, part] = name.split('.') as [string, string?]
+    const parent = asObject(event[field])
+    if (part === undefined) event[field] = value
+    else if (parent) event[field] = { ...parent, [part]: value }
+  }
+  return checkEvent(event as unknown as RunEvent)
 }
 
 const EMPTY: readonly Json[] = [null, '', [], {}]
 
-/** The personal fields of an event whose personal data was deleted: each with the emptiest value that its form allows. */
-export function emptyPersonal(type: string, v: number): JsonObject {
+/** Each personal field with its emptiest value. One that may be missing is left out. */
+function emptyPersonal(type: string, v: number): JsonObject {
   const { shape } = formOf(type, v)
   return Object.fromEntries(
-    personalFieldsOf(type, v).map((field) => {
-      const value = EMPTY.find((empty) => (shape[field] as z.ZodType).safeParse(empty).success)
-      if (value === undefined) throw new TypeError(`The personal field ${field} of ${type} has no empty value`)
-      return [field, value]
+    personalFieldsOf(type, v).flatMap((name) => {
+      const [field, part] = name.split('.') as [string, string?]
+      const schema = (part === undefined ? shape[field] : (inside(shape[field] as z.ZodType) as z.ZodObject).shape[part]) as z.ZodType
+      if (schema.safeParse(undefined).success) return []
+      const value = EMPTY.find((empty) => schema.safeParse(empty).success)
+      if (value === undefined) throw new TypeError(`The personal field ${name} of ${type} has no empty value`)
+      return [[name, value]]
     }),
   )
 }
 
 /** The event for somebody who has no right to the data of the case: every personal field has its emptiest value, and the rest is as it was. */
-export function withoutPersonal(event: RunEvent): RunEvent {
-  return { ...event, ...emptyPersonal(event.type, event.v) } as RunEvent
-}
+export const withoutPersonal = (event: RunEvent): RunEvent => joinPersonal(splitPersonal(event).clear, null)

@@ -72,7 +72,7 @@ export class PostgresApprovals implements Approvals {
         eventKey: `approval.asked:${id}`,
         actor: { kind: 'system' },
         event: {
-          type: 'approval.asked', v: 1, approvalId: id, requestKey: row.requestKey, title: row.title, digest: row.digest, role: request.people.role,
+          type: 'approval.asked', v: 2, approvalId: id, requestKey: row.requestKey, title: row.title, digest: row.digest, role: request.people.role,
           deadline: row.deadlineAt.toISOString(), askedBy: row.rule,
         },
       })

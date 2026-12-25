@@ -91,20 +91,18 @@ export class Words {
     return this.people.format(items)
   }
 
-  /** The reason in the language of the person when it is a known one, else the words of the program. */
+  /** The reason in the language of the person when it is a known one, else its code. The words of the program can quote what came in, so they stand beside the sentence. */
   problem(problem: Problem | null): string {
     if (!problem) return ''
-    return problemKey(problem.code) ? this.t(problemKey(problem.code)!) : problem.message
+    const known = problemKey(problem.code)
+    return known ? this.t(known) : `(${problem.code})`
   }
 
-  /** What the program said beside the known reason, and its numbers. */
+  /** What the program said beside the reason, and its numbers. */
   problemFacts(problem: Problem | null): Fact[] {
     if (!problem) return []
-    const facts: Fact[] = []
-    if (problemKey(problem.code) && problem.message !== '') facts.push(this.fact('runs.fact.details', problem.message)!)
-    const details = this.fact('runs.fact.details', problem.details ?? null)
-    if (details) facts.push(details)
-    return facts
+    const said = problem.message === '' ? null : this.fact('runs.fact.details', problem.message)
+    return [said, this.fact('runs.fact.details', problem.details ?? null)].filter((fact) => fact !== null)
   }
 
   /** Null when there is nothing to say. */

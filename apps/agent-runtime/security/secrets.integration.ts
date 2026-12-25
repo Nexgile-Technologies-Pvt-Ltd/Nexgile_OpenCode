@@ -294,7 +294,10 @@ test('S1 ten runs meet ten kinds of errors that repeat the secret: it is in no t
   // the same search finds what stood beside the secrets, so it looks in the right places
   const where = (word: string) => [...places].filter(([, text]) => text.includes(word)).map(([place]) => place.split(' ').slice(0, 2).join(' '))
   for (const how of ['in_a_field', 'large']) expect(where(wordOf(how))).toEqual(expect.arrayContaining(['answer runs.events', 'answer runs.export', 'collector /in/v1/traces', 'model']))
-  expect(where(wordOf('as_json'))).toEqual(expect.arrayContaining(['answer runs.events', 'stream of', 'model']))
+  expect(where(wordOf('as_json'))).toEqual(expect.arrayContaining(['answer runs.events', 'model']))
+  // what a system said about an action is content of the case: the stream tells that an action failed, and not in which words
+  expect(where(wordOf('as_json'))).not.toContain('stream of')
+  expect(where(runs[HOW.indexOf('as_json')]!)).toContain('stream of')
   expect(where(wordOf('large')).filter((place) => place.startsWith('objects')).length).toBeGreaterThan(0)
   expect(where(wordOf('as_json'))).toEqual(expect.arrayContaining(['table public.action_attempts', 'table agent_engine_dbos.operation_outputs']))
   for (const core of Object.values(CORES)) expect(found(`x ${Buffer.from(`Bearer ${core}`).toString('base64')}`)).toHaveLength(1)

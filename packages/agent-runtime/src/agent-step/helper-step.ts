@@ -4,7 +4,7 @@
  * the agent that asked, whatever stands in it, and a helper that fails is an answer too and not the end of the case.
  */
 import type { ObjectData } from '@nexgile/agent-spec/schema'
-import type { Actor, JsonObject, Problem, RunEvent } from '../contracts/index.ts'
+import { type Actor, type JsonObject, type Problem, recordedProblem, type RunEvent } from '../contracts/index.ts'
 import type { SharedBudget } from './budget.ts'
 import { markAsData, shorten } from './data-text.ts'
 import type { SameQuestions } from './same-questions.ts'
@@ -64,7 +64,7 @@ export async function refuseHelper({ request, services }: Pick<Asking, 'request'
   const isObject = typeof input === 'object' && input !== null && !Array.isArray(input)
   const asked: RunEvent = { type: 'helper.asked', v: 1, step: key, helper: agentId, input: isObject ? (input as JsonObject) : {}, handsOver: [] }
   const problem = { code: 'bad_input', message: 'What it was given did not have the shape that the helper takes.' }
-  const ended: RunEvent = { type: 'step.finished', v: 1, step: key, result: 'failed', output: null, problem, observationIds: [] }
+  const ended: RunEvent = { type: 'step.finished', v: 2, step: key, result: 'failed', output: null, problem: recordedProblem(problem), observationIds: [] }
   const lead: Actor = { kind: 'agent', id: agent.id }
   await ctx.step(
     `${key}@refused`,
@@ -88,7 +88,7 @@ export async function askHelper(asking: Asking, { helper, key, input, observatio
   const lead: Actor = { kind: 'agent', id: agent.id }
   const own: Actor = { ...lead, id: agentId, calledBy: agent.id }
   const write = async (retries: number, actor: Actor, event: RunEvent) => void (await record.append({ scope, eventKey: keyOf(event, key, retries), actor, event }))
-  const ends = (problem: Problem, observationIds: string[]): RunEvent => ({ type: 'step.finished', v: 1, step: key, result: 'failed', output: null, problem, observationIds })
+  const ends = (problem: Problem, observationIds: string[]): RunEvent => ({ type: 'step.finished', v: 2, step: key, result: 'failed', output: null, problem: recordedProblem(problem), observationIds })
 
   const begun = await ctx.step(
     `${key}@asked`,
@@ -117,7 +117,7 @@ export async function askHelper(asking: Asking, { helper, key, input, observatio
     async () => {
       if (handsOver.length > 0) await rights.takeBack(scope, key)
       const { observationIds: seen } = result
-      await write(begun.retries, own, result.kind === 'done' ? { type: 'step.finished', v: 1, step: key, result: 'done', output: result.output, problem: null, observationIds: seen } : ends({ code: result.code, message: result.message }, seen))
+      await write(begun.retries, own, result.kind === 'done' ? { type: 'step.finished', v: 2, step: key, result: 'done', output: result.output, problem: null, observationIds: seen } : ends({ code: result.code, message: result.message }, seen))
       return null
     },
     RECORD_OPTIONS,

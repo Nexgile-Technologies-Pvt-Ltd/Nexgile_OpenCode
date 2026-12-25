@@ -25,7 +25,7 @@
 import { evaluate, evaluateCondition, evaluateTemplate, type ExprValues } from '@nexgile/agent-spec/expr'
 import { durationMs, holdsOn, sentData } from '@nexgile/agent-spec/schema'
 import {
-  type ActionGateway, type ActionRequest, type ActionResult, type Actor, type Approval, type ApprovalRequest, type Change, type Claim, type Comparison, type ContentAnswer, isUndoKey, type Json, type JsonObject, type LimitUse, notJson, type Principal, type Refusal, type RunScope, type Stop, undoKey,
+  type ActionGateway, type ActionRequest, type ActionResult, type Actor, type Approval, type ApprovalRequest, type Change, type Claim, type Comparison, type ContentAnswer, isUndoKey, type Json, type JsonObject, type LimitUse, notJson, type Principal, recordedProblem, type Refusal, type RunScope, type Stop, undoKey,
 } from '../contracts/index.ts'
 import { NO_PERSON_ACCESS, VERSION_CHANGED } from '../connectors/failure.ts'
 import { type AttemptTools, carryOut, compareAmounts, inputDigest, isUsableKey, type LedgerAttempt, resolveAttempt, windowOf } from '../ledger/index.ts'
@@ -302,8 +302,8 @@ export class Gateway implements ActionGateway {
       // it ended between our look and the call
       if (seen.code === NO_PERSON_ACCESS) throw new AccessMissing(p.accounts.get(tool.connection.name)!, request.forPerson!)
       const said = { code: seen.code, message: seen.message }
-      if (seen.kind === 'refused') return this.end(p, 'refused', { type: 'action.refused', v: 1, requestKey, problem: said }, { kind: 'refused', ...said })
-      return this.end(p, 'failed', { type: 'action.failed', v: 1, requestKey, attemptId: null, problem: said, saw: null }, { kind: 'failed', ...said })
+      if (seen.kind === 'refused') return this.end(p, 'refused', { type: 'action.refused', v: 2, requestKey, problem: recordedProblem(said), allowedBy: [] }, { kind: 'refused', ...said })
+      return this.end(p, 'failed', { type: 'action.failed', v: 2, requestKey, attemptId: null, problem: recordedProblem(said), saw: null, allowedBy: [] }, { kind: 'failed', ...said })
     }
     if (!seen.shown) throw new Refused('content', 'A check of the content refuses the answer of the system, so it cannot be shown.')
     const output = seen.shown.value
@@ -873,7 +873,7 @@ export class Gateway implements ActionGateway {
     const { request } = asked
     try {
       await this.noteAsked(asked)
-      await this.parts.record.append({ scope: request.scope, eventKey: `${request.requestKey}/refused/${refused.code}`, actor: asked.by, event: { type: 'action.refused', v: 1, requestKey: request.requestKey, problem: refused.problem } })
+      await this.parts.record.append({ scope: request.scope, eventKey: `${request.requestKey}/refused/${refused.code}`, actor: asked.by, event: { type: 'action.refused', v: 2, requestKey: request.requestKey, problem: recordedProblem(refused.problem), allowedBy: [] } })
     } catch (failed) {
       this.parts.log.warn('refusal_not_written', { tool: request.tool.id, code: refused.code, problem: errorName(failed) })
     }

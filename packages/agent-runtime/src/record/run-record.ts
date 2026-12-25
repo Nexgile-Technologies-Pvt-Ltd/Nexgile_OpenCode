@@ -7,11 +7,11 @@
  * write an action and its event together or not at all. `append` does both for everybody else.
  */
 
-import type { Actor, Clock, Json, JsonObject, KeptEvent, RunEvent, RunRecord, RunScope } from '../contracts/index.ts'
+import type { Actor, Clock, JsonObject, KeptEvent, RunEvent, RunRecord, RunScope } from '../contracts/index.ts'
 import { appendRunEvent, type AreaTx, getCaseKey, getRun, holdRunRecord, type Kept, listRunEvents, type RunEventRow, setCaseKey, type Store } from '../store/index.ts'
 import { newCaseKey, type RuntimeKeys, unwrapCaseKey, wrapCaseKey } from './case-keys.ts'
 import { digestOf, jsonDigest, runEventDigest } from './digest.ts'
-import { checkEvent, emptyPersonal, personalFieldsOf } from './event-schemas.ts'
+import { checkEvent, joinPersonal, personalFieldsOf, splitPersonal } from './event-schemas.ts'
 import { hideSecrets } from './hide-secrets.ts'
 import { closePrivate, openPrivate } from './private-part.ts'
 
@@ -125,13 +125,9 @@ export class StoredRunRecord implements RunRecord {
       throw new NotRecorded(`The name of an event is a text of 1 to ${MAX_KEY_BYTES} bytes`)
     }
     const event = checkEvent(hideSecrets(input.event as unknown as JsonObject) as unknown as RunEvent)
-    const personal = personalFieldsOf(event.type, event.v)
-    const details: JsonObject = {}
-    const hidden: JsonObject = {}
-    for (const [field, value] of Object.entries(event)) (personal.includes(field) ? hidden : details)[field] = value as Json
-
+    const { clear: details, personal: hidden } = splitPersonal(event)
     // Without a key the personal data of the case was deleted. Nothing new is kept then.
-    const key = personal.length > 0 ? await caseKey() : null
+    const key = personalFieldsOf(event.type, event.v).length > 0 ? await caseKey() : null
     return {
       input: { ...input, event },
       details: await store.keep(scope.areaId, `records/${scope.runId}`, details),
@@ -164,14 +160,14 @@ export async function openRow(store: Pick<Store, 'load' | 'objects'>, scope: Omi
   const details = row.details ? ((await store.load(scope.areaId, row.details)) as JsonObject) : {}
   const hasPersonal = personalFieldsOf(row.type, row.v).length > 0
   const isDeleted = hasPersonal && !(caseKey && row.private)
-  const personal = caseKey && row.private ? await openPrivate(store.objects, scope, row.key, caseKey, row.private) : emptyPersonal(row.type, row.v)
+  const personal = caseKey && row.private ? await openPrivate(store.objects, scope, row.key, caseKey, row.private) : null
   return {
     ...scope,
     releaseDigest: row.releaseDigest,
     number: row.number,
     at: row.at.toISOString(),
     actor: row.actor,
-    event: checkEvent({ ...details, ...personal } as { type: string; v: number }),
+    event: joinPersonal(details, personal),
     previousDigest: row.previousDigest,
     digest: row.digest,
     ...(isDeleted ? { personalDataDeleted: true as const } : {}),

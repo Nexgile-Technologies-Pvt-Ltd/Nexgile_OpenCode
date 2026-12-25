@@ -1,11 +1,12 @@
 /** The forms of the events (RTM-8): each has a schema, what was stored once can be read for ever, and what is personal or secret is known. */
 import { describe, expect, test } from 'bun:test'
+import { Glob } from 'bun'
 import { join } from 'node:path'
 import { RUN_EVENTS, type Json, type JsonObject, type RunEvent } from '../../contracts/index.ts'
 import type { RunEventRow, Store } from '../../store/index.ts'
 import { CannotDecrypt, decrypt, encrypt, newCaseKey, readRuntimeKeys, unwrapCaseKey, wrapCaseKey } from '../case-keys.ts'
 import { areaEventDigest, digestOf, jsonDigest, runEventDigest, type RunEventFacts } from '../digest.ts'
-import { BadEvent, checkEvent, emptyPersonal, EVENT_FORMS, personalFieldsOf, withoutPersonal } from '../event-schemas.ts'
+import { BadEvent, checkEvent, EVENT_FORMS, joinPersonal, personalFieldsOf, splitPersonal, withoutPersonal } from '../event-schemas.ts'
 import { hideSecrets } from '../hide-secrets.ts'
 import { openRow } from '../run-record.ts'
 import { EXAMPLES } from './examples.ts'
@@ -38,6 +39,27 @@ describe('what was stored stays readable', () => {
     expect(stored.events.map(nameOf).sort()).toEqual(forms.sort())
   })
 
+  test('the Runtime writes only the newest version of each', async () => {
+    const src = join(import.meta.dir, '../..')
+    const old: string[] = []
+    let seen = 0
+    for (const folder of [src, join(src, '../../../apps/agent-runtime/src')]) {
+      for await (const file of new Glob('**/*.ts').scan(folder)) {
+        const path = file.replaceAll('\\', '/')
+        // the forms themselves name every version
+        if (path.includes('__tests__/') || path === 'contracts/events.ts' || path === 'record/event-schemas.ts') continue
+        for (const [, type, v] of (await Bun.file(join(folder, file)).text()).matchAll(/type: '([a-z._]+)',\s*v: (\d+)/g)) {
+          const versions = (RUN_EVENTS as Record<string, readonly number[]>)[type!]
+          if (!versions) continue
+          seen++
+          if (Number(v) !== versions.at(-1)) old.push(`${path}: ${type} v${v}`)
+        }
+      }
+    }
+    expect(old).toEqual([])
+    expect(seen).toBeGreaterThan(30)
+  })
+
   for (const event of stored.events) {
     test(`${nameOf(event)} opens as it was written, and its digest is the same`, async () => {
       const caseKey = unwrapCaseKey(storedKeys(), STORED_SCOPE, Buffer.from(stored.wrappedCaseKey, 'base64'))
@@ -55,7 +77,7 @@ describe('what was stored stays readable', () => {
     for (const event of stored.events) {
       const opened = await openRow(noStore, STORED_SCOPE, rowOf(event), null)
       expect(JSON.stringify(opened)).not.toContain('Ada Example')
-      expect(Object.fromEntries(Object.entries(opened.event).filter(([field]) => !personalFieldsOf(event.type, event.v).includes(field)))).toEqual(event.details as object)
+      expect(splitPersonal(opened.event).clear).toEqual(event.details as JsonObject)
       expect(opened.personalDataDeleted).toBe(event.private ? true : undefined)
       expect(JSON.stringify(event)).not.toContain('Ada Example')
     }
@@ -107,9 +129,40 @@ describe('the form of an event', () => {
     expect(bad({ type: 'action.asked', v: 'constructor' })).toContain('does not know')
   })
 
-  test('the empty form of the personal fields is allowed by the form', () => {
-    for (const example of EXAMPLES) expect(bad({ ...example, ...emptyPersonal(example.type, example.v) })).toBe('it was taken')
-    expect(emptyPersonal('approval.decided', 1)).toEqual({ reason: null, decisions: [], saw: '' })
+  test('the two halves of an event are the whole one again, and the one that stays has nothing of the other', () => {
+    for (const example of EXAMPLES) {
+      const { clear, personal } = splitPersonal(example)
+      expect(joinPersonal(clear, personal)).toEqual(example)
+      expect(Object.keys(personal).every((name) => personalFieldsOf(example.type, example.v).includes(name))).toBe(true)
+      expect(JSON.stringify(clear)).not.toContain('Ada Example')
+    }
+    const failed = { type: 'run.finished', v: 2, result: 'failed', output: null, problem: { code: 'no_answer', by: 'system', message: 'Ada Example is unknown', details: { by: 'system', name: 'Ada Example' } }, costUsd: '0' } as const
+    expect(splitPersonal(failed)).toEqual({ clear: { type: 'run.finished', v: 2, result: 'failed', problem: { code: 'no_answer', by: 'system' }, costUsd: '0' }, personal: { output: null, 'problem.message': 'Ada Example is unknown', 'problem.details': { by: 'system', name: 'Ada Example' } } })
+    expect(splitPersonal({ ...failed, result: 'done', problem: null }).personal).toEqual({ output: null })
+  })
+
+  test('an event whose personal data was deleted has the emptiest value in each field that its form allows', () => {
+    expect(joinPersonal({ type: 'approval.decided', v: 1, approvalId: 'a', requestKey: 'r', result: 'given', people: ['p'], askedBy: 'rule' }, null)).toMatchObject({ reason: null, decisions: [], saw: '' })
+    // the words are there and empty, and the details are not
+    expect(joinPersonal({ type: 'action.refused', v: 2, requestKey: 'r', problem: { code: 'no', by: 'system' }, allowedBy: [] }, null)).toEqual({ type: 'action.refused', v: 2, requestKey: 'r', problem: { code: 'no', by: 'system', message: '' }, allowedBy: [] })
+    expect(joinPersonal({ type: 'run.finished', v: 2, result: 'done', problem: null, costUsd: '0' }, null)).toEqual({ type: 'run.finished', v: 2, result: 'done', output: null, problem: null, costUsd: '0' })
+  })
+
+  test('in the newest version of each event, no field takes a text of any length or any value and is not marked', () => {
+    // names, codes and places are shorter than this, and what a person or a system says is not
+    const LONG = 'x'.repeat(5_000)
+    const open: string[] = []
+    for (const [type, versions] of Object.entries(EVENT_FORMS)) {
+      const v = Math.max(...Object.keys(versions).map(Number))
+      const example = EXAMPLES.find((event) => event.type === type && event.v === v)!
+      const walk = (value: Json, path: string[], put: (value: Json) => RunEvent): void => {
+        for (const wrong of [LONG, { any: LONG }]) if (bad(put(wrong)) === 'it was taken' && JSON.stringify(splitPersonal(put(wrong)).clear).includes(LONG)) open.push(`${type} v${v}: ${path.join('.')}`)
+        if (value !== null && typeof value === 'object') for (const [name, inner] of Object.entries(value)) walk(inner, [...path, name], (next) => put(Array.isArray(value) ? value.map((one, i) => (String(i) === name ? next : one)) : { ...value, [name]: next }))
+      }
+      for (const [field, value] of Object.entries(example)) walk(value as Json, [field], (next) => ({ ...example, [field]: next }) as unknown as RunEvent)
+    }
+    // the gateway writes the notes itself, and they never quote an answer (docs/agents/gateway.md)
+    expect([...new Set(open)]).toEqual(['action.done v2: notes.0'])
   })
 
   test('without what is personal, an event has its form and none of the values, and the rest is as it was', () => {
@@ -117,17 +170,13 @@ describe('the form of an event', () => {
       const without = withoutPersonal(example)
       expect(bad(without)).toBe('it was taken')
       expect(JSON.stringify(without)).not.toContain('Ada Example')
-      const kept = Object.entries(example).filter(([field]) => !personalFieldsOf(example.type, example.v).includes(field))
-      expect(without).toMatchObject(Object.fromEntries(kept))
+      expect(splitPersonal(without).clear).toEqual(splitPersonal(example).clear)
     }
   })
 
   test('a field with the text of a person or of a system is marked as personal', () => {
     // what every example says about a person has to be in a marked field
-    for (const example of EXAMPLES) {
-      const open = Object.entries(example).filter(([field]) => !personalFieldsOf(example.type, example.v).includes(field))
-      expect([example.type, JSON.stringify(open).includes('Ada Example')]).toEqual([example.type, false])
-    }
+    for (const example of EXAMPLES) expect([example.type, JSON.stringify(splitPersonal(example).clear).includes('Ada Example')]).toEqual([example.type, false])
   })
 })
 

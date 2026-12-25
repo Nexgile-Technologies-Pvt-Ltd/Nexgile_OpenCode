@@ -35,6 +35,26 @@ export type RunEvent =
 
 export type RunEventType = RunEvent['type']
 
+/** Who stopped an action before it left, or said no to it. */
+export const PROBLEM_SAID_BY = ['gateway', 'system', 'stop'] as const
+
+/**
+ * A problem as the record has it. Its words and its details can quote what came in, or what a person typed: they are personal data of the case
+ * and go with it. The code, and who said it, stay.
+ */
+export interface RecordedProblem extends Problem {
+  by: (typeof PROBLEM_SAID_BY)[number] | null
+}
+
+export function recordedProblem(problem: Problem): RecordedProblem
+export function recordedProblem(problem: Problem | null): RecordedProblem | null
+export function recordedProblem(problem: Problem | null): RecordedProblem | null {
+  if (problem === null) return null
+  const { code, message, details } = problem
+  const said = typeof details === 'object' && details !== null && !Array.isArray(details) ? details.by : null
+  return { code, by: PROBLEM_SAID_BY.find((by) => by === said) ?? null, message, ...(details === undefined ? {} : { details }) }
+}
+
 interface RunStarted {
   type: 'run.started'
   v: 1
@@ -51,7 +71,7 @@ interface StepStarted {
   kind: string
 }
 
-interface StepFinished {
+interface StepFinished1 {
   type: 'step.finished'
   v: 1
   step: string
@@ -61,6 +81,13 @@ interface StepFinished {
   /** What the output rests on. */
   observationIds: string[]
 }
+
+interface StepFinished2 extends Omit<StepFinished1, 'v' | 'problem'> {
+  v: 2
+  problem: RecordedProblem | null
+}
+
+type StepFinished = StepFinished1 | StepFinished2
 
 /**
  * A person let the step that ended a run have its attempts once more. It comes after `run.finished` with `failed`: the run goes on from
@@ -139,7 +166,7 @@ interface ActionDone1 {
   requestKey: string
   receipt: string
   output: Json
-  /** The policies that allowed it. */
+  /** The policies that allowed it, and the approval that was given for it. */
   allowedBy: string[]
   /** Filled in when a person said how an unknown attempt ended: what they saw, and where. */
   saw: string | null
@@ -151,7 +178,7 @@ interface ActionDone2 extends Omit<ActionDone1, 'v'> {
   notes: string[]
 }
 
-interface ActionRefused {
+interface ActionRefused1 {
   type: 'action.refused'
   v: 1
   requestKey: string
@@ -159,8 +186,17 @@ interface ActionRefused {
   problem: Problem
 }
 
+interface ActionRefused2 extends Omit<ActionRefused1, 'v' | 'problem'> {
+  v: 2
+  problem: RecordedProblem
+  /** As in `action.done`, when a system refused what it was sent. Empty: the gateway refused it, and nothing was sent. */
+  allowedBy: string[]
+}
+
+type ActionRefused = ActionRefused1 | ActionRefused2
+
 /** Proven: nothing happened. */
-interface ActionFailed {
+interface ActionFailed1 {
   type: 'action.failed'
   v: 1
   requestKey: string
@@ -170,14 +206,32 @@ interface ActionFailed {
   saw: string | null
 }
 
+interface ActionFailed2 extends Omit<ActionFailed1, 'v' | 'problem'> {
+  v: 2
+  problem: RecordedProblem
+  /** As in `action.done`. */
+  allowedBy: string[]
+}
+
+type ActionFailed = ActionFailed1 | ActionFailed2
+
 /** Nobody can say whether it happened. A later `action.done` or `action.failed` with the same `requestKey` says how it ended. */
-interface ActionUnknown {
+interface ActionUnknown1 {
   type: 'action.unknown'
   v: 1
   requestKey: string
   attemptId: string
   problem: Problem
 }
+
+interface ActionUnknown2 extends Omit<ActionUnknown1, 'v' | 'problem'> {
+  v: 2
+  problem: RecordedProblem
+  /** As in `action.done`. */
+  allowedBy: string[]
+}
+
+type ActionUnknown = ActionUnknown1 | ActionUnknown2
 
 /** A person looked what became of an attempt that nobody knows about, and could not tell. Nothing changes: the next person reads it. */
 interface ActionLookedFor {
@@ -192,7 +246,7 @@ interface ActionLookedFor {
   words: string
 }
 
-interface ApprovalAsked {
+interface ApprovalAsked1 {
   type: 'approval.asked'
   v: 1
   approvalId: string
@@ -204,6 +258,13 @@ interface ApprovalAsked {
   deadline: Time
   askedBy: string
 }
+
+/** The digest is made from the input of the action, so whoever has it can try values until one fits. Now it goes with the personal data of the case. */
+interface ApprovalAsked2 extends Omit<ApprovalAsked1, 'v'> {
+  v: 2
+}
+
+type ApprovalAsked = ApprovalAsked1 | ApprovalAsked2
 
 interface ApprovalDecided {
   type: 'approval.decided'
@@ -277,7 +338,7 @@ interface RunContinued {
   reason: string
 }
 
-interface RunFinished {
+interface RunFinished1 {
   type: 'run.finished'
   v: 1
   /** `overdue`: the deadline of the workflow came first. */
@@ -287,6 +348,13 @@ interface RunFinished {
   costUsd: Decimal
 }
 
+interface RunFinished2 extends Omit<RunFinished1, 'v' | 'problem'> {
+  v: 2
+  problem: RecordedProblem | null
+}
+
+type RunFinished = RunFinished1 | RunFinished2
+
 /**
  * Every type with the versions that can be read, the newest last. The compiler fails when a type of the union is missing here, so a new type
  * cannot be forgotten by those who go through this list.
@@ -294,25 +362,25 @@ interface RunFinished {
 export const RUN_EVENTS = {
   'run.started': [1],
   'step.started': [1],
-  'step.finished': [1],
+  'step.finished': [1, 2],
   'step.retried': [1],
   'helper.asked': [1],
   'rule.decided': [1],
   'model.called': [1],
   'action.asked': [1],
   'action.done': [1, 2],
-  'action.refused': [1],
-  'action.failed': [1],
-  'action.unknown': [1],
+  'action.refused': [1, 2],
+  'action.failed': [1, 2],
+  'action.unknown': [1, 2],
   'action.looked_for': [1],
-  'approval.asked': [1],
+  'approval.asked': [1, 2],
   'approval.decided': [1],
   'question.asked': [1],
   'question.answered': [1],
   'content.checked': [1],
   'run.stopped': [1],
   'run.continued': [1],
-  'run.finished': [1],
+  'run.finished': [1, 2],
 } as const satisfies { [T in RunEventType]: ReadonlyArray<Extract<RunEvent, { type: T }>['v']> }
 
 /** The end of a `switch` over a union: it does not compile when a case is missing. */

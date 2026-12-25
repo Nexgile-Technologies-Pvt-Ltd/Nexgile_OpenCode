@@ -37,5 +37,5 @@ export {
   type RevealedValue,
 } from './content.ts'
 export type { ModelAnswer, ModelClient, ModelFailure, ModelMessage, ModelName, ModelRequest, ModelTool, ModelToolCall, ModelTry, ModelUsage } from './model.ts'
-export { neverEvent, RUN_EVENTS, type RunEvent, type RunEventType } from './events.ts'
+export { neverEvent, PROBLEM_SAID_BY, type RecordedProblem, recordedProblem, RUN_EVENTS, type RunEvent, type RunEventType } from './events.ts'
 export type { KeptEvent, RunRecord } from './record.ts'

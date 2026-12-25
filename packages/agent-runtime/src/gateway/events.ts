@@ -3,7 +3,7 @@
  * ledger in the transaction that changes the attempt (`attemptEvents`), so that one is never there without the other; the
  * end of a request without an attempt is written here.
  */
-import type { ActionRequest, Actor, Json, Problem, RunEvent, RunScope } from '../contracts/index.ts'
+import { type ActionRequest, type Actor, type Json, type Problem, recordedProblem, type RunEvent, type RunScope } from '../contracts/index.ts'
 import type { LedgerAttempt, LedgerOptions } from '../ledger/index.ts'
 import type { StoredRunRecord } from '../record/index.ts'
 import type { AttemptRow, Store } from '../store/index.ts'
@@ -56,15 +56,16 @@ export const stepOf = ({ agentId, requestKey }: Pick<ActionRequest, 'agentId' | 
 /** How an attempt ended, for the request with this key. Null while nobody knows. */
 export function endOf(requestKey: string, a: Pick<LedgerAttempt, 'attemptId' | 'state' | 'output' | 'notes' | 'problem' | 'settledBy'> & { note: Partial<AttemptNote> }): RunEvent | null {
   const problem = a.problem ?? { code: 'not_known', message: 'Nobody knows why.' }
+  const { allowedBy = [] } = a.note
   switch (a.state) {
     case 'done':
-      return { type: 'action.done', v: 2, requestKey, receipt: a.attemptId, output: a.output, allowedBy: a.note.allowedBy ?? [], saw: a.settledBy?.saw ?? (a.note.foundAfter === undefined ? null : FOUND), notes: a.notes }
+      return { type: 'action.done', v: 2, requestKey, receipt: a.attemptId, output: a.output, allowedBy, saw: a.settledBy?.saw ?? (a.note.foundAfter === undefined ? null : FOUND), notes: a.notes }
     case 'unknown':
-      return { type: 'action.unknown', v: 1, requestKey, attemptId: a.attemptId, problem }
+      return { type: 'action.unknown', v: 2, requestKey, attemptId: a.attemptId, problem: recordedProblem(problem), allowedBy }
     case 'failed':
       return saidBy(a.problem) === 'system'
-        ? { type: 'action.refused', v: 1, requestKey, problem }
-        : { type: 'action.failed', v: 1, requestKey, attemptId: a.attemptId, problem, saw: a.settledBy?.saw ?? null }
+        ? { type: 'action.refused', v: 2, requestKey, problem: recordedProblem(problem), allowedBy }
+        : { type: 'action.failed', v: 2, requestKey, attemptId: a.attemptId, problem: recordedProblem(problem), saw: a.settledBy?.saw ?? null, allowedBy }
     default:
       return null
   }
