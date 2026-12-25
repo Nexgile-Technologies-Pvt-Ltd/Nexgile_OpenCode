@@ -101,6 +101,14 @@ package with an agent also needs `models.yaml`, and one that reads or changes so
 
 The five folders in `ontology` are the business map. Another file, or a file in another folder, is an error.
 
+The files are YAML, saved as UTF-8, with one thing in each file. Comments are welcome: a program that changes a file changes
+only the lines that differ, and a comment goes with the field or the step below it. Some parts of YAML are refused, because
+they make a file hard to read or read it in a way that nobody meant:
+
+- `&name` and `*name`, tags such as `!!str`, lines with `%`, and a second document after `---`.
+- The same field twice in one group.
+- A number that YAML would change: `1.10`, `0123`, `1e3`. Put it in quotes when it is a text.
+
 ## Words that hold everywhere
 
 - **Ids** have small letters, digits and hyphens, at most 64: `book-refund`. **Names of fields** have letters, digits and
@@ -490,9 +498,9 @@ For `agent`, `read`, `rule`, `action`, `ask`, `choose`, `parallel`, `each`, `rep
 
 | Field | Needed | What stands there | Meaning |
 | --- | --- | --- | --- |
+| `action` | yes | text | A file in ontology/actions/. |
 | `retry` |  | fields | Trying again when it is proven that nothing has happened. Without it, there is one attempt. |
 | `on_failure` |  | `stop`, `continue` or fields | What happens when the action fails or nobody knows whether it happened. The check of the whole package asks for it. |
-| `action` | yes | text | A file in ontology/actions/. |
 
 **`kind: ask`**
 

@@ -115,16 +115,20 @@ const OnFailureSchema: z.ZodType<OnFailure> = z
   })
   .describe('What happens when this step fails: "stop", "continue", or steps of its own and then one of the two.')
 
-const head = {
+// The writer of files (src/files) puts new fields into this order: what the step is, then what it does, then what happens around it.
+const headFields = {
   id: IdSchema.describe('The name of this step, once in the workflow. Others use it in "${steps.<id>.output}".'),
   title: TitleSchema,
   description: DescriptionSchema.optional(),
+}
+const orderFields = {
   after: z.array(IdSchema).max(PACKAGE_LIMITS.steps).describe('The steps of the same list that must be finished before. Without it: the step that stands before this one. An empty list: none.').optional(),
   when: ExpressionSchema.describe('False: the step is skipped.').optional(),
 }
 const on_failure = OnFailureSchema.optional()
 const timeout = DurationSchema.describe('The longest time of one attempt.').optional()
-const working = { ...head, with: withSchema, retry: RetrySchema.describe('Trying again after a failure. Without it, there is one attempt.').optional(), timeout, on_failure }
+const head = <Kind extends StepKind>(kind: Kind) => ({ ...headFields, kind: z.literal(kind), ...orderFields })
+const working = { with: withSchema, retry: RetrySchema.describe('Trying again after a failure. Without it, there is one attempt.').optional(), timeout, on_failure }
 
 const branchList = <T extends z.ZodType<{ id: string }>>(branch: T) =>
   z.array(branch).min(1).max(PACKAGE_LIMITS.branches).superRefine((branches, ctx) => {
@@ -141,67 +145,67 @@ const giveUpAfterDeadline = (value: { deadline: string; give_up?: string }, ctx:
 }
 
 const STEP_SCHEMAS = [
-  z.strictObject({ kind: z.literal('agent'), ...working, agent: IdSchema.describe('A file in agents/.') }),
-  z.strictObject({ kind: z.literal('read'), ...working, read: IdSchema.describe('A file in ontology/reads/.') }),
-  z.strictObject({ kind: z.literal('rule'), ...head, with: withSchema, on_failure, rule: IdSchema.describe('A file in ontology/rules/.') }),
-  z.strictObject({ kind: z.literal('action'), ...working, retry: ActionRetrySchema.describe('Trying again when it is proven that nothing has happened. Without it, there is one attempt.').optional(), on_failure: OnFailureSchema.describe('What happens when the action fails or nobody knows whether it happened. The check of the whole package asks for it.').optional(), action: IdSchema.describe('A file in ontology/actions/.') }),
+  z.strictObject({ ...head('agent'), agent: IdSchema.describe('A file in agents/.'), ...working }),
+  z.strictObject({ ...head('read'), read: IdSchema.describe('A file in ontology/reads/.'), ...working }),
+  z.strictObject({ ...head('rule'), rule: IdSchema.describe('A file in ontology/rules/.'), with: withSchema, on_failure }),
+  z.strictObject({
+    ...head('action'),
+    action: IdSchema.describe('A file in ontology/actions/.'),
+    ...working,
+    retry: ActionRetrySchema.describe('Trying again when it is proven that nothing has happened. Without it, there is one attempt.').optional(),
+    on_failure: OnFailureSchema.describe('What happens when the action fails or nobody knows whether it happened. The check of the whole package asks for it.').optional(),
+  }),
   z
     .strictObject({
-      kind: z.literal('ask'),
-      ...head,
-      on_failure,
+      ...head('ask'),
       to: RoleSchema.describe('Who is asked: "role:finance-lead".'),
       question: TemplateSchema.describe('What the person reads.'),
       form: FormSchema.describe('What the person fills in. The answers are the output of this step.'),
       deadline: AnswerTimeSchema.describe('After this time the stand-in is asked too.'),
       stand_in: RoleSchema.describe('Who is asked when nobody answered before the deadline.').optional(),
       give_up: AnswerTimeSchema.describe('After this time the step fails. Twice the deadline when nothing is written.').optional(),
+      on_failure,
     })
     .superRefine(giveUpAfterDeadline),
   z.strictObject({
-    kind: z.literal('choose'),
-    ...head,
-    on_failure,
+    ...head('choose'),
     branches: branchList(z.strictObject({ id: branchId, title: TitleSchema, when: ExpressionSchema.describe('True: this branch is taken.'), steps })).describe('The first branch whose "when" is true is taken.'),
     otherwise: z.strictObject({ title: TitleSchema.optional(), steps: z.union([steps, z.tuple([])]).describe('The steps inside, or an empty list.') }).describe('What happens when no branch fits. Write "steps: []" when nothing has to be done.').optional(),
+    on_failure,
   }),
   z.strictObject({
-    kind: z.literal('parallel'),
-    ...head,
-    on_failure,
+    ...head('parallel'),
     branches: branchList(z.strictObject({ id: branchId, title: TitleSchema, steps })).describe('All of them are done, side by side.'),
     at_once: z.int().min(1).max(PACKAGE_LIMITS.atOnce).describe('The most branches at the same time. All when nothing is written.').optional(),
+    on_failure,
   }),
   z.strictObject({
-    kind: z.literal('each'),
-    ...head,
-    on_failure,
+    ...head('each'),
     items: ExpressionSchema.describe('The list: "${steps.find.output.invoices}". Inside, "${item}" is one of them and "${index}" its place, from 0.'),
     at_once: z.int().min(1).max(PACKAGE_LIMITS.atOnce).describe('The most items at the same time. 1 does one after the other.'),
     max: z.int().min(1).max(100_000).describe('The most items. A longer list is an error, never a part of the work.'),
     steps,
     output: outputMap.describe('What each item gives: { refundId: "${steps.book.output.refundId}" }.').optional(),
+    on_failure,
   }),
   z.strictObject({
-    kind: z.literal('repeat'),
-    ...head,
-    on_failure,
+    ...head('repeat'),
     until: ExpressionSchema.describe('True: this was the last round.'),
     max: z.int().min(1).max(PACKAGE_LIMITS.rounds).describe('The most rounds. A loop without an end is not possible.'),
     steps,
     output: outputMap.describe('What the last round gives.').optional(),
+    on_failure,
   }),
   z
     .strictObject({
-      kind: z.literal('wait'),
-      ...head,
-      on_failure,
+      ...head('wait'),
       for: DurationSchema.describe('Wait this long: "2d".').optional(),
       until: ExpressionSchema.describe('Wait until this moment: "${steps.plan.output.date}".').optional(),
       event: IdSchema.describe('Wait for this event.').optional(),
       key: ExpressionSchema.describe('For an event: only the one with this key.').optional(),
       deadline: DurationSchema.describe('For an event: how long to wait. After it the step fails.').optional(),
       output: ObjectDataSchema.describe('For an event: what it brings.').optional(),
+      on_failure,
     })
     .superRefine((value, ctx) => {
       const given = (['for', 'until', 'event'] as const).filter((field) => value[field] !== undefined)
@@ -214,17 +218,16 @@ const STEP_SCHEMAS = [
       }
     }),
   z.strictObject({
-    kind: z.literal('code'),
-    ...working,
+    ...head('code'),
     connection: IdSchema.describe('A connection of the kind "worker" in connections.yaml.'),
     function: text({ max: PACKAGE_LIMITS.title, lines: 'one' }).describe('The name of a function that only reads or calculates. One that changes something is an action.'),
     version: text({ max: PACKAGE_LIMITS.title, lines: 'one' }).describe('The version of the function, in quotes.'),
     output: DataSchemaSchema.describe('The shape of what the function gives.'),
+    ...working,
   }),
-  z.strictObject({ kind: z.literal('workflow'), ...head, with: withSchema, on_failure, workflow: IdSchema.describe('Another file in workflows/.') }),
+  z.strictObject({ ...head('workflow'), workflow: IdSchema.describe('Another file in workflows/.'), with: withSchema, on_failure }),
   z.strictObject({
-    kind: z.literal('end'),
-    ...head,
+    ...head('end'),
     result: IdSchema.describe('How the case ended, in one word: "booked", "refused".'),
     state: z.enum(['done', 'failed']).describe('"done" when nothing is written. A refusal by a rule is done, not failed.').optional(),
     message: TemplateSchema.describe('A sentence for the person who reads the run.').optional(),
@@ -241,9 +244,11 @@ export const StepsSchema: z.ZodType<Step[]> = z.array(StepSchema).min(1).max(PAC
 
 // --- Triggers ---------------------------------------------------------------------------------------------------------------------------
 
-const triggerHead = {
+const triggerName = {
   id: IdSchema.describe('The name of this start.'),
   title: TitleSchema.optional(),
+}
+const triggerFields = {
   case_key: ExpressionSchema.describe('The key of the case for this start, when it is another one than in "case".').optional(),
   limit: z
     .strictObject({
@@ -253,6 +258,7 @@ const triggerHead = {
     .describe('Above it, starts wait in line.')
     .optional(),
 }
+const triggerHead = <Kind extends 'manual' | 'api' | 'event' | 'schedule'>(kind: Kind) => ({ ...triggerName, kind: z.literal(kind), ...triggerFields })
 
 const CRON_FIELD = /^(\*|[0-9A-Za-z]+(-[0-9A-Za-z]+)?)(\/[0-9]+)?(,(\*|[0-9A-Za-z]+(-[0-9A-Za-z]+)?)(\/[0-9]+)?)*$/
 const CRON_RANGES = [[0, 59], [0, 23], [1, 31], [1, 12], [0, 7]] as const
@@ -282,16 +288,14 @@ export const TriggerSchema = z
   .discriminatedUnion(
     'kind',
     [
-      z.strictObject({ kind: z.literal('manual'), ...triggerHead }),
-      z.strictObject({ kind: z.literal('api'), ...triggerHead }),
+      z.strictObject(triggerHead('manual')),
+      z.strictObject(triggerHead('api')),
       z.strictObject({
-        kind: z.literal('event'),
-        ...triggerHead,
+        ...triggerHead('event'),
         proof: z.enum(['signature', 'access_key']).describe('How the sender shows who it is: a signature over time and body, or an access key.'),
       }),
       z.strictObject({
-        kind: z.literal('schedule'),
-        ...triggerHead,
+        ...triggerHead('schedule'),
         cron: z
           .string()
           .superRefine((value, ctx) => {

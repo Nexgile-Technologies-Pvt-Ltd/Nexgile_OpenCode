@@ -121,6 +121,7 @@ describe('what is refused', () => {
   test('anchors, aliases, tags, directives and a second document', () => {
     const refused = (text: string) => onlyMessage(smallest({ 'agents/reader.yaml': text }))
     expect(refused('id: &x reader\n')).toContain('"&x" gives a name to this part')
+    expect(readPackage(smallest({ 'agents/reader.yaml': 'id: &x reader\ntitle: *x\n' })).problems.map(({ message }) => message)).toEqual([expect.stringContaining('"&x"'), expect.stringContaining('"*x" stands for another part')])
     expect(refused('id: !!str reader\n')).toContain('"!!str" is not possible')
     expect(refused('id: !run reader\n')).toContain('"!run" is not possible')
     expect(refused('%YAML 1.1\n---\nid: yes\n')).toContain('Lines with "%"')

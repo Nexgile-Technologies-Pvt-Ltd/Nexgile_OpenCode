@@ -10,20 +10,22 @@ import { PACKAGE_LIMITS } from './limits.ts'
 import { FieldNameSchema, text } from './text.ts'
 import { DateSchema, DecimalSchema, isRealDate } from './values.ts'
 
-const head = {
+const name = {
   id: FieldNameSchema.describe('The name of the answer in the output of this step.'),
   label: text({ max: PACKAGE_LIMITS.title, lines: 'one' }).describe('What stands above the field.'),
+}
+const rest = {
   help: text({ max: PACKAGE_LIMITS.reason }).describe('A sentence below the field.').optional(),
   required: z.boolean().describe('The person has to fill it in. False when nothing is written.').optional(),
 }
+const head = <Kind extends 'choice' | 'number' | 'date' | 'text' | 'file'>(kind: Kind) => ({ ...name, kind: z.literal(kind), ...rest })
 
 export const FormFieldSchema = z
   .discriminatedUnion(
     'kind',
     [
       z.strictObject({
-        kind: z.literal('choice'),
-        ...head,
+        ...head('choice'),
         options: z
           .array(z.strictObject({ value: text({ max: PACKAGE_LIMITS.title, lines: 'one' }).describe('What the output says when it is chosen.'), label: text({ max: PACKAGE_LIMITS.title, lines: 'one' }).describe('What the person reads.') }))
           .min(1)
@@ -37,12 +39,11 @@ export const FormFieldSchema = z
           })
           .describe('What the person can choose.'),
       }),
-      z.strictObject({ kind: z.literal('number'), ...head, min: DecimalSchema.describe('The smallest number, in quotes.').optional(), max: DecimalSchema.describe('The largest number, in quotes.').optional() }),
-      z.strictObject({ kind: z.literal('date'), ...head, min: DateSchema.describe('The first possible day.').optional(), max: DateSchema.describe('The last possible day.').optional() }),
-      z.strictObject({ kind: z.literal('text'), ...head, max_length: z.int().min(1).max(PACKAGE_LIMITS.template).describe('The most characters.').optional() }),
+      z.strictObject({ ...head('number'), min: DecimalSchema.describe('The smallest number, in quotes.').optional(), max: DecimalSchema.describe('The largest number, in quotes.').optional() }),
+      z.strictObject({ ...head('date'), min: DateSchema.describe('The first possible day.').optional(), max: DateSchema.describe('The last possible day.').optional() }),
+      z.strictObject({ ...head('text'), max_length: z.int().min(1).max(PACKAGE_LIMITS.template).describe('The most characters.').optional() }),
       z.strictObject({
-        kind: z.literal('file'),
-        ...head,
+        ...head('file'),
         max_bytes: z.int().min(1).max(PACKAGE_LIMITS.answerFileBytes).describe('The largest file, in bytes.').optional(),
         types: z
           .array(z.string().regex(/^[a-z0-9.+-]{1,60}\/[a-z0-9.+*-]{1,80}$/, { error: 'Write a kind of file as its media type, such as "application/pdf" or "image/*".' }))

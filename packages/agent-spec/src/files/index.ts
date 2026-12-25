@@ -3,7 +3,16 @@
  *
  *   const read = readPackage(files)
  *   if (!read.ok) for (const { file, line, column, message } of read.problems) ...
+ *
+ *   const model = structuredClone(read.package.model)
+ *   model.actions['book-refund'].limit.max = '2000.00'
+ *   const written = writePackage(model, read.package)   // written.changed: ['ontology/actions/book-refund.yaml'], one line is different
  */
+export { editYaml } from './edit.ts'
+export { MIGRATIONS, migratePackage } from './migrate.ts'
+export type { MigrateResult, Migration } from './migrate.ts'
 export { pathProblem, samePaths } from './paths.ts'
 export { placeIn, readPackage } from './read.ts'
 export type { FileProblem, OpenPackage, PackageFiles, PackageModel, ReadResult } from './read.ts'
+export { writePackage } from './write.ts'
+export type { WriteResult } from './write.ts'

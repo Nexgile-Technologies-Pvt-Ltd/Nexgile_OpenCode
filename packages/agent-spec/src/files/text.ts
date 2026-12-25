@@ -68,7 +68,7 @@ function withMixedEnds(text: string, before: string, ends: ('\n' | '\r\n')[]): s
     if (index === lines.length - 1) return
     if (index < head) last = ends[index]!
     else if (index >= lines.length - tail) last = ends[old.length - (lines.length - index)] ?? last
-    else last = middle.get(line) ?? last
+    else last = (lines.length === old.length ? ends[index] : middle.get(line)) ?? last
     written += last
   })
   return written

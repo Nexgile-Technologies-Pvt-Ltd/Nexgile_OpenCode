@@ -1,0 +1,115 @@
+/** From a package back to files. A file whose value did not change is given back byte for byte, in another one only the changed lines differ. */
+import { PACKAGE_LIMITS, PACKAGE_PARTS, PART_NAMES, filePath, idProblem, readPart, type PartName } from '../schema/index.ts'
+import { editYaml, same } from './edit.ts'
+import { freshBlock } from './fresh.ts'
+import type { Schema } from './order.ts'
+import { contentOf, splitMarkdown, type FileProblem, type OpenPackage, type PackageFiles, type PackageModel } from './read.ts'
+import { decode, encode, type TextFile } from './text.ts'
+
+export type WriteResult =
+  | { ok: true; files: Map<string, Uint8Array>; /** The paths that are new or have other bytes. */ changed: string[]; removed: string[] }
+  | { ok: false; problems: FileProblem[] }
+
+type Values = Map<string, { part: PartName; id: string | undefined; value: unknown }>
+
+function valuesOf(model: PackageModel): Values {
+  const values: Values = new Map()
+  for (const part of PART_NAMES) {
+    if (PACKAGE_PARTS[part].after === undefined) {
+      if (model[part] !== undefined) values.set(filePath(part), { part, id: undefined, value: model[part] })
+    } else {
+      for (const [id, value] of Object.entries(model[part] ?? {})) if (value !== undefined) values.set(filePath(part, id), { part, id, value })
+    }
+  }
+  return values
+}
+
+const nameField = (part: PartName) => (part === 'skills' ? 'name' : 'id')
+const unnamed = (part: PartName, value: unknown) => (typeof value === 'object' && value !== null ? { ...value, [nameField(part)]: undefined } : value)
+
+/** The text of a file that says `value`: a changed copy of `before`, or a new one. */
+function textFor(part: PartName, value: unknown, before: string | undefined): string {
+  const { format, schema } = PACKAGE_PARTS[part]
+  const lines = (text: string) => text.replaceAll('\r\n', '\n')
+  if (format === 'text') return lines(value as string)
+  const yaml = schema as Schema
+  if (format === 'yaml') return before === undefined ? `${freshBlock(value, yaml, 0)}\n` : editYaml(before, value, yaml)
+  const { body, ...head } = value as { body: string }
+  const parts = before === undefined ? null : splitMarkdown(before)
+  if (before === undefined || parts === null) return `---\n${freshBlock(head, yaml, 0)}\n---\n\n${lines(body)}`
+  return before.slice(0, parts.headStart) + editYaml(parts.head, head, yaml) + before.slice(parts.headStart + parts.head.length, parts.bodyStart) + lines(body)
+}
+
+/**
+ * The files of a package after a change. `before` is what `readPackage` gave, and `model` a changed copy of its model; without `before`
+ * all files are new.
+ *
+ * Every changed value is checked first: what this version does not know is never written. A file that could not be read is given back as
+ * it is, and nothing is written over it.
+ */
+export function writePackage(model: PackageModel, before?: OpenPackage): WriteResult {
+  const problems: FileProblem[] = []
+  for (const [name, value] of Object.entries(model)) {
+    if (value === undefined) continue
+    if (!Object.hasOwn(PACKAGE_PARTS, name)) problems.push({ file: '', path: [name], code: 'unknown_field', message: `A package has no part "${name}".` })
+    else if (PACKAGE_PARTS[name as PartName].after !== undefined && (typeof value !== 'object' || value === null || Array.isArray(value))) problems.push({ file: '', path: [name], code: 'wrong_type', message: `"${name}" holds the files of one kind by their ids.` })
+  }
+  if (problems.length > 0) return { ok: false, problems }
+
+  const next = valuesOf(model)
+  const old = before ? valuesOf(before.model) : (new Map() as Values)
+  const removed = [...old.keys()].filter((path) => !next.has(path))
+  const files = new Map<string, Uint8Array>()
+  const written = new Map<string, Uint8Array>()
+  for (const [path, bytes] of before?.files ?? []) if (before!.broken.has(path)) files.set(path, bytes)
+  if (model.manifest === undefined && !files.has(filePath('manifest'))) problems.push({ file: filePath('manifest'), path: [], code: 'missing', message: 'A package has a head. Give the model a "manifest".' })
+
+  for (const [path, { part, id, value }] of next) {
+    const known = old.get(path)
+    if (known && (known.value === value || same(known.value, value))) {
+      files.set(path, before!.files.get(path)!)
+      continue
+    }
+    const refuse = (code: FileProblem['code'], message: string, at: FileProblem['path'] = []) => problems.push({ file: path, path: at, code, message })
+    if (before?.broken.has(path)) {
+      refuse('wrong_value', 'This file has a mistake that has to be repaired first. It is not written over.')
+      continue
+    }
+    const wrongId = id === undefined ? null : idProblem(id)
+    if (wrongId) {
+      refuse('wrong_value', wrongId)
+      continue
+    }
+    const read = readPart(PACKAGE_PARTS[part].schema, value)
+    if (!read.ok) {
+      problems.push(...read.problems.map((problem) => ({ ...problem, file: path })))
+      continue
+    }
+    const inside = (value as Record<string, unknown>)[nameField(part)]
+    if (id !== undefined && PACKAGE_PARTS[part].format !== 'text' && inside !== id) {
+      refuse('wrong_value', `This is "${String(inside)}", but the file is called "${id}". Both have to be the same.`, [nameField(part)])
+      continue
+    }
+    // A thing with a new id is a new file. It keeps the comments of the old one when nothing else in it has changed.
+    const source = known ? path : removed.find((other) => old.get(other)!.part === part && PACKAGE_PARTS[part].format !== 'text' && same(unnamed(part, old.get(other)!.value), unnamed(part, value)))
+    const decoded = source === undefined ? undefined : decode(before!.files.get(source)!)
+    const file: TextFile | undefined = decoded?.ok ? decoded.file : undefined
+    const text = textFor(part, value, file?.text)
+    const content = contentOf(PACKAGE_PARTS[part].format, text)
+    if ('message' in content || !same(content.value, part === 'policies' ? (value as string).replaceAll('\r\n', '\n') : value)) throw new Error(`${path} would not say what it should.`)
+    const bytes = encode(text, file)
+    if (bytes.byteLength > PACKAGE_LIMITS.fileBytes) refuse('too_large', `A file has at most ${PACKAGE_LIMITS.fileBytes} bytes (1 MB). This one would have ${bytes.byteLength}.`)
+    files.set(path, bytes)
+    written.set(path, bytes)
+  }
+  if (problems.length > 0) return { ok: false, problems }
+  return { ok: true, files: inOrder(files, before?.files), changed: [...written.keys()], removed }
+}
+
+/** The files in the order they had, and the new ones after them. */
+function inOrder(files: Map<string, Uint8Array>, before?: PackageFiles): Map<string, Uint8Array> {
+  const sorted = new Map<string, Uint8Array>()
+  for (const path of before?.keys() ?? []) if (files.has(path)) sorted.set(path, files.get(path)!)
+  for (const [path, bytes] of files) sorted.set(path, bytes)
+  return sorted
+}
