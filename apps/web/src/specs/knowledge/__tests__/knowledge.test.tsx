@@ -19,7 +19,7 @@ import { ProjectFrame } from '../../components/ProjectFrame'
 import { en, project, render, textOf } from '../../__tests__/fixtures'
 import { orgSettingsRegistry } from '../../../settings/pages/index'
 import { askedName, DescriptionForm, FileRow, LeftOutFiles, NamedFiles, NotChecked, PICK_KEYS, SearchHits, StatusBadge, type FileRowProps } from '../KnowledgePanel'
-import { addedByWords, arrivals, canManageKnowledge, isImageFile, KNOWLEDGE_ACCEPT, knowledgeContentTypeOf, knowledgeDownloadPath, knowledgeProblem, originalHref, passageWords, readAgain, reasonWords, sizeWords, statusWords, stillWorking } from '../model'
+import { addedByWords, arrivals, canManageKnowledge, isImageFile, KNOWLEDGE_ACCEPT, knowledgeContentTypeOf, knowledgeDownloadPath, knowledgeProblem, originalHref, passageWords, readAgain, reasonWords, rereadEach, sizeWords, statusWords, stillWorking } from '../model'
 import { noteFileName } from '../KnowledgeNotePage'
 import { eventsProjectOf } from '../../editor/registries'
 import { KnowledgePreview, loadPreview, PREVIEW_TEXT_MAX_CHARS, PreviewBody, previewOffered, previewProblemOf, previewText } from '../KnowledgePreview'
@@ -151,6 +151,20 @@ describe('the rules and words', () => {
     expect(stillWorking([file(), file({ status: 'processing' })])).toBe(true)
     expect(stillWorking([file(), file({ status: 'failed' })])).toBe(false)
     expect([sizeWords(512, 'en'), sizeWords(1536, 'en'), sizeWords(3 * 1024 * 1024, 'en'), sizeWords(50 * 1024 * 1024, 'en')]).toEqual(['512 B', '1.5 KB', '3.0 MB', '50 MB'])
+  })
+
+  test('a file that was deleted while it was read in leaves the list, and is not asked for every 3 seconds without end', async () => {
+    const answers: Record<string, () => Promise<KnowledgeFile>> = {
+      a: async () => file({ id: 'a' }),
+      deleted: () => Promise.reject(new PlatformApiError({ status: 404, code: 'not_found', message: 'Not found.' })),
+      offline: () => Promise.reject(new TypeError('Failed to fetch')),
+      busy: () => Promise.reject(new PlatformApiError({ status: 429, code: 'rate_limited', message: 'Too many requests.' })),
+    }
+    const found = await rereadEach(['a', 'deleted', 'offline', 'busy'].map((id) => ({ id })), (id) => answers[id]!())
+    // what only could not be read now stays as it was, and is asked for again
+    expect({ changed: found.changed.map((f) => f.id), gone: found.gone }).toEqual({ changed: ['a'], gone: ['deleted'] })
+    const panel = readFileSync(new URL('../KnowledgePanel.tsx', import.meta.url), 'utf8')
+    expect(panel).toContain('merged(l.files, changed).filter((f) => !gone.includes(f.id))')
   })
 
   test('a file that arrives is read out once, whichever reading of the list brought its end', () => {

@@ -105,7 +105,7 @@ import { KNOWLEDGE_WITHDRAWALS_FLAG } from './withdrawn-model'
 import { KnowledgePreview, previewOffered } from './KnowledgePreview'
 import { OpenAtSource } from './OpenAtSource'
 import { ReadingNoteLine, readingNoteKeys, ReadingNotes } from './ReadingNotes'
-import { addedByWords, arrivals, canRetry, isImageFile, isLocked, KNOWLEDGE_ACCEPT, KNOWLEDGE_PAGE, KNOWLEDGE_POLL_MS, KNOWLEDGE_SCANS_POLL_MS, knowledgeDownloadPath, knowledgeProblem, passageWords, readAgain, readingWords, reasonWords, sizeWords, statusWords, stillReading, stillWorking, TONES, type KnowledgeScope, type StatusTone } from './model'
+import { addedByWords, arrivals, canRetry, isImageFile, isLocked, KNOWLEDGE_ACCEPT, KNOWLEDGE_PAGE, KNOWLEDGE_POLL_MS, KNOWLEDGE_SCANS_POLL_MS, knowledgeDownloadPath, knowledgeProblem, passageWords, readAgain, readingWords, reasonWords, rereadEach, sizeWords, statusWords, stillReading, stillWorking, TONES, type KnowledgeScope, type StatusTone } from './model'
 import { isBeingWrittenDown, KNOWLEDGE_RECORDINGS_FLAG, RECORDINGS_ACCEPT, recordingStatus, recordingTypeOf, recordingUploadProblem, refusedFileProblem, speakersProblem } from './recordings-model'
 import { RecordingsAgreedDialog } from './RecordingsAgreedDialog'
 import { SpeakersDialog } from './SpeakersDialog'
@@ -912,19 +912,11 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
     if (row instanceof HTMLElement) row.focus({ preventScroll: true })
   }, [shown, shownIsHere])
 
-  /** The files as they are now, in the list too; one that cannot be read is left out. */
+  /** The files as they are now, in the list too; one that is not there any more leaves the list, so it is not asked for again. */
   const rereadFiles = useCallback(
     async (wanted: readonly KnowledgeFile[]): Promise<KnowledgeFile[]> => {
-      const answers = await Promise.all(
-        wanted.map((f) =>
-          client.call('specs.knowledge.get', { params: { orgId, fileId: f.id } }).then(
-            (detail) => detail.file,
-            () => null,
-          ),
-        ),
-      )
-      const changed = answers.filter((f): f is KnowledgeFile => f !== null)
-      setList((l) => (l.status === 'ready' ? { ...l, files: merged(l.files, changed) } : l))
+      const { changed, gone } = await rereadEach(wanted, async (fileId) => (await client.call('specs.knowledge.get', { params: { orgId, fileId } })).file)
+      setList((l) => (l.status === 'ready' ? { ...l, files: merged(l.files, changed).filter((f) => !gone.includes(f.id)) } : l))
       return changed
     },
     [client, orgId],

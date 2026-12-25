@@ -194,6 +194,22 @@ export function arrivals(before: ReadonlySet<string>, files: readonly KnowledgeF
   return { arrived: files.filter((f) => before.has(f.id) && !onItsWay(f)), waiting: new Set(waiting.map((f) => f.id)) }
 }
 
+/**
+ * The `wanted` files read again: `changed` as they are now, and `gone` for those that are not there any more (404: deleted
+ * by somebody else, a script or a sync, or closed to this person). A file that could not be read for another reason is in
+ * neither, and stays as it was.
+ */
+export async function rereadEach(wanted: ReadonlyArray<Pick<KnowledgeFile, 'id'>>, read: (fileId: string) => Promise<KnowledgeFile>): Promise<{ changed: KnowledgeFile[]; gone: string[] }> {
+  const changed: KnowledgeFile[] = []
+  const gone: string[] = []
+  const answers = await Promise.allSettled(wanted.map((f) => read(f.id)))
+  answers.forEach((answer, i) => {
+    if (answer.status === 'fulfilled') changed.push(answer.value)
+    else if (codeOf(answer.reason) === 'not_found') gone.push(wanted[i]!.id)
+  })
+  return { changed, gone }
+}
+
 /** A size as people read it: bytes, KB, MB or GB (1,024 each), one decimal under 10. */
 export function sizeWords(bytes: number, locale: string): string {
   const units = ['B', 'KB', 'MB', 'GB'] as const
