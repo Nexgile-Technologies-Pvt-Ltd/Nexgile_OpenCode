@@ -15,16 +15,18 @@
  *   11. Do it     the business system says no
  *   12. Look      the check of the action shows that it happened
  *
- * A read goes through 1 to 6, and what it saw is kept.
+ * A read goes through 1 to 6, and what it saw is kept. A person with the role of an operator can take an action back
+ * (`undo`): that is an action of its own, and it goes through the same checks.
  */
 import { evaluate, evaluateCondition, evaluateTemplate, type ExprValues } from '@nexgile/agent-spec/expr'
 import { durationMs, holdsOn, sentData } from '@nexgile/agent-spec/schema'
 import {
-  type ActionGateway, type ActionRequest, type ActionResult, type Actor, type Approval, type ApprovalRequest, type Claim, type ContentAnswer, type JsonObject, type LimitUse, notJson, type Principal,
+  type ActionGateway, type ActionRequest, type ActionResult, type Actor, type Approval, type ApprovalRequest, type Claim, type ContentAnswer, isUndoKey, type JsonObject, type LimitUse, notJson, type Principal, undoKey,
 } from '../contracts/index.ts'
 import { type AttemptTools, carryOut, inputDigest, isUsableKey, type LedgerAttempt, resolveAttempt, windowOf } from '../ledger/index.ts'
 import { approvalDigest, OPERATOR_ROLE } from '../people/index.ts'
-import { type AttemptNote, askedEvent, BY_GATEWAY, endKey, endOf, saidBy } from './events.ts'
+import { plainAmounts } from './amounts.ts'
+import { type AttemptNote, askedEvent, askedKey, BY_GATEWAY, endKey, endOf, saidBy } from './events.ts'
 import type { GatewayParts, PersonFacts, RunFacts } from './parts.ts'
 import { Refused } from './refused.ts'
 import { type Holder, PreparedRelease, type PreparedAction, type PreparedLimit, type PreparedTool } from './release.ts'
@@ -43,9 +45,22 @@ const CONTENT_APPROVAL = { deadlineMs: 24 * 3_600_000, endMs: 48 * 3_600_000 }
 /** What the ledger may need on top of the call, to write down the answer. */
 const ANSWER_WITHIN_MS = WRITE_WITHIN_MS + 10_000
 
+/** A person takes back what an attempt did. */
+export interface UndoRequest {
+  areaId: string
+  /** The receipt of the action. */
+  attemptId: string
+  /** With the role of an operator. What is taken back happens in their name. */
+  person: string
+}
+/** `undone_before`: it was taken back already, by the attempt with this number. While it is `waiting`, ask again after the yes. */
+export type UndoResult = ActionResult | { kind: 'undone_before'; attemptId: string }
+
 /** One request, as the record knows it. */
 interface Asked {
   request: ActionRequest
+  /** The attempt that a person takes back; null for what an agent or a workflow does. */
+  undoes: string | null
   by: Actor
   /** The input with signs in place of hidden values, once it is checked. Before that, as it was asked. */
   shown: JsonObject
@@ -54,9 +69,11 @@ interface Asked {
 /** One request on its way through the checks. */
 interface Passage extends Asked {
   signal: AbortSignal | undefined
+  /** The key was free, and this request has taken it. */
+  isNew?: boolean
   run: RunFacts
   release: PreparedRelease
-  by: Extract<Actor, { kind: 'agent' | 'workflow' }>
+  by: Extract<Actor, { kind: 'agent' | 'workflow' | 'person' }>
 }
 
 interface Who {
@@ -79,6 +96,7 @@ export class Gateway implements ActionGateway {
   private readonly releases = new Map<string, Promise<PreparedRelease | null>>()
   private readonly systems: Systems
   private readonly closing: AbortSignal
+  private readonly working = new Set<Promise<unknown>>()
 
   constructor(
     private readonly parts: GatewayParts,
@@ -88,20 +106,72 @@ export class Gateway implements ActionGateway {
     this.closing = options.closing ?? new AbortController().signal
   }
 
-  async act(request: ActionRequest, signal?: AbortSignal): Promise<ActionResult> {
+  /** Ends when no request is at work any more. */
+  async idle(): Promise<void> {
+    while (this.working.size > 0) await Promise.allSettled(this.working)
+  }
+
+  act(request: ActionRequest, signal?: AbortSignal): Promise<ActionResult> {
+    return this.counted(this.actNow(request, signal))
+  }
+
+  private async actNow(request: ActionRequest, signal?: AbortSignal): Promise<ActionResult> {
     const problem = notJson({ ...request, approvalId: request.approvalId ?? null })
     if (problem) throw new TypeError(`The request ${JSON.stringify(request.requestKey)} is not JSON: ${problem}`)
     if (request.requestKey === '' || Buffer.byteLength(request.requestKey) > LONGEST_REQUEST_KEY) throw new TypeError(`The key of a request has 1 to ${LONGEST_REQUEST_KEY} bytes`)
+    if (isUndoKey(request.requestKey)) throw new TypeError('An undo is asked for with `undo`')
     signal?.throwIfAborted()
-    const asked: Asked = { request: structuredClone(request), shown: request.input, by: request.agentId === null ? { kind: 'system' } : { kind: 'agent', id: request.agentId } }
+    const asked: Asked = { request: structuredClone(request), undoes: null, shown: request.input, by: request.agentId === null ? { kind: 'system' } : { kind: 'agent', id: request.agentId } }
     try {
-      const passage = Object.assign(asked, await this.begin(asked.request), { signal })
+      const by: Passage['by'] | null = request.agentId === null ? null : { kind: 'agent', id: request.agentId }
+      const { run, release } = await this.begin(asked.request.scope)
+      const passage: Passage = Object.assign(asked, { run, release, signal, by: by ?? { kind: 'workflow' as const, id: run.workflowId } })
       return await (request.tool.kind === 'read' ? this.read(passage) : this.change(passage))
     } catch (err) {
-      if (signal?.aborted) throw signal.reason
-      if (this.closing.aborted) throw this.closing.reason
-      return await this.refuse(asked, err)
+      return await this.no(asked, err, signal)
     }
+  }
+
+  /**
+   * Takes back what an action did, with the action that its package names in `undo`. It works after the run is over, and with a
+   * release that was taken back. Each field of its input has the value of the field with the same name in what the action
+   * answered, or else in what it was asked.
+   */
+  undo(request: UndoRequest, signal?: AbortSignal): Promise<UndoResult> {
+    return this.counted(this.undoNow(request, signal))
+  }
+
+  private async undoNow({ areaId, attemptId, person }: UndoRequest, signal?: AbortSignal): Promise<UndoResult> {
+    signal?.throwIfAborted()
+    const first = await this.parts.ledger.get(areaId, attemptId).catch((err: unknown) => err as Error)
+    if (first === null) return { kind: 'refused', code: 'cannot_undo', message: 'There is no such action.' }
+    if (first instanceof Error) {
+      const { code, message } = this.unavailable(null, first)
+      return { kind: 'refused', code, message }
+    }
+    const by = { kind: 'person', id: person } as const
+    const request: ActionRequest = { scope: first.scope, requestKey: undoKey(attemptId), tool: { kind: 'action', id: first.actionId }, input: {}, agentId: null, forPerson: person, observationIds: [] }
+    const asked: Asked = { request, undoes: attemptId, shown: {}, by }
+    try {
+      const passage: Passage = Object.assign(asked, await this.begin(first.scope), { by, signal })
+      await this.who(passage)
+      const [action, before] = [passage.release.tool(request.tool), await this.parts.ledger.undoOf(areaId, attemptId)]
+      if (before?.state === 'done') return { kind: 'undone_before', attemptId: before.attemptId }
+      request.tool = { kind: 'action', id: undoOf(first, action) }
+      request.input = asked.shown = undoInput(first, passage.release.tool(request.tool))
+      const result = await this.change(passage)
+      // somebody else was faster, or the same work was done without naming what it takes back
+      return result.kind === 'done' && !passage.isNew ? { kind: 'undone_before', attemptId: result.receipt } : result
+    } catch (err) {
+      return await this.no(asked, err, signal)
+    }
+  }
+
+  private counted<T>(work: Promise<T>): Promise<T> {
+    this.working.add(work)
+    const end = () => void this.working.delete(work)
+    work.then(end, end)
+    return work
   }
 
   // --- The two ways -------------------------------------------------------------------------------------------------------
@@ -149,11 +219,14 @@ export class Gateway implements ActionGateway {
     const input = await this.input(p, tool) // 5
     const policies = await this.policy(p, who, tool, input) // 6
     const claim = this.claimOf(p, tool, input, who.timeZone) // the key of 7 and the amounts of 10
-    await this.noteAsked(p)
+    const isAsked = this.needsApproval(p, tool, input, who.timeZone)
+    // with nothing between them, the key and the limit are one question to the ledger, which then writes the event too
+    let looksFirst = isAsked || input.raisesApproval || request.observationIds.length > 0
+    if (looksFirst) await this.noteAsked(p)
 
-    for (;;) {
+    for (;; looksFirst = true) {
       p.signal?.throwIfAborted()
-      const held = await this.parts.ledger.find(claim) // 7
+      const held = looksFirst ? await this.parts.ledger.find(claim) : null // 7
       if (held) {
         if (held.kind === 'key_reused') throw new Refused('key_reused', 'This was done before with another input. If it is other work, it needs another key.', { attemptId: held.attempt.attemptId })
         const attempt = held.attempt as LedgerAttempt
@@ -164,17 +237,18 @@ export class Gateway implements ActionGateway {
           return this.answer(p, end)
         }
       }
-      const approval = await this.approval(p, tool, input, claim, who.timeZone) // 8
+      const approval = isAsked || input.raisesApproval ? await this.approval(p, tool, input, claim, isAsked) : null // 8
       if (approval?.isWaiting) return { kind: 'waiting', approvalId: approval.approvalId }
       const version = await this.data(p, tool) // 9
       p.signal?.throwIfAborted()
 
       const note: AttemptNote = { by: p.by, forPerson: request.forPerson, allowedBy: approval ? [...policies, approval.approvalId] : policies, version, asked: inputDigest(request.input) }
-      const taken = await this.parts.ledger.claim(claim, { shown: { input: input.shown, key: this.shownKey(p, tool, input, who.timeZone) }, note }) // 10
+      const taken = await this.parts.ledger.claim(claim, { shown: { input: input.shown, key: this.shownKey(p, tool, input, who.timeZone) }, note, ...(p.undoes === null ? {} : { undoes: p.undoes }) }) // 10
       if (taken.kind === 'over_limit') throw new Refused('over_limit', this.overLimit(tool, claim, taken), { counter: taken.counter, left: taken.left })
       if (taken.kind === 'refused') throw new Refused('bad_input', taken.message)
       if (taken.kind === 'key_reused' || (taken.kind === 'exists' && !(isOwn(p, taken.attempt) && taken.attempt.state === 'claimed'))) continue
 
+      p.isNew = true
       const attempt = await this.lastLook(p, tool, taken.attempt as LedgerAttempt, approval)
       return this.answer(p, attempt.state === 'claimed' ? await this.carryOut(p, attempt, input.value) : await this.outcome(p, attempt)) // 11 and 12
     }
@@ -183,26 +257,31 @@ export class Gateway implements ActionGateway {
   // --- The checks, in their order -------------------------------------------------------------------------------------------
 
   /** What has to be known before the first check: which run, and what its release says. */
-  private async begin({ scope, agentId }: ActionRequest): Promise<Pick<Passage, 'run' | 'release' | 'by'>> {
+  private async begin(scope: ActionRequest['scope']): Promise<Pick<Passage, 'run' | 'release'>> {
     const run = await this.parts.facts.run(scope.areaId, scope.runId)
     if (!run || run.release.digest !== scope.releaseDigest) throw new Refused('not_valid', 'This run is not known here.')
     const release = await this.release(scope.areaId, scope.releaseDigest)
     if (!release) throw new Refused('not_valid', 'The release of this run is not here any more.')
-    return { run, release, by: agentId === null ? { kind: 'workflow', id: run.workflowId } : { kind: 'agent', id: agentId } }
+    return { run, release }
   }
 
   private async stop(p: Passage, tool: PreparedTool | null): Promise<void> {
-    const { scope, tool: { id } } = p.request
-    const stop = await this.parts.stops.covering({
-      areaId: scope.areaId, runId: scope.runId, workflowId: p.run.workflowId, toolId: id, ...(p.request.agentId === null ? {} : { agentId: p.request.agentId }), ...(tool ? { connection: tool.connection.name } : {}),
-    })
+    const { scope, tool: { id }, agentId } = p.request
+    // Whoever stops a workflow wants to take back what it did: only a stop of the system, the tool or the area holds that back
+    const whose = p.undoes === null ? { runId: scope.runId, workflowId: p.run.workflowId, ...(agentId === null ? {} : { agentId }) } : {}
+    const stop = await this.parts.stops.covering({ areaId: scope.areaId, toolId: id, ...whose, ...(tool ? { connection: tool.connection.name } : {}) })
     if (stop) throw new Refused('stopped', 'A person stopped this. Do not try it another way.', { stopId: stop.stopId, covers: stop.covers, id: stop.id, by: stop.by, reason: stop.reason })
   }
 
   private async who(p: Passage): Promise<Who> {
-    const { scope, agentId, forPerson } = p.request
-    if (!p.run.release.isUsable) throw new Refused('not_valid', 'The release of this run was taken back.')
+    const { scope, agentId, forPerson, tool } = p.request
     const workflow = p.release.workflow(p.run.workflowId)
+    if (p.undoes !== null) {
+      const operator = await this.parts.facts.person(scope.areaId, forPerson!)
+      if (!operator?.isHere || !operator.roles.includes(OPERATOR_ROLE)) throw new Refused('not_allowed', `Only a person with the role "${OPERATOR_ROLE}" can take an action back.`)
+      return { holder: { tools: new Set([`${tool.kind}:${tool.id}`]), mayAct: true, rules: [] }, person: { ...operator, id: forPerson! }, timeZone: workflow?.timeZone ?? p.run.timeZone }
+    }
+    if (!p.run.release.isUsable) throw new Refused('not_valid', 'The release of this run was taken back.')
     const holder = agentId === null ? workflow : p.release.agent(agentId)
     if (!holder || !workflow) throw new Refused('not_valid', agentId === null ? 'The workflow of this run is not in its release.' : 'This agent is not in the release of the run.')
     const person = forPerson === null ? null : await this.parts.facts.person(scope.areaId, forPerson)
@@ -250,7 +329,7 @@ export class Gateway implements ActionGateway {
       })
       throw new Refused('bad_input', `The input does not fit. ${said.join(' ')}`)
     }
-    return { value: value as JsonObject, shown: p.shown, needsPerson: checked.verdict === 'ask', raisesApproval: checked.verdict === 'ask' || checked.raisesApproval || p.run.isMarked }
+    return { value: value as JsonObject, shown: p.shown, needsPerson: checked.verdict === 'ask', raisesApproval: checked.verdict === 'ask' || checked.raisesApproval || (p.run.isMarked && p.undoes === null) }
   }
 
   /** For an agent that works for a person both are asked: it can never do more than the person could. */
@@ -260,12 +339,12 @@ export class Gateway implements ActionGateway {
       areaId: scope.areaId, releaseDigest: scope.releaseDigest, tool: ref, object: tool.object, input: value, mode: tool.connection.access === 'person' ? ('for_person' as const) : ('as_itself' as const),
       person: person && { id: person.id, roles: person.roles }, time: this.parts.clock.now().toISOString(),
     }
-    const principals: Principal[] = [p.by, ...(person ? [{ kind: 'person' as const, id: person.id, roles: person.roles }] : [])]
+    const principals: Principal[] = [...(p.by.kind === 'person' ? [] : [p.by]), ...(person ? [{ kind: 'person' as const, id: person.id, roles: person.roles }] : [])]
     const allowedBy = new Set<string>()
     for (const principal of principals) {
       const { allowed, decidedBy, errors } = await this.parts.policy.decide({ ...question, principal })
       if (!allowed || errors.length > 0) {
-        const message = principal.kind === 'person' ? 'The person for whom you work may not do this.' : 'This is not allowed.'
+        const message = principal.kind !== 'person' ? 'This is not allowed.' : p.undoes === null ? 'The person for whom you work may not do this.' : 'No policy lets you do this.'
         throw new Refused('not_allowed', message, { principal: `${principal.kind}:${principal.id}`, decidedBy: decidedBy.map(({ id }) => id), errors })
       }
       for (const { id } of decidedBy) allowedBy.add(id)
@@ -273,11 +352,9 @@ export class Gateway implements ActionGateway {
     return [...allowedBy]
   }
 
-  /** Whether a person has to say yes, and whether one did. Null: nobody has to. */
-  private async approval(p: Passage, tool: PreparedAction, input: CheckedInput, claim: Claim, timeZone: string): Promise<{ approvalId: string; digest: string; isWaiting: boolean } | null> {
+  /** A person has to say yes. `isAsked`: because of the package, and not only of a check of the content. */
+  private async approval(p: Passage, tool: PreparedAction, input: CheckedInput, claim: Claim, isAsked: boolean): Promise<{ approvalId: string; digest: string; isWaiting: boolean }> {
     const { request } = p
-    const isAsked = this.needsApproval(p, tool, input, timeZone)
-    if (!isAsked && !input.raisesApproval) return null
     const money = claim.limits.find((limit) => limit.currency !== null)
     const amount = money ? { value: money.amount, currency: money.currency! } : null
     const seen = await this.parts.facts.digestsOf(request.scope, request.observationIds)
@@ -299,14 +376,14 @@ export class Gateway implements ActionGateway {
     const asking: ApprovalRequest = {
       scope: request.scope, requestKey: request.requestKey, digest, actionId: tool.id, input: input.shown, title: tool.title, amount, effect: tool.action.effect, observationIds: request.observationIds,
       askedBy: isAsked ? `action:${tool.id}` : 'content-check',
-      excluded: [...new Set([...p.run.startedBy, ...(request.forPerson === null ? [] : [request.forPerson])])],
+      excluded: [...new Set([...(p.undoes === null ? p.run.startedBy : []), ...(request.forPerson === null ? [] : [request.forPerson])])],
       ownAllowed: asks?.own?.reason ?? null, twoPeople: asks?.people === 2,
       people: { role: asks?.by ?? OPERATOR_ROLE, standInRole: asks?.stand_in ?? null, deadline: at(deadlineMs), end: at(asks ? (asks.give_up === undefined ? 2 * deadlineMs : durationMs(asks.give_up)!) : CONTENT_APPROVAL.endMs) },
     }
     const approval = await this.parts.approvals.ask(asking)
-    this.waits(approval)
-    // Only with its number is an approval used: then the caller has seen the decision
-    return { approvalId: approval.approvalId, digest, isWaiting: true }
+    const isOpen = this.waits(approval)
+    // A run uses an approval only with its number: then it has heard the decision. A person just asks for the undo again
+    return { approvalId: approval.approvalId, digest, isWaiting: isOpen || p.undoes === null }
   }
 
   /** A condition that cannot be decided is one more reason to ask. */
@@ -353,8 +430,9 @@ export class Gateway implements ActionGateway {
     throw new Refused('data_changed', `This has changed since it was read: ${[...new Set(fields)].slice(0, 10).join(', ')}. Read it again and decide again.`, { fields: result.fields })
   }
 
-  private claimOf(p: Passage, tool: PreparedAction, { value }: CheckedInput, timeZone: string): Claim {
+  private claimOf(p: Passage, tool: PreparedAction, checked: CheckedInput, timeZone: string): Claim {
     const { request, run } = p
+    const value = plainAmounts(tool.input, checked.value) as JsonObject
     const values: ExprValues = { input: value, run: runOf(request, run, timeZone) }
     const key = keyOf(tool, values)
     if (typeof key === 'string') throw new Refused('bad_input', key)
@@ -518,10 +596,20 @@ export class Gateway implements ActionGateway {
     return { kind: saidBy(attempt.problem) === null ? 'failed' : 'refused', code, message }
   }
 
-  private async refuse(asked: Asked, err: unknown): Promise<ActionResult> {
-    const refused = err instanceof Refused ? err : new Refused('unavailable', 'A check could not be made, so nothing was done now. Try it again later.', { problem: errorName(err) })
+  /** Whatever ended a request before its call. A cancel is no result. */
+  private async no(asked: Asked, err: unknown, signal: AbortSignal | undefined): Promise<ActionResult> {
+    if (signal?.aborted) throw signal.reason
+    if (this.closing.aborted) throw this.closing.reason
+    return this.refuse(asked, err instanceof Refused ? err : this.unavailable(asked.request.tool.id, err))
+  }
+
+  private unavailable(tool: string | null, err: unknown): Refused {
+    this.parts.log.warn('gateway_check_failed', { tool, problem: errorName(err) })
+    return new Refused('unavailable', 'A check could not be made, so nothing was done now. Try it again later.', { problem: errorName(err) })
+  }
+
+  private async refuse(asked: Asked, refused: Refused): Promise<ActionResult> {
     const { request } = asked
-    if (!(err instanceof Refused)) this.parts.log.warn('gateway_check_failed', { tool: request.tool.id, problem: errorName(err) })
     try {
       await this.noteAsked(asked)
       await this.parts.record.append({ scope: request.scope, eventKey: `${request.requestKey}/refused/${refused.code}`, actor: asked.by, event: { type: 'action.refused', v: 1, requestKey: request.requestKey, problem: refused.problem } })
@@ -531,8 +619,8 @@ export class Gateway implements ActionGateway {
     return { kind: 'refused', code: refused.code, message: refused.message }
   }
 
-  private async noteAsked({ request, shown, by }: Asked): Promise<void> {
-    await this.parts.record.append({ scope: request.scope, eventKey: `${request.requestKey}/asked`, actor: by, event: askedEvent(request, shown, null) })
+  private async noteAsked({ request, shown, by, undoes }: Asked): Promise<void> {
+    await this.parts.record.append({ scope: request.scope, eventKey: askedKey(request.requestKey), actor: by, event: askedEvent(request, shown, undoes) })
   }
 
   private async end(p: Passage, name: string, event: Parameters<GatewayParts['record']['append']>[0]['event'], result: ActionResult): Promise<ActionResult> {
@@ -561,6 +649,24 @@ const isOwn = ({ request }: Pick<Passage, 'request'>, { scope, requestKey }: Pic
 const noteOf = (attempt: LedgerAttempt): Partial<AttemptNote> => attempt.note as Partial<AttemptNote>
 
 const runOf = ({ scope }: Pick<ActionRequest, 'scope'>, run: RunFacts, timeZone: string): NonNullable<ExprValues['run']> => ({ id: scope.runId, caseId: scope.caseId, startedAt: run.startedAt, timeZone })
+
+/** The action that takes this one back. */
+function undoOf(first: LedgerAttempt, action: PreparedTool | null): string {
+  if (first.undoes !== null) throw new Refused('cannot_undo', 'This took another action back itself. Do that action again instead.')
+  if (action?.kind !== 'action' || action.action.undo === null) throw new Refused('cannot_undo', 'This action is final. It cannot be taken back.')
+  if (first.state === 'failed' && first.contradiction === null) throw new Refused('cannot_undo', 'This action did not happen, so there is nothing to take back.')
+  if (first.state !== 'done') throw new Refused('cannot_undo', 'Nobody knows yet whether this action happened. Say first what became of it.')
+  return action.action.undo
+}
+
+function undoInput(first: LedgerAttempt, undo: PreparedTool | null): JsonObject {
+  if (undo?.kind !== 'action') throw new Refused('cannot_undo', 'The release does not have the action that takes this one back.')
+  const answered = typeof first.output === 'object' && first.output !== null && !Array.isArray(first.output) ? first.output : {}
+  const known: JsonObject = { ...first.input, ...answered }
+  const missing = (undo.input.required ?? []).filter((name) => !Object.hasOwn(known, name))
+  if (missing.length > 0) throw new Refused('cannot_undo', `To take it back, "${undo.id}" needs ${missing.map((name) => `"${name}"`).join(' and ')}, and neither the input nor the answer of the action has it.`)
+  return Object.fromEntries(Object.entries(known).filter(([name]) => Object.hasOwn(undo.input.properties, name)))
+}
 
 /** The fields that say which work it is, or why they cannot be told. */
 function keyOf(tool: PreparedAction, values: ExprValues): string[] | string {

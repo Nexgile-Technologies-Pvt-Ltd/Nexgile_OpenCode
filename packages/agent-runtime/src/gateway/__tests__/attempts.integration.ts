@@ -268,6 +268,17 @@ describe('no clear answer', () => {
     expect(await act(book(scope))).toMatchObject({ kind: 'done', output: null })
   })
 
+  test('a connector that throws, which it never should: unknown or found by the look, and its words are kept nowhere', async () => {
+    const iban = 'DE89370400440532013000'
+    w.finance.onWrite = () => Promise.reject(new Error(`cannot book for ${iban}`))
+    const request = book(scope)
+    expect(codeOf(await act(request))).toBe('failed not_there')
+    w.finance.onWrite = () => {}
+    const rows = await w.people.sql`select * from action_attempts where run_id = ${scope.runId}`
+    expect(JSON.stringify([await w.events(scope.runId), rows, w.people.warnings])).not.toContain(iban)
+    expect(w.people.warnings.at(-1)).toMatchObject({ event: 'connector_failed', details: { connection: 'ledgerly', tool: 'book-refund' } })
+  })
+
   test('the system says no in words that a model must not get as they are', async () => {
     w.finance.write = async () => ({ kind: 'refused', code: 'invoice_closed', message: 'DE89370400440532013000 is closed.' })
     try {

@@ -5,7 +5,7 @@
 export { compareAmounts, isAmount, isCurrency, timesAmount } from './amount.ts'
 export { canonicalJson, inputDigest, isUsableKey, keyDigest, sentKey } from './key.ts'
 export { ANSWER_WITHIN_MS, PostgresLedger, type LedgerChange, type LedgerOptions, type SendOptions } from './ledger.ts'
-export { carryOut, openAttemptOf, resolveAttempt, sweepArea, type AttemptTools, type ResolveOptions, type SweepResult } from './resolve.ts'
+export { carryOut, openAttemptOf, resolveAttempt, sweepArea, type AttemptTools, type ResolveOptions, type SweepOptions, type SweepResult } from './resolve.ts'
 export { nextLookIn, SETTLED_LOOKS_MS, STALE_CLAIM_MS, UNKNOWN_LOOKS_MS } from './schedule.ts'
 export { ATTEMPT_WAYS, LATE_ANSWER_MS, mayFollow, MOST_SENDS, nextMove, REPEAT_WITH_KEY_MS, reservationOf, type NextMove, type OpenAttempt, type ReservationState } from './states.ts'
 export type { ClaimOptions, Contradiction, ContradictionKind, Evidence, EvidenceFrom, EvidenceResult, LedgerAttempt, PersonsAnswer } from './types.ts'

@@ -1,0 +1,110 @@
+/**
+ * No way around the gateway (GTW-1): nothing else in the Runtime calls a business system. The import rule of
+ * scripts/ci/agent-packages-scope.ts says who may load a connector. This one asks the type checker who calls one, because an
+ * object that was made elsewhere needs no import.
+ */
+import { describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { join, relative } from 'node:path'
+import ts from 'typescript'
+import { isTest, posixPath } from '../ci/agent-packages-scope'
+
+const ROOT = join(import.meta.dir, '../..')
+const RUNTIME = 'packages/agent-runtime/src'
+
+/** Which methods lead to a business system, by the interface that declares them, and the files that may call them. */
+const WAYS: Record<string, { methods: string[]; by: string[] }> = {
+  ToolConnector: { methods: ['read', 'write'], by: [`${RUNTIME}/gateway/systems.ts`] },
+  Systems: { methods: ['read', 'write', 'look'], by: [`${RUNTIME}/gateway/gateway.ts`, `${RUNTIME}/gateway/systems.ts`] },
+  // What the gateway hands to the ledger, to repeat a call or to look
+  AttemptTools: { methods: ['call', 'look'], by: [`${RUNTIME}/ledger/resolve.ts`, `${RUNTIME}/gateway/gateway.ts`] },
+  ConnectorSource: { methods: ['of'], by: [`${RUNTIME}/gateway/systems.ts`] },
+}
+
+/** The interface or class that declares a method, with everything that a class says it implements. */
+function ownersOf(declaration: ts.Declaration): string[] {
+  const parent = declaration.parent
+  if (!(ts.isInterfaceDeclaration(parent) || ts.isClassLike(parent))) return []
+  const bases = (parent.heritageClauses ?? []).flatMap((clause) => clause.types.map((type) => type.expression.getText()))
+  return [...(parent.name ? [parent.name.text] : []), ...bases]
+}
+
+/** `file:line Interface.method` for each place that calls or hands out one of the methods. */
+function callsOf(files: string[], options: ts.CompilerOptions, host?: ts.CompilerHost): string[] {
+  const program = ts.createProgram(files, options, host)
+  const checker = program.getTypeChecker()
+  const found: string[] = []
+  for (const source of program.getSourceFiles()) {
+    const path = posixPath(relative(ROOT, source.fileName))
+    if (!files.includes(source.fileName) || isTest(path) || path.startsWith(`${RUNTIME}/testing/`)) continue
+    const visit = (node: ts.Node): void => {
+      const name = ts.isPropertyAccessExpression(node) ? node.name : ts.isElementAccessExpression(node) ? node.argumentExpression : ts.isBindingElement(node) ? (node.propertyName ?? node.name) : null
+      if (name) {
+        const symbols = symbolsOf(checker, node, name)
+        for (const declaration of symbols.flatMap((symbol) => symbol.declarations ?? []))
+          for (const owner of ownersOf(declaration)) {
+            const method = declaration && 'name' in declaration ? (declaration as ts.MethodDeclaration).name.getText() : ''
+            if (Object.hasOwn(WAYS, owner) && WAYS[owner]!.methods.includes(method)) found.push(`${path}:${source.getLineAndCharacterOfPosition(node.getStart()).line + 1} ${owner}.${method}`)
+          }
+      }
+      ts.forEachChild(node, visit)
+    }
+    visit(source)
+  }
+  return [...new Set(found)]
+}
+
+function symbolsOf(checker: ts.TypeChecker, node: ts.Node, name: ts.Node): ts.Symbol[] {
+  if (ts.isPropertyAccessExpression(node)) return [checker.getSymbolAtLocation(name)].filter((symbol) => symbol !== undefined)
+  const object = ts.isElementAccessExpression(node) ? checker.getTypeAtLocation(node.expression) : checker.getTypeAtLocation(node.parent)
+  // `connector[way]` can be each of the names that the type allows; with any text it can be all of them
+  const type = checker.getTypeAtLocation(name)
+  const names = ts.isBindingElement(node) ? [name.getText()] : type.isUnion() ? type.types.flatMap((one) => (one.isStringLiteral() ? [one.value] : [])) : type.isStringLiteral() ? [type.value] : object.getProperties().map(({ name: each }) => each)
+  return names.map((one) => object.getProperty(one)).filter((symbol) => symbol !== undefined)
+}
+
+/** Not in the name of an agent or a run: each has its reason here. Never a write. */
+const OTHERS: Record<string, string> = {
+  'apps/agent-runtime/src/try-read.ts ToolConnector.read': 'a command with which somebody tries a connection with their own password, without a Runtime and before an agent has it',
+}
+
+const allowed = (call: string): boolean => {
+  const [place, way] = call.split(' ') as [string, string]
+  if (Object.hasOwn(OTHERS, `${place.slice(0, place.lastIndexOf(':'))} ${way}`)) return true
+  return WAYS[way.split('.')[0]!]!.by.includes(place.slice(0, place.lastIndexOf(':')))
+}
+
+describe('no way around the gateway', () => {
+  test('only the gateway calls a connector', () => {
+    const files = ['packages/agent-runtime/src', 'apps/agent-runtime/src'].flatMap((folder) => [...new Bun.Glob('**/*.ts').scanSync({ cwd: join(ROOT, folder), absolute: true })]).filter((path) => !isTest(posixPath(relative(ROOT, path))))
+    const config = ts.getParsedCommandLineOfConfigFile(join(ROOT, 'packages/agent-runtime/tsconfig.json'), { noEmit: true }, { ...ts.sys, onUnRecoverableConfigFileDiagnostic: () => {} })!
+    const calls = callsOf(files, config.options)
+    expect(calls.filter((call) => !allowed(call))).toEqual([])
+    // and it found the calls that are there
+    for (const way of ['ToolConnector.read', 'ToolConnector.write', 'Systems.write', 'AttemptTools.call', 'ConnectorSource.of']) expect(calls.some((call) => call.endsWith(` ${way}`))).toBe(true)
+  }, 60_000)
+
+  test('it finds a call by a name, by a variable, by taking the method out, and on a class that is a connector', () => {
+    const file = join(ROOT, RUNTIME, 'agent-step/made-up.ts')
+    const text = `
+      interface ToolConnector { kind: string; read(call: object): void; write(call: object): void }
+      class Http implements ToolConnector { kind = 'http'; read(call: object) {} write(call: object) {} }
+      export function a(connector: ToolConnector) { connector.write({}) }
+      export function b(connector: ToolConnector, way: 'read' | 'write') { connector[way]({}) }
+      export function c(connector: ToolConnector) { const { write } = connector; write({}) }
+      export function d() { new Http().write({}) }
+      export function e(connector: ToolConnector) { return connector.kind }
+    `
+    const host = ts.createCompilerHost({})
+    const known = host.getSourceFile.bind(host)
+    host.getSourceFile = (name, version) => (name === file ? ts.createSourceFile(name, text, version, true) : known(name, version))
+    const calls = callsOf([file], { strict: true, target: ts.ScriptTarget.ES2022, types: [] }, host)
+    const line = (n: number, method: string) => `${RUNTIME}/agent-step/made-up.ts:${n} ToolConnector.${method}`
+    expect(calls).toEqual([line(4, 'write'), line(5, 'read'), line(5, 'write'), line(6, 'write'), line(7, 'write')])
+    expect(calls.filter(allowed)).toEqual([])
+  }, 60_000)
+
+  test('the only place that names a connector by itself is the one that may', () => {
+    expect(readFileSync(join(ROOT, WAYS.ToolConnector!.by[0]!), 'utf8')).toContain('connector[way]')
+  })
+})

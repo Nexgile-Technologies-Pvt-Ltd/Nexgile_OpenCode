@@ -21,8 +21,9 @@ afterAll(async () => {
   await w?.drop()
 })
 
-async function book(claim: Claim, stopAt: Stop | null, now = w.clock.at): Promise<{ killed: boolean; said: { kind: string; state: string } | null }> {
-  const order: Order = { databaseUrl: w.t.ownerUrl, folder: w.t.folder, ledgerlyUrl: business.urls.ledgerly, claim, now, speed: stopAt ? 1 : 7200, stopAt }
+/** `speed`: how much faster than real the clock runs. At 7200 the five minutes for a late answer are 42 ms. */
+async function book(claim: Claim, stopAt: Stop | null, now = w.clock.at, speed = 7200): Promise<{ killed: boolean; said: { kind: string; state: string } | null }> {
+  const order: Order = { databaseUrl: w.t.ownerUrl, folder: w.t.folder, ledgerlyUrl: business.urls.ledgerly, claim, now, speed: stopAt ? 1 : speed, stopAt }
   const child = Bun.spawn([process.execPath, `${import.meta.dir}/stopped-process.ts`], { stdin: new Blob([JSON.stringify(order)]), stdout: 'pipe', stderr: 'pipe' })
   const [out, err] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
   if (child.signalCode === 'SIGKILL') return { killed: true, said: null }
@@ -99,7 +100,7 @@ describe('the faults of the made-up finance system, over HTTP', () => {
     const invoiceId = await addInvoice(business.urls.ledgerly)
     if (fault) business.fault({ ...fault, times, method: 'POST' })
     const l = limit('100.00')
-    const { said } = await book(refund({ keyIsSent, limits: [l], input: { invoiceId, amount: '100.00' } }), null)
+    const { said } = await book(refund({ keyIsSent, limits: [l], input: { invoiceId, amount: '100.00' } }), null, undefined, fault?.fault === 'late' ? 200 : undefined)
     business.clearFaults()
     business.settle()
     const booked = (await refundsOf(business.urls.ledgerly, invoiceId)).length

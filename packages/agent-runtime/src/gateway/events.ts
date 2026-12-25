@@ -25,7 +25,10 @@ export const BY_GATEWAY = { by: 'gateway' } as const
 export const BY_SYSTEM = { by: 'system' } as const
 export const saidBy = (problem: Problem | null): Json => (typeof problem?.details === 'object' && problem.details !== null && !Array.isArray(problem.details) ? (problem.details.by ?? null) : null)
 
-export const askedEvent = (request: ActionRequest, input: ActionRequest['input'], undoes: string | null): RunEvent => ({
+/** Names the event of a request within its run. */
+export const askedKey = (requestKey: string): string => `${requestKey}/asked`
+
+export const askedEvent = (request: Pick<ActionRequest, 'requestKey' | 'tool' | 'agentId' | 'forPerson'>, input: ActionRequest['input'], undoes: string | null): RunEvent => ({
   type: 'action.asked',
   v: 1,
   requestKey: request.requestKey,
@@ -38,7 +41,7 @@ export const askedEvent = (request: ActionRequest, input: ActionRequest['input']
 })
 
 /** A step of a workflow asks once and with its own key; an agent asks often, and the last part of the key counts its calls. */
-const stepOf = ({ agentId, requestKey }: ActionRequest): string => (agentId === null ? requestKey : requestKey.slice(0, requestKey.lastIndexOf('/')) || requestKey)
+const stepOf = ({ agentId, requestKey }: Pick<ActionRequest, 'agentId' | 'requestKey'>): string => (agentId === null ? requestKey : requestKey.slice(0, requestKey.lastIndexOf('/')) || requestKey)
 
 /** How an attempt ended, for the request with this key. Null while nobody knows. */
 export function endOf(requestKey: string, a: Pick<LedgerAttempt, 'attemptId' | 'state' | 'output' | 'problem' | 'settledBy'> & { note: Partial<AttemptNote> }): RunEvent | null {
@@ -60,11 +63,20 @@ export function endOf(requestKey: string, a: Pick<LedgerAttempt, 'attemptId' | '
 /** Names the end of an attempt within its run: written once, whoever writes it. */
 export const endKey = (requestKey: string, attemptId: string, state: string): string => `${requestKey}/${state}/${attemptId}`
 
-/** The `onChange` of the ledger: the end of an attempt and its event are one transaction. */
+/**
+ * The `onChange` of the ledger: the beginning and the end of an attempt are in one transaction with their events. A request that waited for
+ * something before it took the key has its `action.asked` already, and then this one is not written again.
+ */
 export function attemptEvents(record: Pick<StoredRunRecord, 'appendIn'>, store: Pick<Store, 'load'>): NonNullable<LedgerOptions['onChange']> {
   return async (tx, { what, attempt: row }) => {
-    if (what !== 'ended' || saidBy(row.problem) === 'gateway') return
     const scope: RunScope = { areaId: tx.area, runId: row.runId, caseId: row.caseId, releaseDigest: row.releaseDigest }
+    const { by, forPerson = null } = row.note as Partial<AttemptNote>
+    if (what === 'claimed' && by) {
+      const input = (await store.load(tx.area, row.input)) as ActionRequest['input']
+      const event = askedEvent({ requestKey: row.requestKey, tool: { kind: 'action', id: row.action }, agentId: by.kind === 'agent' ? by.id : null, forPerson }, input, row.undoes)
+      await record.appendIn(tx, { scope, eventKey: askedKey(row.requestKey), actor: by, event })
+    }
+    if (what !== 'ended' || saidBy(row.problem) === 'gateway') return
     const event = endOf(row.requestKey, { attemptId: row.id, state: row.state, output: row.output && row.state === 'done' ? await store.load(tx.area, row.output) : null, problem: row.problem, settledBy: row.said, note: row.note as Partial<AttemptNote> })
     if (event) await record.appendIn(tx, { scope, eventKey: endKey(row.requestKey, row.id, row.state), actor: actorOf(row), event })
   }

@@ -39,7 +39,8 @@ const PAUSES_MS = [50, 100, 250, 500, 1_000, 2_000, 5_000] as const
 /** Between the tries to write down an answer. */
 const SAVE_PAUSES_MS = [100, 500, 1_000, 3_000, 5_000, 10_000] as const
 
-const unclear = (err: unknown): Evidence => ({ saw: 'unclear', code: 'not_known', message: err instanceof Error ? err.message : String(err) })
+/** The text of an error can quote a value, so only its kind is kept. */
+const unclear = (err: unknown): Evidence => ({ saw: 'unclear', code: 'not_known', message: `The Runtime could not find out (${err instanceof Error ? err.name : typeof err}).` })
 
 export const openAttemptOf = (a: LedgerAttempt): OpenAttempt => ({
   keyIsSent: a.keyIsSent,
@@ -64,7 +65,7 @@ async function callOnce(ledger: PostgresLedger, a: LedgerAttempt, tools: Attempt
   // nobody else heard this answer, so a database that is away for a moment must not make it lost
   for (const pause of [...SAVE_PAUSES_MS, null]) {
     try {
-      return (await ledger.saw(a.scope.areaId, a.attemptId, said, 'answer')).attempt
+      return (await ledger.saw(a.scope.areaId, a.attemptId, said, 'answer', a.scope.runId)).attempt
     } catch (err) {
       if (pause === null || err instanceof LedgerRefused) throw err
       await options.clock.waitUntil(new Date(options.clock.now().getTime() + pause), options.signal).catch(() => {})
@@ -109,7 +110,7 @@ export async function resolveAttempt(ledger: PostgresLedger, attempt: LedgerAtte
     const seen = await tools.look(a, signal).catch(unclear)
     // a look that was cut off says nothing, and must not count as the last one
     if (seen.saw === 'unclear' && signal.aborted) break
-    a = (await ledger.saw(a.scope.areaId, a.attemptId, seen, 'check')).attempt
+    a = (await ledger.saw(a.scope.areaId, a.attemptId, seen, 'check', a.scope.runId)).attempt
   }
   return a
 }
@@ -123,39 +124,60 @@ export interface SweepResult {
   settled: number
   /** New loud entries. */
   contradicted: number
+  /** Attempts that nothing could be done with now, because the Runtime itself failed. They stay due. */
+  failed: number
 }
+
+export interface SweepOptions extends ResolveOptions {
+  limit?: number
+  onFailure?: (attemptId: string, err: unknown) => void
+}
+
+/** A business system that does not answer takes its whole time for each look, so several go on beside each other. */
+const LOOKS_AT_ONCE = 8
 
 const GONE: Evidence = { saw: 'unclear', code: 'release_gone', message: 'The release of this action is not installed any more, so the Runtime cannot look by itself.' }
 const NOBODY_CAN_LOOK: AttemptTools = { call: async () => GONE, look: async () => GONE }
 
 /**
  * One round for one area: ends claims that nobody will send, goes on with calls whose process stopped, and looks again at
- * results that only a look or a person decided. The Runtime does it at its start and every minute.
+ * results that only a look or a person decided. The Runtime does it at its start and every minute. What goes wrong with one
+ * attempt does not hold up the others.
  *
  * `toolsOf` gives null when the release of the attempt cannot be used any more: then nobody can look, and it becomes
  * `unknown` for a person.
  */
-export async function sweepArea(
-  ledger: PostgresLedger,
-  areaId: string,
-  toolsOf: (attempt: LedgerAttempt) => Promise<AttemptTools | null>,
-  options: ResolveOptions & { limit?: number },
-): Promise<SweepResult> {
-  const result: SweepResult = { neverSent: await ledger.endStaleClaims(areaId, STALE_CLAIM_MS), looked: 0, settled: 0, contradicted: 0 }
-  for (const a of await ledger.due(areaId, options.limit)) {
-    if (options.signal.aborted) break
+export async function sweepArea(ledger: PostgresLedger, areaId: string, toolsOf: (attempt: LedgerAttempt) => Promise<AttemptTools | null>, options: SweepOptions): Promise<SweepResult> {
+  const { signal } = options
+  const result: SweepResult = { neverSent: 0, looked: 0, settled: 0, contradicted: 0, failed: 0 }
+  const onFailure = (attemptId: string, err: unknown): void => {
+    result.failed++
+    options.onFailure?.(attemptId, err)
+  }
+
+  const goOnWith = async (attemptId: string): Promise<void> => {
+    const a = await ledger.get(areaId, attemptId)
+    if (!a) return
     const tools = (await toolsOf(a)) ?? NOBODY_CAN_LOOK
     result.looked++
     if (a.state === 'sent') {
       const after = await resolveAttempt(ledger, tools === NOBODY_CAN_LOOK ? { ...a, keyIsSent: false } : a, tools, { ...options, patienceMs: options.patienceMs ?? 0 })
       if (after.state !== 'sent') result.settled++
-      continue
+      return
     }
-    const seen = await tools.look(a, options.signal).catch(unclear)
-    if (seen.saw === 'unclear' && options.signal.aborted) break
-    const after = await ledger.saw(areaId, a.attemptId, seen, 'check')
+    const seen = await tools.look(a, signal).catch(unclear)
+    if (seen.saw === 'unclear' && signal.aborted) return
+    const after = await ledger.saw(areaId, a.attemptId, seen, 'check', a.scope.runId)
     if (after.kind === 'settled') result.settled++
     if (after.kind === 'contradiction') result.contradicted++
   }
+
+  result.neverSent = await ledger.endStaleClaims(areaId, STALE_CLAIM_MS, { onFailure })
+  const due = await ledger.due(areaId, options.limit)
+  await Promise.all(
+    Array.from({ length: LOOKS_AT_ONCE }, async () => {
+      for (let id = due.shift(); id !== undefined && !signal.aborted; id = due.shift()) await goOnWith(id).catch((err: unknown) => onFailure(id!, err))
+    }),
+  )
   return result
 }

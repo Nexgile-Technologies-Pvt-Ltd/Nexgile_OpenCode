@@ -1,0 +1,129 @@
+# The action gateway and its ledger
+
+Everything that an agent, a workflow or a person reads or changes in a business system goes through one function: `Gateway.act`. It asks the same checks in the same order, whatever a model says. The first check that says no ends the request. **No answer is a no:** when the policy, the ledger or the database cannot be asked, nothing is allowed.
+
+The code is `packages/agent-runtime/src/gateway`, and the ledger is `packages/agent-runtime/src/ledger`. Nothing else may call a business system: `scripts/ci/agent-packages-scope.ts` checks who imports a connector, and `scripts/__tests__/agent-gateway.test.ts` asks the type checker who calls one. The one other caller is the command [`try-read`](databases.md), with which a person tries a connection by hand: it only reads.
+
+## The twelve checks
+
+| Check | Says no when | Code |
+| --- | --- | --- |
+| 1. Stop | A stop covers the run, the workflow, the agent, the tool, the connection or the area | `stopped` |
+| 2. Who | The release was taken back, the agent is not in it, or the person for whom it happens has no role in the area any more | `not_valid` |
+| 3. Tool | The file of the agent does not name the tool, or the agent only reads. A workflow may use the actions of its own steps | `not_named` |
+| 4. State | The action, its object, the read of its check or a rule that the agent decides with is not approved, is outdated, or does not hold today (in the time zone of the area) | `not_approved`, `outdated` |
+| 5. Input | It does not fit the schema, has a field too many, or a [check of the content](content-checks.md) refuses it | `bad_input`, `content` |
+| 6. Policy | No policy allows it, or one of them has an error. For an agent that works for a person both are asked, so it can never do more than that person | `not_allowed` |
+| 7. Key | It was done before: the first result comes back, and nothing else happens. The same key with another input is refused | `key_reused` |
+| 8. Approval | The package wants one, or a check of the content does: the result is `waiting`. With the approval, the request begins at check 1 again | `approval_refused` |
+| 9. Data | What the decision rests on is read again and has changed, or cannot be read any more | `data_changed` |
+| 10. Limit | The amount is not left. The key and the amounts are taken in one transaction | `over_limit` |
+| 11. Do it | The business system refuses. Between 10 and 11 the stops are asked once more | the system's code |
+| 12. Look | The `check` of the action does not show it | |
+
+A read goes through 1 to 6. What it saw is kept as an observation, and its number is the receipt. When it cannot be kept, nobody gets it.
+
+When a check could not be made, the code is `unavailable`. An agent reads one sentence that helps it to go on, never the text of a policy. The full reason is in the run record, in `action.refused`.
+
+## What comes back
+
+| Result | Means | What to do |
+| --- | --- | --- |
+| `done` | It happened, and the look showed it. `receipt` is the number of the attempt | |
+| `refused` | Nothing happened | An agent can try something else |
+| `waiting` | A person has to say yes | Ask again with the `approvalId` after the signal |
+| `failed` | Proven: nothing happened | It can be asked again |
+| `unknown` | Nobody can say whether it happened | A person looks. It is never sent again by itself |
+
+A yes of the business system is not enough: when the look does not show it, the result is `unknown` with the problem `not_shown`. When the look itself fails, it is `unknown` as well, never `failed`.
+
+A request that is sent again after a restart, with the same `requestKey`, gets what became of it, also when a stop or another policy came since. It is never told that something was refused which was done.
+
+## The same work is done once
+
+The package names the fields that say which work it is (`key`). Two requests with the same key are the same work, whichever run, agent or process asks. Ten at the same moment make one call; the others wait for its result. `5` and `5.00` are the same amount. When the work failed, the key is free again.
+
+What happens with a call that got no answer depends on the business system:
+
+| | The system takes our key (`key_sent_as`) | It does not |
+| --- | --- | --- |
+| No answer | Sent again with the same key: 3 times at most, within 12 hours | Never sent again |
+| Then | The look decides | The look decides: at once, then after 1, 2, 4, 8 … seconds, and a last time when late answers are over (`check.late`, 5 minutes when the action says nothing) |
+| Still not clear | `unknown` | `unknown` |
+
+The states of an attempt, and no other way between them (a trigger in the database holds this too):
+
+| From | To | When |
+| --- | --- | --- |
+| | `claimed` | The key is free and the amounts are left |
+| `claimed` | `sent` | Just before the call |
+| `claimed` | `failed` | A stop came between, or the process stopped: the call never left |
+| `sent` | `done`, `failed` | It is proven |
+| `sent` | `unknown` | Nobody can prove it |
+| `unknown` | `done`, `failed` | A later look proves it, or a person says what they saw, and where |
+
+An `unknown` attempt is looked at again after 15 minutes, 1, 4, 16 and 64 hours. When a later look says something else than a person did, or shows what counted as failed, the state stays and the operators get an entry.
+
+## Limits
+
+A limit counts a sum in one currency, or the number of actions, for each hour, day, week, month or case, and for each agent, person, workflow or the whole area. Windows are in the time zone of the area.
+
+- The amount is taken before the call. Only a proven failure gives it back; an `unknown` attempt keeps it.
+- Another currency than that of the limit is refused. Nothing is converted.
+- An amount below zero is refused, so nobody makes room with it.
+- Each action has counters of its own. Two actions that call the same thing do not share one.
+- An action that is taken back does not give its amount back.
+- `for: person` needs a person, and is refused without one.
+
+## Approvals
+
+[Approvals](approvals.md) are bound to one action with one input, one release, one case, the amount and what was seen. With another input the approval is refused, and the request without it asks for a new one. The amounts are taken first and the approval is used after it, so a limit that is used up does not use up a yes.
+
+Who started the run, and for whom it happens, cannot approve it. When a check of the content wants a person and the package names nobody, the operators are asked, for 24 hours and at most 48. The same holds for every change of a run in which something looked like an order hidden in a text.
+
+## Hidden values
+
+The input of a request, the ledger, the record and an approval hold signs such as `[iban 1 kfzqt]` in place of values that the area hides. The gateway puts the true values in for the checks and for the business system alone. A message about such a field does not quote it. Whether two requests are the same work is decided by the true values, of which the ledger keeps only digests. What a business system answers is checked before anybody sees it.
+
+## Taking an action back
+
+`Gateway.undo({ areaId, attemptId, person })` does the action that the package names in `undo`. It is an action of its own, with its own policy, limits, approval and check, in the name of the person.
+
+- The person needs the role `operator` in the area.
+- Each field of its input gets the value of the field **with the same name** in what the action answered, or else in what it was asked. When a field is missing, it is refused (`cannot_undo`), and nothing is guessed.
+- It works once. A second one gets `undone_before` with the number of the first. After a failure it can be tried again.
+- Refused with `cannot_undo`: a `final` action, one that did not happen, one that is still `unknown` (say first what became of it), and an undo.
+- It works after the run is over, and with a release that was taken back. A stop of the run, its workflow or its agent does not hold it back; one of the area, the tool or the connection does.
+- A policy of the package has to allow it. Without one, nobody can take anything back.
+- When it needs an approval, somebody else gives it, and the operator asks for the undo again.
+
+Both attempts know each other: the second one has the number of the first in `undoes`, and `ledger.undoOf` finds it from the first. Several steps are not taken back together.
+
+## Measured
+
+On Linux (4 virtual processors of 2.1 GHz) with PostgreSQL 16 on the same machine:
+
+| What | Result | Test |
+| --- | --- | --- |
+| Checks of one action, a look included, without the time of the business system | half of them under 13 ms, 95 of 100 under 18 ms | `gateway/__tests__/speed.integration.ts`, 1,000 calls |
+| Checks of one read | half of them under 8 ms, 95 of 100 under 10 ms | the same |
+| 200 requests of 100 euros at once against a limit of 5,000, from four programs | exactly 50 taken, 100 times in a row, 150 ms for a round | `ledger/__tests__/load.integration.ts` with `LEDGER_ROUNDS=100` |
+
+These times are without the real policies, stops and observations: in the test they are doubles that answer at once. An action writes five transactions, so a disk that is slow to confirm a write adds five times its delay.
+
+## For developers
+
+`GatewayParts` (`gateway/parts.ts`) names what the gateway needs. The ledger has to be made with `onChange: attemptEvents(record, store)`: then the end of an attempt and its event in the record are one transaction.
+
+```ts
+const ledger = new PostgresLedger({ store, now: clock.now, onChange: attemptEvents(record, store) })
+const gateway = new Gateway({ packages, facts: new StoredFacts(store), stops, policy, content, observations, approvals, ledger, record, connectors, clock, log }, { closing })
+const result = await gateway.act(request, signal)
+```
+
+- `closing` is aborted when the program ends. Calls that are out get their answer, and nothing new begins.
+- `sweepArea(ledger, areaId, (attempt) => gateway.toolsOf(attempt), options)` goes on with calls whose process stopped.
+- In the program they are `runtime.gateway` and `runtime.ledger`, made in `apps/agent-runtime/src/gateway-part.ts`. Its part `gateway` sweeps every area at the start and every minute. When the program ends, requests that are at work have until the deadline to end.
+- The log has the kind of an error and where it came from, never its text, because that can quote a value.
+- A connector gets the `call` of the action or read as `operation`, with `key_sent_as` beside it for an action.
+- `gatewayTests` (`packages/agent-runtime/src/testing`) are the tests that every gateway has to pass, the double `MemoryGateway` too.

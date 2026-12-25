@@ -60,6 +60,7 @@ describe('when something cannot be asked, nothing is allowed', () => {
       expect(JSON.stringify(result)).not.toContain('does not answer')
       expect(w.finance.writes).toHaveLength(0)
       w.broken.clear()
+      expect(JSON.stringify([await w.events(scope.runId), w.people.warnings])).not.toContain('does not answer')
       if (part === 'packages') w.restart()
       expect((await act(request)).kind).toBe('done')
       expect(w.finance.writes).toHaveLength(1)
@@ -212,6 +213,15 @@ describe('the input', () => {
     expect(first.kind).toBe('done')
     expect(await act(book(scope, { invoiceId: iban, requestKey: 'work/other' }))).toEqual(first)
     expect(w.finance.writes).toHaveLength(1)
+  })
+
+  test('an amount with more zeros is the same amount, also as a part of the key', async () => {
+    change((pkg) => (pkg.actions['book-refund']!.key = ['${input.invoiceId}', '${input.amount}']))
+    const first = await act(book(scope, { invoiceId: 'inv-zeros', amount: '5.00' }))
+    expect(first.kind).toBe('done')
+    for (const amount of ['5', '5.0']) expect(await act(book(scope, { invoiceId: 'inv-zeros', amount, requestKey: `work/${amount}` }))).toEqual(first)
+    // the system gets it as it was written
+    expect(w.finance.writes.map(({ input }) => input.amount)).toEqual(['5.00'])
   })
 
   test('a sign that nobody can put back is refused', async () => {

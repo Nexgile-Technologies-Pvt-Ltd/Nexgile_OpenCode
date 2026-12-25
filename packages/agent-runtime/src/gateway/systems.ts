@@ -111,6 +111,11 @@ export class Systems {
     })
     try {
       return await Promise.race([connector[way]({ ...call, areaId, connection: name, operation, outputSchema: outputSchema as JsonObject | null, input: sent.value as JsonObject }, signal), silence])
+    } catch (err) {
+      if (signal.aborted) throw err
+      // it never should. What it says may hold the true input, so only its kind is told
+      this.parts.log.warn('connector_failed', { connection: name, tool: tool.id, problem: errorName(err) })
+      return { kind: 'not_known', code: 'connector_failed', message: 'The connector failed.' }
     } finally {
       clearTimeout(timer)
     }
@@ -132,4 +137,10 @@ const whereOf = (problems: ReadonlyArray<{ path: (string | number)[]; code: stri
     .map(({ path, code }) => `${code} at ${path.length === 0 ? 'the top' : path.join('.')}`)
     .join(', ')
 
-export const errorName = (err: unknown): string => (err instanceof Error ? `${err.name}: ${err.message}`.slice(0, 500) : 'unknown error')
+/** The kind of an error, its code, and where in our code it came from. Not its text: that can quote a value that nobody may see. */
+export function errorName(err: unknown): string {
+  if (!(err instanceof Error)) return typeof err
+  const { code } = err as { code?: unknown }
+  const at = /\((?:.*[/\\])?((?:apps|packages)[/\\][^()]+?:\d+):\d+\)/.exec(err.stack ?? '')?.[1]?.replaceAll('\\', '/')
+  return [err.name, ...(typeof code === 'string' && /^\w{1,60}$/.test(code) ? [code] : []), ...(at ? [`at ${at}`] : [])].join(' ')
+}

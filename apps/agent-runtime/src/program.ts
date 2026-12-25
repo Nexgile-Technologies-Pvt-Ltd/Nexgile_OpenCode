@@ -12,6 +12,7 @@ import { LogSender } from '@nexgile/agent-runtime/telemetry'
 import { closeArea, FolderObjects, listAreas, migrateStore, openStore, putArea, S3Objects, StoreError, type ObjectStore, type Store } from '@nexgile/agent-runtime/store'
 import { CONSOLE_FOLDER, openConsole } from './console.ts'
 import { createEngine, enginePart } from './engine-part.ts'
+import { createGateway } from './gateway-part.ts'
 import { keyCaller } from './http/caller.ts'
 import { requestHandler } from './http/handler.ts'
 import { RouteTable, type Route } from './http/routes.ts'
@@ -54,12 +55,13 @@ export interface ProgramOptions {
 export type PartsBase = Pick<Runtime, 'settings' | 'store' | 'record' | 'engine' | 'approvals' | 'questions' | 'content' | 'stops' | 'network' | 'models' | 'workflows' | 'log' | 'clock'> & {
   inbox: Part
   recordKeeper: Part
+  actions: Part
   /** Which of several programs with one database this is. */
   programId: string
 }
 
 /** What works by itself, in the order in which it starts. The systems that hear of events come before anything that makes one. */
-const partsOf = (base: PartsBase): Part[] => [telemetryPart(base), enginePart(base.engine, base.clock), base.inbox, base.recordKeeper, cleaning(base)]
+const partsOf = (base: PartsBase): Part[] => [telemetryPart(base), base.actions, enginePart(base.engine, base.clock), base.inbox, base.recordKeeper, cleaning(base)]
 
 export interface Program {
   readonly runtime: Runtime
@@ -136,15 +138,16 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const content = createContentChecks({ values: storedHiddenValues({ store, keys: settings.encryptionKeys }), policyOf: (area) => policies.get(area) ?? DEFAULT_CONTENT_POLICY })
     const stops = new StoredStops(store)
     const models = await createModels({ settings, env, network, store, stops, clock, log })
-    const workflows = connectInterpreter({ settings, store, record, engine, approvals, questions, content, models, stops, clock })
+    const { part: actions, gateway, ledger } = createGateway({ store, record, approvals, content, stops, log, clock })
+    const workflows = connectInterpreter({ settings, store, record, engine, gateway, approvals, questions, content, models, stops, clock })
     const { origin, path } = settings.address
     const service = new SignInService(settings.signIn, { clock, fetch: options.fetch ?? network.fetch, redirectUri: `${origin}${path}/sign-in/callback` })
     const checks = new SessionChecks({ settings, store, clock, log, service })
     const copies = settings.record.copies && objectsOf(settings.record.copies)
     const recordKeeper = recordPart({ settings, store, engine, log, clock }, copies)
     const recordCheck = { store, verifier: createRecordVerifier(signersOf(settings.encryptionKeys).map(({ publicKey }) => publicKey)), ...(copies ? { copies } : {}) }
-    const parts = [...(options.parts ?? partsOf)({ settings, store, record, engine, approvals, questions, content, stops, network, models, workflows, inbox, recordKeeper, programId, log, clock }), checks]
-    const runtime: Runtime = { settings, store, record, recordCheck, engine, approvals, questions, content, stops, network, models, workflows, signIn: { service, checks }, clock, log, version: VERSION, parts, stopping: false }
+    const parts = [...(options.parts ?? partsOf)({ settings, store, record, engine, approvals, questions, content, stops, network, models, workflows, inbox, recordKeeper, actions, programId, log, clock }), checks]
+    const runtime: Runtime = { settings, store, record, recordCheck, engine, gateway, ledger, approvals, questions, content, stops, network, models, workflows, signIn: { service, checks }, clock, log, version: VERSION, parts, stopping: false }
     await startParts(runtime.parts, log, clock)
 
     const consoleFiles = openConsole(options.consoleFolder ?? CONSOLE_FOLDER, { basePath: settings.address.path, version: VERSION })

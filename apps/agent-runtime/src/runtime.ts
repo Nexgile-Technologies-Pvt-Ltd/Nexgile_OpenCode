@@ -1,6 +1,8 @@
 /** What the routes and the parts of the program share. */
 import type { Clock, ContentChecks, ModelClient } from '@nexgile/agent-runtime/contracts'
 import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
+import type { Gateway } from '@nexgile/agent-runtime/gateway'
+import type { PostgresLedger } from '@nexgile/agent-runtime/ledger'
 import type { Network } from '@nexgile/agent-runtime/http'
 import type { PostgresApprovals, PostgresQuestions } from '@nexgile/agent-runtime/people'
 import type { CheckOptions, StoredRunRecord } from '@nexgile/agent-runtime/record'
@@ -21,6 +23,10 @@ export interface Runtime {
   readonly recordCheck: CheckOptions
   /** Open once its part has started. */
   readonly engine: PostgresEngine
+  /** The only way to a business system, for runs (`act`) and for an operator who takes something back (`undo`). */
+  readonly gateway: Gateway
+  /** What was done in business systems, and what became of it. */
+  readonly ledger: PostgresLedger
   /** What a run asks people for, and what they decide and answer. */
   readonly approvals: PostgresApprovals
   readonly questions: PostgresQuestions

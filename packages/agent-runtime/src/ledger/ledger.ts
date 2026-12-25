@@ -203,8 +203,8 @@ export class PostgresLedger implements Ledger {
    * seen at any time: what proves nothing leaves the attempt open until the time for late answers is over, and what does
    * not fit to the end of an attempt becomes a loud entry.
    */
-  async saw(areaId: string, attemptId: string, evidence: Evidence, from: EvidenceFrom): Promise<EvidenceResult> {
-    const output = evidence.saw === 'happened' || evidence.saw === 'said_done' ? await this.keepOutput(areaId, attemptId, evidence.output) : null
+  async saw(areaId: string, attemptId: string, evidence: Evidence, from: EvidenceFrom, runId?: string): Promise<EvidenceResult> {
+    const output = evidence.saw === 'happened' || evidence.saw === 'said_done' ? await this.keepOutput(areaId, attemptId, evidence.output, runId) : null
     return this.wholeResult(
       areaId,
       this.change(areaId, attemptId, 'ledger.saw', async (tx, a, now): Promise<RowResult> => {
@@ -249,9 +249,9 @@ export class PostgresLedger implements Ledger {
     return this.list(areaId, { list: 'loud' }, limit)
   }
 
-  /** What is due for a look by itself, the longest waiting first. */
-  async due(areaId: string, limit = 100): Promise<LedgerAttempt[]> {
-    return this.list(areaId, { list: 'due', at: this.now() }, limit)
+  /** The numbers of what is due for a look by itself, the longest waiting first. */
+  async due(areaId: string, limit = 100): Promise<string[]> {
+    return (await this.store.inArea(areaId, (tx) => listAttempts(tx, { list: 'due', at: this.now() }, limit), 'ledger.due')).map(({ id }) => id)
   }
 
   /** The operator took note of a loud entry. False: there is none, or somebody did already. */
@@ -259,8 +259,9 @@ export class PostgresLedger implements Ledger {
     return this.store.inArea(areaId, (tx) => noteAttempt(tx, attemptId, person, this.now()), 'ledger.noted')
   }
 
-  /** Ends the claims of processes that stopped before the call: the call never left. Returns how many. */
-  async endStaleClaims(areaId: string, olderThanMs: number, limit = 100): Promise<number> {
+  /** Ends the claims of processes that stopped before the call: the call never left. Returns how many. One that cannot be ended does not hold up the others. */
+  async endStaleClaims(areaId: string, olderThanMs: number, options: { limit?: number; onFailure?: (attemptId: string, err: unknown) => void } = {}): Promise<number> {
+    const { limit = 100, onFailure = () => {} } = options
     const stale = await this.store.inArea(areaId, (tx) => listAttempts(tx, { list: 'never_sent', at: later(this.now(), -olderThanMs) }, limit), 'ledger.stale')
     let ended = 0
     for (const { id } of stale) {
@@ -268,6 +269,9 @@ export class PostgresLedger implements Ledger {
         if (a.state !== 'claimed') return false
         await this.end(tx, a, now, { state: 'failed', settledBy: 'answer', problem: { code: 'never_sent', message: 'The Runtime stopped before the call.' } })
         return true
+      }).catch((err: unknown) => {
+        onFailure(id, err)
+        return false
       })
       if (isEnded) ended++
     }
@@ -323,13 +327,13 @@ export class PostgresLedger implements Ledger {
   }
 
   /** Keeps a large output outside of the transaction. That it happened must not be lost when the output cannot be kept. */
-  private async keepOutput(areaId: string, attemptId: string, output: Json): Promise<{ output: Kept; problem?: Problem }> {
-    const row = await this.store.inArea(areaId, (tx) => getAttempt(tx, attemptId), 'ledger.get')
-    if (!row) throw noSuchAttempt()
+  private async keepOutput(areaId: string, attemptId: string, output: Json, knownRun?: string): Promise<{ output: Kept; problem?: Problem }> {
+    const runId = knownRun ?? (await this.store.inArea(areaId, (tx) => getAttempt(tx, attemptId), 'ledger.get'))?.runId
+    if (runId === undefined) throw noSuchAttempt()
     try {
-      return { output: await this.store.keep(areaId, `runs/${row.runId}`, output) }
+      return { output: await this.store.keep(areaId, `runs/${runId}`, output) }
     } catch (err) {
-      return { output: { inline: null }, problem: { code: 'output_not_kept', message: `It was done. Its answer could not be kept: ${err instanceof Error ? err.message : 'unknown error'}` } }
+      return { output: { inline: null }, problem: { code: 'output_not_kept', message: `It was done. Its answer could not be kept (${err instanceof Error ? err.name : typeof err}).` } }
     }
   }
 

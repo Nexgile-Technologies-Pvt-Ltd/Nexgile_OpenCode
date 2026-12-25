@@ -151,7 +151,6 @@ export async function gatewayWorld(): Promise<GatewayWorld> {
   }
   const keys = { current: 'test', keys: new Map([['test', new Uint8Array(32).fill(7)]]) }
   const record = new StoredRunRecord({ store: t.store, clock, keys })
-  const ledger = new PostgresLedger({ store: t.store, now: clock.now, onChange: attemptEvents(record, t.store) })
   const observations = new MadeUpObservations()
   const stored = new StoredFacts(t.store)
   const finance = new MadeUpFinance()
@@ -171,6 +170,7 @@ export async function gatewayWorld(): Promise<GatewayWorld> {
       },
     })
 
+  const ledger = new PostgresLedger({ store: t.store, now: clock.now, onChange: attemptEvents(watched('record', record), t.store) })
   const world: GatewayWorld = {
     people,
     ledger,

@@ -18,6 +18,7 @@ export interface InterpreterBase {
   store: Store
   record: StoredRunRecord
   engine: PostgresEngine
+  gateway: ActionGateway
   approvals: Approvals
   questions: Questions
   content: ContentChecks
@@ -31,8 +32,6 @@ const missing = (what: string): CannotRun => new CannotRun(`This version of the 
 const NOT_YET = {
   /** RTM-6 (#1372) */
   releases: { open: () => Promise.reject(missing('open an installed release')) } satisfies Releases,
-  /** GTW-1 (#1378) */
-  gateway: { act: () => Promise.resolve({ kind: 'refused', code: 'not_connected', message: 'This version of the Runtime has no way to a business system yet.' }) } satisfies ActionGateway,
   /** ADK-4 (#1418) */
   functions: { call: () => Promise.resolve({ kind: 'failed', code: 'not_connected', message: 'This version of the Runtime cannot call a function of the customer yet.', again: false }) } satisfies Functions,
 }

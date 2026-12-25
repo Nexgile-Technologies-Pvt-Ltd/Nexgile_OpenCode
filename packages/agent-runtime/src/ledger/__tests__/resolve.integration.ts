@@ -75,7 +75,7 @@ describe('each fault ends in the state that is true', () => {
     const l = limit('100.00')
     const claim = refund({ limits: [l] })
     const a = await carryOut(w.ledger, await claimed(claim), bank.tools, options())
-    expect(a).toMatchObject({ state: 'unknown', sent: 1, problem: { code: 'not_known', message: 'HTTP 503' } })
+    expect(a).toMatchObject({ state: 'unknown', sent: 1, problem: { code: 'not_known', message: 'The Runtime could not find out (Error).' } })
     expect(await w.ledger.used('finance', l)).toMatchObject({ reserved: '100', spent: '0' })
     // the agent asks again: it gets the same attempt, and nothing is called
     const again = await w.ledger.claim(claim)

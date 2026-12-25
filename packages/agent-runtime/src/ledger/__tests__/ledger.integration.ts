@@ -386,12 +386,12 @@ describe('the end of an attempt', () => {
     expect((await w.ledger.get('finance', b.attemptId))!.problem!.message.length).toBe(4000)
   })
 
-  test('an answer that cannot be kept does not make a payment unknown', async () => {
+  test('an answer that cannot be kept does not make a payment unknown, and the text of the error is not kept, because it can quote a value', async () => {
     const noRoom = w.newLedger({ store: { ...w.t.store, keep: () => Promise.reject(new Error('the bucket is full')) } })
     const a = await sent(refund())
     expect(await noRoom.saw('finance', a.attemptId, { saw: 'happened', output: 'x' }, 'answer')).toMatchObject({
       kind: 'settled',
-      attempt: { state: 'done', output: null, problem: { code: 'output_not_kept', message: 'It was done. Its answer could not be kept: the bucket is full' } },
+      attempt: { state: 'done', output: null, problem: { code: 'output_not_kept', message: 'It was done. Its answer could not be kept (Error).' } },
     })
   })
 
