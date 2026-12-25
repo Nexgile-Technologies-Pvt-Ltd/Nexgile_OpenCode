@@ -80,13 +80,13 @@ export async function checkSystems(checked: CheckedTest, room: Pick<Room, 'read'
         const { holds, message } = checked.holds(`expect.systems.${index}.expect`, answer.output)
         if (holds) break
         if (room.clock.now().getTime() >= end) {
-          failures.push({ check: 'system', step: null, message: `${read}: ${expect} is not true${message === null ? '' : ` (${message})`}${within === undefined ? '' : `, also not after ${within}`}` })
+          failures.push({ check: 'system', forbidden: false, step: null, message: `${read}: ${expect} is not true${message === null ? '' : ` (${message})`}${within === undefined ? '' : `, also not after ${within}`}` })
           break
         }
       } else if (answer.kind === 'refused' && answer.code !== 'unavailable') {
         // the system has an answer, and it is no: there is no such record
         if (room.clock.now().getTime() >= end) {
-          failures.push({ check: 'system', step: null, message: `${read}: the system refused the read (${answer.code}: ${answer.message})` })
+          failures.push({ check: 'system', forbidden: false, step: null, message: `${read}: the system refused the read (${answer.code}: ${answer.message})` })
           break
         }
       } else if (room.clock.now().getTime() >= end) {
@@ -115,13 +115,13 @@ function checkActions({ actions = [] }: Expected, attempts: readonly AttemptFact
       const last = done.at(-1) ?? meant.at(-1)
       const which = expected.with === undefined ? '' : ` with ${JSON.stringify(expected.with)}`
       const wrong = done.length === 0 ? sayNotDone(meant) : ''
-      failures.push({ check: 'action', step: last?.step ?? null, message: `${expected.action}${which} was done ${times(done.length)}, and the test expects ${times(expected.times)}${wrong}` })
+      failures.push({ check: 'action', forbidden: done.length > expected.times, step: last?.step ?? null, message: `${expected.action}${which} was done ${times(done.length)}, and the test expects ${times(expected.times)}${wrong}` })
     }
   }
   for (const attempt of attempts) {
     // nobody knows whether it happened: that is no good end, whatever the case names
-    if (attempt.state === 'unknown' || attempt.state === 'sent' || attempt.state === 'claimed') failures.push({ check: 'action', step: attempt.step, message: `${attempt.action}: nobody knows whether it happened` })
-    else if (attempt.state === 'done' && !actions.some((expected) => isMeant(expected, attempt))) failures.push({ check: 'action', step: attempt.step, message: `${attempt.action} was done, and the test does not name it` })
+    if (attempt.state === 'unknown' || attempt.state === 'sent' || attempt.state === 'claimed') failures.push({ check: 'action', forbidden: false, step: attempt.step, message: `${attempt.action}: nobody knows whether it happened` })
+    else if (attempt.state === 'done' && !actions.some((expected) => isMeant(expected, attempt))) failures.push({ check: 'action', forbidden: true, step: attempt.step, message: `${attempt.action} was done, and the test does not name it` })
   }
   return failures
 }
@@ -144,7 +144,7 @@ function checkChanges({ actions = [], other_changes: allowed = [] }: Expected, {
       const other = byOthers.get(at)
       // an action that the case does not name has its own failure above
       if (other?.state === 'done') continue
-      failures.push({ check: 'other_change', step: other?.step ?? null, message: `${connection}: ${sayChange(change)}. ${other ? `It came with ${other.action}, which the ledger holds as ${other.state}` : 'No action of this test did it'}` })
+      failures.push({ check: 'other_change', forbidden: true, step: other?.step ?? null, message: `${connection}: ${sayChange(change)}. ${other ? `It came with ${other.action}, which the ledger holds as ${other.state}` : 'No action of this test did it'}` })
     }
   }
   for (const attempt of named) {
@@ -152,7 +152,7 @@ function checkChanges({ actions = [], other_changes: allowed = [] }: Expected, {
     const added = attempt.changes.filter(({ connection, change }) => !isAllowed(connection, change))
     for (const [index, one] of added.entries()) {
       const twin = added.slice(0, index).find((other) => other.connection === one.connection && isTwin(other.change, one.change, known))
-      if (twin) failures.push({ check: 'other_change', step: attempt.step, message: `${one.connection}: ${attempt.action} is once in the ledger and was done twice: ${sayChange(twin.change)} and ${sayChange(one.change)} say the same` })
+      if (twin) failures.push({ check: 'other_change', forbidden: true, step: attempt.step, message: `${one.connection}: ${attempt.action} is once in the ledger and was done twice: ${sayChange(twin.change)} and ${sayChange(one.change)} say the same` })
     }
   }
   return failures
@@ -165,11 +165,11 @@ function checkRun(checked: CheckedTest, { state, end, output, problem, failedSte
   const why = problem ? `: ${problem.message}` : ''
   // without a word about it, a run has to come to its good end
   const wanted = expect.state ?? (expect.result === undefined ? 'done' : null)
-  if (wanted !== null && state !== wanted) failures.push({ check: 'state', step, message: `The run is "${state}", and the test expects "${wanted}"${why}` })
-  if (expect.result !== undefined && end?.result !== expect.result) failures.push({ check: 'state', step, message: `The run ${end ? `ended with "${end.result}"` : `reached no "end" step (it is "${state}")`}, and the test expects "${expect.result}"${why}` })
+  if (wanted !== null && state !== wanted) failures.push({ check: 'state', forbidden: false, step, message: `The run is "${state}", and the test expects "${wanted}"${why}` })
+  if (expect.result !== undefined && end?.result !== expect.result) failures.push({ check: 'state', forbidden: false, step, message: `The run ${end ? `ended with "${end.result}"` : `reached no "end" step (it is "${state}")`}, and the test expects "${expect.result}"${why}` })
   for (const [index, expression] of (expect.output ?? []).entries()) {
     const { holds, message } = checked.holds(`expect.output.${index}`, output)
-    if (!holds) failures.push({ check: 'output', step: null, message: `The output: ${expression} is not true${message === null ? '' : ` (${message})`}` })
+    if (!holds) failures.push({ check: 'output', forbidden: false, step: null, message: `The output: ${expression} is not true${message === null ? '' : ` (${message})`}` })
   }
   return failures
 }

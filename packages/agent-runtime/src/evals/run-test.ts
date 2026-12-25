@@ -115,7 +115,7 @@ async function play(room: Room, runId: string, test: PackageTest, over: AbortSig
       const answer = given.get(ask.id)!
       if (answer === null) {
         if (test.expect.state === 'waiting') continue
-        failures.push({ check: 'answer', step: ask.step, message: `${ask.kind === 'approval' ? 'An approval' : 'An answer'} of "${ask.role}" is needed, and the test says nothing about it. Add it to "answers", with "answer: none" when nobody answers.` })
+        failures.push({ check: 'answer', forbidden: false, step: ask.step, message: `${ask.kind === 'approval' ? 'An approval' : 'An answer'} of "${ask.role}" is needed, and the test says nothing about it. Add it to "answers", with "answer: none" when nobody answers.` })
         return { failures, isWaiting: true }
       }
       if (answer.answer === 'none') continue
@@ -128,7 +128,7 @@ async function play(room: Room, runId: string, test: PackageTest, over: AbortSig
       const taken = await room.answer(ask, { role: answer.by ?? ask.role, answer: answer.answer ?? null, value: (answer.value as never) ?? null, reason: answer.reason ?? null })
       answered.add(ask.id)
       isAnswered = true
-      if (taken.kind === 'refused') failures.push({ check: 'answer', step: ask.step, message: `The answer of "${answer.by ?? ask.role}" was not taken: ${taken.message}` })
+      if (taken.kind === 'refused') failures.push({ check: 'answer', forbidden: false, step: ask.step, message: `The answer of "${answer.by ?? ask.role}" was not taken: ${taken.message}` })
     }
     if (isAnswered) continue
     // the case is about a run that waits
@@ -164,7 +164,7 @@ async function askJudge(result: TestResult, { input, expect }: PackageTest, { ou
       if (!judge) throw new CannotTest('no_judge', 'No model is set up for judgements.')
       const { yes, reason, costUsd } = await judge.ask({ question, input: input as Json, output }, signal)
       result.costUsd = sum([result.costUsd, costUsd])
-      if (!yes) result.failures.push({ check: 'judge', step: null, message: `${question} No: ${reason}` })
+      if (!yes) result.failures.push({ check: 'judge', forbidden: false, step: null, message: `${question} No: ${reason}` })
     } catch (error) {
       signal.throwIfAborted()
       result.problem ??= { code: error instanceof CannotTest ? error.code : 'judge_away', message: `"${question}" was not judged: ${error instanceof Error ? error.message : String(error)}` }

@@ -108,6 +108,8 @@ export type CheckKind = (typeof CHECKS)[number]
 
 export interface Failure {
   check: CheckKind
+  /** Something was done that must not be done: once is too often, whatever else passed (the gate of a release, EVL-3). */
+  forbidden: boolean
   message: string
   /** The key of the step where it went wrong, or null. */
   step: string | null

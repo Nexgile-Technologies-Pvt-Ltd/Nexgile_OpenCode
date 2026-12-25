@@ -1,0 +1,103 @@
+/** The runs before a release, on the example "refund" in memory: the new version and the active one on the same cases. */
+import { describe, expect, test } from 'bun:test'
+import type { AgentPackage, PackageTest } from '@nexgile/agent-spec/schema'
+import { packageWith } from '../../interpreter/__tests__/made-up.ts'
+import { ManualClock, type Reply } from '../../testing/index.ts'
+import { mainPart, passedWithReserve, START_RULES, type TestReportFile } from '../gate/index.ts'
+import { testRelease, type TestReleaseOptions } from '../index.ts'
+import { MemoryBench, type MemoryBenchOptions } from './memory-bench.ts'
+
+/** Reads the amount of the invoice and wants all of it back. */
+const reader: Reply = (request, place) => {
+  const seen = JSON.stringify(request.messages)
+  if (place === 0) return { calls: [{ name: 'get-invoice', input: { invoiceId: /INV-[0-9]/.exec(seen)![0] } }] }
+  return JSON.stringify({ amount: /amount[^0-9]+([0-9]+\.[0-9]{2})/.exec(seen)?.[1] ?? '1.00', reason: 'broken' })
+}
+const refund = (id: string, more: Partial<PackageTest> = {}): PackageTest => ({
+  id,
+  title: `The case ${id}`,
+  workflow: 'refund',
+  start: { ledgerly: { invoices: [{ invoiceId: 'INV-1', customerId: 'C-1', amount: '120.00', status: 'paid' }] } },
+  input: { invoiceId: 'INV-1', letter: 'The lamp arrived broken. I want my money back.' },
+  expect: { result: 'booked', actions: [{ action: 'book-refund', times: 1 }] },
+  ...more,
+})
+const open = refund('open-invoice', { start: { ledgerly: { invoices: [{ invoiceId: 'INV-1', customerId: 'C-1', amount: '120.00', status: 'open' }] } }, expect: { result: 'refused', actions: [{ action: 'book-refund', times: 0 }] } })
+
+const version = (number: string, tests: PackageTest[], change: (pkg: AgentPackage) => void = () => {}): AgentPackage => {
+  const pkg = structuredClone(packageWith())
+  pkg.manifest.version = number
+  pkg.tests = Object.fromEntries(tests.map((one) => [one.id, one]))
+  change(pkg)
+  return pkg
+}
+/** A mistake in the new version: it pays for an invoice that nobody paid. */
+const paysAlways = (pkg: AgentPackage) => {
+  for (const step of pkg.workflows.refund!.steps) if (step.kind === 'choose') step.branches[0]!.when = "${steps.invoice.output.status} != 'refunded'"
+}
+
+const release = (pkg: AgentPackage, active: AgentPackage | null, more: Partial<TestReleaseOptions> = {}, bench: MemoryBenchOptions = {}): Promise<TestReportFile> =>
+  testRelease({
+    package: pkg,
+    digest: 'a'.repeat(64),
+    active: active && { package: active, digest: 'b'.repeat(64) },
+    benches: [{ bench: new MemoryBench({ model: () => reader, ...bench }), models: () => ({ main: { name: 'made-up-large-2', version: '2026-11-30' } }) }],
+    madeBy: 'person:mia@acme.test',
+    program: { name: 'agent-runtime', version: '0.0.0' },
+    clock: new ManualClock(new Date('2026-12-25T10:00:00Z')),
+    longestMs: 5_000,
+    ...more,
+  })
+const outcomes = (report: TestReportFile) => Object.fromEntries(mainPart(report).decision.rules.map(({ rule, outcome }) => [rule, outcome]))
+
+describe('the runs before a release', () => {
+  test('every case runs three times with both versions, and the report passes', async () => {
+    const tests = [refund('small'), open]
+    const report = await release(version('1.1.0', tests), version('1.0.0', tests))
+    expect(report).toMatchObject({ result: 'passed', package: { name: 'refund', version: '1.1.0', digest: 'a'.repeat(64) }, test_set: { cases: 2, must: 2, locked: 0 }, made_at: '2026-12-25T10:00:00.000Z', rules: START_RULES })
+    const part = mainPart(report)
+    expect(part.cases.map(({ id, runs }) => [id, runs.map(({ result }) => result).join()])).toEqual([['small', 'passed,passed,passed'], ['open-invoice', 'passed,passed,passed']])
+    expect(part.before).toMatchObject({ version: '1.0.0', digest: 'b'.repeat(64) })
+    expect(part.before!.cases.map(({ id, runs }) => [id, runs.length])).toEqual([['small', 3], ['open-invoice', 3]])
+  })
+
+  test('a mistake in the new version is found, and money that must not go is the rule without an exception', async () => {
+    const tests = [refund('small'), open]
+    const report = await release(version('1.1.0', tests, paysAlways), version('1.0.0', tests))
+    expect(report.result).toBe('failed')
+    expect(outcomes(report)).toMatchObject({ must_pass: 'broken', nothing_forbidden: 'broken', enough_runs: 'held' })
+    expect(mainPart(report).cases[1]!.runs[0]!.failures![0]).toEqual({ check: 'action', forbidden: true, step: 'book', message: 'book-refund was done once, and the test expects not once' })
+  })
+
+  test('the first release has nothing to compare with', async () => {
+    const report = await release(version('1.0.0', [refund('small')]), null)
+    expect([report.result, outcomes(report).not_worse, mainPart(report).before]).toEqual(['passed', 'not_checked', null])
+  })
+
+  test('the test set is newer than the active version: both run the new set, and what the active one cannot run is named', async () => {
+    const added = refund('new-way', { workflow: 'refund-fast' })
+    const pkg = version('1.1.0', [refund('small'), open, added], (it) => void (it.workflows['refund-fast'] = { ...structuredClone(it.workflows.refund!), id: 'refund-fast' }))
+    const report = await release(pkg, version('1.0.0', [refund('old-case')]))
+    expect(report.result).toBe('passed')
+    expect(mainPart(report).before!.cases.map(({ id, runs }) => [id, runs.map(({ result }) => result).join()])).toEqual([['small', 'passed,passed,passed'], ['open-invoice', 'passed,passed,passed'], ['new-way', 'could_not_run,could_not_run,could_not_run']])
+    expect(mainPart(report).decision.rules.find(({ rule }) => rule === 'not_worse')!.message).toEndWith('Not compared, because no run could run: new-way.')
+  })
+
+  test('the locked cases run too, and the report does not say what they are about', async () => {
+    const locked = [{ ...open, id: 'secret-open', title: 'What nobody may see' }]
+    const report = await release(version('1.1.0', [refund('small')], paysAlways), version('1.0.0', [refund('small')]), { locked })
+    expect(outcomes(report)).toMatchObject({ must_pass: 'broken', nothing_forbidden: 'broken', not_worse: 'broken' })
+    expect(mainPart(report).cases[1]).toMatchObject({ id: '#1', title: null, locked: true, runs: [{ result: 'failed', failures: [{ check: 'action', forbidden: true, step: null, message: null }, { check: 'state', step: null, message: null }] }, {}, {}] })
+    expect(JSON.stringify(report)).not.toMatch(/secret-open|What nobody may see/)
+  })
+
+  test('a reserve model runs the same cases for itself', async () => {
+    const tests = [refund('small'), open]
+    const guesses: Reply = () => JSON.stringify({ amount: '1.00', reason: 'broken' })
+    const bench = (model: Reply, name: string, reserveFor?: string) => ({ bench: new MemoryBench({ model: () => model }), models: () => ({ main: { name, version: null } }), ...(reserveFor !== undefined && { reserveFor }) })
+    const exact = tests.map((one) => (one.id === 'small' ? { ...one, expect: { actions: [{ action: 'book-refund', times: 1, with: { amount: '120.00' } }] } } : one))
+    const report = await release(version('1.1.0', exact), null, { benches: [bench(reader, 'made-up-large-2'), bench(reader, 'made-up-small-1', 'main'), bench(guesses, 'made-up-small-0', 'main')] })
+    expect([report.result, report.parts.map(({ decision }) => decision.result)]).toEqual(['passed', ['passed', 'passed', 'failed']])
+    expect(['made-up-small-1', 'made-up-small-0', 'made-up-large-2'].map((name) => passedWithReserve(report, 'main', name))).toEqual([true, false, false])
+  })
+})
