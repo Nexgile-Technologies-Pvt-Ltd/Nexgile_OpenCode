@@ -29072,6 +29072,7 @@
   "specs.workItems.errors.setInJira": "The ticket sets this field. Change it there.",
   "specs.workItems.errors.title": "A title is one line of 1 to {{count}} characters.",
   "specs.workItems.errors.versionConflict": "Someone changed this item since you opened it. Reload it and apply your change again.",
+  "specs.workItems.errors.waitsFor": "This project has no such work item. Write a key of this project. To wait for another project, use Requests between projects.",
   "specs.workItems.errors.workItemLinked": "This item has pull requests, threads or web addresses linked. Unlink them, or cancel the item instead.",
   "specs.workItems.field.acceptance": "Acceptance",
   "specs.workItems.field.assignee": "Assignee",

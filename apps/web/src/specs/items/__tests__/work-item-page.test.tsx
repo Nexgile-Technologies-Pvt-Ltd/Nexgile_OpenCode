@@ -404,7 +404,7 @@ describe('JSY-2: an item that follows a ticket of Jira', () => {
   test('a refused field is named with what it takes, also for many items at once, not called a text with control characters', () => {
     const problem = (path: string) => workItemProblem({ status: 400, code: 'validation_failed', details: [{ path, message: 'no' }] })
     const refused = (path: string) => problem(path).key
-    expect(['body.assigneeId', 'body.set.assignee', 'body.dueDate', 'body.parent', 'body.phaseId', 'body.set.phase', 'body.labels', 'body.labels.3', 'body.set.labelsAdd', 'body.requirementIds.0'].map(refused)).toEqual([
+    expect(['body.assigneeId', 'body.set.assignee', 'body.dueDate', 'body.parent', 'body.phaseId', 'body.set.phase', 'body.labels', 'body.labels.3', 'body.set.labelsAdd', 'body.requirementIds.0', 'body.waitsFor'].map(refused)).toEqual([
       'specs.workItems.errors.assignee',
       'specs.workItems.errors.assignee',
       'specs.workItems.errors.dueBeforeStart',
@@ -415,6 +415,7 @@ describe('JSY-2: an item that follows a ticket of Jira', () => {
       'specs.workItems.errors.labels',
       'specs.workItems.errors.labels',
       'specs.workItems.errors.requirements',
+      'specs.workItems.errors.waitsFor',
     ])
     expect(en(refused('body.title'), problem('body.title').values)).toBe('A title is one line of 1 to 300 characters.')
     expect(en(refused('body.labels'), problem('body.labels').values)).toContain('at most 20 labels, each once and with 1 to 50 characters')
