@@ -5,23 +5,23 @@
 The product tested with [StackStorm/st2](https://github.com/StackStorm/st2) at `d7293fed0f21` (Python), which replaces
 [IBM/IBM-Z-zOS](https://github.com/IBM/IBM-Z-zOS) (REXX, JCL, assembler, Python). How it is done: [README](../README.md).
 
-20 pages pass, 17 were repaired, 0 are blocked, 137 are not checked yet.
+30 pages pass, 33 were repaired, 0 are blocked, 111 are not checked yet.
 
 | Group | Pages | Routes used | Channels used |
 | --- | --- | --- | --- |
 | Accounts, organisations, roles and sign-in | 16 of 16 | 139 of 149 | 8 of 16 |
 | Connecting code: Git hosts, uploads, templates, specs in a repository | 12 of 12 | 47 of 47 | 14 of 18 |
 | Cloud workspaces: chats, terminal, browser, files, AI connections | 9 of 9 | 39 of 40 | 253 of 313 |
-| What Nexgile knows of the code: index, graph, history, search, owners, findings | 0 of 13 | 15 of 60 | 9 of 9 |
-| Writing specs together: documents, designs, contracts, templates, versions, files | 0 of 14 | 37 of 140 | 1 of 10 |
-| The agent: Ask the agent, drafting, skills, automations, MCP, questions for people (in depth) | 0 of 10 | 8 of 124 | 46 of 152 |
-| Approval and rules: signatures, publishing, labels, personal data, controls, audit | 0 of 11 | 15 of 96 | 0 of 0 |
-| Knowledge: files, document systems, sources, feedback, designs in Figma, old specs | 0 of 17 | 11 of 178 | 0 of 0 |
-| From spec to merged code: work items, trackers, cloud runs, pull requests, releases | 0 of 15 | 6 of 110 | 0 of 10 |
-| Reading existing code: reverse engineering, features, rules and their evidence | 0 of 13 | 2 of 80 | 0 of 0 |
-| Replacing an old system: batch jobs, lost programs, parity, data, switch-over | 0 of 12 | 1 of 110 | 0 of 0 |
-| Several projects and products: programmes, requests, forks, variants, places, goals | 0 of 9 | 6 of 86 | 0 of 0 |
-| Test cases, test runs and bugs; plans, limits, operation of the cloud | 0 of 7 | 9 of 72 | 0 of 0 |
+| What Nexgile knows of the code: index, graph, history, search, owners, findings | 13 of 13 | 60 of 60 | 9 of 9 |
+| Writing specs together: documents, designs, contracts, templates, versions, files | 0 of 14 | 54 of 140 | 1 of 10 |
+| The agent: Ask the agent, drafting, skills, automations, MCP, questions for people (in depth) | 0 of 10 | 31 of 124 | 46 of 152 |
+| Approval and rules: signatures, publishing, labels, personal data, controls, audit | 0 of 11 | 18 of 96 | 0 of 0 |
+| Knowledge: files, document systems, sources, feedback, designs in Figma, old specs | 0 of 17 | 49 of 178 | 0 of 0 |
+| From spec to merged code: work items, trackers, cloud runs, pull requests, releases | 0 of 15 | 22 of 110 | 0 of 10 |
+| Reading existing code: reverse engineering, features, rules and their evidence | 13 of 13 | 80 of 80 | 0 of 0 |
+| Replacing an old system: batch jobs, lost programs, parity, data, switch-over | 0 of 12 | 6 of 110 | 0 of 0 |
+| Several projects and products: programmes, requests, forks, variants, places, goals | 0 of 9 | 9 of 86 | 0 of 0 |
+| Test cases, test runs and bugs; plans, limits, operation of the cloud | 0 of 7 | 22 of 72 | 0 of 0 |
 | The desktop app and what it shares with the web app: editor, artifacts, pages, settings | 0 of 16 | 0 of 0 | 44 of 122 |
 
 ## Accounts, organisations, roles and sign-in
@@ -75,6 +75,42 @@ The product tested with [StackStorm/st2](https://github.com/StackStorm/st2) at `
 | [cloud/sources](../../../../docs/cloud/sources.md) | fixed (`d81d12ba4`) | Marketplace, catalog and declared servers, sign-in by link (denied, somebody else, twice, blocked window), sign out, tool permissions and a 197k-token answer, API key refused, delete, as owner, editor and viewer; an editor could add a source through the agent, repaired |
 | [cloud/ai-connections](../../../../docs/cloud/ai-connections.md) | fixed (`d92d3fa96`) | First connection as owner, editor and viewer, Skip for now, wrong key, no answer, wrong model, 402 429 500, 20 tests then refused, offline while a form is open keeps what was typed, second connection becomes the default, profiles, shared connection for chosen workspaces only |
 | [cloud/organisation-ai](../../../../docs/cloud/organisation-ai.md) | fixed (`f9d0f06b4`) | Shared connections with chosen workspaces, last error with where, replace key, delete, allowed models and MCP servers with refusals in the workspace, default permissions, default connection, members' own connections, Nexgile's model on, off, twice in a hurry and beside a default; owner, editor refused, viewer reads |
+
+## What Nexgile knows of the code: index, graph, history, search, owners, findings
+
+| Page | Result | What was checked |
+| --- | --- | --- |
+| [cloud/code-index](../../../../docs/cloud/code-index.md) | fixed (`ee18dd1cf`) | Index of st2 (2,850), the mainframe (497 with .s files as assembler) and a delivery of 57,801 files compared with the files on disk; reasons for what is left out, stopped workspace, viewer without Rebuild, folders to index first with odd names and two people at once, repositories opened when needed, code page set and back |
+| [cloud/code-graph](../../../../docs/cloud/code-graph.md) | fixed (`c415d1a58`) | Graph of st2 and of the mainframe: time, size, memory, questions answered from it, unused code and callers compared with the code, after a push, while a repository is missing |
+| [cloud/code-history](../../../../docs/cloud/code-history.md) | pass | Three questions of the agent and Why beside a rule: reason with commit and masked names, no reason, moved lines, answer asked again after the lines changed; 29 statements compared with git, all right |
+| [specs/search](../../../../docs/specs/search.md) | fixed (`df6843b88`) | Search over the project's own code and documents tried with words, phrases, symbols, Arabic, Chinese, markup, very long and empty input, a legal deletion and a repository taken away; as owner, editor, viewer on a phone, guest and stranger |
+| [specs/code-uses](../../../../docs/specs/code-uses.md) | fixed (`ae452817e`) | Uses of functions, tables, files and data sets of st2 and the mainframe, direct callers first, with and without tests, paging, wrong names, viewer, phone; callers compared with git grep |
+| [specs/code-owners](../../../../docs/specs/code-owners.md) | pass | Owners of the CODEOWNERS file: settings, who stands for a name, conflict of two people, Request review names Owns code of this spec, Send rules proposes people who know, viewer without buttons |
+| [specs/unused-code](../../../../docs/specs/unused-code.md) | fixed (`c415d1a58`) | Looked at st2 (21 files, one wrong and repaired) and the uploaded mainframe code (30 of 30 right), small machine, usage records and coverage lists, leave out, put back, remove, filters, viewer phone, guest and stranger 404 |
+| [specs/new-code](../../../../docs/specs/new-code.md) | pass | List after pushes: new folder with subfolder as one line, moved file not listed, forced push takes it away, link, leave out and put back, notices with form, odd names and Arabic, viewer reads |
+| [specs/api-callers](../../../../docs/specs/api-callers.md) | fixed (`a7dcea5c8`) | Callers found in st2 compared with the code (81 right ones after the repair instead of 220), logs, callers by hand, plan for breaking changes, viewer on a phone, guest editor, stranger |
+| [specs/export-api-logs](../../../../docs/specs/export-api-logs.md) | fixed (`a7dcea5c8`) | Logs with people's columns, addresses, future days, 50,001 rows, German and continued ones imported and refused in words; the guide read signed out |
+| [specs/security-findings](../../../../docs/specs/security-findings.md) | pass | Agent with the real model came across a shell command and a query built from the request in our test file, told only the contact Amal and wrote one sentence to Ivan; asked again with pressure it refused and counted the same entry. Tried as owner of the organisation, editor, viewer on a phone, guest, stranger: 404 or an empty list; contacts changed, person added and removed, dismissed, work item with own words refused, 10,000 characters, audit log and mail name no content. |
+| [specs/removed-files](../../../../docs/specs/removed-files.md) | pass | Rule of a connected source with its question, sync that deletes, quote taken out of a source, list of removed files with the places where the words still stand, legal deletion, audit log without a name, viewer sees nothing |
+| [specs/second-look](../../../../docs/specs/second-look.md) | pass | Two features read again by the real model: a wrong number put in on purpose was named, words taken over as a suggestion, a confirmed rule and an unclear one became open points, Viewer reads, guest and stranger get nothing, double presses |
+
+## Reading existing code: reverse engineering, features, rules and their evidence
+
+| Page | Result | What was checked |
+| --- | --- | --- |
+| [specs/reverse-engineering](../../../../docs/specs/reverse-engineering.md) | pass | Guided run over 4 files, autonomous run over the rules engine to its report with 35 rules compared, a prototype with 8 planted shortcuts, a key and a text that steers: all found, nothing followed; viewer refused |
+| [specs/recovery-runs](../../../../docs/specs/recovery-runs.md) | fixed (`2acfc028e`) | A run over the mainframe planned, changed, started, paused, broken by restarts, continued by another person, all four areas to the end with 26 documents, notices, report, a second run stopped; viewer; 44 rules compared with the code |
+| [specs/features](../../../../docs/specs/features.md) | fixed (`7deb336b4`) | Tree by keyboard and mouse to five levels and refused at the sixth, two people moving at once, rename, delete with sub-features, links of criteria to rules with marks, retiring with refusal, approval and bringing back, as Admin, Editor, Viewer, Commenter, guest and stranger, phone |
+| [specs/rule-evidence](../../../../docs/specs/rule-evidence.md) | fixed (`0d3400610`) | All states seen on the screen, lines moved and changed by pushes, forced push, renamed file, a test alone and switched off, Still right, Take back, Why and Keep as source, viewer reads only |
+| [specs/rule-checks](../../../../docs/specs/rule-checks.md) | fixed (`c45ec440a`) | Answered on the phone and by keys as owner, editor, commenter and viewer; old and new rule after a push, two different answers, a changed answer that makes the question whether the software is wrong; found and repaired: a rule whose words somebody changed after the answers was missing on the sender's list |
+| [specs/feature-rechecks](../../../../docs/specs/feature-rechecks.md) | pass | A move alone cost nothing; new limits pushed: all nine changed rules found and 14 left as right in 13 seconds for one cent; confirmed rules went to their people; stop, new lines, said to be right by an Admin, Commenter reads only |
+| [specs/hold-behavior](../../../../docs/specs/hold-behavior.md) | fixed (`54ab72cfa`) | Look at what it touches, 17 rules without a test with right values, work item with two draft tests, blocked items, pull requests with and without a product file, merged and counted, viewer and kill switch |
+| [specs/oddities](../../../../docs/specs/oddities.md) | pass | Added by a commenter with wrong and right files and lines, the same one again refused with its number, kept until a day, planned test, fixed as a bug, found by the agent (21 of 22 statements right), nobody knows yet, dismissed; warnings in a work item, before a cloud run and in the impact report; viewer on the phone, guest |
+| [specs/feature-flags](../../../../docs/specs/feature-flags.md) | fixed (`f4aeb8320`) | CSV and JSON, contradicting, empty, binary and future files, a newer state with flags turned off, gone and new, earlier day refused, filters and search, where the code reads them compared with the code, rules that rest on a flag |
+| [specs/config-tables](../../../../docs/specs/config-tables.md) | fixed (`f4aeb8320`) | CSV and Excel with two sheets, keys that do not tell rows apart, personal data and passwords left out, newer export with a changed and a missing row, sources to check with Still right, removal and the agent's correction, remove; Editor, Commenter, Viewer, guest, stranger |
+| [specs/measurements](../../../../docs/specs/measurements.md) | fixed (`9c44970cc`) | Files good, bad, big, with other columns and decimal commas; targets, limits, worse values, Still right, a change by the agent, own words, deleted and imported again; as editor and viewer; every number compared with the file |
+| [specs/quality-targets](../../../../docs/specs/quality-targets.md) | pass | Whole page tested: window with usual values and refusals, own questions of the organisation, Not relevant with a reason, Approve dialog names targets without proof, the agent asked 10 questions, wrote three criteria and one Not relevant as suggestions |
+| [specs/open-points](../../../../docs/specs/open-points.md) | fixed (`25fbe106d`) | Every kind of open point on the real pages as Admin, Editor, Commenter, viewer and guest: contradiction, disagreement, oddity, question to somebody with a date, decision log, two people at once, too long and hostile texts, the assumption that was wrong and what follows from it; whoever changes the same words second is told now |
 
 ## Not reachable on a local stack
 
