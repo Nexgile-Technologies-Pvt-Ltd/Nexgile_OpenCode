@@ -1,4 +1,4 @@
--- 0005_troubles: what an operator has to see and act on, and what no run says alone (RTM-5, #1371), such as a model that its
+-- 0006_troubles: what an operator has to see and act on, and what no run says alone (RTM-5, #1371), such as a model that its
 -- vendor took away, or a key that is not accepted any more.
 
 -- One row for each thing that is wrong. When it happens again, the row counts it, so a model that is asked every second
