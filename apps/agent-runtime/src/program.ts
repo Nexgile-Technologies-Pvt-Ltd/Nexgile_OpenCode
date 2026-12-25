@@ -11,7 +11,7 @@ import { KeptSecrets } from '@nexgile/agent-runtime/secrets'
 import { StoredStops } from '@nexgile/agent-runtime/stops'
 import { createRecordVerifier, recordRetry, signersOf, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { LogSender } from '@nexgile/agent-runtime/telemetry'
-import { ToolWatch } from '@nexgile/agent-runtime/watch'
+import { SourceWatch, ToolWatch } from '@nexgile/agent-runtime/watch'
 import { closeArea, listAreas, migrateStore, openingError, openStore, putArea, StoreError, usedBy, type ObjectStore, type Store } from '@nexgile/agent-runtime/store'
 import { CONSOLE_FOLDER, openConsole } from './console.ts'
 import { createConnectors, createPersonAccess, createSecrets, putConnections } from './connectors-part.ts'
@@ -80,7 +80,7 @@ export type PartsBase = Pick<Runtime, 'settings' | 'store' | 'record' | 'engine'
  * What works by itself, in the order in which it starts. The systems that hear of events come before anything that makes one. The releases
  * come before the engine, which lets open runs go on: by then it is known whose key is trusted no more.
  */
-function partsOf(base: PartsBase): Part[] {
+export function partsOf(base: PartsBase): Part[] {
   const telemetry = telemetryPart(base)
   return [telemetry, releasesPart(base), base.actions, enginePart(base.engine, base.clock), base.inbox, base.stopKeeper, base.startKeeper, base.recordKeeper, ...(base.studio ? [studioPart(base.studio, telemetry)] : []), base.watch, cleaning(base)]
 }
@@ -183,6 +183,11 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const personAccess = createPersonAccess({ settings, store, network, secrets, questions, clock })
     const connectors = await createConnectors({ settings, store, network, secrets, people: personAccess, log, toolChanged: ({ areaId, connection, tool, seen }) => tools.sawAtCall(areaId, connection, tool, seen) })
     const tools = new ToolWatch({ store, clock, packagesOf: (area) => releases.inUse(area), look: (area, connection, signal) => connectors.lookAtTools(area, connection, signal), log })
+    const sources = new SourceWatch({
+      store, clock, packagesOf: (area) => releases.inUse(area), settingsOf: (area) => settings.areas.find(({ id }) => id === area)!, log,
+      lookAtDatabase: (area, connection, questions, signal) => connectors.lookAtDatabase(area, connection, questions, signal),
+      descriptionOf: (area, connection, signal) => connectors.descriptionOf(area, connection, signal),
+    })
     const { part: actions, gateway, ledger } = createGateway({ settings, store, releases, record, approvals, content, stops, connectors, personAccess, log, clock })
     const workflows = connectInterpreter({ settings, store, record, engine, gateway, approvals, questions, content, models, stops, releases, clock })
     const { part: stopKeeper, switches } = createSwitches({ store, record, engine, workflows, clock, log })
@@ -202,7 +207,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const signIn = service && { service, checks: new SessionChecks({ settings, store, clock, log, service }) }
     const recordKeeper = recordPart({ settings, store, engine, log, clock }, copies)
     const recordCheck = { store, verifier: createRecordVerifier(signersOf(settings.encryptionKeys).map(({ publicKey }) => publicKey)), ...(copies ? { copies } : {}) }
-    const parts = [...(options.parts ?? partsOf)({ settings, store, record, engine, approvals, questions, content, stops, releases, network, models, workflows, studio, inbox, recordKeeper, actions, stopKeeper, startKeeper, watch: watchPart({ settings, identities, personAccess, tools, clock, log }), programId, log, clock }), ...(signIn ? [signIn.checks] : [])]
+    const parts = [...(options.parts ?? partsOf)({ settings, store, record, engine, approvals, questions, content, stops, releases, network, models, workflows, studio, inbox, recordKeeper, actions, stopKeeper, startKeeper, watch: watchPart({ settings, identities, personAccess, tools, sources, clock, log }), programId, log, clock }), ...(signIn ? [signIn.checks] : [])]
     const runtime: Runtime = { settings, store, record, recordCheck, engine, secrets, keptSecrets: new KeptSecrets({ store, clock, keys: settings.encryptionKeys }), connectors, personAccess, gateway, ledger, approvals, questions, content, stops, switches, identities, releases, network, models, starts, eventDoor, workflows, studio, signIn, clock, log, version: VERSION, parts, stopping: false }
     await startParts(runtime.parts, log, clock)
 

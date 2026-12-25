@@ -12,7 +12,7 @@ import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import type { Clock, Json, JsonObject } from '../contracts/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import {
-  addTrouble, claimSourceLook, deleteFinding, deleteSourceLook, endSourceLook, getArea, holdEntryStates, hurrySourceLook, listEntryFacts, listFindings, listSourceLooks, putEntryFacts, putFinding, stopFinding,
+  addTrouble, claimSourceLook, deleteFinding, deleteSourceLook, endSourceLook, getArea, holdEntryStates, hurrySourceLook, listAccounts, listEntryFacts, listFindings, listSourceLooks, putEntryFacts, putFinding, stopFinding,
   touchEntries,
   type AreaTx, type EntryFactsRow, type EntryName, type FindingRow, type SourceName, type Store,
 } from '../store/index.ts'
@@ -104,19 +104,47 @@ export class SourceWatch {
   // -------------------------------------------------------------------------------------------------------------------
   // What a source says now
 
-  private async look(areaId: string, { kind, source }: SourceName, entries: readonly EntryInUse[], signal?: AbortSignal): Promise<Look> {
+  /**
+   * A database or a service is asked with each account that the agents and workflows of a package have for it. An account with fewer rights
+   * sees less, so what one of them sees is there. When one of them cannot look, that is no look: only it may see what has changed.
+   */
+  private async look(areaId: string, about: SourceName, entries: readonly EntryInUse[], signal?: AbortSignal): Promise<Look> {
+    if (about.kind === 'document') return this.lookWith(areaId, about, about.source, entries, signal)
+    const accounts = await this.accountsOf(areaId, about.source, new Set(entries.map((entry) => entry.package)))
+    const best = new Map<EntryInUse, EvidenceOrNot>()
+    for (const account of new Set([...accounts.values()].flat())) {
+      const look = await this.lookWith(areaId, about, account, entries.filter((entry) => accounts.get(entry.package)!.includes(account)), signal)
+      if (!look.ok) return look
+      for (const { entry, found } of look.seen) best.set(entry, betterOf(best.get(entry), found))
+    }
+    return { ok: true, seen: [...best].map(([entry, found]) => ({ entry, found })) }
+  }
+
+  /** The connections of the settings that stand for a connection of these packages: the one with its name, unless somebody has an account of their own. */
+  private accountsOf(areaId: string, connection: string, packages: ReadonlySet<string>): Promise<Map<string, string[]>> {
+    return this.deps.store.inArea(areaId, async (tx) => {
+      const found = new Map<string, string[]>()
+      for (const name of packages) {
+        const own = (await listAccounts(tx, name)).filter((one) => one.connection === connection).map(({ account }) => account)
+        found.set(name, own.length > 0 ? own : [connection])
+      }
+      return found
+    }, 'map.accounts')
+  }
+
+  private async lookWith(areaId: string, { kind, source }: SourceName, account: string, entries: readonly EntryInUse[], signal?: AbortSignal): Promise<Look> {
     const needOf = (entry: EntryInUse) => entry.needs.find((need) => need.kind === kind && need.ref === source)!
     if (kind === 'database') {
       const queries = entries.filter(({ needs }) => needs.some((need) => need.kind === 'database' && need.ref === source && need.hasQuery))
-      const answer = await this.deps.lookAtDatabase(areaId, source, { needs: entries.map((entry) => needOf(entry) as DatabaseNeed), queries: queries.map((entry) => ({ name: keyOf(entry), operation: entry.query! })) }, signal)
+      const answer = await this.deps.lookAtDatabase(areaId, account, { needs: entries.map((entry) => needOf(entry) as DatabaseNeed), queries: queries.map((entry) => ({ name: keyOf(entry), operation: entry.query! })) }, signal)
       if (!answer.ok) return answer
       const { now, queries: answers } = answer
       // another database, or an account whose rights were taken away: that says nothing about one table
-      if (now.tables.length === 0 && entries.some((entry) => (needOf(entry) as DatabaseNeed).tables.length > 0)) return { ok: false, code: 'nothing_there', message: `The account of the connection "${source}" sees no table at all.` }
+      if (now.tables.length === 0 && entries.some((entry) => (needOf(entry) as DatabaseNeed).tables.length > 0)) return { ok: false, code: 'nothing_there', message: `The account of the connection "${account}" sees no table at all.` }
       return { ok: true, seen: await each(entries, (entry) => databaseEvidence(needOf(entry) as DatabaseNeed, now, entry.title, answers.get(keyOf(entry)) ?? null)) }
     }
     if (kind === 'service') {
-      const answer = await this.deps.descriptionOf(areaId, source, signal)
+      const answer = await this.deps.descriptionOf(areaId, account, signal)
       if (!answer.ok) return answer
       const service = DescribedService.read(answer.text, answer.path)
       if (!(service instanceof DescribedService)) return { ok: false, code: 'no_openapi', message: service.why }
@@ -228,6 +256,13 @@ export class SourceWatch {
     await deleteFinding(tx, finding)
     return (await settleEntry(tx, { package: finding.package, entry: finding.entry, digest }, at)) === 'free'
   }
+}
+
+/** What the account says that sees the most of what the entry needs. */
+function betterOf(one: EvidenceOrNot | undefined, other: EvidenceOrNot): EvidenceOrNot {
+  if (!one?.ok) return other.ok || !one ? other : one
+  const faults = ({ missing, wrong }: Evidence) => missing.length + wrong.length
+  return other.ok && faults(other.evidence) < faults(one.evidence) ? other : one
 }
 
 /** What becomes of entries in one transaction, for the record of the area. */

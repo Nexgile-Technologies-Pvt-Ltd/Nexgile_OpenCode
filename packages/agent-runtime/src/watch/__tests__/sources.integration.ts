@@ -1,8 +1,9 @@
 /** The daily look at a real database, a service and a folder of documents, with a clock that the test moves. */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import { endToolChange, putToolChange, setEntryState } from '../../store/index.ts'
+import { endToolChange, putIdentity, putToolChange, setEntryState } from '../../store/index.ts'
 import { confirmEntry, SourceWatch, type Confirmation } from '../index.ts'
 import { settleEntry } from '../states.ts'
+import { openShop, SECRET } from '../../connectors/sql/__tests__/world.ts'
 import { DAY, financePackage, HOUR, MINUTE, openapiOf, POLICY, sourcesWorld, withEntries, type SourcesWorld } from './sources-world.ts'
 
 let w: SourcesWorld
@@ -464,6 +465,77 @@ describe('which entries count', () => {
   test('an area without packages asks nobody', async () => {
     expect(await w.watch.round('sales')).toEqual(IDLE)
     expect(w.asked).toEqual([])
+  })
+})
+
+describe('agents and workflows with accounts of their own', () => {
+  const identity = (packageName: string, id: string, account: string) =>
+    w.t.store.inArea('finance', (tx) => putIdentity(tx, { kind: 'workflow', package: packageName, id, sponsor: 'cora', until: '2027-12-31', connections: { erp: account }, by: 'cora', at: w.clock.now() }))
+  /** Nobody has set up a connection with the name that the package gives. */
+  const accounts = (more: Record<string, SourcesWorld['shop']['connections'][string]>) => {
+    const { erp, ...others } = w.shop.connections
+    for (const name of Object.keys(w.shop.connections)) delete w.shop.connections[name]
+    Object.assign(w.shop.connections, others, more)
+    return () => { for (const name of Object.keys(more)) delete w.shop.connections[name]; w.shop.connections.erp = erp! }
+  }
+
+  test('are asked with each of them: what one of them may not see is not gone', async () => {
+    const low = `${w.shop.reader}_low`
+    await alter(`create role ${low} login password '${SECRET}'; grant usage on schema finance to ${low}; grant select on finance.customers to ${low}`)
+    const lowOne = { settings: { ...w.shop.settings, user: low }, password: SECRET }
+    const giveBack = accounts({ 'erp-letters': w.shop.connections.erp!, 'erp-ask': lowOne, 'erp-one': lowOne })
+    try {
+      // the first and the last one are asked with the low account
+      await identity('refunds', 'answers', 'erp-ask')
+      await identity('refunds', 'returns', 'erp-one')
+      await identity('refunds', 'letters', 'erp-letters')
+      await identity('refunds', 'monthly', 'erp-letters')
+      expect(await w.round()).toEqual(NOTHING)
+      expect(w.asked.toSorted()).toEqual(['/openapi.json', 'erp-ask', 'erp-letters', 'erp-one'])
+      expect([await w.findings(), await w.troubles()]).toEqual([[], []])
+      // what nobody sees any more is gone
+      await alter('alter table finance.invoices rename column total to amount')
+      w.clock.forward(DAY)
+      expect(await w.round()).toMatchObject({ failed: 0, stopped: 1 })
+      // one that cannot look: it may be the one that sees what is there again
+      await alter(`alter table finance.invoices rename column amount to total; alter role ${low} nologin; select pg_terminate_backend(pid) from pg_stat_activity where usename = '${low}'`)
+      w.clock.forward(DAY)
+      expect(await w.round()).toMatchObject({ failed: 1, freed: 0 })
+      expect(await outdated()).toEqual(['object/invoice'])
+      await alter(`alter role ${low} login`)
+      w.clock.forward(DAY)
+      expect(await w.round()).toMatchObject({ failed: 0, freed: 1 })
+    } finally {
+      giveBack()
+      await alter(`drop owned by ${low}; drop role ${low}`)
+    }
+  })
+
+  test('two databases with one name: an entry of one package is right when one of them has it, and each package is judged by its own', async () => {
+    const other = await openShop()
+    const giveBack = accounts({ 'erp-east': other.connections.warehouse!, 'erp-north': w.shop.connections.erp!, 'erp-south': other.connections.warehouse! })
+    try {
+      const south = financePackage()
+      w.packages = [financePackage(), { ...south, manifest: { ...south.manifest, name: 'returns' } }]
+      await identity('refunds', 'refund', 'erp-north')
+      await identity('returns', 'refund', 'erp-south')
+      await other.admin.query(`create schema finance; create table finance.invoices (id text primary key, amount numeric(12, 2)); grant usage on schema finance to ${other.reader}; grant select on finance.invoices to ${other.reader}`)
+      expect(await w.round()).toMatchObject({ failed: 0, stopped: 1 })
+      expect(await w.findings()).toMatchObject([{ package: 'returns', entry: 'object/invoice', state: 'stopped' }])
+      // now both packages use both, whichever is asked first
+      await identity('returns', 'letters', 'erp-north')
+      await identity('refunds', 'letters', 'erp-south')
+      await identity('refunds', 'monthly', 'erp-east')
+      for (const south of ['select 1', 'alter table finance.invoices add column total date']) {
+        await other.admin.query(south)
+        w.clock.forward(DAY)
+        expect(await w.round()).toMatchObject({ failed: 0, stopped: 0 })
+        expect(await w.findings()).toEqual([])
+      }
+    } finally {
+      giveBack()
+      await other.close()
+    }
   })
 })
 

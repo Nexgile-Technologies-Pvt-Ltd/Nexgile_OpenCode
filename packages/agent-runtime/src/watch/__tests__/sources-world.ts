@@ -150,7 +150,7 @@ export async function sourcesWorld(): Promise<SourcesWorld> {
     events: async () => (await inArea((tx) => listAreaEvents(tx, { limit: 100 }))).filter(({ number }) => number > told).map(({ type, details }) => `${type} ${JSON.stringify(details)}`),
     async reset() {
       told = (await inArea((tx) => listAreaEvents(tx, { limit: 1 })))[0]?.number ?? 0
-      await sql`truncate source_looks, entry_facts, entry_findings, entry_states, troubles, notices, area_roles, tool_changes, tool_looks`
+      await sql`truncate source_looks, entry_facts, entry_findings, entry_states, troubles, notices, area_roles, tool_changes, tool_looks, identities cascade`
       await sql`delete from people`
       await give('cora', 'finance-head')
       await give('otto', 'operator')

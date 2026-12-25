@@ -145,6 +145,8 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `….secret` | when it signs in, secret | Where the key, the token or the password lies: a file, a variable, a key service, or `stored` in the Runtime ([secrets.md](secrets.md#where-a-secret-can-lie)). A changed secret works without a restart |
 | `areas.<id>.events.<start>` | no | With which secret another system signs the events that [start a workflow](starts.md#with-a-signature). `<start>` is the package, the workflow and the id of the start, such as `refunds.refund.order-returned` |
 | `areas.<id>.releasesFolder` | no | A folder whose releases are [installed by themselves](releases.md#four-ways-to-install) |
+| `areas.<id>.documentsFolder` | no | Where the texts of the documents lie that rules quote ([map-watch.md](map-watch.md#the-folder-for-documents)). Without it, nobody notices when a quoted sentence is not there any more, and the owners hear of that after three days |
+| `areas.<id>.confirmWithinDays` | no | For so many days an entry of the business map stays in use while its owner is asked whether it is still right: 1 to 365, 14 without it ([map-watch.md](map-watch.md#what-a-change-means)) |
 | `areas.<id>.forTests` | no | `true`: an area for trying things out. It also takes a release without a test report, and drafts from Studio when `studio.orders` has them. Agents there use its connections [without an identity](identities.md#where-nothing-is-real). Give it no connection to a system with real work |
 | `areas.<id>.roles` | yes | Who has which role, by group or by email address. At least an administrator |
 
@@ -289,7 +291,7 @@ At the start the log says `mail_server_does_not_take_emails` when the mail serve
 
 The log is one JSON object a line on the standard output. It has ids, routes, times and codes, and never the text of a request, an answer or an error. An answer with an error has a `requestId`, which the log has too.
 
-The part `watch` looks once an hour at the tools of the MCP servers ([mcp.md](mcp.md)) and at who answers for each agent ([identities.md](identities.md)). It also deletes the [access of people](person-access.md) who were turned off or have no role in the area any more. In the log, `tools_changed` says how many entries of packages are not used any more, and `identities_not_looked_at` and `tools_not_looked_at` say that a look failed. The next one comes an hour later.
+The part `watch` looks once an hour at the tools of the MCP servers ([mcp.md](mcp.md)) and at who answers for each agent ([identities.md](identities.md)). It also deletes the [access of people](person-access.md) who were turned off or have no role in the area any more. Once a day it looks at each database, service and document that entries of the business map rest on ([map-watch.md](map-watch.md)). In the log, `tools_changed` says how many entries of packages are not used any more, `entry_confirmed` who said that an entry is still right, and `identities_not_looked_at`, `tools_not_looked_at` and `sources_not_looked_at` that a look failed. The next one comes an hour later, for the sources a minute later.
 
 The part `stops` carries out what an operator has stopped: [stops.md](stops.md). In the log, `stops.run_not_ended` and `stops.run_not_told` name a run that could not be ended or told, and `stops.round_failed` says that the database was away. Each is tried again after two seconds. Nothing new begins in the meantime, because each step asks by itself.
 

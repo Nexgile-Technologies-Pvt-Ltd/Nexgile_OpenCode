@@ -142,6 +142,8 @@ export interface FindingFilter {
   messageId?: string
   states?: readonly FindingState[]
   notTold?: boolean
+  /** What waits for these owners comes first. */
+  ownersFirst?: readonly string[]
   limit?: number
 }
 
@@ -152,6 +154,7 @@ export async function listFindings(tx: AreaTx, filter: FindingFilter = {}): Prom
   const sql = sqlOf(tx)
   const only = filter.only ? names(filter.only) : null
   const states = filter.states ? JSON.stringify(filter.states) : null
+  const first = JSON.stringify(filter.ownersFirst ?? [])
   const rows = await sql<RawFinding>`
     select package, entry, kind, source, digest, title, owner, state, seen, changes::text as changes, used_by::text as "usedBy", found_at as "foundAt", until, told_at as "toldAt"
     from entry_findings
@@ -160,7 +163,7 @@ export async function listFindings(tx: AreaTx, filter: FindingFilter = {}): Prom
       and (${states}::text is null or state = any(array(select jsonb_array_elements_text(${states ?? '[]'}::text::jsonb))))
       and (not ${filter.notTold ?? false} or told_at is null)
       and (${only}::text is null or (package, entry) in (select w.package, w.entry from jsonb_to_recordset(${only ?? '[]'}::text::jsonb) as w (package text, entry text)))
-    order by found_at desc, package, entry, kind, source limit ${filter.limit ?? null}`
+    order by owner <> all(array(select jsonb_array_elements_text(${first}::text::jsonb))), found_at desc, package, entry, kind, source limit ${filter.limit ?? null}`
   return rows.map(({ changes, usedBy, ...row }) => ({ ...row, changes: JSON.parse(changes) as FindingRow['changes'], usedBy: JSON.parse(usedBy) as EntryUsers }))
 }
 

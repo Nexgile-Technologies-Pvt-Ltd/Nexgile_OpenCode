@@ -8,6 +8,7 @@
 import { addTrouble, listPeopleFor, putConnection, putPersonAccess, type Role } from '@nexgile/agent-runtime/store'
 import type { Program } from '../program.ts'
 import { addKey, addPerson } from './callers.ts'
+import { changedSource, CONFIRMED } from './changed-source.ts'
 import { changedTool, NEW_TOOL } from './changed-tool.ts'
 import { askApproval, askQuestion, unknownResult } from './inbox-things.ts'
 import { recordedRun } from './recorded-run.ts'
@@ -193,6 +194,10 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   // the route itself lets in who sees the values of the cases, and who has the role for the review: here every role that calls has it
   'runs.decision': { who: 'any_role', status: 200, request: async (program, roles) => ({ path: `/api/v1/areas/finance/runs/${await decidedRun(program, roles[0])}/decision` }) },
   'runs.decision_page': { who: 'any_role', status: 200, request: async (program, roles) => ({ path: `/api/v1/areas/finance/runs/${await decidedRun(program, roles[0])}/decision/page?language=de` }) },
+  'sources.list_changes': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/source-changes') },
+  'sources.get_changes': { who: 'any_role', status: 200, request: async (program) => ({ path: await changedSource(program) }) },
+  // the owner of the entry is a role that the caller has
+  'sources.confirm': { who: 'any_role', keys: false, status: 204, request: async (program, roles) => ({ path: `${await changedSource(program, { owner: roles[0] ?? 'finance-lead' })}/confirm`, body: CONFIRMED }) },
   'tools.list_changes': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/tool-changes') },
   'tools.get_change': { who: 'any_role', status: 200, request: async (program) => ({ path: await changedTool(program) }) },
   // whoever is not the owner is refused by the route itself: here every role that calls is one

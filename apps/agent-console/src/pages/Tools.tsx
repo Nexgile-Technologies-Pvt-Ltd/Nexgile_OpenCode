@@ -8,6 +8,7 @@ import { Button } from '../ui/Button.tsx'
 import { ErrorNotice } from '../ui/ErrorNotice.tsx'
 import { Link } from '../ui/Link.tsx'
 import { Notice } from '../ui/Notice.tsx'
+import { ownerName, visible } from '../ui/outside.ts'
 import { Page } from '../ui/Page.tsx'
 import { momentIn } from '../ui/time.ts'
 import type { ConsolePageProps } from './index.ts'
@@ -16,9 +17,6 @@ type Change = Answer<'tools.get_change'>
 type ToolText = NonNullable<Change['after']>
 const FIELDS = ['title', 'description', 'input', 'output', 'hints'] as const satisfies ReadonlyArray<keyof ToolText>
 
-/** What a server can hide in a text: signs that change the direction, have no width, or are a second alphabet that nobody sees. */
-export const visible = (text: string): string => text.replace(/[\p{Cc}\p{Cf}]/gu, (sign) => (sign === '\n' || sign === '\t' ? sign : `[U+${sign.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}]`))
-const ownerName = (owner: string): string => owner.replace(/^person:/, '')
 
 export function Tools({ area, rest }: ConsolePageProps) {
   const [name, kind, entry] = rest

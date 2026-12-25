@@ -12,10 +12,12 @@ The entries of the active releases, and of older releases as long as a run of th
 | --- | --- | --- |
 | A database (`sql`) | Its catalogue, with the account of the connection. No row is read ([databases.md](databases.md#the-look-at-the-tables-themselves)) | The tables and columns of an object, a link or a read, and that a query that a person wrote still fits |
 | A service (`http`) | Its OpenAPI file, at the `openapi` of the connection ([http.md](http.md)) | The operation of a read or an action, the fields that the entry sends, and those that it takes from the answer |
-| A document | Its text in the folder for documents | The sentence or the row that a rule quotes |
+| A document | Its text in the [folder for documents](#the-folder-for-documents) | The sentence or the row that a rule quotes |
 | The entry itself | `valid.until` | The entry holds until the end of this day in the time zone of the area |
 
 Each source is asked once for all entries that rest on it. 2,000 entries take less than a second of work.
+
+When agents have [accounts of their own](identities.md#an-account-of-its-own) for a connection, it is asked with each of them. What one of these accounts sees is there. When one of them cannot look, the source counts as not read.
 
 ## What a change means
 
@@ -24,7 +26,7 @@ Each source is asked once for all entries that rest on it. 2,000 entries take le
 | Something new: a column, a table, an operation, a paragraph | Nothing, and nobody is told |
 | Something that the entry needs is **gone or of another sort**: a column is gone, a number is a text, a service needs a field that is not sent, a sentence is not there | The entry is `outdated` at once. The gateway refuses each read and each action that uses it, in all runs of the area, also in one that waits for an approval |
 | **A whole table** is gone | A second look after 30 minutes, because a deployment can take a table away. When it is still gone then, the entry is `outdated` |
-| **Something else** about it has changed: a description, a list of values, a limit, the words around a sentence | The owner is asked. The entry stays in use for `confirm_within_days` (14 without a setting), and is `outdated` after that |
+| **Something else** about it has changed: a description, a list of values, a limit, the words around a sentence | The owner is asked. The entry stays in use for `confirmWithinDays` of the area (14 without this [setting](runtime.md#settings)), and is `outdated` after that |
 | The last day of the entry is over | The entry is `outdated` until a new version names a later day |
 | The source **cannot be read** | Nothing changes. It is tried again after an hour. After three days, the owners of its entries and the operators are told once |
 
@@ -40,16 +42,40 @@ The state lies in the database of the Runtime (`entry_states`) and is read at ea
 
 ## What the owner does
 
-The owner reads what has changed and has two ways:
+The email leads to the page **Changed sources** of the Console, `/areas/<id>/sources`. The owner reads what has changed and has two ways:
 
 1. **The entry is still right.** They confirm it, and from then on the source is compared with what it is now. A confirmation is for exactly the changes that the person has read. When the source has changed once more, nothing is confirmed.
 2. **The entry is wrong.** A new version of the package has the right one. When it becomes active, the watch looks at it with the next round.
 
 Only who has the role of the owner at that moment can confirm. A last day that is over cannot be confirmed: that is for a new version.
 
+Programs read the same at `GET /api/v1/areas/<id>/source-changes` and `…/source-changes/<package>/<kind>/<entry>`, with any role of the area. `POST …/confirm` takes the source and the `seen` of what was read, and only from a person.
+
+## What happens with a run
+
+An entry that is stopped makes the gateway refuse the action or the read with `outdated`. A refusal is never tried again, so the step fails, and its `on_failure` says what comes next ([interpreter.md](interpreter.md#when-a-step-fails)). Let it ask a person: then the case does not stay where it is.
+
+```yaml
+- id: book
+  kind: action
+  action: book-refund
+  with: { invoiceId: "${input.invoiceId}", amount: "${input.amount}" }
+  on_failure:
+    steps:
+      - id: ask-finance
+        kind: ask
+        to: role:finance-lead
+        question: The refund for the invoice ${input.invoiceId} was not booked. What happens now?
+        form: [{ id: note, label: What happens now?, kind: text, required: true, max_length: 1000 }]
+        deadline: 48h
+    then: stop
+```
+
+A run that waits for an approval at that moment is no exception. The person can still say yes, and the action is refused all the same.
+
 ## The folder for documents
 
-A rule names its document, such as `refund-policy.pdf`, and quotes a sentence. The Runtime reads only text. So the folder holds the text beside or instead of the document:
+A rule names its document, such as `refund-policy.pdf`, and quotes a sentence. The Runtime reads only text. So the folder, `documentsFolder` of the area, holds the text beside or instead of the document:
 
 | The rule names | The folder has |
 | --- | --- |

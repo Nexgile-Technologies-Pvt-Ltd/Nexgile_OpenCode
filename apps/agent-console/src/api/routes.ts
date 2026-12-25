@@ -916,6 +916,105 @@ export interface ApiRoutes {
       missingReserves: Array<string>
     }
   }
+  /** The entries of the business map whose source is not as it was: those of the caller first, then the newest, 500 at most. And the sources that could not be read at the last look. */
+  'sources.list_changes': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      changes: Array<{
+        package: string
+        entry: {
+          kind: "object" | "link" | "rule" | "read" | "action"
+          id: string
+        }
+        title: string
+        owner: string
+        source: {
+          kind: "database" | "service" | "document" | "dates"
+          name: string
+        }
+        state: "asked" | "waiting" | "stopped"
+        why: string
+        foundAt: string
+        until: string | null
+        mayConfirm: boolean
+      }>
+      more: boolean
+      unseen: Array<{
+        kind: "database" | "service" | "document" | "dates"
+        name: string
+        since: string
+        tries: number
+      }>
+    }
+  }
+  /** What has changed about the sources of one entry, and who uses it. */
+  'sources.get_changes': {
+    params: {
+      area: string
+      package: string
+      kind: "object" | "link" | "rule" | "read" | "action"
+      entry: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      package: string
+      entry: {
+        kind: "object" | "link" | "rule" | "read" | "action"
+        id: string
+      }
+      title: string
+      owner: string
+      usedBy: {
+        workflows: Array<{
+          id: string
+          title: string
+        }>
+        agents: Array<{
+          id: string
+          title: string
+        }>
+      }
+      sources: Array<{
+        source: {
+          kind: "database" | "service" | "document" | "dates"
+          name: string
+        }
+        state: "asked" | "waiting" | "stopped"
+        foundAt: string
+        until: string | null
+        changes: Array<{
+          effect: "broken" | "maybe"
+          place: string
+          text: string
+        }>
+        seen: string
+        mayConfirm: boolean
+      }>
+    }
+  }
+  /** The owner of the entry says that it is still right. From then on it is compared with its source as it is now. The record of the area names the person. */
+  'sources.confirm': {
+    params: {
+      area: string
+      package: string
+      kind: "object" | "link" | "rule" | "read" | "action"
+      entry: string
+    }
+    query: undefined
+    body: {
+      source: {
+        kind: "database" | "service" | "document" | "dates"
+        name: string
+      }
+      seen: string
+    }
+    answer: null
+  }
   /** The reads and actions whose tool is not the approved one any more, the newest first, 100 at most. None of them is used until its owner confirms the new tool. */
   'tools.list_changes': {
     params: {
@@ -2497,6 +2596,9 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'stops.lift': { method: 'DELETE', path: '/api/v1/areas/{area}/stops/{stop}', roles: ['operator'] },
   'studio.releases': { method: 'GET', path: '/api/v1/areas/{area}/studio/releases', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
   'studio.install': { method: 'POST', path: '/api/v1/areas/{area}/studio/releases/{digest}/install', roles: ['operator'] },
+  'sources.list_changes': { method: 'GET', path: '/api/v1/areas/{area}/source-changes', roles: ['*'] },
+  'sources.get_changes': { method: 'GET', path: '/api/v1/areas/{area}/source-changes/{package}/{kind}/{entry}', roles: ['*'] },
+  'sources.confirm': { method: 'POST', path: '/api/v1/areas/{area}/source-changes/{package}/{kind}/{entry}/confirm', roles: ['*'] },
   'tools.list_changes': { method: 'GET', path: '/api/v1/areas/{area}/tool-changes', roles: ['*'] },
   'tools.get_change': { method: 'GET', path: '/api/v1/areas/{area}/tool-changes/{package}/{kind}/{entry}', roles: ['*'] },
   'tools.confirm_change': { method: 'POST', path: '/api/v1/areas/{area}/tool-changes/{package}/{kind}/{entry}/confirm', roles: ['*'] },

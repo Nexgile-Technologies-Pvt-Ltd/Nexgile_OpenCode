@@ -13,8 +13,9 @@ import { deletePersonalData } from '@nexgile/agent-runtime/record'
 import { addApproval, moveRun } from '@nexgile/agent-runtime/store'
 import { startFakeSignIn } from '../../../../infra/dev/fake-sign-in.ts'
 import { CONSOLE_FOLDER } from '../console.ts'
-import type { Program } from '../program.ts'
+import { partsOf, type Program } from '../program.ts'
 import { addKey, addPerson } from './callers.ts'
+import { changedSource } from './changed-source.ts'
 import { changedTool } from './changed-tool.ts'
 import { installedRelease } from './installed-release.ts'
 import { activate } from './orders.ts'
@@ -69,7 +70,8 @@ function nextConsole(): string {
 let program: Program | null = null
 const start = async (consoleFolder = CONSOLE_FOLDER) => {
   // The browser asks the real sign-in service, so the Runtime does too
-  program = await installation.start({ fetch: (url, init) => fetch(url, init), consoleFolder })
+  // The watch would take away each change that a test makes: no source is really another one here
+  program = await installation.start({ fetch: (url, init) => fetch(url, init), consoleFolder, parts: (base) => partsOf(base).filter((part) => part !== base.watch) })
 }
 await start()
 
@@ -115,6 +117,15 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     if (!heldSince) return
     await program!.runtime.switches.set(area, { covers: 'area', id: null, form: 'pause', reason: 'For a test' }, { kind: 'person', id: 'person-1' })
     await installation.owner`update triggers set next_at = ${new Date(heldSince)} where area_id = ${area} and kind = 'schedule'`
+  },
+  /** What `changedSource` of changed-source.ts takes: an entry of the map whose source is not as it was. */
+  async changedSource({ until = null, ...options }) {
+    await changedSource(program!, { ...options, until: until && new Date(until) })
+  },
+  /** A source that could not be read so many times, or that was read again with 0. */
+  async unseenSource({ kind, name, since, tries }) {
+    await installation.owner`insert into source_looks (area_id, kind, source, entries, started_at, next_at, unseen_since, failures, why) values ('finance', ${kind}, ${name}, 'x', now(), now(), ${new Date(since)}, ${tries}, 'No answer.')
+      on conflict (area_id, kind, source) do update set failures = excluded.failures`
   },
   /** So many runs that are over, in one statement. */
   async manyRuns({ area, count }) {

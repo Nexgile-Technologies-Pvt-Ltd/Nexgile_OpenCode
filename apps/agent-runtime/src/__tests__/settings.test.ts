@@ -203,6 +203,13 @@ describe('the releases', () => {
     expect(set.areas.map(({ releasesFolder, forTests }) => [releasesFolder, forTests])).toEqual([[join(folder, 'drop'), true], [null, false]])
   })
 
+  test('the documents that rules quote, and how long an owner has to say that an entry is still right', () => {
+    const of = (text: string) => read(text).areas.map(({ documentsFolder, confirmWithinDays }) => [documentsFolder, confirmWithinDays])
+    expect(of(SOUND)).toEqual([[null, 14], [null, 14]])
+    expect(of(but('  finance:\n', '  finance:\n    documentsFolder: ./documents\n    confirmWithinDays: 3\n'))).toEqual([[join(folder, 'documents'), 3], [null, 14]])
+    for (const days of ['0', '366', '1.5', 'soon']) expect(problems(but('  finance:\n', `  finance:\n    confirmWithinDays: ${days}\n`)).map(({ field }) => field)).toEqual(['areas.finance.confirmWithinDays'])
+  })
+
   test.each([
     ['a key that is none', '  keys: [{ name: A, publicKey: hidden-word }]', 'keys.0.publicKey', 'is no public Ed25519 key'],
     ['a private key', '  keys: [{ name: A, publicKey: "-----BEGIN PRIVATE KEY-----\\nhidden-word\\n-----END PRIVATE KEY-----" }]', 'keys.0.publicKey', 'is a private key'],

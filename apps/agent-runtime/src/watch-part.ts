@@ -1,20 +1,22 @@
 /**
- * What the program looks at once an hour: the tools of the MCP servers, whether somebody still answers for each agent, and whose access to a
- * business system has to be deleted. Several programs may do it at the same time.
+ * What the program looks at by itself. Once an hour: the tools of the MCP servers, whether somebody still answers for each agent, and whose
+ * access to a business system has to be deleted. Once a minute: which sources of the business map are due, which each of them is once a day.
+ * Several programs may do it at the same time.
  */
 import type { PersonAccess } from '@nexgile/agent-runtime/connectors/person'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import type { Identities } from '@nexgile/agent-runtime/identity'
-import type { ToolWatch } from '@nexgile/agent-runtime/watch'
+import type { SourceWatch, ToolWatch } from '@nexgile/agent-runtime/watch'
 import { errorWords, type Log } from './log.ts'
 import type { Part } from './parts.ts'
 import type { Settings } from './settings.ts'
 
-const HOUR = 3_600_000
+const MINUTE = 60_000
+const HOUR = 60 * MINUTE
 
-export function watchPart({ settings, identities, personAccess, tools, clock, log }: { settings: Settings; identities: Identities; personAccess: PersonAccess; tools: ToolWatch; clock: Clock; log: Log }): Part {
+export function watchPart({ settings, identities, personAccess, tools, sources, clock, log }: { settings: Settings; identities: Identities; personAccess: PersonAccess; tools: ToolWatch; sources: SourceWatch; clock: Clock; log: Log }): Part {
   const stopped = new AbortController()
-  let loop = Promise.resolve()
+  let loops: Promise<unknown> = Promise.resolve()
 
   const look = async (area: string, isStart: boolean): Promise<void> => {
     const { signal } = stopped
@@ -31,11 +33,13 @@ export function watchPart({ settings, identities, personAccess, tools, clock, lo
     ])
   }
 
-  const run = async (): Promise<void> => {
+  const lookAtSources = (area: string): Promise<unknown> => sources.round(area, stopped.signal).catch((err: unknown) => log.warn('sources_not_looked_at', { area, ...errorWords(err) }))
+
+  const every = async (ms: number, work: (area: string, isStart: boolean) => Promise<unknown>): Promise<void> => {
     const { signal } = stopped
     for (let isStart = true; !signal.aborted; isStart = false) {
-      const next = new Date(clock.now().getTime() + HOUR)
-      await Promise.all(settings.areas.map(({ id }) => look(id, isStart)))
+      const next = new Date(clock.now().getTime() + ms)
+      await Promise.all(settings.areas.map(({ id }) => work(id, isStart)))
       await clock.waitUntil(next, signal).catch(() => {})
     }
   }
@@ -44,11 +48,11 @@ export function watchPart({ settings, identities, personAccess, tools, clock, lo
     name: 'watch',
     // the start of the program does not wait for the systems of others
     start: async () => {
-      loop = run()
+      loops = Promise.all([every(HOUR, look), every(MINUTE, lookAtSources)])
     },
     stop: async () => {
       stopped.abort()
-      await loop
+      await loops
     },
   }
 }

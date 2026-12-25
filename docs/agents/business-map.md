@@ -130,6 +130,10 @@ Handbooks and policies give rules, each with the sentence that it comes from, it
 
 `withoutOwner(map, people)` names the entries that nobody can decide about. What they approved stays in use, because they had the right when they signed. The new owner is a change of the entry, so the new owner approves it again.
 
+## When a source changes
+
+The Runtime looks once a day whether each approved entry is still as its source says. It stops what is not true any more, and asks the owner about the rest: [map-watch.md](map-watch.md).
+
 ## The review in Studio
 
 Who decides about an entry, and what a decision is bound to: [map-review.md](map-review.md).

@@ -22,6 +22,8 @@ import { connectionsSchema, type ConnectionSettings } from './connectors-part.ts
 import { eventsSchema, type EventSecrets } from './event-secrets.ts'
 
 export const DEFAULT_PORT = 4150
+/** Two weeks: longer than most holidays of an owner, and short enough that a wrong limit is not used for a quarter. */
+export const CONFIRM_WITHIN_DAYS = 14
 export const DEFAULT_SETTINGS = '/etc/nexgile-agents/runtime.yaml'
 
 /** Who has a role through the settings: groups of the sign-in service, and people by their address. */
@@ -44,6 +46,10 @@ export interface AreaSettings {
   events: EventSecrets[]
   /** A folder whose releases are installed by themselves. Null: they come through the API alone. */
   releasesFolder: string | null
+  /** Where the texts of the documents lie that rules quote. Null: nobody notices when a quoted sentence is not there any more. */
+  documentsFolder: string | null
+  /** For so many days an entry of the map stays in use while its owner is asked whether it is still right. */
+  confirmWithinDays: number
   /** An area for trying things out: it also takes a release without a test report, and drafts from Studio when `studio.orders` has them. */
   forTests: boolean
   /** By role: one of the five of the Runtime, or a role that a package names. */
@@ -349,6 +355,8 @@ function schemas({ folder, env }: SettingsSource) {
     connections: connectionsSchema,
     events: eventsSchema,
     releasesFolder: text(1000).transform(at).nullish().transform((v) => v ?? null),
+    documentsFolder: text(1000).transform(at).nullish().transform((v) => v ?? null),
+    confirmWithinDays: z.int().min(1).max(365).nullish().transform((v) => v ?? CONFIRM_WITHIN_DAYS),
     forTests: z.boolean().default(false),
     roles: z.record(z.string(), holders),
   })

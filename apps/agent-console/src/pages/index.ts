@@ -34,6 +34,7 @@ export const PAGES: readonly ConsolePage[] = [
   { path: 'runs', title: 'runs.title', needs: 'runs.list', load: async () => (await import('./Runs.tsx')).Runs },
   { path: 'starts', title: 'starts.title', needs: 'starts.list', load: async () => (await import('./Starts.tsx')).Starts },
   { path: 'tools', title: 'tools.title', needs: 'tools.list_changes', load: async () => (await import('./Tools.tsx')).Tools },
+  { path: 'sources', title: 'sources.title', needs: 'sources.list_changes', load: async () => (await import('./Sources.tsx')).Sources },
   { path: 'access', title: 'access.title', needs: 'people.list', load: async () => (await import('./Access.tsx')).Access },
 ]
 
