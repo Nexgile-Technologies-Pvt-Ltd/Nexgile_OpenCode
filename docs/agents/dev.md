@@ -39,6 +39,7 @@ The first start downloads two images, once, and says how long that took. The lin
 - **`nexgile-agents dev --run <test>`** starts that run at once, and again after each file that you save.
 - **Every run** of the folder is shown, also one that the Console, an event or the clock has started: what the model cost, what a rule decided, what an action was done with, and what came of each step. A long value is cut. The Console has all of it.
 - **A run inside a run** has the same case, so its lines also have its number there: `INV-1/2` is the second run that a step of `INV-1` started.
+- **A workflow that needs a person** ([person-access.md](person-access.md#who-the-person-is)) works in the name of the made-up person who types `run`.
 - **The same case again** begins anew here, with new actions. Everywhere else, a case that has a run keeps it.
 - **An approval or a question** is shown with who is asked, and you type the answer: `yes`, `no` and why, or one field of the form after the other. An empty line leaves it open. `answer` asks again. When the output goes into a file or a pipe, nobody is asked: answer in the Console.
 - **A step that waits** for an event, for a time or for one of your own functions says so, and until when: `INV-1 money: waits for the event invoice-paid with the key INV-1, at the latest until 2027-01-08T09:00:00Z`. Bring the event yourself: `event invoice-paid INV-1`, or with what it brings, `event invoice-paid INV-1 {"amount": "119.00"}`.

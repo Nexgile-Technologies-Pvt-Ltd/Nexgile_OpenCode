@@ -318,6 +318,21 @@ A read and an action have the same name. A policy calls both `Action::"name"`, s
 - **The check says:** The action in ontology/actions/book-refund.yaml is called "book-refund" too, and a policy cannot tell the two apart.
 - **Repair:** Give the read another name in line 1 of ontology/reads/book-refund.yaml, and the same one to its file, in the policies, and wherever it is used.
 
+### START_WITHOUT_PERSON
+
+**A warning.** A workflow needs a person for whom it works, and a program, an event or the clock starts it. Such a run works for nobody. The first call with the access of a person, or with a limit for each person, is refused.
+
+`connections.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ title: Ledgerly, the finance system
+-access: person
++access: itself
+```
+
+- **The check says:** The workflow "refund" uses "ledgerly" with the access of a person. The start "from-mailbox" comes from a program and names nobody, so what needs a person is refused there.
+- **Repair:** Take the start "from-mailbox" out in line 11 of workflows/refund.yaml, so that a person starts it, or write "access: itself" for "ledgerly" in connections.yaml, where an account of the agents may do the work.
+
 ### READ_WITHOUT_RULE
 
 A workflow or an agent uses a read, and no policy allows it. A read needs a policy too. Every run would be refused at this place.
@@ -788,77 +803,14 @@ What an agent has read in a document leads to an action only when approved docum
 `workflows/refund.yaml`, where `-` is wrong and `+` is right:
 
 ```diff
--- id: summary
--  title: Sum it up
--  kind: agent
--  agent: summary
--  with: { invoiceId: "${input.invoiceId}", letter: "${steps.read-letter.output.reason}" }
--
--- id: invoice
--  title: Look at the invoice
--  kind: read
--  read: get-invoice
--  with:
--    invoiceId: ${input.invoiceId}
--
--- id: decide
--  title: Is the refund allowed?
--  kind: rule
--  rule: refund-allowed
--  with:
--    amount: ${steps.read-letter.output.amount}
--    status: ${steps.invoice.output.status}
--
--- id: allowed
--  title: Allowed or not
--  kind: choose
--  branches:
--    - id: yes-book
--      title: The refund is allowed
--      when: ${steps.decide.output.allowed}
--      steps:
--        - id: book
--          title: Book the refund
--          kind: action
--          action: book-refund
--          with:
--            invoiceId: ${input.invoiceId}
--            amount: ${steps.summary.output.amount}
-+- id: invoice
-+  title: Look at the invoice
-+  kind: read
-+  read: get-invoice
-+  with:
-+    invoiceId: ${input.invoiceId}
-+
-+- id: decide
-+  title: Is the refund allowed?
-+  kind: rule
-+  rule: refund-allowed
-+  with:
-+    amount: ${steps.read-letter.output.amount}
-+    status: ${steps.invoice.output.status}
-+
-+- id: allowed
-+  title: Allowed or not
-+  kind: choose
-+  branches:
-+    - id: yes-book
-+      title: The refund is allowed
-+      when: ${steps.decide.output.allowed}
-+      steps:
-+        - id: book
-+          title: Book the refund
-+          kind: action
-+          action: book-refund
-+          with:
-+            invoiceId: ${input.invoiceId}
-+            amount: ${steps.read-letter.output.amount}
-           on_failure:
+   invoiceId: ${input.invoiceId}
+-  amount: ${steps.summary.output.amount}
++  amount: ${steps.read-letter.output.amount}
+ on_failure:
 ```
 
 - **The check says:** The agent "summary" of the step "summary" is told what the step "read-letter" has decided by documents, and then says something itself. "book" goes by that, so a person is asked every time.
-- **Repair:** Take the values for "book" from ${steps.read-letter.output…} and not from the step "summary" in line 30 of workflows/refund.yaml. Or leave it so, when a person shall look each time.
+- **Repair:** Take the values for "book" from ${steps.read-letter.output…} and not from the step "summary" in line 27 of workflows/refund.yaml. Or leave it so, when a person shall look each time.
 
 <!-- end -->
 

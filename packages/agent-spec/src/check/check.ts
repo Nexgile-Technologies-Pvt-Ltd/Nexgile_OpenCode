@@ -10,6 +10,7 @@ import { Known } from './known.ts'
 import { checkNames } from './names.ts'
 import { checkOrder } from './order.ts'
 import { documentProblems, readingOf, repairOf } from './reading.ts'
+import { checkPeople } from './people.ts'
 import { checkRights } from './rights.ts'
 import { checkSecrets } from './secrets.ts'
 import { checkTables } from './tables.ts'
@@ -71,6 +72,7 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
   checkTeams(known, add)
   checkDocuments(known, add)
   checkRights(known, cedar, add)
+  checkPeople(known, add)
   checkSecrets(files, known, add)
 
   const sorted = inOrder(findings)

@@ -177,6 +177,11 @@ test('from the question of a waiting run through all pages: the person agrees, t
   expect(visit.text).toContain('<h1>Connect your account</h1>')
   expect(await stateOf(browser)).toEqual([{ connection: 'desk', state: 'none', connectedAt: null }])
 
+  // the form of its start says for what it needs a person, and that of the other one says that it needs nobody
+  const formOfStart = async (workflow: string) => (await ask(browser, 'GET', `${AREA}/starts/orders.${workflow}.by-hand/form`)).body
+  expect((await formOfStart('own')).needsPerson).toEqual({ connections: [{ id: 'desk', title: 'Service desk' }], limits: [] })
+  expect(await formOfStart('itself')).toMatchObject({ workflow: 'itself', needsPerson: null })
+
   const runId = await start(browser, 'own', 'The scanner is broken')
   await comesTo(browser, runId, 'waiting')
   expect(await openedBy('The scanner is broken')).toEqual([])

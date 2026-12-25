@@ -103,6 +103,38 @@ test('an operator starts a run: what is wrong stands at its field, and the page 
   expect(events[0].event.input).toEqual({ order: 'A-17', pieces: 2, refund: '1250.50', day: '2026-12-24', reason: 'late', customer: { id: 'c-1' }, parts: [{ name: 'lid', isBack: false }], words: ['urgent'] })
 })
 
+test('a workflow that needs a person says so before anything is sent, and works in the name of whoever starts it', async ({ context, bench }) => {
+  const asked = async (page: Page, order: string): Promise<{ inMyName?: boolean }> => {
+    await page.goto(`${bench.address}/areas/stable/starts/orders.returns.desk`)
+    await settled(page)
+    await page.getByLabel('order').fill(order)
+    const request = page.waitForRequest((one) => one.method() === 'POST' && one.url().endsWith('/workflows/returns/runs'))
+    await startButton(page).click()
+    await expect(page).toHaveURL(/\/runs\//)
+    return (await request).postDataJSON()
+  }
+  const inName = (page: Page) => page.getByText('The run works in your name, and with your rights.')
+  await bench.tell('starts', { area: 'stable', triggers: TRIGGERS })
+  const page = await open(bench, context, 'stable')
+  expect(await asked(page, 'C-1')).not.toHaveProperty('inMyName')
+
+  await bench.tell('starts', { area: 'stable', triggers: TRIGGERS, asPerson: true })
+  await page.goto(`${bench.address}/areas/stable/starts/orders.returns.desk`)
+  await expect(inName(page)).toBeVisible()
+  await expect(page.getByRole('main')).toContainText('It uses your own access in “The <b>books</b>”, and sees and does there only what you may. Where your account is not connected yet, it asks you and waits.')
+  await expectAccessible(page)
+  expect(await asked(page, 'C-2')).toMatchObject({ inMyName: true })
+  const { id } = await (await page.request.get(`${bench.address}/api/v1/me`)).json()
+  await expect.poll(async () => {
+    const { events } = await (await page.request.get(`${bench.address}/api/v1/areas/stable/runs/${page.url().split('/').at(-1)}/events`)).json()
+    return events.find(({ event }: any) => event.type === 'action.asked')?.event.forPerson
+  }).toBe(id)
+
+  await page.goto(`${bench.address}/areas/stable/starts/orders.returns.desk`)
+  await page.getByRole('combobox', { name: 'Language' }).selectOption('de')
+  await expect(page.getByText('Der Lauf arbeitet in Ihrem Namen und mit Ihren Rechten.')).toBeVisible()
+})
+
 test('a case that has a run gets no second one, and what the area hides is not its name', async ({ context, bench }) => {
   await bench.tell('starts', { area: 'attic', triggers: TRIGGERS })
   const page = await open(bench, context, 'attic', 'builder')

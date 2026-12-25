@@ -1,7 +1,8 @@
 /** What a run waits for, and whose line it is: a run that a step of another one started has the same case as that one, and there can be many of them at the same time. */
 import { expect, test } from 'bun:test'
+import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import type { Person } from '../people.ts'
-import { Runs, type Waiting } from '../runs.ts'
+import { Runs, startRun, type Waiting } from '../runs.ts'
 
 interface Made {
   id: string
@@ -89,4 +90,16 @@ test('what a run waits for is said once when it is no person, also of a run from
     // it began before this command, which does not know how long it took
     'INV-1: done',
   ])
+})
+
+test('a run is started in the name of the person when its workflow needs somebody, and else not', async () => {
+  const sent: object[] = []
+  const person = { call: (_: string, { body }: { body: object }) => (sent.push(body), Promise.resolve({ runId: 'r1' })) } as unknown as Person
+  const pkg = (access: 'person' | 'itself') => ({
+    manifest: { name: 'orders' }, agents: {}, actions: {}, reads: { look: { id: 'look', title: 'Look', connection: 'desk' } },
+    connections: { connections: { desk: { kind: 'http', title: 'Desk', access } } }, workflows: { returns: { id: 'returns', title: 'Returns', steps: [{ id: 'look', title: 'Look', kind: 'read', read: 'look' }] } },
+  }) as unknown as AgentPackage
+  expect(await startRun(person, pkg('itself'), 'returns', { order: 'A' })).toBe('r1')
+  await startRun(person, pkg('person'), 'returns', { order: 'A' })
+  expect(sent).toEqual([{ input: { order: 'A' }, package: 'orders', trial: true }, { input: { order: 'A' }, package: 'orders', trial: true, inMyName: true }])
 })

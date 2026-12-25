@@ -5,6 +5,7 @@
  * What makes it safe: the case with its key, the run, and what the run begins with are written in ONE transaction, and only then somebody
  * gets an answer. The engine hears of the run afterwards. When the process stops in between, `StartKeeper` tells it.
  */
+import { personNeedOf } from '@nexgile/agent-spec/changes'
 import { type CheckedExpression, evaluate, evaluateValue, type ExprValues } from '@nexgile/agent-spec/expr'
 import { type AgentPackage, checkData, type DataProblem, fitData } from '@nexgile/agent-spec/schema'
 import { type ContentNote, saysSomething } from '../content-checks/note.ts'
@@ -63,7 +64,7 @@ interface Opened {
   row: ReadyTrigger
   start: CheckedStart
   trigger: CheckedTrigger
-  packageTitle: string
+  pkg: AgentPackage
 }
 
 export class Starts {
@@ -114,8 +115,9 @@ export class Starts {
     if ('kind' in found) return found
     const { workflow } = found.start
     return {
-      id: row.id, kind: row.kind, title: found.trigger.trigger.title ?? null, package: row.package, packageTitle: found.packageTitle,
+      id: row.id, kind: row.kind, title: found.trigger.trigger.title ?? null, package: row.package, packageTitle: found.pkg.manifest.title,
       workflow: workflow.id, workflowTitle: workflow.title, description: workflow.description ?? null, input: workflow.input,
+      needsPerson: personNeedOf(found.pkg, workflow.id),
     }
   }
 
@@ -277,7 +279,7 @@ export class Starts {
     const start = pkg && opened(pkg, row.workflow)
     const trigger = start?.triggers.get(nameInFile(row))
     if (!start || !trigger) return this.refuse(asked, row.id, 'release_unusable', `The active release of "${row.package}" cannot be read any more.`)
-    return { row, start, trigger, packageTitle: pkg.manifest.title }
+    return { row, start, trigger, pkg }
   }
 
   // --- Content ----------------------------------------------------------------------------------------------------------------------------

@@ -1,4 +1,5 @@
 /** What a start needs, and what comes of it (RTM-7). docs/agents/starts.md is the page. */
+import type { PersonNeed } from '@nexgile/agent-spec/changes'
 import type { AgentPackage, ObjectData } from '@nexgile/agent-spec/schema'
 import type { HidesInName } from '../content-checks/index.ts'
 import type { Clock, ContentChecks, JsonObject } from '../contracts/index.ts'
@@ -50,6 +51,8 @@ export interface StartForm {
   workflowTitle: string
   description: string | null
   input: ObjectData
+  /** What the workflow cannot do unless it is started in the name of a person. Null: it works as the agents themselves. */
+  needsPerson: PersonNeed | null
 }
 
 export type StartResult =

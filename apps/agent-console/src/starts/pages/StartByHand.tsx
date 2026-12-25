@@ -49,7 +49,7 @@ export function StartByHand({ area, id }: { area: AreaOfMe; id: string }) {
   )
 }
 
-function InputForm({ area, form: { package: name, workflow, id, input }, refresh }: { area: string; form: Form; refresh(): Promise<void> }) {
+function InputForm({ area, form: { package: name, workflow, id, input, needsPerson }, refresh }: { area: string; form: Form; refresh(): Promise<void> }) {
   const texts = useTexts()
   const { t } = texts
   const { client, address } = useConsole()
@@ -85,7 +85,7 @@ function InputForm({ area, form: { package: name, workflow, id, input }, refresh
     const { input: given, unclear } = inputOf(schema, draft)
     setThere(null)
     if (unclear.length > 0) return show(new Map(unclear.map((place) => [place, t('inbox.field.unclear')])))
-    const body = { input: given, package: name, trigger: id.slice(id.lastIndexOf('.') + 1) }
+    const body = { input: given, package: name, trigger: id.slice(id.lastIndexOf('.') + 1), ...(needsPerson && { inMyName: true }) }
     void send(
       async () => {
         setProblems(new Map())
@@ -109,6 +109,7 @@ function InputForm({ area, form: { package: name, workflow, id, input }, refresh
       {Object.keys(schema.properties).length === 0 && <p>{t('starts.form.nothing')}</p>}
       <InputFields schema={schema} draft={draft} onWrite={setDraft} problems={problems} isOff={isOff} forget={forget} />
       <p className="text-label">{t('starts.form.real')}</p>
+      {needsPerson && <InYourName {...needsPerson} />}
       <Button type="submit" look="main" disabled={isOff}>
         {t('starts.form.go')}
       </Button>
@@ -130,6 +131,18 @@ function InputForm({ area, form: { package: name, workflow, id, input }, refresh
       </div>
       {refusal && !refused && <ErrorNotice error={refusal} />}
     </form>
+  )
+}
+
+/** Nothing acts with somebody's rights before they have read that it does. */
+function InYourName({ connections, limits }: NonNullable<Form['needsPerson']>) {
+  const { t, language } = useTexts()
+  const list = (all: ReadonlyArray<{ title: string }>): string => new Intl.ListFormat(language).format(all.map(({ title }) => t('runs.quoted', { text: visible(title) })))
+  return (
+    <Notice title={t('starts.form.person')}>
+      {connections.length > 0 && <p className="break-words">{t('starts.form.person.access', { names: list(connections) })}</p>}
+      {limits.length > 0 && <p className="break-words">{t('starts.form.person.limits', { names: list(limits) })}</p>}
+    </Notice>
   )
 }
 

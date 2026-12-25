@@ -13727,7 +13727,7 @@
     "/api/v1/areas/{area}/starts/{start}/form": {
       "get": {
         "operationId": "starts.form",
-        "summary": "What the workflow of a start wants to know, as its active release says: its titles and its input, for a form that a person fills in.",
+        "summary": "What the workflow of a start wants to know, as its active release says: its titles, its input, and whether it has to work in the name of a person, for a form that a person fills in.",
         "description": "Needs the role operator or builder in the area.",
         "parameters": [
           {
@@ -13797,6 +13797,61 @@
                         "type": "string"
                       },
                       "additionalProperties": {}
+                    },
+                    "needsPerson": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "connections": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "title": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "title"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "limits": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "title": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "title"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "connections",
+                            "limits"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -13808,7 +13863,8 @@
                     "workflow",
                     "workflowTitle",
                     "description",
-                    "input"
+                    "input",
+                    "needsPerson"
                   ],
                   "additionalProperties": false
                 }

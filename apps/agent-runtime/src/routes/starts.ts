@@ -80,6 +80,8 @@ const Form = z.object({
   description: z.string().nullable(),
   /** `input` of the workflow, as its file has it: docs/agents/package-format.md. */
   input: z.record(z.string(), z.unknown()),
+  /** What the workflow cannot do without `inMyName`: the connections that it uses with the access of a person, and its actions with a limit for each person. Null: it needs nobody. */
+  needsPerson: z.object({ connections: z.array(z.object({ id: z.string(), title: z.string() })), limits: z.array(z.object({ id: z.string(), title: z.string() })) }).nullable(),
 })
 
 export const startRoutes = [
@@ -105,7 +107,7 @@ export const startRoutes = [
     method: 'GET',
     path: '/api/v1/areas/:area/starts/:start/form',
     who: { kind: 'roles', roles: MAY_START },
-    summary: 'What the workflow of a start wants to know, as its active release says: its titles and its input, for a form that a person fills in.',
+    summary: 'What the workflow of a start wants to know, as its active release says: its titles, its input, and whether it has to work in the name of a person, for a form that a person fills in.',
     params: z.object({ area: z.string(), /** As `starts.list` has it. */ start: z.string() }),
     answer: Form,
     errors: ['conflict'],

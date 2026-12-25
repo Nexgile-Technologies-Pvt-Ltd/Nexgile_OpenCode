@@ -299,6 +299,10 @@ forbid (principal in Role::"trainee", action == Action::"get-refund", resource);
     changes: [copy('ontology/reads/get-refund.yaml', 'ontology/reads/book-refund.yaml', ['id: get-refund', 'id: book-refund'])],
   },
   {
+    code: 'START_WITHOUT_PERSON', name: 'a-program-has-no-account-of-its-own', base: 'refund', at: { file: REFUND, path: 'triggers[1]' },
+    changes: [swap('connections.yaml', 'access: itself', 'access: person')],
+  },
+  {
     code: 'READ_WITHOUT_RULE', name: 'the-agent-may-not-look', base: 'complaints', at: { file: 'agents/reader.yaml', path: 'tools[0]' },
     changes: [swap(SERVICE_POLICY, 'permit (principal == Agent::"reader", action == Action::"find-invoices", resource);\n', '')],
   },
@@ -388,6 +392,11 @@ forbid (principal in Role::"trainee", action == Action::"get-refund", resource);
       swap(REFUND_POLICY, READER_MAY, `permit (principal == Agent::"letter-reader", action in [Action::"get-invoice", Action::"find-rules"], resource);
 permit (principal == Agent::"summary", action == Action::"get-invoice", resource);
 `),
+      // whoever searches a SharePoint does it for a person
+      swap(REFUND, '  - id: from-mailbox\n    kind: api\n    limit: { at_once: 10 }\n', ''),
     ],
+    repair: [swap(REFUND, `              amount: \${steps.summary.output.amount}
+`, `              amount: \${steps.read-letter.output.amount}
+`)],
   },
 ]

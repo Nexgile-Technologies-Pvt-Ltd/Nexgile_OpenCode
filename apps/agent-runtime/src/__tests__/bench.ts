@@ -49,6 +49,8 @@ BOOKING_AREAS.push('dock', 'pier', 'tower')
 BOOKING_AREAS.push('cellar', 'attic', 'porch', 'yard', 'barn')
 // for releases.e2e.ts again: another name of an action
 BOOKING_AREAS.push('shed')
+// and that of a start in the name of a person (#1541)
+BOOKING_AREAS.push('stable')
 /** Of those who answer for agents (#1490): with a second account of the finance system. */
 const TWO_ACCOUNTS = ['cliff', 'cape', 'bay', 'dune']
 BOOKING_AREAS.push(...TWO_ACCOUNTS)
@@ -60,6 +62,23 @@ const withBookings = (text: string): string =>
   `${text
     .replace(/^models:\n {2}connections:\n/m, `$&    own: { kind: openai-compatible, address: '${bookings.origin}/v1', key: none }\n`)
     .replace(/^ {2}areas:\n/m, `  exchangeRates: { EUR: '1.10' }\n$&${BOOKING_AREAS.map((id) => `    ${id}: { main: { connection: own, model: made-up, prices: { input: '3.00', output: '15.00' } } }\n`).join('')}`)}${MORE_AREAS.map(areaText).join('')}${BOOKING_AREAS.map(bookingArea).join('')}network: { noProxy: [127.0.0.1] }\n`
+
+/** What `starts` adds for a workflow that reads with the access of a person. */
+const READ_AS_PERSON = {
+  'connections.yaml': 'connections:\n  ledgerly: { kind: http, title: The <b>books</b>, access: person }\n',
+  'policies/orders.cedar': 'permit (principal, action, resource);\n',
+  'ontology/reads/own-order.yaml': `id: own-order
+title: One of your orders
+connection: ledgerly
+call: { method: GET, path: "/invoices/{order}" }
+input: { type: object, properties: { order: { type: string, maxLength: 2000 } }, required: [order] }
+output: { type: object, properties: { id: { type: string } } }
+state: approved
+owner: role:shop-lead
+source: { kind: service, ref: ledgerly }
+valid: { from: 2026-01-01, until: null }
+`,
+}
 
 const free = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () => new Response() })
 const { port } = free
@@ -262,10 +281,12 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   async changedTool(options) {
     await changedTool(program!, options)
   },
-  /** A release whose workflow `returns` has these starts, with so many runs that a person has started. `heldSince`: since when a stop of the area holds its schedule. `testInput`: that of the test of its package, when it needs more than an order. The rest: `workflow` of triggers/testing. */
-  async starts({ area = 'finance', triggers, runs = 0, heldSince, testInput, ...more }) {
+  /** A release whose workflow `returns` has these starts, with so many runs that a person has started. `heldSince`: since when a stop of the area holds its schedule. `testInput`: that of the test of its package, when it needs more than an order. `asPerson`: the workflow reads from Ledgerly with the access of a person. The rest: `workflow` of triggers/testing. */
+  async starts({ area = 'finance', triggers, runs = 0, heldSince, testInput, asPerson = false, ...more }) {
     const test: Record<string, string> = testInput ? { 'tests/comes-back.yaml': `id: comes-back\ntitle: An order comes back\nworkflow: returns\ninput: ${JSON.stringify(testInput)}\nmust: true\nexpect: { result: taken }\n` } : {}
-    await activate(program!, { ...workflow({ triggers, ...more }), ...test }, area)
+    const files = workflow({ triggers, ...more })
+    if (asPerson) Object.assign(files, { 'workflows/returns.yaml': files['workflows/returns.yaml']!.replace('steps:\n', '$&  - { id: look, title: Look at the order, kind: read, read: own-order, with: { order: "${input.order}" } }\n'), ...READ_AS_PERSON })
+    await activate(program!, { ...files, ...test }, area)
     for (let number = 1; number <= runs; number++) await program!.runtime.starts.start({ areaId: area, workflow: 'returns', input: { order: `S-${Bun.randomUUIDv7()}` }, by: { kind: 'person', id: 'person-1' } })
     if (!heldSince) return
     await program!.runtime.switches.set(area, { covers: 'area', id: null, form: 'pause', reason: 'For a test' }, { kind: 'person', id: 'person-1' })

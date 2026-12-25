@@ -17,6 +17,16 @@ Each person connects their own account of that system once. From then on, every 
 
 The two never mix. A call for a person never goes out with another account, also not when theirs does not work.
 
+## Who the person is
+
+The person for whom a run works is whoever has started it in their own name:
+
+| The run is started | It works for |
+| --- | --- |
+| On the page **Starts** of the [Console](console.md#starts) | The person who presses the button, when the workflow comes to such a connection or to an action with a limit for each person: in a step, through an agent, a helper or another workflow, when it looks what became of an action, or when somebody takes one back. The page says so before. Every other run works for nobody |
+| Over the [API](starts.md#a-person-or-a-program-over-the-api), by a person who is signed in | This person, with `inMyName: true`. Without it, for nobody |
+| By an access key, an event or a schedule | Nobody. The first call for a person is refused with `not_valid`. The check of a package warns about such a start ([START_WITHOUT_PERSON](checks.md#start_without_person)) |
+
 ## Settings
 
 The system needs a sign-in service with OAuth 2.0 (the authorization code flow with PKCE, S256), as most business systems have. Register the Runtime there as a client, with this address to come back to:

@@ -178,6 +178,11 @@ export const CODES = codes({
     says: 'A read and an action have the same name.',
     why: 'A policy calls both `Action::"name"`, so whoever may read could also act.',
   },
+  START_WITHOUT_PERSON: {
+    group: 'rights', severity: 'warning',
+    says: 'A workflow needs a person for whom it works, and a program, an event or the clock starts it.',
+    why: 'Such a run works for nobody. The first call with the access of a person, or with a limit for each person, is refused.',
+  },
   READ_WITHOUT_RULE: {
     group: 'rights', severity: 'error',
     says: 'A workflow or an agent uses a read, and no policy allows it.',

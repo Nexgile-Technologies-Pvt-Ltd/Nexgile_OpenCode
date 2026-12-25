@@ -1,4 +1,5 @@
 /** What happens in the runs of a folder, as lines for whoever sits before `dev`: also of those that the Console, an event or the clock started. */
+import { personNeedOf } from '@nexgile/agent-spec/changes'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { CommandError, EXIT, wrongUse } from '../exit.ts'
 import { listed } from '../releases.ts'
@@ -302,9 +303,9 @@ export class Runs {
 /** The tests that say how a workflow begins. Those of one agent, rule or action alone need no run. */
 export const testsOfWorkflows = (pkg: AgentPackage): string[] => Object.values(pkg.tests).filter(({ workflow }) => workflow !== undefined).map(({ id }) => id).sort()
 
-/** Starts a run, also of a case that has one. Gives its id. */
+/** Starts a run, also of a case that has one, and in the name of the person when the workflow needs somebody. Gives its id. */
 export async function startRun(person: Person, pkg: AgentPackage, workflow: string, input: unknown): Promise<string> {
-  return (await person.call<{ runId: string }>('/api/v1/areas/:area/workflows/:workflow/runs', { method: 'POST', params: { workflow }, body: { input, package: pkg.manifest.name, trial: true } })).runId
+  return (await person.call<{ runId: string }>('/api/v1/areas/:area/workflows/:workflow/runs', { method: 'POST', params: { workflow }, body: { input, package: pkg.manifest.name, trial: true, ...(personNeedOf(pkg, workflow) && { inMyName: true }) } })).runId
 }
 
 /** Starts a run with the input of a test. The model and the business systems are those of the settings, and not those that the test makes up. */

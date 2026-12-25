@@ -1723,7 +1723,7 @@ export interface ApiRoutes {
       }>
     }
   }
-  /** What the workflow of a start wants to know, as its active release says: its titles and its input, for a form that a person fills in. */
+  /** What the workflow of a start wants to know, as its active release says: its titles, its input, and whether it has to work in the name of a person, for a form that a person fills in. */
   'starts.form': {
     params: {
       area: string
@@ -1741,6 +1741,16 @@ export interface ApiRoutes {
       workflowTitle: string
       description: string | null
       input: Record<string, unknown>
+      needsPerson: {
+        connections: Array<{
+          id: string
+          title: string
+        }>
+        limits: Array<{
+          id: string
+          title: string
+        }>
+      } | null
     }
   }
   /** Starts a run of the active release, and answers before its work begins. The same case gives the run that is there. With the header Idempotency-Key, the same request can be sent again. */

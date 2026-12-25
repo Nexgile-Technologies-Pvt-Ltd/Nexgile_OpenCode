@@ -1,0 +1,62 @@
+import { describe, expect, test } from 'bun:test'
+import { example } from '../../files/__tests__/helpers.ts'
+import { readPackage } from '../../files/index.ts'
+import type { AgentPackage } from '../../schema/index.ts'
+import { personNeedOf } from '../index.ts'
+
+const packageOf = (name: string): AgentPackage => structuredClone(readPackage(example(`v1/${name}`)).package.model as AgentPackage)
+const OWN = { kind: 'http', title: 'With their own account', access: 'person' } as const
+/** The package, with one more connection on which each person has an account of their own, after `change`. */
+function withOwn(name: string, change: (pkg: AgentPackage) => void): AgentPackage {
+  const pkg = packageOf(name)
+  pkg.connections!.connections.own = { ...OWN }
+  change(pkg)
+  return pkg
+}
+const OF_OWN = { connections: [{ id: 'own', title: OWN.title }], limits: [] }
+
+describe('what a workflow needs a person for', () => {
+  test('nothing, when each connection has an account of the agents', () => {
+    for (const [name, workflow] of [['refund', 'refund'], ['complaints', 'complaint'], ['credit', 'credit']] as const) expect(personNeedOf(packageOf(name), workflow)).toBeNull()
+  })
+  test('a connection that is there and that this workflow does not come to counts for nothing', () => {
+    expect(personNeedOf(withOwn('refund', () => {}), 'refund')).toBeNull()
+  })
+
+  test.each<[string, string, string, (pkg: AgentPackage) => void]>([
+    ['a read of a step', 'refund', 'refund', (pkg) => { pkg.reads['get-invoice']!.connection = 'own' }],
+    ['an action of a step', 'refund', 'refund', (pkg) => { pkg.actions['book-refund']!.connection = 'own' }],
+    ['the look at what became of an action', 'refund', 'refund', (pkg) => { pkg.reads[pkg.actions['book-refund']!.check.read]!.connection = 'own' }],
+    ['a tool of a helper', 'credit', 'credit', (pkg) => { pkg.reads['find-orders']!.connection = 'own' }],
+    ['the action that takes another one back', 'credit', 'credit', (pkg) => { pkg.actions['remove-note']!.connection = 'own' }],
+    ['another workflow that it starts', 'complaints', 'complaint', (pkg) => { pkg.actions['send-letter']!.connection = 'own' }],
+  ])('%s', (_, name, workflow, change) => {
+    expect(personNeedOf(withOwn(name, change), workflow)).toEqual(OF_OWN)
+  })
+
+  test('a limit for each person, also as one of several', () => {
+    const pkg = packageOf('refund')
+    const action = pkg.actions['book-refund']!
+    action.limit = [{ sum_of: '${input.amount}', currency: 'EUR', max: '5000.00', per: 'day', for: 'agent' }, { count_of: 'actions', max: 3, per: 'day', for: 'person' }]
+    expect(personNeedOf(pkg, 'refund')).toEqual({ connections: [], limits: [{ id: 'book-refund', title: action.title }] })
+  })
+  test('two workflows that start each other come to an end, and each connection is there once', () => {
+    const pkg = withOwn('complaints', (pkg) => {
+      for (const read of Object.values(pkg.reads)) read.connection = 'own'
+      const start = { id: 'again', title: 'Again', kind: 'workflow', workflow: 'complaint', with: {} } as never
+      pkg.workflows['send-answer']!.steps.unshift(start)
+    })
+    expect(personNeedOf(pkg, 'complaint')).toEqual(OF_OWN)
+    expect(personNeedOf(pkg, 'send-answer')).toEqual(OF_OWN)
+  })
+  test('of a workflow that is not there, and of names that nothing has, nothing is known', () => {
+    expect(personNeedOf(packageOf('refund'), 'none')).toBeNull()
+    expect(personNeedOf(withOwn('refund', (pkg) => { pkg.agents = {}; pkg.reads = {}; pkg.actions = {} }), 'refund')).toBeNull()
+    expect(personNeedOf(withOwn('refund', (pkg) => { pkg.connections = null as never }), 'refund')).toBeNull()
+  })
+  test('without a title, the connection has its name', () => {
+    const pkg = withOwn('refund', (pkg) => { pkg.reads['get-invoice']!.connection = 'own' })
+    delete (pkg.connections!.connections.own as { title?: string }).title
+    expect(personNeedOf(pkg, 'refund')!.connections).toEqual([{ id: 'own', title: 'own' }])
+  })
+})

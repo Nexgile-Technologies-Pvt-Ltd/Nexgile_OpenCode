@@ -182,7 +182,7 @@ The page **Starts** (`areas/<area>/starts`) lists what starts runs in the area, 
 - When no answer came, the button can be pressed again: the same values start no second run, also when each start is a case of its own.
 - When another release became active meanwhile, the page says so and shows the new fields. What was written stays.
 - A field of the format `file` is a text here, because the start of a run takes no files.
-- The run acts as the agents do, and not in the name of the person. `inMyName` is only in the [API](starts.md#a-person-or-a-program-over-the-api).
+- The run acts as the agents do, and not in the name of the person, unless the workflow needs somebody: it uses a system with [the account of a person](person-access.md), or an action with a limit for each person. Then the page says so, names the systems and the actions, and starts the run in the name of whoever presses the button.
 
 The code is `src/starts`. The field itself (`src/ui/FormField.tsx`) is that of a question in the inbox.
 
