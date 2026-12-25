@@ -182,7 +182,7 @@ describe('the element of a count', () => {
     expect(el.textContent).toBe('1 test')
     expect(el.href).toBe('/o/acme/specs/SHOP/tests?criterion=cart%3A2.3')
     expect(el.contentEditable).toBe('false')
-    expect(el.attrs).toEqual({ 'data-criterion-tests': '2.3', 'data-count': '1', 'aria-label': '1 active test case checks criterion 2.3' })
+    expect(el.attrs).toEqual({ 'data-criterion-tests': '2.3', 'data-count': '1', 'aria-label': '1 test checks criterion 2.3' })
     expect(el.className).toBe('spec-criterion-tests spec-criterion-tests-some')
     const down = click()
     el.listeners.mousedown!(down)
@@ -201,10 +201,12 @@ describe('the element of a count', () => {
   test('"2 tests", and "No test" is text, not a link', () => {
     const { doc } = standInDocument()
     const two = countElement('1.1', 2, counts({ '1.1': 2 }), () => {}, doc) as unknown as { textContent: string; attrs: Record<string, string> }
-    expect([two.textContent, two.attrs['aria-label']]).toEqual(['2 tests', '2 active test cases check criterion 1.1'])
+    expect([two.textContent, two.attrs['aria-label']]).toEqual(['2 tests', '2 tests check criterion 1.1'])
+    // a voice command uses the words on the screen, so the name begins with them (label-content-name-mismatch)
+    expect(two.attrs['aria-label']!.startsWith(two.textContent!)).toBe(true)
     const none = countElement('1.2', 0, counts({}), () => {}, doc) as unknown as { tagName: string; textContent: string; href?: string; className: string; attrs: Record<string, string>; listeners: Record<string, unknown> }
     expect([none.tagName, none.textContent, none.href, none.className]).toEqual(['SPAN', 'No test', undefined, 'spec-criterion-tests spec-criterion-tests-none'])
-    expect(none.attrs['aria-label']).toBe('No active test case checks criterion 1.2')
+    expect(none.attrs['aria-label']).toBe('No test checks criterion 1.2')
     expect(none.listeners).toEqual({})
   })
 

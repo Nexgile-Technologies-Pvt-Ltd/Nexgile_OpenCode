@@ -37,7 +37,7 @@ export interface CriterionCounts {
   counts: ReadonlyMap<string, number>
   /** "2 tests", "No test". */
   text(count: number): string
-  /** What a screen reader hears: "2 active test cases check criterion 2.3". */
+  /** What a screen reader hears: "2 tests check criterion 2.3". */
   label(id: string, count: number): string
   /** Where "2 tests" leads (the filtered list of test cases); null: it is not a link. */
   href(id: string): string | null

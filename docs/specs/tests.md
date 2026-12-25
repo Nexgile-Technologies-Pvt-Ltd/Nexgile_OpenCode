@@ -187,7 +187,7 @@ reviewer sees the criteria without a test at a glance. Draft and deprecated case
   server busy) is simply not shown, or keeps the last one read; the document is never held up by it.
 
 The page reads `GET /spec-projects/:projectId/test-criteria?specId=` (above); the link and the screen reader's words
-("2 active test cases check criterion 2.3") come with each count.
+("2 tests check criterion 2.3") come with each count.
 
 ## Cases from another tool
 
