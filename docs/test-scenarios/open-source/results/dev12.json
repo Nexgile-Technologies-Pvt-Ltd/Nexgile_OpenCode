@@ -404,9 +404,9 @@
     },
     "specs/close-old-system": {
       "outcome": "fixed",
-      "checked": "As project admin: list with points of every kind, own point, proofs by sentence, link and file with their refusals, second person, 7 work items, closed with a reason (refused without one, refused for a future day; editor and commenter have no button), old project read-only everywhere, late proof while closed, dates ticked off as failed, worked and checked by a second person, opened again; the agent handed in 30 points in 185 s (4 interfaces, 26 jobs; 4 of 4 interfaces and the disabled timeout job hold in the code), 7 taken over; phone 390",
+      "checked": "As project admin: list with points of every kind, own point, proofs by sentence, link and file with their refusals, second person, 7 work items, closed with a reason (refused without one, refused for a future day; editor and commenter have no button), old project read-only everywhere, late proof while closed, dates ticked off as failed, worked and checked by a second person, opened again; the agent handed in 30 points in 185 s (4 interfaces, 26 jobs): two interfaces and the disabled timeout job checked in the code, two interfaces in the plan of the batch jobs, all hold; 7 taken over; phone 390",
       "commit": "473cc3a66",
-      "at": "2026-12-24T23:34:21.075Z"
+      "at": "2026-12-24T23:49:33.132Z"
     },
     "specs/compare-systems": {
       "outcome": "fixed",
@@ -426,6 +426,29 @@
       "issue": 1328,
       "commit": "20a546e02",
       "at": "2026-12-24T23:45:11.389Z"
+    },
+    "specs/hold-behavior": {
+      "outcome": "fixed",
+      "checked": "Olivia as owner in MALL, spec Coupons for a group: 73 rules without a test, Choose all and none, three rules held (one by hand): items MALL-45 and MALL-46 with the right code, limits and Chinese words, TC-2 made, the spec's items wait. Pull request 3 in the fake GitHub with tests only and with a product file: the check warned and named the file, then said that only tests are changed; merged: item Done and the rule names its test. Pull request 4 of MALL-16 that touched the held test: named as one that should stay, and the three changed rules without a test named. The agent's verdict was right both times (it found that the column is named otherwise than in the design). The item's text now says how a rule is named in Java. Not looked at: Azure DevOps and GitLab for this part.",
+      "commit": "18747799b",
+      "at": "2026-12-25T00:09:50.530Z"
+    },
+    "cloud/code-index": {
+      "outcome": "pass",
+      "checked": "Olivia, Zhang Min and the agent. The two shops (725 and 23 files) and the uploaded batch, CRM and database code are indexed and searched in Chinese and English; platform exports, stored procedures and a masked password in a rule text (repaired in 20a546e02) are found as the page says. Large repositories with a made-up upload in a project of its own on the smallest machine (2 GB): 22,101 files indexed in 9 s, 82,101 tiny ones in 13 s, 152,101 in 83 s (highest 1.9 GB, the runner stayed alive), and 82,101 files of real size in 45 s with 26,704 of them indexed. Then Folders to index first: twenty folders proposed by their changes, a double one, ../etc and a missing folder refused, moved, saved: 37,343 of 82,101 with the chosen ones whole. The agent found a class inside and counted 158 classes outside the index rightly. The code deleted and the project archived. Not looked at here: submodules, Git LFS, EBCDIC, the switch, a restart in the middle of an index.",
+      "at": "2026-12-25T00:38:35.162Z"
+    },
+    "specs/rule-evidence": {
+      "outcome": "fixed",
+      "checked": "Olivia, Zhang Min, Li Qiang and Wang Fang on the feature Order lifecycle service operations (31 rules) in MALL. Marks read, concluded, confirmed and no evidence in the text and the Rules tab, confirmed and taken back, an earlier wording said; four pushes into the fake GitHub: moved lines followed silently, changed and gone ones marked within seconds with old and new lines side by side, Still right; evidence from exports without line numbers. Why?: said that nobody gave a reason although a later commit did, in 5 of 12 runs with a real model: repaired, 12 of 12 now; the reason with its Chinese quote kept as a source. It looks wrong: point OP-35, Fix the code filed BUG-7 with rule, lines and what is right, the code changed and the bug resolved, Suggest the new wording, accepted, and the agent's re-read of the change was right in all four rules. The job had tools although the page says none: repaired (#1330). Not looked at: Azure DevOps and Bitbucket pull requests, a ticket from a connected Jira.",
+      "commit": "18747799b",
+      "at": "2026-12-25T00:38:36.130Z"
+    },
+    "specs/reverse-engineering": {
+      "outcome": "fixed",
+      "checked": "guided run in Chinese over mall-auth and mall-gateway: scope changed on the card with a note, tree confirmed, 3 steering, 5 features, 5 designs, report, all created and accepted; 24 rules compared with the code, all right; coverage 23 files, 2 uncalled methods asked about; long run over 8 areas and one paused by the owner and continued by an admin (cost and owner of the proposals right); budget limits; Repaired: a Chinese rule about uncalled code ended with an English sentence",
+      "commit": "f6cccaa91",
+      "at": "2026-12-25T00:57:27.597Z"
     }
   },
   "unreachable": {},
@@ -630,6 +653,7 @@
       "specs.automations.codeDriftOffer",
       "specs.automations.create",
       "specs.automations.get",
+      "specs.automations.hideCodeDriftOffer",
       "specs.automations.pauseState",
       "specs.automations.runs",
       "specs.automations.testRecords",
@@ -655,6 +679,7 @@
       "specs.closing.updatePoint",
       "specs.cloudRuns.list",
       "specs.codeAreas.get",
+      "specs.codeAreas.set",
       "specs.codeImports.addVersion",
       "specs.codeImports.changes",
       "specs.codeImports.compare",
@@ -674,6 +699,7 @@
       "specs.codePage.set",
       "specs.codeRepositories.get",
       "specs.codeRules.get",
+      "specs.codeRules.noteSeen",
       "specs.codeRules.set",
       "specs.codeUploads.addVersion",
       "specs.codeUploads.complete",
@@ -792,6 +818,7 @@
       "specs.findings.get",
       "specs.findings.list",
       "specs.findings.makeWorkItem",
+      "specs.findings.removePerson",
       "specs.findings.update",
       "specs.goals.document",
       "specs.goals.get",
@@ -962,6 +989,7 @@
       "specs.openPoints.comment",
       "specs.openPoints.create",
       "specs.openPoints.decide",
+      "specs.openPoints.fileBug",
       "specs.openPoints.followUp",
       "specs.openPoints.get",
       "specs.openPoints.holdTest",
@@ -970,6 +998,7 @@
       "specs.openPoints.list",
       "specs.openPoints.log",
       "specs.openPoints.restsOnIt",
+      "specs.openPoints.suggestWording",
       "specs.openPoints.unlink",
       "specs.openPoints.update",
       "specs.overlaps.list",
@@ -1031,6 +1060,7 @@
       "specs.projectDocs.update",
       "specs.projectRequests.list",
       "specs.projects.create",
+      "specs.projects.delete",
       "specs.projects.get",
       "specs.projects.getByKey",
       "specs.projects.home",
@@ -1047,9 +1077,12 @@
       "specs.questionSets.list",
       "specs.rechecks.create",
       "specs.rechecks.latest",
+      "specs.rechecks.settle",
       "specs.rechecks.start",
+      "specs.rechecks.stop",
       "specs.rechecks.takeLines",
       "specs.recovery.areas",
+      "specs.recovery.continue",
       "specs.recovery.create",
       "specs.recovery.documents",
       "specs.recovery.get",
@@ -1106,6 +1139,7 @@
       "specs.ruleIds.create",
       "specs.ruleWhy.ask",
       "specs.ruleWhy.get",
+      "specs.ruleWhy.keep",
       "specs.scope.document",
       "specs.search.query",
       "specs.secondLook.get",
@@ -1152,6 +1186,7 @@
       "specs.terms.list",
       "specs.testBugs.attachments",
       "specs.testBugs.comments",
+      "specs.testBugs.delete",
       "specs.testBugs.get",
       "specs.testBugs.history",
       "specs.testBugs.list",
