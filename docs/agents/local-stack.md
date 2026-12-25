@@ -33,6 +33,15 @@ Everything listens on `127.0.0.1` only and holds made-up data only.
 
 At each start the command writes the Runtime's settings to `infra/.data/agents-runtime.yaml` and starts `apps/agent-runtime/src/main.ts run --settings` with it. To change a setting, change `runtimeSettings` in `scripts/agents-dev.ts`.
 
+- **The scripted model is the model of both areas**, for the roles `main` and `reserve` that the example package names in its `models.yaml` ([models.md](models.md)). It answers every question with one fixed sentence and calls no tool, takes no key and has the price 0. A test that needs a model that calls tools brings its own script (`infra/dev/fake-llm.ts --scripted <file>`). The Runtime's own check asks both models. The settings read three values from the environment, which the command gives to the Runtime; for this check any value does, because it opens no database:
+
+  ```sh
+  AGENTS_DATABASE_URL=postgres://nexgile@127.0.0.1:5443/agent_runtime AGENTS_DATABASE_OWNER_URL=postgres://nexgile@127.0.0.1:5443/agent_runtime AGENTS_CLIENT_SECRET=made-up \
+    bun apps/agent-runtime/src/main.ts try-models --settings infra/.data/agents-runtime.yaml
+  # ok     scripted on "scripted" (finance.main, support.main): answers, and did not call the tool that it was asked to call. …
+  ```
+
+- **Calls to this machine never go to a proxy.** The settings name `127.0.0.1` and `localhost` under `network.noProxy`, so the Runtime reaches the scripted model and the made-up systems also from a shell that sends everything else to a proxy.
 - **Two logins**, as [database.md](database.md) asks: `nexgile` owns the database and brings its tables up to date at each start, and `agent_runtime_program` is the Runtime's own login, which may not change a table. The cluster asks nobody for a password, and takes connections from this machine only.
 - **The key** that encrypts what the Runtime keeps hidden is made on your machine at the first start, in `infra/.data/agents-runtime.key`. It is in no repository. `reset --yes` deletes it together with the database that it belongs to.
 - **Emails** of the inbox become files in `infra/.data/agents-mail`. Large values lie in `infra/.data/agents-objects`.
@@ -291,6 +300,22 @@ NEXGILE_DEV_AGENT_RUNTIME_PORT=4250 NEXGILE_DEV_BUSINESS_PORT=4251 NEXGILE_DEV_A
 
 `reset` without `--yes` deletes nothing and lists what it would delete. It deletes the folder of the cluster only when it is a cluster of PostgreSQL or is empty.
 
+## The example package
+
+`packages/agent-runtime/examples/refund` is one small package that every part of the product can use for its tests. A customer asks for money back in a letter. An agent reads the letter and finds the invoice, a rule decides whether the refund is allowed, above 500 euros a person with the role `finance-lead` approves, and the refund is booked in Ledgerly with `POST /refunds` and an `Idempotency-Key`. It was built with [#1423](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1423).
+
+| It needs | Where the stack has it |
+| --- | --- |
+| The connection `ledgerly` | Ledgerly at http://127.0.0.1:4151/ledgerly, or the Ledgerly of a world |
+| The models `main` and `reserve` | The scripted model, which the settings give to both areas |
+| The role `finance-lead` | `owner@acme.test` in the area `finance` |
+
+Its 14 test cases stand in its folder `tests`. Each names the state of Ledgerly at its start, the letter, the answers of people and what has to be true at the end:
+
+```sh
+bun test ./packages/agent-runtime/src/evals   # the package has no finding, and Ledgerly can begin each case
+```
+
 ## What is not there yet
 
-This comes with the next part of [#1357](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1357): the example package `packages/agent-runtime/examples/refund`.
+The stack does not install the example package into the Runtime: after a start the Runtime has no release. The cases of the example run in the tests of the package, against the made-up systems.

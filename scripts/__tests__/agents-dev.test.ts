@@ -34,6 +34,7 @@ import {
   RUNTIME_SETTINGS_FILE,
   runtimeDatabase,
   runtimeSettings,
+  SCRIPTED_MODEL,
   SIGN_IN_SECRET_VARIABLE,
   signInClient,
 } from '../agents-dev.ts'
@@ -729,6 +730,25 @@ describe('the settings that the Runtime gets', () => {
     expect(settings.address.origin).toBe('http://127.0.0.1:5282')
   })
 
+  test('each area has the scripted model of the command as its main model and as its reserve, without a key and without a price', () => {
+    const settings = read(runtimeSettings({ ...ports, model: 4252 }, 'a-client'))
+    expect(settings.models.connections).toMatchObject({ scripted: { kind: 'openai-compatible', address: 'http://127.0.0.1:4252/v1', key: 'none' } })
+    expect(Object.keys(settings.models.connections)).toEqual(['scripted'])
+    expect(Object.keys(settings.models.areas)).toEqual(settings.areas.map(area => area.id))
+    for (const roles of Object.values(settings.models.areas)) {
+      // The roles that the example package names in its models.yaml
+      expect(Object.keys(roles)).toEqual(['main', 'reserve'])
+      expect(roles.main).toMatchObject({ connection: 'scripted', model: SCRIPTED_MODEL, prices: { input: '0', output: '0' } })
+      expect(roles.reserve).toMatchObject({ connection: 'scripted', model: `${SCRIPTED_MODEL}-reserve` })
+    }
+    const example = readFileSync(join(ROOT, 'packages', 'agent-runtime', 'examples', 'refund', 'models.yaml'), 'utf8')
+    expect([...example.matchAll(/^  ([a-z]+):$/gm)].map(match => match[1])).toEqual(['main', 'reserve'])
+    // A call to this machine never goes to a proxy, whatever the shell of the Runtime says
+    expect(settings.network.noProxy).toEqual(['127.0.0.1', 'localhost'])
+    // A name with eight hex digits behind "scripted-" belongs to a test's own model server (infra/dev/fake-llm-front.ts)
+    expect(`${SCRIPTED_MODEL}-reserve`).not.toMatch(/^scripted-[0-9a-f]{8}$/)
+  })
+
   test('nothing secret stands in the file: no address of a database, no key and no secret of the sign-in', () => {
     const text = runtimeSettings(ports, 'a-client')
     expect(text).not.toContain('postgres://')
@@ -862,6 +882,29 @@ describe('the guide docs/agents/local-stack.md', () => {
     expect(guide).not.toContain(DEV_SERVICELY.oauth.clientSecret)
   })
 
+  test('what it says about the model and about the example package is what the settings and the package say', () => {
+    // The command of the guide names the three variables that the settings read, and the address of the Runtime's database
+    const ports = agentsPorts({})
+    expect(guide).toContain(`${RUNTIME_DATABASE_VARIABLE}=postgres://nexgile@127.0.0.1:${ports.postgres}/${RUNTIME_DATABASE} ${RUNTIME_DATABASE_OWNER_VARIABLE}=postgres://nexgile@127.0.0.1:${ports.postgres}/${RUNTIME_DATABASE} ${SIGN_IN_SECRET_VARIABLE}=made-up`)
+    expect(guide).toContain(`bun apps/agent-runtime/src/main.ts try-models --settings infra/.data/${RUNTIME_SETTINGS_FILE}`)
+    expect(guide).toContain(`# ok     ${SCRIPTED_MODEL} on "scripted" (finance.main, support.main): answers`)
+    const folder = temp()
+    writeFileSync(join(folder, RUNTIME_KEY_FILE), `${Buffer.alloc(32, 7).toString('base64')}\n`)
+    // The values of the guide's own command are enough for the reader of the settings
+    const settings = parseSettings(runtimeSettings(ports, 'a-client'), { folder, env: { [RUNTIME_DATABASE_VARIABLE]: `postgres://nexgile@127.0.0.1:${ports.postgres}/${RUNTIME_DATABASE}`, [RUNTIME_DATABASE_OWNER_VARIABLE]: `postgres://nexgile@127.0.0.1:${ports.postgres}/${RUNTIME_DATABASE}`, [SIGN_IN_SECRET_VARIABLE]: 'made-up' } })
+    // What the example needs is in the settings: the two models, and somebody with the role that approves
+    const example = join(ROOT, 'packages', 'agent-runtime', 'examples', 'refund')
+    const finance = settings.areas.find(area => area.id === 'finance')
+    expect(readFileSync(join(example, 'ontology', 'actions', 'book-refund.yaml'), 'utf8')).toContain('approval: { when: "${input.amount} > 500", by: role:finance-lead,')
+    expect(finance?.roles['finance-lead']?.people).toEqual(['owner@acme.test'])
+    expect(guide).toContain('| The role `finance-lead` | `owner@acme.test` in the area `finance` |')
+    expect(guide).toContain('above 500 euros a person with the role `finance-lead` approves')
+    expect(readFileSync(join(example, 'ontology', 'actions', 'book-refund.yaml'), 'utf8')).toContain('connection: ledgerly')
+    expect(readFileSync(join(example, 'ontology', 'actions', 'book-refund.yaml'), 'utf8')).toContain('key_sent_as: { header: Idempotency-Key }')
+    expect([...new Bun.Glob('*.yaml').scanSync(join(example, 'tests'))].length).toBe(14)
+    expect(guide).toContain('Its 14 test cases stand in its folder `tests`')
+  })
+
   test('the people of its table of areas are the ones of the settings', () => {
     const settings = runtimeSettings(agentsPorts({}), 'a-client')
     for (const person of new Set(settings.match(/[a-z]+@[a-z]+\.test/g))) expect(guide).toContain(`\`${person}\``)
@@ -988,6 +1031,18 @@ describe.skipIf(!canRun)('the real command, with a real PostgreSQL, the real mad
         ])
         expect((await fetch(`http://127.0.0.1:${ports.business}/servicely/api/now/table/incident`)).status).toBe(401)
         expect((await fetch(`http://127.0.0.1:${ports.model}/v1/models`)).status).toBe(200)
+        // The Runtime's own check asks each model of the settings that the command wrote: the scripted model answers, also from a
+        // shell that sends everything else to a proxy
+        const tried = Bun.spawnSync([process.execPath, '--no-env-file', 'apps/agent-runtime/src/main.ts', 'try-models', '--settings', join(dataDir, RUNTIME_SETTINGS_FILE)], {
+          cwd: ROOT,
+          env: { ...partEnv(process.env), [RUNTIME_DATABASE_VARIABLE]: 'postgres://nobody@127.0.0.1:1/none', [RUNTIME_DATABASE_OWNER_VARIABLE]: 'postgres://nobody@127.0.0.1:1/none', [SIGN_IN_SECRET_VARIABLE]: 'a-made-up-word', HTTPS_PROXY: 'http://127.0.0.1:1', HTTP_PROXY: 'http://127.0.0.1:1', NO_PROXY: '', no_proxy: '' },
+          stdout: 'pipe',
+          stderr: 'pipe',
+        })
+        const answers = `${tried.stdout.toString()}${tried.stderr.toString()}`.split('\n').filter(line => line.startsWith('ok'))
+        expect([tried.exitCode, answers.length]).toEqual([0, 2])
+        expect(answers[0]).toContain(`${SCRIPTED_MODEL} on "scripted" (finance.main, support.main): answers`)
+        expect(answers[1]).toContain(`${SCRIPTED_MODEL}-reserve on "scripted" (finance.reserve, support.reserve): answers`)
         const page = await fetch(`http://127.0.0.1:${ports.console}/`)
         expect(page.status).toBe(200)
         expect(await page.text()).toContain('<div id="root">')

@@ -182,6 +182,9 @@ export function signInClient(log: string): { id: string; secret: string } | null
   return id && secret ? { id, secret } : null
 }
 
+/** The name under which the Runtime asks the scripted model. That one answers to every name. */
+export const SCRIPTED_MODEL = 'scripted'
+
 /**
  * The settings of the Runtime on this machine, as the text of its YAML file (docs/agents/runtime.md). The file lies in
  * the data folder, so the folders in it are named from there. Nothing secret stands in it: the addresses of the
@@ -210,6 +213,20 @@ signIn:
   clientSecret: { env: ${SIGN_IN_SECRET_VARIABLE} }
 mail:
   folder: ./agents-mail
+network:
+  # Calls to this machine never go to a proxy, whatever the shell says
+  noProxy: [127.0.0.1, localhost]
+models:
+  # The scripted model that agents:dev starts: it answers every question with one fixed sentence, needs no key and costs nothing
+  connections:
+    scripted: { kind: openai-compatible, address: http://127.0.0.1:${ports.model}/v1, key: none }
+  areas:
+    finance:
+      main: { connection: scripted, model: ${SCRIPTED_MODEL}, prices: { input: "0", output: "0" } }
+      reserve: { connection: scripted, model: ${SCRIPTED_MODEL}-reserve, prices: { input: "0", output: "0" } }
+    support:
+      main: { connection: scripted, model: ${SCRIPTED_MODEL}, prices: { input: "0", output: "0" } }
+      reserve: { connection: scripted, model: ${SCRIPTED_MODEL}-reserve, prices: { input: "0", output: "0" } }
 areas:
   finance:
     name: Finance
