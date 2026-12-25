@@ -22,7 +22,7 @@ export interface Mailer {
 }
 
 class MailError extends Error {
-  /** `code` is what a log may hold: `550`, `550_5_1_1` or `ECONNREFUSED`. The text of the server's answer can name a person. */
+  /** `code` is what a log may hold: `550`, `550_5_1_1`, `ECONNREFUSED` or `certificate`. The text of the server's answer can name a person. */
   constructor(message: string, readonly code: string) {
     super(message)
   }
@@ -41,13 +41,19 @@ export class MailDelayed extends MailError {
 const TIMEOUT_MS = 10_000
 const withoutAddresses = (text: string): string => text.replace(/[^\s<>"'@]+@[^\s<>"'@]+/g, '(address)').slice(0, 300)
 
+/** Why there was no answer. Of every such error, the library says only `ESOCKET`, and what it was stands in the words of the operating system or of TLS. */
+function withoutAnAnswer(message: string, code: string | undefined): string {
+  if (/certificate|altnames|issuer/i.test(message)) return 'certificate'
+  if (/\b(?:SSL|TLS)\b|WRONG_VERSION/i.test(message)) return 'handshake'
+  return /\bE[A-Z]{4,20}\b/.exec(message)?.[0] ?? code ?? 'unknown'
+}
+
 /** What went wrong with the mail server, as one of the two errors above. */
 function asMailError(error: unknown): MailError {
   const { code, responseCode, response, command, message } = error as { code?: string; responseCode?: number; response?: string; command?: string; message?: string }
   const said = withoutAddresses(`${responseCode ?? code ?? 'error'}: ${response ?? message ?? ''}`)
   const detail = /^\d{3}[ -](\d\.\d{1,3}\.\d{1,3})\b/.exec(response ?? '')?.[1]?.replaceAll('.', '_')
-  // `ESOCKET` says less than the `ECONNREFUSED` in the words of the operating system
-  const word = responseCode === undefined ? (/\bE[A-Z]{4,20}\b/.exec(message ?? '')?.[0] ?? code ?? 'unknown') : `${responseCode}${detail === undefined ? '' : `_${detail}`}`
+  const word = command === 'STARTTLS' && responseCode !== undefined ? 'no_encryption' : responseCode === undefined ? withoutAnAnswer(message ?? '', code) : `${responseCode}${detail === undefined ? '' : `_${detail}`}`
   // Without an answer of the server, `EENVELOPE` means that the address is none. A no to the login or to the sender is a fault of the
   // settings, and says nothing about this mail: it goes out once they are right.
   const isForEver = responseCode === undefined ? code === 'EENVELOPE' : responseCode >= 500 && (command === 'RCPT TO' || command === 'DATA')

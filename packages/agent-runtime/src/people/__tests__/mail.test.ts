@@ -176,9 +176,15 @@ describe('a mail server', () => {
     expect(await check('smtp://127.0.0.1:1')).toMatchObject({ name: 'MailDelayed', code: 'ECONNREFUSED' })
   })
 
-  test('that cannot encrypt gets nothing, when encryption is asked for', async () => {
+  test('that cannot encrypt gets nothing, when encryption is asked for, and the code says which mistake it is', async () => {
+    expect(await errorOf(send(true))).toMatchObject({ name: 'MailDelayed', code: 'no_encryption' })
+    // it says yes and speaks on without encryption
+    server.answers.encryption = '220 go on'
     expect(await errorOf(send(true))).toBeInstanceOf(MailDelayed)
     expect(server.mails).toEqual([])
+    // smtps:// at a port where encryption begins later
+    const mailer = mailerOf(true, server.url.replace('smtp:', 'smtps:'))
+    expect(await errorOf(mailer.check()).finally(() => mailer.close())).toMatchObject({ name: 'MailDelayed', code: 'handshake' })
   })
 
   test('an address of another kind, and a sender without an address, are faults of the settings', () => {

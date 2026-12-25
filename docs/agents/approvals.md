@@ -81,6 +81,22 @@ An email says that something waits, until when, and where. It never says what: n
 - The emails about the business map say more: which column or sentence has changed, and which workflows use it. They never hold a value of a case ([map-watch.md](map-watch.md#who-is-told)).
 - The settings name the mail server: `mail` in [runtime.md](runtime.md#settings). Without it there are no emails, and the inbox still shows everything.
 
+### When an email does not go out
+
+The log says `mail_server_does_not_take_emails` at the start of the program, with a `code`, and `people.mail_failed` for each try, with the same in `error`:
+
+| Code | What to do |
+| --- | --- |
+| `certificate` | The certificate of the mail server is not signed by somebody that the program knows, is for another name, or has ended. For your own certificate authority set [`NODE_EXTRA_CA_CERTS`](runtime.md#settings), and write the name into the address that stands in the certificate |
+| `handshake` | The server does not speak TLS from the first byte on. `smtps://` is for port 465. For port 587 write `smtp://`: encryption begins there a moment later, and without it nothing is sent |
+| `ETIMEDOUT` | Nobody answers within 10 seconds. A firewall, or `smtp://` at port 465, where the server waits for `smtps://` |
+| `no_encryption` | The server offers no encryption here. Take another port. `requireTls: false` only for a server on the same machine or in the same closed network |
+| `ECONNREFUSED`, `ENOTFOUND` | Nobody is at this address and port, or the name is wrong |
+| `535` and others that begin with it | The login is wrong. In the address, `#`, `/` and `@` of the password are written `%23`, `%2F` and `%40` |
+| `530` and others that begin with it | The server wants a login. At the start the program does not see that, only when the first email goes out |
+| `550` and others that begin with it | The server does not take this address, or does not send for you |
+| Another number | What the server said, with its own number |
+
 ## For developers
 
 In the program they are `runtime.approvals` and `runtime.questions`, and the clockwork is the part `inbox` (`apps/agent-runtime/src/inbox-part.ts`). Without the program:

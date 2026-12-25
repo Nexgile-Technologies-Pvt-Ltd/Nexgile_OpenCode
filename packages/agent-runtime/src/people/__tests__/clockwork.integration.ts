@@ -2,7 +2,9 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { ApprovalRequest } from '../../contracts/index.ts'
 import { addNotices, addStop, endStop } from '../../store/index.ts'
-import { COLLECT_MS, InboxClockwork, MailDelayed, MailRefused, MOST_TRIES, type Mail, type Mailer } from '../index.ts'
+import { testCertificates } from '../../telemetry/testing/index.ts'
+import { COLLECT_MS, InboxClockwork, MailDelayed, MailRefused, MOST_TRIES, smtpMailer, type Mail, type Mailer } from '../index.ts'
+import { startMailServer } from '../testing/index.ts'
 import { digestOfText, HOUR, MINUTE, peopleWorld, reasonQuestion, refundRequest, type PeopleWorld } from './world.ts'
 
 let w: PeopleWorld
@@ -356,4 +358,18 @@ describe('emails', () => {
     await newClockwork().round()
     expect(await w.notices(id)).toEqual([])
   })
+})
+
+test('a mail server whose certificate nobody here knows gets no login and no mail, and the code says so', async () => {
+  const { server: certificate } = await testCertificates()
+  const server = await startMailServer(certificate)
+  const strict = smtpMailer({ url: server.url, from: 'Agents <agents@example.com>', requireTls: true })
+  try {
+    const mail = { id: 'n-1', to: 'mia@acme.test', subject: 'Finance: an approval waits', text: 'Text' }
+    for (const work of [strict.check(), strict.send(mail)]) expect(await work.then(() => null, (error: unknown) => error)).toMatchObject({ name: 'MailDelayed', code: 'certificate' })
+    expect(server.mails).toEqual([])
+  } finally {
+    await strict.close()
+    await server.stop()
+  }
 })
