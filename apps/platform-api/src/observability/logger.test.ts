@@ -133,6 +133,12 @@ describe('logger', () => {
     expect(line?.api_key).toBe('[REDACTED]')
   })
 
+  test('a flag or a number is kept whatever its name is, at any depth; a text is not', () => {
+    const { logger, entries } = createCapturingLogger()
+    logger.info('platform-api starting', { event: 'startup', token_count: 3, config: { edge_secret_rotation: true, oauth_refresh_idle_days: 30, api_key: 'must-not-appear', list: [{ secret_set: false, secret: 'must-not-appear' }] } })
+    expect(entries()[0]).toMatchObject({ token_count: 3, config: { edge_secret_rotation: true, oauth_refresh_idle_days: 30, api_key: '[REDACTED]', list: [{ secret_set: false, secret: '[REDACTED]' }] } })
+  })
+
   test('redactText keeps the prefixes readable', () => {
     expect(redactText(CLASSIC_GHS)).toBe('ghs_[REDACTED]')
     expect(redactText(STATELESS_GHS)).toBe('ghs_[REDACTED]')

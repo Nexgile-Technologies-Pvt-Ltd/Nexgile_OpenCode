@@ -687,8 +687,8 @@ rows use that are not configured), `signing_key_created`, `signing_key_rotated`,
 `keys_rotation_progress`, `secret_written`, `secret_deleted`, `workspace_secrets_deleted` and `secret_decrypt_failed`
 (organisation, row id and key version; never a value or ciphertext); their fields are in
 [secrets-and-keys.md](secrets-and-keys.md#logs-metrics-and-alerts). A field name containing `token`, `key`, `secret`,
-`password`, `credential`, `auth` or `cookie` is masked unless it is in the logger's `TRUSTED_FIELDS`, so give id and
-count fields names without those words.
+`password`, `credential`, `auth` or `cookie` is masked unless it is in the logger's `TRUSTED_FIELDS` or its value is a
+number, true or false, so give an id a name without those words.
 The migration task (`migrate.ts up`) logs `migration_applied`, `migration_failed` and the others listed in
 [database.md](database.md#migrations).
 

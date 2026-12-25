@@ -3295,7 +3295,7 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
     oauth_access_token_ttl_seconds: config.oauth.accessTokenTtlSeconds,
     oauth_refresh_idle_days: config.oauth.refreshIdleDays,
     oauth_refresh_absolute_days: config.oauth.refreshAbsoluteDays,
-    oauth_extra_redirect_schemes: config.oauth.extraRedirectSchemes,
+    extra_redirect_schemes: config.oauth.extraRedirectSchemes,
     ...(config.runners.provider === 'docker'
       ? { runner_docker_network: config.runners.docker.network, runner_docker_platform_url: config.runners.docker.platformUrl, runner_docker_bootstrap_dir: config.runners.docker.bootstrapDir }
       : {}),

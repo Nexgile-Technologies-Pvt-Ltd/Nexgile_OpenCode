@@ -1215,7 +1215,11 @@ export async function main(env: Record<string, string | undefined> = process.env
     config = loadConfig(env)
   } catch (err) {
     const log = bootstrapLogger(env)
-    if (err instanceof ConfigError) log.fatal(err.message, { event: 'config_invalid', problems: err.problems })
+    if (err instanceof ConfigError) {
+      // `PLATFORM_EDGE_SECRET: must …` reads like a secret and its value, and the logger would mask the word after the colon
+      const readable = new ConfigError(err.problems.map((problem) => problem.replace(/^([A-Z][A-Z0-9_]+): /, '$1 - ')))
+      log.fatal(readable.message, { event: 'config_invalid', problems: readable.problems })
+    }
     else log.fatal('Could not read the configuration', { event: 'config_invalid', err })
     process.exit(1)
   }

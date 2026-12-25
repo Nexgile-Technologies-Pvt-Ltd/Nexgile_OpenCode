@@ -552,7 +552,8 @@ describe('the real process', () => {
     const production = spawnPlatform(fixture, { env: baseEnv({ NEXGILE_ENV: 'production', PLATFORM_PUBLIC_URL: 'http://example.com', PLATFORM_METRICS_TOKEN: 'm'.repeat(32) }) })
     processes.push(staging, production)
     expect(await staging.exited).toBe(1)
-    expect(JSON.stringify(staging.entries().find((e) => e.level === 'fatal'))).toContain('PLATFORM_METRICS_TOKEN')
+    // the whole sentence: a word after `…_TOKEN:` would be masked like a token
+    expect(JSON.stringify(staging.entries().find((e) => e.level === 'fatal'))).toContain('PLATFORM_METRICS_TOKEN - required in staging')
     expect(await production.exited).toBe(1)
     expect(JSON.stringify(production.entries().find((e) => e.level === 'fatal'))).toContain('PLATFORM_PUBLIC_URL')
   }, 20_000)

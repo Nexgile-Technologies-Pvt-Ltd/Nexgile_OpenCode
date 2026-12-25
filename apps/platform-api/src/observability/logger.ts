@@ -130,6 +130,14 @@ function deepRedactStrings(value: unknown, depth = 0): unknown {
   return out
 }
 
+/** The masked copy of an object with the booleans and numbers it had under a name that looks secret. */
+function withFlagsAndNumbers(value: unknown, masked: unknown): unknown {
+  if (typeof value === 'boolean' || typeof value === 'number') return value
+  if (typeof masked !== 'object' || masked === null || typeof value !== 'object' || value === null) return masked
+  if (Array.isArray(masked)) return Array.isArray(value) ? masked.map((v, i) => withFlagsAndNumbers(value[i], v)) : masked
+  return Object.fromEntries(Object.entries(masked).map(([k, v]) => [k, withFlagsAndNumbers((value as Record<string, unknown>)[k], v)]))
+}
+
 /** An error as log fields: name, message and stack, each redacted. */
 export function serializeError(err: unknown): Record<string, unknown> {
   if (err instanceof Error) {
@@ -158,8 +166,10 @@ function scrubField(key: string, value: unknown): unknown {
     if (typeof value === 'object' && value !== null) return deepRedactStrings(redactSensitiveValues(value))
     return value
   }
+  // yes or no, and a number (`edge_secret_rotation`, `oauth_refresh_idle_days`), are no secret whatever their name is
+  if (typeof value === 'boolean' || typeof value === 'number') return value
   if (/token|key|secret|password|credential|auth|cookie/i.test(key)) return REDACTED_VALUE
-  if (typeof value === 'object' && value !== null) return deepRedactStrings(redactSensitiveValues(value))
+  if (typeof value === 'object' && value !== null) return deepRedactStrings(withFlagsAndNumbers(value, redactSensitiveValues(value)))
   if (typeof value === 'string') return redactText(value)
   if (typeof value === 'bigint') return value.toString()
   return value
