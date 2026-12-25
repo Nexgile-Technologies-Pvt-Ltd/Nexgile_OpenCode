@@ -18,6 +18,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { goToProjectTab, projectTabs } from './support/project-tabs.ts'
+import { dragOnto } from './support/drag.ts'
 import { clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { caretAtEndOf, editorContent, seedDocument } from './support/spec-editor.ts'
 
@@ -141,7 +142,7 @@ test('the Owner gives a member the part Shipping; they find no trace of Pricing,
   await page.goto(`${base}/features/parcels`)
   await expect(editorContent(page)).toBeVisible()
   await openShown(owner, team, `${base}/features`, row(owner, 'parcels'))
-  await row(owner, 'parcels').dragTo(row(owner, 'pricing'))
+  await dragOnto(row(owner, 'parcels'), row(owner, 'pricing'))
   const move = dialog(owner, 'move-feature')
   await expect(move.locator('[data-part-readers="lose"]')).toContainText(name)
   await expect(move.locator('[data-part-readers="gain"]')).toHaveCount(0)
@@ -150,7 +151,7 @@ test('the Owner gives a member the part Shipping; they find no trace of Pricing,
   await expect(move).toHaveCount(0)
   await expect(row(owner, 'parcels')).toHaveAttribute('data-level', '2')
   await expect(editorContent(page)).toBeVisible()
-  await row(owner, 'parcels').dragTo(row(owner, 'pricing'))
+  await dragOnto(row(owner, 'parcels'), row(owner, 'pricing'))
   await move.locator('[data-move-feature-confirm]').click()
   await expect(notFound(page)).toBeVisible(CLOSES)
 

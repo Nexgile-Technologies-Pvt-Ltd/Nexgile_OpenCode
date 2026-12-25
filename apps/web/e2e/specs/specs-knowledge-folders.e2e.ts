@@ -12,6 +12,7 @@
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { holds } from '../support/waits.ts'
+import { dragOnto } from './support/drag.ts'
 import { addProjectMember, createProject, expect, specsPaths, test } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -84,7 +85,7 @@ test('an Editor files three interviews in a new folder; a Viewer sees it live; a
 
   // two files dragged onto the folder
   for (const n of ['ann-interview.md', 'bo-interview.md']) {
-    await row(editor, n).dragTo(folder(editor, 'Interviews'))
+    await dragOnto(row(editor, n), folder(editor, 'Interviews'))
     await expect(row(editor, n).locator('[data-knowledge-file-folder]')).toHaveText('In Interviews')
   }
   // one with Move… from the keyboard

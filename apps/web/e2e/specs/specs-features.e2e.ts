@@ -38,6 +38,7 @@ import type { ScriptedModel } from '../support/fixtures.ts'
 import { runnerContainers } from '../support/runners.ts'
 import { en } from '../support/session-checks.ts'
 import { goToProjectTab } from './support/project-tabs.ts'
+import { dragOnto } from './support/drag.ts'
 import { addProjectMember, clientOf, createProject, expect, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -339,7 +340,7 @@ test('DOC-2.2: the feature tree: drag and Alt+arrows nest "Saved cards" under "C
   // drag "Saved cards" onto the middle of "Checkout": it goes under it, for Mia within a second (the event stream)
   const moved = () => editor.waitForResponse((r) => r.url().endsWith('/position') && r.request().method() === 'PATCH' && r.status() === 200)
   let answered = moved()
-  await row(editor, 'saved-cards').dragTo(row(editor, 'checkout'))
+  await dragOnto(row(editor, 'saved-cards'), row(editor, 'checkout'))
   await answered
   const under = en('specs.features.tree.movedUnder', { title: 'Saved cards', parent: 'Checkout', level: 2, position: 1, count: 1 })
   await expect(status(editor)).toHaveText(under)
@@ -377,7 +378,7 @@ test('DOC-2.2: the feature tree: drag and Alt+arrows nest "Saved cards" under "C
   await expect(row(editor, 'checkout')).toBeFocused()
 
   // Checkout dragged onto its own sub-feature: refused with a sentence, and nothing moves
-  await row(editor, 'checkout').dragTo(row(editor, 'saved-cards'))
+  await dragOnto(row(editor, 'checkout'), row(editor, 'saved-cards'))
   await expect(status(editor)).toHaveText(en('specs.features.tree.refused.cycle'))
   await expect(status(editor)).toHaveAttribute('data-feature-tree-announcement', 'refused')
   expect(await treeOf(team, project.id)).toEqual(['checkout@1', 'saved-cards@2', 'search@1', 'wallet@1'])
