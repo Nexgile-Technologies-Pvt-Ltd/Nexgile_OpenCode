@@ -4,7 +4,7 @@
  *
  * - **Limits** (`limitsOfRule`): the numbers that a word of comparison stands next to ("at most 10", "100 EUR or more",
  *   "between 1 and 5"); in a rule without such a word every number, but for a list of values ("5, 6, 7 and 8 data bits",
- *   "1 and 2 stop bits"), which has no value beside the ones it names. Ids, dates, times, versions, codes (`HTTP 404`),
+ *   "1 and 2 stop bits"), which has no value beside the ones it names. Ids, dates, times, versions, codes (`HTTP 404`, `returns 404`),
  *   names (`5G`), hexadecimal numbers and how far a value is shifted (`seq << 5`) are none; a power (`2^28`) is its value. The step to
  *   the values beside a limit is one of its last decimal place, for an amount of money one of the currency's smallest coin.
  * - **The text** (`holdItem`) is the same for the same rules. Rules and paths are data: each is on one line, in a quote or
@@ -32,9 +32,16 @@ const NUMBERS = new RegExp(String.raw`(?<![\p{L}\p{N}_#]|[\p{L}\p{N}][-./:,])[-�
 const NAMED = /\b(?:codes?|exit|status(?:es)?|HTTP|error|ports?|signal|SQLSTATE|versions?|TLS|SSL)\s*$/iu;
 /** The message of an answer behind its code: `400 "Please specify a hotel"`. */
 const MESSAGE_AFTER = /^\s?["“„«]/u;
+/** The name HTTP gives a code: `201 Created`, `404 (Not Found)`. In capital letters, as it is written: `200 created accounts` is an amount. */
+const REASON_AFTER =
+  /^\s?\(?(?:Continue|OK|Created|Accepted|No Content|Partial Content|Moved Permanently|Found|See Other|Not Modified|Temporary Redirect|Permanent Redirect|Bad Request|Unauthorized|Forbidden|Not Found|Method Not Allowed|Not Acceptable|Request Timeout|Conflict|Gone|Precondition Failed|(?:Content|Payload) Too Large|Unsupported Media Type|Unprocessable (?:Content|Entity)|Locked|Too Many Requests|Internal Server Error|Not Implemented|Bad Gateway|Service Unavailable|Gateway Timeout)\b/;
 /** A rule about ports names them in lists and in brackets too: `ports 8300, 8400 and 53/UDP`, `geo (8083)`. */
 const ABOUT_PORTS = /\bports?\b/iu;
 const isPort = (number: string, after: string): boolean => /^\/(?:UDP|TCP)\b/iu.test(after) || (/^\d{4,5}$/.test(number) && Number(number) >= 1024 && Number(number) <= 65_535);
+/** The codes that a server answers with, and the words before one that say so: `returns 404`, `is refused with 400`, `a 409`. */
+const HTTP_CODES = new Set('200 201 202 204 206 301 302 303 304 307 308 400 401 403 404 405 406 408 409 410 412 413 415 422 423 428 429 500 501 502 503 504'.split(' '));
+const ANSWER_BEFORE = /\b(?:returns?|returning|answers?|answering|responds?|gets?|gives?|with|an?|antwortet|liefert|mit|eine?[mnr]?)\s$/iu;
+const ANSWER_AFTER = /^\s(?:responses?|errors?|answers?|status|problems?|Antwort|Fehler)\b/u;
 
 const MONTHS =
   'January|February|March|April|May|June|July|August|September|October|November|December|Januar|Februar|März|Mai|Juni|Juli|Oktober|Dezember|janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre';
@@ -119,7 +126,7 @@ function numbersIn(text: string): Found[] {
     const inRange = last !== undefined && !isListed && (RANGE.test(between!) || LISTED.test(between!)) && between!.length <= 20;
     if (inRange && !last.isLimit) last.isLimit = true;
     const isLimit = inRange || BEFORE.test(before) || AFTER.test(after);
-    if (!isLimit && (NAMED.test(before) || codes.has(m[0]) || (/^[1-5]\d\d$/.test(m[0]) && MESSAGE_AFTER.test(after)) || (isAboutPorts && isPort(m[0], after)))) continue;
+    if (!isLimit && (NAMED.test(before) || codes.has(m[0]) || (/^[1-5]\d\d$/.test(m[0]) && MESSAGE_AFTER.test(after)) || isAnswerCode(m[0], before, after) || (isAboutPorts && isPort(m[0], after)))) continue;
     out.push({ from, to, number, isMoney: coin !== undefined, isWhole: coin !== undefined && WHOLE_MONEY.test(coin), isLimit, isListed: isListed && !isLimit });
   }
   // "between 1 and 10 EUR": the coin is said once
@@ -161,6 +168,10 @@ const COUNTED = new RegExp(
   ].join('|')})(?!\\p{L}))\\p{L}+`,
   'u',
 );
+
+/** `returns 404 when …`, `a 409 error`, and not `returns 200 items`: a number that something is counted with is an amount. */
+const isAnswerCode = (number: string, before: string, after: string): boolean =>
+  HTTP_CODES.has(number) && (REASON_AFTER.test(after) || (ANSWER_BEFORE.test(before) && (ANSWER_AFTER.test(after) || !COUNTED.test(after))));
 
 /** The limits a rule names, in its order, at most five. */
 export function limitsOfRule(rule: string): RuleLimit[] {

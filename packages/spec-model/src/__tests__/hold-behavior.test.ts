@@ -66,6 +66,24 @@ describe('limitsOfRule', () => {
     expect(values('Seit dem 3. März 2024 gelten 14 Tage.')).toEqual(['13 14 15']);
   });
 
+  test('a code of HTTP beside its name is no limit', () => {
+    // it said "Values to test: 200, 201 and 202 (201 Created)"
+    expect(values('An update of an item answers 201 Created although nothing was created.')).toEqual([]);
+    expect(values('Deleting a missing item answers 204 No Content, a negative price 400 (Bad Request).')).toEqual([]);
+    expect(values('At most 200 Created events are kept.')).toEqual(['199 200 201']);
+    expect(values('A page shows 200 created accounts.')).toEqual(['199 200 201']);
+  });
+
+  test('a code of HTTP that something answers with is no limit, an amount of the same size is', () => {
+    // it said "Values to test: 403, 404 and 405"
+    expect(values('Updating an unknown item id returns 404 with problem detail Item not found.')).toEqual([]);
+    expect(values('It returns 404 when the item does not exist, and a 409 error when it changed.')).toEqual([]);
+    expect(values('A price below 0 is refused with 400.')).toEqual(['-1 0 1']);
+    expect(values('Ein unbekannter Artikel antwortet mit 404.')).toEqual([]);
+    expect(values('The list returns 200 items, and a 400 EUR voucher.')).toEqual(['199 200 201', '399.99 400.00 400.01']);
+    expect(values('The routine returns 100 when the stock is full.')).toEqual(['99 100 101']);
+  });
+
   test('names with a number in front, hexadecimal numbers and shifts are no limits; units are', () => {
     // it said "4, 5 and 6" for each of these
     expect(values('When enable5g_features is true the service registers both the 5G servicer and the 3GPP one.')).toEqual([]);
