@@ -87,7 +87,7 @@ When a person asks for it:
 bun run apps/agent-runtime/src/main.ts record forget --area finance --case 0193… --reason "Request 17"
 ```
 
-It destroys the key of the case and empties every value of its runs: inputs, outputs, what was read, asked, answered and given as a reason, the files, and what the engine kept. **It cannot be undone.** A case with an open run is refused: end the run first.
+It destroys the key of the case and empties every value of its runs: inputs, outputs, what was read, asked, answered and given as a reason, the files, and what the engine kept. **It cannot be undone.** A case with an open run is refused: end the run first. A run that had failed never goes on after it, also not when an operator lets its step try again before the clean-up of the engine.
 
 The events stay, and the check still passes: who decided, when, by which rule, how it ended and with which code. Do not write a name into `--reason`; it stays in the record of the area.
 

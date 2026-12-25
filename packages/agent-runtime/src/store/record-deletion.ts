@@ -70,6 +70,14 @@ export async function forgetCase(tx: AreaTx, caseId: string): Promise<{ runs: st
   return row!.runs === null ? 'open' : { runs: JSON.parse(row!.runs) as string[], wasForgotten: before.was }
 }
 
+/** Whether the record of this run or the personal data of its case was deleted. Then it never goes on: what it would write, nobody deletes. */
+export async function isRunDeleted(tx: AreaTx, runId: string): Promise<boolean> {
+  const [row] = await sqlOf(tx)<{ is: boolean }>`
+    select r.record_deleted_by is not null or c.data_key_destroyed_at is not null as is from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id
+    where r.area_id = ${tx.area} and r.id = ${runId}`
+  return row?.is ?? false
+}
+
 /** Deletes the keys of cases without data, which can hold a name, once they hold back no second start any more. */
 export async function deleteOldCaseKeys(tx: AreaTx, at: Date): Promise<void> {
   await sqlOf(tx)`update cases set key = 'deleted ' || id where area_id = ${tx.area} and data_key_destroyed_at is not null and key_until <= ${at} and key <> 'deleted ' || id`

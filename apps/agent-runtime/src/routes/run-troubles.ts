@@ -1,5 +1,5 @@
 /** Runs that hang, and a failed step that is let run again: what the durable engine knows, for the area that asks. */
-import { getRun, type RunRow } from '@nexgile/agent-runtime/store'
+import { getRun, isRunDeleted, type RunRow } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { HttpError } from '../http/errors.ts'
 import { Id, reason, RunNames, runNames, Time } from '../http/fields.ts'
@@ -79,6 +79,7 @@ export const runTroubleRoutes = [
       const failed = ended?.status === 'failed' && ended.step !== null && [ended.step, stepOf(ended.step)].includes(step) ? ended.step : null
       const notFailed = () => new HttpError('conflict', 'The run did not fail at this step, or it goes on already.', { reason: 'not_failed' })
       if (failed === null) throw notFailed()
+      if (await runtime.store.inArea(area, (tx) => isRunDeleted(tx, runId), 'runs.deleted')) throw new HttpError('conflict', 'The data of this run was deleted, so it cannot go on.', { reason: 'data_deleted' })
       if (isOverdue(run, runtime.clock.now())) throw new HttpError('conflict', 'The time that the workflow gives a run is over. Start a new run.', { reason: 'overdue' })
       const inside = await runInside(runtime, area, runId, stepOf(failed))
       if (inside) throw new HttpError('conflict', `The step waits for the run ${inside.id}, which is not done (${inside.state}). That one comes first.`, { reason: 'run_inside' })

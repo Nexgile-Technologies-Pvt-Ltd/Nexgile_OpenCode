@@ -1,6 +1,6 @@
 /** From where a run that failed can go on, when an operator lets its step run again (`runs.retry_step`), and what has to be done before that. */
 import { innerRunId } from '@nexgile/agent-runtime/runs'
-import { getRun, type RunRow } from '@nexgile/agent-runtime/store'
+import { getRun, isRunDeleted, type RunRow } from '@nexgile/agent-runtime/store'
 import { errorWords } from '../log.ts'
 import type { Runtime } from '../runtime.ts'
 
@@ -22,7 +22,7 @@ export async function runInside({ store }: Pick<Runtime, 'store'>, area: string,
 }
 
 export interface GoingOn {
-  /** Null: the run did not fail, it did not fail at a step, its time is over, or the engine has forgotten it. */
+  /** Null: the run did not fail, it did not fail at a step, its time is over, its data was deleted, or the engine has forgotten it. */
   goesOnFrom: GoesOnFrom | null
   /** False for a moment after a run has failed, and after somebody has let its step run again: the run and the engine do not say the same yet. */
   isSettled: boolean
@@ -35,7 +35,7 @@ export async function goingOn({ store, engine, clock, log }: Pick<Runtime, 'stor
     const status = await engine.status(run.id)
     if (status === 'running' || status === 'waiting') return { goesOnFrom: null, isSettled: false }
     const ended = status === 'failed' ? await engine.result(run.id) : null
-    if (ended?.status !== 'failed' || ended.step === null || isOverdue(run, clock.now())) return cannot
+    if (ended?.status !== 'failed' || ended.step === null || isOverdue(run, clock.now()) || (await store.inArea(area, (tx) => isRunDeleted(tx, run.id), 'runs.deleted'))) return cannot
     const step = stepOf(ended.step)
     return { goesOnFrom: { step, after: await runInside({ store }, area, run.id, step) }, isSettled: true }
   } catch (err) {

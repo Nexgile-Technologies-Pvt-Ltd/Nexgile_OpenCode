@@ -67,6 +67,7 @@ Over HTTP, for one area each: `GET /api/v1/areas/{area}/runs/in-trouble`, and `P
 | `not_failed` | The run did not fail at this step, somebody else was faster, or the engine has forgotten it |
 | `run_inside` | The step reads how the run that it has started ended, and that one is not done. Let that one go on first |
 | `overdue` | The time that the workflow gives a run is over. Start a new one |
+| `data_deleted` | The [personal data of its case, or its record](record.md), was deleted. The engine keeps what it knew a little longer, but the run never goes on |
 
 | `trouble` | Means | What to do |
 | --- | --- | --- |

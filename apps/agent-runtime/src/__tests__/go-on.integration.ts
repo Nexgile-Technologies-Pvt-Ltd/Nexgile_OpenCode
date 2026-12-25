@@ -1,4 +1,5 @@
 /** From where a run that failed can go on, and that it does: through HTTP, with real workflows that reach a model and a finance system. */
+import { deletePersonalData } from '@nexgile/agent-runtime/record'
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
 import type { Program } from '../program.ts'
 import { activeBookings, forBookings, type OutsideOfBookings, startOutsideOfBookings } from './agent-things.ts'
@@ -135,4 +136,18 @@ test('a run whose time is over, that said no, or that was stopped does not go on
   outside.holdAnswer = null
   expect(await ends(stopped)).toMatchObject({ state: 'canceled', goesOnFrom: null, isSettled: true })
   expect(await again(stopped, 'book')).toMatchObject({ status: 409, body: { error: { reason: 'not_failed' } } })
+})
+
+test('a run whose case was forgotten does not go on, also while the engine still knows it', async () => {
+  outside.refuses.set('INV-11', 404)
+  const runId = await begin('peek', { invoiceId: 'INV-11' })
+  expect((await ends(runId)).goesOnFrom).not.toBeNull()
+  outside.refuses.clear()
+  const [{ case_id: caseId }] = (await t.owner`select case_id from runs where id = ${runId}`) as [{ case_id: string }]
+  const { store, clock } = program.runtime
+  expect(await deletePersonalData({ store, clock, keys: program.runtime.settings.encryptionKeys }, 'finance', caseId, { actor: { kind: 'system' }, reason: 'Request 17' })).toEqual([runId])
+  expect(await program.runtime.engine.status(runId)).toBe('failed')
+  expect(await get(runId)).toMatchObject({ state: 'failed', values: 'deleted', goesOnFrom: null, isSettled: true })
+  expect(await again(runId, 'read')).toMatchObject({ status: 409, body: { error: { code: 'conflict', reason: 'data_deleted', message: 'The data of this run was deleted, so it cannot go on.' } } })
+  expect((await get(runId)).state).toBe('failed')
 })
