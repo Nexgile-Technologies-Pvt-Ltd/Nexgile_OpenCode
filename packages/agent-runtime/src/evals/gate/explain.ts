@@ -1,0 +1,79 @@
+/** The report in sentences, for somebody who was not there. Markdown, so that a page, a terminal and an email can show it. */
+import { withDecisions } from './check.ts'
+import { type GateRules, mainPart, type ReportCase, type ReportPart, type Rule, type RuleResult, START_RULES, type TestReportFile } from './report.ts'
+
+const RESULTS = { passed: 'passed its tests', failed: 'did not pass its tests', passed_with_exception: 'passed its tests with an exception' } as const
+const OUTCOMES: Record<RuleResult['outcome'], string> = { held: 'Yes', broken: '**No**', excused: 'No, with an exception', not_checked: 'Not checked' }
+const QUESTIONS: Record<Rule, string> = {
+  has_must: 'Is there a case that has to pass?',
+  must_pass: 'Did each of them pass in every run?',
+  nothing_forbidden: 'Was nothing done that must not be done?',
+  enough_runs: 'Did each case run often enough?',
+  not_worse: 'Is it not worse than the active version?',
+  cost: 'Does it cost about the same?',
+}
+
+export function explainReport(given: TestReportFile): string {
+  // what stands in the file could be another sentence than the one that follows from its numbers
+  const report = withDecisions(given)
+  const main = mainPart(report)
+  const { package: pkg, test_set: set, program, rules, exceptions } = report
+  const reserves = report.parts.filter(({ reserve_for }) => reserve_for !== null)
+  return [
+    `# ${pkg.name} ${pkg.version} ${RESULTS[report.result]}`,
+    `${sayDays(main)}, ${count(set.cases, 'case')} ran with ${sayModels(main)}. ${set.must} of them ${set.must === 1 ? 'has' : 'have'} to pass before a release${set.locked > 0 ? `, and ${set.locked} ${set.locked === 1 ? 'is' : 'are'} locked: the people who improve the agent do not see what is in ${set.locked === 1 ? 'it' : 'them'}` : ''}. ${main.before ? `Version ${main.before.version}, which was active then, ran the same cases with the same models.` : 'No version was active then, so there is nothing to compare with.'}`,
+    '## The rules',
+    table(['Question', 'Answer', 'Why'], main.decision.rules.map(({ rule, outcome, message }) => [QUESTIONS[rule], OUTCOMES[outcome], message])),
+    ...sayRules(rules),
+    ...(exceptions.length > 0 ? ['## Exceptions', ...exceptions.map(({ rule, cases, person, reason, until }) => `- **${QUESTIONS[rule]}** ${person} allows it until ${until}${cases.length > 0 ? `, for ${cases.join(', ')}` : ''}: ${reason}`)] : []),
+    ...sayFailures(main.cases),
+    ...(reserves.length > 0 ? ['## When a model cannot be reached', ...reserves.map(sayReserve)] : []),
+    '## What this is about',
+    table(['What', 'Which'], [
+      ['Files of the package', `\`${pkg.digest}\``],
+      ['Test set', `\`${set.digest}\``],
+      ['Tools', Object.keys(report.tools).join(', ') || 'none'],
+      ['Ran in', `${program.name} ${program.version}`],
+      ['Report', `made ${report.made_at.slice(0, 16).replace('T', ' ')} UTC by ${report.made_by}`],
+      ...(rules.max_age_days === null ? [] : [['Counts until', day(new Date(Date.parse(main.first_run_at) + rules.max_age_days * 86_400_000).toISOString())]]),
+    ]),
+    'If one byte of the package, a model or the test set is another one, this report proves nothing.',
+  ].join('\n\n') + '\n'
+}
+
+const count = (number: number, what: string): string => `${number} ${what}${number === 1 ? '' : 's'}`
+const day = (time: string): string => time.slice(0, 10)
+const sayDays = ({ first_run_at, last_run_at }: ReportPart): string => (day(first_run_at) === day(last_run_at) ? `On ${day(first_run_at)}` : `From ${day(first_run_at)} to ${day(last_run_at)}`)
+const sayModels = ({ models }: ReportPart): string =>
+  Object.entries(models).map(([role, { name, version }]) => `${name}${version === null || version === name ? '' : ` (version ${version})`} as "${role}"`).join(' and ') || 'no model'
+
+/** Rules that are weaker than those that a project starts with: nobody may have to find this in a number. */
+function sayRules({ runs, extra_cost_percent: cost, max_age_days: age }: GateRules): string[] {
+  const weaker = [
+    ...(runs < START_RULES.runs ? [`each case runs ${runs === 1 ? 'once' : `${runs} times`} and not ${START_RULES.runs} times`] : []),
+    ...(cost === null ? ['there is no limit for the cost'] : cost > START_RULES.extra_cost_percent! ? [`it may cost ${cost}% more and not ${START_RULES.extra_cost_percent}%`] : []),
+    ...(age === null ? ['the tests never have to run again'] : age > START_RULES.max_age_days! ? [`the tests count for ${age} days and not ${START_RULES.max_age_days}`] : []),
+  ]
+  return weaker.length === 0 ? [] : [`The rules of this project are weaker than usual: ${weaker.join(', ')}.`]
+}
+
+const MOST_CASES = 20
+function sayFailures(cases: readonly ReportCase[]): string[] {
+  const bad = cases.filter(({ runs }) => runs.some(({ result }) => result !== 'passed'))
+  if (bad.length === 0) return ['## What failed', 'Nothing. Every case passed in every run.']
+  const why = ({ runs }: ReportCase): string => {
+    const run = runs.find(({ failures }) => failures !== undefined) ?? runs.find(({ problem }) => problem !== undefined)
+    return run?.failures?.[0]?.message ?? run?.problem?.message ?? 'Nobody sees why: this case is locked.'
+  }
+  const rows = bad.slice(0, MOST_CASES).map((one) => [one.title ?? 'A locked case', one.id, one.must ? 'yes' : 'no', `${one.runs.filter(({ result }) => result === 'passed').length} of ${one.runs.length}`, why(one)])
+  return ['## What failed', table(['Case', 'Id', 'Has to pass', 'Passed', 'The first reason'], rows), ...(bad.length > MOST_CASES ? [`${bad.length - MOST_CASES} more are in the report.`] : [])]
+}
+
+function sayReserve({ reserve_for: role, models, decision }: ReportPart): string {
+  const name = models[role!]?.name ?? 'another model'
+  const broken = decision.rules.filter(({ outcome }) => outcome === 'broken').map(({ message }) => message)
+  return broken.length === 0 ? `- ${name} passed the same tests, so it takes the place of "${role}".` : `- ${name} did not pass, so it does not take the place of "${role}": the runs wait instead. ${broken.join(' ')}`
+}
+
+const cell = (text: string): string => text.replaceAll('|', '\\|').replaceAll(/\s*\n\s*/g, ' ')
+const table = (head: string[], rows: string[][]): string => [head, head.map(() => '---'), ...rows].map((row) => `| ${row.map(cell).join(' | ')} |`).join('\n')

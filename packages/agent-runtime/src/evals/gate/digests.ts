@@ -1,0 +1,39 @@
+/** What a report names by a digest: the test set, and what the tools say. */
+import { sha256 } from '@nexgile/agent-spec/release'
+import type { AgentPackage, PackageTest } from '@nexgile/agent-spec/schema'
+
+const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0)
+/** One text for one value, in whatever order its fields were written. */
+const steady = (value: unknown): string =>
+  JSON.stringify(value, (_, inner: unknown) => (typeof inner === 'object' && inner !== null && !Array.isArray(inner) ? Object.fromEntries(Object.entries(inner).sort(([a], [b]) => byText(a, b))) : inner))
+const digestOf = (text: string): Promise<string> => sha256(new TextEncoder().encode(text))
+
+/** A case of a test set. A locked one is not in the package: the people who improve the agent do not see it (EVL-4). */
+export interface SetCase {
+  test: PackageTest
+  locked: boolean
+}
+export const casesOf = (pkg: Pick<AgentPackage, 'tests'>, locked: readonly PackageTest[] = []): SetCase[] => [...Object.values(pkg.tests).map((test) => ({ test, locked: false })), ...locked.map((test) => ({ test, locked: true }))]
+
+/** Stands for every word of every case, and for which of them are locked. The order of the cases does not matter. */
+export async function testSetDigest(cases: readonly SetCase[]): Promise<string> {
+  const lines = await Promise.all(cases.map(async ({ test, locked }) => `${await digestOf(steady(test))} ${locked ? 'locked' : 'open'} ${test.id}\n`))
+  return digestOf(lines.sort(byText).join(''))
+}
+
+/** What a model is told about each tool that an agent has, and what a call of it does. */
+export async function toolDigests(pkg: Pick<AgentPackage, 'agents' | 'reads' | 'actions' | 'rules'>): Promise<Record<string, string>> {
+  const refs = [...new Set(Object.values(pkg.agents).flatMap(({ tools }) => tools))].sort(byText)
+  const entries = { read: pkg.reads, action: pkg.actions, rule: pkg.rules } as const
+  return Object.fromEntries(
+    await Promise.all(
+      refs.map(async (ref) => {
+        const [kind, id] = ref.split(':') as [keyof typeof entries, string]
+        return [ref, await digestOf(steady(entries[kind][id] ?? null))] as const
+      }),
+    ),
+  )
+}
+
+/** The roles whose models do the work of this package. A model that only judges tests is none of them. */
+export const rolesAtWork = (pkg: Pick<AgentPackage, 'agents'>): string[] => [...new Set(Object.values(pkg.agents).map(({ model }) => model))].sort(byText)

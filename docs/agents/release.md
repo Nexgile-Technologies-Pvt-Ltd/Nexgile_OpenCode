@@ -34,7 +34,7 @@ passed or whether a second person agreed. Ask this before you sign.
 | Path | What it is |
 | --- | --- |
 | `.release/statement.dsse.json` | What was signed, and the signatures. It comes first, so it is checked before anything else is unpacked |
-| `.release/test-report.json` | The test report, when there is one |
+| `.release/test-report.json` | The [test report](test-report.md), when there is one |
 | all others | The files of the package |
 
 Unpacked, the folder is a valid package again, because names that begin with a dot are no part of one.

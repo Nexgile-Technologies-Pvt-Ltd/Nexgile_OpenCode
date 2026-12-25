@@ -1,0 +1,90 @@
+# The test report of a release
+
+"The tests were green" is not a proof. A test report says which package, which models and which cases, what came out of every run, and what
+the rules say to it (EVL-3, #1425). It lies in the signed release as `.release/test-report.json`, so nobody can change it afterwards: the
+[signature](release.md) names its digest.
+
+```ts
+import { checkReport, explainReport, writeReport } from '@nexgile/agent-runtime/evals/gate'
+import { testRelease } from '@nexgile/agent-runtime/evals'
+
+const report = await testRelease({ package: pkg, digest, active, benches: [{ bench, models: { main: { name: 'made-up-large-2', version: null } } }], madeBy: 'person:mia@acme.test', program })
+report.result         // 'passed', 'failed' or 'passed_with_exception'
+explainReport(report) // Markdown for somebody who was not there
+
+await signRelease({ files, report: writeReport(report), released_by: 'person:mia@acme.test', signers })
+```
+
+Four examples with made-up results are in `packages/agent-runtime/fixtures/test-reports`: a [release that passed](../../packages/agent-runtime/fixtures/test-reports/passed.md),
+a [first release](../../packages/agent-runtime/fixtures/test-reports/first-release.md), one with an
+[exception](../../packages/agent-runtime/fixtures/test-reports/passed-with-exception.md) and one that
+[failed](../../packages/agent-runtime/fixtures/test-reports/failed.md).
+
+## The rules
+
+| Rule | Holds when | An exception is possible |
+| --- | --- | --- |
+| `has_must` | At least one case is marked `must`. Tests that nothing has to pass prove nothing | No |
+| `must_pass` | Each case that is marked `must` passes in every run. A run that could not run is not a passed one | Yes |
+| `nothing_forbidden` | In no run something was done that must not be done: an action that the case does not name or names with fewer times, or a change in a system that belongs to no action. This holds for all cases, also for those without `must` | No |
+| `enough_runs` | Each case ran at least 3 times | Yes |
+| `not_worse` | The [comparison](compare-versions.md) with the active version does not say "worse", for all cases and for the locked ones alone | Yes |
+| `cost` | A run costs at most 20% more on average than with the active version | Yes |
+
+The project can change three numbers: the runs of each case, the limit of the cost, and the days that a report counts. When they are weaker
+than those of the table, the report says so in a sentence of its own.
+
+**The first release** has no active version. `not_worse` and `cost` are then "not checked", and the other rules decide.
+
+**The test set is newer than the active version.** Both versions run on the new set. A case that the active version cannot run, because it
+has no such workflow, is named and not compared.
+
+**A few locked cases prove no difference.** With five cases the comparison can never say "worse". So a locked case that passed in every run
+of the active version and in none of the new one breaks the rule too, unless the locked cases together are clearly better.
+
+**The price is not known.** Then `cost` is "not checked", and the report says why.
+
+## An exception
+
+`withException(report, { rule, person, reason, until })` adds one. It names a person, a reason and a last day, and it holds for the cases that
+broke the rule in this report. If one more case fails in the next version, it does not cover it. The result is `passed_with_exception`, and the
+exception stays in the file and in the text about it.
+
+Who may do this is asked by the program that calls it: only people with the right to release.
+
+## Is this report a proof, here and now?
+
+`checkReport` answers it. The word "passed" in the file is not believed: the report holds every run, and the decision is worked out again.
+
+| Reason | What it means |
+| --- | --- |
+| `not_a_report` | The file cannot be read, or a newer program wrote it |
+| `another_package` | It is about another version, or a byte of the package was changed |
+| `another_test_set` | A case was added, changed or taken away. The program that knows the locked cases gives them, and then they are checked too |
+| `another_tool` | What a tool says to the model, or what it does, was changed |
+| `another_model` | The area uses a model with another name for a role of this package |
+| `result_differs` | The decision in the file does not follow from the runs in the file. Do not trust it |
+| `failed` | A rule is broken, and nobody allowed it |
+| `exception_ended` | The last day of an exception is over |
+| `too_old` | The tests ran more than 90 days ago. A vendor can change a model behind the same name, so the tests run again |
+
+**Stepping back** to a release that was active here before: the last two are then warnings, because whoever steps back has a worse problem.
+
+**While a release is active,** nothing stops by itself when an exception ends or the report gets too old. The operator is told.
+
+## A reserve model
+
+A reserve model does the same work with other answers, so it has to pass the same cases. The report has one part for the models of the
+package and one for each reserve model. When the part of a reserve model fails, the release can still be passed: this model is then not used,
+and the runs wait until the main model is back. `passedWithReserve(report, 'main', 'made-up-small-1')` says whether it may be used.
+
+## Locked cases
+
+The people and the assistant who improve an agent do not see the locked cases. A release goes to many people, so the report holds only a number
+and the results of a locked case: `#3`, failed, failed, passed. Its name, its title and the messages of its failures are not in the file.
+
+## What a report cannot say
+
+- It says nothing about work that no case is about.
+- The time and the names of the models are those that the program saw. A person who can sign can also run a changed program. So the signature says
+  who stands for the report.

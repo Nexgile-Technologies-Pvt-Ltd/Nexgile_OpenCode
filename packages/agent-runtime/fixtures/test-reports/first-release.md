@@ -1,0 +1,31 @@
+# refund 1.0.0 passed its tests
+
+On 2026-12-25, 14 cases ran with made-up-large-2 (version 2026-11-30) as "main". 9 of them have to pass before a release, and 4 are locked: the people who improve the agent do not see what is in them. No version was active then, so there is nothing to compare with.
+
+## The rules
+
+| Question | Answer | Why |
+| --- | --- | --- |
+| Is there a case that has to pass? | Yes | 9 cases of 14 have to pass before a release. |
+| Did each of them pass in every run? | Yes | Every case that has to pass did so in every run (9 cases). |
+| Was nothing done that must not be done? | Yes | Nothing was done that must not be done. |
+| Did each case run often enough? | Yes | Every case ran at least 3 times. |
+| Is it not worse than the active version? | Not checked | There is no active version to compare with. |
+| Does it cost about the same? | Not checked | There is no active version to compare with. |
+
+## What failed
+
+Nothing. Every case passed in every run.
+
+## What this is about
+
+| What | Which |
+| --- | --- |
+| Files of the package | `5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e` |
+| Test set | `3f1caaee23b8f4c48bcf4ff27272a5e19683b03b2b81bab7d3b34e5b9746ef88` |
+| Tools | read:get-invoice |
+| Ran in | agent-runtime 1.0.0 |
+| Report | made 2026-12-25 10:01 UTC by person:mia@acme.test |
+| Counts until | 2027-03-25 |
+
+If one byte of the package, a model or the test set is another one, this report proves nothing.
