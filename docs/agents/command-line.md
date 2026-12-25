@@ -109,6 +109,8 @@ What the command has to remember for this is in `.nexgile-map.json` beside `agen
 
 **The address of a database** is a secret, so the command takes only the name of the variable that holds it, and prints it nowhere. It reads PostgreSQL and SQL Server, only in transactions that change nothing, with a limit of 10 seconds for each query; use an account that can only read all the same. What is read, and how the links are found, is in [The business map](business-map.md#drafts-from-a-database). No model is asked for a database or a service. For an encrypted connection to PostgreSQL, end the address with `?sslmode=require`; SQL Server is always asked for one. When the certificate comes from your company, set `NODE_EXTRA_CA_CERTS` to its PEM file.
 
+A database of a thousand tables takes about half a minute, and the command says meanwhile how far it is. A package holds at most 1,000 objects: more tables are refused as soon as they are described, so choose the schemas that the agents need.
+
 A description of a service is read from a file, never from the network: [Drafts from OpenAPI](drafts-from-openapi.md).
 
 **Written procedures** become rules, each with the sentence that it comes from. A model reads them, and code checks every sentence and every number: [Drafts from written procedures](drafts-from-documents.md) says what becomes what, and how to make text out of a PDF or a Word file.

@@ -7,7 +7,7 @@ import type { OpenPoint } from '../entry/open.ts'
 import { columnOf, columnsPlace, placeOf, tableKey, type DatabaseReader, type TableDescription, type TableName } from './describe.ts'
 import { descriptionFrom, fieldsOf, shapeOf } from './fields.ts'
 import { shareOf, type OpenQuestion, type Reason, type TableLink } from './links.ts'
-import { Names, sameName, titleFrom } from './names.ts'
+import { Names, plainName, titleFrom } from './names.ts'
 
 /** What the model said about a table, after every name in it was looked up (model.ts). */
 export interface TableMeaning {
@@ -30,13 +30,16 @@ const COPY = /(?:^|[_\s-])(?:bak|backup|old|alt|copy|kopie|sicherung)(?:[_\s-]?\
 /** `no_columns`: none, or none that an agent can read. `odd_name`: a name with a line break or an invisible mark, which no file may hold. */
 export type NoObject = 'technical' | 'copy' | 'throwaway' | 'no_columns' | 'odd_name' | 'unreadable'
 
-/** Why a table becomes no object by what it is, or null. `all`: the tables beside it, in which the original of a copy is looked for. */
-export function noObject(table: TableDescription, all: readonly TableDescription[]): Exclude<NoObject, 'unreadable'> | null {
-  if (textProblem(placeOf(table), 'one') !== null) return 'odd_name'
-  if (TECHNICAL.test(table.name)) return 'technical'
-  if (THROWAWAY.test(table.name)) return 'throwaway'
-  if (originalOf(table, all) !== null) return 'copy'
-  return table.columns.some((column) => shapeOf(column) !== null) ? null : 'no_columns'
+/** Says of a table why it becomes no object by what it is, or null. `all`: the tables beside it, in which the original of a copy is looked for. */
+export function noObjectAmong(all: readonly TableDescription[]): (table: TableDescription) => Exclude<NoObject, 'unreadable'> | null {
+  const isCopy = copiesAmong(all)
+  return (table) => {
+    if (textProblem(placeOf(table), 'one') !== null) return 'odd_name'
+    if (TECHNICAL.test(table.name)) return 'technical'
+    if (THROWAWAY.test(table.name)) return 'throwaway'
+    if (isCopy(table)) return 'copy'
+    return table.columns.some((column) => shapeOf(column) !== null) ? null : 'no_columns'
+  }
 }
 
 /** True for `reasons_old` and `sales_2024`: only a look at the other tables says whether it is a copy. */
@@ -46,20 +49,24 @@ export const isNamedLikeCopy = (table: TableName): boolean => COPY.test(table.na
 const COLUMNS_THAT_SAY_IT = 4
 
 /**
- * The table that this one is a copy of. The name alone does not say it: `reasons_old` can hold the reasons of an old system, and
+ * Whether a table is a copy of another one. The name alone does not say it: `reasons_old` can hold the reasons of an old system, and
  * `sales_2024` the sales of a year. A copy has the columns of its original. Some may be gone there since then, or be new.
+ *
+ * A database can have a table for each month of twenty years, so the names of the others are read once and not for each of these.
  */
-function originalOf(table: TableDescription, all: readonly TableDescription[]): TableDescription | null {
-  if (!isNamedLikeCopy(table)) return null
-  let name = table.name
-  for (let shorter = name.replace(COPY, ''); shorter !== name; shorter = name.replace(COPY, '')) name = shorter
-  const shared = (other: TableDescription) => table.columns.filter((column) => other.columns.some((one) => sameName(one.name, column.name))).length
-  const originals = all.filter((other) => !isNamedLikeCopy(other) && !THROWAWAY.test(other.name))
-  return (
-    originals.find((other) => sameName(other.name, name) && shared(other) * 2 >= table.columns.length) ??
-    originals.find((other) => table.columns.length >= COLUMNS_THAT_SAY_IT && shared(other) === table.columns.length) ??
-    null
-  )
+function copiesAmong(all: readonly TableDescription[]): (table: TableDescription) => boolean {
+  const columnsOf = (table: TableDescription) => table.columns.map((column) => plainName(column.name))
+  const originals = all.some(isNamedLikeCopy) ? all.filter((other) => !isNamedLikeCopy(other) && !THROWAWAY.test(other.name)).map((other) => ({ name: plainName(other.name), columns: new Set(columnsOf(other)) })) : []
+  return (table) => {
+    if (!isNamedLikeCopy(table)) return false
+    let name = table.name
+    for (let shorter = name.replace(COPY, ''); shorter !== name; shorter = name.replace(COPY, '')) name = shorter
+    const [called, columns] = [plainName(name), columnsOf(table)]
+    return (
+      originals.some((other) => other.name === called && columns.filter((column) => other.columns.has(column)).length * 2 >= columns.length) ||
+      (columns.length >= COLUMNS_THAT_SAY_IT && originals.some((other) => columns.every((column) => other.columns.has(column))))
+    )
+  }
 }
 
 /**

@@ -67,6 +67,20 @@ test('the connection breaks in the middle: nothing is written, and the command s
   }
 })
 
+test('more tables than a package can hold: nothing is written, and none of them is searched for a key before', async () => {
+  const admin = new SQL(database.url, { max: 1 })
+  try {
+    await admin.unsafe(`create schema many; ${Array.from({ length: 1_002 }, (_, at) => `create table many.thing_${at} (name text, price numeric);`).join(' ')}`)
+    const before = command.files()
+    const { exit, out, error } = await draft(database.url, '--name', 'many', '--choose', 'many.*')
+    expect({ exit, out, error }).toEqual({ exit: 1, out: '', error: expect.stringContaining('The package would have 1,002 entries of the kind "object", and 1,000 are possible. Nothing was written. Choose fewer.\n') })
+    expect(command.files()).toEqual(before)
+  } finally {
+    await admin.unsafe('drop schema many cascade').catch(() => {})
+    await admin.close()
+  }
+}, 30_000)
+
 test('an account that is not there is not let in', async () => {
   const url = new URL(reader)
   url.username = `nobody_${Bun.randomUUIDv7().slice(-10)}`

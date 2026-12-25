@@ -15,7 +15,7 @@ import { mayGiveExamples } from './personal.ts'
 import { decideLinks, keyLinks, keyPartGuesses, keyQuestions, countedGuess, sameNumberGuesses, guessesFromSearch, togetherGuesses, linkName, linkQuestions, rootGuesses, valueQuestions, type Answered, type DecidedLinks, type LinkGuess, type OpenQuestion, type TableLink } from './links.ts'
 import { NOTHING_THROWN, PROMPT_VERSION, checkAnswer, jsonIn, modelParts, type DraftModel, type ModelPart, type ThrownAway } from './model.ts'
 import { Names } from './names.ts'
-import { declaredKey, isNamedLikeCopy, linkFind, linkedColumns, noObject, objectDraft, unreadWithTies, type FoundKey, type NoObject, type TableMeaning } from './objects.ts'
+import { declaredKey, isNamedLikeCopy, linkFind, linkedColumns, noObjectAmong, objectDraft, unreadWithTies, type FoundKey, type NoObject, type TableMeaning } from './objects.ts'
 
 /** What was read so far. Keep it to go on after a break. It holds example values when the area allows them, and nothing of a row otherwise. */
 export interface DraftProgress {
@@ -48,6 +48,8 @@ export interface DraftOptions {
   save?(progress: DraftProgress): void | Promise<void>
   /** For a line on a page: "describing, 200 of 3,000". */
   report?(step: DraftStep, done: number, of: number): void
+  /** So many objects are possible. With more of them, nothing is counted or compared, and `TooManyObjects` is thrown. */
+  most?: number
   /** Questions to the database side by side. */
   atOnce?: number
   /** Columns without a name that says something, whose values are looked for in all tables. */
@@ -77,6 +79,13 @@ export interface DatabaseDrafts {
   model: { model: string; prompt: string } | null
 }
 
+export class TooManyObjects extends Error {
+  override name = 'TooManyObjects'
+  constructor(readonly objects: number) {
+    super(`${objects} tables would become objects`)
+  }
+}
+
 const DESCRIBED_AT_ONCE = 50
 export const MOST_EXAMPLES = 100
 
@@ -102,8 +111,9 @@ export async function draftFromDatabase(options: DraftOptions): Promise<Database
   const chosen = progress.tables.filter((table) => wanted.has(tableKey(table))).sort((a, b) => order(placeOf(a), placeOf(b)))
   const leftOut: DatabaseDrafts['leftOut'] = progress.notRead.filter((one) => wanted.has(tableKey(one.table))).map((one) => ({ name: one.table, table: placeOf(one.table), why: one.why, message: one.message }))
   const leaveOut = (table: TableDescription, why: NoObject) => void leftOut.push({ name: { schema: table.schema, name: table.name }, table: placeOf(table), why })
+  const whyNot = noObjectAmong(chosen)
   const usable = chosen.filter((table) => {
-    const why = noObject(table, chosen)
+    const why = whyNot(table)
     if (why) leaveOut(table, why)
     return why === null
   })
@@ -112,6 +122,7 @@ export async function draftFromDatabase(options: DraftOptions): Promise<Database
   const unread = unreadWithTies(usable.filter((table) => !table.readable), readable)
   for (const table of usable) if (!table.readable && !unread.includes(table)) leaveOut(table, 'unreadable')
   leftOut.sort((a, b) => order(a.table, b.table))
+  if (options.most !== undefined && readable.length + unread.length > options.most) throw new TooManyObjects(readable.length + unread.length)
 
   // 2. A key for each table, by counting when the table declares none
   const names = new Names(readable)

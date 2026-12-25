@@ -4,10 +4,23 @@ import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import type { MapOnDisk, Said } from '../map/state.ts'
 import { wrongUse } from './exit.ts'
 import type { MapFolder } from './map-folder.ts'
+import type { Surroundings } from './command.ts'
 
 export const BY = { kind: 'program', name: 'nexgile-agents map draft' } as const
 /** So many lines of one kind are shown. `--json` has all of them. */
 export const SHOWN = 20
+
+/** Says how far a long work is, in one line after so much time. `eachStep`: for a work that is long in any case, also at the beginning of each step. */
+export function saySteps<Step extends string>(names: Record<Step, string>, { tell }: Pick<Surroundings, 'tell'>, { everyMs, eachStep = false }: { everyMs: number; eachStep?: boolean }): (step: Step, done: number, of: number) => void {
+  let last: Step | null = null
+  let at = Date.now()
+  return (step, done, of) => {
+    if (Date.now() - at < everyMs && !(eachStep && step !== last)) return
+    last = step
+    at = Date.now()
+    tell?.(`${names[step]}: ${done.toLocaleString('en-US')} of ${of.toLocaleString('en-US')}`)
+  }
+}
 
 /** What there is, from which a person chooses. */
 export interface Listed {

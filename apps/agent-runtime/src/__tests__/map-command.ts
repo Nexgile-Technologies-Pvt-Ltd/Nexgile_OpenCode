@@ -48,7 +48,7 @@ export async function expectSameDrafts(command: MapCommand, url: string): Promis
   const code = await main(['draft-map', '--database', 'ORDERS', '--name', 'orders', '--tables', '*', '--example-values', '--out', out], { out: (text) => said.push(text), err: (text) => said.push(text) }, { ORDERS: url })
   if (code !== 0) throw new Error(said.join('\n'))
   const { exit, error } = await command.call(['map', 'draft', command.folder, '--from-sql', 'ORDERS', '--name', 'orders', '--choose', '*', '--example-values'], { ORDERS: url })
-  expect({ exit, error }).toEqual({ exit: 0, error: expect.stringMatching(/^\d+ new drafts, 0 changed, 0 as before\./) })
+  expect({ exit, error }).toEqual({ exit: 0, error: expect.stringMatching(/^\d+ new drafts, 0 changed, 0 as before\./m) })
   const ours = entriesOf(JSON.parse(command.files()['.nexgile-map.json']!) as BusinessMap)
   expect(ours).toEqual(entriesOf(JSON.parse(readFileSync(out, 'utf8')) as BusinessMap))
   return ours.length
@@ -58,7 +58,7 @@ export async function expectSameDrafts(command: MapCommand, url: string): Promis
 export async function expectNothingNew(command: MapCommand, url: string): Promise<void> {
   const before = command.files()
   const { exit, out, error } = await command.call(['map', 'draft', command.folder, '--from-sql', 'ORDERS', '--name', 'orders', '--choose', '*', '--example-values'], { ORDERS: url })
-  expect({ exit, out, error }).toEqual({ exit: 0, out: '', error: expect.stringMatching(/^0 new drafts, 0 changed, \d+ as before\./) })
+  expect({ exit, out, error }).toEqual({ exit: 0, out: '', error: expect.stringMatching(/^0 new drafts, 0 changed, \d+ as before\./m) })
   expect(command.files()).toEqual(before)
   expect(Object.values(before).join('\n') + error).not.toContain(new URL(url).password)
 }

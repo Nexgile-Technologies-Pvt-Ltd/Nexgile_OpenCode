@@ -240,8 +240,10 @@ export function columnPrefix(columns: readonly string[]): string | null {
   return null
 }
 
+/** A name without its large letters and the marks between its words. */
+export const plainName = (name: string): string => wordsOf(name).join('')
 /** The same name when small and large letters and the marks between words do not count. */
-export const sameName = (left: string, right: string): boolean => wordsOf(left).join('') === wordsOf(right).join('')
+export const sameName = (left: string, right: string): boolean => plainName(left) === plainName(right)
 
 /** `stk_SalesOrderLines` as a person writes it, in the singular where English allows it: "Sales order line". */
 export function titleFrom(words: readonly string[], raw: string): string {

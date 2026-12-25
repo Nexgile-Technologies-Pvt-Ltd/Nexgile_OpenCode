@@ -8,7 +8,7 @@ import {
 import type { Said } from '../map/state.ts'
 import type { Call, Surroundings } from './command.ts'
 import { CommandError, EXIT, wrongUse } from './exit.ts'
-import { BY, FROM_WHEN, nameOf, SHOWN, WHO_OWNS, type Drafted, type Source } from './map-source.ts'
+import { BY, FROM_WHEN, nameOf, saySteps, SHOWN, WHO_OWNS, type Drafted, type Source } from './map-source.ts'
 import { openModel, type OpenedModel } from './model.ts'
 import { readNamed } from './named-file.ts'
 import { count } from './text.ts'
@@ -17,7 +17,6 @@ import { writeWhole } from './whole-file.ts'
 /** More than 5,000 pages of text. A bigger file is something else. */
 const LARGEST_BYTES = 20_000_000
 const STEPS: Record<DocumentStep, string> = { read: 'Reading the documents', compare: 'Comparing the rules' }
-const TELL_EVERY_MS = 10_000
 const WRITE_EVERY_MS = 5_000
 
 /** Only text. A PDF or a Word file has to be converted before, and reading its bytes as text would give drafts of nonsense. */
@@ -61,7 +60,7 @@ export function fromDocuments(words: readonly string[], call: Call, around: Surr
         const answers = answersIn(join(folder.folder, '.nexgile', 'documents.json'), folder.show('.nexgile/documents.json'), opened)
         let drafts: DocumentDrafts
         try {
-          drafts = await draftFromDocuments({ documents, model: opened.model, readAt, progress: answers.progress, save: answers.save, report: steps(around) })
+          drafts = await draftFromDocuments({ documents, model: opened.model, readAt, progress: answers.progress, save: answers.save, report: saySteps(STEPS, around, { everyMs: 10_000, eachStep: true }) })
         } catch (err) {
           await answers.write()
           if (err instanceof CommandError) throw new CommandError(err.exit, err.code, `${err.message} No entry was written. What was answered so far is in ${answers.name}: the same command goes on from there.`)
@@ -127,18 +126,6 @@ function answersIn(path: string, name: string, { name: model, at }: OpenedModel)
       })
       await writing
     },
-  }
-}
-
-/** One line for each step, and one more every ten seconds. */
-function steps({ tell }: Surroundings): (step: DocumentStep, done: number, of: number) => void {
-  let last: DocumentStep | null = null
-  let at = 0
-  return (step, done, of) => {
-    if (step === last && Date.now() - at < TELL_EVERY_MS) return
-    last = step
-    at = Date.now()
-    tell?.(`${STEPS[step]}: ${done.toLocaleString('en-US')} of ${of.toLocaleString('en-US')}`)
   }
 }
 

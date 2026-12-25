@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs'
 import { basename, resolve } from 'node:path'
-import { ENTRY_KINDS } from '@nexgile/agent-ontology'
+import { ENTRY_KINDS, type EntryKind } from '@nexgile/agent-ontology'
 import { byRisk, contentText, keyOf, mergeDrafts, type EntryContent, type MapEntry, type MergeReport, type OpenPoint } from '@nexgile/agent-ontology/entry'
 import { draftFromOpenApi, operationsIn, type LeftOut } from '@nexgile/agent-ontology/from-openapi'
-import { draftFromDatabase, placeDrafts, placeOf } from '@nexgile/agent-ontology/from-sql'
+import { draftFromDatabase, placeDrafts, placeOf, TooManyObjects, type DraftStep } from '@nexgile/agent-ontology/from-sql'
 import { dateProblem, idProblem, OwnerSchema, PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { digestOf, draftBytes, pathOf, type MapOnDisk, type Said } from '../../map/state.ts'
 import type { Call, Command, Result, Surroundings } from '../command.ts'
@@ -11,12 +11,13 @@ import { aboutAccount, databaseFrom } from '../database.ts'
 import { CommandError, EXIT, fileError, wrongUse } from '../exit.ts'
 import { shown } from '../folder.ts'
 import { readMapFolder } from '../map-folder.ts'
-import { BY, FROM_WHEN, nameOf, SHOWN, WHO_OWNS, type Listed, type Source } from '../map-source.ts'
+import { BY, FROM_WHEN, nameOf, saySteps, SHOWN, WHO_OWNS, type Listed, type Source } from '../map-source.ts'
 import { MODEL_OPTIONS } from '../model.ts'
 import { fromDocuments } from '../documents.ts'
 import { count, difference } from '../text.ts'
 
 const MOST_WORDS = 80
+const STEPS: Record<DraftStep, string> = { describe: 'Reading the tables', examples: 'Reading example values', keys: 'Looking for keys', matches: 'Comparing values', search: 'Looking for values in other tables', model: 'Asking the model' }
 
 /** `sales.*`, `GET *`: a star stands for any letters. A pattern that fits nothing is a mistake. */
 function chosen<T>(list: readonly T[], patterns: readonly string[], placeIn: (item: T) => string): T[] {
@@ -74,7 +75,8 @@ function fromSql(variable: string, { options, switches }: Call, around: Surround
       const rights = await aboutAccount(database)
       const list = await reader.list()
       if (choose.length === 0) return listed('table', list.map((one) => ({ place: placeOf(one), says: `${one.kind === 'view' ? 'view, ' : ''}${count(one.columns, 'column')}${one.rows.count === null ? '' : `, about ${count(one.rows.count, 'row')}`}${one.readable ? '' : ', no right to read it'}` })))
-      const drafts = await draftFromDatabase({ reader, tables: chosen(list, choose, placeOf), exampleValues: switches.has('example-values') })
+      const drafts = await draftFromDatabase({ reader, tables: chosen(list, choose, placeOf), exampleValues: switches.has('example-values'), most: PACKAGE_LIMITS.entries, report: saySteps(STEPS, around, { everyMs: 5_000 }) })
+        .catch((error: unknown) => { throw error instanceof TooManyObjects ? tooManyOf('object', error.objects) : error })
       const placed = await placeDrafts(disk.map, reader, drafts, BY, at, said)
       const outside = [...new Set(drafts.outside.map(({ to }) => to))]
       return {
@@ -99,6 +101,7 @@ function saidIn({ options }: Call): Said {
 }
 
 const tooMany = (what: string, most: number) => new CommandError(EXIT.problem, 'too_many', `The package would have ${what}, and ${most.toLocaleString('en-US')} are possible. Nothing was written. Choose fewer.`)
+const tooManyOf = (kind: EntryKind, all: number) => tooMany(`${all.toLocaleString('en-US')} entries of the kind "${kind}"`, PACKAGE_LIMITS.entries)
 
 /** What the machine would write now in the place of what a person wrote. */
 function proposalLines(entry: MapEntry): string[] {
@@ -158,7 +161,7 @@ export const mapDraft: Command = {
     const entries = switches.has('keep-mine') ? drafted.disk.map.entries.map(({ proposals: _, ...entry }): MapEntry => entry) : drafted.disk.map.entries
     for (const kind of ENTRY_KINDS) {
       const all = entries.filter((entry) => entry.kind === kind).length
-      if (all > PACKAGE_LIMITS.entries) throw tooMany(`${all.toLocaleString('en-US')} entries of the kind "${kind}"`, PACKAGE_LIMITS.entries)
+      if (all > PACKAGE_LIMITS.entries) throw tooManyOf(kind, all)
     }
     const all = new Set([...folder.files.keys(), ...entries.map(({ kind, content }) => pathOf(kind, content.id))]).size
     if (all > PACKAGE_LIMITS.files) throw tooMany(`${all.toLocaleString('en-US')} files`, PACKAGE_LIMITS.files)

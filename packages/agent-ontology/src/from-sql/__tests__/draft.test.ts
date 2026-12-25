@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { LinkSchema, ObjectSchema } from '@nexgile/agent-spec/schema'
 import { EMPTY_MAP, changeContent, removeEntry, type BusinessMap, type MapEntry } from '../../entry/index.ts'
-import { ConnectionLost, draftFromDatabase, emptyProgress, placeDrafts, type DatabaseReader, type DraftOptions, type DraftProgress, type TableName } from '../index.ts'
+import { ConnectionLost, draftFromDatabase, emptyProgress, placeDrafts, type DatabaseReader, type DraftOptions, type DraftProgress, type TableName, TooManyObjects } from '../index.ts'
 import { memoryDatabase, rows, table, type MadeTable } from './memory-database.ts'
 import { shop } from './shop.ts'
 
@@ -271,6 +271,18 @@ describe('odd databases', () => {
     })
   })
 
+  // it took eight minutes when the names of all columns were taken apart anew for each table
+  test('and a table for each month of 25 years beside 700 others is ready within a moment', async () => {
+    const wide = (first: string) => Object.fromEntries(Array.from({ length: 40 }, (_, at) => [`${first} Figure${at}`, 'decimal']))
+    const months = Array.from({ length: 300 }, (_, at) => table(`a.turnover_${2003 + Math.floor(at / 12)}_${String((at % 12) + 1).padStart(2, '0')}`, wide('turnover')))
+    const others = Array.from({ length: 700 }, (_, at) => table(`a.thing${at}`, wide(`thing${at}`)))
+    const original = table('a.stock', { stock_id: 'integer', ...wide('stock') }, { primaryKey: ['stock_id'] })
+    const all = [...months, ...others, original, table('a.STOCK_2026_12', wide('Stock'))]
+    const drafts = await draftFromDatabase({ reader: memoryDatabase(all), tables: all, maxSearched: 0 })
+    expect(drafts.leftOut).toEqual([{ name: { schema: 'a', name: 'STOCK_2026_12' }, table: 'a.STOCK_2026_12', why: 'copy' }])
+    expect(drafts.tables).toHaveLength(1_001)
+  })
+
   describe('a table that the account may not read', () => {
     const hidden = (name: string, short: Record<string, string>, more: Parameters<typeof table>[2] = {}) => table(name, short, { ...more, readable: false })
     const key = (column: string, to: string, toColumn = 'id') => ({ name: `${column}_fk`, columns: [column], to: { schema: to.split('.')[0]!, name: to.split('.')[1]! }, toColumns: [toColumn] })
@@ -355,6 +367,16 @@ describe('odd databases', () => {
     expect(entry(map, 'object', 'item').content.description).toStartWith('One item xxx')
     expectFiles(map)
   })
+})
+
+test('more objects than are possible are refused before anything is counted or compared, and tables that become none do not count', async () => {
+  const things = [...Array.from({ length: 60 }, (_, at) => table(`a.thing${at}`, { name: 'text', price: 'decimal' })), table('a.thing1_old', { name: 'text', price: 'decimal' }), table('a.schema_migrations', { id: 'integer' }), table('a.tmp_things', { id: 'integer' })]
+  expect((await draft(things, { most: 60 })).drafts.tables).toHaveLength(60)
+  const reader = memoryDatabase(things)
+  const refused = await draftFromDatabase({ reader, tables: things, most: 59 }).catch((error: unknown) => error)
+  expect(refused).toBeInstanceOf(TooManyObjects)
+  expect((refused as TooManyObjects).objects).toBe(60)
+  expect(new Set(reader.asked.map(({ method }) => method))).toEqual(new Set(['describe']))
 })
 
 describe('values of rows', () => {
