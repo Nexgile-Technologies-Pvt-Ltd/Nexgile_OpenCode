@@ -42,6 +42,27 @@ export const GRAPH_ANSWERS = {
     also: { ext_expires_in: 'https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-auth-code-flow' },
     example: { token_type: 'Bearer', expires_in: 3599, access_token: 'eyJ0eXAi...' },
   },
+  personToken: {
+    name: 'a token for a person', source: 'https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-auth-code-flow',
+    also: { ext_expires_in: 'https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-auth-code-flow' },
+    example: { access_token: 'eyJ0eXAi...', token_type: 'Bearer', expires_in: 3599, scope: 'https://graph.microsoft.com/mail.read', refresh_token: 'AwABAAAAvPM1...' },
+  },
+  search: {
+    name: 'what a person finds', source: 'https://learn.microsoft.com/en-us/graph/search-concept-files',
+    example: { '@odata.context': 'https://graph.microsoft.com/v1.0/$metadata#search', value: [{ searchTerms: ['contoso'], hitsContainers: [{ total: 1, moreResultsAvailable: false, hits: [] }] }] },
+  },
+  searchHit: {
+    name: 'a file or a page that was found', source: 'https://learn.microsoft.com/en-us/graph/search-concept-files',
+    example: {
+      hitId: '01ALOVTAX7V22IS566BZF35SNCBTKPNQZN', rank: 1, summary: '<c0>Contoso</c0> Detailed Design <ddd/>',
+      resource: {
+        '@odata.type': '#microsoft.graph.driveItem', createdDateTime: '2019-06-10T06:37:43Z', lastModifiedDateTime: '2019-06-10T06:37:43Z', name: 'designs.docx', webUrl: 'https://contoso.sharepoint.com/sites/contoso-team/contoso-designs.docx',
+        createdBy: { user: { displayName: 'Mia Member' } }, lastModifiedBy: { user: { displayName: 'Mia Member' } },
+        parentReference: { siteId: 'm365x231305.sharepoint.com,5724d91f-650c-4810-83cc-61a8818917d6,c3ba25dc-2c9f-48cb-83be-74cdf68ea5a0', driveId: 'da61a2b0-4120-4a3f-812b-0fc0d79bf16b', sharepointIds: { listId: 'c61d1892-ca82-4f53-b16f-6bb8a379e2b2', listItemId: '1027', listItemUniqueId: 'E320AFEB-AD73-46A2-83D7-985FAA4B206D' } },
+        fileSystemInfo: { createdDateTime: '2019-06-10T06:37:43Z', lastModifiedDateTime: '2019-06-10T06:37:43Z' },
+      },
+    },
+  },
   tokenError: {
     name: 'a refused token', source: 'https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-client-creds-grant-flow',
     example: { error: 'invalid_scope', error_description: "AADSTS70011: The provided value for the input parameter 'scope' is not valid.", error_codes: [70011], timestamp: '2026-01-09 02:02:12Z', trace_id: '0000aaaa-11bb-cccc-dd22-eeeeee333333', correlation_id: 'aaaa0000-bb11-2222-33cc-444444dddddd' },

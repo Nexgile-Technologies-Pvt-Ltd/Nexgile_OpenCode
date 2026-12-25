@@ -140,6 +140,21 @@ describe('Microsoft', () => {
     server.fail({ path: '/drives/' }, { kind: 'status', status: 429 })
     show('throttled', await get(`/drives/${library.id}`))
   })
+
+  test('a person signs in, searches and finds a file and a page', async () => {
+    library.addFile('Person.md', 'by railway')
+    const page = site.page('Trains', { parts: [{ html: '<p>railway</p>' }] })
+    library.permissions('Person.md', [{ person: mia }])
+    page.permissions([{ person: mia }])
+    const asked = new URLSearchParams({ client_id: 'app-1', response_type: 'code', redirect_uri: 'https://studio.example.test/back', scope: 'offline_access Sites.Read.All' })
+    const code = new URL(graph.asPerson.agree(`https://login.microsoftonline.com/${graph.tenantId}/oauth2/v2.0/authorize?${asked}`, mia)).searchParams.get('code')!
+    const signedIn = show('personToken', await (await server.ask(`https://login.microsoftonline.com/${graph.tenantId}/oauth2/v2.0/token`, { method: 'POST', body: new URLSearchParams({ grant_type: 'authorization_code', client_id: 'app-1', client_secret: 'made-up-secret', code, redirect_uri: 'https://studio.example.test/back' }) })).json())
+    const search = async (queryString: string): Promise<any> => (await server.ask(`${GRAPH}/search/query`, { method: 'POST', headers: { authorization: `Bearer ${signedIn.access_token}` }, body: JSON.stringify({ requests: [{ entityTypes: ['driveItem'], query: { queryString } }] }) })).json()
+    const found = show('search', await search('railway'))
+    const { hits } = found.value[0].hitsContainers[0]
+    expect(hits).toHaveLength(2)
+    for (const hit of hits) show('searchHit', hit)
+  })
 })
 
 for (const product of ['cloud', 'datacenter'] as const) {

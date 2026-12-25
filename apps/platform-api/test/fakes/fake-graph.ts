@@ -15,6 +15,7 @@
  *   410 with a new start address.
  * - **What is no file:** a notebook of OneNote (`addNotebook`) and a shortcut to another library (`addShortcut`).
  * - **Lists and site pages** (`site.list`, `site.page`): `fake-graph-lists.ts`.
+ * - **A person** who signs in, agrees, searches and reads with their own rights (`graph.asPerson`): `fake-graph-people.ts`.
  * - **OneDrive for work:** `site('/personal/mia_fabrikam_test', …)` is a person's own, at the tenant's second host.
  * - **Permissions** of an item, inherited or its own: people, Entra groups, groups of the site, links, and "Everyone
  *   except external users". Only an app with full control of the site gets all of them; another one gets none.
@@ -31,6 +32,7 @@
 import { createHash, createHmac } from 'node:crypto'
 import { assertionHolds } from './certificate.ts'
 import { siteContent, type SiteContent } from './fake-graph-lists.ts'
+import { graphPeople, type FakeGraphPeople, type FileOfLibrary, type PersonClaims } from './fake-graph-people.ts'
 import { countOf, pageOf, type SourceAnswer, type SourceFake, type SourceRequest } from './source-server.ts'
 
 const LOGIN_HOST = 'login.microsoftonline.com'
@@ -123,6 +125,7 @@ interface Item {
   closed: boolean
   /** Neither a file nor a folder: a notebook, whose sections are in it, or a shortcut. */
   other: 'notebook' | 'shortcut' | null
+  words: string | null
 }
 
 export interface AddFile {
@@ -130,6 +133,8 @@ export interface AddFile {
   mimeType?: string
   /** A library with drafts: publish it at once (true) or leave it a draft that was never published. */
   published?: boolean
+  /** What the search finds in it, for a file whose bytes are no text, such as a PDF. */
+  words?: string
 }
 
 export interface FillLibrary {
@@ -218,6 +223,8 @@ export interface FakeGraphApp {
   permissions: string[]
   /** The same of SharePoint's own API ("Office 365 SharePoint Online"). */
   sharePointPermissions?: string[]
+  /** Where a browser may be sent back to after a person signed in; without it every address is taken. */
+  redirectUris?: string[]
 }
 
 export interface FakeGraph extends SourceFake {
@@ -233,8 +240,10 @@ export interface FakeGraph extends SourceFake {
   removeSite(path: string): void
   person(name: string, email: string, options?: { guest?: boolean; enabled?: boolean }): FakePerson
   group(name: string, members: Array<FakePerson | FakeGroup>, options?: { dynamic?: boolean }): FakeGroup
-  /** Tokens given so far stop working. */
+  /** Access tokens given so far stop working. */
   revokeTokens(): void
+  /** What people do and see with their own accounts. */
+  readonly asPerson: FakeGraphPeople
   /** The app that signed in for this request, or the documented refusal; `audience`: another host than Graph's. */
   signedIn(request: SourceRequest, audience?: string): FakeGraphApp | SourceAnswer
   /** Whether `$expand=listItem(…)` is answered; otherwise it is refused with 400. */
@@ -332,7 +341,7 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
     let made = 0
     const newItem = (parent: Item | null, itemName: string, folder: boolean, by: FakePerson, mimeType = ''): Item => ({
       id: itemIdOf(id, made++), name: itemName, parent, children: folder ? new Map() : null, mimeType, createdAt: now(), modifiedAt: now(), createdBy: by, modifiedBy: by,
-      versions: [], checkedOutBy: null, approval: null, fields: {}, grants: null, edits: 1, seq: 0, sharedSeq: 0, deleted: false, closed: false, other: null,
+      versions: [], checkedOutBy: null, approval: null, fields: {}, grants: null, edits: 1, seq: 0, sharedSeq: 0, deleted: false, closed: false, other: null, words: null,
     })
     const root = newItem(null, 'root', true, system)
     root.grants = siteGrants(site.name)
@@ -383,6 +392,7 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
         const by = o.by ?? system
         const item = newItem(parent, file, false, by, o.mimeType ?? mimeTypeOf(file))
         item.versions.push({ id: nextVersion(item, !drafts || o.published !== false), content, size: sizeOf(content), at: now(), by })
+        item.words = o.words ?? null
         parent.children!.set(file.toLowerCase(), item)
         lib.items.set(item.id, item)
         changed(item)
@@ -566,32 +576,43 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
     const form = new URLSearchParams(Buffer.from(request.body).toString())
     if (request.method !== 'POST' || !/\/oauth2\/v2\.0\/token$/.test(request.url.pathname)) return { status: 404, body: '' }
     if (tenant !== tenantId && tenant !== tenantName) return tokenError(400, 'invalid_request', 90002, `Tenant '${tenant}' not found. Check to make sure you have the correct tenant ID and are signing into the correct cloud.`)
-    if (form.get('grant_type') !== 'client_credentials') return tokenError(400, 'unsupported_grant_type', 70003, 'The app requested an unsupported grant type.')
+    const forPerson = ['authorization_code', 'refresh_token'].includes(form.get('grant_type') ?? '')
+    if (form.get('grant_type') !== 'client_credentials' && !forPerson) return tokenError(400, 'unsupported_grant_type', 70003, 'The app requested an unsupported grant type.')
+    // "The Basic auth pattern of instead providing credentials in the Authorization header, per RFC 6749 is also supported."
+    const basic = Buffer.from(/^Basic (.+)$/i.exec(request.headers.authorization ?? '')?.[1] ?? '', 'base64').toString().split(':').map(decodeURIComponent)
+    for (const [i, name] of ['client_id', 'client_secret'].entries()) if (basic[i] && !form.has(name)) form.set(name, basic[i]!)
     const app = apps.get((form.get('client_id') ?? '').toLowerCase())
     if (!app) return tokenError(400, 'unauthorized_client', 700016, `Application with identifier '${form.get('client_id')}' was not found in the directory '${tenantName}'.`)
     const audience = [GRAPH_HOST, host, personalHost, BOT_CONNECTOR_AUDIENCE].find((h) => form.get('scope') === `https://${h}/.default`)
-    if (!audience) return tokenError(400, 'invalid_scope', 70011, "The provided value for the input parameter 'scope' is not valid.")
+    if (!audience && !forPerson) return tokenError(400, 'invalid_scope', 70011, "The provided value for the input parameter 'scope' is not valid.")
     if (form.has('client_assertion')) {
       if (form.get('client_assertion_type') !== 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer' || !app.certificate || !assertionHolds(app.certificate, app.clientId, form.get('client_assertion')!, now())) return tokenError(401, 'invalid_client', 700027, 'The certificate with identifier used to sign the client assertion is not registered on application.')
     } else {
       if (!app.secret || form.get('client_secret') !== app.secret) return tokenError(401, 'invalid_client', 7000215, 'Invalid client secret provided. Ensure the secret being sent in the request is the client secret value, not the client secret ID.')
       if (app.secretExpiresAt !== undefined && app.secretExpiresAt <= now()) return tokenError(401, 'invalid_client', 7000222, 'The provided client secret keys for app are expired.')
     }
-    const issued = Math.floor(now() / 1000)
-    const payload = `${b64({ typ: 'JWT', alg: 'RS256' })}.${b64({ aud: `https://${audience}`, appidacr: form.has('client_assertion') ? '2' : '1', iss: `https://sts.windows.net/${tenantId}/`, iat: issued, nbf: issued, exp: issued + 3599, appid: app.clientId, app_displayname: app.name ?? 'Test app', idtyp: 'app', roles: audience === GRAPH_HOST ? app.permissions : audience === BOT_CONNECTOR_AUDIENCE ? [] : (app.sharePointPermissions ?? []), tid: tenantId, uti: String(++tokenCount) })}`
-    return { status: 200, headers: { 'cache-control': 'no-store' }, body: { token_type: 'Bearer', expires_in: 3599, ext_expires_in: 3599, access_token: `${payload}.${sign(payload)}` } }
+    if (forPerson) return asPerson.token(app, form)
+    const access = signedToken(audience!, { appidacr: form.has('client_assertion') ? '2' : '1', appid: app.clientId, app_displayname: app.name ?? 'Test app', idtyp: 'app', roles: audience === GRAPH_HOST ? app.permissions : audience === BOT_CONNECTOR_AUDIENCE ? [] : (app.sharePointPermissions ?? []) })
+    return { status: 200, headers: { 'cache-control': 'no-store' }, body: { token_type: 'Bearer', expires_in: 3599, ext_expires_in: 3599, access_token: access } }
   }
 
-  interface Claims {
+  function signedToken(audience: string, claims: Record<string, unknown>): string {
+    const issued = Math.floor(now() / 1000)
+    const payload = `${b64({ typ: 'JWT', alg: 'RS256' })}.${b64({ aud: `https://${audience}`, iss: `https://sts.windows.net/${tenantId}/`, iat: issued, nbf: issued, exp: issued + 3599, ...claims, tid: tenantId, uti: String(++tokenCount) })}`
+    return `${payload}.${sign(payload)}`
+  }
+
+  interface Claims extends PersonClaims {
     appid: string
+    idtyp: 'app' | 'user'
     aud: string
     /** How the app signed in: `1` a secret, `2` a certificate (https://learn.microsoft.com/en-us/entra/identity-platform/access-token-claims-reference). */
     appidacr: string
     exp: number
     uti: string
   }
-  /** The app of a request, or the documented 401. */
-  function signedIn(request: SourceRequest, audience = GRAPH_HOST, holds?: (claims: Claims) => SourceAnswer | null): FakeGraphApp | SourceAnswer {
+  /** Who signed in for a request, or the documented 401. */
+  function claimsOf(request: SourceRequest, audience: string): { app: FakeGraphApp; claims: Claims } | SourceAnswer {
     const bearer = /^Bearer (.+)$/i.exec(request.headers.authorization ?? '')?.[1]
     const refused = (message: string) => graphError(401, 'InvalidAuthenticationToken', message, now(), { 'www-authenticate': 'Bearer' })
     if (!bearer) return refused('Access token is empty.')
@@ -602,10 +623,17 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
     const app = apps.get(claims.appid.toLowerCase())
     if (!app || Number(claims.uti) <= tokensFrom) return refused('Access token validation failure.')
     if (claims.exp * 1000 <= now()) return refused('Lifetime validation failed, the token is expired.')
-    return holds?.(claims) ?? app
+    return { app, claims }
   }
 
   const isAnswer = (x: object): x is SourceAnswer => 'status' in x
+  /** The app of a request that signed in as itself. */
+  function signedIn(request: SourceRequest, audience = GRAPH_HOST, holds?: (claims: Claims) => SourceAnswer | null): FakeGraphApp | SourceAnswer {
+    const found = claimsOf(request, audience)
+    if (isAnswer(found)) return found
+    return found.claims.idtyp === 'user' ? denied() : (holds?.(found.claims) ?? found.app)
+  }
+
   const has = (app: FakeGraphApp, ...permissions: string[]) => permissions.some((p) => app.permissions.includes(p))
 
   /** The app's role on a site: from its tenant-wide permissions, or from the site's own grant with `Sites.Selected`. */
@@ -1053,7 +1081,40 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
     return { status: 200, headers: { 'content-type': item.mimeType, 'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(item.name)}` }, body: bytes }
   }
 
+  // ── people with their own accounts ───────────────────────────────────────
+
+  function fileOf(lib: LibraryState, item: Item): FileOfLibrary {
+    let holder = item
+    while (holder.grants === null) holder = holder.parent!
+    const published = item.versions.findLast((v) => v.id.endsWith('.0'))
+    const seen = published ?? item.versions.at(-1)
+    return {
+      id: item.id, name: item.name, number: item.seq, driveId: lib.id, listId: guidOf(`list:${lib.id}`), siteId: lib.site.id, siteName: lib.site.name, address: `${lib.site.address}/${lib.name}/${pathOf(item)}`, folder: item.children !== null,
+      createdAt: item.createdAt, modifiedAt: item.modifiedAt, createdBy: item.createdBy, modifiedBy: item.modifiedBy, text: () => item.words ?? (seen && /^(text\/|application\/json)/.test(item.mimeType) ? new TextDecoder().decode(bytesOf(seen.content)) : ''),
+      neverPublished: item.versions.length > 0 && !published, grants: holder.grants, holder: holder.id,
+    }
+  }
+  const isThere = (item: Item | undefined): item is Item => item !== undefined && item.parent !== null && !item.deleted && !isClosed(item)
+  const isIn = (person: FakePerson, group: FakeGroup, seen = new Set<FakeGroup>()): boolean => !seen.has(group) && seen.add(group) && group.members.some((m) => (isGroup(m) ? isIn(person, m, seen) : m.id === person.id))
+  const siteOf = (id: string) => [...sites.values()].find((site) => site.id === id)!
+  const asPerson = graphPeople({
+    now, graph: GRAPH, iso, guidOf, tokenError, people, apps, isIn,
+    error: (status, code, message, headers) => graphError(status, code, message, now(), headers),
+    signed: (claims) => signedToken(GRAPH_HOST, claims),
+    membersOf: (siteId, name) => siteOf(siteId).siteGroups.find((group) => group.name.toLowerCase() === name.toLowerCase())?.members ?? [],
+    files: () => [...drives.values()].flatMap((lib) => [...lib.items.values()].filter(isThere).map((item) => fileOf(lib, item))),
+    file(driveId, id) {
+      const lib = drives.get(driveId)
+      const item = lib?.items.get(id)
+      return lib && isThere(item) ? fileOf(lib, item) : null
+    },
+    ofFile: (request, driveId, id, rest) => itemRoutes(request, drives.get(driveId)!, drives.get(driveId)!.items.get(id)!, rest, 'read', ''),
+    pages: () => [...sites.values()].flatMap((site) => site.content.pages(siteGrants(site.name))),
+    ofPage: (request, siteId, path) => siteOf(siteId).content.answer(request, path, false) ?? notFound(),
+  })
+
   const fake: FakeGraph = {
+    asPerson,
     tenantId,
     tenantName,
     answersListItems: true,
@@ -1062,10 +1123,12 @@ export function createFakeGraph(options: { tenantName?: string; host?: string; n
     personalHost,
     answersFor: (h) => h === LOGIN_HOST || h === GRAPH_HOST || h === host || h === personalHost,
     handle(request) {
-      if (request.host === LOGIN_HOST) return token(request)
+      if (request.host === LOGIN_HOST) return request.url.pathname.endsWith('/oauth2/v2.0/authorize') ? asPerson.authorizePage(request) : token(request)
       if (request.host === host || request.host === personalHost) return siteHost(request)
-      const app = signedIn(request)
-      if (isAnswer(app)) return app
+      const found = claimsOf(request, GRAPH_HOST)
+      if (isAnswer(found)) return found
+      if (found.claims.idtyp === 'user') return asPerson.answer(request, found.claims)
+      const { app } = found
       const m = /^\/v1\.0\/(sites|drives|groups|users)(\/.*)?$/.exec(request.url.pathname)
       if (!m) return graphError(400, 'BadRequest', `Resource not found for the segment '${request.url.pathname.split('/')[2] ?? ''}'.`, now())
       const rest = m[2] ?? ''

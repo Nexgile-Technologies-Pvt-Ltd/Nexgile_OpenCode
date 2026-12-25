@@ -99,6 +99,29 @@ describe('what it starts with', () => {
   })
 })
 
+describe('SharePoint for a person', () => {
+  it('who signs in on the page finds and reads what they may, and nothing of a site that is closed to them (KDL-2)', async () => {
+    const { clientId, secret } = DEV_SHAREPOINT.forPeople
+    const back = 'http://127.0.0.1:4150/back'
+    const accessOf = async (person: string): Promise<string> => {
+      const page = `https://login.microsoftonline.com/${docs.graph.tenantName}/oauth2/v2.0`
+      const asked = new URLSearchParams({ client_id: clientId, response_type: 'code', redirect_uri: back, scope: 'offline_access Sites.Read.All', state: 's' })
+      expect(await (await docs.server.ask(`${page}/authorize?${asked}`)).text()).toContain('Agree as Mia Member')
+      const agreed = await docs.server.ask(`${page}/authorize?${asked}&made_up_person=${encodeURIComponent(person)}&made_up_answer=agree`)
+      const code = new URL(agreed.headers.get('location')!).searchParams.get('code')!
+      return ((await (await docs.server.ask(`${page}/token`, { method: 'POST', body: new URLSearchParams({ grant_type: 'authorization_code', client_id: clientId, client_secret: secret, code, redirect_uri: back }) })).json()) as { access_token: string }).access_token
+    }
+    const found = async (access: string, queryString: string): Promise<string[]> => {
+      const answer = await docs.server.ask('https://graph.microsoft.com/v1.0/search/query', { method: 'POST', headers: { authorization: `Bearer ${access}` }, body: JSON.stringify({ requests: [{ entityTypes: ['driveItem'], query: { queryString } }] }) })
+      return (((await answer.json()) as any).value[0].hitsContainers[0].hits ?? []).map((hit: any) => hit.resource.name)
+    }
+    const [mia, adam] = [await accessOf('member@acme.test'), await accessOf('admin@acme.test')]
+    expect(await found(mia, 'returned')).toEqual(['Refunds.md'])
+    expect(await found(adam, 'returned')).toEqual([])
+    expect(await found(mia, 'Salaries')).toEqual([])
+  })
+})
+
 describe('Figma', () => {
   const idOf = (link: string) => new URL(link).searchParams.get('node-id')!.replace('-', ':')
 

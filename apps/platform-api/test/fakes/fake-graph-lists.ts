@@ -138,6 +138,25 @@ interface PageState extends FakePage {
   grants: ItemGrant[] | null
 }
 
+/** A page of a site as somebody who searches sees it (`fake-graph-people.ts`). */
+export interface PageOfSite {
+  id: string
+  /** Its place in the library "Site Pages". */
+  number: number
+  siteId: string
+  listId: string
+  name: string
+  title: string
+  /** Not encoded. */
+  address: string
+  /** What stands on it. */
+  words: string
+  at: number
+  by: FakePerson
+  closed: boolean
+  grants: ItemGrant[]
+}
+
 export interface SiteContent {
   list(name: string, options?: { columns?: FakeColumn[]; template?: string; hidden?: boolean; description?: string }): FakeList
   page(title: string, options?: AddPage): FakePage
@@ -146,6 +165,8 @@ export interface SiteContent {
   answer(request: SourceRequest, path: string, owns: boolean): SourceAnswer | null
   /** `/_api/web/lists(guid'…')/items` of SharePoint's own service, for an app that sees the list. */
   entries(request: SourceRequest, listId: string): SourceAnswer | null
+  /** The modern pages; `siteGrants`: the permissions of a page without its own. */
+  pages(siteGrants: ItemGrant[]): PageOfSite[]
 }
 
 const COLUMN: Omit<FakeColumn, 'name'> = { columnGroup: 'Custom Columns', hidden: false, readOnly: false }
@@ -447,6 +468,13 @@ export function siteContent(site: { id: string; address: string }, tools: Tools)
       if (!m) return null
       if (request.method !== 'GET') return error(405, 'invalidRequest', 'The HTTP method is not allowed on this resource.')
       return m[1] === 'lists' ? listRoutes(request, m[2] ?? '', owns) : pageRoutes(request, m[2] ?? '')
+    },
+    pages(siteGrants) {
+      const partsOf = (page: PageState) => [...page.parts, ...page.side].map((part) => part.html?.replace(/<[^>]*>/g, ' ') ?? part.title ?? '')
+      return pages.map((page, i) => ({
+        id: page.id, number: i + 1, siteId: site.id, listId: sitePages.id, name: page.name, title: page.title, address: decodeURIComponent(addressOfPage(page)), words: partsOf(page).join('\n'),
+        at: page.at, by: page.by, closed: page.closed || pagesClosed, grants: page.grants ?? sitePages.grants ?? siteGrants,
+      }))
     },
     entries(request, listId) {
       const list = lists.find((l) => l.id === listId.toLowerCase())

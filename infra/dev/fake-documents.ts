@@ -45,6 +45,8 @@ export const DEV_SHAREPOINT = {
   wide: { clientId: '7c1d5f0e-0000-4000-a000-000000000002', name: 'Nexgile with every right', secret: 'made-up-sharepoint-secret-wide' },
   /** May write on `/sites/specs`, and sees no other site: approved specs are published there (SRC-17). */
   publisher: { clientId: '7c1d5f0e-0000-4000-a000-000000000003', name: 'Nexgile publisher', secret: 'made-up-sharepoint-secret-publisher' },
+  /** Has no right of its own: people sign in with their own accounts, and an agent of Nexgile Studio sees what they see (KDL-2). */
+  forPeople: { clientId: '7c1d5f0e-0000-4000-a000-000000000005', name: 'Nexgile Studio', secret: 'made-up-sharepoint-secret-people' },
 } as const
 export const DEV_CONFLUENCE = { email: 'nexgile-reader@fabrikam.test', cloudToken: 'made-up-confluence-cloud-token', dataCenterToken: 'made-up-confluence-data-center-token' } as const
 /** The account that writes in the space SPECS, and in no other one (SRC-17). `wide...` is one that may write everywhere, which is refused. */
@@ -350,10 +352,11 @@ function fillTeams(teams: FakeTeams, people: ReadonlyMap<string, FakePerson>): P
 
 /** Answers who is in the tenant, by their address. */
 function fillGraph(graph: FakeGraph): Map<string, FakePerson> {
-  const { reader, wide, publisher } = DEV_SHAREPOINT
+  const { reader, wide, publisher, forPeople } = DEV_SHAREPOINT
   graph.app({ clientId: reader.clientId, name: reader.name, secret: reader.secret, permissions: ['Sites.Selected'] })
   graph.app({ clientId: wide.clientId, name: wide.name, secret: wide.secret, permissions: ['Sites.FullControl.All', 'GroupMember.Read.All', 'Files.ReadWrite.All'] })
   graph.app({ clientId: publisher.clientId, name: publisher.name, secret: publisher.secret, permissions: ['Sites.Selected'] })
+  graph.app({ clientId: forPeople.clientId, name: forPeople.name, secret: forPeople.secret, permissions: [] })
   graph.app({ clientId: DEV_TEAMS.clientId, name: DEV_TEAMS.name, secret: DEV_TEAMS.secret, permissions: [] })
   const people = new Map([['Olivia Owner', 'owner'], ['Adam Admin', 'admin'], ['Eddie Editor', 'editor'], ['Mia Member', 'member'], ['Victor Viewer', 'viewer']].map(([name, address]) => [`${address}@acme.test`, graph.person(name!, `${address}@acme.test`)]))
   const [olivia, mia, victor] = ['owner', 'member', 'viewer'].map(name => people.get(`${name}@acme.test`)!) as [FakePerson, FakePerson, FakePerson]

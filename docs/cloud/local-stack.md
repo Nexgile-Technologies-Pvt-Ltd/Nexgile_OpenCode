@@ -764,7 +764,12 @@ tenant (`graph.microsoft.com`, `smba.trafficmanager.net`, `login.botframework.co
 address of this machine that a command names. A request names the real host in the
 header `x-fake-host`, so the addresses in an answer are the ones the real system gives.
 
-The fakes themselves are `fake-graph.ts`, `fake-confluence.ts`, `fake-jira.ts`, `fake-figma.ts`, `fake-google-drive.ts`, `fake-notion.ts`, `fake-slack.ts` and `fake-teams.ts` in `apps/platform-api/test/fakes/`,
+At the made-up Microsoft a person can sign in too, as the agents of Nexgile Studio need it: the page
+`login.microsoftonline.com/<tenant>/oauth2/v2.0/authorize` lists the people of the tenant, who agree or refuse there. With such an
+access `POST /v1.0/search/query` finds, and `/v1.0/drives/…/items/…` and `/v1.0/sites/…/pages/…` answer, only what this person may read
+(`fake-graph-people.ts`).
+
+The fakes themselves are `fake-graph.ts` (with `fake-graph-lists.ts` and `fake-graph-people.ts`), `fake-confluence.ts`, `fake-jira.ts`, `fake-figma.ts`, `fake-google-drive.ts`, `fake-notion.ts`, `fake-slack.ts` and `fake-teams.ts` in `apps/platform-api/test/fakes/`,
 with one server for all (`source-server.ts`): the platform's tests use them directly, as `apps/platform-api/test/fake-graph.test.ts`
 shows. `documented.ts` beside them has an example of each answer with the page of Microsoft, Google, Notion, Slack, Atlassian or Figma it follows, and
 `test/fake-documents-shapes.test.ts` compares every kind of answer with it. When a real system answers something else,
