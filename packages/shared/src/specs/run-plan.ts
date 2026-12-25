@@ -11,6 +11,7 @@ import type { TaskSpec, TaskNode } from '../tasks/schema.ts';
 import {
   computeWaves,
   leafDependencies,
+  leafTasks,
   selectRunnableTasks,
   taskLabel,
   taskNodeId,
@@ -95,11 +96,21 @@ function nodePrompt(input: SpecRunPlanInput, task: SpecTask): string {
   return lines.join('\n');
 }
 
+/** Why a run has no task: a new spec's tasks.md, an unknown task and a list with optional tasks left are not "done". */
+function nothingToRun(input: SpecRunPlanInput): string {
+  if (input.taskId) {
+    return input.parsed.byId.has(input.taskId) ? `Task ${input.taskId} is already done.` : `tasks.md has no task ${input.taskId}.`;
+  }
+  if (leafTasks(input.parsed).length === 0) return 'tasks.md has no tasks yet.';
+  if (selectRunnableTasks(input.parsed, { includeOptional: true }).length > 0) return 'Only optional tasks in tasks.md are left.';
+  return 'Every task in tasks.md is already done.';
+}
+
 /** Build the Conductor graph. Throws when nothing is left to run. */
 export function buildSpecRunPlan(input: SpecRunPlanInput): SpecRunPlan {
   const tasks = selectRunnableTasks(input.parsed, { taskId: input.taskId, includeOptional: input.includeOptional });
   if (tasks.length === 0) {
-    throw new Error(input.taskId ? `Task ${input.taskId} is already done.` : 'Every task in tasks.md is already done.');
+    throw new Error(nothingToRun(input));
   }
   const selected = new Set(tasks.map((t) => t.id));
   const deps = leafDependencies(input.parsed);

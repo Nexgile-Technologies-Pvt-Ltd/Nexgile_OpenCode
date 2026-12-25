@@ -44,6 +44,14 @@ describe('buildSpecRunPlan', () => {
     expect(() => buildSpecRunPlan({ ...base, taskId: '1' })).toThrow('already done');
   });
 
+  it('says why there is nothing to run: no tasks, an unknown task, only optional ones, or all done', () => {
+    const run = (md: string, taskId?: string) => () => buildSpecRunPlan({ ...base, parsed: parseTasksMd(md), taskId });
+    expect(run('# Implementation Plan\n')).toThrow('tasks.md has no tasks yet.');
+    expect(run(MD, '9')).toThrow('tasks.md has no task 9.');
+    expect(run('- [x] 1. Models\n- [ ]* 2. Docs\n')).toThrow('Only optional tasks in tasks.md are left.');
+    expect(run('- [x] 1. Models\n')).toThrow('Every task in tasks.md is already done.');
+  });
+
   it('names the spec documents relative to the project root, in backticks', () => {
     const prompt = buildSpecRunPlan(base).spec.nodes[0]!.prompt;
     expect(prompt).toContain('`.nexgile/specs/notes-app/requirements.md`, `.nexgile/specs/notes-app/design.md` and `.nexgile/specs/notes-app/tasks.md`');
