@@ -4,9 +4,9 @@
  *
  * Reading goes entry by entry. It stops at the first one that is not allowed, before its content is unpacked.
  */
-import { gzipSync } from 'fflate'
+import { gzipSync, Inflate } from 'fflate'
 import { PACKAGE_LIMITS } from '../schema/index.ts'
-import { bytesOf, compareBytes, join, own, sameBytes, textOf } from './bytes.ts'
+import { bytesOf, compareBytes, join, sameBytes, textOf } from './bytes.ts'
 
 const BLOCK = 512
 /** The longest path that a header holds. The paths of a package are shorter. */
@@ -72,36 +72,50 @@ function readHeader(header: Uint8Array): { path: string; size: number } | null {
   return { path, size: Number.parseInt(size, 8) }
 }
 
-/** The unpacked bytes, piece by piece. The next piece is made when somebody asks for it. */
-async function* unzip(archive: Uint8Array): AsyncGenerator<Uint8Array> {
-  let at = 0
-  const packed = new ReadableStream<Uint8Array<ArrayBuffer>>(
-    {
-      pull(controller) {
-        if (at >= archive.length) return controller.close()
-        controller.enqueue(own(archive.subarray(at, at + PIECE)))
-        at += PIECE
-      },
-    },
-    { highWaterMark: 0 },
-  )
-  const reader = packed.pipeThrough(new DecompressionStream('gzip')).getReader()
-  try {
-    while (true) {
-      const { done, value } = await reader.read().catch(() => {
-        throw new ArchiveError('This file is no archive of a package, or a part of it is missing or damaged.')
-      })
-      if (done) return
-      yield value
+const CRC = Uint32Array.from({ length: 256 }, (_, value) => {
+  for (let bit = 0; bit < 8; bit++) value = value & 1 ? (value >>> 1) ^ 0xedb88320 : value >>> 1
+  return value
+})
+
+const GZIP_HEAD = 10
+const GZIP_TAIL = 8
+
+/**
+ * The unpacked bytes, piece by piece. The next piece is made when somebody asks for it: `DecompressionStream` does not promise this, and in
+ * Node.js 22 it reads the whole file at once.
+ */
+function* unzip(archive: Uint8Array): Generator<Uint8Array> {
+  const damaged = () => new ArchiveError('This file is no archive of a package, or a part of it is missing or damaged.')
+  const end = archive.length - GZIP_TAIL
+  // The fourth byte says whether a name or a comment follows. This program writes none
+  if (end <= GZIP_HEAD || archive[0] !== 0x1f || archive[1] !== 0x8b || archive[2] !== 8 || archive[3] !== 0) throw damaged()
+  const made: Uint8Array[] = []
+  const inflate = new Inflate((bytes) => made.push(bytes))
+  let sum = 0xffffffff
+  let size = 0
+  for (let at = GZIP_HEAD; at < end; at += PIECE) {
+    const isLast = at + PIECE >= end
+    try {
+      inflate.push(archive.subarray(at, Math.min(at + PIECE, end)), isLast)
+    } catch {
+      throw damaged()
     }
-  } finally {
-    await reader.cancel().catch(() => {})
+    const before = size
+    for (const bytes of made.splice(0)) {
+      for (const byte of bytes) sum = (sum >>> 8) ^ CRC[(sum ^ byte) & 0xff]!
+      size += bytes.length
+      yield bytes
+    }
+    // Only what stands behind the end gives nothing
+    if (size === before && !isLast) throw damaged()
   }
+  const tail = new DataView(archive.buffer, archive.byteOffset + end, GZIP_TAIL)
+  if (tail.getUint32(0, true) !== (sum ^ 0xffffffff) >>> 0 || tail.getUint32(4, true) !== size) throw damaged()
 }
 
 /** Gives exactly as many bytes as asked for. */
 class Source {
-  private readonly pieces: AsyncGenerator<Uint8Array>
+  private readonly pieces: Generator<Uint8Array>
   private rest: Uint8Array = new Uint8Array(0)
 
   constructor(archive: Uint8Array) {
@@ -109,12 +123,12 @@ class Source {
   }
 
   /** The next bytes, or null when nothing is left at all. */
-  async take(count: number): Promise<Uint8Array | null> {
+  take(count: number): Uint8Array | null {
     const parts: Uint8Array[] = []
     let open = count
     while (open > 0) {
       if (this.rest.length === 0) {
-        const next = await this.pieces.next()
+        const next = this.pieces.next()
         if (next.done) {
           if (open === count) return null
           throw new ArchiveError('The end of this archive is missing.')
@@ -126,15 +140,11 @@ class Source {
       open -= part.length
       parts.push(part)
     }
-    return parts.length === 1 ? parts[0]! : join(parts)
+    return join(parts)
   }
 
-  async isEmpty(): Promise<boolean> {
-    return (await this.take(1)) === null
-  }
-
-  async close(): Promise<void> {
-    await this.pieces.return(undefined)
+  isEmpty(): boolean {
+    return this.take(1) === null
   }
 }
 
@@ -147,42 +157,37 @@ export interface ReadLimits {
  * The entries of an archive, one after the other. It throws an `ArchiveError` at the first one that is too large, one too many, in the
  * wrong place or no plain file. Whether a path is one of a package is for the caller.
  */
-export async function* entriesOf(archive: Uint8Array, { beside }: ReadLimits): AsyncGenerator<Entry> {
+export function* entriesOf(archive: Uint8Array, { beside }: ReadLimits): Generator<Entry> {
   const source = new Source(archive)
-  try {
-    let files = 0
-    let total = 0
-    let last: Uint8Array | undefined
-    while (true) {
-      const block = await source.take(BLOCK)
-      if (block === null) throw new ArchiveError('The end of this archive is missing.')
-      const header = readHeader(block)
-      if (header === null) break
-      const { path, size } = header
-      const name = bytesOf(path)
-      const order = last === undefined ? 1 : compareBytes(name, last)
-      if (order === 0) throw new ArchiveError(`This file is in the archive twice. ${NOT_OURS}`, path)
-      if (order < 0) throw new ArchiveError(`The files of this archive are not in their order. ${NOT_OURS}`, path)
-      last = name
+  let files = 0
+  let total = 0
+  let last: Uint8Array | undefined
+  while (true) {
+    const block = source.take(BLOCK)
+    if (block === null) throw new ArchiveError('The end of this archive is missing.')
+    const header = readHeader(block)
+    if (header === null) break
+    const { path, size } = header
+    const name = bytesOf(path)
+    const order = last === undefined ? 1 : compareBytes(name, last)
+    if (order === 0) throw new ArchiveError(`This file is in the archive twice. ${NOT_OURS}`, path)
+    if (order < 0) throw new ArchiveError(`The files of this archive are not in their order. ${NOT_OURS}`, path)
+    last = name
 
-      const allowed = Object.hasOwn(beside, path) ? beside[path]! : undefined
-      if (size > (allowed ?? PACKAGE_LIMITS.fileBytes)) throw new ArchiveError(`This file has ${size} bytes. At most ${allowed ?? PACKAGE_LIMITS.fileBytes} are possible.`, path)
-      if (allowed === undefined) {
-        files++
-        total += size
-        if (files > PACKAGE_LIMITS.files) throw new ArchiveError(`A package has at most ${PACKAGE_LIMITS.files} files. This archive has more.`)
-        if (total > PACKAGE_LIMITS.packageBytes) throw new ArchiveError(`A package has at most ${PACKAGE_LIMITS.packageBytes} bytes (20 MB). This archive has more.`)
-      }
-      // A copy, because the bytes of the stream may be a part of something larger
-      const bytes = size === 0 ? new Uint8Array(0) : new Uint8Array((await source.take(size)) ?? [])
-      const zeros = padding(size) === 0 ? new Uint8Array(0) : await source.take(padding(size))
-      if (bytes.length !== size || zeros === null) throw new ArchiveError('The end of this archive is missing.')
-      if (zeros.some((byte) => byte !== 0)) throw new ArchiveError(`This archive is damaged, or another program has made it. ${NOT_OURS}`, path)
-      yield { path, bytes }
+    const allowed = Object.hasOwn(beside, path) ? beside[path]! : undefined
+    if (size > (allowed ?? PACKAGE_LIMITS.fileBytes)) throw new ArchiveError(`This file has ${size} bytes. At most ${allowed ?? PACKAGE_LIMITS.fileBytes} are possible.`, path)
+    if (allowed === undefined) {
+      files++
+      total += size
+      if (files > PACKAGE_LIMITS.files) throw new ArchiveError(`A package has at most ${PACKAGE_LIMITS.files} files. This archive has more.`)
+      if (total > PACKAGE_LIMITS.packageBytes) throw new ArchiveError(`A package has at most ${PACKAGE_LIMITS.packageBytes} bytes (20 MB). This archive has more.`)
     }
-    const end = await source.take(BLOCK)
-    if (end === null || end.some((byte) => byte !== 0) || !(await source.isEmpty())) throw new ArchiveError(`This archive is damaged, or another program has made it. ${NOT_OURS}`)
-  } finally {
-    await source.close()
+    const bytes = size === 0 ? new Uint8Array(0) : source.take(size)
+    const zeros = padding(size) === 0 ? new Uint8Array(0) : source.take(padding(size))
+    if (bytes === null || zeros === null) throw new ArchiveError('The end of this archive is missing.')
+    if (zeros.some((byte) => byte !== 0)) throw new ArchiveError(`This archive is damaged, or another program has made it. ${NOT_OURS}`, path)
+    yield { path, bytes }
   }
+  const end = source.take(BLOCK)
+  if (end === null || end.some((byte) => byte !== 0) || !source.isEmpty()) throw new ArchiveError(`This archive is damaged, or another program has made it. ${NOT_OURS}`)
 }

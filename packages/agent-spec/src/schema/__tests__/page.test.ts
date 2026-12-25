@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { parse } from 'yaml'
@@ -97,12 +97,14 @@ describe('docs/agents/package-format.md', () => {
     expect(rows.filter((line) => /\|\s*\|$/.test(line))).toEqual([])
   })
 
-  test('each link leads to a heading of the page or to a file', () => {
-    const anchors = new Set([...page.matchAll(/^#+ (.*)$/gm)].map(([, heading]) => heading!.toLowerCase().replace(/[^\p{L}\p{N} -]/gu, '').replaceAll(' ', '-')))
+  test('each link leads to a heading of the page or of another one, or to a file', () => {
+    const anchorsOf = (text: string) => [...text.matchAll(/^#+ (.*)$/gm)].map(([, heading]) => heading!.toLowerCase().replace(/[^\p{L}\p{N} -]/gu, '').replaceAll(' ', '-'))
     for (const [, target] of page.matchAll(/\]\(([^)]+)\)/g)) {
       if (target!.startsWith('https://')) continue
-      if (target!.startsWith('#')) expect([...anchors]).toContain(target!.slice(1))
-      else expect(existsSync(resolve(import.meta.dir, '../../../../../docs/agents', target!)), target).toBeTrue()
+      const [file, anchor] = target!.split('#') as [string, string?]
+      const path = resolve(import.meta.dir, '../../../../../docs/agents', file)
+      if (file !== '') expect(existsSync(path), target).toBeTrue()
+      if (anchor !== undefined) expect(anchorsOf(file === '' ? page : readFileSync(path, 'utf8')), target).toContain(anchor)
     }
   })
 })

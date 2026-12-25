@@ -46,11 +46,11 @@ export function packPackage(files: PackageFiles, release?: ReleaseParts): PackRe
  * Unpacks an archive that `packPackage` has made. An archive that is too large is stopped while it is unpacked. **It says nothing about
  * who made the archive.** What runs, or what is stored to run later, has to come from `verifyRelease`.
  */
-export async function unpackPackage(archive: Uint8Array): Promise<UnpackResult> {
+export function unpackPackage(archive: Uint8Array): UnpackResult {
   const files = new Map<string, Uint8Array>()
   const beside = new Map<string, Uint8Array>()
   try {
-    for await (const { path, bytes } of entriesOf(archive, { beside: BESIDE })) {
+    for (const { path, bytes } of entriesOf(archive, { beside: BESIDE })) {
       if (Object.hasOwn(BESIDE, path)) {
         beside.set(path, bytes)
         continue

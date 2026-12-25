@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join as joinPath } from 'node:path'
 import { deflateRawSync, gunzipSync, gzipSync, constants } from 'node:zlib'
@@ -15,18 +16,27 @@ const pack = (files: Map<string, Uint8Array>, release?: Parameters<typeof packPa
   if (!packed.ok) throw new Error(JSON.stringify(packed.problems))
   return packed.archive
 }
-const refusal = async (archive: Uint8Array) => {
-  const result = await unpackPackage(archive)
+const refusal = (archive: Uint8Array) => {
+  const result = unpackPackage(archive)
   if (result.ok) return `unpacked: ${[...result.files.keys()].join(', ')}`
   expect(result.problems).toHaveLength(1)
   return `${result.problems[0]!.file}: ${result.problems[0]!.message}`
 }
 const head: RawEntry = { path: 'agent-package.yaml', content: small().get('agent-package.yaml')! }
 
+/** Bytes that count how many pieces of them were read. */
+class Watched extends Uint8Array {
+  pieces = 0
+  override subarray(from?: number, to?: number) {
+    this.pieces++
+    return new Uint8Array(this.buffer, this.byteOffset, this.length).subarray(from, to) as ReturnType<Uint8Array<ArrayBuffer>['subarray']>
+  }
+}
+
 describe('the archive', () => {
   test('has the same bytes everywhere: they are compared with stored values', async () => {
-    expect(await hex(pack(small()))).toBe('b9a17c35e6443d3d0dadafdb5edf1d43a2cec29900606a0503466d39cd1f5ed0')
-    expect(await hex(pack(large()))).toBe('33764ec24dec13826f2b5f7ac28946207d0412a0b4ca2ff5f7856166e045d378')
+    expect(await hex(pack(small()))).toBe('9ab41151e89846b9635f3f00b83b2434f5593fefb26c725129c9338f0f776432')
+    expect(await hex(pack(large()))).toBe('50fee32e19c1bbdbbfc50e986678731d1b706bc0afb247b1d7c17369ccb7945e')
   })
 
   test('does not depend on the order in which the files come', () => {
@@ -36,7 +46,7 @@ describe('the archive', () => {
 
   test.each(examples)('%s: comes back with every byte', async (name) => {
     const files = example(name)
-    const unpacked = await unpackPackage(pack(files))
+    const unpacked = unpackPackage(pack(files))
     expect(unpacked.ok && [...unpacked.files].sort()).toEqual([...files].sort())
     expect(unpacked.ok && unpacked.release).toBeUndefined()
   })
@@ -44,7 +54,7 @@ describe('the archive', () => {
   test('holds files of 0, 1, 511, 512 and 513 bytes, and one of the largest size', async () => {
     const files = small()
     for (const size of [0, 1, 511, 512, 513, PACKAGE_LIMITS.fileBytes]) files.set(`policies/p-${size}.cedar`, new Uint8Array(size).fill(7))
-    const unpacked = await unpackPackage(pack(files))
+    const unpacked = unpackPackage(pack(files))
     expect(unpacked.ok && new Map(unpacked.files)).toEqual(new Map([...files].sort()))
   })
 
@@ -53,13 +63,13 @@ describe('the archive', () => {
     try {
       writeFileSync(joinPath(folder, 'in.tar.gz'), pack(large(), { statement: bytesOf('{}'), report: bytesOf('[]') }))
       const out = joinPath(folder, 'out')
-      const run = (...command: string[]) => expect(Bun.spawnSync(command, { cwd: folder, stderr: 'inherit' }).exitCode).toBe(0)
-      run(process.execPath, '-e', `require('node:fs').mkdirSync(${JSON.stringify(out)})`)
+      mkdirSync(out)
+      const run = (command: string, ...options: string[]) => expect(spawnSync(command, options, { cwd: folder, stdio: 'inherit' }).status).toBe(0)
       run('tar', '-xzf', 'in.tar.gz', '-C', 'out')
       // What stands beside the package begins with a dot, so the folder is a package again
       expect(filesOf(out)).toEqual(new Map([...large()].sort(([a], [b]) => (a < b ? -1 : 1))))
       run('tar', '-czf', 'again.tar.gz', '-C', 'out', 'agents', 'agent-package.yaml')
-      expect(await refusal(new Uint8Array(await Bun.file(joinPath(folder, 'again.tar.gz')).arrayBuffer()))).toMatch(/Pack the folder again with this program\.$/)
+      expect(refusal(new Uint8Array(readFileSync(joinPath(folder, 'again.tar.gz'))))).toMatch(/Pack the folder again with this program\.$/)
     } finally {
       rmSync(folder, { recursive: true, force: true })
     }
@@ -68,7 +78,7 @@ describe('the archive', () => {
   test('carries the statement and the test report first, so that they can be read before the rest', async () => {
     const [statement, report] = [bytesOf('{"a":1}'), bytesOf('{"b":2}')]
     const archive = pack(small(), { statement, report })
-    const unpacked = await unpackPackage(archive)
+    const unpacked = unpackPackage(archive)
     expect(unpacked).toEqual({ ok: true, files: new Map([...small()].sort()), release: { statement, report } })
     const tar = gunzipSync(archive)
     expect(tar.indexOf(STATEMENT_PATH)).toBe(0)
@@ -84,7 +94,7 @@ describe('the archive', () => {
 
 describe('an archive is refused', () => {
   test('with the raw writer of these tests, a good one is unpacked', async () => {
-    expect(await refusal(rawArchive([head, { path: 'models.yaml' }]))).toBe('unpacked: agent-package.yaml, models.yaml')
+    expect(refusal(rawArchive([head, { path: 'models.yaml' }]))).toBe('unpacked: agent-package.yaml, models.yaml')
   })
 
   test.each([
@@ -98,7 +108,7 @@ describe('an archive is refused', () => {
     ['more about a file (pax)', 'x', 'no plain file'],
     ['more about all files (pax)', 'g', 'no plain file'],
   ])('with %s', async (_, kind, words) => {
-    expect(await refusal(rawArchive([head, { path: 'models.yaml', kind, link: '/etc/passwd', content: '' }]))).toBe(`models.yaml: This is ${words}. An archive of a package holds files only. Pack the folder again with this program.`)
+    expect(refusal(rawArchive([head, { path: 'models.yaml', kind, link: '/etc/passwd', content: '' }]))).toBe(`models.yaml: This is ${words}. An archive of a package holds files only. Pack the folder again with this program.`)
   })
 
   test.each([
@@ -114,12 +124,12 @@ describe('an archive is refused', () => {
     ['agents/con.yaml', '"con" cannot be an id, because Windows cannot make a file with this name.'],
     ['agents/a\nb.yaml', 'This path has a character that cannot stand in the name of a file on every system.'],
   ])('with the path %j', async (path, words) => {
-    expect(await refusal(rawArchive([{ path }]))).toStartWith(`${path}: ${words}`)
+    expect(refusal(rawArchive([{ path }]))).toStartWith(`${path}: ${words}`)
   })
 
   test('with the same path twice, or with files in another order', async () => {
-    expect(await refusal(rawArchive([head, { path: 'models.yaml', content: 'a' }, { path: 'models.yaml', content: 'b' }]))).toBe('models.yaml: This file is in the archive twice. Pack the folder again with this program.')
-    expect(await refusal(rawArchive([{ path: 'models.yaml' }, head]))).toBe('agent-package.yaml: The files of this archive are not in their order. Pack the folder again with this program.')
+    expect(refusal(rawArchive([head, { path: 'models.yaml', content: 'a' }, { path: 'models.yaml', content: 'b' }]))).toBe('models.yaml: This file is in the archive twice. Pack the folder again with this program.')
+    expect(refusal(rawArchive([{ path: 'models.yaml' }, head]))).toBe('agent-package.yaml: The files of this archive are not in their order. Pack the folder again with this program.')
   })
 
   test.each<[string, Partial<RawEntry>]>([
@@ -134,7 +144,7 @@ describe('an archive is refused', () => {
     ['a size below zero', { put: { 124: '-0000000001\0' } }],
     ['a size with spaces', { put: { 124: '          1\0' } }],
   ])('with %s in a header', async (_, change) => {
-    expect(await refusal(rawArchive([{ ...head, ...change }]))).toBe('agent-package.yaml: This archive is damaged, or another program has made it. Pack the folder again with this program.')
+    expect(refusal(rawArchive([{ ...head, ...change }]))).toBe('agent-package.yaml: This archive is damaged, or another program has made it. Pack the folder again with this program.')
   })
 
   test('with bytes in the gaps or behind the end', async () => {
@@ -142,25 +152,46 @@ describe('an archive is refused', () => {
     const gap = tar.slice()
     gap[600] = 1
     const damaged = 'This archive is damaged, or another program has made it. Pack the folder again with this program.'
-    expect(await refusal(new Uint8Array(gzipSync(gap)))).toBe(`models.yaml: ${damaged}`)
-    expect(await refusal(rawArchive([head], new Uint8Array(1_536)))).toBe(`: ${damaged}`)
-    expect(await refusal(rawArchive([head], join([new Uint8Array(1_024), bytesOf('hello')])))).toBe(`: ${damaged}`)
-    expect(await refusal(rawArchive([head], join([new Uint8Array(512), new Uint8Array(512).fill(1)])))).toBe(`: ${damaged}`)
+    expect(refusal(new Uint8Array(gzipSync(gap)))).toBe(`models.yaml: ${damaged}`)
+    expect(refusal(rawArchive([head], new Uint8Array(1_536)))).toBe(`: ${damaged}`)
+    expect(refusal(rawArchive([head], join([new Uint8Array(1_024), bytesOf('hello')])))).toBe(`: ${damaged}`)
+    expect(refusal(rawArchive([head], join([new Uint8Array(512), new Uint8Array(512).fill(1)])))).toBe(`: ${damaged}`)
+  })
+
+  test('with megabytes between the end of the content and the last eight bytes', () => {
+    const archive = pack(small())
+    const long = new Watched(join([archive.subarray(0, -8), new Uint8Array(50_000_000), archive.subarray(-8)]))
+    expect(refusal(long)).toBe(': This file is no archive of a package, or a part of it is missing or damaged.')
+    expect(long.pieces).toBeLessThan(5)
+  })
+
+  test('with a name or a comment in the head of gzip, and with a wrong sum at its end', () => {
+    const none = ': This file is no archive of a package, or a part of it is missing or damaged.'
+    for (const [byte, value] of [[0, 0], [1, 0], [2, 7], [3, 8], [3, 16]] as const) {
+      const archive = pack(small())
+      archive[byte] = value
+      expect(refusal(archive)).toBe(none)
+    }
+    for (let back = 1; back <= 8; back++) {
+      const archive = pack(small())
+      archive[archive.length - back]! ^= 1
+      expect(refusal(archive)).toBe(none)
+    }
   })
 
   test('without its end, wherever it was cut', async () => {
     const archive = pack(small())
-    for (let length = 0; length < archive.length; length++) expect(await refusal(archive.subarray(0, length))).toMatch(/is missing|is no archive of a package/)
+    for (let length = 0; length < archive.length; length++) expect(refusal(archive.subarray(0, length))).toMatch(/is missing|is no archive of a package/)
     const tar = gunzipSync(archive)
-    for (const length of [0, 100, 512, 700, 1_024, tar.length - 1_024, tar.length - 512, tar.length - 1]) expect(await refusal(new Uint8Array(gzipSync(tar.subarray(0, length))))).toMatch(/end of this archive is missing|archive is damaged/)
+    for (const length of [0, 100, 512, 700, 1_024, tar.length - 1_024, tar.length - 512, tar.length - 1]) expect(refusal(new Uint8Array(gzipSync(tar.subarray(0, length))))).toMatch(/end of this archive is missing|archive is damaged/)
   })
 
   test('that is none', async () => {
-    for (const bytes of [new Uint8Array(0), bytesOf('hello'), new Uint8Array(5_000), bytesOf('PK\u0003\u0004'), new Uint8Array(gzipSync('hello')), new Uint8Array(gzipSync(new Uint8Array(700).fill(65)))]) expect(await refusal(bytes)).toMatch(/^[^:]*: This |^: The end of this archive is missing/)
+    for (const bytes of [new Uint8Array(0), bytesOf('hello'), new Uint8Array(5_000), bytesOf('PK\u0003\u0004'), new Uint8Array(gzipSync('hello')), new Uint8Array(gzipSync(new Uint8Array(700).fill(65)))]) expect(refusal(bytes)).toMatch(/^[^:]*: This |^: The end of this archive is missing/)
   })
 
   test('with a test report that no statement names', async () => {
-    expect(await refusal(rawArchive([{ path: REPORT_PATH }, head]))).toBe(`${REPORT_PATH}: This archive has a test report, but no statement that names it.`)
+    expect(refusal(rawArchive([{ path: REPORT_PATH }, head]))).toBe(`${REPORT_PATH}: This archive has a test report, but no statement that names it.`)
   })
 })
 
@@ -169,15 +200,6 @@ function bomb(start: Uint8Array, megabytes: number): Uint8Array {
   const part = (bytes: Uint8Array) => deflateRawSync(bytes, { finishFlush: constants.Z_FULL_FLUSH, level: 9 })
   const zeros = part(new Uint8Array(1024 * 1024))
   return join([new Uint8Array([0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 3]), part(start), ...Array.from({ length: megabytes }, () => zeros)])
-}
-
-/** Bytes that count how many pieces of them were read. */
-class Watched extends Uint8Array {
-  pieces = 0
-  override subarray(from?: number, to?: number) {
-    this.pieces++
-    return new Uint8Array(this.buffer, this.byteOffset, this.length).subarray(from, to) as ReturnType<Uint8Array<ArrayBuffer>['subarray']>
-  }
 }
 
 describe('the limits hold while an archive is unpacked', () => {
@@ -193,11 +215,8 @@ describe('the limits hold while an archive is unpacked', () => {
     ['many files of the largest size', rawTar(Array.from({ length: 21 }, (_, at) => ({ path: `policies/p-${at + 10}.cedar`, content: new Uint8Array(at < 20 ? PACKAGE_LIMITS.fileBytes : 0), size: at < 20 ? PACKAGE_LIMITS.fileBytes : 1 })), new Uint8Array(0)), ': A package has at most 20971520 bytes (20 MB). This archive has more.'],
   ])(`${gigabytes} GB behind %s`, async (_, start, message) => {
     const archive = new Watched(join([bomb(start, 0), zeros.subarray(10)]))
-    expect(await refusal(archive)).toBe(message)
-    // Of thousands of pieces, and nothing goes on in the background
-    const { pieces } = archive
-    expect(archive.length / pieces).toBeGreaterThan(1_000_000)
-    await Bun.sleep(20)
-    expect(archive.pieces).toBe(pieces)
-  }, 20_000)
+    expect(refusal(archive)).toBe(message)
+    // Of more than six thousand pieces
+    expect(archive.pieces).toBeLessThan(40)
+  })
 })

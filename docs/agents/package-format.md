@@ -75,7 +75,8 @@ mistake with its file, its place and what to write:
 bun packages/agent-spec/scripts/check-folder.ts letter-reader
 ```
 
-`3 files, all valid.` means that you are done. To make an agent of your own, change `role`, `instructions`, `input` and
+`3 files, all valid.` means that you are done. The line below it is the [digest](release.md#the-digest) of the package:
+it changes with every change of a file. To make an agent of your own, change `role`, `instructions`, `input` and
 `output`. What each field means is in [Agents](#agents).
 
 ## The files
@@ -1357,6 +1358,11 @@ that no action of the test names is a failure.
 | Rows that one read asks for | 1,000 |
 
 <!-- end -->
+
+## From a package to a release
+
+The Runtime runs a package only when it is signed. How it is packed and signed, and how anybody can check it, stands in
+[A signed release](release.md).
 
 ## Editors
 

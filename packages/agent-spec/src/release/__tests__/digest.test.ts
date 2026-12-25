@@ -21,14 +21,14 @@ describe('the digest', () => {
     const result = await digestPackage(small())
     expect(result).toEqual({
       ok: true,
-      digest: '00762bfeca28bfe77fbf73dd65babc305b30ada8b390afa05efd5a109879ba74',
+      digest: 'ce6cb355e8defbc380209729f2d8b5e16522dd348b753995158af7e894345df6',
       list: [
         '46a7714f79fe488be089a0bebf4db88363fe8cfb2db7c0f9e0461816aeeeb3e7 161 agent-package.yaml\n',
-        '25e8812da0f4b43aa0b1f1a78cc6c6e6d90d75cf8ef0e3ab5f1a5c81ee9c61e4 484 agents/reader.yaml\n',
+        'f39c7ca2e27bc4dd358739ea048647fc251ace87d783e0cab5fdb3607c8b001b 514 agents/reader.yaml\n',
         '23776bdd72e4e1d23e7c3935caf7a7fcb6121be9397ea67d3315c9863823c690 19 models.yaml\n',
       ].join(''),
     })
-    expect(await digestOf(large())).toBe('d9e364b21480347db8769de5d1a8cda251c70ac68910f63fffcf05a6dc4e3a07')
+    expect(await digestOf(large())).toBe('c3e42ed5842d883cb74b3bea78c2754e34f32c98900d10cfd5bafa34595b9435')
   })
 
   test.each(examples)('%s: another program finds the same digest', async (name) => {

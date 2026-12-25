@@ -12,6 +12,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { placeIn, readPackage, type FileProblem } from '../src/files/index.ts'
 import { checkExpressions } from '../src/places/index.ts'
+import { digestPackage } from '../src/release/index.ts'
 import { pathText } from '../src/schema/index.ts'
 
 /** The files of a folder by their paths. Names that begin with a dot (`.git`) are no part of a package, and a link is not followed. */
@@ -51,5 +52,6 @@ if (import.meta.main) {
     console.error(`\n${problems.length} ${problems.length === 1 ? 'problem' : 'problems'}.`)
     process.exit(1)
   }
-  console.log(`${files.size} files, all valid.`)
+  const digest = await digestPackage(files)
+  console.log(`${files.size} files, all valid.${digest.ok ? `\nDigest ${digest.digest}` : ''}`)
 }
