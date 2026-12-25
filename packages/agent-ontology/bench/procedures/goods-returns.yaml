@@ -1,0 +1,59 @@
+title: Returned goods in the warehouse
+language: en
+files: [goods-returns.txt]
+rules:
+  - rule: Parcels are opened within two working days.
+    quote: Returned parcels are opened within two working days after they arrive.
+    bounds: [at_most 2 working_days]
+  - rule: A parcel without a slip goes to shelf R9.
+    quote: A parcel without a return slip is put on shelf R9.
+  - rule: Tents are always set up.
+    quote: Tents are always set up before the condition is chosen.
+  - rule: New articles go back to the normal shelf.
+    quote: Articles in the condition new go back to the normal shelf.
+  - rule: Good articles get a new package.
+    quote: Articles in the condition good get a new package first.
+  - rule: Used articles go to the outlet with 30 percent off.
+    quote: Articles in the condition used are sold in the outlet with a discount of 30 percent.
+  - rule: Broken articles below 20 euros are thrown away.
+    quote: Broken articles are thrown away if they are worth less than 20 euros.
+    bounds: [less 20 EUR]
+  - rule: Broken articles from 20 euros go to the repair partner.
+    quote: Broken articles that are worth 20 euros or more go to the repair partner.
+    bounds: [at_least 20 EUR]
+  - rule: Sleeping bags and underwear are not sold again without a seal.
+    quote: Sleeping bags and underwear are never sold again when the seal is broken.
+  - rule: Only trained people handle dangerous goods.
+    quote: Only trained people handle them.
+  - rule: The full price for new and good articles.
+    quote: For articles in the condition new or good the customer gets the full price back.
+  - rule: The warehouse manager decides about a deduction of at most fifty percent.
+    quote: For the condition used the warehouse manager decides about a deduction of at most fifty percent.
+    bounds: [at_most 50 percent]
+    who: warehouse manager
+  - rule: The refund is started on the day of the check.
+    quote: The refund is started on the day of the check.
+  - rule: Shipping costs only for the whole order.
+    quote: Shipping costs are only paid back when the whole order is returned.
+  - rule: More than 60 days after the delivery the article goes back.
+    quote: Articles that are returned more than 60 days after the delivery are sent back to the customer.
+    bounds: [more 60 days]
+  - rule: The customer pays the postage.
+    quote: The customer pays the postage of 6,90 euros.
+  - rule: Two people lift heavy parcels.
+    quote: Heavy parcels are lifted by two people.
+  - rule: More than 25 kg with the lift truck.
+    quote: Parcels of more than 25 kg are moved with the lift truck.
+    bounds: [more 25 kg]
+contradictions:
+  - about: up to which value a broken article is thrown away
+    quotes: [Broken articles are thrown away if they are worth less than 20 euros., Throw broken articles away only when they are worth less than 10 euros.]
+gaps:
+  - code: who_instead
+    why: Nobody stands in for the warehouse manager.
+    quote: For the condition used the warehouse manager decides about a deduction of at most fifty percent.
+  - code: missing_data
+    why: What happens with a broken article whose value is not known?
+    quote: Broken articles are thrown away if they are worth less than 20 euros.
+unclear:
+  - Parcels are usually opened in the order in which they arrive.

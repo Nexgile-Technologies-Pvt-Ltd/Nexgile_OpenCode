@@ -1,0 +1,68 @@
+title: Verfahrensanweisung Rechnungsprüfung
+language: de
+files: [rechnungspruefung.md]
+rules:
+  - rule: Rechnungen werden nur per Mail angenommen.
+    quote: Rechnungen werden nur per Mail an die Adresse der Buchhaltung angenommen.
+  - rule: Erfassung innerhalb von zwei Arbeitstagen.
+    quote: Die Buchhaltung erfasst die Rechnung innerhalb von zwei Arbeitstagen im System.
+    bounds: [at_most 2 working_days]
+    who: Buchhaltung
+  - rule: Ohne Bestellnummer geht die Rechnung zurück.
+    quote: Eine Rechnung ohne Bestellnummer wird an den Lieferanten zurückgeschickt.
+  - rule: Fünf Arbeitstage für die sachliche Prüfung.
+    quote: Dafür hat sie fünf Arbeitstage Zeit.
+    bounds: [at_most 5 working_days]
+  - rule: Bis 2 Prozent Abweichung ohne Rückfrage.
+    quote: Weicht der Betrag der Rechnung um höchstens 2 % von der Bestellung ab, wird die Rechnung ohne Rückfrage gebucht.
+    bounds: [at_most 2 percent]
+  - rule: Über 2 Prozent klärt der Einkauf.
+    quote: Bei einer Abweichung von mehr als 2 % klärt der Einkauf den Unterschied mit dem Lieferanten.
+    bounds: [more 2 percent]
+    who: Einkauf
+  - rule: Eine Freigabe außerhalb des Systems zählt nicht.
+    quote: Eine Freigabe per Mail oder auf Papier zählt nicht.
+  - rule: Bis 2.500 Euro die Kostenstellenleitung.
+    quote: "| bis 2.500 EUR | Kostenstellenleitung |"
+    bounds: [at_most 2500 EUR]
+    who: Kostenstellenleitung
+  - rule: Bis 25.000 Euro die Abteilungsleitung.
+    quote: "| über 2.500 EUR bis 25.000 EUR | Abteilungsleitung |"
+    bounds: [more 2500 EUR, at_most 25000 EUR]
+    who: Abteilungsleitung
+  - rule: Darüber die Geschäftsführung.
+    quote: "| über 25.000 EUR | Geschäftsführung |"
+    bounds: [more 25000 EUR]
+    who: Geschäftsführung
+  - rule: Wer bestellt hat, gibt nicht frei.
+    quote: Wer eine Bestellung ausgelöst hat, darf die Rechnung dazu nicht freigeben.
+  - rule: Vertretung der Abteilungsleitung.
+    quote: Ist die Abteilungsleitung abwesend, gibt die kaufmännische Leitung frei.
+    who: kaufmännische Leitung
+  - rule: Über zehntausend Euro prüft eine zweite Person.
+    quote: Rechnungen über zehntausend Euro werden zusätzlich von einer zweiten Person geprüft.
+    bounds: [more 10000 EUR]
+  - rule: Ab zwei Prozent Skonto wird früher bezahlt.
+    quote: Bietet der Lieferant mindestens zwei Prozent Skonto, wird innerhalb der Skontofrist bezahlt.
+    bounds: [at_least 2 percent]
+  - rule: Zwei Personen geben den Zahlungslauf frei.
+    quote: "Den Zahlungslauf geben immer zwei Personen frei: die Leitung der Buchhaltung und die kaufmännische Leitung."
+    who: Leitung der Buchhaltung
+  - rule: Neue Bankdaten werden telefonisch bestätigt.
+    quote: Neue oder geänderte Bankdaten eines Lieferanten werden vor der ersten Zahlung telefonisch bestätigt.
+  - rule: Keine Mahngebühren bei fehlerhafter Rechnung.
+    quote: Mahngebühren werden nicht bezahlt, wenn die Rechnung fehlerhaft war.
+  - rule: Zehn Jahre Aufbewahrung.
+    quote: Rechnungen werden zehn Jahre aufbewahrt.
+contradictions:
+  - about: bis zu welchem Betrag die Kostenstellenleitung freigibt
+    quotes: ["| bis 2.500 EUR | Kostenstellenleitung |", Rechnungen bis 5.000 EUR gibt die Kostenstellenleitung frei]
+gaps:
+  - code: from_when
+    why: Das Dokument nennt nirgends, ab wann es gilt.
+    quote: Rechnungen werden nur per Mail an die Adresse der Buchhaltung angenommen.
+  - code: who_instead
+    why: Für die Geschäftsführung ist keine Vertretung genannt.
+    quote: "| über 25.000 EUR | Geschäftsführung |"
+unclear:
+  - Sie prüft, wo die Rechnung liegt, und antwortet dem Lieferanten zeitnah.

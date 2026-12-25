@@ -1,0 +1,122 @@
+Example Trading Ltd                          IT-08 Access rights                      Version 5
+
+Access rights to IT systems
+
+1 Purpose
+
+People need access to systems to do their work, and nobody should have more access than the work
+needs. This procedure says how rights are requested, approved, checked and taken away. It is
+used by the service desk, by managers and by the owners of the systems.
+
+2 Scope and dates
+
+The procedure is valid from 01.07.2026. It holds for all systems that are connected to the central
+directory. Machines in the production halls have their own procedure, IT-19.
+
+3 Words
+
+System owner: the person who is responsible for a system. The list of system owners is on the
+intranet page of the IT department.
+Normal right: a right that is part of the standard profile of a job.
+Special right: every right that is not in the standard profile.
+Administrator right: a right to change the settings of a system or the rights of others.
+
+4 Requesting a right
+
+Rights are requested in the service portal only. The service desk does not accept requests by
+telephone. The request names the person, the system, the right and the reason.
+IT-08 Access rights                                                                      1 (of 5)
+Example Trading Ltd                          IT-08 Access rights                      Version 5
+
+Nobody requests a right for themselves. The manager of the person makes the request.
+
+5 Approval
+
+Normal rights are approved by the manager. Special rights are approved by the manager and by
+the system owner. Administrator rights are approved by the head of IT.
+
+An administrator right is given for at most 12 months. Special rights are given for at most 24
+months. After that time the right ends by itself, and a new request is needed.
+
+A person must not have the right to create a supplier and the right to release a payment at the
+same time. The service desk refuses such a request. The head of finance can allow an exception in
+writing for a time of no more than 14 days.
+
+6 Setting up the right
+
+The service desk sets up an approved right within one working day. The person gets a mail with a
+short text about the rules for passwords.
+
+External people get an account that ends on the last day of their contract, at the latest after
+six months.
+IT-08 Access rights                                                                      2 (of 5)
+Example Trading Ltd                          IT-08 Access rights                      Version 5
+
+7 When somebody leaves
+
+When a person leaves the company, the account is locked on the last working day at 18:00. The HR
+department tells the service desk the date at least five working days before.
+
+If a person is dismissed without notice, the account is locked within one hour after the message
+of the HR department.
+
+The mailbox is kept for 90 days after the last working day. The manager can read it in this time
+if the data protection officer agrees. Then it is deleted.
+
+8 When somebody changes the department
+
+The old rights are taken away within 10 working days after the change. The new manager requests
+the new rights. During the change the person can have the rights of both departments if necessary.
+
+9 Emergency accounts
+
+Each important system has one emergency account. The password is kept in a sealed envelope in the
+safe of the head of IT. Each use is written into the log book, and the password is changed after
+the use.
+IT-08 Access rights                                                                      3 (of 5)
+Example Trading Ltd                          IT-08 Access rights                      Version 5
+
+10 Regular check
+
+Every system owner checks all special rights twice a year. Administrator rights are checked every
+three months by the head of IT. A right that nobody confirms within 30 days is taken away.
+
+The service desk prepares the lists for the check. The lists show the person, the department, the
+right, the day on which it was given and the last use. The lists are kept with the result for
+three years.
+
+An account that was not used for more than 60 days is locked. The person can have it unlocked by
+the service desk.
+
+11 Logging
+
+Changes of rights are logged by the directory. The log shows who gave which right to whom and
+when. The log is read by the internal audit once a year. Nobody can change the log.
+
+12 Training
+
+Managers learn in their first month how to request rights and how to read the lists of the check.
+The course can be done online and takes about forty minutes. There is a test with ten questions at
+the end, which can be repeated.
+IT-08 Access rights                                                                      4 (of 5)
+Example Trading Ltd                          IT-08 Access rights                      Version 5
+
+13 Checklist for managers
+
+  New person: request the rights one week before the first day.
+  Change of the department: tell the service desk. The old rights end after 30 days.
+  Last day: collect the notebook, the telephone and the card for the door.
+  Long absence: think about a deputy in the systems.
+
+14 Help
+
+The service desk is there from 7:00 to 19:00 on working days. In the evening and on weekends a
+colleague on call answers for important systems. The number is on the back of the card for the
+door.
+
+15 What changed in version 5
+
+The chapter about emergency accounts is new. The times in chapter 7 were agreed with the works
+council. The word "super user" was replaced by "administrator" everywhere. The pictures of the
+service portal show the new design.
+IT-08 Access rights                                                                      5 (of 5)

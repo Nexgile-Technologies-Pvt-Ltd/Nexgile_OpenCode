@@ -1,0 +1,120 @@
+Acme Tools                                                      Procedure FIN-07 Refunds
+
+Refunds to customers
+
+Version 3.2, valid from 1 March 2026
+Responsible: Head of Customer Service
+
+1 Purpose
+
+This procedure describes how we give money back to customers of the web shop and of the
+branches. It explains who decides, which papers are needed and how fast the customer gets
+an answer. It was written after the audit of last year, which found refunds without a reason
+in the file.
+
+2 Scope
+
+The procedure is used for goods that were bought from Acme Tools directly. Goods that were
+bought from a dealer are handled by that dealer. Repairs are described in procedure SRV-02
+and are not part of this document.
+
+3 Words used here
+
+"Invoice amount" is the amount with tax that is printed on the invoice. "Refund" is money
+that we pay back. A voucher is not a refund. "Team lead" is the person who leads the shift
+in customer service.
+
+4 When a customer can ask for a refund
+
+A refund can be requested within 30 days after delivery. The day of the delivery is not
+counted. A request that arrives later is refused with the standard letter R-4.
+
+The customer has to name the number of the invoice. Without the number of the invoice, no
+refund is started. Clerks help the customer to find it in the customer portal.
+                                                                    FIN-07, page 1 of 4
+Acme Tools                                                      Procedure FIN-07 Refunds
+
+Only invoices with the status "paid" can be refunded. If an invoice is still open, it is
+corrected with a credit note, as described in procedure FIN-03.
+
+5 Who decides
+
+Clerks in customer service decide about refunds of up to 100 euros on their own. They write
+the reason into the case.
+
+A refund of more than 100 euros needs the approval of the team lead. The team lead looks at
+the photos and at the history of the customer before the decision.
+
+A refund of more than 2,500 euros needs the approval of the head of finance. The team lead
+prepares the case and adds a short note with a recommendation.
+
+Nobody approves a refund for an order that they have placed or changed themselves. In such a
+case the next higher role decides.
+
+6 How the money is paid
+
+Refunds go back to the means of payment that the customer used. A payment to another bank
+account is not possible, also when the customer asks for it. If the old card is no longer
+valid, the case is given to accounting, and accounting calls the customer on the number that
+is stored in the customer file. The money leaves our account within five working days after
+
+                                                                    FIN-07, page 2 of 4
+Acme Tools                                                      Procedure FIN-07 Refunds
+
+the approval. Weekends and public holidays at our head office are not counted.
+
+7 Damaged goods
+
+For damaged goods the customer sends at least two photos. One photo shows the whole article
+and one shows the damage. When the damage was caused by the carrier, the case is also sent to
+logistics, so that the claim can be made in time.
+
+A partial refund is possible when the customer keeps the damaged article. It is at most 40
+percent of the invoice amount. The clerk writes down how the share was found.
+
+8 Working with the system
+
+Every refund is booked in the order system with the reason code. The codes are: DAMAGED,
+WRONG_ITEM, LATE and OTHER. For the code OTHER a comment of at least one sentence is needed.
+
+Screens and buttons are explained in the handbook of the order system. New employees get a
+training of one hour in their first week. The training material is stored on the intranet
+under "Customer Service / Trainings".
+
+9 Special cases
+
+In general, long-standing customers get a refund also after the deadline. The team lead keeps
+a list of such cases.
+
+                                                                    FIN-07, page 3 of 4
+Acme Tools                                                      Procedure FIN-07 Refunds
+
+If a customer asks for more than three refunds within 12 months, the case goes to the fraud
+desk before a decision is made.
+
+10 Overview for the wall of the office
+
+This overview was made for quick use. Print it and keep it beside the screen.
+
+Up to 100 euros the clerk decides. From 100 euros on, ask the team lead. The head of finance
+approves refunds above 5,000 euros. Have the number of the invoice ready.
+
+11 Records
+
+The case with all papers is kept for ten years. The order system deletes it by itself after
+that time. Nobody deletes a case by hand.
+
+An example: a customer bought a drill for 180 euros. It arrived with a broken handle. The customer
+sent three photos and the number of the invoice on the day after the delivery. The clerk made the
+case ready, and the team lead agreed on the same afternoon. The customer got the money after four
+days and ordered a new drill in the following week. The case shows that a quick answer is worth
+more than a long letter. The time from the first mail to the money was five days.
+
+12 History of this document
+
+Version 3.0: new structure after the audit
+Version 3.1: chapter 7 with partial refunds
+Version 3.2: chapter 10 for the branches, language made simpler
+
+Questions about this procedure are answered by the office of the Head of Customer Service.
+                                                                    FIN-07, page 4 of 4

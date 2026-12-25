@@ -1,0 +1,71 @@
+title: Access rights to IT systems
+language: en
+files: [access-rights.txt]
+rules:
+  - rule: Rights are requested in the service portal only.
+    quote: Rights are requested in the service portal only.
+  - rule: Nobody requests a right for themselves.
+    quote: Nobody requests a right for themselves.
+  - rule: The manager approves normal rights.
+    quote: Normal rights are approved by the manager.
+    who: manager
+  - rule: The manager and the system owner approve special rights.
+    quote: Special rights are approved by the manager and by the system owner.
+    who: system owner
+  - rule: The head of IT approves administrator rights.
+    quote: Administrator rights are approved by the head of IT.
+    who: head of IT
+  - rule: An administrator right lasts at most 12 months.
+    quote: An administrator right is given for at most 12 months.
+    bounds: [at_most 12 months]
+  - rule: A special right lasts at most 24 months. The sentence goes over two lines.
+    quote: Special rights are given for at most 24 months.
+    bounds: [at_most 24 months]
+  - rule: Creating a supplier and releasing a payment are kept apart.
+    quote: A person must not have the right to create a supplier and the right to release a payment at the same time.
+  - rule: The head of finance allows an exception for at most 14 days.
+    quote: The head of finance can allow an exception in writing for a time of no more than 14 days.
+    bounds: [at_most 14 days]
+    who: head of finance
+  - rule: An approved right is set up within one working day.
+    quote: The service desk sets up an approved right within one working day.
+    bounds: [at_most 1 working_days]
+    who: service desk
+  - rule: The account of an external person ends after six months at the latest.
+    quote: External people get an account that ends on the last day of their contract, at the latest after six months.
+    bounds: [at_most 6 months]
+  - rule: The account is locked on the last working day at 18:00.
+    quote: When a person leaves the company, the account is locked on the last working day at 18:00.
+  - rule: HR tells the date at least five working days before.
+    quote: The HR department tells the service desk the date at least five working days before.
+    bounds: [at_least 5 working_days]
+    who: HR department
+  - rule: Dismissed without notice, locked within one hour.
+    quote: If a person is dismissed without notice, the account is locked within one hour after the message of the HR department.
+    bounds: [at_most 1 hours]
+  - rule: The mailbox is kept for 90 days.
+    quote: The mailbox is kept for 90 days after the last working day.
+  - rule: The manager reads the mailbox when the data protection officer agrees.
+    quote: The manager can read it in this time if the data protection officer agrees.
+    who: data protection officer
+  - rule: Old rights end within 10 working days after a change.
+    quote: The old rights are taken away within 10 working days after the change.
+    bounds: [at_most 10 working_days]
+  - rule: A right that nobody confirms within 30 days is taken away.
+    quote: A right that nobody confirms within 30 days is taken away.
+    bounds: [at_most 30 days]
+  - rule: An account not used for more than 60 days is locked.
+    quote: An account that was not used for more than 60 days is locked.
+    bounds: [more 60 days]
+contradictions:
+  - about: when the old rights end after a change of the department
+    quotes: [The old rights are taken away within 10 working days after the change., The old rights end after 30 days.]
+gaps:
+  - code: who_instead
+    why: Nobody stands in for the head of IT.
+    quote: Administrator rights are approved by the head of IT.
+  - code: missing_data
+    why: What happens when the last use of an account is not known?
+    quote: An account that was not used for more than 60 days is locked.
+unclear:
+  - During the change the person can have the rights of both departments if necessary.

@@ -1,0 +1,69 @@
+title: Reisekostenrichtlinie
+language: de
+files: [reisekosten.txt]
+rules:
+  - rule: Jede Dienstreise wird vor der Buchung beantragt.
+    quote: Jede Dienstreise wird vor der Buchung im Reiseportal beantragt.
+  - rule: Bis 1.000 Euro genehmigt die Teamleitung.
+    quote: Reisen mit geschätzten Kosten bis 1.000 Euro genehmigt die Teamleitung.
+    bounds: [at_most 1000 EUR]
+    who: Teamleitung
+  - rule: Über 1.000 Euro genehmigt die Bereichsleitung.
+    quote: Reisen mit geschätzten Kosten von mehr als 1.000 Euro genehmigt die Bereichsleitung.
+    bounds: [more 1000 EUR]
+    who: Bereichsleitung
+  - rule: Ab 5.000 Euro auch die Geschäftsführung.
+    quote: Ab EUR 5.000,00 ist zusätzlich die Zustimmung der Geschäftsführung erforderlich.
+    bounds: [at_least 5000 EUR]
+    who: Geschäftsführung
+  - rule: Außerhalb der Europäischen Union immer die Bereichsleitung.
+    quote: Reisen in Länder außerhalb der Europäischen Union genehmigt immer die Bereichsleitung
+    who: Bereichsleitung
+  - rule: Mehr als vier Stunden Fahrzeit, dann erste Klasse.
+    quote: Bei einer Fahrzeit von mehr als vier Stunden darf die 1. Klasse gebucht werden.
+    bounds: [more 4 hours]
+  - rule: Flüge nur, wenn die Bahn länger als sechs Stunden braucht.
+    quote: Flüge sind nur erlaubt, wenn die Fahrt mit der Bahn länger als sechs Stunden dauert.
+    bounds: [more 6 hours]
+  - rule: 0,30 Euro je Kilometer mit dem eigenen Auto.
+    quote: Für Fahrten mit dem eigenen Auto werden 0,30 Euro je Kilometer erstattet.
+  - rule: Eine Übernachtung kostet höchstens 120 Euro.
+    quote: Eine Übernachtung darf höchstens 120 Euro kosten.
+    bounds: [at_most 120 EUR]
+  - rule: In drei Städten höchstens 160 Euro.
+    quote: In München, Hamburg und Frankfurt sind es höchstens 160 Euro.
+    bounds: [at_most 160 EUR]
+  - rule: Zu Messezeiten entscheidet die Teamleitung.
+    quote: Zu Messezeiten entscheidet die Teamleitung über höhere Kosten.
+    who: Teamleitung
+  - rule: Pauschale von 20 Euro bei privater Übernachtung.
+    quote: Wer privat übernachtet, bekommt eine Pauschale von 20 Euro je Nacht.
+  - rule: Bewirtung nur mit Beleg und Teilnehmerliste.
+    quote: Bewirtungen von Kunden werden nur mit Beleg und Teilnehmerliste erstattet.
+  - rule: Alkohol nur bei der Bewirtung von Kunden.
+    quote: Alkoholische Getränke werden nicht erstattet, außer bei der Bewirtung von Kunden.
+  - rule: Der Vorschuss ist höchstens 80 Prozent und nicht mehr als 2.000 Euro.
+    quote: Er beträgt höchstens 80 Prozent der geschätzten Kosten und nicht mehr als 2 Tsd. €.
+    bounds: [at_most 80 percent, at_most 2000 EUR]
+  - rule: Abrechnung spätestens 14 Tage nach der Reise.
+    quote: Die Reisekosten sind spätestens 14 Tage nach dem Ende der Reise abzurechnen.
+    bounds: [at_most 14 days]
+  - rule: Belege ab 10 Euro.
+    quote: Belege ab 10 Euro sind erforderlich.
+    bounds: [at_least 10 EUR]
+  - rule: Ausnahmen genehmigt die Leitung Personal.
+    quote: Ausnahmen von dieser Richtlinie genehmigt die Leitung Personal schriftlich.
+    who: Leitung Personal
+contradictions:
+  - about: bis wann abgerechnet wird
+    quotes: [Die Reisekosten sind spätestens 14 Tage nach dem Ende der Reise abzurechnen., innerhalb von 30 Tagen abrechnen.]
+gaps:
+  - code: who_instead
+    why: Niemand ist für die Zeit genannt, in der die Teamleitung nicht da ist.
+    quote: Reisen mit geschätzten Kosten bis 1.000 Euro genehmigt die Teamleitung.
+  - code: missing_data
+    why: Was gilt, wenn die geschätzten Kosten fehlen?
+    quote: Reisen mit geschätzten Kosten bis 1.000 Euro genehmigt die Teamleitung.
+unclear:
+  - Ein Mietwagen wird in der Regel nur genommen, wenn der Ort mit der Bahn schlecht zu erreichen ist.
+  - Reisen zu Fortbildungen werden nach Absprache mit der Teamleitung erstattet.

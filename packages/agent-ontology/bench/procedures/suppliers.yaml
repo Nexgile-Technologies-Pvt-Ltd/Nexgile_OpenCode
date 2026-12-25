@@ -1,0 +1,61 @@
+title: New suppliers, an old and a new version in one upload
+language: en
+files: [suppliers-2025.md, suppliers-2026.md]
+rules:
+  - rule: A form without a signature is sent back.
+    quote: A form without a signature is sent back.
+  - rule: Not entered with a wrong tax number.
+    quote: If the tax number is wrong, the supplier is not entered.
+  - rule: Suppliers of food need a hygiene certificate.
+    quote: For suppliers of food, a hygiene certificate is needed.
+  - rule: The certificate is at most 24 months old (old version).
+    quote: It must not be older than 24 months.
+    bounds: [at_most 24 months]
+  - rule: The certificate is at most 12 months old (new version).
+    quote: It must not be older than 12 months.
+    bounds: [at_most 12 months]
+  - rule: More than 20,000 euros a year, then the questionnaire.
+    quote: Suppliers with an expected turnover of more than 20,000 euros a year answer the questionnaire about working conditions.
+    bounds: [more 20000 EUR]
+  - rule: The quality team visits suppliers of fresh meat and fish.
+    quote: The quality team visits suppliers of fresh meat and fish before the first delivery.
+    who: quality team
+  - rule: No entry for a supplier on a list of sanctions (new version only).
+    quote: A supplier who is on a list is not entered, and the legal department is told.
+  - rule: The head of purchasing approves new suppliers.
+    quote: New suppliers are approved by the head of purchasing.
+    who: head of purchasing
+  - rule: Above 100,000 euros also the finance director (old version).
+    quote: Suppliers with an expected turnover of more than 100,000 euros a year are also approved by the finance director.
+    bounds: [more 100000 EUR]
+    who: finance director
+  - rule: Above 50,000 euros also the finance director (new version).
+    quote: Suppliers with an expected turnover of more than 50,000 euros a year are also approved by the finance director.
+    bounds: [more 50000 EUR]
+    who: finance director
+  - rule: Who found the supplier does not approve it.
+    quote: The person who found the supplier must not approve it.
+  - rule: Bank details are confirmed by a call to the number in the form (old version).
+    quote: Bank details are confirmed by a call to the number in the form.
+  - rule: Bank details are confirmed by a call to a number that we found (new version).
+    quote: Bank details are confirmed by a call to a number that we found ourselves, not to the number in the form.
+  - rule: A second person checks a change of bank details.
+    quote: A change of bank details is checked by a second person.
+  - rule: Entered within three working days.
+    quote: The master data team enters the supplier within three working days after the approval.
+    bounds: [at_most 3 working_days]
+    who: master data team
+  - rule: Locked after 24 months without an order (old version).
+    quote: Suppliers without an order for 24 months are locked.
+  - rule: Locked after 18 months without an order (new version).
+    quote: Suppliers without an order for 18 months are locked.
+contradictions:
+  - about: from which turnover the finance director approves
+    quotes: ["Suppliers with an expected turnover of more than 100,000 euros a year are also approved by the finance director.", "Suppliers with an expected turnover of more than 50,000 euros a year are also approved by the finance director."]
+gaps:
+  - code: who_instead
+    why: Nobody stands in for the head of purchasing.
+    quote: New suppliers are approved by the head of purchasing.
+  - code: other_version
+    why: The check of the lists of sanctions is only in the new version.
+    quote: A supplier who is on a list is not entered, and the legal department is told.

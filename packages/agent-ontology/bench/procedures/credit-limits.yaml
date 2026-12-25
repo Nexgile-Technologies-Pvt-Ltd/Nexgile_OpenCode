@@ -1,0 +1,66 @@
+title: Credit limits for customers
+language: en
+files: [credit-limits.md]
+rules:
+  - rule: A new customer starts with 5,000.
+    quote: A new customer starts with a limit of 5k.
+  - rule: A higher first limit needs a report.
+    quote: For a higher first limit, a report of a credit agency is needed.
+  - rule: The credit team answers within two working days.
+    quote: The credit team answers within two working days.
+    bounds: [at_most 2 working_days]
+    who: credit team
+  - rule: The credit team sets limits of up to 50,000 euros.
+    quote: The credit team sets limits of up to fifty thousand euros.
+    bounds: [at_most 50000 EUR]
+    who: credit team
+  - rule: Above 50,000 euros the head of finance.
+    quote: The head of finance sets limits above fifty thousand euros.
+    bounds: [more 50000 EUR]
+    who: head of finance
+  - rule: Above 250,000 euros also a managing director.
+    quote: A limit above EUR 250,000.00 needs the signature of a managing director as well.
+    bounds: [more 250000 EUR]
+    who: managing director
+  - rule: Young companies get at most 10,000.
+    quote: A customer whose company is younger than one year gets no limit above 10k.
+    bounds: [less 1 years]
+  - rule: No credit with an open insolvency.
+    quote: A customer with an open insolvency gets no credit.
+  - rule: An order above the limit is stopped.
+    quote: An order that would bring the customer above the limit is stopped by the system.
+  - rule: The credit team releases an excess of at most 10 percent.
+    quote: The credit team can release it once if the excess is at most 10 % of the limit.
+    bounds: [at_most 10 percent]
+    who: credit team
+  - rule: The head of finance decides about a larger excess.
+    quote: For a larger excess the head of finance decides.
+    who: head of finance
+  - rule: Two invoices more than 30 days late stop all orders.
+    quote: If two invoices are more than 30 days late, all orders of the customer are stopped.
+    bounds: [more 30 days]
+  - rule: Limits are looked at every twelve months.
+    quote: Limits are looked at again every twelve months.
+  - rule: Late more than twice in six months lowers the limit.
+    quote: A limit is lowered when the customer has paid late more than twice in six months.
+    bounds: [more 2]
+  - rule: Limits above 100,000 euros are insured.
+    quote: Limits above EUR 100,000 are insured.
+    bounds: [more 100000 EUR]
+  - rule: Without insurance the limit stays at 100,000 euros.
+    quote: Without insurance the limit stays at 100,000 euros.
+contradictions:
+  - about: up to which excess the credit team releases an order
+    quotes: [The credit team can release it once if the excess is at most 10 % of the limit., "The credit team, if the order is less than 20 % above the limit."]
+gaps:
+  - code: currency
+    why: The first limit names no currency.
+    quote: A new customer starts with a limit of 5k.
+  - code: from_when
+    why: The document has no date.
+    quote: A new customer starts with a limit of 5k.
+  - code: who_instead
+    why: Nobody stands in for the head of finance.
+    quote: The head of finance sets limits above fifty thousand euros.
+unclear:
+  - As a rule, a higher limit is given when all invoices of the last year were paid in time.

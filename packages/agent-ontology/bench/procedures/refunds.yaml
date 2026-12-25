@@ -1,0 +1,59 @@
+title: Refunds to customers
+language: en
+files: [refunds.txt]
+rules:
+  - rule: A refund can be requested within 30 days after delivery.
+    quote: A refund can be requested within 30 days after delivery.
+    bounds: [at_most 30 days]
+  - rule: Without the number of the invoice, no refund is started.
+    quote: Without the number of the invoice, no refund is started.
+  - rule: Only paid invoices can be refunded.
+    quote: Only invoices with the status "paid" can be refunded.
+  - rule: Up to 100 euros the clerk decides.
+    quote: Clerks in customer service decide about refunds of up to 100 euros on their own.
+    bounds: [at_most 100 EUR]
+    who: clerk
+  - rule: Above 100 euros the team lead approves.
+    quote: A refund of more than 100 euros needs the approval of the team lead.
+    bounds: [more 100 EUR]
+    who: team lead
+  - rule: Above 2,500 euros the head of finance approves.
+    quote: A refund of more than 2,500 euros needs the approval of the head of finance.
+    bounds: [more 2500 EUR]
+    who: head of finance
+  - rule: Nobody approves a refund for an order of their own.
+    quote: Nobody approves a refund for an order that they have placed or changed themselves.
+  - rule: The money goes back to the means of payment that was used.
+    quote: Refunds go back to the means of payment that the customer used.
+  - rule: The money leaves within five working days after the approval. The sentence goes over two pages.
+    quote: The money leaves our account within five working days after the approval.
+    bounds: [at_most 5 working_days]
+  - rule: At least two photos for damaged goods.
+    quote: For damaged goods the customer sends at least two photos.
+    bounds: [at_least 2]
+  - rule: A partial refund is at most 40 percent of the invoice amount.
+    quote: It is at most 40 percent of the invoice amount.
+    bounds: [at_most 40 percent]
+  - rule: More than three refunds within 12 months go to the fraud desk.
+    quote: If a customer asks for more than three refunds within 12 months, the case goes to the fraud desk before a decision is made.
+    bounds: [more 3]
+    who: fraud desk
+  - rule: The code OTHER needs a comment.
+    quote: For the code OTHER a comment of at least one sentence is needed.
+  - rule: The case is kept for ten years.
+    quote: The case with all papers is kept for ten years.
+contradictions:
+  - about: from which amount the head of finance approves
+    quotes: ["A refund of more than 2,500 euros needs the approval of the head of finance.", "The head of finance approves refunds above 5,000 euros."]
+gaps:
+  - code: at_the_limit
+    why: Page 2 gives exactly 100 euros to the clerk, page 4 to the team lead.
+    quote: From 100 euros on, ask the team lead.
+  - code: who_instead
+    why: Nobody is named for the time when the team lead is away.
+    quote: A refund of more than 100 euros needs the approval of the team lead.
+  - code: missing_data
+    why: Nothing says what happens when the date of the delivery is not known.
+    quote: A refund can be requested within 30 days after delivery.
+unclear:
+  - In general, long-standing customers get a refund also after the deadline.

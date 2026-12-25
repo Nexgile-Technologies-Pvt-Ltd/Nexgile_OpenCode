@@ -1,0 +1,74 @@
+title: Purchase approval
+language: en
+files: [purchase-approval.md]
+rules:
+  - rule: No order without a purchase request.
+    quote: An order by telephone or mail without a request is not allowed.
+  - rule: A request without a cost centre is sent back.
+    quote: A request without a cost centre is sent back to the person who made it.
+  - rule: Above 1,000 euros two offers.
+    quote: For an amount above 1k EUR, two written offers are attached.
+    bounds: [more 1000 EUR]
+  - rule: Above 25,000 euros three offers.
+    quote: For an amount above 25k EUR, three written offers are needed.
+    bounds: [more 25000 EUR]
+  - rule: Offers are at most 90 days old.
+    quote: The offers must not be older than 90 days.
+    bounds: [at_most 90 days]
+  - rule: The limits of Germany.
+    quote: "| Germany | 5,000 | 50,000 | EUR |"
+    bounds: [at_most 5000 EUR, at_most 50000 EUR]
+    who: manager
+  - rule: The limits of France.
+    quote: "| France | 4,000 | 40,000 | EUR |"
+    bounds: [at_most 4000 EUR, at_most 40000 EUR]
+    who: manager
+  - rule: The limits of Poland.
+    quote: "| Poland | 15,000 | 150,000 | PLN |"
+    bounds: [at_most 15000 PLN, at_most 150000 PLN]
+    who: manager
+  - rule: The limits of the United Kingdom.
+    quote: "| United Kingdom | 4,500 | 45,000 | GBP |"
+    bounds: [at_most 4500 GBP, at_most 45000 GBP]
+    who: manager
+  - rule: Above the limit of the country director, the group board decides.
+    quote: Above the limit of the country director, the group board decides.
+    who: group board
+  - rule: Exception for spare parts, in a footnote.
+    quote: orders for spare parts of machines that stand still are approved by the plant manager up to 80,000 EUR
+    bounds: [at_most 80000 EUR]
+    who: plant manager
+  - rule: An order is not split to stay below a limit.
+    quote: An order must not be split into smaller orders to stay below a limit.
+  - rule: The manager decides within three working days.
+    quote: The manager decides within three working days.
+    bounds: [at_most 3 working_days]
+  - rule: The deputy decides when the manager is away.
+    quote: If the manager is away, the deputy who is named in the purchasing system decides.
+    who: deputy
+  - rule: Software with personal data needs the data protection officer.
+    quote: Software that handles personal data also needs the approval of the data protection officer, whatever it costs.
+    who: data protection officer
+  - rule: Only purchasing sends orders.
+    quote: Only purchasing sends orders.
+    who: purchasing
+  - rule: The delivery is checked within two days.
+    quote: The person who asked for the goods checks the delivery within two days and records it in the system.
+    bounds: [at_most 2 days]
+  - rule: Who approved the order does not record the delivery.
+    quote: The person who approved the order must not record the delivery.
+  - rule: Below 100 euros no request is needed.
+    quote: For small purchases below 100 EUR no request is needed.
+    bounds: [less 100 EUR]
+contradictions:
+  - about: from which amount two offers are needed
+    quotes: ["For an amount above 1k EUR, two written offers are attached.", One offer is enough up to 3k EUR.]
+gaps:
+  - code: who_instead
+    why: The manager has a deputy, the data protection officer has none.
+    quote: Software that handles personal data also needs the approval of the data protection officer, whatever it costs.
+  - code: missing_data
+    why: What happens when the age of an offer is not known?
+    quote: The offers must not be older than 90 days.
+unclear:
+  - This usually takes one day.

@@ -1,0 +1,57 @@
+title: Keeping and deleting personal data, with struck text and open changes
+language: en
+files: [data-deletion.md]
+rules:
+  - rule: Papers of applicants are deleted. The time is an open change from six to four months.
+    quote: The papers of an applicant who was not hired are deleted
+  - rule: With consent the papers are kept for up to two years.
+    quote: If the applicant agrees in writing, the papers can be kept for up to two years.
+    bounds: [at_most 2 years]
+  - rule: Customers without an order are deleted after three years.
+    quote: Data of a customer without an order is deleted after three years.
+  - rule: Invoices and contracts are kept for ten years.
+    quote: Invoices and contracts are kept for ten years, because the tax office can ask for them.
+  - rule: A newsletter address is deleted when the person says no.
+    quote: A newsletter address is deleted at once when the person says no.
+  - rule: The personnel file is deleted three years after the last day.
+    quote: The personnel file is deleted three years after the last working day.
+  - rule: Payroll data is kept for ten years.
+    quote: The payroll data is kept for ten years.
+  - rule: Photos are deleted within 5 working days.
+    quote: Photos on the intranet are deleted within 5 working days after a person has left.
+    bounds: [at_most 5 working_days]
+  - rule: A request is answered within one month.
+    quote: The data protection officer answers within one month.
+    bounds: [at_most 1 months]
+    who: data protection officer
+  - rule: No data for a person who cannot be identified.
+    quote: If the person cannot be identified, no data is given out.
+  - rule: Data that has to be kept is locked.
+    quote: Data that has to be kept by law is locked instead of deleted.
+  - rule: More than 1,000 records need the data protection officer.
+    quote: A deletion of more than 1,000 records at one time is approved by the data protection officer.
+    bounds: [more 1000]
+    who: data protection officer
+  - rule: The deletion runs every week, no longer every month.
+    quote: The IT department runs the deletion every week.
+    who: IT department
+  - rule: Backups are overwritten after 35 days.
+    quote: Backups are overwritten after 35 days.
+  - rule: The officer decides whether the authority is informed.
+    quote: The officer decides whether the authority is informed.
+    who: officer
+  - rule: The authority is informed within 72 hours.
+    quote: The authority is informed within 72 hours.
+    bounds: [at_most 72 hours]
+contradictions:
+  - about: how long data of customers without an order is kept
+    quotes: [Data of a customer without an order is deleted after three years., "| Customers without an order | 2 years | IT department |"]
+gaps:
+  - code: open_change
+    why: Nobody has accepted the change from six to four months.
+    quote: The papers of an applicant who was not hired are deleted
+  - code: who_instead
+    why: Nobody stands in for the data protection officer, and 72 hours are short.
+    quote: The officer decides whether the authority is informed.
+not_a_rule:
+  - Data of customers abroad is deleted after five years.
