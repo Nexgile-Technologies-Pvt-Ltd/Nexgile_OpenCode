@@ -325,6 +325,18 @@ export function filledIn<T extends PlannedJob>(before: readonly PlannedJob[], fi
   return { jobs, fills: true, kept: [], unknown }
 }
 
+/**
+ * A plan calls a job that stands in several folders by its folder too, `NIGHT/CLOSE`. A table has the two in two columns, so its
+ * row of `CLOSE` in the group `NIGHT` is that job, and not one that says something else of another `CLOSE`.
+ */
+function calledAsInThePlan(jobs: readonly SaidJob[], before: readonly PlannedJob[]): SaidJob[] {
+  const inFolder = new Map(before.filter((job) => job.group !== '' && job.name.startsWith(`${job.group}/`)).map((job) => [job.name.toLowerCase(), job]))
+  return jobs.map((job) => {
+    const was = job.group === '' || job.name === '' ? undefined : inFolder.get(`${job.group}/${job.name}`.toLowerCase())
+    return was ? { ...job, name: was.name, group: was.group } : job
+  })
+}
+
 export interface JobFileOptions {
   sheet?: string | undefined
   /** What the file is called: a single task of Windows has no other name. */
@@ -337,10 +349,11 @@ export interface JobFileOptions {
 export function readJobFile(bytes: Uint8Array, { sheet, fileName, before }: JobFileOptions): JobFile {
   if (bytes.length > L.fileBytes) throw new ConfigTableRefused('too_large')
   const { read, table } = readAny(bytes, sheet, fileName)
-  const { jobs, twice } = together(read.jobs)
+  const planned = before ? plannedJobs(before.columns, before.rows) : null
+  const { jobs, twice } = together(planned ? calledAsInThePlan(read.jobs, planned) : read.jobs)
   if (twice.length > 0) throw new ConfigTableRefused('key_not_unique', { rows: twice.slice(0, NAMED_ROWS) })
   if (jobs.length === 0) throw new ConfigTableRefused(read.jobs.length > 0 ? 'jobs_no_name' : 'no_rows')
-  const plan = before ? filledIn(plannedJobs(before.columns, before.rows), jobs, read.said) : { jobs, fills: false, kept: [], unknown: [] }
+  const plan = planned ? filledIn(planned, jobs, read.said) : { jobs, fills: false, kept: [], unknown: [] }
   if (plan.jobs.length > L.rows) throw new ConfigTableRefused('too_many_rows', { count: plan.jobs.length, max: L.rows })
   if (plan.fills && plan.unknown.length === jobs.length) throw new ConfigTableRefused('jobs_none_known')
 
@@ -368,6 +381,7 @@ export function readJobFile(bytes: Uint8Array, { sheet, fileName, before }: JobF
       fills: plan.fills,
       kept: plan.kept,
       unknownJobs: plan.unknown.length,
+      unknownNames: plan.unknown.slice(0, NAMED_COLUMNS).map((name) => Array.from(name).slice(0, L.jobChars).join('')),
       unread: [...read.unread].sort((a, b) => a - b).slice(0, NAMED_ROWS),
       unreadTotal: read.unread.size,
       passedOver: read.passedOver.slice(0, NAMED_COLUMNS).map((name) => Array.from(name).slice(0, L.columnChars).join('')),

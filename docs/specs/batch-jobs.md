@@ -78,6 +78,9 @@ Schedulers often keep the usual durations somewhere else. Import the plan first.
 only the jobs and, say, their durations: a file that says nothing of the order **adds** to the plan that is there. And when a newer export
 of the scheduler has no durations, those of before stay.
 
+A job that stands in several folders is called by its folder too, `NIGHT/CLOSE`. A table finds it by that name, or by `CLOSE` with
+`NIGHT` in the column `group`. Jobs of the file that the plan does not have are left out, and the page names the first ten.
+
 ## The jobs in their order
 
 Each job stands after those that it waits for. Jobs that wait for each other, or for a file that another one writes, are a **chain**;

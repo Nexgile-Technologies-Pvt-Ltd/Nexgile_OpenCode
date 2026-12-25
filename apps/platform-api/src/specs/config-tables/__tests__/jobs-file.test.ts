@@ -32,7 +32,7 @@ describe('a plan as a table', () => {
   test('60 jobs of a CSV file are the 60 jobs of the plan', () => {
     const { facts, table } = read(planCsv())
     expect(plannedJobs(table.columns, table.rows.map((row) => row.cells))).toEqual(plannedNight())
-    expect(facts).toEqual({ format: 'table', jobs: 60, waits: NIGHT.reduce((n, j) => n + j.waitsForJobs.length + j.waitsForFiles.length, 0), chains: 4, withDuration: 58, withLatestEnd: 6, circles: [], circlesTotal: 0, unknownWaits: 0, fills: false, kept: [], unknownJobs: 0, unread: [], unreadTotal: 0, passedOver: [], passedOverTotal: 0 })
+    expect(facts).toEqual({ format: 'table', jobs: 60, waits: NIGHT.reduce((n, j) => n + j.waitsForJobs.length + j.waitsForFiles.length, 0), chains: 4, withDuration: 58, withLatestEnd: 6, circles: [], circlesTotal: 0, unknownWaits: 0, fills: false, kept: [], unknownJobs: 0, unknownNames: [], unread: [], unreadTotal: 0, passedOver: [], passedOverTotal: 0 })
   })
 
   test('JSON as a list, and jobs by their names, are the same', () => {
@@ -327,12 +327,29 @@ describe('a plan that is imported again', () => {
   test('a file with durations alone fills them in, and leaves the order as it is', () => {
     const { table, facts } = read('job,run time (seconds)\npaybnk,600\nSTATS,120\nNOBODY,5\n', { before })
     const jobs = plannedJobs(table.columns, table.rows.map((row) => row.cells))
-    expect(facts).toMatchObject({ jobs: 60, fills: true, unknownJobs: 1, kept: [] })
+    expect(facts).toMatchObject({ jobs: 60, fills: true, unknownJobs: 1, unknownNames: ['NOBODY'], kept: [] })
     expect(jobs).toEqual(plannedNight(nightWith({ PAYBNK: { minutes: 10 }, STATS: { minutes: 2 } })))
     expect(refusal('job,duration\nX,5\nY,6\n', { before })).toEqual(['jobs_none_known', {}])
     // without a plan it is one: jobs of which nobody knows the order
     expect(read('job,duration\nX,5\nY,6\n').facts).toMatchObject({ jobs: 2, fills: false, chains: 0 })
   })
+})
+
+test('a table finds a job that stands in several folders by its folder', () => {
+  const xml = `<DEFTABLE>
+  <FOLDER FOLDER_NAME="DAY"><JOB JOBNAME="CLOSE"><OUTCOND NAME="D" SIGN="+"/></JOB><JOB JOBNAME="COPY"><INCOND NAME="D"/></JOB></FOLDER>
+  <FOLDER FOLDER_NAME="MONTH"><JOB JOBNAME="CLOSE"><OUTCOND NAME="M" SIGN="+"/></JOB><JOB JOBNAME="INTEREST"><INCOND NAME="M"/></JOB></FOLDER>
+</DEFTABLE>`
+  const before = { columns: JOB_COLUMNS as readonly string[], rows: read(xml).table.rows.map((row) => row.cells) }
+  const minutes = (file: string) => {
+    const { table, facts } = read(file, { before })
+    return [plannedJobs(table.columns, table.rows.map((row) => row.cells)).map((job) => [job.name, job.minutes, job.waitsForJobs.join()]), facts.unknownNames]
+  }
+  expect(minutes('job,folder,duration\nCLOSE,DAY,2\nclose,month,3\nCOPY,DAY,4\nINTEREST,,80\nCLOSE,YEAR,5\n')).toEqual([[
+    ['DAY/CLOSE', 2, ''], ['COPY', 4, 'DAY/CLOSE'], ['MONTH/CLOSE', 3, ''], ['INTEREST', 80, 'MONTH/CLOSE'],
+  ], ['CLOSE']])
+  // without its folder nobody knows which one is meant
+  expect(minutes('job,duration\nCLOSE,2\nCOPY,4\n')[1]).toEqual(['CLOSE'])
 })
 
 test('times and durations as people write them', () => {

@@ -26,7 +26,7 @@ export function JobFacts({ facts }: { facts: CheckedJobs }) {
         {t('specs.configTables.jobs.times', { jobs: formatNumber(facts.jobs), durations: formatNumber(facts.withDuration), ends: formatNumber(facts.withLatestEnd) })}
       </p>
       {facts.fills && notice('fills', t('specs.configTables.jobs.fillsHint'))}
-      {facts.unknownJobs > 0 && notice('unknownJobs', t('specs.configTables.jobs.unknownJobs', { count: facts.unknownJobs, jobs: formatNumber(facts.unknownJobs) }))}
+      {facts.unknownJobs > 0 && notice('unknownJobs', t('specs.configTables.jobs.unknownJobs', { count: facts.unknownJobs, jobs: formatNumber(facts.unknownJobs), names: facts.unknownNames.join(', ') }))}
       {facts.kept.length > 0 && notice('kept', t('specs.configTables.jobs.kept', { columns: formatList(facts.kept) }))}
       {facts.circlesTotal > 0 && notice('circles', <Circles circles={facts.circles} total={facts.circlesTotal} />)}
       {facts.unknownWaits > 0 && notice('unknownWaits', t('specs.configTables.jobs.unknownWaits', { count: facts.unknownWaits, names: formatNumber(facts.unknownWaits) }))}

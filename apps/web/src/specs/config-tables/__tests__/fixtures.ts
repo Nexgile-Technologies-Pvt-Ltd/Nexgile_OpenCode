@@ -100,7 +100,7 @@ export const checkedJobs = (facts: Partial<CheckedJobs> = {}, over: Partial<Chec
     rows: 60,
     columns: ['job', 'after', 'usual_minutes', 'owner'].map((name) => ({ name, filled: 60, found: null, leave: false, mayKeep: true, sample: [] })),
     key: ['job'],
-    jobs: { format: 'control_m_xml', jobs: 60, waits: 71, chains: 3, withDuration: 58, withLatestEnd: 4, circles: [], circlesTotal: 0, unknownWaits: 0, fills: false, kept: [], unknownJobs: 0, unread: [], unreadTotal: 0, passedOver: [], passedOverTotal: 0, ...facts },
+    jobs: { format: 'control_m_xml', jobs: 60, waits: 71, chains: 3, withDuration: 58, withLatestEnd: 4, circles: [], circlesTotal: 0, unknownWaits: 0, fills: false, kept: [], unknownJobs: 0, unknownNames: [], unread: [], unreadTotal: 0, passedOver: [], passedOverTotal: 0, ...facts },
     ...over,
   })
 

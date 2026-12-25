@@ -260,8 +260,9 @@ export const CheckedJobs = z.strictObject({
   fills: z.boolean(),
   /** Columns that the file has nothing for and that stay as they were. */
   kept: z.array(Column).max(L.columns),
-  /** Jobs of a file that fills in, which the plan does not have: they are left out. */
+  /** Jobs of a file that fills in, which the plan does not have: they are left out. `unknownNames`: the first of them. */
   unknownJobs: count,
+  unknownNames: z.array(JobName).max(10).default([]),
   /** The first rows or lines with a time or a duration that does not read, and how many there are. */
   unread: z.array(count).max(10),
   unreadTotal: count,
