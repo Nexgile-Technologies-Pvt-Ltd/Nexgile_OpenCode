@@ -6,6 +6,13 @@ const COMPLAINT = 'workflows/complaint.yaml'
 
 const REFUND_RULE = 'ontology/rules/refund-allowed.yaml'
 const LEAD = 'agents/lead.yaml'
+const CLERK = 'agents/clerk.yaml'
+const LETTERS = 'agents/letters.yaml'
+const FIND_LETTERS = 'ontology/reads/find-letters.yaml'
+/** The letters lie in a document system. */
+const HTTP_LETTERS = 'connection: ledgerly\ncall: { method: GET, path: "/customers/{customerId}/letters" }\n'
+const SEARCHED_LETTERS = 'connection: handbook\ncall: { search: "${input.customerId}", limit: 5 }\n'
+const HANDBOOK = 'connections:\n  handbook: { kind: sharepoint, title: The letters, access: person }\n'
 const SERVICE_POLICY = 'policies/service.cedar'
 const REFUND_POLICY = 'policies/refund.cedar'
 const REFUNDS_UP_TO = `permit (principal, action == Action::"get-invoice", resource);
@@ -321,6 +328,24 @@ forbid (principal in Role::"trainee", action == Action::"get-refund", resource);
     changes: [
       swap(LEAD, 'action:write-note]', 'action:write-note, action:remove-note]'),
       swap('policies/finance.cedar', 'Action::"get-customer", Action::"write-note"], resource);\npermit (principal == Agent::"lead"', 'Action::"get-customer", Action::"write-note"], resource);\npermit (principal == Agent::"lead", action == Action::"remove-note", resource);\npermit (principal == Agent::"lead"'),
+    ],
+  },
+  {
+    code: 'DECISION_NOT_COMPARED', name: 'a-decision-in-free-words', base: 'credit', at: { file: LETTERS, path: 'output' },
+    changes: [
+      swap(LETTERS, `    complaints: { type: integer, minimum: 0, description: "How many letters are complaints." }
+    summary: { type: string, maxLength: 1000 }
+  required: [complaints, summary]`, `    summary: { type: string, maxLength: 1000 }
+  required: [summary]`),
+      swap(FIND_LETTERS, HTTP_LETTERS, SEARCHED_LETTERS), swap('connections.yaml', 'connections:\n', HANDBOOK), swap(FIND_LETTERS, 'object: customer\n', 'use: decide\n'),
+    ],
+  },
+  {
+    code: 'ACTS_ON_DOCUMENTS', name: 'an-agent-that-searches-and-writes', base: 'credit', at: { file: CLERK, path: 'tools[2]' },
+    changes: [
+      swap(CLERK, 'tools: [read:get-customer, action:write-note]', 'tools: [read:get-customer, read:find-letters, action:write-note]'),
+      swap(FIND_LETTERS, HTTP_LETTERS, SEARCHED_LETTERS), swap('connections.yaml', 'connections:\n', HANDBOOK), swap(FIND_LETTERS, 'object: customer\n', ''),
+      swap('policies/finance.cedar', 'permit (principal == Agent::"clerk", action in [', 'permit (principal == Agent::"clerk", action in [Action::"find-letters", '),
     ],
   },
 ]

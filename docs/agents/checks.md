@@ -739,6 +739,50 @@ A helper does not say what it needs to know. The agent that asks it could not gi
 
 <!-- end -->
 
+## Documents
+
+What an agent has read in a document leads to an action only when approved documents say it. Else a person looks first. The rules are in
+[Content for a decision](knowledge.md). Both are warnings, because it can be right that a person looks each time.
+
+<!-- codes: documents -->
+
+### DECISION_NOT_COMPARED
+
+**A warning.** An agent decides by approved documents, and its answer has only free texts. Two free texts can say the same in other words, so nothing is compared, and each action by this answer waits for a person.
+
+`agents/letters.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+   properties:
+-    summary: { type: string, maxLength: 1000 }
+-  required: [summary]
++    complaints: { type: integer, minimum: 0, description: "How many letters are complaints." }
++    summary: { type: string, maxLength: 1000 }
++  required: [complaints, summary]
+ budget: { money: { amount: "0.40", currency: USD } }
+```
+
+- **The check says:** The agent "letters" decides by documents (read:find-letters), and its answer has only free texts. Nobody can say whether a free text agrees with a document.
+- **Repair:** Add a field for what is decided to "output" in line 15 of agents/letters.yaml: a number, an amount, a day, a choice (enum) or yes and no. Or let the read say "use: explain", when a person reads the answer.
+
+### ACTS_ON_DOCUMENTS
+
+**A warning.** An agent searches in documents and does an action itself. Its answer is held to the documents only at its end. An action before that waits for a person every time.
+
+`agents/clerk.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ mode: act
+-tools: [read:get-customer, read:find-letters, action:write-note]
++tools: [read:get-customer, action:write-note]
+ input:
+```
+
+- **The check says:** The agent "clerk" searches in documents ("read:find-letters") and acts itself ("action:write-note"). Its answer is held to the documents only at its end, so what it does before waits for a person.
+- **Repair:** Take "action:write-note" out of "tools" in line 9 of agents/clerk.yaml, and let the next step of the workflow act by the answer of the agent. Or leave it so, when a person shall look each time.
+
+<!-- end -->
+
 ## One file alone
 
 What can stand in each file is in [the package format](package-format.md).

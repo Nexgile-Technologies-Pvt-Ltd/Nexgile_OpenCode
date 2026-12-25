@@ -3,7 +3,7 @@
  * gives a value with the sentence behind it; here is only code: which fields can be compared, whether two values are the same, which source
  * holds more closely, and what people have said before about two that disagree. Pure.
  */
-import { compareDecimals, type DataSchema, type ObjectData } from '@nexgile/agent-spec/schema'
+import { compareDecimals, type DataSchema, isComparable, type ObjectData } from '@nexgile/agent-spec/schema'
 import type { DocumentApproval, Json, JsonObject } from '../contracts/index.ts'
 import { isCloser } from './holds.ts'
 
@@ -32,22 +32,6 @@ export interface ComparedField {
   schema: DataSchema
   /** The answer has to have it. */
   isNeeded: boolean
-}
-
-const FORMATS: ReadonlySet<string | undefined> = new Set(['decimal', 'date', 'date-time', 'time'])
-
-function isComparable(schema: DataSchema): boolean {
-  switch (schema.type) {
-    case 'boolean':
-    case 'integer':
-      return true
-    case 'string':
-      return schema.enum !== undefined || FORMATS.has(schema.format)
-    case 'array':
-      return isComparable(schema.items)
-    default:
-      return false
-  }
 }
 
 /** The fields of an answer that sources are asked for. A free text is not one: two sentences can say the same in other words. */

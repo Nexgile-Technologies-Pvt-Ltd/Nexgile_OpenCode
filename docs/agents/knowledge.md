@@ -112,7 +112,7 @@ An action names the reads on which it rests ([observations](observations.md)). W
 | Was the answer behind it held to approved sources, as [above](#before-an-answer-counts)? | A person decides about the action, with the sentence that nobody has checked these documents. The owner of the action is asked, unless the package names somebody. Several of these cannot be decided at once |
 | Is each page still what was read? Right before the write, the gateway asks the document system for its version, as the person or the account that has read it, and the area for its approval | The action is refused with `data_changed`, and nothing is written. The same when the reader may not read the page any more. When the document system or the area does not answer at the moment, the action is refused with `unavailable` and can be tried again |
 
-So an action waits for a person after each of these: a read with `explain`, an answer of free text only, and an agent that searches and acts in the same step, because its answer is compared only at its end. Let the agent decide, and let the next step of the workflow act.
+So an action waits for a person after each of these: a read with `explain`, an answer of free text only, and an agent that searches and acts in the same step, because its answer is compared only at its end. Let the agent decide, and let the next step of the workflow act. The [check of a package](checks.md#documents) says before the release when an agent does it another way.
 
 After the yes of a person, the pages are looked at once more. A new version that came meanwhile stops the action. For a page that was read with `explain`, only its version counts, because nobody has approved it.
 

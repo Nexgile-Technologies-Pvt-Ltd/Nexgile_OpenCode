@@ -10,6 +10,7 @@
 export * from './actions.ts'
 export * from './agents.ts'
 export * from './calls.ts'
+export * from './comparable.ts'
 export * from './data.ts'
 export * from './data-check.ts'
 export * from './entry.ts'

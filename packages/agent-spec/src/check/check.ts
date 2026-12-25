@@ -3,6 +3,7 @@ import { checkExpressions } from '../places/index.ts'
 import type { CedarEngine } from '../policy/index.ts'
 import { CODES } from './codes.ts'
 import { Conditions } from './conditions.ts'
+import { checkDocuments } from './documents.ts'
 import { Consequences, fixOf } from './expressions.ts'
 import { HERE, type Finding, type Found } from './finding.ts'
 import { Known } from './known.ts'
@@ -67,6 +68,7 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
   writes.checkKeys()
   checkTables(known, add)
   checkTeams(known, add)
+  checkDocuments(known, add)
   checkRights(known, cedar, add)
   checkSecrets(files, known, add)
 

@@ -6,7 +6,7 @@
  */
 
 export type Severity = 'error' | 'warning'
-export type CodeGroup = 'order' | 'names' | 'safety' | 'rights' | 'tables' | 'teams'
+export type CodeGroup = 'order' | 'names' | 'safety' | 'rights' | 'tables' | 'teams' | 'documents'
 
 export interface CodeInfo {
   group: CodeGroup
@@ -24,6 +24,7 @@ export const CODE_GROUPS: Readonly<Record<CodeGroup, { title: string; about: str
   rights: { title: 'Rights and policies', about: 'What the Runtime would refuse, said before the release.' },
   tables: { title: 'Decision tables', about: 'What the rows of a rule forget together. A rule with several inputs is seldom complete at the first try, and a run finds out only when such a case comes.' },
   teams: { title: 'Teams of agents', about: 'An agent that asks others can never give them more than it has itself, and only one of them changes an object at a time.' },
+  documents: { title: 'Documents', about: 'What an agent has read in a document leads to an action only when approved documents say it. Else a person looks first.' },
 }
 
 const codes = <Code extends string>(all: Readonly<Record<Code, CodeInfo>>) => all
@@ -228,6 +229,17 @@ export const CODES = codes({
     group: 'teams', severity: 'warning',
     says: 'An agent hands an object over, or holds a tool for its helpers, and no helper uses it.',
     why: 'Who reads the file takes the team for more dangerous than it is, and the next helper gets the right without a decision.',
+  },
+
+  DECISION_NOT_COMPARED: {
+    group: 'documents', severity: 'warning',
+    says: 'An agent decides by approved documents, and its answer has only free texts.',
+    why: 'Two free texts can say the same in other words, so nothing is compared, and each action by this answer waits for a person.',
+  },
+  ACTS_ON_DOCUMENTS: {
+    group: 'documents', severity: 'warning',
+    says: 'An agent searches in documents and does an action itself.',
+    why: 'Its answer is held to the documents only at its end. An action before that waits for a person every time.',
   },
 })
 export type CheckCode = keyof typeof CODES
