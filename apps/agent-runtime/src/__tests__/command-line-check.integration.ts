@@ -85,13 +85,16 @@ test('a change by hand makes a draft again, and what was changed while the check
   const admin = new SQL(database.url, { max: 1 })
   try {
     await admin.unsafe('begin; lock table public.warehouses in access exclusive mode')
-    const running = check(...STOCKLY, '--entry', path, '--entry', 'object/product')
+    const results = join(command.folder, '../meanwhile.json')
+    const running = check(...STOCKLY, '--entry', path, '--entry', 'object/product', '--results', results)
     const waits = async () => (await admin`select count(*)::int as n from pg_locks l join pg_class c on c.oid = l.relation where c.relname = 'warehouses' and not l.granted`) as { n: number }[]
     while ((await waits())[0]!.n === 0) await Bun.sleep(20)
     writeFileSync(file, mine.replace('Halls', 'Our halls'))
     await admin.unsafe('commit')
     expect((await running).error).toContain('1 entry checked: 1 passed, 0 failed, 0 not known.\n1 entry was changed meanwhile. Check it again.\n')
     expect(command.files()[path]).toContain('title: Our halls # Mia\n')
+    // and Studio does not hear of it either
+    expect((JSON.parse(readFileSync(results, 'utf8')) as { entries: { id: string }[] }).entries.map(({ id }) => id)).toEqual(['product'])
 
     await admin.unsafe('begin; lock table public.warehouses in access exclusive mode')
     const other = check(...STOCKLY, '--entry', path)
