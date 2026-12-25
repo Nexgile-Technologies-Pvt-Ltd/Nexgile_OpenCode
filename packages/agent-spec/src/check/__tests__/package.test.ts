@@ -117,6 +117,11 @@ deadline: 1d
     expect(result.ok).toBe(false)
     // the first 200 of the order, and not any 200
     expect(new Set(result.findings.map(({ file }) => file))).toEqual(new Set(['workflows/many-0.yaml']))
+    // an editor asks for more, and the counts stay the same
+    const more = checkPackage(files, { most: 1_000 })
+    expect(more.findings).toHaveLength(1_000)
+    expect(more.findings.slice(0, MOST_FINDINGS)).toEqual(result.findings)
+    expect([more.rest, more.errors, more.warnings]).toEqual([result.rest - 800, result.errors, result.warnings])
   })
 
   test('it is sorted by file and line, and the order of the files does not matter', () => {

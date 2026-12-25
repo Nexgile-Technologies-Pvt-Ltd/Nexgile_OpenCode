@@ -14,7 +14,7 @@ import { arrange } from './arrange'
 import { searchText, titlesOf, type Context } from './facts'
 import { Findings } from './Findings'
 import { ListView } from './ListView'
-import { pictureOf, type Finding, type PictureStep, type StepMarks } from './picture'
+import { nameOfStep, pictureOf, type Finding, type PictureStep, type StepMarks } from './picture'
 import { PictureView } from './PictureView'
 import { StepDetails } from './StepDetails'
 import { findSteps, fitZoom, nextZoom, pixel, startZoom, ZOOMS } from './view-model'
@@ -84,7 +84,6 @@ export function WorkflowCanvas({ files, model, path, findings, step: wanted, onS
     const same = picture.steps.filter(({ id }) => id === wanted)
     return (same.length === 1 ? same[0] : picture.steps.find(({ key }) => key === wanted)) ?? null
   }, [picture, wanted])
-  const nameOf = useCallback((step: PictureStep) => (step.id && picture.steps.filter(({ id }) => id === step.id).length === 1 ? step.id : step.key), [picture])
 
   const root = useRef<HTMLDivElement>(null)
   const [active, setActive] = useState<string | null>(null)
@@ -104,8 +103,8 @@ export function WorkflowCanvas({ files, model, path, findings, step: wanted, onS
     if (!step) return
     setActive(key)
     pressed.current = true
-    onStep(key === openKey ? null : nameOf(step))
-  }, [picture, nameOf, onStep, openKey])
+    onStep(key === openKey ? null : nameOfStep(picture, step))
+  }, [picture, onStep, openKey])
   const onFinding = (key: string) => {
     if (key !== openKey) onOpen(key)
     else show(key)

@@ -1,14 +1,18 @@
 /** What the check of a package found: folded in, and each entry leads to its step in the workflow that is shown. */
 import { useTranslation } from 'react-i18next'
+import { PlaceInCode } from './in-code'
 import { isError, type Finding, type Picture } from './picture'
 
-export function FindingLine({ finding }: { finding: Finding }) {
+/** `leadsToCode`: the place is a link where the page offers it (`InCode`). Not inside a button. */
+export function FindingLine({ finding, leadsToCode = false }: { finding: Finding; leadsToCode?: boolean }) {
   const { t } = useTranslation()
+  const { file, line } = finding
+  const place = leadsToCode ? <PlaceInCode file={file} line={line} /> : line === undefined ? file : t('studio.canvas.place', { file, line })
   return (
     <>
       <span dir="auto" className="block wrap-anywhere">{finding.message}</span>
       {finding.fix && <span dir="auto" className="block wrap-anywhere text-secondary">{finding.fix}</span>}
-      {finding.file && <span dir="ltr" className="block font-mono text-label-sm wrap-anywhere text-secondary">{finding.line === undefined ? finding.file : t('studio.canvas.place', { file: finding.file, line: finding.line })}</span>}
+      {file && <span dir="ltr" className="block font-mono text-label-sm wrap-anywhere text-secondary">{place}</span>}
     </>
   )
 }
@@ -46,7 +50,7 @@ function FoldedFindings({ findings, areWarnings = false, picture, onOpen }: Find
             <li key={index} className="min-w-0">
               {step && onOpen
                 ? <button type="button" onClick={() => onOpen(step.key)} className="max-w-full rounded-sm text-start hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-inset" data-finding-step={step.id}><FindingLine finding={finding} /></button>
-                : <FindingLine finding={finding} />}
+                : <FindingLine finding={finding} leadsToCode />}
             </li>
           )
         })}

@@ -10,6 +10,7 @@ import { navigateShell, useShellSearch } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
 import { studioProjectPath } from '../paths'
 import type { ProjectViewProps } from '../project/views'
+import { InCode } from './in-code'
 import { workflowsOf } from './picture'
 import { Findings } from './Findings'
 import { WorkflowCanvas } from './WorkflowCanvas'
@@ -27,6 +28,7 @@ export default function WorkflowsView({ project, files, read, findings, mayEdit 
     navigateShell(studioProjectPath(org.slug, project.id, 'picture', { workflow, step }), { replace: true })
   }, [org.slug, project.id])
   const onStep = useCallback((step: string | null) => go(shownId, step), [go, shownId])
+  const hrefOfLine = useCallback((file: string, line?: number) => studioProjectPath(org.slug, project.id, 'code', { file, line: line === undefined ? null : String(line) }), [org.slug, project.id])
 
   if (!shown) {
     return (
@@ -34,20 +36,22 @@ export default function WorkflowsView({ project, files, read, findings, mayEdit 
         <h2 className="text-label-lg font-semibold">{t('studio.canvas.noWorkflowTitle')}</h2>
         <p className="max-w-md text-label text-secondary">{t('studio.canvas.noWorkflow')}</p>
         {mayEdit && <ShellLink href={studioProjectPath(org.slug, project.id, 'assistant')} className={`${PRIMARY_BUTTON_CLASS} my-1 no-underline`} data-to-assistant="">{t('studio.canvas.toAssistant')}</ShellLink>}
-        <Findings findings={findings} />
+        <InCode hrefOf={hrefOfLine}><Findings findings={findings} /></InCode>
       </div>
     )
   }
   return (
-    <WorkflowCanvas key={shown.id} files={files} model={read.package.model} path={shown.path} findings={findings} step={query.get('step')} onStep={onStep}>
-      {workflows.length > 1 && (
-        <div className="flex min-w-0 items-center gap-2">
-          <label htmlFor={choice} className="shrink-0 text-label-sm font-medium">{t('studio.canvas.workflow')}</label>
-          <select id={choice} value={shown.id} onChange={(event) => go(event.target.value, null)} className="h-8 max-w-64 min-w-0 truncate rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent" data-choose-workflow="">
-            {workflows.map(({ id, title }) => <option key={id} value={id}>{title}</option>)}
-          </select>
-        </div>
-      )}
-    </WorkflowCanvas>
+    <InCode hrefOf={hrefOfLine}>
+      <WorkflowCanvas key={shown.id} files={files} model={read.package.model} path={shown.path} findings={findings} step={query.get('step')} onStep={onStep}>
+        {workflows.length > 1 && (
+          <div className="flex min-w-0 items-center gap-2">
+            <label htmlFor={choice} className="shrink-0 text-label-sm font-medium">{t('studio.canvas.workflow')}</label>
+            <select id={choice} value={shown.id} onChange={(event) => go(event.target.value, null)} className="h-8 max-w-64 min-w-0 truncate rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent" data-choose-workflow="">
+              {workflows.map(({ id, title }) => <option key={id} value={id}>{title}</option>)}
+            </select>
+          </div>
+        )}
+      </WorkflowCanvas>
+    </InCode>
   )
 }

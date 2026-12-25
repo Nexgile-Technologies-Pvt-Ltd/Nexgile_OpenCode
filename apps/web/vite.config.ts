@@ -106,8 +106,14 @@ export default defineConfig(({ command }): UserConfig => ({
     // reloading the page in the middle of it. The separator is used only by the Shortcuts page,
     // which the scan does not reach. The terminal's xterm modules load with the lazily loaded terminal panel
     // (WEB-08): found only when it first opens, they reloaded the page and closed the panel again. So do the two
-    // that check an API contract (DSI-1), which its page loads when it first opens.
-    include: ['react', 'react-dom', 'jotai', 'pdfjs-dist', '@radix-ui/react-separator', '@xterm/xterm', '@xterm/addon-fit', '@xterm/addon-unicode11', '@xterm/addon-web-links', '@cfworker/json-schema', '@readme/openapi-schemas'],
+    // that check an API contract (DSI-1), which its page loads when it first opens, and the text editor of Studio (STU-6).
+    include: [
+      '@codemirror/autocomplete', '@codemirror/commands', '@codemirror/lang-yaml', '@codemirror/language', '@codemirror/lint', '@codemirror/search',
+      '@codemirror/state', '@codemirror/view', '@lezer/highlight', '@lezer/markdown',
+      'react', 'react-dom', 'jotai', 'pdfjs-dist', '@radix-ui/react-separator', '@xterm/xterm', '@xterm/addon-fit', '@xterm/addon-unicode11', '@xterm/addon-web-links', '@cfworker/json-schema', '@readme/openapi-schemas',
+    ],
+    // It finds its 4 MB beside itself, and only a worker loads it (STU-6)
+    exclude: ['@cedar-policy/cedar-wasm'],
     esbuildOptions: {
       supported: { 'top-level-await': true },
       target: 'esnext',

@@ -14,13 +14,13 @@ import { checkSecrets } from './secrets.ts'
 import { checkTeams } from './teams.ts'
 import { Writes } from './writes.ts'
 
-/** The most findings in one answer. Nobody reads more, and most of them come from a few mistakes. */
+/** The most findings in one answer, unless somebody asks for more. Nobody reads more, and most of them come from a few mistakes. */
 export const MOST_FINDINGS = 200
 
 export interface PackageCheck {
   /** True when nothing is an error. Only then can a package become a release. */
   ok: boolean
-  /** Sorted by file and line. At most 200: `rest` says how many more there are. */
+  /** Sorted by file and line. At most 200, or `most`: `rest` says how many more there are. */
   findings: Finding[]
   rest: number
   /** All of them, with those that are not shown. */
@@ -33,8 +33,9 @@ export interface PackageCheck {
  * a file holds, and the same files always give the same answer. Takes the files, or what `readPackage` made of them.
  *
  * Without `cedar` it reads only the head of each policy: a wrong field in a condition is then not found, and `ok` does not speak of it.
+ * An editor asks for `most`, because the file that is open can be the last one in the list.
  */
-export function checkPackage(source: PackageFiles | ReadResult, { cedar = null }: { cedar?: CedarEngine | null } = {}): PackageCheck {
+export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, most = MOST_FINDINGS }: { cedar?: CedarEngine | null; most?: number } = {}): PackageCheck {
   const read = 'problems' in source ? source : readPackage(source)
   const { files } = read.package
   const { findings, pkg, broken } = readingOf(read.package, read.problems)
@@ -69,7 +70,7 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null }
 
   const sorted = inOrder(findings)
   const errors = sorted.filter(({ severity }) => severity === 'error').length
-  return { ok: errors === 0, findings: sorted.slice(0, MOST_FINDINGS), rest: Math.max(0, sorted.length - MOST_FINDINGS), errors, warnings: sorted.length - errors }
+  return { ok: errors === 0, findings: sorted.slice(0, most), rest: Math.max(0, sorted.length - most), errors, warnings: sorted.length - errors }
 }
 
 const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)

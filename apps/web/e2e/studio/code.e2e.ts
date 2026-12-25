@@ -15,8 +15,9 @@ import { expect, signInAs, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
-import { example, makeProject, projectPath, type TextFile } from './support/projects.ts'
-import { closeStudio, expectNoSidewaysScroll, openStudio, type StudioOrg } from './support/studio.ts'
+import { bar, codePath, colleagueSaves, cursorBehind, filesOf, REFUND, saved, text } from './support/code.ts'
+import { example, makeProject, projectPath } from './support/projects.ts'
+import { closeStudio, expectNoSidewaysScroll, openStudio } from './support/studio.ts'
 
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
@@ -27,29 +28,7 @@ test.afterEach(async ({ page, org }) => {
   await closeStudio(page.request, org)
 })
 
-const REFUND = 'workflows/refund.yaml'
-const codePath = (org: StudioOrg, project: { id: string }, file?: string, line?: number) =>
-  `${projectPath(org, project).split('?')[0]}/code${file ? `?${new URLSearchParams({ file, ...(line && { line: String(line) }) })}` : ''}`
-const text = (page: Page, file: string) => page.locator(`[data-code-text="${file}"]`)
-const bar = (page: Page) => page.locator('[data-save-bar]')
-const saved = (page: Page, version: number) => expect(page.locator(`[data-code-saved="${version}"]`)).toBeVisible()
 const leave = (page: Page) => page.locator('[data-settings-dialog="leave-code"]')
-const filesOf = async (page: Page, org: StudioOrg, project: { id: string }): Promise<{ version: number; files: Map<string, string> }> => {
-  const client = platformClient(page.request)
-  const params = { orgId: org.id, projectId: project.id }
-  const { version } = await client.call('studio.projects.get', { params })
-  const { files } = await client.call('studio.versions.package', { params: { ...params, version } })
-  return { version, files: new Map(files.map(({ path, content }) => [path, content])) }
-}
-const colleagueSaves = async (page: Page, org: StudioOrg, project: { id: string }, base: number, files: TextFile[]) =>
-  platformClient(page.request).call('studio.versions.save', { params: { orgId: org.id, projectId: project.id }, body: { base, files, message: 'From another window' } })
-
-/** Puts the cursor behind the first `words` of the open file. */
-async function cursorBehind(page: Page, file: string, words: string): Promise<void> {
-  const line = text(page, file).locator('.cm-line', { hasText: words }).first()
-  await line.click()
-  await page.keyboard.press('End')
-}
 
 /** Loads the page again although the browser asks. The answer is the kind of question. */
 async function reloadAnyway(page: Page): Promise<string | null> {

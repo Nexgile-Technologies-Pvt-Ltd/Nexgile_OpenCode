@@ -1,0 +1,30 @@
+/**
+ * The way from the picture to the text of a file (STU-6, "Show in code"). Only a page that shows the files as they are now offers it: in a
+ * comparison of two versions, or in a draft of the assistant, a line of the file may be another one.
+ */
+import { createContext, useContext, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import { ShellLink } from '../../shell/ShellLink'
+import { LINK } from '../changes/parts'
+
+type HrefOfLine = (file: string, line?: number) => string
+const InCodeContext = createContext<HrefOfLine | null>(null)
+
+export function InCode({ hrefOf, children }: { hrefOf: HrefOfLine; children: ReactNode }) {
+  return <InCodeContext.Provider value={hrefOf}>{children}</InCodeContext.Provider>
+}
+
+/** Says where something is. With a way to the code, the words are the link to it. */
+export function PlaceInCode({ file, line }: { file: string; line?: number }) {
+  const { t } = useTranslation()
+  const hrefOf = useContext(InCodeContext)
+  const words = line === undefined ? file : t('studio.canvas.place', { file, line })
+  return hrefOf ? <ShellLink href={hrefOf(file, line)} className="text-accent underline-offset-2 hover:underline" data-in-code={file}>{words}</ShellLink> : words
+}
+
+export function ShowInCode({ file, line }: { file: string; line: number }) {
+  const { t } = useTranslation()
+  const hrefOf = useContext(InCodeContext)
+  if (!hrefOf) return null
+  return <ShellLink href={hrefOf(file, line)} aria-label={t('studio.canvas.showInCodeOf', { file, line })} className={`shrink-0 ${LINK}`} data-show-in-code={file}>{t('studio.canvas.showInCode')}</ShellLink>
+}

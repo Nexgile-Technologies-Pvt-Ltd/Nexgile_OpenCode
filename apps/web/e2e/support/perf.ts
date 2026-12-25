@@ -37,10 +37,10 @@ export function percentile(samples: readonly number[], p: number): number {
  * Keystroke-to-paint latency in a text box (the desktop's `keystrokeToPaintP95`): for each typed key, the time from
  * its keydown to the first animation frame after the box's text changed. The desktop watches its contenteditable
  * composer with a MutationObserver; the web's boxes are textareas too, so this listens for `input`, which both fire.
- * Returns the 95th percentile in ms.
+ * Returns the 95th percentile in ms. `place` is where in a large box the person clicks before they type.
  */
-export async function keystrokeToPaintP95(box: Locator, text: string): Promise<number> {
-  await box.click()
+export async function keystrokeToPaintP95(box: Locator, text: string, place: Locator = box): Promise<number> {
+  await place.click()
   await box.evaluate((target) => {
     const samples: number[] = []
     let pending: number | null = null

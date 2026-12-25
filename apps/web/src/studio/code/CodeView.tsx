@@ -4,7 +4,7 @@
  *
  * Nobody loses what they wrote: leaving the page asks first, and what is not saved stays in this browser (`code-store.ts`).
  */
-import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent, type MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { STUDIO_PROJECT_LIMITS } from '@nexgile/platform-client'
 import { formatDateTime } from '../../format'
@@ -27,7 +27,11 @@ import { CodeStore, textOf, type CodeSnapshot } from './code-store'
 import { Editor, type EditorHandle } from './Editor'
 import { groupsOf } from './file-groups'
 import { FileChoice, FileList } from './FileList'
+import { FindingsPanel } from './FindingsPanel'
 import { draftKeeper, type DraftKeeper, type KeptDraft } from './kept-drafts'
+import { secretsToSave, type SecretLine } from './secrets'
+import { stepAtLine, workflowIn } from './step-at-line'
+import { useCheck } from './use-check'
 
 /** Tab moves on instead of indenting: a choice of the person for this browser. */
 const TAB_KEY = 'nexgile.studio.codeTabMovesOn'
@@ -45,6 +49,13 @@ function keepTabMoves(moves: boolean): void {
     // A browser that keeps nothing: the choice holds until the page is left
   }
 }
+
+/** A save waits this long for the check, which looks for keys and passwords. */
+const WAIT_FOR_CHECK_MS = 3_000
+const within = <T,>(promise: Promise<T>, ms: number): Promise<T | null> => new Promise((resolve) => {
+  const timer = setTimeout(() => resolve(null), ms)
+  void promise.then((value) => { clearTimeout(timer); resolve(value) })
+})
 
 const LINE = 'flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-border px-3 py-2 text-label-sm sm:px-4'
 
@@ -93,7 +104,33 @@ function Refused({ code, versionsPath, onOpen }: { code: CodeSnapshot; versionsP
   return problem.silent ? null : <div className={LINE} data-studio-problem={problem.key}><RequestError problem={problem} /></div>
 }
 
-export default function CodeView({ project, version, files, mayEdit, onReload, client = platform, keeper }: ProjectViewProps & { client?: StudioClient; keeper?: DraftKeeper }) {
+/** The most lines that the question names. */
+const MOST_NAMED = 10
+
+/** A key or a password is about to be kept for good. */
+function SecretsDialog({ places, isSaving, onClose, onShow, onSave }: { places: readonly SecretLine[]; isSaving: boolean; onClose(): void; onShow(): void; onSave(): void }) {
+  const { t } = useTranslation()
+  return (
+    <SettingsDialog
+      name="save-secrets" title={t('studio.code.secrets.title')} busy={isSaving} onClose={onClose} onSubmit={onShow}
+      description={<p>{t('studio.code.secrets.about', { count: places.length })}</p>}
+      actions={
+        <>
+          <SecondaryButton onClick={onClose} disabled={isSaving}>{t('studio.code.secrets.notNow')}</SecondaryButton>
+          <SecondaryButton onClick={onSave} disabled={isSaving} data-save-secrets="">{t('studio.code.secrets.saveAnyway')}</SecondaryButton>
+          <PrimaryButton type="submit" disabled={isSaving}>{t('studio.code.secrets.show')}</PrimaryButton>
+        </>
+      }
+    >
+      <ul role="list" dir="ltr" className="flex min-w-0 flex-col gap-1 font-mono text-label-sm wrap-anywhere">
+        {places.slice(0, MOST_NAMED).map(({ file, line }) => <li key={`${file}:${line}`} data-secret-line={line}>{t('studio.canvas.place', { file, line })}</li>)}
+        {places.length > MOST_NAMED && <li>{t('studio.code.findings.more', { count: places.length - MOST_NAMED })}</li>}
+      </ul>
+    </SettingsDialog>
+  )
+}
+
+export default function CodeView({ project, version, files, findings, mayEdit, onReload, client = platform, keeper }: ProjectViewProps & { client?: StudioClient; keeper?: DraftKeeper }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const userId = useKnownSession().session?.user.id ?? ''
@@ -148,6 +185,20 @@ export default function CodeView({ project, version, files, mayEdit, onReload, c
   const show = useCallback((file: string) => {
     navigateShell(hrefOf(file), { replace: true })
   }, [hrefOf])
+
+  // --- Findings --------------------------------------------------------------------------------------------------------------------------
+
+  const { checked, findingsOf, again } = useCheck(code.files, findings)
+  const toRepair = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const { file, severity } of checked.findings) if (severity === 'error') counts.set(file, (counts.get(file) ?? 0) + 1)
+    return counts
+  }, [checked.findings])
+  const ofFile = useMemo(() => {
+    const read = path === null ? undefined : textOf(checked.files, path)
+    return read === undefined ? null : { text: read, found: checked.findings.filter(({ file }) => file === path) }
+  }, [checked, path])
+
   const lineOfAddress = Number(query.get('line'))
   useEffect(() => {
     if (lineOfAddress > 0) editor.current?.goTo(lineOfAddress)
@@ -167,20 +218,44 @@ export default function CodeView({ project, version, files, mayEdit, onReload, c
   const [message, setMessage] = useState('')
   const bar = useRef<HTMLFormElement>(null)
   const told = useRef<HTMLParagraphElement>(null)
-  const save = useCallback(async (): Promise<boolean> => {
-    editor.current?.flush()
-    const isOnBar = bar.current?.contains(document.activeElement) ?? false
+  /** `after` is what the person wanted to do once the version is made. */
+  const saveNow = useCallback(async (after?: () => void) => {
     const isSaved = await store.save(message.trim())
     if (isSaved) {
       setMessage('')
       // The bar goes with the last change, and the focus must not go with it
-      if (isOnBar) told.current?.focus()
+      const { activeElement } = document
+      if (activeElement === document.body || bar.current?.contains(activeElement)) told.current?.focus()
     }
     // The page finds out what became of the project, for example that somebody deleted it
     const status = statusOf(store.getSnapshot().refused)
     if (isSaved || status === 404 || status === 403) void onReload()
-    return isSaved
+    if (isSaved) after?.()
   }, [store, message, onReload])
+
+  const [secrets, setSecrets] = useState<{ places: SecretLine[]; after?: () => void } | null>(null)
+  const [isLooking, setIsLooking] = useState(false)
+  const looking = useRef(false)
+  /** Asks first when a key or a password is about to be saved. */
+  const save = useCallback(async (after?: () => void) => {
+    if (looking.current) return
+    looking.current = true
+    setIsLooking(true)
+    let places: SecretLine[]
+    let looked: CodeSnapshot
+    do {
+      editor.current?.flush()
+      looked = store.getSnapshot()
+      places = secretsToSave(looked, looked.changes.size === 0 ? [] : await within(findingsOf(looked.files), WAIT_FOR_CHECK_MS))
+      // Written further meanwhile: what is saved is what was looked at
+      editor.current?.flush()
+    } while (store.getSnapshot().files !== looked.files)
+    looking.current = false
+    setIsLooking(false)
+    if (places.length > 0) setSecrets({ places, after })
+    else await saveNow(after)
+  }, [store, findingsOf, saveNow])
+  const isSaving = code.saving || isLooking
   const onKeyDown = (event: KeyboardEvent) => {
     // The second one is the same key on a keyboard with other letters
     const isSave = (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && (event.key.toLowerCase() === 's' || (event.code === 'KeyS' && event.key > '\x7f'))
@@ -202,8 +277,9 @@ export default function CodeView({ project, version, files, mayEdit, onReload, c
   const [leave, setLeave] = useState<{ go(): void; signsOut: boolean } | null>(null)
   useEffect(() => (isChanged ? guardLeaving((go, signsOut) => setLeave({ go, signsOut })) : undefined), [isChanged])
   const saveAndLeave = async () => {
-    if (await save()) leave?.go()
-    else setLeave(null)
+    await save(leave?.go)
+    // Still here: a question is open, or the page says why nothing was saved
+    setLeave(null)
   }
 
   // --- The page --------------------------------------------------------------------------------------------------------------------------
@@ -213,6 +289,14 @@ export default function CodeView({ project, version, files, mayEdit, onReload, c
   const keys = useRef<HTMLInputElement>(null)
   const versionsPath = (from: number, to: number) => studioProjectPath(org.slug, project.id, 'versions', { from: String(from), to: String(to) })
   const { saved } = code
+  const workflow = path === null || !base.files.has(path) ? null : workflowIn(path)
+  const pictureOf = (step?: string | null) => studioProjectPath(org.slug, project.id, 'picture', { workflow, step })
+  const toPicture = (event: MouseEvent) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    event.preventDefault()
+    editor.current?.flush()
+    navigateShell(pictureOf(stepAtLine(store.getSnapshot().files, path!, place.line)))
+  }
   return (
     <div className="flex min-w-0 flex-1 flex-col min-[50rem]:min-h-0" onKeyDown={onKeyDown} data-studio-code={base.version} data-ready="">
       <div role="status" className="min-w-0 empty:hidden">
@@ -239,19 +323,20 @@ export default function CodeView({ project, version, files, mayEdit, onReload, c
       {groups.length === 0 && <p className="px-4 py-12 text-center text-label text-secondary" data-no-files="">{t('studio.code.noFiles')}</p>}
       {groups.length > 0 && (
         <div className="flex min-w-0 flex-1 flex-col min-[50rem]:min-h-0 min-[50rem]:flex-row">
-          {hasRoom ? <FileList groups={groups} open={path} hrefOf={hrefOf} onOpen={show} /> : <FileChoice groups={groups} open={path} onOpen={show} />}
+          {hasRoom ? <FileList groups={groups} toRepair={toRepair} open={path} hrefOf={hrefOf} onOpen={show} /> : <FileChoice groups={groups} toRepair={toRepair} open={path} onOpen={show} />}
           <section aria-labelledby={`${id}-file`} className="flex min-w-0 flex-1 flex-col min-[50rem]:min-h-0">
             <header className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 border-b border-border bg-background px-3 py-1.5 sm:px-4">
               <h2 id={`${id}-file`} dir="ltr" className="min-w-0 flex-1 font-mono text-label-sm font-medium wrap-anywhere">{path}</h2>
               {mark && <span className="text-label-sm text-secondary" data-file-mark={mark}>{t(`studio.code.mark.${mark}`)}</span>}
-              {mark && mark !== 'new' && mayEdit && <button type="button" onClick={takeBack} disabled={code.saving} className={`${LINK} rounded-sm ${FOCUS}`} data-take-back="">{t('studio.code.takeBack')}</button>}
+              {mark && mark !== 'new' && mayEdit && <button type="button" onClick={takeBack} disabled={isSaving} className={`${LINK} rounded-sm ${FOCUS}`} data-take-back="">{t('studio.code.takeBack')}</button>}
+              {workflow !== null && <ShellLink href={pictureOf()} onClick={toPicture} className={LINK} data-show-in-picture="">{t('studio.code.showInPicture')}</ShellLink>}
             </header>
             {text === undefined
               ? <p className="p-4 text-label text-secondary" data-no-file="">{t(mark === 'deleted' ? 'studio.code.isDeleted' : 'studio.code.notHere', { file: path, version: base.version })}</p>
               : (
                   <div className="flex min-h-0 min-w-0 flex-1 flex-col max-[49.99rem]:h-[70dvh] max-[49.99rem]:flex-none">
                     <Editor
-                      ref={editor} path={path!} text={text} readOnly={!mayEdit} label={t('studio.code.textOf', { file: path })} describedBy={`${id}-keys`} tabMovesOn={moves}
+                      ref={editor} path={path!} text={text} readOnly={!mayEdit} label={t('studio.code.textOf', { file: path })} describedBy={`${id}-keys`} findings={ofFile} tabMovesOn={moves}
                       onText={onText} onLeave={() => keys.current?.focus()} onPlace={setPlace}
                     />
                     <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 border-t border-border bg-navigator px-3 py-1 text-label-sm text-secondary sm:px-4">
@@ -267,6 +352,7 @@ export default function CodeView({ project, version, files, mayEdit, onReload, c
           </section>
         </div>
       )}
+      {groups.length > 0 && <FindingsPanel checked={checked} isChecking={checked.files !== code.files} path={path} line={place.line} onOpen={open} onAgain={again} />}
       {isChanged && mayEdit && (
         <form ref={bar} onSubmit={(event: FormEvent) => { event.preventDefault(); void save() }} aria-label={t('studio.code.saveBar')} className="sticky bottom-0 z-[var(--z-sticky)] flex min-w-0 flex-wrap items-end gap-x-3 gap-y-2 border-t border-border bg-background px-3 py-2 sm:px-4" data-save-bar={changes.size}>
           <p role="status" className="self-center text-label-sm font-medium">{t('studio.code.unsaved', { count: changes.size })}</p>
@@ -274,20 +360,27 @@ export default function CodeView({ project, version, files, mayEdit, onReload, c
             <label htmlFor={`${id}-message`} className="shrink-0 text-label-sm text-secondary">{t('studio.code.message')}</label>
             <input id={`${id}-message`} dir="auto" value={message} maxLength={STUDIO_PROJECT_LIMITS.message} onChange={(event) => setMessage(event.target.value)} autoComplete="off" className={`h-8 w-full min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm ${FOCUS}`} />
           </div>
-          <PrimaryButton type="submit" disabled={code.saving} data-save-code="">{t(code.saving ? 'studio.code.saving' : 'studio.code.save')}</PrimaryButton>
+          <PrimaryButton type="submit" disabled={isSaving} data-save-code="">{t(isSaving ? 'studio.code.saving' : 'studio.code.save')}</PrimaryButton>
         </form>
       )}
       {leave && (
         <SettingsDialog
-          name="leave-code" title={t('studio.code.leave.title')} busy={code.saving} onClose={() => setLeave(null)} onSubmit={() => void saveAndLeave()}
+          name="leave-code" title={t('studio.code.leave.title')} busy={isSaving} onClose={() => setLeave(null)} onSubmit={() => void saveAndLeave()}
           description={<p>{t(leave.signsOut ? 'studio.code.leave.signsOut' : code.keeps ? 'studio.code.leave.about' : 'studio.code.leave.notKept', { count: changes.size })}</p>}
           actions={
             <>
-              <SecondaryButton onClick={() => setLeave(null)} disabled={code.saving}>{t('studio.code.leave.stay')}</SecondaryButton>
-              <SecondaryButton onClick={leave.go} disabled={code.saving}>{t('studio.code.leave.go')}</SecondaryButton>
-              <PrimaryButton type="submit" disabled={code.saving}>{t(code.saving ? 'studio.code.saving' : 'studio.code.leave.save')}</PrimaryButton>
+              <SecondaryButton onClick={() => setLeave(null)} disabled={isSaving}>{t('studio.code.leave.stay')}</SecondaryButton>
+              <SecondaryButton onClick={leave.go} disabled={isSaving}>{t('studio.code.leave.go')}</SecondaryButton>
+              <PrimaryButton type="submit" disabled={isSaving}>{t(isSaving ? 'studio.code.saving' : 'studio.code.leave.save')}</PrimaryButton>
             </>
           }
+        />
+      )}
+      {secrets && !leave && (
+        <SecretsDialog
+          places={secrets.places} isSaving={isSaving} onClose={() => setSecrets(null)}
+          onShow={() => { setSecrets(null); open(secrets.places[0]!.file, secrets.places[0]!.line) }}
+          onSave={() => void saveNow(secrets.after).then(() => setSecrets(null))}
         />
       )}
     </div>

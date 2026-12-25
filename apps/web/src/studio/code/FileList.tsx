@@ -9,6 +9,8 @@ import type { FileGroup, FileGroupName, FileMark } from './file-groups'
 
 export interface FileListProps {
   groups: readonly FileGroup[]
+  /** How many things there are to repair in a file. */
+  toRepair: ReadonlyMap<string, number>
   open: string | null
   hrefOf(path: string): string
   onOpen(path: string): void
@@ -16,7 +18,7 @@ export interface FileListProps {
 
 const MARK: Readonly<Record<FileMark, { sign: string; color: string }>> = { new: { sign: '+', color: 'text-success' }, changed: { sign: '•', color: 'text-info' }, deleted: { sign: '−', color: 'text-destructive' } }
 
-export const FileList = memo(function FileList({ groups, open, hrefOf, onOpen }: FileListProps) {
+export const FileList = memo(function FileList({ groups, toRepair, open, hrefOf, onOpen }: FileListProps) {
   const { t } = useTranslation()
   /** Groups that the person opened or closed. Until then, the one with the open file is open, and so is a short list. */
   const [chosen, setChosen] = useState<ReadonlyMap<FileGroupName, boolean>>(new Map())
@@ -48,6 +50,7 @@ export const FileList = memo(function FileList({ groups, open, hrefOf, onOpen }:
                       className={`flex min-w-0 items-center gap-1.5 py-1 ps-6 pe-2 text-label-sm ${path === open ? 'bg-fill-selected font-medium' : 'hover:bg-fill-hover'}`}
                     >
                       <span dir="auto" className={`min-w-0 flex-1 truncate ${mark === 'deleted' ? 'line-through' : ''}`}>{title}</span>
+                      {toRepair.has(path) && <><span aria-hidden="true" className="text-caption font-semibold tabular-nums text-destructive" data-to-repair={toRepair.get(path)}>{formatNumber(toRepair.get(path)!)}</span><span className="sr-only">{t('studio.code.findings.errors', { count: toRepair.get(path)! })}</span></>}
                       {mark && <><span aria-hidden="true" className={`font-semibold ${MARK[mark].color}`}>{MARK[mark].sign}</span><span className="sr-only">{t(`studio.code.mark.${mark}`)}</span></>}
                     </ShellLink>
                   </li>
@@ -61,7 +64,7 @@ export const FileList = memo(function FileList({ groups, open, hrefOf, onOpen }:
   )
 })
 
-export function FileChoice({ groups, open, onOpen }: Omit<FileListProps, 'hrefOf'>) {
+export function FileChoice({ groups, toRepair, open, onOpen }: Omit<FileListProps, 'hrefOf'>) {
   const { t } = useTranslation()
   const id = useId()
   return (
@@ -71,7 +74,10 @@ export function FileChoice({ groups, open, onOpen }: Omit<FileListProps, 'hrefOf
         {open !== null && !groups.some(({ files }) => files.some(({ path }) => path === open)) && <option value={open}>{open}</option>}
         {groups.map(({ name, files }) => (
           <optgroup key={name} label={t(`studio.code.kinds.${name}`)}>
-            {files.map(({ path, name: title, mark }) => <option key={path} value={path}>{mark ? t('studio.code.markedFile', { name: title, mark: t(`studio.code.mark.${mark}`) }) : title}</option>)}
+            {files.map(({ path, name: title, mark }) => {
+              const notes = [...(mark ? [t(`studio.code.mark.${mark}`)] : []), ...(toRepair.has(path) ? [t('studio.code.findings.errors', { count: toRepair.get(path)! })] : [])]
+              return <option key={path} value={path}>{notes.length > 0 ? t('studio.code.markedFile', { name: title, mark: notes.join(', ') }) : title}</option>
+            })}
           </optgroup>
         ))}
       </select>

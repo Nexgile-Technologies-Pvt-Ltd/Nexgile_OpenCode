@@ -17,6 +17,7 @@
     "test:e2e:dev-runner": "playwright test --config e2e/dev-runner/playwright.config.ts"
   },
   "dependencies": {
+    "@cedar-policy/cedar-wasm": "4.16.0",
     "@codemirror/autocomplete": "6.20.4",
     "@codemirror/commands": "6.11.2",
     "@codemirror/lang-yaml": "6.1.4",

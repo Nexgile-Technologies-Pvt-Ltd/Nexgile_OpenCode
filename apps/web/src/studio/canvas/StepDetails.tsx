@@ -5,6 +5,7 @@ import { TriangleAlert, X } from 'lucide-react'
 import { lookAt, type PackageFiles } from '@nexgile/agent-spec/files'
 import { kindAbout, kindWord, rowsOf, type Context } from './facts'
 import { FindingLine } from './Findings'
+import { ShowInCode } from './in-code'
 import { filesOfStep, isError, isWrong, type PictureStep } from './picture'
 import { iconOf } from './shapes'
 
@@ -28,9 +29,12 @@ function InFile({ files, file, at }: { files: PackageFiles; file: string; at: Pi
   const lines = useMemo(() => lookAt(files, file)?.linesOf(at), [files, file, at])
   return (
     <section aria-labelledby={id} className="flex min-w-0 flex-col gap-1" data-step-file={file}>
-      <h4 id={id} className="text-label-sm font-medium wrap-anywhere">
-        {lines ? t('studio.canvas.lines', { file, from: lines.from, to: lines.to }) : t('studio.canvas.noFile', { file })}
-      </h4>
+      <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3">
+        <h4 id={id} className="text-label-sm font-medium wrap-anywhere">
+          {lines ? t('studio.canvas.lines', { file, from: lines.from, to: lines.to }) : t('studio.canvas.noFile', { file })}
+        </h4>
+        {lines && <ShowInCode file={file} line={lines.from} />}
+      </div>
       {lines && (
         // A long line scrolls inside, with the keyboard too
         <pre dir="ltr" tabIndex={0} aria-labelledby={id} className="max-h-96 min-w-0 overflow-auto rounded-md border border-border bg-sunken p-2 font-mono text-[0.75rem] leading-5 outline-none focus-visible:ring-2 focus-visible:ring-accent">
@@ -76,7 +80,7 @@ export const StepDetails = forwardRef<HTMLHeadingElement, StepDetailsProps>(func
           <h4 className="flex items-center gap-1.5 text-label-sm font-medium text-destructive"><TriangleAlert aria-hidden="true" className="size-4 shrink-0" />{t('studio.canvas.toRepair')}</h4>
           <ul role="list" className="flex min-w-0 flex-col gap-2">
             {step.circle && <li className="wrap-anywhere">{t('studio.canvas.circle', { steps: step.circle.join(', ') })}</li>}
-            {step.findings.filter(isError).map((finding, index) => <li key={index} className="min-w-0"><FindingLine finding={finding} /></li>)}
+            {step.findings.filter(isError).map((finding, index) => <li key={index} className="min-w-0"><FindingLine finding={finding} leadsToCode /></li>)}
           </ul>
         </div>
       )}
@@ -84,7 +88,7 @@ export const StepDetails = forwardRef<HTMLHeadingElement, StepDetailsProps>(func
         <div className="flex min-w-0 flex-col gap-2 rounded-md border border-border p-3" data-step-warnings="">
           <h4 className="text-label-sm font-medium">{t('studio.canvas.toLookAt')}</h4>
           <ul role="list" className="flex min-w-0 flex-col gap-2">
-            {warnings.map((finding, index) => <li key={index} className="min-w-0"><FindingLine finding={finding} /></li>)}
+            {warnings.map((finding, index) => <li key={index} className="min-w-0"><FindingLine finding={finding} leadsToCode /></li>)}
           </ul>
         </div>
       )}

@@ -5,7 +5,8 @@
  * The text belongs to the person who types: what comes from outside, such as a save that brought in somebody else's change, is put in as the
  * smallest difference, so that the cursor stays, and undoing never takes it back.
  *
- * With the keyboard: Tab indents, unless the person switched that off. Escape first closes what is open in the editor, and then leaves it.
+ * With the keyboard: Tab indents, unless the person switched that off. F8 goes to the next finding. Escape first closes what is open in the
+ * editor, and then leaves it.
  */
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -15,6 +16,8 @@ import { bracketMatching, foldGutter, foldKeymap, indentOnInput, indentUnit } fr
 import { highlightSelectionMatches, search, searchKeymap } from '@codemirror/search'
 import { Annotation, Compartment, EditorState, Prec, Transaction, type Extension, type StateEffect } from '@codemirror/state'
 import { drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutter, highlightSpecialChars, keymap, lineNumbers } from '@codemirror/view'
+import type { Finding } from '@nexgile/agent-spec/check'
+import { editorFindings, showFindings } from './editor-findings'
 import { wordsOfEditor } from './editor-words'
 import { highlighting, languageOf } from './languages'
 
@@ -60,6 +63,8 @@ export interface EditorProps {
   /** What a screen reader calls the text, and the element that explains its keys. */
   label: string
   describedBy: string
+  /** What the check found in this file, and the text that it read. Null: it has not read this file yet. */
+  findings: { text: string; found: readonly Finding[] } | null
   /** Tab goes to the next part of the page instead of indenting. */
   tabMovesOn: boolean
   onText(path: string, text: string): void
@@ -89,7 +94,7 @@ export function smallestChange(from: string, to: string): { from: number; to: nu
 }
 
 export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(props, ref) {
-  const { path, text, readOnly, label, describedBy, tabMovesOn } = props
+  const { path, text, readOnly, label, describedBy, findings, tabMovesOn } = props
   const { t, i18n } = useTranslation()
   const place = useRef<HTMLDivElement>(null)
   const view = useRef<EditorView | null>(null)
@@ -142,7 +147,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(prop
       EditorView.lineWrapping,
       lineNumbers(), foldGutter(), highlightActiveLineGutter(), highlightActiveLine(), highlightSpecialChars(), highlightSelectionMatches(),
       history(), drawSelection(), indentOnInput(), bracketMatching(), closeBrackets(), search({ top: true }),
-      languageOf(path), highlighting, theme,
+      languageOf(path), highlighting, editorFindings, theme,
       keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...searchKeymap, ...historyKeymap, ...foldKeymap]),
       Prec.lowest(keymap.of([{ key: 'Escape', run: () => { flush(); now.current.onLeave(); return true } }])),
       EditorView.domEventHandlers({ blur: () => { flush() } }),
@@ -193,6 +198,12 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(prop
     const typed = editor.state.doc.toString()
     if (typed !== text) editor.dispatch({ changes: smallestChange(typed, text), annotations: [fromOutside.of(true), Transaction.addToHistory.of(false)] })
   }, [path, text])
+
+  useEffect(() => {
+    const editor = view.current!
+    // Of a text that is not here any more: the editor has moved the old marks with the text, and the next answer is on its way
+    if (findings?.text === editor.state.doc.toString()) editor.dispatch(showFindings(editor.state, findings.found))
+  }, [path, findings])
 
   useEffect(() => {
     view.current!.dispatch({ effects: changing.reconfigure(settings()) })

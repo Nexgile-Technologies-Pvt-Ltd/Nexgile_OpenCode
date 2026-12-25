@@ -106,6 +106,9 @@ export const isError = ({ severity }: Finding): boolean => severity !== 'warning
 /** True for a step that has to be repaired. */
 export const isWrong = (step: PictureStep): boolean => step.circle !== null || step.findings.some(isError)
 
+/** The name of a step in an address: its id, or its place in the file when it has none or shares it. */
+export const nameOfStep = ({ steps }: Pick<Picture, 'steps'>, step: PictureStep): string => (step.id && steps.filter(({ id }) => id === step.id).length === 1 ? step.id : step.key)
+
 /** The files whose findings belong to a step, because it uses them. */
 export function filesOfStep({ known, value }: Pick<PictureStep, 'known' | 'value'>): string[] {
   const FOLDERS: Partial<Record<StepKind, string>> = { agent: 'agents', read: 'ontology/reads', rule: 'ontology/rules', action: 'ontology/actions' }
