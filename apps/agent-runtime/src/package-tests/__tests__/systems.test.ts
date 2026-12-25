@@ -99,10 +99,10 @@ describe('the accounts of a person', () => {
   })
 })
 
-test('a worker without a system of its own is one that all tests share as soon as the package lets it act', async () => {
+test('a worker without a system of its own is one that all tests share as soon as the package lets it act, and a database is only read', async () => {
   const worker = connection('prices', '', { kind: 'worker', settings: { functions: {} }, test: true })
   const [acts, asks] = [() => true, (name: string) => name !== 'prices']
-  expect([isShared(worker, acts), isShared(worker, asks), isShared({ ...worker, kind: 'http' }, asks), isShared(connection('prices', 'ledgerly', { kind: 'worker' }), acts)]).toEqual([true, false, true, false])
+  expect([isShared(worker, acts), isShared(worker, asks), isShared({ ...worker, kind: 'http' }, asks), isShared({ ...worker, kind: 'sql' }, acts), isShared(connection('prices', 'ledgerly', { kind: 'worker' }), acts)]).toEqual([true, false, true, false, false])
   const [some, none] = [await openSystems([worker], {}, fetch, acts), await openSystems([worker], {}, fetch, asks)]
   // null says that nobody can see what changed there. A function that is only asked changes nothing
   expect([await some.systems.get('prices')!.state(), await none.systems.get('prices')!.state()]).toEqual([null, {}])

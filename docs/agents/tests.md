@@ -93,7 +93,7 @@ connections:
 | `test` | What it means |
 | --- | --- |
 | `{ worlds: <address>, system: <name> }` | A system is made for each test, with the state that the test names below `start`. Tests run side by side, 20 at a time without `--at-once`, and none sees another one. For `http`, `mcp`, `servicenow` and [`worker`](#your-own-functions) |
-| `true` | One system that is there for tests, and that all of them share. Tests run one after the other, and no test can set its state, order a fault or see every change: the report says so. What the package itself can read is checked all the same |
+| `true` | One system that is there for tests, and that all of them share. Tests run one after the other, and no test can set its state, order a fault or see every change: the report says so. What the package itself can read is checked all the same. A [database](databases.md) (`sql`) is only read, so there the tests run side by side, and nothing is left out of the comparison |
 
 In the first form, `leaveOut: [tokens, invoices.lastSeen]` names what changes there by every read, such as a counter.
 

@@ -30,8 +30,11 @@ export interface OpenSystems {
 type Named = ConnectionSettings & { test: TestWorlds }
 const placeOf = ({ test: { worlds, system } }: Named): string => `${worlds} ${system}`
 
-/** A system that others use too, so that nobody can say which test changed something there. A worker that is only asked and never told to act changes nothing. */
-export const isShared = ({ name, kind, test }: ConnectionSettings, acts: (connection: string) => boolean): boolean => test === true && (kind !== 'worker' || acts(name))
+/**
+ * A system that others use too, so that nobody can say which test changed something there. A database is only read, and a worker that is only
+ * asked and never told to act changes nothing.
+ */
+export const isShared = ({ name, kind, test }: ConnectionSettings, acts: (connection: string) => boolean): boolean => test === true && kind !== 'sql' && (kind !== 'worker' || acts(name))
 
 /** `acts`: whether the package has an action of this connection. */
 export async function openSystems(connections: readonly ConnectionSettings[], start: Readonly<Record<string, Json>>, fetch: Fetch, acts: (connection: string) => boolean): Promise<OpenSystems> {
