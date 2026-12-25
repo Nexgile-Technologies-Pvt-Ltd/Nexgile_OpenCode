@@ -1,13 +1,29 @@
 /** SPC-06 step 6: the project timeline's filters (from the address, as a query) and the documents it links. */
 import { expect, test } from 'bun:test'
 import { PROJECT_LEVEL_DOC_KINDS } from '@nexgile/platform-client'
-import { dayBoundary, filtersOfSearch, NO_FILTERS, PROJECT_DOC_QUERIES, timelineDocuments, timelineQuery } from '../timeline-model'
+import { dayBoundary, filtersOfSearch, NO_FILTERS, notesToName, PROJECT_DOC_QUERIES, searchOfFilters, timelineDocuments, timelineQuery } from '../timeline-model'
 import { DOC, SPEC } from './fixtures'
 
 test('the address narrows to a document; anything but an id is ignored', () => {
   expect(filtersOfSearch(`?documentId=${DOC}`)).toEqual({ ...NO_FILTERS, documentId: DOC })
   expect(filtersOfSearch('?documentId=<script>')).toEqual(NO_FILTERS)
   expect(filtersOfSearch('')).toEqual(NO_FILTERS)
+})
+
+test('the address keeps every filter, for a reload, a link and Back', () => {
+  const filters = { specId: SPEC, documentId: DOC, userId: SPEC, kind: 'approval' as const, since: '2026-12-01', until: '2026-12-02' }
+  expect(filtersOfSearch(searchOfFilters(filters))).toEqual(filters)
+  expect(searchOfFilters({ ...NO_FILTERS, kind: 'named' })).toBe('?kind=named')
+  expect(searchOfFilters(NO_FILTERS)).toBe('')
+  expect(filtersOfSearch('?kind=zzz&since=yesterday&until=2026-13&userId=me&specId=<b>')).toEqual(NO_FILTERS)
+})
+
+test('a knowledge note is named and opens in the editor; its name is asked for once', () => {
+  const versions = [{ documentId: DOC, documentKind: 'knowledge' }, { documentId: DOC, documentKind: 'knowledge' }, { documentId: SPEC, documentKind: 'design' }] as never
+  expect(notesToName(versions, new Map())).toEqual([DOC])
+  const docs = timelineDocuments('acme-dev', 'NEX', [], [], [], [{ id: DOC, name: 'Rules for deputies' }])
+  expect(docs.get(DOC)).toEqual({ id: DOC, label: 'Rules for deputies', href: `/o/acme-dev/specs/knowledge/${DOC}`, specId: null })
+  expect(notesToName(versions, docs)).toEqual([])
 })
 
 test('the query holds the filters that are set; days run from the start of the first to the end of the last', () => {

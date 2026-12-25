@@ -1,16 +1,17 @@
 /**
  * A project's history, `/o/:orgSlug/specs/:projectKey/history` (SPC-06 step 6): every version of the documents the
  * person can read, newest first, grouped by day, narrowed by spec, document, person, kind and dates (`?documentId=`
- * from a document's History panel starts narrowed to it). Each row names its document and opens that version there.
+ * from a document's History panel starts narrowed to it), all of them in the address. Each row names its document and opens that version there.
  * Admins and Owners take over the earlier history of many documents from a table here (JSY-5).
  */
-import { useEffect, useId, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DOCUMENT_VERSION_KINDS, type DocumentVersionSummary, type SpecProjectDetail, type SpecProjectMember } from '@nexgile/platform-client'
 import { ArrowRight, CalendarDays, History } from 'lucide-react'
 import { SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
+import { currentPath, navigateShell, useShellSearch } from '../../shell/router'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { ProjectEmpty } from '../components/ProjectEmpty'
@@ -21,7 +22,7 @@ import { PastVersionTableButton } from '../past-versions/TableDialog'
 import { historyGroups, KIND_KEYS } from './history-model'
 import { Authors, KindBadge, SourceBadges, useVersionTimes, useVersionTitle, VersionChats } from './parts'
 import { setVersionView, versionProblem, HISTORY_PAGE, type VersionsClient } from './store'
-import { filtersOfSearch, PROJECT_DOC_QUERIES, timelineDocuments, timelineQuery, type TimelineFilters } from './timeline-model'
+import { filtersOfSearch, notesToName, PROJECT_DOC_QUERIES, searchOfFilters, timelineDocuments, timelineQuery, type TimelineFilters } from './timeline-model'
 
 export default function ProjectHistoryPage({ projectKey, client = platform }: { projectKey: string; client?: VersionsClient }) {
   return <WithProject projectKey={projectKey} client={client} render={(org, project) => <ProjectHistory key={`${org.orgId}:${project.id}`} org={org} project={project} client={client} />} />
@@ -38,7 +39,9 @@ function ProjectHistory({ org, project, client }: { org: CurrentOrg; project: Sp
   const [projectDocs, setProjectDocs] = useState<ReadonlyArray<{ id: string; kind: string; name: string; title: string }>>([])
   const [contracts, setContracts] = useState<Parameters<typeof timelineDocuments>[4]>([])
   const [members, setMembers] = useState<readonly SpecProjectMember[]>([])
-  const [filters, setFilters] = useState<TimelineFilters>(() => filtersOfSearch(typeof window === 'undefined' ? '' : window.location.search))
+  const [notes, setNotes] = useState<ReadonlyArray<{ id: string; name: string }>>([])
+  const search = useShellSearch()
+  const filters = useMemo(() => filtersOfSearch(search), [search])
   const [page, setPage] = useState<Page>({ status: 'loading' })
   const [round, setRound] = useState(0)
 
@@ -78,11 +81,23 @@ function ProjectHistory({ org, project, client }: { org: CurrentOrg; project: Sp
     }
   }
 
-  const documents = useMemo(() => timelineDocuments(org.slug, project.key, specs.items, projectDocs, contracts), [org.slug, project.key, specs.items, projectDocs, contracts])
+  const documents = useMemo(() => timelineDocuments(org.slug, project.key, specs.items, projectDocs, contracts, notes), [org.slug, project.key, specs.items, projectDocs, contracts, notes])
+  const asked = useRef(new Set<string>())
+  useEffect(() => {
+    if (page.status !== 'ready') return
+    for (const documentId of notesToName(page.items, documents)) {
+      if (asked.current.has(documentId)) continue
+      asked.current.add(documentId)
+      client.call('specs.knowledge.note', { params: { orgId: org.orgId, documentId } }).then(
+        ({ file }) => setNotes((known) => [...known.filter((n) => n.id !== documentId), { id: documentId, name: file.name }]),
+        () => undefined,
+      )
+    }
+  }, [client, documents, org.orgId, page])
   const documentChoices = [...documents.values()].filter((d) => !filters.specId || d.specId === filters.specId).sort((a, b) => a.label.localeCompare(b.label))
   const skillChoices = documentChoices.filter((d) => d.skill)
   const groups = page.status === 'ready' ? historyGroups(page.items) : []
-  const set = (change: Partial<TimelineFilters>) => setFilters((f) => ({ ...f, ...change }))
+  const set = (change: Partial<TimelineFilters>) => navigateShell(`${currentPath()}${searchOfFilters({ ...filters, ...change })}`, { replace: true })
   const field = `${SPECS_FIELD} min-w-0`
   const dateField = `${field} max-[379px]:px-1.5 max-[379px]:text-xs`
 
