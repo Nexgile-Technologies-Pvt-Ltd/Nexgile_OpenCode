@@ -1,0 +1,121 @@
+/**
+ * Reads the final answer of an agent (RTM-4). An answer counts only when the whole text is one JSON value that fits
+ * the agent's output schema. Nothing is guessed: text around the value, two values or a value of the wrong shape are a
+ * problem with a sentence that the model can act on.
+ */
+
+import { compile, type JsonSchema, type Validator } from '@earendil-works/pi-schema'
+import { formats } from '@earendil-works/pi-schema/formats'
+import type { Json } from './json'
+
+export type AnswerProblem = 'empty' | 'not_json' | 'several_answers' | 'wrong_shape'
+
+export type AnswerReading =
+  | { ok: true; value: Json }
+  | { ok: false; problem: AnswerProblem; message: string }
+
+/** At most this many schema errors go back to the model: more do not help it, and each costs tokens. */
+const MAX_ERRORS_SHOWN = 10
+
+/** Compiles a schema once. A reference that names nothing is an error of the package, so it throws here. */
+export function compileSchema(schema: JsonSchema): Validator {
+  return compile(schema, { formats })
+}
+
+/** The errors of a value as lines a model and a person understand, or an empty list when the value fits. */
+export function schemaErrors(validator: Validator, value: unknown): string[] {
+  const errors = validator.errors(value)
+  const lines = errors.slice(0, MAX_ERRORS_SHOWN).map((error) => `${readablePath(error.path)}: ${error.message}`)
+  if (errors.length > MAX_ERRORS_SHOWN) lines.push(`and ${errors.length - MAX_ERRORS_SHOWN} more`)
+  return lines
+}
+
+export function readAnswer(text: string, validator: Validator): AnswerReading {
+  const body = withoutFence(text.trim())
+  if (body === '') {
+    return { ok: false, problem: 'empty', message: 'The answer was empty. Answer with one JSON value.' }
+  }
+  let value: Json
+  try {
+    value = JSON.parse(body) as Json
+  } catch (error) {
+    if (startsWithSeveralValues(body)) {
+      return {
+        ok: false,
+        problem: 'several_answers',
+        message: 'The answer held more than one JSON value. Answer with exactly one, and nothing around it.',
+      }
+    }
+    return {
+      ok: false,
+      problem: 'not_json',
+      message:
+        `The answer was not one JSON value (${reason(error)}). ` +
+        'Answer with the JSON value alone, without any text before or after it.',
+    }
+  }
+  const errors = schemaErrors(validator, value)
+  if (errors.length > 0) {
+    return {
+      ok: false,
+      problem: 'wrong_shape',
+      message: `The answer does not fit the output schema:\n${errors.map((line) => `- ${line}`).join('\n')}`,
+    }
+  }
+  return { ok: true, value }
+}
+
+/** Models often put the value into one Markdown fence. A fence around the whole answer changes nothing about it. */
+function withoutFence(text: string): string {
+  const match = /^```[a-zA-Z]*[ \t]*\r?\n([\s\S]*?)\r?\n?```$/.exec(text)
+  if (!match) return text
+  const inside = match[1] ?? ''
+  return inside.includes('```') ? text : inside.trim()
+}
+
+/**
+ * Whether the text begins with a complete object or list that is followed by another one, in fences or not. Only used
+ * to name the problem: such an answer is refused either way.
+ */
+function startsWithSeveralValues(text: string): boolean {
+  const plain = text.replace(/```[a-zA-Z]*/g, ' ').trim()
+  const end = endOfFirstValue(plain)
+  if (end === null) return false
+  const rest = plain.slice(end).trim()
+  return rest.startsWith('{') || rest.startsWith('[')
+}
+
+/** The index behind the first object or list of the text, or null when the text does not begin with a whole one. */
+function endOfFirstValue(text: string): number | null {
+  if (!text.startsWith('{') && !text.startsWith('[')) return null
+  let depth = 0
+  let inString = false
+  for (let index = 0; index < text.length; index++) {
+    const char = text[index]
+    if (inString) {
+      if (char === '\\') index++
+      else if (char === '"') inString = false
+      continue
+    }
+    if (char === '"') inString = true
+    else if (char === '{' || char === '[') depth++
+    else if (char === '}' || char === ']') {
+      depth--
+      if (depth === 0) return index + 1
+    }
+  }
+  return null
+}
+
+function readablePath(pointer: string): string {
+  if (pointer === '') return 'the value'
+  return pointer
+    .slice(1)
+    .split('/')
+    .map((part) => part.replace(/~1/g, '/').replace(/~0/g, '~'))
+    .join('.')
+}
+
+function reason(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
