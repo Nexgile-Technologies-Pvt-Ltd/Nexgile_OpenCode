@@ -65,6 +65,7 @@ A version that SharePoint does not tell cannot be approved. A draft that only it
 | --- | --- |
 | An approved page fits | Its parts. Each page gives one part before one gives a second one, so that no page hides another that says something else |
 | Others fit too | How many there are and why they may not be used: nobody approved them, another version was approved, they hold for other cases or other days. **Not** their titles and not a word of them |
+| More than 10 approved pages fit | The 10 best ones. When another one has every word of the search, it may say something else, so the answer does not count: the agent has to search with more exact words, and after three tries the end is "I do not know". When the others have only some of the words, the agent hears that there is more |
 | The person may not read an approved page | Nothing: it is as if it did not exist |
 | An approved page cannot be read at the moment | The read fails. Without it nobody knows whether it says something else |
 | The Runtime cannot look up what is approved | The read is refused |
@@ -116,6 +117,20 @@ So an action waits for a person after each of these: a read with `explain`, an a
 After the yes of a person, the pages are looked at once more. A new version that came meanwhile stops the action. For a page that was read with `explain`, only its version counts, because nobody has approved it.
 
 Two things are not checked. An agent that asks a [helper](teams.md) can still change what the helper has decided, so let the step that decides be the one before the action. And when the last day of a rule of the map is over between the decision and a later action, the action is still done.
+
+## Forty questions
+
+`packages/agent-runtime/src/knowledge/__tests__/forty` has the handbook of a made-up shop with 50 documents and 40 questions about it: ten that an approved document answers, ten that only an old one answers, ten about which two approved ones disagree, and ten without an answer. For each one an agent decides, and something is booked by its answer.
+
+A test asks them with made-up models: an agent that listens to its sources, one that insists on a wrong guess, and readers that invent what a document says. No old document, no conflict and no guess leads to a booking. What an agent books before its answer is clear waits for a person.
+
+A made-up model cannot show how well a real one reads. `forty/real-models.ts` asks the same questions with a model of a vendor, and says how often it was right, did not know, asked the owners, and booked something that is not right:
+
+```sh
+TEST_DATABASE_URL=postgres://… bun packages/agent-runtime/src/knowledge/__tests__/forty/real-models.ts models.yaml
+```
+
+**What stays open.** Code looks whether a passage stands in the document. Whether the value follows from this passage only the reader says, so a model that misreads a sentence can still be wrong. And a document that shares no word with the search is not found, so nobody learns that it says something else.
 
 ## In a document
 
