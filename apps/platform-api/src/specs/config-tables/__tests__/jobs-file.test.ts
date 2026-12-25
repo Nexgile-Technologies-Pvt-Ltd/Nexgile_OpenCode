@@ -184,6 +184,25 @@ describe('Control-M', () => {
     expect(by(jobs, 'END').latestEnd).toBe('05:30')
   })
 
+  test('a job that takes the calendars of its folder has the days of the folder, and `*` is no calendar', () => {
+    const xml = jobsOf(`<DEFTABLE>
+  <SMART_FOLDER FOLDER_NAME="WEEKLY" DAYS="SA">
+    <JOB JOBNAME="CLOSE"><RULE_BASED_CALENDARS NAME="*"/></JOB>
+    <JOB JOBNAME="COUNT"><RULE_BASED_CALENDARS NAME="QUARTER"/><RULE_BASED_CALENDARS NAME="*"/></JOB>
+  </SMART_FOLDER>
+  <FOLDER FOLDER_NAME="DAILY"><JOB JOBNAME="COPY" DAYS="ALL"><RULE_BASED_CALENDARS NAME="*"/></JOB></FOLDER>
+  <FOLDER FOLDER_NAME="MONTHLY"><JOB JOBNAME="INTEREST"><RULE_BASED_CALENDARS NAME="*"/></JOB></FOLDER>
+</DEFTABLE>`)
+    expect(xml.map((j) => [j.name, j.calendar])).toEqual([['CLOSE', 'days SA'], ['COUNT', 'calendar QUARTER'], ['COPY', 'daily'], ['INTEREST', '']])
+    const json = jobsOf(JSON.stringify({
+      Weekly: {
+        Type: 'Folder', When: { WeekDays: ['SAT'] },
+        Close: { Type: 'Job:Command', Command: '/opt/close.sh', When: { RuleBasedCalendars: { Included: ['USE PARENT'] } } },
+      },
+    }))
+    expect(json.map((j) => [j.name, j.calendar])).toEqual([['Close', 'Sat']])
+  })
+
   test('JSON with a sequence of jobs and of folders, arrays, OR and a file watcher', () => {
     const job = (more: object = {}) => ({ Type: 'Job:Command', Command: 'run.sh', ...more })
     const jobs = jobsOf(JSON.stringify({

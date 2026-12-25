@@ -98,6 +98,12 @@ const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', '
 const FOLDERS = new Set(['FOLDER', 'SMART_FOLDER', 'SUB_FOLDER', 'TABLE', 'SMART_TABLE', 'SUB_TABLE', 'SCHED_TABLE', 'SCHED_GROUP'])
 
 /**
+ * `*` and `USE PARENT` are no calendar: the job runs on the days of its folder, which `linked` gives to a job that says
+ * none.
+ */
+const isCalendar = (name: string): boolean => name !== '' && !/^(?:\*|USE PARENT)$/i.test(name.trim())
+
+/**
  * The days as the file says them. Which day of the week `1` is, each installation decides for itself, so the numbers stay
  * numbers.
  */
@@ -107,7 +113,7 @@ function controlMDays(of: ReadonlyMap<string, string>, element: XmlElement): str
   const days = at('DAYS')
   const every = /^0*(\d+)([MHDS])?$/i.exec(at('INTERVAL'))
   const unit = { M: 'minutes', H: 'hours', D: 'days', S: 'seconds' }[(every?.[2] ?? 'M').toUpperCase()]
-  const rules = childrenOf(element, 'RULE_BASED_CALENDARS').map((rule) => attributesOf(rule).get('NAME') ?? '').filter((name) => name !== '')
+  const rules = childrenOf(element, 'RULE_BASED_CALENDARS').map((rule) => attributesOf(rule).get('NAME') ?? '').filter(isCalendar)
   return [
     ...(days === 'ALL' ? ['daily'] : days ? [`days ${days}`] : []),
     ...(at('WEEKDAYS') ? [at('WEEKDAYS') === 'ALL' ? 'daily' : `weekdays ${at('WEEKDAYS')}`] : []),
@@ -204,7 +210,7 @@ export function jobsOfControlMJson(json: Json): SchedulerJobs {
     const month = wordsIn(when.MonthDays).filter((word) => !/^(?:all|none)$/i.test(word))
     const months = wordsIn(when.Months).map((name) => MONTHS.indexOf(name.toUpperCase()) + 1).filter((m) => m > 0).sort((a, b) => a - b)
     const rerun = isObject(of.Rerun) ? of.Rerun : null
-    const calendars = [...wordsIn(when.RuleBasedCalendars), ...wordsIn(isObject(when.RuleBasedCalendars) ? when.RuleBasedCalendars.Included : undefined), ...wordsIn(when.MonthDaysCalendar), ...wordsIn(when.WeekDaysCalendar)]
+    const calendars = [...wordsIn(when.RuleBasedCalendars), ...wordsIn(isObject(when.RuleBasedCalendars) ? when.RuleBasedCalendars.Included : undefined), ...wordsIn(when.MonthDaysCalendar), ...wordsIn(when.WeekDaysCalendar)].filter(isCalendar)
     const calendar = [
       ...(isEvery(when.WeekDays) || isEvery(when.MonthDays) || /^Everyday$/i.test(textIn(when, 'Schedule')) ? ['daily'] : []),
       ...(month.length > 0 ? [`monthly on ${month.join(', ')}`] : []),
