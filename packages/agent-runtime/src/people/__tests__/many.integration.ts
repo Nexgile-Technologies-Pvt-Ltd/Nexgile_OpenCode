@@ -89,3 +89,23 @@ test('a decision among them takes no longer', async () => {
   console.log(`[many] a decision: ${ms.toFixed(0)} ms`)
   expect(ms).toBeLessThan(500)
 })
+
+test('somebody who gets the role hears of all of them in one email, and the round with it is short', async () => {
+  const mails: Mail[] = []
+  const clockwork = new InboxClockwork(
+    { ...w.deps, clock: { now: w.clock.now, waitUntil: async () => {} } },
+    { mail: { mailer: { send: async mail => void mails.push(mail), check: async () => {}, close: async () => {} }, address: 'https://agents.example.com' } },
+  )
+  for (let i = 0; i < 2; i++) await clockwork.round()
+  await w.give('nils', 'finance-lead')
+  mails.length = 0
+  const times: number[] = []
+  for (let i = 0; i < 3; i++) {
+    const started = performance.now()
+    await clockwork.round()
+    times.push(performance.now() - started)
+  }
+  console.log(`[many] the rounds after somebody new: ${times.map(ms => ms.toFixed(0)).join(', ')} ms`)
+  expect(mails.map(m => [m.to, m.subject])).toEqual([['nils@acme.test', 'Finance: more than 20 things wait']])
+  expect(times[0]).toBeLessThan(5_000)
+}, 60_000)

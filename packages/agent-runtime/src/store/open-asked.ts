@@ -1,0 +1,63 @@
+/** What waits in an area and who has heard of it, for the look after somebody got a role or lost one (`people/changed-roles.ts`). */
+import { all, sqlOf, type AreaTx } from './internal.ts'
+import type { InboxKind, NoticeKind, PersonInArea } from './inbox.ts'
+
+/** Another text as soon as anybody of the area has other roles, another address, or an account that is turned off or on. */
+export async function rolesMark(tx: AreaTx): Promise<string> {
+  const [row] = await sqlOf(tx)<{ mark: string }>`
+    select coalesce(md5(string_agg(r.person_id || ' ' || r.role || ' ' || coalesce(p.email, ''), chr(10) order by r.person_id, r.role, r.source)), '') as mark
+    from area_roles r join people p on p.id = r.person_id where r.area_id = ${tx.area} and p.deactivated_at is null`
+  return row!.mark
+}
+
+export async function listEverybody(tx: AreaTx): Promise<PersonInArea[]> {
+  return all(await sqlOf(tx)<PersonInArea>`
+    select p.id, p.name, p.email, true as active, array_agg(distinct r.role) as roles from area_roles r join people p on p.id = r.person_id
+    where r.area_id = ${tx.area} and p.deactivated_at is null group by p.id order by p.id`)
+}
+
+export interface OpenAsked {
+  kind: InboxKind
+  id: string
+  /** Null when `toPeople` names somebody. */
+  role: string | null
+  toPeople: string[] | null
+  standIn: string | null
+  standInAskedAt: Date | null
+  peopleNeeded: number
+  notBy: string[]
+  ownAllowed: string | null
+  wantedBy: string[]
+  /** Who has said yes, when two are needed. */
+  saidYes: string[]
+  heard: Array<{ person: string; kind: NoticeKind }>
+}
+
+/** Everything that is open, but not what is asked for `without`, nor a question that only its person can answer: to connect their own account. */
+export async function listOpenAsked(tx: AreaTx, without: string): Promise<OpenAsked[]> {
+  const sql = sqlOf(tx)
+  type Raw = Omit<OpenAsked, 'heard' | 'notBy' | 'wantedBy' | 'saidYes'> & { notBy: string[] | null; wantedBy: string[] | null; saidYes: string[] | null }
+  const rows = await sql<Raw>`
+    select 'approval' as kind, id, role, null::text[] as "toPeople", stand_in_role as "standIn", stand_in_asked_at as "standInAskedAt", people_needed as "peopleNeeded",
+      not_by as "notBy", own_allowed as "ownAllowed", wanted_by as "wantedBy",
+      case when people_needed > 1 then (select array_agg(d.person_id) from decisions d where d.area_id = a.area_id and d.approval_id = a.id and d.answer = 'yes') end as "saidYes"
+    from approvals a where area_id = ${tx.area} and state = 'open' and role <> ${without}
+    union all
+    select 'question', id, role, to_people, stand_in_role, stand_in_asked_at, 1, null, null, null, null
+    from questions q where area_id = ${tx.area} and state = 'open' and role is distinct from ${without}
+      and not exists (select 1 from access_questions x where x.area_id = q.area_id and x.question_id = q.id)`
+  if (rows.length === 0) return []
+  const heard = await sql<{ id: string; person: string; kind: NoticeKind }>`
+    select about_id as id, person_id as person, kind from notices
+    where area_id = ${tx.area} and about_id = any(array(select jsonb_array_elements_text(${JSON.stringify(rows.map((row) => row.id))}::text::jsonb)))`
+  const byId = Map.groupBy(heard, (one) => one.id)
+  return rows.map((row) => ({ ...row, notBy: row.notBy ?? [], wantedBy: row.wantedBy ?? [], saidYes: row.saidYes ?? [], heard: byId.get(row.id) ?? [] }))
+}
+
+/** An open question that waits for people who are not here any more now waits for a role. False: it was answered meanwhile, or somebody is at it. */
+export async function giveQuestionTo(tx: AreaTx, id: string, role: string): Promise<boolean> {
+  const sql = sqlOf(tx)
+  if ((await sql`select id from questions where area_id = ${tx.area} and id = ${id} and state = 'open' and to_people is not null for update skip locked`).length === 0) return false
+  await sql`update questions set role = ${role}, to_people = null where area_id = ${tx.area} and id = ${id}`
+  return true
+}

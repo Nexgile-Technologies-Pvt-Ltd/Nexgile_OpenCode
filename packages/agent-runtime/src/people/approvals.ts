@@ -14,7 +14,7 @@ import {
   lockInboxOfRun, moveApproval, noteNothingDone, sha256, unsaveableIn, useApproval, type ApprovalRow, type AreaTx, type DecisionRow, type Kept, type PersonInArea,
 } from '../store/index.ts'
 import { stopIn } from '../stops/index.ts'
-import { askedOf, askFirst, askStandIn, finishApproval, finishQuestion, scopeOf, stepApproval, tellYes, toDecision, votesOf } from './change.ts'
+import { askedOf, askFirst, askStandIn, finishApproval, finishQuestion, peopleNamed, scopeOf, stepApproval, tellYes, toDecision, votesOf } from './change.ts'
 import { OPERATOR_ROLE, type PeopleDeps } from './deps.ts'
 import { LONGEST_REASON, MAY_NOT, NOT_FOUND, refused, sentenceProblem, type Refused } from './refusals.ts'
 import { shownText, type AskedBack } from './shown.ts'
@@ -150,7 +150,8 @@ export class PostgresApprovals implements Approvals {
   }
 
   /**
-   * An approver wants to know more before they decide. The people who started the run answer; when a schedule or an event did, the operators.
+   * An approver wants to know more before they decide. The people who started the run answer; when a schedule or an event did, or nobody of
+   * them is here any more, the operators.
    * The clock goes on: one that stops could be stopped for ever.
    */
   async askBack(input: { areaId: string; approvalId: string; person: string; question: string }): Promise<Answered> {
@@ -166,7 +167,9 @@ export class PostgresApprovals implements Approvals {
       const earlier = await listQuestionsAbout(tx, row.id)
       if (earlier.length >= MOST_ASKED_BACK) return refused('too_many_questions', `At most ${MOST_ASKED_BACK} questions are possible here. Say yes or no now.`)
       const id = Bun.randomUUIDv7()
-      const starters = row.notBy.filter(person => person !== input.person)
+      const others = row.notBy.filter(person => person !== input.person)
+      // who has gone cannot answer
+      const starters = others.length === 0 ? [] : (await peopleNamed(tx, others.map(id => `person:${id}`))).map(({ id }) => id)
       await addDecision(tx, {
         id: Bun.randomUUIDv7(), approvalId: row.id, person: input.person, answer: 'ask_back', reason: text, wanted: null, role: may.role, ownReason: may.ownReason, saw: '', seenDigest: sha256(''),
         asStandIn: may.role !== row.role, at: now,

@@ -411,7 +411,13 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   takeNotices: { call: (tx) => store.takeNotices(tx, new Date('2030-01-01'), at, new Date('2030-01-02')), answer: null },
   endNotices: { call: (tx) => store.endNotices(tx, ['notice'], 'sent', at), answer: undefined },
   delayNotices: { call: (tx) => store.delayNotices(tx, ['notice'], at), answer: undefined },
+  addManyNotices: { call: (tx) => store.addManyNotices(tx, [{ about: 'approval', id: 'approval', kind: 'remind', person: PERSON }], at), answer: undefined },
   deleteOldNotices: { call: (tx) => store.deleteOldNotices(tx, new Date('2030-01-01')), answer: 0 },
+  // open-asked.ts
+  rolesMark: { call: (tx) => store.rolesMark(tx), answer: '' },
+  listEverybody: { call: (tx) => store.listEverybody(tx), answer: [] },
+  listOpenAsked: { call: (tx) => store.listOpenAsked(tx, 'try:tester'), answer: [] },
+  giveQuestionTo: { call: (tx) => store.giveQuestionTo(tx, 'question', 'operator'), answer: false },
   // record-lists.ts
   listRunRecordEnds: { call: (tx, ids) => store.listRunRecordEnds(tx, { runId: ids.runId }), answer: [] },
   getAreaRecordEnd: { call: (tx) => store.getAreaRecordEnd(tx), answer: { number: 0, digest: null, highest: 0 } },
@@ -946,6 +952,7 @@ const READS_MANY: Record<string, string> = {
   countByKey: 'an administrator asks whether an old key is still needed',
   listInbox: 'puts everything that is open for a person in its order',
   countInbox: 'as listInbox',
+  listOpenAsked: 'looks at everything that is open, once after somebody got a role or lost one',
   listAgentActions: 'the page of one agent, over the actions of the last days',
   countDoorUse: 'the page of the outside agents',
   listReleases: 'counts the open runs of each release, for the page of the releases',

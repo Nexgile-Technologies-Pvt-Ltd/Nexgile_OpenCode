@@ -1,5 +1,6 @@
 /**
- * The clockwork of the inbox: reminders, stand-ins, last ends, the signals that a run has not heard yet, and the emails.
+ * The clockwork of the inbox: reminders, stand-ins, last ends, people who come and go, the signals that a run has not heard yet, and the
+ * emails.
  *
  * Everything it does is written in the rows, and each row is held while it is changed. So it does not matter how many programs run it, or
  * whether one stops in the middle: the next round goes on. It does nothing that a decision depends on. A person who answers after the last
@@ -9,6 +10,7 @@ import { pause } from '../clock/index.ts'
 import type { Clock } from '../contracts/index.ts'
 import { deleteOldNotices, getApproval, getQuestion, listAreas, listDue, listSignalsDue, type InboxKind } from '../store/index.ts'
 import { stepApproval, stepQuestion } from './change.ts'
+import { lookAtRoles, type RolesSeen } from './changed-roles.ts'
 import type { PeopleDeps } from './deps.ts'
 import { sendNext, type OutboxOptions } from './mail/outbox.ts'
 import { tellRun } from './signals.ts'
@@ -38,6 +40,7 @@ type Done = 'done' | 'nothing' | 'failed'
 
 export class InboxClockwork {
   private cleanedAt = 0
+  private readonly rolesSeen = new Map<string, RolesSeen>()
 
   constructor(
     private readonly deps: PeopleDeps & { clock: Pick<Clock, 'now' | 'waitUntil'> },
@@ -67,6 +70,7 @@ export class InboxClockwork {
         const { steps, signals } = await this.lookAt(id, signal)
         done.steps += steps
         done.signals += signals
+        this.rolesSeen.set(id, await this.deps.store.inArea(id, tx => lookAtRoles(tx, this.rolesSeen.get(id), this.deps.clock.now()), 'inbox.roles'))
         if (isCleaning) await this.deps.store.inArea(id, tx => deleteOldNotices(tx, new Date(this.deps.clock.now().getTime() - KEEP_NOTICES_MS)), 'notices.clean')
       } catch (error) {
         this.failed('people.area_failed', error, { area: id })

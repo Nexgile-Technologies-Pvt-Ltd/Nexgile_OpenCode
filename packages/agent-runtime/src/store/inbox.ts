@@ -562,10 +562,25 @@ export type NoticeResult = 'sent' | 'not_needed' | 'no_address' | 'refused' | 'g
 
 /** One notice of a kind for a person and a thing, however often it is asked for. */
 export async function addNotices(tx: AreaTx, on: { about: NoticeAbout; id: string }, kind: NoticeKind, people: ReadonlyArray<string>, at: Date): Promise<void> {
-  const rows = [...new Set(people)].map(person => ({ area_id: tx.area, id: Bun.randomUUIDv7(), person_id: person, about: on.about, about_id: on.id, kind, created_at: at, next_at: at }))
-  if (rows.length === 0) return
+  await addManyNotices(tx, [...new Set(people)].map(person => ({ ...on, kind, person })), at)
+}
+
+export interface NewNotice {
+  about: NoticeAbout
+  /** Of what it is about. */
+  id: string
+  kind: NoticeKind
+  person: string
+}
+
+const NOTICES_AT_ONCE = 1000
+
+export async function addManyNotices(tx: AreaTx, notices: ReadonlyArray<NewNotice>, at: Date): Promise<void> {
   const sql = sqlOf(tx)
-  await sql`insert into notices ${sql(rows)} on conflict (area_id, about_id, person_id, kind) do nothing`
+  for (let from = 0; from < notices.length; from += NOTICES_AT_ONCE) {
+    const rows = notices.slice(from, from + NOTICES_AT_ONCE).map(({ about, id, kind, person }) => ({ area_id: tx.area, id: Bun.randomUUIDv7(), person_id: person, about, about_id: id, kind, created_at: at, next_at: at }))
+    await sql`insert into notices ${sql(rows)} on conflict (area_id, about_id, person_id, kind) do nothing`
+  }
 }
 
 export interface NoticeRow {
@@ -615,7 +630,11 @@ export async function delayNotices(tx: AreaTx, ids: readonly string[], nextAt: D
   await sqlOf(tx)`update notices set next_at = ${nextAt} where area_id = ${tx.area} and ended_at is null and id = any(array(select jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb)))`
 }
 
-/** Notices that are done go after a while; the record keeps who was asked. */
+/** Notices that are done go after a while; the record keeps who was asked. Those of what still waits stay, or people would hear it again. */
 export async function deleteOldNotices(tx: AreaTx, before: Date): Promise<number> {
-  return (await sqlOf(tx)`delete from notices where area_id = ${tx.area} and ended_at < ${before} returning id`).length
+  return (await sqlOf(tx)`
+    delete from notices n where area_id = ${tx.area} and ended_at < ${before}
+      and not exists (select 1 from approvals a where a.area_id = n.area_id and a.id = n.about_id and a.state = 'open')
+      and not exists (select 1 from questions q where q.area_id = n.area_id and q.id = n.about_id and q.state = 'open')
+    returning id`).length
 }

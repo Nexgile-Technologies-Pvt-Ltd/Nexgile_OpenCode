@@ -40,13 +40,19 @@ With a deadline of 48 hours:
 | 72 hours | The stand-in is reminded |
 | 96 hours | It is over. **No answer is never a yes.** The step ends as the package says in `on_failure` |
 
+**When people come and go while something waits**, the Runtime looks again within 10 seconds, or as soon as a program runs:
+
+- Whoever gets the role hears what waits, all of it in one email. A new stand-in hears it once the stand-in is asked.
+- When fewer people are left than are needed, the operators hear it, as at the beginning. A yes that somebody gave before they left counts.
+- What an approver asked back goes to the operators when nobody of those who started the run is here any more.
+
 Without a stand-in the deadline is the last end. When no program ran at the deadline, the stand-in is asked when one runs again, and has the whole time from then on. A decision after the last end is too late, also when no program has looked at it yet.
 
 ## What a person can say
 
 - **Yes**, for exactly what is shown. A yes with changes does not exist.
 - **No**, with a reason. The person can add what they want instead, such as 300.00 in place of 500.00. The run may then ask with that, as a new request.
-- **A question back.** The person who started the run answers it; when a schedule or an event started the run, the operators do. The clock goes on. The answer stands beside the request, and is a part of what the approver saw. At most 20 for one approval.
+- **A question back.** The person who started the run answers it; when a schedule or an event started the run, or that person has left, the operators do. The clock goes on. The answer stands beside the request, and is a part of what the approver saw. At most 20 for one approval.
 - **"Give it to the stand-in"**, before the deadline. The last end stays.
 - **Yes to several at once**, only when the package says why they are alike (`approval.together`), and only for open approvals of the same action, rule and currency that this person may decide. Each is a decision of its own: one that somebody was faster with does not hold up the others.
 
