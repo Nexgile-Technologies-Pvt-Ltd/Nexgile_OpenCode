@@ -41,6 +41,8 @@ const TURN_USAGE: Record<string, { prompt_tokens: number; completion_tokens: num
   T5: { prompt_tokens: 2100, completion_tokens: 90 },
   T6: { prompt_tokens: 2300, completion_tokens: 100 },
 }
+/** What a request beside a turn reports: the chat's title and the like, which are billed as events of their own. */
+const SIDE_USAGE = { prompt_tokens: 17, completion_tokens: 3 }
 
 const made: string[] = []
 const tempDir = (prefix: string) => {
@@ -196,7 +198,10 @@ describe.skipIf(!platformModeRunnable)('runner telemetry on a running runner (RU
     return sessions.find(s => s.id === id)!.tokenUsage!
   }
 
-  const usageEvents = () => platform.runnerEvents().filter(e => e.type === 'usage.ai_tokens' && e.sessionId === sessionId)
+  const billedEvents = () => platform.runnerEvents().filter(e => e.type === 'usage.ai_tokens' && e.sessionId === sessionId)
+  const isSide = (e: { data: Record<string, unknown> }) => e.data.inputTokens === SIDE_USAGE.prompt_tokens
+  /** The usage of the turns, without that of the requests beside them. */
+  const usageEvents = () => billedEvents().filter(e => !isSide(e))
 
   /** The turns' billed input as the fake model reported it (one request per turn: no tools). */
   const billedInput = (marks: string[]) => marks.reduce((n, m) => n + TURN_USAGE[m]!.prompt_tokens, 0)
@@ -211,7 +216,8 @@ describe.skipIf(!platformModeRunnable)('runner telemetry on a running runner (RU
       respond: body => {
         const text = lastUserText(body)
         const mark = Object.keys(TURN_USAGE).find(m => text.includes(`${m} ${PROMPT_MARK}`))
-        return mark ? { content: `${REPLY_MARK} ${mark}`, usage: TURN_USAGE[mark] } : undefined
+        // the agent's own requests carry tools, those beside a turn do not
+        return mark ? { content: `${REPLY_MARK} ${mark}`, usage: Array.isArray(body?.tools) && body.tools.length > 0 ? TURN_USAGE[mark] : SIDE_USAGE } : undefined
       },
     })
     runner = await start()
@@ -246,7 +252,12 @@ describe.skipIf(!platformModeRunnable)('runner telemetry on a running runner (RU
     expect(usage.inputTokens).toBe(TURN_USAGE.T2!.prompt_tokens)
     expect(sum('inputTokens')).toBe(billedInput(['T1', 'T2']))
     expect(agentTurnRequests(llm.requests, PROMPT_MARK).length).toBeGreaterThanOrEqual(2)
-    for (const e of events) {
+    // The requests beside the turns are billed too, each once and with its own tokens, and are in no turn's usage
+    const beside = () => llm.requests.filter(r => r.method === 'POST' && !(r.body?.tools?.length > 0) && Object.keys(TURN_USAGE).some(m => lastUserText(r.body).includes(`${m} ${PROMPT_MARK}`)))
+    const side = await until('an event for each request beside the turns', () => (billedEvents().filter(isSide).length === beside().length ? billedEvents().filter(isSide) : null))
+    expect(side.length).toBeGreaterThan(0)
+    expect(new Set(side.map(e => e.id)).size).toBe(side.length)
+    for (const e of [...events, ...side]) {
       expect(e).toMatchObject({ sessionId, userId: personSub, data: { model: FAKE_MODEL, connectionKind: 'byok' } })
       expect(JSON.stringify(e)).not.toContain(PROMPT_MARK)
       expect(JSON.stringify(e)).not.toContain(REPLY_MARK)
