@@ -1,4 +1,4 @@
-/** The words that CodeMirror shows or says. It looks them up by their English ones, with `$` for a value. */
+/** The words that the editor shows or says itself. It looks them up by their English ones, with `$` for a value. */
 import type { TFunction } from 'i18next'
 
 const WORDS: Readonly<Record<string, string>> = {
@@ -28,6 +28,21 @@ const WORDS: Readonly<Record<string, string>> = {
   to: 'studio.code.words.to',
   'Control character': 'studio.code.words.controlCharacter',
   'Selection deleted': 'studio.code.words.selectionDeleted',
+  Completions: 'studio.code.hints.list',
+  // Of `editor-hints.ts`
+  'Nothing to offer here': 'studio.code.hints.none',
+  'Nothing is known about this word': 'studio.code.hints.unknown',
+  needed: 'studio.code.hints.needed',
+  'may be missing': 'studio.code.hints.mayBeMissing',
+  text: 'studio.code.hints.type.text',
+  'whole number': 'studio.code.hints.type.whole',
+  'decimal number': 'studio.code.hints.type.decimal',
+  'amount of money': 'studio.code.hints.type.money',
+  date: 'studio.code.hints.type.date',
+  'date and time': 'studio.code.hints.type.time',
+  'yes or no': 'studio.code.hints.type.boolean',
+  list: 'studio.code.hints.type.list',
+  'group of fields': 'studio.code.hints.type.group',
 }
 
 export const wordsOfEditor = (t: TFunction): Record<string, string> => Object.fromEntries(Object.entries(WORDS).map(([english, key]) => [english, t(key)]))

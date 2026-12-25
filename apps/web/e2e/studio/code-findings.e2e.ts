@@ -13,7 +13,7 @@ import { expect, signInAs, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { keystrokeToPaintP95, onDevelopmentServer, runtimeBudgets } from '../support/perf.ts'
 import { en } from '../support/session-checks.ts'
-import { bar, codePath, cursorBehind, filesOf, REFUND, saved, text } from './support/code.ts'
+import { bar, codePath, cursorBehind, filesOf, longWorkflow, REFUND, saved, text } from './support/code.ts'
 import { example, makeProject, projectPath } from './support/projects.ts'
 import { closeStudio, expectNoSidewaysScroll, openStudio } from './support/studio.ts'
 
@@ -63,8 +63,8 @@ test('a mistake is marked at its line while it is typed, and is gone when it is 
   await cursorBehind(page, 'policies/refund.cedar', 'principal == Agent::"letter-reader"')
   for (let press = 0; press < 3; press++) await page.keyboard.press('Backspace')
   await page.keyboard.type('x",')
-  // Only Cedar knows that this agent does not exist
-  await expect(panel(page)).not.toHaveAttribute('data-code-findings', '1 0')
+  // Only Cedar knows that this agent does not exist. It is the last answer: until then the entries of the list still move
+  await found(page, '3 0')
   await page.locator('[data-toggle-findings]').click()
   const list = page.locator('[data-findings-list] [data-finding]')
   await expect(list.first()).toContainText('policies/refund.cedar')
@@ -167,13 +167,9 @@ test('from a step in the picture to its lines, and from a line to its step', asy
 })
 
 test('5,000 lines: each finding at its line, and typing does not wait for the check', async ({ page, org }, testInfo) => {
-  const field = (name: string) => ['id: ', 'label: What about ', 'kind: text\n', 'required: true\n', 'max_length: 100\n'].map((line) => (line.endsWith('\n') ? line : `${line}${name}\n`)).map((line, index) => `${index === 0 ? '      - ' : '        '}${line}`).join('')
-  const step = (n: number) => `  - id: ask-${n}\n    title: Question ${n}\n    kind: ask\n    to: role:finance-lead\n    question: What about number ${n}?\n    form:\n${['a', 'b', 'c', 'd'].map(field).join('')}    deadline: 48h\n    stand_in: role:finance-head\n`
-  const content = `id: long\ntitle: Long\ntime_zone: Europe/Berlin\ncase: { key: "\${input.a}" }\ntriggers: []\ninput: { type: object, properties: { a: { type: string } }, required: [a] }\nsteps:\n${Array.from({ length: 180 }, (_, n) => step(n)).join('')}deadline: 10d\n`
-  const lines = content.split('\n')
-  expect(lines.length).toBeGreaterThan(5_000)
+  const content = longWorkflow()
   const project = await makeProject(page.request, org, 'Long', [...example('refund'), { path: 'workflows/long.yaml', content }])
-  const place = lines.indexOf('    title: Question 178') + 1
+  const place = content.split('\n').indexOf('    title: Question 178') + 1
   await page.goto(codePath(org, project, 'workflows/long.yaml', place))
   await found(page, '0 0')
   const box = text(page, 'workflows/long.yaml')

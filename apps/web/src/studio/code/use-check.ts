@@ -2,7 +2,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Finding } from '@nexgile/agent-spec/check'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
-import { CheckClient, type CheckAnswer } from './check-client'
+import type { CheckAnswer } from './checking'
+import { startCheck } from './workers'
 
 export interface Checked extends CheckAnswer {
   /** What was checked. While the person types, it is not yet what stands in the editor. */
@@ -26,12 +27,12 @@ export interface Check {
 
 /** `first` is what the page found in the files that it opened with. */
 export function useCheck(files: PackageFiles, first: readonly Finding[]): Check {
-  const client = useRef<CheckClient | null>(null)
+  const client = useRef<ReturnType<typeof startCheck> | null>(null)
   const [checked, setChecked] = useState<Checked>(() => ({ ...answerOf(first), files, isStopped: false }))
   const [turn, setTurn] = useState(0)
 
   useEffect(() => {
-    client.current = new CheckClient()
+    client.current = startCheck()
     return () => {
       client.current?.close()
       client.current = null
@@ -39,14 +40,14 @@ export function useCheck(files: PackageFiles, first: readonly Finding[]): Check 
   }, [])
   useEffect(() => {
     let isOld = false
-    client.current!.run(files).then(
+    client.current!.run(files, undefined).then(
       (answer) => { if (answer && !isOld) setChecked({ ...answer, files, isStopped: false }) },
       () => { if (!isOld) setChecked((last) => ({ ...last, isStopped: true })) },
     )
     return () => { isOld = true }
   }, [files, turn])
 
-  const findingsOf = useCallback(async (wanted: PackageFiles) => (await client.current?.run(wanted).catch(() => null))?.findings ?? null, [])
+  const findingsOf = useCallback(async (wanted: PackageFiles) => (await client.current?.run(wanted, undefined).catch(() => null))?.findings ?? null, [])
   const again = useCallback(() => setTurn((last) => last + 1), [])
   return { checked, findingsOf, again }
 }

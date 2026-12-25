@@ -44,7 +44,6 @@ const theme = EditorView.theme({
   '.cm-lint-marker': { width: '0.6em', height: '0.6em', margin: '0.4em auto 0' },
   '.cm-lint-marker-error': { content: 'none', borderRadius: '50%', backgroundColor: 'var(--destructive)' },
   '.cm-lint-marker-warning': { content: 'none', border: '2px solid var(--info-solid)', transform: 'rotate(45deg)' },
-  '.cm-tooltip': { maxWidth: 'min(32rem, 90vw)', color: 'var(--text)', backgroundColor: 'var(--surface-raised)', border: '1px solid var(--border)', borderRadius: '6px', fontFamily: 'var(--font-sans)', fontSize: 'var(--fs-label-sm)' },
   '.cm-diagnostic': { padding: '6px 10px', marginLeft: '0', borderLeft: 'none', overflowWrap: 'anywhere' },
   '.cm-diagnostic + .cm-diagnostic': { borderTop: '1px solid var(--border-subtle)' },
   '.cm-finding-fix': { color: 'var(--text-secondary)' },

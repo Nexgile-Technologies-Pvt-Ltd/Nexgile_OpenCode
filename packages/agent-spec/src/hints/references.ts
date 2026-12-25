@@ -1,0 +1,94 @@
+/** What an expression can refer to at a place: `${steps.look.output.amount}`, with its type. It follows the one list of places (`../places`). */
+import { FUNCTION_NAMES, functionOf, typeOfData, whyNotInto, type ExprField, type ExprType, type ExprTypes } from '../expr/index.ts'
+import { placesOfAction, placesOfRead, placesOfTest, placesOfWorkflow, type Place } from '../places/index.ts'
+import type { Action } from '../schema/actions.ts'
+import type { DataSchema } from '../schema/data.ts'
+import type { ProblemPath } from '../schema/index.ts'
+import type { Read } from '../schema/reads.ts'
+import type { PackageTest } from '../schema/tests.ts'
+import type { Here } from './here.ts'
+import { dataOf, isNamed, objectOf, workflowOf } from './half-written.ts'
+import { isFields } from './json-schema.ts'
+
+export interface Referred {
+  /** `steps.look.output.amount` */
+  name: string
+  type: ExprType
+  isOptional: boolean
+}
+export interface Around {
+  form: Place['form']
+  references: Referred[]
+  /** What this place takes: nothing for a sentence, or when the package does not say it. */
+  into: DataSchema | null
+}
+
+/** Deeper fields can be written by hand, and a list of thousands helps nobody. */
+const DEEPEST = 3
+const MOST = 2_000
+
+function referencesOf({ input, output, steps, item, hasNoRun }: ExprTypes): Referred[] {
+  const found: Referred[] = []
+  const add = (name: string, { type, optional = false }: ExprField, deep = 0) => {
+    if (found.length >= MOST) return
+    found.push({ name, type, isOptional: optional })
+    if (type.kind === 'object' && deep < DEEPEST) for (const [field, inner] of Object.entries(type.fields)) add(`${name}.${field}`, { type: inner.type, optional: optional || inner.optional === true }, deep + 1)
+  }
+  if (item) {
+    add('item', { type: item })
+    add('index', { type: { kind: 'whole' } })
+  }
+  // The step right before is the one that is used most
+  for (const [id, step] of Object.entries(steps ?? {}).reverse()) if (isNamed(id)) add(`steps.${id}.output`, step)
+  if (output) add('output', { type: output })
+  // The input as a whole is a way to hand everything on, and is seldom meant
+  if (input) add('input', { type: input })
+  if (!hasNoRun) for (const [name, kind] of [['run.id', 'text'], ['run.caseId', 'text'], ['run.startedAt', 'time']] as const) add(name, { type: { kind } })
+  return found
+}
+
+function placesIn({ part, file, known }: Here): Place[] {
+  if (!isFields(file)) return []
+  // What is half-written is made whole enough for the list of places. A shape that nobody thought of gives no references, and no error.
+  try {
+    switch (part) {
+      case 'workflows': return placesOfWorkflow(workflowOf(file), known)
+      case 'reads': return placesOfRead({ ...file, input: objectOf(file.input), output: dataOf(file.output) ?? objectOf(null), call: isFields(file.call) ? file.call : {} } as unknown as Read)
+      case 'actions': {
+        const { approval, check, key, limit } = file
+        return placesOfAction({
+          ...file, input: objectOf(file.input), output: dataOf(file.output) ?? undefined, call: isFields(file.call) ? file.call : {},
+          approval: isFields(approval) ? approval : { when: 'never' }, check: { expect: '', read: '', ...(isFields(check) && check) }, key: Array.isArray(key) ? key : [], limit: isFields(limit) || Array.isArray(limit) ? limit : { max: 'none', reason: '' },
+        } as unknown as Action, known)
+      }
+      case 'tests': return placesOfTest({ ...file, expect: isFields(file.expect) ? file.expect : {} } as unknown as PackageTest, known)
+      case 'rules': {
+        const types = { input: typeOfData(objectOf(file.input)) }
+        return Object.keys(isFields(file.expressions) ? file.expressions : {}).map((name): Place => ({ form: 'expression', path: ['expressions', name], text: '', types, result: [] }))
+      }
+      default: return []
+    }
+  } catch {
+    return []
+  }
+}
+
+/** Null when no expression and no reference can stand here. */
+export function around(here: Here, path: ProblemPath): Around | null {
+  const place = placesIn(here).filter(({ form, path: of }) => (form === 'value' ? of.length <= path.length : of.length === path.length) && of.every((name, index) => name === path[index])).sort((a, b) => b.path.length - a.path.length)[0]
+  if (!place) {
+    // A condition in a cell of a decision table
+    if (here.part === 'rules' && path.at(-1) === 'expr') return { form: 'expression', references: referencesOf({ input: typeOfData(objectOf((here.file as { input?: unknown }).input)), hasNoRun: true }), into: null }
+    return null
+  }
+  let into: DataSchema | undefined = place.form === 'value' ? place.into : undefined
+  for (const name of path.slice(place.path.length)) into = typeof name === 'number' ? (into?.type === 'array' ? into.items : undefined) : into?.type === 'object' ? into.properties[name] : undefined
+  return { form: place.form, references: referencesOf(place.types), into: into ?? null }
+}
+
+export const fits = ({ type }: Referred, into: DataSchema): boolean => whyNotInto(type, into) === null
+
+export const FUNCTIONS = [...FUNCTION_NAMES].map((name) => {
+  const { usage, help } = functionOf(name)!
+  return { name, usage, help }
+})

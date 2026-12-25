@@ -32,6 +32,21 @@ wrong in the line of the cursor, as soon as that stays the same for a moment.
 "Show in code" beside a step of the picture leads to its lines, and "Show in the picture" above a workflow to the step of the line. The
 picture shows what is saved.
 
+## What fits here
+
+While somebody types, and with Ctrl+Space, a list shows what this place can have: the fields that are still missing, with the needed ones
+first, the values of the format, the names of things in the package, and what an expression can refer to (`${…}`), with its type. Enter takes
+the chosen one, and where that leads to a next choice, the next list opens. So a whole step can be written with the list alone.
+
+- The list comes from the JSON Schema files of the [package format](package-format.md) and from the list of places that the check uses. Both
+  are in `packages/agent-spec` (`hintsAt` and `aboutAt` of `@nexgile/agent-spec/hints`), which work for a file that is no YAML at that moment.
+- For the input of a step, a reference with the name of the field stands first, and only references with a type that fits are offered.
+- In a policy, the names between the quotes of `Agent::"…"`, `Workflow::"…"` and `Action::"…"` are offered.
+- The list opens by itself behind a letter, `: `, `- `, `${`, a point and a quote. Behind a word that is already whole, Enter makes a new
+  line. In the first moment of a list Enter does so too.
+- What a word means is shown when the pointer rests on it, and with Ctrl+Shift+Space, also to a person who may only read.
+- It runs in a worker of its own, beside the check. When that fails, nothing is offered and writing goes on.
+
 ## Nothing is lost
 
 Leaving the page with changes asks first: by a link, by Back, by signing out and when the tab closes. What is not saved also stays in this
@@ -48,9 +63,11 @@ browser, in the IndexedDB database `nexgile-studio-drafts`:
 ## With the keyboard
 
 Tab indents. Who wants Tab to go to the next part of the page switches that below the text, and the browser remembers it. Escape first
-closes what is open in the editor, such as the search (Ctrl+F), and then leaves the text.
+closes what is open in the editor, such as the list or the search (Ctrl+F), and then leaves the text.
 
 ## Tests
 
-- `apps/web/src/studio/code/__tests__`: the changes and how they become a version, what stays in the browser, the languages, the findings.
-- `apps/web/e2e/studio/code.e2e.ts` and `code-findings.e2e.ts`: the page in a real browser.
+- `apps/web/src/studio/code/__tests__`: the changes and how they become a version, what stays in the browser, the languages, the findings, the
+  list of hints.
+- `packages/agent-spec/src/hints/__tests__`: what is offered at each kind of place, and everywhere in the examples.
+- `apps/web/e2e/studio/code.e2e.ts`, `code-findings.e2e.ts` and `code-hints.e2e.ts`: the page in a real browser.

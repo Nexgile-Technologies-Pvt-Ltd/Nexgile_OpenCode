@@ -32,6 +32,7 @@ import { draftKeeper, type DraftKeeper, type KeptDraft } from './kept-drafts'
 import { secretsToSave, type SecretLine } from './secrets'
 import { stepAtLine, workflowIn } from './step-at-line'
 import { useCheck } from './use-check'
+import { useHints } from './use-hints'
 
 /** Tab moves on instead of indenting: a choice of the person for this browser. */
 const TAB_KEY = 'nexgile.studio.codeTabMovesOn'
@@ -199,6 +200,8 @@ export default function CodeView({ project, version, files, findings, mayEdit, o
     return read === undefined ? null : { text: read, found: checked.findings.filter(({ file }) => file === path) }
   }, [checked, path])
 
+  const hints = useHints(code.files, path ?? '')
+
   const lineOfAddress = Number(query.get('line'))
   useEffect(() => {
     if (lineOfAddress > 0) editor.current?.goTo(lineOfAddress)
@@ -336,7 +339,7 @@ export default function CodeView({ project, version, files, findings, mayEdit, o
               : (
                   <div className="flex min-h-0 min-w-0 flex-1 flex-col max-[49.99rem]:h-[70dvh] max-[49.99rem]:flex-none">
                     <Editor
-                      ref={editor} path={path!} text={text} readOnly={!mayEdit} label={t('studio.code.textOf', { file: path })} describedBy={`${id}-keys`} findings={ofFile} tabMovesOn={moves}
+                      ref={editor} path={path!} text={text} readOnly={!mayEdit} label={t('studio.code.textOf', { file: path })} describedBy={`${id}-keys`} findings={ofFile} hints={hints} tabMovesOn={moves}
                       onText={onText} onLeave={() => keys.current?.focus()} onPlace={setPlace}
                     />
                     <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 border-t border-border bg-navigator px-3 py-1 text-label-sm text-secondary sm:px-4">
@@ -345,7 +348,7 @@ export default function CodeView({ project, version, files, findings, mayEdit, o
                         <input ref={keys} type="checkbox" checked={moves} onChange={(event) => { setMoves(event.target.checked); keepTabMoves(event.target.checked) }} className="size-4 accent-[var(--accent-solid)]" data-tab-moves="" />
                         {t('studio.code.tabMoves')}
                       </label>
-                      <span id={`${id}-keys`}>{t('studio.code.escape')}</span>
+                      <span id={`${id}-keys`}>{t(mayEdit ? 'studio.code.hints.keys' : 'studio.code.hints.keysToRead')} {t('studio.code.escape')}</span>
                     </div>
                   </div>
                 )}

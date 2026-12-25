@@ -13,7 +13,7 @@
  */
 import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { z } from 'zod'
+import { jsonSchemaOf } from '../src/hints/index.ts'
 import { PACKAGE_FORMAT, PACKAGE_PARTS, PART_NAMES, type PartName } from '../src/schema/index.ts'
 
 const folder = resolve(import.meta.dir, '../json-schema')
@@ -26,7 +26,7 @@ export function jsonSchemaFiles(): Map<string, string> {
   const files = new Map<string, string>()
   for (const part of SCHEMA_PARTS) {
     const { before, after = '' } = PACKAGE_PARTS[part]
-    const { $schema, ...schema } = z.toJSONSchema(PACKAGE_PARTS[part].schema, { io: 'input', target: 'draft-2020-12', reused: 'inline' })
+    const { $schema, ...schema } = jsonSchemaOf(part) as { $schema?: string }
     const text = JSON.stringify({ $schema, $comment: `${before}${after === '' ? '' : `<id>${after}`} of the format ${PACKAGE_FORMAT}. Made by packages/agent-spec/scripts/json-schema.ts, do not edit.`, ...schema }, null, 2)
     files.set(`${part}.schema.json`, `${text}\n`)
   }

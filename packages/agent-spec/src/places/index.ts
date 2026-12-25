@@ -369,7 +369,7 @@ function sidesOfTest(test: PackageTest, known: Known): { schema: ObjectData | un
   }
 }
 
-function placesOfTest(test: PackageTest, known: Known): Place[] {
+export function placesOfTest(test: PackageTest, known: Known): Place[] {
   const { schema, output } = sidesOfTest(test, known)
   const input = schema ? typeOfData(schema) : UNKNOWN
   return [

@@ -5,8 +5,8 @@
  * The text belongs to the person who types: what comes from outside, such as a save that brought in somebody else's change, is put in as the
  * smallest difference, so that the cursor stays, and undoing never takes it back.
  *
- * With the keyboard: Tab indents, unless the person switched that off. F8 goes to the next finding. Escape first closes what is open in the
- * editor, and then leaves it.
+ * With the keyboard: Tab indents, unless the person switched that off. F8 goes to the next finding. Ctrl+Space shows what fits here, and
+ * Ctrl+Shift+Space what the word at the cursor means. Escape first closes what is open in the editor, and then leaves it.
  */
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -18,6 +18,7 @@ import { Annotation, Compartment, EditorState, Prec, Transaction, type Extension
 import { drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutter, highlightSpecialChars, keymap, lineNumbers } from '@codemirror/view'
 import type { Finding } from '@nexgile/agent-spec/check'
 import { editorFindings, showFindings } from './editor-findings'
+import { editorHints, type HintsSource } from './editor-hints'
 import { wordsOfEditor } from './editor-words'
 import { highlighting, languageOf } from './languages'
 
@@ -52,6 +53,7 @@ const theme = EditorView.theme({
   '.cm-panel.cm-search [name=close]': { width: '28px', height: '28px', top: '4px', insetInlineEnd: '4px', fontSize: '1.125rem' },
   '.cm-textfield': { minHeight: '28px', padding: '2px 8px', color: 'var(--text)', backgroundColor: 'var(--surface-paper)', border: '1px solid var(--border-control)', borderRadius: '6px' },
   '.cm-button': { minHeight: '28px', padding: '2px 10px', color: 'var(--text)', background: 'var(--surface-paper)', border: '1px solid var(--border-control)', borderRadius: '6px' },
+  '.cm-tooltip': { maxWidth: 'min(32rem, 90vw)', color: 'var(--text)', backgroundColor: 'var(--surface-raised)', border: '1px solid var(--border)', borderRadius: '6px', fontFamily: 'var(--font-sans)', fontSize: 'var(--fs-label-sm)' },
   '.cm-searchMatch': { backgroundColor: 'var(--info-tint)', outline: '1px solid var(--info-border)' },
   '.cm-searchMatch.cm-searchMatch-selected': { backgroundColor: 'var(--selection)' },
 })
@@ -65,6 +67,8 @@ export interface EditorProps {
   describedBy: string
   /** What the check found in this file, and the text that it read. Null: it has not read this file yet. */
   findings: { text: string; found: readonly Finding[] } | null
+  /** What fits at a place, for the file that is open. */
+  hints: HintsSource
   /** Tab goes to the next part of the page instead of indenting. */
   tabMovesOn: boolean
   onText(path: string, text: string): void
@@ -147,7 +151,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(prop
       EditorView.lineWrapping,
       lineNumbers(), foldGutter(), highlightActiveLineGutter(), highlightActiveLine(), highlightSpecialChars(), highlightSelectionMatches(),
       history(), drawSelection(), indentOnInput(), bracketMatching(), closeBrackets(), search({ top: true }),
-      languageOf(path), highlighting, editorFindings, theme,
+      languageOf(path), highlighting, editorFindings, editorHints(() => now.current.hints), theme,
       keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...searchKeymap, ...historyKeymap, ...foldKeymap]),
       Prec.lowest(keymap.of([{ key: 'Escape', run: () => { flush(); now.current.onLeave(); return true } }])),
       EditorView.domEventHandlers({ blur: () => { flush() } }),

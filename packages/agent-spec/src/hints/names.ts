@@ -1,0 +1,158 @@
+/** The names that fit at a place: the things of the package that a field can name, and the fields that another thing has. */
+import { STEP_KINDS, type PartName, type ProblemPath } from '../schema/index.ts'
+import { at, fieldsAt, Here, listAt, textAt, type Fields } from './here.ts'
+import { isFields } from './json-schema.ts'
+
+export interface Name {
+  name: string
+  /** What a person calls it. */
+  title?: string
+  about?: string
+  isRequired?: boolean
+}
+
+/** Above this, the titles are not read: they would cost more than they say. */
+const MOST_TITLES = 300
+
+const about = ({ title, description }: Fields): Partial<Name> => ({ ...(typeof title === 'string' && { title }), ...(typeof description === 'string' && { about: description }) })
+
+function things(here: Here, part: PartName, before = ''): Name[] {
+  const ids = here.ids(part)
+  return ids.map((id) => ({ name: before + id, ...(ids.length <= MOST_TITLES && about(here.value(part, id))) }))
+}
+const connections = (here: Here, kind?: string): Name[] => Object.entries(fieldsAt(here.value('connections'), ['connections'])).flatMap(([name, value]) => {
+  if (!isFields(value) || (kind !== undefined && value.kind !== kind)) return []
+  return [{ name, title: textAt(value, ['kind']), ...about(value) }]
+})
+const models = (here: Here): Name[] => Object.entries(fieldsAt(here.value('models'), ['models'])).map(([name, value]) => ({ name, ...(isFields(value) && about(value)) }))
+/** The fields of an input or an output (`ObjectData`). */
+function fieldsOf(shape: unknown): Name[] {
+  const required = listAt(shape, ['required'])
+  return Object.entries(fieldsAt(shape, ['properties'])).map(([name, value]) => ({ name, ...(isFields(value) && about(value)), isRequired: required.includes(name) }))
+}
+/** The fields of a business object. */
+const fieldsOfObject = (here: Here, id: string, before = ''): Name[] => Object.entries(fieldsAt(here.value('objects', id), ['fields'])).map(([name, value]) => ({ name: before + name, ...(isFields(value) && about(value)) }))
+const inputOf = (here: Here, part: PartName, id: string): Name[] => (id === '' ? [] : fieldsOf(here.value(part, id).input))
+
+const PART_OF: Readonly<Record<string, PartName>> = { agent: 'agents', read: 'reads', rule: 'rules', action: 'actions', workflow: 'workflows', object: 'objects' }
+const tools = (here: Here) => (['read', 'action', 'rule', 'object'] as const).flatMap((kind) => things(here, PART_OF[kind]!, `${kind}:`))
+
+const steps = (value: unknown): Fields[] => [
+  ...listAt(value, []).filter(isFields).flatMap((step) => [step, ...listAt(step, ['branches']).flatMap((branch) => steps(at(branch, ['steps']))), ...steps(at(step, ['otherwise', 'steps'])), ...steps(step.steps), ...steps(at(step, ['on_failure', 'steps']))]),
+]
+const stepsOf = (workflow: Fields): Fields[] => [...steps(workflow.steps), ...steps(at(workflow, ['on_failure', 'steps']))]
+const named = (step: Fields): Name[] => (typeof step.id === 'string' ? [{ name: step.id, ...about(step) }] : [])
+
+/** What a test tests. */
+function tested({ file }: Here): { part: PartName; id: string } | null {
+  for (const kind of ['workflow', 'agent', 'rule', 'action']) {
+    const id = textAt(file, [kind])
+    if (id !== '') return { part: PART_OF[kind]!, id }
+  }
+  return null
+}
+
+/** `steps.*.with` for a path: every list has the same places. */
+const patternOf = (path: ProblemPath) => path.map((name) => (typeof name === 'number' ? '*' : name)).join('.')
+
+const isKind = (kind: string) => (STEP_KINDS as readonly string[]).includes(kind)
+
+/** The names for a value. Null when this place takes no name of the package. */
+export function namesAt(here: Here, path: ProblemPath): Name[] | null {
+  const { file } = here
+  const beside = (...names: string[]) => textAt(file, [...path.slice(0, -1), ...names])
+  const where = patternOf(path)
+  const last = path.at(-1)
+  // The names of the fields that have to be there, beside the fields themselves
+  if (path.at(-2) === 'required' && typeof last === 'number') return fieldsOf(at(file, path.slice(0, -2))).filter(({ name }) => !listAt(file, path.slice(0, -1)).includes(name))
+  switch (here.part) {
+    case 'agents':
+      if (where === 'model') return models(here)
+      if (/^(?:tools|knows|team\.tools)\.\*$/.test(where)) return tools(here)
+      if (where === 'skills.*') return things(here, 'skills')
+      if (where === 'team.helpers.*.agent') return things(here, 'agents').filter(({ name }) => name !== here.id)
+      return where === 'team.helpers.*.hands_over.*' ? things(here, 'objects') : null
+    case 'workflows': {
+      if (!/(?:^|\.)steps\.\*\.[a-z_]+(?:\.\*)?$/.test(where)) return null
+      if (path.at(-2) === 'after') {
+        const own = at(file, path.slice(0, -2))
+        return listAt(file, path.slice(0, -3)).filter((step) => step !== own && isFields(step)).flatMap((step) => named(step as Fields))
+      }
+      if (last === 'connection') return connections(here, 'worker')
+      // While the kind of the step is not whole, the name of the field says enough
+      const kind = beside('kind')
+      return typeof last === 'string' && last !== 'object' && PART_OF[last] && (last === kind || !isKind(kind)) ? things(here, PART_OF[last]) : null
+    }
+    case 'objects':
+      return where === 'key.*' ? Object.entries(fieldsAt(file, ['fields'])).map(([name, value]) => ({ name, ...(isFields(value) && about(value)) })).filter(({ name }) => !listAt(file, ['key']).includes(name)) : null
+    case 'models': return path.length === 3 && last === 'reserve' ? models(here).filter(({ name }) => name !== path[1]) : null
+    case 'reads':
+      return where === 'object' ? things(here, 'objects') : where === 'connection' ? connections(here) : null
+    case 'actions':
+      if (where === 'object') return things(here, 'objects')
+      if (where === 'connection') return connections(here)
+      if (where === 'undo') return things(here, 'actions').filter(({ name }) => name !== here.id)
+      if (where === 'check.read') return things(here, 'reads')
+      if (where === 'depends_on.*') {
+        const own = textAt(file, ['object'])
+        return [...fieldsOfObject(here, own), ...here.ids('objects').filter((id) => id !== own).slice(0, MOST_TITLES).flatMap((id) => fieldsOfObject(here, id, `${id}.`))]
+      }
+      return null
+    case 'links':
+      if (where === 'from.object' || where === 'to.object') return things(here, 'objects')
+      if (where === 'from.fields.*' || where === 'to.fields.*') return fieldsOfObject(here, textAt(file, [path[0]!, 'object']))
+      return where === 'when.field' ? fieldsOfObject(here, textAt(file, ['from', 'object'])) : null
+    case 'tests': {
+      if (path.length === 1 && ['workflow', 'agent', 'rule', 'action'].includes(String(last))) return things(here, PART_OF[last!]!)
+      if (where === 'expect.systems.*.read') return things(here, 'reads')
+      if (where === 'expect.actions.*.action') return things(here, 'actions')
+      if (where === 'faults.*.connection') return connections(here)
+      if (where === 'faults.*.tool') return [...things(here, 'reads'), ...things(here, 'actions')]
+      const workflow = textAt(file, ['workflow'])
+      if (workflow === '') return null
+      const all = stepsOf(here.value('workflows', workflow))
+      if (where === 'answers.*.step') return all.filter(({ kind }) => ['ask', 'action', 'agent', 'workflow'].includes(String(kind))).flatMap(named)
+      return where === 'expect.result' ? [...new Set(all.flatMap(({ kind, result }) => (kind === 'end' && typeof result === 'string' ? [result] : [])))].map((name) => ({ name })) : null
+    }
+    default: return null
+  }
+}
+
+/** The names of the fields of a group that belongs to something else: the input of what a step uses. Null when the names are free. */
+export function fieldNamesAt(here: Here, path: ProblemPath): Name[] | null {
+  const { file } = here
+  const where = patternOf(path)
+  const last = path.at(-1)
+  switch (here.part) {
+    case 'workflows': {
+      if (where === 'triggers.*.input') return fieldsOf(at(file, ['input']))
+      if (last !== 'with') return null
+      const step = fieldsAt(file, path.slice(0, -1))
+      const part = PART_OF[String(step.kind)]
+      return part ? inputOf(here, part, textAt(step, [String(step.kind)])) : null
+    }
+    case 'actions': return where === 'check.with' ? inputOf(here, 'reads', textAt(file, ['check', 'read'])) : null
+    case 'rules':
+      if (where === 'table.rows.*.when') return fieldsOf(at(file, ['input']))
+      return where === 'expressions' || where === 'table.rows.*.then' || where === 'table.otherwise' ? fieldsOf(at(file, ['output'])) : null
+    case 'tests': {
+      if (where === 'start') return connections(here)
+      if (where === 'expect.systems.*.with') return inputOf(here, 'reads', textAt(file, [...path.slice(0, -1), 'read']))
+      if (where === 'answers.*.value') {
+        const step = stepsOf(here.value('workflows', textAt(file, ['workflow']))).find(({ id }) => id === textAt(file, [...path.slice(0, -1), 'step']))
+        return listAt(step, ['form']).filter(isFields).flatMap(({ id, label, help, required }) => (typeof id === 'string' ? [{ name: id, ...about({ title: label, description: help }), isRequired: required === true }] : []))
+      }
+      const what = tested(here)
+      return where === 'input' && what ? inputOf(here, what.part, what.id) : null
+    }
+    default: return null
+  }
+}
+
+const IN_CEDAR = /\b(Agent|Workflow|Action)::"([^"\n]*)$/
+/** What a policy can name, when the cursor stands between the quotes of `Agent::"…"`. */
+export function namesInPolicy(here: Here, before: string): { word: string; names: Name[] } | null {
+  const [, type, word] = IN_CEDAR.exec(before) ?? []
+  if (type === undefined || word === undefined) return null
+  return { word, names: type === 'Action' ? [...things(here, 'reads'), ...things(here, 'actions')] : things(here, type === 'Agent' ? 'agents' : 'workflows') }
+}

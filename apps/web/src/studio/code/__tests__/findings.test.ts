@@ -5,10 +5,10 @@ import { join, relative } from 'node:path'
 import { forEachDiagnostic } from '@codemirror/lint'
 import { EditorState } from '@codemirror/state'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
-import { CheckClient, CheckStopped, type CheckAnswer, type CheckReply, type CheckRequest, type WorkerLike } from '../check-client'
-import { answerFor, filesAfter, MOST_ANSWERED } from '../checking'
+import { answerFor, MOST_ANSWERED, type CheckAnswer } from '../checking'
 import type { Changes } from '../code-store'
 import { rangeOf, showFindings } from '../editor-findings'
+import { filesAfter, FilesWorker, WorkerStopped, type FilesReply, type FilesRequest, type WorkerLike } from '../files-worker'
 import { secretsToSave } from '../secrets'
 import { stepAtLine, workflowIn } from '../step-at-line'
 
@@ -27,39 +27,39 @@ const REFUND = 'workflows/refund.yaml'
 
 describe('asking the worker', () => {
   const ANSWER: CheckAnswer = { findings: [], errors: 0, warnings: 0 }
-  class FakeWorker implements WorkerLike {
-    onmessage: ((event: { data: CheckReply }) => void) | null = null
+  class FakeWorker implements WorkerLike<unknown, CheckAnswer> {
+    onmessage: ((event: { data: FilesReply<CheckAnswer> }) => void) | null = null
     onerror: ((event: unknown) => void) | null = null
-    readonly asked: CheckRequest[] = []
+    readonly asked: FilesRequest<unknown>[] = []
     isEnded = false
     /** What a real one would have after all requests. */
     files: PackageFiles = new Map()
-    postMessage(request: CheckRequest) { this.asked.push(request); this.files = filesAfter(this.files, request) }
+    postMessage(request: FilesRequest<unknown>) { this.asked.push(request); this.files = filesAfter(this.files, request) }
     terminate() { this.isEnded = true }
     answer(answer = ANSWER, id = this.asked.at(-1)!.id) { this.onmessage?.({ data: { id, ok: true, answer } }) }
   }
   function setUp(limitMs = 60_000) {
     const workers: FakeWorker[] = []
-    const client = new CheckClient(() => { workers.push(new FakeWorker()); return workers.at(-1)! }, limitMs)
+    const client = new FilesWorker<unknown, CheckAnswer>(() => { workers.push(new FakeWorker()); return workers.at(-1)! }, limitMs)
     return { client, workers }
   }
   const A = bytes({ a: '1', b: '2' })
   const B = new Map(A).set('a', encoder.encode('3'))
   const C = new Map([['a', B.get('a')!], ['c', encoder.encode('4')]])
-  const sent = ({ set, gone, isNew }: CheckRequest) => [isNew, set.map(([path]) => path), gone]
+  const sent = ({ set, gone, isNew }: FilesRequest<unknown>) => [isNew, set.map(([path]) => path), gone]
 
   test('one worker, one run at a time, and only what is different goes to it', async () => {
     const { client, workers } = setUp()
-    const first = client.run(A)
-    expect(client.run(A)).toBe(first)
+    const first = client.run(A, undefined)
+    expect(client.run(A, undefined)).toBe(first)
     workers[0]!.answer()
     expect(await first).toEqual(ANSWER)
     // The same files are not checked a second time
-    expect(client.run(A)).toBe(first)
-    const second = client.run(B)
+    expect(client.run(A, undefined)).toBe(first)
+    const second = client.run(B, undefined)
     workers[0]!.answer()
     await second
-    const third = client.run(C)
+    const third = client.run(C, undefined)
     workers[0]!.answer()
     await third
     expect(workers).toHaveLength(1)
@@ -68,7 +68,7 @@ describe('asking the worker', () => {
   })
   test('the newest files win: what waits gives way, and an old answer is nobody’s', async () => {
     const { client, workers } = setUp()
-    const [first, second, third] = [client.run(A), client.run(B), client.run(C)]
+    const [first, second, third] = [client.run(A, undefined), client.run(B, undefined), client.run(C, undefined)]
     expect(await second).toBeNull()
     expect(workers[0]!.asked).toHaveLength(1)
     workers[0]!.answer()
@@ -79,30 +79,41 @@ describe('asking the worker', () => {
     workers[0]!.answer({ ...ANSWER, errors: 1 }, 2)
     expect(await third).toEqual({ ...ANSWER, errors: 1 })
   })
+  test('another question about the same files is asked, and the same one is not', async () => {
+    const { client, workers } = setUp()
+    const [here, there] = [{ offset: 1 }, { offset: 2 }]
+    const first = client.run(A, here)
+    expect(client.run(A, here)).toBe(first)
+    const second = client.run(A, there)
+    workers[0]!.answer()
+    workers[0]!.answer()
+    expect([await first, await second]).toEqual([ANSWER, ANSWER])
+    expect(workers[0]!.asked.map(({ question, set }) => [question, set.length])).toEqual([[here, 2], [there, 0]])
+  })
   test('a run that fails, breaks or takes too long ends the worker, and the next one starts a new one with all files', async () => {
     const { client, workers } = setUp(30)
-    const failed = client.run(A)
+    const failed = client.run(A, undefined)
     workers[0]!.onmessage!({ data: { id: 1, ok: false } })
-    expect(await failed.catch((error: unknown) => error)).toBeInstanceOf(CheckStopped)
+    expect(await failed.catch((error: unknown) => error)).toBeInstanceOf(WorkerStopped)
     expect(workers[0]!.isEnded).toBe(true)
-    const [broken, waiting] = [client.run(A), client.run(B)]
+    const [broken, waiting] = [client.run(A, undefined), client.run(B, undefined)]
     workers[1]!.onerror!({})
-    expect(await broken.catch((error: unknown) => error)).toBeInstanceOf(CheckStopped)
+    expect(await broken.catch((error: unknown) => error)).toBeInstanceOf(WorkerStopped)
     // What waited goes on in the next one
     expect(sent(workers[2]!.asked[0]!)).toEqual([true, ['a', 'b'], []])
     // and that one never answers
-    expect(((await waiting.catch((error: unknown) => error)) as Error).message).toBe('The check took too long.')
+    expect(((await waiting.catch((error: unknown) => error)) as Error).message).toBe('The worker took too long.')
     expect(workers.map(({ isEnded }) => isEnded)).toEqual([true, true, true])
     // The same files can be asked for again
-    const again = client.run(B)
+    const again = client.run(B, undefined)
     workers[3]!.answer()
     expect(await again).toEqual(ANSWER)
   })
   test('a browser that starts no worker, and a page that is left', async () => {
-    const none = new CheckClient(() => { throw new Error('SecurityError') })
-    expect(await none.run(A).catch((error: unknown) => error)).toBeInstanceOf(CheckStopped)
+    const none = new FilesWorker<unknown, CheckAnswer>(() => { throw new Error('SecurityError') }, 1)
+    expect(await none.run(A, undefined).catch((error: unknown) => error)).toBeInstanceOf(WorkerStopped)
     const { client, workers } = setUp()
-    const [running, waiting] = [client.run(A), client.run(B)]
+    const [running, waiting] = [client.run(A, undefined), client.run(B, undefined)]
     client.close()
     expect([await running, await waiting, workers[0]!.isEnded]).toEqual([null, null, true])
   })
