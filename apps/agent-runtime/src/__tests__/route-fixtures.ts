@@ -1,0 +1,57 @@
+/**
+ * One entry for each route: who may call it, said a second time by hand, and a request that works. `every-route.integration.ts` calls each
+ * route as everybody with it. A route without an entry fails there, and so does one whose table says something else than its entry.
+ *
+ * A new route: `request` makes what the route acts on in the area `finance` and returns the call. It runs before every call, so each has
+ * fresh things. `status` is what somebody gets who may.
+ */
+import type { Role } from '@nexgile/agent-runtime/store'
+import type { Program } from '../program.ts'
+import { addKey, addPerson } from './callers.ts'
+
+export interface RouteFixture {
+  /** Roles in the area; or everybody who is signed in; or anyone. */
+  who: readonly Role[] | 'signed_in' | 'anyone'
+  /** False: an access key may not, whatever its role. */
+  keys?: false
+  status: number
+  request(program: Program): Promise<{ path: string; body?: unknown }>
+}
+
+const at = (path: string) => async () => ({ path })
+const EVERY_ROLE: readonly Role[] = ['builder', 'approver', 'operator', 'auditor', 'administrator']
+
+export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
+  'health.live': { who: 'anyone', status: 200, request: at('/health/live') },
+  'health.ready': { who: 'anyone', status: 200, request: at('/health/ready') },
+  'api.describe': { who: 'anyone', status: 200, request: at('/api/v1/openapi.json') },
+  'me.get': { who: 'signed_in', status: 200, request: at('/api/v1/me') },
+  'area.get': { who: EVERY_ROLE, status: 200, request: at('/api/v1/areas/finance') },
+  'people.list': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/people') },
+  'people.find': { who: ['administrator'], keys: false, status: 200, request: at('/api/v1/areas/finance/find-person?email=a@acme.test') },
+  'people.give_role': {
+    who: ['administrator'],
+    keys: false,
+    status: 204,
+    request: async (program) => ({ path: `/api/v1/areas/finance/people/${(await addPerson(program, 'new')).id}/roles/operator` }),
+  },
+  'people.take_role': {
+    who: ['administrator'],
+    keys: false,
+    status: 200,
+    request: async (program) => ({ path: `/api/v1/areas/finance/people/${(await addPerson(program, 'old', { finance: ['operator'] })).id}/roles/operator` }),
+  },
+  'access_keys.list': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/access-keys') },
+  'access_keys.create': {
+    who: ['administrator'],
+    keys: false,
+    status: 201,
+    request: async ({ runtime }) => ({ path: '/api/v1/areas/finance/access-keys', body: { name: 'nightly import', role: 'operator', endsAt: new Date(runtime.clock.now().getTime() + 86_400_000).toISOString() } }),
+  },
+  'access_keys.revoke': {
+    who: ['administrator'],
+    keys: false,
+    status: 204,
+    request: async (program) => ({ path: `/api/v1/areas/finance/access-keys/${(await addKey(program, 'finance', 'operator')).id}` }),
+  },
+}

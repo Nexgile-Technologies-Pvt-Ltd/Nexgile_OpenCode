@@ -1,5 +1,5 @@
 /** Who may do what in an area, and the keys of programs (RTM-9). People and their sign-ins are of the whole Runtime: `admin.ts`. */
-import { all, one, sqlOf, type AreaTx } from './internal.ts'
+import { all, one, pageSize, sqlOf, type AreaTx } from './internal.ts'
 
 export const ROLES = ['builder', 'approver', 'operator', 'auditor', 'administrator'] as const
 export type Role = (typeof ROLES)[number]
@@ -7,7 +7,8 @@ export type Role = (typeof ROLES)[number]
 export type RoleSource = 'group' | 'hand'
 
 export interface GivenRole {
-  role: Role
+  /** One of the five, or a role that packages name, such as `finance-lead`. */
+  role: string
   source: RoleSource
   givenBy: string | null
   givenAt: Date
@@ -19,8 +20,16 @@ export async function rolesOf(tx: AreaTx, personId: string): Promise<GivenRole[]
     where r.area_id = ${tx.area} and r.person_id = ${personId} and p.deactivated_at is null order by r.role, r.source`)
 }
 
-/** Everybody who has a role in the area, by name. */
-export async function listAreaPeople(tx: AreaTx, role?: Role): Promise<Array<{ id: string; name: string; email: string | null; lastSeenAt: Date | null; roles: Array<{ role: Role; source: RoleSource }> }>> {
+export interface AreaPerson {
+  id: string
+  name: string
+  email: string | null
+  lastSeenAt: Date | null
+  roles: Array<{ role: string; source: RoleSource }>
+}
+
+/** Everybody who has a role in the area, or this one role, by name. At most 1,000. */
+export async function listAreaPeople(tx: AreaTx, role?: string, limit?: number): Promise<AreaPerson[]> {
   interface Raw {
     id: string
     name: string
@@ -33,12 +42,12 @@ export async function listAreaPeople(tx: AreaTx, role?: Role): Promise<Array<{ i
     from area_roles r join people p on p.id = r.person_id
     where r.area_id = ${tx.area} and p.deactivated_at is null
       and (${role ?? null}::text is null or exists (select 1 from area_roles x where x.area_id = ${tx.area} and x.person_id = p.id and x.role = ${role ?? null}))
-    group by p.id order by lower(p.name), p.id`
-  return rows.map((row) => ({ ...row, roles: JSON.parse(row.roles) as Array<{ role: Role; source: RoleSource }> }))
+    group by p.id order by lower(p.name), p.id limit ${pageSize(limit, 1000, 1000)}`
+  return rows.map((row) => ({ ...row, roles: JSON.parse(row.roles) as AreaPerson['roles'] }))
 }
 
 /** Gives a role by hand. False: the person has it by hand already. */
-export async function giveRole(tx: AreaTx, input: { personId: string; role: Role; by: string; at: Date }): Promise<boolean> {
+export async function giveRole(tx: AreaTx, input: { personId: string; role: string; by: string; at: Date }): Promise<boolean> {
   const rows = await sqlOf(tx)`
     insert into area_roles (area_id, person_id, role, source, given_by, given_at) values (${tx.area}, ${input.personId}, ${input.role}, 'hand', ${input.by}, ${input.at})
     on conflict (area_id, person_id, role, source) do nothing returning role`
@@ -49,7 +58,7 @@ export async function giveRole(tx: AreaTx, input: { personId: string; role: Role
  * Takes back a role that was given by hand. `last`: it is the area's last administrator, and nothing changed. Two administrators who
  * take the role from each other at the same moment wait for each other, so one of them stays.
  */
-export async function takeRole(tx: AreaTx, input: { personId: string; role: Role }): Promise<'taken' | 'not_there' | 'last'> {
+export async function takeRole(tx: AreaTx, input: { personId: string; role: string }): Promise<'taken' | 'not_there' | 'last'> {
   const sql = sqlOf(tx)
   if (input.role === 'administrator') {
     await sql`select id from areas where id = ${tx.area} for no key update`
@@ -70,6 +79,8 @@ export interface AccessKeyRow {
   start: string
   role: Role
   createdBy: string
+  /** Null when this person is not known here. */
+  createdByName: string | null
   createdAt: Date
   endsAt: Date
   lastUsedAt: Date | null
@@ -84,10 +95,11 @@ export async function addAccessKey(tx: AreaTx, key: { id: string; name: string; 
     values (${tx.area}, ${key.id}, ${key.name}, ${key.hash}, ${key.start}, ${key.role}, ${key.by}, ${key.at}, ${key.endsAt})`
 }
 
-export async function listAccessKeys(tx: AreaTx): Promise<AccessKeyRow[]> {
+/** The newest first, those that ended too. At most 1,000. */
+export async function listAccessKeys(tx: AreaTx, limit?: number): Promise<AccessKeyRow[]> {
   return all(await sqlOf(tx)<AccessKeyRow>`
-    select id, name, key_start as start, role, created_by as "createdBy", created_at as "createdAt", ends_at as "endsAt", last_used_at as "lastUsedAt", revoked_at as "revokedAt", revoked_by as "revokedBy"
-    from access_keys where area_id = ${tx.area} order by created_at desc, id desc`)
+    select k.id, k.name, k.key_start as start, k.role, k.created_by as "createdBy", p.name as "createdByName", k.created_at as "createdAt", k.ends_at as "endsAt", k.last_used_at as "lastUsedAt", k.revoked_at as "revokedAt", k.revoked_by as "revokedBy"
+    from access_keys k left join people p on p.id = k.created_by where k.area_id = ${tx.area} order by k.created_at desc, k.id desc limit ${pageSize(limit, 1000, 1000)}`)
 }
 
 /** Ends a key at once. Null: there is no such key, or it was revoked before. */
@@ -95,6 +107,6 @@ export async function revokeAccessKey(tx: AreaTx, keyId: string, end: { by: stri
   return one(
     await sqlOf(tx)<AccessKeyRow>`
       update access_keys set revoked_at = ${end.at}, revoked_by = ${end.by} where area_id = ${tx.area} and id = ${keyId} and revoked_at is null
-      returning id, name, key_start as start, role, created_by as "createdBy", created_at as "createdAt", ends_at as "endsAt", last_used_at as "lastUsedAt", revoked_at as "revokedAt", revoked_by as "revokedBy"`,
+      returning id, name, key_start as start, role, created_by as "createdBy", (select p.name from people p where p.id = created_by) as "createdByName", created_at as "createdAt", ends_at as "endsAt", last_used_at as "lastUsedAt", revoked_at as "revokedAt", revoked_by as "revokedBy"`,
   )
 }

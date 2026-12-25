@@ -265,6 +265,6 @@ describe('as a program of its own', () => {
     expect(await child.exited).toBe(2)
     const text = await new Response(child.stderr).text()
     expect(text).toContain('listen (line 3): is not an address with a port')
-    expect(text).toContain('areas.finance.timeZone (line 19): is not a time zone')
+    expect(text).toContain('areas.finance.timeZone (line 20): is not a time zone')
   }, 30_000)
 })

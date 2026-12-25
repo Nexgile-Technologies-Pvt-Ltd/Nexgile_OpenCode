@@ -1,0 +1,90 @@
+/** Every route, called as everybody: each role, a role that only packages know, another area, keys that hold and keys that do not. */
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { ROLES, type Role } from '@nexgile/agent-runtime/store'
+import type { Program } from '../program.ts'
+import { ROUTES } from '../routes/index.ts'
+import { addKey, addPerson, call, NOBODY, type TestCaller } from './callers.ts'
+import { ROUTE_FIXTURES, type RouteFixture } from './route-fixtures.ts'
+import { createInstallation, type TestInstallation } from './test-program.ts'
+
+/** What a caller is, for the table. `roles`: those in the area `finance`. */
+interface Kind {
+  caller: TestCaller
+  signedIn: boolean
+  isKey: boolean
+  roles: readonly string[]
+}
+
+let t: TestInstallation
+let program: Program
+const kinds = new Map<string, Kind>()
+
+beforeAll(async () => {
+  t = await createInstallation()
+  program = await t.start()
+  const now = Date.now()
+  const put = (name: string, caller: TestCaller, more: Partial<Kind> = {}) => kinds.set(name, { caller, signedIn: true, isKey: false, roles: [], ...more })
+  put('nobody', NOBODY, { signedIn: false })
+  for (const role of ROLES) {
+    put(`${role} of the area`, await addPerson(program, role, { finance: [role] }), { roles: [role] })
+    put(`${role} of another area`, await addPerson(program, role, { sales: [role] }))
+    put(`key of ${role}`, await addKey(program, 'finance', role), { isKey: true, roles: [role] })
+    put(`key of ${role} in another area`, await addKey(program, 'sales', role), { isKey: true })
+  }
+  put('a role that only a package knows', await addPerson(program, 'lead', { finance: ['finance-lead'] }), { roles: ['finance-lead'] })
+  put('signed in, without any role', await addPerson(program, 'new'))
+  put('a session that is over', await addPerson(program, 'late', { finance: [...ROLES] }, { endsAt: new Date(now - 1000) }), { signedIn: false })
+  put('a session that was ended', await addPerson(program, 'gone', { finance: [...ROLES] }, { ended: true }), { signedIn: false })
+  put('a person who was turned off', await addPerson(program, 'left', { finance: [...ROLES] }, { deactivated: true }), { signedIn: false })
+  put('a key that has ended', await addKey(program, 'finance', 'administrator', { endsAt: new Date(now - 1000) }), { signedIn: false })
+  put('a key that was revoked', await addKey(program, 'finance', 'administrator', { revoked: true }), { signedIn: false })
+  put('a key that never was', { id: '', headers: { authorization: `Bearer nxr_${'A'.repeat(43)}` } }, { signedIn: false })
+  put('a password in place of a key', { id: '', headers: { authorization: 'Basic YTpi' } }, { signedIn: false })
+})
+afterAll(() => t.drop())
+
+/** The status that the entry of a route means for a caller. */
+function wanted({ who, keys, status }: RouteFixture, { signedIn, isKey, roles }: Kind): number {
+  if (who === 'anyone') return status
+  if (!signedIn) return 401
+  if (who === 'signed_in') return status
+  if (roles.length === 0) return 404
+  if (isKey && keys === false) return 403
+  return who.some((role) => roles.includes(role)) ? status : 403
+}
+
+describe('every route', () => {
+  test('has an entry here, and no entry is left over', () => {
+    expect(Object.keys(ROUTE_FIXTURES).sort()).toEqual(ROUTES.map((route) => route.id).sort())
+  })
+
+  test('says in the table what its entry says', () => {
+    for (const { id, who } of ROUTES) {
+      const entry = ROUTE_FIXTURES[id]!
+      const roles = who.kind === 'roles' ? [...who.roles].sort() : who.kind
+      expect({ id, roles, keys: who.kind === 'roles' && who.people ? false : undefined }).toEqual({ id, roles: typeof entry.who === 'string' ? entry.who : ([...entry.who].sort() as Role[]), keys: entry.keys })
+    }
+  })
+
+  test.each(ROUTES.map((route) => [route.id, route] as const))('%s', async (id, route) => {
+    const entry = ROUTE_FIXTURES[id]!
+    const found: Record<string, number> = {}
+    const right: Record<string, number> = {}
+    for (const [name, kind] of kinds) {
+      const { path, body } = await entry.request(program)
+      const answer = await call(program, kind.caller, route.method, path, body)
+      found[name] = answer.status
+      right[name] = wanted(entry, kind)
+      if (answer.status >= 400) expect(answer.body.error.code).toBeString()
+      expect(answer.headers.get('x-content-type-options')).toBe('nosniff')
+      expect(answer.headers.get('cache-control')).toBe('no-store')
+    }
+    expect(found).toEqual(right)
+  })
+
+  test('an area that does not exist is not told apart from one without a role', async () => {
+    const admin = kinds.get('administrator of the area')!.caller
+    const answers = await Promise.all(['sales', 'nowhere', '*', '%2A', '..%2Ffinance', 'FINANCE'].map((area) => call(program, admin, 'GET', `/api/v1/areas/${area}/people`)))
+    for (const { status, body } of answers) expect({ status, message: body.error.message }).toEqual({ status: 404, message: 'There is no such area, or you have no role in it.' })
+  })
+})

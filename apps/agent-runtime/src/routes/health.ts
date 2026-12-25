@@ -72,7 +72,7 @@ export const healthRoutes = [
     path: '/health/ready',
     who: { kind: 'anyone', why: 'a load balancer asks it, and it names only parts and whether they answer' },
     summary: 'Whether the database, the object store and the engine answer, and the program is not stopping. 503 when not.',
-    answer: { own: 'The state of each part, `ok` or `down`' },
+    answer: { own: 'The state of each part, `ok` or `down`', json: { 200: Ready, 503: Ready } },
     handle: async ({ runtime }) => {
       const state = await readiness(runtime)
       return Response.json(Ready.parse(state), { status: state.ready ? 200 : 503 })

@@ -32,6 +32,12 @@ export interface RouteContext<Params = Record<string, string>, Query = unknown, 
   body: Body
 }
 
+export interface OwnAnswer {
+  own: string
+  /** What is in it, when it is JSON, by status. */
+  json?: Partial<Record<200 | 503, z.ZodType>>
+}
+
 export interface Route {
   /** `access_keys.create`: the same for ever, because clients are made from it. */
   id: string
@@ -46,8 +52,8 @@ export interface Route {
   body?: z.ZodType
   /** The largest body in bytes (1 MB). */
   maxBody?: number
-  /** What it answers as JSON; what the schema does not name is never sent. Null: nothing (204). `own`: the route makes the whole answer. */
-  answer: z.ZodType | { own: string } | null
+  /** What it answers as JSON; what the schema does not name is never sent. Null: nothing (204). `own`: the route makes the whole answer, which the text describes. */
+  answer: z.ZodType | OwnAnswer | null
   /** The status of an answer in JSON (200). */
   status?: 200 | 201
   handle(ctx: RouteContext<any, any, any>): Promise<unknown>
@@ -56,7 +62,7 @@ export interface Route {
 type Of<Schema, Otherwise> = Schema extends z.ZodType ? z.output<Schema> : Otherwise
 
 /** A line of the table, with the types of its request. */
-export function route<P extends z.ZodType | undefined = undefined, Q extends z.ZodType | undefined = undefined, B extends z.ZodType | undefined = undefined, A extends z.ZodType | { own: string } | null = null>(
+export function route<P extends z.ZodType | undefined = undefined, Q extends z.ZodType | undefined = undefined, B extends z.ZodType | undefined = undefined, A extends z.ZodType | OwnAnswer | null = null>(
   line: Omit<Route, 'params' | 'query' | 'body' | 'answer' | 'handle'> & {
     params?: P
     query?: Q

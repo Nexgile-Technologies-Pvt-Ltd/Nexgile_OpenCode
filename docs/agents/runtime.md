@@ -36,8 +36,9 @@ database:
 objects:
   folder: /var/lib/nexgile-agents
 
-# 32 random bytes: openssl rand -base64 32
-encryptionKey: { env: AGENTS_ENCRYPTION_KEY }
+# 32 random bytes each: openssl rand -base64 32
+encryptionKeys:
+  - { id: key-1, key: { env: AGENTS_ENCRYPTION_KEY } }
 
 signIn:
   issuer: https://sign-in.example.com
@@ -71,7 +72,7 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `database.connections` | no | At most this many at once (10) for the program, the same number for its [durable engine](engine.md), and one to hear signals |
 | `objects.folder` | one of the two | A folder. With several programs it has to be one that all of them see |
 | `objects.s3` | one of the two | `bucket`, `region`, `endpoint`, `prefix`, and the secrets `accessKeyId` and `secretAccessKey` |
-| `encryptionKey` | yes, secret | What the database keeps encrypted can only be read with it. Keep a copy apart from the copies of the database |
+| `encryptionKeys` | yes, each `key` is a secret | What the database keeps encrypted can only be read with them. The first one encrypts, the others open what is older. For a new key put it first and leave the old ones. Keep a copy apart from the copies of the database |
 | `signIn.issuer`, `signIn.clientId` | yes | From your sign-in service |
 | `signIn.clientSecret` | no, secret | Left out for a client that proves itself by PKCE alone |
 | `signIn.scopes` | no | `[openid, profile, email, offline_access]` |
@@ -86,6 +87,31 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 An area that is taken out of the file is closed at the next start: nothing new starts in it, and its record stays. Several programs on one database must have the same settings.
 
 Your own certificate authority: set `NODE_EXTRA_CA_CERTS` to its PEM file.
+
+## Who may do what
+
+Every right is a role in one area. Somebody can have several, and somebody without a role in an area is not told that it exists.
+
+| Role | May |
+| --- | --- |
+| `builder` | Read agents and runs |
+| `approver` | Decide what is given to them |
+| `operator` | Install, activate and stop |
+| `auditor` | Read everything, change nothing |
+| `administrator` | People, access keys, connections |
+
+A package can name roles of its own, such as `finance-lead`. They stand in the same list and are given in the same way. Alone, such a role opens no page: a person who approves has `approver` too. Nobody can approve what they started, whatever their roles are.
+
+There are two ways to a role:
+
+- **Through the settings**, by a group of the sign-in service or an email address. It ends there too: when the person leaves the group, they lose the role within 15 minutes.
+- **By hand**, by an administrator, for somebody who has signed in once. The last administrator of an area cannot lose the role.
+
+### Access keys
+
+A program calls the API with `Authorization: Bearer nxr_…`. An administrator makes the key, and it is shown once: the database keeps its hash. A key has one role in one area and ends after a year at the latest. It cannot have the role `approver`, because a person decides, and it cannot make keys or give roles. Whoever made a key counts as the one who started what the key starts.
+
+The routes are described in [runtime-openapi.json](runtime-openapi.json), which each Runtime also answers at `/api/v1/openapi.json`. An error is always `{ "error": { "code", "message", "requestId" } }`.
 
 ## Is it working?
 

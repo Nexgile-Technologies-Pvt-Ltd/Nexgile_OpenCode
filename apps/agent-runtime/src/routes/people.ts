@@ -1,0 +1,92 @@
+/**
+ * Who has which role in an area. A role comes from the settings, through a group or an address, or an administrator gave it by hand.
+ * What the settings give, only the settings and the sign-in service take away.
+ */
+import { addAreaEvent } from '@nexgile/agent-runtime/record'
+import { findPeople, getPerson, giveRole, listAreaPeople, rolesOf, takeRole } from '@nexgile/agent-runtime/store'
+import { z } from 'zod'
+import type { Caller } from '../http/caller.ts'
+import { HttpError } from '../http/errors.ts'
+import { Id, RoleName, Time } from '../http/fields.ts'
+import { route } from '../http/routes.ts'
+
+const PAGE = 500
+
+/** The person of a route that only people may call. */
+export function personOf(caller: Caller): { kind: 'person'; id: string } {
+  if (caller.kind !== 'person') throw new HttpError('forbidden', 'Only a person who is signed in may do this, and no access key.')
+  return { kind: 'person', id: caller.id }
+}
+
+export const peopleRoutes = [
+  route({
+    id: 'people.list',
+    method: 'GET',
+    path: '/api/v1/areas/:area/people',
+    who: { kind: 'roles', roles: ['administrator', 'auditor'] },
+    summary: 'Everybody who has a role in the area, by name, and where each role comes from.',
+    query: z.object({ role: RoleName.optional() }),
+    answer: z.object({
+      people: z.array(z.object({ id: Id, name: z.string(), email: z.string().nullable(), lastSeenAt: Time.nullable(), roles: z.array(z.object({ role: RoleName, source: z.enum(['group', 'hand']) })) })),
+      /** There are more people than this list has: ask for one role. */
+      more: z.boolean(),
+    }),
+    handle: async ({ runtime, area, query }) => {
+      const people = await runtime.store.inArea(area, (tx) => listAreaPeople(tx, query.role, PAGE + 1))
+      return { people: people.slice(0, PAGE), more: people.length > PAGE }
+    },
+  }),
+  route({
+    id: 'people.find',
+    method: 'GET',
+    path: '/api/v1/areas/:area/find-person',
+    who: { kind: 'roles', roles: ['administrator'], people: true },
+    summary: 'Those who have signed in here with an email address, to give them a role.',
+    query: z.object({ email: z.string().trim().min(3).max(320) }),
+    answer: z.object({ people: z.array(z.object({ id: Id, name: z.string(), email: z.string().nullable(), lastSeenAt: Time.nullable() })) }),
+    handle: async ({ runtime, query }) => ({ people: await runtime.store.asAdministrator((tx) => findPeople(tx, query.email)) }),
+  }),
+  route({
+    id: 'people.give_role',
+    method: 'PUT',
+    path: '/api/v1/areas/:area/people/:person/roles/:role',
+    who: { kind: 'roles', roles: ['administrator'], people: true },
+    summary: 'Gives a person a role in the area by hand. The person has to have signed in once.',
+    params: z.object({ area: z.string(), person: Id, role: RoleName }),
+    answer: null,
+    handle: async ({ runtime, area, caller, params }) => {
+      const { store, clock } = runtime
+      const actor = personOf(caller)
+      const person = await store.asAdministrator((tx) => getPerson(tx, params.person))
+      if (!person || person.deactivatedAt) throw new HttpError('not_found', 'Nobody with this id has signed in here.')
+      await store.inArea(area, async (tx) => {
+        const isNew = await giveRole(tx, { personId: person.id, role: params.role, by: actor.id, at: clock.now() })
+        if (isNew) await addAreaEvent(tx, clock, { type: 'role.given', v: 1, actor, details: { person: person.id, role: params.role } })
+      })
+    },
+  }),
+  route({
+    id: 'people.take_role',
+    method: 'DELETE',
+    path: '/api/v1/areas/:area/people/:person/roles/:role',
+    who: { kind: 'roles', roles: ['administrator'], people: true },
+    summary: 'Takes back a role that was given by hand. The last administrator of an area stays.',
+    params: z.object({ area: z.string(), person: Id, role: RoleName }),
+    /** `staysThroughSettings`: the settings give the person the same role, so they keep it. */
+    answer: z.object({ staysThroughSettings: z.boolean() }),
+    handle: async ({ runtime, area, caller, params }) => {
+      const actor = personOf(caller)
+      return runtime.store.inArea(area, async (tx) => {
+        const end = await takeRole(tx, { personId: params.person, role: params.role })
+        if (end === 'last') throw new HttpError('conflict', 'This is the last administrator of the area. Give somebody else the role first.')
+        const staysThroughSettings = (await rolesOf(tx, params.person)).some((r) => r.role === params.role && r.source === 'group')
+        if (end === 'not_there') {
+          if (!staysThroughSettings) throw new HttpError('not_found', 'This person does not have this role.')
+          throw new HttpError('conflict', 'This role comes from the settings of the Runtime, through a group of the sign-in service or an address. It ends there.')
+        }
+        await addAreaEvent(tx, runtime.clock, { type: 'role.taken', v: 1, actor, details: { person: params.person, role: params.role } })
+        return { staysThroughSettings }
+      })
+    },
+  }),
+]

@@ -64,15 +64,24 @@ export async function deactivatePerson(tx: AdminTx, personId: string, at: Date |
   return rows.length > 0
 }
 
-/** What a person may do in every area. */
-export async function rolesInAreas(tx: AdminTx, personId: string): Promise<Array<{ area: string; areaName: string; role: Role }>> {
-  return all(await sqlOf(tx)<{ area: string; areaName: string; role: Role }>`
+/** Those who signed in with this address, the last one first: somebody can have an account at two sign-in services. */
+export async function findPeople(tx: AdminTx, email: string): Promise<PersonRow[]> {
+  return all(
+    await sqlOf(tx)<PersonRow>`
+      select id, issuer, subject, email, name, created_at as "createdAt", last_seen_at as "lastSeenAt", deactivated_at as "deactivatedAt" from people
+      where lower(email) = lower(${email}) and deactivated_at is null order by last_seen_at desc nulls last, id limit 20`,
+  )
+}
+
+/** What a person may do in every area: one of the five roles, or one that packages name. */
+export async function rolesInAreas(tx: AdminTx, personId: string): Promise<Array<{ area: string; areaName: string; role: string }>> {
+  return all(await sqlOf(tx)<{ area: string; areaName: string; role: string }>`
     select distinct r.area_id as area, a.name as "areaName", r.role from area_roles r join areas a on a.id = r.area_id join people p on p.id = r.person_id
     where r.person_id = ${personId} and p.deactivated_at is null and a.closed_at is null order by 1, 3`)
 }
 
 /** Puts the roles that a person has through groups in place of the ones from before. Roles that were given by hand stay. */
-export async function setGroupRoles(tx: AdminTx, personId: string, roles: ReadonlyArray<{ area: string; role: Role }>, at: Date): Promise<void> {
+export async function setGroupRoles(tx: AdminTx, personId: string, roles: ReadonlyArray<{ area: string; role: string }>, at: Date): Promise<void> {
   const sql = sqlOf(tx)
   const wanted = JSON.stringify(roles)
   await sql`

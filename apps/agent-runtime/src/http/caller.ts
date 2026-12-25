@@ -37,10 +37,10 @@ export async function keyCaller(runtime: Runtime, header: string | null): Promis
   if (header === null) return null
   const key = /^Bearer +(\S+)$/i.exec(header)?.[1] ?? ''
   const now = runtime.clock.now()
-  const found = KEY.test(key) ? await runtime.store.asAdministrator((tx) => findAccessKey(tx, sha256(key), now), 'access key') : null
+  const found = KEY.test(key) ? await runtime.store.asAdministrator((tx) => findAccessKey(tx, sha256(key), now), 'access_key') : null
   // one answer for a wrong, an old and a revoked key: only who has a list of the keys is told which
   if (!found) throw new HttpError('not_signed_in', 'This access key is not known here, or it has ended.', { headers: { 'www-authenticate': 'Bearer' } })
-  if (!found.lastUsedAt || now.getTime() - found.lastUsedAt.getTime() > TOUCH_MS) await runtime.store.asAdministrator((tx) => touchAccessKey(tx, found.area, found.id, now), 'access key used')
+  if (!found.lastUsedAt || now.getTime() - found.lastUsedAt.getTime() > TOUCH_MS) await runtime.store.asAdministrator((tx) => touchAccessKey(tx, found.area, found.id, now), 'access_key.used')
   return { kind: 'access_key', id: found.id, name: found.name, area: found.area, role: found.role, madeBy: found.createdBy }
 }
 

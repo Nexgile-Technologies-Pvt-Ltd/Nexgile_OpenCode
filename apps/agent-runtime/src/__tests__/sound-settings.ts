@@ -7,7 +7,8 @@ database:
   ownerUrl: { env: DB_OWNER_URL }
 objects:
   folder: ./objects
-encryptionKey: { env: ENCRYPTION_KEY }
+encryptionKeys:
+  - { id: key-1, key: { env: ENCRYPTION_KEY } }
 signIn:
   issuer: https://sign-in.example.com
   clientId: agents

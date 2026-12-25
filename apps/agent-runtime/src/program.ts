@@ -14,6 +14,7 @@ import { errorWords, jsonLog, type Log } from './log.ts'
 import { startParts, STOP_MS, stopParts, type Part } from './parts.ts'
 import { ROUTES } from './routes/index.ts'
 import type { Runtime } from './runtime.ts'
+import { sessionCaller } from './sign-in/session.ts'
 import { SettingsError, type ObjectSettings, type Settings } from './settings.ts'
 import { VERSION } from './version.ts'
 
@@ -104,7 +105,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     await startParts(runtime.parts, log, clock)
 
     let running = 0
-    const answer = requestHandler(runtime, table, async (request) => (await keyCaller(runtime, request.headers.get('authorization'))) ?? { kind: 'nobody' })
+    const answer = requestHandler(runtime, table, async (request) => (await keyCaller(runtime, request.headers.get('authorization'))) ?? (await sessionCaller(runtime, request)) ?? { kind: 'nobody' })
     let server: ReturnType<typeof Bun.serve>
     try {
       server = Bun.serve({

@@ -1,0 +1,82 @@
+/** The description of the API in OpenAPI 3.1, made from the table of routes. `docs/agents/runtime-openapi.json` is this text. */
+import { z } from 'zod'
+import { HTTP_ERRORS, type HttpErrorCode } from './errors.ts'
+import type { Route, Who } from './routes.ts'
+
+type JsonSchema = Record<string, unknown>
+
+const ErrorBody = z.object({
+  error: z.object({
+    code: z.enum(Object.keys(HTTP_ERRORS) as [HttpErrorCode, ...HttpErrorCode[]]),
+    message: z.string(),
+    fields: z.array(z.object({ field: z.string(), message: z.string() })).optional(),
+    requestId: z.string(),
+  }),
+})
+
+function schemaOf(schema: z.ZodType, io: 'input' | 'output'): JsonSchema {
+  const { $schema: _, ...rest } = z.toJSONSchema(schema, { io, target: 'draft-2020-12' }) as JsonSchema
+  return rest
+}
+
+/** Each field of an object as a parameter of the request. */
+function parameters(schema: z.ZodType | undefined, place: 'path' | 'query', names: string[] = []): JsonSchema[] {
+  const { properties = {}, required = [] } = schema ? (schemaOf(schema, 'input') as { properties?: Record<string, JsonSchema>; required?: string[] }) : {}
+  return [...new Set([...names, ...Object.keys(properties)])].map((name) => ({ name, in: place, required: place === 'path' || required.includes(name), schema: properties[name] ?? { type: 'string' } }))
+}
+
+const whoWords = (who: Who): string => {
+  if (who.kind === 'anyone') return `Needs no sign-in: ${who.why}.`
+  if (who.kind === 'signed_in') return 'For everybody who is signed in, and for every access key.'
+  return `Needs the role ${who.roles.join(' or ')} in the area.${who.people ? ' Not with an access key.' : ''}`
+}
+
+function errorsOf(route: Route): HttpErrorCode[] {
+  const { who, params, query, body } = route
+  const codes: HttpErrorCode[] = []
+  if (params || query || body) codes.push('bad_request')
+  if (who.kind !== 'anyone') codes.push('not_signed_in')
+  if (who.kind === 'roles') codes.push('forbidden', 'not_found')
+  if (body) codes.push('too_large', 'wrong_type')
+  return [...codes, 'internal', 'unavailable']
+}
+
+export function openApi(routes: readonly Route[]): JsonSchema {
+  const paths: Record<string, Record<string, JsonSchema>> = {}
+  for (const route of routes) {
+    const { id, method, path, who, summary, answer, body } = route
+    const names = path.split('/').filter((part) => part.startsWith(':')).map((part) => part.slice(1))
+    const responses: Record<string, JsonSchema> = {}
+    if (answer === null) responses['204'] = { description: 'Done' }
+    else if ('own' in answer) {
+      responses['200'] = { description: answer.own }
+      for (const [status, schema] of Object.entries(answer.json ?? {})) responses[status] = { description: answer.own, content: { 'application/json': { schema: schemaOf(schema, 'output') } } }
+    }
+    else responses[String(route.status ?? 200)] = { description: 'Done', content: { 'application/json': { schema: schemaOf(answer, 'output') } } }
+    for (const code of errorsOf(route)) responses[String(HTTP_ERRORS[code])] ??= { description: code, content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } }
+    const both = [...parameters(route.params, 'path', names), ...parameters(route.query, 'query')]
+    ;(paths[path.replace(/:([A-Za-z]+)/g, '{$1}')] ??= {})[method.toLowerCase()] = {
+      operationId: id,
+      summary,
+      description: whoWords(who),
+      ...(both.length > 0 ? { parameters: both } : {}),
+      ...(body ? { requestBody: { required: true, content: { 'application/json': { schema: schemaOf(body, 'input') } } } } : {}),
+      responses,
+      security: who.kind === 'anyone' ? [] : who.kind === 'roles' && who.people ? [{ session: [] }] : [{ session: [] }, { accessKey: [] }],
+      ...(who.kind === 'roles' ? { 'x-roles': who.roles } : {}),
+    }
+  }
+  return {
+    openapi: '3.1.0',
+    info: { title: 'Nexgile Agent Runtime', version: '1', description: 'The API of a Runtime in your own network. Its address is the one of its settings.' },
+    servers: [{ url: '/', description: 'The address of the Runtime, with its path if there is one' }],
+    paths,
+    components: {
+      schemas: { Error: schemaOf(ErrorBody, 'output') },
+      securitySchemes: {
+        session: { type: 'apiKey', in: 'cookie', name: 'nexgile-agents', description: 'The session of a person, from /sign-in' },
+        accessKey: { type: 'http', scheme: 'bearer', description: 'An access key of an area, beginning with nxr_' },
+      },
+    },
+  }
+}

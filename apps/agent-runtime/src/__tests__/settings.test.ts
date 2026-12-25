@@ -37,7 +37,7 @@ describe('settings without a mistake', () => {
       signIn: { issuer: 'https://sign-in.example.com', clientId: 'agents', clientSecret: 'hidden-word', scopes: ['openid', 'profile', 'email', 'offline_access'], groupsClaim: 'groups', trustAddresses: false, sessionHours: 12 },
       studio: { address: 'https://studio.example.com' },
     })
-    expect(settings.encryptionKey).toEqual(new Uint8Array(32).fill(7))
+    expect(settings.encryptionKeys).toEqual({ current: 'key-1', keys: new Map([['key-1', Buffer.alloc(32, 7)]]) })
     expect(settings.areas.map(({ id, roles }) => [id, Object.keys(roles)])).toEqual([['finance', ['administrator', 'approver', 'finance-lead']], ['sales', ['administrator']]])
     expect(settings.areas[0]!.roles.approver).toEqual({ groups: ['finance-leads'], people: [] })
   })
@@ -87,7 +87,9 @@ describe('one wrong setting', () => {
     ['a secret without its variable', '{ env: CLIENT_SECRET }', '{ env: NOT_SET }', 'signIn.clientSecret', 'the variable "NOT_SET" is not set'],
     ['a secret without its file', '{ env: CLIENT_SECRET }', '{ file: not-there }', 'signIn.clientSecret', 'the file "not-there" cannot be read (ENOENT)'],
     ['another database', '{ env: DB_URL }', '{ env: CLIENT_SECRET }', 'database.url', 'is not an address that begins with postgres://'],
-    ['a key that is too short', '{ env: ENCRYPTION_KEY }', '{ env: CLIENT_SECRET }', 'encryptionKey', 'is not 32 random bytes as base64'],
+    ['a key that is too short', '{ env: ENCRYPTION_KEY }', '{ env: CLIENT_SECRET }', 'encryptionKeys.0.key', 'is not 32 random bytes as base64'],
+    ['no key', '  - { id: key-1, key: { env: ENCRYPTION_KEY } }', '  []', 'encryptionKeys', 'needs at least one key'],
+    ['two keys with one name', '  - { id: key-1, key: { env: ENCRYPTION_KEY } }', '  - { id: key-1, key: { env: ENCRYPTION_KEY } }\n  - { id: key-1, key: { env: ENCRYPTION_KEY } }', 'encryptionKeys', 'has two keys with the same id'],
     ['no scope openid', '  clientId: agents', '  clientId: agents\n  scopes: [email]', 'signIn.scopes', 'needs "openid"'],
     ['two object stores', '  folder: ./objects', '  folder: ./objects\n  s3: { bucket: b, accessKeyId: { env: DB_URL }, secretAccessKey: { env: DB_URL } }', 'objects', 'needs "folder" or "s3", and not both'],
     ['no object store', '  folder: ./objects', '  {}', 'objects', 'needs "folder" or "s3", and not both'],
@@ -106,8 +108,8 @@ describe('one wrong setting', () => {
   })
 
   test('names the line, and for a missing one the line of its group', () => {
-    expect(problems(but('  clientId: agents', '  clientId: 5'))[0]!.line).toBe(12)
-    expect(problems(but('  clientId: agents\n', ''))[0]!).toMatchObject({ field: 'signIn.clientId', line: 10 })
+    expect(problems(but('  clientId: agents', '  clientId: 5'))[0]!.line).toBe(13)
+    expect(problems(but('  clientId: agents\n', ''))[0]!).toMatchObject({ field: 'signIn.clientId', line: 11 })
     expect(problems(but('address: https://tools.example.com/agents\n', ''))[0]!.line).toBeUndefined()
   })
 })
@@ -128,6 +130,6 @@ describe('a file with many mistakes', () => {
     expect(problems('- a\n- b')).toEqual([{ field: 'the file', message: 'has no settings' }])
     expect(problems('a: [hidden-word')).toMatchObject([{ field: 'the file', line: 1, message: expect.stringContaining('is not valid YAML') }])
     expect(problems(`${SOUND}listen: 127.0.0.1:1\n`)).toMatchObject([{ field: 'the file', message: 'has the same setting twice' }])
-    expect(problems('{}').map((p) => p.field)).toEqual(['address', 'database', 'objects', 'encryptionKey', 'signIn', 'areas', 'objects'].slice(0, 6))
+    expect(problems('{}').map((p) => p.field)).toEqual(['address', 'database', 'objects', 'encryptionKeys', 'signIn', 'areas'])
   })
 })

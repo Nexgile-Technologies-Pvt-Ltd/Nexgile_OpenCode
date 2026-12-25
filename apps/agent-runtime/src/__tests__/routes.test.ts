@@ -1,0 +1,64 @@
+import { describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { z } from 'zod'
+import { OPENAPI_FILE, openApiText } from '../../scripts/openapi.ts'
+import { route, routeProblems, RouteTable, type Route } from '../http/routes.ts'
+import { ROUTES } from '../routes/index.ts'
+
+const line = (more: Partial<Route> = {}): Route => ({ ...route({ id: 'things.list', method: 'GET', path: '/api/v1/areas/:area/things', who: { kind: 'roles', roles: ['operator'] }, summary: 'Things', answer: z.object({}), handle: async () => ({}) }), ...more })
+
+describe('the table of routes', () => {
+  test('the one of the program has no problem', () => {
+    expect(routeProblems(ROUTES)).toEqual([])
+  })
+
+  const wrong: Array<[string, Route[], string]> = [
+    ['a route that does not say who', [line({ who: undefined as never })], 'does not say who may call it'],
+    ['no role', [line({ who: { kind: 'roles', roles: [] } })], 'names no role, or one that does not exist'],
+    ['a role that does not exist', [line({ who: { kind: 'roles', roles: ['boss' as never] } })], 'names no role, or one that does not exist'],
+    ['roles without an area', [line({ path: '/api/v1/things' })], 'has roles, but no area in its path'],
+    ['an area without roles', [line({ who: { kind: 'signed_in' } })], 'has an area in its path, but does not name the roles'],
+    ['an area for anyone', [line({ who: { kind: 'anyone', why: 'x' } })], 'has an area in its path, but does not name the roles'],
+    ['an area in another place', [line({ path: '/api/v1/things/:area', who: { kind: 'signed_in' } })], 'names its area in another place than /api/v1/areas/:area'],
+    ['open without a reason', [line({ path: '/open', who: { kind: 'anyone', why: ' ' } })], 'is open to anyone without a reason'],
+    ['the same id twice', [line(), line({ path: '/api/v1/areas/:area/more' })], 'there are two with this id'],
+    ['the same path twice', [line(), line({ id: 'things.other', path: '/api/v1/areas/:area/things' })], 'has the path of things.list'],
+    ['a path that is none', [line({ path: '/api/v1/areas/:area/Things/' })], 'its path /api/v1/areas/:area/Things/ is not like'],
+  ]
+  test.each(wrong)('finds %s', (_, routes, says) => {
+    expect(routeProblems(routes).join('\n')).toContain(says)
+    expect(() => new RouteTable(routes)).toThrow('The table of routes is wrong')
+  })
+
+  test('finds the route of a path: the exact one before one with a parameter, and nothing for a longer or a shorter path', () => {
+    const table = new RouteTable([line({ id: 'one', path: '/api/v1/areas/:area/things/:thing' }), line({ id: 'newest', path: '/api/v1/areas/:area/things/newest' }), line({ id: 'change', method: 'PUT', path: '/api/v1/areas/:area/things/:thing' })])
+    const find = (method: string, path: string) => {
+      const found = table.find(method, path)
+      return found && 'route' in found ? [found.route.id, found.params] : found
+    }
+    expect(find('GET', '/api/v1/areas/a/things/newest')).toEqual(['newest', { area: 'a' }])
+    expect(find('GET', '/api/v1/areas/a/things/7')).toEqual(['one', { area: 'a', thing: '7' }])
+    expect(find('PUT', '/api/v1/areas/a/things/newest')).toEqual(['change', { area: 'a', thing: 'newest' }])
+    expect(find('POST', '/api/v1/areas/a/things/7')).toEqual({ allow: ['GET', 'PUT'] })
+    for (const path of ['/', '', '/api/v1/areas/a/things', '/api/v1/areas/a/things/', '/api/v1/areas/a/things/7/', '/api/v1/areas/a/things/7/x', '/api/v1/areas//things/7']) expect(find('GET', path)).toBeNull()
+  })
+})
+
+describe('the description of the API', () => {
+  test('docs/agents/runtime-openapi.json is the one of this table: run "bun run openapi" in apps/agent-runtime after a change', () => {
+    expect(readFileSync(OPENAPI_FILE, 'utf8') === openApiText()).toBe(true)
+  })
+
+  test('names every route with its roles, its parameters and its errors', () => {
+    const api = JSON.parse(openApiText()) as { paths: Record<string, Record<string, any>> }
+    const operations = Object.values(api.paths).flatMap((methods) => Object.values(methods))
+    expect(operations.map((o) => o.operationId).sort()).toEqual(ROUTES.map((r) => r.id).sort())
+    const give = api.paths['/api/v1/areas/{area}/people/{person}/roles/{role}']!.put
+    expect(give).toMatchObject({ 'x-roles': ['administrator'], security: [{ session: [] }] })
+    expect(give.parameters.map((p: { name: string; in: string; required: boolean }) => [p.name, p.in, p.required])).toEqual([['area', 'path', true], ['person', 'path', true], ['role', 'path', true]])
+    expect(Object.keys(give.responses)).toEqual(['204', '400', '401', '403', '404', '500', '503'])
+    const create = api.paths['/api/v1/areas/{area}/access-keys']!.post
+    expect(create.requestBody.content['application/json'].schema).toMatchObject({ required: ['name', 'role', 'endsAt'], additionalProperties: false })
+    expect(create.requestBody.content['application/json'].schema.properties.role.enum).toEqual(['builder', 'operator', 'auditor', 'administrator'])
+  })
+})

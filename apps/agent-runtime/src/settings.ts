@@ -7,7 +7,8 @@
  */
 import { readFileSync } from 'node:fs'
 import { dirname, isAbsolute, resolve } from 'node:path'
-import { assertAreaId, ROLES } from '@nexgile/agent-runtime/store'
+import { readRuntimeKeys, type RuntimeKeys } from '@nexgile/agent-runtime/record'
+import { assertAreaId } from '@nexgile/agent-runtime/store'
 import { isMap, isScalar, LineCounter, parseDocument, type Document } from 'yaml'
 import { z } from 'zod'
 
@@ -48,8 +49,8 @@ export interface Settings {
   listen: { host: string; port: number }
   database: { url: string; ownerUrl: string | null; connections: number }
   objects: ObjectSettings
-  /** 32 bytes. What the Runtime encrypts in its database, it encrypts with keys made from this one. */
-  encryptionKey: Uint8Array
+  /** What the database keeps encrypted: new things with the current key, and the others only open old ones. */
+  encryptionKeys: RuntimeKeys
   signIn: SignInSettings
   /** Nexgile Studio, where releases come from. Null: packages are installed as files. */
   studio: { address: string } | null
@@ -92,7 +93,7 @@ const NOT_WEB = 'has to begin with https://, and has no name, password, "?" or "
 const Web = z.string().max(500).refine((value) => webAddress(value) !== null, NOT_WEB)
 
 /** One of the five roles, or one that a package names, as `role:finance-lead` without `role:`. */
-const ROLE = /^[a-z0-9][a-z0-9-]{0,63}$/
+export const ROLE = /^[a-z0-9][a-z0-9-]{0,63}$/
 const LISTEN = /^(\[[0-9a-f:.]+\]|[a-z0-9][a-z0-9.-]*):(\d{1,5})$/i
 const EMAIL = /^[^\s@]+@[^\s@]+$/
 
@@ -176,7 +177,12 @@ function schemas({ folder, env }: SettingsSource) {
         s3: z.strictObject({ bucket: text(), region: text(100).optional(), endpoint: Web.optional(), prefix: z.string().regex(/^[A-Za-z0-9_-][A-Za-z0-9._-]*(?:\/[A-Za-z0-9_-][A-Za-z0-9._-]*)*\/?$/, 'is not a folder in the bucket, such as nexgile/agents').optional(), accessKeyId: secret(), secretAccessKey: secret() }).optional(),
       })
       .transform((v): ObjectSettings => (v.s3 ? { kind: 's3', ...v.s3 } : { kind: 'folder', folder: v.folder! })),
-    encryptionKey: secret((key) => (/^[A-Za-z0-9+/]{43}=$/.test(key) ? null : 'is not 32 random bytes as base64: make it with "openssl rand -base64 32"')).transform((key) => new Uint8Array(Buffer.from(key, 'base64'))),
+    encryptionKeys: z
+      .array(z.strictObject({ id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/, 'is not a name: small letters, digits and "-", at most 63'), key: secret((key) => (/^[A-Za-z0-9+/]{43}=$/.test(key) ? null : 'is not 32 random bytes as base64: make it with "openssl rand -base64 32"')) }))
+      .max(20)
+      .refine((keys) => keys.length > 0, 'needs at least one key')
+      .refine((keys) => new Set(keys.map(({ id }) => id)).size === keys.length, 'has two keys with the same id')
+      .transform((keys) => readRuntimeKeys(keys)),
     signIn: z
       .strictObject({
         issuer: Web.transform((v) => v.replace(/\/+$/, '')),
@@ -298,6 +304,3 @@ export function readSettings(path: string, env: Record<string, string | undefine
   }
   return parseSettings(text, { folder: dirname(resolve(path)), env })
 }
-
-/** Whether `role` is one of the five that the Runtime itself knows. */
-export const isRuntimeRole = (role: string): role is (typeof ROLES)[number] => (ROLES as readonly string[]).includes(role)
