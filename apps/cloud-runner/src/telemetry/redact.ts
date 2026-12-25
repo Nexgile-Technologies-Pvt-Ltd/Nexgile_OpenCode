@@ -57,6 +57,10 @@ export const RUNNER_SECRET_RULES: readonly RedactionRule[] = [
   // scheme://user:password@host
   { id: 'url-credentials', pattern: /(\b[a-z][a-z0-9+.-]{1,20}:\/\/[^\s:/@'"<>]{1,64}:)(?!\[redacted:)[^\s@/'"<>]{1,256}@/gi, replacement: `$1${marker('url-credentials')}@`, hints: ['://'] },  // OPS-04's PII rule: no email address in a line (an SSH remote such as git@github.com:owner/repo is no person's)
   { id: 'email', pattern: EMAIL_ADDRESS, hints: ['@'] },
+  // OPS-07: no file path of a repository in a line. The engine names the files its agent edits; the checkout's own
+  // folder (`/data/workspace/<owner>/<repository>`) stays. In quotes a path may hold spaces.
+  { id: 'path', pattern: /(["'`]\/data\/workspace\/[^\s"'`/]+\/[^\s"'`/]+\/)(?!\[redacted:)[^"'`\n]+/g, replacement: `$1${marker('path')}`, hints: ['/data/workspace/'] },
+  { id: 'path', pattern: /(\/data\/workspace\/[^\s"'`/]+\/[^\s"'`/]+\/)(?!\[redacted:)[^\s"'`,;)\]}]+/g, replacement: `$1${marker('path')}`, hints: ['/data/workspace/'] },
 ]
 
 /** ART-23's rules as global patterns, each replacing with its own id. */

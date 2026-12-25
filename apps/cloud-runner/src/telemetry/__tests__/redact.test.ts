@@ -54,6 +54,16 @@ describe('the runner rules', () => {
     expect(redactText('https://example.com/a:b@c')).toBe('https://example.com/a:b@c')
   })
 
+  it('path (OPS-07): the file of a repository, never the checkout itself or a file of the runner', () => {
+    expect(redactText('Checkpoint msg-1: captured "/data/workspace/quarry/bench/src/load test.cpp"')).toBe('Checkpoint msg-1: captured "/data/workspace/quarry/bench/[redacted:path]"')
+    expect(redactText('Prerequisite: tracked read of /data/workspace/quarry/bench/README.md (Read)')).toBe('Prerequisite: tracked read of /data/workspace/quarry/bench/[redacted:path] (Read)')
+    expect(redactText('outside: /data/workspace/a/b/c.txt, /data/workspace/a/b/d/e.go')).toBe('outside: /data/workspace/a/b/[redacted:path], /data/workspace/a/b/[redacted:path]')
+    for (const kept of ['cloned into /data/workspace/quarry/bench', 'Loaded 10 skills from /data/config/workspaces/cloud/.nexgile', '/app/apps/cloud-runner/README.md']) expect(redactText(kept)).toBe(kept)
+    const once = redactText("read '/data/workspace/a/b/c d.txt' and /data/workspace/a/b/c")
+    expect(once).toBe("read '/data/workspace/a/b/[redacted:path]' and /data/workspace/a/b/[redacted:path]")
+    expect(redactText(once)).toBe(once)
+  })
+
   it('email (OPS-04): any address, in words, quotes, URLs and errors; never an SSH remote, a version or a digest', () => {
     expect(redactText('invited jane.doe+cloud@example.org to the workspace')).toBe('invited [redacted:email] to the workspace')
     expect(redactText('"author":"Dev Person <dev@sub.example.co.uk>"')).toBe('"author":"Dev Person <[redacted:email]>"')
@@ -74,6 +84,11 @@ describe('ARTIFACT_SECRET_RULES', () => {
     'secret.sk-key': j('sk', '-ab-', 'Ab1', ALNUM.slice(0, 17)),
     'secret.stripe-key': j('rk', '_test_', ALNUM),
     'secret.slack-webhook': j('hooks.slack.com/services/', 'T0123456', '/B0123456', '/', ALNUM.slice(0, 20)),
+    'secret.stripe-webhook': j('wh', 'sec_', ALNUM),
+    // shapes that no rule of the runner itself knows
+    'secret.nexgile-token': j('ng', 'at_', ALNUM, ALNUM).slice(0, 60),
+    'secret.gitlab-token': j('gl', 'ft-', ALNUM),
+    'secret.atlassian-token': j('AT', 'BB', ALNUM),
   }
 
   it('has a sample here for every rule that is not also a runner rule', () => {

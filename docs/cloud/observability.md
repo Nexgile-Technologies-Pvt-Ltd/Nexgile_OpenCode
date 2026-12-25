@@ -127,6 +127,7 @@ How the services keep them out:
 | Free text (message, error, every string field) | `redactSecretsInText` plus `nrb_`, `nrs_`, `ngp_`, `ngs_` → `[REDACTED]`; email addresses → `[REDACTED_EMAIL]` | its own rules → `[redacted:<rule>]`, email addresses → `[redacted:email]` |
 | Credential-looking keys | `[REDACTED]` | `[redacted:key]` |
 | Registered secret values | | `[redacted:registered]` |
+| The path of a file in a repository | not logged | the checkout's folder stays, the rest is `[redacted:path]` |
 
 An email address is masked wherever it appears (OPS-04's PII rule, `EMAIL_ADDRESS` in the log schema module, which the
 logging tests and `scan-logs.ts` use too). `git@host:owner/repo` (an SSH remote), package versions (`hono@4.11.4`) and

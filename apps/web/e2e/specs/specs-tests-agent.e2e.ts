@@ -123,8 +123,14 @@ async function startRaw(team: SpecsTeam, runId: string, body: { environmentUrl: 
   }
 }
 
-/** A turn of the test agent as the scripted model sees it: its case, its execution, and what it did since the turn began. */
-function turnOf(body: any): { key: string; executionId: string; stage: number; lastTool: string } | null {
+/** The first browser call of a session is refused until the browser guide was read; the refusal names its path. */
+const GUIDE_REFUSAL = 'You must read the browser tools guide'
+
+/**
+ * A turn of the test agent as the scripted model sees it: its case, its execution, and what it did since the turn
+ * began. `guide` is the guide to read now; the refused call and the reading of the guide are no steps of `stage`.
+ */
+function turnOf(body: any): { key: string; executionId: string; stage: number; lastTool: string; guide?: string } | null {
   if (!Array.isArray(body?.tools) || body.tools.length === 0) return null
   const prompt = lastUserText(body)
   const key = /## This turn: (TC-\d+)/.exec(prompt)?.[1]
@@ -134,7 +140,10 @@ function turnOf(body: any): { key: string; executionId: string; stage: number; l
   const lastUser = messages.map((m) => m?.role).lastIndexOf('user')
   const tail = messages.slice(lastUser + 1)
   const lastToolMessage = [...tail].reverse().find((m) => m?.role === 'tool')
-  return { key, executionId, stage: tail.filter((m) => m?.role === 'assistant').length, lastTool: lastToolMessage ? messageText(lastToolMessage) : '' }
+  const lastTool = lastToolMessage ? messageText(lastToolMessage) : ''
+  const refused = tail.some((m) => m?.role === 'tool' && messageText(m).startsWith(GUIDE_REFUSAL))
+  const guide = lastTool.startsWith(GUIDE_REFUSAL) ? /Read (\S+) first/.exec(lastTool)?.[1] : undefined
+  return { key, executionId, stage: tail.filter((m) => m?.role === 'assistant').length - (refused ? 2 : 0), lastTool, ...(guide ? { guide } : {}) }
 }
 
 const comment = (expected: string, actual: string, url: string) =>
@@ -329,6 +338,7 @@ test.describe('Run with agent with runner containers', () => {
         toolCalls.push({ key: turn.key, name, args })
         return { toolCalls: [{ name, arguments: args }] }
       }
+      if (turn.guide) return { toolCalls: [{ name: offeredToolName(body, /^read$/i)!, arguments: { path: turn.guide } }] }
       const script = SCRIPT[turn.key]!
       const own = () => call(record, { execution: turn.executionId, result: script.result, ...(script.comment ? { comment: script.comment(shop.url) } : {}), evidence: ['recording.webm'] })
       if (lastMessageRole(body) === 'user' || turn.stage === 0) return call(browserTool, { command: 'snapshot' })

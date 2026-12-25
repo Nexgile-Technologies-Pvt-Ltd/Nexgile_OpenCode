@@ -96,9 +96,10 @@ export async function captureCheckpointForToolUse(
   for (const path of resolveEditedPaths(toolName, input, turn.workingDirectory)) {
     try {
       const outcome = await captureFileBeforeEdit(turn.sessionPath, turn.turnId, path, toolName)
-      onDebug?.(`Checkpoint ${turn.turnId}: ${outcome} ${path}`)
+      // in quotes: the cloud runner takes the file's path out of its log, spaces and all
+      onDebug?.(`Checkpoint ${turn.turnId}: ${outcome} ${JSON.stringify(path)}`)
     } catch (error) {
-      onDebug?.(`Checkpoint ${turn.turnId}: failed to capture ${path}: ${error instanceof Error ? error.message : String(error)}`)
+      onDebug?.(`Checkpoint ${turn.turnId}: failed to capture ${JSON.stringify(path)}: ${error instanceof Error ? error.message : String(error)}`)
     }
   }
 }
