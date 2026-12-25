@@ -476,3 +476,51 @@ describe('the database holds it too', () => {
     expect(await used(l)).toBe('100 reserved, 0 spent')
   })
 })
+
+describe('a look at a key without taking it', () => {
+  test('free, there, there with another input, free again after a proven failure', async () => {
+    const claim = refund()
+    expect(await w.ledger.find(claim)).toBeNull()
+    const r = await w.ledger.claim(claim)
+    if (r.kind !== 'claimed') throw new Error(r.kind)
+    expect(await w.ledger.find(claim)).toMatchObject({ kind: 'exists', attempt: { attemptId: r.attempt.attemptId } })
+    expect(await w.ledger.find({ ...claim, input: { ...claim.input, amount: '1.00' } })).toMatchObject({ kind: 'key_reused' })
+    expect(await w.ledger.find({ ...claim, scope: { ...claim.scope, areaId: 'sales' } })).toBeNull()
+    await w.ledger.settle('finance', r.attempt.attemptId, { state: 'failed', problem: { code: 'never_sent', message: 'x' } })
+    expect(await w.ledger.find(claim)).toBeNull()
+  })
+})
+
+describe('taking an action back', () => {
+  const booked = async () => {
+    const r = await w.ledger.claim(refund())
+    if (r.kind !== 'claimed') throw new Error(r.kind)
+    await w.ledger.send('finance', r.attempt.attemptId)
+    return w.ledger.settle('finance', r.attempt.attemptId, { state: 'done', output: null })
+  }
+
+  test('both attempts know each other, and a second one gets the first, also at the same moment and with another key', async () => {
+    const first = await booked()
+    expect(await w.ledger.undoOf('finance', first.attemptId)).toBeNull()
+    const all = await Promise.all(Array.from({ length: 10 }, () => w.ledger.claim(refund({ actionId: 'cancel-refund' }), { undoes: first.attemptId })))
+    const claimed = all.filter((r) => r.kind === 'claimed')
+    expect(claimed).toHaveLength(1)
+    const undo = claimed[0]!.attempt as { attemptId: string }
+    for (const r of all) expect(r).toMatchObject({ attempt: { attemptId: undo.attemptId, undoes: first.attemptId } })
+    expect(await w.ledger.undoOf('finance', first.attemptId)).toMatchObject({ attemptId: undo.attemptId })
+  })
+
+  test('one that failed took nothing back, so the next one may try', async () => {
+    const first = await booked()
+    const r = await w.ledger.claim(refund({ actionId: 'cancel-refund' }), { undoes: first.attemptId })
+    if (r.kind !== 'claimed') throw new Error(r.kind)
+    await w.ledger.settle('finance', r.attempt.attemptId, { state: 'failed', problem: { code: 'never_sent', message: 'x' } })
+    expect(await w.ledger.undoOf('finance', first.attemptId)).toBeNull()
+    expect(await w.ledger.claim(refund({ actionId: 'cancel-refund' }), { undoes: first.attemptId })).toMatchObject({ kind: 'claimed' })
+  })
+
+  test('an attempt of another area cannot be taken back', async () => {
+    const first = await booked()
+    expect(w.ledger.claim(refund({ actionId: 'cancel-refund' }, 'sales'), { undoes: first.attemptId })).rejects.toThrow()
+  })
+})

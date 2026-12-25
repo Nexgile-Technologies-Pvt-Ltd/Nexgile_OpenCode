@@ -47,6 +47,8 @@ export interface OpenAttempt {
   lateMs: number
   /** The last look that proved nothing, if there was one. */
   lookedAt: number | null
+  /** The system said that it did it. */
+  isAnswered: boolean
 }
 
 export type NextMove =
@@ -63,18 +65,25 @@ export const MOST_SENDS = 3
 /** The pause before the second and the third call: a system that is in trouble gets a moment. */
 export const REPEAT_PAUSE_MS = [1_000, 10_000] as const
 
+/** The first pause between two looks. Each one after it is as long as all the time before. */
+export const FIRST_LOOK_PAUSE_MS = 1_000
+
+/** When the look after this one is, counted from the end of the call: after 1, 2, 4 seconds and so on, and at `lateMs`. */
+export const nextLookAt = (answerBy: number, lateMs: number, lookedAt: number): number => Math.min(answerBy + lateMs, lookedAt + Math.max(FIRST_LOOK_PAUSE_MS, lookedAt - answerBy))
+
 /**
- * What may happen next with an attempt that was sent and has no proven result. A call without a key is never repeated:
- * the ledger looks at once (the action may be there already), waits for late answers, and looks a last time.
+ * What may happen next with an attempt that was sent and has no proven result. A call without a key is never repeated,
+ * and neither is one that the system answered with yes: the ledger looks at once (the action may be there already), looks
+ * again with growing pauses, and a last time when the time for late answers is over.
  */
 export function nextMove(a: OpenAttempt, now: number): NextMove {
   if (now < a.answerBy) return { move: 'wait', until: a.answerBy }
-  if (a.keyIsSent && a.sent < MOST_SENDS && now - a.sentAt < REPEAT_WITH_KEY_MS) {
+  if (a.keyIsSent && !a.isAnswered && a.sent < MOST_SENDS && now - a.sentAt < REPEAT_WITH_KEY_MS) {
     const repeatAt = a.answerBy + REPEAT_PAUSE_MS[a.sent - 1]!
     return now < repeatAt ? { move: 'wait', until: repeatAt } : { move: 'repeat' }
   }
   const lateUntil = a.answerBy + a.lateMs
   if (now >= lateUntil) return { move: 'look', last: true }
-  if (a.lookedAt === null) return { move: 'look', last: false }
-  return { move: 'wait', until: lateUntil }
+  const lookAt = a.lookedAt === null ? now : nextLookAt(a.answerBy, a.lateMs, a.lookedAt)
+  return now < lookAt ? { move: 'wait', until: lookAt } : { move: 'look', last: false }
 }

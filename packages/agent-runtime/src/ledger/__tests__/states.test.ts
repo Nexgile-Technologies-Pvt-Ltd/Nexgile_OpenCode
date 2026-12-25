@@ -3,7 +3,7 @@ import { ATTEMPT_STATES, type AttemptState } from '../../contracts/index.ts'
 import { ATTEMPT_WAYS, LATE_ANSWER_MS, mayFollow, MOST_SENDS, nextMove, REPEAT_WITH_KEY_MS, reservationOf, type OpenAttempt } from '../states.ts'
 
 const T = Date.UTC(2027, 0, 4, 12)
-const attempt = (change: Partial<OpenAttempt> = {}): OpenAttempt => ({ keyIsSent: false, sentAt: T, answerBy: T + 30_000, sent: 1, lateMs: LATE_ANSWER_MS, lookedAt: null, ...change })
+const attempt = (change: Partial<OpenAttempt> = {}): OpenAttempt => ({ keyIsSent: false, sentAt: T, answerBy: T + 30_000, sent: 1, lateMs: LATE_ANSWER_MS, lookedAt: null, isAnswered: false, ...change })
 
 describe('the states of an attempt', () => {
   test('only these seven ways are possible', () => {
@@ -33,16 +33,31 @@ describe('what may be done with an attempt without a result', () => {
     }
   })
 
-  test('without a key: a look at once, a wait for late answers, and a last look', () => {
-    expect(nextMove(attempt(), T + 30_000)).toEqual({ move: 'look', last: false })
-    const looked = attempt({ lookedAt: T + 30_000 })
-    expect(nextMove(looked, T + 30_001)).toEqual({ move: 'wait', until: T + 30_000 + LATE_ANSWER_MS })
-    expect(nextMove(looked, T + 30_000 + LATE_ANSWER_MS)).toEqual({ move: 'look', last: true })
+  test('without a key: a look at once, more looks with growing pauses, and a last one when no answer can come any more', () => {
+    const looks: number[] = []
+    let a = attempt()
+    for (let now = a.answerBy; ; ) {
+      const next = nextMove(a, now)
+      if (next.move === 'wait') now = next.until
+      else {
+        expect(next).toEqual({ move: 'look', last: now === a.answerBy + LATE_ANSWER_MS })
+        looks.push((now - a.answerBy) / 1000)
+        if (next.move === 'look' && next.last) break
+        a = attempt({ lookedAt: now })
+      }
+    }
+    expect(looks).toEqual([0, 1, 2, 4, 8, 16, 32, 64, 128, 256, 300])
+  })
+
+  test('what the system answered with yes is only looked at, also when it knows the key', () => {
+    const answered = attempt({ keyIsSent: true, isAnswered: true })
+    expect(nextMove(answered, T + 30_000)).toEqual({ move: 'look', last: false })
+    for (let minute = 1; minute < 60; minute++) expect(nextMove({ ...answered, lookedAt: T + 30_000 }, T + minute * 60_000).move).not.toBe('repeat')
   })
 
   test('the action may say how long late answers take, also not at all', () => {
     expect(nextMove(attempt({ lateMs: 0 }), T + 30_000)).toEqual({ move: 'look', last: true })
-    expect(nextMove(attempt({ lateMs: 60_000, lookedAt: T + 30_000 }), T + 40_000)).toEqual({ move: 'wait', until: T + 90_000 })
+    expect(nextMove(attempt({ lateMs: 60_000, lookedAt: T + 70_000 }), T + 80_000)).toEqual({ move: 'wait', until: T + 90_000 })
   })
 
   test('with a key it is repeated after a pause, but not for ever', () => {

@@ -93,6 +93,61 @@ describe('each fault ends in the state that is true', () => {
   })
 })
 
+describe('the system says yes, and a look has to show it', () => {
+  test('it shows at once: done after one look, with the answer of the call', async () => {
+    const bank = new Bank(clock, false)
+    bank.showsAfter = 0
+    const l = limit('100.00')
+    const a = await carryOut(w.ledger, await claimed(refund({ limits: [l] })), bank.tools, options())
+    expect(a).toMatchObject({ state: 'done', endedBy: 'check', output: { refund: 'rf-answer' } })
+    expect([bank.calls, bank.looks]).toEqual([1, 1])
+    expect(await w.ledger.used('finance', l)).toMatchObject({ reserved: '0', spent: '100' })
+  })
+
+  test('it shows three seconds later: done after four seconds, and never called again, also with a key', async () => {
+    const bank = new Bank(clock, true)
+    bank.showsAfter = 3_000
+    const from = w.clock.at
+    const a = await carryOut(w.ledger, await claimed(refund({ keyIsSent: true })), bank.tools, options())
+    expect([a.state, bank.calls, bank.looks, w.clock.at - from]).toEqual(['done', 1, 4, 4_000])
+  })
+
+  test('it never shows: unknown and not failed, because a freed key could book a second time', async () => {
+    const bank = new Bank(clock, false)
+    bank.showsAfter = 20 * MINUTE
+    const l = limit('100.00')
+    const claim = refund({ limits: [l] })
+    const a = await carryOut(w.ledger, await claimed(claim), bank.tools, options())
+    expect(a).toMatchObject({ state: 'unknown', output: null, problem: { code: 'not_shown' } })
+    expect(await w.ledger.used('finance', l)).toMatchObject({ reserved: '100' })
+    expect(await w.ledger.claim(claim)).toMatchObject({ kind: 'exists' })
+    // later looks: nothing is no proof either, and what shows at last settles it with the first answer
+    w.clock.forward(15 * MINUTE - 1)
+    const look = async () => w.ledger.saw('finance', a.attemptId, await bank.tools.look(a, new AbortController().signal), 'check')
+    expect(await look()).toMatchObject({ kind: 'same', attempt: { state: 'unknown' } })
+    w.clock.forward(HOUR)
+    expect(await look()).toMatchObject({ kind: 'settled', attempt: { state: 'done', output: { refund: 'rf-answer' } } })
+  })
+
+  test('the process stops between the yes and the look: the next one looks, and the answer is not lost', async () => {
+    const bank = new Bank(clock, false)
+    bank.showsAfter = 0
+    const a = await claimed(refund())
+    const sent = await w.ledger.send('finance', a.attemptId)
+    expect((await w.ledger.saw('finance', a.attemptId, await bank.tools.call(sent, new AbortController().signal), 'answer')).attempt).toMatchObject({ state: 'sent', isAnswered: true, output: null })
+    const again = await carryOut(w.ledger, (await w.ledger.get('finance', a.attemptId))!, bank.tools, options())
+    expect(again).toMatchObject({ state: 'done', output: { refund: 'rf-answer' } })
+    expect(bank.calls).toBe(1)
+  })
+
+  test('a person who saw it keeps the answer of the call', async () => {
+    const bank = new Bank(clock, false)
+    bank.showsAfter = 20 * MINUTE
+    const a = await carryOut(w.ledger, await claimed(refund()), bank.tools, options())
+    expect(await w.ledger.answer('finance', a.attemptId, { person: 'mia', saw: 'happened', where: 'the list of refunds', words: 'It is there.' })).toMatchObject({ attempt: { state: 'done', output: { refund: 'rf-answer' } } })
+  })
+})
+
 describe('the sweep', () => {
   const sweep = (bank: Bank, more: Partial<ResolveOptions> = {}) => sweepArea(w.ledger, 'finance', async () => bank.tools, options({ patienceMs: 0, ...more }))
   /** Attempts of other tests are not of interest. */

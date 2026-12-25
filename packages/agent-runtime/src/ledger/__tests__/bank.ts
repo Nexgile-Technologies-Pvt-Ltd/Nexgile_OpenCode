@@ -15,7 +15,10 @@ export class Bank {
   /** Reading does not work. */
   isBlind = false
   lateBy = 5_000
+  /** A yes is only a yes: how long it takes until a look shows it. Null: the answer itself is taken as proof. */
+  showsAfter: number | null = null
   calls = 0
+  looks = 0
   private readonly waiting: Array<{ at: number; work: () => void }> = []
 
   constructor(
@@ -47,6 +50,10 @@ export class Bank {
       const key = this.knowsKeys ? a.sentKey : null
       switch (this.faults.shift() ?? 'none') {
         case 'none':
+          if (this.showsAfter !== null) {
+            this.waiting.push({ at: this.clock.now().getTime() + this.showsAfter, work: () => this.book(invoice, key) })
+            return { saw: 'said_done', output: { refund: 'rf-answer' } }
+          }
           return { saw: 'happened', output: { refund: this.book(invoice, key) } }
         case 'lost_answer':
           this.book(invoice, key)
@@ -67,6 +74,7 @@ export class Bank {
     },
     look: async (a: LedgerAttempt): Promise<Evidence> => {
       this.catchUp()
+      this.looks++
       if (this.isBlind) throw new Error('HTTP 503')
       const found = this.refunds.filter((r) => r.invoice === a.input.invoiceId)
       return found.length === 0 ? { saw: 'not_happened', code: 'not_there', message: 'There is no refund for this invoice.' } : { saw: 'happened', output: { refund: found[0]!.id }, times: found.length }

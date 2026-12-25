@@ -13,7 +13,8 @@ import type { Evidence, LedgerAttempt } from './types.ts'
 export interface AttemptTools {
   /**
    * Calls the business system, with `attempt.sentKey` when it takes a key. Called once, and again only when it takes one.
-   * It says `not_happened` only when that is proven, and `happened` only when no look is needed any more.
+   * It says `not_happened` only when that is proven, `said_done` when the system says yes, and `happened` only when no look
+   * is needed any more.
    */
   call(attempt: LedgerAttempt, signal: AbortSignal): Promise<Evidence>
   /** Reads the state of the business system with the action's `check`. */
@@ -44,6 +45,7 @@ export const openAttemptOf = (a: LedgerAttempt): OpenAttempt => ({
   sent: a.sent,
   lateMs: a.lateMs,
   lookedAt: a.lookedAt?.getTime() ?? null,
+  isAnswered: a.isAnswered,
 })
 
 /** Notes that the call goes out and does it. Null: another worker was faster, so nothing was called. */

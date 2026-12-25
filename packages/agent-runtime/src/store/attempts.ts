@@ -39,6 +39,10 @@ export interface AttemptRow {
   looks: number
   lookedAt: Date | null
   lookAt: Date | null
+  /** The system said that it did it, and `output` holds its answer. Before the end only a look is missing. */
+  answeredAt: Date | null
+  /** The attempt that this one takes back. */
+  undoes: string | null
   contradiction: Json
   notedBy: string | null
 }
@@ -73,6 +77,8 @@ interface Raw {
   looks: number
   looked_at: Date | null
   look_at: Date | null
+  answered_at: Date | null
+  undoes: string | null
   contradiction: string | null
   noted_by: string | null
 }
@@ -105,6 +111,8 @@ const toAttempt = (r: Raw): AttemptRow => ({
   looks: r.looks,
   lookedAt: r.looked_at,
   lookAt: r.look_at,
+  answeredAt: r.answered_at,
+  undoes: r.undoes,
   contradiction: parsed(r.contradiction),
   notedBy: r.noted_by,
 })
@@ -126,18 +134,19 @@ export interface NewAttempt {
   input: Kept
   inputDigest: string
   keyIsSent: boolean
+  undoes?: string | null
   at: Date
 }
 
-/** Takes the key. Null: another attempt has it. While another transaction is about to take it, this waits for its end. */
+/** Takes the key. Null: another attempt has it, or takes back the same one. While another transaction is about to take it, this waits for its end. */
 export async function addAttempt(tx: AreaTx, a: NewAttempt): Promise<AttemptRow | null> {
   const input = toColumns(a.input, `runs/${a.runId}`)
   return attemptOf(
     await sqlOf(tx)<Raw>`
-      insert into action_attempts (area_id, id, run_id, case_id, release_digest, request_key, action, key, key_fields, input, input_digest, input_size, input_canonical, is_repeatable, claimed_at, changed_at)
+      insert into action_attempts (area_id, id, run_id, case_id, release_digest, request_key, action, key, key_fields, input, input_digest, input_size, input_canonical, is_repeatable, undoes, claimed_at, changed_at)
       values (${tx.area}, ${a.id}, ${a.runId}, ${a.caseId}, ${a.releaseDigest}, ${a.requestKey}, ${a.action}, ${a.key}, ${JSON.stringify(a.keyFields)}::text::jsonb,
-        ${input.json}::text::jsonb, ${input.digest ?? a.inputDigest}, ${input.size}, ${a.inputDigest}, ${a.keyIsSent}, ${a.at}, ${a.at})
-      on conflict (area_id, action, key) where state <> 'failed' do nothing
+        ${input.json}::text::jsonb, ${input.digest ?? a.inputDigest}, ${input.size}, ${a.inputDigest}, ${a.keyIsSent}, ${a.undoes ?? null}, ${a.at}, ${a.at})
+      on conflict do nothing
       returning *, input::text as input, output::text as output, error::text as error, proof::text as proof, contradiction::text as contradiction`,
   )
 }
@@ -148,6 +157,15 @@ export async function findAttempt(tx: AreaTx, action: string, key: string): Prom
     await sqlOf(tx)<Raw>`
       select *, input::text as input, output::text as output, error::text as error, proof::text as proof, contradiction::text as contradiction
       from action_attempts where area_id = ${tx.area} and action = ${action} and key = ${key} and state <> 'failed'`,
+  )
+}
+
+/** The attempt that takes `id` back, unless it failed. */
+export async function findUndoOf(tx: AreaTx, id: string): Promise<AttemptRow | null> {
+  return attemptOf(
+    await sqlOf(tx)<Raw>`
+      select *, input::text as input, output::text as output, error::text as error, proof::text as proof, contradiction::text as contradiction
+      from action_attempts where area_id = ${tx.area} and undoes = ${id} and state <> 'failed'`,
   )
 }
 
@@ -200,6 +218,18 @@ export async function markAttemptLooked(tx: AreaTx, id: string, set: { answerBy:
     await sqlOf(tx)<Raw>`
       update action_attempts set answer_by = ${set.answerBy}, is_repeatable = ${set.keyIsSent}, looks = ${set.looks}, looked_at = ${set.lookedAt}, look_at = ${set.lookAt}
       where area_id = ${tx.area} and id = ${id}
+      returning *, input::text as input, output::text as output, error::text as error, proof::text as proof, contradiction::text as contradiction`,
+  )
+}
+
+/** The system said that it did it. Its answer is kept until a look shows it. */
+export async function markAttemptAnswered(tx: AreaTx, attempt: { id: string; runId: string }, set: { at: Date; output: Kept; problem?: Problem }): Promise<AttemptRow | null> {
+  const output = toColumns(set.output, `runs/${attempt.runId}`)
+  return attemptOf(
+    await sqlOf(tx)<Raw>`
+      update action_attempts set answered_at = ${set.at}, answer_by = ${set.at}, look_at = ${set.at}, output = ${output.json}::text::jsonb, output_digest = ${output.digest}, output_size = ${output.size},
+        error = ${set.problem ? JSON.stringify(set.problem) : null}::text::jsonb
+      where area_id = ${tx.area} and id = ${attempt.id}
       returning *, input::text as input, output::text as output, error::text as error, proof::text as proof, contradiction::text as contradiction`,
   )
 }

@@ -6,6 +6,8 @@ import type { SettledBy } from '../store/index.ts'
 export type Evidence =
   /** `times` above 1: the system did it more than once. */
   | { saw: 'happened'; output: Json; times?: number }
+  /** Only as the answer to a call: the system says that it did it, and a look has to show it. */
+  | { saw: 'said_done'; output: Json }
   | { saw: 'not_happened'; code: string; message: string }
   | { saw: 'unclear'; code: string; message: string }
 
@@ -53,6 +55,10 @@ export interface LedgerAttempt extends Attempt {
   lookedAt: Date | null
   /** When the sweep looks at it by itself, or null. */
   lookAt: Date | null
+  /** The system said that it did it, and no look has shown it yet, or none did at all. */
+  isAnswered: boolean
+  /** The attempt that this one takes back, or null. */
+  undoes: string | null
   endedBy: SettledBy | null
   contradiction: Contradiction | null
 }
