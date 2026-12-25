@@ -256,7 +256,7 @@ Under `/api/v1/orgs/:orgId/spec-projects/:projectId/demand-lists`; each route is
 The states of controls, their proofs and the organisation's lists have [routes of their own](controls.md#api).
 
 A source that cannot be taken answers 422 `demands_refused` with `details.problem`: `not_found`, `no_text`, `too_long`,
-`changed`, `waiting`, `nothing_new`, `quote_not_found`, `number_not_found`, `not_excel`, `too_large`, `file_shared` or `file_limited`.
+`changed`, `waiting`, `nothing_new`, `quote_not_found`, `number_not_found`, `not_excel`, `none_taken`, `too_large`, `file_shared` or `file_limited`.
 
 The agent's tools are `read_demand_section`, `propose_demands`, `list_demands` and `propose_demand_links`
 ([mcp.md](mcp.md#read_demand_section)). An answer that runs

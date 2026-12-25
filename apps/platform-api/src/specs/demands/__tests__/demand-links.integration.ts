@@ -597,6 +597,10 @@ describe('the exports', () => {
     expect((await fill(at.path, { sheets: [{ name: 'Demands', columns: { ...columns, answer: 16_385 } }] })).status).toBe(400)
     // a file the list was not made from, and one of a list without files
     for (const res of [await fill(at.path, { fileId: crypto.randomUUID() }), await fill((await aList(projectId)).at.path, {})]) expect(res.body.error).toMatchObject({ code: 'demands_refused', details: { problem: 'not_found' } })
+    // a list whose sections nobody read yet: the file is there, and there is nothing to write into it
+    const unread = DemandList.parse((await w.call(P.admin, 'POST', `${base(projectId)}/demand-lists`, { name: 'Not read yet', fileIds: [fileId] })).body)
+    const unreadPath = `${base(projectId)}/demand-lists/${unread.id}`
+    for (const res of [await w.call(P.admin, 'GET', `${unreadPath}/workbook?fileId=${fileId}`), await fill(unreadPath, {})]) expect(res.body.error).toMatchObject({ code: 'demands_refused', details: { problem: 'none_taken' } })
     // a text file, and a file that only says it is one of Excel
     const text = await anExcelList(other, new TextEncoder().encode('No.,Requirement'), 'list.csv', 'text/csv')
     expect((await fill(text.at.path, { fileId: text.fileId })).body.error).toMatchObject({ code: 'demands_refused', details: { problem: 'not_excel' } })

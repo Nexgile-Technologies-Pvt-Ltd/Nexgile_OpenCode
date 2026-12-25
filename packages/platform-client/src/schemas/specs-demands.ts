@@ -89,6 +89,8 @@ export const DEMAND_SOURCE_PROBLEMS = [
   'number_not_found',
   /** Only an Excel file (.xlsx) can be filled in, and one with a password or a damaged one cannot. */
   'not_excel',
+  /** The list has no demand of this Excel file yet, so there is nothing to write into it. */
+  'none_taken',
   /** The Excel file is too large to be filled in. */
   'too_large',
   /** Its document system, where the Excel file stays (SRC-11), does not give it now. */
