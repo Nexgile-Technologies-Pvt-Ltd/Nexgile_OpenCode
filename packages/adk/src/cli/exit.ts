@@ -22,6 +22,8 @@ export class CommandError extends Error {
     /** A word for programs, such as `wrong_use`. */
     readonly code: string,
     message: string,
+    /** What else a program should know, printed beside the code with `--json`. */
+    readonly more: Record<string, unknown> = {},
   ) {
     super(message)
   }

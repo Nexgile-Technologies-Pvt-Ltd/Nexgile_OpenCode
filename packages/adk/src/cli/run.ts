@@ -129,7 +129,7 @@ export async function run(args: string[], around: Surroundings, streams: Streams
   } catch (err) {
     // anything else than a CommandError is a mistake of ours. Its text may hold a value that nobody should see in a log of a build server
     const known = err instanceof CommandError ? err : new CommandError(EXIT.problem, 'own_mistake', `This is a mistake of ${NAME} and not yours. Set NEXGILE_DEBUG=1 to see where it is, and tell us.`)
-    if (json) streams.out(`${JSON.stringify({ ok: false, error: { code: known.code, message: known.message } }, null, 2)}\n`)
+    if (json) streams.out(`${JSON.stringify({ ok: false, error: { ...known.more, code: known.code, message: known.message } }, null, 2)}\n`)
     else streams.error(`${visible(known.message)}\n`)
     if (known !== err && around.env.NEXGILE_DEBUG) streams.error(`${err instanceof Error ? err.stack : String(err)}\n`)
     return known.exit

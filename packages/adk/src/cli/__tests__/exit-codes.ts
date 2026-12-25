@@ -6,6 +6,7 @@ import { cpSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { generateKeys, keySigner, signRelease } from '@nexgile/agent-spec/release'
 import { readFolder } from '../folder.ts'
+import { RUN, type Mode } from './runtime-double.ts'
 
 export interface ExitCase {
   command: string
@@ -13,6 +14,8 @@ export interface ExitCase {
   says: string
   args: string[]
   make?(folder: string): void | Promise<void>
+  /** The Runtime that is asked. */
+  runtime?: Mode
   /** What the person reads, on either output. */
   reads: string | RegExp
 }
@@ -81,6 +84,11 @@ export const EXIT_CASES: ExitCase[] = [
   { command: 'verify', exit: 0, says: 'a release', args: ['verify', 'refund.release.tar.gz', '--public-key', 'signing.pem.pub'], make: released, reads: 'refund 1.0.0, released by person:mia@acme.test at ' },
   { command: 'verify', exit: 1, says: 'the key of somebody else', args: ['verify', 'refund.release.tar.gz', '--public-key', 'other.pem.pub'], make: released, reads: 'refund.release.tar.gz is refused (unknown_key).' },
   { command: 'verify', exit: 2, says: 'no key', args: ['verify', 'refund.release.tar.gz'], make: released, reads: 'Give at least one key that you trust' },
+  { command: 'runs', exit: 0, says: 'one that waits', args: ['runs'], runtime: 'good', reads: `${RUN}  waiting  INV-1` },
+  { command: 'runs', exit: 1, says: 'no such run', args: ['runs', 'none'], runtime: 'good', reads: 'There is no such run in this area.' },
+  { command: 'runs', exit: 2, says: 'no Runtime', args: ['runs'], reads: 'Say which Runtime: --runtime' },
+  { command: 'runs', exit: 3, says: 'a role that may not', args: ['runs'], runtime: 'forbids', reads: 'This needs the role operator in this area.' },
+  { command: 'runs', exit: 4, says: 'its database is away', args: ['runs'], runtime: 'busy', reads: 'The Runtime cannot reach its database now.' },
   { command: 'version', exit: 0, says: 'the version', args: ['version'], reads: 'nexgile.agents/v1' },
   { command: 'version', exit: 2, says: 'a word too many', args: ['version', 'x'], reads: '"version" takes nothing after its name' },
 ]
