@@ -450,6 +450,18 @@ describe('sharing', () => {
 // ── two of one kind ──────────────────────────────────────────────────────────
 
 describe('two connections of one kind', () => {
+  test('whose tenants were entered by their IDs are named by the address of their first site, and by the ID while there is none', async () => {
+    const tenant = '5dc8a8f7-5e45-4c47-ab76-5d4b01ea3e2e'
+    const places = (host: string) => [{ id: `${host},1,2`, ref: `https://${host}/sites/handbook`, name: 'Handbook', access: 'read' }]
+    const configs = { North: { tenant, places: places('north.sharepoint.com') }, South: { tenant: 'south.example.test', places: places('south.sharepoint.com') }, West: { tenant }, East: { tenant, places: [{ id: 'fake', ref: 'East', name: 'East' }] } }
+    for (const [name, config] of Object.entries(configs)) {
+      const made = await library([doc('policy', 'Travel policy.md', '# Travel')], { kind: 'sharepoint', name, connectionId: await connection(config) })
+      await share(made.id, { only: true, add: [team[2]!.id] })
+    }
+    const shared = (await w.call(team[2]!.person, 'GET', `${at(team[2]!.id)}/knowledge-sources`)).body.shared as Array<{ name: string; connectionAt: string }>
+    expect(Object.fromEntries(shared.map((s) => [s.name, s.connectionAt]))).toEqual({ North: 'north.sharepoint.com', South: 'south.example.test', West: tenant, East: tenant })
+  })
+
   test('whose files have the same names and the same ids keep them apart, in the list, in the search and for an agent', async () => {
     const north = await library([doc('policy', 'Travel policy.md', '# Travel\n\nThe kingfisher flies first class.')], { kind: 'sharepoint', name: 'Policies', connectionId: await connection({ tenant: 'north.example.test' }) })
     const south = await library([doc('policy', 'Travel policy.md', '# Travel\n\nThe kingfisher takes the train.')], { kind: 'sharepoint', name: 'Handbook', connectionId: await connection({ tenant: 'south.example.test' }) })

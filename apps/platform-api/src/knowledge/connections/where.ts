@@ -1,14 +1,16 @@
 /**
  * SRC-8: where a connection reads, in a few words that stand beside its name, so that two of one kind are told apart: the
  * tenant (SharePoint), the host of the address (Confluence, Jira), or the domain of the service account (Google Drive).
- * Never the whole address of an account. Null for a kind that has none of these, and once the connection is removed.
+ * A tenant that was entered by its ID says nothing to people, so the host of the first site stands there in its place:
+ * `contoso.sharepoint.com`. Never the whole address of an account. Null for a kind that has none of these, and once the
+ * connection is removed.
  */
 import type { OrgTx } from '@nexgile/db'
 import { isSilent } from '../../relay/store.ts'
 
 /** Of the `knowledge_connections` row `c`. */
 export const connectionAt = (tx: OrgTx) =>
-  tx.fragment`coalesce(c.config ->> 'tenant', substring(c.config ->> 'address' from '^[a-zA-Z]+://([^/?#]+)'), substring(c.config ->> 'account' from '@(.+)$'))`
+  tx.fragment`coalesce(substring(c.config ->> 'tenant' from '^[^.]+[.].+$'), case when c.config ? 'tenant' then substring(c.config #>> '{places,0,ref}' from '^https://([^/?#]+)') end, substring(c.config ->> 'address' from '^[a-zA-Z]+://([^/?#]+)'), substring(c.config ->> 'account' from '@(.+)$'), c.config ->> 'tenant')`
 
 /** SRC-10: when the relay of the `knowledge_sources` row `s` was heard of last; null for a source that no relay reads. */
 export const relaySeenAt = (tx: OrgTx) =>
