@@ -46,6 +46,14 @@ describe('every allowed type passes with its own bytes', () => {
     expect(inspectAttachment(good['image/png']!, 'image/png')).toEqual({ ok: true, width: 640, height: 480 })
     expect(inspectAttachment(good['application/pdf']!, 'application/pdf')).toEqual({ ok: true, width: null, height: null })
   })
+  test('a CSV file as a spreadsheet writes it in Windows-1252 passes, and its text is still searched for credentials', () => {
+    const csv = bytes('Gr', [0xf6, 0xdf], 'e;Preis\r\n5;', [0x80], '\r\n')
+    for (const type of ['text/csv', 'text/plain', 'text/markdown']) expect(inspectAttachment(csv, type)).toEqual({ ok: true, width: null, height: null })
+    expect(textOf(csv, 'text/csv')).toBe('Größe;Preis\r\n5;€\r\n')
+    const key = `aws_access_key_id = ${'AKIA'}${'QX7ZJ3M5RT2WL9PB'}`
+    expect(inspectAttachment(bytes('Schl', [0xfc], 'ssel\n', key, '\n'), 'text/plain')).toMatchObject({ ok: false, reason: 'secret_in_attachment' })
+  })
+
   test('UTF-8 text with a byte order mark and non-ASCII letters passes', () => {
     expect(inspectAttachment(bytes([0xef, 0xbb, 0xbf], 'Grüße, 東京, ½\n'), 'text/plain').ok).toBe(true)
   })
@@ -73,7 +81,9 @@ describe('refused shapes are type_not_allowed', () => {
     ['UTF-16 LE text', bytes([0xff, 0xfe], [0x68, 0, 0x69, 0]), 'text/plain'],
     ['UTF-16 BE text', bytes([0xfe, 0xff], [0, 0x68, 0, 0x69]), 'text/plain'],
     ['text with a NUL byte', bytes('a\u0000b\n'), 'text/plain'],
-    ['text that is not UTF-8', bytes([0x61, 0xc3, 0x28, 0x62]), 'text/plain'],
+    ['bytes that are text in no encoding', bytes([0x61, 0xc3, 0x28, 0x81]), 'text/plain'],
+    ['a control character in text that is not UTF-8', bytes('Gr', [0xf6, 0xdf], 'e', [0x07]), 'text/csv'],
+    ['JSON that is not UTF-8', bytes('{"a":"', [0xe4], '"}'), 'application/json'],
     ['JSON that does not parse', bytes('{"ok": tru'), 'application/json'],
     ['a type no attachment takes', bytes('<svg/>'), 'image/svg+xml'],
   ]

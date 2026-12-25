@@ -4196,7 +4196,8 @@ SPC-05's thread payload lists its ready attachments (`attachments`, at most 5).
   attempts). It reads the bytes outside any transaction and checks them against the declared type: an image's
   signature (PNG, JPEG, GIF, WebP) and its width and height from the header only (no pixel is decoded; wider or taller
   than 20,000 pixels, or more than 100,000,000 pixels, is `image_too_large`), `%PDF-` for a PDF, and for plain text,
-  Markdown, CSV, JSON and `.log` files UTF-8 text without NUL bytes, not a UTF-16 file, not starting like a binary or
+  Markdown, CSV, JSON and `.log` files text in UTF-8 (all but JSON also in Windows-1252, as spreadsheets write it; the
+  file keeps its bytes) without NUL bytes, not a UTF-16 file, not starting like a binary or
   an HTML, SVG or XML document, and JSON that parses (else `type_not_allowed`); text is searched with
   `findSecretsInContent` (`secret_in_attachment` naming the rule, never the value). Then, in one transaction, the
   attachment becomes `ready` (activity and audit `specs.attachment.added`; an execution's `test_execution_events` get

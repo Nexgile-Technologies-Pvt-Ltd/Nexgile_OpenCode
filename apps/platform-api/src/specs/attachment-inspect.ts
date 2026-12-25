@@ -3,8 +3,9 @@
  * answers whether the file may stay, and the job (attachments.ts) deletes it when not.
  *
  * - The bytes must be the declared type: an image's signature (PNG, JPEG, GIF, WebP), `%PDF-` for a PDF, and for the
- *   text types (plain text, Markdown, CSV, JSON) UTF-8 text without NUL bytes, without a UTF-16 byte order mark, not
- *   starting like a binary (ELF, PE, ZIP, PDF, an image) or an HTML, SVG or XML document, and JSON that parses.
+ *   text types (plain text, Markdown, CSV, JSON) text in UTF-8 (all but JSON also in Windows-1252, as spreadsheets
+ *   write it) without NUL bytes, without a UTF-16 byte order mark, not starting like a binary (ELF, PE, ZIP, PDF, an
+ *   image) or an HTML, SVG or XML document, and JSON that parses.
  *   Anything else is `type_not_allowed` (an HTML file declared as `image/png`, a ZIP declared as `application/pdf`,
  *   an empty file).
  * - An image's width and height come from its header only (the server never decodes pixels): PNG's IHDR, the first
@@ -126,6 +127,28 @@ export function imageSizeAllowed(width: number, height: number): boolean {
 }
 
 const UTF8 = new TextDecoder('utf-8', { fatal: true })
+const WINDOWS_1252 = new TextDecoder('windows-1252')
+
+/** Control characters that no text holds, and the ones that stand for the bytes Windows-1252 leaves open. */
+const NOT_IN_TEXT = /[\u0000-\u0008\u000b\u000e-\u001f\u007f-\u009f]/
+
+function utf8Text(b: Uint8Array): string | null {
+  try {
+    return UTF8.decode(b)
+  } catch {
+    return null
+  }
+}
+
+/**
+ * The text of bytes that are not UTF-8: Windows-1252, which spreadsheets and older programs still write (a CSV file with
+ * `Größe` in it). Null when it is none, such as a binary file with another name. The file keeps its bytes as they are:
+ * this text is only what is checked.
+ */
+function olderText(b: Uint8Array): string | null {
+  const text = WINDOWS_1252.decode(b)
+  return NOT_IN_TEXT.test(text) ? null : text
+}
 
 /** Starts (after a byte order mark and white space) like an HTML, SVG or XML document. */
 const MARKUP_DOCUMENT = /^\s*(?:<!doctype\s|<html[\s>]|<svg[\s>]|<\?xml\s|<script[\s>])/i
@@ -136,12 +159,9 @@ export function textOf(b: Uint8Array, type: string): string | null {
   if (startsWith(b, [0xff, 0xfe]) || startsWith(b, [0xfe, 0xff])) return null
   if (b.includes(0)) return null
   if (BINARY.some((sig) => startsWith(b, sig))) return null
-  let text: string
-  try {
-    text = UTF8.decode(b)
-  } catch {
-    return null
-  }
+  // JSON is UTF-8 by its own rule
+  let text = utf8Text(b) ?? (type === 'application/json' ? null : olderText(b))
+  if (text === null) return null
   if (text.charCodeAt(0) === 0xfeff) text = text.slice(1)
   if (MARKUP_DOCUMENT.test(text.slice(0, 1024))) return null
   if (type === 'application/json') {
@@ -180,12 +200,8 @@ export function htmlTextOf(b: Uint8Array): string | null {
   if (startsWith(b, [0xff, 0xfe]) || startsWith(b, [0xfe, 0xff])) return null
   if (b.includes(0)) return null
   if (BINARY.some((sig) => startsWith(b, sig))) return null
-  try {
-    const text = UTF8.decode(b)
-    return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text
-  } catch {
-    return null
-  }
+  const text = utf8Text(b)
+  return text?.charCodeAt(0) === 0xfeff ? text.slice(1) : text
 }
 
 /** The elements whose address attribute loads something (a link to click, `<a href>`, is not one). */
