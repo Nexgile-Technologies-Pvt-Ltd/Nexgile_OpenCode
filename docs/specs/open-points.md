@@ -159,7 +159,7 @@ off, or when the person may not file one, the decision stands without it and **F
 
 **Not twice.** A rule has one point that waits. After it was decided or dismissed, nobody is asked about the rule again
 while its lines of code are as they were (without any: its words): a person who tries is told which point there is (409
-`open_point_exists`; here also a person cannot add it all the same), and an agent gets the point as its answer. Once a push
+`open_point_exists`; here also a person can add it all the same), and an agent gets the point as its answer. Once a push
 changed the lines, the rule can be asked about again, and a rule that was to stay says "changed since".
 
 **Who relies on it** (IMP-7): **Keep the rule** and **Fix the code** also ask who relies on what looks wrong, and until when. The
