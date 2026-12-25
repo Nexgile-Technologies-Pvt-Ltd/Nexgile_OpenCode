@@ -54,10 +54,10 @@ async function agree(person: string, account: string, via = access): Promise<str
 }
 const reading = (via = access) => connectorsOf({ store: w.t.store, secretOf: async () => secret!, people: via, fetch: send })
 /** How many of the twelve incidents this person sees there, or why there is no answer. */
-async function incidentsOf(person: string | null, via = access): Promise<number | string> {
-  const connector = (await reading(via).of('finance', 'desk'))!
+async function incidentsOf(person: string | null, via = access, connection = 'desk'): Promise<number | string> {
+  const connector = (await reading(via).of('finance', connection))!
   const outputSchema = object({ result: { type: 'array', items: object({ number: text() }) } })
-  const outcome = await connector.read(callOf({ method: 'GET', path: '/api/now/table/incident', query: { sysparm_fields: 'number' } }, {}, { connection: 'desk', forPerson: person, outputSchema }))
+  const outcome = await connector.read(callOf({ method: 'GET', path: '/api/now/table/incident', query: { sysparm_fields: 'number' } }, {}, { connection, forPerson: person, outputSchema }))
   return outcome.kind === 'done' ? (outcome.output as { result: unknown[] }).result.length : `${outcome.kind} ${outcome.code}`
 }
 const rowOf = async (person: string) => (await w.sql`select state, ciphertext, key_id from person_access where person_id = ${person} and connection = 'desk'`)[0] as { state: string; ciphertext: Uint8Array | null; key_id: string | null } | undefined
@@ -97,6 +97,22 @@ test('each person sees in the system what their own account may see, and never w
   expect(await stateOf('ada')).toBe('none')
   expect(await stateOf('sam')).toBe('ready')
   expect(await areaEvents()).toEqual([['access.connected', 'sam', { connection: 'desk' }], ['access.connected', 'ben', { connection: 'desk' }]])
+})
+
+test('a connection that signs in as itself sees what its own account may see, whoever the work is for, and the two never mix', async () => {
+  const { 'rita.requester': few, 'olivia.owner': all } = DEV_SERVICELY.users
+  await put('agents', { url: desk.urls.servicely, sign_in: { basic: { user: 'rita.requester' } } })
+  await agree('ben', 'olivia.owner')
+  secret = few.password
+  expect(await incidentsOf(null, access, 'agents')).toBe(6)
+  // ben may see all twelve, and nobody mixes the two: this account is not used for a person, and theirs not without them
+  expect(await incidentsOf('ben', access, 'agents')).toBe('not_sent bad_connection')
+  expect(await incidentsOf(null)).toBe('not_sent bad_connection')
+  await put('agents', { url: desk.urls.servicely, sign_in: { basic: { user: 'olivia.owner' } } })
+  secret = all.password
+  expect(await incidentsOf(null, access, 'agents')).toBe(12)
+  secret = oauth.clientSecret
+  expect(await incidentsOf('ben')).toBe(12)
 })
 
 test('the tokens lie encrypted and bound to one person, and nobody can put them to another one', async () => {
