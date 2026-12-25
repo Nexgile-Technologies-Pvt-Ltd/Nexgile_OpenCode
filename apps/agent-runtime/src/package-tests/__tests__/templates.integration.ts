@@ -1,5 +1,7 @@
 /** The five templates with the program itself (TMS-2): their own tests, the same tests with one agent alone, and what goes wrong. */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { systemClock } from '@nexgile/agent-runtime/clock'
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import { isGood, runTests, testRelease, type TestReport } from '@nexgile/agent-runtime/evals'
@@ -45,13 +47,32 @@ beforeEach(() => working())
 const saysOf = ({ results }: TestReport) => results.map(({ test, result, problem, failures }) => [test, result, problem, failures.map(({ check, message }) => `${check}: ${message}`)])
 const allPassed = (pkg: AgentPackage) => Object.keys(pkg.tests).map((id) => [id, 'passed', null, []])
 
+/** What the guide says about a template: calls of a model and tokens that it was given, for a case, with the template and with one agent. */
+const GUIDE = readFileSync(join(import.meta.dirname, '../../../../../docs/agents/templates.md'), 'utf8')
+const inGuide = (id: TemplateId) => new RegExp(`^\\| \\[\\x60${id}\\x60\\]\\(#[a-z-]+\\) \\| ([\\d.]+) \\| ([\\d.]+) \\| ([\\d,]+) \\| ([\\d,]+) \\|`, 'm').exec(GUIDE)?.slice(1).map((number) => Number(number.replace(',', '')))
+
 for (const id of TEMPLATE_IDS) {
-  test(`${id}: its own tests, with its agents and with one agent alone`, async () => {
-    const team = await runTests(bench, TEMPLATES[id])
-    expect(saysOf(team)).toEqual(allPassed(TEMPLATES[id]))
-    expect(isGood(team)).toBe(true)
-    const one = alone(id)
-    expect(saysOf(await runTests(bench, one))).toEqual(allPassed(one))
+  test(`${id}: its own tests, with its agents and with one agent alone, and what the guide says about the two`, async () => {
+    const [team, one] = [TEMPLATES[id], alone(id)]
+    // (one agent has no tests of a part of the work)
+    const cases = Object.keys(one.tests)
+    const costs = async (pkg: AgentPackage) => {
+      Object.assign(world.model, { calls: 0, heard: 0 })
+      const report = await runTests(bench, pkg, { only: cases })
+      return { report, calls: world.model.calls / cases.length, heard: world.model.heard / cases.length }
+    }
+    const byTeam = await costs(team)
+    const byOne = await costs(one)
+    const parts = Object.keys(team.tests).filter((test) => !cases.includes(test))
+    const reports = [byTeam.report, ...(parts.length > 0 ? [await runTests(bench, team, { only: parts })] : [])]
+    expect(reports.flatMap(saysOf).sort()).toEqual(allPassed(team).sort())
+    expect(reports.every(isGood)).toBe(true)
+    expect(saysOf(byOne.report)).toEqual(allPassed(one))
+
+    const [teamCalls, oneCalls, teamHeard, oneHeard] = inGuide(id)!
+    expect([teamCalls, oneCalls]).toEqual([byTeam.calls, byOne.calls].map((number) => Number(number.toFixed(1))))
+    // A sentence more in a template does not make the guide wrong
+    for (const [said, measured] of [[teamHeard!, byTeam.heard], [oneHeard!, byOne.heard]] as const) expect(Math.abs(said / measured - 1), `docs/agents/templates.md says ${said} tokens, and it is ${Math.round(measured)}`).toBeLessThan(0.1)
   }, 120_000)
 }
 

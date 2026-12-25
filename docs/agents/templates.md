@@ -44,6 +44,24 @@ connections:
     test: { worlds: "http://127.0.0.1:4151/_dev/worlds", system: ledgerly }
 ```
 
+### Make it yours
+
+"Refund from a letter" became "a supplier wants to be paid earlier" like this. The process has other data, another rule and another action, and the
+same shape. Run `nexgile-agents check` after each step: it names what does not fit yet, with the line and how to repair it.
+
+| Step | Before | After |
+| --- | --- | --- |
+| 1. What the agent reads: `agents/letter-reader.yaml` | Wish, invoice, amount, reason | Wish and number of days. The instructions say what each field means |
+| 2. What it is about: `ontology/objects` and `ontology/reads` | Invoice | Supplier, with the days in which we pay |
+| 3. The decision: `ontology/rules` | Is the invoice paid, and by this customer? | Is the supplier active, and does it want at least 7 days? |
+| 4. What is done: `ontology/actions` | Book a refund, above 500 euros with a person | Change the days, below 14 with a person. Its `check` reads the supplier again |
+| 5. Who may do it: `policies` | The workflow reads invoices and books | The workflow reads suppliers and changes them |
+| 6. The steps: `workflows` | Read, clear or not, look up, decide, do | The same five, with the new names |
+| 7. The tests | 14 cases | 13 cases: each row of the rule, the person who says yes, no or nothing, a lost answer, an order that is hidden in the letter |
+
+Every entry of the business map says who decided it (`source`) and who is responsible (`owner`). Change these lines too: the ones of the
+template name documents that do not exist in your company.
+
 ## Fixed flow
 
 **The example:** a customer asks in a letter for money back. `letter-reader` fills in a form: what the customer wants, which invoice, how
@@ -103,6 +121,34 @@ checks the proposal, and code books.
 - **Do not take it** to give one agent "less to do". Two agents with the same rights are one agent with a longer way.
 - **What is fixed:** the case has one owner at a time, and what is handed over has a form. Finance gets the form and not the message, so an
   order that somebody hid in the message does not reach the agent that proposes money. A form with a gap goes to a person.
+
+## What each of them costs beside one agent
+
+Measured on 25 December 2026 with the cases of each template, in the real program, for one case on average:
+
+| Template | Calls of a model | One agent alone | Tokens that the models read | One agent alone | Who needs less in the example |
+| --- | --- | --- | --- | --- | --- |
+| [`fixed-flow`](#fixed-flow) | 1 | 3.2 | 700 | 8,100 | The template |
+| [`supervisor`](#supervisor-with-helpers) | 8 | 4 | 6,500 | 6,100 | **One agent** |
+| [`side-by-side`](#side-by-side-with-a-check) | 1.9 | 6.1 | 1,200 | 17,700 | The template |
+| [`maker-reviewer`](#maker-and-reviewer) | 1.5 | 3 | 1,100 | 10,000 | The template |
+| [`handover`](#handover) | 4 | 4.8 | 4,100 | 18,000 | The template |
+
+- **What saves is the code and not the number of agents.** In four of the five, code does the steps, and a model is asked only where somebody has to
+  read. One agent alone is asked again after every step, and reads everything once more each time.
+- **The supervisor loses.** Its example has a customer with a few purchases, which one agent looks up with three calls. The helpers work at
+  the same time, but the longest chain is four calls with both, so nobody waits less either. Take a supervisor when each helper has much more
+  to read than here.
+- **Side by side saves time too.** Five claims wait as long as one. One agent does them one after another, up to nine calls in a row.
+
+**How it was measured.** A made-up model answers, which does every case right and one step at a time. A token is four characters of a
+request. So the table says how much work there is, and nothing about how well a model does it: both solve every case here, by design. Many vendors
+charge less for a text that they have just read, so the difference in money is smaller than that in tokens. `templates.integration.ts` in
+`apps/agent-runtime` measures the calls and the tokens again and fails when this table is wrong.
+
+**Who solves more** is something that only a real model shows, and no real model has done these cases yet. The command under [Try one](#try-one) with
+`--against one-agent` compares the two: solved, solved every time, cost and time. Do it with your own cases before you decide, because
+[at least 14](compare-versions.md) are needed to see a difference.
 
 ## One agent instead
 

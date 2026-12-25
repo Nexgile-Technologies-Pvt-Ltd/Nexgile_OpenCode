@@ -81,6 +81,11 @@ describe('a cell of a decision table', () => {
       ['list', 'a', 'contains'],
       ['whole', { more: '1.5' }, 'whole number'],
       ['text', ['DE', 1], 'in quotes: "1"'],
+      // as in a sheet
+      ['whole', '< 7', 'Write { less: 7 }.'],
+      ['amount', '>=500.00', 'Write { at_least: "500.00" }.'],
+      ['day', '<= 2027-03-31', 'Write { at_most: "2027-03-31" }.'],
+      ['yes', '> 1', 'true or false, without quotes'],
       // texts have no order
       ['text', { more: 'a' }, 'text'],
       ['yes', { more: 1 }, 'true or false'],

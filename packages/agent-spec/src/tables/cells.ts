@@ -14,12 +14,17 @@ export interface CellCheck {
 class CellError extends Error {}
 
 const nowhere = { from: 0, to: 0 }
+const RANGE_SIGNS = [['at_least', '>='], ['more', '>'], ['at_most', '<='], ['less', '<']] as const
+const HAS_ORDER: ReadonlySet<ExprType['kind']> = new Set(['whole', 'decimal', 'money', 'date', 'time'])
 
 /** The value of a cell as a literal of the type that the input has. */
 function literal(value: string | number | boolean, type: ExprType): Expr {
   const wrong = (hint: string): never => {
     throw new CellError(`This input is ${sayType(type)}. ${hint}`)
   }
+  // `amount: "< 500.00"`, as people write it in a sheet
+  const range = typeof value === 'string' && HAS_ORDER.has(type.kind) ? /^\s*([<>]=?)\s*([^\s<>=]+)\s*$/.exec(value) : null
+  if (range) wrong(`Write { ${RANGE_SIGNS.find(([, sign]) => sign === range[1])![0]}: ${type.kind === 'whole' ? range[2] : `"${range[2]}"`} }.`)
   switch (type.kind) {
     case 'text': return typeof value === 'string' ? { kind: 'literal', type: 'text', value: value.normalize('NFC'), ...nowhere } : wrong(`Put the value in quotes: "${value}".`)
     case 'boolean': return typeof value === 'boolean' ? { kind: 'literal', type: 'boolean', value, ...nowhere } : wrong('Write true or false, without quotes.')
@@ -37,8 +42,6 @@ function literal(value: string | number | boolean, type: ExprType): Expr {
     default: return wrong('Only { expr: "..." } can ask about it, for example with contains(…).')
   }
 }
-
-const RANGE_SIGNS = [['at_least', '>='], ['more', '>'], ['at_most', '<='], ['less', '<']] as const
 
 function treeOf(name: string, cell: Exclude<Cell, { expr: string }>, type: ExprType): Expr {
   const input: Expr = { kind: 'reference', reference: { root: 'input', path: [name] }, ...nowhere }
