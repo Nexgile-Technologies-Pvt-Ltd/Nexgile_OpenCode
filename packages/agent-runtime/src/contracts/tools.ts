@@ -55,11 +55,19 @@ export type ToolOutcome =
       documents?: FoundDocument[]
     }
   /** The system answered no, so nothing was changed. */
-  | { kind: 'refused'; code: string; message: string }
+  | ({ kind: 'refused'; code: string; message: string } & AboutAttempt)
   /** Proven: the call never reached the system (no address, no connection). Nothing was changed. */
-  | { kind: 'not_sent'; code: string; message: string }
+  | ({ kind: 'not_sent'; code: string; message: string } & AboutAttempt)
   /** The call left and no clear answer came: a timeout, a closed connection, a 502 or 504. It may have happened. */
   | { kind: 'not_known'; code: string; message: string }
+
+/**
+ * `ofAttempt`: said of a write by a system that takes each `attemptId` once and gives a repeat the end of the first call. So it holds for all
+ * calls of this attempt, and the ledger need not look what an earlier one did. Without it, a no to a repeat says nothing about the first call.
+ */
+export interface AboutAttempt {
+  ofAttempt?: true
+}
 
 /** One document, for whoever reads it as a whole or wants to know whether it is still the same. */
 export interface DocumentCall extends Pick<ToolCall, 'areaId' | 'connection' | 'forPerson' | 'timeoutMs'> {
