@@ -202,6 +202,8 @@ describe('the other tools', () => {
     // the key `TC-1` of a case here and `TC-101` there: both are found by it
     expect((await list(projectId, { q: 'tc-101' })).items.map((i) => i.key)).toEqual(['TC-1'])
     expect((await list(projectId, { q: 'TC-1' })).items.map((i) => i.key)).toEqual(['TC-1'])
+    // words of its folder there, of its old key and of its title, in any order
+    expect((await list(projectId, { q: 'checkout tc-101' })).items.map((i) => i.key)).toEqual(['TC-1'])
     const fromAlm = await bring(projectId, alm(), { tool: 'ALM' })
     expect(counts(fromAlm)).toEqual([2, 2, 0, 0])
     expect((await list(projectId, { q: 'Shop\\Admin' })).items.map((i) => [i.title, i.origin!.key])).toEqual([['Valid user', 'Subject\\Shop\\Admin/Valid user']])

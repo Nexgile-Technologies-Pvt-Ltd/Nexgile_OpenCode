@@ -43,6 +43,7 @@ import { ApiError } from '../http/errors.ts'
 import { originsOf } from './imports/store.ts'
 import { IS_THERE, RULE_OF, WITHOUT_RULE } from './rule-rows.ts'
 import { chosenVariant, isFor } from '../specs/variants/store.ts'
+import { likeWords } from '../text-search/like-words.ts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -241,7 +242,6 @@ export async function liveCaseCount(tx: OrgTx, projectId: string): Promise<numbe
 
 // ---- the list ----
 
-const likePattern = (q: string): string => `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
 
 export function encodeOffset(offset: number): string {
   return Buffer.from(`o.${offset}`, 'utf8').toString('base64url')
@@ -359,7 +359,7 @@ async function filtersOf(tx: OrgTx, projectId: string, q: TestCaseListQuery, vie
     criterion,
     rule: q.rule ?? null,
     feature: q.feature ?? null,
-    like: q.q && !keyed ? likePattern(q.q.trim()) : null,
+    like: q.q && !keyed ? likeWords(q.q) : null,
     key: keyed ? { number: Number(keyed[1]), there: q.q!.trim().toLowerCase() } : null,
     noRule: q.noRule === 'true',
     notFor: q.variant ? await marksNotFor(tx, projectId, q.variant) : [],
@@ -377,8 +377,8 @@ function whereOf(tx: OrgTx, projectId: string, f: ListFilters) {
       and (${f.workItemId}::uuid is null or exists (select 1 from test_case_work_items cw where cw.org_id = c.org_id and cw.case_id = c.id and cw.work_item_id = ${f.workItemId}::uuid))
       and (${f.criterion?.specId ?? null}::uuid is null or exists (
         select 1 from test_case_criteria cc where cc.org_id = c.org_id and cc.case_id = c.id and cc.spec_id = ${f.criterion?.specId ?? null}::uuid and cc.criterion_id = ${f.criterion?.criterionId ?? null}::text))
-      and (${f.like}::text is null or c.title ilike ${f.like}::text or exists (
-        select 1 from test_case_origins o where o.org_id = c.org_id and o.case_id = c.id and (o.external_key ilike ${f.like}::text or o.folder ilike ${f.like}::text)))
+      and (${f.like}::text[] is null or concat_ws(' ', c.title, (
+        select concat_ws(' ', o.external_key, o.folder) from test_case_origins o where o.org_id = c.org_id and o.case_id = c.id)) ilike all(${f.like}::text[]))
       and (${f.key?.number ?? null}::int is null or c.number = ${f.key?.number ?? null}::int or exists (
         select 1 from test_case_origins o where o.org_id = c.org_id and o.case_id = c.id and lower(o.external_key) = ${f.key?.there ?? null}::text))
       and ((${f.rule}::uuid is null and ${f.feature}::uuid is null) or exists (

@@ -54,6 +54,7 @@ import { briefSectionIds, registerBriefSection } from './brief.ts'
 import { countOfContext, liveContextCount, lockItemLinks } from './context-count.ts'
 import { readItem, type WorkItemRow } from './records.ts'
 import { uuidArray } from './rules.ts'
+import { likeWords } from '../../text-search/like-words.ts'
 import { recordContextChange, type WorkItemActor, type WorkItemsContext } from './service.ts'
 
 type SpecDocumentKind = z.infer<typeof SpecDocumentKindSchema>
@@ -404,15 +405,6 @@ export async function removeContext(tx: OrgTx, c: WorkItemsContext, k: Pick<Know
 
 // ---- the picker and the filter bar ----
 
-/**
- * What a target's words must all be like, in any order, for `ilike all(…)`: a name typed as the page shows it
- * ("Checkout: Tasks", "Returns (feature)") finds it, so the marks around a word do not count.
- */
-function likeWords(q: string): string {
-  const words = q.split(/\s+/).map((word) => word.replace(/^[(:,]+|[):,]+$/g, '')).filter(Boolean)
-  const like = (words.length > 0 ? words : [q]).map((word) => `%${word.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`)
-  return `{${like.map((word) => `"${word.replace(/[\\"]/g, (ch) => `\\${ch}`)}"`).join(',')}}`
-}
 const PAGE = WORK_ITEM_LIMITS.contextTargetsPage
 
 /** The number a feedback (`FB-12`, `12`) or theme (`THM-3`, `3`) search names. */

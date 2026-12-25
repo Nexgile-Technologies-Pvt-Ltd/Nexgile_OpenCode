@@ -45,6 +45,7 @@ import {
 import { ApiError } from '../http/errors.ts'
 import { readOnlyRow } from '../specs/authz.ts'
 import { attachmentsOfItem } from './attachment-store.ts'
+import { likeWords } from '../text-search/like-words.ts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -226,7 +227,6 @@ const decodeCursor = (cursor: string | undefined): number | null => {
 const encodeCursor = (number: number): string => Buffer.from(`f.${number}`, 'utf8').toString('base64url')
 
 /** `%`, `_` and `\` typed by a person match themselves. */
-const likePattern = (q: string): string => `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
 
 /**
  * The inbox: newest first (by number), filtered by status, theme (`none`: no theme), source and a search of title and
@@ -236,7 +236,7 @@ export async function listItems(tx: OrgTx, projectId: string, q: FeedbackListQue
   const before = decodeCursor(q.cursor)
   const theme = q.theme && q.theme !== 'none' ? q.theme : null
   const noTheme = q.theme === 'none'
-  const like = q.query ? likePattern(q.query) : null
+  const like = q.query ? likeWords(q.query) : null
   // a key typed in the search (`FB-12`, any case) also finds that item, whatever its text says
   const keyed = q.query ? /^fb-([1-9][0-9]{0,8})$/i.exec(q.query.trim()) : null
   const keyNumber = keyed ? Number(keyed[1]) : null
@@ -251,7 +251,7 @@ export async function listItems(tx: OrgTx, projectId: string, q: FeedbackListQue
       and (${q.source ?? null}::text is null or i.source = ${q.source ?? null}::text)
       and (${theme}::uuid is null or i.theme_id = ${theme}::uuid)
       and (not ${noTheme}::boolean or i.theme_id is null)
-      and (${like}::text is null or i.title ilike ${like}::text or i.body ilike ${like}::text or i.number = ${keyNumber}::int)
+      and (${like}::text[] is null or concat_ws(' ', i.title, i.body) ilike all(${like}::text[]) or i.number = ${keyNumber}::int)
     order by i.number desc
     limit ${q.limit + 1}`
   const more = rows.length > q.limit

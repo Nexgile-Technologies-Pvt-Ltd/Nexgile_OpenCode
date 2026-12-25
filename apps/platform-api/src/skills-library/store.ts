@@ -25,6 +25,7 @@ import type {
   LibrarySkillVersion,
   LibraryWorkspaceInstall,
 } from '@nexgile/platform-client'
+import { likeWords } from '../text-search/like-words.ts'
 
 export interface LibraryViewer {
   userId: string
@@ -41,7 +42,6 @@ const iso = (d: Date | string): string => (d instanceof Date ? d : new Date(d)).
 const isoOrNull = (d: Date | string | null): string | null => (d === null ? null : iso(d))
 
 /** `%text%` for ILIKE, with the pattern characters escaped. */
-const likePattern = (q: string) => `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
 
 // ---------------------------------------------------------------------------------------------------------------
 // Settings
@@ -116,7 +116,7 @@ const skillOf = (r: SkillRow): LibrarySkill => ({
 
 /** The skills the viewer sees, by name (one skill with `skillId`, of either kind; else coding agents' unless `target` says). */
 export async function listSkills(tx: OrgTx, viewer: LibraryViewer, q: { state?: LibrarySkillState; query?: string; skillId?: string; target?: LibrarySkillTarget } = {}): Promise<LibrarySkill[]> {
-  const pattern = q.query ? likePattern(q.query) : null
+  const pattern = q.query ? likeWords(q.query) : null
   const target = q.skillId ? (q.target ?? null) : (q.target ?? 'coding_agent')
   const rows = await tx.named('skills_library.skills')<SkillRow>`
     select s.id, s.org_id, s.name, s.description, s.state, s.for_everyone, s.created_by, s.created_at,
@@ -132,7 +132,7 @@ export async function listSkills(tx: OrgTx, viewer: LibraryViewer, q: { state?: 
       and (${q.skillId ?? null}::uuid is null or s.id = ${q.skillId ?? null}::uuid)
       and (${q.state ?? null}::text is null or s.state = ${q.state ?? null}::text)
       and (${target}::text is null or s.target = ${target}::text)
-      and (${pattern}::text is null or s.name ilike ${pattern}::text or s.description ilike ${pattern}::text)
+      and (${pattern}::text[] is null or concat_ws(' ', s.name, s.description) ilike all(${pattern}::text[]))
     group by s.id
     having ${viewer.reviewer}::boolean or count(v.version) > 0
     order by s.name

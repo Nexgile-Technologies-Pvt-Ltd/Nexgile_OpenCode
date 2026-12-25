@@ -30,6 +30,7 @@ import {
 } from '@nexgile/platform-client'
 import { attachmentsOfTestExecution } from '../specs/attachments.ts'
 import { decodeOffset, encodeOffset } from './store.ts'
+import { likeWords } from '../text-search/like-words.ts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const BUG_KEY = /^BUG-([1-9][0-9]{0,8})$/i
@@ -37,7 +38,6 @@ const iso = (d: Date | string): string => new Date(d).toISOString()
 const isoOrNull = (d: Date | string | null): string | null => (d ? iso(d) : null)
 const cutName = (name: string | null | undefined): string | null => (name ? name.slice(0, 200) : null)
 const person = (id: string | null, name: string | null) => (id ? { id, name: cutName(name) } : null)
-const likePattern = (q: string): string => `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
 
 export interface BugRow {
   id: string
@@ -200,7 +200,7 @@ export async function listBugs(tx: OrgTx, projectId: string, q: TestBugListQuery
   const reporter = q.reporter === 'me' ? viewerId : (q.reporter ?? null)
   const words = q.q?.trim() ?? ''
   const keyNumber = BUG_KEY.exec(words)?.[1]
-  const like = words && !keyNumber ? likePattern(words) : null
+  const like = words && !keyNumber ? likeWords(words) : null
   const where = tx.fragment`
     b.org_id = ${tx.orgId} and b.project_id = ${projectId} and b.deleted_at is null
       and (${q.status ?? null}::text is null or b.status = ${q.status ?? null}::text)
@@ -211,7 +211,7 @@ export async function listBugs(tx: OrgTx, projectId: string, q: TestBugListQuery
       and (${q.execution ?? null}::uuid is null or b.execution_id = ${q.execution ?? null}::uuid)
       and (${q.case ?? null}::uuid is null or b.case_id = ${q.case ?? null}::uuid)
       and (${keyNumber ? Number(keyNumber) : null}::int is null or b.number = ${keyNumber ? Number(keyNumber) : null}::int)
-      and (${like}::text is null or b.title ilike ${like}::text or b.description ilike ${like}::text)`
+      and (${like}::text[] is null or concat_ws(' ', b.title, b.description) ilike all(${like}::text[]))`
   const rows = await tx.named('tests.bug_list')<BugRow>`
     select ${BUG_COLUMNS(tx)} from test_bugs b ${BUG_JOINS(tx)}
     where ${where}

@@ -62,7 +62,7 @@ last run of a test set is a completed test run here, with a test case for each t
 
 **The list** (`TestCasesPage.tsx`):
 
-- **Search** by words of the title or a key (`TC-12`), and filter by status, default assignee (**Me**, **No one** or a
+- **Search** by words of the title, in any order, or a key (`TC-12`), and filter by status, default assignee (**Me**, **No one** or a
   member) and label. **Group by** status, default assignee or label; each group's heading folds it, and **Expand all**
   and **Collapse all** fold every group. A group's count is the whole filtered list's, so **Show more** never changes it.
 - The filters are in the address: a copied link, Back and a reload show the same list. A filter by the work item or
@@ -98,7 +98,7 @@ last run of a test set is a completed test run here, with a test case for each t
 **Test runs** (`TestRunsPage.tsx`, `/tests/runs`; the tab's **Cases** and **Runs** links switch between the two lists):
 
 - Each run with its status, owner, environment, completion (tested of total, with a bar) and the count of each
-  result. **Search** by words of the name, and filter by status, owner (**Me** or a member) and when it was made (the
+  result. **Search** by words of the name, in any order, and filter by status, owner (**Me** or a member) and when it was made (the
   last 7, 30 or 90 days); the filters are in the address.
 - **+ Test run** (Editors and up) opens the create dialog: a name (1 to 200 characters), an environment (optional,
   such as "staging, build 2.4.1") and the cases. The picker lists the Active and Draft cases by number (a Draft case
@@ -574,7 +574,7 @@ The Tests tab has a third sub-tab, **Bugs** (`/tests/bugs`, `TestBugsPage.tsx`),
 (`/tests/bugs/<n>`, `TestBugPage.tsx`, TST-5.2).
 
 - **The list**: each bug with its key and title, status, assignee, reporter, where it was found (the run, the case and
-  the execution's result) and when it was filed, newest first. **Search** by words of the title or description or a
+  the execution's result) and when it was filed, newest first. **Search** by words of the title and description, in any order, or a
   key (`BUG-3`), and filter by status, assignee (**Me**, **Nobody** or a member) and reporter (**Me** or a member). The
   search and the filters live in the address (`?q=&status=&assignee=&reporter=`), so a copied link, a reload and Back
   show the same list. People with `tests.write` file a bug found outside a run with **+ Bug**; its page opens.

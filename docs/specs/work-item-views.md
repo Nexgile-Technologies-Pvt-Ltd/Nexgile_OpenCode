@@ -26,7 +26,7 @@ a link opens the same items for anyone who may see them:
 | `blocked` | Blocked, or, while it is not Done or Canceled itself, waiting for an item that is not | `blocked=true` |
 | `due` | past due and not finished, due this week (Monday to Sunday, UTC), or before or after a date | `due=overdue` |
 | `dates` | items whose start or due date falls in the range (the roadmap's visible part) | `dates=2027-01-01..2027-03-31` |
-| `q` | words of the title, or a key or number | `q=NEX-12` |
+| `q` | words of the title, in any order, or a key or number | `q=NEX-12` |
 | `updatedSince` | changed since a time | `updatedSince=2027-01-04T00:00:00Z` |
 | `labeled` | with at least one label, or none (the "No label" group) | `labeled=false` |
 | `dated` | with a start or due date, or neither (the roadmap's "Unscheduled" list) | `dated=false` |

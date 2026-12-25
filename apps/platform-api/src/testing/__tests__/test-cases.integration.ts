@@ -554,6 +554,8 @@ describe('the list: filters, grouping, search and paging', () => {
     expect(keysOf(await list(P.viewer, p, { criterion: 'no-such-spec:2.1' }))).toEqual([])
     expect(keysOf(await list(P.viewer, p, { q: 'pay' }))).toEqual([one.key, two.key])
     expect(keysOf(await list(P.viewer, p, { q: 'VOUCHER' }))).toEqual([two.key])
+    expect(keysOf(await list(P.viewer, p, { q: 'voucher  pay' }))).toEqual([two.key])
+    expect(keysOf(await list(P.viewer, p, { q: 'cart card' }))).toEqual([])
     expect(keysOf(await list(P.viewer, p, { q: two.key }))).toEqual([two.key])
     expect(keysOf(await list(P.viewer, p, { q: '%' }))).toEqual([])
     expect(keysOf(await list(P.viewer, p, { q: 'pay', status: 'draft' }))).toEqual([two.key])

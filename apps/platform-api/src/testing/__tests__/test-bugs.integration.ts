@@ -690,6 +690,8 @@ describe('the bug list', () => {
     expect(await q({ run: run.id })).toEqual([[b2.key, b1.key], 2])
     expect(await q({ execution: execution.id })).toEqual([[b1.key], 1])
     expect(await q({ q: 'coupon' })).toEqual([[b1.key], 1])
+    expect(await q({ q: 'checkout coupon' })).toEqual([[b1.key], 1])
+    expect(await q({ q: 'checkout tax' })).toEqual([[], 0])
     expect(await q({ q: 'bug-2' })).toEqual([[b2.key], 1])
     expect(await q({ q: '100%_' })).toEqual([[], 0])
     expect(await q({ run: run.id, reporter: 'me', status: 'unresolved' })).toEqual([[b1.key], 1])

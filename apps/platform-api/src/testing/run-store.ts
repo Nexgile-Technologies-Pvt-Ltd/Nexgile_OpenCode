@@ -29,13 +29,13 @@ import {
   type TestSystem,
 } from '@nexgile/platform-client'
 import { decodeOffset, encodeOffset, uuidArray } from './store.ts'
+import { likeWords } from '../text-search/like-words.ts'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const iso = (d: Date | string): string => new Date(d).toISOString()
 const isoOrNull = (d: Date | string | null): string | null => (d ? iso(d) : null)
 const cutName = (name: string | null | undefined): string | null => (name ? name.slice(0, 200) : null)
 const person = (id: string | null, name: string | null) => (id ? { id, name: cutName(name) } : null)
-const likePattern = (q: string): string => `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
 
 // ---- runs ----
 
@@ -141,13 +141,13 @@ export async function listRuns(tx: OrgTx, projectId: string, q: TestRunListQuery
   const offset = decodeOffset(q.cursor)
   if (q.owner === 'me' && !viewerId) return { items: [], nextCursor: null, total: 0 }
   const owner = q.owner === 'me' ? viewerId : (q.owner ?? null)
-  const like = q.q ? likePattern(q.q.trim()) : null
+  const like = q.q ? likeWords(q.q) : null
   const where = tx.fragment`
     r.org_id = ${tx.orgId} and r.project_id = ${projectId} and r.deleted_at is null
       and (${q.status ?? null}::text is null or r.status = ${q.status ?? null}::text)
       and (${q.system ?? null}::text is null or coalesce(r.system, 'new') = ${q.system ?? null}::text)
       and (${owner}::uuid is null or r.owner_id = ${owner}::uuid)
-      and (${like}::text is null or r.name ilike ${like}::text)
+      and (${like}::text[] is null or r.name ilike all(${like}::text[]))
       and (${q.createdAfter ?? null}::timestamptz is null or r.created_at >= ${q.createdAfter ?? null}::timestamptz)
       and (${q.createdBefore ?? null}::timestamptz is null or r.created_at < ${q.createdBefore ?? null}::timestamptz)`
   const rows = await tx.named('tests.run_list')<RunRow>`
@@ -287,7 +287,7 @@ function executionWhere(tx: OrgTx, runId: string, f: ExecutionFilters) {
       and (${f.result}::text is null or e.result = ${f.result}::text)
       and (${f.tester}::uuid is null or e.tester_id = ${f.tester}::uuid)
       and (not ${f.noTester}::boolean or e.tester_id is null)
-      and (${f.like}::text is null or e.case_title ilike ${f.like}::text)
+      and (${f.like}::text[] is null or e.case_title ilike all(${f.like}::text[]))
       and (${f.keyNumber}::int is null or e.case_number = ${f.keyNumber}::int)`
 }
 
@@ -331,7 +331,7 @@ export async function listExecutions(
     result: q.result ?? null,
     tester: q.tester === 'me' ? viewerId : q.tester && q.tester !== 'none' ? q.tester : null,
     noTester: q.tester === 'none',
-    like: q.q && !keyed ? likePattern(q.q.trim()) : null,
+    like: q.q && !keyed ? likeWords(q.q) : null,
     keyNumber: keyed ? Number(keyed[1]) : null,
   }
   const where = executionWhere(tx, runId, f)

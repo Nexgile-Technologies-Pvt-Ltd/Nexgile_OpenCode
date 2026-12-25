@@ -577,6 +577,7 @@ describe('the list', () => {
     expect(await list(`?specId=${p.specId}`)).toEqual(['Nobody yet'])
     expect(await list('?label=backend')).toEqual(['Mine to do'])
     expect(await list('?q=nobody')).toEqual(['Nobody yet', 'Also 100% nobody'])
+    expect(await list('?q=nobody%20also')).toEqual(['Also 100% nobody'])
     expect(await list('?q=100%25')).toEqual(['Also 100% nobody'])
     expect(await list(`?q=${mine.body.key}`)).toEqual(['Mine to do'])
     const first = await api(P.editor, 'GET', `${org()}/spec-projects/${p.id}/work-items?limit=2`)
