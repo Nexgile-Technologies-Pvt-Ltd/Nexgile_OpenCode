@@ -303,6 +303,19 @@ describe('no clear answer', () => {
     expect(await endsOf(request)).toMatchObject([{ type: 'action.unknown', problem: { code: 'not_shown' } }])
   })
 
+  test('a person looks and cannot tell, twice: both stand in the record with their words, and the attempt is still unknown', async () => {
+    w.finance.next = ['says_yes']
+    const request = book(scope)
+    const result = await act(request)
+    if (result.kind !== 'unknown') throw new Error('it is known')
+    const looked = { person: 'p-ivan', where: 'the list of refunds', words: 'Two refunds of this size, without a number.' }
+    await w.ledger.cannotTell('finance', result.attemptId, looked)
+    await w.ledger.cannotTell('finance', result.attemptId, { ...looked, person: 'p-dora' })
+    const { attemptId } = result
+    expect(await endsOf(request)).toMatchObject([{ type: 'action.unknown' }, { type: 'action.looked_for', attemptId, ...looked }, { type: 'action.looked_for', attemptId, ...looked, person: 'p-dora' }])
+    expect(await act(request)).toEqual(result)
+  })
+
   test('the ledger is away when the answer comes: the action is done all the same, and written down later', async () => {
     w.finance.onWrite = () => void w.broken.add('ledger.saw')
     let tries = 0

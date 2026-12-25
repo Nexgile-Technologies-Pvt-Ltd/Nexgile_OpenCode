@@ -487,6 +487,27 @@
       },
       "private": "AAFWhyIiZkpc/JwCXCvC3EF5bTAnI0pJj8/7crDsbdmlVDXSgCj9TZ9oPH54wWXm9t3TQL8w/pC05WsILrO0T3vp0BlzuxfVofWEFXLMgHWPgDToOTNX48xXGfP+Gt8GYjOUkpp1j90DLLlQ3tLinvJ/igd1HRB9nihrHt7xejsUAyUHfT2uQy6E",
       "digest": "999dd38af463df03957aa4027e80588a81074f1b1b288f347190964889f20dce"
+    },
+    {
+      "number": 20,
+      "key": "example-20",
+      "at": "2026-12-04T10:00:20.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "action.looked_for",
+      "v": 1,
+      "previousDigest": "999dd38af463df03957aa4027e80588a81074f1b1b288f347190964889f20dce",
+      "details": {
+        "type": "action.looked_for",
+        "v": 1,
+        "requestKey": "pay/4",
+        "attemptId": "attempt-4",
+        "person": "person-2"
+      },
+      "private": "AAGdBLabypUIGwhGQI8prwtB7t3plgFB5LiAzuohFoARfpfg9B5mQHwasyrrbIGSbaN2bNMJeQR/nhOa8viwG3XWOEcqQcNX9w7vasE63WE+udYoM9JOv3Hwzbsg4qzx8HnV2ucIymYsSVHme/zoWv4vlt9tSrAd",
+      "digest": "1c1acd16778bbb828c9dc49855fb51b756f7d21f9bde033d04a9649044d0b963"
     }
   ]
 }

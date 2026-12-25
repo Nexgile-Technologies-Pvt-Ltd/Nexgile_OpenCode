@@ -309,6 +309,16 @@ describe('approvals', () => {
     await approve(id)
   })
 
+  test('the request says why it asks, what it takes from which limit, and whether several can be decided at once', async () => {
+    expect((await act(book(scope, { invoiceId: 'inv-small', amount: '100.00' }))).kind).toBe('done')
+    const id = await waiting(book(scope, { amount: '600.00' }))
+    const { request } = (await w.people.approvals.get('finance', id))!
+    expect(request).toMatchObject({ because: '${input.amount} >= 500', together: null, limits: [{ amount: '600', currency: 'EUR', max: '1000.00', per: 'day' }] })
+    await approve(id)
+    const [{ saw }] = await w.people.sql`select saw from decisions where approval_id = ${id}` as [{ saw: string }]
+    expect(saw).toContain('Limit: 1000.00 EUR for each day, agent:refund-agent. Left before this: 900')
+  })
+
   test('another input after the yes: refused with this approval, and it asks for a new one without it', async () => {
     const request = book(scope, { amount: '600.00' })
     const first = await waiting(request)

@@ -138,6 +138,17 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
   'action.unknown': {
     1: z.strictObject({ type: z.literal('action.unknown'), v: v1, requestKey: name, attemptId: name, problem }),
   },
+  'action.looked_for': {
+    1: z.strictObject({
+      type: z.literal('action.looked_for'),
+      v: v1,
+      requestKey: name,
+      attemptId: name,
+      person: name,
+      where: personal(words),
+      words: personal(words),
+    }),
+  },
   'approval.asked': {
     1: z.strictObject({
       type: z.literal('approval.asked'),

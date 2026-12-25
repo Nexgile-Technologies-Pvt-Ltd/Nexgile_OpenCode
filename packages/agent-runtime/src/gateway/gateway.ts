@@ -23,7 +23,7 @@ import { durationMs, holdsOn, sentData } from '@nexgile/agent-spec/schema'
 import {
   type ActionGateway, type ActionRequest, type ActionResult, type Actor, type Approval, type ApprovalRequest, type Claim, type ContentAnswer, isUndoKey, type JsonObject, type LimitUse, notJson, type Principal, type RunScope, type Stop, undoKey,
 } from '../contracts/index.ts'
-import { type AttemptTools, carryOut, inputDigest, isUsableKey, type LedgerAttempt, resolveAttempt, windowOf } from '../ledger/index.ts'
+import { type AttemptTools, carryOut, compareAmounts, inputDigest, isUsableKey, type LedgerAttempt, resolveAttempt, windowOf } from '../ledger/index.ts'
 import { approvalDigest, OPERATOR_ROLE } from '../people/index.ts'
 import { plainAmounts } from './amounts.ts'
 import { type AttemptNote, askedEvent, askedKey, BY_GATEWAY, BY_STOP, endKey, endOf, saidBy } from './events.ts'
@@ -377,7 +377,8 @@ export class Gateway implements ActionGateway {
     const deadlineMs = asks ? durationMs(asks.deadline)! : CONTENT_APPROVAL.deadlineMs
     const asking: ApprovalRequest = {
       scope: request.scope, requestKey: request.requestKey, digest, actionId: tool.id, input: input.shown, title: tool.title, amount, effect: tool.action.effect, observationIds: request.observationIds,
-      askedBy: isAsked ? `action:${tool.id}` : 'content-check',
+      limits: claim.limits, askedBy: isAsked ? `action:${tool.id}` : 'content-check', because: isAsked && asks && asks.when !== 'always' ? asks.when : null,
+      together: isAsked && !input.raisesApproval && asks?.together && amount?.currency === asks.together.max_amount.currency && compareAmounts(amount.value, String(asks.together.max_amount.amount)) <= 0 ? asks.together.reason : null,
       excluded: [...new Set([...(p.undoes === null ? p.run.startedBy : []), ...(request.forPerson === null ? [] : [request.forPerson])])],
       ownAllowed: asks?.own?.reason ?? null, twoPeople: asks?.people === 2,
       people: { role: asks?.by ?? OPERATOR_ROLE, standInRole: asks?.stand_in ?? null, deadline: at(deadlineMs), end: at(asks ? (asks.give_up === undefined ? 2 * deadlineMs : durationMs(asks.give_up)!) : CONTENT_APPROVAL.endMs) },

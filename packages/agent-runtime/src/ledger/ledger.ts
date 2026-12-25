@@ -21,7 +21,6 @@ import {
   findContradictedFailure,
   findUndoOf,
   getAttempt,
-  getCounter,
   listAttempts,
   lockAttempt,
   markAttemptAnswered,
@@ -38,9 +37,10 @@ import {
 } from '../store/index.ts'
 import { isAmount } from './amount.ts'
 import { inputDigest, isUsableKey, keyDigest, sentKey } from './key.ts'
+import { counterIdOf, usedOf } from './left.ts'
 import { nextLookIn } from './schedule.ts'
 import { LATE_ANSWER_MS, nextLookAt } from './states.ts'
-import type { ClaimOptions, Contradiction, ContradictionKind, Evidence, EvidenceFrom, EvidenceResult, LedgerAttempt, PersonsAnswer } from './types.ts'
+import type { ClaimOptions, Contradiction, ContradictionKind, CouldNotTell, Evidence, EvidenceFrom, EvidenceResult, LedgerAttempt, PersonsAnswer } from './types.ts'
 import { windowOf, type Window } from './window.ts'
 
 export interface LedgerOptions {
@@ -51,10 +51,10 @@ export interface LedgerOptions {
   onChange?: (tx: AreaTx, change: LedgerChange) => Promise<void>
 }
 
-export interface LedgerChange {
-  what: 'claimed' | 'sent' | 'ended' | 'contradicted'
-  attempt: AttemptRow
-}
+export type LedgerChange =
+  | { what: 'claimed' | 'sent' | 'ended' | 'contradicted'; attempt: AttemptRow }
+  /** A person looked for an `unknown` attempt and could not tell. The attempt is as it was. */
+  | { what: 'looked_for'; attempt: AttemptRow; said: CouldNotTell; at: Date }
 
 export interface SendOptions {
   /** How long the call may take. Until then no other worker goes on with the attempt. */
@@ -185,8 +185,7 @@ export class PostgresLedger implements Ledger {
 
   /** What a person saw in the business system. Only an `unknown` attempt can be answered; the first answer counts, and the next person sees it. */
   async answer(areaId: string, attemptId: string, said: PersonsAnswer): Promise<EvidenceResult> {
-    const missing = said.person.trim() === '' ? 'the person' : said.where.trim() === '' ? 'the place where the person looked' : said.words.trim() === '' ? 'what the person saw' : null
-    if (missing) throw new TypeError(`ledger: an answer needs ${missing}`)
+    assertWhole(said)
     return this.wholeResult(
       areaId,
       this.change(areaId, attemptId, 'ledger.answer', async (tx, a, now): Promise<RowResult> => {
@@ -196,6 +195,20 @@ export class PostgresLedger implements Ledger {
         return { kind: 'settled', attempt: await this.end(tx, a, now, { ...end, settledBy: 'person', said: by }) }
       }),
     )
+  }
+
+  /**
+   * A person looked and could not tell. Nothing is settled and the amounts stay reserved: the next person reads it, and the sweep asks the
+   * system again soon. Null: it is not `unknown` any more.
+   */
+  async cannotTell(areaId: string, attemptId: string, said: CouldNotTell): Promise<LedgerAttempt | null> {
+    assertWhole(said)
+    const row = await this.change(areaId, attemptId, 'ledger.cannot_tell', async (tx, a, now) => {
+      if (a.state !== 'unknown') return null
+      await this.onChange(tx, { what: 'looked_for', attempt: a, said, at: now })
+      return (await markAttemptLooked(tx, a.id, { answerBy: a.answerBy, keyIsSent: a.keyIsSent, looks: a.looks, lookedAt: a.lookedAt, lookAt: now }))!
+    })
+    return row && this.whole(areaId, row)
   }
 
   /**
@@ -280,8 +293,7 @@ export class PostgresLedger implements Ledger {
 
   /** What is used of a limit in the window of this moment. */
   async used(areaId: string, limit: Pick<LimitUse, 'counter' | 'per' | 'timeZone'>, caseId: string | null = null): Promise<{ reserved: string; spent: string; currency: string | null; window: Window }> {
-    const window = windowOf(limit.per, this.now(), limit.timeZone, caseId)
-    const row = await this.store.inArea(areaId, (tx) => getCounter(tx, counterIdOf(limit.counter, window)), 'ledger.used')
+    const { row, window } = await this.store.inArea(areaId, (tx) => usedOf(tx, limit, caseId, this.now()), 'ledger.used')
     return { reserved: row?.reserved ?? '0', spent: row?.spent ?? '0', currency: row?.currency || null, window }
   }
 
@@ -401,6 +413,11 @@ export class PostgresLedger implements Ledger {
   }
 }
 
+function assertWhole({ person, where, words }: CouldNotTell): void {
+  const missing = person.trim() === '' ? 'the person' : where.trim() === '' ? 'the place where the person looked' : words.trim() === '' ? 'what the person saw' : null
+  if (missing) throw new TypeError(`ledger: an answer needs ${missing}`)
+}
+
 const noSuchAttempt = (): Error => new Error('ledger: there is no such attempt')
 const later = (time: Date, ms: number): Date => new Date(time.getTime() + ms)
 
@@ -408,9 +425,6 @@ const MAX_MESSAGE = 4_000
 /** A text of a business system or a person for a row: PostgreSQL takes no null byte and no half of a character of two. */
 const cut = (text: string): string => (text.length > MAX_MESSAGE ? `${text.slice(0, MAX_MESSAGE - 1)}…` : text).replaceAll('\0', '\uFFFD').toWellFormed()
 const problemOf = (p: Problem): Problem => ({ code: cut(p.code), message: cut(p.message), ...(p.details === undefined ? {} : { details: p.details }) })
-
-/** One window of one limit has one id, for every program. */
-const counterIdOf = (counter: string, window: Window): string => keyDigest('counter', counter, [window.key])
 
 /** The limits with their windows, in the one order in which counters are locked. Refuses an amount that is none. */
 function inOrder(limits: readonly LimitUse[], now: Date, caseId: string): Array<{ use: LimitUse; counterId: string; window: Window }> {

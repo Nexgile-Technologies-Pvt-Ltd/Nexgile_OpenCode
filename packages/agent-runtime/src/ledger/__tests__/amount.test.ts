@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { compareAmounts, isAmount, isCurrency, timesAmount } from '../amount.ts'
+import { compareAmounts, isAmount, isCurrency, leftOf, timesAmount } from '../amount.ts'
 
 describe('amounts', () => {
   test('decimal text only: no sign, exponent, separator or space', () => {
@@ -24,6 +24,15 @@ describe('amounts', () => {
     expect(timesAmount('0.000001', 1)).toBe('0.000001')
     expect(timesAmount('12.5', 0)).toBe('0')
     expect(() => timesAmount('1', -1)).toThrow('not a number of times')
+  })
+
+  test('what is left of a limit is exact, and never less than nothing', () => {
+    expect(leftOf('5000.00', [])).toBe('5000')
+    expect(leftOf('0.3', ['0.1', '0.1'])).toBe('0.1')
+    expect(leftOf('5000.00', ['3800.5', '0.000001'])).toBe('1199.499999')
+    expect(leftOf('100', ['60', '60'])).toBe('0')
+    expect(leftOf('999999999999999', ['1999999999999998'])).toBe('0')
+    expect(() => leftOf('much', [])).toThrow('not an amount')
   })
 
   test('a currency has three capital letters', () => {

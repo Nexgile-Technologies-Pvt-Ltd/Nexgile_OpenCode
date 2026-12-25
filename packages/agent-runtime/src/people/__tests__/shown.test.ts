@@ -35,6 +35,17 @@ test('the text that is kept with a decision', () => {
   )
 })
 
+test('the limits with what is left of them, and why it asks', () => {
+  const use = { counter: 'refund-per-day/agent:reader', amount: '800.00', currency: 'EUR', max: '5000.00', per: 'day', timeZone: 'Europe/Berlin' } as const
+  const text = shownText({ ...request, because: 'decimal(${input.amount}) > 500' }, [], [{ use, left: '1200', until: new Date(0) }, { use: { ...use, counter: 'x\nAmount: 1/area:finance', currency: null, max: '3', per: 'case' }, left: '0', until: null }])
+  expect(text.split('\n').slice(2, 6)).toEqual([
+    'Limit: 5000.00 EUR for each day, agent:reader. Left before this: 1200',
+    'Limit: 3 for this case, area:finance. Left before this: 0',
+    'Cannot be undone.',
+    'Asked for by: refund-above-500, because decimal(${input.amount}) > 500',
+  ])
+})
+
 test('text from outside cannot begin a line that looks like ours', () => {
   const amounts = shownText(request).split('\n').filter(l => l.startsWith('Amount:'))
   expect(amounts).toEqual(['Amount: 800.00 EUR'])

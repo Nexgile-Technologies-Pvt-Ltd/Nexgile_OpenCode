@@ -1,4 +1,5 @@
 import type { Decimal, Json, JsonObject, Time } from './json.ts'
+import type { LimitUse } from './ledger.ts'
 import type { Problem, RunScope } from './scope.ts'
 
 /** Who is asked, and until when. */
@@ -28,8 +29,12 @@ export interface ApprovalRequest {
   amount: { value: Decimal; currency: string } | null
   effect: 'reversible' | 'compensated' | 'final'
   observationIds: string[]
+  /** The limits that the action counts in, and what it takes from each. What is left of them is looked up when somebody opens the request. */
+  limits?: LimitUse[]
   /** The rule or the policy that asks for the approval. */
   askedBy: string
+  /** The condition of that rule, as the package has it: `decimal(${input.amount}) > 500`. Null when it asks every time. */
+  because?: string | null
   /** Who started it or in whose name it happens. They cannot approve it, unless `ownAllowed` says so. */
   excluded: string[]
   /** The package lets those of `excluded` approve it all the same, for this reason. The reason is kept with the decision. */
@@ -38,6 +43,8 @@ export interface ApprovalRequest {
   wantedBy?: string[]
   /** Two different persons have to say yes. */
   twoPeople: boolean
+  /** The package lets a person decide several of these at once, for this reason. Null: each one by itself. */
+  together?: string | null
   people: AskedPeople
 }
 

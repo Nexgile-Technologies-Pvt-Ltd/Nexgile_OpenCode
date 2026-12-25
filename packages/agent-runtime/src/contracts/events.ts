@@ -22,6 +22,7 @@ export type RunEvent =
   | ActionRefused
   | ActionFailed
   | ActionUnknown
+  | ActionLookedFor
   | ApprovalAsked
   | ApprovalDecided
   | QuestionAsked
@@ -154,6 +155,19 @@ interface ActionUnknown {
   problem: Problem
 }
 
+/** A person looked what became of an attempt that nobody knows about, and could not tell. Nothing changes: the next person reads it. */
+interface ActionLookedFor {
+  type: 'action.looked_for'
+  v: 1
+  requestKey: string
+  attemptId: string
+  person: string
+  /** Where the person looked. */
+  where: string
+  /** What they saw there, in their own words. */
+  words: string
+}
+
 interface ApprovalAsked {
   type: 'approval.asked'
   v: 1
@@ -265,6 +279,7 @@ export const RUN_EVENTS = {
   'action.refused': [1],
   'action.failed': [1],
   'action.unknown': [1],
+  'action.looked_for': [1],
   'approval.asked': [1],
   'approval.decided': [1],
   'question.asked': [1],

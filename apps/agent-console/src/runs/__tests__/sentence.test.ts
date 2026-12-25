@@ -12,7 +12,7 @@ type EventName = { [T in RunEventType]: `${T} v${Extract<RunEvent, { type: T }>[
 const all = <K extends string>(names: Record<K, true>): K[] => Object.keys(names) as K[]
 const EVENT_NAMES = all<EventName>({
   'run.started v1': true, 'step.started v1': true, 'step.finished v1': true, 'step.retried v1': true, 'rule.decided v1': true, 'model.called v1': true, 'action.asked v1': true, 'action.done v1': true, 'action.refused v1': true,
-  'action.failed v1': true, 'action.unknown v1': true, 'approval.asked v1': true, 'approval.decided v1': true, 'question.asked v1': true, 'question.answered v1': true, 'content.checked v1': true, 'run.stopped v1': true, 'run.continued v1': true, 'run.finished v1': true,
+  'action.failed v1': true, 'action.unknown v1': true, 'action.looked_for v1': true, 'approval.asked v1': true, 'approval.decided v1': true, 'question.asked v1': true, 'question.answered v1': true, 'content.checked v1': true, 'run.stopped v1': true, 'run.continued v1': true, 'run.finished v1': true,
 })
 const REFUSALS = all<Refusal>({ stopped: true, cannot_undo: true, not_valid: true, not_named: true, not_approved: true, outdated: true, bad_input: true, content: true, not_allowed: true, key_reused: true, approval_refused: true, data_changed: true, over_limit: true, unavailable: true })
 const CONTENT_KINDS = all<ContentKind>({ card: true, iban: true, us_ssn: true, email: true, phone: true, secret: true })
@@ -63,6 +63,7 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
     { type: 'action.unknown', v: 1, requestKey, attemptId: 'attempt-1', problem: { code: 'timeout', message: 'No answer for 60 seconds.' } },
   ]),
   [person, { type: 'action.failed', v: 1, requestKey: 'pay', attemptId: 'attempt-1', problem: { code: 'timeout', message: 'No answer for 60 seconds.' }, saw: 'no refund for Ada Example' }],
+  [person, { type: 'action.looked_for', v: 1, requestKey: 'pay', attemptId: 'attempt-1', person: 'person-2', where: 'the list of refunds', words: 'Two refunds for Ada Example, and no date.' }],
   { type: 'approval.asked', v: 1, approvalId: 'approval-1', requestKey: 'pay', title: 'Pay back 300 EUR to Ada Example', digest: 'c'.repeat(64), role: 'role:finance-lead', deadline, askedBy: 'refund-allowed' },
   { type: 'approval.asked', v: 1, approvalId: 'approval-1', requestKey: 'pay', title: 'Pay back 300 EUR to Ada Example', digest: 'c'.repeat(64), role: 'finance-lead', deadline, askedBy: 'policy-of-the-area' },
   decided('given', ['person-2', 'person-3']), decided('refused', ['person-2']), decided('over', []), decided('withdrawn', []),
@@ -86,7 +87,7 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
 const events = views(WAYS)
 
 /** The fields that the Runtime marks as personal, wherever they are (`record/event-schemas.ts`), and how they come without their value. */
-const EMPTY: Record<string, unknown> = { input: {}, output: null, reason: '', title: '', answer: null, decisions: [], saw: null }
+const EMPTY: Record<string, unknown> = { input: {}, output: null, reason: '', title: '', answer: null, decisions: [], saw: null, where: '', words: '' }
 /** The event as somebody without the right to the data gets it. */
 const emptied = (event: RunEvent): RunEvent => Object.fromEntries(Object.entries(event).map(([field, value]) => [field, field in EMPTY ? EMPTY[field] : value])) as unknown as RunEvent
 

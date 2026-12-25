@@ -327,6 +327,22 @@ describe('the end of an attempt', () => {
     expect(await w.ledger.answer('finance', b.attemptId, said)).toMatchObject({ kind: 'same', attempt: { state: 'sent' } })
   })
 
+  test('a person who cannot tell settles nothing: the amounts stay reserved, the system is asked again soon, and the next person can answer', async () => {
+    const l = limit('100.00')
+    const a = await unknown(refund({ limits: [l] }))
+    const { saw: _, ...looked } = said
+    const dueBefore = await w.ledger.due('finance')
+    expect(dueBefore).not.toContain(a.attemptId)
+    expect(await w.ledger.cannotTell('finance', a.attemptId, looked)).toMatchObject({ state: 'unknown', settledBy: null })
+    expect(await used(l)).toBe('100 reserved, 0 spent')
+    expect(await w.ledger.due('finance')).toContain(a.attemptId)
+    for (const gap of ['person', 'where', 'words']) await expect(w.ledger.cannotTell('finance', a.attemptId, { ...looked, [gap]: ' ' })).rejects.toThrow('an answer needs')
+    await w.ledger.answer('finance', a.attemptId, said)
+    // too late: it is settled
+    expect(await w.ledger.cannotTell('finance', a.attemptId, looked)).toBeNull()
+    expect(await used(l)).toBe('0 reserved, 100 spent')
+  })
+
   test('20 minutes later it shows that it happened, after a person said "it did not": a loud entry, and the limit counts it', async () => {
     const l = limit('100.00')
     const claim = refund({ limits: [l] })

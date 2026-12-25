@@ -3,6 +3,7 @@
  * word with the decision, so that an auditor sees in two years what the person saw.
  */
 import type { ApprovalRequest, Json } from '../contracts/index.ts'
+import type { LimitLeft } from '../ledger/index.ts'
 
 /** A question that an approver asked back, with its answer. */
 export interface AskedBack {
@@ -21,11 +22,14 @@ export const EFFECT_WORDS: Record<ApprovalRequest['effect'], string> = {
 /** One line for a value. Text of somebody else cannot begin a line of its own, so it cannot look like one of ours. */
 const line = (value: Json): string => (typeof value === 'string' ? JSON.stringify(value).slice(1, -1).replaceAll('\\"', '"') : JSON.stringify(value))
 
-export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<AskedBack> = []): string {
+const limitLine = ({ use: { counter, max, currency, per }, left }: LimitLeft): string =>
+  `Limit: ${max}${currency === null ? '' : ` ${currency}`} for ${per === 'case' ? 'this case' : `each ${per}`}, ${line(counter.slice(counter.lastIndexOf('/') + 1))}. Left before this: ${left}`
+
+export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<AskedBack> = [], limits: ReadonlyArray<LimitLeft> = []): string {
   const lines = [line(request.title)]
   if (request.amount !== null) lines.push(`Amount: ${request.amount.value} ${request.amount.currency}`)
-  lines.push(EFFECT_WORDS[request.effect])
-  lines.push(`Asked for by: ${line(request.askedBy)}`)
+  lines.push(...limits.map(limitLine), EFFECT_WORDS[request.effect])
+  lines.push(`Asked for by: ${line(request.askedBy)}${request.because ? `, because ${line(request.because)}` : ''}`)
   lines.push(`Case: ${line(request.scope.caseId)}`)
   lines.push(`Action: ${request.actionId}`)
   for (const [name, value] of Object.entries(request.input)) lines.push(`  ${line(name)}: ${line(value)}`)

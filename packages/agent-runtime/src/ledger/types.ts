@@ -42,6 +42,9 @@ export interface PersonsAnswer {
   words: string
 }
 
+/** A person looked, and could not tell. */
+export type CouldNotTell = Omit<PersonsAnswer, 'saw'>
+
 export interface ClaimOptions {
   /** The attempt that this one takes back. When another one does so already, it `exists`, whatever its key is. */
   undoes?: string

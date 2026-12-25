@@ -8,6 +8,7 @@
  *   engine has it.
  */
 import { type Approval, type ApprovalRequest, type Approvals, isUndoKey, type Json, type JsonObject } from '../contracts/index.ts'
+import { limitsLeft } from '../ledger/index.ts'
 import {
   addApproval, addDecision, addQuestion, getApproval, getPersonInArea, getQuestion, listDecisions, listLiveApprovals, listOpenQuestions, listQuestionsAbout, lockApprovalsLike,
   lockInboxOfRun, moveApproval, sha256, useApproval, type ApprovalRow, type AreaTx, type DecisionRow, type Kept, type PersonInArea,
@@ -109,7 +110,7 @@ export class PostgresApprovals implements Approvals {
         // Only the first yes of two can be here: every other decision ends the approval
         return answer === 'yes' ? { kind: 'taken', row } : refused('said_before', 'You said yes already. A decision cannot be taken back.')
       }
-      const saw = shownText(request, await this.askedBack(tx, row.id))
+      const saw = shownText(request, await this.askedBack(tx, row.id), await limitsLeft(tx, request.limits ?? [], row.caseId, now))
       await addDecision(tx, {
         id: Bun.randomUUIDv7(), approvalId: row.id, person: input.person, answer, reason, wanted, role: may.role, ownReason: may.ownReason, saw, seenDigest: sha256(saw),
         asStandIn: may.role !== row.role, at: now,

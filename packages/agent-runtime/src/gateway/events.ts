@@ -66,12 +66,21 @@ export function endOf(requestKey: string, a: Pick<LedgerAttempt, 'attemptId' | '
 export const endKey = (requestKey: string, attemptId: string, state: string): string => `${requestKey}/${state}/${attemptId}`
 
 /**
- * The `onChange` of the ledger: the beginning and the end of an attempt are in one transaction with their events. A request that waited for
- * something before it took the key has its `action.asked` already, and then this one is not written again.
+ * The `onChange` of the ledger: the beginning and the end of an attempt, and the word of a person who could not tell, are in one transaction
+ * with their events. A request that waited for something before it took the key has its `action.asked` already, and then this one is not
+ * written again.
  */
 export function attemptEvents(record: Pick<StoredRunRecord, 'appendIn'>, store: Pick<Store, 'load'>): NonNullable<LedgerOptions['onChange']> {
-  return async (tx, { what, attempt: row }) => {
+  return async (tx, change) => {
+    const { what, attempt: row } = change
     const scope: RunScope = { areaId: tx.area, runId: row.runId, caseId: row.caseId, releaseDigest: row.releaseDigest }
+    if (what === 'looked_for') {
+      const { person, where, words } = change.said
+      const event: RunEvent = { type: 'action.looked_for', v: 1, requestKey: row.requestKey, attemptId: row.id, person, where, words }
+      // somebody can look again later, and that is another event
+      await record.appendIn(tx, { scope, eventKey: `${row.requestKey}/looked_for/${row.id}/${change.at.toISOString()}/${person}`, actor: { kind: 'person', id: person }, event })
+      return
+    }
     const { by, forPerson = null } = row.note as Partial<AttemptNote>
     if (what === 'claimed' && by) {
       const input = (await store.load(tx.area, row.input)) as ActionRequest['input']

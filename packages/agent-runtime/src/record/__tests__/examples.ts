@@ -25,6 +25,7 @@ export const EXAMPLES: readonly RunEvent[] = [
   { type: 'action.refused', v: 1, requestKey: 'pay/2', problem },
   { type: 'action.failed', v: 1, requestKey: 'pay/3', attemptId: null, problem, saw: 'no refund for Ada Example' },
   { type: 'action.unknown', v: 1, requestKey: 'pay/4', attemptId: 'attempt-4', problem: { code: 'timeout', message: 'No answer for 60 seconds.' } },
+  { type: 'action.looked_for', v: 1, requestKey: 'pay/4', attemptId: 'attempt-4', person: 'person-2', where: 'the list of payments', words: 'Two payments of this size, both to Ada Example.' },
   { type: 'approval.asked', v: 1, approvalId: 'approval-1', requestKey: 'pay/1', title: 'Pay back 300 EUR to Ada Example', digest: 'c'.repeat(64), role: 'finance-lead', deadline: at, askedBy: 'over-250' },
   {
     type: 'approval.decided',
