@@ -328,6 +328,14 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 - **Left:** The models are real, and each draft brings its own budget. Whoever sits in Studio can spend money at the vendor of the model with many tries, and can send what they type to that vendor. They can also change everything in the test systems.
 - **Owner:** STU-10
 
+#### P8. Somebody reaches the drafts of others through the test Runtime of ours
+
+- **Who:** A5, A9
+- **Holds it back:** This is the one Runtime that works for many organisations ([a Runtime of ours](../agents/try-a-draft.md#without-a-runtime-of-your-own)). A try stays in the organisation of the person, encrypted with its key. Studio gives it only to the Runtime that an operator of ours has marked, and asks again with every request: for the mark, for the key with which the Runtime is paired, and that the organisation is neither deleted nor suspended. A customer cannot set the mark, and it goes only to a Runtime whose areas are all for tests. Each try has made-up systems of its own there, so nobody sees what another one did. The numbers of tries at a time, in a day and of minutes are limited for each organisation.
+- **Tested by:** [ours](../../apps/platform-api/src/studio/runtimes/__tests__/ours.integration.ts) "gets, reads or changes a try there: not the Runtime of another customer, nor another one of ours, nor one that is ours no longer"; [ours](../../apps/platform-api/src/studio/runtimes/__tests__/ours.integration.ts) "nor with a request that was let in just before the operator took the mark off"; [ours](../../apps/platform-api/src/studio/runtimes/__tests__/ours.integration.ts) "a customer cannot change it, look into it or see the row that holds its place"; [ours](../../apps/platform-api/src/studio/runtimes/__tests__/ours.integration.ts) "the database gives a customer the row of ours only through the function, and only what a page needs"; [ours](../../apps/platform-api/src/studio/runtimes/__tests__/ours.integration.ts) "four tries of an organisation at a time, also when several are started at the same moment; another organisation has its own four"; [tries](../../apps/agent-runtime/src/__tests__/tries.integration.ts) "two tries of the same work: each has its own, and the system at the address of the connection hears nothing"
+- **Left:** Whoever breaks into this Runtime reads the tries of all organisations of the last 30 days, and our operators could read them too. The page says so in its words before the start: what is typed goes to us, and no data of real people or of the business belongs there. The budget of an agent stands in the draft, so its models need a limit of money at the vendor.
+- **Owner:** STU-10
+
 ### Events and starts
 
 #### E1. A forged event starts a run or lets one go on

@@ -6,6 +6,38 @@ in a Runtime: with the real engine, the real gateway and the real rules of the p
 One try proves nothing. A model answers another way the next time, and a try has one input. What has to hold is written as
 [test cases](test-sets.md).
 
+## On the page
+
+The view **Try it** of a [project](projects.md) in Studio, `/o/<organisation>/studio/projects/<project>/try`. Everybody who sees the project
+sees its tries. Whoever may change the package starts, answers and stops them.
+
+1. **Choose what and where.** A workflow, or one agent alone, and an area of a Runtime that is connected and takes tries. When none does, the
+   page says for each Runtime what is missing: it is not connected yet, nothing is heard of it, it is too old or its settings do not let Studio
+   try, or it has no area for tests.
+2. **Fill in the input.** The fields come from the `input` of the workflow or the agent. "Write it as JSON, or take a file" is there for
+   everything else, up to 8 MB.
+3. **Choose models, if you like.** The page offers those that the settings of the Runtime give the area. Up to four run side by side with the
+   same input, each in a try of its own.
+4. **Watch.** The first step is on the page within 5 seconds after the start, when the Runtime is there. Each step opens to its input and output, the rule and the row that
+   decided, what an agent looked up, how long it took and what its models cost.
+5. **Answer.** An approval and a question stand on the page, with what the action would do. Your answer is marked as one of a test. At a step
+   that waits, **Go on now** ends the wait, also one of two days. For an event, say what it brings.
+6. **Stop** ends it at any moment. An action that the Runtime has already sent is not taken back.
+7. **Go on from there.** At a step, "Try again from this step" begins a new try [in the middle](#begin-in-the-middle). "Try again with this
+   input" fills in the form. When somebody saved a newer version meanwhile, the page says so and offers to try that one; what runs stays on its version.
+8. **Make a test case of it.** The page writes the input, the answers and what came of it into a [test](test-sets.md), and opens it in the editor.
+   Take out what is about a real person: a test stays in the project when the try is deleted.
+
+The address of a try can be sent to a colleague. Both see the same steps while they come, and whoever may change the package can answer.
+
+### What it does not do
+
+- A question that needs a file cannot be answered in a try.
+- A try that went on from a step gives a test of the whole workflow, from its beginning.
+- At most 2,000 steps and 64 MiB of one try are kept. The run goes on, and the page says that something is missing.
+- What a person answered to a try stands with the try for its 30 days, and not in the audit log: no real work hangs on it.
+- What the made-up systems do is as good as they are. A real system can say no where a made-up one says yes.
+
 ## What a try can reach
 
 A draft is not signed, and nobody has looked at it. So the Runtime takes it only when its own settings say so, three times:
