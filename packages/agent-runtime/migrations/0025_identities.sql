@@ -1,4 +1,4 @@
--- 0022_identities: each agent, and each workflow that calls a system itself, with the person who answers for it, its last day, and the
+-- 0025_identities: each agent, and each workflow that calls a system itself, with the person who answers for it, its last day, and the
 -- connections that it may use (GTW-7, #1384). Whoever has no row here gets to no business system.
 
 create table identities (
