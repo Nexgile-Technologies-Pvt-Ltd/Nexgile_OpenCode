@@ -1,0 +1,217 @@
+/** What each entry of a package needs of its sources: which columns, which operation with which fields, which sentence. */
+import { pathFields, sourcesOf, type AgentPackage, type DataSchema, type Source } from '@nexgile/agent-spec/schema'
+import { routeOf } from '../from-openapi/operations.ts'
+
+export const ENTRY_PARTS = ['objects', 'links', 'rules', 'reads', 'actions'] as const
+export type EntryPart = (typeof ENTRY_PARTS)[number]
+/** As the Runtime names an entry: `object/invoice`. */
+export const ENTRY_KIND: Record<EntryPart, string> = { objects: 'object', links: 'link', rules: 'rule', reads: 'read', actions: 'action' }
+
+export interface ColumnNeed {
+  name: string
+  /** The shape that the entry gives it, when it gives one. */
+  shape?: DataSchema
+}
+export interface TableNeed {
+  /** As the entry writes it: `finance.invoices`. */
+  table: string
+  columns: ColumnNeed[]
+  /** Columns that together make one row different from all others. */
+  key?: string[]
+  /** The columns of another table that these ones mean. */
+  link?: { columns: string[]; to: string; toColumns: string[] }
+}
+export interface OperationNeed {
+  method: string
+  path: string
+  /** What the entry sends, by where it stands. Null: the entry only comes from this operation and does not call it. */
+  sends: { query: string[]; body: string[] | 'whole'; headers: string[]; /** Null: it takes nothing over from the answer. */ answer: DataSchema | null } | null
+  /** Fields that the entry has from the answer, wherever they stand in it. */
+  fields: string[]
+}
+export interface SentenceNeed {
+  quote?: string
+  digest?: string
+  place?: string
+}
+
+export interface DatabaseNeed {
+  kind: 'database'
+  /** The name of the connection. */
+  ref: string
+  tables: TableNeed[]
+  /** The read has a query that a person wrote: the database is asked whether it still knows everything in it. */
+  hasQuery: boolean
+}
+export interface ServiceNeed {
+  kind: 'service'
+  ref: string
+  operations: OperationNeed[]
+}
+export interface DocumentNeed {
+  kind: 'document'
+  /** The name of the document. */
+  ref: string
+  sentences: SentenceNeed[]
+}
+export type Need = DatabaseNeed | ServiceNeed | DocumentNeed
+export type WatchedKind = Need['kind']
+
+export interface EntryNeeds {
+  part: EntryPart
+  id: string
+  title: string
+  owner: string
+  /** Of the approved content; empty for an entry that nobody has approved. */
+  digest: string
+  needs: Need[]
+}
+
+/** Every entry of a package that rests on a database, a service or a document. The tools of MCP servers have a watch of their own. */
+export function needsOf(pkg: AgentPackage): EntryNeeds[] {
+  const found: EntryNeeds[] = []
+  for (const part of ENTRY_PARTS) {
+    for (const [id, entry] of Object.entries(pkg[part])) {
+      const needs = new Needs(pkg)
+      if (part === 'objects') needs.ofObject(id, pkg.objects[id]!)
+      if (part === 'links') needs.ofLink(pkg.links[id]!)
+      if (part === 'reads') needs.ofRead(pkg.reads[id]!)
+      if (part === 'actions') needs.ofAction(pkg.actions[id]!)
+      for (const source of sourcesOf(entry)) needs.ofSource(source)
+      if (needs.all.length > 0) found.push({ part, id, title: entry.title, owner: entry.owner, digest: entry.approved?.digest ?? '', needs: needs.all })
+    }
+  }
+  return found
+}
+
+type Pkg = Pick<AgentPackage, 'objects' | 'reads' | 'connections'>
+
+class Needs {
+  readonly all: Need[] = []
+  constructor(private readonly pkg: Pkg) {}
+
+  ofObject(id: string, object: AgentPackage['objects'][string]): void {
+    const columns = Object.entries(object.fields).map(([name, { column, ...shape }]): ColumnNeed => ({ name: column ?? name, shape }))
+    const columnOf = (name: string): string => object.fields[name]?.column ?? name
+    for (const { ref, place } of this.databasesOf(id, object)) {
+      const table = object.table ?? place
+      if (table !== undefined) this.table(ref, { table, columns, key: object.key.map(columnOf) })
+    }
+    for (const source of sourcesOf(object)) {
+      const operation = source.kind === 'service' ? operationAt(source.place) : null
+      if (operation && this.isKind(source.ref, 'http')) this.operation(source.ref, { ...operation, sends: null, fields: columns.map(({ name }) => name) })
+    }
+  }
+
+  ofLink(link: AgentPackage['links'][string]): void {
+    const [from, to] = [this.pkg.objects[link.from.object], this.pkg.objects[link.to.object]]
+    if (from?.table === undefined || to?.table === undefined) return
+    const named = sourcesOf(link).filter((source) => source.kind === 'database' && this.isKind(source.ref, 'sql')).map(({ ref }) => ref)
+    const [left, right] = [this.databasesOf(link.from.object, from), this.databasesOf(link.to.object, to)].map((all) => new Set(all.map(({ ref }) => ref)))
+    const refs = named.length > 0 ? named : [...left!].filter((ref) => right!.has(ref))
+    const columnsOf = (object: typeof from, fields: readonly string[]) => fields.map((name) => object.fields[name]?.column ?? name)
+    const [columns, toColumns] = [columnsOf(from, link.from.fields), columnsOf(to, link.to.fields)]
+    for (const ref of new Set(refs)) {
+      this.table(ref, { table: from.table, columns: [...columns, ...(link.when ? columnsOf(from, [link.when.field]) : [])].map((name) => ({ name })), link: { columns, to: to.table, toColumns } })
+      this.table(ref, { table: to.table, columns: toColumns.map((name) => ({ name })) })
+    }
+  }
+
+  ofRead({ connection, call, input, output }: AgentPackage['reads'][string]): void {
+    if (this.isKind(connection, 'sql')) {
+      if ('columns' in call) {
+        const row = output.type === 'array' ? output.items : output
+        const shapes = row.type === 'object' ? row.properties : {}
+        const others = [...(call.where ?? []).map(({ column }) => column), ...(call.order ?? []).map(({ column }) => column), ...(typeof call.person === 'object' ? [call.person.column] : [])]
+        const taken = Object.entries(call.columns).map(([field, name]): ColumnNeed => ({ name, ...(shapes[field] ? { shape: shapes[field] } : {}) }))
+        this.table(connection, { table: call.table, columns: [...taken, ...others.map((name) => ({ name }))] })
+      } else if ('query' in call && !('method' in call)) this.database(connection).hasQuery = true
+      return
+    }
+    if ('method' in call && this.isKind(connection, 'http')) {
+      // where one of the two is written, it is the whole truth (`request.ts` of the connector)
+      const isWritten = call.query !== undefined || call.body !== undefined
+      const query = call.query ? Object.keys(call.query) : isWritten ? [] : Object.keys(input.properties).filter((name) => !pathFields(call.path).includes(name))
+      this.operation(connection, { method: call.method, path: call.path, sends: { query, body: sentBy(call.body), headers: Object.keys(call.headers ?? {}), answer: output }, fields: [] })
+    }
+  }
+
+  ofAction({ connection, call, input, output, key_sent_as: sentAs }: AgentPackage['actions'][string]): void {
+    if (!('method' in call) || !this.isKind(connection, 'http')) return
+    const isWritten = call.query !== undefined || call.body !== undefined
+    const body: string[] | 'whole' = isWritten ? sentBy(call.body) : Object.keys(input.properties).filter((name) => !pathFields(call.path).includes(name))
+    const [header, field] = typeof sentAs !== 'object' ? [[], []] : 'header' in sentAs ? [[sentAs.header], []] : [[], [sentAs.field]]
+    this.operation(connection, {
+      method: call.method,
+      path: call.path,
+      sends: {
+        query: Object.keys(call.query ?? {}),
+        body: body === 'whole' ? body : [...body, ...field],
+        headers: [...Object.keys(call.headers ?? {}), ...header],
+        answer: output ?? null,
+      },
+      fields: [],
+    })
+  }
+
+  /** What stands in `source` alone: a sentence, or a place that the call of the entry does not name already. */
+  ofSource(source: Source): void {
+    if (source.kind === 'document') {
+      const { quote, digest, place } = source
+      const need = this.all.find((one): one is DocumentNeed => one.kind === 'document' && one.ref === source.ref)
+      const sentence = { ...(quote === undefined ? {} : { quote }), ...(digest === undefined ? {} : { digest }), ...(place === undefined ? {} : { place }) }
+      if (need) need.sentences.push(sentence)
+      else this.all.push({ kind: 'document', ref: source.ref, sentences: [sentence] })
+    }
+    if (source.kind === 'service' && this.isKind(source.ref, 'http')) {
+      const operation = operationAt(source.place)
+      if (operation) this.operation(source.ref, { ...operation, sends: null, fields: [] })
+    }
+    if (source.kind === 'database' && this.isKind(source.ref, 'sql') && !this.all.some((one) => one.kind === 'database' && one.ref === source.ref)) {
+      for (const place of source.place === undefined ? [] : placesIn(source.place)) this.table(source.ref, place)
+    }
+  }
+
+  /** The connections in which an object lies: those that its sources name, and those with which a read gives it. */
+  private databasesOf(id: string, object: AgentPackage['objects'][string]): { ref: string; place?: string }[] {
+    const named = sourcesOf(object).filter(({ kind, ref }) => kind === 'database' && this.isKind(ref, 'sql')).map(({ ref, place }) => ({ ref, ...(place === undefined ? {} : { place }) }))
+    const read = Object.values(this.pkg.reads).filter(({ connection, call, object: gives }) => gives === id && 'columns' in call && call.table === object.table && this.isKind(connection, 'sql')).map(({ connection }) => ({ ref: connection }))
+    return [...named, ...read].filter(({ ref }, index, all) => all.findIndex((one) => one.ref === ref) === index)
+  }
+
+  private isKind(connection: string, kind: 'http' | 'sql'): boolean {
+    return this.pkg.connections?.connections[connection]?.kind === kind
+  }
+
+  private database(ref: string): DatabaseNeed {
+    const known = this.all.find((one): one is DatabaseNeed => one.kind === 'database' && one.ref === ref)
+    if (known) return known
+    const need: DatabaseNeed = { kind: 'database', ref, tables: [], hasQuery: false }
+    this.all.push(need)
+    return need
+  }
+
+  private table(ref: string, table: TableNeed): void {
+    this.database(ref).tables.push(table)
+  }
+
+  private operation(ref: string, operation: OperationNeed): void {
+    const need = this.all.find((one): one is ServiceNeed => one.kind === 'service' && one.ref === ref)
+    if (!need) this.all.push({ kind: 'service', ref, operations: [operation] })
+    // what the entry itself says comes before its source, and says more
+    else if (!need.operations.some(({ method, path }) => method === operation.method && routeOf(path) === routeOf(operation.path))) need.operations.push(operation)
+  }
+}
+
+const sentBy = (body: unknown): string[] | 'whole' => (body === undefined ? [] : typeof body === 'object' && body !== null && !Array.isArray(body) ? Object.keys(body) : 'whole')
+
+/** `POST /refunds`, as the drafts write the place of an operation. */
+function operationAt(place: string | undefined): { method: string; path: string } | null {
+  const found = /^([A-Z]{3,7}) (\/\S*)$/.exec(place?.trim() ?? '')
+  return found ? { method: found[1]!, path: found[2]! } : null
+}
+
+/** `finance.invoices`, `finance.invoices.status`, or both sides of a link. Which parts are the table and which the column, the database knows. */
+function placesIn(place: string): TableNeed[] {
+  return place.split(/\s*(?:->|=)\s*/).filter((one) => /^[^\s()]+$/.test(one)).map((table) => ({ table, columns: [] }))
+}

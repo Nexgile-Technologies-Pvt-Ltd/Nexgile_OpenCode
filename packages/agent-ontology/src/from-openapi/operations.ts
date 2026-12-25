@@ -156,7 +156,7 @@ export class Shapes {
 
 const JSON_TYPE = /^(?:application|text)\/(?:[\w.+-]*\+)?json$/i
 /** The entry of `content` that is JSON, plain `application/json` first. */
-function jsonOf(content: Value | undefined): { type: string; schema: Value | undefined } | null {
+export function jsonOf(content: Value | undefined): { type: string; schema: Value | undefined } | null {
   const all = Object.entries(fieldsOf(content) ?? {}).map(([type, media]) => ({ type: type.split(';')[0]!.trim().toLowerCase(), schema: field(media, 'schema') }))
   return all.find(({ type }) => type === 'application/json') ?? all.find(({ type }) => JSON_TYPE.test(type)) ?? all.find(({ type }) => type === '*/*' || type === 'application/*') ?? null
 }
@@ -165,10 +165,10 @@ const ownType = (type: string): boolean => type !== 'application/json' && !type.
 
 const IDEMPOTENT = /idempoten/i
 /** Set by the connection or by the program, whatever the file says. */
-const NOT_ASKED = /^(?:accept|accept-encoding|authorization|connection|content-length|content-type|cookie|host|if-match|if-none-match|proxy-authorization|transfer-encoding|user-agent)$/i
+export const NOT_ASKED = /^(?:accept|accept-encoding|authorization|connection|content-length|content-type|cookie|host|if-match|if-none-match|proxy-authorization|transfer-encoding|user-agent)$/i
 
 /** The names of keys and tokens that the file describes as a sign-in. They belong to the connection. */
-function signInNames(root: Fields): Set<string> {
+export function signInNames(root: Fields): Set<string> {
   const names = new Set<string>()
   for (const scheme of Object.values(fieldsOf(field(field(root, 'components'), 'securitySchemes')) ?? {})) {
     const part = partOf(root, scheme)
