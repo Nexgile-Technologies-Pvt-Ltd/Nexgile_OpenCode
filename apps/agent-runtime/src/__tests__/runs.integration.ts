@@ -33,7 +33,7 @@ describe('the list', () => {
     const waits = await recordedRun(program, { caseKey: 'INV-2', isOver: false, startedBy: { kind: 'api', id: who.key.id }, events: refundEvents({ kind: 'api', id: who.key.id }, 'x').slice(0, 7) })
     const until = new Date(at.getTime() + 86_400_000)
     await program.runtime.store.inArea('finance', (tx) =>
-      addApproval(tx, { id: 'approval of 2', runId: waits, requestKey: 'book/1', digest: 'x', rule: 'r', title: 'Pay back 300 EUR to Ada Example', effect: 'final', amount: null, request: { inline: {} }, role: 'finance-lead', standIn: 'finance-head', peopleNeeded: 1, notBy: [], ownAllowed: null, wantedBy: [], askedAt: at, remindAt: until, deadlineAt: until, remindStandInAt: null, endsAt: until, lastStep: null, standInAskedAt: null }),
+      addApproval(tx, { id: 'approval of 2', runId: waits, requestKey: 'book/1', digest: 'x', rule: 'r', title: 'Pay back 300 EUR to Ada Example', effect: 'final', amount: null, request: { inline: {} }, role: 'finance-lead', standIn: 'finance-head', peopleNeeded: 1, notBy: [], ownAllowed: null, wantedBy: [], retries: 0, askedAt: at, remindAt: until, deadlineAt: until, remindStandInAt: null, endsAt: until, lastStep: null, standInAskedAt: null }),
     )
     const { status, body } = await get('?search=INV-')
     expect(status).toBe(200)

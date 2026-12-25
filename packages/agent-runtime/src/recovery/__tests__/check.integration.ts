@@ -67,7 +67,7 @@ beforeAll(async () => {
     await endStep(tx, { runId: over.runId, key: 'read', state: 'done', output: kept.output!, at })
     await addObservation(tx, { id: 'seen', runId: over.runId, tool: { kind: 'read', id: 'get-customer' }, input: {}, forPerson: null, at, version: null, digest: 'd', kept: { digest: sha256(seen), size: seen.length, keyId: 'old', until: at } })
     await hideValues(tx, { caseId: over.caseId, tag: 'abcde', values: [{ kind: 'email', digests: ['d'], ciphertext: new Uint8Array([1]), keyId: 'older' }], at })
-    await addApproval(tx, { ...times, id: 'approval', runId: over.runId, requestKey: 'a', digest: 'd', rule: 'r', title: 't', effect: 'final', amount: null, request: kept.approval!, role: 'operator', standIn: null, peopleNeeded: 1, notBy: [], ownAllowed: null, wantedBy: [] })
+    await addApproval(tx, { ...times, id: 'approval', runId: over.runId, requestKey: 'a', digest: 'd', rule: 'r', title: 't', effect: 'final', amount: null, request: kept.approval!, role: 'operator', standIn: null, peopleNeeded: 1, notBy: [], ownAllowed: null, wantedBy: [], retries: 0 })
     await addQuestion(tx, { ...times, id: 'question', runId: over.runId, requestKey: 'q', title: 't', request: kept.question!, role: 'operator', toPeople: null, standIn: null, about: null })
     await addQuestionFile(tx, { id: 'file', questionId: 'question', personId: 'sam', field: 'photo', name: 'a.txt', type: 'text/plain', digest: sha256(file), size: file.length, addedAt: at })
     await endQuestion(tx, { id: 'question', runId: over.runId, about: null }, { state: 'answered', answer: kept.answer!, reason: null, at })

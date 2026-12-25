@@ -146,6 +146,54 @@ describe('asking', () => {
     expect(await w.approvals.ask({ ...b.request, requestKey: 'refund/2' })).toMatchObject({ state: 'open' })
   })
 
+  test('once an operator let the step go again, a no of before does not count for it, and nor does what nobody answered or what went with the run', async () => {
+    for (const ended of ['refused', 'over', 'withdrawn'] as const) {
+      const a = await asked({ people: { ...refundRequest(w, 'any').people, standInRole: null } })
+      if (ended === 'refused') await decide(a.id, 'ada', 'no', 'The invoice is paid already.')
+      if (ended === 'over') w.clock.forward(200 * HOUR)
+      if (ended === 'withdrawn') await w.approvals.withdraw('finance', a.runId, 'The run is over.')
+      // looked at after its last end, it is over
+      if (ended === 'over') expect(codeOf(await decide(a.id, 'ada'))).toBe('late')
+      expect(await w.approvals.ask(a.request)).toMatchObject({ approvalId: a.id, state: ended })
+      const again = { ...a.request, people: refundRequest(w, a.runId).people, retries: 1 }
+      const b = await w.approvals.ask(again)
+      expect(b).toMatchObject({ state: 'open' })
+      expect(b.approvalId).not.toBe(a.id)
+      // after a restart it is the same one, and for another step of the workflow too
+      expect((await w.approvals.ask(again)).approvalId).toBe(b.approvalId)
+      expect((await w.approvals.ask({ ...again, requestKey: 'refund/2' })).approvalId).toBe(b.approvalId)
+      await decide(b.approvalId, 'ben', 'no', 'Still paid.')
+      expect(await w.approvals.ask(again)).toMatchObject({ approvalId: b.approvalId, state: 'refused' })
+      // an agent does not say that somebody let it go again
+      expect(await w.approvals.ask({ ...a.request, requestKey: 'agent/1' })).toMatchObject({ state: 'refused' })
+    }
+  })
+
+  test('what is open, given or used stays what it is, however often the step goes again', async () => {
+    const a = await asked()
+    const again = { ...a.request, retries: 1 }
+    expect(await w.approvals.ask(again)).toMatchObject({ approvalId: a.id, state: 'open' })
+    await decide(a.id, 'ada')
+    expect(await w.approvals.ask(again)).toMatchObject({ approvalId: a.id, state: 'given' })
+    await use(a)
+    expect(await w.approvals.ask(again)).toMatchObject({ approvalId: a.id, state: 'used' })
+  })
+
+  test('the end of the run leaves the reason why nothing was done after a yes, and puts its own where there is none', async () => {
+    const a = await asked()
+    const b = await w.approvals.ask({ ...a.request, requestKey: 'refund/2', digest: digestOfText('2') })
+    const c = await w.approvals.ask({ ...a.request, requestKey: 'refund/3', digest: digestOfText('3') })
+    for (const id of [a.id, b.approvalId]) await decide(id, 'ada')
+    await w.approvals.notDone({ areaId: 'finance', approvalId: a.id, runId: a.runId, requestKey: a.request.requestKey, reason: 'The limit of the day has no room.' })
+    await w.approvals.withdraw('finance', a.runId, 'The run is over.')
+    const reasons = (await w.sql`select id, state, ended_reason as reason from approvals where run_id = ${a.runId}`) as unknown as Array<{ id: string; state: string; reason: string }>
+    expect(new Map(reasons.map(({ id, state, reason }) => [id, `${state}: ${reason}`]))).toEqual(new Map([
+      [a.id, 'withdrawn: Nothing was done. The limit of the day has no room.'],
+      [b.approvalId, 'withdrawn: The run is over.'],
+      [c.approvalId, 'withdrawn: The run is over.'],
+    ]))
+  })
+
   test('a large input is kept beside the rows and comes back whole', async () => {
     const a = await asked({ input: { note: 'ä'.repeat(100_000) }, title: 'Refund for \u0000 and \ud83d' })
     expect(await w.approvals.get('finance', a.id)).toEqual(a.approval)

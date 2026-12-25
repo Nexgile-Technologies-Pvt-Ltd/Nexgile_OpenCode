@@ -1,4 +1,4 @@
-/** What a run asks its approvers for more than once: the same thing in two places at the same time. Through HTTP, with a real workflow and agent. */
+/** What a run asks its approvers for more than once: in two places at the same time, and when a step goes again. Through HTTP, with real workflows and an agent. */
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
 import type { Program } from '../program.ts'
 import { activeBookings, forBookings, type OutsideOfBookings, startOutsideOfBookings } from './agent-things.ts'
@@ -21,7 +21,7 @@ beforeAll(async () => {
   lea = await addPerson(program, 'Lea', { finance: ['finance-lead'] })
   await activeBookings(program, { pays: true, limit: '{ sum_of: "${input.amount}", currency: EUR, max: "10000.00", per: day, for: area }' })
   const lastDay = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10)
-  for (const [kind, id] of [['agent', 'refund-booker'], ['workflow', 'pay'], ['workflow', 'twins']] as const) await program.runtime.identities.put('finance', { kind, package: 'bookings', id, sponsor: otto.id, until: lastDay, connections: { ledgerly: 'ledgerly' } }, { kind: 'person', id: 'mia' })
+  for (const [kind, id] of [['agent', 'refund-booker'], ['workflow', 'pay'], ['workflow', 'twins'], ['workflow', 'amends']] as const) await program.runtime.identities.put('finance', { kind, package: 'bookings', id, sponsor: otto.id, until: lastDay, connections: { ledgerly: 'ledgerly' } }, { kind: 'person', id: 'mia' })
 })
 afterAll(async () => {
   await t?.drop()
@@ -49,6 +49,7 @@ async function asks(runId: string, waits: number): Promise<string> {
   return id
 }
 const say = async (approvalId: string, answer: 'yes' | 'no') => expect((await call(program, lea, 'POST', at(`approvals/${approvalId}/decide`), { answer, ...(answer === 'no' && { reason: 'It is too much.' }) })).body.outcome).toBe('taken')
+const again = async (runId: string, step: string) => expect((await call(program, otto, 'POST', at(`runs/${runId}/retry-step`), { step, reason: 'They have talked about it' })).status).toBe(204)
 async function ends(runId: string): Promise<any> {
   await until(`${runId} is over`, async () => {
     const { endedAt, isSettled } = await get(runId)
@@ -111,5 +112,64 @@ test('the program ends while both branches wait: the answer that comes then is f
   program = await t.start({ env: t.env, fetch: (url, init) => fetch(url, init) })
   await say(approvalId, 'yes')
   expect(await ends(runId)).toMatchObject({ state: 'done', error: null })
+  expect(outside.arrived).toBe(arrived + 1)
+})
+
+test('after a no the step goes again: people are asked anew each time, and after the yes it is paid', async () => {
+  const { arrived } = outside
+  const runId = await begin('pay', { invoiceId: 'INV-5', amount: '600.00' })
+  // more often than a step asks by itself
+  const refused: string[] = []
+  for (let time = 0; time < 7; time++) {
+    const approvalId = await asks(runId, 1)
+    expect(refused).not.toContain(approvalId)
+    refused.push(approvalId)
+    await say(approvalId, 'no')
+    expect(await ends(runId)).toMatchObject({ state: 'failed', error: { code: 'approval_refused', step: 'pay' }, goesOnFrom: { step: 'pay' } })
+    await again(runId, 'pay')
+  }
+  const last = await asks(runId, 1)
+  // whoever decides now sees what was said before
+  const { body } = await call(program, lea, 'GET', at(`approvals/${last}`))
+  expect(JSON.stringify(body)).toContain('It is too much.')
+  await say(last, 'yes')
+  expect(await ends(runId)).toMatchObject({ state: 'done', error: null })
+  expect(await statesOf(runId)).toEqual([...refused.map(() => 'refused'), 'used'])
+  expect(outside.arrived).toBe(arrived + 1)
+})
+
+test('what is paid because a step failed is asked for anew when that step fails again', async () => {
+  const { arrived } = outside
+  outside.refuses.set('LOST', 404)
+  const runId = await begin('amends', { invoiceId: 'INV-8', amount: '600.00' })
+  const first = await asks(runId, 1)
+  await say(first, 'no')
+  await ends(runId)
+  await again(runId, 'look')
+  const second = await asks(runId, 1)
+  expect(second).not.toBe(first)
+  await say(second, 'yes')
+  await ends(runId)
+  expect(await statesOf(runId)).toEqual(['refused', 'used'])
+  expect(outside.arrived).toBe(arrived + 1)
+  outside.refuses.clear()
+})
+
+test('there was no room after the yes: the approval says so also when the run is over, and the step that goes again asks anew', async () => {
+  const { arrived } = outside
+  // 1,000 are left of the 10,000 by now
+  const [first, second] = [await begin('pay', { invoiceId: 'INV-6', amount: '900.00' }), await begin('pay', { invoiceId: 'INV-7', amount: '900.00' })]
+  const approvals = [await asks(first, 1), await asks(second, 1)] as const
+  await say(approvals[0], 'yes')
+  expect(await ends(first)).toMatchObject({ state: 'done' })
+  await say(approvals[1], 'yes')
+  expect(await ends(second)).toMatchObject({ state: 'failed', error: { code: 'over_limit' } })
+  const [{ state, reason } = { state: '', reason: '' }] = (await t.owner`select state, ended_reason as reason from approvals where id = ${approvals[1]}`) as Array<{ state: string; reason: string }>
+  expect([state, reason]).toEqual(['withdrawn', expect.stringMatching(/^Nothing was done\. ./)])
+  await again(second, 'pay')
+  const other = await asks(second, 1)
+  expect(other).not.toBe(approvals[1])
+  await say(other, 'no')
+  expect(await ends(second)).toMatchObject({ state: 'failed', error: { code: 'approval_refused' } })
   expect(outside.arrived).toBe(arrived + 1)
 })

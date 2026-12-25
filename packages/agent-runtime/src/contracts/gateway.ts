@@ -39,6 +39,11 @@ export interface ActionRequest {
   about?: JsonObject
   /** The approval that an earlier `waiting` named, once it is given. */
   approvalId?: string
+  /**
+   * For a step of the workflow itself: how often a person had let a failed step of the run go again (`DurableContext.retries`). When people
+   * said no before that, or nobody answered, they are asked anew. Leave it out for an agent: it gets the same no however often it asks.
+   */
+  retries?: number
 }
 
 export type ActionResult =

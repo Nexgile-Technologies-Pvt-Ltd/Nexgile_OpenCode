@@ -172,6 +172,30 @@ export const gatewayCases: ReadonlyArray<Case<MakeGateway>> = [
       }),
   },
   {
+    name: 'a no counts however often it is asked for; once a person let the step go again, people are asked anew, and once',
+    run: make =>
+      scene(make, async rig => {
+        const request = rig.book('R-1', '500.00')
+        const first = await waiting(rig, request)
+        await rig.decide(first, 'no')
+        expect(codeOf(await rig.gateway.act(request))).toBe('refused approval_refused')
+        const again = { ...request, retries: 1 }
+        const second = await waiting(rig, again)
+        expect(second).not.toBe(first)
+        await rig.restart()
+        expect(await waiting(rig, again)).toBe(second)
+        await rig.decide(second, 'no')
+        expect(codeOf(await rig.gateway.act(again))).toBe('refused approval_refused')
+        expect(codeOf(await rig.gateway.act({ ...again, approvalId: second }))).toBe('refused approval_refused')
+        const third = await waiting(rig, { ...request, retries: 2 })
+        await rig.decide(third, 'yes')
+        // a yes counts, also when the step went again since
+        expect(await waiting(rig, { ...request, retries: 3 })).toBe(third)
+        expect((await rig.gateway.act({ ...request, retries: 3, approvalId: third })).kind).toBe('done')
+        expect(await rig.system.booked()).toEqual(['R-1'])
+      }),
+  },
+  {
     name: 'an approval is for one request: with another input, for another refund or made up it does not help',
     run: make =>
       scene(make, async rig => {

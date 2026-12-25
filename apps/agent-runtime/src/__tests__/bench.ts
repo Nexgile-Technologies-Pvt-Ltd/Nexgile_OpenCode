@@ -196,7 +196,7 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   async approval({ run, role, standIn = null }) {
     const [at, until] = [new Date(), new Date(Date.now() + 86_400_000)]
     await program!.runtime.store.inArea('finance', (tx) =>
-      addApproval(tx, { id: `approval of ${run}`, runId: run, requestKey: 'book/1', digest: 'x', rule: 'r', title: 'Pay back 300 EUR', effect: 'final', amount: null, request: { inline: {} }, role, standIn, peopleNeeded: 1, notBy: [], ownAllowed: null, wantedBy: [], askedAt: at, remindAt: until, deadlineAt: until, remindStandInAt: null, endsAt: until, lastStep: null, standInAskedAt: null }),
+      addApproval(tx, { id: `approval of ${run}`, runId: run, requestKey: 'book/1', digest: 'x', rule: 'r', title: 'Pay back 300 EUR', effect: 'final', amount: null, request: { inline: {} }, role, standIn, peopleNeeded: 1, notBy: [], ownAllowed: null, wantedBy: [], retries: 0, askedAt: at, remindAt: until, deadlineAt: until, remindStandInAt: null, endsAt: until, lastStep: null, standInAskedAt: null }),
     )
   },
   /**

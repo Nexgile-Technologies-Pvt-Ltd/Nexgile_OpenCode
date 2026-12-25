@@ -62,7 +62,7 @@ const LOOKS_ONCE = {
   refuse: lookingText('refuse', 'Say no', 'amount: { type: string, maxLength: 40 }', '  - { id: refused, title: Nothing is paid, kind: end, result: refused, state: failed }'),
 }
 
-/** Workflows that pay by themselves: once, and with the same payment in two branches at the same time. Above 500 euros a person has to say yes. */
+/** Workflows that pay by themselves: once, the same in two branches at the same time, and because the invoice LOST could not be read. Above 500 euros a person has to say yes. */
 const payingText = (id: string, title: string, steps: string) =>
   lookingText(id, title, 'amount: { type: string, format: decimal, currency: EUR }', `${steps}\n  - { id: paid, title: It is paid, kind: end, result: paid }`).replace('required: [invoiceId]', 'required: [invoiceId, amount]')
 const payStep = (id: string, onFailure: 'stop' | 'continue') =>
@@ -75,6 +75,7 @@ const PAYS = {
     branches:
       - { id: one, title: One side, steps: [${payStep('left', 'continue')}] }
       - { id: other, title: The other side, steps: [${payStep('right', 'continue')}] }`),
+  amends: payingText('amends', 'Pay because an invoice is lost', `  - { id: look, title: Read it, kind: read, read: get-invoice, with: { invoiceId: LOST }, on_failure: { steps: [${payStep('good', 'stop')}], then: stop } }`),
 }
 
 export interface BookingOptions {
@@ -88,7 +89,7 @@ export interface BookingOptions {
   looks?: boolean
   /** With the workflows `peek`, `pair` and `refuse`. */
   looksOnce?: boolean
-  /** With the workflows `pay` and `twins`. */
+  /** With the workflows `pay`, `twins` and `amends`. */
   pays?: boolean
   /** Another name for the action `book-refund`, wherever it stands. */
   action?: string
@@ -110,7 +111,7 @@ export function bookingFiles({ name = 'bookings', title = 'Bookings', readers = 
 ${agents.map((id) => `permit (principal == Agent::"${id}", action == Action::"get-invoice", resource);`).join('\n')}
 permit (principal == Agent::"refund-booker", action == Action::"book-refund", resource);
 ${Object.keys(looking).map((id) => `permit (principal == Workflow::"${id}", action == Action::"get-invoice", resource);`).join('\n')}
-${Object.keys(paying).map((id) => `permit (principal == Workflow::"${id}", action == Action::"book-refund", resource);`).join('\n')}
+${Object.keys(paying).map((id) => `permit (principal == Workflow::"${id}", action, resource);`).join('\n')}
 `)
   if (action === undefined) return files
   const renamed = (text: string) => text.replaceAll('book-refund', action)

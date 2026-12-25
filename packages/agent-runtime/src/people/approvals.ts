@@ -45,7 +45,7 @@ export class PostgresApprovals implements Approvals {
       // A person takes back what a run did: that is asked after its end too
       const isOver = run.isOver && !isUndoKey(request.requestKey)
       const known = await lockApprovalsLike(tx, { runId, requestKey: request.requestKey, digest: request.digest })
-      const same = known.find(row => row.digest === request.digest && answersFor(row, request.requestKey))
+      const same = known.find(row => row.digest === request.digest && !isOfBefore(row, request) && answersFor(row, request.requestKey))
       if (same) return await this.found(tx, same)
       // The same step asks for something else now: what was asked before can lead to nothing any more
       for (const row of known) {
@@ -62,7 +62,7 @@ export class PostgresApprovals implements Approvals {
         {
           ...plan, id, runId, requestKey: request.requestKey, digest: request.digest, rule: request.askedBy, title: request.title,
           effect: request.effect, amount: request.amount, request: kept, role: run.isTry ? TESTER_ROLE : whoOf(request.people.role), standIn,
-          peopleNeeded: request.twoPeople ? 2 : 1, notBy: request.excluded, ownAllowed: request.ownAllowed ?? null, wantedBy: request.wantedBy ?? [], askedAt: now, lastStep: null,
+          peopleNeeded: request.twoPeople ? 2 : 1, notBy: request.excluded, ownAllowed: request.ownAllowed ?? null, wantedBy: request.wantedBy ?? [], retries: request.retries ?? 0, askedAt: now, lastStep: null,
           standInAskedAt: null,
         },
         // A cancel was first: it is there for the record, and nobody sees it
@@ -230,7 +230,9 @@ export class PostgresApprovals implements Approvals {
       await lockInboxOfRun(tx, runId)
       for (const id of await listLiveApprovals(tx, runId)) {
         const row = await getApproval(tx, id, 'wait')
-        if ((row?.state === 'open' || row?.state === 'given') && !isUndoKey(row.requestKey)) await finishApproval(this.deps, tx, row, 'withdrawn', reason, now)
+        if ((row?.state !== 'open' && row?.state !== 'given') || isUndoKey(row.requestKey)) continue
+        // Why nothing was done after the yes says more than that the run ended with it
+        await finishApproval(this.deps, tx, row, 'withdrawn', row.state === 'given' && row.endedReason !== null ? row.endedReason : reason, now)
       }
       for (const id of await listOpenQuestions(tx, runId)) {
         const row = await getQuestion(tx, { id }, 'wait')
@@ -294,6 +296,9 @@ export class PostgresApprovals implements Approvals {
 }
 
 const toApproval = (request: ApprovalRequest, found: Found): Approval => ({ approvalId: found.row.id, request, state: found.row.state, decisions: found.votes.map(toDecision) })
+
+/** It ended without letting anything happen, and since then an operator has let the step go again: people are asked once more. */
+const isOfBefore = (row: ApprovalRow, { retries = 0 }: ApprovalRequest): boolean => row.retries < retries && row.state !== 'open' && row.state !== 'given' && row.state !== 'used'
 
 /** Of a question that was asked back, or of its answer. Both are short enough to stand in their row. */
 const textOf = (kept: Kept): string => ('inline' in kept ? String((kept.inline as { text?: Json }).text ?? '') : '')

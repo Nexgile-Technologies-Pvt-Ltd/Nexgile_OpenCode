@@ -69,6 +69,7 @@ async function callSystem(run: WorkflowRun, work: Work<ReadStep | ActionStep>): 
       const { value, rests } = input as Extract<typeof input, { value: unknown }>
       const request: ActionRequest = {
         scope: run.scope, requestKey: name.key, tool, input: value, agentId: null, forPerson: run.start.forPerson, observationIds: [...rests], ...run.seen(rests), ...(approval && { approvalId: approval.waiting }),
+        ...(run.ctx.retries > 0 && { retries: run.ctx.retries }),
       }
       const result = await run.within(timeoutMs, signal, tooLong, inTime => gateway.act(request, inTime))
       switch (result.kind) {
@@ -124,8 +125,11 @@ async function callSystem(run: WorkflowRun, work: Work<ReadStep | ActionStep>): 
     const before = approval?.waiting
     approval = 'waiting' in begun.value ? begun.value : null
     // Still the one that we waited for: the signal was wrong, and nobody was asked again
-    if (approval === null || approval.waiting !== before) times++
-    if (approval === null) continue
+    if (approval === null) {
+      times = 0
+      continue
+    }
+    if (approval.waiting !== before) times++
     // What the person decided is read by the gateway and not taken from the signal: only the gateway may allow. Another step may wait for the
     // same approval: who asks for the same thing twice in a run asks the people once
     const answer = await run.ctx.waitFor(approvalSignal(approval.waiting), { ...untilOf(frame.deadline), as: name.key })

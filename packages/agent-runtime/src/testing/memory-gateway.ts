@@ -144,7 +144,7 @@ export class MemoryGateway implements ActionGateway {
     let approval: MadeUpApproval | null = null
     if (made.needsApproval?.(input)) {
       const id = request.approvalId
-      approval = this.approvals.find(one => (id === undefined ? one.request.requestKey === request.requestKey && one.request.scope.runId === scope.runId && isSame(one.request, request) : one.approvalId === id)) ?? null
+      approval = this.approvals.find(one => (id === undefined ? one.request.requestKey === request.requestKey && one.request.scope.runId === scope.runId && isSame(one.request, request) && !isOfBefore(one, request) : one.approvalId === id)) ?? null
       if (id === undefined && approval === null) {
         approval = { approvalId: `approval-${this.approvals.length + 1}`, request: structuredClone(request), state: 'open' }
         this.approvals.push(approval)
@@ -231,6 +231,9 @@ export class MemoryGateway implements ActionGateway {
 const has = <T>(record: Record<string, T> | undefined, name: string): record is Record<string, T> => record !== undefined && Object.hasOwn(record, name)
 
 const refused = (code: Refusal): Extract<ActionResult, { kind: 'refused' }> => ({ kind: 'refused', code, message: `${REFUSALS[code]}.` })
+
+/** Nobody said yes to it, and since then a person has let the step go again. */
+const isOfBefore = ({ state, request }: MadeUpApproval, { retries = 0 }: ActionRequest): boolean => (state === 'refused' || state === 'over') && (request.retries ?? 0) < retries
 
 /** An approval is for one action with one input, of one release and one case. */
 const isSame = (a: ActionRequest, b: ActionRequest): boolean => canonicalJson([a.tool.id, a.input, a.scope.releaseDigest, a.scope.caseId]) === canonicalJson([b.tool.id, b.input, b.scope.releaseDigest, b.scope.caseId])

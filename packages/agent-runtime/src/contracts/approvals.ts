@@ -54,6 +54,8 @@ export interface ApprovalRequest {
   ownAllowed?: string | null
   /** Who said no to an earlier request and wanted exactly this one instead. They never approve it: it is their own request now. */
   wantedBy?: string[]
+  /** As in the request of the action (`ActionRequest`). Not there: 0. */
+  retries?: number
   /** Two different persons have to say yes. */
   twoPeople: boolean
   /** The package lets a person decide several of these at once, for this reason. Null: each one by itself. */

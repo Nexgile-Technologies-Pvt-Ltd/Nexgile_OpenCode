@@ -109,7 +109,7 @@ test('whom a run waits for: the role, the stand-in once it was asked, or persons
     for (const id of ['p1', 'p2']) await putPerson(tx, { id, issuer: 'https://id.example.com', subject: id, email: null, name: `Name of ${id}`, at })
   })
   await t.store.inArea('finance', async (tx) => {
-    const approval = { runId: 'waits', requestKey: 'k', rule: 'r', title: 't', effect: 'final', amount: null, request: { inline: {} }, role: 'finance-lead', standIn: 'finance-head', peopleNeeded: 1, notBy: [], ownAllowed: null, wantedBy: [] } as const
+    const approval = { runId: 'waits', requestKey: 'k', rule: 'r', title: 't', effect: 'final', amount: null, request: { inline: {} }, role: 'finance-lead', standIn: 'finance-head', peopleNeeded: 1, notBy: [], ownAllowed: null, wantedBy: [], retries: 0 } as const
     await addApproval(tx, { ...approval, ...times(), id: 'a1', digest: 'a1' })
     const later = times({ askedAt: minute(1), standInAskedAt: minute(2) })
     await addApproval(tx, { ...approval, ...later, id: 'a2', digest: 'a2' })

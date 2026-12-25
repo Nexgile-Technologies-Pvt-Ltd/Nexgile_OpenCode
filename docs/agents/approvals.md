@@ -10,8 +10,9 @@ An approval is for one action with one input. It is bound to a digest (SHA-256) 
 - Two steps of a run that ask for exactly the same thing at the same time wait for one answer. The yes is for both, and it happens once.
 - When a person has taken the action back since, a yes of before does not fit any more, and the page says that it [was done before](gateway.md#asked-again-after-it-was-taken-back).
 - When a run asks again for exactly the same after a no, it gets the no of before. An agent cannot wear a person down.
+- When an operator lets a failed step [go again](console.md), a no from before that does not count for the steps of the workflow, and nor does a request that nobody answered: people are asked once more, and see what was said before. For an agent the no still counts.
 - When a step asks for something else than before, what it asked for first is taken back.
-- When a run ends, what it asked for is taken back. What a person asks for to [take an action back](gateway.md#taking-an-action-back) stays: that is done after the run as well.
+- When a run ends, what it asked for is taken back. After a yes that led to nothing, the approval says why nothing was done. What a person asks for to [take an action back](gateway.md#taking-an-action-back) stays: that is done after the run as well.
 
 ## Who may decide
 

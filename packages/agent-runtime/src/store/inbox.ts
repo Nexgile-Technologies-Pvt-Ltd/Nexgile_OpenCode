@@ -85,6 +85,8 @@ export interface NewApproval extends InboxTimes {
   notBy: readonly string[]
   ownAllowed: string | null
   wantedBy: readonly string[]
+  /** How often a person had let a step of the run go again when this was asked. */
+  retries: number
 }
 
 /** What the record needs beside the run: read with every row, so that the clockwork does not need the request. */
@@ -138,11 +140,11 @@ export async function addApproval(tx: AreaTx, a: NewApproval, ended?: { state: '
   const request = toColumns(a.request, `runs/${a.runId}`)
   await sqlOf(tx)`
     insert into approvals (area_id, id, run_id, request_key, digest, rule, title, effect, amount, currency, request, request_digest, request_size, role, stand_in_role,
-      not_by, own_allowed, wanted_by, people_needed, state, created_at, remind_at, due_at, remind_stand_in_at, ends_at, next_at, ended_at, ended_reason)
+      not_by, own_allowed, wanted_by, retries, people_needed, state, created_at, remind_at, due_at, remind_stand_in_at, ends_at, next_at, ended_at, ended_reason)
     values (${tx.area}, ${a.id}, ${a.runId}, ${a.requestKey}, ${a.digest}, ${oneText(a.rule)}, ${oneText(a.title)}, ${a.effect}, ${a.amount?.value ?? null}, ${a.amount?.currency ?? null},
       ${request.json}::text::jsonb, ${request.digest}, ${request.size}, ${a.role}, ${a.standIn},
       array(select jsonb_array_elements_text(${JSON.stringify(a.notBy)}::text::jsonb)), ${a.ownAllowed}, array(select jsonb_array_elements_text(${JSON.stringify(a.wantedBy)}::text::jsonb)),
-      ${a.peopleNeeded}, ${ended?.state ?? 'open'}, ${a.askedAt}, ${a.remindAt}, ${a.deadlineAt}, ${a.remindStandInAt}, ${a.endsAt}, ${ended ? null : a.remindAt}, ${ended ? a.askedAt : null}, ${ended?.reason ?? null})`
+      ${a.retries}, ${a.peopleNeeded}, ${ended?.state ?? 'open'}, ${a.askedAt}, ${a.remindAt}, ${a.deadlineAt}, ${a.remindStandInAt}, ${a.endsAt}, ${ended ? null : a.remindAt}, ${ended ? a.askedAt : null}, ${ended?.reason ?? null})`
 }
 
 async function listApprovalsById(tx: AreaTx, ids: readonly string[]): Promise<ApprovalRow[]> {
@@ -150,7 +152,7 @@ async function listApprovalsById(tx: AreaTx, ids: readonly string[]): Promise<Ap
   const rows = await sqlOf(tx)<RawApproval>`
     select a.id, a.run_id as "runId", r.case_id as "caseId", rel.digest as "releaseDigest", a.request_key as "requestKey", a.digest, a.rule, a.title,
       a.effect, a.amount, a.currency, a.request::text as "requestJson", a.request_digest as "requestDigest", a.request_size as "requestSize", a.role, a.stand_in_role as "standIn", a.not_by as "notBy",
-      a.own_allowed as "ownAllowed", a.wanted_by as "wantedBy", a.people_needed as "peopleNeeded", a.state, a.created_at as "askedAt", a.remind_at as "remindAt",
+      a.own_allowed as "ownAllowed", a.wanted_by as "wantedBy", a.retries, a.people_needed as "peopleNeeded", a.state, a.created_at as "askedAt", a.remind_at as "remindAt",
       a.due_at as "deadlineAt", a.remind_stand_in_at as "remindStandInAt", a.ends_at as "endsAt", a.last_step as "lastStep", a.stand_in_asked_at as "standInAskedAt",
       a.handed_over_by as "handedOverBy", a.ended_at as "endedAt", a.ended_reason as "endedReason", a.used_by as "usedByKey", a.signal_due as "signalDue"
     from approvals a join runs r on r.area_id = a.area_id and r.id = a.run_id join releases rel on rel.area_id = r.area_id and rel.id = r.release_id

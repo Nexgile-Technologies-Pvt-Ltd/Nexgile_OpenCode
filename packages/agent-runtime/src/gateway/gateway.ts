@@ -655,7 +655,7 @@ export class Gateway implements ActionGateway {
     const role = asks?.by ?? (input.raisesApproval ? OPERATOR_ROLE : tool.action.owner)
     const asking: ApprovalRequest = {
       scope: request.scope, requestKey: request.requestKey, digest, actionId: tool.id, input: input.shown, title: tool.title, amount, effect: tool.action.effect, observationIds: request.observationIds,
-      ...(request.seenBy && { seenBy: request.seenBy }),
+      ...(request.seenBy && { seenBy: request.seenBy }), ...(request.retries && { retries: request.retries }),
       limits: claim.limits, askedBy: isAsked ? `action:${tool.id}` : input.raisesApproval ? 'content-check' : hasOpenDocuments ? 'documents-check' : 'taken-back-check', ...(hasOpenDocuments && { hasOpenDocuments }),
       ...(takenBack && { takenBack: { attemptId: takenBack.attemptId, person: personBehind(takenBack), at: takenBack.changedAt } }), because: isAsked && asks && asks.when !== 'always' ? asks.when : null,
       together: isAsked && !input.raisesApproval && !hasOpenDocuments && !takenBack && asks?.together && amount?.currency === asks.together.max_amount.currency && compareAmounts(amount.value, String(asks.together.max_amount.amount)) <= 0 ? asks.together.reason : null,
