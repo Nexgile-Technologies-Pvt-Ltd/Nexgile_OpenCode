@@ -127,6 +127,30 @@ describe('Quality targets out of what was measured (IMP-8)', () => {
     expect(offeredTools(ALL_ON).filter((t) => t.includes('measure')).sort()).toEqual(['list_measurements', 'suggest_measured_targets'])
   })
 
+  test('a document that is no requirements of a spec takes none, and the agent is told to write no such sentence itself', async () => {
+    // the project's product document stands for its constraints: the chat is on it, and the model tries anyway
+    const product = checkout.documents.find((d) => d.kind === 'product')!
+    const chat = startSkillChat({ fixture: checkout, contextDocumentId: product.id, store: { ...newSkillProjectStore(), measured: await measured() } })
+    await chat.ask(
+      QUESTION,
+      ({ step }) =>
+        step === 0
+          ? { calls: [{ name: 'read_skill', arguments: { project: checkout.key, skill: 'requirements-writing-rules' } }] }
+          : step === 1
+            ? { calls: [{ name: 'suggest_measured_targets', arguments: { document: product.id, called: 'the shop', targets: [{ measurement: 'Price import: end', margin: 30 }], note: 'The margin of your answer' } }] }
+            : { text: 'Not suggested.' },
+      { chosen: 'quality-targets' },
+    )
+    const refused = suggested(chat)!
+    expect(refused).toMatchObject({ accepted: false, code: 'invalid_input' })
+    for (const words of ["a spec's requirements", 'write no sentence with a measured value yourself']) expect([words, refused.message!.includes(words)]).toEqual([words, true])
+    expect(chat.turns[0]!.suggestions).toEqual([])
+    // the skill says it before anybody is asked for a margin, and the prompt says where these targets go
+    const skill = checkout.skills.find((s) => s.name === 'quality-targets')!.markdown
+    for (const words of ['ask for no margin', 'Put no measured value into a sentence of `suggest_quality_targets`', 'call no measurement the source of a target']) expect([words, skill.includes(words)]).toEqual([words, true])
+    expect(chat.turns[0]!.prompt).toContain("- suggest_measured_targets: acceptance criteria out of those values, in a spec's requirements:")
+  })
+
   test('a Viewer may not suggest', async () => {
     const chat = await run(['As today', 'As today'], { role: 'viewer' })
     expect(suggested(chat)!.code).toBe('forbidden')

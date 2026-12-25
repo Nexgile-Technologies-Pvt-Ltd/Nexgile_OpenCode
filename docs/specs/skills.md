@@ -154,7 +154,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Organise features | GRN-5.1 (#685), in GRN-5 (#684) | Yes, version 1 |
 | Are the requirements done? | GRN-8 (#691) | Yes, version 1 |
 | Data migration mapping | RPL-2 (#1038) | Yes, version 1 |
-| Quality targets | SCP-5 (#1054) | Yes, version 2 (IMP-8, #1031: starts from what was measured of the system that runs today) |
+| Quality targets | SCP-5 (#1054) | Yes, version 4 (IMP-8, #1031: starts from what was measured of the system that runs today; #1444: in the constraints it asks for no margin) |
 | Demand list | SCP-1 (#1046) | Yes, version 4 (SCP-2, #1049: what a clause of a contract delivers; #1123: it reads the list the person names, not the newest) |
 | Missing topics | SCP-12 (#1063) | Yes, version 1 |
 | Questions for each role | SCP-6 (#1055) | Yes, version 1 |
@@ -1099,7 +1099,9 @@ agent:
 2. where something was measured of the system that runs today ([measurements.md](measurements.md)), reads it
    (`list_measurements`), asks for the margin on each value that needs a target (on the card, never in the text; version
    3), and passes the margins to
-   `suggest_measured_targets`, which writes both numbers;
+   `suggest_measured_targets`, which writes both numbers. These targets go into a spec's requirements: in the project's
+   constraints the agent asks for no margin, says what was measured and that a spec's requirements take its targets, and
+   writes no sentence with a measured value itself (version 4, #1444);
 3. asks 4 to 6 questions on a card, the ones behind the document's vague words first, with the usual values and their
    sources in the text before it. An answer to pick says where its number comes from, or "my suggestion"; each question
    has "Not relevant here" and "Nobody knows yet", and only a number with a source is ever marked as recommended;

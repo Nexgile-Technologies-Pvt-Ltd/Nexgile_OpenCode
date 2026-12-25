@@ -30,6 +30,13 @@ export const MEASURED_TARGET_PROBLEM_WORDS: Record<MeasuredTargetProblem, string
   twice: 'is in the call twice',
 }
 
+/**
+ * What an agent reads that names another document, such as the project's constraints. It says what to do next, because an
+ * agent that was only refused wrote the sentence with the measured value itself, through `suggest_quality_targets`.
+ */
+export const MEASURED_TARGETS_NOT_REQUIREMENTS =
+  "document: targets out of measured values go into a spec's requirements document, and this document is none. Tell the person so and name the spec whose requirements could take them; write no sentence with a measured value yourself."
+
 export const suggestMeasuredTargetsTool = defineSpecsTool('suggest_measured_targets', async (deps, input, ctx) => {
   const place = await turnPlace(deps, ctx, 'suggest_measured_targets')
   if (!measurementToolsOn(deps, ctx, place.org.id)) throw new McpToolFailure('feature_disabled', MEASUREMENTS_OFF, { flag: MEASUREMENTS_FLAG })
@@ -37,7 +44,7 @@ export const suggestMeasuredTargetsTool = defineSpecsTool('suggest_measured_targ
     const visible = await findVisibleDocument(deps, tx, ctx.actor, input.document)
     if (visible?.projectId !== place.projectId) throw new McpToolFailure('not_found', `The document ${input.document} was not found in this chat's project, or you cannot open it.`)
     await authorizeAction(deps, tx, ctx.actor, 'document.suggest', { projectId: visible.projectId, documentId: visible.id })
-    if (visible.kind !== 'requirements') throw new McpToolFailure('invalid_input', "document: targets go into a spec's requirements document: use its id.")
+    if (visible.kind !== 'requirements') throw new McpToolFailure('invalid_input', MEASURED_TARGETS_NOT_REQUIREMENTS)
     try {
       return await planTargets(tx, place.projectId, { documentId: input.document, called: input.called, targets: input.targets })
     } catch (err) {

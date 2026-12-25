@@ -1834,6 +1834,8 @@ system, optional), `targets` (1 to 20, each a `measurement` by its name, the `ma
 time of day; 0 keeps today's value. The value, the sentence with today's average, the worst day and the period, and the
 criterion's source (TRC-1) are the server's. One target that cannot be made (a name nobody imported, a start time or a
 share, a margin out of range, words that do not read as a requirement) refuses the whole call with `invalid_input`.
+So does a `document` that is no spec's requirements, such as the project's constraints; the refusal tells the agent to say
+so to the person and to write no sentence with a measured value itself (#1444).
 
 The answer has the `suggestion` (`id`, `status`, `url`) and `criteria`, each with the `id` it gets once accepted, its
 `measurement` and its `text`. A criterion that the document has from the same measurement already gets the new values in its

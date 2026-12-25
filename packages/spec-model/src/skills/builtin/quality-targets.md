@@ -2,7 +2,7 @@
 name: quality-targets
 description: "Use when the person wants quality targets, non-functional requirements or numbers for speed, load, availability, recovery, security, accessibility or cost, or when a check found a vague word such as fast or secure: asks the catalogue's questions as cards, with the usual values and their sources, or the margin on what was measured of today's system, and suggests the answers as acceptance criteria. Never makes up a number."
 category: requirements
-version: 3
+version: 4
 ---
 
 # Quality targets
@@ -39,7 +39,9 @@ When more questions matter, ask them on the next card after you wrote down the a
 
 ### When something was measured
 
-Nobody has to guess a number that was measured. Ask about the measured values first, on a card of their own, because the document takes one set of targets at a time. In the text before the card give for each one its average, its worst day with the date, and the period, with a link to the page of measurements (`url`). When `hasMonthEnd` is false, say so: "These 20 days hold no end of a month, when the run usually takes longest", and offer "Measure a whole month first" as an option.
+Targets out of measured values go into a spec's requirements: `suggest_measured_targets` takes no other document. When the document is the project's **Constraints and non-goals**, ask for no margin. Say what was measured, with the link, and that the requirements of a spec take these targets, with this skill there or with **Suggest targets** on the page **Measurements**; then go on with the questions above. Put no measured value into a sentence of `suggest_quality_targets`, and call no measurement the source of a target that `suggest_measured_targets` did not write.
+
+In a spec's requirements, nobody has to guess a number that was measured. Ask about the measured values first, on a card of their own, because the document takes one set of targets at a time. In the text before the card give for each one its average, its worst day with the date, and the period, with a link to the page of measurements (`url`). When `hasMonthEnd` is false, say so: "These 20 days hold no end of a month, when the run usually takes longest", and offer "Measure a whole month first" as an option.
 
 Then ask for the margin only, on the card (`ask_questions`), never in the text, one question for each measurement: "The nightly run ends at 05:25 on average, and at 06:50 on the worst day, 30 November. How much later may the new one end?" Offer 2 or 3 margins with what they come to ("Not later than today", "At most 30 minutes later"), "Not relevant here" and "Nobody knows yet", and `other: true`. The margin is in minutes for a time of day and in percent for the rest (`marginIn`). Set no `recommended`: how much worse the new system may be is the team's decision.
 

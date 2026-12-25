@@ -161,7 +161,8 @@ Somebody accepts or rejects them like any other. One set at a time: while one wa
 
 **Ask the agent** opens the agent with the built-in skill [Quality targets](skills.md#quality-targets). It reads the values with
 [`list_measurements`](mcp.md), asks for each margin on a card, and suggests your answers with
-[`suggest_measured_targets`](mcp.md). It cannot pass a sentence or a measured value of its own.
+[`suggest_measured_targets`](mcp.md). It cannot pass a sentence or a measured value of its own. Asked in the project's
+constraints, it asks for no margin: it says what was measured and that the requirements of a spec take these targets.
 
 ## A second file
 

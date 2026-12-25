@@ -1135,7 +1135,7 @@ export const AGENT_CHAT_VARIANTS_TOOL_LINE =
 export const AGENT_CHAT_MEASUREMENTS_READ_LINE =
   "- list_measurements: what people measured of the system that runs today: average, worst day with its date, period, and how it changed since the values before. Read it before you say anything about how fast, how large or how busy today's system is, and before a target for one of these; name the period, and say when no end of a month is in it.";
 export const AGENT_CHAT_MEASUREMENTS_TOOL_LINE =
-  '- suggest_measured_targets: acceptance criteria out of those values: the server writes the measured value with the margin, the worst day and the period. The margin is the person\'s: ask how much slower or faster the new system may be than today before you call it, and never choose it yourself.';
+  '- suggest_measured_targets: acceptance criteria out of those values, in a spec\'s requirements: the server writes the measured value with the margin, the worst day and the period. The margin is the person\'s: ask how much slower or faster the new system may be than today before you call it, and never choose it yourself.';
 /** SCP-9: the line of the instructions on `list_repository_templates`, where the organisation has templates. */
 export const AGENT_CHAT_REPOSITORY_TEMPLATES_LINE =
   "- list_repository_templates: what the organisation starts new repositories from, and the rule for their names. When a product needs a new repository, propose one template and a name that follows the rule, say why, and give the address of the form the tool answers with your proposal filled in. You never create a repository: a person does it on the Git host.";

@@ -159,7 +159,7 @@ import { PROJECT_TOPICS } from '@nexgile/spec-model/topic-catalogue'
 import { requirementsOf, sentenceOf, type LinkResult } from '../../src/specs/demands/links.ts'
 import { sha256, type SourceSection } from '../../src/specs/demands/source.ts'
 import { missedPlaces, type DemandKind, type DemandSection } from '@nexgile/spec-model/demands'
-import { MEASURED_TARGET_PROBLEM_WORDS } from '../../src/mcp/tools/suggest-measured-targets.ts'
+import { MEASURED_TARGET_PROBLEM_WORDS, MEASURED_TARGETS_NOT_REQUIREMENTS } from '../../src/mcp/tools/suggest-measured-targets.ts'
 import { issueText as qualityIssueText, WAITING as QUALITY_WAITING } from '../../src/mcp/tools/suggest-quality-targets.ts'
 import { framesAnswer, FRAMES_OFF } from '../../src/mcp/tools/read-frames.ts'
 import { CONFIG_TABLES_OFF, notFlagsText } from '../../src/mcp/tools/read-config-tables.ts'
@@ -1941,7 +1941,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         // IMP-8 (mcp/tools/suggest-measured-targets.ts): the sentences of the server, then the section as the editor writes it
         const doc = documentOf(str('document')!)
         if (!may('document.suggest')) throw new Refusal('forbidden', 'Your role in this project does not allow suggestions.')
-        if (doc.kind !== 'requirements') throw new Refusal('invalid_input', "document: targets go into a spec's requirements document: use its id.")
+        if (doc.kind !== 'requirements') throw new Refusal('invalid_input', MEASURED_TARGETS_NOT_REQUIREMENTS)
         const measured = store.measured ?? []
         const asked = input.targets as Array<{ measurement: string; margin: number; what?: string; measuredBy?: string }>
         const { targets, refused } = writeTargets({ language: 'en', called: str('called'), targets: asked, measured: (key) => measured.find((m) => m.key === key), around: measured })
