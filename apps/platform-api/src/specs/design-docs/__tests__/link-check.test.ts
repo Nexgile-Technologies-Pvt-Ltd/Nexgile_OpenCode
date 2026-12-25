@@ -222,4 +222,12 @@ describe('the path picker', () => {
     cache.putTree(tree)
     expect(searchPaths(cache, tree, 'accounts.ts').items.map((i) => i.path)).toEqual(['src/accounts/accounts.ts', 'src/accounts/sessions.ts'])
   })
+
+  test('a folder typed by its whole name comes before one that has a part of it', () => {
+    const cache = new TreeCache()
+    const host = hostWith({ 'gate/gate-core/src/web/Filter.java': 'f', 'gate/gate-web/gate-web.gradle': 'g', 'gate/gate-web/src/WebConfig.java': 'c' })
+    const tree = treeOf(REPO.id, 'c', { entries: [...host.trees.get(host.commits.get(host.branches.get('main')!)!.treeSha)!.values()], truncated: false })
+    cache.putTree(tree)
+    for (const q of ['gate gate-web', 'gate-web']) expect(searchPaths(cache, tree, q).items[0]!.path).toBe('gate/gate-web')
+  })
 })

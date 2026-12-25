@@ -192,7 +192,8 @@ export function pickerFit(path: string, words: readonly string[]): number {
 
 /**
  * The 50 best matches of `q` among the tree's files and folders: `fuzzyFilter` (the app's search) finds and ranks
- * them; a path whose name starts with the last word comes first (`pickerFit`), then the shorter name (`invoice.ts`
+ * them; a path whose name starts with the last word comes first (`pickerFit`), one that has the words
+ * as they are typed (`gate-web/` before another `web/`) before one that has their parts, then the shorter name (`invoice.ts`
  * before `invoices/` and `invoice.test.ts`), then the fuzzy rank.
  */
 export function searchPaths(trees: TreeCache, tree: RepositoryTree, q: string): RepositoryPathList {
@@ -200,7 +201,7 @@ export function searchPaths(trees: TreeCache, tree: RepositoryTree, q: string): 
   // the words as typed too, so that a whole file name (`accounts.ts`) finds the file of that name first
   const typed = q.toLowerCase().split(/[\s/]+/).filter(Boolean)
   const found = fuzzyFilter(trees.pickerPaths(tree), q, (p) => p.path).map((r, rank) => {
-    const fit = words.length > 0 ? Math.max(pickerFit(r.item.path, words), pickerFit(r.item.path, typed)) : 0
+    const fit = words.length > 0 ? Math.max(pickerFit(r.item.path, words), pickerFit(r.item.path, typed) + 0.5) : 0
     const name = r.item.path.slice(r.item.path.lastIndexOf('/') + 1)
     // the name without its extensions (`invoice` of `invoice.test.ts`), then the whole path, when the name fits
     return { item: r.item, fit, stem: fit >= 2 ? name.split('.')[0]!.length : 0, length: fit >= 2 ? r.item.path.length : 0, rank }

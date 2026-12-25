@@ -84,6 +84,20 @@ export function isTestPath(path: string): boolean {
 const DATABASE_CODE: ReadonlySet<string> = new Set(['SQL', 'PL/SQL', 'Prisma'])
 
 /**
+ * Build files and settings that are written in the language of the code: `build.gradle.kts`, `vite.config.ts`. The tools are
+ * named, as `app.config.ts` is a part of an Angular app.
+ */
+const BUILD_SCRIPTS: readonly RegExp[] = [
+  /\.gradle\.kts$/,
+  /^(?:astro|babel|commitlint|craco|cypress|drizzle|esbuild|eslint|jest|lint-staged|metro|next|nuxt|playwright|postcss|prettier|quasar|react-router|remix|rolldown|rollup|rsbuild|rspack|stylelint|svelte|tailwind|tsdown|tsup|unocss|vite|vitest|vue|webpack|wdio)\.(?:[a-z0-9-]+\.)*config\.[cm]?[jt]sx?$/,
+  /^webpack\.[a-z0-9.-]+\.[cm]?[jt]s$/,
+  /^(?:karma|protractor|wdio)\.(?:[a-z0-9-]+\.)*conf\.[cm]?[jt]s$/,
+  /^(?:gulpfile|gruntfile|jakefile)(?:\.babel)?\.[cm]?[jt]s$/i,
+  /^(?:setup|noxfile)\.py$/,
+  /^(?:build\.rs|build\.zig|package\.swift)$/i,
+]
+
+/**
  * Whether a document about the product's code would speak of the file. Of one whose name does not say what it is
  * (`canBeMember`) this says that it can: whoever asks has to know that its content is code.
  */
@@ -91,7 +105,7 @@ export function isWorthDocumenting(path: string): boolean {
   if (canBeMember(path)) return !isTestPath(path)
   const base = path.slice(path.lastIndexOf('/') + 1).toLowerCase()
   const type = fileTypeOf(base, fileExtension(base))
-  if (!type || type.language === 'SVG') return false
+  if (!type || type.language === 'SVG' || BUILD_SCRIPTS.some(p => p.test(base))) return false
   const code = type.group === 'source' || type.group === 'page' || DATABASE_CODE.has(type.language)
   return code && !isTestPath(path)
 }

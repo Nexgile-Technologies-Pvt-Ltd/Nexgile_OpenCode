@@ -98,6 +98,23 @@ describe('the picker', () => {
     expect(locked.markdown()).toBe('# T\n\nx\n')
   })
 
+  test('at the end of a sentence or in a word it stands apart, and not twice', () => {
+    const put = (text: string, before: string) => {
+      const e = editorOf(`# T\n\n${text}\n`, doc => [at(doc, before) + before.length, at(doc, before) + before.length])
+      insertLink(e.editor, '../../gate', 'gate')
+      return e.markdown().slice('# T\n\n'.length).trim()
+    }
+    const LINK = '[gate](../../gate)'
+    expect(put('What it leaves to others.', 'others.')).toBe(`What it leaves to others. ${LINK}`)
+    expect(put('Served by the way in.', 'by ')).toBe(`Served by ${LINK} the way in.`)
+    expect(put('See (x) for it.', 'See (')).toBe(`See (${LINK} x) for it.`)
+    expect(put('See the end.', 'the')).toBe(`See the ${LINK} end.`)
+    expect(put('入口は次の', '入口は')).toBe(`入口は${LINK}次の`)
+    const e = editorOf('# T\n\nSee it.\n', doc => [at(doc, 'it') + 2, at(doc, 'it') + 2])
+    insertReference(e.editor, REFERENCE)
+    expect(e.markdown()).toBe(`# T\n\nSee it ${REFERENCE}.\n`)
+  })
+
   test('in a diagram or a code block, whose text is no link, the link goes right after the block', () => {
     const fence = (language: string) => `# T\n\n\`\`\`${language}\nflowchart LR\n\`\`\`\n`
     for (const language of ['mermaid', 'csharp']) {

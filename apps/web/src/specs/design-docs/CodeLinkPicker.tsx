@@ -13,7 +13,7 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Editor } from '@tiptap/core'
-import type { Mark } from '@tiptap/pm/model'
+import type { Mark, Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { Plugin, PluginKey, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state'
 import { N } from '@nexgile/spec-editor'
 import { repositoryReference } from '@nexgile/spec-model/code-reference'
@@ -116,6 +116,21 @@ export function afterCodeBlock(state: EditorState, text: string, marks: Mark[] =
   return tr.setSelection(TextSelection.create(tr.doc, after + 1 + text.length))
 }
 
+/** What a word or a sentence ends or begins with, in the scripts that put spaces between their words. */
+const JOINED = /(?![\p{sc=Han}\p{sc=Hira}\p{sc=Kana}\p{sc=Thai}\p{sc=Lao}\p{sc=Khmr}\p{sc=Mymr}])[\p{L}\p{N}.,;:!?)\]}”’"'%]/u
+
+/** `node` at `pos`, with a space where a word or the end of a sentence stands beside it. */
+function insertApart(state: EditorState, pos: number, node: ProseMirrorNode): Transaction {
+  const { parent, parentOffset } = state.doc.resolve(pos)
+  const space = state.schema.text(' ')
+  const isJoined = (from: number, to: number) => JOINED.test(parent.textBetween(Math.max(0, from), Math.min(parent.content.size, to), undefined, ' '))
+  return state.tr.insert(pos, [
+    ...(isJoined(parentOffset - 1, parentOffset) ? [space] : []),
+    node,
+    ...(/[\p{L}\p{N}]/u.test(parent.textBetween(parentOffset, Math.min(parent.content.size, parentOffset + 1), undefined, ' ')) && isJoined(parentOffset, parentOffset + 1) ? [space] : []),
+  ])
+}
+
 /**
  * Puts a link to `href` on the selection, or inserts `text` linked to it at the cursor. In a code block or a diagram
  * the link goes right after the block.
@@ -126,7 +141,7 @@ export function insertLink(editor: Pick<Editor, 'state' | 'view' | 'isEditable'>
   const mark = state.schema.marks[N.link]?.create({ href, title: null })
   if (!mark) return false
   const { from, to, empty } = state.selection
-  const tr = afterCodeBlock(state, text, [mark]) ?? (empty ? state.tr.insert(from, state.schema.text(text, [mark])) : state.tr.addMark(from, to, mark))
+  const tr = afterCodeBlock(state, text, [mark]) ?? (empty ? insertApart(state, from, state.schema.text(text, [mark])) : state.tr.addMark(from, to, mark))
   editor.view.dispatch(tr.scrollIntoView())
   return true
 }
@@ -140,7 +155,7 @@ export function insertReference(editor: Pick<Editor, 'state' | 'view' | 'isEdita
   if (!editor.isEditable) return false
   const { state } = editor
   const { to, empty } = state.selection
-  const tr = afterCodeBlock(state, reference) ?? state.tr.insert(to, state.schema.text(empty ? reference : ` (${reference})`))
+  const tr = afterCodeBlock(state, reference) ?? (empty ? insertApart(state, to, state.schema.text(reference)) : state.tr.insert(to, state.schema.text(` (${reference})`)))
   editor.view.dispatch(tr.scrollIntoView())
   return true
 }
