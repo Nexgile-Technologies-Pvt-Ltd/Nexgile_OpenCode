@@ -357,6 +357,19 @@ describe('reading', () => {
     }
   })
 
+  test('a password written next to its name is noticed in a ticket, as in a Knowledge file', async () => {
+    const shop = cloud.project('SHOP', 'Web shop')
+    const made = ['Kestrel', '7', 'harbour!'].join('')
+    shop.addTicket({ title: 'Sign-in of the test system', text: jiraText(`Open the page.\nPassword: ${made}`) })
+    shop.addTicket({ title: 'Reset', text: jiraText('Password: at least 8 characters.\nThe field password_policy: strict2 stays.') })
+    const t = await add(await connect(), shop.id)
+    await drain(t.id)
+    expect((await get(t.id)).run).toMatchObject({ read: 2, refused: 1 })
+    const [sign, reset] = await items(t.id)
+    expect([sign!.title, sign!.body, sign!.left_out]).toEqual(['Sign-in of the test system', '', 'secret'])
+    expect([reset!.left_out, reset!.body]).toEqual([null, expect.stringContaining('at least 8 characters')])
+  })
+
   test('a project with more tickets than the limit is not read', async () => {
     const shop = own.project('SHOP', 'Web shop')
     const t = await add(await connect('own'), shop.id)

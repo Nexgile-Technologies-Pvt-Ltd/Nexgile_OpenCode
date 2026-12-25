@@ -12,7 +12,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { TRACKER_LIMITS, type PersonalDataPolicy } from '@nexgile/platform-client'
-import { findSecretsInContent } from '@nexgile/shared/artifacts/secret-check'
+import { findSecretsInContent, namedPasswordLines } from '@nexgile/shared/artifacts/secret-check'
 import { createHash } from 'node:crypto'
 import { ApiError } from '../http/errors.ts'
 import { judgeText } from '../knowledge/personal-data/texts.ts'
@@ -28,7 +28,8 @@ const TITLE_CHARS = 500
 function cleaned(text: string, max: number, policy: PersonalDataPolicy | null): { text: string } | { leftOut: LeftOut } {
   // PostgreSQL stores no zero character
   const safe = text.replaceAll('\0', '')
-  if (findSecretsInContent(safe).length > 0) return { leftOut: 'secret' }
+  // a password next to its name too: a ticket is where people write the sign-in of a test system down, and a Knowledge file's line with one is hidden
+  if (findSecretsInContent(safe).length > 0 || namedPasswordLines(safe.split('\n')).length > 0) return { leftOut: 'secret' }
   if (!policy) return { text: safe }
   try {
     return { text: cut(judgeText(policy, safe, { person: false, hide: true }).text, max) }
