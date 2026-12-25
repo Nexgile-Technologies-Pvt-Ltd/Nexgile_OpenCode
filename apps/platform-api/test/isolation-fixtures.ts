@@ -3434,6 +3434,11 @@ async function aStudioProject(ctx: TwoOrgContext): Promise<{ projectId: string; 
   const env: StudioEnv = { audit: ctx.world.deps.auditSink, now: () => ctx.world.clock.now, queue: createJobQueue(ctx.world.t.db) }
   const actor: StudioActor = { userId, audit: { type: 'user', id: userId }, meta: { requestId: 'isolation', ip: null, userAgent: null } }
   const file = (content: string) => [{ path: 'agents/secret-of-a.yaml', content }]
+  // Every route makes one for each role and pass, which is more than an organisation may have: those of long ago go
+  await ctx.world.t.admin`
+    update studio_projects set deleted_at = now(), deleted_by = ${userId}
+    where org_id = ${ctx.orgA.id} and deleted_at is null
+      and id not in (select id from studio_projects where org_id = ${ctx.orgA.id} and deleted_at is null order by id desc limit 100)`
   const { id: projectId } = await ctx.world.t.db.withOrg(
     ctx.orgA.id,
     async (tx) => {
