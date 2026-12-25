@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { defineRoute, type RouteTable } from '@nexgile/platform-client'
+import { defineRoute, KnowledgeExternalId, type RouteTable } from '@nexgile/platform-client'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { testUserAuthenticator } from '../../test/helpers/idempotency-routes.ts'
@@ -254,6 +254,19 @@ describe('input validation', () => {
     expect(seen).toEqual([{ name: 'Night \ufffd', tags: [{ t: '🏨' }, { t: '\ufffd!' }] }])
     // `__proto__` stays a key of its own that the schema refuses, in this way too
     expect((await t.request('/api/v1/cut', { method: 'PUT', body: '{"name":"\\ud83c","tags":[],"__proto__":{"a":1}}', headers: { 'Content-Type': 'application/json' } })).status).toBe(400)
+  })
+
+  test('a schema that refuses half of a character still sees it: such an id is refused, on its field, and the replacement character itself is an id', async () => {
+    const seen: unknown[] = []
+    const push = defineRoute({ id: 'things.push', method: 'PUT', path: '/api/v1/push', body: z.strictObject({ id: KnowledgeExternalId, name: z.string() }), response: z.strictObject({}), auth: 'public', scope: 'none' })
+    const t = buildTestApp({ routes: { 'things.push': push }, handlers: { 'things.push': publicHandler({ handle: async (_ctx: unknown, input: { body: unknown }) => (seen.push(input.body), {}) } as never) } })
+    const send = (body: unknown) => t.request('/api/v1/push', { method: 'PUT', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } })
+    for (const id of ['a\udcff', '\ud83c.md']) {
+      const res = await send({ id, name: 'a' })
+      expect([res.status, ((await res.json()) as { error: { details: Array<{ path: string }> } }).error.details.map((d) => d.path)]).toEqual([400, ['body.id']])
+    }
+    expect((await send({ id: 'a\ufffd', name: 'cut \ud83c' })).status).toBe(200)
+    expect(seen).toEqual([{ id: 'a\ufffd', name: 'cut \ufffd' }])
   })
 
   test('a body that is not UTF-8 answers 400 bad_request', async () => {

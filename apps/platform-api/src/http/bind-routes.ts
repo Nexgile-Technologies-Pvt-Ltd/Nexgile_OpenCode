@@ -507,6 +507,7 @@ function queryObject(url: string): Record<string, string | string[]> {
 
 const utf8 = new TextDecoder('utf-8', { fatal: true })
 const SURROGATE_ESCAPE = /\\u[dD][89a-fA-F]/
+const NO_JSON: ParsedJson = { value: undefined, halves: false }
 
 /**
  * Half of an emoji becomes U+FFFD, in every text of the body: a client that cuts a text to a length leaves such a half
@@ -519,8 +520,14 @@ function wellFormed(value: unknown): unknown {
   return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key.toWellFormed(), wellFormed(inner)]))
 }
 
-function parseJson(bytes: Uint8Array): unknown {
-  if (bytes.byteLength === 0) return undefined
+/** `halves`: the text may write half of an emoji. */
+interface ParsedJson {
+  value: unknown
+  halves: boolean
+}
+
+function parseJson(bytes: Uint8Array): ParsedJson {
+  if (bytes.byteLength === 0) return NO_JSON
   let text: string
   try {
     text = utf8.decode(bytes)
@@ -529,10 +536,19 @@ function parseJson(bytes: Uint8Array): unknown {
   }
   try {
     const value: unknown = JSON.parse(text)
-    return SURROGATE_ESCAPE.test(text) ? wellFormed(value) : value
+    return { value, halves: SURROGATE_ESCAPE.test(text) }
   } catch {
     throw new ApiError('bad_request', 'The request body is not valid JSON.')
   }
+}
+
+/**
+ * The schema sees the body as it came first: one that refuses half of a character (`KnowledgeExternalId`: two such ids
+ * would become the same one) must not be shown the replacement character in its place.
+ */
+function validateJson<T>(schema: z.ZodType<T>, { value, halves }: ParsedJson): T {
+  const asItCame = validate(schema, value, 'body')
+  return halves ? validate(schema, wellFormed(value), 'body') : asItCame
 }
 
 const PATH_ID = /^[A-Za-z0-9_-]{1,64}$/
@@ -562,11 +578,11 @@ async function readInput(c: Context<AppEnv>, route: AnyRouteDef, limit: number):
   } else if (route.auth === 'webhook') {
     rawBody = await readBodyCapped(c.req.raw, limit)
     if (route.body) {
-      const json = mediaType(c.req.header('content-type')) === 'application/json' ? parseJson(rawBody) : undefined
-      body = validate(route.body, json, 'body')
+      const json = mediaType(c.req.header('content-type')) === 'application/json' ? parseJson(rawBody) : NO_JSON
+      body = validateJson(route.body, json)
     }
   } else if (route.body) {
-    body = validate(route.body, parseJson(await readBodyCapped(c.req.raw, limit)), 'body')
+    body = validateJson(route.body, parseJson(await readBodyCapped(c.req.raw, limit)))
   }
   return { params, query, body, rawBody, bodyStream } as RouteInput
 }
