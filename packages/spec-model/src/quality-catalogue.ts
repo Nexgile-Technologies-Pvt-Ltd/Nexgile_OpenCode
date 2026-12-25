@@ -134,7 +134,8 @@ const SOURCES = {
   androidVitals: { title: 'Android Developers, Android vitals', url: 'https://developer.android.com/topic/performance/vitals', read: READ },
   sre: { title: 'Google, Site Reliability Engineering, Availability Table', url: 'https://sre.google/sre-book/availability-table/', read: READ },
   cloudRun: { title: 'Google Cloud, Cloud Run Service Level Agreement', url: 'https://cloud.google.com/run/sla', read: READ },
-  recovery: { title: 'AWS Well-Architected Framework, REL13-BP02', url: 'https://docs.aws.amazon.com/wellarchitected/latest/framework/rel_planning_for_recovery_disaster_recovery.html', read: READ },
+  // (the page is in the Reliability Pillar; the address of the same name in the framework's document answers "not found")
+  recovery: { title: 'AWS Well-Architected, Reliability Pillar, REL13-BP02', url: 'https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_disaster_recovery.html', read: '2026-12-25' },
   owaspSession: { title: 'OWASP, Session Management Cheat Sheet', url: 'https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html', read: READ },
   nistPasswords: { title: 'NIST SP 800-63B-4, Authenticators', url: 'https://pages.nist.gov/800-63-4/sp800-63b/authenticators', read: READ },
   flaws: { title: 'Tenable, questions and answers on CISA BOD 26-04', url: 'https://www.tenable.com/blog/cisa-bod-26-04-FAQ-vulnerability-remediation-impact', read: READ },

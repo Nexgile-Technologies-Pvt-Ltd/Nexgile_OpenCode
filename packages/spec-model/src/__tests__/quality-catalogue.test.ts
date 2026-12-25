@@ -96,6 +96,13 @@ describe('the catalogue', () => {
     for (const entry of QUALITY_CATALOGUE) expect(`${entry.question} ${entry.proof}`).not.toMatch(/\busual|normally|industry standard|best practice/i);
   });
 
+  test('a best practice of AWS Well-Architected is named at the page of its pillar, where it is', () => {
+    // the framework's own document has no page for a single best practice: that address answers "not found"
+    for (const entry of QUALITY_CATALOGUE) {
+      for (const u of entry.usual) expect([entry.id, /\/wellarchitected\/latest\/framework\/[a-z]+_/.test(u.source.url)]).toEqual([entry.id, false]);
+    }
+  });
+
   test('a web shop is asked about each of the nine characteristics of ISO/IEC 25010', () => {
     const topics = new Set(QUALITY_CATALOGUE.filter((e) => e.systems.includes('web_shop')).map((e) => e.topic));
     for (const characteristic of ISO_25010_CHARACTERISTICS) {

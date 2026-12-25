@@ -26,8 +26,8 @@ constraints, and what one feature needs into its spec.
 **A system runs today?** Start from what it really does: import what was measured, choose a margin, and the targets say both
 numbers ([measurements.md](measurements.md)). The window has a link to the project's measurements.
 
-What you typed stays while the page is open, also when you close the window to look something up. A number that is none,
-an empty blank or a word that cannot be tested ("fast searches") is said at its field.
+What you typed stays while the page is open, also when you close the window to look something up. A number that is none
+or an empty blank is said at its field, and a word that cannot be tested ("fast searches") below the criterion.
 
 **Let the agent ask** opens the agent with the built-in skill [Quality targets](skills.md#built-in-skills): it asks the
 same questions as cards, a few at a time, and suggests your answers. It reads the questions with
@@ -133,7 +133,7 @@ Each was read on its page on the day the entry names. When a source changes or g
 | Browsers | [web.dev, Baseline](https://web.dev/baseline) |
 | Start and crashes of an app | [Android vitals](https://developer.android.com/topic/performance/vitals), [start time](https://developer.android.com/google/play/vitals/launch-time) |
 | Availability | [Google SRE, availability table](https://sre.google/sre-book/availability-table/), [Cloud Run's agreement](https://cloud.google.com/run/sla) |
-| Recovery | [AWS Well-Architected, REL13-BP02](https://docs.aws.amazon.com/wellarchitected/latest/framework/rel_planning_for_recovery_disaster_recovery.html) |
+| Recovery | [AWS Well-Architected, Reliability Pillar, REL13-BP02](https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/rel_planning_for_recovery_disaster_recovery.html) |
 | Sign-in | [OWASP, session management](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html), [NIST SP 800-63B-4](https://pages.nist.gov/800-63-4/sp800-63b/authenticators) |
 | Fixing security flaws | [Tenable on CISA BOD 26-04](https://www.tenable.com/blog/cisa-bod-26-04-FAQ-vulnerability-remediation-impact) |
 | Personal data | GDPR [Article 12(3)](https://www.legislation.gov.uk/eur/2016/679/article/12/adopted), [Article 33(1)](https://www.legislation.gov.uk/eur/2016/679/article/33/adopted) |
