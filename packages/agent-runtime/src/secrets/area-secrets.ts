@@ -56,13 +56,22 @@ export class AreaSecrets {
   constructor(private readonly deps: AreaSecretsDeps) {}
 
   /** The value of a secret of the area. Rejects with `SecretUnreadable`, and tells the operators of the area why. */
-  async read(areaId: string, name: string): Promise<string> {
+  read(areaId: string, name: string): Promise<string> {
+    return this.orTell(areaId, name, 'calls that need it do not leave', () => this.look(areaId, name))
+  }
+
+  /** The same for a secret that is no row of the area, because the settings themselves say where it lies. `effect`: what does not work without it. */
+  readPlace(areaId: string, name: string, { source, reference }: { source: OuterSource; reference: string }, effect: string): Promise<string> {
+    return this.orTell(areaId, name, effect, async () => clean(await this.outside(areaId, name, source, reference, 1)))
+  }
+
+  private async orTell(areaId: string, name: string, effect: string, read: () => Promise<ReadSecret>): Promise<string> {
     try {
-      const { value, wasCut } = await this.look(areaId, name)
+      const { value, wasCut } = await read()
       if (wasCut) await this.tell(areaId, 'secret.line_break', name, `The value of the secret "${name}" ends with a line break. It is cut for each call. Take it out where the secret lies.`)
       return value
     } catch (error) {
-      if (error instanceof SecretUnreadable) await this.tell(areaId, 'secret.unreadable', name, `The secret "${name}" cannot be read, so calls that need it do not leave. ${error.message}`)
+      if (error instanceof SecretUnreadable) await this.tell(areaId, 'secret.unreadable', name, `The secret "${name}" cannot be read, so ${effect}. ${error.message}`)
       throw error
     }
   }
@@ -75,9 +84,7 @@ export class AreaSecrets {
     let text: string
     if (source === 'stored') text = openSecret(this.deps.keys, ['secret', areaId, name], { ciphertext: row.ciphertext!, keyId: row.keyId! })
     else text = await this.outside(areaId, name, source, reference!, version)
-    const value = text.replace(/[\r\n]+$/, '')
-    if (value === '') throw new SecretUnreadable('not_there', 'Its value is empty.')
-    return { value, wasCut: value !== text }
+    return clean(text)
   }
 
   private async outside(areaId: string, name: string, source: OuterSource, reference: string, version: number): Promise<string> {
@@ -137,6 +144,12 @@ export class AreaSecrets {
       log.warn('operators_not_told', { area: areaId, code, why: error instanceof Error ? error.name : 'unknown error' })
     }
   }
+}
+
+function clean(text: string): ReadSecret {
+  const value = text.replace(/[\r\n]+$/, '')
+  if (value === '') throw new SecretUnreadable('not_there', 'Its value is empty.')
+  return { value, wasCut: value !== text }
 }
 
 async function readSecretFile(path: string): Promise<string> {

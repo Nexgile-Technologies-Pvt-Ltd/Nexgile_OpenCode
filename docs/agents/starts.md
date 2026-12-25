@@ -47,7 +47,72 @@ The answer is `{ "runId", "isNew" }`: 201 when the run is new, 200 when the case
 | `other_input` | 409 | Take a new `Idempotency-Key` |
 | `busy` | 503 | Send it again |
 
-What a program sent wrong is also in the [list of what an operator has to repair](runtime.md#what-an-operator-has-to-repair), as `start.refused` with the names of the fields and never a value. Equal refusals are one entry with a number.
+What a program sent wrong, in a request or in an event, is also in the [list of what an operator has to repair](runtime.md#what-an-operator-has-to-repair), as `start.refused` with the names of the fields and never a value. Equal refusals are one entry with a number.
+
+## An event of another system
+
+The workflow says who may send it:
+
+```yaml
+triggers:
+  - { id: order-returned, kind: event, proof: signature }
+```
+
+The other system sends a JSON object to `POST /api/v1/events/<area>.<package>.<workflow>.<start>`, here `/api/v1/events/finance.refunds.refund.order-returned`. What the workflow names in `input` is taken from it. All other fields are left out, and nobody keeps them.
+
+The answer is 202 with `{ "runId", "isNew" }`, and then the run is written down. The same event again gives the same run, for 30 days by its id and for `case.keep` by the key of its case. A sender that gets no answer, or another one than 2xx, sends the event again later.
+
+### With a signature
+
+It has the form of [Standard Webhooks](https://www.standardwebhooks.com), for which there are libraries in many languages:
+
+| Header | Holds |
+| --- | --- |
+| `webhook-id` | The sender's name for this event, the same when it sends it again: letters, digits and `._:~+/=@-`, at most 255 |
+| `webhook-timestamp` | The time of this attempt, in seconds since 1970. More than five minutes away from the clock of the Runtime, the event is refused |
+| `webhook-signature` | `v1,` and the HMAC with SHA-256 over `<id>.<timestamp>.<body>` in base64. Several stand with a space between them |
+
+The secret has at least 24 bytes. The settings say where it lies, and never what it is:
+
+```yaml
+areas:
+  finance:
+    events:
+      refunds.refund.order-returned:
+        secret: { file: /run/secrets/shop-events }
+        oldSecret: { file: /run/secrets/shop-events-old }   # only while the sender changes to the new one
+```
+
+The place is a file, a variable of the environment or a [key service](secrets.md#where-a-secret-can-lie). The secret is `whsec_` with bytes in base64, or any other text. A new one works without a restart. Make one with `echo "whsec_$(openssl rand -base64 32)"`. By hand, an event is signed like this:
+
+```sh
+SECRET=$(cat shop-events); BODY='{"order":"A-17"}'; ID=evt-1; TIME=$(date +%s)
+KEY=$(printf %s "${SECRET#whsec_}" | base64 -d | od -An -tx1 | tr -d ' \n')
+SIGNATURE=$(printf '%s.%s.%s' "$ID" "$TIME" "$BODY" | openssl dgst -sha256 -mac HMAC -macopt "hexkey:$KEY" -binary | base64)
+curl -X POST "$RUNTIME/api/v1/events/finance.refunds.refund.order-returned" -H "Content-Type: application/json" \
+  -H "webhook-id: $ID" -H "webhook-timestamp: $TIME" -H "webhook-signature: v1,$SIGNATURE" -d "$BODY"
+```
+
+### With an access key
+
+With `proof: access_key`, the sender shows an access key of the area with the role `operator` or `builder` as `Authorization: Bearer nxr_…`. `webhook-id` may stand beside it. Take the signature when you can: whoever sees a signed event cannot make another one.
+
+### What a sender gets when it does not work
+
+| Status | Means |
+| --- | --- |
+| 400 | The body is no JSON object (`no_json`, `input_wrong`), does not fit the workflow, or has no key for its case |
+| 401 | Unknown address, wrong signature, old time, wrong kind of proof. It is one answer for all, so that a stranger learns nothing |
+| 404 | The proof is right, and no active release has this start any more (`no_such_workflow`) |
+| 409 | An operator has to look at the release |
+| 413, 415 | More than 1 MB, or another `Content-Type` than `application/json` |
+| 503 | The key service or the database does not answer. Send it again |
+
+The operators of the area see each of these but the last two in their [list](runtime.md#what-an-operator-has-to-repair), with the reason that the sender does not get: `event.refused` for the proof, at most once a minute, and `start.refused` for the rest.
+
+### For a run that waits
+
+A step of the kind `wait` can wait for an event of a name and a key. A program with an access key, or a person, brings it with `POST /api/v1/areas/<area>/events` and `{ "event": "parcel-came", "key": "A-17", "value": { … } }`. It needs the role `operator` or `builder`. The answer is `{ "heard": 1 }`: so many steps waited for it. With `heard: 0` nobody did, and nobody keeps the event: send it again later. With `Idempotency-Key`, a request that is sent again is heard once.
 
 ## Limits and the line
 

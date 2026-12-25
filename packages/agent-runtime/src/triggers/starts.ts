@@ -6,7 +6,7 @@
  * gets an answer. The engine hears of the run afterwards. When the process stops in between, `StartKeeper` tells it.
  */
 import { evaluate, type ExprValues } from '@nexgile/agent-spec/expr'
-import { type AgentPackage, checkData, type DataProblem } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, checkData, type DataProblem, fitData } from '@nexgile/agent-spec/schema'
 import { type ContentNote, saysSomething } from '../agent-step/content-step.ts'
 import type { Json, JsonObject } from '../contracts/index.ts'
 import { CannotRun, type RunStart } from '../interpreter/index.ts'
@@ -15,7 +15,7 @@ import {
 } from '../store/index.ts'
 import { checkedStart, type CheckedStart, type CheckedTrigger } from './checked-start.ts'
 import { hasLimit, nameInFile } from './rows.ts'
-import type { StartRefusal, StartRefused, StartRequest, StartResult, StartsOptions } from './types.ts'
+import type { EventStart, StartRefusal, StartRefused, StartRequest, StartResult, StartsOptions } from './types.ts'
 
 /** A release may become active in the middle of a start. Then it begins anew, with that one. */
 const MOST_TRIES = 5
@@ -30,13 +30,15 @@ class Again extends Error {}
 /** Everything about one start that does not change when it begins anew. */
 interface Asked {
   areaId: string
-  /** How the workflow is found. */
-  find: { workflow: string; package?: string; trigger?: string }
-  kind: 'manual' | 'api'
+  /** The workflow and, when it has several, its start; or the id of the start. */
+  find: { workflow: string; package?: string; trigger?: string } | { id: string }
+  kind: 'manual' | 'api' | 'event'
   by: { kind: StarterKind; id: string }
   forPerson: string | null
   accessKey: string | null
   input: unknown
+  /** Another system sends what it has: a field that the workflow does not know is left out, and never kept. */
+  leavesOut?: true
   /** The sender's name for it, and the digest that has to be the same the next time. */
   name: { key: string; digest: string | null } | null
 }
@@ -60,6 +62,23 @@ export class Starts {
       // Two callers may use the same names, and do not mean the same
       name: idempotencyKey === undefined ? null : { key: shortened(`${by.id} ${idempotencyKey}`), digest: digestOf(input) },
     }
+    return this.untilDone(asked)
+  }
+
+  /** For an event whose sender has shown who it is: `EventDoor` asks for that. */
+  async startByEvent({ areaId, trigger, id, accessKey, input }: EventStart): Promise<StartResult> {
+    const sender = accessKey === null ? '' : `${accessKey} `
+    // The same event again counts by its id alone: a sender may write the time of the new attempt into it
+    const name = id === null ? null : { key: shortened(`${sender}${id}`), digest: null }
+    return this.untilDone({ areaId, find: { id: trigger }, kind: 'event', by: { kind: 'event', id: trigger }, forPerson: null, accessKey, input, leavesOut: true, name })
+  }
+
+  /** An event that is not even an input. The operators of the area see it with the other refusals. */
+  refuseEvent({ areaId, trigger }: Pick<EventStart, 'areaId' | 'trigger'>, reason: StartRefusal, message: string): Promise<StartRefused> {
+    return this.refuse({ areaId, by: { kind: 'event', id: trigger } }, trigger, reason, message)
+  }
+
+  private async untilDone(asked: Asked): Promise<StartResult> {
     for (let tries = 1; ; tries++) {
       try {
         return await this.tryStart(asked)
@@ -75,9 +94,15 @@ export class Starts {
     const opened = await this.open(asked)
     if ('kind' in opened) return opened
     const { row, start } = opened
-    const problems = checkData(start.workflow.input, asked.input)
-    if (problems.length > 0) return this.refuse(asked, row, 'input_wrong', `The input does not fit the workflow "${row.workflow}".`, problems)
-    return this.begin(asked, opened, asked.input as JsonObject, areaId)
+    let { input } = asked
+    let problems: DataProblem[]
+    if (asked.leavesOut) {
+      const fitted = fitData(start.workflow.input, input)
+      if (fitted.ok) input = fitted.value
+      problems = fitted.ok ? [] : fitted.problems
+    } else problems = checkData(start.workflow.input, input)
+    if (problems.length > 0) return this.refuse(asked, row.id, 'input_wrong', `The input does not fit the workflow "${row.workflow}".`, problems)
+    return this.begin(asked, opened, input as JsonObject, areaId)
   }
 
   /** The case, its key, the checks, and the rows. */
@@ -87,9 +112,9 @@ export class Starts {
     const runId = Bun.randomUUIDv7()
     const values: ExprValues = { input, run: { id: runId, caseId: null, startedAt: at.toISOString(), timeZone: start.workflow.time_zone } }
     const given = evaluate(trigger.key, values)
-    if (!given.ok) return this.refuse(asked, row, 'no_case_key', `This start has no key for its case: ${given.problem.message}`)
+    if (!given.ok) return this.refuse(asked, row.id, 'no_case_key', `This start has no key for its case: ${given.problem.message}`)
     const text = typeof given.value === 'string' ? given.value : JSON.stringify(given.value)
-    if (text.trim() === '') return this.refuse(asked, row, 'no_case_key', 'The key of the case is empty, and all cases would become one. Give the fields that it is made of a value.')
+    if (text.trim() === '') return this.refuse(asked, row.id, 'no_case_key', 'The key of the case is empty, and all cases would become one. Give the fields that it is made of a value.')
     const place = { package: row.package, workflow: row.workflow, key: shortened(text) }
 
     const { event, there } = await store.inArea(areaId, async (tx) => ({
@@ -150,10 +175,16 @@ export class Starts {
 
   // --- Which release and which start ------------------------------------------------------------------------------------------------------
 
-  private async open(asked: Asked): Promise<Opened | StartRefused> {
-    const { store, releases } = this.options
+  private async open(asked: Asked): Promise<Opened | StartResult> {
+    const { store } = this.options
     const { areaId, find, kind } = asked
     const all = await store.inArea(areaId, (tx) => findTriggers(tx, find), 'starts.find')
+    if ('id' in find) {
+      if (all[0]) return this.read(asked, all[0])
+      // The run of this very event is there all the same, when it came the first time while there was such a release
+      const event = asked.name && (await store.inArea(areaId, (tx) => getTriggerEvent(tx, find.id, asked.name!.key), 'starts.look'))
+      return event ? sameAgain(asked, event) : this.refuse(asked, find.id, 'no_such_workflow', 'No active release has this start any more.')
+    }
     if (all.length === 0) return refused('no_such_workflow', `No active release of this area has a workflow "${find.workflow.slice(0, 100)}" that can be started.`)
     const fitting = all.filter((row) => row.kind === kind && (find.trigger === undefined || nameInFile(row) === find.trigger))
     if (fitting.length === 0) return refused('not_started_this_way', find.trigger === undefined ? `The workflow "${find.workflow}" is not started ${WAYS[kind]}. Its file has to name a start of the kind "${kind}".` : `The workflow "${find.workflow}" has no start "${find.trigger.slice(0, 100)}" of the kind "${kind}".`)
@@ -163,12 +194,15 @@ export class Starts {
         ? refused('say_which', `Several packages have a workflow "${find.workflow}": ${[...packages].join(', ')}. Name one of them as "package".`)
         : refused('say_which', `The workflow "${find.workflow}" has several starts of the kind "${kind}": ${fitting.map(nameInFile).join(', ')}. Name one of them as "trigger".`)
     }
-    const row = fitting[0]!
-    if (row.releaseState !== 'installed') return this.refuse(asked, row, 'release_revoked', `Nobody trusts the key any more that signed the active release of "${row.package}".`)
-    const pkg = await releases.load(areaId, row.releaseDigest)
+    return this.read(asked, fitting[0]!)
+  }
+
+  private async read(asked: Asked, row: ReadyTrigger): Promise<Opened | StartRefused> {
+    if (row.releaseState !== 'installed') return this.refuse(asked, row.id, 'release_revoked', `Nobody trusts the key any more that signed the active release of "${row.package}".`)
+    const pkg = await this.options.releases.load(asked.areaId, row.releaseDigest)
     const start = pkg && opened(pkg, row.workflow)
     const trigger = start?.triggers.get(nameInFile(row))
-    if (!start || !trigger) return this.refuse(asked, row, 'release_unusable', `The active release of "${row.package}" cannot be read any more.`)
+    if (!start || !trigger) return this.refuse(asked, row.id, 'release_unusable', `The active release of "${row.package}" cannot be read any more.`)
     return { row, start, trigger }
   }
 
@@ -183,32 +217,32 @@ export class Starts {
     const { value, ...note } = await content.check({ areaId, caseId, place: 'input', value: input })
     const hides = note.found.length > 0
     if (note.verdict === 'refuse') {
-      return { hides, refusal: await this.refuse(asked, row, 'content_refused', note.refusedBy ? `The check "${note.refusedBy.name}" does not let this input in: ${note.refusedBy.reason}` : 'The rules of the area do not let this input in.') }
+      return { hides, refusal: await this.refuse(asked, row.id, 'content_refused', note.refusedBy ? `The check "${note.refusedBy.name}" does not let this input in: ${note.refusedBy.reason}` : 'The rules of the area do not let this input in.') }
     }
     // Lists, logs and searches show the key of a case to people who may not see its values
     if ((await content.check({ areaId, caseId, place: 'input', value: key })).value !== key) {
-      return { hides: true, refusal: await this.refuse(asked, row, 'case_key_hidden', 'The key of the case would show something that the rules of this area hide. Make it of another field, such as the number of an order.') }
+      return { hides: true, refusal: await this.refuse(asked, row.id, 'case_key_hidden', 'The key of the case would show something that the rules of this area hide. Make it of another field, such as the number of an order.') }
     }
     // Where a number was, there may be a sign now, and a sign is a text
     const problems = checkData(workflow.input, value)
-    if (problems.length > 0) return { hides, refusal: await this.refuse(asked, row, 'input_wrong', 'The area hides values of this input, and what is left does not fit the workflow any more.', problems) }
+    if (problems.length > 0) return { hides, refusal: await this.refuse(asked, row.id, 'input_wrong', 'The area hides values of this input, and what is left does not fit the workflow any more.', problems) }
     return { hides, input: value, content: saysSomething(note) ? note : null }
   }
 
   // --- Refusals ---------------------------------------------------------------------------------------------------------------------------
 
   /** A person reads the answer. Of a program nobody may read it, so the operators of the area see it too, without a value of the input. */
-  private async refuse({ areaId, by }: Asked, row: ReadyTrigger, reason: StartRefusal, message: string, problems: readonly DataProblem[] = []): Promise<StartRefused> {
+  private async refuse({ areaId, by }: Pick<Asked, 'areaId' | 'by'>, triggerId: string, reason: StartRefusal, message: string, problems: readonly DataProblem[] = []): Promise<StartRefused> {
     if (by.kind !== 'person') {
       const places = [...new Set(problems.map(placeWithoutNames))]
       const words = `${message}${places.length > 0 ? ` ${places.slice(0, 10).join('; ')}.` : ''}`
-      await this.options.store.inArea(areaId, (tx) => addTrouble(tx, { code: 'start.refused', about: { trigger: row.id, reason }, message: `"${row.id}" could not start a run. ${words}`, at: this.options.clock.now() }), 'starts.refused')
+      await this.options.store.inArea(areaId, (tx) => addTrouble(tx, { code: 'start.refused', about: { trigger: triggerId, reason }, message: `"${triggerId}" could not start a run. ${words}`, at: this.options.clock.now() }), 'starts.refused')
     }
     return { kind: 'refused', reason, message, ...(problems.length > 0 && { fields: problems.map(({ path, message: words }) => ({ field: path.join('.') || 'input', message: words })) }) }
   }
 }
 
-const WAYS = { manual: 'by hand', api: 'by a program' } as const
+const WAYS = { manual: 'by hand', api: 'by a program', event: 'by an event' } as const
 const refused = (reason: StartRefusal, message: string): StartRefused => ({ kind: 'refused', reason, message })
 
 /** The way to a field that the workflow names, and what is wrong with it. A name that the sender made up is not repeated: it can hold anything. */

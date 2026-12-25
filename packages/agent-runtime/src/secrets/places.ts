@@ -93,7 +93,8 @@ const FORMS = {
 export const isReference = (source: keyof typeof FORMS, reference: string): boolean => reference.length <= 1000 && FORMS[source].form.test(reference)
 const inService = (source: keyof typeof FORMS) => z.string().refine((text) => isReference(source, text), `use ${FORMS[source].example}`)
 
-export const SECRET_PLACES = 'write { env: NAME } for a variable of the environment, { file: /path } for a file, { vault: path#field }, { aws: name } or { azure: name } for a key service, or stored when an administrator of the area gives it to the Runtime'
+export const OUTER_PLACES = 'write { env: NAME } for a variable of the environment, { file: /path } for a file, or { vault: path#field }, { aws: name } or { azure: name } for a key service'
+export const SECRET_PLACES = `${OUTER_PLACES}, or stored when an administrator of the area gives it to the Runtime`
 /** Where the secret of a connection lies. `stored`: an administrator of the area gives it to the Runtime, which keeps it encrypted. */
 export const secretPlace = z.union(
   [z.literal('stored'), ...keyPlace.options, z.strictObject({ vault: inService('vault') }), z.strictObject({ aws: inService('aws') }), z.strictObject({ azure: inService('azure') })],

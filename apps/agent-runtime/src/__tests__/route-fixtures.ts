@@ -118,6 +118,9 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
       return { path: '/api/v1/areas/finance/workflows/returns/runs', body: { input: { order: crypto.randomUUID() } } }
     },
   },
+  // An address of an area that nobody here has a key for. Who may send to one that is there: events.integration.ts
+  'events.take': { who: 'anyone', status: 401, request: async () => ({ path: '/api/v1/events/nowhere.orders.returns.shop', body: { order: 'A-1' } }) },
+  'events.tell': { who: ['operator', 'builder'], status: 200, request: async () => ({ path: '/api/v1/areas/finance/events', body: { event: 'payment-received', key: 'inv-1' } }) },
   'runs.in_trouble': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/runs/in-trouble') },
   'runs.retry_step': {
     who: ['operator'],

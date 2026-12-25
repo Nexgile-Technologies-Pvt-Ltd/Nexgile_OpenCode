@@ -94,6 +94,24 @@ describe('a stored secret', () => {
   })
 })
 
+describe('a secret that is no row of the area', () => {
+  const read = (source: 'environment' | 'file' | 'vault', reference: string) => secrets.readPlace('finance', 'events.shop.secret', { source, reference }, 'its events are refused')
+
+  test('is read at its place, each time anew', async () => {
+    expect(await read('environment', 'FINANCE_LEDGER')).toBe('variable-value-1')
+    env.FINANCE_LEDGER = 'variable-value-2\n'
+    expect(await read('environment', 'FINANCE_LEDGER')).toBe('variable-value-2')
+    expect((await troubles()).map(({ code, about }) => ({ code, about }))).toEqual([{ code: 'secret.line_break', about: { secret: 'events.shop.secret' } }])
+  })
+
+  test('that cannot be read is told to the operators, with what does not work without it', async () => {
+    for (const again of [1, 2]) await expect(read('file', join(folder, `nothing-${again}`))).rejects.toMatchObject({ code: 'not_there' })
+    env.FINANCE_LEDGER = ''
+    await expect(read('environment', 'FINANCE_LEDGER')).rejects.toMatchObject({ code: 'not_there', message: 'Its value is empty.' })
+    expect((await troubles())[0]!.message).toBe('The secret "events.shop.secret" cannot be read, so its events are refused. Its value is empty.')
+  })
+})
+
 describe('a variable and a file', () => {
   test('are read again each time', async () => {
     await put('ledger', ['environment', 'FINANCE_LEDGER'])

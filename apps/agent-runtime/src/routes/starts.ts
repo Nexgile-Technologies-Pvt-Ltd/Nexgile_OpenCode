@@ -1,6 +1,11 @@
-/** Starting a run (RTM-7): by a person, and by a program with an access key. docs/agents/starts.md is the page. */
-import type { StartRefusal, StartRefused } from '@nexgile/agent-runtime/triggers'
+/** Starting a run (RTM-7): by a person, by a program with an access key, and by an event of another system. docs/agents/starts.md is the page. */
+import type { JsonObject } from '@nexgile/agent-runtime/contracts'
+import { SecretUnreadable } from '@nexgile/agent-runtime/secrets'
+import { sha256 } from '@nexgile/agent-runtime/store'
+import type { EventFromSender, StartRefusal, StartRefused } from '@nexgile/agent-runtime/triggers'
 import { z } from 'zod'
+import { MAX_BODY } from '../http/body.ts'
+import { actorOf, keyCaller } from '../http/caller.ts'
 import { HttpError, type HttpErrorCode } from '../http/errors.ts'
 import { Id } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
@@ -15,6 +20,7 @@ const CODES: Record<StartRefusal, HttpErrorCode> = {
   no_case_key: 'bad_request',
   case_key_hidden: 'bad_request',
   content_refused: 'bad_request',
+  no_json: 'bad_request',
   other_input: 'conflict',
   busy: 'unavailable',
 }
@@ -31,12 +37,25 @@ function idempotencyKey(request: Request): string | undefined {
 
 const Started = z.object({ runId: Id, /** False: the case had this run already, and nothing was started. */ isNew: z.boolean() })
 
+const MAY_START = ['operator', 'builder'] as const
+
+/** One answer for everything that does not prove who sent it. Whether there is such a start is no matter of a stranger. */
+const notProven = (): HttpError => new HttpError('not_signed_in', 'This address is not known, or the event does not show who sent it: look at the address, the secret, the time and the way of the proof.')
+
+/** `finance.refunds.refund.order-returned`: the area, and the name of the start in it. */
+const ADDRESS = /^([a-z0-9-]{1,63})\.([a-z0-9-]{1,100}(?:\.[a-z0-9-]{1,100}){2})$/
+function placeOfEvent(address: string): { areaId: string; trigger: string } {
+  const [, areaId, trigger] = ADDRESS.exec(address) ?? []
+  if (areaId === undefined || trigger === undefined) throw notProven()
+  return { areaId, trigger }
+}
+
 export const startRoutes = [
   route({
     id: 'runs.start',
     method: 'POST',
     path: '/api/v1/areas/:area/workflows/:workflow/runs',
-    who: { kind: 'roles', roles: ['operator', 'builder'] },
+    who: { kind: 'roles', roles: MAY_START },
     summary: 'Starts a run of the active release, and answers before its work begins. The same case gives the run that is there. With the header Idempotency-Key, the same request can be sent again.',
     params: z.object({ area: z.string(), workflow: Id }),
     body: z.strictObject({
@@ -61,6 +80,57 @@ export const startRoutes = [
       if (result.kind === 'refused') throw refusedStart(result)
       const { runId, isNew } = result
       return Response.json(Started.parse({ runId, isNew }), { status: isNew ? 201 : 200 })
+    },
+  }),
+  route({
+    id: 'events.take',
+    method: 'POST',
+    path: '/api/v1/events/:address',
+    who: { kind: 'anyone', why: 'the event proves who sent it, with a signature or an access key, before anything in it is read' },
+    summary: 'Takes an event of another system and starts the workflow that waits for it. When the answer comes, the run is written down. Signed as Standard Webhooks has it (webhook-id, webhook-timestamp, webhook-signature), or with an access key.',
+    params: z.object({ address: z.string() }),
+    file: { type: 'application/json', max: MAX_BODY },
+    answer: { own: '202: the run is written down, and its work begins. The same event again gives the same run.', json: { 202: Started } },
+    errors: ['not_signed_in', 'forbidden', 'not_found', 'conflict'],
+    async handle({ runtime, request: { headers }, params, file: body }) {
+      const { areaId, trigger } = placeOfEvent(params.address)
+      const key = await keyCaller(runtime, headers.get('authorization'))
+      if (key && key.area !== areaId) throw notProven()
+      if (key && !MAY_START.some((role) => role === key.role)) throw new HttpError('forbidden', `This needs an access key with the role ${MAY_START.join(' or ')}.`)
+      const id = headers.get('webhook-id')
+      if (key && id !== null && (id === '' || id.length > 255)) throw new HttpError('bad_request', 'A webhook-id has between 1 and 255 characters.')
+      const proof: EventFromSender['proof'] = key
+        ? { kind: 'access_key', keyId: key.id, eventId: id }
+        : { kind: 'signature', id: id ?? '', timestamp: headers.get('webhook-timestamp') ?? '', signature: headers.get('webhook-signature') ?? '' }
+      const result = await runtime.eventDoor.take({ areaId, trigger, body, proof }).catch((err: unknown) => {
+        if (err instanceof SecretUnreadable) throw new HttpError('unavailable', 'The signature cannot be checked at the moment. Send the event again.', { headers: { 'retry-after': '30' } })
+        throw err
+      })
+      if (result.kind === 'not_proven') throw notProven()
+      if (result.kind === 'refused') throw refusedStart(result)
+      const { runId, isNew } = result
+      return Response.json(Started.parse({ runId, isNew }), { status: 202 })
+    },
+  }),
+  route({
+    id: 'events.tell',
+    method: 'POST',
+    path: '/api/v1/areas/:area/events',
+    who: { kind: 'roles', roles: MAY_START },
+    summary: 'Brings an event to the runs whose step waits for it, and says how many heard it. Nobody keeps an event that no step waits for. With the header Idempotency-Key, the same request can be sent again.',
+    body: z.strictObject({
+      /** As the step names it: `event: payment-received`. */
+      event: Id,
+      /** Which one of them, such as the number of an invoice. */
+      key: z.string().min(1).max(10_000),
+      /** What it brings. Each step takes from it what its `output` names. */
+      value: z.record(z.string(), z.unknown()).default({}),
+    }),
+    answer: z.object({ heard: z.number() }),
+    async handle({ runtime, request, caller, area, body: { event, key, value } }) {
+      // The same name of another caller, or for another event, means something else
+      const eventId = sha256(JSON.stringify([actorOf(caller), event, key, idempotencyKey(request) ?? crypto.randomUUID()]))
+      return { heard: await runtime.workflows.events.tell({ areaId: area, event, key, value: value as JsonObject, eventId }) }
     },
   }),
 ]

@@ -40,7 +40,7 @@ export interface RouteContext<Params = Record<string, string>, Query = unknown, 
 export interface OwnAnswer {
   own: string
   /** What is in it, when it is JSON, by status. */
-  json?: Partial<Record<200 | 201 | 503, z.ZodType>>
+  json?: Partial<Record<200 | 201 | 202 | 503, z.ZodType>>
 }
 
 export interface Route {

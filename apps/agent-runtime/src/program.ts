@@ -35,6 +35,7 @@ import { SessionChecks } from './sign-in/checks.ts'
 import { SignInService, type Fetch } from './sign-in/service.ts'
 import { sessionCaller } from './sign-in/session.ts'
 import { SettingsError, type ObjectSettings, type Settings } from './settings.ts'
+import { eventSecrets, lookAtEventSecrets } from './event-secrets.ts'
 import { createStarts } from './starts-part.ts'
 import { createSwitches } from './stops-part.ts'
 import { createStudio, studioPart } from './studio-part.ts'
@@ -188,7 +189,9 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const { part: actions, gateway, ledger } = createGateway({ store, releases, record, approvals, content, stops, connectors, log, clock })
     const workflows = connectInterpreter({ settings, store, record, engine, gateway, approvals, questions, content, models, stops, releases, clock })
     const { part: stopKeeper, switches } = createSwitches({ store, record, engine, workflows, clock, log })
-    const { part: startKeeper, starts } = createStarts({ settings, store, releases, content, engine, workflows, clock, log })
+    const secretsOf = eventSecrets(settings, secrets)
+    await lookAtEventSecrets(settings, secretsOf, log)
+    const { part: startKeeper, starts, eventDoor } = createStarts({ settings, store, releases, content, engine, workflows, secretsOf, clock, log })
     const studio = createStudio({
       settings, store, network, releases, clock, log,
       async health() {
@@ -204,7 +207,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const recordKeeper = recordPart({ settings, store, engine, log, clock }, copies)
     const recordCheck = { store, verifier: createRecordVerifier(signersOf(settings.encryptionKeys).map(({ publicKey }) => publicKey)), ...(copies ? { copies } : {}) }
     const parts = [...(options.parts ?? partsOf)({ settings, store, record, engine, approvals, questions, content, stops, releases, network, models, workflows, studio, inbox, recordKeeper, actions, stopKeeper, startKeeper, watch: watchPart({ settings, identities, tools, clock, log }), programId, log, clock }), ...(signIn ? [signIn.checks] : [])]
-    const runtime: Runtime = { settings, store, record, recordCheck, engine, secrets, connectors, gateway, ledger, approvals, questions, content, stops, switches, identities, releases, network, models, starts, workflows, studio, signIn, clock, log, version: VERSION, parts, stopping: false }
+    const runtime: Runtime = { settings, store, record, recordCheck, engine, secrets, connectors, gateway, ledger, approvals, questions, content, stops, switches, identities, releases, network, models, starts, eventDoor, workflows, studio, signIn, clock, log, version: VERSION, parts, stopping: false }
     await startParts(runtime.parts, log, clock)
 
     const consoleFiles = openConsole(options.consoleFolder ?? CONSOLE_FOLDER, { basePath: settings.address.path, version: VERSION })

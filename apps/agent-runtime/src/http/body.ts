@@ -19,7 +19,7 @@ export async function readBody(request: Request, max: number): Promise<Uint8Arra
 
 /** The bytes of a file that a route takes as they are. */
 export async function readFile(request: Request, { type, max }: { type: string; max: number }): Promise<Uint8Array> {
-  if ((request.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase() !== type) throw new HttpError('wrong_type', `Send the file itself as ${type}.`)
+  if ((request.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase() !== type) throw new HttpError('wrong_type', `Send the body as ${type}.`)
   return readBody(request, max)
 }
 

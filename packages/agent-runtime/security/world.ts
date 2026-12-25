@@ -232,7 +232,7 @@ export class Area {
     await openConnections(this.world.t.store, this.id, (await releases.load(this.id, this.release.digest))!)
   }
 
-  /** Starts a run in the way that RTM-7 will: the input is looked at first, then the case, the run and the engine. */
+  /** Starts a run in the order in which `Starts` of `triggers` does it: the input is looked at first, then the case, the run and the engine. */
   async start(workflow: 'answer' | 'two-agents' | 'by-steps', given: { letter: string; case?: string; invoiceId?: string }, { by = 'sam', forPerson = null }: StartOptions = {}): Promise<Run> {
     const { t: { store }, engine, clock, content } = this.world
     const at = clock.now()

@@ -892,6 +892,33 @@ export interface ApiRoutes {
       isNew: boolean
     }
   }
+  /** Takes an event of another system and starts the workflow that waits for it. When the answer comes, the run is written down. Signed as Standard Webhooks has it (webhook-id, webhook-timestamp, webhook-signature), or with an access key. */
+  'events.take': {
+    params: {
+      address: string
+    }
+    query: undefined
+    body: Blob
+    answer: unknown | {
+      runId: string
+      isNew: boolean
+    }
+  }
+  /** Brings an event to the runs whose step waits for it, and says how many heard it. Nobody keeps an event that no step waits for. With the header Idempotency-Key, the same request can be sent again. */
+  'events.tell': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      event: string
+      key: string
+      value?: Record<string, unknown>
+    }
+    answer: {
+      heard: number
+    }
+  }
   /** The runs of the area, the newest first. `search` finds the beginning of the key of a case, a whole receipt, or the id of a run. */
   'runs.list': {
     params: {
@@ -2309,6 +2336,8 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'tools.get_change': { method: 'GET', path: '/api/v1/areas/{area}/tool-changes/{package}/{kind}/{entry}', roles: ['*'] },
   'tools.confirm_change': { method: 'POST', path: '/api/v1/areas/{area}/tool-changes/{package}/{kind}/{entry}/confirm', roles: ['*'] },
   'runs.start': { method: 'POST', path: '/api/v1/areas/{area}/workflows/{workflow}/runs', roles: ['operator', 'builder'] },
+  'events.take': { method: 'POST', path: '/api/v1/events/{address}', roles: null, file: 'application/json' },
+  'events.tell': { method: 'POST', path: '/api/v1/areas/{area}/events', roles: ['operator', 'builder'] },
   'runs.list': { method: 'GET', path: '/api/v1/areas/{area}/runs', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
   'runs.get': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
   'runs.events': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/events', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },

@@ -400,6 +400,37 @@ describe('the business systems of an area', () => {
   })
 })
 
+describe('the secrets of events', () => {
+  const EVENTS = `    events:
+      refunds.refund.order-returned: { secret: { env: SHOP_SECRET }, oldSecret: { file: ./shop-secret-old } }
+      refunds.refund.2nd: { secret: { file: ./partner-secret } }
+`
+  const withThem = (change: (text: string) => string = (text) => text) => but('  sales:\n', `${change(EVENTS)}  sales:\n`)
+
+  test('are read with their places, and may be left out', () => {
+    expect(read(withThem()).areas.map(({ events }) => events)).toEqual([[
+      { trigger: 'refunds.refund.order-returned', places: [{ env: 'SHOP_SECRET' }, { file: './shop-secret-old' }] },
+      { trigger: 'refunds.refund.2nd', places: [{ file: './partner-secret' }] },
+    ], []])
+    expect(read(withThem(() => '    events:\n')).areas[0]!.events).toEqual([])
+  })
+
+  const field = 'areas.finance.events'
+  const trigger = `${field}.refunds.refund.order-returned`
+  test.each<[string, string, string, string, string]>([
+    ['the secret itself', '{ env: SHOP_SECRET }', 'hidden-word', `${trigger}.secret`, 'is a secret, so it does not stand in this file: write { env: NAME }'],
+    ['the secret itself in place of the group', '{ secret: { file: ./partner-secret } }', 'hidden-word', `${field}.refunds.refund.2nd`, 'needs "secret": write { env: NAME }'],
+    ['no secret', 'secret: { env: SHOP_SECRET }, ', '', `${trigger}.secret`, 'is a secret'],
+    ['a secret in the Runtime', '{ env: SHOP_SECRET }', 'stored', `${trigger}.secret`, 'cannot be stored in the Runtime: write { env: NAME }'],
+    ['a key service that the settings do not know', '{ file: ./shop-secret-old }', '{ aws: shop }', `${trigger}.oldSecret.aws`, 'needs "secrets.aws"'],
+    ['a name without its workflow', 'refunds.refund.order-returned', 'order-returned', `${field}.order-returned`, 'is not the name of a start: write the package, the workflow and the id'],
+    ['a field that does not exist', 'oldSecret', 'old', `${trigger}.old`, 'is not a setting'],
+  ])('%s', (_, from, to, at, says) => {
+    expect(EVENTS).toContain(from)
+    expect(problems(withThem((text) => text.replace(from, to)))).toMatchObject([{ field: at, line: expect.any(Number), message: expect.stringContaining(says) }])
+  })
+})
+
 describe('the key services of the company', () => {
   const services = (text: string, secret: string) => but('  sales:\n', `    connections:\n      ledger: { kind: http, settings: { url: https://ledger.example.com, sign_in: bearer }, secret: ${secret} }\n  sales:\n`).replace('areas:\n', `secrets:\n${text}\nareas:\n`)
   test('are read, and a connection names a place in them', () => {
@@ -459,7 +490,7 @@ describe('development', () => {
     ['a key in the file', '{ env: DEVELOPMENT_KEY }', 'hidden-word', 'development.key', 'is a secret'],
     ['no key', '  key: { env: DEVELOPMENT_KEY }', '  {}', 'development.key', 'is missing'],
     ['nobody', '  key: { env: DEVELOPMENT_KEY }', '  key: { env: DEVELOPMENT_KEY }\n  people: {}', 'development.people', 'names nobody'],
-    ['a person without an address', '  key: { env: DEVELOPMENT_KEY }', '  key: { env: DEVELOPMENT_KEY }\n  people: { kim: Kim }', 'development.people.kim', 'is not a name that can stand here'],
+    ['a person without an address', '  key: { env: DEVELOPMENT_KEY }', '  key: { env: DEVELOPMENT_KEY }\n  people: { kim: Kim }', 'development.people.kim', 'is not an email address'],
   ]
   test.each(cases)('is refused with %s', (_, from, to, field, says) => {
     const found = problems(dev(from, to))

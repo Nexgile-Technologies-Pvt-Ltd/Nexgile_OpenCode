@@ -2,7 +2,7 @@
 import type { Clock, ContentChecks } from '@nexgile/agent-runtime/contracts'
 import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
 import type { Store } from '@nexgile/agent-runtime/store'
-import { StartKeeper, Starts, type StartsOptions } from '@nexgile/agent-runtime/triggers'
+import { EventDoor, type EventDoorOptions, StartKeeper, Starts, type StartsOptions } from '@nexgile/agent-runtime/triggers'
 import type { Workflows } from './interpreter-part.ts'
 import type { Log } from './log.ts'
 import type { Part } from './parts.ts'
@@ -15,25 +15,28 @@ export interface StartsBase {
   content: ContentChecks
   engine: PostgresEngine
   workflows: Pick<Workflows, 'cancel'>
+  secretsOf: EventDoorOptions['secretsOf']
   clock: Clock
   log: Log
 }
 
-export function createStarts({ settings, store, releases, content, engine, workflows, clock, log }: StartsBase): { part: Part; starts: Starts } {
+export function createStarts({ settings, store, releases, content, engine, workflows, secretsOf, clock, log }: StartsBase): { part: Part; starts: Starts; eventDoor: EventDoor } {
   const keeper = new StartKeeper({ store, engine, clock, log, cancel: (run) => workflows.cancel(run) })
   const stopped = new AbortController()
   let loop = Promise.resolve()
+  const starts = new Starts({
+    store,
+    releases,
+    content,
+    clock,
+    // While the program stops, the engine takes nothing. The next program finds what was written down
+    onReady: (start) => void (stopped.signal.aborted || keeper.give(start)),
+    onWaits: () => keeper.wake(),
+    isTest: settings.development !== null,
+  })
   return {
-    starts: new Starts({
-      store,
-      releases,
-      content,
-      clock,
-      // While the program stops, the engine takes nothing. The next program finds what was written down
-      onReady: (start) => void (stopped.signal.aborted || keeper.give(start)),
-      onWaits: () => keeper.wake(),
-      isTest: settings.development !== null,
-    }),
+    starts,
+    eventDoor: new EventDoor({ store, clock, starts, secretsOf }),
     part: {
       name: 'starts',
       start: async () => {

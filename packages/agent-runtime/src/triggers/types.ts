@@ -20,6 +20,8 @@ export type StartRefusal =
   /** The key of a case is shown in lists, and this one holds what the area hides. */
   | 'case_key_hidden'
   | 'content_refused'
+  /** The body of an event is no JSON. */
+  | 'no_json'
   /** The same `Idempotency-Key` came with another input before. */
   | 'other_input'
   /** The releases change all the time, or a colleague of this request does. */
@@ -52,6 +54,18 @@ export interface StartRequest {
   by: { kind: 'person' | 'api'; id: string }
   /** The run acts in the name and with the rights of the person who starts it. A key has no rights to give. */
   inTheirName?: boolean
+}
+
+/** An event that its sender has proven. */
+export interface EventStart {
+  areaId: string
+  /** `refunds.refund.order-returned` */
+  trigger: string
+  /** The sender's name for this event. Null: it gave none, and only the key of the case protects against a second start. */
+  id: string | null
+  /** The access key that the sender showed, or null when it signed. */
+  accessKey: string | null
+  input: unknown
 }
 
 export interface StartsOptions {

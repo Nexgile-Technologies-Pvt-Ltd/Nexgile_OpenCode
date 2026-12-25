@@ -19,6 +19,7 @@ import { STUDIO_LINK_TAKES, type StudioLinkTakes } from '@nexgile/agent-spec/stu
 import { isMap, isScalar, LineCounter, parseDocument, type Document } from 'yaml'
 import { z } from 'zod'
 import { connectionsSchema, type ConnectionSettings } from './connectors-part.ts'
+import { eventsSchema, type EventSecrets } from './event-secrets.ts'
 
 export const DEFAULT_PORT = 4150
 export const DEFAULT_SETTINGS = '/etc/nexgile-agents/runtime.yaml'
@@ -39,6 +40,8 @@ export interface AreaSettings {
   content: ContentPolicy
   /** The business systems that its agents and workflows may call, by the names that packages use. */
   connections: ConnectionSettings[]
+  /** With which secret other systems sign the events that start its workflows. */
+  events: EventSecrets[]
   /** A folder whose releases are installed by themselves. Null: they come through the API alone. */
   releasesFolder: string | null
   /** An area for trying things out: it also takes a release without a test report, and drafts from Studio when `studio.orders` has them. */
@@ -311,6 +314,7 @@ function schemas({ folder, env }: SettingsSource) {
     recordDays: z.int().min(1).max(36_500).nullish().transform((v) => v ?? null),
     content,
     connections: connectionsSchema,
+    events: eventsSchema,
     releasesFolder: text(1000).transform(at).nullish().transform((v) => v ?? null),
     forTests: z.boolean().default(false),
     roles: z.record(z.string(), holders),
@@ -398,7 +402,8 @@ function wordsOf(issue: z.core.$ZodIssue): string {
     case 'too_big':
       return issue.origin === 'string' ? `is longer than ${String(issue.maximum)} characters` : issue.origin === 'array' ? `has more than ${String(issue.maximum)} entries` : `has to be ${String(issue.maximum)} or less`
     case 'invalid_key':
-      return 'is not a name that can stand here'
+      // Zod's own words begin with "Invalid", ours with "is"
+      return issue.issues.find(({ message }) => message.startsWith('is '))?.message ?? 'is not a name that can stand here'
     default:
       return issue.message
   }
@@ -442,9 +447,12 @@ function checkNames(given: Record<string, unknown>, problem: (path: string[], me
   for (const [id, area] of Object.entries(areas)) {
     if (!isAreaId(id)) problem(['areas', id], 'is not the id of an area: it begins with a small letter and has small letters, digits and "-", at most 63')
     if (!isGroup(area)) continue
-    for (const [name, connection] of Object.entries(isGroup(area.connections) ? area.connections : {})) {
-      const place = isGroup(connection) && isGroup(connection.secret) ? connection.secret : {}
-      for (const service of ['vault', 'aws', 'azure']) if (service in place && !(isGroup(secrets) && service in secrets)) problem(['areas', id, 'connections', name, 'secret', service], `needs "secrets.${service}" beside "areas": where this key service is, and how the Runtime gets in`)
+    const places = [
+      ...Object.entries(isGroup(area.connections) ? area.connections : {}).map(([name, connection]) => ({ path: ['connections', name, 'secret'], place: isGroup(connection) ? connection.secret : null })),
+      ...Object.entries(isGroup(area.events) ? area.events : {}).flatMap(([trigger, event]) => ['secret', 'oldSecret'].map((field) => ({ path: ['events', trigger, field], place: isGroup(event) ? event[field] : null }))),
+    ]
+    for (const { path, place } of places) {
+      for (const service of ['vault', 'aws', 'azure']) if (isGroup(place) && service in place && !(isGroup(secrets) && service in secrets)) problem(['areas', id, ...path, service], `needs "secrets.${service}" beside "areas": where this key service is, and how the Runtime gets in`)
     }
     if (!isGroup(area.roles)) continue
     for (const role of Object.keys(area.roles)) if (!ROLE.test(role)) problem(['areas', id, 'roles', role], 'is not a role: small letters, digits and "-", at most 64')

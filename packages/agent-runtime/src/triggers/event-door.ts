@@ -1,0 +1,92 @@
+/**
+ * Where events of other systems come in. The sender has to show who it is before anything of the event is read: with a signature, or with an
+ * access key of the area. Whoever cannot is told nothing, not even whether there is such a start. The operators of the area are told.
+ */
+import type { Clock, Json } from '../contracts/index.ts'
+import { SecretUnreadable } from '../secrets/index.ts'
+import { addTrouble, getTrigger, type Store } from '../store/index.ts'
+import { checkSignature, keyOfSecret, LEAST_SECRET_BYTES, type SignedEvent } from './signature.ts'
+import type { Starts } from './starts.ts'
+import type { StartResult } from './types.ts'
+
+/** Operators hear of the same thing once in this time: anybody can send what is wrong. */
+const TELL_AGAIN_MS = 60_000
+
+export interface EventFromSender {
+  areaId: string
+  /** `refunds.refund.order-returned` */
+  trigger: string
+  body: Uint8Array
+  proof: ({ kind: 'signature' } & Omit<SignedEvent, 'body'>) | { kind: 'access_key'; keyId: string; /** The sender's name for this event, when it gave one. */ eventId: string | null }
+}
+
+/** `not_proven`: nobody knows whether this sender may send this. */
+export type EventResult = StartResult | { kind: 'not_proven' }
+
+export interface EventDoorOptions {
+  store: Store
+  clock: Pick<Clock, 'now'>
+  starts: Pick<Starts, 'startByEvent' | 'refuseEvent'>
+  /** The secrets that hold for the events of a trigger: one, or two while it is changed. Each rejects with `SecretUnreadable`. */
+  secretsOf(areaId: string, trigger: string): ReadonlyArray<() => Promise<string>>
+}
+
+const WORDS = {
+  no_secret: (trigger: string) => `The settings name no secret for it. Write the place of the one that the sender signs with into "areas.<area>.events.${trigger}.secret".`,
+  short_secret: () => `Its secret has fewer than ${LEAST_SECRET_BYTES} bytes, and could be guessed. Take a longer one, here and at the sender.`,
+  wrong_signature: () => 'The signature is wrong. Perhaps the sender has another secret, something on the way changed the body, or somebody tries.',
+  old_time: () => 'The signature is right, and its time is more than five minutes away from the time of this machine. Perhaps a clock is wrong, the event waited on its way, or somebody sent a copy.',
+  needs_signature: () => 'The event came with an access key, and this start takes a signature. The file of the workflow says so with "proof".',
+  needs_access_key: () => 'The event came with a signature or with nothing, and this start takes an access key. The file of the workflow says so with "proof".',
+}
+type NotProven = keyof typeof WORDS
+
+export class EventDoor {
+  private readonly told = new Map<string, number>()
+
+  constructor(private readonly options: EventDoorOptions) {}
+
+  /** Rejects with `SecretUnreadable` when the key service is away: the sender comes again later. */
+  async take({ areaId, trigger, body, proof }: EventFromSender): Promise<EventResult> {
+    const { store, starts } = this.options
+    const row = await store.inArea(areaId, (tx) => getTrigger(tx, trigger), 'events.look')
+    if (row?.kind !== 'event') return { kind: 'not_proven' }
+    const wrong = row.settings.proof === 'access_key' ? (proof.kind === 'access_key' ? null : 'needs_access_key') : proof.kind === 'signature' ? await this.checkSigned(areaId, trigger, { ...proof, body }) : 'needs_signature'
+    if (wrong) {
+      await this.tell(areaId, trigger, wrong)
+      return { kind: 'not_proven' }
+    }
+    const from = { areaId, trigger, ...(proof.kind === 'signature' ? { id: proof.id, accessKey: null } : { id: proof.eventId, accessKey: proof.keyId }) }
+    let input: Json
+    try {
+      input = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(body)) as Json
+    } catch {
+      return starts.refuseEvent(from, 'no_json', 'The body of the event is not JSON in UTF-8.')
+    }
+    return starts.startByEvent({ ...from, input })
+  }
+
+  private async checkSigned(areaId: string, trigger: string, event: SignedEvent): Promise<NotProven | null> {
+    const places = this.options.secretsOf(areaId, trigger)
+    if (places.length === 0) return 'no_secret'
+    const read = await Promise.allSettled(places.map((place) => place()))
+    const keys = read.flatMap((one) => (one.status === 'fulfilled' ? [keyOfSecret(one.value)] : []))
+    const long = keys.filter((key) => key !== null)
+    const found = checkSignature(event, long, this.options.clock.now())
+    if (found === 'right') return null
+    if (found === 'old') return 'old_time'
+    for (const one of read) if (one.status === 'rejected' && !(one.reason instanceof SecretUnreadable && one.reason.code !== 'away')) throw one.reason
+    // That a secret cannot be read, the operators know from whoever reads it
+    return long.length < keys.length ? 'short_secret' : 'wrong_signature'
+  }
+
+  private async tell(areaId: string, trigger: string, reason: NotProven): Promise<void> {
+    const { store, clock } = this.options
+    const at = clock.now()
+    const key = JSON.stringify([areaId, trigger, reason])
+    const last = this.told.get(key)
+    if (last !== undefined && at.getTime() - last < TELL_AGAIN_MS) return
+    this.told.set(key, at.getTime())
+    await store.inArea(areaId, (tx) => addTrouble(tx, { code: 'event.refused', about: { trigger, reason }, message: `An event for "${trigger}" was refused. ${WORDS[reason](trigger)}`, at }), 'events.tell')
+  }
+}

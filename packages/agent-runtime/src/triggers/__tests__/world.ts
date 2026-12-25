@@ -8,7 +8,7 @@ import { type TestKey, testKey, testRelease } from '../../releases/testing/index
 import { addAccessKey, type AreaTx, getRun, listRuns, listTroubles, moveRun, type RunRow, type RunState } from '../../store/index.ts'
 import { createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { ManualClock } from '../../testing/manual-clock.ts'
-import { StartKeeper, Starts, type StartRequest, type StartResult } from '../index.ts'
+import { EventDoor, type EventFromSender, type EventResult, keyOfSecret, signatureOf, StartKeeper, Starts, type StartRequest, type StartResult } from '../index.ts'
 import { packageOf, workflow } from '../testing/index.ts'
 
 export { workflow } from '../testing/index.ts'
@@ -19,6 +19,7 @@ const KEYS = { current: 'test', keys: new Map([['test', new Uint8Array(32).fill(
 export interface TestProgram {
   starts: Starts
   keeper: StartKeeper
+  eventDoor: EventDoor
   /** The runs of the area that its engine got, in their order. */
   given: RunStart[]
   /** Those of other areas: a program looks after all of them. */
@@ -29,6 +30,11 @@ export interface TestProgram {
   /** The engine takes nothing while this is true. */
   isAway: boolean
 }
+
+/** The start of `returns` by an event, and what its sender signs with. */
+export const SHOP = 'orders.returns.shop'
+export const SECRET = 'whsec_bWFkZSB1cCBmb3IgdGhlc2UgdGVzdHMgb25seQ=='
+export const BY_SHOP = '- { id: by-hand, kind: manual }\n  - { id: shop, kind: event, proof: signature }'
 
 export class StartsWorld {
   private constructor(
@@ -59,6 +65,8 @@ export class TestArea {
   readonly releases: StoredReleases
   readonly program: TestProgram
   policy: ContentPolicy = DEFAULT_CONTENT_POLICY
+  /** By the trigger: what the settings of the area name. */
+  readonly secrets = new Map<string, Array<() => Promise<string>>>([[SHOP, [() => Promise.resolve(SECRET)]]])
   private versions = 0
 
   constructor(
@@ -99,7 +107,9 @@ export class TestArea {
       cancel: ({ runId, reason }) => this.inArea((tx) => moveRun(tx, runId, { from: ['queued'], to: 'canceled', at: clock.now(), error: { code: 'canceled', message: reason } })),
     })
     const content = createContentChecks({ values: storedHiddenValues({ store, keys: KEYS }), policyOf: () => this.policy })
-    return Object.assign(program, { keeper, starts: new Starts({ store, releases, content, clock, onReady: (start) => keeper.give(start), onWaits: () => keeper.wake() }) })
+    const starts = new Starts({ store, releases, content, clock, onReady: (start) => keeper.give(start), onWaits: () => keeper.wake() })
+    const eventDoor = new EventDoor({ store, clock, starts, secretsOf: (_, trigger) => this.secrets.get(trigger) ?? [] })
+    return Object.assign(program, { keeper, starts, eventDoor })
   }
 
   /** Installs and activates a package of these files. Without a workflow of its own, it has `returns`. */
@@ -126,6 +136,17 @@ export class TestArea {
     const result = await this.start(input, more, program)
     if (result.kind === 'refused' || !result.isNew) throw new Error(`Nothing was started: ${JSON.stringify(result)}`)
     return result.runId
+  }
+
+  /** An event as the shop sends and signs it now. `change` is what somebody on the way does to it. */
+  signed(value: unknown, { id = `evt-${crypto.randomUUID()}`, secret = SECRET, at = this.clock.now() }: { id?: string; secret?: string; at?: Date } = {}): EventFromSender {
+    const body = value instanceof Uint8Array ? value : new TextEncoder().encode(typeof value === 'string' ? value : JSON.stringify(value))
+    const timestamp = String(Math.floor(at.getTime() / 1000))
+    return { areaId: this.id, trigger: SHOP, body, proof: { kind: 'signature', id, timestamp, signature: signatureOf(keyOfSecret(secret)!, { id, timestamp, body }) } }
+  }
+
+  event(from: EventFromSender, program: TestProgram = this.program): Promise<EventResult> {
+    return program.eventDoor.take(from)
   }
 
   inArea<T>(work: (tx: AreaTx) => Promise<T>): Promise<T> {

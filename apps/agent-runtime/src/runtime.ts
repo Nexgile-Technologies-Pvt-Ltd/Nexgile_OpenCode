@@ -11,7 +11,7 @@ import type { CheckOptions, StoredRunRecord } from '@nexgile/agent-runtime/recor
 import type { StoredReleases } from '@nexgile/agent-runtime/releases'
 import type { AreaSecrets } from '@nexgile/agent-runtime/secrets'
 import type { StopSwitches, StoredStops } from '@nexgile/agent-runtime/stops'
-import type { Starts } from '@nexgile/agent-runtime/triggers'
+import type { EventDoor, Starts } from '@nexgile/agent-runtime/triggers'
 import type { Store } from '@nexgile/agent-runtime/store'
 import type { StudioLink } from '@nexgile/agent-runtime/studio-link'
 import type { Workflows } from './interpreter-part.ts'
@@ -56,6 +56,8 @@ export interface Runtime {
   readonly models: ModelClient
   /** The only way in which a run begins, unless a step of another run starts it. */
   readonly starts: Starts
+  /** Where events of other systems show who sent them, and start runs. */
+  readonly eventDoor: EventDoor
   /** What reaches the runs of workflows from outside: events, and the end by a person. */
   readonly workflows: Workflows
   /** The connection with Nexgile Studio. Null: the settings name none. */

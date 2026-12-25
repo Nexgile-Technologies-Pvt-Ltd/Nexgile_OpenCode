@@ -140,10 +140,9 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 
 - **Who:** A1, A4
 - **Holds it back:** Each agent has a budget and a highest number of calls, asked before each call with the most that this call can cost. A workflow has a deadline.
-- **Tested by:** [step](../../packages/agent-runtime/src/agent-step/__tests__/run-agent-step.test.ts) "a budget of 0.10 dollars is not passed when the highest cost is true"; [step](../../packages/agent-runtime/src/agent-step/__tests__/run-agent-step.test.ts) "a model that calls tools without end stops with too_many_calls, by either number"; [attack](../../packages/agent-runtime/security/orders.integration.ts) "O6 orders without end: a server that always wants one more call is given up, and the budget is not passed"
-- **Left:** The budget is for one step. Who can start many cases costs the company that many budgets, up to the limits of the triggers.
+- **Tested by:** [step](../../packages/agent-runtime/src/agent-step/__tests__/run-agent-step.test.ts) "a budget of 0.10 dollars is not passed when the highest cost is true"; [step](../../packages/agent-runtime/src/agent-step/__tests__/run-agent-step.test.ts) "a model that calls tools without end stops with too_many_calls, by either number"; [attack](../../packages/agent-runtime/security/orders.integration.ts) "O6 orders without end: a server that always wants one more call is given up, and the budget is not passed"; [line](../../packages/agent-runtime/src/triggers/__tests__/line.integration.ts) "a limit of starts in an hour: the next one begins when the first is an hour old"
+- **Left:** The budget is for one step. Who can start many cases costs the company that many budgets, up to the limits of the triggers. A start without `limit` has none.
 - **Owner:** RTM-4, RTM-7
-- **Not there yet:** the limits of triggers for one hour (RTM-7)
 
 ### Limits and approvals
 
@@ -322,20 +321,18 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 #### E1. A forged event starts a run or lets one go on
 
 - **Who:** A1, A3
-- **Holds it back:** Inside of the Runtime a signal is only a call to look: the interpreter asks the database whether the approval was given, whoever sent the signal.
-- **Tested by:** [runs](../../packages/agent-runtime/src/runs/__tests__/runs.integration.ts) "a signal that nobody of the inbox has sent allows nothing"; [runs](../../packages/agent-runtime/src/runs/__tests__/runs.integration.ts) "go to every run that waits for this key, once, and to no other; a key may be long"; [attack](../../packages/agent-runtime/security/rights.integration.ts) "E1 a forged signal says that a person said yes: the run asks the database, and goes on waiting"
-- **Left:** Who has the access key of an event can send events until the key is revoked.
+- **Holds it back:** Inside of the Runtime a signal is only a call to look: the interpreter asks the database whether the approval was given, whoever sent the signal. An event from outside shows who sent it before anything in it is read: with a signature over its id, its time and its bytes, or with an access key of the area. Whoever cannot gets one and the same answer.
+- **Tested by:** [runs](../../packages/agent-runtime/src/runs/__tests__/runs.integration.ts) "a signal that nobody of the inbox has sent allows nothing"; [runs](../../packages/agent-runtime/src/runs/__tests__/runs.integration.ts) "go to every run that waits for this key, once, and to no other; a key may be long"; [attack](../../packages/agent-runtime/security/rights.integration.ts) "E1 a forged signal says that a person said yes: the run asks the database, and goes on waiting"; [events](../../packages/agent-runtime/src/triggers/__tests__/events.integration.ts) "a wrong signature, an old time, a changed body and an unknown address all get the same answer and start nothing"; [signature](../../packages/agent-runtime/src/triggers/__tests__/signature.test.ts) "nobody can move the border between the time and the body"
+- **Left:** Who has the access key or the secret of an event can send events until it is revoked or changed.
 - **Owner:** RTM-3, RTM-7
-- **Not there yet:** the routes for events from outside and their proof (RTM-7)
 
 #### E2. The same event again, or a very old one
 
 - **Who:** A1, A3
-- **Holds it back:** An event has an id, and the case has a key: the same work is one case.
-- **Tested by:** [tables](../../packages/agent-runtime/src/store/__tests__/tables.integration.ts) "the same key twice, also at the same moment, is one event"
-- **Left:** To be written with RTM-7.
+- **Holds it back:** An event has an id, and the case has a key: the same work is one case. A signature holds for five minutes.
+- **Tested by:** [tables](../../packages/agent-runtime/src/store/__tests__/tables.integration.ts) "the same key twice, also at the same moment, is one event"; [events](../../packages/agent-runtime/src/triggers/__tests__/events.integration.ts) "that comes 100 times at once, at two programs, starts one run, and each time gives its id"; [events](../../packages/agent-runtime/src/triggers/__tests__/events.integration.ts) "is known by its id, also when the sender signs it anew and changes something in it"
+- **Left:** The id of an event is known for 30 days, and the key of a case as long as the workflow says. After that, a sender that signs the same work anew starts it again.
 - **Owner:** RTM-7
-- **Not there yet:** the store of events from outside (RTM-7)
 
 ### Secrets and personal data
 
@@ -426,10 +423,10 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 #### D3. A flood of cases or events
 
 - **Who:** A1, A2
-- **Holds it back:** A package says for each trigger how many runs may be at work at once, and how many may begin in an hour.
-- **Tested by:** [attack](../../packages/agent-runtime/security/sizes.integration.ts) "D3 a flood of forged signals to a run that waits: nothing is paid, others work meanwhile, and the true answer is heard"
-- **Not there yet:** the limits of triggers (RTM-7), measured numbers for one Runtime (SHP-5)
-- **Left:** To be written with RTM-7 and SHP-5.
+- **Holds it back:** A package says for each trigger how many runs may be at work at once, and how many may begin in an hour. What is above it waits in line, and nothing of it is lost.
+- **Tested by:** [line](../../packages/agent-runtime/src/triggers/__tests__/line.integration.ts) "lets as many in, the oldest first, and the next one when a run is over"; [events](../../packages/agent-runtime/src/triggers/__tests__/events.integration.ts) "above its limit, events wait in line and all are taken"; [attack](../../packages/agent-runtime/security/sizes.integration.ts) "D3 a flood of forged signals to a run that waits: nothing is paid, others work meanwhile, and the true answer is heard"
+- **Not there yet:** measured numbers for one Runtime (SHP-5)
+- **Left:** A start without `limit` lets in what comes. An event without a right proof costs the reading of at most 1 MB.
 - **Owner:** RTM-7, SHP-5
 
 #### D4. The stop does not work when it is needed

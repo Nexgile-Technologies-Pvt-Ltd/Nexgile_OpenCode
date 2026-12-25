@@ -13,7 +13,7 @@ import { vaultService } from './vault.ts'
 
 export { AreaSecrets, FRESH_MS, HOLDS_MS, type AreaSecretsDeps, type ReadSecret, type ServiceName } from './area-secrets.ts'
 export { localSecrets, SecretMissing, withoutSecrets, type SecretSource } from './local.ts'
-export { keyPlace, referenceOf, SECRET_PLACES, secretPlace, secretServicesSettings, type KeyPlace, type OuterSource, type SecretPlace, type SecretServicesSettings } from './places.ts'
+export { keyPlace, OUTER_PLACES, referenceOf, SECRET_PLACES, secretPlace, secretServicesSettings, type KeyPlace, type OuterSource, type SecretPlace, type SecretServicesSettings } from './places.ts'
 export type { KeyService } from './service.ts'
 export { openSecret, sealSecret, type SealedPlace, type SealedSecret } from './stored.ts'
 export { MOST_BYTES, SecretUnreadable, type UnreadableCode } from './unreadable.ts'

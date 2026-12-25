@@ -40,6 +40,8 @@ areas:
 - A line break at the end of a value is a common mistake with files. It is cut, and the operators of the area are told.
 - A stored secret opens only under its name and in its area. Somebody who copies its bytes to another row of the database gets nothing. When a key of `encryptionKeys` is replaced, the older one has to stay in the settings until each secret is stored again.
 
+The secrets with which other systems sign their events lie in the same places, but not in the database ([starts.md](starts.md#with-a-signature)).
+
 ## How the Runtime gets into a key service
 
 | Service | `access` |

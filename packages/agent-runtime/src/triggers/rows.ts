@@ -11,7 +11,10 @@ export const nameInFile = ({ id }: Pick<TriggerRow, 'id'>): string => id.slice(i
 
 function settingsOf(trigger: Trigger): JsonObject {
   const { at_once: atOnce, per_hour: perHour } = trigger.limit ?? {}
-  return { ...(atOnce !== undefined && { atOnce }), ...(perHour !== undefined && { perHour }) }
+  return {
+    ...(trigger.title !== undefined && { title: trigger.title }), ...(atOnce !== undefined && { atOnce }), ...(perHour !== undefined && { perHour }),
+    ...(trigger.kind === 'event' && { proof: trigger.proof }),
+  }
 }
 
 export function limitOf({ settings }: Pick<TriggerRow, 'settings'>): LineLimit {
