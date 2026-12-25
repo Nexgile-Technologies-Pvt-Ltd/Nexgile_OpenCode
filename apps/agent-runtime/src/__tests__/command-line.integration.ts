@@ -153,7 +153,7 @@ test('stop, stops and stops lift', async () => {
   const list = await call(auditor, 'stops')
   expect(list.error).toBe('2 in Finance.\n')
   expect(list.out).toMatch(new RegExp(`^${stopped.out.trim()}  pause  run ${open} +\\S+Z  0 runs waiting  operator of finance  Look at this one\n\\S{36}  pause  tool book-refund `))
-  expect(await call(operator, 'stop', 'tool', 'book-refund', '--end', '--reason', 'x')).toMatchObject({ exit: 1, error: 'A tool cannot be ended, only paused. To end runs, name the run, the workflow, the agent or the whole area.\n' })
+  expect(await call(operator, 'stop', 'tool', 'book-refund', '--end', '--reason', 'x')).toMatchObject({ exit: 1, error: 'A tool cannot be ended, only paused. To end runs, name the run, the workflow, the agent, the release or the whole area.\n' })
   expect(await call(operator, 'stop', 'run', done, '--reason', 'x')).toEqual({ exit: 1, out: '', error: 'This run is over already.\n' })
   expect(await call(operator, 'stops', 'lift', stopped.out.trim(), '--reason', 'All is well')).toMatchObject({ exit: 0, out: '' })
   expect(await call(operator, 'stops', 'lift', stopped.out.trim(), '--reason', 'All is well')).toEqual({ exit: 1, out: '', error: 'This stop is over already.\n' })
