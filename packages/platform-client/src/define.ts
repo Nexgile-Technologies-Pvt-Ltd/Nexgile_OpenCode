@@ -96,6 +96,11 @@ export interface RouteDef<P = unknown, Q = unknown, B = unknown, R = unknown> {
   /** Streamed raw body instead of JSON (no `body` schema): allowed content types and the time limit that replaces the 30 s default. */
   rawBody?: { contentTypes: readonly string[]; timeoutSeconds: number }
   /**
+   * The time limit that replaces the 30 s default where an answer can take longer: the route starts a workspace that
+   * sleeps. The client waits 5 s more than that. At most 110: a connection that is silent for 120 s is closed.
+   */
+  answerSeconds?: number
+  /**
    * `'any'`: every origin may call it from a browser. Answers carry `Access-Control-Allow-Origin: *` without
    * credentials, and the preflight answers any origin. Only for `auth: 'public'` routes, which read no cookie (the
    * OAuth protocol endpoints and discovery documents of HND-06, which browser-based MCP clients call). Other routes

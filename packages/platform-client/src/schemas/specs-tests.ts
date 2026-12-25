@@ -1603,6 +1603,7 @@ export const SPECS_TESTS_ROUTES = {
     response: TestAccountsFileAnswer,
     auth: 'session',
     scope: 'org',
+    answerSeconds: 110,
   }),
   'specs.testAccounts.approve': defineRoute({
     id: 'specs.testAccounts.approve',
@@ -1613,6 +1614,7 @@ export const SPECS_TESTS_ROUTES = {
     response: TestAccountsAnswer,
     auth: 'session',
     scope: 'org',
+    answerSeconds: 110,
   }),
   'specs.testAccounts.revoke': defineRoute({
     id: 'specs.testAccounts.revoke',

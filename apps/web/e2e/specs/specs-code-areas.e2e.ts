@@ -112,12 +112,16 @@ test('a repository with more files than there is room for: the numbers, the prop
   await path.fill(` ./${claims}/ `)
   await path.press('Enter')
   await expect(card(page)).toContainText('This folder is on the list already.')
+  // no folder of any repository: refused where it is typed
+  await path.fill('../etc')
+  await path.press('Enter')
+  await expect(card(page)).toContainText('Enter a folder of the repository, such as src/billing.')
+  await expect(row(page, '../etc')).toHaveCount(0)
   consoleGuard.allow(/code-areas/)
   const save = card(page).locator('[data-code-areas-save]')
   const problem = card(page).locator('[data-specs-problem]')
   for (const [typed, said] of [
     ['systems/Claims', 'Nothing was saved: the default branch has no folder systems/Claims. Names are case-sensitive.'],
-    ['../etc', 'Enter a folder of the repository, such as src/billing.'],
     ['node_modules/left-pad', 'Nothing was saved: files in node_modules/left-pad are never read, so it cannot come first.'],
   ] as const) {
     await path.fill(typed)

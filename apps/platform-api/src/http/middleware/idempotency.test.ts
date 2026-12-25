@@ -77,6 +77,7 @@ describe('helpers', () => {
     expect(takeoverSeconds(IDEMPOTENCY_ROUTES['items.create'], 30_000)).toBe(IDEMPOTENCY_TAKEOVER_SECONDS)
     expect(takeoverSeconds(IDEMPOTENCY_ROUTES['items.create'], 120_000)).toBe(125)
     expect(takeoverSeconds({ ...IDEMPOTENCY_ROUTES['items.create'], rawBody: { contentTypes: ['application/zip'], timeoutSeconds: 600 } }, 30_000)).toBe(605)
+    expect(takeoverSeconds({ ...IDEMPOTENCY_ROUTES['items.create'], answerSeconds: 110 }, 30_000)).toBe(115)
   })
 
   test('every SQL statement on idempotency_keys names principal_key, except the marked cleanup', () => {

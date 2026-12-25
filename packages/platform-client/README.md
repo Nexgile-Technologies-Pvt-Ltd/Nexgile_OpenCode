@@ -44,7 +44,7 @@ for await (const member of paginate(client, 'orgs.members.list', { params: { org
   `csrf_invalid` the client reads a fresh token from `me.get` once and retries once; a second 403 is thrown.
 - **Token mode** (`{ type: 'token', token }`, tools and the desktop app): `Authorization: Bearer …` and
   `credentials: 'omit'`, never cookies. `token` may be a function, called for each attempt.
-- **Timeouts:** `timeoutMs` per attempt (default 15 s) gives `timeout`; a caller's `signal` rejects with its reason.
+- **Timeouts:** `timeoutMs` per attempt (default 15 s; longer for a route with `answerSeconds`) gives `timeout`; a caller's `signal` rejects with its reason.
 - **Retries:** a `GET` is retried at most twice on a network error, 502, 503 or 504 (200 ms, then 1 s, ±25% jitter).
   An unsafe request is retried only with an `idempotencyKey`, which is sent as `Idempotency-Key` and reused on each
   retry; such a request also waits out a 409 `idempotency_in_progress` (its `Retry-After`, at most 5 s).

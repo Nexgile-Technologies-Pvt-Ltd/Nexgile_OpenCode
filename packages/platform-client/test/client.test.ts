@@ -317,6 +317,20 @@ describe('timeouts and aborts', () => {
     expect(g.calls).toHaveLength(1)
   })
 
+  test('a route that may answer later than usual is waited for longer: it starts a workspace that sleeps', async () => {
+    const usual = TEST_ROUTES['things.get']
+    // Like the real fetch: gives up when the signal says so.
+    const slow = (call: RecordedCall) =>
+      new Promise<Response>((done, reject) => {
+        const late = setTimeout(() => done(Response.json(THING)), 200)
+        call.signal?.addEventListener('abort', () => (clearTimeout(late), reject(call.signal?.reason)), { once: true })
+      })
+    const params = { orgId: ORG, thingId: 't' }
+    expect((await failure(client(slow, { timeoutMs: 50 }).c.call('things.get', { params }))).code).toBe('timeout')
+    const patient = client(slow, { timeoutMs: 50, routes: { ...TEST_ROUTES, 'things.get': { ...usual, answerSeconds: 5 } } })
+    expect(await patient.c.call('things.get', { params })).toEqual(THING)
+  })
+
   test("a caller's signal aborts with its reason and is not retried", async () => {
     const { c, calls } = client(() => 'hang')
     const ac = new AbortController()

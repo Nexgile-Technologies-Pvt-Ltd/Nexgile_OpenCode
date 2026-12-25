@@ -314,6 +314,6 @@ export function keyScope(route: AnyRouteDef, params: unknown): string {
 
 /** The takeover time of a route: 60 s, or its own time limit plus 5 s when that is longer. */
 export function takeoverSeconds(route: AnyRouteDef, requestTimeoutMs: number): number {
-  const limitSeconds = route.rawBody ? route.rawBody.timeoutSeconds : Math.ceil(requestTimeoutMs / 1000)
+  const limitSeconds = route.rawBody?.timeoutSeconds ?? route.answerSeconds ?? Math.ceil(requestTimeoutMs / 1000)
   return Math.max(IDEMPOTENCY_TAKEOVER_SECONDS, limitSeconds + 5)
 }

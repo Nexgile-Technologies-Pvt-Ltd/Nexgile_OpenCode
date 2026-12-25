@@ -493,6 +493,25 @@ describe('request timeout', () => {
     expect(t.logs().some((l) => l.event === 'request_timeout' && l.route === 'things.create')).toBe(true)
   })
 
+  test('a route with answerSeconds: 2 is not cut at 200 ms, and more than 110 s is refused at the start', async () => {
+    const wakes = (answerSeconds: number) =>
+      buildTestApp({
+        config: { requestTimeoutMs: 200 },
+        routes: { 'things.create': { ...thingsCreate, answerSeconds } },
+        handlers: {
+          'things.create': publicHandler({
+            handle: async () => {
+              await Bun.sleep(500)
+              return { ok: true, name: 'awake' }
+            },
+          }),
+        },
+      })
+    const res = await wakes(2).request('/api/v1/things', { method: 'POST', body: '{"name":"a"}', headers: { 'Content-Type': 'application/json' } })
+    expect(res.status).toBe(201)
+    expect(() => wakes(111)).toThrow('answerSeconds must be a whole number from 1 to 110')
+  })
+
   test('a rawBody route with timeoutSeconds: 2 is not cut at 200 ms', async () => {
     const upload = defineRoute({
       id: 'things.upload',

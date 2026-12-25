@@ -324,6 +324,9 @@ export function validateRoute(id: string, route: AnyRouteDef, handler: AnyHandle
       throw new RouteBindingError(id, 'rawBody.timeoutSeconds must be a whole number from 1 to 3600')
     }
   }
+  if (route.answerSeconds !== undefined && (!Number.isInteger(route.answerSeconds) || route.answerSeconds < 1 || route.answerSeconds > 110)) {
+    throw new RouteBindingError(id, 'answerSeconds must be a whole number from 1 to 110')
+  }
   if (route.cors !== undefined) {
     if (route.cors !== 'any') throw new RouteBindingError(id, "cors must be 'any' when it is set")
     // A route every origin may call must not act on the caller's cookie: only public routes read none.
@@ -1071,7 +1074,8 @@ export function bindRoutes(app: Hono<AppEnv>, routes: RouteTable, handlers: Reco
     const redirectOrigins = responseKind(route) === 'redirect' ? redirectOriginSet(config, id, handler) : new Set<string>()
     const deprecation = route.deprecated ? deprecationHeaders(route.deprecated) : null
     const limit = routeBodyLimit(route, config)
-    const timeoutMs = route.rawBody ? route.rawBody.timeoutSeconds * 1000 : config.requestTimeoutMs
+    const ownLimit = route.rawBody?.timeoutSeconds ?? route.answerSeconds
+    const timeoutMs = ownLimit ? ownLimit * 1000 : config.requestTimeoutMs
 
     app.on(
       route.method,

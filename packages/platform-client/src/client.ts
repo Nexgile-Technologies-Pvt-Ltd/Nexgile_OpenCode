@@ -9,8 +9,8 @@
  *   on 403 `csrf_invalid` one refresh of the token through `me.get` (`GET /api/v1/me`, PLT-03's `csrfToken` field)
  *   and one retry. Token mode (`{ type: 'token' }`): `Authorization: Bearer …` and `credentials: 'omit'`, so no
  *   cookie is ever sent with a token, and no token is ever sent in cookie mode.
- * - Every attempt has a timeout (`timeoutMs`, 15 s by default) and throws `timeout`; a caller's `signal` aborts the
- *   call with the signal's reason.
+ * - Every attempt has a timeout (`timeoutMs`, 15 s by default, more for a route that says so) and throws `timeout`; a
+ *   caller's `signal` aborts the call with the signal's reason.
  * - `GET` is retried at most twice on network errors and 502, 503 and 504 (about 200 ms, then 1 s, with jitter;
  *   `retry: false` makes one attempt).
  *   `POST`, `PUT`, `PATCH` and `DELETE` are retried only with an `idempotencyKey`, sent as `Idempotency-Key` on every
@@ -469,8 +469,8 @@ export function createClient<T extends RouteTable = Routes>(options: ClientOptio
     const url = `${base}${buildPath(route, given.params)}${queryString(id, given.query)}`
     const hasBody = route.body !== undefined && given.body !== undefined
     const bodyText: string | Uint8Array<ArrayBuffer> | undefined = opts.rawBody ? ('bytes' in opts.rawBody ? (opts.rawBody.bytes as Uint8Array<ArrayBuffer>) : opts.rawBody.text) : hasBody ? JSON.stringify(given.body) : undefined
-    // A raw body may take as long as its route allows to send (a 10 MB skill tar: 60 s)
-    const limitMs = route.rawBody ? Math.max(timeoutMs, route.rawBody.timeoutSeconds * 1000) : timeoutMs
+    // A raw body may take as long as its route allows to send (a 10 MB skill tar: 60 s), and an answer that long to come
+    const limitMs = Math.max(timeoutMs, (route.rawBody?.timeoutSeconds ?? 0) * 1000, route.answerSeconds ? (route.answerSeconds + 5) * 1000 : 0)
     const unsafe = UNSAFE_METHODS.includes(route.method)
     const retryable = opts.retry !== false && (!unsafe || key !== undefined)
     const credentials: NonNullable<RequestInit['credentials']> = options.auth.type === 'cookie' ? 'include' : 'omit'
