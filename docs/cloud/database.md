@@ -5,9 +5,8 @@ the data access layer, the job queue, the shared rate-limit store, the audit wri
 `apps/platform-api` uses it. Runners and clients never connect to the database.
 
 Queries go through Bun's built-in `SQL` client. LISTEN uses one connection per process from the `postgres` package
-(3.4.7, Unlicense), because Bun's `SQL` only delivers notifications from Bun 1.4.0 and the CI pin is 1.3.10. When the
-pin reaches 1.4.0, `packages/db/src/listen.ts` switches to `sql.listen` and the package goes. The `Db` interface stays
-the same.
+(3.4.7, Unlicense), chosen when Bun's `SQL` had no LISTEN (it has one from Bun 1.4.0). A switch to `sql.listen` would
+change `packages/db/src/listen.ts` alone: the `Db` interface stays the same.
 
 ## Local database
 
@@ -1125,6 +1124,13 @@ The base tables:
   version), and whether it is left out; the freeze writes the names, the numbers and whether the project published then, and
   such a row stays when the project leaves or is deleted (`project_id` is set to null). `programme_weeks` are the pages about a
   week with the numbers they were written from; a partial unique index lets one of a programme wait to be sent. Expand only.
+- `0263_controls.sql` (SCP-7, [../specs/controls.md](../specs/controls.md)) adds four tables on the tenant convention.
+  `demand_list_projects`: which projects use a list of controls that belongs to the organisation (such a list is in the
+  organisation's knowledge project). `control_proofs`: the proofs a person added to a control, each good until a day.
+  `control_states` and `control_follows`: the state each control was last seen in and when it was looked at, to know since
+  when it is so and to tell its owner; the state itself is worked out when it is read. `demand_lists` gets the address and
+  the date of the official text, `demands` a title, `demand_answers` who gave the state and when, and since when the words
+  have to be looked at again. `spec_attachments` takes a proof as its target. Expand only.
 - `0264_recovery_work.sql` (RPO-7, [../specs/recovery-runs.md](../specs/recovery-runs.md)) adds two tables on the tenant convention
   for the work on a long recovery run. `recovery_jobs`: each answer of the agent that worked on an area or looked for features to put
   together, with its limit, its cost and the time until which somebody holds it. `recovery_documents`: the documents that the areas
@@ -1555,7 +1561,7 @@ await db.withOrg(orgId, async (tx) => {
 - The only way to run SQL is the tagged template. Every interpolated value is a bound parameter. No exported function
   takes SQL text, and `tx.sql('select …')` throws.
 - Bun's helper form works for rows, update sets and lists: ``tx.sql`insert into t ${tx.sql(rows)}` `` and
-  ``tx.sql`… where id in ${tx.sql(ids)}` ``. On Bun 1.3.10 a JavaScript array passed as a plain value fails. Use the
+  ``tx.sql`… where id in ${tx.sql(ids)}` ``. A JavaScript array passed as a plain value fails. Use the
   `in ${tx.sql(list)}` form. Objects go in as `${obj}::jsonb`.
 - `tx.fragment` is the same tagged template without running it: a condition to interpolate into another query of
   the transaction (``const visible = tx.fragment`exists (… where w.user_id = ${userId})` `` then
@@ -1798,16 +1804,30 @@ It reconnects on its own and calls `onListen` after every subscription. Notifica
 not keep one for a session that is not listening. Re-read the database in `onListen`, and keep polling as the path
 that guarantees delivery (PLT-07, PLT-12). Channels match `^[a-z][a-z0-9_]{0,62}$`.
 
-Channels in use: `session_revoked` (PLT-03; payload `{ "session_id", "user_id", "reason" }`, sent by every session
-revocation when it commits; PLT-08 closes that session's gateway connections) and `org_key_rotated` (PLT-09; payload
-the organisation id, sent by `keys.ts rotate-org`; every instance drops that organisation's cached data keys, and a
-reconnect of the listener drops them all), and `workspace_state` (PLT-07; payload `{ "org_id", "workspace_id",
-"state" }`, sent by every workspace state change when it commits; PLT-08 and the web app's live state listen to it),
-`workspace_access` (PLT-07; payload `{ "org_id", "workspace_id", "user_id", "role" }`, `role` null when the access
-was removed, sent by every access change and owner transfer; PLT-08 re-checks or closes that person's connections),
-and `membership_changed` (PLT-08; payload `{ "org_id", "user_id" }`, sent by PLT-04's member removal, role change and
-owner transfer, and with `user_id` null by the organisation's deletion; PLT-08 re-checks that person's connections, or
-closes every connection of the organisation).
+A listening connection asks nothing, so it would not notice that the server vanished without closing it (see
+[Timeouts and outages](#timeouts-and-outages)). It is therefore asked every 15 s; with no answer within 5 s a new
+connection subscribes to every channel again (`packages/db/src/listen.ts`), so an instance misses notifications for
+20 s at most, and `onListen` tells the caller to read again.
+
+Channels in use:
+
+| Channel | Payload | Sent by | Heard by |
+|---|---|---|---|
+| `session_revoked` (PLT-03) | `{ "session_id", "user_id", "reason" }` | every session revocation | PLT-08 closes that session's gateway connections |
+| `oauth_grant_revoked` | the grant's id | a trigger on every revoked OAuth grant (migration `0077_gateway_token.sql`) | the gateway closes the connections of that grant |
+| `org_key_rotated` (PLT-09) | the organisation's id | `keys.ts rotate-org` | every instance drops that organisation's cached data keys; a reconnect of the listener drops them all |
+| `workspace_state` (PLT-07) | `{ "org_id", "workspace_id", "state" }` | every workspace state change | PLT-08 and the web app's live state |
+| `workspace_access` (PLT-07) | `{ "org_id", "workspace_id", "user_id", "role" }`, `role` null when the access was removed | every access change and owner transfer | PLT-08 re-checks or closes that person's connections |
+| `membership_changed` (PLT-08) | `{ "org_id", "user_id" }`; `user_id` null for the whole organisation, with `reason` `org_suspended` when an operator suspended it | PLT-04's member removal, role change and owner transfer; the organisation's deletion or suspension | PLT-08 re-checks that person's connections, or closes every connection of the organisation |
+| `feature_flags` | the flag's key | every change of a flag | every instance reads its flags again |
+| `notifications` | `<userId>:<notificationId>` | every notification of the app | the person's open pages |
+| `spec_activity` | `<projectId>:<entryId>` | every entry of a project's activity | the project's open pages |
+| `spec_collab` | the document and the id of its last stored edit | co-editing: every edit | the instances that have the document open; each also reads every 5 s |
+| `spec_collab_awareness` | the document, the sending instance and the update, under 6 KB | co-editing: carets | the same |
+| `spec_collab_rights` | the project's id, or `org:<orgId>` | every change of who may read or write | every instance checks its open documents |
+| `agent_chat` | `<chatId>:<messageId>:<seq>` | every change of an agent's answer | the chat's open pages |
+| `relay_orders` | the relay's id | a request that goes on to a customer's Git server | the instance the relay asks for work; it also looks every second or so |
+| `relay_answers` | the order's id | the relay's answer | the instance that waits for it; it also looks by itself |
 
 ## Timeouts and outages
 
@@ -1825,7 +1845,7 @@ closes every connection of the organisation).
 - A server that vanishes (its machine is gone, a standby took over) closes nothing: its connections stay open and
   silent, and Linux gives them up only after about 15 minutes. So a question that has no answer 5 s after its statement
   timeout (20 s in all) ends as `DbUnavailableError`, and the whole pool is replaced: `db_pool_replaced` with `pool`
-  `app`, `system` or `ping`. Transactions of the old pool that still get answers have 15 s to end
+  `app`, `system` or `ping` (`listen` for the listening connection). Transactions of the old pool that still get answers have 15 s to end
   (`packages/db/src/pool.ts`).
 - `/readyz` checks `database` with `select 1` on a connection of its own, within 2 s. It answers 503 with
   `"database": "failed"` or `"timeout"` within 3 s of an outage, and 200 again within 5 s of recovery.
@@ -1839,13 +1859,6 @@ connection. PostgreSQL's `max_connections` must cover every instance, the migrat
 - Plain `bun test` never needs a database. platform-api's unit tests use the fake `Db` of
   `apps/platform-api/test/helpers/fake-db.ts`: `ping` resolves, and every other method throws
   `fake Db: not available in unit tests`.
-- `0263_controls.sql` (SCP-7, [../specs/controls.md](../specs/controls.md)) adds four tables on the tenant convention.
-  `demand_list_projects`: which projects use a list of controls that belongs to the organisation (such a list is in the
-  organisation's knowledge project). `control_proofs`: the proofs a person added to a control, each good until a day.
-  `control_states` and `control_follows`: the state each control was last seen in and when it was looked at, to know since
-  when it is so and to tell its owner; the state itself is worked out when it is read. `demand_lists` gets the address and
-  the date of the official text, `demands` a title, `demand_answers` who gave the state and when, and since when the words
-  have to be looked at again. `spec_attachments` takes a proof as its target. Expand only.
 - Database tests are `*.integration.ts` files under the folders of `PLATFORM_TEST_FOLDERS` in
   `scripts/run-platform-integration-tests.ts` (`packages/db`, `apps/platform-api`). Run them with:
 

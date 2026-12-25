@@ -1,8 +1,8 @@
-/** LISTEN/NOTIFY between two Db clients on Bun 1.3.10, including a reconnect after the listener is killed. */
+/** LISTEN/NOTIFY between two Db clients, including a reconnect after the listener is killed or its server vanished. */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { createDb } from '../src/connect.ts'
 import type { Db } from '../src/db.ts'
-import { ORG_A, twoOrgFixture } from '../src/testing.ts'
+import { ORG_A, startTcpProxy, twoOrgFixture } from '../src/testing.ts'
 import { testDb, waitFor } from './helpers.ts'
 
 let t: Awaited<ReturnType<typeof testDb>>
@@ -42,6 +42,69 @@ describe('notify and listen', () => {
     expect(await waitFor(() => got.includes('after-kill'), 1000, 5)).toBe(true)
     await sub.unlisten()
   })
+
+  test('a server that vanished without closing the connection: a new one subscribes again, and calls onListen', async () => {
+    const target = new URL(t.url)
+    const proxy = startTcpProxy({ host: target.hostname, port: Number(target.port) })
+    const url = new URL(t.url)
+    url.port = String(proxy.port)
+    const replaced: string[] = []
+    const db = await createDb({ url: url.toString(), env: 'test', poolMax: 2, listenCheck: { everyMs: 200, silenceMs: 400 }, observer: { onPoolReplaced: (pool) => replaced.push(pool) } })
+    try {
+      const got: string[] = []
+      let listens = 0
+      const one = await db.listen('plt02_vanished', (p) => got.push(`one ${p}`), { onListen: () => listens++ })
+      const two = await db.listen('plt02_vanished', (p) => got.push(`two ${p}`))
+      const other = await db.listen('plt02_other', (p) => got.push(`other ${p}`))
+      // a connection that answers is left alone
+      await Bun.sleep(700)
+      expect({ listens, replaced }).toEqual({ listens: 1, replaced: [] })
+      await two.unlisten()
+      proxy.silence()
+      expect(await waitFor(() => listens >= 2, 5000, 20)).toBe(true)
+      await t.db.notify('plt02_vanished', 'after')
+      await t.db.notify('plt02_other', 'after')
+      expect(await waitFor(() => got.length >= 2, 1000, 5)).toBe(true)
+      expect({ got, replaced }).toEqual({ got: ['one after', 'other after'], replaced: ['listen'] })
+      // what was subscribed before can still be given up
+      await one.unlisten()
+      await other.unlisten()
+      await t.db.notify('plt02_vanished', 'gone')
+      await Bun.sleep(200)
+      expect(got).toHaveLength(2)
+    } finally {
+      proxy.stop()
+      await db.close()
+    }
+  }, 15_000)
+
+  test('a server that was away for a while: every channel is subscribed again once it is back', async () => {
+    const target = new URL(t.url)
+    const proxy = startTcpProxy({ host: target.hostname, port: Number(target.port) })
+    const url = new URL(t.url)
+    url.port = String(proxy.port)
+    const db = await createDb({ url: url.toString(), env: 'test', poolMax: 2, listenCheck: { everyMs: 200, silenceMs: 400 } })
+    try {
+      const got: string[] = []
+      let listens = 0
+      await db.listen('plt02_away', (p) => got.push(p), { onListen: () => listens++ })
+      await db.listen('plt02_away_too', (p) => got.push(p))
+      proxy.down()
+      await Bun.sleep(1500)
+      const before = listens
+      proxy.up()
+      expect(await waitFor(() => listens > before, 8000, 20)).toBe(true)
+      await Bun.sleep(300)
+      got.length = 0
+      await t.db.notify('plt02_away', 'one')
+      await t.db.notify('plt02_away_too', 'two')
+      expect(await waitFor(() => got.length >= 2, 1000, 5)).toBe(true)
+      expect(got.sort()).toEqual(['one', 'two'])
+    } finally {
+      proxy.stop()
+      await db.close()
+    }
+  }, 15_000)
 
   test('a notify inside a transaction is delivered only when it commits', async () => {
     const got: string[] = []

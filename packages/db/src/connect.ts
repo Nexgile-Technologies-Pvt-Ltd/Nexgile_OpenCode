@@ -42,6 +42,8 @@ export interface CreateDbOptions {
   acquireTimeoutMs?: number
   /** How long the database may be silent on a question before its pool is replaced (default: the statement timeout and 5 s). */
   silenceMs?: number
+  /** How often the listening connection is asked for a sign of life, and how long the answer may take (listen.ts). */
+  listenCheck?: { everyMs: number; silenceMs: number }
   observer?: DbObserver
 }
 
@@ -111,7 +113,7 @@ export async function createDb(options: CreateDbOptions): Promise<Db> {
   const appPool = new ReplaceablePool(appUrl, poolOptions, () => observer?.onPoolReplaced?.('app'))
   const systemPool = new ReplaceablePool(systemUrl, poolOptions, () => observer?.onPoolReplaced?.('system'))
   const pingPool = new ReplaceablePool(appUrl, { max: 1, idleTimeout: 60, connectionTimeout: 2 }, () => observer?.onPoolReplaced?.('ping'))
-  const listener = createListener(appUrl)
+  const listener = createListener(appUrl, { ...options.listenCheck, onReplaced: () => observer?.onPoolReplaced?.('listen') })
   const appGate = new PoolGate(poolMax, acquireTimeoutMs, (inUse, waiting) => observer?.onPool?.('app', inUse, waiting))
   const systemGate = new PoolGate(poolMax, acquireTimeoutMs, (inUse, waiting) => observer?.onPool?.('system', inUse, waiting))
   let closed = false

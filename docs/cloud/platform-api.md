@@ -58,7 +58,7 @@ docker run --rm -p 8080:8080 -e DATABASE_URL=postgres://nexgile:nexgile-dev@host
 docker run --rm -e DATABASE_URL=… nexgile/platform-api:dev bun ../../packages/db/src/migrate.ts up
 ```
 
-The image is `oven/bun:1.3.10-slim` (pinned by digest) with only the production dependencies of platform-api and the
+The image is `oven/bun:1.4.4-slim` (pinned by digest) with only the production dependencies of platform-api and the
 sources of every workspace package it loads, runs as the base image's `bun` user by number (`USER 1000:1000`),
 listens on `0.0.0.0:8080` (public) and `127.0.0.1:8081` (internal), has a `HEALTHCHECK` on `/healthz`, and carries
 the OCI labels; `--build-arg GIT_SHA=$(git rev-parse HEAD)` sets the revision label and `NEXGILE_VERSION`. Its release
@@ -84,8 +84,8 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `PLATFORM_INTERNAL_TLS_CERT`, `PLATFORM_INTERNAL_TLS_KEY` | unset | Paths of a PEM certificate (chain) and its private key: the internal listener then serves HTTPS only. Set both or neither; each must be a readable PEM file. `production` refuses plain HTTP unless both are set or `PLATFORM_INTERNAL_PLAINTEXT_OK=1` ([runner-control-channel.md](runner-control-channel.md#network)) |
 | `PLATFORM_INTERNAL_PLAINTEXT_OK` | unset | `production` only: accept a plain-HTTP internal listener on a private network that the provider encrypts (D2) |
 | `PLATFORM_INTERNAL_ALLOW_ALL_INTERFACES` | unset | `production` only: accept `PLATFORM_INTERNAL_HOST` `0.0.0.0` or `::`, set together with a network policy that keeps the internal listener private (OPS-02) |
-| `PLATFORM_METRICS_TOKEN` | unset | Bearer token for `/metrics`. Required in `staging` and `production`, at least 16 characters there |
-| `PLATFORM_OPERATOR_TOKEN` | unset | Bearer token for operator routes. Unset: operator routes are not bound (404). At least 16 characters in `staging` and `production` |
+| `PLATFORM_METRICS_TOKEN` (or `_FILE`) | unset | Bearer token for `/metrics`. Required in `staging` and `production`, at least 16 characters there |
+| `PLATFORM_OPERATOR_TOKEN` (or `_FILE`) | unset | Bearer token for operator routes. Unset: operator routes are not bound (404). At least 16 characters in `staging` and `production` |
 | `PLATFORM_PUBLIC_URL` | `http://localhost:8080` | The URL people use. `http` or `https`, no user name or password; `https` in `production`. Its origin is always an allowed origin |
 | `PLATFORM_ALLOWED_ORIGINS` | the public origin | Comma-separated exact origins (scheme, host, port; no path). `*` is refused; `https` only in `production`. Duplicates are dropped, host names lower-cased |
 | `PLATFORM_TRUST_PROXY_HOPS` | `0` | 0–10 reverse proxies in front of the service. With 0, `X-Forwarded-For` is ignored |
@@ -124,6 +124,8 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `PLATFORM_STAFF_EMAIL_DOMAINS` | unset (none) | Comma-separated domains of the company's own email addresses. The launch status (OPS-10, `GET /internal/v1/ops/launch-status`) does not count an organisation whose owners all have such an email, or a person with such an email, as external ([../launch/checklist.md](../launch/checklist.md)) |
 | `PLATFORM_MAX_ORGS_PER_USER` | `10` | 1–10000; organisations one person may create; the next answers 402 `quota_exceeded` ([organisations-and-roles.md](organisations-and-roles.md)) |
 | `PLATFORM_DEFAULT_MAX_MEMBERS` | `50` | 1–1000000; members plus open invitations per organisation on the `default` plan (`members.max`; [usage-and-quotas.md](usage-and-quotas.md)) |
+| `PLATFORM_AUDIT_RETENTION_DAYS` | `400` | 90–36500; sealed rows of the audit log older than this are deleted daily ([audit-log.md](audit-log.md)) |
+| `PLATFORM_ACTIVITY_RETENTION_DAYS` | `90` | 1–36500; activity events older than this are deleted daily |
 | `PLATFORM_KEY_PROVIDER` | `NEXGILE_CLOUD`'s ([Cloud defaults](#cloud-defaults)); `local` without it | The key provider: `local`, `aws-kms`, `gcp-kms`, `azure-key-vault` or `oci-vault` ([secrets-and-keys.md](secrets-and-keys.md#key-providers-plt-20)). `production` refuses `local` |
 | `PLATFORM_KMS_KEY_ID` | required with a KMS provider | The current master key in the cloud's key service, in the provider's form (AWS key ARN, Cloud KMS crypto key name, versionless Key Vault key identifier, OCI key OCID). Startup wraps and unwraps with it and stops with `key_provider_unusable` when it cannot |
 | `PLATFORM_KMS_KEY_IDS_PREVIOUS` | empty | Comma-separated earlier KMS keys of the same provider, used only to unwrap during a key change |
@@ -176,6 +178,10 @@ starts with `PLATFORM_` and is not in this table stops startup naming it, so a t
 | `PLATFORM_BILLING_GRACE_DAYS` | `7` | 0–60 days a `past_due` subscription keeps its plan before the organisation moves to `default` |
 | `PLATFORM_BILLING_ALLOWED_ORIGINS` | empty; with `fake` the origin of `PLATFORM_PUBLIC_URL` | Comma list of the billing provider's checkout and portal origins, which the web app may send people to; `https` outside development and test |
 | `PLATFORM_BILLING_APPLY_PAUSED` | `0` | `1` is the billing kill switch: webhooks are verified, stored and acknowledged, but `billing.apply` and `billing.grace` stay queued and change no plan until it is unset and the worker restarts |
+| `PLATFORM_HOSTED_MODEL_API_KEY` (or `_FILE`) | unset: no model of Nexgile's is offered | The provider key behind Nexgile's own model (ACC-5, [ADR 0018](../adr/0018-hosted-default-model.md), [organisation-ai.md](organisation-ai.md)), at least 8 characters. Never logged. An organisation is offered the model when the flag `specs.hosted_model` is on for it |
+| `PLATFORM_HOSTED_MODEL_MODELS` | `claude-opus-5-5` | Comma list of at most 10 model ids that are offered; the first is the default |
+| `PLATFORM_HOSTED_MODEL_DAILY_COST_USD` | `5` | 0–100000; what an organisation's agent work on Nexgile's model may cost in a UTC day. Never above `SPECS_AGENT_ORG_DAILY_COST_USD`: the lower one holds |
+| `PLATFORM_HOSTED_MODEL_FAKE_URL` | unset | The address of a fake model, such as `http://fake-llm:4120/v1`; `http` or `https`. Refused in `staging` and `production` |
 | `RUNNER_MAX_TURN_MINUTES` | `240` | 1–1440; passed to every runner as `NEXGILE_RUNNER_MAX_TURN_MINUTES` (OPS-13): an agent turn that runs longer is stopped and the chat shows `cloud.task.durationLimit` |
 | `WORKSPACE_VOLUME_RETENTION_DAYS` | `7` | 0–3650; a deleted workspace's volume is kept this long (an operator can restore it), then the `runner.volume_delete` job deletes it with the workspace's secrets and keys |
 | `BACKUP_VOLUME_SNAPSHOTS` | off | `on` runs OPS-06's `backups.volume_snapshots` job every 15 minutes on the worker role: a snapshot of a workspace's volume at each stop (last 3 kept), every 6 hours while it runs (last 4), and a daily copy to `BACKUP_REGION` (last 7), through the runner provider's volume snapshots (the Docker daemon's for `docker`: tar files in `infra/.data/snapshots/`, read and written by a container of `RUNNER_IMAGE`). Needs a runner provider; with the fake one nothing is taken and `backup.snapshot.unavailable` is logged ([backups.md](backups.md#workspace-volumes)). Refused with `RUNNER_PROVIDER=fly-machines`: Fly.io has no named snapshots; it keeps its own daily snapshot of every volume for 5 days ([fly.md](fly.md#runners)) |

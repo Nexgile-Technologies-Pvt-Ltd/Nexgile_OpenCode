@@ -120,5 +120,5 @@ export interface DbObserver {
   onSystemAccess?(task: SystemTask): void
   onPool?(pool: 'app' | 'system', inUse: number, waiting: number): void
   /** The database was silent for too long on one of its connections, so the pool got new ones. */
-  onPoolReplaced?(pool: 'app' | 'system' | 'ping'): void
+  onPoolReplaced?(pool: 'app' | 'system' | 'ping' | 'listen'): void
 }
