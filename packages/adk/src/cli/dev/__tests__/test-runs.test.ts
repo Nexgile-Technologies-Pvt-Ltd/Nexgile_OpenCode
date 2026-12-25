@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import { startChild } from '../child.ts'
-import { besideOneAgent, connectionsMissing, countTests, readLine, sayBeside, sayCounts, sayRun, sayTest, type TestRun } from '../test-runs.ts'
+import { besideOneAgent, connectionsOf, countTests, readLine, sayBeside, sayCounts, sayRun, sayTest, type TestRun } from '../test-runs.ts'
 
 const run = (more: Partial<TestRun> = {}): TestRun => ({ test: 'small-refund', title: 'A small refund', must: true, result: 'passed', failures: [], problem: null, step: null, notes: [], runId: 'r-1', costUsd: '0.01', ms: 1_234, ...more })
 const failed = run({ result: 'failed', step: 'book', runId: 'r-2', failures: [{ check: 'action', forbidden: true, step: 'book', message: 'book-refund was done, and the test does not name it' }, { check: 'state', forbidden: false, step: null, message: 'The run is "failed"' }] })
@@ -16,6 +16,7 @@ test('the lines of the Runtime, and nothing that somebody else prints between th
   const of = { version: '1.0.0', isBefore: true, isOneAgent: false, reserveFor: null }
   expect(readLine(JSON.stringify({ result: run(), of }))).toEqual({ kind: 'run', run: run(), of })
   expect(readLine(JSON.stringify({ end: { costUsd: '0.02', report: null } }))).toEqual({ kind: 'end', costUsd: '0.02', report: null })
+  expect(readLine(JSON.stringify({ workers: { address: 'http://127.0.0.1:4151' } }))).toEqual({ kind: 'workers' })
   for (const other of ['', 'Unable to find image', 'null', '7', '{}', '{"level":"info"}']) expect([other, readLine(other)]).toEqual([other, null])
   // a report that was cut off is no report
   expect(() => readLine(JSON.stringify({ end: { costUsd: '0', report: { format: 'x' } } }))).toThrow()
@@ -70,16 +71,18 @@ test('a package beside one agent alone: the numbers of both, where each was bett
   expect(sayBeside(besideOneAgent(own, new Map()))).toHaveLength(1)
 })
 
-test('each connection that the package uses needs a system for tests', () => {
+test('each connection that the package uses needs a system for tests, and so does a worker', () => {
   const pkg = { connections: { connections: { ledgerly: {}, mail: {} } }, reads: { r: { connection: 'archive' } }, actions: { a: { connection: 'ledgerly' } } } as unknown as AgentPackage
-  expect(connectionsMissing(pkg, undefined)).toEqual({ withoutTest: ['archive', 'ledgerly', 'mail'], functions: [] })
+  expect(connectionsOf([pkg], undefined)).toEqual({ withoutTest: ['archive', 'ledgerly', 'mail'], functions: [] })
   // what is wrong with a value, the Runtime says
-  expect(connectionsMissing(pkg, { ledgerly: { test: true }, mail: { kind: 'http' }, archive: { test: null }, other: { test: true } })).toEqual({ withoutTest: ['archive', 'mail'], functions: [] })
-  expect(connectionsMissing(pkg, { ledgerly: { test: { worlds: 'x' } }, mail: { test: false }, archive: null })).toEqual({ withoutTest: ['archive'], functions: [] })
-  expect(connectionsMissing(pkg, 'no group')).toEqual({ withoutTest: ['archive', 'ledgerly', 'mail'], functions: [] })
-  // functions of the customer take no such mark: no test can call them, whatever the settings say
-  expect(connectionsMissing(pkg, { ledgerly: { test: true }, mail: { kind: 'worker', test: true } })).toEqual({ withoutTest: ['archive'], functions: ['mail'] })
-  expect(connectionsMissing({ ...pkg, connections: { connections: { prices: { kind: 'worker', title: 'Prices' } } } } as unknown as AgentPackage, undefined).functions).toEqual(['prices'])
+  expect(connectionsOf([pkg], { ledgerly: { test: true }, mail: { kind: 'http' }, archive: { test: null }, other: { test: true } })).toEqual({ withoutTest: ['archive', 'mail'], functions: [] })
+  expect(connectionsOf([pkg], { ledgerly: { test: { worlds: 'x' } }, mail: { test: false }, archive: null })).toEqual({ withoutTest: ['archive'], functions: [] })
+  expect(connectionsOf([pkg], 'no group')).toEqual({ withoutTest: ['archive', 'ledgerly', 'mail'], functions: [] })
+  // one that the package does not use needs nobody
+  expect(connectionsOf([pkg], { ledgerly: { kind: 'worker', test: { worlds: 'x' } }, mail: { kind: 'worker' }, archive: { kind: 'http', test: true }, other: { kind: 'worker', test: true } })).toEqual({ withoutTest: ['mail'], functions: ['ledgerly', 'mail'] })
+  // the version of before may have others
+  const before = { reads: {}, actions: { a: { connection: 'mail' }, b: { connection: 'desk' } } } as unknown as AgentPackage
+  expect(connectionsOf([pkg, before], { ledgerly: { kind: 'worker', test: true }, mail: { test: true }, archive: { test: true }, desk: { kind: 'worker' } })).toEqual({ withoutTest: ['desk'], functions: ['desk', 'ledgerly'] })
 })
 
 test('a program whose lines somebody reads: every line comes before its end, and only its other output is in the log', async () => {

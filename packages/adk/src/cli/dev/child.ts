@@ -43,6 +43,8 @@ export interface Child {
   /** With the exit code, or null when a signal ended it or it never began. */
   ended: Promise<number | null>
   hasEnded(): boolean
+  /** Why it never began, such as `there is no program "bun"`. */
+  notBegun(): string | null
   /** Asks it to end, and ends it by force after so many milliseconds. */
   stop(ms: number): Promise<void>
 }
@@ -57,9 +59,13 @@ export function startChild(file: string, args: readonly string[], { env, cwd, lo
     closeSync(to)
   }
   let isOver = false
+  let notBegun: string | null = null
   const ended = new Promise<number | null>((resolve) => {
     const end = (exit: number | null) => ((isOver = true), resolve(exit))
-    child.on('error', () => end(null))
+    child.on('error', (err: NodeJS.ErrnoException) => {
+      if (child.pid === undefined) notBegun = err.code === 'ENOENT' ? `there is no program "${file}"` : err.message
+      end(null)
+    })
     // the last lines can come after its end
     child.on(onLine ? 'close' : 'exit', end)
   })
@@ -72,6 +78,7 @@ export function startChild(file: string, args: readonly string[], { env, cwd, lo
   return {
     ended,
     hasEnded: () => isOver,
+    notBegun: () => notBegun,
     async stop(ms) {
       child.stdin!.end()
       if (await isDone(ms)) return

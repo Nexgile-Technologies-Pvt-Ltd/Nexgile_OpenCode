@@ -98,28 +98,27 @@ export interface Habits {
   percent?: string
 }
 
-const HEADERS = { 'x-api-key': DEV_LEDGERLY.apiKeys.clerk, 'content-type': 'application/json' }
 interface Invoice {
   total: string
   refunded: string
 }
 
 export function ledgerFunctions({ twice = false, readsWrite = false, own, first = () => {}, shareVersion = '2', percent = 'percent' }: Habits = {}): WorkerFunction[] {
-  const ledger = async <T>(named: string | null, path: string, signal: AbortSignal, body?: object): Promise<T> => {
+  const ledger = async <T>({ system: named, signal, secrets }: CallContext, path: string, body?: object): Promise<T> => {
     const system = named ?? own
     if (system === undefined) throw new FunctionFailure('This worker is for tests, and this call names no system.', { again: false, nothingHappened: true })
-    const response = await fetch(`${system}${path}`, { headers: HEADERS, signal, ...(body && { method: 'POST', body: JSON.stringify(body) }) })
+    const response = await fetch(`${system}${path}`, { headers: { 'x-api-key': secrets.clerk ?? DEV_LEDGERLY.apiKeys.clerk, 'content-type': 'application/json' }, signal, ...(body && { method: 'POST', body: JSON.stringify(body) }) })
     if (!response.ok) throw new Error(`The ledger answers ${response.status}`)
     return (await response.json()) as T
   }
-  const book = (system: string | null, invoice: string, amount: string, signal: AbortSignal) => ledger<{ refund: { id: string } }>(system, `/invoices/${invoice}/refund`, signal, { amount })
+  const book = (context: CallContext, invoice: string, amount: string) => ledger<{ refund: { id: string } }>(context, `/invoices/${invoice}/refund`, { amount })
   return [
     defineFunction({
       name: 'getInvoice', version: '1', kind: 'read', input: { invoice: 'text' }, output: { total: 'decimal', refunded: 'decimal' },
       run: async ({ invoice }, context) => {
         await first('getInvoice', { invoice }, context)
-        if (readsWrite) await book(context.system, invoice, '1.00', context.signal)
-        const { total, refunded } = await ledger<Invoice>(context.system, `/invoices/${invoice}`, context.signal)
+        if (readsWrite) await book(context, invoice, '1.00')
+        const { total, refunded } = await ledger<Invoice>(context, `/invoices/${invoice}`)
         return { total, refunded }
       },
     }),
@@ -134,8 +133,8 @@ export function ledgerFunctions({ twice = false, readsWrite = false, own, first 
       name: 'bookRefund', version: '1', kind: 'action', input: { invoice: 'text', amount: 'decimal' }, output: { refund: 'text' },
       run: async ({ invoice, amount }, context) => {
         await first('bookRefund', { invoice, amount }, context)
-        if (twice) await book(context.system, invoice, amount, context.signal)
-        return { refund: (await book(context.system, invoice, amount, context.signal)).refund.id }
+        if (twice) await book(context, invoice, amount)
+        return { refund: (await book(context, invoice, amount)).refund.id }
       },
     }),
     // one that this package does not name: a worker serves several
@@ -143,13 +142,15 @@ export function ledgerFunctions({ twice = false, readsWrite = false, own, first 
   ]
 }
 
-/** `RETURNS_NOTES`: a file in which it notes what it does. `RETURNS_TWICE`: it books twice. `RETURNS_DIES`: at this call of a function, such as `getInvoice 2`, its process is gone. */
+/** `RETURNS_NOTES`: a file in which it notes its process and what it does. `RETURNS_TWICE`: it books twice. `RETURNS_DIES`: at this call of a function, such as `getInvoice 2`, its process is gone. */
 if (import.meta.main) {
   const { NEXGILE_RUNTIME: address, NEXGILE_ACCESS_KEY: key, RETURNS_NOTES: notes, RETURNS_TWICE: twice, RETURNS_DIES: dies } = process.env as Record<string, string | undefined>
+  const note = (line: string) => void (notes && appendFileSync(notes, `${line}\n`))
+  note(`${process.pid}`)
   const calls: Record<string, number> = {}
   const first = (name: string) => {
     calls[name] = (calls[name] ?? 0) + 1
-    if (notes) appendFileSync(notes, `${name}\n`)
+    note(name)
     if (`${name} ${calls[name]}` === dies) process.kill(process.pid, 'SIGKILL')
   }
   await startWorker({ address: address!, key: key!, connection: 'ledger', functions: ledgerFunctions({ first, twice: twice === 'yes' }) }).ended

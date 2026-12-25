@@ -110,14 +110,20 @@ The made-up systems of [the local stack](local-stack.md#a-world-for-each-test) d
 
 ## Your own functions
 
-A package can use [functions of your own](workers.md): for a step that calculates, a read or an action. In a test they run in the same worker as in production, and it asks the program of the tests for work in place of a Runtime.
+A package can use [functions of your own](workers.md): for a step that calculates, a read or an action. In a test they run in the same worker as in production, and it asks the program of the tests for work in place of a Runtime. In `.nexgile-dev.yaml`:
 
 ```yaml
 connections:
   shop:
     kind: worker
     test: { worlds: "http://127.0.0.1:4151/_dev/worlds", system: ledgerly }
+testWorkers:
+  shop: { command: [bun, ../shop-worker/worker.ts] }    # or [python3, ../shop-worker/worker.py]
 ```
+
+**`nexgile-agents test` starts the worker with this command, and ends it with the tests.** The command runs in the folder of `.nexgile-dev.yaml`, and gets your variables and the two that a worker needs: `NEXGILE_RUNTIME` and `NEXGILE_ACCESS_KEY`. Keep its code beside the package and not in it, because a package has no other files. What it writes is in `.nexgile/test/worker-shop.log`. When it cannot be started or ends before a test is over, the command says why and ends with 1.
+
+**Without a command, start it yourself**, in a debugger for example. The line `Start your worker for "shop" now` names a file with the two variables, `.nexgile/test/worker.env`, and the tests wait a minute. The variables stay the same, so the worker can go on for the next tests: `bun --env-file=refund/.nexgile/test/worker.env shop-worker/worker.ts`. It is only there for tests: `dev` and a Runtime do not know its key.
 
 **One worker does the work of all tests**, also when they run side by side. So the function has to know in which system it works: with `{ worlds, system }`, each call says it, as `context.system` in TypeScript and `call.system` in Python. Use this address in place of your own:
 
@@ -134,6 +140,7 @@ run: async ({ invoice }, { system, secrets }) => {
 
 - **No worker for real work is ever asked.** The program of the tests has an address and a key of its own, and only a worker that was started with them gets work there.
 - **A worker that is not there is no result.** The test then could not run: `worker_away` when it did not come within a minute, does not ask for work any more or disappeared while it ran a function, and `worker_differs` when it offers another version, input or output than the package names. A worker that is started anew has five seconds to come back.
+- **With `--before`, one worker works for both versions.** When the new package names a new version of a function, the worker has to offer the old one too, as it has to in production while both are in use.
 - **A function runs in the time of the wall.** The clock of the test stands still for it, so `timeout: 1m` at a step is a real minute.
 
 ## Time
@@ -162,7 +169,7 @@ nexgile-agents sign refund --report refund.report.json --released-by person:mia@
 
 ## What a test does not have
 
-- **A worker that the command starts**, and a connection with [each person's own account](person-access.md). `nexgile-agents test` still refuses a package with a connection of the kind `worker` before anything runs: only the program that it starts can test one. Both come with [#1471](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1471).
+- **A connection with [each person's own account](person-access.md).** It comes with [#1471](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1471).
 - **What starts a run by itself**: a schedule, an event, a message. The test starts the workflow with its `input`.
 - **Emails.** Nobody gets one, because every person in a test is made up.
 

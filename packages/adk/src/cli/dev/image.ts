@@ -15,6 +15,7 @@ import { containerOf } from './database.ts'
 import type { Docker } from './docker.ts'
 import type { Place } from './place.ts'
 import type { Launcher } from './program.ts'
+import { WORKER_KEY } from './settings.ts'
 
 export const IMAGE_OPTIONS: Record<string, Option> = {
   image: { value: '<name>', says: 'The Runtime as an image of Docker. Without it: NEXGILE_DEV_IMAGE, or the published one of this version.' },
@@ -141,7 +142,7 @@ export function imageLauncher(image: string, docker: () => Docker, place: Place,
             // on a system with SELinux, a container sees no file of a home otherwise
             ? ['--network', 'host', '--security-opt', 'label=disable', image, ...own]
             : [
-                ...(what === 'run' ? ['--publish', `127.0.0.1:${port}:${door}`] : []),
+                ...(what === 'run' || (what === 'test' && WORKER_KEY in env) ? ['--publish', `127.0.0.1:${port}:${door}`] : []),
                 '--entrypoint', 'sh', image, '-c', BESIDE, 'sh',
                 carrying([['0.0.0.0', door, '127.0.0.1', port], ...outside.map((at) => ['127.0.0.1', at, OUTSIDE, at] as const)]), ...own,
               ]),

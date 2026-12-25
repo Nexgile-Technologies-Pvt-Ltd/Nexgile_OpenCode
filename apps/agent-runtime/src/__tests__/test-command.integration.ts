@@ -264,6 +264,11 @@ describe('for a release', () => {
     expect(release.rules[0].rules.find(({ rule }: { rule: string }) => rule === 'not_worse')).toMatchObject({ outcome: 'held' })
     await nothingIsLeft(after)
   }, 120_000)
+
+  test('what only the version of before needs has to be there too: nothing runs without it', async () => {
+    const before = example('refund', ['agents/letter-reader.yaml', 'model: main', 'model: first'], ['models.yaml', 'main:', 'first:'])
+    expect(await run(example('refund'), '--before', before)).toEqual({ exit: 1, error: expect.stringMatching(/^There is no model for "first"\. /) })
+  }, 60_000)
 })
 
 describe('beside one agent alone', () => {

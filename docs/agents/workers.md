@@ -170,6 +170,8 @@ curl -b cookies -H "Origin: $RUNTIME" -H 'Content-Type: application/json' $RUNTI
 
 The key works until `dev --forget`. A [recording](dev.md#show-a-colleague-what-you-saw) has the answers of the functions, so a replay needs no worker.
 
+`nexgile-agents test` needs none of this: it [starts the worker itself](tests.md#your-own-functions), with a key of its own.
+
 ## Run it
 
 - Start as many processes as you like, on as many machines as you like: each call goes to one of them. `atOnce` says how many functions run beside each other in one process (4).

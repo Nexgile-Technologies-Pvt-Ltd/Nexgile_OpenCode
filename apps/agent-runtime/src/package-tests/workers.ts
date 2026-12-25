@@ -70,6 +70,8 @@ interface Held {
 export interface TestWorkersOptions {
   settings: Pick<Settings, 'address' | 'listen' | 'development' | 'areas'>
   log: Log
+  /** Whoever waits for a worker stops waiting. */
+  signal?: AbortSignal
   comesWithinMs?: number
   betweenMs?: number
   silentMs?: number
@@ -87,6 +89,7 @@ export class TestWorkers {
   private readonly beganAt = performance.now()
   /** Settles when a worker comes that was not here, or offers something else. */
   private changed = Promise.withResolvers<void>()
+  private readonly signal: AbortSignal | undefined
   private readonly comesWithinMs: number
   private readonly betweenMs: number
   private readonly silentMs: number
@@ -100,7 +103,8 @@ export class TestWorkers {
     return new TestWorkers(options, development.workerKey)
   }
 
-  private constructor({ settings: { address, listen }, log, comesWithinMs = COMES_WITHIN_MS, betweenMs = BETWEEN_MS, silentMs = SILENT_MS }: TestWorkersOptions, key: string) {
+  private constructor({ settings: { address, listen }, log, signal, comesWithinMs = COMES_WITHIN_MS, betweenMs = BETWEEN_MS, silentMs = SILENT_MS }: TestWorkersOptions, key: string) {
+    this.signal = signal
     this.comesWithinMs = comesWithinMs
     this.betweenMs = betweenMs
     this.silentMs = silentMs
@@ -224,11 +228,12 @@ export class TestWorkers {
   /** Waits until all of these functions are offered. Rejects when nobody comes who does. */
   async ready(needs: readonly NeededFunction[]): Promise<void> {
     for (;;) {
+      this.signal?.throwIfAborted()
       const lacks = needs.map((need) => this.whyNot(need)).filter((one) => one !== null)
       if (lacks.length === 0) return
       const until = Math.max(...lacks.map(({ until }) => until))
       if (until <= performance.now()) throw new CannotTest(lacks[0]!.code, lacks[0]!.why)
-      await this.somebodyComes(Math.min(until - performance.now(), 1_000))
+      await this.somebodyComes(Math.min(until - performance.now(), 1_000), this.signal)
     }
   }
 

@@ -7,7 +7,7 @@ import type { Surroundings } from '../../command.ts'
 import { openFiles } from '../../folder.ts'
 import { rolesIn } from '../deploy.ts'
 import { openPlace, type Place } from '../place.ts'
-import { modelRoles, ownModel, readDevFile, runtimeSettings } from '../settings.ts'
+import { modelRoles, ownModel, readDevFile, runtimeSettings, testWorkersIn } from '../settings.ts'
 
 let cwd: string
 let place: Place
@@ -63,6 +63,26 @@ test('a service on this machine costs nothing, and its key is the name of a vari
   expect(wrong({ model: 'm', 'model-service': 'http://127.0.0.1:1/v1', 'model-key': 'MINE' })).toBe('The variable MINE is empty or not set. It has your key for 127.0.0.1:1.')
 })
 
+test('the workers with the functions of the person: a command for each connection that leads to one, and the Runtime hears nothing of it', () => {
+  const connections = 'connections: { shop: { kind: worker, test: true }, tax: { kind: worker }, ledger: { kind: http } }\n'
+  const { file, settings } = settingsOf(`${connections}testWorkers: { shop: { command: [bun, "../shop/worker.ts"] } }\n`)
+  expect(file.findings).toEqual([])
+  expect([...testWorkersIn(file)]).toEqual([['shop', ['bun', '../shop/worker.ts']]])
+  expect(settings).not.toHaveProperty('testWorkers')
+  expect([...testWorkersIn(settingsOf(connections).file)]).toEqual([])
+  expect(settings.development).not.toHaveProperty('workerKey')
+  const withKey = runtimeSettings(place, file, { port: 4170, database, model: null, roles: [], around: around(), workerKey: 'nxr_hidden-word' })
+  expect([JSON.parse(withKey.text).development.workerKey, withKey.env.NEXGILE_DEV_WORKER_KEY, withKey.text.includes('hidden-word')]).toEqual([{ env: 'NEXGILE_DEV_WORKER_KEY' }, 'nxr_hidden-word', false])
+
+  const wrong = (workers: string) => settingsOf(`${connections}testWorkers: ${workers}\n`).file.findings.map(({ line, place, message }) => [line, place, message.slice(0, 40)])
+  const [none, how] = [(name: string) => [2, `testWorkers.${name}`, `There is no connection "${name}" of the kin`.slice(0, 40)], [2, 'testWorkers.shop', 'Write { command: [<program>, <argument>,']]
+  expect(wrong('{ ledger: { command: [bun] }, other: { command: [bun] } }')).toEqual([none('ledger'), none('other')])
+  for (const one of ['bun worker.ts', '{ command: bun worker.ts }', '{ command: [] }', '{ command: [""] }', '{ command: [bun, 1] }', '{ command: [bun], folder: x }', '{}']) expect(wrong(`{ shop: ${one} }`)).toEqual([how])
+  expect(wrong('[bun]')).toEqual([[2, 'testWorkers', 'This is a group with the names of connec']])
+  // nothing behind it is as if it were not there
+  expect([wrong(''), [...testWorkersIn(settingsOf(`${connections}testWorkers:\n`).file)]]).toEqual([[], []])
+})
+
 test('files in it are meant from the file on, and the rates of a currency can be changed', () => {
   const { settings } = settingsOf(`models: { exchangeRates: { EUR: "1.1", XAF: "0.001" }, connections: { a: { kind: anthropic, key: { file: ./key.txt } } }, roles: {} }
 network: { certificates: [ca.pem, /etc/own.pem] }
@@ -99,10 +119,10 @@ test('the place of a mistake that the Runtime finds is that of the file, also wh
 test('mistakes of the form are found without the Runtime, and no text of the file is repeated', () => {
   const findings = (text: string) => settingsOf(text).file.findings.map(({ line, column, place: where, message }) => `${line}:${column} ${where}: ${message}`)
   expect(findings('model: x\nmodels: { role: {} }\n')).toEqual([
-    '1:1 model: There is no such setting here. Possible are connections, content, models, network, secrets, timeZone.',
+    '1:1 model: There is no such setting here. Possible are connections, content, models, network, secrets, testWorkers, timeZone.',
     '2:11 models.role: There is no such setting here. Possible are connections, exchangeRates, roles.',
   ])
-  expect(findings('- a\n')).toEqual(['1:1 : This file has no settings. Possible are connections, content, models, network, secrets, timeZone.'])
+  expect(findings('- a\n')).toEqual(['1:1 : This file has no settings. Possible are connections, content, models, network, secrets, testWorkers, timeZone.'])
   expect(findings('models: 3\n')).toEqual(['1:1 models: This is a group with connections, exchangeRates, roles.'])
   expect(findings('timeZone: UTC\ntimeZone: UTC\n')).toEqual(['2:1 : The same setting is there twice.'])
   expect(findings('secrets: "hidden-word\n').join()).not.toContain('hidden-word')

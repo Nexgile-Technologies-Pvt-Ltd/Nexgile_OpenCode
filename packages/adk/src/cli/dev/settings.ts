@@ -72,7 +72,7 @@ export function ownModel({ options }: Pick<Call, 'options'>, { env }: Surroundin
 }
 
 /** The names that this file may have at its top, and below `models`. What is in them, the Runtime checks. */
-const FIELDS = ['connections', 'content', 'models', 'network', 'secrets', 'timeZone']
+const FIELDS = ['connections', 'content', 'models', 'network', 'secrets', 'testWorkers', 'timeZone']
 const MODEL_FIELDS = ['connections', 'exchangeRates', 'roles']
 
 export interface DevFile {
@@ -117,6 +117,7 @@ export function readDevFile(folder: string, given: string | undefined, { cwd }: 
   check(value, '', FIELDS)
   if (isGroup(value.models)) check(value.models, 'models.', MODEL_FIELDS)
   else if ((value.models ?? null) !== null) say('models', `This is a group with ${MODEL_FIELDS.join(', ')}.`)
+  checkTestWorkers(value, say)
   return {
     name, value, findings,
     state: text,
@@ -126,6 +127,23 @@ export function readDevFile(folder: string, given: string | undefined, { cwd }: 
     },
   }
 }
+
+/** How `test` starts the workers with the functions of the person: by the name of the connection, the program and its arguments. */
+function checkTestWorkers({ testWorkers: workers, connections }: Group, say: (place: string, message: string) => void): void {
+  if ((workers ?? null) === null) return
+  if (!isGroup(workers)) return say('testWorkers', 'This is a group with the names of connections of the kind "worker".')
+  for (const [name, one] of Object.entries(workers)) {
+    const place = `testWorkers.${name}`
+    const connection = isGroup(connections) && Object.hasOwn(connections, name) ? connections[name] : null
+    if (!isGroup(connection) || connection.kind !== 'worker') say(place, `There is no connection "${name}" of the kind "worker" in this file.`)
+    else if (!isGroup(one) || Object.keys(one).join() !== 'command' || !isCommand(one.command)) say(place, 'Write { command: [<program>, <argument>, …] } here. It is started in the folder of this file.')
+  }
+}
+const isCommand = (value: unknown): value is string[] => Array.isArray(value) && value.length > 0 && value.every((part) => typeof part === 'string') && value[0] !== ''
+
+/** The commands of a file without findings, by the names of the connections. */
+export const testWorkersIn = ({ value }: Pick<DevFile, 'value'>): ReadonlyMap<string, readonly string[]> =>
+  new Map(Object.entries((value.testWorkers ?? {}) as Record<string, { command: string[] }>).map(([name, { command }]) => [name, command]))
 
 /** The name in this file of a field in the settings of the Runtime. */
 function ownName(field: string): string | null {
@@ -166,7 +184,10 @@ function wholePaths(value: unknown, at: (path: string) => string): unknown {
 }
 
 /** The roles of models that the agents of a package need. One that only stands in for another can stay empty: the same model would be away at the same time. */
-export const modelRoles = (pkg: AgentPackage): string[] => [...new Set(Object.values(pkg.agents).map(({ model }) => model))].sort()
+export const modelRoles = (pkg: Pick<AgentPackage, 'agents'>): string[] => [...new Set(Object.values(pkg.agents).map(({ model }) => model))].sort()
+
+/** The variable with the key of the workers. When it is there, they come from this machine to the Runtime of the tests. */
+export const WORKER_KEY = 'NEXGILE_DEV_WORKER_KEY'
 
 export interface RuntimeSettings {
   text: string
@@ -176,7 +197,7 @@ export interface RuntimeSettings {
   withoutModel: string[]
 }
 
-export function runtimeSettings(place: Place, file: DevFile, { port, database, model, roles, around, recording = null, seen = (path) => path }: { port: number; database: Pick<Database, 'ownerUrl' | 'programUrl'>; model: OwnModel | null; roles: readonly string[]; around: Surroundings; recording?: 'record' | 'play' | null; seen?: (path: string) => string }): RuntimeSettings {
+export function runtimeSettings(place: Place, file: DevFile, { port, database, model, roles, around, recording = null, workerKey = null, seen = (path) => path }: { port: number; database: Pick<Database, 'ownerUrl' | 'programUrl'>; model: OwnModel | null; roles: readonly string[]; around: Surroundings; recording?: 'record' | 'play' | null; workerKey?: string | null; seen?: (path: string) => string }): RuntimeSettings {
   const { keys } = place
   const from = dirname(resolve(around.cwd, file.name))
   const own = wholePaths(file.value, (path) => seen(resolve(from, path))) as Group
@@ -193,7 +214,7 @@ export function runtimeSettings(place: Place, file: DevFile, { port, database, m
     database: { url: { env: 'NEXGILE_DEV_PROGRAM_URL' }, ownerUrl: { env: 'NEXGILE_DEV_OWNER_URL' } },
     objects: { folder: './objects' },
     encryptionKeys: [{ id: 'dev', key: { env: 'NEXGILE_DEV_ENCRYPTION_KEY' } }],
-    development: { key: { env: 'NEXGILE_DEV_KEY' }, endsWithInput: true, ...(recording ? { recording: { folder: '.', ...(recording === 'play' ? { play: `./${PLAYED}` } : {}) } } : {}) },
+    development: { key: { env: 'NEXGILE_DEV_KEY' }, endsWithInput: true, ...(workerKey === null ? {} : { workerKey: { env: WORKER_KEY } }), ...(recording ? { recording: { folder: '.', ...(recording === 'play' ? { play: `./${PLAYED}` } : {}) } } : {}) },
     mail: { folder: './mail' },
     releases: { keys: [{ name: 'dev', publicKey: keys.signing.public_key }] },
     ...(own.network === undefined ? {} : { network: own.network }),
@@ -216,7 +237,7 @@ export function runtimeSettings(place: Place, file: DevFile, { port, database, m
   return {
     // each JSON is YAML too
     text: `${JSON.stringify(settings, null, 2)}\n`,
-    env: { NEXGILE_DEV_PROGRAM_URL: database.programUrl, NEXGILE_DEV_OWNER_URL: database.ownerUrl, NEXGILE_DEV_ENCRYPTION_KEY: keys.encryption, NEXGILE_DEV_KEY: keys.development },
+    env: { NEXGILE_DEV_PROGRAM_URL: database.programUrl, NEXGILE_DEV_OWNER_URL: database.ownerUrl, NEXGILE_DEV_ENCRYPTION_KEY: keys.encryption, NEXGILE_DEV_KEY: keys.development, ...(workerKey !== null && { [WORKER_KEY]: workerKey }) },
     withoutModel: model ? [] : missing,
   }
 }

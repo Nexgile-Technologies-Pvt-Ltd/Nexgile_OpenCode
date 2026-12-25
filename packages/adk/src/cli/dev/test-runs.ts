@@ -1,6 +1,6 @@
 /** What the Runtime says while it runs the tests of a package, line by line, and the sentences that a person reads about it. */
 import { compareVersions, type Verdict } from '@nexgile/agent-spec/compare'
-import type { AgentPackage } from '@nexgile/agent-spec/schema'
+import type { PackageModel } from '@nexgile/agent-spec/files'
 import { dollars, mainPart, percent, ReportSchema, type RuleResult, seconds as roughly, type TestReportFile } from '@nexgile/agent-spec/test-report'
 import { columns, count } from '../text.ts'
 
@@ -25,16 +25,18 @@ export interface RunOf {
   isOneAgent: boolean
   reserveFor: string | null
 }
-export type Line = { kind: 'run'; run: TestRun; of: RunOf | null } | { kind: 'end'; costUsd: string; report: TestReportFile | null }
+/** `workers`: the Runtime waits for the workers with the functions of the package. */
+export type Line = { kind: 'run'; run: TestRun; of: RunOf | null } | { kind: 'workers' } | { kind: 'end'; costUsd: string; report: TestReportFile | null }
 
 /** Null: this is no line of the Runtime, such as a word of a program that starts it. */
 export function readLine(text: string): Line | null {
-  let line: { result?: TestRun; of?: RunOf; end?: { costUsd: string; report: unknown } }
+  let line: { workers?: object; result?: TestRun; of?: RunOf; end?: { costUsd: string; report: unknown } }
   try {
     line = JSON.parse(text) as typeof line
   } catch {
     return null
   }
+  if (line?.workers) return { kind: 'workers' }
   if (line?.result) return { kind: 'run', run: line.result, of: line.of ?? null }
   if (line?.end) return { kind: 'end', costUsd: line.end.costUsd, report: line.end.report === null ? null : ReportSchema.parse(line.end.report) }
   return null
@@ -152,13 +154,12 @@ export function sayBeside(beside: Beside): string[] {
 }
 
 type OwnConnections = Record<string, { kind?: unknown; test?: unknown } | null>
-const usedBy = (pkg: AgentPackage): string[] => [...new Set([...Object.keys(pkg.connections?.connections ?? {}), ...[...Object.values(pkg.reads), ...Object.values(pkg.actions)].map(({ connection }) => connection)])].sort()
+const usedBy = (pkg: PackageModel): string[] => [...Object.keys(pkg.connections?.connections ?? {}), ...[...Object.values(pkg.reads), ...Object.values(pkg.actions)].map(({ connection }) => connection)]
 
-/** The connections of the package that a test cannot use, by the reason. `functions`: they lead to functions of the customer, which no settings can change (#1471). */
-export function connectionsMissing(pkg: AgentPackage, connections: unknown): { withoutTest: string[]; functions: string[] } {
+/** The connections of the packages that are tested. `withoutTest`: a test cannot use them. `functions`: they lead to functions of the person. */
+export function connectionsOf(packages: readonly PackageModel[], connections: unknown): { withoutTest: string[]; functions: string[] } {
   const there = (typeof connections === 'object' && connections !== null ? connections : {}) as OwnConnections
   const settingsOf = (name: string) => (Object.hasOwn(there, name) ? there[name] : null)
-  const isFunctions = (name: string): boolean => pkg.connections?.connections[name]?.kind === 'worker' || settingsOf(name)?.kind === 'worker'
-  const used = usedBy(pkg)
-  return { functions: used.filter(isFunctions), withoutTest: used.filter((name) => !isFunctions(name) && (settingsOf(name)?.test ?? null) === null) }
+  const used = [...new Set(packages.flatMap(usedBy))].sort()
+  return { functions: used.filter((name) => settingsOf(name)?.kind === 'worker'), withoutTest: used.filter((name) => (settingsOf(name)?.test ?? null) === null) }
 }

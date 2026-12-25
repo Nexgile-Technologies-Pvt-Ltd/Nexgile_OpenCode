@@ -55,6 +55,8 @@ export interface TestCommand {
 
 /** One line of what this command prints. */
 export type TestLine =
+  /** The program waits for the workers with the functions of the package. They come to this address with the key of the settings. */
+  | { workers: { address: string } }
   /** One run of one test is over. `of`: with `--release`, and for the one agent of `--against`. */
   | { result: TestResult; of?: ReleaseRun }
   /** The last one: every run is over. `costUsd`: of all of them. */
@@ -148,7 +150,8 @@ export async function testCommand(command: TestCommand, settings: Settings, outp
     costs.push(result.costUsd)
     say({ result, ...(of && { of }) })
   }
-  const workers = TestWorkers.open({ settings, log })
+  const workers = TestWorkers.open({ settings, log, signal })
+  if (workers) say({ workers: { address: workers.address } })
   const benchWith = (settings: Settings) => new ProgramBench(settings, { log, env, signal, workers })
   const bench = benchWith(settings)
   const benches = [bench]

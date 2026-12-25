@@ -1,5 +1,6 @@
 import { rmSync } from 'node:fs'
 import { resolve } from 'node:path'
+import type { PackageModel } from '@nexgile/agent-spec/files'
 import { oneAgentOf } from '@nexgile/agent-spec/one-agent'
 import { packPackage } from '@nexgile/agent-spec/release'
 import { type AgentPackage, type PackageTest, testedBy } from '@nexgile/agent-spec/schema'
@@ -9,8 +10,10 @@ import { deleteDatabase, useDocker, useServer, type Database } from '../dev/data
 import { inTheirFile, LAUNCH_OPTIONS, launchOf } from '../dev/launch.ts'
 import { hold } from '../dev/lock.ts'
 import { openPlace, type Place } from '../dev/place.ts'
+import { portFor } from '../dev/program.ts'
 import { DEV_FILE, modelRoles, ownModel, readDevFile, runtimeSettings, type OwnModel } from '../dev/settings.ts'
-import { besideOneAgent, connectionsMissing, countTests, readLine, sayBeside, sayCounts, sayRules, sayRun, sayTest, type RunOf, type TestRun } from '../dev/test-runs.ts'
+import { besideOneAgent, connectionsOf, countTests, readLine, sayBeside, sayCounts, sayRules, sayRun, sayTest, type RunOf, type TestRun } from '../dev/test-runs.ts'
+import { TestWorkers } from '../dev/test-workers.ts'
 import { CommandError, EXIT, wrongUse } from '../exit.ts'
 import { checkFolder, openPackage, shown } from '../folder.ts'
 import { readSide } from '../side.ts'
@@ -51,6 +54,9 @@ change that the test does not name is a failure.
 
 A connection leads to a system only when the settings say that it is there for tests, with the field "test". How such a system is made, and
 what a test can say, is explained in docs/agents/tests.md.
+
+Functions of your own run in your own worker. With a command below "testWorkers" in .nexgile-dev.yaml it is started with the tests and ends
+with them. Without one, start it yourself: the line that asks for it names the file with the two variables that it needs.
 
 A test that could not run has not passed: then nobody knows. The log of the Runtime is in .nexgile/test, by the ids of the runs.`,
   examples: [
@@ -104,7 +110,7 @@ A test that could not run has not passed: then nobody knows. The log of the Runt
         ...(lists.only ? chosen.flatMap(({ id }) => ['--only', id]) : []),
         ...(isForRelease ? ['--release', ...(before ? ['--before', 'before.tar.gz'] : []), '--by', options.by ?? 'nexgile-agents test'] : []),
       ]
-      return await new Tests({ call, pkg, chosen, place, around, stop, args, isForRelease, reportPath, alone: alone && [...alone.notes, ...alone.leftOut.map(({ message }) => `Left out: ${message}`)], runs: Number(options.runs ?? (isForRelease ? RUNS.forRelease : alone ? RUNS.against : RUNS.alone)) }).run()
+      return await new Tests({ call, pkg, packages: [pkg, ...(before?.open ? [before.open.model] : [])], chosen, place, around, stop, args, isForRelease, reportPath, alone: alone && [...alone.notes, ...alone.leftOut.map(({ message }) => `Left out: ${message}`)], runs: Number(options.runs ?? (isForRelease ? RUNS.forRelease : alone ? RUNS.against : RUNS.alone)) }).run()
     } catch (err) {
       if (stop.aborted) throw new CommandError(EXIT.stopped, 'stopped', `Stopped, before every test was over.${reportPath === null ? '' : ' No report is written.'}`)
       throw err
@@ -151,6 +157,8 @@ function packed(files: ReadonlyMap<string, Uint8Array>): Uint8Array {
 interface Work {
   call: Call
   pkg: AgentPackage
+  /** The version of before, if it is compared, stands behind it. */
+  packages: readonly PackageModel[]
   chosen: readonly PackageTest[]
   place: Place
   around: Surroundings
@@ -180,18 +188,21 @@ class Tests {
   }
 
   async run(): Promise<Result> {
-    const { call, pkg, place, around, stop, args } = this.work
+    const { call, pkg, packages, place, around, stop, args } = this.work
     const tell = around.tell ?? (() => {})
     const file = readDevFile(place.folder, call.options.settings, around)
     if (file.findings.length > 0) return { exit: EXIT.problem, json: {}, findings: file.findings }
-    const missing = connectionsMissing(pkg, file.value.connections)
+    const { withoutTest, functions } = connectionsOf(packages, file.value.connections)
     const named = (names: readonly string[]) => names.map((name) => `"${name}"`).join(', ')
-    if (missing.functions.length > 0) throw problem('own_functions', `This package uses functions of your own (${named(missing.functions)}), and no test can call them yet. "nexgile-agents dev" runs such a package.`)
-    if (missing.withoutTest.length > 0) throw problem('not_for_tests', `Tests never touch a system that is not marked as one for tests. ${file.name} has to say this about ${named(missing.withoutTest)}, below "connections": "test: { worlds: <address>, system: <name> }" for systems that are made for each test, or "test: true" for one that all tests share. docs/agents/tests.md explains both.`)
+    if (withoutTest.length > 0) throw problem('not_for_tests', `Tests never touch a system that is not marked as one for tests. ${file.name} has to say this about ${named(withoutTest)}, below "connections": "test: { worlds: <address>, system: <name> }" for systems that are made for each test, or "test: true" for one that all tests share, and for functions that only calculate. docs/agents/tests.md explains both.`)
     const launch = launchOf(call, place, around)
     const { program, server } = launch
     const model = this.model()
-    const settingsWith = (database: Pick<Database, 'ownerUrl' | 'programUrl'>) => runtimeSettings(place, file, { port: ANY_PORT, database, model, roles: this.roles(), around, seen: program.seen })
+    const workers = functions.length === 0 ? null : new TestWorkers(functions, file, place, around, tell)
+    // nobody but them comes from outside, and one that the person has started looks for the port of the last time
+    const port = workers ? await portFor(undefined, place.state.port) : ANY_PORT
+    if (workers) place.keep({ ...place.state, port })
+    const settingsWith = (database: Pick<Database, 'ownerUrl' | 'programUrl'>) => runtimeSettings(place, file, { port, database, model, roles: this.roles(), around, workerKey: workers?.key ?? null, seen: program.seen })
     const { withoutModel } = settingsWith(NOWHERE)
     if (withoutModel.length > 0) throw problem('no_model', `There is no model for ${withoutModel.map((role) => `"${role}"`).join(', ')}. Set ANTHROPIC_API_KEY or OPENAI_API_KEY, name a service with --model-service and --model, or write the models into ${DEV_FILE}.`)
 
@@ -214,12 +225,16 @@ class Tests {
       if (model && model !== NO_MODEL) tell(`Model: ${model.says}`)
       tell(`Running ${count(this.work.chosen.length, 'test')} of ${pkg.manifest.name} ${pkg.manifest.version}${this.work.runs === 1 ? '' : `, each ${this.work.runs} times`}. The log of the Runtime is ${place.show('runtime.log')}`)
       const { text, env } = settingsWith(started.value)
-      const ended = await program.test(text, env, args, (line) => this.read(line, tell), stop)
+      const failure = new AbortController()
+      void workers?.failed.then((error) => failure.abort(error))
+      const ended = await program.test(text, env, args, (line) => this.read(line, tell, workers && { workers, port }), AbortSignal.any([stop, failure.signal]))
       stop.throwIfAborted()
+      failure.signal.throwIfAborted()
       if (ended.wrong.length > 0) return { exit: EXIT.problem, json: {}, findings: inTheirFile(ended.wrong, file) }
       if (!this.end) throw problem('runtime_failed', ended.why())
       return await this.result(this.end, performance.now() - begin)
     } finally {
+      await workers?.stop()
       if (started.status === 'fulfilled') await started.value.stop()
       await deleteAll()
     }
@@ -227,8 +242,8 @@ class Tests {
 
   /** The roles of models that have to be there. */
   private roles(): string[] {
-    const { pkg, chosen } = this.work
-    return [...modelRoles(pkg), ...(chosen.some(({ expect }) => expect.judge) ? [JUDGE] : [])]
+    const { packages, chosen } = this.work
+    return [...new Set(packages.flatMap(modelRoles)), ...(chosen.some(({ expect }) => expect.judge) ? [JUDGE] : [])]
   }
 
   /** Without a model at all, rules and actions can still be tested: their tests ask none, and the package names one all the same. */
@@ -239,13 +254,18 @@ class Tests {
     return own ?? (asksNone ? NO_MODEL : null)
   }
 
-  private read(text: string, tell: (line: string) => void): void {
+  private read(text: string, tell: (line: string) => void, own: { workers: TestWorkers; port: number } | null): void {
     const line = readLine(text)
     if (!line) return
+    if (line.kind === 'workers') {
+      own?.workers.start(`http://127.0.0.1:${own.port}`)
+      return
+    }
     if (line.kind === 'end') {
       this.end = line
       return
     }
+    own?.workers.sawResult()
     const { run, of } = line
     if (of?.isOneAgent) this.byOne.set(run.test, [...(this.byOne.get(run.test) ?? []), run])
     else if (!of?.isBefore && !of?.reserveFor) this.own.get(run.test)?.push(run)
