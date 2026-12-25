@@ -1,10 +1,11 @@
 /** An administrator makes an access key for a program: what it is called, what it may do, until when. The page shows the key once. */
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useSend } from '../../inbox/use-send.ts'
 import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
 import { FIELD } from '../../ui/field.ts'
+import { Choices, Field } from '../../ui/PageField.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { KnownPart } from '../../ui/Page.tsx'
@@ -252,62 +253,9 @@ function MadeKey({ made: { key, name, endsAt }, close }: { made: Made; close(): 
   )
 }
 
-interface FieldProps {
-  field: KeyField | 'others'
-  label: string
-  hint?: string
-  error: string | null
-}
-interface SharedOfField {
-  id: string
-  'aria-describedby': string | undefined
-  'aria-invalid': boolean
-  className: string
-}
-
-function Field({ field, label, hint, error, children }: FieldProps & { children(shared: SharedOfField): ReactNode }) {
-  const id = useId()
-  return (
-    <div data-field={field}>
-      <label htmlFor={id} className="mb-1 block text-label font-medium">
-        {label}
-      </label>
-      <Hint id={id} text={hint} />
-      {children({ id, 'aria-describedby': saidOf(id, hint, error), 'aria-invalid': error !== null, className: FIELD })}
-      <Wrong id={id} text={error} />
-    </div>
-  )
-}
-
-function Choices({ field, label, hint, error, children }: FieldProps & { children: ReactNode }) {
-  const id = useId()
-  return (
-    <fieldset data-field={field} aria-describedby={saidOf(id, hint, error)} aria-invalid={error !== null}>
-      <legend className="mb-1 text-label font-medium">{label}</legend>
-      <Hint id={id} text={hint} />
-      {children}
-      <Wrong id={id} text={error} />
-    </fieldset>
-  )
-}
-
 /** Without something to choose, no key can be made. The text says why, and more loudly after somebody tried. */
 const NothingToChoose = ({ field, text, isWrong }: { field: KeyField; text: string; isWrong: boolean }) => (
   <div data-field={field} role="status">
     <Notice kind={isWrong ? 'bad' : 'info'}>{text}</Notice>
   </div>
 )
-
-const saidOf = (id: string, hint: string | undefined, error: string | null): string | undefined => [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ') || undefined
-const Hint = ({ id, text }: { id: string; text: string | undefined }) =>
-  text ? (
-    <p id={`${id}-hint`} className="mb-1 text-label text-secondary">
-      {text}
-    </p>
-  ) : null
-const Wrong = ({ id, text }: { id: string; text: string | null }) =>
-  text ? (
-    <p id={`${id}-error`} className="mt-1 text-label font-medium text-destructive">
-      {text}
-    </p>
-  ) : null

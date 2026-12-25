@@ -30,7 +30,7 @@ const activeIn = async (files: Map<string, Uint8Array>, area = 'finance'): Promi
   await program.runtime.store.inArea(area, (tx) => activateRelease(tx, { releaseId, instead: null, by: 'test', reason: 'For a test', at: new Date() }))
 }
 /** An administrator lets one of the package `orders` use a connection of the area in the place of `shop`. */
-const mayUse = (kind: 'agent' | 'workflow', id: string, behind: string, name = 'orders'): Promise<void> =>
+const mayUse = (kind: 'agent' | 'workflow', id: string, behind: string, name = 'orders'): Promise<boolean> =>
   program.runtime.store.inArea('finance', (tx) => putIdentity(tx, { kind, package: name, id, sponsor: admin.id, until: '2027-11-30', connections: { shop: behind }, by: 'test', at: new Date() }))
 
 /** A release with an agent is active only where its role has a model. Nothing here asks it. */

@@ -22,19 +22,39 @@ export interface IdentityRow extends IdentityKey {
   changedAt: Date
 }
 
-/** Makes an identity, or puts another one in its place with all of its connections. */
-export async function putIdentity(tx: AreaTx, identity: IdentityKey & { sponsor: string; until: string; connections: Record<string, string>; by: string; at: Date }): Promise<void> {
-  const { kind, package: pkg, id } = identity
-  await sqlOf(tx)`
+export interface NewIdentity extends IdentityKey {
+  sponsor: string
+  until: string
+  connections: Record<string, string>
+  by: string
+  at: Date
+  /** When the entry was changed last that this one takes the place of, and null for none. Without it, whatever stands there is replaced. */
+  seen?: Date | null
+}
+
+/** Makes an identity, or puts another one in its place with all of its connections. False: what stands there is not what was `seen`. */
+export async function putIdentity(tx: AreaTx, identity: NewIdentity): Promise<boolean> {
+  const { kind, package: pkg, id, seen } = identity
+  if (seen) {
+    // nobody else changes it from here on
+    const [now] = await sqlOf(tx)<{ changedAt: Date }>`
+      select changed_at as "changedAt" from identities where area_id = ${tx.area} and kind = ${kind} and package = ${pkg} and id = ${id} for update`
+    if (now?.changedAt.getTime() !== seen.getTime()) return false
+  }
+  const rows = await sqlOf(tx)`
     insert into identities (area_id, kind, package, id, sponsor, until, changed_by, changed_at)
     values (${tx.area}, ${kind}, ${pkg}, ${id}, ${identity.sponsor}, ${identity.until}::text::date, ${identity.by}, ${identity.at})
     on conflict (area_id, kind, package, id) do update set
       sponsor = excluded.sponsor, until = excluded.until, changed_by = excluded.changed_by, changed_at = excluded.changed_at,
-      sponsor_gone_at = case when identities.sponsor = excluded.sponsor then identities.sponsor_gone_at end`
+      sponsor_gone_at = case when identities.sponsor = excluded.sponsor then identities.sponsor_gone_at end
+      where ${seen !== null}
+    returning id`
+  if (rows.length === 0) return false
   await sqlOf(tx)`delete from identity_connections where area_id = ${tx.area} and kind = ${kind} and package = ${pkg} and id = ${id}`
   await sqlOf(tx)`
     insert into identity_connections (area_id, kind, package, id, connection, account)
     select ${tx.area}, ${kind}, ${pkg}, ${id}, key, value from jsonb_each_text(${JSON.stringify(identity.connections)}::text::jsonb)`
+  return true
 }
 
 export async function deleteIdentity(tx: AreaTx, { kind, package: pkg, id }: IdentityKey): Promise<boolean> {

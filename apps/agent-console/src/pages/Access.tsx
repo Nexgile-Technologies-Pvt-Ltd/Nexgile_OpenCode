@@ -1,5 +1,6 @@
-/** Who has which role in the area, the access keys of programs, and whether the traces hold the values of the cases. */
+/** Who has which role in the area, who answers for its agents, the access keys of programs, and whether the traces hold the values of the cases. */
 import type { TextKey } from '../i18n/index.ts'
+import { WhoAnswers } from '../identities/pages/WhoAnswers.tsx'
 import { Keys } from '../keys/pages/Keys.tsx'
 import { useAnswer, useTexts } from '../state/console.tsx'
 import { Page } from '../ui/Page.tsx'
@@ -29,6 +30,7 @@ export function Access({ area }: ConsolePageProps) {
         </ul>
         {people.data?.more && <p className="mt-2 text-label text-secondary">{t('access.more')}</p>}
       </section>
+      <WhoAnswers key={`answers-${area.id}`} area={area} />
       <Keys key={area.id} area={area} />
       <TraceContent area={area} />
     </Page>

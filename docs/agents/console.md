@@ -214,6 +214,14 @@ The page **People and keys** (`areas/<area>/access`) is for administrators and a
 
 **Take a key back.** The next request of the program is refused. The key stays in the list with the day on which it ended. An [action worker](workers.md) ends, and what it had begun counts as lost.
 
+### Who answers for agents, and what they may use
+
+An agent, or a workflow whose steps call a system themselves, may use a business system only when a person answers for it and an administrator has given it the access ([identities.md](identities.md)). So a new release needs this once, after it was activated. The list has everybody of the active releases, and first those who cannot work: nobody answers for them, a system is missing, the last day is over, or the person has left. Two that use the same account are told so.
+
+An administrator presses **Give access** or **Change**, and chooses the person, the last day, and for each system the connection of the area whose account is used. It holds from the next call on. The page of an agent leads here when one of these things is wrong with it. **Take away** refuses each call from then on.
+
+When two administrators change the same agent, the second is told and sees what the first wrote. Their own words stay in the form, and take the other's place only when they send them again.
+
 ## A new page
 
 1. Write `src/pages/<Name>.tsx`, a component that takes `ConsolePageProps` (`area` with the person's roles in it, `me`, and `rest`, the parts of the address after the page) and begins with `<Page title={…} known={…}>`.

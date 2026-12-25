@@ -36,6 +36,8 @@ export interface IdentityInput extends IdentityKey {
   until: string
   /** By the name that the package uses: the connection of the area whose address and account are used. Mostly the same name. */
   connections: Record<string, string>
+  /** When the entry was changed last that the person had before them, and null for none. Without it, whatever stands there is replaced. */
+  seen?: Date | null
 }
 
 /** `sponsor_gone`: it still works, until `pausesAt`. `paused`: a stop holds it. */
@@ -51,7 +53,8 @@ export interface SharedAccount {
   usedBy: IdentityKey[]
 }
 
-export type NoIdentity = { kind: 'refused'; field: 'sponsor' | 'until' | 'connections'; message: string }
+/** `changed`: somebody else was faster, and what they wrote stays. */
+export type NoIdentity = { kind: 'refused'; field: 'sponsor' | 'until' | 'connections'; message: string } | { kind: 'changed' }
 
 export class Identities {
   constructor(private readonly deps: IdentitiesDeps) {}
@@ -75,7 +78,7 @@ export class Identities {
       if (missing.length > 0) return { kind: 'refused', field: 'connections', message: `The area has no connection ${missing.map((name) => `"${name}"`).join(', ')}.` }
 
       const at = clock.now()
-      await putIdentity(tx, { ...input, by: actorName(actor), at })
+      if (!(await putIdentity(tx, { ...input, by: actorName(actor), at }))) return { kind: 'changed' }
       await addAreaEvent(tx, clock, { type: 'identity.changed', v: 1, actor, details: { kind, package: pkg, id, sponsor, until, connections } })
       const shared = sharedIn(await listIdentities(tx), known).filter(({ usedBy }) => usedBy.some((one) => isSame(one, input)))
       for (const { account, usedBy } of shared) {

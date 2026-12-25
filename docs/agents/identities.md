@@ -12,6 +12,8 @@ A package says which connections its agents need. It cannot say that they get th
 | `until` | The last day, in the time zone of the area. It is at most a year away, so somebody says once a year that the agent is still wanted |
 | `connections` | For each connection that the package names: the connection of the area whose address and secret are used. Mostly both have the same name |
 
+In the Console, the page **People and keys** has a section for it, [Who answers for agents, and what they may use](console.md#who-answers-for-agents-and-what-they-may-use). A program does the same with the API:
+
 ```sh
 PUT /api/v1/areas/finance/identities/agent/refunds/refund-agent
 { "sponsor": "<id of a person>", "until": "2027-12-31", "connections": { "ledgerly": "ledgerly" } }
@@ -24,6 +26,8 @@ PUT /api/v1/areas/finance/identities/agent/refunds/refund-agent
 | `DELETE …` | Nothing leaves for it any more. What is out at a system comes to its end, and an operator can still take back what it did | Administrator, signed in as a person |
 
 Each change stands in the record of the area, with the person who made it.
+
+Two administrators can change the same agent at the same time. Send `seen` with the `changedAt` that you have read, or `null` when there was no entry. When another one stands there by now, the answer is 409 `conflict` with the reason `changed`, and nothing is changed. The page of the Console always does this. Without `seen`, whatever stands there is replaced.
 
 ## Where nothing is real
 
@@ -70,4 +74,4 @@ A stop knows an agent by its id. When two packages of the area have an agent wit
 
 - `Identities` (`runtime.identities`) has `list`, `put`, `remove` and `round`, the look of each hour.
 - The refusal of the gateway is `no_access`. A test that builds a `Gateway` with `StoredFacts` calls `openConnections(store, area, package)` of `@nexgile/agent-runtime/store/testing` once.
-- Tests: `bun run test:platform agent-runtime/src/identity` and `bun run test:platform agent-runtime/src/gateway/__tests__/accounts`.
+- Tests: `bun run test:platform agent-runtime/src/identity`, `bun run test:platform agent-runtime/src/__tests__/identities`, `apps/agent-console/e2e/identities.e2e.ts` and `bun run test:platform agent-runtime/src/gateway/__tests__/accounts`.

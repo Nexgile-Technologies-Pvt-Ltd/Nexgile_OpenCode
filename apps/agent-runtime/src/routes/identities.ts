@@ -1,5 +1,5 @@
 /** Who acts in an area, who answers for it, and which connections it may use. docs/agents/identities.md says what follows from it. */
-import { missingFor } from '@nexgile/agent-runtime/identity'
+import { missingFor, needsOf } from '@nexgile/agent-runtime/identity'
 import { listConnections } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { HttpError } from '../http/errors.ts'
@@ -16,6 +16,8 @@ const Shared = z.object({ account: z.string(), usedBy: z.array(Key) })
 /** The last day, in the time zone of the area. */
 const Day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'is not a day such as 2027-12-31')
 
+const nameOf = ({ kind, package: name, id }: z.infer<typeof Key>): string => JSON.stringify([kind, name, id])
+
 const params = z.object({ area: z.string(), kind: KIND, package: Id, id: Id })
 const MOST_CONNECTIONS = 100
 
@@ -29,6 +31,10 @@ export const identityRoutes = [
     answer: z.object({
       identities: z.array(
         Key.extend({
+          /** Of the active release. Null: no active package has it any more. */
+          title: z.string().nullable(),
+          /** What the active release uses, by the names of the package. */
+          needs: z.array(z.string()),
           sponsor: z.object({ id: Id, name: z.string(), /** False: this person has no access to the area any more. */ isHere: z.boolean() }),
           until: Day,
           connections: Connections,
@@ -48,9 +54,16 @@ export const identityRoutes = [
       const [{ identities, shared }, packages] = await Promise.all([runtime.identities.list(area), runtime.releases.inUse(area, { active: true })])
       const isForTests = runtime.settings.areas.some(({ id, forTests }) => id === area && forTests)
       const open = isForTests ? (await runtime.store.inArea(area, (tx) => listConnections(tx), 'identities.open')).map(({ name }) => name) : []
+      const needs = new Map(packages.flatMap(needsOf).map((need) => [nameOf(need), need]))
       const names = await namesIn(runtime, area, identities.map(({ changedBy }) => changedBy))
       return {
-        identities: identities.map(({ sponsor, sponsorName, sponsorIsHere, changedBy, sponsorGoneAt: _, ...rest }) => ({ ...rest, sponsor: { id: sponsor, name: sponsorName, isHere: sponsorIsHere }, changedBy: { id: changedBy, name: names.get(changedBy) ?? null } })),
+        identities: identities.map(({ sponsor, sponsorName, sponsorIsHere, changedBy, sponsorGoneAt: _, ...rest }) => ({
+          ...rest,
+          title: needs.get(nameOf(rest))?.title ?? null,
+          needs: needs.get(nameOf(rest))?.connections ?? [],
+          sponsor: { id: sponsor, name: sponsorName, isHere: sponsorIsHere },
+          changedBy: { id: changedBy, name: names.get(changedBy) ?? null },
+        })),
         shared,
         missing: missingFor(packages, identities, open),
       }
@@ -68,12 +81,18 @@ export const identityRoutes = [
       sponsor: Id,
       until: Day,
       connections: z.record(Id, Id).refine((all) => Object.keys(all).length <= MOST_CONNECTIONS, `are more than ${MOST_CONNECTIONS}`),
+      /**
+       * `changedAt` of the entry that you have before you, and null when there is none. When another one stands there by now, nothing is
+       * changed (`conflict`, `changed`). Without it, whatever stands there is replaced.
+       */
+      seen: z.iso.datetime().nullable().optional(),
     }),
     /** With whom it shares an account: allowed, and the operators are told. */
     answer: z.object({ shared: z.array(Shared) }),
-    async handle({ runtime, area, caller, params: { kind, package: name, id }, body }) {
+    async handle({ runtime, area, caller, params: { kind, package: name, id }, body: { seen, ...body } }) {
       const actor = personOf(caller)
-      const result = await runtime.identities.put(area, { kind, package: name, id, ...body }, actor)
+      const result = await runtime.identities.put(area, { kind, package: name, id, ...body, ...(seen !== undefined && { seen: seen === null ? null : new Date(seen) }) }, actor)
+      if (result.kind === 'changed') throw new HttpError('conflict', 'Somebody has changed this meanwhile. Read it again.', { reason: 'changed' })
       if (result.kind === 'refused') throw new HttpError('bad_request', result.message, { fields: [{ field: result.field, message: result.message }] })
       runtime.log.info('identity_changed', { area, kind, package: name, id, by: actor.id })
       return { shared: result.shared }

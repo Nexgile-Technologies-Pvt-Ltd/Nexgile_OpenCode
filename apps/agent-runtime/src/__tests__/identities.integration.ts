@@ -86,7 +86,8 @@ test('an administrator sees who has no access yet, gives it, changes it and take
   const all = await list()
   expect(all.missing).toEqual([])
   expect(all.identities[0]).toEqual({
-    kind: 'agent', package: 'refund', id: 'letter-reader', sponsor: { id: ann.id, name: 'Ann', isHere: true }, until: '2027-06-30', connections: { tools: 'tools-of-reader' },
+    kind: 'agent', package: 'refund', id: 'letter-reader', title: 'Reads the letter of the customer', needs: ['tools'],
+    sponsor: { id: ann.id, name: 'Ann', isHere: true }, until: '2027-06-30', connections: { tools: 'tools-of-reader' },
     state: 'active', pausesAt: null, changedBy: { id: admin.id, name: 'Olivia' }, changedAt: clock.now().toISOString(),
   })
 
@@ -97,6 +98,38 @@ test('an administrator sees who has no access yet, gives it, changes it and take
   expect((await call(program, admin, 'DELETE', `${PATH}/workflow/refund/refund`)).status).toBe(204)
   expect((await call(program, admin, 'DELETE', `${PATH}/workflow/refund/refund`)).status).toBe(404)
   expect((await list()).missing).toEqual([workflow])
+})
+
+test('who writes over what they did not see is told, and what stands there stays', async () => {
+  const at = `${PATH}/agent/old/helper`
+  const put = async (sponsor: string, seen?: string | null) => call(program, admin, 'PUT', at, body({ sponsor, connections: { ledgerly: 'ledgerly' }, ...(seen !== undefined && { seen }) }))
+  const now = async () => (await list()).identities.find(({ id }: { id: string }) => id === 'helper')
+  const changed = { status: 409, body: { error: { code: 'conflict', reason: 'changed' } } }
+
+  // two begin at the same moment, and one is first
+  const both = await Promise.all([put(ann.id, null), put(admin.id, null)])
+  expect(both.map(({ status }) => status).sort()).toEqual([200, 409])
+  const first = await now()
+  expect(first).toMatchObject({ title: null, needs: [], sponsor: { id: both[0]!.status === 200 ? ann.id : admin.id } })
+  expect(await put(ann.id, null)).toMatchObject(changed)
+
+  // both have seen this one
+  await clock.advance(HOUR)
+  const next = await Promise.all([put(ann.id, first.changedAt), put(admin.id, first.changedAt)])
+  expect(next.map(({ status }) => status).sort()).toEqual([200, 409])
+  const second = await now()
+  expect(second.sponsor.id).toBe(next[0]!.status === 200 ? ann.id : admin.id)
+  expect(second.changedAt).not.toBe(first.changedAt)
+
+  // somebody has taken it away meanwhile
+  expect((await call(program, admin, 'DELETE', at)).status).toBe(204)
+  expect(await put(ann.id, second.changedAt)).toMatchObject(changed)
+  expect(await now()).toBeUndefined()
+  // a program that does not say what it has seen puts it there, as before
+  expect((await put(ann.id)).status).toBe(200)
+  expect((await put(admin.id)).status).toBe(200)
+  expect((await now()).sponsor.id).toBe(admin.id)
+  expect((await call(program, admin, 'DELETE', at)).status).toBe(204)
 })
 
 test('the gateway of the program calls with the account of the agent, and a tool that changed is outdated at once', async () => {

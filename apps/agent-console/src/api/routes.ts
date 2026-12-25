@@ -428,6 +428,8 @@ export interface ApiRoutes {
         kind: "agent" | "workflow"
         package: string
         id: string
+        title: string | null
+        needs: Array<string>
         sponsor: {
           id: string
           name: string
@@ -473,6 +475,7 @@ export interface ApiRoutes {
       sponsor: string
       until: string
       connections: Record<string, string>
+      seen?: string | null
     }
     answer: {
       shared: Array<{

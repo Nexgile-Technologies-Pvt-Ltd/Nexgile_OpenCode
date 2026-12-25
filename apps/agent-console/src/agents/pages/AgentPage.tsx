@@ -2,6 +2,7 @@
  * `agents/<package>/<agent>`: one agent, for the person who asks what it does and whether to stop it. Beside its name stands the stop button,
  * then what holds it now, what is wrong, what it may do with how much of its limits is used, and what it did last.
  */
+import { mayGiveAccess, nameOf } from '../../identities/draft.ts'
 import { Section } from '../../inbox/pages/parts.tsx'
 import { API_ROUTES } from '../../api/routes.ts'
 import type { AreaOfMe } from '../../pages/index.ts'
@@ -52,7 +53,7 @@ export function AgentPage({ area, me, package: name, id }: { area: AreaOfMe; me:
           )}
           <Head agent={agent} />
           {agent.door && <Door door={agent.door} />}
-          {agent.problems.length > 0 && <Problems area={area.id} problems={agent.problems} />}
+          {agent.problems.length > 0 && <Problems area={area} agent={agent} />}
           <May agent={agent} />
           <Where area={area.id} agent={agent} />
           <Did area={area} agent={agent} />
@@ -150,18 +151,26 @@ function Door({ door }: { door: NonNullable<Agent['door']> }) {
   )
 }
 
-function Problems({ area, problems }: { area: string; problems: readonly Problem[] }) {
+/** What an administrator repairs on the page "People and keys". */
+const OF_ACCESS: readonly Problem[] = ['no_sponsor', 'no_access', 'paused', 'sponsor_gone']
+
+function Problems({ area, agent }: { area: AreaOfMe; agent: Agent }) {
   const { t } = useTexts()
   return (
     <Section title={t('agents.problems')}>
       <ul className="space-y-2">
-        {problems.map((problem) => (
+        {agent.problems.map((problem) => (
           <li key={problem}>
             <Notice kind="bad" title={t(`agents.problem.${problem}`)}>
               <p>{t(`agents.problem.${problem}.more`)}</p>
               {problem === 'unknown_results' && (
-                <Link to={areaPath(area, 'inbox', 'unknown')} className="font-medium underline underline-offset-2">
+                <Link to={areaPath(area.id, 'inbox', 'unknown')} className="font-medium underline underline-offset-2">
                   {t('agents.problem.unknown_results.go')}
+                </Link>
+              )}
+              {OF_ACCESS.includes(problem) && mayGiveAccess(area.roles) && (
+                <Link to={`${areaPath(area.id, 'access')}?for=${encodeURIComponent(nameOf({ kind: 'agent', package: agent.package, id: agent.id }))}`} className="font-medium underline underline-offset-2">
+                  {t('agents.problem.goAccess')}
                 </Link>
               )}
             </Notice>
