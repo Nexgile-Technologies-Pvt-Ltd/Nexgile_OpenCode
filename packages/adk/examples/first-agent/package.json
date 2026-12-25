@@ -1,0 +1,11 @@
+{
+  "name": "first-agent",
+  "version": "1.0.0",
+  "private": true,
+  "description": "The first agent of the guide docs/agents/kit-typescript.md: it answers where an order is.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "nexgile": {
+    "entry": "src/index.ts"
+  }
+}

@@ -1,6 +1,7 @@
 /**
  * The functions that describe an agent package in code. They describe and run nothing: `build` writes the files of the format
  * (docs/agents/package-format.md), and the check, the signature and the Runtime work on those files as on any other package.
+ * A first agent, step by step: docs/agents/kit-typescript.md.
  */
 export { agent, agentPackage, policy, skill } from './agent.ts'
 export type { AgentEntry, AgentSpec, ConnectionSpec, Contents, ModelSpec, PackageDescription, PackageSpec, SkillEntry } from './agent.ts'

@@ -72,7 +72,7 @@ const TOOL_WORDS = { reads: 'read', actions: 'action', rules: 'rule', objects: '
  * @example
  * export const reader = agent('letter-reader', {
  *   role: 'You work in the finance team of a shop.', instructions: 'Find out for which invoice the customer wants money back.',
- *   model: 'main', mode: 'read', tools: [listInvoices], knows: [invoice],
+ *   model: 'main', mode: 'read', tools: [listInvoices], knows: [invoice], skills: [refundLetters],
  *   input: { letter: 'text' }, output: { invoiceId: 'text', amount: 'decimal' },
  *   budget: { money: money('0.20', 'EUR') }, maxModelCalls: 8,
  * })
@@ -210,7 +210,7 @@ export interface PackageDescription {
  *   name: 'refund', version: '1.0.0', title: 'Refund a customer', description: 'A customer asks for money back in a letter.',
  *   owner: role('finance-head'),
  *   connections: { ledgerly: { kind: 'http', access: 'itself' } }, models: { main: {} },
- *   contents: [refund, tests, policies],
+ *   contents: [refund, largeRefund, refundPolicy],
  * })
  */
 export function agentPackage(spec: PackageSpec): PackageDescription {

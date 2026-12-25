@@ -36,7 +36,17 @@ export interface Entry<Part extends EntryPart = EntryPart> {
  */
 export type Ref<E> = E | (() => E)
 
-/** Something in the code of a project is not what the kit can write into a package. */
+/**
+ * Something in the code of a project is not what the kit can write into a package.
+ *
+ * @example
+ * try {
+ *   build(notAPackage)
+ * } catch (error) {
+ *   // "build() takes what agentPackage() gave. …"
+ *   if (error instanceof DescriptionError) console.error(error.message)
+ * }
+ */
 export class DescriptionError extends Error {}
 
 /** `role:finance-lead`: a role of the area in which the package runs. */

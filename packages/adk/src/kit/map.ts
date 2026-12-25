@@ -61,7 +61,7 @@ export interface ObjectEntry<F extends Shape = Shape> extends Entry<'objects'> {
  * @example
  * export const invoice = object('invoice', {
  *   key: ['id'],
- *   fields: { id: 'text', total: decimal({ currencyField: 'currency' }), currency: oneOf('EUR', 'USD') },
+ *   fields: { id: 'text', customerId: 'text', total: decimal({ currencyField: 'currency' }), currency: oneOf('EUR', 'USD') },
  *   state: 'approved', source: { kind: 'service', ref: 'ledgerly' }, owner: role('finance-head'), valid: { from: '2026-01-01', until: null },
  * })
  */
@@ -485,7 +485,7 @@ export interface ActionEntry<I extends Shape = Shape, O extends Shape = Shape> e
  * @example
  * export const bookRefund = action('book-refund', {
  *   object: invoice, connection: 'ledgerly', call: { method: 'POST', path: '/refunds' },
- *   input: { invoiceId: 'text', amount: decimal({ currency: 'EUR' }) },
+ *   input: { invoiceId: 'text', amount: decimal({ currency: 'EUR' }) }, output: { refundId: 'text' },
  *   effect: 'final',
  *   key: ({ run, input }) => [run.caseId, input.invoiceId], keySentAs: { header: 'Idempotency-Key' },
  *   check: { read: getRefund, expect: ({ output }) => output.status.is('booked') },

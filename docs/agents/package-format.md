@@ -6,6 +6,8 @@ developers and the Runtime read and write the same folder. This page describes v
 
 The examples and the lists of fields are written by a command from the code.
 
+A developer can write the same package as code, with types and completion: [Write an agent package in TypeScript](kit-typescript.md).
+
 ## Your first package
 
 You need a text editor and three files. The package reads a letter and says what it is about.

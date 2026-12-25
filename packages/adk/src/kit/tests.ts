@@ -110,7 +110,7 @@ export type TestSpec<I extends Shape> = TestBase<I> &
  * export const largeRefund = testCase('large-refund', {
  *   title: 'Above 500 euros it is booked after a person has agreed', workflow: refund,
  *   start: { ledgerly: { invoices: [{ id: 'inv-1', customerId: 'cus-1', total: '900.00' }] } },
- *   input: { letterId: 'letter-1', customerId: 'cus-1', letter: 'The sofa (inv-1) arrived broken.' },
+ *   input: { letterId: 'letter-1', letter: 'The sofa (inv-1) arrived broken.' },
  *   answers: [{ step: 'book', by: role('finance-lead'), answer: 'yes', after: '3h' }],
  *   expect: { result: 'booked', actions: [{ action: bookRefund, times: 1, with: { amount: '900.00' } }] },
  * })

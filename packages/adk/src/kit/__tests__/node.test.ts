@@ -39,7 +39,7 @@ const version = Bun.which('node') ? Bun.spawnSync(['node', '--version']).stdout.
 
 describe.skipIf(!(Number.parseInt(version.slice(1)) >= 22))(`the kit in Node.js (needs 22 or later, here is ${version})`, () => {
   let folder: string
-  const node = (file: string) => spawnSync('node', [file], { cwd: join(folder, 'project'), encoding: 'utf8' })
+  const node = (file: string, project = 'project') => spawnSync('node', [file], { cwd: join(folder, project), encoding: 'utf8' })
 
   beforeAll(async () => {
     folder = mkdtempSync(join(tmpdir(), 'adk-node-'))
@@ -86,7 +86,14 @@ const built = build(agentPackage({ name: 'wrong', version: '1.0.0', title: 'Wron
 console.log(JSON.stringify(built.ok ? { ok: true } : built.problems))
 `,
     )
-    mkdirSync(join(folder, 'empty'))
+    // the same project as a checkout on Windows has it: every file with the line ends of Windows
+    const windows = join(folder, 'windows')
+    mkdirSync(windows)
+    for (const name of ['index.ts', 'refund.cedar', 'refund-letters.md']) writeFileSync(join(windows, name), readFileSync(join(EXAMPLE, name), 'utf8').replaceAll('\r\n', '\n').replaceAll('\n', '\r\n'))
+    const onWindows = await Bun.build({ entrypoints: [join(windows, 'index.ts')], target: 'node', format: 'esm', external: ['@nexgile/adk'], outdir: join(folder, 'project-windows'), naming: 'refund.mjs' })
+    if (!onWindows.success) throw new AggregateError(onWindows.logs, 'The example with the line ends of Windows does not build for Node.js.')
+    for (const name of ['refund.cedar', 'refund-letters.md']) copyFileSync(join(windows, name), join(folder, 'project-windows', name))
+    copyFileSync(join(project, 'run.mjs'), join(folder, 'project-windows/run.mjs'))
   })
   afterAll(() => rmSync(folder, { recursive: true, force: true }))
 
@@ -107,6 +114,19 @@ console.log(JSON.stringify(built.ok ? { ok: true } : built.problems))
     expect(there.ok).toBe(true)
     expect(there.files.length).toBe(14)
     expect(there.files).toEqual([...here.files].map(([path, bytes]) => [path, Buffer.from(bytes).toString('base64')]))
+  })
+
+  test('a checkout with the line ends of Windows gives the same files: the code, the policy and the skill all end their lines with CR LF', () => {
+    for (const name of ['index.ts', 'refund.cedar', 'refund-letters.md']) expect(readFileSync(join(folder, 'windows', name), 'utf8').split('\r\n').length).toBeGreaterThan(5)
+    expect(readFileSync(join(folder, 'project-windows/refund.cedar'), 'utf8')).toContain('\r\n')
+    const here = build(refund)
+    if (!here.ok) throw new Error(JSON.stringify(here.problems))
+    const run = node('run.mjs', 'project-windows')
+    expect(run.stderr).toBe('')
+    const there = JSON.parse(run.stdout) as { ok: boolean; files: [string, string][] }
+    expect(there.ok).toBe(true)
+    expect(there.files).toEqual([...here.files].map(([path, bytes]) => [path, Buffer.from(bytes).toString('base64')]))
+    for (const [, bytes] of there.files) expect(Buffer.from(bytes, 'base64').includes(13)).toBe(false)
   })
 
   test('a sign of JavaScript on a value of the case is found in Node.js too, with the file and the line of the sign', () => {

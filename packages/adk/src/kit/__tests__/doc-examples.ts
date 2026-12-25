@@ -1,0 +1,396 @@
+/**
+ * Every example that a function of the kit shows in the editor, as code that compiles and builds. The lines between "// @example <file>
+ * <name>" and "// @end" are the example in the comment of that function, word for word: a test compares them (examples.test.ts), and the
+ * type check of this package compiles this file. To change an example, change it here and in the comment.
+ *
+ * The examples tell one story, so that they fit together: a customer writes a letter and wants money back.
+ */
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { action, agent, agentPackage, all, any, boolean, build, date, dateTime, daysBetween, decimal, DescriptionError, email, ExpressionError, fields, file, integer, isMissing, largest, link, list, money, not, object, oneOf, optional, person, policy, read, role, rule, skill, smallest, testCase, text, time, today, uri, workflow } from '@nexgile/adk'
+import type { ActionEntry, Condition, DateExpr, DecimalExpr, ObjectExpr, Shape } from '@nexgile/adk'
+// the package of this file, for the example of build()
+import refundPackage from './doc-examples.ts'
+
+const HEAD = { state: 'approved', source: { kind: 'service', ref: 'ledgerly' }, owner: role('finance-head'), valid: { from: '2026-01-01', until: null } } as const
+
+// --- The business map ------------------------------------------------------------------------------------------------------------------------
+
+// @example map.ts object
+export const invoice = object('invoice', {
+  key: ['id'],
+  fields: { id: 'text', customerId: 'text', total: decimal({ currencyField: 'currency' }), currency: oneOf('EUR', 'USD') },
+  state: 'approved', source: { kind: 'service', ref: 'ledgerly' }, owner: role('finance-head'), valid: { from: '2026-01-01', until: null },
+})
+// @end
+
+export const customer = object('customer', {
+  key: ['id'],
+  fields: { id: 'text', country: 'text' },
+  state: 'approved',
+  source: { kind: 'service', ref: 'ledgerly' },
+  // @example entry.ts person
+  owner: person('mia@acme.test'),
+  // @end
+  valid: { from: '2026-01-01', until: null },
+})
+
+// @example map.ts link
+export const invoiceCustomer = link('invoice-customer', {
+  from: { object: invoice, fields: ['customerId'] }, to: { object: customer, fields: ['id'] }, many: 'from',
+  state: 'draft', source: { kind: 'database', ref: 'finance', foundBy: { method: 'key' } }, owner: role('finance-head'), valid: { from: '2026-01-01', until: null },
+})
+// @end
+
+// @example map.ts read
+export const getInvoice = read('get-invoice', {
+  object: invoice, connection: 'ledgerly', call: { method: 'GET', path: '/invoices/{invoiceId}' },
+  input: { invoiceId: 'text' }, output: { id: 'text', status: oneOf('open', 'paid'), total: 'decimal' },
+  state: 'approved', source: { kind: 'service', ref: 'ledgerly' }, owner: role('finance-head'), valid: { from: '2026-01-01', until: null },
+})
+// @end
+
+export const listInvoices = read('list-invoices', { connection: 'ledgerly', call: { method: 'GET', path: '/invoices' }, input: { customerId: 'text' }, output: list({ id: 'text', total: 'decimal' }), ...HEAD })
+export const getRefund = read('get-refund', { connection: 'ledgerly', call: { method: 'GET', path: '/refunds' }, input: { invoiceId: 'text' }, output: { status: oneOf('none', 'held', 'booked') }, ...HEAD })
+
+// @example map.ts rule
+export const refundAllowed = rule('refund-allowed', {
+  input: { amount: 'decimal', status: oneOf('open', 'paid') }, output: { allowed: 'boolean' },
+  expressions: { allowed: ({ input }) => input.status.is('paid').and(input.amount.atMost('5000')) },
+  state: 'approved', source: { kind: 'document', ref: 'refund-policy.pdf' }, owner: role('finance-head'), valid: { from: '2026-01-01', until: null },
+})
+// @end
+
+// @example map.ts action
+export const bookRefund = action('book-refund', {
+  object: invoice, connection: 'ledgerly', call: { method: 'POST', path: '/refunds' },
+  input: { invoiceId: 'text', amount: decimal({ currency: 'EUR' }) }, output: { refundId: 'text' },
+  effect: 'final',
+  key: ({ run, input }) => [run.caseId, input.invoiceId], keySentAs: { header: 'Idempotency-Key' },
+  check: { read: getRefund, expect: ({ output }) => output.status.is('booked') },
+  limit: { sumOf: 'amount', max: money('5000.00', 'EUR'), per: 'day', for: 'area' },
+  approval: { when: ({ input }) => input.amount.above('500'), by: role('finance-lead'), deadline: '48h', standIn: role('finance-head') },
+  state: 'approved', source: { kind: 'document', ref: 'refund-policy.pdf' }, owner: role('finance-head'), valid: { from: '2026-01-01', until: null },
+})
+// @end
+
+const HOLD = { object: invoice, connection: 'ledgerly', input: { invoiceId: 'text', amount: decimal({ currency: 'EUR' }) }, key: ['${run.caseId}'], keySentAs: 'none', ...HEAD } as const
+
+// the two actions name each other, so the type of one of them is written out
+export const cancelRefund: ActionEntry<typeof HOLD.input> = action('cancel-refund', {
+  ...HOLD,
+  call: { method: 'DELETE', path: '/refunds/{invoiceId}' },
+  effect: 'compensated',
+  undo: () => holdRefund,
+  check: { read: getRefund, expect: ({ output }) => output.status.is('none') },
+  limit: { max: 'none', reason: 'It gives nothing away.' },
+  // @example entry.ts role
+  approval: { when: 'always', by: role('finance-lead'), deadline: '48h', standIn: role('finance-head') },
+  // @end
+})
+
+export const holdRefund = action('hold-refund', {
+  ...HOLD,
+  call: { method: 'PUT', path: '/refunds/{invoiceId}' },
+  effect: 'reversible',
+  // @example entry.ts Ref
+  undo: () => cancelRefund,
+  // @end
+  check: { read: getRefund, expect: ({ output }) => output.status.is('held') },
+  // @example entry.ts money
+  limit: { sumOf: 'amount', max: money('5000.00', 'EUR'), per: 'day', for: 'area' },
+  // @end
+  approval: { when: 'never', reason: 'It can be taken back.' },
+})
+
+// --- Fields ----------------------------------------------------------------------------------------------------------------------------------
+
+export const fieldExamples = [
+  {
+    // @example data.ts text
+    input: { invoiceId: text({ minLength: 1, maxLength: 80 }), reason: text({ oneOf: ['broken', 'late'] }) },
+    // @end
+  },
+  {
+    // @example data.ts oneOf
+    output: { status: oneOf('open', 'paid', 'cancelled') },
+    // @end
+  },
+  {
+    // @example data.ts decimal
+    input: { amount: decimal({ currency: 'EUR', minimum: '0.01' }) },
+    // @end
+  },
+  {
+    // @example data.ts integer
+    input: { count: integer({ minimum: 1, maximum: 100 }) },
+    // @end
+  },
+  {
+    // @example data.ts boolean
+    output: { allowed: boolean({ title: 'May it be paid back?' }) },
+    // @end
+  },
+  {
+    // @example data.ts date
+    input: { invoiceDate: date() },
+    // @end
+  },
+  {
+    // @example data.ts dateTime
+    output: { paidAt: dateTime({ nullable: true }) },
+    // @end
+  },
+  {
+    // @example data.ts time
+    output: { opensAt: time() },
+    // @end
+  },
+  {
+    // @example data.ts email
+    input: { replyTo: email({ maxLength: 200 }) },
+    // @end
+  },
+  {
+    // @example data.ts uri
+    output: { receipt: uri() },
+    // @end
+  },
+  {
+    // @example data.ts file
+    input: { proof: file({ title: 'A photo of the damage' }) },
+    // @end
+  },
+  {
+    // @example data.ts list
+    output: { invoices: list({ id: 'text', total: 'decimal' }, { maxItems: 50 }) },
+    // @end
+  },
+  {
+    // @example data.ts fields
+    output: { customer: fields({ id: 'text', country: 'text' }, { nullable: true }) },
+    // @end
+  },
+  {
+    // @example data.ts optional
+    input: { invoiceId: 'text', note: optional('text') },
+    // @end
+  },
+]
+
+// --- Conditions ------------------------------------------------------------------------------------------------------------------------------
+
+const LETTER = { country: 'text', amount: 'decimal', open: 'decimal', invoiceDate: date(), due: date(), promised: date(), customer: optional(fields({ country: 'text' })) } satisfies Shape
+type About<Word extends string, Gives> = { [W in Word]: (values: { input: ObjectExpr<typeof LETTER> }) => Gives }
+
+export const conditions: About<'when', Condition>[] = [
+  {
+    // @example expr.ts not
+    when: ({ input }) => not(input.country.is('DE')),
+    // @end
+  },
+  {
+    // @example expr.ts all
+    when: ({ input }) => all(input.amount.above('500'), input.country.is('DE')),
+    // @end
+  },
+  {
+    // @example expr.ts any
+    when: ({ input }) => any(input.country.is('DE'), input.country.is('AT')),
+    // @end
+  },
+  {
+    // @example expr.ts isMissing
+    when: ({ input }) => not(isMissing(input.customer)).and(input.customer.country.is('DE')),
+    // @end
+  },
+  {
+    // @example expr.ts today
+    when: ({ input }) => input.due.below(today()),
+    // @end
+  },
+  {
+    // @example expr.ts daysBetween
+    when: ({ input }) => daysBetween(input.invoiceDate, today()).atMost(30),
+    // @end
+  },
+]
+
+export const sums: About<'sumOf', DecimalExpr>[] = [
+  {
+    // @example expr.ts smallest
+    sumOf: ({ input }) => smallest(input.amount, input.open),
+    // @end
+  },
+]
+
+export const days: About<'until', DateExpr>[] = [
+  {
+    // @example expr.ts largest
+    until: ({ input }) => largest(input.due, input.promised),
+    // @end
+  },
+]
+
+// --- The agent -------------------------------------------------------------------------------------------------------------------------------
+
+// @example agent.ts skill
+export const refundLetters = skill('refund-letters', { description: 'How customers write about refunds.', body: '# Letters\n\nA customer may name the invoice …' })
+// @end
+
+// @example agent.ts agent
+export const reader = agent('letter-reader', {
+  role: 'You work in the finance team of a shop.', instructions: 'Find out for which invoice the customer wants money back.',
+  model: 'main', mode: 'read', tools: [listInvoices], knows: [invoice], skills: [refundLetters],
+  input: { letter: 'text' }, output: { invoiceId: 'text', amount: 'decimal' },
+  budget: { money: money('0.20', 'EUR') }, maxModelCalls: 8,
+})
+// @end
+
+// @example agent.ts policy
+export const refundPolicy = policy('refund', 'permit (principal == Workflow::"refund", action == Action::"book-refund", resource);')
+// @end
+
+// --- The workflow ----------------------------------------------------------------------------------------------------------------------------
+
+// @example workflow.ts workflow
+export const refund = workflow('refund', { timeZone: 'Europe/Berlin', case: { key: ({ input }) => input.letterId }, triggers: [{ id: 'by-hand', kind: 'manual' }], input: { letterId: 'text', letter: 'text' }, deadline: '10d' }, (w) => {
+  const facts = w.agent('read-letter', reader, { letter: w.input.letter })
+  const found = w.read('invoice', getInvoice, { invoiceId: facts.output.invoiceId })
+  const verdict = w.rule('decide', refundAllowed, { amount: facts.output.amount, status: found.output.status })
+  w.choose('allowed', verdict.output.allowed, {
+    yes: (b) => { b.action('book', bookRefund, { invoiceId: facts.output.invoiceId, amount: facts.output.amount }, { onFailure: 'stop' }); b.end('booked') },
+    no: (b) => b.end('refused'),
+  })
+  return { invoiceId: facts.output.invoiceId }
+})
+// @end
+
+/** One step of each kind. It is no sensible process: it is here for the examples of the steps. */
+export const steps = workflow('steps', { timeZone: 'Europe/Berlin', case: { key: ({ input }) => input.letterId }, triggers: [{ id: 'by-hand', kind: 'manual' }], input: { letterId: 'text', customerId: 'text', letter: 'text' }, deadline: '10d' }, (w) => {
+  // @example workflow.ts StepBuilder.agent
+  const facts = w.agent('read-letter', reader, { letter: w.input.letter }, { retry: { attempts: 2, wait: '10s', errors: 'any_error' } })
+  // @end
+  // @example workflow.ts StepBuilder.read
+  const found = w.read('invoice', getInvoice, { invoiceId: facts.output.invoiceId })
+  // @end
+  // @example workflow.ts StepBuilder.rule
+  const verdict = w.rule('decide', refundAllowed, { amount: facts.output.amount, status: found.output.status })
+  // @end
+  // @example workflow.ts StepBuilder.ask
+  const answer = w.ask('ask-finance', { to: role('finance-lead'), question: `What happens with ${facts.output.invoiceId}?`, form: [{ id: 'note', label: 'What now?', kind: 'text', required: true }], deadline: '48h' })
+  // @end
+  // @example workflow.ts StepBuilder.choose
+  const allowed = w.choose('allowed', verdict.output.allowed, {
+    yes: (b) => b.action('book', bookRefund, { invoiceId: facts.output.invoiceId, amount: facts.output.amount }, { onFailure: 'stop' }),
+    no: (b) => b.end('refused', { message: `You do not get the money back. ${answer.output.note}` }),
+  })
+  // what the branch gave back is there after the step: allowed.yes.output.refundId
+  // @end
+  // @example workflow.ts StepBuilder.choose
+  w.choose('size', {
+    branches: { large: { when: facts.output.amount.above('500'), steps: (b) => b.end('too-large') } },
+    otherwise: (b) => b.end('small'),
+  })
+  // @end
+  // @example workflow.ts StepBuilder.parallel
+  const look = w.parallel('look', {
+    branches: {
+      invoice: (b) => b.read('look-invoice', getInvoice, { invoiceId: facts.output.invoiceId }),
+      refund: (b) => b.read('look-refund', getRefund, { invoiceId: facts.output.invoiceId }),
+    },
+  })
+  // what each branch gave back: look.branches.invoice.output.status
+  // @end
+  const every = w.read('every-invoice', listInvoices, { customerId: w.input.customerId })
+  // @example workflow.ts StepBuilder.each
+  w.each('refunds', every.output, { atOnce: 1, max: 50 }, (b, item) => {
+    const done = b.action('book-each', bookRefund, { invoiceId: item.id, amount: item.total })
+    return { refundId: done.output.refundId }
+  })
+  // @end
+  // @example workflow.ts StepBuilder.repeat
+  w.repeat('wait-for-payment', { max: 10 }, (b) => {
+    const now = b.read('look-again', getInvoice, { invoiceId: facts.output.invoiceId })
+    return { until: now.output.status.is('paid') }
+  })
+  // @end
+  // @example workflow.ts StepBuilder.wait
+  w.wait('cool-off', { for: '2d' })
+  // @end
+  // @example workflow.ts StepBuilder.code
+  const score = w.code('score', { connection: 'worker', function: 'riskScore', version: '3', with: { amount: facts.output.amount }, output: { score: 'integer' } })
+  // @end
+  // @example workflow.ts StepBuilder.workflow
+  w.workflow('refund-it', refund, { letterId: w.input.letterId, letter: w.input.letter })
+  // @end
+  // @example workflow.ts StepBuilder.action
+  w.action('book-now', bookRefund, { invoiceId: facts.output.invoiceId, amount: facts.output.amount }, { onFailure: 'stop' })
+  // @end
+  // @example workflow.ts StepBuilder.end
+  w.end('risky', { when: score.output.score.above(80), state: 'failed', message: `The refund for ${facts.output.invoiceId} needs a person.` })
+  // @end
+  return { refundId: allowed.yes.output.refundId, status: look.branches.invoice.output.status }
+})
+
+// --- The test and the package ----------------------------------------------------------------------------------------------------------------
+
+// @example tests.ts testCase
+export const largeRefund = testCase('large-refund', {
+  title: 'Above 500 euros it is booked after a person has agreed', workflow: refund,
+  start: { ledgerly: { invoices: [{ id: 'inv-1', customerId: 'cus-1', total: '900.00' }] } },
+  input: { letterId: 'letter-1', letter: 'The sofa (inv-1) arrived broken.' },
+  answers: [{ step: 'book', by: role('finance-lead'), answer: 'yes', after: '3h' }],
+  expect: { result: 'booked', actions: [{ action: bookRefund, times: 1, with: { amount: '900.00' } }] },
+})
+// @end
+
+// @example agent.ts agentPackage
+export default agentPackage({
+  name: 'refund', version: '1.0.0', title: 'Refund a customer', description: 'A customer asks for money back in a letter.',
+  owner: role('finance-head'),
+  connections: { ledgerly: { kind: 'http', access: 'itself' } }, models: { main: {} },
+  contents: [refund, largeRefund, refundPolicy],
+})
+// @end
+
+/** The same package with everything of this file in it, so that a test can build every example. */
+export const everyExample = agentPackage({
+  name: 'every-example',
+  version: '1.0.0',
+  title: 'Every example',
+  description: 'Every example of the kit in one package.',
+  owner: role('finance-head'),
+  connections: { ledgerly: { kind: 'http', access: 'itself' }, worker: { kind: 'worker', access: 'itself' } },
+  models: { main: {} },
+  contents: [refund, steps, invoiceCustomer, holdRefund, largeRefund, refundPolicy],
+})
+
+/** Writes the package into a folder. */
+export function writeTo(folder: string): void {
+  // @example build.ts build
+  const built = build(refundPackage)
+  if (built.ok) for (const [path, bytes] of built.files) writeFileSync(join(folder, path), bytes)
+  else for (const { message, source } of built.problems) console.error(`${source?.file}:${source?.line}: ${message}`)
+  // @end
+}
+
+/** What the kit throws. `build()` gives most mistakes back as a list, so a project seldom sees these two. */
+export function thrown(notAPackage: never): void {
+  // @example entry.ts DescriptionError
+  try {
+    build(notAPackage)
+  } catch (error) {
+    // "build() takes what agentPackage() gave. …"
+    if (error instanceof DescriptionError) console.error(error.message)
+  }
+  // @end
+  // @example expr.ts ExpressionError
+  try {
+    not(true as never)
+  } catch (error) {
+    // true of JavaScript is no condition of the case: "!", "&&" or a comparison sign gave it
+    if (error instanceof ExpressionError) console.error(error.message)
+  }
+  // @end
+}

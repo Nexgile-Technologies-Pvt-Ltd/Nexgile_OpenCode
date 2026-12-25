@@ -17,31 +17,74 @@ declare const HOLDS: unique symbol
 
 interface Any<Kind extends string> {
   readonly [HOLDS]: Kind
-  /** True when there is no value: the field is not there or is null, or its step was skipped. */
+  /**
+   * True when there is no value: the field is not there or is null, or its step was skipped.
+   * @example input.letter.isMissing() // is_missing(${input.letter})
+   */
   isMissing(): BooleanExpr
 }
 
 /** A text of the case. */
 export interface TextExpr<Of extends string = string> extends Any<'text'> {
-  /** The same text. Capital letters count. */
+  /**
+   * The same text. Capital letters count.
+   * @example input.status.is('paid') // ${input.status} == "paid"
+   */
   is(value: Of | TextExpr): BooleanExpr
+  /**
+   * Another text. Capital letters count.
+   * @example input.status.isNot('open') // ${input.status} != "open"
+   */
   isNot(value: Of | TextExpr): BooleanExpr
-  /** True when it is one of these. */
+  /**
+   * True when it is one of these.
+   * @example input.status.oneOf('open', 'paid') // one_of(${input.status}, "open", "paid")
+   */
   oneOf(...values: (Of | TextExpr)[]): BooleanExpr
+  /**
+   * True when the part stands somewhere in the text.
+   * @example input.letter.contains('refund') // contains(${input.letter}, "refund")
+   */
   contains(part: string | TextExpr): BooleanExpr
+  /**
+   * True when the text begins with the part.
+   * @example input.invoiceId.startsWith('INV-') // starts_with(${input.invoiceId}, "INV-")
+   */
   startsWith(part: string | TextExpr): BooleanExpr
+  /**
+   * True when the text ends with the part.
+   * @example input.invoiceId.endsWith('-7') // ends_with(${input.invoiceId}, "-7")
+   */
   endsWith(part: string | TextExpr): BooleanExpr
-  /** True when the pattern is found in the text. The pattern is written here and never taken from a value. */
+  /**
+   * True when the pattern is found in the text. The pattern is written here and never taken from a value.
+   * @example input.invoiceId.matches('^INV-[0-9]+$') // matches(${input.invoiceId}, "^INV-[0-9]+$")
+   */
   matches(pattern: string): BooleanExpr
-  /** In small letters. */
+  /**
+   * In small letters.
+   * @example input.letter.lower().contains('refund') // contains(lower(${input.letter}), "refund")
+   */
   lower(): TextExpr
-  /** Without spaces at its start and its end. */
+  /**
+   * Without spaces at its start and its end.
+   * @example input.invoiceId.trimmed().is('INV-7') // trim(${input.invoiceId}) == "INV-7"
+   */
   trimmed(): TextExpr
-  /** The number of its characters. */
+  /**
+   * The number of its characters.
+   * @example input.letter.length().atMost(2000) // len(${input.letter}) <= 2000
+   */
   length(): IntegerExpr
-  /** The whole number that the text holds. Everything else is an error in the run, never 0. */
+  /**
+   * The whole number that the text holds. Everything else is an error in the run, never 0.
+   * @example input.pieces.asInteger().above(10) // number(${input.pieces}) > 10
+   */
   asInteger(): IntegerExpr
-  /** The exact number that the text holds. Everything else is an error in the run, never 0. */
+  /**
+   * The exact number that the text holds. Everything else is an error in the run, never 0.
+   * @example input.quoted.asDecimal().above('9.99') // decimal(${input.quoted}) > 9.99
+   */
   asDecimal(): DecimalExpr
 }
 
@@ -49,81 +92,260 @@ type NumberLike = IntegerExpr | DecimalExpr
 
 /** A whole number of the case. */
 export interface IntegerExpr extends Any<'integer'> {
+  /**
+   * The same number.
+   * @example input.count.is(3) // ${input.count} == 3
+   */
   is(value: number | NumberLike): BooleanExpr
+  /**
+   * Another number.
+   * @example input.count.isNot(0) // ${input.count} != 0
+   */
   isNot(value: number | NumberLike): BooleanExpr
+  /**
+   * True when it is one of these numbers.
+   * @example input.count.oneOf(1, 2, 3) // one_of(${input.count}, 1, 2, 3)
+   */
   oneOf(...values: (number | NumberLike)[]): BooleanExpr
+  /**
+   * More than this.
+   * @example input.count.above(10) // ${input.count} > 10
+   */
   above(value: number | DecimalText | NumberLike): BooleanExpr
+  /**
+   * Less than this.
+   * @example input.count.below(10) // ${input.count} < 10
+   */
   below(value: number | DecimalText | NumberLike): BooleanExpr
+  /**
+   * This or more.
+   * @example input.count.atLeast(1) // ${input.count} >= 1
+   */
   atLeast(value: number | DecimalText | NumberLike): BooleanExpr
+  /**
+   * This or less.
+   * @example input.count.atMost(100) // ${input.count} <= 100
+   */
   atMost(value: number | DecimalText | NumberLike): BooleanExpr
+  /**
+   * The sum with a whole number.
+   * @example input.count.plus(1).atMost(10) // ${input.count} + 1 <= 10
+   */
   plus(value: number | IntegerExpr): IntegerExpr
+  /**
+   * The sum with an exact number, which is an exact number too.
+   * @example input.count.plus('0.5').above(input.amount) // ${input.count} + 0.5 > ${input.amount}
+   */
   plus(value: DecimalText | DecimalExpr): DecimalExpr
+  /**
+   * What is left without a whole number.
+   * @example input.count.minus(1).atLeast(0) // ${input.count} - 1 >= 0
+   */
   minus(value: number | IntegerExpr): IntegerExpr
+  /**
+   * What is left without an exact number, which is an exact number too.
+   * @example input.count.minus(input.fee).above('0') // ${input.count} - ${input.fee} > 0
+   */
   minus(value: DecimalText | DecimalExpr): DecimalExpr
+  /**
+   * So many times.
+   * @example input.count.times(2).below(100) // ${input.count} * 2 < 100
+   */
   times(value: number | IntegerExpr): IntegerExpr
+  /**
+   * Times an exact number, which is an exact number too.
+   * @example input.count.times(input.fee).atMost('50.00') // ${input.count} * ${input.fee} <= 50.00
+   */
   times(value: DecimalText | DecimalExpr): DecimalExpr
+  /**
+   * Divided by a number. The result is an exact number: 3 by 4 is 0.75.
+   * @example input.count.dividedBy(4).above('0.5') // ${input.count} / 4 > 0.5
+   */
   dividedBy(value: number | DecimalText | NumberLike): DecimalExpr
 }
 
 /** An exact number of the case, such as an amount of money. A fixed amount beside it is a text in quotes: `'500.00'`. */
 export interface DecimalExpr extends Any<'decimal'> {
+  /**
+   * The same number.
+   * @example input.fee.is('0.00') // ${input.fee} == 0.00
+   */
   is(value: DecimalText | NumberLike): BooleanExpr
+  /**
+   * Another number.
+   * @example input.fee.isNot('0.00') // ${input.fee} != 0.00
+   */
   isNot(value: DecimalText | NumberLike): BooleanExpr
+  /**
+   * True when it is one of these numbers.
+   * @example input.fee.oneOf('4.90', '9.90') // one_of(${input.fee}, 4.90, 9.90)
+   */
   oneOf(...values: (DecimalText | NumberLike)[]): BooleanExpr
-  /** More than this. */
+  /**
+   * More than this.
+   * @example input.amount.above('500') // ${input.amount} > 500
+   */
   above(value: DecimalText | NumberLike): BooleanExpr
-  /** Less than this. */
+  /**
+   * Less than this.
+   * @example input.amount.below('10.00') // ${input.amount} < 10.00
+   */
   below(value: DecimalText | NumberLike): BooleanExpr
+  /**
+   * This or more.
+   * @example input.amount.atLeast('0.01') // ${input.amount} >= 0.01
+   */
   atLeast(value: DecimalText | NumberLike): BooleanExpr
+  /**
+   * This or less.
+   * @example input.amount.atMost('5000.00') // ${input.amount} <= 5000.00
+   */
   atMost(value: DecimalText | NumberLike): BooleanExpr
+  /**
+   * The sum.
+   * @example input.amount.plus(input.fee).atMost('5000.00') // ${input.amount} + ${input.fee} <= 5000.00
+   */
   plus(value: DecimalText | NumberLike): DecimalExpr
+  /**
+   * What is left without the other number.
+   * @example input.amount.minus(input.fee).above('0') // ${input.amount} - ${input.fee} > 0
+   */
   minus(value: DecimalText | NumberLike): DecimalExpr
+  /**
+   * Times the other number.
+   * @example input.fee.times(input.count).below(input.amount) // ${input.fee} * ${input.count} < ${input.amount}
+   */
   times(value: DecimalText | NumberLike): DecimalExpr
+  /**
+   * Divided by the other number.
+   * @example input.amount.dividedBy(input.count).atMost('250.00') // ${input.amount} / ${input.count} <= 250.00
+   */
   dividedBy(value: DecimalText | NumberLike): DecimalExpr
-  /** Rounded as on an invoice: a half goes away from zero. Without digits, to a whole number. */
+  /**
+   * Rounded as on an invoice: a half goes away from zero. Without digits, to a whole number.
+   * @example input.amount.dividedBy('3').rounded(2).above('200.00') // round(${input.amount} / 3, 2) > 200.00
+   */
   rounded(digits?: 0 | 1 | 2 | 3 | 4 | 5 | 6): DecimalExpr
-  /** The number alone, without its currency. */
+  /**
+   * The number alone, without its currency.
+   * @example input.amount.asDecimal().above('500') // decimal(${input.amount}) > 500
+   */
   asDecimal(): DecimalExpr
 }
 
 /** True or false, from a field or from a comparison. */
 export interface BooleanExpr extends Any<'boolean'> {
+  /**
+   * The same: true with true, false with false.
+   * @example input.paid.is(true) // ${input.paid} == true
+   */
   is(value: boolean | BooleanExpr): BooleanExpr
-  /** True when this and all the others are true. */
+  /**
+   * True when this and all the others are true.
+   * @example input.paid.and(input.amount.above('500')) // ${input.paid} and ${input.amount} > 500
+   */
   and(...others: BooleanExpr[]): BooleanExpr
-  /** True when this or one of the others is true. */
+  /**
+   * True when this or one of the others is true.
+   * @example input.urgent.or(input.amount.above('500')) // ${input.urgent} or ${input.amount} > 500
+   */
   or(...others: BooleanExpr[]): BooleanExpr
+  /**
+   * The opposite.
+   * @example input.paid.not() // not ${input.paid}
+   */
   not(): BooleanExpr
 }
 
 /** A day of the case. A fixed day beside it is written as `'2027-01-31'`. */
 export interface DateExpr extends Any<'date'> {
+  /**
+   * The same day.
+   * @example input.due.is('2027-03-31') // ${input.due} == 2027-03-31
+   */
   is(value: Day | DateExpr): BooleanExpr
+  /**
+   * Another day.
+   * @example input.due.isNot(input.bought) // ${input.due} != ${input.bought}
+   */
   isNot(value: Day | DateExpr): BooleanExpr
-  /** Later than this day. */
+  /**
+   * Later than this day.
+   * @example input.due.above(input.bought) // ${input.due} > ${input.bought}
+   */
   above(value: Day | DateExpr): BooleanExpr
-  /** Earlier than this day. */
+  /**
+   * Earlier than this day.
+   * @example input.bought.below('2027-02-01') // ${input.bought} < 2027-02-01
+   */
   below(value: Day | DateExpr): BooleanExpr
+  /**
+   * This day or later.
+   * @example input.due.atLeast('2027-01-01') // ${input.due} >= 2027-01-01
+   */
   atLeast(value: Day | DateExpr): BooleanExpr
+  /**
+   * This day or earlier.
+   * @example input.due.atMost('2027-12-31') // ${input.due} <= 2027-12-31
+   */
   atMost(value: Day | DateExpr): BooleanExpr
 }
 
 /** A moment of the case. A fixed moment beside it is written with its zone: `'2027-01-31T14:30:00Z'`. */
 export interface TimeExpr extends Any<'time'> {
+  /**
+   * The same moment.
+   * @example input.paidAt.is('2027-03-01T09:30:00Z') // ${input.paidAt} == 2027-03-01T09:30:00Z
+   */
   is(value: string | TimeExpr): BooleanExpr
+  /**
+   * Another moment.
+   * @example input.paidAt.isNot(input.sentAt) // ${input.paidAt} != ${input.sentAt}
+   */
   isNot(value: string | TimeExpr): BooleanExpr
+  /**
+   * Later than this moment.
+   * @example input.sentAt.above(input.paidAt) // ${input.sentAt} > ${input.paidAt}
+   */
   above(value: string | TimeExpr): BooleanExpr
+  /**
+   * Earlier than this moment.
+   * @example input.paidAt.below('2027-04-01T00:00:00Z') // ${input.paidAt} < 2027-04-01T00:00:00Z
+   */
   below(value: string | TimeExpr): BooleanExpr
+  /**
+   * This moment or later.
+   * @example input.paidAt.atLeast('2027-03-01T00:00:00Z') // ${input.paidAt} >= 2027-03-01T00:00:00Z
+   */
   atLeast(value: string | TimeExpr): BooleanExpr
+  /**
+   * This moment or earlier.
+   * @example input.paidAt.atMost(input.sentAt) // ${input.paidAt} <= ${input.sentAt}
+   */
   atMost(value: string | TimeExpr): BooleanExpr
 }
 
 /** A list of the case. Look at its items with the step `each`. */
 export interface ListExpr<Item extends FieldSpec = FieldSpec> extends Any<'list'> {
+  /**
+   * True when one of its items is this value.
+   * @example input.tags.contains('urgent') // contains(${input.tags}, "urgent")
+   */
   contains(value: FixedOf<HoldsOf<Item>> | ExprOf<Item>): BooleanExpr
-  /** The number of its items. */
+  /**
+   * The number of its items.
+   * @example input.tags.length().above(0) // len(${input.tags}) > 0
+   */
   length(): IntegerExpr
+  /**
+   * The smallest of its items.
+   * @example input.prices.smallest().atLeast('1.00') // min(${input.prices}) >= 1.00
+   */
   smallest(): ExprOf<Item>
+  /**
+   * The largest of its items.
+   * @example input.prices.largest().atMost('100.00') // max(${input.prices}) <= 100.00
+   */
   largest(): ExprOf<Item>
 }
 
@@ -228,7 +450,17 @@ interface Inner {
 
 const TERM = Symbol('nexgile.adk.term')
 
-/** What went wrong in a function that describes an expression, or in a value that is passed on. */
+/**
+ * What went wrong in a function that describes an expression, or in a value that is passed on.
+ *
+ * @example
+ * try {
+ *   not(true as never)
+ * } catch (error) {
+ *   // true of JavaScript is no condition of the case: "!", "&&" or a comparison sign gave it
+ *   if (error instanceof ExpressionError) console.error(error.message)
+ * }
+ */
 export class ExpressionError extends Error {
   /** The line of the project that it is about, when that is known better than by the place where it was thrown. */
   place?: CodePlace | null
@@ -589,7 +821,7 @@ export function isMissing(value: Any<string> | { readonly [HOLDS]: 'object' }): 
  * The day on which the run started, in the time zone of the workflow. It stays the same when a run is continued on another day.
  *
  * @example
- * when: ({ input }) => daysBetween(input.invoiceDate, today()).atMost(30)
+ * when: ({ input }) => input.due.below(today())
  */
 export function today(): DateExpr {
   return result({ kind: 'call', name: 'today', args: [] }, 'date')
@@ -622,7 +854,12 @@ export function smallest<T extends NumberLike | DateExpr | TimeExpr>(first: T, .
   return extreme('min', [first, ...others])
 }
 
-/** The largest of several numbers, amounts, days or moments. */
+/**
+ * The largest of several numbers, amounts, days or moments.
+ *
+ * @example
+ * until: ({ input }) => largest(input.due, input.promised)
+ */
 export function largest<T extends NumberLike | DateExpr | TimeExpr>(first: T, ...others: (T | DecimalText | number)[]): T {
   return extreme('max', [first, ...others])
 }

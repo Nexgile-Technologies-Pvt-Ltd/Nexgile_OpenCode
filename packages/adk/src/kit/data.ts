@@ -185,19 +185,39 @@ export function dateTime<const IsNullable extends boolean = false>(options: Said
   return made(said({ type: 'string' as const, ...common(options), format: 'date-time' as const }))
 }
 
-/** A time of day, such as 14:30. For expressions it is a text. */
+/**
+ * A time of day, such as 14:30. For expressions it is a text.
+ *
+ * @example
+ * output: { opensAt: time() }
+ */
 export function time<const IsNullable extends boolean = false>(options: Said<TextOptions, IsNullable> = {}): Field<{ kind: 'text'; of: string } & OrNull<IsNullable>, false> {
   return textWith('time', options)
 }
-/** An address for email. For expressions it is a text. */
+/**
+ * An address for email. For expressions it is a text.
+ *
+ * @example
+ * input: { replyTo: email({ maxLength: 200 }) }
+ */
 export function email<const IsNullable extends boolean = false>(options: Said<TextOptions, IsNullable> = {}): Field<{ kind: 'text'; of: string } & OrNull<IsNullable>, false> {
   return textWith('email', options)
 }
-/** An address of the web. For expressions it is a text. */
+/**
+ * An address of the web. For expressions it is a text.
+ *
+ * @example
+ * output: { receipt: uri() }
+ */
 export function uri<const IsNullable extends boolean = false>(options: Said<TextOptions, IsNullable> = {}): Field<{ kind: 'text'; of: string } & OrNull<IsNullable>, false> {
   return textWith('uri', options)
 }
-/** A file that a person gave as an answer. For expressions it is a text. */
+/**
+ * A file that a person gave as an answer. For expressions it is a text.
+ *
+ * @example
+ * input: { proof: file({ title: 'A photo of the damage' }) }
+ */
 export function file<const IsNullable extends boolean = false>(options: Said<Common, IsNullable> = {}): Field<{ kind: 'text'; of: string } & OrNull<IsNullable>, false> {
   return textWith('file', options)
 }

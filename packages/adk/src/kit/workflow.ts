@@ -110,89 +110,124 @@ export interface StepBuilder<I extends Shape = Shape> {
 
   /**
    * An agent works on the case.
+   *
    * @example
    * const facts = w.agent('read-letter', reader, { letter: w.input.letter }, { retry: { attempts: 2, wait: '10s', errors: 'any_error' } })
    */
   agent<AI extends Shape, AO extends Shape>(id: string, agent: Ref<AgentEntry<AI, AO>>, ...rest: {} extends With<AI> ? [input?: With<AI>, options?: WorkOptions<I>] : [input: With<AI>, options?: WorkOptions<I>]): Step<ObjectExpr<AO>>
   /**
    * Reads from a business system.
+   *
    * @example
-   * const invoice = w.read('invoice', getInvoice, { invoiceId: facts.output.invoiceId })
+   * const found = w.read('invoice', getInvoice, { invoiceId: facts.output.invoiceId })
    */
   read<RI extends Shape, RO extends FieldSpec>(id: string, read: Ref<ReadEntry<RI, RO>>, ...rest: {} extends With<RI> ? [input?: With<RI>, options?: WorkOptions<I>] : [input: With<RI>, options?: WorkOptions<I>]): Step<ExprOf<RO>>
   /**
    * A rule decides.
+   *
    * @example
-   * const verdict = w.rule('decide', refundAllowed, { amount: facts.output.amount, status: invoice.output.status })
+   * const verdict = w.rule('decide', refundAllowed, { amount: facts.output.amount, status: found.output.status })
    */
   rule<RI extends Shape, RO extends Shape>(id: string, rule: Ref<RuleEntry<RI, RO>>, input: With<RI>, options?: StepOptions<I>): Step<ObjectExpr<RO>>
   /**
    * Changes something in a business system, through the gateway: with its key, its limit, its approval and its check.
+   *
    * @example
-   * w.action('book', bookRefund, { invoiceId: facts.output.invoiceId, amount: facts.output.amount }, { onFailure: 'stop' })
+   * w.action('book-now', bookRefund, { invoiceId: facts.output.invoiceId, amount: facts.output.amount }, { onFailure: 'stop' })
    */
   action<AI extends Shape, AO extends Shape>(id: string, action: Ref<ActionEntry<AI, AO>>, input: With<AI>, options?: WorkOptions<I>): Step<ObjectExpr<AO>>
   /**
    * Asks a person. The answers are the output of the step, each under the id of its field.
+   *
    * @example
    * const answer = w.ask('ask-finance', { to: role('finance-lead'), question: `What happens with ${facts.output.invoiceId}?`, form: [{ id: 'note', label: 'What now?', kind: 'text', required: true }], deadline: '48h' })
    */
   ask(id: string, question: { to: Role; question: string | AnyExpr; form: readonly FormFieldSpec[]; deadline: Duration; standIn?: Role; giveUp?: Duration } & StepOptions<I>): Step
   /**
-   * Decides which way the case goes. The short form has one condition; the long form has branches by name, and the first one that is true is taken.
+   * Decides which way the case goes, with one condition: "yes" when it is true, "no" when it is not.
    * What the function of a branch gives back is there afterwards under the name of the branch: so the code after it can use a step of a branch.
+   *
    * @example
-   * const allowed = w.choose('allowed', verdict.output.allowed, { yes: (b) => b.action('book', bookRefund, { … }), no: (b) => b.end('refused') })
-   * return { refundId: allowed.yes.output.refundId }
-   * @example
-   * w.choose('size', { branches: { large: { when: facts.output.amount.above('500'), steps: (b) => b.ask(…) } }, otherwise: (b) => b.end('small') })
+   * const allowed = w.choose('allowed', verdict.output.allowed, {
+   *   yes: (b) => b.action('book', bookRefund, { invoiceId: facts.output.invoiceId, amount: facts.output.amount }, { onFailure: 'stop' }),
+   *   no: (b) => b.end('refused', { message: `You do not get the money back. ${answer.output.note}` }),
+   * })
+   * // what the branch gave back is there after the step: allowed.yes.output.refundId
    */
   choose<Yes, No = undefined>(id: string, when: Condition, ways: { yes: Steps<I, Yes>; no?: Steps<I, No> }, options?: StepOptions<I>): Step<never> & { readonly yes: Yes; readonly no: No }
+  /**
+   * Decides which way the case goes, with branches by name: the first one that is true is taken, and "otherwise" when none is.
+   * What the function of a branch gives back is there afterwards under the name of the branch.
+   *
+   * @example
+   * w.choose('size', {
+   *   branches: { large: { when: facts.output.amount.above('500'), steps: (b) => b.end('too-large') } },
+   *   otherwise: (b) => b.end('small'),
+   * })
+   */
   choose<const Branches extends { readonly [id: string]: Branch<I> }, Otherwise = undefined>(
     id: string,
     ways: { branches: Branches; otherwise?: Way<I, Otherwise> } & StepOptions<I>,
   ): Step<never> & { readonly branches: { readonly [Name in keyof Branches]: GivenBy<Branches[Name]> }; readonly otherwise: Otherwise }
   /**
    * Does all branches, side by side. What the function of a branch gives back is there afterwards under the name of the branch.
+   *
    * @example
-   * const look = w.parallel('look', { branches: { invoice: (b) => b.read('invoice', getInvoice, { … }), customer: (b) => b.read('customer', getCustomer, { … }) } })
-   * w.rule('decide', refundAllowed, { status: look.branches.invoice.output.status, group: look.branches.customer.output.group })
+   * const look = w.parallel('look', {
+   *   branches: {
+   *     invoice: (b) => b.read('look-invoice', getInvoice, { invoiceId: facts.output.invoiceId }),
+   *     refund: (b) => b.read('look-refund', getRefund, { invoiceId: facts.output.invoiceId }),
+   *   },
+   * })
+   * // what each branch gave back: look.branches.invoice.output.status
    */
   parallel<const Branches extends { readonly [id: string]: Way<I> }>(id: string, ways: { branches: Branches; atOnce?: number } & StepOptions<I>): Step<never> & { readonly branches: { readonly [Name in keyof Branches]: GivenBy<Branches[Name]> } }
   /**
    * Does the steps for each item of a list. What the function gives back is what each item gives.
+   *
    * @example
-   * w.each('refunds', found.output.invoices, { atOnce: 1, max: 50 }, (b, item) => { const done = b.action('book', bookRefund, { invoiceId: item.id }); return { refundId: done.output.id } })
+   * w.each('refunds', every.output, { atOnce: 1, max: 50 }, (b, item) => {
+   *   const done = b.action('book-each', bookRefund, { invoiceId: item.id, amount: item.total })
+   *   return { refundId: done.output.refundId }
+   * })
    */
   each<Item extends FieldSpec>(id: string, items: ListExpr<Item> | UnknownExpr | string, limits: { atOnce: number; max: number } & StepOptions<I>, steps: (steps: StepBuilder<I>, item: ExprOf<Item>, index: IntegerExpr) => void | { readonly [name: string]: Sent }): Step
   /**
    * Does the steps again until the condition is true. The function gives back that condition, and what the last round gives.
+   *
    * @example
-   * w.repeat('wait-for-payment', { max: 10 }, (b) => { const look = b.read('look', getInvoice, { … }); return { until: look.output.status.is('paid') } })
+   * w.repeat('wait-for-payment', { max: 10 }, (b) => {
+   *   const now = b.read('look-again', getInvoice, { invoiceId: facts.output.invoiceId })
+   *   return { until: now.output.status.is('paid') }
+   * })
    */
   repeat(id: string, limits: { max: number } & StepOptions<I>, steps: (steps: StepBuilder<I>) => { until: Condition; output?: { readonly [name: string]: Sent } }): Step
   /**
    * Waits: for a time, until a moment, or for an event.
+   *
    * @example
    * w.wait('cool-off', { for: '2d' })
    */
   wait<const O extends Shape = {}>(id: string, what: ({ for: Duration } | { until: AnyExpr | string } | { event: string; key: AnyExpr | string; deadline: Duration; output?: Described<O> }) & StepOptions<I>): Step<ObjectExpr<O>>
   /**
    * Calls a function of the company that only reads or calculates.
+   *
    * @example
    * const score = w.code('score', { connection: 'worker', function: 'riskScore', version: '3', with: { amount: facts.output.amount }, output: { score: 'integer' } })
    */
   code<const O extends FieldSpec>(id: string, call: { connection: string; function: string; version: string; with?: { readonly [name: string]: Sent }; output: O } & WorkOptions<I>): Step<ExprOf<O>>
   /**
    * Does another workflow of the package as one step.
+   *
    * @example
-   * w.workflow('refund-it', refund, { letterId: item.id, customerId: item.customerId, letter: item.text })
+   * w.workflow('refund-it', refund, { letterId: w.input.letterId, letter: w.input.letter })
    */
   workflow<WI extends Shape>(id: string, workflow: Ref<WorkflowEntry<WI>>, input: With<WI>, options?: StepOptions<I>): Step
   /**
    * The case ends here. `result` says how, in one word.
+   *
    * @example
-   * b.end('refused', { message: `You do not get the money back. ${verdict.output.reason}` })
+   * w.end('risky', { when: score.output.score.above(80), state: 'failed', message: `The refund for ${facts.output.invoiceId} needs a person.` })
    */
   end(result: string, options?: { id?: string; title?: string; description?: string; after?: readonly (Step<unknown> | string)[]; when?: Condition; state?: 'done' | 'failed'; message?: string | AnyExpr }): void
 }
@@ -230,11 +265,12 @@ export interface WorkflowEntry<I extends Shape = Shape> extends Entry<'workflows
  * output of the workflow.
  *
  * @example
- * export default workflow('refund', { timeZone: 'Europe/Berlin', case: { key: ({ input }) => input.letterId }, triggers: [{ id: 'by-hand', kind: 'manual' }], input: { letterId: 'text', letter: 'text' }, deadline: '10d' }, (w) => {
+ * export const refund = workflow('refund', { timeZone: 'Europe/Berlin', case: { key: ({ input }) => input.letterId }, triggers: [{ id: 'by-hand', kind: 'manual' }], input: { letterId: 'text', letter: 'text' }, deadline: '10d' }, (w) => {
  *   const facts = w.agent('read-letter', reader, { letter: w.input.letter })
- *   const verdict = w.rule('decide', refundAllowed, { amount: facts.output.amount })
+ *   const found = w.read('invoice', getInvoice, { invoiceId: facts.output.invoiceId })
+ *   const verdict = w.rule('decide', refundAllowed, { amount: facts.output.amount, status: found.output.status })
  *   w.choose('allowed', verdict.output.allowed, {
- *     yes: (b) => { b.action('book', bookRefund, { invoiceId: facts.output.invoiceId, amount: facts.output.amount }); b.end('booked') },
+ *     yes: (b) => { b.action('book', bookRefund, { invoiceId: facts.output.invoiceId, amount: facts.output.amount }, { onFailure: 'stop' }); b.end('booked') },
  *     no: (b) => b.end('refused'),
  *   })
  *   return { invoiceId: facts.output.invoiceId }
