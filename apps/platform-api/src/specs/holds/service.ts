@@ -4,7 +4,7 @@
  * The items' text is made here from the rules, without a model (`@nexgile/spec-model/hold-behavior`).
  *
  * - A rule that an item of the project holds already is not held twice: this spec waits for that item too.
- * - `byHand`: a draft test case of the project, one for each rule, that a person carries out on the system as it is.
+ * - `byHand`: a draft test case of the project, one for each rule and linked to it, that a person carries out on the system as it is.
  * - The items are of the type `test`, and their lines go to the start of the spec's `tasks.md` (work-items/tasks-doc.ts).
  * - Two people who press at the same time wait for each other: the caller holds the spec's row.
  */
@@ -13,6 +13,7 @@ import { testCaseKey, workItemKey, type ImpactHeld } from '@nexgile/platform-cli
 import { holdItems, limitsOfRule, nameOfRule, type HeldRule } from '@nexgile/spec-model/hold-behavior'
 import { ApiError } from '../../http/errors.ts'
 import { mayOnTests } from '../../testing/authz.ts'
+import { linkRule } from '../../testing/rules.ts'
 import { createTestCase, updateTestCase } from '../../testing/service.ts'
 import { evidenceOf, type EvidenceRow } from '../impact/starts.ts'
 import { RULES } from '../rule-certainty.ts'
@@ -29,6 +30,8 @@ export interface HoldEnv {
   work: WorkItemsContext
   /** `specs.tests`: without it nothing can be held by hand. */
   testsOn: boolean
+  /** `specs.test_case_rules`: without it the cases made by hand are not linked to their rules. */
+  linksCases: boolean
 }
 
 export interface RuleToHold {
@@ -122,6 +125,7 @@ export async function holdBehavior(tx: OrgTx, env: HoldEnv, actor: WorkItemActor
   const cases = new Map<string, { id: string; key: string; version: number }>()
   for (const rule of byHand) {
     const made = await createTestCase(tx, env.work, actor, spec.projectId, caseOf(rule))
+    if (env.linksCases) await linkRule(tx, env.work, actor, made.id, rule.id)
     cases.set(rule.id, { id: made.id, key: testCaseKey(made.number), version: made.version })
   }
   if (left.length > 0) {

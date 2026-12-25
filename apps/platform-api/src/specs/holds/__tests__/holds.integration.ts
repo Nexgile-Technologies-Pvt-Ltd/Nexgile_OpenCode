@@ -338,6 +338,11 @@ describe('by hand', () => {
       [made.items[0]!.key],
     ])
     expect(await rows(w.t.admin`select details->'by_hand' as n from audit_events where action = 'specs.impact.held' and target_id = ${spec.reportId}`)).toEqual([{ n: 2 }])
+    // each case says which rule it checks, so what a person finds with it counts for the rule
+    expect(await rows(w.t.admin`select c.number, f.ref, l.status, l.source from test_case_rules l join test_cases c on c.id = l.case_id join feature_rules f on f.id = l.rule_id where l.project_id = ${shop.id} order by c.number`)).toEqual([
+      { number: 1, ref: 'REQ-SHOP-001', status: 'accepted', source: 'person' },
+      { number: 2, ref: 'REQ-SHOP-004', status: 'accepted', source: 'person' },
+    ])
   })
 
   test('without the right to write test cases, or with tests turned off, nothing is made', async () => {

@@ -12,6 +12,7 @@ import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import type { RateLimitRule } from '../../http/middleware/rate-limit.ts'
+import { TEST_CASE_RULES_FLAG } from '../../testing/rule-tests.ts'
 import { eventActor, recordSpecsEvent } from '../activity.ts'
 import { apiCallersEnv } from '../api-callers/routes.ts'
 import { impactApis } from '../api-callers/spec.ts'
@@ -206,7 +207,8 @@ export function impactHandlers(deps: AppDeps): Handlers<typeof SPECS_IMPACT_ROUT
               if (!ruleId) throw new ApiError('conflict', 'A rule is not in its document any more: have the spec looked at again.', { details: { reason: 'rule_gone' } })
               return { ruleId, byHand }
             })
-            const { items, made, byHand } = await holdBehavior(tx, { work: workItemsContext(deps, ctx), testsOn: reader.readsTests }, actor, spec, wanted)
+            const env = { work: workItemsContext(deps, ctx), testsOn: reader.readsTests, linksCases: deps.flags.isEnabled(TEST_CASE_RULES_FLAG, { orgId, userId: actor.userId }) }
+            const { items, made, byHand } = await holdBehavior(tx, env, actor, spec, wanted)
             if (made > 0) {
               await recordSpecsEvent(tx, specsContext(deps, ctx), {
                 projectId: spec.projectId,

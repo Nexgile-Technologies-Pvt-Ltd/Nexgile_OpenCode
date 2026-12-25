@@ -55,8 +55,8 @@ its page ([oddities.md](oddities.md#keep-or-fix)).
 ### By hand
 
 Some rules cannot be tested by a program, such as what a printed page looks like. Choose **By hand** for them. The rule gets a
-draft test case, "Today: …", with a step for each value. A person carries it out on the system as it is, and writes down what the
-system does. The work item names the case.
+draft test case, "Today: …", with a step for each value. The case is linked to the rule ([tests.md](tests.md#cases-and-rules)). A
+person carries it out on the system as it is, and writes down what the system does. The work item names the case.
 
 ## The pull request with the tests
 
