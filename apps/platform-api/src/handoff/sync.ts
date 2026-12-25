@@ -10,7 +10,9 @@
  * What a change does:
  * - the run takes the thread's state, branch, pull request and what it spent; Working is `running`, Needs you and
  *   Blocked are `needs_you`, Finished and Resolved end it `finished`, Failed `failed` (`thread_failed`), Stopped
- *   `stopped` (`budget_reached` at its budget, `stopped_by_person`, else `thread_stopped`). A final run stays final;
+ *   `stopped` (`budget_reached` at its budget, `stopped_by_person`, else `thread_stopped`). A final run stays final, but
+ *   one whose thread stopped because its workspace did is active again when that thread goes on: the runner resumes such
+ *   a thread by itself after its start (RUN-08), and a person can press Resume (`wentOn`);
  * - the item gets SPC-10's changes of `workItemSyncFor` (step 1's table) as the run acting for the person who asked
  *   (`source: 'agent'`, `sourceRef: 'cloud-run:<runId>'`): the status, the pull request link, a comment. A person who
  *   changed the item's status since the run started turns the run's status sync off (`status_sync = 'off'`): links and
@@ -35,8 +37,8 @@ import { ApiError } from '../http/errors.ts'
 import { registerRunnerEventSink } from '../modules/runners/event-sinks.ts'
 import { readItem } from '../specs/work-items/records.ts'
 import { addComment, addLink, updateWorkItem } from '../specs/work-items/service.ts'
-import { configuredHandoffEnv, finishRun, IN_TX, observeFinished, RESYNC_JOB, runActor, runText, type FinishInput, type HandoffEnv } from './service.ts'
-import { isFinal, isUuid, itemKeyOf, readRun, type RunRow } from './store.ts'
+import { configuredHandoffEnv, finishRun, IN_TX, observeFinished, RESYNC_EVERY_MS, RESYNC_JOB, runActor, runText, type FinishInput, type HandoffEnv } from './service.ts'
+import { activeRunOfItem, isFinal, isUuid, itemKeyOf, readRun, type RunRow } from './store.ts'
 
 /** A thread's change as the event (or a re-read) gives it. */
 export interface ThreadChangeInput {
@@ -116,6 +118,29 @@ export function changeKey(c: Pick<ThreadChangeInput, 'state' | 'pr' | 'branch' |
   return [c.state, c.pr?.url ?? '', c.pr?.state ?? '', c.branch ?? '', c.stopReason ?? ''].join('|').slice(0, 2100)
 }
 
+/** Whether the workspace, not a person, a budget or the coordinator, stopped the thread of a run that ended with it. */
+export function cutOff(run: Pick<RunRow, 'status' | 'errorCode' | 'syncKey'>): boolean {
+  return run.status === 'stopped' && run.errorCode === 'thread_stopped' && !!run.syncKey?.endsWith('|app_closed')
+}
+
+/** The states that say that a thread which was cut off works again, or did so until it was done. */
+const WENT_ON: ReadonlySet<ThreadState> = new Set<ThreadState>(['working', 'queued', 'needs_you', 'blocked', 'finished'])
+
+/** Makes a run that was cut off active again, unless its item has a newer run that is. Returns the run as it is then. */
+async function wentOn(env: HandoffEnv, tx: OrgTx, run: RunRow): Promise<RunRow> {
+  const now = new Date(env.now())
+  if (run.workItemId && (await activeRunOfItem(tx, run.workItemId))) return run
+  await tx.named('handoff.runs.went_on')`
+    update work_item_runs set status = 'running', error_code = null, error_message = null, finished_at = null, updated_at = ${now}
+    where id = ${run.id} and org_id = ${tx.orgId}`
+  env.logger.info('Cloud run: its thread goes on after its workspace came back', { event: 'handoff.went_on', run_id: run.id, org_id: run.orgId })
+  // the checks of a quiet run end with the run: one that is still to come goes on, else they start again
+  if (run.finishedAt && now.getTime() - run.finishedAt.getTime() >= RESYNC_EVERY_MS) {
+    await IN_TX.enqueue({ kind: RESYNC_JOB, payload: { runId: run.id, n: now.getTime() }, dedupeKey: `handoff-resync:${run.id}:${now.getTime()}`, maxAttempts: 3, runAt: new Date(now.getTime() + RESYNC_EVERY_MS) }, tx)
+  }
+  return (await readRun(tx, run.id)) as RunRow
+}
+
 const THREAD_STATES: ReadonlySet<string> = new Set(['working', 'queued', 'needs_you', 'finished', 'blocked', 'failed', 'stopped', 'resolved'])
 
 /** Whether a person changed the item's status since `since` (SPC-10's history, source `person`). */
@@ -173,7 +198,7 @@ async function applyToItem(env: HandoffEnv, tx: OrgTx, run: RunRow, sync: WorkIt
  */
 export async function applyThreadChange(env: HandoffEnv, tx: OrgTx, workspaceId: string, change: ThreadChangeInput): Promise<{ result: SyncResult; run: RunRow | null; ended: RunRow | null }> {
   if (!isUuid(change.runId) || !THREAD_STATES.has(change.state)) return { result: 'unknown_run', run: null, ended: null }
-  const run = await readRun(tx, change.runId, { lock: true })
+  let run = await readRun(tx, change.runId, { lock: true })
   if (!run) return { result: 'unknown_run', run: null, ended: null }
   if (run.workspaceId.toLowerCase() !== workspaceId.toLowerCase()) return { result: 'wrong_workspace', run, ended: null }
   if (run.threadId && run.threadId !== change.threadId) return { result: 'unknown_run', run, ended: null }
@@ -188,6 +213,7 @@ export async function applyThreadChange(env: HandoffEnv, tx: OrgTx, workspaceId:
     }
     return { result: 'duplicate', run, ended: null }
   }
+  if (cutOff(run) && WENT_ON.has(change.state)) run = await wentOn(env, tx, run)
 
   const seen = run.threadState && THREAD_STATES.has(run.threadState) ? (run.threadState as ThreadState) : null
   const pr = change.pr ? { url: prLinkUrl(run.repository, change.pr), state: change.pr.state } : undefined

@@ -28,9 +28,9 @@ import { RunnerEventSinks } from '../src/modules/runners/event-sinks.ts'
 import { forgetRunnerWorkspace } from '../src/specs/agent-jobs/runner-workspace.ts'
 import { connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../src/specs/store.ts'
 import { addDependency, createWorkItem, type WorkItemsContext } from '../src/specs/work-items/service.ts'
-import { registerHandoffJobs, RESYNC_EVERY_MS } from '../src/handoff/dispatcher.ts'
+import { registerHandoffJobs } from '../src/handoff/dispatcher.ts'
 import { handoffEnvOf } from '../src/handoff/env.ts'
-import { configureHandoff, createCloudRun, DISPATCH_JOB, registerHandoffClaimCheck, RESYNC_JOB, WATCHDOG_JOB, type HandoffEnv } from '../src/handoff/service.ts'
+import { configureHandoff, createCloudRun, DISPATCH_JOB, registerHandoffClaimCheck, RESYNC_EVERY_MS, RESYNC_JOB, WATCHDOG_JOB, type HandoffEnv } from '../src/handoff/service.ts'
 import { NO_PR_GRACE_MS, registerHandoffEventSink, type ThreadChangeInput } from '../src/handoff/sync.ts'
 import { startCloudTask, type StartCloudTaskInput } from '../src/handoff/start-cloud-task.ts'
 import { readRun, type RunRow } from '../src/handoff/store.ts'
@@ -863,6 +863,44 @@ describe('status sync', () => {
     await event(run, { state: 'stopped', stopReason: 'cost_limit', spentUsd: 1.0001 })
     expect((await runRow(run.id))!).toMatchObject({ status: 'stopped', errorCode: 'budget_reached', errorMessage: 'Stopped at its budget.', spentUsd: 1.0001 })
     expect((await comments(key)).some((x) => x.body === 'The cloud run stopped: Stopped at its budget.')).toBe(true)
+  })
+
+  test('a thread that its workspace cut off and that goes on makes the run active again, up to its pull request; not one a person or the budget stopped', async () => {
+    const { key } = await newItem()
+    const run = await running(P.dana, key)
+    await event(run, { state: 'working' })
+    await event(run, { state: 'stopped', stopReason: 'app_closed' })
+    expect((await runRow(run.id))!).toMatchObject({ status: 'stopped', errorCode: 'thread_stopped', errorMessage: 'The workspace stopped while it worked.' })
+
+    // back after the checks of a quiet run ended with it: they start again
+    w.clock.now += RESYNC_EVERY_MS + 1000
+    await event(run, { state: 'working' })
+    const again = (await runRow(run.id))!
+    expect([again.status, again.errorCode, again.errorMessage, again.finishedAt]).toEqual(['running', null, null, null])
+    const checks = (await w.t.admin`select run_at as "runAt" from jobs where kind = ${RESYNC_JOB} and payload->>'runId' = ${run.id} and status = 'queued'`) as Array<{ runAt: Date }>
+    expect(checks.some((j) => j.runAt.getTime() - w.clock.now >= RESYNC_EVERY_MS - 1000)).toBe(true)
+    await event(run, { state: 'finished', pr: pr(77) })
+    expect((await runRow(run.id))!).toMatchObject({ status: 'finished', errorCode: null, prUrl: pr(77).url })
+    expect((await item(key)).status).toBe('in_review')
+
+    for (const stopReason of ['person', 'cost_limit', 'coordinator']) {
+      const other = await running(P.dana, (await newItem()).key)
+      await event(other, { state: 'working' })
+      await event(other, { state: 'stopped', stopReason })
+      await event(other, { state: 'working' })
+      expect((await runRow(other.id))!.status).toBe('stopped')
+    }
+  })
+
+  test('a thread that goes on beside a newer run of its item changes nothing about the two', async () => {
+    const { key } = await newItem()
+    const first = await running(P.dana, key)
+    await event(first, { state: 'working' })
+    await event(first, { state: 'stopped', stopReason: 'app_closed' })
+    const second = await running(P.dana, key)
+    await event(first, { state: 'working' })
+    expect([(await runRow(first.id))!.status, (await runRow(second.id))!.status]).toEqual(['stopped', 'running'])
+    await stopActive()
   })
 
   test('thread text with a secret shape (built at run time) is masked and cut to 2,000 characters in the reason, the comment and the run', async () => {

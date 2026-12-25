@@ -46,6 +46,8 @@ import { activeRunOfItem, isFinal, itemKeyOf, readRun, type RunRow } from './sto
 export const DISPATCH_JOB = 'handoff.dispatch'
 export const WATCHDOG_JOB = 'handoff.watchdog'
 export const RESYNC_JOB = 'handoff.resync'
+/** A run's thread is read again when it sent nothing for this long (and checked this often). */
+export const RESYNC_EVERY_MS = 10 * 60_000
 /** PLT-02 attempts of one dispatch; after the last, a runner that cannot be reached ends the run `runner_unavailable`. */
 export const DISPATCH_MAX_ATTEMPTS = 3
 /** The watchdog ends a run still queued or starting this long after PLT-07's start timeout. */

@@ -52,6 +52,7 @@ import {
   HANDOFF_SERVICE,
   handoffEnv,
   observeFinished,
+  RESYNC_EVERY_MS,
   RESYNC_JOB,
   runActor,
   runAuditDetails,
@@ -67,8 +68,6 @@ import { applyThreadChange, commentFinishedWithoutPr, type ThreadChangeInput } f
 
 /** Calls of a runner time out after this (step 6). */
 export const RUNNER_CALL_TIMEOUT_MS = 30_000
-/** A run's thread is read again when it sent nothing for this long (and checked this often). */
-export const RESYNC_EVERY_MS = 10 * 60_000
 /** Runs are re-read for at most this long after they were asked for (a run waiting longer stays as its last event left it). */
 export const RESYNC_MAX_AGE_MS = 7 * 86_400_000
 

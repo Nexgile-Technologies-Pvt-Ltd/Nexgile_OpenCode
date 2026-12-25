@@ -63,7 +63,7 @@ workspace reports the cost every 15 seconds.
 | Needs you | The thread waits on a person: a question, or an approval. Answer it in the thread (**Open thread**). |
 | Finished | The thread reported it is done. |
 | Failed | The run did not start, or its thread failed; the panel says why. |
-| Stopped | Someone pressed Stop, or the thread reached its budget or stopped for another reason. |
+| Stopped | Someone pressed Stop, or the thread reached its budget or stopped for another reason. When the workspace itself stopped (a restart, an update), the thread goes on once it is back, and the run is Running again. |
 | Refused | The run was refused before its thread started: the kill switch, the organisation's plan, the workspace, or the runner. |
 
 - **Open thread** opens the workspace's page, where the thread's card is in the project of its repository. While the run
