@@ -160,14 +160,27 @@ test('a double click says yes once, and never to the next one; back and forward 
   page.on('request', (request) => (sent += /\/decide$/.test(request.url()) ? 1 : 0))
   await yes(page).scrollIntoViewIfNeeded()
   const box = (await yes(page).boundingBox())!
+  // whoever goes on clicking hits the button of the next page in the moment in which it stands there, however fast this machine is
+  const hit = page.evaluate(
+    (from) =>
+      new Promise<void>((resolve) => {
+        const look = () => {
+          const button = location.pathname === from ? undefined : [...document.querySelectorAll<HTMLElement>('main button')].find(({ textContent }) => textContent.startsWith('Book the refund: EUR'))
+          if (!button) return void requestAnimationFrame(look)
+          button.click()
+          resolve()
+        }
+        look()
+      }),
+    new URL(page.url()).pathname,
+  )
   // as fast as a person can, and more often than they do
   await page.mouse.move(box.x + 20, box.y + 10)
   await page.mouse.click(box.x + 20, box.y + 10, { clickCount: 4, delay: 5 })
   await expect(page).toHaveURL(place(bench, two.id))
   await expect(main(page).getByRole('status').filter({ hasText: 'You said yes to' })).toHaveText(/You said yes to “Book the refund: EUR\s800.00”. This is the next one./)
   await expect(h1(page)).toBeFocused()
-  // the button of the next page stands under the same finger
-  await yes(page).click({ delay: 0 })
+  await hit
   await page.waitForTimeout(300)
   expect(sent).toBe(1)
   expect((await stateOf(page, bench, one.id)).decisions).toHaveLength(1)
