@@ -2,7 +2,8 @@
  * `list_knowledge_folders` (KB-2): the knowledge folders of a project (or of the organisation's own files without
  * `project`), parents first, each with its id and path, and the files and notes (at most 200, by name) with the
  * folder each is in, so an agent can propose a reorganisation (`propose_move` with `knowledgeFile` or
- * `knowledgeFolder`). The person's `knowledge.read` applies, as in the web app: a project without it is not found.
+ * `knowledgeFolder`). A project's list says how many files of the organisation count there too, so that an agent does not
+ * take a project without files of its own for one without knowledge. The person's `knowledge.read` applies, as in the web app: a project without it is not found.
  * While the kill switch `specs.knowledge` is off, nothing is found. Names are people's text: the tool's description
  * tells the client to treat them as data.
  */
@@ -43,7 +44,11 @@ export const listKnowledgeFoldersTool = defineSpecsTool('list_knowledge_folders'
       select f.id, f.name, f.folder_id as "folderId" from knowledge_files f
       where f.org_id = ${tx.orgId} and f.project_id is not distinct from ${projectId}::uuid and f.status <> 'deleted' and ${countsIn(tx, inProject)}
       order by f.name, f.id limit ${SPECS_MCP_LIMITS.knowledgeFolderFiles + 1}`
-    return { folders, files }
+    const [beside] = projectId === null
+      ? [{ n: 0 }]
+      : await tx.named('mcp.list_knowledge_folders.organisation')<{ n: number }>`
+          select count(*)::int as n from knowledge_files f where f.org_id = ${tx.orgId} and f.project_id is null and f.status <> 'deleted' and ${countsIn(tx, projectId)}`
+    return { folders, files, organisationFiles: beside?.n ?? 0 }
   })
   if (!listed) throw new McpToolFailure('not_found', `${where} was not found, or you cannot open its knowledge files.`)
   const byId = new Map(listed.folders.map((f) => [f.id, f]))
@@ -59,13 +64,15 @@ export const listKnowledgeFoldersTool = defineSpecsTool('list_knowledge_folders'
   const folders = listed.folders.map((f) => ({ id: f.id, name: f.name, parentId: f.parentId, path: pathOf(f.id), fileCount: f.fileCount, folderCount: f.folderCount }))
   const files = listed.files.slice(0, SPECS_MCP_LIMITS.knowledgeFolderFiles)
   const moreFiles = listed.files.length > SPECS_MCP_LIMITS.knowledgeFolderFiles
-  const result = { project: place.project, folders, files, moreFiles }
+  const { organisationFiles } = listed
+  const result = { project: place.project, folders, files, moreFiles, organisationFiles }
   const of = place.project ? place.project.key : `the organisation ${place.org.slug}`
   const folderLines = folders.map((f) => `${'  '.repeat(f.path.length - 1)}- **${flat(f.name)}** (folder ${f.id}; ${f.fileCount} file${f.fileCount === 1 ? '' : 's'}, ${f.folderCount} folder${f.folderCount === 1 ? '' : 's'})`)
   const fileLines = files.map((f) => `- ${flat(f.name)} (file ${f.id})${f.folderId && byId.has(f.folderId) ? ` in ${flat(pathOf(f.folderId).join(' / '))}` : ''}`)
   const text = [
     folders.length > 0 ? `Knowledge folders of ${of}:\n${folderLines.join('\n')}` : `${of} has no knowledge folders yet.`,
-    files.length > 0 ? `Files and notes${moreFiles ? ` (the first ${files.length} by name)` : ''}:\n${fileLines.join('\n')}` : 'No knowledge files or notes.',
+    files.length > 0 ? `Files and notes${moreFiles ? ` (the first ${files.length} by name)` : ''}:\n${fileLines.join('\n')}` : place.project ? 'No knowledge files or notes of its own.' : 'No knowledge files or notes.',
+    ...(organisationFiles > 0 ? [`${organisationFiles === 1 ? '1 file of the organisation counts' : `${organisationFiles} files of the organisation count`} in ${of} too: call list_knowledge_folders without project to list ${organisationFiles === 1 ? 'it' : 'them'}.`] : []),
   ].join('\n\n')
   return { result, text }
 })

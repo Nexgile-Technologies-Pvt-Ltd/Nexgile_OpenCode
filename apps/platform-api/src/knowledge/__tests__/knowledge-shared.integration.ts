@@ -185,6 +185,9 @@ describe('one library for six projects', () => {
       return [said.includes('Circulars'), said.includes('Travel.md')]
     }
     expect([await listed(here), await listed(there)]).toEqual([[true, true], [false, false]])
+    // asked for a project's own files, the agent is told how many of the organisation count there too
+    const beside = async (at: (typeof team)[number]) => Number(/(\d+) files? of the organisation counts? in \w+ too: call list_knowledge_folders without project/.exec(await tool(lead, at.id, 'list_knowledge_folders', { project: at.key }))?.[1] ?? 0)
+    expect((await beside(team[0]!)) - (await beside(seventh()))).toBe(1)
     const fileId = lib.file.travel!
     for (const name of ['read_knowledge_file', 'read_knowledge_outline', 'view_knowledge_image']) expect([name, await tool(lead, there, name, { fileId }, true)]).toEqual([name, expect.stringContaining('was not found')])
     expect(await tool(lead, here, 'read_knowledge_file', { fileId })).toContain('kingfisher')

@@ -1594,7 +1594,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         const names = [...new Set(notes.flatMap((n) => (n.folder ? [n.folder] : [])))].sort()
         const folders = names.map((name) => ({ id: noteFolderId(name), name, parentId: null, path: [name], fileCount: notes.filter((n) => n.folder === name).length, folderCount: 0 }))
         const files = notes.map((n) => ({ id: n.id, name: n.name, folderId: n.folder ? noteFolderId(n.folder) : null })).sort((a, b) => a.name.localeCompare(b.name))
-        return { project: str('project') === undefined ? null : { id: fixture.projectId, key: fixture.key, name: fixture.name }, folders, files, moreFiles: false }
+        return { project: str('project') === undefined ? null : { id: fixture.projectId, key: fixture.key, name: fixture.name }, folders, files, moreFiles: false, organisationFiles: 0 }
       }
       case 'get_workflow_state':
       case 'set_workflow_state': {

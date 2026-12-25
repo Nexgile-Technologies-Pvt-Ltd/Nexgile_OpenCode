@@ -3159,6 +3159,8 @@ const ListKnowledgeFoldersOutput = z.strictObject({
   files: z.array(z.strictObject({ id: Id, name: z.string().max(KNOWLEDGE_NAME_MAX_CHARS), folderId: Id.nullable() })).max(SPECS_MCP_LIMITS.knowledgeFolderFiles),
   /** More files than these 200. */
   moreFiles: z.boolean(),
+  /** With a project: how many files of the organisation count in it too (its own files are every project's, a shared source's only of the projects it is shared with). They are listed without project. 0 without a project. */
+  organisationFiles: z.number().int().min(0),
 })
 
 /** Why `view_knowledge_image` did not put the image in its answer. */

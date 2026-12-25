@@ -377,7 +377,9 @@ Errors: `not_found`, `ambiguous_item`, `invalid_input`.
 Read (KB-2). The knowledge folders of a `project` (key or id), or with `organisation` alone the organisation's own
 files' folders: parents first, each with `id`, `name`, `parentId`, `path` (the names from the top), `fileCount` and
 `folderCount`; and the files and notes of that place (at most 200, by name), each with `id`, `name` and `folderId`, and
-`moreFiles` when there are more. The answer also names the `project` (null for the organisation's own files). SRC-8: an agent
+`moreFiles` when there are more. The answer also names the `project` (null for the organisation's own files). For a
+project, `organisationFiles` says how many files of the organisation count there too (its own files, and those of a source shared
+with the project): a call without `project` lists them. SRC-8: an agent
 that works in a project (a chat or a job of it) is not told of the organisation's files that are not shared with that project, nor
 of a source's folders that hold only such files, and every tool that takes the id of a file answers `not_found` for them. An agent
 reads it to propose a reorganisation with `propose_move` (`knowledgeFile`, `knowledgeFolder`). Folder and file names
@@ -2430,6 +2432,8 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (#1114):** `list_knowledge_folders` answers `organisationFiles` for a project: how many files of the organisation count in
+  it too. A project without files of its own looked like one without any knowledge.
 - **2026-12 (#1326):** evidence without a `repository` is looked for in the repository that the answer works on (a step of a long
   recovery run), else in the project's first one, else in the next four, by its words. It was the project's first one always.
 - **2026-12 (#1320):** `search_specs` finds API contracts by their routes, schemas and fields; `anchor` then has `route` or

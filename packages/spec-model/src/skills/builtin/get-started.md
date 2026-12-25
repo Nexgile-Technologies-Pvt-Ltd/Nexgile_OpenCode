@@ -2,7 +2,7 @@
 name: get-started
 description: "Use when the person starts a new product in a project that has no specs yet, asks how to begin, or says \"continue Get started\": walks the team from the knowledge base and the product documents to the first release's features, their specs, the design and the work items. For a product that is partly built, partly new, and when they want to change the answers about its areas, asks what happens with each area and says its next step. Asks before each step and writes only suggestions and proposals."
 category: general
-version: 6
+version: 7
 ---
 
 # Get started
@@ -30,7 +30,7 @@ First call `get_workflow_state` for the project with workflow `get_started`.
 
 ## 1. Read what the project has
 
-1. List the project's knowledge files with `list_knowledge_folders`, and read each note with `read_knowledge_file` (when there are more than ten, search for the problem, the users and the goals with `search_knowledge` and read what it finds). Read the files attached to the question with `read_chat_attachment`.
+1. List the project's knowledge files with `list_knowledge_folders`. When it says that files of the organisation count in the project too, call it again without the project and take those as well: circulars, rules and policies often stand there. Read each note with `read_knowledge_file` (when there are more than ten, search for the problem, the users and the goals with `search_knowledge` and read what it finds). Read the files attached to the question with `read_chat_attachment`.
 2. The project's documents are listed in your prompt. Read the five product documents with `read_spec_document`: **Product**, **Problem and goals**, **Users and journeys**, **Measures of success** and **Constraints and non-goals**. A section that still holds its line of guidance in italics (such as _What the product does, and the problem it solves._) has not been written yet.
 3. Write what you found as the text of your answer: name each note you read by its title, with one sentence on what it tells you, and which product documents are still empty.
 

@@ -223,7 +223,8 @@ agent:
 1. **Start or resume.** Reads the saved progress first (`get_workflow_state`, workflow `get_started`,
    [mcp.md](mcp.md)): a new run starts at step 1; a saved one says where it stands and carries on at that step,
    without redoing the steps before it.
-2. **Read.** Lists the knowledge base (`list_knowledge_folders`) and reads each note, the files attached to the
+2. **Read.** Lists the knowledge base (`list_knowledge_folders`), the files of the organisation that count in the
+   project included, and reads each note, the files attached to the
    question and the five product documents (Product, Problem and goals, Users and journeys, Measures of success,
    Constraints and non-goals), then names each note it read and which documents are still empty. Its card asks "Is
    this a new product, or an existing product with code?", with a third answer, "Partly built, partly new" (below). An

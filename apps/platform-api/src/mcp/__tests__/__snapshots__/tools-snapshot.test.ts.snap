@@ -4008,6 +4008,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
             "moreFiles": {
               "type": "boolean",
             },
+            "organisationFiles": {
+              "minimum": 0,
+              "type": "integer",
+            },
             "project": {
               "anyOf": [
                 {
@@ -4044,6 +4048,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
             "folders",
             "files",
             "moreFiles",
+            "organisationFiles",
           ],
           "type": "object",
         },
