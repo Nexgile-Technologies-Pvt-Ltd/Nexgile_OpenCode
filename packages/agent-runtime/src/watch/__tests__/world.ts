@@ -5,7 +5,7 @@ import { openWorld, type World } from '../../connectors/mcp/__tests__/world.ts'
 import type { MadeUpTool, ServerOptions } from '../../connectors/mcp/__tests__/made-up-server.ts'
 import { createMcpConnector, type McpConnector } from '../../connectors/mcp/index.ts'
 import { ManualClock } from '../../testing/index.ts'
-import { confirmedToolDigests, listOpenToolChanges, type OpenToolChange } from '../../store/index.ts'
+import { confirmedToolDigests, getOpenToolChange, listOpenToolChanges } from '../../store/index.ts'
 import { createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { ToolWatch } from '../index.ts'
 
@@ -31,7 +31,7 @@ export interface WatchWorld {
   /** What the area uses now; a test changes it. */
   packages: AgentPackage[]
   /** The changes that wait for an owner in finance. */
-  open(): Promise<OpenToolChange[]>
+  open(): Promise<Array<NonNullable<Awaited<ReturnType<typeof getOpenToolChange>>>>>
   logged: Array<[string, Record<string, string | number | null>]>
   close(): Promise<void>
 }
@@ -56,7 +56,11 @@ export async function watchWorld(t: TestStore, options: Partial<ServerOptions> =
     clock,
     watch,
     logged,
-    open: () => t.store.inArea('finance', (tx) => listOpenToolChanges(tx)),
+    open: () => t.store.inArea('finance', async (tx) => {
+      const changes = []
+      for (const change of await listOpenToolChanges(tx)) changes.push((await getOpenToolChange(tx, change))!)
+      return changes
+    }),
     async close() {
       await connector.close()
       await mcp.close()

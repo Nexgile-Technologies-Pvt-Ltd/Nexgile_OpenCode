@@ -28,7 +28,8 @@ function parameters(schema: z.ZodType | undefined, place: 'path' | 'query', name
 const whoWords = (who: Who): string => {
   if (who.kind === 'anyone') return `Needs no sign-in: ${who.why}.`
   if (who.kind === 'signed_in') return 'For everybody who is signed in, and for every access key.'
-  return `Needs the role ${who.roles.join(' or ')} in the area.${who.people ? ' Not with an access key.' : ''}`
+  const needs = who.kind === 'any_role' ? 'a role in the area, also one that only a package names' : `the role ${who.roles.join(' or ')} in the area`
+  return `Needs ${needs}.${who.people ? ' Not with an access key.' : ''}`
 }
 
 function errorsOf(route: Route): HttpErrorCode[] {
@@ -36,7 +37,7 @@ function errorsOf(route: Route): HttpErrorCode[] {
   const codes: HttpErrorCode[] = []
   if (params || query || body) codes.push('bad_request')
   if (who.kind !== 'anyone') codes.push('not_signed_in')
-  if (who.kind === 'roles') codes.push('forbidden', 'not_found')
+  if (who.kind === 'roles' || who.kind === 'any_role') codes.push('forbidden', 'not_found')
   if (body) codes.push('too_large', 'wrong_type')
   return [...codes, 'internal', 'unavailable']
 }

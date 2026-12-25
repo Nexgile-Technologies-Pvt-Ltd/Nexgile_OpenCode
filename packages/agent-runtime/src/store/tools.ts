@@ -69,29 +69,35 @@ export async function confirmToolChange(tx: AreaTx, about: { package: string; en
 export interface OpenToolChange extends Omit<ToolChangeRow, 'confirmedBy' | 'confirmedAt'> {
   /** What was right until now: the last one that the owner confirmed, or the pinned one. */
   approvedDigest: string
-  /** What the server said about the approved tool, and what it says about the new one; null for what was never seen. */
-  before: ToolVersionRow['definition'] | null
-  after: ToolVersionRow['definition'] | null
 }
 
-/** The entries whose tool has changed and which nobody has confirmed, the newest first, with the old and the new text. */
+/** The entries whose tool has changed and which nobody has confirmed, the newest first. */
 export async function listOpenToolChanges(tx: AreaTx, page: { package?: string; entry?: string; limit?: number } = {}): Promise<OpenToolChange[]> {
-  const rows = await sqlOf(tx)<Omit<OpenToolChange, 'before' | 'after'> & { before: string | null; after: string | null }>`
-    select c.package, c.entry, c.pinned_digest as "pinnedDigest", nullif(c.seen_digest, '') as "seenDigest", c.kind, c.connection, c.tool, c.owner, c.seen_at as "seenAt",
-      p.digest as "approvedDigest", b.definition::text as before, a.definition::text as after
-    from tool_changes c
-      cross join lateral (
-        select coalesce((
+  return all(
+    await sqlOf(tx)<OpenToolChange>`
+      select c.package, c.entry, c.pinned_digest as "pinnedDigest", nullif(c.seen_digest, '') as "seenDigest", c.kind, c.connection, c.tool, c.owner, c.seen_at as "seenAt",
+        coalesce((
           select k.seen_digest from tool_changes k where k.area_id = c.area_id and k.package = c.package and k.entry = c.entry and k.pinned_digest = c.pinned_digest and k.confirmed_by is not null
-          order by k.confirmed_at desc limit 1), c.pinned_digest) as digest
-      ) p
-      left join tool_versions b on b.area_id = c.area_id and b.connection = c.connection and b.tool = c.tool and b.digest = p.digest
-      left join tool_versions a on a.area_id = c.area_id and a.connection = c.connection and a.tool = c.tool and a.digest = c.seen_digest
-    where c.area_id = ${tx.area} and c.confirmed_by is null
-      and (${page.package ?? null}::text is null or c.package = ${page.package ?? null}) and (${page.entry ?? null}::text is null or c.entry = ${page.entry ?? null})
-    order by c.seen_at desc, c.package, c.entry limit ${pageSize(page.limit)}`
-  const read = (text: string | null) => (text === null ? null : (JSON.parse(text) as ToolVersionRow['definition']))
-  return all(rows).map((row) => ({ ...row, before: read(row.before), after: read(row.after) }))
+          order by k.confirmed_at desc limit 1), c.pinned_digest) as "approvedDigest"
+      from tool_changes c
+      where c.area_id = ${tx.area} and c.confirmed_by is null
+        and (${page.package ?? null}::text is null or c.package = ${page.package ?? null}) and (${page.entry ?? null}::text is null or c.entry = ${page.entry ?? null})
+      order by c.seen_at desc, c.package, c.entry limit ${pageSize(page.limit)}`,
+  )
+}
+
+/** One of them with what the server said about the approved tool and what it says about the new one. Null in it: that was never seen. */
+export async function getOpenToolChange(tx: AreaTx, about: { package: string; entry: string }): Promise<(OpenToolChange & { before: ToolVersionRow['definition'] | null; after: ToolVersionRow['definition'] | null }) | null> {
+  const [change] = await listOpenToolChanges(tx, { ...about, limit: 1 })
+  if (!change) return null
+  const rows = await sqlOf(tx)<{ digest: string; definition: string }>`
+    select digest, definition::text as definition from tool_versions
+    where area_id = ${tx.area} and connection = ${change.connection} and tool = ${change.tool} and digest in (${change.approvedDigest}, ${change.seenDigest ?? ''})`
+  const textOf = (digest: string | null) => {
+    const row = rows.find((one) => one.digest === digest)
+    return row ? (JSON.parse(row.definition) as ToolVersionRow['definition']) : null
+  }
+  return { ...change, before: textOf(change.approvedDigest), after: textOf(change.seenDigest) }
 }
 
 /** The digests that owners have confirmed in place of a pinned one. */

@@ -8,18 +8,20 @@
 import { addTrouble, type Role } from '@nexgile/agent-runtime/store'
 import type { Program } from '../program.ts'
 import { addKey, addPerson } from './callers.ts'
+import { changedTool, NEW_TOOL } from './changed-tool.ts'
 import { recordedRun } from './recorded-run.ts'
 import { failedTestRun } from './test-runs.ts'
 
 export interface RouteFixture {
-  /** Roles in the area; or everybody who is signed in; or anyone. */
-  who: readonly Role[] | 'signed_in' | 'anyone'
+  /** Roles in the area; or any role there, also one that a package names; or everybody who is signed in; or anyone. */
+  who: readonly Role[] | 'any_role' | 'signed_in' | 'anyone'
   /** False: an access key may not, whatever its role. */
   keys?: false
   status: number
   /** The call ends the session that it comes with. */
   endsSession?: true
-  request(program: Program): Promise<{ path: string; body?: unknown }>
+  /** `roles`: those of the caller in the area `finance`. */
+  request(program: Program, roles: readonly string[]): Promise<{ path: string; body?: unknown }>
 }
 
 const at = (path: string) => async () => ({ path })
@@ -89,4 +91,8 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'telemetry.show_content': { who: ['administrator'], keys: false, status: 409, request: async () => ({ path: '/api/v1/areas/finance/telemetry/content', body: { until: '2026-12-31T10:00:00Z', reason: 'A step is slow' } }) },
   'telemetry.hide_content': { who: ['administrator'], keys: false, status: 204, request: at('/api/v1/areas/finance/telemetry/content') },
   'runs.export': { who: EVERY_ROLE, status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await recordedRun(program)}/export` }) },
+  'tools.list_changes': { who: 'any_role', status: 200, request: at('/api/v1/areas/finance/tool-changes') },
+  'tools.get_change': { who: 'any_role', status: 200, request: async (program) => ({ path: await changedTool(program) }) },
+  // whoever is not the owner is refused by the route itself: here every role that calls is one
+  'tools.confirm_change': { who: 'any_role', keys: false, status: 204, request: async (program, roles) => ({ path: `${await changedTool(program, roles[0])}/confirm`, body: { digest: NEW_TOOL } }) },
 }

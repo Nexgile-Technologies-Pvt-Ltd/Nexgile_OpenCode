@@ -56,7 +56,7 @@ function wanted({ who, keys, status }: RouteFixture, { signedIn, isKey, roles }:
   if (who === 'signed_in') return isKey && keys === false ? 403 : status
   if (roles.length === 0) return 404
   if (isKey && keys === false) return 403
-  return who.some((role) => roles.includes(role)) ? status : 403
+  return who === 'any_role' || who.some((role) => roles.includes(role)) ? status : 403
 }
 
 describe('every route', () => {
@@ -77,7 +77,7 @@ describe('every route', () => {
     const found: Record<string, number> = {}
     const right: Record<string, number> = {}
     for (const [name, kind] of entry.endsSession ? await everybody() : kinds) {
-      const { path, body } = await entry.request(program)
+      const { path, body } = await entry.request(program, kind.roles)
       const answer = await call(program, kind.caller, route.method, path, body)
       found[name] = answer.status
       right[name] = wanted(entry, kind)

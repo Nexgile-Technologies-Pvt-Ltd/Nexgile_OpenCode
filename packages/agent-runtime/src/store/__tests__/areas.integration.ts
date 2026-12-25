@@ -162,6 +162,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   endToolChange: { call: (tx) => store.endToolChange(tx, { package: 'refunds', entry: 'invoice' }), answer: false },
   confirmToolChange: { call: (tx) => store.confirmToolChange(tx, { package: 'refunds', entry: 'invoice', seenDigest: TOOL.new, by: 'p', at }), answer: null },
   listOpenToolChanges: { call: (tx) => store.listOpenToolChanges(tx), answer: [] },
+  getOpenToolChange: { call: (tx) => store.getOpenToolChange(tx, { package: 'refunds', entry: 'invoice' }), answer: null },
   confirmedToolDigests: { call: (tx) => store.confirmedToolDigests(tx, { connection: 'service-desk', tool: 'pay', pinnedDigest: TOOL.pinned }), answer: [] },
   listConfirmedTools: { call: (tx) => store.listConfirmedTools(tx, 'service-desk'), answer: [] },
   claimToolLook: { call: (tx) => store.claimToolLook(tx, 'service-desk', new Date('2030-01-01'), at), answer: true },

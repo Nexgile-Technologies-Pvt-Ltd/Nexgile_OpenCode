@@ -16,6 +16,7 @@ describe('the table of routes', () => {
     ['a route that does not say who', [line({ who: undefined as never })], 'does not say who may call it'],
     ['no role', [line({ who: { kind: 'roles', roles: [] } })], 'names no role, or one that does not exist'],
     ['a role that does not exist', [line({ who: { kind: 'roles', roles: ['boss' as never] } })], 'names no role, or one that does not exist'],
+    ['any role without an area', [line({ path: '/api/v1/things', who: { kind: 'any_role' } })], 'is for the roles of an area, but has no area in its path'],
     ['roles without an area', [line({ path: '/api/v1/things' })], 'has roles, but no area in its path'],
     ['an area without roles', [line({ who: { kind: 'signed_in' } })], 'has an area in its path, but does not name the roles'],
     ['an area for anyone', [line({ who: { kind: 'anyone', why: 'x' } })], 'has an area in its path, but does not name the roles'],

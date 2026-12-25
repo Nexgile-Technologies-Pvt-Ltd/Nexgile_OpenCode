@@ -321,6 +321,83 @@ export interface ApiRoutes {
     }
     answer: null
   }
+  /** The reads and actions whose tool is not the approved one any more, the newest first, 100 at most. None of them is used until its owner confirms the new tool. */
+  'tools.list_changes': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      changes: Array<{
+        package: string
+        entry: {
+          kind: "read" | "action"
+          id: string
+        }
+        what: "changed" | "gone" | "twice" | "unusable"
+        connection: string
+        tool: string
+        owner: string
+        seenAt: string
+        mayConfirm: boolean
+      }>
+      more: boolean
+    }
+  }
+  /** What the server said about the approved tool, and what it says now. */
+  'tools.get_change': {
+    params: {
+      area: string
+      package: string
+      kind: "read" | "action"
+      entry: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      package: string
+      entry: {
+        kind: "read" | "action"
+        id: string
+      }
+      what: "changed" | "gone" | "twice" | "unusable"
+      connection: string
+      tool: string
+      owner: string
+      seenAt: string
+      mayConfirm: boolean
+      before: {
+        title: string | null
+        description: string | null
+        input: string
+        output: string | null
+        hints: string | null
+      } | null
+      after: {
+        title: string | null
+        description: string | null
+        input: string
+        output: string | null
+        hints: string | null
+      } | null
+      digest: string | null
+    }
+  }
+  /** The owner of the read or the action takes the new tool. From then on it is used again. The record of the area names the person. */
+  'tools.confirm_change': {
+    params: {
+      area: string
+      package: string
+      kind: "read" | "action"
+      entry: string
+    }
+    query: undefined
+    body: {
+      digest: string
+    }
+    answer: null
+  }
   /** The runs of the area, the newest first. `search` finds the beginning of the key of a case, a whole receipt, or the id of a run. */
   'runs.list': {
     params: {
@@ -533,7 +610,7 @@ export interface ApiRoutes {
 
 export type RouteId = keyof ApiRoutes
 
-/** `roles`: who may call the route in an area; null for a route of no area. The Runtime decides, and this is only what the Console shows. */
+/** `roles`: who may call the route in an area; null for a route that is for every role, or of no area. The Runtime decides, and this is only what the Console shows. */
 export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; path: string; roles: readonly string[] | null } } = {
   'health.live': { method: 'GET', path: '/health/live', roles: null },
   'health.ready': { method: 'GET', path: '/health/ready', roles: null },
@@ -554,6 +631,9 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'runs.retry_step': { method: 'POST', path: '/api/v1/areas/{area}/runs/{run}/retry-step', roles: ['operator'] },
   'troubles.list': { method: 'GET', path: '/api/v1/areas/{area}/troubles', roles: ['builder', 'operator', 'auditor', 'administrator'] },
   'troubles.note': { method: 'POST', path: '/api/v1/areas/{area}/troubles/{trouble}/note', roles: ['operator'] },
+  'tools.list_changes': { method: 'GET', path: '/api/v1/areas/{area}/tool-changes', roles: null },
+  'tools.get_change': { method: 'GET', path: '/api/v1/areas/{area}/tool-changes/{package}/{kind}/{entry}', roles: null },
+  'tools.confirm_change': { method: 'POST', path: '/api/v1/areas/{area}/tool-changes/{package}/{kind}/{entry}/confirm', roles: null },
   'runs.list': { method: 'GET', path: '/api/v1/areas/{area}/runs', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
   'runs.get': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
   'runs.events': { method: 'GET', path: '/api/v1/areas/{area}/runs/{run}/events', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },

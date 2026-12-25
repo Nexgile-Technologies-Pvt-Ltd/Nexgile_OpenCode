@@ -56,5 +56,5 @@ export function authorize({ who }: Route, caller: Caller, area: string): void {
   // whoever has nothing to do with an area is not told that it exists
   if (roles.size === 0) throw new HttpError('not_found', 'There is no such area, or you have no role in it.')
   peopleOnly()
-  if (!who.roles.some((role) => roles.has(role))) throw new HttpError('forbidden', `This needs the role ${who.roles.join(' or ')} in this area.`)
+  if (who.kind === 'roles' && !who.roles.some((role) => roles.has(role))) throw new HttpError('forbidden', `This needs the role ${who.roles.join(' or ')} in this area.`)
 }

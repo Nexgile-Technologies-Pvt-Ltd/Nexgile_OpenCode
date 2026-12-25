@@ -18,6 +18,8 @@ export type Who =
   | { kind: 'signed_in'; people?: true }
   /** One of these roles in the area that the path names as `:area`. `people`: an access key may not. */
   | { kind: 'roles'; roles: readonly Role[]; people?: true }
+  /** Any role in the area, also one that only a package names, such as `finance-lead`. The route itself looks who of them may do what. `people`: an access key may not. */
+  | { kind: 'any_role'; people?: true }
 
 export interface RouteContext<Params = Record<string, string>, Query = unknown, Body = unknown> {
   runtime: Runtime
@@ -97,6 +99,8 @@ export function routeProblems(routes: readonly Route[]): string[] {
     else if (who.kind === 'roles') {
       if (!inArea) say('has roles, but no area in its path')
       if (who.roles.length === 0 || who.roles.some((role) => !ROLES.includes(role))) say('names no role, or one that does not exist')
+    } else if (who.kind === 'any_role') {
+      if (!inArea) say('is for the roles of an area, but has no area in its path')
     } else if (inArea) say('has an area in its path, but does not name the roles')
     else if (who.kind === 'anyone' && who.why.trim() === '') say('is open to anyone without a reason')
   }

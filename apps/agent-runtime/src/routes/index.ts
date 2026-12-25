@@ -9,6 +9,7 @@ import { runTroubleRoutes } from './run-troubles.ts'
 import { runRoutes } from './runs.ts'
 import { signInRoutes } from './sign-in.ts'
 import { telemetryRoutes } from './telemetry.ts'
+import { toolRoutes } from './tools.ts'
 import { troubleRoutes } from './troubles.ts'
 
-export const ROUTES: readonly Route[] = [...healthRoutes, apiFileRoute(() => ROUTES), ...signInRoutes, ...meRoutes, ...peopleRoutes, ...accessKeyRoutes, ...runTroubleRoutes, ...troubleRoutes, ...runRoutes, ...telemetryRoutes]
+export const ROUTES: readonly Route[] = [...healthRoutes, apiFileRoute(() => ROUTES), ...signInRoutes, ...meRoutes, ...peopleRoutes, ...accessKeyRoutes, ...runTroubleRoutes, ...troubleRoutes, ...toolRoutes, ...runRoutes, ...telemetryRoutes]
