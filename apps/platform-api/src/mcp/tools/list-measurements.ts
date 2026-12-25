@@ -45,7 +45,7 @@ export function measuredEntry({ series: s, change, places }: Pick<Measurement, '
 export function measuredLine(m: ReturnType<typeof measuredEntry>): string {
   const worstOf = m.worstFrom === m.worstOn ? `on ${m.worstOn}` : `in the whole of ${m.worstFrom} to ${m.worstOn}`
   const values = `${m.values} ${m.values === 1 ? 'value' : 'values'}`
-  return `- **${m.name}**: ${m.average} on average${m.p95 === null ? '' : `, 95 of 100 within ${m.p95}`}, at worst ${m.worst} ${worstOf} (${values}, ${m.from} to ${m.to}${m.hasMonthEnd ? '' : '; without the end of a month'})${m.change ? `; ${m.change} than before` : ''}${m.marginIn ? '' : '; no target is made of it'}`
+  return `- **${m.name}**: ${m.average} on average${m.p95 === null ? '' : `, 95 of 100 within ${m.p95}`}, at worst ${m.worst} ${worstOf} (${values}, ${m.from} to ${m.to}${m.hasMonthEnd ? '' : '; without the end of a month'})${m.change ? `; ${m.change} ${/\bsame\b/.test(m.change) ? 'as' : 'than'} before` : ''}${m.marginIn ? '' : '; no target is made of it'}`
 }
 export const whatToMeasure = (system: QualitySystem) => TO_MEASURE.filter((m) => m.systems.includes(system)).map(({ name, unit, what }) => ({ name, unit, what }))
 

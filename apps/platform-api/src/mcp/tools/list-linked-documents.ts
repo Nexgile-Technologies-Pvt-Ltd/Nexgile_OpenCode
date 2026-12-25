@@ -263,6 +263,6 @@ export const listLinkedDocumentsTool = defineSpecsTool('list_linked_documents', 
         : `${count} ${documents.length === 1 ? 'has' : 'have'} code links:\n${lines.join('\n')}`
       : documents.length === 0
         ? `No document of ${project.key} links ${input.paths.length === 1 ? 'this file' : 'these files'}.`
-        : `${count} link these files:\n${lines.join('\n')}${unlinked > 0 ? `\n\n${unlinked} of the paths no document links (unlinkedPaths).` : ''}${about}`
+        : `${count} ${documents.length === 1 ? 'links' : 'link'} these files:\n${lines.join('\n')}${unlinked > 0 ? `\n\n${unlinked} of the paths no document links (unlinkedPaths).` : ''}${about}`
   return { result, text }
 })

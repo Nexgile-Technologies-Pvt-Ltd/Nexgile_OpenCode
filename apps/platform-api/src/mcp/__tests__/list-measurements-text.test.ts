@@ -27,4 +27,12 @@ describe('what list_measurements says of the worst value', () => {
     const [orders] = await entries(['Orders,5800,orders,2026-11-01 to 2026-11-07,Shop', 'Orders,7400,orders,2026-11-08 to 2026-11-14,Shop'])
     expect(measuredLine(orders!)).toContain('at worst 7400 in the whole of 2026-11-08 to 2026-11-14 (2 values, ')
   })
+
+  test('what changed since the import before is said in a whole sentence', async () => {
+    const [search] = await entries(['Search: answer time,640,ms,2026-11-29,Web server'])
+    const line = (change: string) => measuredLine({ ...search!, change })
+    expect(line('the same')).toContain('; the same as before')
+    expect(line('at the same time')).toContain('; at the same time as before')
+    expect(line('20 minutes later')).toContain('; 20 minutes later than before')
+  })
 })
