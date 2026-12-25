@@ -43,8 +43,10 @@ Run 0193…, event 17: it was changed after it was written.
 | An event that was changed, taken away or added | Always, unless the digests of all later events were made again too |
 | The same, with all digests made again | When a signed list names the run |
 | A run that was taken away with all its events | When a signed list names the run |
-| Lists that were changed or taken away | Always for one in the middle. For the newest ones only with `record.copies` |
+| Lists that were changed or taken away | Always for one in the middle. For the newest ones only with `record.copies`. With `--run`, see below |
 | Bytes in the object store that are gone or were changed | Always |
+
+**The check of one run** (`--run`, and the check of a run in the console) reads the events of this run and the newest list that names it. Of all other lists it looks at whether one is missing or was replaced, and whether each still has as many runs as it was signed with: somebody can take a run from a list and then write its events again. When a list is not as it was, the check says so for every run, because nobody can say which one was on it. It does not compute the digests of the other lists again. Only the check of the whole area does that, so let it run once a day.
 
 **What it does not find:** an event that somebody with every right in the database adds or changes before the next list is signed, so within the last hour. The check says how many events are on no list yet.
 
@@ -62,7 +64,9 @@ It writes one JSON object a line: the signed lists, the events of the area, and 
 
 Without a setting, for ever. With `recordDays` in the settings of an area, the record of a run is deleted that many days after the end of the run: its events, steps, inputs, outputs, approvals, questions and files. Look up how long the law wants you to keep them before you set it.
 
-- The database checks it by its own clock, so a program with a wrong clock deletes nothing too early. A run that is open, or that is on no signed list yet, stays.
+- The database checks it by itself, and it looks only at rows that the Runtime can add and not change: all events of the run were stored before that time, by the clock of the database; the last of them is on a signed list; one of them says that the run is over; and the record of the area says for how many days records stay. So an error in the program, or somebody with its login, deletes nothing too early. What the database cannot see is whether the signature of a list is right. Whoever has the login of the Runtime could write a list of their own and then delete runs whose time is over, but the check names that list ever after.
+- At its start the Runtime writes a changed `recordDays` into the record of the area (`records.days_set`). **A shorter time holds one week later**, and so does the first one of an area; a longer one, or none, holds at once. So you have a week to see a mistake in the settings.
+- A run whose time is not quite over waits for the next hour, and the others go. The lists are copied before anything is deleted.
 - One event of the area says how many records were deleted and holds a digest over them. So the check tells a deletion after its time from one that somebody did by hand.
 - What stays of the run: when it was, on which release, how it ended, what it cost, and the keys of its actions. With them, no action is ever done a second time.
 

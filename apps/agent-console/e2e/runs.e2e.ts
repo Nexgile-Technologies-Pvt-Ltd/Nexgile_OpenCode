@@ -300,6 +300,14 @@ test('the record is checked, saved as a file, and printed with everything open',
   await open(page, bench, id)
   await page.getByRole('button', { name: 'Check the record' }).click()
   await expect(page.getByText(/is not as it was written, from event 64 on/)).toBeVisible()
+
+  // a signed list is wrong, and not the run: the title says so, and names no event
+  const message = 'Area finance, signed list 1: it was signed with 3 runs and has 2 now. Nobody can say whether this run was one of them.'
+  await page.route('**/check', (route) => route.fulfill({ json: { events: 64, notListed: 0, isDeleted: false, problem: { code: 'list_changed', number: null, message }, checkedAt: '2026-12-01T08:00:00.000Z' } }))
+  await page.getByRole('button', { name: 'Check the record' }).click()
+  await expect(page.getByText(/^A signed list is not as it was, so nobody can say whether the record of this run is\./)).toBeVisible()
+  await expect(page.getByText(message)).toBeVisible()
+  await expect(page.getByText(/from event/)).toBeHidden()
 })
 
 test('each person reads the times of their own zone, also over the change to winter time', async ({ browser, bench }) => {

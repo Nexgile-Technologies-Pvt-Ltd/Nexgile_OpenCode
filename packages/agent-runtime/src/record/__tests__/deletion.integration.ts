@@ -19,6 +19,7 @@ import {
   endQuestion,
   endTriggerEvent,
   FolderObjects,
+  getArea,
   getCase,
   getRun,
   hideValues,
@@ -27,7 +28,7 @@ import {
   keepTriggerEvent,
   listCleanUps,
   moveRun,
-  putArea,
+  openStore,
   putPerson,
   putRight,
   putTrigger,
@@ -36,7 +37,7 @@ import {
   takeCase,
   takeFromBudget,
 } from '../../store/index.ts'
-import { CaseIsOpen, cleanUp, type DeletionOptions, deleteOldRecords, deletePersonalData, type ForgettingEngine } from '../deletion.ts'
+import { CaseIsOpen, cleanUp, type DeletionOptions, deleteOldRecords, deletePersonalData, type ForgettingEngine, setRecordDays } from '../deletion.ts'
 import { keepRecords } from '../keeper.ts'
 import { RecordLists } from '../lists.ts'
 import { createRecordSigner, createRecordVerifier } from '../signing.ts'
@@ -60,6 +61,7 @@ beforeEach(async () => {
   w = await recordWorld({ connections: 10 })
   // the database goes by its own clock
   w.clock.at = Date.now() - 100 * DAY_MS
+  await w.storeByTheClockOfTheTest()
   copiesFolder = await mkdtemp(join(tmpdir(), 'nexgile-lists-'))
   copies = new FolderObjects(copiesFolder)
   check = { store: w.t.store, verifier: createRecordVerifier([signer.publicKey]), copies }
@@ -73,9 +75,12 @@ afterEach(async () => {
 })
 
 const keep = (area = 'finance') => keepRecords({ ...options, signer, copies }, area)
-const setDays = (recordDays: number | null, id = 'finance') =>
-  w.t.store.asAdministrator((tx) => putArea(tx, { id, name: 'Finance', timeZone: 'Europe/Berlin', settings: recordDays === null ? {} : { recordDays }, at: w.clock.now() }))
-const end = (scope: RunScope) => w.t.store.inArea(scope.areaId, (tx) => moveRun(tx, scope.runId, { from: ['running'], to: 'done', output: { inline: ADA }, at: w.clock.now() }))
+const setDays = (recordDays: number | null, area = 'finance') => setRecordDays(options, area, recordDays)
+/** The run is over: its row and its last event say so. */
+async function end(scope: RunScope): Promise<void> {
+  await w.t.store.inArea(scope.areaId, (tx) => moveRun(tx, scope.runId, { from: ['running'], to: 'done', output: { inline: ADA }, at: w.clock.now() }))
+  await w.record.append({ scope, eventKey: 'run.finished:0', actor: { kind: 'workflow', id: 'refund' }, event: { type: 'run.finished', v: 1, result: 'done', output: ADA, problem: null, costUsd: '0' } })
+}
 const claimOf = (scope: RunScope, order = scope.runId) => ({ scope, requestKey: 'refund/1', actionId: 'book-refund', key: [ADA, order], input: { to: ADA, text: LONG }, keyIsSent: true, limits: [] })
 
 /** A run that is over, with something in every table that holds what a run did. */
@@ -256,9 +261,9 @@ describe('the personal data of a case', () => {
     expect(JSON.parse(rows.decisions![0]!)).toMatchObject({ person_id: 'sam', answer: 'no', reason: '[deleted]', role: 'operator' })
     expect(JSON.parse(rows.action_attempts![0]!)).toMatchObject({ state: 'failed', error: { code: 'person_saw_nothing', message: '[deleted]' }, proof: { actor: { kind: 'person', id: 'sam' }, saw: '[deleted]' } })
 
-    expect(await verifyRecord(check, scope)).toEqual({ events: 4, notListed: 0, isDeleted: false, problem: null })
+    expect(await verifyRecord(check, scope)).toEqual({ events: 5, notListed: 0, isDeleted: false, problem: null })
     const events = await w.record.read({ ...scope, after: 0, limit: 10 })
-    expect(events.map((event) => event.personalDataDeleted ?? false)).toEqual([false, true, true, true])
+    expect(events.map((event) => event.personalDataDeleted ?? false)).toEqual([false, true, true, true, true])
     // the other case is as it was
     expect(await rowsOf(other)).toEqual(before)
     expect(files.filter((file) => file.includes(other.runId)).length).toBe(3)
@@ -267,7 +272,7 @@ describe('the personal data of a case', () => {
     // a second time changes nothing, and says it once
     expect(await deletePersonalData(options, 'finance', scope.caseId, by)).toEqual([scope.runId])
     expect((await w.sql`select actor_id, details from area_events`).map((row: object) => ({ ...row }))).toEqual([{ actor_id: 'operator-1', details: { case: scope.caseId, runs: 1, reason: 'Request 17' } }])
-    expect(await verifyArea(check, 'finance')).toMatchObject({ runs: 2, deletedRuns: 0, events: 8, areaEvents: 1, problems: [] })
+    expect(await verifyArea(check, 'finance')).toMatchObject({ runs: 2, deletedRuns: 0, events: 10, areaEvents: 1, problems: [] })
     expect(await deletePersonalData(options, 'finance', 'nowhere', by)).toBeNull()
     expect(await deletePersonalData(options, 'sales', other.caseId, by)).toBeNull()
   })
@@ -386,9 +391,10 @@ describe('the time that records stay', () => {
     await fullRun()
     w.clock.at = Date.now()
     expect(await keep()).toEqual({ lists: [1], copied: 1, deletedRuns: 0, problems: [] })
-    await setDays(0)
+    // it is said once, and then taken back
+    expect([await setDays(null), await setDays(30), await setDays(30), await setDays(null)]).toEqual([false, true, false, true])
     expect((await keep()).deletedRuns).toBe(0)
-    expect((await verifyArea(check, 'finance')).events).toBe(4)
+    expect((await verifyArea(check, 'finance')).events).toBe(5)
   })
 
   test('the records of runs that ended before it go, and the check still passes', async () => {
@@ -409,12 +415,12 @@ describe('the time that records stay', () => {
     expect(JSON.parse(rows.cases![0]!)).toMatchObject({ data_key: null, key: `case of ${old.runId}` })
     expect(forgotten).toEqual([old.runId])
     for (const folder of ['runs', 'records']) expect((await readdir(join(w.t.folder, 'finance', folder))).filter((name) => name.includes(old.runId))).toEqual([])
-    expect((await rowsOf(young)).run_events).toHaveLength(4)
+    expect((await rowsOf(young)).run_events).toHaveLength(5)
     expect((await rowsOf(open)).run_events).toHaveLength(1)
 
-    const [event] = (await w.sql`select type, actor_kind, details from area_events`) as Array<{ type: string; details: object }>
-    expect(event).toMatchObject({ type: 'records.deleted', actor_kind: 'system', details: { days: 30, runs: 1, events: 4 } })
-    expect(await verifyArea(check, 'finance')).toEqual({ runs: 3, deletedRuns: 1, events: 5, areaEvents: 1, lists: 2, notListed: 0, problems: [] })
+    const [, event] = (await w.sql`select type, actor_kind, details from area_events order by number`) as Array<{ type: string; details: object }>
+    expect(event).toMatchObject({ type: 'records.deleted', actor_kind: 'system', details: { days: 30, runs: 1, events: 5 } })
+    expect(await verifyArea(check, 'finance')).toEqual({ runs: 3, deletedRuns: 1, events: 6, areaEvents: 2, lists: 2, notListed: 0, problems: [] })
     expect(await verifyRecord(check, old)).toEqual({ events: 0, notListed: 0, isDeleted: true, problem: null })
     expect(await w.record.read({ ...old, after: 0, limit: 10 })).toEqual([])
     // nothing more to do, until the key of the case holds back no second start any more
@@ -443,30 +449,205 @@ describe('the time that records stay', () => {
     expect((await verifyArea(check, 'finance')).problems).toEqual([])
   })
 
+  /** One transaction with the rights of the program, not those of the owner. */
+  const asProgram = (statements: string[], area = 'finance') => w.sql.begin(async (sql) => {
+    await sql`set local role nexgile_agents`
+    await sql`select set_config('agent_runtime.area_id', ${area}, true)`
+    for (const statement of statements) await sql.unsafe(statement)
+  }).then(() => 'done', (err: unknown) => (err as { message: string }).message)
+  const removal = ({ runId }: RunScope) => `select delete_run_records(array['${runId}'])`
+  const sign = () => new RecordLists({ store: w.t.store, clock: w.clock, signer }).sign('finance')
+
   test('is checked by the database too: what is young, open or on no list does not go', async () => {
-    const remove = (scope: RunScope, area = 'finance') => w.sql.begin(async (sql) => {
-      // the rights of the program, not those of the owner
-      await sql`set local role nexgile_agents`
-      await sql`select set_config('agent_runtime.area_id', ${area}, true)`
-      await sql`select delete_run_records(array[${scope.runId}])`
-    }).then(() => 'deleted', (err: unknown) => (err as { message: string }).message)
+    const remove = (scope: RunScope, area?: string) => asProgram([removal(scope)], area)
     const scope = await fullRun()
     expect(await remove(scope)).toBe('this area keeps its records')
-    await setDays(30)
-    expect(await remove(scope)).toContain('once it is on a signed list')
-    await new RecordLists({ store: w.t.store, clock: w.clock, signer }).sign('finance')
     await setDays(101)
+    expect(await remove(scope)).toContain('once it is on a signed list')
+    await sign()
     expect(await remove(scope)).toContain('only after its time')
-    // a program with a clock that is years ahead
+    // a program with a clock that is years ahead deletes nothing, and one with a clock that is behind neither
     w.clock.at = Date.now() + 1000 * DAY_MS
-    const refused = await deleteOldRecords(options, 'finance').catch((err: unknown) => err)
-    expect(refused).toBeInstanceOf(Error)
-    expect((await rowsOf(scope)).run_events).toHaveLength(4)
+    expect(await deleteOldRecords(options, 'finance')).toBe(0)
+    w.clock.at = Date.now() - 100 * DAY_MS
     await setDays(30)
+    expect(await deleteOldRecords(options, 'finance')).toBe(0)
+    expect((await rowsOf(scope)).run_events).toHaveLength(5)
     await setDays(30, 'sales')
     expect(await remove(scope, 'sales')).toContain('only after its time')
     expect(await remove(scope, '*')).toContain('the transaction of one area')
-    expect(await remove(scope)).toBe('deleted')
+    w.clock.at = Date.now() - 95 * DAY_MS
+    // the 101 days hold no more
+    expect(await remove(scope)).toBe('done')
+  })
+
+  test('no order of statements of the program deletes an event before its time, or one that is on no list', async () => {
+    await setDays(30)
+    const old = await fullRun()
+    const open = await w.newRun()
+    await w.record.append(finished(open, 'read', ADA))
+    // it failed, and a person let its step go again
+    const again = await fullRun()
+    await w.record.append({ scope: again, eventKey: 'step.retried:1', actor: { kind: 'person', id: 'sam' }, event: { type: 'step.retried', v: 1, step: 'read', person: 'sam', reason: 'once more' } })
+    // its last event came after the list
+    const late = await fullRun()
+    w.clock.at = Date.now() - 2 * DAY_MS
+    const young = await fullRun()
+    await setDays(30, 'sales')
+    await sign()
+    w.clock.at = Date.now() - 95 * DAY_MS
+    await w.record.append(finished(late, 'late', ADA))
+    w.clock.at = Date.now() - DAY_MS
+    const unlisted = await fullRun()
+    // from here on, the database stores the events by its own clock
+    await w.storeByTheClockOfTheDatabase()
+
+    const runs = { open, again, late, young, unlisted }
+    const isOver = ({ runId }: RunScope) => `update runs set listed_count = event_count, ended_at = '2020-01-01', state = 'done' where id = '${runId}'`
+    const insertEvent = ({ runId }: RunScope, type: string, number: string) => `insert into run_events (area_id, run_id, number, key, at, stored_at, type, v, actor_kind, release_digest, details, previous_digest, digest)
+      select area_id, run_id, ${number}, 'mine', '2020-01-01', '2020-01-01', '${type}', 1, 'system', release_digest, '{}', digest, digest from run_events where run_id = '${runId}' order by number desc limit 1`
+    const addLine = ({ runId }: RunScope, list: string) => `insert into record_list_runs (area_id, run_id, list_number, event_number, event_digest) select area_id, run_id, ${list}, number, digest from run_events where run_id = '${runId}' order by number desc limit 1`
+    const ourDays = `insert into area_events (area_id, number, at, stored_at, type, v, actor_kind, details, previous_digest, digest) values ('finance', 9, '2020-01-01', '2020-01-01', 'records.days_set', 1, 'system', '{"days":1}', ${`'${'0'.repeat(64)}'`}, ${`'${'0'.repeat(64)}'`})`
+    const count = async () => Object.fromEntries(await Promise.all(Object.entries({ ...runs, old }).map(async ([name, scope]) => [name, (await rowsOf(scope)).run_events!.length])))
+    const before = await count()
+    const after = 'a record goes only after its time, and once it is on a signed list'
+    for (const [name, scope] of Object.entries(runs)) {
+      const ways: Record<string, string[]> = {
+        'as it is': [removal(scope)],
+        'the columns that the program may write': [`update areas set settings = '{"recordDays":1}'`, isOver(scope), removal(scope)],
+        'and fewer events in the run': [isOver(scope), `update runs set event_count = 0, event_digest = null, listed_count = 0 where id = '${scope.runId}'`, removal(scope)],
+        'another number of days, said today with an old time': [ourDays, isOver(scope), removal(scope)],
+        'an end with an old time': [insertEvent(scope, 'run.finished', 'number + 1'), isOver(scope), addLine(scope, '1'), removal(scope)],
+      }
+      if (name === 'unlisted') ways['a line on a list that was signed without it'] = [isOver(scope), addLine(scope, '1'), removal(scope)]
+      for (const [way, statements] of Object.entries(ways)) {
+        const answer = await asProgram(statements)
+        // a run has one line on a list, and PostgreSQL refuses a second one
+        expect([name, way, answer === after || (way === 'an end with an old time' && answer.includes('record_list_runs_pkey'))]).toEqual([name, way, true])
+      }
+      expect(await count()).toEqual(before)
+    }
+    expect((await verifyArea(check, 'finance')).problems.filter(({ code }) => code !== 'copy_missing')).toEqual([])
+    // what was tried in transactions of their own stays, and the check says so
+    expect(await asProgram([isOver(unlisted), addLine(unlisted, '1')])).toBe('done')
+    expect(await asProgram([removal(unlisted)])).toBe(after)
+    expect((await verifyArea({ ...check, copies: undefined }, 'finance')).problems).toMatchObject([{ code: 'list_changed', number: 1 }])
+    // nor does another record go now that stands on that list. Without the line, it does
+    expect(await asProgram([removal(old)])).toBe(after)
+    await w.sql`delete from record_list_runs where run_id = ${unlisted.runId}`
+    expect(await asProgram([removal(old)])).toBe('done')
+  })
+
+  test('the database says by its own clock when it stored an event', async () => {
+    await w.storeByTheClockOfTheDatabase()
+    const scope = await w.newRun()
+    await w.record.append(step(scope, 'read'))
+    await setDays(30)
+    const [row] = (await w.sql`select (select stored_at from run_events) as run, (select stored_at from area_events) as area, (select at from run_events) as at`) as Array<{ run: Date; area: Date; at: Date }>
+    expect(row!.at.getTime()).toBeLessThan(Date.now() - 99 * DAY_MS)
+    for (const at of [row!.run, row!.area]) expect(Math.abs(at.getTime() - Date.now())).toBeLessThan(60_000)
+  })
+
+  test('a shorter time holds a week after it was set, and a longer one at once', async () => {
+    const at = async (daysAgo: number, work: () => Promise<unknown>) => {
+      w.clock.at = Date.now() - daysAgo * DAY_MS
+      await work()
+    }
+    const holds = async (area = 'finance') => ((await w.sql.begin(async (sql) => {
+      await sql`select set_config('agent_runtime.area_id', ${area}, true)`
+      return sql`select record_days(${area}) as days`
+    })) as Array<{ days: number | null }>)[0]!.days
+    // a new area has no time before the first week is over
+    await at(6, () => setDays(20, 'sales'))
+    expect(await holds('sales')).toBeNull()
+
+    await at(100, () => setDays(90))
+    await at(95, fullRun)
+    await at(60, fullRun)
+    expect(await holds()).toBe(90)
+    await at(6, () => setDays(30))
+    expect(await holds()).toBe(90)
+    await at(0, async () => expect((await keep()).deletedRuns).toBe(1))
+    await w.sql`update area_events set stored_at = stored_at - interval '2 days' where details = '{"days":30}'`
+    expect(await holds()).toBe(30)
+    // by mistake for an hour in between
+    await at(5, () => setDays(1))
+    await at(4, () => setDays(30))
+    expect(await holds()).toBe(30)
+    await at(3, () => setDays(400))
+    expect(await holds()).toBe(400)
+    await at(2, () => setDays(null))
+    expect(await holds()).toBeNull()
+    await at(0, async () => expect((await keep()).deletedRuns).toBe(0))
+    await w.sql`update area_events set stored_at = stored_at - interval '20 days' where type = 'records.days_set'`
+    expect(await holds()).toBeNull()
+    expect(setDays(0)).rejects.toThrow('at least one')
+    expect(setDays(1.5)).rejects.toThrow('whole days')
+  })
+
+  test('programs that start at the same moment set the time once', async () => {
+    const answers = await Promise.all(Array.from({ length: 6 }, () => setDays(30)))
+    expect(answers.filter(Boolean)).toHaveLength(1)
+    expect(await w.sql`select 1 from area_events`).toHaveLength(1)
+  })
+
+  test('a run at the edge of its time waits, and holds nothing back when the clock of the program is ahead', async () => {
+    await setDays(30)
+    const old = await fullRun()
+    w.clock.at = Date.now() - 30 * DAY_MS + 60_000
+    const atTheEdge = await fullRun()
+    // the clock of the program says that its time is over, and that of the database does not
+    w.clock.at = Date.now() + 120_000
+    expect(await keep()).toMatchObject({ deletedRuns: 1, problems: [] })
+    expect((await rowsOf(old)).run_events).toHaveLength(0)
+    expect((await rowsOf(atTheEdge)).run_events).toHaveLength(5)
+    // an hour later
+    await w.sql`update run_events set stored_at = stored_at - interval '1 hour' where run_id = ${atTheEdge.runId}`
+    await w.sql`update runs set ended_at = ended_at - interval '1 hour' where id = ${atTheEdge.runId}`
+    expect(await keep()).toMatchObject({ deletedRuns: 1, problems: [] })
+    // the event says until when, and it is not the time of the program
+    const events = (await w.sql`select details from area_events where type = 'records.deleted' order by number`) as Array<{ details: { endedBefore: string } }>
+    expect(events).toHaveLength(2)
+    for (const { details } of events) expect(Date.parse(details.endedBefore)).toBeLessThanOrEqual(Date.now() - 30 * DAY_MS)
+  })
+
+  test('the change of summer time in the zone of the database moves nothing', async () => {
+    const offset = (zone: string, at: number): number => {
+      const parts = Object.fromEntries(new Intl.DateTimeFormat('en', { timeZone: zone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' }).formatToParts(at).map(({ type, value }) => [type, Number(value)]))
+      return Date.UTC(parts.year!, parts.month! - 1, parts.day!, parts.hour!, parts.minute!) - Math.floor(at / 60_000) * 60_000
+    }
+    // it was summer then, and it is winter now: the calendar goes back an hour more than the clock. In one of the two, on each day of the year
+    const [zone, days] = ['Europe/Berlin', 'Australia/Sydney'].flatMap((name) => Array.from({ length: 250 }, (_, i) => [name, i + 10] as const)).find(([name, ago]) => offset(name, Date.now() - ago * DAY_MS) > offset(name, Date.now()))!
+    w.clock.at = Date.now() - (days + 10) * DAY_MS
+    await setDays(days)
+    const old = await fullRun()
+    w.clock.at = Date.now() - days * DAY_MS - 30 * 60_000
+    const inTheHour = await fullRun()
+    w.clock.at = Date.now() - days * DAY_MS + 30 * 60_000
+    const later = await fullRun()
+    await w.sql.unsafe(`alter database "${new URL(w.t.ownerUrl).pathname.slice(1)}" set timezone = '${zone}'`)
+    const store = await openStore({ url: w.t.ownerUrl, objects: w.t.store.objects, allowOwner: true })
+    try {
+      expect(await store.inArea('finance', async (tx) => (await getArea(tx))!.id)).toBe('finance')
+      w.clock.at = Date.now()
+      expect(await keepRecords({ ...options, store, signer, copies }, 'finance')).toMatchObject({ deletedRuns: 2, problems: [] })
+    } finally {
+      await store.close()
+    }
+    expect([old, inTheHour, later].map(({ runId }) => runId).length).toBe(3)
+    for (const [scope, left] of [[old, 0], [inTheHour, 0], [later, 5]] as const) expect((await rowsOf(scope)).run_events).toHaveLength(left)
+  })
+
+  test('when the deletion fails, the new lists are copied all the same', async () => {
+    await setDays(30)
+    await fullRun()
+    w.clock.at = Date.now()
+    await w.sql`revoke execute on function delete_run_records(text[]) from nexgile_agents`
+    expect(await keep().then(() => 'kept', (err: Error) => err.name)).toBe('StoreError')
+    expect(await readdir(join(copiesFolder, 'finance', 'record-lists'))).toEqual(['00000001.json'])
+    await w.sql`grant execute on function delete_run_records(text[]) to nexgile_agents`
+    expect(await keep()).toEqual({ lists: [2], copied: 1, deletedRuns: 1, problems: [] })
+    expect((await verifyArea(check, 'finance')).problems).toEqual([])
   })
 
   test('the program has no other way to delete an event', async () => {
@@ -561,16 +742,5 @@ describe('the time that records stay', () => {
     expect(await take('again', new Date())).toMatchObject({ runId: scope.runId, isTaken: false })
     await w.sql`update cases set key_until = now() - interval '1 day' where id = ${scope.caseId}`
     expect(await take('later', new Date())).toEqual({ caseId: 'case later', runId: 'later', isTaken: true })
-  })
-
-  test('a broken setting deletes nothing', async () => {
-    const scope = await fullRun()
-    await keep()
-    w.clock.at = Date.now()
-    for (const recordDays of ['30', -1, 1.5]) {
-      await w.t.store.asAdministrator((tx) => putArea(tx, { id: 'finance', name: 'Finance', timeZone: 'Europe/Berlin', settings: { recordDays }, at: w.clock.now() }))
-      expect(await deleteOldRecords(options, 'finance')).toBe(0)
-    }
-    expect((await rowsOf(scope)).run_events).toHaveLength(4)
   })
 })

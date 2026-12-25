@@ -3,9 +3,11 @@
  */
 
 import {
+  findBrokenList,
   getAreaRecordEnd,
   getRecordList,
   lastListOfRun,
+  lastRecordList,
   listLostRuns,
   listRecordLists,
   listRunRecordEnds,
@@ -34,11 +36,14 @@ export interface RunCheck {
   notListed: number
   /** The record was deleted after its time. Only the event of the area that says so is left to check. */
   isDeleted: boolean
-  /** The first wrong event, or null. */
+  /** The first wrong event, or a signed list that was changed: then nobody can say whether the run was on it. Or null. */
   problem: RecordProblem | null
 }
 
-/** Checks the record of one run: each event, its end, and the newest signed list that names it. */
+/**
+ * Checks the record of one run: each event, its end, and the newest signed list that names it. Of the other lists it looks only at whether one
+ * is missing or has fewer runs than it was signed with. What they say is read by `verifyArea`.
+ */
 export async function verifyRecord(options: CheckOptions, run: { areaId: string; runId: string }): Promise<RunCheck> {
   const { store } = options
   const { areaId, runId } = run
@@ -52,9 +57,25 @@ export async function verifyRecord(options: CheckOptions, run: { areaId: string;
   const count = { events: isDeleted ? 0 : end.number, notListed: Math.max(0, end.number - (listed?.number ?? 0)), isDeleted }
   if (problem) return { ...count, problem }
   const deletion = isDeleted ? await checkDeletion(store, areaId, deletedBy) : null
-  if (deletion || !listed) return { ...count, problem: deletion }
-  const list = await store.inArea(areaId, (tx) => getRecordList(tx, listed.list), 'record.check')
-  return { ...count, problem: list ? await checkList(options, areaId, list) : listProblem(areaId, listed.list, 'list_missing', 'it is missing.') }
+  if (deletion) return { ...count, problem: deletion }
+  const list = listed && (await store.inArea(areaId, (tx) => getRecordList(tx, listed.list), 'record.check'))
+  return { ...count, problem: (list && (await checkList(options, areaId, list))) ?? (await checkOtherLists(options, areaId)) }
+}
+
+/** Whoever takes a run from a list can write its events again. So all lists have to be there, with as many runs as they were signed with. */
+async function checkOtherLists({ store, copies }: CheckOptions, areaId: string): Promise<RecordProblem | null> {
+  const { broken, last } = await store.inArea(areaId, async (tx) => ({ broken: await findBrokenList(tx), last: await lastRecordList(tx) }), 'record.check')
+  if (!broken) return copies ? checkNoLaterCopy(store, copies, areaId, last?.number ?? 0) : null
+  if (broken.how === 'missing') return listProblem(areaId, broken.number, 'list_missing', 'it is missing, and nobody can say whether this run was on it.')
+  if (broken.how === 'replaced') return listProblem(areaId, broken.number, 'list_changed', 'it was replaced: the list after it names another one. Nobody can say whether this run was on it.')
+  return listProblem(areaId, broken.number, 'list_changed', `it was signed with ${broken.signed === 1 ? '1 run' : `${broken.signed} runs`} and has ${broken.there} now. Nobody can say whether this run was one of them.`)
+}
+
+/** The newest lists can be taken away without a gap. The other place still has their copies. */
+async function checkNoLaterCopy(store: Store, copies: ObjectStore, areaId: string, last: number): Promise<RecordProblem | null> {
+  if (!(await copies.get(listObject(areaId, last + 1)))) return null
+  // a list that was signed since then has its copy too
+  return (await store.inArea(areaId, (tx) => getRecordList(tx, last + 1), 'record.check')) ? null : listProblem(areaId, last + 1, 'list_missing', 'it is missing, and the other place has a copy of it.')
 }
 
 /** `deletedBy`: the record was deleted, and the event of the area with this number has to say so. */
@@ -140,11 +161,7 @@ export async function verifyArea(options: CheckOptions, areaId: string, { most =
       result.lists++
     }
   }
-  const nextNumber = (last?.number ?? 0) + 1
-  if (options.copies && (await options.copies.get(listObject(areaId, nextNumber)))) {
-    // a list that was signed since the last page has its copy too
-    if (!(await store.inArea(areaId, (tx) => getRecordList(tx, nextNumber), 'record.check'))) note(listProblem(areaId, nextNumber, 'list_missing', 'it is missing, and the other place has a copy of it.'))
-  }
+  if (options.copies) note(await checkNoLaterCopy(store, options.copies, areaId, last?.number ?? 0))
 
   const areaEnd = await store.inArea(areaId, getAreaRecordEnd, 'record.check')
   if (!areaEnd) throw new TypeError(`There is no area ${JSON.stringify(areaId)}`)

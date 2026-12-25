@@ -108,7 +108,7 @@ An area is a part of the company with its own agents, people, connections and li
 
 "As long as the area says" and "30 days": the program that deletes comes with the parts that own these tables. Until then rows stay.
 
-"With their run" means: until the record of the run is deleted. An area says for how many days that is; without it, records stay for ever. The program has no right to delete an event. Two functions of the database do it, and check by themselves what may go: `delete_run_records` takes whole runs after the time of the area, by the clock of the database, and only when a signed list names their last event. `forget_case` empties every value of a case and destroys the key of its personal data, and leaves the events.
+"With their run" means: until the record of the run is deleted. An area says for how many days that is; without it, records stay for ever. The program has no right to delete an event. Two functions of the database do it, and check by themselves what may go: `delete_run_records` takes whole runs after the time that the record of the area says, by the clock of the database (`stored_at` of the events), and only when a signed list names their last event. It never looks at a column that the program may change. `forget_case` empties every value of a case and destroys the key of its personal data, and leaves the events.
 
 The schemas `agent_engine` and `agent_engine_dbos` belong to the [durable engine](engine.md). They hold where each run is, and the results of its steps. They have no area, and only `packages/agent-runtime/src/engine` reads them.
 

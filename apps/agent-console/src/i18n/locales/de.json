@@ -456,6 +456,7 @@
   "runs.proof.away": "Die Runtime hat nicht geantwortet, es wurde nichts geprüft.",
   "runs.proof.bad": "Das Protokoll dieses Laufs ist nicht mehr so, wie es geschrieben wurde. Geprüft am {{at}}",
   "runs.proof.badAt": "Das Protokoll dieses Laufs ist ab Ereignis {{number}} nicht mehr so, wie es geschrieben wurde. Geprüft am {{at}}",
+  "runs.proof.badList": "Eine unterschriebene Liste ist nicht mehr so, wie sie war. Deshalb kann niemand sagen, ob das Protokoll dieses Laufs noch stimmt. Geprüft am {{at}}",
   "runs.proof.check": "Protokoll prüfen",
   "runs.proof.deleted": "Das Protokoll wurde nach Ablauf seiner Zeit gelöscht, und das steht im Protokoll des Bereichs. Geprüft am {{at}}",
   "runs.proof.file": "Als Datei für Programme sichern (JSON)",

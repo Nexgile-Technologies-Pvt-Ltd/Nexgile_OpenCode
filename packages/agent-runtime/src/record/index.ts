@@ -2,7 +2,7 @@
 export { addAreaEvent, type AreaEventInput } from './area-record.ts'
 export { CannotDecrypt, decrypt, encrypt, readRuntimeKeys, type RuntimeKeys } from './case-keys.ts'
 export type { RecordProblem, RecordProblemCode } from './chain.ts'
-export { CaseIsOpen, cleanUp, type DeletionOptions, deleteOldRecords, deletePersonalData, type ForgettingEngine, recordDaysOf } from './deletion.ts'
+export { CaseIsOpen, cleanUp, type DeletionOptions, deleteOldRecords, deletePersonalData, type ForgettingEngine, setRecordDays } from './deletion.ts'
 export { BadEvent, checkEvent, EVENT_FORMS, personalFieldsOf, withoutPersonal } from './event-schemas.ts'
 export { areaEventLine, type ExportCount, type ExportOptions, exportRecords, runEventLine } from './export.ts'
 export { type KeptRecords, keepRecords } from './keeper.ts'

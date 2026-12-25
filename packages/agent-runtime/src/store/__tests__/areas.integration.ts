@@ -347,12 +347,15 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   // it may name the run, as text, and changes nothing in it
   addRecordList: { call: (tx, ids) => store.addRecordList(tx, listWith(1), [{ runId: ids.runId, number: 9, digest: 'x' }]), answer: true },
   listRecordLists: { call: (tx) => store.listRecordLists(tx), answer: [] },
+  findBrokenList: { call: (tx) => store.findBrokenList(tx), answer: null },
   lastRecordList: { call: (tx) => store.lastRecordList(tx), answer: null },
   getRecordList: { call: (tx) => store.getRecordList(tx, 1), answer: null },
   listRunsOfList: { call: (tx) => store.listRunsOfList(tx, 1), answer: [] },
   lastListOfRun: { call: (tx, ids) => store.lastListOfRun(tx, ids.runId), answer: null },
   listLostRuns: { call: (tx) => store.listLostRuns(tx), answer: [] },
   // record-deletion.ts
+  holdArea: { call: (tx) => store.holdArea(tx), answer: undefined },
+  getRecordTime: { call: (tx) => store.getRecordTime(tx, at), answer: null },
   takeOldRuns: { call: (tx) => store.takeOldRuns(tx, new Date('2030-01-01')), answer: [] },
   // the area has no time for its records; and the run is not in it
   deleteRunRecords: { call: (tx, ids) => store.deleteRunRecords(tx, [ids.runId]), answer: 'refused' },

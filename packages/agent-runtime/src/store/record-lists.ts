@@ -85,6 +85,26 @@ export async function listRecordLists(tx: AreaTx, page: { after?: number; limit?
   )
 }
 
+/**
+ * The first list that is not as it was made: it is gone (`missing`), the list after it names another one (`replaced`), or it has more or
+ * fewer runs than it was signed with (`runs`). Null: none. One query over all lists; the digests are not made again.
+ */
+export async function findBrokenList(tx: AreaTx): Promise<{ number: number; how: 'missing' | 'replaced' | 'runs'; signed: number; there: number } | null> {
+  return one(
+    await sqlOf(tx)<{ number: number; how: 'missing' | 'replaced' | 'runs'; signed: number; there: number }>`
+      with there as (
+        select list_number, count(*)::int as runs from record_list_runs where area_id = ${tx.area} group by list_number
+      ), lists as (
+        select l.number, l.run_count as signed, coalesce(there.runs, 0) as there, l.previous_digest,
+          coalesce(lag(l.number) over (order by l.number), 0) as before, lag(l.digest) over (order by l.number) as digest_before
+        from record_lists l left join there on there.list_number = l.number where l.area_id = ${tx.area}
+      )
+      select case when before + 1 <> number then before + 1 when previous_digest is distinct from digest_before then before else number end as number,
+        case when before + 1 <> number then 'missing' when previous_digest is distinct from digest_before then 'replaced' else 'runs' end as how, signed, there
+      from lists where before + 1 <> number or previous_digest is distinct from digest_before or signed <> there order by lists.number limit 1`,
+  )
+}
+
 /** The newest list, or null. */
 export async function lastRecordList(tx: AreaTx): Promise<RecordListRow | null> {
   return one(

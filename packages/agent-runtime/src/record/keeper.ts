@@ -16,11 +16,15 @@ export interface KeptRecords {
 export async function keepRecords(options: RecordListsOptions & { engine: ForgettingEngine }, areaId: string): Promise<KeptRecords> {
   const recordLists = new RecordLists(options)
   const { lists, problems } = await recordLists.sign(areaId)
+  // the copies come first: they are made also when the deletion fails
+  let copied = await recordLists.copy(areaId)
   // a record that is wrong is not on the list, so it is not deleted either: somebody has to look at it
   const deletedRuns = await deleteOldRecords(options, areaId)
-  // the line about the deletion is signed at once
-  if (deletedRuns > 0) lists.push(...(await recordLists.sign(areaId)).lists)
-  const copied = await recordLists.copy(areaId)
+  if (deletedRuns > 0) {
+    // the line about the deletion is signed at once
+    lists.push(...(await recordLists.sign(areaId)).lists)
+    copied += await recordLists.copy(areaId)
+  }
   await cleanUp(options, areaId)
   return { lists, copied, deletedRuns, problems }
 }

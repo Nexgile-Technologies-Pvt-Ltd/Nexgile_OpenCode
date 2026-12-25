@@ -65,14 +65,14 @@ const Check = z.object({
   notListed: z.int(),
   /** The record was deleted after its time: only the event of the area that says so was checked. */
   isDeleted: z.boolean(),
-  /** The first thing that is wrong, or null. */
+  /** The first thing that is wrong, or null. Without a number it is no event of the run: a signed list is not as it was, or the run is gone (`run_missing`). */
   problem: z.object({ code: z.string(), number: z.int().nullable(), message: z.string() }).nullable(),
   checkedAt: Time,
 })
 
 async function checked({ recordCheck, clock }: Runtime, areaId: string, runId: string): Promise<z.input<typeof Check>> {
   const { events, notListed, isDeleted, problem } = await verifyRecord(recordCheck, { areaId, runId })
-  return { events, notListed, isDeleted, problem: problem && { code: problem.code, number: problem.number, message: problem.message }, checkedAt: clock.now() }
+  return { events, notListed, isDeleted, problem: problem && { code: problem.code, number: problem.runId === null ? null : problem.number, message: problem.message }, checkedAt: clock.now() }
 }
 
 export const runRoutes = [

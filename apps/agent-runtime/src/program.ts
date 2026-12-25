@@ -9,7 +9,7 @@ import { migrateEngine } from '@nexgile/agent-runtime/engine'
 import { Identities } from '@nexgile/agent-runtime/identity'
 import { KeptSecrets } from '@nexgile/agent-runtime/secrets'
 import { StoredStops } from '@nexgile/agent-runtime/stops'
-import { createRecordVerifier, recordRetry, signersOf, StoredRunRecord } from '@nexgile/agent-runtime/record'
+import { createRecordVerifier, recordRetry, setRecordDays, signersOf, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { LogSender } from '@nexgile/agent-runtime/telemetry'
 import { StoredObservations } from '@nexgile/agent-runtime/observations'
 import { SourceWatch, ToolWatch } from '@nexgile/agent-runtime/watch'
@@ -152,7 +152,8 @@ async function openDatabase(settings: Settings, objects: ObjectStore, waitMs: nu
 }
 
 /** The areas as the settings name them. One that they no longer name is closed: nothing new starts there, and its record stays. */
-async function putAreas(settings: Settings, store: Store, log: Log, at: Date): Promise<void> {
+async function putAreas(settings: Settings, store: Store, log: Log, clock: Clock): Promise<void> {
+  const at = clock.now()
   const closed = await store.asAdministrator(async (tx) => {
     const there = await listAreas(tx)
     if (!settings.development && there.some((area) => isDevelopment(area.settings))) throw new SettingsError([{ field: 'database', message: 'belongs to a Runtime in development, with made-up people and runs. Take another one' }])
@@ -162,6 +163,9 @@ async function putAreas(settings: Settings, store: Store, log: Log, at: Date): P
     return gone.map(({ id }) => id)
   }, 'areas')
   if (closed.length > 0) log.warn('areas_closed', { areas: closed.join(', ') })
+  for (const { id, recordDays } of settings.areas) {
+    if (await setRecordDays({ store, clock }, id, recordDays)) log.info('record_days_set', { area: id, days: recordDays ?? 'for ever' })
+  }
 }
 
 export async function startProgram(settings: Settings, options: ProgramOptions = {}): Promise<Program> {
@@ -184,7 +188,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
   logSender?.start(network.fetch)
   const closing = new AbortController()
   try {
-    await putAreas(settings, store, log, clock.now())
+    await putAreas(settings, store, log, clock)
     await putConnections(settings, store, log, clock.now())
     const record = new StoredRunRecord({ store, clock, keys: settings.encryptionKeys })
     const engine = createEngine({ settings, objects, log, clock, onRetry: (retry) => recordRetry({ store, record, clock }, retry) })

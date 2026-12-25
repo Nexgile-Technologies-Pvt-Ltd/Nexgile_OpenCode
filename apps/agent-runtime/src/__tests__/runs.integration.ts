@@ -224,17 +224,22 @@ describe('a record that was signed', () => {
     const file = join(folder, (await readdir(folder)).sort().at(-1)!)
     const copy = await readFile(file)
     await writeFile(file, `${copy.toString()} `)
-    expect((await get(`/${runId}/check`)).body.problem).toMatchObject({ code: 'copy_differs' })
+    expect((await get(`/${runId}/check`)).body.problem).toMatchObject({ code: 'copy_differs', number: null })
     await writeFile(file, copy)
     expect((await get(`/${runId}/check`)).body.problem).toBeNull()
     await t.owner`alter table record_lists disable trigger all`
     await t.owner`update record_lists set signature = decode(repeat('00', 64), 'hex') where area_id = 'finance'`
-    expect((await get(`/${runId}/check`)).body.problem).toMatchObject({ code: 'list_not_signed' })
+    expect((await get(`/${runId}/check`)).body.problem).toMatchObject({ code: 'list_not_signed', number: null })
   })
 
   test('is deleted after its time, and the run says so', async () => {
     const old = await recordedRun(program, { caseKey: 'old', at: new Date(Date.now() - 40 * 86_400_000) })
     expect((await get(`/${old}`)).body).toMatchObject({ recordDeleted: false, events: 11 })
+    // the database stored it a moment ago, and the settings say 30 days since the program began
+    expect((await sign()).deletedRuns).toBe(0)
+    await t.owner`update run_events set stored_at = now() - interval '40 days' where run_id = ${old}`
+    expect((await sign()).deletedRuns).toBe(0)
+    await t.owner`update area_events set stored_at = stored_at - interval '8 days' where type = 'records.days_set'`
     expect((await sign()).deletedRuns).toBe(1)
     expect((await get(`/${old}`)).body).toMatchObject({ caseKey: expect.stringMatching(/^deleted /), values: 'deleted', recordDeleted: true, lastEventAt: null })
     expect((await get(`/${old}/events`)).body).toMatchObject({ events: [], state: 'done', more: false })

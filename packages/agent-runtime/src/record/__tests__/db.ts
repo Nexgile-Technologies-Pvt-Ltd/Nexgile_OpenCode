@@ -15,6 +15,10 @@ export interface RecordWorld {
   record: StoredRunRecord
   /** A run of its own, with a case of its own. */
   newRun(area?: string): Promise<RunScope>
+  /** From now on, an event is stored when the clock of the test says, and not when the clock of the database does: for a test that goes back in time. */
+  storeByTheClockOfTheTest(): Promise<void>
+  /** Back to how the migration made it. */
+  storeByTheClockOfTheDatabase(): Promise<void>
   drop(): Promise<void>
 }
 
@@ -25,6 +29,7 @@ export async function recordWorld(options: { connections?: number } = {}): Promi
   const sql = new SQL(t.ownerUrl, { max: 2 })
   const clock = { at: Date.UTC(2027, 0, 4, 9), now: () => new Date(clock.at) }
   const keys: RuntimeKeys = { current: 'test', keys: new Map([['test', new Uint8Array(32).fill(7)]]) }
+  const [stored] = (await sql`select pg_get_functiondef('set_stored_at()'::regprocedure) as made`) as [{ made: string }]
   return {
     t,
     sql,
@@ -35,6 +40,12 @@ export async function recordWorld(options: { connections?: number } = {}): Promi
       const runId = await addTestRun(t.store, area, { releaseId: releases[area]! })
       const run = (await t.store.inArea(area, (tx) => getRun(tx, runId)))!
       return { areaId: area, runId, caseId: run.caseId, releaseDigest: sha256('refunds 1.0.0') }
+    },
+    async storeByTheClockOfTheTest() {
+      await sql`create or replace function set_stored_at() returns trigger language plpgsql as 'begin new.stored_at := new.at; return new; end'`
+    },
+    async storeByTheClockOfTheDatabase() {
+      await sql.unsafe(stored.made)
     },
     async drop() {
       await sql.close()

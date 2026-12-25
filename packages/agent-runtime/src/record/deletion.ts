@@ -8,7 +8,7 @@
  * Before that time, the personal data of one case can be deleted. Its events stay, and the chain holds.
  */
 
-import type { Clock, Json } from '../contracts/index.ts'
+import type { Clock } from '../contracts/index.ts'
 import {
   type AreaActor,
   type AreaEventRow,
@@ -18,7 +18,9 @@ import {
   endCleanUp,
   followAreaEvents,
   forgetCase,
-  getArea,
+  getRecordTime,
+  holdArea,
+  listAreaEvents,
   listCleanUps,
   listRunsDeletedBy,
   markRecordsDeleted,
@@ -30,18 +32,13 @@ import { addAreaEvent } from './area-record.ts'
 import { type RecordProblem } from './chain.ts'
 import { jsonDigest } from './digest.ts'
 
-const DAY_MS = 86_400_000
 const RECORDS_DELETED = 'records.deleted'
+/** The database reads this event too: `record_days` in 0032_record_guard.sql. */
+const DAYS_SET = 'records.days_set'
 
 /** What the event of the area holds of the runs whose records went. */
 const digestOfRuns = (runs: readonly RecordListRun[]): string =>
   jsonDigest([...runs].sort((a, b) => (a.runId < b.runId ? -1 : 1)).map((run) => [run.runId, run.number, run.digest]))
-
-/** How many days the records of an area stay, from its settings. Null: for ever. */
-export function recordDaysOf(settings: Json): number | null {
-  const days = settings !== null && typeof settings === 'object' && !Array.isArray(settings) ? settings.recordDays : undefined
-  return typeof days === 'number' && Number.isInteger(days) && days >= 1 ? days : null
-}
 
 export interface DeletionOptions {
   store: Store
@@ -53,6 +50,26 @@ export interface ForgettingEngine {
   forget(runId: string): Promise<boolean>
 }
 
+/**
+ * Writes into the record of the area for how many days records stay, when that is something else than what it says. Null: for ever. Only what
+ * stands there counts for the deletion: a longer time from now on, a shorter one a week later. False: nothing changed.
+ */
+export async function setRecordDays({ store, clock }: DeletionOptions, areaId: string, days: number | null): Promise<boolean> {
+  if (days !== null && !(Number.isInteger(days) && days >= 1)) throw new TypeError(`Records stay for whole days, at least one, not ${days}`)
+  return store.inArea(
+    areaId,
+    async (tx) => {
+      // several programs start at the same moment, and one of them says it
+      await holdArea(tx)
+      const [said] = await listAreaEvents(tx, { types: [DAYS_SET], limit: 1 })
+      if ((said?.details.days ?? null) === days) return false
+      await addAreaEvent(tx, clock, { type: DAYS_SET, v: 1, actor: { kind: 'system' }, details: { days } })
+      return true
+    },
+    'record.days',
+  )
+}
+
 /** Deletes the records whose time is over, at most `most` runs with each event. Returns how many runs. */
 export async function deleteOldRecords({ store, clock }: DeletionOptions, areaId: string, { most = 1000 }: { most?: number } = {}): Promise<number> {
   let count = 0
@@ -60,9 +77,9 @@ export async function deleteOldRecords({ store, clock }: DeletionOptions, areaId
     const deleted = await store.inArea(
       areaId,
       async (tx) => {
-        const days = recordDaysOf((await getArea(tx))?.settings ?? null)
-        if (days === null) return 0
-        const before = new Date(clock.now().getTime() - days * DAY_MS)
+        const time = await getRecordTime(tx, clock.now())
+        if (time === null) return 0
+        const { days, before } = time
         const runs = await takeOldRuns(tx, before, most)
         if (runs.length === 0) return 0
         const ids = runs.map((run) => run.runId)

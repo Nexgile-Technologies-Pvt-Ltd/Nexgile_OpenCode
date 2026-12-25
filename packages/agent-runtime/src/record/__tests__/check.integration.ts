@@ -184,6 +184,42 @@ describe('the signed lists', () => {
     expect(await sign()).toMatchObject({ lists: [], problems: [{ code: 'changed', runId: scope.runId, number: 6 }] })
   })
 
+  test('find it in the check of one run too when the run was taken from a list and written again', async () => {
+    const [scope, other, never] = [await runWithEvents(), await runWithEvents(2), await runWithEvents(1)]
+    await sign()
+    const one = (await w.t.store.inArea('finance', (tx) => listRecordLists(tx)))[0]!
+    await rewrite(scope, 3, (row) => {
+      ;(row.details as { inline: { step: string } }).inline.step = 'other'
+    })
+    await w.sql`delete from record_list_runs where run_id = ${scope.runId}`
+    await w.sql`update runs set listed_count = 0 where id = ${scope.runId}`
+    const found = { code: 'list_changed', runId: null, number: 1, message: 'Area finance, signed list 1: it was signed with 3 runs and has 2 now. Nobody can say whether this run was one of them.' } as const
+    expect(await verifyRecord(options, scope)).toMatchObject({ events: 6, notListed: 6, problem: found })
+    // the next list has the run again, with its new events
+    expect((await sign()).lists).toEqual([2])
+    expect(await verifyRecord(options, scope)).toMatchObject({ events: 6, notListed: 0, problem: found })
+    // for another run it cannot be said either, and a run that is on the list as it was signed finds that first
+    expect(await check(never)).toMatchObject({ code: 'list_changed', number: 1 })
+    // with the number of the list changed too, only the check of the area makes its digest again
+    await w.sql`update record_lists set run_count = 2 where number = 1`
+    expect(await check(scope)).toBeNull()
+    expect((await verifyArea(options, 'finance')).problems).toMatchObject([{ code: 'list_changed', number: 1 }])
+    // and a list that fits to its runs is not the one that the next list names
+    await w.sql`update record_lists set digest = ${'0'.repeat(64)} where number = 1`
+    expect(await check(scope)).toMatchObject({ code: 'list_changed', number: 1, message: expect.stringContaining('the list after it names another one') })
+    await w.sql`update record_lists set run_count = 3, digest = ${one.digest} where number = 1`
+    expect((await check(scope))!.message).toContain('it was signed with 3 runs')
+
+    // the whole list is gone: from the middle, and then from the end
+    await w.sql`delete from record_list_runs where list_number = 1`
+    await w.sql`delete from record_lists where number = 1`
+    expect(await check(other)).toMatchObject({ code: 'list_missing', number: 1, message: expect.stringContaining('nobody can say whether this run was on it') })
+    await w.sql`delete from record_list_runs`
+    await w.sql`delete from record_lists`
+    expect(await check(other)).toMatchObject({ code: 'list_missing', number: 1, message: expect.stringContaining('the other place has a copy') })
+    expect((await verifyRecord({ ...options, copies: undefined }, other)).problem).toBeNull()
+  })
+
   test('find events that were cut off at the end, and a run that was taken away', async () => {
     const [scope, gone] = [await runWithEvents(), await runWithEvents(2)]
     await sign()

@@ -55,6 +55,10 @@ async function endedRun({ runtime }: Program, daysAgo: number): Promise<RunScope
   await until('the run ends', async () => (await engine.status(runId)) === 'done')
   await record.append({ scope, eventKey: 'step.finished:read', actor: { kind: 'agent', id: 'a' }, event: { type: 'step.finished', v: 1, step: 'read', result: 'done', output: { customer: ADA, letter: 'x'.repeat(100_000) }, problem: null, observationIds: [] } })
   await store.inArea('finance', (tx) => moveRun(tx, runId, { from: ['running'], to: 'done', output: { inline: ADA }, at }))
+  await record.append({ scope, eventKey: 'run.finished:0', actor: { kind: 'workflow', id: 'refund' }, event: { type: 'run.finished', v: 1, result: 'done', output: ADA, problem: null, costUsd: '0' } })
+  // the database says by its own clock when it stored them. So it was then, and the settings said 30 days long before
+  await t.owner`update run_events set stored_at = ${at} where run_id = ${runId}`
+  await t.owner`update area_events set stored_at = stored_at - interval '100 days' where type = 'records.days_set' and stored_at > now() - interval '1 day'`
   return scope
 }
 /** The clock of the record's part: a minute is over in a moment. */
@@ -82,9 +86,9 @@ test('it signs, copies and deletes what is too old at its start; the commands ch
   // On a machine without the built Console, the program says so
   expect(t.lines.filter((line) => line.level !== 'info' && line.event !== 'no_console')).toEqual([])
 
-  expect(await command('check', '--area', 'finance')).toEqual({ code: 0, out: ['Runs: 2. Records deleted after their time: 1.', 'Events: 1 of runs, 1 of the area. Signed lists: 2. On no list yet: 0.', NOTHING_WRONG], err: [] })
+  expect(await command('check', '--area', 'finance')).toEqual({ code: 0, out: ['Runs: 2. Records deleted after their time: 1.', 'Events: 2 of runs, 2 of the area. Signed lists: 2. On no list yet: 0.', NOTHING_WRONG], err: [] })
   expect(await command('check', '--area', 'finance', '--run', old.runId)).toEqual({ code: 0, out: ['The record of this run was deleted after its time.', NOTHING_WRONG], err: [] })
-  expect(await command('check', '--area', 'finance', '--run', young.runId)).toEqual({ code: 0, out: ['Events: 1. On no signed list yet: 0.', NOTHING_WRONG], err: [] })
+  expect(await command('check', '--area', 'finance', '--run', young.runId)).toEqual({ code: 0, out: ['Events: 2. On no signed list yet: 0.', NOTHING_WRONG], err: [] })
 
   // with the public key, as somebody has it who may not see the settings
   const key = (await command('key')).out[0]!
@@ -94,7 +98,7 @@ test('it signs, copies and deletes what is too old at its start; the commands ch
   expect(await command('check', '--area', 'finance', '--public-key', 'abc')).toMatchObject({ code: 2 })
 
   const file = join(t.folder, 'export.jsonl')
-  expect(await command('export', '--area', 'finance', '--out', file)).toEqual({ code: 0, out: [`${file}: 2 runs with 1 event, 1 event of the area, 2 signed lists. It has no personal data in it.`], err: [] })
+  expect(await command('export', '--area', 'finance', '--out', file)).toEqual({ code: 0, out: [`${file}: 2 runs with 2 events, 2 events of the area, 2 signed lists. It has no personal data in it.`], err: [] })
   // as a word: three letters stand in a signature by chance
   expect(await readFile(file, 'utf8')).not.toMatch(/\bAda\b/)
   expect(statSync(file).mode & 0o777).toBe(0o600)
@@ -102,7 +106,7 @@ test('it signs, copies and deletes what is too old at its start; the commands ch
   await rm(file)
   expect(await command('export', '--area', 'finance', '--run', young.runId, '--with-personal-data', '--out', file)).toMatchObject({ code: 0 })
   const lines = (await readFile(file, 'utf8')).trim().split('\n').map((line) => JSON.parse(line) as { kind: string; event?: { output: { customer: string } } })
-  expect(lines.map((line) => line.kind)).toEqual(['run', 'run-event'])
+  expect(lines.map((line) => line.kind)).toEqual(['run', 'run-event', 'run-event'])
   expect(lines[1]!.event!.output.customer).toBe(ADA)
   await rm(file)
   expect(await command('export', '--area', 'finance', '--run', 'nowhere', '--out', file)).toEqual({ code: 1, out: [], err: ['There is no run "nowhere" in the area "finance"'] })
@@ -128,7 +132,7 @@ test('a record that somebody changed is in the log and a trouble, once for each 
   const before = await t.start({ parts: partsWith(() => ({ name: 'nothing', start: async () => {}, stop: async () => {} })) })
   const scope = await endedRun(before, 1)
   await before.stop()
-  await t.owner`update run_events set details = jsonb_set(details, '{step}', '"other"') where run_id = ${scope.runId}`
+  await t.owner`update run_events set details = jsonb_set(details, '{step}', '"other"') where run_id = ${scope.runId} and number = 1`
   t.lines.length = 0
   const program = await t.start({ parts: partsWith(({ recordKeeper }) => recordKeeper) })
   await until('the log says it', () => t.lines.some((line) => line.event === 'record_is_wrong'))
@@ -138,7 +142,7 @@ test('a record that somebody changed is in the log and a trouble, once for each 
   expect(await troubles()).toMatchObject([{ code: 'record.wrong', about: { run: scope.runId }, message: `Run ${scope.runId}, event 1: it was changed after it was written.`, times: 1 }])
   await program.stop()
   expect(await command('check', '--area', 'finance')).toMatchObject({ code: 1, err: [`Run ${scope.runId}, event 1: it was changed after it was written.`] })
-  await t.owner`update run_events set details = jsonb_set(details, '{step}', '"read"') where run_id = ${scope.runId}`
+  await t.owner`update run_events set details = jsonb_set(details, '{step}', '"read"') where run_id = ${scope.runId} and number = 1`
   expect(await command('check', '--area', 'finance')).toMatchObject({ code: 0 })
 }, 60_000)
 

@@ -456,6 +456,7 @@
   "runs.proof.away": "The Runtime did not answer, so nothing was checked.",
   "runs.proof.bad": "The record of this run is not as it was written. Checked on {{at}}",
   "runs.proof.badAt": "The record of this run is not as it was written, from event {{number}} on. Checked on {{at}}",
+  "runs.proof.badList": "A signed list is not as it was, so nobody can say whether the record of this run is. Checked on {{at}}",
   "runs.proof.check": "Check the record",
   "runs.proof.deleted": "The record was deleted after its time, and that stands in the record of the area. Checked on {{at}}",
   "runs.proof.file": "Save as a file for programs (JSON)",

@@ -1,18 +1,37 @@
 /**
  * How long records stay, and the deletion of the personal data of a case (RTM-8). The program has no right to delete an
- * event: the two functions of the database that do it check by themselves what may go (0009_record_deletion.sql).
+ * event: the two functions of the database that do it check by themselves what may go (0009_record_deletion.sql, and
+ * 0032_record_guard.sql for the records whose time is over).
  */
 import { all, one, pageSize, sqlOf, type AreaTx } from './internal.ts'
 import type { RecordListRun } from './record-lists.ts'
 import { endTeams } from './teams.ts'
 
-/** Runs that ended before `before` and whose last event is on a signed list, the oldest first. The transaction holds them; those that another one holds are left out. */
+/** Holds the row of the area until the transaction ends, so that nobody adds an event to its record meanwhile. */
+export async function holdArea(tx: AreaTx): Promise<void> {
+  await sqlOf(tx)`select 1 from areas where id = ${tx.area} for no key update`
+}
+
+/**
+ * For how many days the record of the area says that records stay, and what was stored before `before` is older than that. By the clock
+ * of the database, and by `at`, the clock of the program, when that one is behind: so the database takes each run that `takeOldRuns` gives.
+ * Null: they stay for ever, or a shorter time does not hold yet.
+ */
+export async function getRecordTime(tx: AreaTx, at: Date): Promise<{ days: number; before: Date } | null> {
+  return one(
+    await sqlOf(tx)<{ days: number; before: Date }>`
+      select days, date_trunc('milliseconds', least(${at}::timestamptz, now()) - days * interval '24 hours') as before from record_days(${tx.area}) as days where days is not null`,
+  )
+}
+
+/** Runs whose record may go: all of it was stored before `before`, and its last event is on a signed list. The oldest first. The transaction holds them; those that another one holds are left out. */
 export async function takeOldRuns(tx: AreaTx, before: Date, limit?: number): Promise<RecordListRun[]> {
   return all(
     await sqlOf(tx)<RecordListRun>`
       select r.id as "runId", r.event_count as number, coalesce(r.event_digest, '') as digest from runs r
       where r.area_id = ${tx.area} and r.ended_at < ${before} and r.record_deleted_by is null and r.listed_count >= r.event_count
         and not exists (select 1 from action_attempts a where a.area_id = r.area_id and a.run_id = r.id and a.ended_at is null)
+        and record_may_go(r.area_id, r.id, ${before})
       order by r.ended_at, r.id limit ${pageSize(limit, 1000, 1000)} for update of r skip locked`,
   )
 }
