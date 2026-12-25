@@ -14,7 +14,23 @@ So a run whose id somebody got is never lost: when the program stops at that mom
 
 An empty key is refused, because all cases would become one. So is a key that holds something the area hides, such as the number of a card, because lists show the key to people who may not see the values of a case. A key can have any length: from 500 characters on, the list shows its beginning and a digest.
 
-## A person or a program
+## A person
+
+A start of the kind `manual` has the button **Start** on the page **Starts** of the Console ([console.md](console.md#starts)), for operators and builders of the area. It leads to a form of the `input` of the workflow, and from there to the run. A `title` and a `description` in the file are what people read there: of the workflow, of the start, and of each field.
+
+```yaml
+triggers:
+  - { id: desk, kind: manual, title: Taken back at the desk }
+input:
+  type: object
+  properties:
+    order: { type: string, title: Number of the order, maxLength: 40 }
+  required: [order]
+```
+
+`GET /api/v1/areas/<area>/starts/<package>.<workflow>.<start>/form` gives what the form is made of: the titles, the description and the `input` as the active release has it. It also answers for a start of another kind, so a program can read what a start by an access key wants to know.
+
+## A person or a program over the API
 
 ```sh
 curl -X POST "$RUNTIME/api/v1/areas/finance/workflows/refund/runs" \
@@ -39,7 +55,8 @@ The answer is `{ "runId", "isNew" }`: 201 when the run is new, 200 when the case
 | `error.reason` | Status | What to do |
 | --- | --- | --- |
 | `input_wrong` | 400 | Repair the fields of `error.fields` |
-| `no_case_key`, `case_key_hidden` | 400 | Give the field a value that `case.key` is made of, or let the workflow make the key of another field |
+| `no_case_key` | 400 | Give the fields of `error.fields` a value: `case.key` is made of them. Without `fields`, the workflow makes the key of something else |
+| `case_key_hidden` | 400 | Let the workflow make the key of another field |
 | `content_refused` | 400 | The rules of the area do not let this input in |
 | `say_which` | 400 | Name `package` or `trigger` |
 | `no_such_workflow` | 404 | No active release has it |
@@ -47,6 +64,8 @@ The answer is `{ "runId", "isNew" }`: 201 when the run is new, 200 when the case
 | `release_revoked`, `release_unusable` | 409 | An operator has to look at the release |
 | `other_input` | 409 | Take a new `Idempotency-Key` |
 | `busy` | 503 | Send it again |
+
+Each of `error.fields` has its way in the input as `field` (`customer.id`, `letters.0.text`), a sentence as `message`, and a word for programs as `code`: `missing`, `unknown_field`, `wrong_kind`, `not_an_option`, `too_small`, `too_large`, `too_short`, `too_long`, `not_possible` (it is written in a way that its format does not know) or `hidden` (the value was right, the area hides it, and the workflow cannot take the sign that stands there now).
 
 What a program sent wrong, in a request or in an event, is also in the [list of what an operator has to repair](runtime.md#what-an-operator-has-to-repair), as `start.refused` with the names of the fields and never a value. Equal refusals are one entry with a number.
 

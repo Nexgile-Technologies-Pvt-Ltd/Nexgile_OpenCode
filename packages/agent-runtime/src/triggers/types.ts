@@ -1,8 +1,9 @@
 /** What a start needs, and what comes of it (RTM-7). docs/agents/starts.md is the page. */
-import type { AgentPackage } from '@nexgile/agent-spec/schema'
+import type { AgentPackage, ObjectData } from '@nexgile/agent-spec/schema'
 import type { Clock, ContentChecks, JsonObject } from '../contracts/index.ts'
 import type { RunStart } from '../interpreter/index.ts'
-import type { Store } from '../store/index.ts'
+import type { Store, TriggerKind } from '../store/index.ts'
+import type { FieldCode } from './field-code.ts'
 
 /** The words are part of the API, so they never change. */
 export type StartRefusal =
@@ -32,7 +33,21 @@ export interface StartRefused {
   reason: StartRefusal
   message: string
   /** What is wrong in the input, by the way to the field: `customer.address`. */
-  fields?: Array<{ field: string; message: string }>
+  fields?: Array<{ field: string; message: string; code: FieldCode }>
+}
+
+/** What a page needs for a form of a start: the workflow in words for people, and its input. */
+export interface StartForm {
+  id: string
+  kind: TriggerKind
+  /** Of the start itself, when it has a title. */
+  title: string | null
+  package: string
+  packageTitle: string
+  workflow: string
+  workflowTitle: string
+  description: string | null
+  input: ObjectData
 }
 
 export type StartResult =

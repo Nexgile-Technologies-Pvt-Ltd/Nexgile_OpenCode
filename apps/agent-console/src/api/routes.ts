@@ -1719,6 +1719,26 @@ export interface ApiRoutes {
       }>
     }
   }
+  /** What the workflow of a start wants to know, as its active release says: its titles and its input, for a form that a person fills in. */
+  'starts.form': {
+    params: {
+      area: string
+      start: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      id: string
+      kind: "manual" | "api" | "event" | "schedule"
+      title: string | null
+      package: string
+      packageTitle: string
+      workflow: string
+      workflowTitle: string
+      description: string | null
+      input: Record<string, unknown>
+    }
+  }
   /** Starts a run of the active release, and answers before its work begins. The same case gives the run that is there. With the header Idempotency-Key, the same request can be sent again. */
   'runs.start': {
     params: {
@@ -3591,6 +3611,7 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'tools.get_change': { method: 'GET', path: '/api/v1/areas/{area}/tool-changes/{package}/{kind}/{entry}', roles: ['*'] },
   'tools.confirm_change': { method: 'POST', path: '/api/v1/areas/{area}/tool-changes/{package}/{kind}/{entry}/confirm', roles: ['*'] },
   'starts.list': { method: 'GET', path: '/api/v1/areas/{area}/starts', roles: ['builder', 'approver', 'operator', 'auditor', 'administrator'] },
+  'starts.form': { method: 'GET', path: '/api/v1/areas/{area}/starts/{start}/form', roles: ['operator', 'builder'] },
   'runs.start': { method: 'POST', path: '/api/v1/areas/{area}/workflows/{workflow}/runs', roles: ['operator', 'builder'] },
   'events.take': { method: 'POST', path: '/api/v1/events/{address}', roles: null, file: 'application/json' },
   'events.tell': { method: 'POST', path: '/api/v1/areas/{area}/events', roles: ['operator', 'builder'] },

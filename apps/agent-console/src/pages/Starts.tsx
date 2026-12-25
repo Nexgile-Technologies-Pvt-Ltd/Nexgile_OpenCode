@@ -1,7 +1,15 @@
-/** `areas/<area>/starts`: what starts runs, when a schedule comes next, and how many runs wait in a line (docs/agents/starts.md). */
+/**
+ * `areas/<area>/starts`: what starts runs, when a schedule comes next, and how many runs wait in a line (docs/agents/starts.md).
+ * `starts/<id>`: a person starts one by hand.
+ */
 import type { Answer } from '../api/client.ts'
+import { API_ROUTES } from '../api/routes.ts'
+import { StartByHand } from '../starts/pages/StartByHand.tsx'
+import { areaPath } from '../state/address.ts'
 import { useAnswer, useNow, useTexts } from '../state/console.tsx'
+import { LinkButton } from '../ui/Link.tsx'
 import { Notice } from '../ui/Notice.tsx'
+import { visible } from '../ui/outside.ts'
 import { Page } from '../ui/Page.tsx'
 import { momentIn } from '../ui/time.ts'
 import type { ConsolePageProps } from './index.ts'
@@ -11,9 +19,12 @@ type Start = Answer<'starts.list'>['starts'][number]
 /** So long a schedule may take to begin, before the page says that something holds it. */
 const SOON_MS = 60_000
 
-export function Starts({ area }: ConsolePageProps) {
+export const Starts = ({ area, rest: [id] }: ConsolePageProps) => (id === undefined ? <StartsList area={area} /> : <StartByHand key={id} area={area} id={id} />)
+
+function StartsList({ area }: Pick<ConsolePageProps, 'area'>) {
   const { t } = useTexts()
   const known = useAnswer('starts.list', { params: { area: area.id } })
+  const mayStart = (API_ROUTES['runs.start'].roles as readonly string[]).some((role) => area.roles.includes(role))
   const workflows = Map.groupBy(known.data?.starts ?? [], (start) => `${start.package}.${start.workflow}`)
   return (
     <Page title={t('starts.title')} known={known}>
@@ -25,7 +36,7 @@ export function Starts({ area }: ConsolePageProps) {
           </h2>
           <ul className="divide-y divide-subtle rounded-lg border bg-paper">
             {starts.map((start) => (
-              <OneStart key={start.id} start={start} />
+              <OneStart key={start.id} start={start} form={mayStart && start.kind === 'manual' ? areaPath(area.id, 'starts', start.id) : null} />
             ))}
           </ul>
         </section>
@@ -34,7 +45,8 @@ export function Starts({ area }: ConsolePageProps) {
   )
 }
 
-function OneStart({ start: { name, title, kind, limit, line, event, schedule } }: { start: Start }) {
+/** `form`: the page where this person starts it. */
+function OneStart({ start: { name, title, kind, limit, line, event, schedule }, form }: { start: Start; form: string | null }) {
   const { t, language } = useTexts()
   const limits = [limit.atOnce !== null && t('starts.atOnce', { count: limit.atOnce }), limit.perHour !== null && t('starts.perHour', { count: limit.perHour })].filter((text) => text !== false)
   return (
@@ -57,6 +69,11 @@ function OneStart({ start: { name, title, kind, limit, line, event, schedule } }
       )}
       {limits.length > 0 && <p className="text-label text-secondary">{t('starts.limit', { limits: limits.join(', ') })}</p>}
       {line && <p className="text-label font-medium">{t('starts.waiting', { count: line.waiting, at: momentIn(language, Date.parse(line.since)) })}</p>}
+      {form && (
+        <LinkButton to={form} className="mt-2" aria-label={t('starts.start.of', { title: visible(title ?? name) })}>
+          {t('starts.start')}
+        </LinkButton>
+      )}
     </li>
   )
 }

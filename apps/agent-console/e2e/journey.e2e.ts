@@ -116,7 +116,18 @@ async function journey({ browser, company, step, isSlow }: { browser: Browser; c
 
   const mia = await company.signIn(browser, 'Mia Member')
   const runs = new Map<number, string>()
-  const send = async (returnId: number, letter: string) => void runs.set(returnId, (await mia.call('POST', `${FINANCE}/workflows/returned-goods/runs`, { input: { returnId, letter } })).runId)
+  /** Mia starts it on the page, which leads to the run. */
+  const send = async (returnId: number, letter: string): Promise<void> => {
+    const { page } = mia
+    await page.goto(`${world.address}${FINANCE}/starts`)
+    await main(page).getByRole('region', { name: 'returned-goods of returned-goods' }).getByRole('link', { name: /^Start “/ }).click()
+    await main(page).getByLabel('Number of the return').fill(String(returnId))
+    await main(page).getByLabel('letter').fill(letter)
+    await settled(page)
+    await main(page).getByRole('button', { name: 'Start the run' }).click()
+    await page.waitForURL(/\/runs\/[0-9a-f-]{36}$/)
+    runs.set(returnId, page.url().split('/').at(-1)!)
+  }
   const run = async (returnId: number) => mia.call('GET', `${FINANCE}/runs/${runs.get(returnId)}`)
   const waitsFor = (returnId: number, state: string, about: string | null = null) =>
     expect.poll(async () => { const { state: now, waitsFor: [first] } = await run(returnId); return [now, first?.about ?? null] }, { timeout: 60_000, message: `the return ${returnId}` }).toEqual([state, about])

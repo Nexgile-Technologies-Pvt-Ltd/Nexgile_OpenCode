@@ -14,6 +14,8 @@ export interface CallOptions {
   signal?: AbortSignal
   /** For what takes longer than others, such as a large file. */
   timeoutMs?: number
+  /** The page's own name for this request, where the route takes one: the same request with the same name is done once. */
+  idempotencyKey?: string
 }
 
 /** The Runtime said no, and why. `code` is for the program and `message` is English, so a page says it in its own words when it knows the code. */
@@ -24,7 +26,7 @@ export class ApiError extends Error {
     readonly code: string,
     message: string,
     /** What is wrong with the request, by the name of its field. */
-    readonly fields: ReadonlyArray<{ field: string; message: string }>,
+    readonly fields: ReadonlyArray<{ field: string; message: string; /** For the program, for some routes: `too_small`. */ code?: string }>,
     /** The number under which the log of the Runtime has it. */
     readonly requestId: string | null,
     /** A word that says more than the code, for some routes: `unknown_key`. */
@@ -76,13 +78,13 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
 function errorIn(status: number, body: unknown): ApiError | null {
   const error = isObject(body) ? body.error : null
   if (!isObject(error) || typeof error.code !== 'string' || typeof error.message !== 'string') return null
-  const fields = Array.isArray(error.fields) ? error.fields.filter(isObject).map((one) => ({ field: String(one.field), message: String(one.message) })) : []
+  const fields = Array.isArray(error.fields) ? error.fields.filter(isObject).map((one) => ({ field: String(one.field), message: String(one.message), ...(typeof one.code === 'string' && { code: one.code }) })) : []
   return new ApiError(status, error.code, error.message, fields, typeof error.requestId === 'string' ? error.requestId : null, typeof error.reason === 'string' ? error.reason : null)
 }
 
 export function createClient({ base, timeoutMs = 20_000, onAnswer = () => {}, ...options }: ClientOptions): Client {
   const send = options.fetch ?? ((url, init) => globalThis.fetch(url, init))
-  return async (id, ...[input, { signal, timeoutMs: longest = timeoutMs } = {}]) => {
+  return async (id, ...[input, { signal, timeoutMs: longest = timeoutMs, idempotencyKey } = {}]) => {
     const { method, file } = API_ROUTES[id]
     const { params, query, body } = (input ?? {}) as { params?: Record<string, unknown>; query?: Record<string, unknown>; body?: unknown }
     const url = new URL(addressOf(id, params, query), base).href
@@ -97,7 +99,7 @@ export function createClient({ base, timeoutMs = 20_000, onAnswer = () => {}, ..
       const time = AbortSignal.timeout(longest)
       response = await send(url, {
         method,
-        headers: { accept: 'application/json', ...(body === undefined ? {} : { 'content-type': file ?? 'application/json' }) },
+        headers: { accept: 'application/json', ...(body !== undefined && { 'content-type': file ?? 'application/json' }), ...(idempotencyKey !== undefined && { 'idempotency-key': idempotencyKey }) },
         body: body === undefined ? undefined : file ? (body as Blob) : JSON.stringify(body),
         credentials: 'same-origin',
         // A sign-in page of a proxy in front would answer 200 with a document

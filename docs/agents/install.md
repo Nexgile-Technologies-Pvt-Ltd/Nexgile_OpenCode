@@ -267,7 +267,7 @@ kubectl logs --selector app.kubernetes.io/component=runtime
 
 The replicas share the database and need nothing from each other. The work of one that is gone is taken over by the others: a step that had ended is not done again, and an action at a business system is not done twice.
 
-A request that was on its way to a replica that is killed fails, and the next one goes to another replica. So let your programs send a request again when no answer comes, with the same [`Idempotency-Key`](starts.md#a-person-or-a-program).
+A request that was on its way to a replica that is killed fails, and the next one goes to another replica. So let your programs send a request again when no answer comes, with the same [`Idempotency-Key`](starts.md#a-person-or-a-program-over-the-api).
 
 With one replica, nobody is there until a new one has started, and the runs go on then.
 

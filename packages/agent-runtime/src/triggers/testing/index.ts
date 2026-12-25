@@ -1,10 +1,10 @@
 /** Small packages for tests that start runs. */
 
-/** A workflow of one step, `returns` unless `text` says another id. The key of its cases is the number of an order. */
-export const workflow = ({ id = 'returns', key = '${input.order}', keep = '', triggers = '- { id: by-hand, kind: manual }\n  - { id: from-shop, kind: api }', zone = 'Europe/Berlin', more = '' } = {}): Record<string, string> => ({
+/** A workflow of one step, `returns` unless `text` says another id. The key of its cases is the number of an order. `more`: lines with more fields of its input. */
+export const workflow = ({ id = 'returns', key = '${input.order}', keep = '', triggers = '- { id: by-hand, kind: manual }\n  - { id: from-shop, kind: api }', zone = 'Europe/Berlin', about = '', more = '', needs = 'order' } = {}): Record<string, string> => ({
   [`workflows/${id}.yaml`]: `id: ${id}
 title: Take back an order
-time_zone: ${zone}
+${about && `description: ${about}\n`}time_zone: ${zone}
 case: { key: "${key}"${keep && `, keep: ${keep}`} }
 triggers:
   ${triggers}
@@ -14,7 +14,7 @@ input:
     order: { type: string, maxLength: 2000 }
     pieces: { type: integer, minimum: 1 }
     note: { type: string, maxLength: 100000 }
-${more}  required: [order]
+${more}  required: [${needs}]
 steps:
   - { id: done, title: Done, kind: end, result: taken }
 deadline: 1d

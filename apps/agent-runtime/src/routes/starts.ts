@@ -68,6 +68,20 @@ const Start = z.object({
   schedule: z.object({ cron: z.string(), timeZone: z.string(), isNeverLate: z.boolean(), nextAt: Time.nullable(), lastAt: Time.nullable() }).nullable(),
 })
 
+const Form = z.object({
+  id: z.string(),
+  kind: Start.shape.kind,
+  /** Of the start itself. */
+  title: z.string().nullable(),
+  package: z.string(),
+  packageTitle: z.string(),
+  workflow: z.string(),
+  workflowTitle: z.string(),
+  description: z.string().nullable(),
+  /** `input` of the workflow, as its file has it: docs/agents/package-format.md. */
+  input: z.record(z.string(), z.unknown()),
+})
+
 export const startRoutes = [
   route({
     id: 'starts.list',
@@ -84,6 +98,21 @@ export const startRoutes = [
           ...start, event: proof && { address: `${origin}${path}/api/v1/events/${area}.${start.id}`, proof, hasSecret: proof === 'access_key' || runtime.eventDoor.hasSecret(area, start.id) },
         })),
       }
+    },
+  }),
+  route({
+    id: 'starts.form',
+    method: 'GET',
+    path: '/api/v1/areas/:area/starts/:start/form',
+    who: { kind: 'roles', roles: MAY_START },
+    summary: 'What the workflow of a start wants to know, as its active release says: its titles and its input, for a form that a person fills in.',
+    params: z.object({ area: z.string(), /** As `starts.list` has it. */ start: z.string() }),
+    answer: Form,
+    errors: ['conflict'],
+    async handle({ runtime, area, params }) {
+      const found = await runtime.starts.form(area, params.start)
+      if ('reason' in found) throw refusedStart(found)
+      return { ...found, input: { ...found.input } }
     },
   }),
   route({

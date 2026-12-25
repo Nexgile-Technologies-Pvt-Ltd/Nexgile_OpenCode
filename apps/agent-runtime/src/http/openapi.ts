@@ -11,7 +11,7 @@ const ErrorBody = z.object({
     message: z.string(),
     /** Says more than the code, for some routes: `unknown_key`. */
     reason: z.string().optional(),
-    fields: z.array(z.object({ field: z.string(), message: z.string() })).optional(),
+    fields: z.array(z.object({ field: z.string(), message: z.string(), code: z.string().optional() })).optional(),
     requestId: z.string(),
   }),
 })

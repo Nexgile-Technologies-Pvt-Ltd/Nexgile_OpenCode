@@ -1,0 +1,140 @@
+/** `starts/<id>`: a person starts a run. The form has the fields of the input, and what the Runtime says about one stands beside it. */
+import { useMemo, useRef, useState, type FormEvent } from 'react'
+import type { ObjectData } from '@nexgile/agent-spec/schema'
+import { ApiError, type Answer } from '../../api/client.ts'
+import { useSend } from '../../inbox/use-send.ts'
+import type { AreaOfMe } from '../../pages/index.ts'
+import { areaPath } from '../../state/address.ts'
+import { useAnswer, useConsole, useTexts } from '../../state/console.tsx'
+import { Button } from '../../ui/Button.tsx'
+import { ErrorNotice } from '../../ui/ErrorNotice.tsx'
+import { fieldProblem } from '../../ui/FormField.tsx'
+import { Link } from '../../ui/Link.tsx'
+import { Notice } from '../../ui/Notice.tsx'
+import { visible } from '../../ui/outside.ts'
+import { Page } from '../../ui/Page.tsx'
+import { inputOf, placeFor, placesOf, type Draft } from '../input.ts'
+import { namesOfRequests, refusalText } from '../refusal.ts'
+import { InputFields } from './InputFields.tsx'
+
+type Form = Answer<'starts.form'>
+
+export function StartByHand({ area, id }: { area: AreaOfMe; id: string }) {
+  const { t } = useTexts()
+  const known = useAnswer('starts.form', { params: { area: area.id, start: id } })
+  // What a person has written stays, also when the start is gone meanwhile: the Runtime says so when they press the button
+  const [data, setData] = useState(known.data)
+  if (known.data && known.data !== data) setData(known.data)
+  return (
+    <>
+      <Page title={data ? t('starts.form.title', { title: visible(data.workflowTitle) }) : t('starts.form.start')} known={{ ...known, data, error: data ? null : known.error }}>
+        {data && (
+          <div className="max-w-3xl space-y-4">
+            <div className="space-y-1">
+              {data.title !== null && <p className="font-medium break-words">{visible(data.title)}</p>}
+              {data.description !== null && <p className="break-words whitespace-pre-line">{visible(data.description)}</p>}
+              <p className="text-label break-words text-secondary">{t('starts.form.package', { title: visible(data.packageTitle) })}</p>
+            </div>
+            {data.kind === 'manual' ? <InputForm area={area.id} form={data} refresh={known.refresh} /> : <Notice>{t('starts.form.notByHand')}</Notice>}
+          </div>
+        )}
+      </Page>
+      <p className="mt-6">
+        <Link to={areaPath(area.id, 'starts')} className="underline underline-offset-2">
+          {t('starts.form.toList')}
+        </Link>
+      </p>
+    </>
+  )
+}
+
+function InputForm({ area, form: { package: name, workflow, id, input }, refresh }: { area: string; form: Form; refresh(): Promise<void> }) {
+  const texts = useTexts()
+  const { t } = texts
+  const { client, address } = useConsole()
+  const { state, send } = useSend(refresh)
+  const element = useRef<HTMLFormElement>(null)
+  const schema = input as unknown as ObjectData
+  const [draft, setDraft] = useState<Draft>({})
+  const [problems, setProblems] = useState<ReadonlyMap<string, string>>(new Map())
+  /** The run that the case had already. */
+  const [there, setThere] = useState<string | null>(null)
+  const nameOf = useMemo(namesOfRequests, [])
+  const isOff = state.kind === 'sends'
+  const refusal = state.kind === 'error' ? state.error : null
+  const refused = refusal && refusalText(refusal, problems.size > 0)
+
+  const show = (found: ReadonlyMap<string, string>): void => {
+    setProblems(found)
+    // the fields are drawn with their errors first
+    if (found.size > 0) setTimeout(() => focusFirstWrong(element.current), 0)
+  }
+  /** What the Runtime says about a field stands beside it. */
+  const problemsIn = (fields: ApiError['fields']): Map<string, string> => {
+    const places = placesOf(schema, draft)
+    const found = new Map<string, string>()
+    for (const { field, code = 'not_possible' } of fields) {
+      const place = placeFor(places, { field, code })
+      if (place !== null && !found.has(place)) found.set(place, code === 'missing' || code === 'hidden' ? t(`starts.field.${code}`) : fieldProblem(texts, code, places.get(place)))
+    }
+    return found
+  }
+  const submit = (event: FormEvent): void => {
+    event.preventDefault()
+    const { input: given, unclear } = inputOf(schema, draft)
+    setThere(null)
+    if (unclear.length > 0) return show(new Map(unclear.map((place) => [place, t('inbox.field.unclear')])))
+    const body = { input: given, package: name, trigger: id.slice(id.lastIndexOf('.') + 1) }
+    void send(
+      async () => {
+        setProblems(new Map())
+        try {
+          return await client('runs.start', { params: { area, workflow }, body }, { idempotencyKey: nameOf(body) })
+        } catch (error) {
+          if (error instanceof ApiError) show(problemsIn(error.fields))
+          throw error
+        }
+      },
+      ({ runId, isNew }) => {
+        if (isNew) address.go(areaPath(area, 'runs', runId))
+        else setThere(runId)
+      },
+    )
+  }
+  /** The rows of a list have other numbers now. */
+  const forget = (place: string): void => setProblems((all) => new Map([...all].filter(([one]) => !one.startsWith(`${place}.`))))
+  return (
+    <form ref={element} onSubmit={submit} noValidate className="space-y-5 rounded-lg border bg-paper px-4 py-4">
+      {Object.keys(schema.properties).length === 0 && <p>{t('starts.form.nothing')}</p>}
+      <InputFields schema={schema} draft={draft} onWrite={setDraft} problems={problems} isOff={isOff} forget={forget} />
+      <p className="text-label">{t('starts.form.real')}</p>
+      <Button type="submit" look="main" disabled={isOff}>
+        {t('starts.form.go')}
+      </Button>
+      <div role="alert" className="empty:hidden">
+        {state.kind === 'unsure' && <Notice kind="bad">{t('starts.form.unsure')}</Notice>}
+        {refused && (
+          <Notice kind="bad" title={t(refused)}>
+            {/* what a check of the area says is in the words of the area */}
+            {refusal.reason === 'content_refused' && <p className="break-words">{visible(refusal.message)}</p>}
+          </Notice>
+        )}
+        {there !== null && (
+          <Notice title={t('starts.form.there')}>
+            <Link to={areaPath(area, 'runs', there)} className="underline underline-offset-2">
+              {t('starts.form.toRun')}
+            </Link>
+          </Notice>
+        )}
+      </div>
+      {refusal && !refused && <ErrorNotice error={refusal} />}
+    </form>
+  )
+}
+
+/** The first on the page. Of a list or a group, its first field, or the button that makes one. */
+function focusFirstWrong(form: HTMLFormElement | null): void {
+  const wrong = form?.querySelector<HTMLElement>('[aria-invalid="true"]')
+  const field = wrong?.matches('input, select, textarea') ? wrong : wrong?.querySelector<HTMLElement>('input, select, textarea, button')
+  field?.focus()
+}

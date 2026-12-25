@@ -1,0 +1,119 @@
+/** The fields for the input of a workflow, group in group and list in list, as its file has them. */
+import { useId, useRef, type ReactNode } from 'react'
+import type { ListData, ObjectData } from '@nexgile/agent-spec/schema'
+import type { FormField } from '@nexgile/agent-spec/answers'
+import { useTexts } from '../../state/console.tsx'
+import { Button } from '../../ui/Button.tsx'
+import { Field } from '../../ui/FormField.tsx'
+import { visible } from '../../ui/outside.ts'
+import { fieldOf, groupOf, listOf, needs, ownOf, rowsOf, type Draft } from '../input.ts'
+
+interface Shared {
+  /** What is wrong, by the place of the field. */
+  problems: ReadonlyMap<string, string>
+  isOff: boolean
+  /** The rows of the list at this place have changed, so nobody knows any more which of them was wrong. */
+  forget(place: string): void
+}
+interface PartProps<Schema> extends Shared {
+  schema: Schema
+  draft: Draft | undefined
+  onWrite(draft: Draft): void
+}
+
+/** The fields of a group. `place`: that of the group, or nothing for the input itself. */
+export function InputFields({ schema, draft, onWrite, place = '', ...shared }: PartProps<ObjectData> & { place?: string }) {
+  return Object.entries(schema.properties).map(([name, one]) => (
+    <Part
+      key={name} {...shared} schema={one} field={fieldOf(name, one, needs(schema, name))} place={place === '' ? name : `${place}.${name}`} isRequired={needs(schema, name)}
+      draft={ownOf(draft, name)} onWrite={(value) => onWrite({ ...groupOf(draft), [name]: value })}
+    />
+  ))
+}
+
+type OnePart = PartProps<ObjectData['properties'][string]> & { field: FormField; place: string; /** The workflow wants it to be there. */ isRequired: boolean }
+
+function Part({ schema, field, place, isRequired, draft, onWrite, ...shared }: OnePart) {
+  const { problems, isOff } = shared
+  const error = problems.get(place) ?? null
+  if (schema.type === 'object') {
+    return (
+      <Frame field={field} place={place} error={error} isGroup>
+        <InputFields schema={schema} draft={draft} onWrite={onWrite} place={place} {...shared} />
+      </Frame>
+    )
+  }
+  const list = listOf(schema)
+  if (list) {
+    return (
+      <Frame field={field} place={place} error={error}>
+        <Rows schema={list} field={field} place={place} isRequired={isRequired} draft={draft} onWrite={onWrite} {...shared} />
+      </Frame>
+    )
+  }
+  return <Field field={field} place={place} value={(draft ?? (field.kind === 'many' ? [] : '')) as string | readonly string[]} error={error} isOff={isOff} onWrite={onWrite} />
+}
+
+/** What holds several fields together. */
+function Frame({ field: { title, description, isRequired }, place, error, isGroup = false, children }: { field: FormField; place: string; error: string | null; isGroup?: boolean; children: ReactNode }) {
+  const { t } = useTexts()
+  const id = useId()
+  const hint = [description && visible(description), !isRequired && isGroup && t('starts.form.group')].filter(Boolean).join(' ')
+  return (
+    <fieldset data-field={place} aria-describedby={[hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ') || undefined} aria-invalid={error !== null} className="min-w-0 border-s-2 border-subtle ps-4">
+      <legend className="mb-1 text-label font-semibold break-words">
+        {visible(title)} {!isRequired && <span className="font-normal text-secondary">{t('inbox.field.optional')}</span>}
+      </legend>
+      {hint && (
+        <p id={`${id}-hint`} className="mb-2 text-label break-words text-secondary">
+          {hint}
+        </p>
+      )}
+      <div className="space-y-4">{children}</div>
+      {error && (
+        <p id={`${id}-error`} className="mt-1 text-label font-medium text-destructive">
+          {error}
+        </p>
+      )}
+    </fieldset>
+  )
+}
+
+function Rows({ schema, field, place, isRequired, draft, onWrite, ...shared }: OnePart & { schema: ListData }) {
+  const { t } = useTexts()
+  const { isOff, forget } = shared
+  const list = useRef<HTMLDivElement>(null)
+  const rows = rowsOf(schema, isRequired, draft)
+  const nameOf = (index: number): string => t('starts.form.row', { title: schema.items.title ?? field.title, number: index + 1 })
+  /** The keyboard goes on where the person is: in the new row, or at the button that is still there. */
+  const focus = (what: string): void => void setTimeout(() => list.current?.querySelector<HTMLElement>(what)?.focus(), 0)
+  const add = (): void => {
+    onWrite([...rows, undefined])
+    focus(`[data-field="${CSS.escape(`${place}.${rows.length}`)}"] :is(input, select, textarea, button)`)
+  }
+  const takeOut = (index: number): void => {
+    onWrite(rows.filter((_, other) => other !== index))
+    forget(place)
+    focus(':scope > button')
+  }
+  return (
+    <div ref={list} className="space-y-4">
+      {rows.length === 0 && <p className="text-label text-secondary">{t('starts.form.noRows')}</p>}
+      {rows.map((row, index) => (
+        // a row has no name of its own, and what stands in it comes from `rows` alone
+        <div key={index} className="space-y-2">
+          <Part
+            schema={schema.items} field={{ ...fieldOf(field.name, schema.items, true), title: nameOf(index) }} place={`${place}.${index}`} isRequired {...shared}
+            draft={row} onWrite={(value) => onWrite(rows.map((other, at) => (at === index ? value : other)))}
+          />
+          <Button aria-label={t('starts.form.takeOut.of', { title: visible(nameOf(index)) })} disabled={isOff} onClick={() => takeOut(index)}>
+            {t('starts.form.takeOut')}
+          </Button>
+        </div>
+      ))}
+      <Button aria-label={t('starts.form.add.to', { title: visible(field.title) })} disabled={isOff || rows.length >= (schema.maxItems ?? Infinity)} onClick={add}>
+        {t('starts.form.add')}
+      </Button>
+    </div>
+  )
+}

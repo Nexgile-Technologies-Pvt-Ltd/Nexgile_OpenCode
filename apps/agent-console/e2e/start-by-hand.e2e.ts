@@ -1,0 +1,260 @@
+/** A person starts a run on the page (#1485): a form of the input of the workflow, what is wrong at its field, and the way to the run. */
+import type { BrowserContext, Page } from '@playwright/test'
+import { expectAccessible } from './support/axe.ts'
+import { type Bench, expect, test } from './support/bench.ts'
+
+const TRIGGERS = `- { id: desk, kind: manual, title: Taken back at the desk }
+  - { id: from-shop, kind: api }`
+const FIELDS = `    refund: { type: string, format: decimal, currency: EUR, minimum: "1.00", title: What the customer gets back }
+    day: { type: string, format: date, title: Day }
+    reason: { type: string, enum: [broken, late, wrong], title: Reason }
+    customer:
+      type: object
+      title: Customer
+      properties: { id: { type: string, title: Number }, mail: { type: string, format: email, title: Email } }
+      required: [id]
+    parts:
+      type: array
+      title: Parts
+      maxItems: 3
+      items: { type: object, title: Part, properties: { name: { type: string, title: Name, maxLength: 20 }, isBack: { type: boolean, title: Is it here? } }, required: [name] }
+    words: { type: array, title: Words, items: { type: string, title: Word } }
+`
+const FULL = { triggers: TRIGGERS, more: FIELDS, needs: 'order, customer, parts', testInput: { order: 'A-1', customer: { id: 'c-1' }, parts: [] }, about: 'Checks the order and pays the customer back. <b>Nobody</b> has to do anything.' }
+
+async function open(bench: Bench, context: BrowserContext, area: string, role = 'operator'): Promise<Page> {
+  await bench.signInAs(context, 'Olga', { [area]: [role] })
+  const page = await context.newPage()
+  await page.goto(`${bench.address}/areas/${area}/starts`)
+  return page
+}
+const startButton = (page: Page) => page.getByRole('button', { name: 'Start the run' })
+/** The page takes no press of its button in the first moment: it can be the second one of a double click on the page before. */
+const settled = (page: Page) => page.waitForTimeout(750)
+const runsOf = async (page: Page, bench: Bench, area: string): Promise<Array<{ caseKey: string }>> => (await (await page.request.get(`${bench.address}/api/v1/areas/${area}/runs`)).json()).runs
+
+test('an operator starts a run: what is wrong stands at its field, and the page leads to the run', async ({ context, bench }) => {
+  await bench.tell('starts', { area: 'cellar', ...FULL })
+  const page = await open(bench, context, 'cellar')
+  await page.getByRole('link', { name: 'Start “Taken back at the desk”' }).click()
+  await expect(page.getByRole('heading', { name: 'Start: Take back an order' })).toBeFocused()
+  await expect(page.getByRole('main')).toContainText('Checks the order and pays the customer back. <b>Nobody</b> has to do anything.')
+  await expect(page.getByRole('main')).toContainText('From the package “Orders”.')
+  await expectAccessible(page)
+  await settled(page)
+
+  // nothing is written: every field that has to be there says so, also in the group and in the list, and the first one is ready
+  await startButton(page).click()
+  await expect(page.getByLabel('order')).toBeFocused()
+  await expect(page.getByText('This has to be filled in.')).toHaveCount(3)
+  await expect(page.getByRole('alert')).toContainText('Nothing was started. Something does not fit at the marked fields.')
+  const customer = page.getByRole('group', { name: 'Customer' })
+  const parts = page.getByRole('group', { name: 'Parts' })
+  await expect(customer.getByLabel('Number')).toHaveAccessibleDescription('This has to be filled in.')
+  await expect(parts.getByLabel('Name')).toHaveAccessibleDescription('This has to be filled in.')
+
+  // each value is wrong in another way
+  await page.getByLabel('order').fill('A-17')
+  await page.getByLabel('pieces').fill('two')
+  await page.getByLabel('What the customer gets back').fill('0.50')
+  await customer.getByLabel('Number').fill('c-1')
+  await customer.getByLabel('Email').fill('ada')
+  await parts.getByLabel('Name').fill('a name that is longer than it may be')
+  await parts.getByRole('button', { name: 'Add one to “Parts”' }).click()
+  const second = page.getByRole('group', { name: 'Part 2' })
+  await expect(second.getByLabel('Name')).toBeFocused()
+  await second.getByLabel('Name').fill('lid')
+  await startButton(page).click()
+  await expect(page.getByLabel('pieces')).toBeFocused()
+  await expect(page.getByLabel('pieces')).toHaveAccessibleDescription('This is not of the right kind, such as a whole number.')
+  await expect(page.getByLabel('What the customer gets back')).toHaveAccessibleDescription(/The least here is 1.00\.$/)
+  await expect(customer.getByLabel('Email')).toHaveAccessibleDescription('This does not fit here. Check how it is written.')
+  await expect(page.getByRole('group', { name: 'Part 1' }).getByLabel('Name')).toHaveAccessibleDescription('This is too much: 20 at most.')
+  await expect(second.getByLabel('Name')).toHaveAccessibleDescription('')
+  await expectAccessible(page)
+  // the wrong part goes, and the other one keeps its values under its new number
+  await page.getByRole('button', { name: 'Take out “Part 1”' }).click()
+  await expect(parts.getByRole('button', { name: 'Add one to “Parts”' })).toBeFocused()
+  await expect(second).toHaveCount(0)
+  await expect(parts.getByLabel('Name')).toHaveValue('lid')
+  await expect(parts.getByLabel('Name')).toHaveAccessibleDescription('')
+  await expect(customer.getByLabel('Email')).toHaveAccessibleDescription('This does not fit here. Check how it is written.')
+
+  // a number that two people read in two ways is not even sent
+  await page.getByLabel('pieces').fill('2')
+  await page.getByLabel('What the customer gets back').fill('1.250')
+  await startButton(page).click()
+  await expect(page.getByLabel('What the customer gets back')).toHaveAccessibleDescription(/This can be read in two ways\./)
+  expect(await runsOf(page, bench, 'cellar')).toEqual([])
+
+  await parts.getByRole('radio', { name: 'No' }).check()
+  await page.getByRole('button', { name: 'Add one to “Words”' }).click()
+  await expect(page.getByRole('textbox', { name: 'Word 1' })).toBeFocused()
+  await page.getByRole('textbox', { name: 'Word 1' }).fill('urgent')
+  await page.getByLabel('What the customer gets back').fill('1250,50')
+  await page.getByLabel('Day').fill('2026-12-24')
+  await page.getByRole('radio', { name: 'late' }).check()
+  await customer.getByLabel('Email').fill('')
+  await startButton(page).dblclick()
+  await expect(page).toHaveURL(/\/areas\/cellar\/runs\/[0-9a-f-]{36}$/)
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('A-17')
+  expect((await runsOf(page, bench, 'cellar')).map(({ caseKey }) => caseKey)).toEqual(['A-17'])
+  const run = page.url().split('/').at(-1)!
+  const { events } = await (await page.request.get(`${bench.address}/api/v1/areas/cellar/runs/${run}/events`)).json()
+  expect(events[0].event.input).toEqual({ order: 'A-17', pieces: 2, refund: '1250.50', day: '2026-12-24', reason: 'late', customer: { id: 'c-1' }, parts: [{ name: 'lid', isBack: false }], words: ['urgent'] })
+})
+
+test('a case that has a run gets no second one, and what the area hides is not its name', async ({ context, bench }) => {
+  await bench.tell('starts', { area: 'attic', triggers: TRIGGERS })
+  const page = await open(bench, context, 'attic', 'builder')
+  await page.getByRole('link', { name: 'Start “Taken back at the desk”' }).click()
+  await settled(page)
+  await page.getByLabel('order').fill('4111 1111 1111 1111')
+  await startButton(page).click()
+  await expect(page.getByRole('alert')).toContainText('Nothing was started. The name of the case would show something that the rules of this area hide')
+  await page.getByLabel('order').fill('B-1')
+  await startButton(page).click()
+  await expect(page).toHaveURL(/\/runs\//)
+  const first = page.url()
+
+  await page.goto(`${bench.address}/areas/attic/starts/orders.returns.desk`)
+  await settled(page)
+  await page.getByLabel('order').fill('B-1')
+  await page.getByLabel('note').fill('Another word')
+  await startButton(page).click()
+  await expect(page.getByRole('alert')).toContainText('This case has a run already, so nothing new was started.')
+  await expectAccessible(page)
+  // what was said about the case before goes with the next press
+  await page.getByLabel('order').fill('4111 1111 1111 1111')
+  await startButton(page).click()
+  await expect(page.getByRole('alert')).toHaveText(/^Nothing was started\. The name of the case would show something/)
+  await expect(page.getByRole('link', { name: 'Look at the run' })).toHaveCount(0)
+  await page.getByLabel('order').fill('B-1')
+  await startButton(page).click()
+  await page.getByRole('link', { name: 'Look at the run' }).click()
+  await expect(page).toHaveURL(first)
+  expect((await runsOf(page, bench, 'attic')).map(({ caseKey }) => caseKey)).toEqual(['B-1'])
+
+  // a field that may stay empty, and that gives the case its name
+  await bench.tell('starts', { area: 'attic', triggers: TRIGGERS, key: '${input.note}', testInput: { order: 'A-1', note: 'x' } })
+  await page.goto(`${bench.address}/areas/attic/starts/orders.returns.desk`)
+  await settled(page)
+  await page.getByLabel('order').fill('B-2')
+  await startButton(page).click()
+  await expect(page.getByRole('alert')).toContainText('Nothing was started. The case gets its name from the marked field.')
+  await expect(page.getByLabel('note')).toBeFocused()
+})
+
+test('after an answer that got lost, the button can be pressed again, and one run is there', async ({ context, bench }) => {
+  // every start is a case of its own: only the name of the request protects against a second run
+  await bench.tell('starts', { area: 'porch', triggers: TRIGGERS, key: '${run.id}' })
+  const page = await open(bench, context, 'porch')
+  await page.goto(`${bench.address}/areas/porch/starts/orders.returns.desk`)
+  await settled(page)
+  await page.getByLabel('order').fill('C-1')
+  await page.route('**/workflows/returns/runs', async (route) => {
+    await route.fetch()
+    await route.abort()
+  })
+  await startButton(page).click()
+  await expect(page.getByRole('alert')).toContainText('No answer came, so it is not known whether the run was started. Press the button again')
+  await expect(page.getByLabel('order')).toHaveValue('C-1')
+  await page.unroute('**/workflows/returns/runs')
+  await startButton(page).click()
+  await page.getByRole('link', { name: 'Look at the run' }).click()
+  await expect(page).toHaveURL(/\/areas\/porch\/runs\//)
+  expect(await runsOf(page, bench, 'porch')).toHaveLength(1)
+})
+
+test('what a check of the area refuses, and what is too large, is said below the form', async ({ context, bench }) => {
+  await bench.tell('starts', { area: 'barn', triggers: TRIGGERS })
+  const page = await open(bench, context, 'barn')
+  await page.goto(`${bench.address}/areas/barn/starts/orders.returns.desk`)
+  await settled(page)
+  await page.getByLabel('order').fill('E-1')
+  const answers = async (status: number, error: object) => {
+    await page.route('**/workflows/returns/runs', (route) => route.fulfill({ status, json: { error: { message: 'No.', ...error } } }), { times: 1 })
+    await startButton(page).click()
+  }
+  await answers(400, { code: 'bad_request', reason: 'content_refused', message: 'The check "threats" does not let this input in: <b>Call the police</b>' })
+  await expect(page.getByRole('alert')).toContainText('Nothing was started. The rules of this area do not let this input in.')
+  await expect(page.getByRole('alert')).toContainText('The check "threats" does not let this input in: <b>Call the police</b>')
+  await answers(413, { code: 'too_large' })
+  await expect(page.getByRole('alert')).toHaveText('Nothing was started. This is more than one start can take.')
+  await answers(409, { code: 'conflict', reason: 'release_revoked' })
+  await expect(page.getByRole('alert')).toContainText('The active release cannot be used any more. An operator has to look at it.')
+  // what the page has no words of its own for has the general ones
+  await answers(409, { code: 'conflict', reason: 'something_new', requestId: 'r-77' })
+  await expect(page.getByText('r-77')).toBeVisible()
+  await expect(page.getByLabel('order')).toHaveValue('E-1')
+})
+
+test('when another release became active meanwhile, the page says so and shows its fields', async ({ context, bench }) => {
+  await bench.tell('starts', { area: 'yard', triggers: TRIGGERS })
+  const page = await open(bench, context, 'yard')
+  await page.goto(`${bench.address}/areas/yard/starts/orders.returns.desk`)
+  await settled(page)
+  await page.getByLabel('order').fill('D-1')
+  await bench.tell('starts', { area: 'yard', triggers: TRIGGERS, more: '    shop: { type: string, title: Which shop }\n', needs: 'order, shop', testInput: { order: 'A-1', shop: 'North' } })
+  await startButton(page).click()
+  await expect(page.getByRole('alert')).toContainText('Nothing was started. The workflow has changed since this page came.')
+  await expect(page.getByLabel('Which shop')).toBeVisible()
+  await expect(page.getByLabel('order')).toHaveValue('D-1')
+  await page.getByLabel('Which shop').fill('North')
+  await startButton(page).click()
+  await expect(page).toHaveURL(/\/areas\/yard\/runs\//)
+
+  // and one that nobody starts by hand any more
+  await page.goto(`${bench.address}/areas/yard/starts/orders.returns.desk`)
+  await settled(page)
+  await page.getByLabel('order').fill('D-2')
+  await bench.tell('starts', { area: 'yard', triggers: '- { id: from-shop, kind: api }' })
+  await startButton(page).click()
+  await expect(page.getByRole('alert')).toContainText('Nothing was started. The active release does not have this start any more.')
+  await expect(page.getByLabel('order')).toHaveValue('D-2')
+  await page.getByRole('link', { name: 'All starts of this area' }).click()
+  await expect(page.getByRole('heading', { name: 'Starts' })).toBeFocused()
+  await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(1)
+  await expect(page.getByRole('main').getByRole('listitem').getByRole('link')).toHaveCount(0)
+})
+
+test('nobody but an operator and a builder gets the button, and only for what a person starts', async ({ browser, bench }) => {
+  await bench.tell('starts', { area: 'barn', triggers: TRIGGERS })
+  for (const role of ['auditor', 'approver', 'administrator']) {
+    const context = await browser.newContext({ locale: 'en-US' })
+    const page = await open(bench, context, 'barn', role)
+    await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(2)
+    await expect(page.getByRole('main').getByRole('link')).toHaveCount(0)
+    await page.goto(`${bench.address}/areas/barn/starts/orders.returns.desk`)
+    await expect(page.getByRole('alert')).toContainText('Your role does not allow this.')
+    await expect(startButton(page)).toHaveCount(0)
+    await expect(page.getByRole('link', { name: 'All starts of this area' })).toBeVisible()
+    await context.close()
+  }
+  const context = await browser.newContext({ locale: 'en-US' })
+  const page = await open(bench, context, 'barn')
+  await expect(page.getByRole('main').getByRole('link')).toHaveCount(1)
+  await page.goto(`${bench.address}/areas/barn/starts/orders.returns.from-shop`)
+  await expect(page.getByRole('main')).toContainText('No person starts this.')
+  await expect(startButton(page)).toHaveCount(0)
+  await context.close()
+})
+
+test('in German, on a phone, in the dark: nothing is wider than the page, and all of it can be read', async ({ browser, bench }) => {
+  await bench.tell('starts', { area: 'services', ...FULL, triggers: `- { id: desk, kind: manual, title: ${'Rückgabeannahme'.repeat(5)} }` })
+  const context = await browser.newContext({ locale: 'de-DE', viewport: { width: 320, height: 640 }, colorScheme: 'dark', hasTouch: true })
+  const page = await open(bench, context, 'services')
+  await page.getByRole('link', { name: /starten$/ }).click()
+  await expect(page.getByRole('heading', { name: 'Starten: Take back an order' })).toBeVisible()
+  await settled(page)
+  const add = page.getByRole('button', { name: 'Zu „Parts“ hinzufügen' })
+  await add.click()
+  await add.click()
+  // the workflow takes three at most
+  await expect(add).toBeDisabled()
+  await page.getByRole('button', { name: 'Lauf starten' }).click()
+  await expect(page.getByText('Das muss ausgefüllt sein.')).toHaveCount(5)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+  await expectAccessible(page)
+  await context.close()
+})

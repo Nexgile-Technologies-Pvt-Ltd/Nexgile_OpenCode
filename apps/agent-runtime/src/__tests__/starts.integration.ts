@@ -49,7 +49,7 @@ test('a program starts runs with its key, and can send a request again', async (
 
 test('what is refused says why, and names each field', async () => {
   expect(await start(shop, { pieces: 'two' })).toMatchObject({
-    status: 400, body: { error: { code: 'bad_request', reason: 'input_wrong', fields: [{ field: 'order', message: 'The field "order" is missing.' }, { field: 'pieces', message: 'Here has to be a whole number, not a text.' }] } },
+    status: 400, body: { error: { code: 'bad_request', reason: 'input_wrong', fields: [{ field: 'order', message: 'The field "order" is missing.', code: 'missing' }, { field: 'pieces', code: 'wrong_kind', message: 'Here has to be a whole number, not a text.' }] } },
   })
   expect(await start(shop, { order: ' ' })).toMatchObject({ status: 400, body: { error: { reason: 'no_case_key' } } })
   expect(await call(program, shop, 'POST', '/api/v1/areas/finance/workflows/nothing/runs', { input: {} })).toMatchObject({ status: 404, body: { error: { reason: 'no_such_workflow' } } })
@@ -124,4 +124,15 @@ test('a run that a person cancels in the line never begins', async () => {
   await until('the third run begins', async () => (await run(third)).state === 'waiting')
   expect(await run(second)).toMatchObject({ state: 'canceled', events: 1 })
   expect(await program.runtime.engine.status(second)).toBeNull()
+})
+
+test('the form of a start: what its workflow wants to know, for whoever may start it', async () => {
+  const form = (caller: TestCaller, id = 'orders.returns.by-hand') => call(program, caller, 'GET', `/api/v1/areas/finance/starts/${id}/form`)
+  const { status, body } = await form(mia)
+  expect([status, body]).toEqual([200, {
+    id: 'orders.returns.by-hand', kind: 'manual', title: null, package: 'orders', packageTitle: 'Orders', workflow: 'returns', workflowTitle: 'Take back an order', description: null,
+    input: { type: 'object', properties: { order: { type: 'string', maxLength: 2000 }, pieces: { type: 'integer', minimum: 1 }, note: { type: 'string', maxLength: 100000 } }, required: ['order'] },
+  }])
+  expect(await form(mia, 'orders.returns.nothing')).toMatchObject({ status: 404, body: { error: { reason: 'no_such_workflow' } } })
+  for (const role of ['approver', 'auditor', 'administrator']) expect((await form(await addPerson(program, role, { finance: [role] }))).status).toBe(403)
 })

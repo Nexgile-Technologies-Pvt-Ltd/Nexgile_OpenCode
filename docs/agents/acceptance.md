@@ -30,24 +30,26 @@ Customers send goods back and write a letter. Two helpers look into the warehous
 | --- | --- | --- | --- |
 | 1 | Mia, engineer | drafts the map from the tables of the warehouse | 0.8 |
 | 2 | Mia | reads and approves three objects and two links at her terminal | 0.8 |
-| 3 | Mia | takes the types into the package, and the compiler agrees | 4.8 |
-| 4 | Mia | checks and signs the release | 1.5 |
-| 5 | Olivia, administrator | trusts Mia's key and starts the Runtime | 1.6 |
-| 6 | Adam, operator | installs the release from the command line and activates it in the Console | 0.8 |
-| 7 | Mia | starts the worker with the company's function | 0.4 |
-| 8 | The agents | book one refund and refuse another, without a person | 1.0 |
-| 9 | The agents | ask a person about three others | 1.1 |
-| 10 | Olivia, finance lead | approves a refund above 100 euros on her phone | 1.4 |
-| 11 | Olivia | answers the questions about two returns | 2.2 |
-| 12 | Ledgerly | takes a refund, loses its answer and goes silent | 0.5 |
-| 13 | The Runtime | looks for the refund as long as an answer may come late, and says that it does not know | 42.2 |
-| 14 | Adam | looks into Ledgerly himself, and says what he saw | 1.2 |
-| 15 | Adam | lets the run go on, and nothing is booked again | 0.3 |
-| 16 | A clerk, made with another kit | gets its tools and no others, and cannot pay back a return a second time | 0.2 |
-| 17 | The clerk | asks for a refund above 100 euros and has to wait | 0.3 |
+| 3 | Mia | takes the types into the package, and the compiler agrees | 4.2 |
+| 4 | Mia | checks and signs the release | 1.4 |
+| 5 | Olivia, administrator | trusts Mia's key and starts the Runtime | 1.8 |
+| 6 | Adam, operator | installs the release from the command line and activates it in the Console | 1.9 |
+| 7 | Mia | starts the worker with the company's function | 1.5 |
+| 8 | The agents | book one refund and refuse another, without a person | 3.0 |
+| 9 | The agents | ask a person about three others | 4.0 |
+| 10 | Olivia, finance lead | approves a refund above 100 euros on her phone | 1.9 |
+| 11 | Olivia | answers the questions about two returns | 2.3 |
+| 12 | Ledgerly | takes a refund, loses its answer and goes silent | 1.7 |
+| 13 | The Runtime | looks for the refund as long as an answer may come late, and says that it does not know | 42.4 |
+| 14 | Adam | looks into Ledgerly himself, and says what he saw | 1.3 |
+| 15 | Adam | lets the run go on, and nothing is booked again | 1.1 |
+| 16 | A clerk, made with another kit | gets its tools and no others, and cannot pay back a return a second time | 0.3 |
+| 17 | The clerk | asks for a refund above 100 euros and has to wait | 0.4 |
 | 18 | Olivia | cannot agree, because she made the key of the clerk | 0.1 |
-| 19 | Eddie, finance lead | agrees, and the clerk hears that it is booked | 1.5 |
-| 20 | Victor, auditor | reads who decided, and checks the record | 0.5 |
+| 19 | Eddie, finance lead | agrees, and the clerk hears that it is booked | 1.6 |
+| 20 | Victor, auditor | reads who decided, and checks the record | 0.6 |
+
+Mia starts the cases of steps 8, 9 and 12 in the Console, with the form that the page makes from the input ([Starts](console.md#starts)). Olivia makes the access keys of the build server, the worker and the clerk on the page "People and keys" ([People and keys](console.md#people-and-keys)).
 
 The seconds are those of the program that plays the people, on one Linux machine with 4 processors, in Chromium. A person needs longer: they read. In step 13 nobody waits at a screen: the package allows 30 seconds for a late answer.
 

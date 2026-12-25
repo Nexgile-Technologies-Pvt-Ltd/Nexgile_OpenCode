@@ -45,6 +45,8 @@ const BOOKING_AREAS = ['north', 'south', 'east', 'west', 'harbour', 'airport', '
 BOOKING_AREAS.push('gate', 'ferry')
 // and those of the access keys (#1485)
 BOOKING_AREAS.push('dock', 'pier', 'tower')
+// and those of the starts by hand (#1485)
+BOOKING_AREAS.push('cellar', 'attic', 'porch', 'yard', 'barn')
 const bookingArea = (id: string): string =>
   `  ${id}:\n    name: ${id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n    connections:\n      ledgerly: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n    roles:\n      administrator: { people: [admin@acme.test] }\n`
 
@@ -238,9 +240,10 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   async changedTool(options) {
     await changedTool(program!, options)
   },
-  /** A release whose workflow `returns` has these starts, with so many runs that a person has started. `heldSince`: since when a stop of the area holds its schedule. */
-  async starts({ area = 'finance', triggers, runs = 0, heldSince }) {
-    await activate(program!, workflow({ triggers }), area)
+  /** A release whose workflow `returns` has these starts, with so many runs that a person has started. `heldSince`: since when a stop of the area holds its schedule. `testInput`: that of the test of its package, when it needs more than an order. The rest: `workflow` of triggers/testing. */
+  async starts({ area = 'finance', triggers, runs = 0, heldSince, testInput, ...more }) {
+    const test: Record<string, string> = testInput ? { 'tests/comes-back.yaml': `id: comes-back\ntitle: An order comes back\nworkflow: returns\ninput: ${JSON.stringify(testInput)}\nmust: true\nexpect: { result: taken }\n` } : {}
+    await activate(program!, { ...workflow({ triggers, ...more }), ...test }, area)
     for (let number = 1; number <= runs; number++) await program!.runtime.starts.start({ areaId: area, workflow: 'returns', input: { order: `S-${Bun.randomUUIDv7()}` }, by: { kind: 'person', id: 'person-1' } })
     if (!heldSince) return
     await program!.runtime.switches.set(area, { covers: 'area', id: null, form: 'pause', reason: 'For a test' }, { kind: 'person', id: 'person-1' })

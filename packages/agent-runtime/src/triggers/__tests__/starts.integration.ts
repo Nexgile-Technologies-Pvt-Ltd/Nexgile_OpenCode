@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { DEFAULT_CONTENT_POLICY } from '../../content-checks/index.ts'
 import { StoredFacts } from '../../gateway/facts.ts'
 import { deletePersonalData } from '../../record/index.ts'
+import type { JsonObject } from '../../contracts/index.ts'
 import { getCase, listTriggers, sha256 } from '../../store/index.ts'
 import type { StartResult } from '../index.ts'
 import { StartsWorld, type TestArea, workflow } from './world.ts'
@@ -95,19 +96,59 @@ describe('a start', () => {
   })
 })
 
+describe('the form of a start', () => {
+  test('has the titles and the input of the workflow, as the active release says', async () => {
+    await area.activate(workflow({ triggers: '- { id: by-hand, kind: manual, title: Taken back at the desk }\n  - { id: from-shop, kind: api }' }))
+    const form = await area.program.starts.form(area.id, 'orders.returns.by-hand')
+    expect(form).toEqual({
+      id: 'orders.returns.by-hand', kind: 'manual', title: 'Taken back at the desk', package: 'orders', packageTitle: 'Orders', workflow: 'returns', workflowTitle: 'Take back an order', description: null,
+      input: { type: 'object', properties: { order: { type: 'string', maxLength: 2000 }, pieces: { type: 'integer', minimum: 1 }, note: { type: 'string', maxLength: 100000 } }, required: ['order'] },
+    })
+    expect(await area.program.starts.form(area.id, 'orders.returns.from-shop')).toMatchObject({ kind: 'api', title: null })
+    await area.activate(workflow({ more: '    color: { type: string }\n' }))
+    expect(await area.program.starts.form(area.id, 'orders.returns.by-hand')).toMatchObject({ title: null, input: { properties: { color: { type: 'string' } } } })
+  })
+
+  test('is not there without an active release, for another area and for a start that nobody has written', async () => {
+    const gone = { kind: 'refused', reason: 'no_such_workflow' }
+    const form = (id = 'orders.returns.by-hand', areaId = area.id) => area.program.starts.form(areaId, id)
+    expect(await form()).toMatchObject(gone)
+    const releaseId = await area.activate()
+    expect(await form()).toMatchObject({ id: 'orders.returns.by-hand' })
+    const other = await world.area()
+    expect(await form(undefined, other.id)).toMatchObject(gone)
+    for (const id of ['orders.returns', 'orders.returns.by-hand.', '', "'; drop table runs; --"]) expect(await form(id)).toMatchObject(gone)
+    await area.retire(releaseId)
+    expect(await form()).toMatchObject(gone)
+    // a person who only looks is no trouble for the operators
+    expect(await area.troubles()).toEqual([])
+  })
+})
+
 describe('the input', () => {
   test('that does not fit is refused with each field, and an operator sees it without a value', async () => {
     await area.activate()
     const result = await area.start({ pieces: 0, 'Ada Example': 'x' })
     expect(result).toEqual({
       kind: 'refused', reason: 'input_wrong', message: 'The input does not fit the workflow "returns".',
-      fields: [{ field: 'order', message: 'The field "order" is missing.' }, { field: 'pieces', message: 'This is less than 1.' }, { field: 'Ada Example', message: 'There is no field "Ada Example" here.' }],
+      fields: [
+        { field: 'order', message: 'The field "order" is missing.', code: 'missing' }, { field: 'pieces', message: 'This is less than 1.', code: 'too_small' },
+        { field: 'Ada Example', message: 'There is no field "Ada Example" here.', code: 'unknown_field' },
+      ],
     })
     for (const input of [[], null, 'x', 7, undefined]) expect(reasonOf(await area.start(input))).toBe('input_wrong')
     const troubles = await area.troubles()
     expect(troubles.map(({ code, about, times }) => ({ code, about, times }))).toEqual([{ code: 'start.refused', about: { trigger: 'orders.returns.from-shop', reason: 'input_wrong' }, times: 6 }])
     expect(JSON.stringify(troubles)).not.toContain('Ada')
     expect([await area.runs(), await rowsOf('cases'), await rowsOf('starts')]).toEqual([0, 0, 0])
+  })
+
+  test('with a value that the area hides, and that the workflow cannot take as a sign, says that at the field', async () => {
+    await area.activate(workflow({ more: '    mail: { type: string, format: email }\n' }))
+    area.policy = { ...DEFAULT_CONTENT_POLICY, places: { ...DEFAULT_CONTENT_POLICY.places, input: { ...DEFAULT_CONTENT_POLICY.places.input, email: 'hide' } } }
+    expect(await area.start({ order: 'A-1', mail: 'ada@acme.test' }, MIA)).toMatchObject({ reason: 'input_wrong', fields: [{ field: 'mail', code: 'hidden' }] })
+    expect(await area.start({ order: 'A-1', mail: 'ada' }, MIA)).toMatchObject({ reason: 'input_wrong', fields: [{ field: 'mail', code: 'not_possible' }] })
+    expect([await area.runs(), await rowsOf('hidden_values')]).toEqual([0, 0])
   })
 
   test('of a person who made a mistake is no problem of the operators', async () => {
@@ -215,6 +256,26 @@ describe('the key of the case', () => {
     await area.activate(workflow({ key: '${run.caseId}' }))
     expect(reasonOf(await area.start({ order: 'A-1' }))).toBe('no_case_key')
     expect(await area.runs()).toBe(0)
+  })
+
+  test('names the fields that it is made of and that are empty, so that a person sees where to write', async () => {
+    const emptyOf = async (input: JsonObject) => {
+      const result = await area.start(input, MIA)
+      return result.kind === 'refused' ? [result.reason, ...(result.fields ?? []).map(({ field, code }) => `${field} ${code}`)] : result.kind
+    }
+    await area.activate(workflow({ key: '${input.note}' }))
+    expect(await emptyOf({ order: 'A-1' })).toEqual(['no_case_key', 'note missing'])
+    expect(await emptyOf({ order: 'A-1', note: ' ' })).toEqual(['no_case_key', 'note missing'])
+    await area.activate(workflow({ key: 'lower(${input.customer.id})', more: '    customer: { type: object, properties: { id: { type: string } } }\n' }))
+    expect(await emptyOf({ order: 'A-1' })).toEqual(['no_case_key', 'customer.id missing'])
+    expect(await emptyOf({ order: 'A-1', customer: {} })).toEqual(['no_case_key', 'customer.id missing'])
+    // of several fields, only those that are empty
+    await area.activate(workflow({ key: 'max(${input.pieces}, ${input.box.size})', more: '    box: { type: object, properties: { size: { type: integer } } }\n' }))
+    expect(await emptyOf({ order: 'A-1', pieces: 2 })).toEqual(['no_case_key', 'box.size missing'])
+    expect(await emptyOf({ order: 'A-1', box: { size: 3 } })).toEqual(['no_case_key', 'pieces missing'])
+    // nothing of the input is in it, so no field can repair it
+    await area.activate(workflow({ key: '${run.caseId}' }))
+    expect(await emptyOf({ order: 'A-1' })).toEqual(['no_case_key'])
   })
 
   test('can be a number, and a text of any length and with any sign', async () => {

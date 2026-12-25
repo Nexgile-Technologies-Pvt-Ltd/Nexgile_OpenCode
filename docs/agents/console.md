@@ -171,6 +171,16 @@ When a system did not say whether an action happened, and the Runtime cannot ask
 
 The page **Starts** (`areas/<area>/starts`) lists what starts runs in the area, for each workflow of the active releases: people, programs, the events of other systems with their address, and schedules with their next and their last time, in the zone of the schedule. It says how many runs wait in the line of a start and since when, when a stop holds a schedule, and when the settings name no secret for a start, so that all of its events are refused. [starts.md](starts.md) explains each of them.
 
+**Start a run by hand.** Operators and builders have the button **Start** at each start that is for a person. The page (`starts/<package>.<workflow>.<start>`) is a form of the `input` of the workflow, with the titles and descriptions of its file: groups of fields, and lists to which rows are added. An empty field is left out. What does not fit is said at its field, also in a group and in a row, and nothing is started then. Afterwards the page leads to the run.
+
+- When the case has a run already, nothing new is started, and the page has the way to that run.
+- When no answer came, the button can be pressed again: the same values start no second run, also when each start is a case of its own.
+- When another release became active meanwhile, the page says so and shows the new fields. What was written stays.
+- A field of the format `file` is a text here, because the start of a run takes no files.
+- The run acts as the agents do, and not in the name of the person. `inMyName` is only in the [API](starts.md#a-person-or-a-program-over-the-api).
+
+The code is `src/starts`. The field itself (`src/ui/FormField.tsx`) is that of a question in the inbox.
+
 ## Changed tools
 
 The page **Changed tools** (`areas/<area>/tools`) lists the tools of MCP servers that are not the approved ones any more, with the read or the action that waits for them ([mcp.md](mcp.md#when-a-tool-changes)). One of them (`tools/<package>/<kind>/<entry>`) shows the old and the new name, description and schemas side by side, with the changed words marked. Signs that a server can hide in a text are written out, such as `[U+202E]`. Only the owner of the entry gets the button to confirm. When the tool changes while somebody reads, the text on the page stays as it is, and the confirmation is refused, because it is for the text that was read.
