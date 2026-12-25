@@ -3,10 +3,12 @@
  * program that is killed in the middle. It keeps the scenarios A1 to A3 alive between two load runs, which take long.
  */
 import { afterAll, describe, expect, it } from 'bun:test'
+import { tryRate } from './capacity.ts'
 import { compare, wrong } from './compare.ts'
 import { Approver, giveCases, untilQuiet } from './drive.ts'
 import { Installation } from './installation.ts'
 import { databaseBytes, finishedCases, gatewayCalls, gatewayTimes, toldCases } from './measure.ts'
+import { compared, speedBetween } from './scenario.ts'
 
 const MINUTE = 60_000
 let installation: Installation | null = null
@@ -36,6 +38,23 @@ describe('the load installation', () => {
     // and another workflow has its own numbers
     expect((await finishedCases(installation.owner, 'refund', from, now)).count).toBe(0)
     expect(await databaseBytes(installation.owner)).toBeGreaterThan(1_000_000)
+  }, 2 * MINUTE)
+
+  it('whole cases of 8 steps: the time of the gateway is told, and the search for the highest rate takes a step', async () => {
+    const all = installation!
+    const from = new Date()
+    const approver = new Approver(all, 0)
+    const step = await tryRate(all, 5, 6, 'r-')
+    await approver.stop()
+    expect(step).toMatchObject({ ratePerSecond: 5, notTaken: 0 })
+    expect(step.gatewayP95Ms).toBeGreaterThan(0)
+    const { gateway, caseSeconds } = await speedBetween(all, from, new Date())
+    expect(gateway.p95!).toBeGreaterThanOrEqual(gateway.p50!)
+    // three calls of a model with 20 ms each are in it
+    expect(caseSeconds.p50!).toBeGreaterThan(0.06)
+    const { result, repeated } = await compared(all, null)
+    expect(result).toMatchObject({ cases: 90, right: 90, examples: [] })
+    expect(repeated).toBe(0)
   }, 2 * MINUTE)
 
   it('a program that is killed in the middle loses nothing: the other one ends its cases', async () => {
