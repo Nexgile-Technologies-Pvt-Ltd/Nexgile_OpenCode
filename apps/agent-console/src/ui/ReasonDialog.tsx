@@ -60,14 +60,20 @@ function Asking({ look, title, confirm, reasonLabel, children, send, failed, has
   const [isSending, setSending] = useState(false)
   const [failure, setFailure] = useState<Failure | null>(null)
   const isBusy = useRef(false)
+  const isClosed = useRef(false)
 
+  const toHeading = (): void => document.querySelector<HTMLElement>('main h1')?.focus()
   useEffect(() => {
     dialog.current?.showModal()
     field.current?.focus()
+    return () => {
+      // the page took the button away while the dialog was open, because what it does was done already
+      if (goesAway && !isClosed.current) toHeading()
+    }
   }, [])
   const done = (): void => {
     dialog.current?.close()
-    if (goesAway) document.querySelector<HTMLElement>('main h1')?.focus()
+    if (goesAway) toHeading()
     onDone()
   }
   const isThere = failure !== null && failure.error === null && (hasArrived?.(failure) ?? false)
@@ -94,7 +100,7 @@ function Asking({ look, title, confirm, reasonLabel, children, send, failed, has
     }
   }
   return (
-    <dialog ref={dialog} aria-labelledby={`${id}-title`} onClose={close} className="m-auto w-full max-w-xl rounded-xl bg-floating p-6 text-foreground shadow-elev-3">
+    <dialog ref={dialog} aria-labelledby={`${id}-title`} onClose={() => ((isClosed.current = true), close())} className="m-auto w-full max-w-xl rounded-xl bg-floating p-6 text-foreground shadow-elev-3">
       <form onSubmit={(event) => void submit(event)} className="space-y-4">
         <h2 id={`${id}-title`} className="text-title break-words">
           {title}

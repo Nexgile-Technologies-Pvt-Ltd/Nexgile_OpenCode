@@ -12,6 +12,7 @@ import { HttpError } from '../http/errors.ts'
 import { Cursor, cursorOf, Id, Search, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
 import type { Runtime } from '../runtime.ts'
+import { goingOn } from '../runs/go-on.ts'
 import { maySeeValues, readerOf } from '../runs/may-see.ts'
 import { othersDataOf } from '../runs/others-data.ts'
 import { namesOfPackage, NO_NAMES, PackageNames } from '../runs/package-names.ts'
@@ -144,6 +145,13 @@ export const runRoutes = [
       children: z.array(z.object({ id: Id, package: z.string(), workflow: z.string(), state: State })),
       /** The code and the step alone: the words can quote what came in, and stand in the events. */
       error: z.object({ code: z.string(), step: z.string().nullable() }).nullable(),
+      /**
+       * The step from which a run that failed can go on, when an operator lets it run again (`runs.retry_step`). Null: it cannot.
+       * `after`: the run that this step has started and that has to be done before.
+       */
+      goesOnFrom: z.object({ step: z.string(), after: z.object({ id: Id, workflow: z.string(), state: State }).nullable() }).nullable(),
+      /** False for a moment after the run has failed, and after its step was let run again: ask again soon. */
+      isSettled: z.boolean(),
       /** How many were written, also when the record is deleted. */
       events: z.int(),
       lastEventAt: Time.nullable(),
@@ -169,6 +177,7 @@ export const runRoutes = [
         parentRunId: run.parentRunId,
         children: facts.children,
         error: run.error && { code: run.error.code, step: run.error.step ?? null },
+        ...(await goingOn(runtime, area, run)),
         events: facts.events,
         lastEventAt: facts.lastEventAt,
         values: facts.valuesDeleted ? ('deleted' as const) : maySeeValues(caller, area) ? ('shown' as const) : ('hidden' as const),

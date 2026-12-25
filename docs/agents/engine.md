@@ -48,6 +48,14 @@ A run keeps the name of its program, such as `workflow@1`. The part after `@` is
 
 Over HTTP, for one area each: `GET /api/v1/areas/{area}/runs/in-trouble`, and `POST /api/v1/areas/{area}/runs/{run}/retry-step` with `{ step, reason }` for a person with the role operator.
 
+`GET /api/v1/areas/{area}/runs/{run}` says from where a run that failed can go on: `goesOnFrom` has the `step` to name, and in `after` the run that this step has started, while that one is not done. Without a step that can run again it is null. `isSettled` is false for a moment after a run has failed and after its step was let run again: ask again soon. The page of the run in the [Console](console.md#trying-a-failed-step-again) has a button for it. A refusal (409) names its `reason`:
+
+| `reason` | Means |
+| --- | --- |
+| `not_failed` | The run did not fail at this step, somebody else was faster, or the engine has forgotten it |
+| `run_inside` | The step reads how the run that it has started ended, and that one is not done. Let that one go on first |
+| `overdue` | The time that the workflow gives a run is over. Start a new one |
+
 | `trouble` | Means | What to do |
 | --- | --- | --- |
 | `program_missing` | No worker has the program of this run | Start the version of the Runtime that has it |

@@ -46,6 +46,21 @@ One run (`runs/<run>`) has four depths, each with an address of its own:
 - **Times** are those of the person's own time zone. When the clocks change during a run, each time says how far it is from UTC.
 - A long run shows its first 200 entries and its last 20, and more on request.
 
+### Trying a failed step again
+
+An operator who opens a run that failed has the button **Try the step again**, with a reason (`src/runs/pages/RunAgain.tsx`). The run goes on from the step at which it failed, and the page says before what that means for this one: the agent begins its task from the start, those who have to approve are asked once more, the budget begins from zero. What was done stays done, so an action that has happened does not happen a second time. Who did it, when and why stands in the story of the run. When the step fails again, it can be tried once more.
+
+There is no button where it would not help, and the page says why:
+
+| The run failed because | What to do |
+| --- | --- |
+| A run that its step had started has failed too | Let that one go on first; the page has the link. Then the button comes by itself |
+| A run that its step had started was ended | Start a new run |
+| The workflow came to an end that says "failed", such as a refusal | Nothing: no step has failed |
+| It failed at a step, and by now the time that the workflow gives a run is over | Start a new run |
+
+Two operators at the same moment: the step runs once more, and the second one reads that somebody was faster.
+
 ### Taking an action back
 
 Below the sentence about an action that its package can [take back](gateway.md#taking-an-action-back) stands the link "Can this be taken back?", for operators and auditors. It opens `runs/<run>/actions/<receipt>` (`src/runs/pages/ActionPage.tsx`):
@@ -102,7 +117,7 @@ The page **Problems** (`areas/<area>/problems`), for the same people, is the one
 | Part | What is in it | What somebody does |
 | --- | --- | --- |
 | Runs that hang | Open runs that nobody works on, with a step that fails and is tried again, or with one that takes more than 10 minutes, and what the system said last | [engine.md](engine.md#for-the-operator) has it for each |
-| Runs that failed in the last 24 hours | The older ones are in the list of the runs | Opens the run |
+| Runs that failed in the last 24 hours | The older ones are in the list of the runs | Opens the run, where an operator can [try its step again](#trying-a-failed-step-again) |
 | Results that nobody knows | How many | [Looks at the business system](#a-result-that-nobody-knows) |
 | Agents | Those that nobody answers for, without access or model, or near a limit | Opens the agent, which says it in full |
 | What the Runtime has noticed | A connection that fails, a key that is refused, a release that was taken back, and all else that the Runtime writes down for operators, in its own English words below a title | Repairs it, and an operator presses **I have seen it**. When it happens again, it is new again. What happened again while somebody read stays |

@@ -38,7 +38,7 @@ const areaText = (id: string, at: number): string =>
   `  ${id}:\n    name: ${at === MORE_AREAS.length - 1 ? 'Kundendienst und Ersatzteilversorgung Donaudampfschifffahrt Süd-Ost' : id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n    roles:\n      administrator: { people: [admin@acme.test] }\n`
 
 /** One for each test about agents, with what `bookings` needs: what one test stops, another would see. */
-const BOOKING_AREAS = ['north', 'south', 'east', 'west', 'harbour', 'airport', 'station', 'market', 'bridge', 'island', 'forest', 'river', 'lake', 'hill', 'coast', 'meadow', 'garden', 'valley', 'desert', 'canal', 'tunnel', 'quarry', 'orchard', 'harvest', 'moor', 'heath']
+const BOOKING_AREAS = ['north', 'south', 'east', 'west', 'harbour', 'airport', 'station', 'market', 'bridge', 'island', 'forest', 'river', 'lake', 'hill', 'coast', 'meadow', 'garden', 'valley', 'desert', 'canal', 'tunnel', 'quarry', 'orchard', 'harvest', 'moor', 'heath', 'grove', 'marsh', 'delta', 'glade', 'reef']
 const bookingArea = (id: string): string =>
   `  ${id}:\n    name: ${id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n    connections:\n      ledgerly: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n    roles:\n      administrator: { people: [admin@acme.test] }\n`
 
@@ -183,11 +183,11 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     business.settle()
   },
   /** Stops the area, or lets it go on. */
-  async stopArea({ isOn, reason = 'For a test' }) {
+  async stopArea({ area = 'finance', isOn, reason = 'For a test' }) {
     const by = { kind: 'person', id: 'person-1' } as const
     const { switches } = program!.runtime
-    if (isOn) await switches.set('finance', { covers: 'area', id: null, form: 'pause', reason }, by)
-    else for (const { stopId } of await switches.list('finance')) await switches.lift('finance', stopId, reason, by)
+    if (isOn) await switches.set(area, { covers: 'area', id: null, form: 'pause', reason }, by)
+    else for (const { stopId } of await switches.list(area)) await switches.lift(area, stopId, reason, by)
   },
   /** What another person does in another tab: `yes` or `no` with a `reason`. */
   async decide({ approval, person, answer, reason = null }) {
@@ -260,15 +260,15 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   },
   /**
    * The package `bookings` of agent-things.ts, active in one of BOOKING_AREAS: `BookingOptions`. `sponsor`: the name of a
-   * person who answers for its agent `refund-booker`, and for its workflow `look` if it has that.
+   * person who answers for its agent `refund-booker`, and for its workflows that look at an invoice.
    */
   async bookings({ area, sponsor, ...options }) {
     const releaseId = await activeBookings(program!, { area, ...options })
     if (sponsor) {
       const { id } = await addPerson(program!, sponsor, { [area]: ['approver'] })
       const until = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10)
-      const identities = [{ kind: 'agent', id: 'refund-booker' }, { kind: 'workflow', id: 'look' }] as const
-      for (const who of identities.slice(0, options.looks ? 2 : 1)) {
+      const workflows = [...(options.looks ? ['look'] : []), ...(options.looksOnce ? ['peek', 'pair'] : [])].map((workflow) => ({ kind: 'workflow' as const, id: workflow }))
+      for (const who of [{ kind: 'agent' as const, id: 'refund-booker' }, ...workflows]) {
         const result = await program!.runtime.identities.put(area, { ...who, package: options.name ?? 'bookings', sponsor: id, until, connections: { ledgerly: 'ledgerly' } }, { kind: 'person', id: 'mia' })
         if (result.kind === 'refused') throw new Error(result.message)
       }
@@ -281,11 +281,11 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     if (asFile) return { base64: Buffer.from(await newRelease({ files })).toString('base64') }
     return { releaseId: await installedRelease(program!, { files }, area) }
   },
-  /** A run in which `refund-booker` books this. `isHeld`: the finance system has done it, and answers after `letAnswer`. `waits`: a stop holds it. */
-  async book({ area, workflow = 'mail', waits, invoiceId = `INV-${crypto.randomUUID().slice(0, 8)}`, amount = '10.00', isHeld }) {
+  /** A run in which `refund-booker` books this. `isHeld`: the finance system has done it, and answers after `letAnswer`. `waits`: a stop holds it. `others`: for the workflow `pair`. */
+  async book({ area, workflow = 'mail', waits, invoiceId = `INV-${crypto.randomUUID().slice(0, 8)}`, amount = '10.00', others, isHeld }) {
     if (isHeld) bookings.holdAnswer = new Promise<void>((resolve) => (letAnswer = resolve))
     const { arrived } = bookings
-    const result = await program!.runtime.starts.start({ areaId: area, workflow, input: { invoiceId, amount }, by: { kind: 'person', id: 'person-1' } })
+    const result = await program!.runtime.starts.start({ areaId: area, workflow, input: { invoiceId, ...(others ? { others } : { amount }) }, by: { kind: 'person', id: 'person-1' } })
     if (result.kind === 'refused') throw new Error(JSON.stringify(result))
     const { runId } = result
     if (isHeld) await until('the refund is at the finance system', () => bookings.arrived > arrived)
@@ -294,6 +294,14 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   },
   async ends({ area, runId }) {
     await hasEnded(area, runId)
+  },
+  /** How many refunds have come in at the finance system. */
+  async arrived() {
+    return { times: bookings.arrived }
+  },
+  /** The time that its workflow gave a run is over. */
+  async isLate({ runId }) {
+    await installation.owner`update runs set deadline_at = now() - interval '1 minute' where id = ${runId}`
   },
   /** What the models of an area cost since this moment, added up from the events of the record one by one. */
   async spentSince({ area, since, until: last = 'infinity' }) {
@@ -324,10 +332,11 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
       })
     }
   },
-  /** From now on the model and the finance system answer the runs about this invoice with this status; without one they work again. */
-  async refuses({ invoiceId, status }) {
-    if (status) bookings.refuses.set(invoiceId, status)
-    else bookings.refuses.delete(invoiceId)
+  /** From now on the model and the finance system answer the runs about this invoice with this status; without one they work again. `isModel`: the model alone. */
+  async refuses({ invoiceId, status, isModel }) {
+    const refuses = isModel ? bookings.modelRefuses : bookings.refuses
+    if (status) refuses.set(invoiceId, status)
+    else refuses.delete(invoiceId)
   },
   /** An entry for the operators, as the Runtime writes them: `{ area, code, about, message }`. */
   async trouble({ area, ...trouble }) {

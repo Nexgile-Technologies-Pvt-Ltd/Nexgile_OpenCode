@@ -121,7 +121,7 @@ export function indexRun(events: readonly RunEventView[], names: RunNames): RunI
         break
       }
       case 'step.retried': {
-        const step = steps.get(event.step)
+        const step = steps.get(stepOfKey(event.step))
         if (step) Object.assign(step, { result: null, isPast: false, endedAt: null, last: null, retries: step.retries + 1 })
         finished = null
         break

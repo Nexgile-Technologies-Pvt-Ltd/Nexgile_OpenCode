@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { HttpError } from '../http/errors.ts'
 import { Id, reason, Time } from '../http/fields.ts'
 import { route } from '../http/routes.ts'
+import { isOverdue, runInside, stepOf } from '../runs/go-on.ts'
 import type { Runtime } from '../runtime.ts'
 import { personOf } from './people.ts'
 
@@ -62,7 +63,7 @@ export const runTroubleRoutes = [
     summary: 'Lets the step at which a run failed run again, and the run go on after it. The name and the reason stand in the record of the run.',
     params: z.object({ area: z.string(), run: Id }),
     body: z.strictObject({
-      /** The key of the step, as the error of the run names it. */
+      /** `goesOnFrom.step` of the run. */
       step: z.string().min(1).max(1000),
       reason: reason('say why the step may run again'),
     }),
@@ -75,10 +76,13 @@ export const runTroubleRoutes = [
       const { step } = body
       // The engine may have forgotten a run of long ago
       const ended = await runtime.engine.result(runId)
-      // A step is several ones for the engine, such as `book` and `book@approval-1`. The page of the run knows the first name only
-      const failed = ended?.status === 'failed' && ended.step?.startsWith(`${step}@`) ? ended.step : step
-      const did = ended === null ? 'not_failed' : await runtime.engine.retryStep({ runId, step: failed, by, reason: body.reason })
-      if (did === 'not_failed') throw new HttpError('conflict', 'The run did not fail at this step, or it goes on already.')
+      const failed = ended?.status === 'failed' && ended.step !== null && [ended.step, stepOf(ended.step)].includes(step) ? ended.step : null
+      const notFailed = () => new HttpError('conflict', 'The run did not fail at this step, or it goes on already.', { reason: 'not_failed' })
+      if (failed === null) throw notFailed()
+      if (isOverdue(run, runtime.clock.now())) throw new HttpError('conflict', 'The time that the workflow gives a run is over. Start a new run.', { reason: 'overdue' })
+      const inside = await runInside(runtime, area, runId, stepOf(failed))
+      if (inside) throw new HttpError('conflict', `The step waits for the run ${inside.id}, which is not done (${inside.state}). That one comes first.`, { reason: 'run_inside' })
+      if ((await runtime.engine.retryStep({ runId, step: failed, by, reason: body.reason })) === 'not_failed') throw notFailed()
       runtime.log.info('step_runs_again', { run: runId, step, by })
     },
   }),

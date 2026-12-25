@@ -34,17 +34,33 @@ steps:
 deadline: 10d
 `
 
-const LOOK = `id: look
-title: Look at an invoice
+const lookingText = (id: string, title: string, input: string, steps: string) => `id: ${id}
+title: ${title}
 time_zone: Europe/Berlin
 case: { key: "\${input.invoiceId}", keep: 30d }
 triggers: [{ id: by-hand, kind: manual }]
-input: { type: object, properties: { invoiceId: { type: string, maxLength: 40 }, amount: { type: string, maxLength: 40 } }, required: [invoiceId] }
+input: { type: object, properties: { invoiceId: { type: string, maxLength: 40 }, ${input} }, required: [invoiceId] }
 steps:
-  - { id: read, title: Read it, kind: read, read: get-invoice, with: { invoiceId: "\${input.invoiceId}" }, retry: { attempts: 10, wait: 2s } }
-  - { id: seen, title: It is seen, kind: end, result: seen }
+${steps}
 deadline: 10d
 `
+
+const LOOK = lookingText('look', 'Look at an invoice', 'amount: { type: string, maxLength: 40 }', `  - { id: read, title: Read it, kind: read, read: get-invoice, with: { invoiceId: "\${input.invoiceId}" }, retry: { attempts: 10, wait: 2s } }
+  - { id: seen, title: It is seen, kind: end, result: seen }`)
+
+/** Workflows that look once and fail then: at an invoice, at one in a run inside beside a list of others, and one that ends as failed without a step that did. */
+const LOOKS_ONCE = {
+  peek: lookingText('peek', 'Look once', 'amount: { type: string, maxLength: 40 }', `  - { id: read, title: Read it once, kind: read, read: get-invoice, with: { invoiceId: "\${input.invoiceId}" } }
+  - { id: seen, title: It is seen, kind: end, result: seen }`),
+  pair: lookingText('pair', 'Look at several', 'others: { type: array, maxItems: 9, items: { type: string, maxLength: 40 } }', `  - id: sides
+    title: Side by side
+    kind: parallel
+    branches:
+      - { id: one, title: The first one, steps: [{ id: inside, title: Look in a run of its own, kind: workflow, workflow: peek, with: { invoiceId: "\${input.invoiceId}" } }] }
+      - { id: rest, title: The others, steps: [{ id: every, title: Each of the others, kind: each, items: "\${input.others}", at_once: 1, max: 9, steps: [{ id: other, title: Read another one, kind: read, read: get-invoice, with: { invoiceId: "\${item}" } }] }] }
+  - { id: seen, title: All are seen, kind: end, result: seen }`),
+  refuse: lookingText('refuse', 'Say no', 'amount: { type: string, maxLength: 40 }', '  - { id: refused, title: Nothing is paid, kind: end, result: refused, state: failed }'),
+}
 
 export interface BookingOptions {
   name?: string
@@ -55,10 +71,12 @@ export interface BookingOptions {
   limit?: string
   /** With the workflow `look`, which reads an invoice and tries it again when that fails. */
   looks?: boolean
+  /** With the workflows `peek`, `pair` and `refuse`. */
+  looksOnce?: boolean
 }
 
 /** The example "refund", from today on, with `refund-booker` and its three workflows. */
-export function bookingFiles({ name = 'bookings', title = 'Bookings', readers = 0, limit, looks = false }: BookingOptions = {}): Map<string, Uint8Array> {
+export function bookingFiles({ name = 'bookings', title = 'Bookings', readers = 0, limit, looks = false, looksOnce = false }: BookingOptions = {}): Map<string, Uint8Array> {
   const files = new Map([...refundFiles()].map(([path, bytes]) => [path, encoder.encode(decoder.decode(bytes).replaceAll('from: 2027-01-01', 'from: 2026-01-01'))]))
   const change = (path: string, how: (text: string) => string) => files.set(path, encoder.encode(how(decoder.decode(files.get(path)))))
   change('agent-package.yaml', (text) => text.replace(/^name: .*$/m, `name: ${name}`).replace(/^title: .*$/m, `title: ${title}`))
@@ -66,11 +84,13 @@ export function bookingFiles({ name = 'bookings', title = 'Bookings', readers = 
   const agents = ['refund-booker', ...Array.from({ length: readers }, (_, index) => `reader-${index + 1}`)]
   for (const id of agents) files.set(`agents/${id}.yaml`, encoder.encode(agentText(id, id === 'refund-booker' ? 'Books refunds' : `Reader number ${id.slice('reader-'.length)}`, id === 'refund-booker')))
   for (const [id, called] of Object.entries(BOOKING_WORKFLOWS)) files.set(`workflows/${id}.yaml`, encoder.encode(workflowText(id, called)))
-  if (looks) files.set('workflows/look.yaml', encoder.encode(LOOK))
+  const looking = { ...(looks && { look: LOOK }), ...(looksOnce && LOOKS_ONCE) }
+  for (const [id, text] of Object.entries(looking)) files.set(`workflows/${id}.yaml`, encoder.encode(text))
   change('policies/refund.cedar', (text) => `${text}
 ${agents.map((id) => `permit (principal == Agent::"${id}", action == Action::"get-invoice", resource);`).join('\n')}
 permit (principal == Agent::"refund-booker", action == Action::"book-refund", resource);
-${looks ? 'permit (principal == Workflow::"look", action == Action::"get-invoice", resource);\n' : ''}`)
+${Object.keys(looking).map((id) => `permit (principal == Workflow::"${id}", action == Action::"get-invoice", resource);`).join('\n')}
+`)
   return files
 }
 
@@ -101,6 +121,8 @@ export interface OutsideOfBookings {
   arrived: number
   /** With which status the model and the finance system answer whoever asks about this invoice. */
   refuses: Map<string, number>
+  /** The same for the model alone. */
+  modelRefuses: Map<string, number>
   stop(): Promise<void>
 }
 
@@ -108,6 +130,7 @@ export interface OutsideOfBookings {
 export function startOutsideOfBookings(): OutsideOfBookings {
   const booked = new Map<string, string>()
   const refuses = new Map<string, number>()
+  const modelRefuses = new Map<string, number>()
   const server = Bun.serve({
     port: 0,
     hostname: '127.0.0.1',
@@ -115,7 +138,7 @@ export function startOutsideOfBookings(): OutsideOfBookings {
       const { pathname, searchParams } = new URL(request.url)
       if (pathname === '/v1/chat/completions') {
         const asked = (await request.json()) as { messages: Array<{ role: string; content: unknown }> }
-        const refused = [...refuses].find(([invoiceId]) => JSON.stringify(asked).includes(invoiceId))
+        const refused = [...refuses, ...modelRefuses].find(([invoiceId]) => JSON.stringify(asked).includes(invoiceId))
         return refused ? Response.json({ error: { message: 'made up' } }, { status: refused[1] }) : modelAnswer(asked)
       }
       if (pathname === '/ledgerly/refunds' && request.method === 'POST') {
@@ -132,7 +155,7 @@ export function startOutsideOfBookings(): OutsideOfBookings {
       return Response.json({ invoiceId, amount: '900.00', status: 'paid' })
     },
   })
-  const outside: OutsideOfBookings = { origin: server.url.origin, booked, holdAnswer: null, arrived: 0, refuses, stop: () => server.stop(true) }
+  const outside: OutsideOfBookings = { origin: server.url.origin, booked, holdAnswer: null, arrived: 0, refuses, modelRefuses, stop: () => server.stop(true) }
   return outside
 }
 

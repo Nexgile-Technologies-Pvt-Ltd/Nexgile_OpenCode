@@ -35,9 +35,11 @@ const NUMBER = /^\d+$/
 const AGAIN = /(?<=.)\/back-(\d+)$/
 
 const ATTEMPT = /(?<=.)\/attempt-\d+$/
+/** `book@approval-1`: for the engine a step is made of several. It names one of them when a person lets it run again. */
+const PART = /(?<=.)@[^/]*$/
 
 /** The key of the step in which something happened: an agent that begins once more does it in the same step. */
-export const stepOfKey = (key: string): string => key.replace(ATTEMPT, '')
+export const stepOfKey = (key: string): string => key.replace(PART, '').replace(ATTEMPT, '')
 
 /** The name that a step has each time that it is done. */
 export const everyTime = (stepKey: string): string => stepKey.replace(AGAIN, '')
@@ -85,6 +87,8 @@ export class Words {
 
   stepTitle(stepKey: string): string {
     const { id } = placeOf(stepKey)
+    // `@output`: what the run does beside its steps
+    if (id.startsWith('@')) return this.t('runs.again.itself')
     return nameIn(this.names.steps, id)?.title ?? nameIn(this.names.agents, id) ?? id
   }
 

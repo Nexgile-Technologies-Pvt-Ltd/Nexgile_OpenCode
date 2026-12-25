@@ -14,6 +14,8 @@ class MadeUpRun {
   state: RunStateName = 'running'
   isAwake = true
   fails: Error | null = null
+  /** While it is not over, an answer is made and stays on its way. */
+  holdAnswer: PromiseWithResolvers<void> | null = null
   readonly follower: RunFollower
   constructor(size = 500, options: { everyMs?: number; restMs?: number } = FAST) {
     this.follower = new RunFollower({
@@ -23,6 +25,7 @@ class MadeUpRun {
         await Promise.resolve()
         if (this.fails) throw this.fails
         const events = this.events.filter(({ number }) => number > after).slice(0, size)
+        await this.holdAnswer?.promise
         return { events, people: Object.fromEntries(events.map(({ number }) => [`p${number}`, `Person ${number}`])), keys: {}, state: this.state, more: events.length === size }
       },
       ...options,
@@ -45,6 +48,30 @@ class MadeUpRun {
 const numbers = ({ events }: Followed) => events.map(({ number }) => number)
 
 describe('following a run', () => {
+  test('that is over is asked for seldom, but soon when somebody has asked while an answer was on its way', async () => {
+    const run = new MadeUpRun()
+    run.write(2)
+    run.state = 'failed'
+    const off = run.follow()
+    await run.until(({ isComplete }) => isComplete)
+    await run.follower.askNow()
+    const { length } = run.asked
+    await Bun.sleep(20)
+    expect(run.asked).toHaveLength(length)
+
+    run.holdAnswer = Promise.withResolvers<void>()
+    const asking = run.follower.askNow()
+    await Bun.sleep(1)
+    // the answer was made before this event
+    run.write()
+    await run.follower.askNow()
+    run.holdAnswer.resolve()
+    await asking
+    expect(numbers(run.follower.get())).toEqual([1, 2])
+    expect(numbers(await run.until(({ events }) => events.length === 3))).toEqual([1, 2, 3])
+    off()
+  })
+
   test('takes a long record page after page, and then the new events only', async () => {
     const run = new MadeUpRun(3)
     run.write(8)

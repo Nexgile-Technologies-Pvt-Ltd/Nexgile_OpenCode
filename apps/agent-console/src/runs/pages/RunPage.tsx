@@ -23,6 +23,7 @@ import { Words } from '../words.ts'
 import { AgentsView } from './AgentsView.tsx'
 import { EventsView } from './EventsView.tsx'
 import { Proof } from './Proof.tsx'
+import { RunAgain, WhyNotAgain } from './RunAgain.tsx'
 import { Cost } from './RunList.tsx'
 import { StateMark } from './StateMark.tsx'
 import { StepsView } from './StepsView.tsx'
@@ -42,15 +43,22 @@ export function RunPage({ area, me, run: id, depth }: Pick<ConsolePageProps, 'ar
   const params = { area: area.id, run: id }
   const stops = useStops(area.id)
   const [isOver, setOver] = useState(false)
+  const [byOthers, setByOthers] = useState(false)
   const known = useAnswer('runs.get', { params }, isOver ? {} : { every: EVERY_MS })
-  const followed = useRunEvents(area.id, id)
+  const [followed, askEvents] = useRunEvents(area.id, id)
   const run = known.data
-  useEffect(() => setOver(run !== undefined && OVER.has(run.state)), [run])
+  // a run that failed goes on when its step runs again, and until then perhaps another run has to be done
+  useEffect(() => setOver(run !== undefined && OVER.has(run.state) && run.isSettled && !run.goesOnFrom?.after), [run])
   const { refresh } = known
   // the events say first that it is over, or that it goes on again
   useEffect(() => {
     if (followed.state !== null) void refresh()
   }, [followed.state])
+  // of a run that is over, new events are asked for seldom
+  const lastEventAt = followed.events.at(-1)?.at
+  useEffect(() => {
+    if (run?.lastEventAt && lastEventAt !== undefined && run.lastEventAt > lastEventAt) void askEvents()
+  }, [run?.lastEventAt])
   const isPrint = depth === 'print'
   const isOpen = run !== undefined && run.endedAt === null
   const names = new Map(run && [[`run:${run.id}`, run.caseKey], [`workflow:${run.workflow}`, run.names.workflows[run.workflow] ?? run.workflow], ['area:null', area.name]])
@@ -65,7 +73,22 @@ export function RunPage({ area, me, run: id, depth }: Pick<ConsolePageProps, 'ar
     <Page
       title={run?.caseKey ?? t('runs.one')}
       known={known}
-      actions={isOpen && !isPrint && maySetStops(area.roles) && <StopButton area={area.id} me={me} targets={targetsOf(texts, run, names)} stops={stops} onStopped={changed} />}
+      actions={
+        !isPrint && (
+          <>
+            {isOpen && maySetStops(area.roles) && <StopButton area={area.id} me={me} targets={targetsOf(texts, run, names)} stops={stops} onStopped={changed} />}
+            <RunAgain
+              area={area}
+              known={known}
+              times={times}
+              onDone={(isByOthers) => {
+                setByOthers(isByOthers)
+                changed()
+              }}
+            />
+          </>
+        )
+      }
     >
       {run && (
         <>
@@ -74,6 +97,7 @@ export function RunPage({ area, me, run: id, depth }: Pick<ConsolePageProps, 'ar
               <StopsThatHold area={area} stops={holding} names={names} onLifted={changed} />
             </section>
           )}
+          <div role="status">{byOthers && <Notice>{t('runs.again.byOthers')}</Notice>}</div>
           <Head area={area.id} run={run} times={times} />
           {isPrint ? <p className="mt-4 text-label text-secondary">{t('runs.printed', { who: me.name, at: momentIn(language, Date.now()) })}</p> : <Depths area={area.id} run={id} depth={depth} />}
           {followed.error ? <ErrorNotice error={followed.error} /> : <Told area={area} run={run} followed={followed} times={times} depth={depth} />}
@@ -90,7 +114,8 @@ function targetsOf(texts: Texts, { id, workflow }: Run, names: ReadonlyMap<strin
   return [target('run', id), target('workflow', workflow), target('area', null)]
 }
 
-function useRunEvents(area: string, run: string): Followed {
+/** With a function that asks for new ones at once. */
+function useRunEvents(area: string, run: string): [Followed, () => Promise<void>] {
   const { client, connection } = useConsole()
   const follower = useMemo(
     () =>
@@ -109,7 +134,7 @@ function useRunEvents(area: string, run: string): Followed {
       off()
     }
   }, [follower, connection])
-  return useSyncExternalStore(follower.subscribe, follower.get, follower.get)
+  return [useSyncExternalStore(follower.subscribe, follower.get, follower.get), () => follower.askNow()]
 }
 
 /** What it is, how it stands and whom it waits for. */
@@ -173,6 +198,7 @@ function Head({ area, run, times }: { area: string; run: Run; times: Times }) {
         {run.isTest && <Notice>{t('runs.head.test')}</Notice>}
         {isQuiet && <Notice title={t('runs.head.quiet', { at: times.moment(run.lastEventAt!), ago: agoIn(language, now - Date.parse(run.lastEventAt!)) })}>{t('runs.head.quiet.more')}</Notice>}
         {run.values !== 'shown' && !run.recordDeleted && <Notice>{t(run.values === 'hidden' ? 'runs.head.hidden' : 'runs.head.deleted')}</Notice>}
+        <WhyNotAgain area={area} run={run} now={now} times={times} />
         {release.state === 'revoked' && <Notice>{t('runs.head.revoked')}</Notice>}
         {run.recordDeleted && <Notice>{t('runs.head.recordDeleted', { count: run.events })}</Notice>}
         <p className="text-label text-secondary">{t('runs.head.zone', { zone: times.timeZone })}</p>

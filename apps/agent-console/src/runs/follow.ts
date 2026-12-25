@@ -36,6 +36,8 @@ export class RunFollower {
   private readonly listeners = new Set<() => void>()
   private timer: ReturnType<typeof setTimeout> | undefined
   private isAsking = false
+  /** Somebody asked while an answer was on its way, which may be too old for them. */
+  private isWanted = false
   private isStopped = true
 
   constructor(private readonly options: FollowOptions) {}
@@ -58,9 +60,11 @@ export class RunFollower {
 
   /** Asks at once, for example when the Runtime is back or somebody comes back to the page. */
   async askNow(): Promise<void> {
+    if (this.isAsking) this.isWanted = true
     if (this.isAsking || this.isStopped) return
     clearTimeout(this.timer)
     this.isAsking = true
+    this.isWanted = false
     try {
       for (let more = this.options.isAwake(); more && !this.isStopped; ) {
         const page = await this.options.ask(this.known.events.at(-1)?.number ?? 0)
@@ -75,7 +79,7 @@ export class RunFollower {
     if (this.isStopped) return
     const { everyMs = 1500, restMs = 30_000 } = this.options
     const { state, isComplete, error } = this.known
-    this.timer = setTimeout(() => void this.askNow(), error || (isComplete && state !== null && OVER.has(state)) ? restMs : everyMs)
+    this.timer = setTimeout(() => void this.askNow(), error || (isComplete && state !== null && OVER.has(state) && !this.isWanted) ? restMs : everyMs)
   }
 
   private take({ events, people, keys, state, more }: Page): void {

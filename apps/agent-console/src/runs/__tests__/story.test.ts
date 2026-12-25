@@ -284,6 +284,14 @@ describe('a run that does not just go on', () => {
     expect(tell(after).slice(-2)).toEqual(['+ “Read the letter” is done.', '+ The run is done.'])
     expect(stepLines(after, wordsFor('en', after))[0]).toMatchObject({ state: 'done', retries: 1 })
   })
+
+  test('the record names the part of the step that the engine let run again, and the page names the step', () => {
+    for (const [step, says] of [['read-letter@end', '“Read the letter”'], ['read-letter/attempt-2@end', '“Read the letter”'], ['@output', '“The run itself”']] as const) {
+      const events = views([started, begin('read-letter', 'agent'), end('read-letter', 'failed'), { type: 'step.retried', v: 1, step, person: 'person-2', reason: 'Once more.' }])
+      expect(tell(events)).toContain(`  Olivia Owner let ${says} try again.`)
+      expect(stepLines(events, wordsFor('en', events))[0]).toMatchObject(step === '@output' ? { state: 'failed', retries: 0 } : { retries: 1 })
+    }
+  })
 })
 
 describe('what is not there any more', () => {

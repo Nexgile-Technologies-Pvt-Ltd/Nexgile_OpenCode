@@ -1658,6 +1658,15 @@ export interface ApiRoutes {
         code: string
         step: string | null
       } | null
+      goesOnFrom: {
+        step: string
+        after: {
+          id: string
+          workflow: string
+          state: "queued" | "running" | "waiting" | "paused" | "done" | "failed" | "canceled" | "overdue"
+        } | null
+      } | null
+      isSettled: boolean
       events: number
       lastEventAt: string | null
       values: "shown" | "hidden" | "deleted"

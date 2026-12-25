@@ -13370,6 +13370,69 @@
                         }
                       ]
                     },
+                    "goesOnFrom": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "step": {
+                              "type": "string"
+                            },
+                            "after": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "id": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 200,
+                                      "pattern": "^\\P{Cc}*$"
+                                    },
+                                    "workflow": {
+                                      "type": "string"
+                                    },
+                                    "state": {
+                                      "type": "string",
+                                      "enum": [
+                                        "queued",
+                                        "running",
+                                        "waiting",
+                                        "paused",
+                                        "done",
+                                        "failed",
+                                        "canceled",
+                                        "overdue"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "id",
+                                    "workflow",
+                                    "state"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "step",
+                            "after"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "isSettled": {
+                      "type": "boolean"
+                    },
                     "events": {
                       "type": "integer",
                       "minimum": -9007199254740991,
@@ -13526,6 +13589,8 @@
                     "parentRunId",
                     "children",
                     "error",
+                    "goesOnFrom",
+                    "isSettled",
                     "events",
                     "lastEventAt",
                     "values",
