@@ -14,7 +14,7 @@ const run = async (reader: DatabaseReader, tables: readonly TableName[], more: P
   const drafts = await draftFromDatabase({ reader, tables: tables.map(({ schema, name }) => ({ schema, name })), ...more })
   return { drafts, ...(await placeDrafts(map, reader, drafts, FINDER, at)) }
 }
-const draft = async (tables: MadeTable[], more: Partial<DraftOptions> = {}) => await run(memoryDatabase(tables), tables, more)
+const draft = async (tables: MadeTable[], more: Partial<DraftOptions> = {}) => { const reader = memoryDatabase(tables); return { reader, ...(await run(reader, tables, more)) } }
 const entry = (map: BusinessMap, kind: string, id: string): MapEntry => {
   const found = map.entries.find((one) => one.kind === kind && one.content.id === id)
   if (!found) throw new Error(`There is no ${kind} ${id}, only ${map.entries.map((one) => one.content.id).join(', ')}`)
@@ -220,17 +220,124 @@ describe('odd databases', () => {
     expectFiles(map)
   })
 
-  test('copies and tables of programs are named and not drafted', async () => {
-    const id = { id: 'integer' }
-    const { drafts, map } = await draft(['a.orders_bak_2019', 'a.tmp_orders', 'a.orders_20240131', 'a.schema_migrations', 'a.__EFMigrationsHistory', 'a.backup_plans', 'a.gold', 'a.old_age_pensions'].map((name) => table(name, id, { primaryKey: ['id'] })))
-    expect(drafts.leftOut.map((one) => [one.table, one.why])).toEqual([['a.__EFMigrationsHistory', 'technical'], ['a.backup_plans', 'copy'], ['a.orders_20240131', 'copy'], ['a.orders_bak_2019', 'copy'], ['a.schema_migrations', 'technical'], ['a.tmp_orders', 'copy']])
-    expect(map.entries.map((one) => one.content.table)).toEqual(['a.gold', 'a.old_age_pensions'])
+  test('tables of programs, and tables whose name says that nobody keeps them, are named and not drafted', async () => {
+    const { drafts, map } = await draft(['a.tmp_orders', 'a.schema_migrations', 'a.__EFMigrationsHistory', 'a.orders_delete_me', 'a.zz_prices', 'a.gold', 'a.temperatures'].map((name) => table(name, { id: 'integer' }, { primaryKey: ['id'] })))
+    expect(drafts.leftOut.map((one) => [one.table, one.why])).toEqual([['a.__EFMigrationsHistory', 'technical'], ['a.orders_delete_me', 'throwaway'], ['a.schema_migrations', 'technical'], ['a.tmp_orders', 'throwaway'], ['a.zz_prices', 'throwaway']])
+    expect(map.entries.map((one) => one.content.table)).toEqual(['a.gold', 'a.temperatures'])
   })
 
-  test('a table that the account may not read is a question', async () => {
-    const { questions, map } = await draft([...shop(), { ...table('hr.salaries', { id: 'integer' }), readable: false }])
-    expect(questions).toMatchObject([{ code: 'unreadable', place: 'hr.salaries' }])
-    expect(map.entries.some((one) => one.content.table === 'hr.salaries')).toBe(false)
+  describe('a table that is named like a copy', () => {
+    const orders = table('a.orders', { order_no: 'integer', customer_no: 'integer', ordered_at: 'timestamp', total: 'decimal', note: 'text?' }, { primaryKey: ['order_no'] })
+    const beside = async (...others: Parameters<typeof draft>[0]) => {
+      const { drafts, map, questions } = await draft([orders, ...others])
+      return { left: drafts.leftOut.map((one) => `${one.table} ${one.why}`), drafted: map.entries.filter(({ kind }) => kind === 'object').map((one) => one.content.table).filter((one) => one !== 'a.orders'), asked: map.entries.flatMap(({ open = [] }) => open.filter(({ code }) => code === 'maybe_copy').map(({ text }) => text)), questions }
+    }
+
+    test('is one when it has the columns of its original, also with one that is gone there and one that is new', async () => {
+      const copies = ['a.orders_bak_2019', 'a.orders_20240131', 'b.Orders_Backup', 'a.copy_of_orders', 'a.orders_old', 'a.orders_copy_2'].map((name) => table(name, { order_no: 'integer', customer_no: 'integer', ordered_at: 'timestamp', fax: 'text' }))
+      expect(await beside(...copies)).toEqual({ left: copies.map((one) => `${one.schema}.${one.name} copy`).sort(), drafted: [], asked: [], questions: [] })
+    })
+
+    test('is one when half of its columns are those of the table whose name is left after all such words, and none with less', async () => {
+      const half = { order_no: 'integer', total: 'decimal', shop: 'text', seller: 'text' }
+      expect((await beside(table('a.copy_of_orders_2019', half))).left).toEqual(['a.copy_of_orders_2019 copy'])
+      expect((await beside(table('a.copy_of_orders_2019', { ...half, sold_at: 'timestamp' }))).drafted).toEqual(['a.copy_of_orders_2019'])
+    })
+
+    test('is one under a name that nobody knows any more, when all of its columns stand in one other table', async () => {
+      expect((await beside(table('a.sales_old', { ORDER_NO: 'integer', customer_no: 'integer', ordered_at: 'timestamp', total: 'decimal' }))).left).toEqual(['a.sales_old copy'])
+      // three columns, or one that the other table does not have, prove nothing
+      expect((await beside(table('a.sales_old', { order_no: 'integer', customer_no: 'integer', ordered_at: 'timestamp' }))).drafted).toEqual(['a.sales_old'])
+      expect((await beside(table('a.sales_old', { order_no: 'integer', customer_no: 'integer', ordered_at: 'timestamp', shop: 'text' }))).drafted).toEqual(['a.sales_old'])
+    })
+
+    test('is no copy of a table that nobody keeps', async () => {
+      const sales = { sale_no: 'integer', shop: 'text', sold_at: 'timestamp', price: 'decimal' }
+      expect(await beside(table('a.sales_old', sales), table('a.import_tmp', sales))).toMatchObject({ left: ['a.import_tmp throwaway'], drafted: ['a.sales_old'] })
+    })
+
+    test('is a draft with a question when it has other columns than the table of that name, or when there is none', async () => {
+      const text = (name: string) => `"${name}" is named like a copy, and no table was found that it is a copy of. Is it still in use?`
+      const other = table('a.orders_old', { reason: 'text(5)', words: 'text', order_no: 'integer' }, { primaryKey: ['reason'] })
+      expect(await beside(other)).toEqual({ left: [], drafted: ['a.orders_old'], asked: [text('a.orders_old')], questions: [] })
+      expect(await beside(table('a.backup_plans', { plan: 'integer', keep_days: 'integer' }, { primaryKey: ['plan'] }))).toMatchObject({ left: [], drafted: ['a.backup_plans'], asked: [text('a.backup_plans')] })
+    })
+
+    test('and two years of one thing are no copies of each other', async () => {
+      const year = (name: string) => table(name, { sale_no: 'integer', shop: 'text', sold_at: 'timestamp', price: 'decimal' }, { primaryKey: ['sale_no'] })
+      expect(await beside(year('a.sales_2024'), year('a.sales_2025'))).toMatchObject({ left: [], drafted: ['a.sales_2024', 'a.sales_2025'] })
+      // a name that is no year stays what it was
+      expect((await beside(table('a.route_66', { id: 'integer' }, { primaryKey: ['id'] }), table('a.gold', { id: 'integer' }, { primaryKey: ['id'] }), table('a.old_age_pensions', { id: 'integer' }, { primaryKey: ['id'] }))).asked).toEqual([])
+    })
+  })
+
+  describe('a table that the account may not read', () => {
+    const hidden = (name: string, short: Record<string, string>, more: Parameters<typeof table>[2] = {}) => table(name, short, { ...more, readable: false })
+    const key = (column: string, to: string, toColumn = 'id') => ({ name: `${column}_fk`, columns: [column], to: { schema: to.split('.')[0]!, name: to.split('.')[1]! }, toColumns: [toColumn] })
+    const staff = table('hr.staff', { id: 'integer', grade_id: 'integer' }, { primaryKey: ['id'], data: rows(12, (n) => ({ id: n, grade_id: (n % 3) + 1 })) })
+    const salaries = hidden('hr.salaries', { staff_id: 'integer', amount: 'decimal', currency: 'text(3)' }, { primaryKey: ['staff_id'], comment: 'What a person gets for a month.', foreignKeys: [key('staff_id', 'hr.staff')], data: rows(12, (n) => ({ staff_id: n })) })
+
+    test('is a draft of what the catalogue says, and says that nobody has seen a row', async () => {
+      const { map, drafts, questions, reader } = await draft([staff, salaries])
+      const object = map.entries.find((one) => one.content.table === 'hr.salaries')!
+      expect(object.content).toMatchObject({ title: 'Salary', description: 'What a person gets for a month.', key: ['staff_id'], fields: { staff_id: { type: 'integer' }, amount: { type: 'string', format: 'decimal' }, currency: { type: 'string' } } })
+      expect(object.open).toEqual([{ kind: 'question', code: 'unreadable', risk: 'middle', text: 'Nobody has looked at a row of "hr.salaries", because the account may not read it. This draft says only what the database says about the table. Is it needed for this process? Then somebody has to give the account the right to read it.' }])
+      expect(map.entries.filter(({ kind }) => kind === 'link').map(({ content }) => [content.from, content.to, content.many])).toEqual([[{ object: 'salary', fields: ['staff_id'] }, { object: 'staff', fields: ['id'] }, 'none']])
+      expect([drafts.leftOut, drafts.outside, questions]).toEqual([[], [], []])
+      expect(reader.asked.filter(({ method, about }) => method !== 'describe' && about.includes('salaries'))).toEqual([])
+      expectFiles(map)
+    })
+
+    test('is one too when a table that it may read points to it, and nothing is guessed for that column', async () => {
+      const grades = hidden('hr.grades', { id: 'integer', title: 'text' }, { primaryKey: ['id'] })
+      const pointing = { ...staff, foreignKeys: [key('grade_id', 'hr.grades')] }
+      // a table that it may read, whose name fits the column as well
+      const grade = table('x.grade', { id: 'integer' }, { primaryKey: ['id'], data: rows(3, (id) => ({ id })) })
+      const { drafts, reader } = await draft([pointing, grades, grade])
+      expect(drafts.links.map((link) => [link.from.name, link.to.schema, link.to.name, link.how])).toEqual([['staff', 'hr', 'grades', 'key']])
+      expect(reader.asked.filter(({ method }) => method === 'matches')).toEqual([])
+    })
+
+    test('has a question about its key when none is declared, and nobody counts in it', async () => {
+      const { map, reader } = await draft([staff, hidden('hr.salaries', { salary_no: 'integer', staff_id: 'integer' }, { foreignKeys: [key('staff_id', 'hr.staff')] })])
+      expect(map.entries.find((one) => one.content.table === 'hr.salaries')!.open!.map(({ code }) => code)).toEqual(['no_key', 'unreadable'])
+      expect(reader.asked.filter(({ method }) => method === 'isKey')).toEqual([])
+    })
+
+    test('is only named when no foreign key ties it to one that it may read', async () => {
+      const { map, drafts, questions } = await draft([...shop(), hidden('hr.salaries', { id: 'integer' }), hidden('hr.bonuses', { id: 'integer', salary_id: 'integer' }, { foreignKeys: [key('salary_id', 'hr.salaries')] })])
+      expect(questions.map(({ code, place, text }) => [code, place, text])).toEqual(['hr.bonuses', 'hr.salaries'].map((name) => ['unreadable', name, `The account may not read "${name}". Is it needed for this process? Then somebody has to give the account the right to read it.`]))
+      expect(drafts.leftOut.map((one) => [one.table, one.why])).toEqual([['hr.bonuses', 'unreadable'], ['hr.salaries', 'unreadable']])
+      expect(map.entries.some((one) => String(one.content.table).startsWith('hr.'))).toBe(false)
+    })
+
+    test('is no better end for a guess: a guess stays at the table whose values it was compared with', async () => {
+      const customers = hidden('x.accounts', { id: 'integer' }, { primaryKey: ['id'] })
+      const limits = table('x.customers', { customer_no: 'integer', most: 'decimal' }, { primaryKey: ['customer_no'], foreignKeys: [key('customer_no', 'x.accounts')], data: rows(20, (n) => ({ customer_no: n, most: 5 })) })
+      const orders = table('x.orders', { order_no: 'integer', customer_no: 'integer' }, { primaryKey: ['order_no'], data: rows(40, (n) => ({ order_no: 5000 + n, customer_no: (n % 20) + 1 })) })
+      const { drafts, reader } = await draft([customers, limits, orders])
+      expect(drafts.links.map((link) => [link.from.name, link.to.name, link.how]).sort()).toEqual([['customers', 'accounts', 'key'], ['orders', 'customers', 'match']])
+      expect(reader.asked.filter(({ method, about }) => method === 'matches' && about.includes('accounts'))).toEqual([])
+    })
+
+    test('is named between the others that were left out, in the order of the names', async () => {
+      const { drafts } = await draft([staff, table('z.tmp_import', { id: 'integer' }), hidden('b.salaries', { id: 'integer' }), table('a.schema_migrations', { id: 'integer' })])
+      expect(drafts.leftOut.map((one) => [one.table, one.why])).toEqual([['a.schema_migrations', 'technical'], ['b.salaries', 'unreadable'], ['z.tmp_import', 'throwaway']])
+    })
+
+    test('is only named when most tables are closed to the account, unless one that it may read points to it', async () => {
+      const grades = hidden('hr.grades', { id: 'integer' }, { primaryKey: ['id'] })
+      const { drafts } = await draft([{ ...staff, foreignKeys: [key('grade_id', 'hr.grades')] }, grades, salaries])
+      expect(drafts.tables.map((one) => one.name)).toEqual(['grades', 'staff'])
+      expect(drafts.leftOut.map((one) => [one.table, one.why])).toEqual([['hr.salaries', 'unreadable']])
+      // as many as it may read are not most of them
+      expect((await draft([staff, table('hr.rooms', { id: 'integer' }, { primaryKey: ['id'] }), grades, salaries])).drafts.tables.map((one) => one.name)).toEqual(['rooms', 'salaries', 'staff'])
+    })
+
+    test('and a copy or a table of a program is what it is, also when nobody may read it', async () => {
+      const { drafts } = await draft([staff, hidden('hr.staff_bak_2020', { id: 'integer', grade_id: 'integer' }, { foreignKeys: [key('id', 'hr.staff')] }), hidden('hr.schema_migrations', { id: 'integer' })])
+      expect(drafts.leftOut.map((one) => [one.table, one.why])).toEqual([['hr.schema_migrations', 'technical'], ['hr.staff_bak_2020', 'copy']])
+    })
   })
 
   test('a table that is gone since it was chosen is named', async () => {

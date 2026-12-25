@@ -47,7 +47,7 @@ export interface LinkGuess extends LinkQuestion {
 
 /** Something that only a person can say. */
 export interface OpenQuestion {
-  code: 'two_targets' | 'two_meanings' | 'number_or_order' | 'not_unique' | 'some_rows_only' | 'unreadable'
+  code: 'two_targets' | 'two_meanings' | 'number_or_order' | 'not_unique' | 'some_rows_only' | 'unreadable' | 'maybe_copy'
   table: TableName
   /** `sales.orders.partner_id` */
   place: string

@@ -36,9 +36,11 @@ const contents = (map: BusinessMap, kind: string) => map.entries.filter((one) =>
 const found = () => contents(placed.map, 'link').map((link) => (link.source as { place: string }).place)
 const missing = (declared: boolean) => STOCKLY_LINKS.filter((link) => link.declared === declared && !link.implied).map(nameOf).filter((name) => !found().includes(name))
 
-test('every table that the account may read is an object with the key that is right, or asks for one', () => {
+test('every table is an object with the key that is right, or asks for one; and one that the account may not read says so', () => {
   const objects = new Map(contents(placed.map, 'object').map((one) => [one.table, one]))
-  expect([...objects.keys()].sort()).toEqual(STOCKLY_OBJECTS.filter((one) => one.hidden !== 'table').map((one) => plain(one.table)).sort() as never)
+  expect([...objects.keys()].sort()).toEqual(STOCKLY_OBJECTS.map((one) => plain(one.table)).sort() as never)
+  const unread = placed.map.entries.filter(({ open = [] }) => open.some(({ code }) => code === 'unreadable')).map(({ content }) => content.table)
+  expect(unread).toEqual(STOCKLY_OBJECTS.filter((one) => one.hidden === 'table').map((one) => plain(one.table)) as never)
   for (const { table, key } of STOCKLY_OBJECTS) if (key && objects.has(plain(table))) expect({ table, key: objects.get(plain(table))!.key }).toEqual({ table, key })
   expect(STOCKLY_OBJECTS.filter((one) => !one.key).map((one) => objects.get(plain(one.table))?.key)).toEqual([undefined, undefined, undefined, undefined])
 })
@@ -50,10 +52,10 @@ test('no draft is wrong: neither a link, nor a table or a column that is not the
   expect(placed.withoutEnd).toEqual([])
 })
 
-test('15 of the 16 links with a key are found, and 13 of the 14 that the database does not declare', () => {
+test('the 16 links with a key are found, and 13 of the 14 that the database does not declare', () => {
   expect([STOCKLY_LINKS.filter((link) => link.declared).length, STOCKLY_LINKS.filter((link) => !link.declared && !link.implied).length]).toEqual([16, 14])
-  // The account may not read the pay grades, so there is no object at the other end
-  expect(missing(true)).toEqual(['public.payroll.email = public.staff.email'])
+  // One of them begins at the pay grades, which the account may not read. The database says it all the same
+  expect(missing(true)).toEqual([])
   // It sees no row of the moves without a person, and an address is only a name until its values are seen
   expect(missing(false)).toEqual(['public.stock_moves.moved_by = public.staff.email'])
 })

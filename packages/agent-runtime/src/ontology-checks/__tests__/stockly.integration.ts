@@ -90,9 +90,9 @@ describe('the state of an entry', () => {
       expect({ [keyOf(entry)]: entry.state }).toEqual({ [keyOf(entry)]: results.every(({ outcome }) => outcome === 'passed') ? 'tested' : 'draft' })
     }
     expect(Object.entries(stateOf(after)).filter(([, state]) => state === 'draft').map(([key]) => key).sort()).toEqual([
-      // no key, a key that is there twice, a column that the account may not read, no rows
-      'link/price-change-product', 'link/stock-move-stock-level', 'link/stock-move-warehouse',
-      'object/lagpl', 'object/low-stock', 'object/price-change', 'object/shipment-line-2', 'object/stock', 'object/stock-move', 'object/supplier',
+      // no key, a key that is there twice, a column or a table that the account may not read, no rows
+      'link/payroll-staff', 'link/price-change-product', 'link/stock-move-stock-level', 'link/stock-move-warehouse',
+      'object/lagpl', 'object/low-stock', 'object/payroll', 'object/price-change', 'object/shipment-line-2', 'object/stock', 'object/stock-move', 'object/supplier',
     ])
   })
 

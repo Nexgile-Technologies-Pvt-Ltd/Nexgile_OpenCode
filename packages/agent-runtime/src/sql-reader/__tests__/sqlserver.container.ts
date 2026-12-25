@@ -253,6 +253,21 @@ describe('drafts from this database', () => {
     expect(JSON.stringify(map)).not.toMatch(/C-1\d{3}|@acme\.test|Customer \d|Person \d/)
   })
 
+  test('hold a table that the account may not read, when a foreign key ties it to one that it may read', async () => {
+    await server.script(database, `create table sales.salaries (salary_no int primary key, person_no int not null references sales.persons (person_no), amount decimal(10,2)); deny select on sales.salaries to [${reads}]`)
+    try {
+      const { map, found, questions } = await drafts(reader)
+      expect(linksOf(map)).toEqual([...EXPECTED, 'sales.salaries.person_no = sales.persons.person_no'].sort())
+      const { content, open: asked } = map.entries.find((one) => one.content.table === 'sales.salaries')!
+      expect([content.key, Object.keys(content.fields as object)]).toEqual([['salary_no'], ['salary_no', 'person_no', 'amount']])
+      expect(asked!.map((one) => one.code)).toContain('unreadable')
+      expect(found.leftOut.map((one) => one.table)).toEqual(['sales.customers_bak_2019', 'sales.secret'])
+      expect(questions.map((one) => one.place).sort()).toEqual(['sales.secret'])
+    } finally {
+      await server.script(database, 'drop table sales.salaries')
+    }
+  })
+
   test('are the same after the connection broke in the middle, and only what is missing is asked again', async () => {
     const whole = await drafts(reader)
     let saved = JSON.stringify(emptyProgress())

@@ -4,10 +4,10 @@ import type { EntryContent } from '../entry/entry.ts'
 import { idFrom } from '../entry/map.ts'
 import type { Find } from '../entry/merge.ts'
 import type { OpenPoint } from '../entry/open.ts'
-import { columnOf, columnsPlace, placeOf, type DatabaseReader, type TableDescription, type TableName } from './describe.ts'
+import { columnOf, columnsPlace, placeOf, tableKey, type DatabaseReader, type TableDescription, type TableName } from './describe.ts'
 import { descriptionFrom, fieldsOf, shapeOf } from './fields.ts'
 import { shareOf, type OpenQuestion, type Reason, type TableLink } from './links.ts'
-import { Names, titleFrom } from './names.ts'
+import { Names, sameName, titleFrom } from './names.ts'
 
 /** What the model said about a table, after every name in it was looked up (model.ts). */
 export interface TableMeaning {
@@ -20,18 +20,56 @@ export interface TableMeaning {
   prompt: string
 }
 
-/** Tables that a program keeps for itself, and copies of others that somebody forgot. They are named to the person and not drafted. */
+/** Tables that a program keeps for itself. They are named to the person and not drafted. */
 const TECHNICAL = /^(?:schema_migrations|schema_info|flyway_schema_history|databasechangelog(?:lock)?|__efmigrationshistory|_prisma_migrations|knex_migrations(?:_lock)?|alembic_version|django_(?:migrations|session|content_type|admin_log)|ar_internal_metadata|sysdiagrams|spatial_ref_sys|geometry_columns|geography_columns|dbo_?properties|pg_stat_statements(?:_info)?)$/i
-const COPY = /(?:^|[_\s-])(?:bak|backup|old|alt|copy|kopie|sicherung|tmp|temp|delete_?me|zz)(?:[_\s-]?\d*)$|^(?:tmp|temp|zz|bak|backup|copy_of|kopie_von)[_\s-]|[_\s-](?:19|20)\d{2}[_-]?(?:[01]\d)?[_-]?(?:[0-3]\d)?$/i
+/** A name that says of itself that nobody keeps the table. */
+const THROWAWAY = /(?:^|[_\s-])(?:tmp|temp|delete_?me|zz)(?:[_\s-]?\d*)$|^(?:tmp|temp|zz)[_\s-]/i
+/** What stands in the name of a copy beside the name of its original: `orders_bak_2019`, `copy_of_orders`. */
+const COPY = /(?:^|[_\s-])(?:bak|backup|old|alt|copy|kopie|sicherung)(?:[_\s-]?\d*)$|^(?:bak|backup|copy_of|kopie_von)[_\s-]|[_\s-](?:19|20)\d{2}[_-]?(?:[01]\d)?[_-]?(?:[0-3]\d)?$/i
 
 /** `no_columns`: none, or none that an agent can read. `odd_name`: a name with a line break or an invisible mark, which no file may hold. */
-export type NoObject = 'technical' | 'copy' | 'no_columns' | 'odd_name' | 'unreadable'
-export function noObject(table: TableDescription): NoObject | null {
-  if (!table.readable) return 'unreadable'
+export type NoObject = 'technical' | 'copy' | 'throwaway' | 'no_columns' | 'odd_name' | 'unreadable'
+
+/** Why a table becomes no object by what it is, or null. `all`: the tables beside it, in which the original of a copy is looked for. */
+export function noObject(table: TableDescription, all: readonly TableDescription[]): Exclude<NoObject, 'unreadable'> | null {
   if (textProblem(placeOf(table), 'one') !== null) return 'odd_name'
   if (TECHNICAL.test(table.name)) return 'technical'
-  if (COPY.test(table.name)) return 'copy'
+  if (THROWAWAY.test(table.name)) return 'throwaway'
+  if (originalOf(table, all) !== null) return 'copy'
   return table.columns.some((column) => shapeOf(column) !== null) ? null : 'no_columns'
+}
+
+/** True for `reasons_old` and `sales_2024`: only a look at the other tables says whether it is a copy. */
+export const isNamedLikeCopy = (table: TableName): boolean => COPY.test(table.name)
+
+/** Columns that a table without the name of its original has to share with it. Fewer, such as a number and a title, are in many tables. */
+const COLUMNS_THAT_SAY_IT = 4
+
+/**
+ * The table that this one is a copy of. The name alone does not say it: `reasons_old` can hold the reasons of an old system, and
+ * `sales_2024` the sales of a year. A copy has the columns of its original. Some may be gone there since then, or be new.
+ */
+function originalOf(table: TableDescription, all: readonly TableDescription[]): TableDescription | null {
+  if (!isNamedLikeCopy(table)) return null
+  let name = table.name
+  for (let shorter = name.replace(COPY, ''); shorter !== name; shorter = name.replace(COPY, '')) name = shorter
+  const shared = (other: TableDescription) => table.columns.filter((column) => other.columns.some((one) => sameName(one.name, column.name))).length
+  const originals = all.filter((other) => !isNamedLikeCopy(other) && !THROWAWAY.test(other.name))
+  return (
+    originals.find((other) => sameName(other.name, name) && shared(other) * 2 >= table.columns.length) ??
+    originals.find((other) => table.columns.length >= COLUMNS_THAT_SAY_IT && shared(other) === table.columns.length) ??
+    null
+  )
+}
+
+/**
+ * Tables that the account may not read, and that become drafts of what the catalogue says: those that a foreign key ties to a table that it
+ * may read. An account that may read fewer tables than it may not was made for a part of the database. Then only those count to which a
+ * table of this part points, because the others belong to somebody else's work.
+ */
+export function unreadWithTies(unread: readonly TableDescription[], readable: readonly TableDescription[]): TableDescription[] {
+  const [seen, pointedAt] = [new Set(readable.map(tableKey)), new Set(readable.flatMap((table) => table.foreignKeys.map((key) => tableKey(key.to))))]
+  return unread.filter((table) => pointedAt.has(tableKey(table)) || (unread.length <= readable.length && table.foreignKeys.some((key) => seen.has(tableKey(key.to)))))
 }
 
 const sourceOf = (reader: Pick<DatabaseReader, 'name'>, place: string, at: string, found: NonNullable<Source['found_by']>): Source => ({ kind: 'database', ref: reader.name, place, read_at: at, found_by: found })
