@@ -204,19 +204,18 @@ async function approvalOf(at: Situation, body: { seen: string; note: string }): 
   const given = row.digest === null ? [] : await approvalsOf(tx, project.id, key, row.digest, row.countsFrom)
   const problems = problemsOf(row.entry.kind, row.entry.content)
   const today = earliestToday(env.now())
-  const [block] = blocksOf(row, caller, { today, problems, owner, given })
-  if (block) refuse({ reason: block, ...(block === 'not_complete' && { problems }), ...(block === 'nothing_to_approve' && { last: await lastDecision(at) }) })
   const needed = neededFor(row.entry, await peopleForFinal(tx, head))
+  const [block] = blocksOf(row, caller, { today, problems, owner, given, needed })
+  if (block) refuse({ reason: block, ...(block === 'not_complete' && { problems }), ...(block === 'nothing_to_approve' && { last: await lastDecision(at) }) })
   // who has written this draft and approves it now has written it all the same: only an approval of somebody else's words is no change
   const writers = await writersOf(tx, project.id, key, row)
   const wrote = writers.includes(UNKNOWN) ? [...writers.filter((id) => id !== UNKNOWN), ...given.map(({ personId }) => personId), caller.userId] : writers
   const counted = { given: given.length + 1, needed, own: wrote.includes(caller.userId), wrote }
   if (counted.given < needed) return { row, file: null, ...counted }
 
-  // the owner is this person, whichever way the package writes their address, or a role that the Runtime gives to people
-  const name = nameInPackage(caller)
-  const id = responsible!.startsWith('person:') ? (responsible as `person:${string}`) : name
-  const others = given.map((one) => nameInPackage({ email: one.email, userId: one.personId }))
+  // the owner is one of those who approved, whichever way the package writes their address, or a role that the Runtime gives to people
+  const id = owner ? (responsible as `person:${string}`) : nameInPackage(caller)
+  const others = [...given.map((one) => ({ email: one.email, userId: one.personId })), caller].filter(({ userId }) => userId !== (owner?.id ?? caller.userId)).map(nameInPackage)
   const note = [body.note, others.length > 0 ? `Also approved by ${others.join(' and ')}.` : ''].filter((part) => part !== '').join('\n')
   const approved = await approve(row.entry, { by: { kind: 'person', id, roles: [responsible!] }, at: at.at.toISOString(), today, seen: body.seen, ...(note !== '' && { note: note.slice(-L.note) }) })
   if (!approved.ok) throw new Error(`${key.kind}/${key.id}: ${approved.code}`)

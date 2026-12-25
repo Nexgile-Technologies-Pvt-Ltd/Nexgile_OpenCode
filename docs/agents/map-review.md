@@ -20,12 +20,19 @@ fill a package, and a draft that nobody needs does not stop a release.
 **An approval counts only when the map knows it.** Anybody who may edit can type `state: approved` into a file. The map shows such an entry
 as a draft and says that nobody approved it here. `approvedHere` in `catch-up.ts` tells a release which entries somebody approved.
 
+**The file has to say it too**, because a Runtime reads the file and knows nothing of the map. When an old version of a project comes back
+from before an approval, its files have the approved words and do not say so. The map shows these entries as drafts, with who approved these
+words before. Somebody approves them again, or goes back to the approved version, and either writes the approval into the file.
+
+**A file that comes back brings its approval with it**, when it has the approved words and says so: nobody decided against the entry when its
+file was deleted. After `reject` it is a draft, whatever its file says.
+
 ## Who approves
 
 | Who is the owner of the entry | Who can approve it |
 | --- | --- |
 | `role:finance-lead` | everybody with the right `studio.entry.approve`: Owners and Admins of the organisation. Which person has the role is decided in the area of a Runtime, and Studio does not know it |
-| `person:mia@acme.test` | only this person, and only with the right |
+| `person:mia@acme.test` | only this person, and only with the right. Where two people are needed, this person is one of them, and the other one is anybody with the right |
 | a person who left, or who lost the right | nobody. The entry is given to somebody else first. What that person approved before stays approved: they had the right when they signed |
 | nobody | nobody, until it has an owner |
 

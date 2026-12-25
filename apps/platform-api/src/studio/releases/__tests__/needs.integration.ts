@@ -4,9 +4,9 @@ import { STUDIO_RELEASE_LIMITS as L, StudioSittingList, StudioTestReport, type S
 import type { PackageTest } from '@nexgile/agent-spec/schema'
 import { withDecisions, writeReport } from '@nexgile/agent-spec/test-report'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
-import { REFUND } from '../../ontology/__tests__/map-world.ts'
+import { DRAFTS, REFUND } from '../../ontology/__tests__/map-world.ts'
 import { closeReleaseThreads } from '../threads.ts'
-import { DAY, HEAD, reportOf, releasesWorld, teamOf, textOf, type ReleasesWorld, type ReportOptions } from './releases-world.ts'
+import { DAY, ENTRIES, HEAD, reportOf, releasesWorld, teamOf, textOf, type ReleasesWorld, type ReportOptions } from './releases-world.ts'
 
 setDefaultTimeout(60_000)
 
@@ -69,6 +69,24 @@ describe('each condition', () => {
     expect(await r.missing(id)).toEqual(['tests'])
     await r.addReport(id)
     expect(await r.missing(id)).toEqual([])
+  })
+
+  test('approved entries whose files do not say so, after a version from before the approvals came back: what the page asks for can be done', async () => {
+    const id = await r.approved(DRAFTS)
+    const { version } = await r.files(id)
+    const restored = await r.m.w.call(A.editor, 'POST', `/api/v1/orgs/${r.m.c.orgA.id}/studio/projects/${id}/versions/1/restore`, { base: version })
+    expect(restored.status).toBe(200)
+    await r.addReport(id)
+    await expectMissing(id, 'map', '5 entries of the business map are not approved')
+    // each of them waits in the map, with nothing in the way
+    const open = (await r.m.map(id)).entries.map(({ kind, id: entry }) => `${kind}/${entry}`)
+    expect(open.sort()).toEqual([...ENTRIES].sort())
+    for (const key of ENTRIES) await r.m.approve(id, key, A.owner)
+    await r.m.approve(id, 'action/book-refund', A.admin)
+    await r.addReport(id)
+    expect(await r.missing(id)).toEqual([])
+    // the limits of a minute are not what the tests after this one are about, and the window slides, so one minute is not always enough
+    r.m.w.clock.now += 2 * 60_000
   })
 
   test('tests that nobody ran, or that ran with other files', async () => {

@@ -60,8 +60,13 @@ export function problemsOf(kind: EntryKind, content: EntryContent): StudioMapPro
 /** How many people have to approve this entry. */
 export const neededFor = (entry: Pick<MapEntry, 'kind' | 'content'>, peopleForFinal: number): number => (entry.kind === 'action' && entry.content.effect === 'final' ? peopleForFinal : 1)
 
+/** One place among those who approve an entry is its owner's, when it belongs to a person. The others are for everybody with the right. */
+const isForOthers = (owner: OwnerPerson, { given, needed }: { given: readonly GivenApproval[]; needed: number }): boolean => given.some(({ personId }) => personId === owner.id) || given.length + 1 < needed
+
 /** What stops this person from approving the entry, the most important first. */
-export function blocksOf(row: MapRow, caller: Caller, now: { today: string; problems: readonly StudioMapProblem[]; owner: OwnerPerson | null; given: readonly GivenApproval[] }): StudioMapBlock[] {
+export function blocksOf(
+  row: MapRow, caller: Caller, now: { today: string; problems: readonly StudioMapProblem[]; owner: OwnerPerson | null; given: readonly GivenApproval[]; needed: number },
+): StudioMapBlock[] {
   const { content } = row.entry
   const blocks: StudioMapBlock[] = []
   if (!mayDecide(caller)) blocks.push('no_right')
@@ -70,7 +75,7 @@ export function blocksOf(row: MapRow, caller: Caller, now: { today: string; prob
   else if (content.owner.startsWith('person:')) {
     if (!now.owner) blocks.push('owner_left')
     else if (!mayDecide(now.owner)) blocks.push('owner_may_not')
-    else if (now.owner.id !== caller.userId) blocks.push('other_owner')
+    else if (now.owner.id !== caller.userId && !isForOthers(now.owner, now)) blocks.push('other_owner')
   }
   if (sourcesIn(content).length === 0) blocks.push('no_source')
   // the owner and the source are said above, in words of their own
@@ -157,6 +162,7 @@ export async function entryJson(tx: OrgTx, projectId: string, key: StudioMapKey,
   const closed = await closedDocuments(tx, caller, row, [entry.content, ...(entry.inUse ? [entry.inUse.content] : []), ...(entry.proposals ?? []).map((one) => one.content)])
   const visible = (content: EntryContent) => withoutQuotes(content, closed)
   const { source: _source, ...content } = entry.content
+  const needed = neededFor(entry, about.peopleForFinal)
   const inForce = entry.state === 'approved' || entry.state === 'outdated' ? (entry.approved ? { content: entry.content, approved: entry.approved } : undefined) : entry.inUse
   const history = await decisionsOf(tx, projectId, key, L.history)
   const approver = inForce ? history.find((one) => one.decision === 'approve' && one.digest === inForce.approved.digest && one.version !== null) : undefined
@@ -177,9 +183,9 @@ export async function entryJson(tx: OrgTx, projectId: string, key: StudioMapKey,
       : null,
     approvalNotKnown: row.saysApproved === true && !row.removed && inForce === undefined,
     proposals: (entry.proposals ?? []).map(({ content: other, digest, at, open }) => ({ digest, at, changes: changesJson(diffContents(visible(entry.content), visible(withStanding(other, entry.content)))), open: pointsJson(open) })),
-    approvals: { needed: neededFor(entry, about.peopleForFinal), given: approvals.map(({ personId, name, at }) => ({ person: person(personId, name), at: at.toISOString() })) },
+    approvals: { needed, given: approvals.map(({ personId, name, at }) => ({ person: person(personId, name), at: at.toISOString() })) },
     ownerPerson: owner ? person(owner.id, owner.name) : null,
-    blocks: blocksOf(row, caller, { today: earliestToday(about.now), problems, owner, given: approvals }),
+    blocks: blocksOf(row, caller, { today: earliestToday(about.now), problems, owner, given: approvals, needed }),
     rejectMeans: rejectMeans(row),
     history,
   }

@@ -31548,6 +31548,7 @@
   "studio.map.about.read": "What an agent may look up in one of your systems. It changes nothing.",
   "studio.map.about.rule": "How something is decided. Agents keep to it.",
   "studio.map.alone.guess": "Guessed",
+  "studio.map.approvalNotInFile": "These words are approved, but the file does not say so any more, for example because an older version of the project came back. Approve the entry again, or go back to the approved version.",
   "studio.map.approvalNotKnown": "The file says that somebody approved this entry, but nobody did so here. It counts as a draft.",
   "studio.map.approvedBy": "{{name}} approved it on {{time}}.",
   "studio.map.approvedSoFar": "{{at}} of {{of}} people approved it: {{names}}.",

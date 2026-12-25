@@ -114,6 +114,14 @@ describe('an entry', () => {
     expect(view(now)).not.toContain('data-entry-news')
   })
 
+  test('approved words in a file that does not say so: what happened, and both ways out of it', () => {
+    const one = entry({ approved: { by: OLIVIA, at: AT, tested: true, note: null, changes: [] }, rejectMeans: 'back' })
+    expect(textOf(view(one))).toContain('These words are approved, but the file does not say so any more')
+    expect(buttonsOf(decisions(one))).toEqual(['approve', 'change', 'reject', 'give', 'stop', 'note', 'later'])
+    // an approved entry and an outdated one say the same words as their approval too, and have sentences of their own
+    for (const state of ['approved', 'outdated'] as const) expect(textOf(view({ ...one, state }))).not.toContain('the file does not say so')
+  })
+
   test('why it cannot be approved, for somebody who decides; one sentence for somebody who does not', () => {
     const blocked = entry({ owner: 'person:mia@acme.test', ownerPerson: { id: IDS.user, name: 'Mia' }, blocks: ['other_owner', 'not_complete'], problems: [{ path: ['table', 'rows'], message: 'There is no row.' }] })
     const markup = view(blocked)

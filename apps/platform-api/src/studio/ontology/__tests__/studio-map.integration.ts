@@ -257,9 +257,45 @@ describe('approving', () => {
     const restored = await m.w.call(m.c.members.A.editor, 'POST', `/api/v1/orgs/${m.c.orgA.id}/studio/projects/${id}/versions/2/restore`, { base: 3 })
     expect(restored.status).toBe(200)
     expect(await m.entry(id, RULE)).toMatchObject({ state: 'approved', digest: draft.approved && (await m.entry(id, RULE)).digest, approved: { changes: [] } })
-    // before the approval: a draft again, although the file is the same thing that was a draft once
+    // before the approval: a draft again with the approved words, because a Runtime reads the file, which does not say that they are approved
     await m.w.call(m.c.members.A.editor, 'POST', `/api/v1/orgs/${m.c.orgA.id}/studio/projects/${id}/versions/1/restore`, { base: 4 })
-    expect((await m.entry(id, RULE)).state).toBe('approved')
+    const again = await m.entry(id, RULE)
+    expect(again).toMatchObject({ state: 'draft', digest: draft.approved && (await m.entry(id, RULE)).digest, approvalNotKnown: false, rejectMeans: 'back', blocks: [], approved: { by: { id: m.c.members.A.admin.userId }, changes: [] } })
+    // either decision writes the approval into the file
+    const back = await m.decide(id, RULE, { decision: 'reject', revision: again.revision, note: 'It was approved.', means: 'back' }, m.c.members.A.owner)
+    expect(back).toMatchObject({ version: 6, entry: { state: 'approved', approved: { by: { id: m.c.members.A.admin.userId } } } })
+    expect(await m.file(id, RULE_FILE)).toBe(approvedText)
+    await m.save(id, [ruleFile])
+    expect((await m.entry(id, RULE)).state).toBe('draft')
+    expect((await m.approve(id, RULE, m.c.members.A.owner)).entry).toMatchObject({ state: 'approved', approved: { by: { id: m.c.members.A.owner.userId } } })
+    expect(await m.file(id, RULE_FILE)).toContain('state: approved')
+  })
+
+  test('a file that was deleted and comes back: with the approved words it is approved, whether somebody looked in between or not', async () => {
+    const { editor, owner } = m.c.members.A
+    for (const isLookedAt of [false, true]) {
+      const look = async (state: string) => { if (isLookedAt) expect((await m.entry(id, RULE)).state).toBe(state as never) }
+      const id = await m.project()
+      await m.approve(id, RULE)
+      const text = (await m.file(id, RULE_FILE))!
+      await m.save(id, [], [RULE_FILE])
+      await look('removed')
+      await m.save(id, [changed(text)])
+      expect(await m.entry(id, RULE)).toMatchObject({ state: 'approved', approvalNotKnown: false, approved: { changes: [] } })
+      // with other words it is a draft beside what was approved
+      await m.save(id, [], [RULE_FILE])
+      await look('removed')
+      await m.save(id, [changed(text.replace('at_most: "5000.00"', 'at_most: "9000.00"'))])
+      expect(await m.entry(id, RULE)).toMatchObject({ state: 'draft', rejectMeans: 'back', approved: { changes: [{ path: ['table', 'rows'] }] } })
+      await m.save(id, [changed(text)])
+      expect((await m.entry(id, RULE)).state).toBe('approved')
+
+      // somebody who may approve took it out: whoever may only edit does not bring the approval back
+      await m.decide(id, RULE, { decision: 'reject', revision: (await m.entry(id, RULE)).revision, note: 'We never do this.', means: 'out' }, owner)
+      await look('removed')
+      await m.save(id, [changed(text)], [], editor)
+      expect(await m.entry(id, RULE)).toMatchObject({ state: 'draft', approvalNotKnown: true, approved: null })
+    }
   })
 
   test('nobody approves without an owner, without a source, with something missing, or after the last day', async () => {
@@ -343,6 +379,40 @@ describe('an action that cannot be taken back', () => {
     expect((await auditOf(id))['studio.entry.approved']!.map((row) => [row.actor_id, row.details.people])).toEqual([[admin.userId, 1], [owner.userId, 1], [admin.userId, 2]])
   })
 
+  test('that belongs to a person: this one, and anybody else with the right, in either order', async () => {
+    const { admin, owner } = m.c.members.A
+    const third = await m.w.signIn(uniqueEmail('third'))
+    await addMember(m.w, m.c.orgA.id, third, 'admin')
+    const given = async (people = 2) => {
+      const id = await m.project()
+      if (people !== 2) expect((await m.w.call(owner, 'PATCH', m.url(id), { peopleForFinal: people })).status).toBe(200)
+      const { entry } = await m.decide(id, ACTION, { decision: 'give', revision: (await m.entry(id, ACTION)).revision, owner: `person:${admin.email}` })
+      return { id, entry }
+    }
+    const approvedIn = async (id: string) => parse((await m.file(id, ACTION_FILE))!).approved as { by: string; note?: string }
+    for (const [first, second] of [[admin, owner], [owner, admin]] as const) {
+      const { id } = await given()
+      expect((await m.approve(id, ACTION, first)).entry).toMatchObject({ state: 'draft', approvals: { needed: 2, given: [{ person: { id: first.userId } }] } })
+      expect((await m.approve(id, ACTION, second)).entry.state).toBe('approved')
+      // the file names the owner, and beside them who approved it too, whoever was the last
+      expect(await approvedIn(id)).toMatchObject({ by: `person:${admin.email}`, note: `Also approved by person:${owner.email}.` })
+    }
+    // two others are not enough: the last place is the owner's
+    const { id } = await given()
+    const { entry } = await m.approve(id, ACTION, owner)
+    expect((await m.entry(id, ACTION, third)).blocks).toEqual(['other_owner'])
+    expect((await m.refused(id, ACTION, { decision: 'approve', seen: entry.digest!, revision: entry.revision }, third)).reason).toBe('other_owner')
+    expect((await m.entry(id, ACTION, admin)).blocks).toEqual([])
+    // three people, the owner in the middle
+    const { id: three } = await given(3)
+    await m.approve(three, ACTION, owner)
+    await m.approve(three, ACTION, admin)
+    expect((await m.approve(three, ACTION, third)).entry.state).toBe('approved')
+    expect(await approvedIn(three)).toMatchObject({ by: `person:${admin.email}`, note: `Also approved by person:${owner.email} and person:${third.email}.` })
+    // where one is enough, it is the owner
+    expect((await m.entry((await given(1)).id, ACTION, owner)).blocks).toEqual(['other_owner'])
+  })
+
   test('two people at the same moment: both count', async () => {
     const id = await m.project()
     const page = await m.entry(id, ACTION)
@@ -415,22 +485,24 @@ describe('rejecting', () => {
     expect(await m.decide(id, RULE, { decision: 'reject', revision: entry.revision, note: 'Not any more.', means: 'out' })).toMatchObject({ entry: { state: 'removed' }, version: 5 })
   })
 
-  test('a file that somebody deletes in the code is out, and one that somebody writes again is a draft', async () => {
+  test('a file that somebody deletes in the code is out, and one that somebody writes again is approved only with the approved words', async () => {
     const id = await m.project()
     await m.approve(id, RULE)
     const text = (await m.file(id, RULE_FILE))!
     await m.save(id, [], [RULE_FILE])
     expect(await m.entry(id, RULE)).toMatchObject({ state: 'removed', inPackage: false, approved: expect.anything() })
-    await m.save(id, [changed(text)])
-    expect(await m.entry(id, RULE)).toMatchObject({ state: 'draft', approvalNotKnown: true, approved: null })
-    // also when a newer draft stood beside what was approved
-    await m.approve(id, RULE)
+    // the same words that do not say it, and other words that do
+    await m.save(id, [ruleFile])
+    expect(await m.entry(id, RULE)).toMatchObject({ state: 'draft', approvalNotKnown: false, approved: { changes: [] }, rejectMeans: 'back' })
+    await m.save(id, [], [RULE_FILE])
+    await m.entry(id, RULE)
     await m.save(id, [changed(text.replace('at_most: "5000.00"', 'at_most: "9000.00"'))])
-    expect(await m.entry(id, RULE)).toMatchObject({ rejectMeans: 'back' })
+    expect(await m.entry(id, RULE)).toMatchObject({ state: 'draft', approved: { changes: [{ path: ['table', 'rows'] }] }, rejectMeans: 'back' })
+    // also when a newer draft stood beside what was approved
     await m.save(id, [], [RULE_FILE])
     await m.entry(id, RULE)
     await m.save(id, [changed(text)])
-    expect(await m.entry(id, RULE)).toMatchObject({ state: 'draft', approved: null, rejectMeans: 'out' })
+    expect(await m.entry(id, RULE)).toMatchObject({ state: 'approved', approvalNotKnown: false })
   })
 
   test('what was approved once does not come back with an entry that somebody brings back', async () => {

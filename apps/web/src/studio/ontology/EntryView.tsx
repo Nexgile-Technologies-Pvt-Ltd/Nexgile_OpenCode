@@ -155,6 +155,7 @@ export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function
   const sinceSeen = useMemo(() => (was ? changeLines(t, entry.kind, was.content, entry.content) : null), [t, was, entry])
   const sinceApproval = useMemo(() => (entry.approved && entry.approved.changes.length > 0 ? changeLines(t, entry.kind, withSide(entry.content, entry.approved.changes, 'before'), entry.content) : null), [t, entry])
   const proposals = useMemo(() => entry.proposals.map((one) => ({ ...one, lines: changeLines(t, entry.kind, entry.content, withSide(entry.content, one.changes, 'after')) })), [t, entry])
+  const isOnlyUnsaid = (entry.state === 'draft' || entry.state === 'tested') && entry.approved?.changes.length === 0
   // Who may not decide needs one sentence, and not all that would be in the way of somebody else
   const blocks = !mayDecide ? [] : entry.blocks.filter((block) => block !== 'nothing_to_approve' && block !== 'no_right')
   const name = entry.title.trim() || entry.id
@@ -194,6 +195,7 @@ export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function
 
         {entry.outdated && <Notice tone="info">{t('studio.map.outdated', { time: formatDate(entry.outdated.at), reason: entry.outdated.reason })}</Notice>}
         {entry.approvalNotKnown && <Notice tone="info">{t('studio.map.approvalNotKnown')}</Notice>}
+        {isOnlyUnsaid && <Notice tone="info">{t('studio.map.approvalNotInFile')}</Notice>}
         {entry.approvals.needed > 1 && entry.approvals.given.length > 0 && entry.state !== 'approved' && (
           <Notice tone="info">{t('studio.map.approvedSoFar', { at: entry.approvals.given.length, of: entry.approvals.needed, names: entry.approvals.given.map(({ person }) => person?.name ?? t('studio.map.somebody')).join(', ') })}</Notice>
         )}

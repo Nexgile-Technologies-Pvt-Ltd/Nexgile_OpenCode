@@ -3,10 +3,13 @@
  * nothing of the map: whoever looks at the map next takes over what changed since the last look. So the file is always the truth about what
  * an entry says, and the map about who approved it.
  *
- * - A file that says what somebody approved here is approved, whatever its `state` says.
- * - A file that says something else is a draft, also when its `state` says `approved`: anybody who may edit can type that. What was approved
- *   stays beside it.
- * - An entry whose file is gone is out, and its id stays taken.
+ * - A file that says something else than what somebody approved here is a draft, also when its `state` says `approved`: anybody who may edit
+ *   can type that. What was approved stays beside it.
+ * - A file with the approved words whose `state` does not say it is a draft too, for example when an old version of the project was restored,
+ *   from before the approval. A Runtime reads the file and knows nothing of the map, so no release could be made of it, and only a decision
+ *   writes the approval into it.
+ * - An entry whose file is gone is out, and its id stays taken. When the file comes back with the approved words, it is approved again, as if
+ *   nobody had looked in between. After a decision that took the entry out it is a draft (`service.ts`).
  */
 import type { OrgTx } from '@nexgile/db'
 import type { EntryKind } from '@nexgile/agent-ontology'
@@ -62,6 +65,14 @@ export function writtenAs(entry: MapEntry, content: EntryContent, by: Actor, at:
   return { ...kept, content, state: 'draft', writtenBy: by, writtenAt: at, ...(keep && { inUse: keep }) }
 }
 
+/** The entry with what its file says, which is approved only when the file says so too. */
+function readFrom(entry: MapEntry, content: EntryContent, saysApproved: boolean, by: Actor, at: string): MapEntry {
+  const written = writtenAs(entry, content, by, at)
+  if (written.state !== 'approved' || !written.approved || saysApproved) return written
+  const { approved, ...rest } = written
+  return { ...rest, state: 'draft', inUse: { content, approved } }
+}
+
 /** The row of an entry whose file says `value`, or null when that is nothing new. */
 function withFile(row: MapRow | undefined, kind: EntryKind, value: unknown, id: string, by: Actor, at: Date): NewRow | null {
   const when = at.toISOString()
@@ -75,19 +86,23 @@ function withFile(row: MapRow | undefined, kind: EntryKind, value: unknown, id: 
   const { writers: _writers, ...words } = all
   const rest = same ? all : words
   if (removed) {
-    // somebody wrote the file of an entry again that was out: what was approved before does not come back with it
-    const { approved: _approved, inUse: _inUse, outdated: _outdated, checks: _checks, open: _open, ...bare } = row.entry
-    return { ...rest, ...says, entry: { ...bare, content, state: 'draft', writtenBy: by, writtenAt: when }, inPackage: true, restart: true }
+    const { approved: _approved, outdated: _outdated, checks: _checks, open: _open, ...bare } = row.entry
+    const entry = readFrom({ ...bare, state: 'draft' }, content, says.saysApproved === true, by, when)
+    return { ...rest, ...says, entry: { ...entry, writtenBy: by, writtenAt: when }, inPackage: true, restart: true }
   }
-  if (!same) return { ...rest, ...says, entry: writtenAs(row.entry, content, by, when), inPackage: true, restart: true }
-  return row.inPackage && saysApproved === says.saysApproved ? null : { ...rest, ...says, inPackage: true }
+  if (same && row.inPackage && saysApproved === says.saysApproved) return null
+  const entry = readFrom(row.entry, content, says.saysApproved === true, by, when)
+  return { ...rest, ...says, entry, inPackage: true, ...((!same || entry.state !== row.entry.state) && { restart: true as const }) }
 }
 
 /** The row of an entry whose file is gone. */
 function withoutFile(row: MapRow, by: Actor, at: Date): NewRow | null {
   if (row.removed || !row.inPackage) return null
   const { saysApproved: _says, ...rest } = row
-  return { ...rest, inPackage: false, removed: { at: at.toISOString(), by }, restart: true }
+  const { approved, ...entry } = row.entry
+  const { content, state } = entry
+  const kept: MapEntry = state === 'approved' && approved ? { ...entry, state: 'draft', inUse: { content, approved } } : row.entry
+  return { ...rest, entry: kept, inPackage: false, removed: { at: at.toISOString(), by }, restart: true }
 }
 
 /**

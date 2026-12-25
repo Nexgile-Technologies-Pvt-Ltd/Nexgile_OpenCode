@@ -5,7 +5,9 @@
  *   later. The next entry opens each time, and the file and the audit log say what was decided.
  * - Who may not approve sees the entry with every word and no button, and the API refuses; another organisation gets 404.
  * - An entry that somebody changes while it is open cannot be approved, and the page shows what changed. Two people at the same moment.
- * - An action that cannot be taken back needs two people. An entry of a person who left needs another owner first.
+ * - An action that cannot be taken back needs two people, also when it belongs to one of them. An entry of a person who left needs another
+ *   owner first.
+ * - A version from before an approval comes back, and one press approves the entry again.
  * - Drafts from a file, up to 50 approved with one click, and a mark where somebody was very fast.
  * - The results of `map check` from a file: what passed is tested, and an entry that somebody changed since gets none.
  * - 5,000 entries and an entry with 60 fields.
@@ -275,6 +277,45 @@ test('an entry that belongs to one person, who then leaves the organisation', as
   await page.locator('[data-map-done] a').click()
   await decide(page, 'approve').click()
   await expect(done(page)).toContainText(en('studio.map.done.approve', { title: 'Invoice' }))
+})
+
+test('an action of two people that belongs to one of them: anybody with the right is the other one', async ({ page, org, addMember, browser }) => {
+  const project = await makeProject(page.request, org, 'Refund a customer', example('refund'))
+  await addMember(org, 'admin@acme.test', 'admin')
+  const key = 'action/book-refund'
+  const { revision } = await now(page.request, org, project, key)
+  await send(page.request, org, project, key, { decision: 'give', revision, owner: 'person:admin@acme.test' })
+  await page.goto(mapPath(org, project, { entry: keyOf(key) }))
+  await expect(page.locator('[data-entry-blocks]')).toHaveCount(0)
+  await decide(page, 'approve').click()
+  await expect(done(page)).toBeVisible()
+  await page.goto(mapPath(org, project, { entry: keyOf(key) }))
+  await expect(entry(page, key)).toContainText(en('studio.map.approvedSoFar', { at: 1, of: 2, names: 'Olivia Owner' }))
+  await pageOf(browser, 'admin@acme.test', mapPath(org, project, { entry: keyOf(key) }), async (theirs) => {
+    await decide(theirs, 'approve').click()
+    await expect(done(theirs)).toContainText(en('studio.map.done.approve', { title: 'Book a refund' }))
+  })
+  // the file names its owner, and beside them who else approved it
+  expect(await now(page.request, org, project, key)).toMatchObject({ state: 'approved', approved: { by: { name: 'Adam Admin' }, note: expect.stringContaining('Also approved by person:owner@acme.test.') } })
+})
+
+test('a version from before an approval comes back: the page says what happened, and one press approves the entry again', async ({ page, org }) => {
+  const project = await makeProject(page.request, org, 'Refund a customer', example('refund').map(({ path, content }) => ({ path, content: content.replace(/^state: approved$/m, 'state: draft') })))
+  const key = 'object/invoice'
+  await page.goto(mapPath(org, project, { entry: keyOf(key) }))
+  await decide(page, 'approve').click()
+  await expect(done(page)).toContainText(en('studio.map.done.approve', { title: 'Invoice' }))
+  await platformClient(page.request).call('studio.versions.restore', { params: { orgId: org.id, projectId: project.id, version: 1 }, body: { base: 2 } })
+
+  await page.goto(mapPath(org, project, { entry: keyOf(key) }))
+  await expect(entry(page, key)).toContainText(en('studio.map.approvalNotInFile'))
+  await expectAccessible(page)
+  await decide(page, 'approve').click()
+  await expect(done(page)).toContainText(en('studio.map.done.approve', { title: 'Invoice' }))
+  await page.goto(mapPath(org, project, { entry: keyOf(key) }))
+  await expect(entry(page, key)).toBeVisible()
+  await expect(entry(page, key)).not.toContainText(en('studio.map.approvalNotInFile'))
+  expect(await now(page.request, org, project, key)).toMatchObject({ state: 'approved' })
 })
 
 test('drafts of a database: the owner and the days are said once for all of them', async ({ page, org, addMember, consoleGuard }) => {
