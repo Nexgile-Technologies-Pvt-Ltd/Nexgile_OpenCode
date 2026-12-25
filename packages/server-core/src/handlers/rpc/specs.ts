@@ -412,7 +412,10 @@ export function registerSpecsHandlers(server: RpcServer, deps: HandlerDeps): voi
       pushTyped(server, RPC_CHANNELS.specs.SYNCED, { to: 'workspace', workspaceId }, workspaceId, { specName: spec.name, sessionId: session.id, ...result })
     void (async () => {
       try {
-        const reply = await waitForTurnReply(deps.sessionManager, session.id, () => deps.sessionManager.sendMessage(session.id, prompt))
+        const reply = await waitForTurnReply(deps.sessionManager, session.id, () => deps.sessionManager.sendMessage(session.id, prompt), {
+          // It may ask to run the project's tests; the page says that the check waits for the person
+          asksPerson: () => deps.sessionManager.pendingPermissionAsks(session.id).length > 0,
+        })
         // Re-read: the file may have changed while the agent looked at the code
         const markdown = readFileSync(tasksPath, 'utf-8')
         const verdict = parseSyncFilesReply(reply, parseTasksMd(markdown))

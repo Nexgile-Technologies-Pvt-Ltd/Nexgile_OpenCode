@@ -32,6 +32,7 @@ import { useAppShellContext } from '@/context/AppShellContext'
 import { BUGFIX_AGENT_ID, DEFAULT_AGENT_ID } from '@nexgile/shared/agents'
 import { useSpecActions } from '@/components/specs/useSpecActions'
 import { useStartSpecSession } from '@/hooks/useStartSpecSession'
+import { useWaitingFor } from '@/hooks/useWaitingFor'
 import { routes, navigate } from '@/lib/navigate'
 import { SPEC_DOC_FILE_NAMES, type SpecDetail, type SpecDocKind, type SpecSyncFilesResult } from '@nexgile/shared/specs/types'
 
@@ -69,7 +70,9 @@ export default function SpecInfoPage({ specName, workspaceId, workingDirectory }
   const canRevealLocally = true
   const actions = useSpecActions(workspaceId, workingDirectory)
   const startSpecSession = useStartSpecSession()
-  const { onSendMessage } = useAppShellContext()
+  const shell = useAppShellContext()
+  const { onSendMessage } = shell
+  const waitingFor = useWaitingFor(shell)
   const sessionMetaMap = useAtomValue(sessionMetaMapAtom)
   const [gateBusy, setGateBusy] = useState(false)
   // Sync Files (E5-6): the running check's session, and the last result for this spec
@@ -354,6 +357,8 @@ export default function SpecInfoPage({ specName, workspaceId, workingDirectory }
                 onStop={() => void handleStopTasks()}
                 onSync={() => void handleSyncFiles()}
                 syncing={syncSessionId !== null}
+                syncWaiting={syncSessionId !== null && waitingFor(syncSessionId) !== null}
+                onOpenSyncChat={syncSessionId !== null ? () => navigate(routes.view.allSessions(syncSessionId)) : undefined}
                 syncResult={syncResult}
               />
             )}
@@ -362,7 +367,7 @@ export default function SpecInfoPage({ specName, workspaceId, workingDirectory }
               <Info_Section
                 title={shownDoc.fileName}
                 description={shownDoc.kind === 'tasks' && progress && progress.total > 0
-                  ? t('specs.taskProgressLong', { done: progress.done, total: progress.total })
+                  ? t('specs.tasks.progressLong', { done: progress.done, count: progress.total })
                   : undefined}
               >
                 <div data-spec-doc={shownDoc.kind}>

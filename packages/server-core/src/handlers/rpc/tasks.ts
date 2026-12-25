@@ -120,18 +120,22 @@ export const GO_ON_MESSAGE = {
  *
  * `leftMs`: a turn that got more time while it ran says how much of it is left when a wait ends; above 0 the turn is
  * waited for that much longer.
+ *
+ * `asksPerson`: whether the turn is held by a question to the person, such as a permission. That is no stall: while it is
+ * open the turn is waited for, and after the answer it has the whole `maxMs` again.
  */
 export function waitForTurnReply(
   sessions: Pick<ISessionManager, 'onSessionComplete' | 'onSessionActivity' | 'sendMessage'>,
   sessionId: string,
   send: () => Promise<void> | void,
-  opts: { idleMs?: number; maxMs?: number; mayGoOn?: () => boolean; leftMs?: () => number } = {},
+  opts: { idleMs?: number; maxMs?: number; mayGoOn?: () => boolean; leftMs?: () => number; asksPerson?: () => boolean } = {},
 ): Promise<string> {
   const idleMs = opts.idleMs ?? GENERATE_IDLE_TIMEOUT_MS
   const maxMs = opts.maxMs ?? GENERATE_ATTEMPT_MAX_MS
   let said = ''
   let cutOff = false
   let wentOn = 0
+  let asked = false
   return new Promise<string>((resolve, reject) => {
     let settled = false
     let idleTimer: ReturnType<typeof setTimeout> | undefined
@@ -148,7 +152,7 @@ export function waitForTurnReply(
     /** Runs `then` after `ms`, or later while the turn says that it has time left. */
     const after = (ms: number, keep: (timer: ReturnType<typeof setTimeout>) => void, then: () => void) => {
       keep(setTimeout(() => {
-        const left = opts.leftMs?.() ?? 0
+        const left = opts.asksPerson?.() ? ms : opts.leftMs?.() ?? 0
         if (left > 0) after(left, keep, then)
         else then()
       }, ms))
@@ -157,6 +161,10 @@ export function waitForTurnReply(
       clearTimeout(idleTimer)
       after(idleMs, (timer) => { idleTimer = timer }, () => finish(() => reject(new Error(`Task generation stalled (no progress for ${Math.round(idleMs / 1000)} s)`))))
     }
+    const armCapTimer = () => {
+      clearTimeout(capTimer)
+      after(maxMs, (timer) => { capTimer = timer }, () => finish(() => reject(new Error('Task generation timed out'))))
+    }
     const run = (turn: () => Promise<void> | void) => {
       void Promise.resolve()
         .then(turn)
@@ -164,6 +172,9 @@ export function waitForTurnReply(
     }
     cleanups.push(sessions.onSessionActivity(sessionId, (event) => {
       if (event?.type === 'typed_error' && event.error?.code === 'output_limit') cutOff = true
+      const asks = opts.asksPerson?.() ?? false
+      if (asked && !asks) armCapTimer()
+      asked = asks
       armIdleTimer()
     }))
     cleanups.push(sessions.onSessionComplete((evt) => {
@@ -187,7 +198,7 @@ export function waitForTurnReply(
       finish(() => resolve(said + (evt.finalText ?? '')))
     }))
     armIdleTimer()
-    after(maxMs, (timer) => { capTimer = timer }, () => finish(() => reject(new Error('Task generation timed out'))))
+    armCapTimer()
     run(send)
   })
 }

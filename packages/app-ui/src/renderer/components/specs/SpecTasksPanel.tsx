@@ -11,7 +11,7 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, Circle, CircleDashed, FileSearch, Loader2, Play, Square } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Info_Section } from '@/components/info'
+import { Info_Section } from '@/components/info/Info_Section'
 import { cn } from '@/lib/utils'
 import {
   computeWaves,
@@ -32,6 +32,10 @@ export interface SpecTasksPanelProps {
   onSync: () => void
   /** A Sync Files check is running */
   syncing?: boolean
+  /** The running check waits for the person in its chat: a permission or a question of its agent */
+  syncWaiting?: boolean
+  /** Open the chat the check runs in */
+  onOpenSyncChat?: () => void
   /** The last Sync Files result for this spec */
   syncResult?: SpecSyncFilesResult | null
 }
@@ -56,7 +60,7 @@ const STATUS_KEYS: Record<SpecTaskStatus, string> = {
   done: 'specs.tasks.status.done',
 }
 
-export function SpecTasksPanel({ markdown, busy, onRun, onStop, onSync, syncing, syncResult }: SpecTasksPanelProps) {
+export function SpecTasksPanel({ markdown, busy, onRun, onStop, onSync, syncing, syncWaiting, onOpenSyncChat, syncResult }: SpecTasksPanelProps) {
   const { t } = useTranslation()
   const { parsed, progress, waveOf, waveCount, running, runnable } = React.useMemo(() => {
     const parsed = parseTasksMd(markdown)
@@ -79,7 +83,7 @@ export function SpecTasksPanel({ markdown, busy, onRun, onStop, onSync, syncing,
         description={running
           ? t('specs.tasks.running', { done: progress.done, total: progress.total, inProgress: progress.inProgress, queued: progress.queued })
           : runnable > 0
-            ? t('specs.tasks.ready', { count: runnable, waves: waveCount })
+            ? t(waveCount > 1 ? 'specs.tasks.readyInWaves' : 'specs.tasks.ready', { count: runnable, waves: waveCount })
             : t('specs.tasks.allDone')}
         actions={running ? (
           <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={onStop}>
@@ -106,6 +110,12 @@ export function SpecTasksPanel({ markdown, busy, onRun, onStop, onSync, syncing,
           </div>
         )}
       >
+        {syncing && onOpenSyncChat && (
+          <div className="flex flex-wrap items-center gap-2 border-b border-separator px-4 py-3 text-sm" role="status" data-testid="sync-running" data-waiting={syncWaiting ? 'true' : 'false'}>
+            <span className={syncWaiting ? 'font-medium' : 'text-secondary'}>{t(syncWaiting ? 'specs.sync.waiting' : 'specs.sync.inChat')}</span>
+            <Button type="button" variant="secondary" size="sm" onClick={onOpenSyncChat}>{t('specs.sync.openChat')}</Button>
+          </div>
+        )}
         {syncResult && (
           <div className="border-b border-separator px-4 py-3 text-sm" data-testid="sync-result" data-sync-error={syncResult.error ? 'true' : 'false'}>
             {syncResult.error ? (

@@ -68,6 +68,34 @@ describe('waitForTurnReply', () => {
     expect(slow.listeners()).toBe(0)
   })
 
+  it('waits for as long as the turn asks the person something, and gives it all its time after the answer', async () => {
+    const fake = fakeSessions()
+    let asks = false
+    const reply = waitForTurnReply(fake.sessions, 's', () => {}, { idleMs: 150, maxMs: 300, asksPerson: () => asks })
+    asks = true
+    fake.act()
+    await sleep(700)
+    asks = false
+    fake.act()
+    // Past the first cap and past a cap that would have been set while it asked
+    await sleep(100)
+    fake.act()
+    await sleep(100)
+    fake.complete({ finalText: '{"done":["3"]}' })
+    expect(await reply).toBe('{"done":["3"]}')
+    expect(fake.listeners()).toBe(0)
+
+    // Answered and then silent: that is a stall again
+    const silent = fakeSessions()
+    asks = true
+    const stalled = waitForTurnReply(silent.sessions, 's', () => {}, { idleMs: 100, maxMs: 5_000, asksPerson: () => asks })
+    silent.act()
+    await sleep(250)
+    asks = false
+    silent.act()
+    await expect(stalled).rejects.toThrow('stalled')
+  })
+
   it('fails at once on a stopped or failed turn, and on a failed send', async () => {
     const stopped = fakeSessions()
     const a = waitForTurnReply(stopped.sessions, 's', () => {}, { idleMs: 1_000 })
