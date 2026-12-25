@@ -201,7 +201,9 @@ describe('a database that is there and does not let the engine write', () => {
         await Bun.sleep(500)
         await alter('reset default_transaction_read_only')
         expect(await until(() => engine.result(input))).toEqual(end)
-        expect(did).toEqual(['begins', 'works', 'begins'])
+        // the end is written by this attempt when the database lets it in time, and else by the next one, which begins the program again. The step
+        // is done once either way
+        expect(did.filter((one) => one === 'works')).toHaveLength(1)
       }
     }), 60_000)
 })
