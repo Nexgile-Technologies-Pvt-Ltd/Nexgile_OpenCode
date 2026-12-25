@@ -6,7 +6,7 @@
  *
  * Logs: `specs.release_fixes.rechecked` with ids, a short commit and counts.
  */
-import { answered, changesBetween, FilesAt, renamesIn } from './answers.ts'
+import { answered, cameElsewhere, changesBetween, FilesAt, renamesIn } from './answers.ts'
 import { answerOfAll } from './change.ts'
 import { recordOfPush, type ReleaseFixesEnv } from './events.ts'
 import { hostOf, mainHead, type HostNow } from './look.ts'
@@ -26,13 +26,15 @@ interface Since {
   /** The paths that changed; null for all. */
   paths: ReadonlySet<string> | null
   renames: ReadonlyMap<string, string>
+  /** The files that came with the name of this one, in other folders. */
+  elsewhere(path: string): string[]
 }
 
 async function changedSince(h: HostNow, from: string, to: string, leaveOut: boolean): Promise<Since> {
   const c = await changesBetween(h.host, h.ref, { from, to, diffs: 0, leaveOut })
   // the host compares from the last common commit: that is `from` only when the branch moved forward
   const whole = c !== null && !c.truncated && (c.status === 'ahead' || c.status === 'identical')
-  return { paths: whole ? new Set(c.files.flatMap((f) => (f.previousPath ? [f.path, f.previousPath] : [f.path]))) : null, renames: renamesIn(c) }
+  return { paths: whole ? new Set(c.files.flatMap((f) => (f.previousPath ? [f.path, f.previousPath] : [f.path]))) : null, renames: renamesIn(c), elsewhere: (path) => cameElsewhere(c, path) }
 }
 
 const pathsOf = (p: AnsweredPlace): string[] => [p.path, ...(p.was ? [p.was] : []), ...(p.at ? [p.at] : [])]
@@ -62,7 +64,7 @@ export async function recheckFixes(env: ReleaseFixesEnv, input: RecheckInput): P
   for (const fix of open) {
     const changes = since.get(fix.mainCommit)
     if (!changes) continue
-    if (changes.paths && !fix.places.some((p) => pathsOf(p).some((path) => changes.paths!.has(path)))) {
+    if (changes.paths && !fix.places.some((p) => pathsOf(p).some((path) => changes.paths!.has(path)) || (p.file === 'added' && changes.elsewhere(p.path).length > 0))) {
       same.push(fix.id)
       continue
     }
@@ -71,7 +73,7 @@ export async function recheckFixes(env: ReleaseFixesEnv, input: RecheckInput): P
       const now = changes.renames.get(at)
       return now === undefined ? [] : [now]
     }
-    again.push({ fix, places: await answered(fix.places, { files, commit: main, madeOn: heads.get(fix.branch) ?? null, otherPaths }) })
+    again.push({ fix, places: await answered(fix.places, { files, commit: main, madeOn: heads.get(fix.branch) ?? null, otherPaths, elsewhere: async (path) => changes.elsewhere(path) }) })
   }
   const at = new Date(env.now())
   const closed = await env.db.withOrg(

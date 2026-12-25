@@ -59,8 +59,9 @@ When no automation checks a branch that a release names, the list names that bra
 ### When a fix counts as being on the main branch
 
 Nexgile compares what the change says, not its commit. A fix that was picked onto the main branch with another commit is
-there, also when the file was moved, the lines are elsewhere in it, or it was indented in another way. If a person adapted a
-longer fix, one line in five may differ.
+there, also when the file was moved, the lines are elsewhere in it, or it was indented in another way. A new file counts as
+there when the main branch got one of the same name with the same lines in another folder. If a person adapted a longer fix,
+one line in five may differ.
 
 Not listed at all: changes to tests, to texts, to generated files, to version numbers and to lock files, a merge of the main
 branch into the release branch, and what a release branch had when it was made.

@@ -25,7 +25,7 @@ import { unreadable, type CoverageEnv } from '../design-docs/coverage.ts'
 import type { GitHostClient, RepoRef } from '../repo-sync/git-host.ts'
 import { goneError } from '../repo-sync/host-errors.ts'
 import { connectedRepository, type ConnectedRepository } from '../repo-sync/store.ts'
-import { answered, changesBetween, FilesAt, renamesIn } from './answers.ts'
+import { answered, cameElsewhere, changesBetween, FilesAt, renamesIn, type OtherBranch } from './answers.ts'
 import { answerOfAll, changeKey, placesOf, type Place } from './change.ts'
 import { recordOfPush, type ReleaseFixesEnv } from './events.ts'
 import { addFix, closeFix, findAgain, fixOfChange, forgetOld, lockBranch, lookedBranch, openFixCount, openFixes, setBranches, setBranchHead, type NewFix, type StoredFix } from './store.ts'
@@ -138,21 +138,24 @@ async function placesIn(h: HostNow, files: FilesAt, step: Step, leaveOut: boolea
   return { places, paths: changes.files.flatMap((f) => (f.previousPath ? [f.path, f.previousPath] : [f.path])) }
 }
 
-/** The names the default branch may have a file under: the renames of both branches since they parted, read once. */
-function otherNames(h: HostNow, main: string, head: string, leaveOut: boolean): (path: string) => Promise<string[]> {
-  let read: Promise<(path: string) => string[]> | null = null
+/** Where the default branch may have a file: by the renames of both branches since they parted and by the files that came, read once. */
+function otherNames(h: HostNow, main: string, head: string, leaveOut: boolean): Pick<OtherBranch, 'otherPaths' | 'elsewhere'> {
+  let read: Promise<{ names(path: string): string[]; came(path: string): string[] }> | null = null
   const load = async () => {
     const base = await h.host.mergeBaseOf!(h.ref, main, head)
-    if (!base) return () => []
+    if (!base) return { names: () => [], came: () => [] }
     const [here, there] = [await changesBetween(h.host, h.ref, { from: base, to: head, diffs: 0, leaveOut }), await changesBetween(h.host, h.ref, { from: base, to: main, diffs: 0, leaveOut })]
     const back = new Map([...renamesIn(here)].map(([was, is]) => [is, was]))
     const on = renamesIn(there)
-    return (path: string) => {
-      const then = back.get(path) ?? path
-      return [on.get(then), then].filter((p): p is string => p !== undefined && p !== path)
+    return {
+      names(path: string) {
+        const then = back.get(path) ?? path
+        return [on.get(then), then].filter((p): p is string => p !== undefined && p !== path)
+      },
+      came: (path: string) => cameElsewhere(there, path),
     }
   }
-  return async (path) => (await (read ??= load()))(path)
+  return { otherPaths: async (path) => (await (read ??= load())).names(path), elsewhere: async (path) => (await (read ??= load())).came(path) }
 }
 
 /** Writes one change that the default branch does not have; false when there is no room for it. */
@@ -175,7 +178,7 @@ async function record(tx: OrgTx, env: ReleaseFixesEnv, f: NewFix): Promise<'foun
 /** The branch no longer has any of the fix's lines. */
 async function isTakenBack(files: FilesAt, head: string, fix: StoredFix): Promise<boolean> {
   const own = fix.places.map(({ at: _at, ...p }) => p)
-  const now = (await answered(own, { files, commit: head, madeOn: null, otherPaths: async () => [] })).map((p) => p.answer)
+  const now = (await answered(own, { files, commit: head, madeOn: null, otherPaths: async () => [], elsewhere: async () => [] })).map((p) => p.answer)
   return !now.includes('there') && now.includes('missing')
 }
 
@@ -209,7 +212,7 @@ async function lookOnce(env: ReleaseFixesEnv, input: LookInput): Promise<LookOut
   const { steps, more } = await walkBack(h, { head, from, main })
 
   const files = new FilesAt(host, ref, h.repo)
-  const otherPaths = otherNames(h, main, head, leaveOut)
+  const others = otherNames(h, main, head, leaveOut)
   const now = () => new Date(env.now())
   /** Writes under the lock of the branch, and says how far this look is; false when another one came first. */
   const save = (commit: string, write: (tx: OrgTx) => Promise<void>) =>
@@ -236,7 +239,7 @@ async function lookOnce(env: ReleaseFixesEnv, input: LookInput): Promise<LookOut
       counts.unread++
     }
     for (const p of change?.paths ?? []) changed.add(p)
-    const places = change && change.places.length > 0 ? await answered(change.places, { files, commit: main, madeOn: head, otherPaths }) : []
+    const places = change && change.places.length > 0 ? await answered(change.places, { files, commit: main, madeOn: head, ...others }) : []
     const answer = answerOfAll(places.map((p) => p.answer))
     const key = changeKey(places)
     // taken back again in the same push

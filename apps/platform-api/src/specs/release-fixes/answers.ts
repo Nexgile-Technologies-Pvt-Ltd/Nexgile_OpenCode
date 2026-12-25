@@ -1,6 +1,7 @@
 /**
  * RPO-14: the answers for the places of a change, from the files of a branch as its host has them now. A file that the
- * other branch has under another name is found by the renames of the two branches since they parted.
+ * other branch has under another name is found by the renames of the two branches since they parted, and one that the change
+ * made in another folder there by its name.
  */
 import { decodeSource } from '@nexgile/shared/codebase-index/charset'
 import type { CommitChanges, CommitComparison } from '../../modules/git/github/client.ts'
@@ -70,6 +71,14 @@ export async function changesBetween(host: GitHostClient, ref: RepoRef, o: Betwe
 /** Old path to new path, of the files a comparison says were renamed. */
 export const renamesIn = (c: Pick<CommitComparison, 'files'> | null): Map<string, string> => new Map((c?.files ?? []).flatMap((f) => (f.status === 'renamed' && f.previousPath ? [[f.previousPath, f.path] as const] : [])))
 
+/** Files of the same name that are read for one that the change made. */
+const SAME_NAMES_READ = 3
+const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1)
+
+/** The files that a comparison says came, with the name of `path` in another folder: Git puts a new file there when its folder was renamed. */
+export const cameElsewhere = (c: Pick<CommitComparison, 'files'> | null, path: string): string[] =>
+  (c?.files ?? []).flatMap((f) => (f.status === 'added' && f.path !== path && nameOf(f.path) === nameOf(path) ? [f.path] : [])).slice(0, SAME_NAMES_READ)
+
 export interface OtherBranch {
   files: FilesAt
   /** The commit of the branch the change is looked for on. */
@@ -78,6 +87,8 @@ export interface OtherBranch {
   madeOn: string | null
   /** The paths another branch may have a file at, beside its own; asked only when it is not there. */
   otherPaths(path: string): Promise<readonly string[]>
+  /** For a file that the change made and the branch does not have: the ones of its name that came there. Only one with its lines counts. */
+  elsewhere(path: string): Promise<readonly string[]>
 }
 
 /** Each place with its answer. */
@@ -102,6 +113,12 @@ export async function answered(places: readonly Place[], branch: OtherBranch): P
     const { at: _at, answer: _answer, ...place } = p as Place & Partial<AnsweredPlace>
     if (!paths.has(place.path)) return { ...place, answer: 'unclear' }
     const found = await there(p)
+    if (!found && place.file === 'added') {
+      for (const path of await branch.elsewhere(place.path)) {
+        const file = await files.file(commit, path)
+        if (file && answerOf(place, file.keys ?? [], file.blob) === 'there') return { ...place, at: path, answer: 'there' }
+      }
+    }
     const at = found && found.path !== place.path ? { at: found.path } : {}
     // a file that is there and has no lines to compare
     if (found && found.file.keys === null && place.blob === undefined && place.file !== 'removed') return { ...place, ...at, answer: 'unclear' }

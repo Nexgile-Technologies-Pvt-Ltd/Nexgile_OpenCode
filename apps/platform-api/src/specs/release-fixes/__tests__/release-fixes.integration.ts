@@ -339,6 +339,24 @@ describe.each([...HOSTS])('pushes on %s', (host) => {
     expect((await activity(s)).at(-1)).toEqual(['on_main', 'system'])
   })
 
+  test('a file that a fix brings counts as being there in another folder of the default branch, but only with its lines', async () => {
+    const s = await scene(host)
+    const guard = (tries: number) => `export function locked(tries: number, since: number): boolean {\n  return tries >= ${tries} && since < ${n * 1000} * 60\n}\n`
+    const made = await push(host, s.release, { [`src/case-${n}/lock-guard.ts`]: guard(5) })
+    expect(await open(s)).toEqual([[made, s.release, 'missing']])
+    // another file of this name says something else
+    await push(host, 'main', { [`src/other-${n}/lock-guard.ts`]: `export const guards = [${n}]\n` })
+    expect(await open(s)).toEqual([[made, s.release, 'missing']])
+    // the fix, picked where its folder has another name
+    const picked = await push(host, 'main', { [`lib/moved-${n}/lock-guard.ts`]: guard(5) })
+    expect(await open(s)).toEqual([])
+    expect((await list(s)).closed).toMatchObject([{ commit: made, closed: { outcome: 'on_main', commit: picked } }])
+    // the next one was on the default branch before
+    await push(host, 'main', { [`lib/moved-${n}/told.ts`]: guard(7) })
+    await push(host, s.release, { [`src/case-${n}/told.ts`]: guard(7) })
+    expect(await open(s)).toEqual([])
+  })
+
   test('two release branches with the same change make one fix; it closes when both took it back', async () => {
     const s = await scene(host, { trigger: { releaseBranches: { ofReleases: true, patterns: [`support/${n + 1}-*`] } } })
     const fixed = { 5: 'export const line5 = 3' }
