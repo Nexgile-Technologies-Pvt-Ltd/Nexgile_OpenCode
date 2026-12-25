@@ -47,6 +47,26 @@ describe('reportedDoneWhen', () => {
     expect(reportedDoneWhen(lines, 5, rewritten)).toBeUndefined()
   })
 
+  it('finds a criterion by its number when the report words it in its own way', () => {
+    const criteria = [
+      '1.1 (only this item\'s part: IOT-10 does the rest) WHEN a twin is retired THEN THE platform SHALL mark it.',
+      '1.10 WHEN a twin is taken back THEN THE platform SHALL show it again.',
+      '2.3 IF 30 days are over THEN THE platform SHALL refuse the request.',
+    ]
+    const reported = [
+      { line: '7.1 THE platform SHALL keep a record.', met: true },
+      { line: '1.10 (model part) WHEN a twin is taken back THEN it is shown again.', met: false },
+      { line: '1.1 (model part) WHEN a twin is retired THEN THE platform SHALL mark it.', met: true },
+      { line: '2.3 first half', met: true },
+      { line: '2.3 second half', met: false },
+    ]
+    expect(criteria.map((_, i) => reportedDoneWhen(criteria, i, reported)?.met)).toEqual([true, false, undefined])
+    // once the lines changed after the report, a number says nothing of the new words
+    expect(reportedDoneWhen(criteria, 0, reported, false)).toBeUndefined()
+    // two lines with one number: no guess
+    expect(reportedDoneWhen(['1.1 one', '1.1 two'], 0, [{ line: '1.1 three', met: true }])).toBeUndefined()
+  })
+
   it('does not guess between two lines that read the same', () => {
     const reported = [{ line: 'Tests pass', met: true }, { line: '`tests pass`', met: false }, { line: 'x', met: true }, { line: 'y', met: true }]
     expect(reportedDoneWhen(['tests pass.', 'z'], 0, reported)).toBeUndefined()

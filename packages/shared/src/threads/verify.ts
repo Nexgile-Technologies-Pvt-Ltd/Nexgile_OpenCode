@@ -67,9 +67,14 @@ export function doneWhenKey(line: string): string {
     .toLowerCase()
 }
 
+/** The number an acceptance criterion's line starts with ("1.3 WHEN …" gives "1.3"); undefined without one. */
+const criterionNumber = (line: string): string | undefined => /^\s*(\d+(?:\.\d+)+)[.)]?\s/.exec(line)?.[1]
+
 /**
  * What a report says of the line at `index` of `lines`: the reported line with the same text (as
- * `doneWhenKey` reads it), else the one at the same place when the report answers as many lines.
+ * `doneWhenKey` reads it), else the only one with the same criterion number (a report shortens "1.3
+ * (only this item's part: …) IF …" to "1.3 IF …"), else the one at the same place when the report
+ * answers as many lines. `byPlace` false (the lines changed since): by the text only.
  */
 export function reportedDoneWhen<T extends { line: string }>(lines: readonly string[], index: number, reported: readonly T[], byPlace = true): T | undefined {
   const line = lines[index]
@@ -79,7 +84,13 @@ export function reportedDoneWhen<T extends { line: string }>(lines: readonly str
   const key = doneWhenKey(line)
   const same = reported.filter(item => doneWhenKey(item.line) === key)
   if (same.length === 1) return same[0]
-  return byPlace && reported.length === lines.length ? reported[index] : undefined
+  if (!byPlace) return undefined
+  const number = criterionNumber(line)
+  if (number && lines.filter(other => criterionNumber(other) === number).length === 1) {
+    const numbered = reported.filter(item => criterionNumber(item.line) === number)
+    if (numbered.length === 1) return numbered[0]
+  }
+  return reported.length === lines.length ? reported[index] : undefined
 }
 
 /**
