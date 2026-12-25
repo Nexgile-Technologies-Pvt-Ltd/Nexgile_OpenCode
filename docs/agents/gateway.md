@@ -172,6 +172,8 @@ The same with one protection taken away shows that the run would find a mistake 
 
 A small run of 300 orders is part of the tests: `bun run test:platform infra/load/agents/faults`. How to run it by hand is in [infra/load](../../infra/load/README.md#the-agent-runtime-when-things-go-wrong).
 
+With `--through door` the orders come from agents of another kit: programs outside the Runtime that call the same actions through the [open door](open-door.md#on-a-bad-day) and send a call again when no answer comes. That page has the numbers of such a run.
+
 ## For developers
 
 `GatewayParts` (`gateway/parts.ts`) names what the gateway needs. The ledger has to be made with `onChange: attemptEvents(record, store)`: then the end of an attempt and its event in the record are one transaction.

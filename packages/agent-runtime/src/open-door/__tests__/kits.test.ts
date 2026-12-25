@@ -50,7 +50,9 @@ describe('the example agents of other kits', () => {
   })
 
   test('both tell their model the same, and what to do with each state that the guide names', () => {
-    const states = [...guide.matchAll(/^\| `([a-z_]+)` \| /gm)].map(([, state]) => state!).filter((state) => state !== 'state')
+    // the table of the section "Answers": other tables of the guide name some of the states again
+    const answers = guide.slice(guide.indexOf('\n## Answers\n')).split('\n## ')[1]!
+    const states = [...answers.matchAll(/^\| `([a-z_]+)` \| /gm)].map(([, state]) => state!).filter((state) => state !== 'state')
     expect(states).toEqual(['done', 'waits_for_approval', 'refused', 'needs_access', 'failed', 'not_known_yet', 'unknown'])
     const [first, second] = KITS.map(instructionsOf)
     expect(second).toBe(first!)

@@ -5,6 +5,7 @@
  *     bun run load:faults --actions 300                                       a small one, about a minute
  *     bun run load:faults --actions 11600 --stops 50 --keep                   the large one, about 15 minutes. It keeps its result in `results`
  *     bun run load:faults --actions 300 --off check                           without a protection: key, check or reservation
+ *     bun run load:faults --actions 300 --through door                        the orders come from agents of another kit, through the open door
  *     bun run load:faults --restart 'pg_ctl -D <folder> -m immediate restart' restarts PostgreSQL itself, not only the way to it
  *
  * It ends with 1 when something is wrong that nobody was told of.
@@ -31,16 +32,18 @@ const { values } = parseArgs({
     'agents-at-once': { type: 'string', default: '4' },
     speed: { type: 'string', default: '30' },
     off: { type: 'string' },
+    through: { type: 'string', default: 'workflow' },
     restart: { type: 'string' },
     keep: { type: 'boolean', default: false },
   },
 })
-const number = (name: Exclude<keyof typeof values, 'off' | 'restart' | 'keep'>): number => {
+const number = (name: Exclude<keyof typeof values, 'off' | 'through' | 'restart' | 'keep'>): number => {
   const value = Number(values[name])
   if (!Number.isFinite(value) || value < 0) throw new Error(`--${name} takes a number.`)
   return value
 }
 if (values.off !== undefined && !(values.off in PROTECTIONS)) throw new Error(`--off takes one of ${Object.keys(PROTECTIONS).join(', ')}.`)
+if (values.through !== 'workflow' && values.through !== 'door') throw new Error('--through takes workflow or door.')
 
 const git = (...args: string[]): string => spawnSync('git', args, { cwd: import.meta.dir, encoding: 'utf8' }).stdout.trim()
 const machine = { cpus: cpus().length, cpuModel: cpus()[0]?.model.trim() ?? 'unknown', memoryGiB: Math.round(totalmem() / 2 ** 30), os: `${platform()} ${release()}`, bun: Bun.version }
@@ -57,6 +60,7 @@ const options: RunOptions = {
   agentsAtOnce: number('agents-at-once'),
   speed: number('speed'),
   ...(values.off !== undefined && { off: values.off as Protection }),
+  through: values.through,
   ...(values.restart !== undefined && {
     async restartDatabase() {
       const { exitCode } = Bun.spawnSync(['sh', '-c', values.restart!], { stdout: 'ignore', stderr: 'inherit' })
@@ -73,7 +77,7 @@ console.log(text)
 if (values.keep) {
   const folder = join(import.meta.dir, 'results')
   mkdirSync(folder, { recursive: true })
-  const file = join(folder, `${began.toISOString().slice(0, 10)}-${options.actions}-seed-${options.seed}${options.off ? `-without-${options.off}` : ''}.json`)
+  const file = join(folder, `${began.toISOString().slice(0, 10)}-${options.actions}-seed-${options.seed}${options.through === 'door' ? '-through-the-door' : ''}${options.off ? `-without-${options.off}` : ''}.json`)
   writeFileSync(file, text)
   console.log(`Kept in ${file}`)
 }

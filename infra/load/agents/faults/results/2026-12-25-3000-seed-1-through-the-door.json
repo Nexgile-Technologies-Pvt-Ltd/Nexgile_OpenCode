@@ -1,0 +1,102 @@
+{
+  "at": "2026-12-25T15:33:40.426Z",
+  "commit": "4224c5c6234ec5ab6f2a7c4f3657cb62a916bb3b",
+  "changedSinceCommit": true,
+  "machine": {
+    "cpus": 4,
+    "cpuModel": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+    "memoryGiB": 16,
+    "os": "linux 6.18.44-fc-v5705",
+    "bun": "1.4.5"
+  },
+  "wrong": [],
+  "options": {
+    "seed": 1,
+    "actions": 3000,
+    "share": 0.3,
+    "stops": 15,
+    "databaseStops": 4,
+    "systemStops": 2,
+    "runtimes": 2,
+    "casesAtOnce": 5,
+    "agentsAtOnce": 4,
+    "speed": 30,
+    "through": "door"
+  },
+  "seconds": 196,
+  "tried": 2883,
+  "calls": {
+    "write": 3221,
+    "look": 6123
+  },
+  "faults": {
+    "write": {
+      "wrong_shape": 142,
+      "error_500": 149,
+      "lost_answer": 141,
+      "limit_429": 127,
+      "slow": 129,
+      "late": 128,
+      "twice": 137
+    },
+    "look": {
+      "lost_answer": 374,
+      "limit_429": 372,
+      "wrong_shape": 372,
+      "error_500": 375,
+      "slow": 381
+    }
+  },
+  "hardStops": 18,
+  "databaseStops": 4,
+  "systemStops": 2,
+  "hoursAfter": 24,
+  "comparison": {
+    "orders": 3000,
+    "right": 2641,
+    "notDone": 251,
+    "unknown": 0,
+    "loud": 87,
+    "notAsked": 21,
+    "silentDuplicates": 0,
+    "silentLosses": 0,
+    "wrongStates": 0,
+    "wrongReports": 0,
+    "doneAgain": 0,
+    "strange": 0,
+    "limitsPassed": 0,
+    "limitsPassedLoudly": 5,
+    "unknownBecause": {},
+    "onceUnknownBecause": {
+      "too_many_calls": 4,
+      "bad_answer": 7,
+      "not_written": 7,
+      "not_reachable": 2
+    },
+    "loudBecause": {
+      "happened_after_all": 13,
+      "more_than_once": 74
+    },
+    "refusedRightly": {
+      "over_limit": 97
+    },
+    "notDoneBecause": {
+      "not_there": 36,
+      "too_many_calls": 112,
+      "unknown, and a later look showed that it had not happened": 3,
+      "not_reachable": 3
+    },
+    "examples": []
+  },
+  "shares": {
+    "onceUnknown": 0.007,
+    "notDoneForNothing": 0.053
+  },
+  "outside": {
+    "answered": 3163,
+    "againAfterNoAnswer": 939,
+    "againAfterNotKnownYet": 4,
+    "sentBack": 0,
+    "stoppedAtUnknown": 11
+  }
+}

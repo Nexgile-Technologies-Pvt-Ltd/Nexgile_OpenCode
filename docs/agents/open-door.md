@@ -165,7 +165,46 @@ Only `done` says that something happened, and only `failed` and `refused` say th
 
 **The same call again does nothing twice.** The same tool with the same input in the same case is the same request, however often it comes and in whatever order its fields stand. So when your kit gives up after its own timeout and tries again, the action is done once and both calls get the same answer.
 
-Ask for the state of an approval once a minute at most. People take hours.
+Ask for the state of an approval once a minute at most. People take hours. A question changes nothing: while nobody has decided, it asks nothing of the business system and writes nothing to the record. It is a request like every other, so it counts for [the number of requests in a minute](#too-many-requests).
+
+**A new case id does not get around a limit.** A limit of the package that holds "for the agent and the day" counts what the agent did on that day, in whatever case, with whatever key, and with or without the header. When it is full, the answer is `refused` with `over_limit` in every case.
+
+## On a bad day
+
+Your program stands outside the Runtime, so it sees what a program of the Runtime never sees: a request without an answer. These rules keep an action from being done twice, and from being lost without a word:
+
+| What your program sees | Do |
+| --- | --- |
+| No answer: the connection broke, the Runtime restarted, or your kit waited long enough | Send the same call again, with the same case id and the same input. With more than one address of the Runtime, any of them will do: they share one ledger |
+| An HTTP answer from 500 on | The same |
+| The HTTP answer 429 | Wait as `retry-after` says, then send the same call again |
+| `not_known_yet` | Wait a moment, then send the same call again |
+| `unknown` | Stop the work on this case and tell a person. The same call later says how it ended |
+
+Never change the input to "get it through": another amount or another text is another request, and the package decides whether that is other work (`key_reused` when it is not).
+
+This is measured. The run with faults of the gateway ([what it does and what its numbers mean](gateway.md#when-things-go-wrong)) can give its orders through the door: `bun run load:faults --through door`. Its agents are programs outside the Runtime that keep to the table above, all with one access key, and give up on a call after 1.5 seconds. Around them, three of ten calls to a business system go wrong, a Runtime loses its power, and the database and the business systems are away for a time. At the end, three lists are compared: what the ledger says, what the business systems did, and what the door told the agents.
+
+The run of 25 December 2026 had 3,000 orders by 20 agents at once, with two programs on one database and a fault in 30 of 100 calls of a system. 18 times a program was killed, 4 times PostgreSQL was restarted without a warning, and twice the business systems were away. It took 3 minutes on 4 processors ([the whole result](../../infra/load/agents/faults/results/2026-12-25-3000-seed-1-through-the-door.json)):
+
+| What | Number |
+| --- | --- |
+| Actions that the agents tried and a system was called for | 2,883 |
+| Duplicates, losses, wrong states, wrong answers to an agent and passed limits that nobody was told of | 0 |
+| Done once, and the ledger, the system and the agent say so | 2,641 |
+| Told loudly: a system without a key did it twice (74), or it happened after a look had found nothing (13) | 87 |
+| Refused rightly, because of the limit | 97 |
+| Not done although it was right | 154 (5.3 of 100): too many calls for the system (112), a fault hid the object (36), it was away (3), an answer was missing and a later look found that nothing had happened (3) |
+| `unknown` at first | 20 (0.7 of 100) |
+| `unknown` after the later looks of 24 hours | 0 |
+| Not asked, because the agent had stopped its work at an `unknown` before | 21 |
+| Calls that an agent sent again because no answer came | 939 |
+| Calls that an agent sent again after `not_known_yet` | 4 |
+| Requests that were sent back as too many (429) | 0 |
+
+With one protection of the ledger taken away, the run through the door finds the damage, so it would find a mistake (120 orders each): without the key, 17 actions done again; without the check of the result, 1 silent duplicate, 6 wrong states and 1 passed limit; without the reservation of the limit, 3 passed limits.
+
+A run of 300 orders through the door is part of the tests, with a second one without the key of the ledger, which has to find an order that was done again: `bun run test:platform infra/load/agents/faults/outside`.
 
 ## Too many requests
 

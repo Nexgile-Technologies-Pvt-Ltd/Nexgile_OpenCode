@@ -8,6 +8,7 @@ import { AREA, Installation, ownDatabase, until } from '../installation.ts'
 import { fastClock } from './clock.ts'
 import { type Booking, compare, type Comparison, type LedgerLine } from './compare.ts'
 import { Door } from './door.ts'
+import { OutsideAgents, type OutsideCounts } from './outside.ts'
 import { filesOf } from './package.ts'
 import { isTicket, type Plan, planOf } from './plan.ts'
 import type { Protection } from './protections.ts'
@@ -31,6 +32,11 @@ export interface RunOptions {
   speed?: number
   /** Without this protection. */
   off?: Protection
+  /**
+   * Who gives the orders. `workflow`: agents of the Runtime, in runs of the workflow. `door`: agents of another kit, which call the same
+   * actions through the open door (ADK-7). Without it: `workflow`.
+   */
+  through?: 'workflow' | 'door'
   /** Restarts PostgreSQL while the door before it is shut. */
   restartDatabase?: () => Promise<unknown>
   /** After the comparison somebody books one order a second time by hand, and the lists are compared again: does the run find a single silent duplicate? */
@@ -57,6 +63,8 @@ export interface RunResult {
   shares: { onceUnknown: number; notDoneForNothing: number }
   /** What the second comparison found, after `plant`. */
   planted?: Pick<Comparison, 'silentDuplicates' | 'examples'>
+  /** With `through: 'door'`: how often the agents of another kit asked again, and why. */
+  outside?: OutsideCounts
 }
 
 const HOUR = 3_600_000
@@ -64,7 +72,7 @@ const share3 = (part: number): number => Math.round(part * 1000) / 1000
 const FINAL = ['done', 'failed', 'canceled']
 
 export async function runWithFaults(options: RunOptions): Promise<RunResult> {
-  const { seed, actions, share = 0.25, stops = 0, databaseStops = 0, systemStops = 0, runtimes = 2, casesAtOnce = 5, agentsAtOnce = 4, speed = 30, off, restartDatabase, plant = false, log = () => {} } = options
+  const { seed, actions, share = 0.25, stops = 0, databaseStops = 0, systemStops = 0, runtimes = 2, casesAtOnce = 5, agentsAtOnce = 4, speed = 30, off, through = 'workflow', restartDatabase, plant = false, log = () => {} } = options
   const began = performance.now()
   const plan = planOf({ seed, actions, stops, databaseStops, systemStops })
   const time = { from: Date.now(), speed }
@@ -88,9 +96,11 @@ export async function runWithFaults(options: RunOptions): Promise<RunResult> {
       log,
     })
     after.unshift(() => installation.close())
+    const outside = through === 'door' ? await OutsideAgents.open(installation, plan, speed) : null
     upsets.start({ installation, door, world, restartDatabase, log })
 
-    await giveCases(plan, installation, casesAtOnce, log)
+    if (outside) await outside.giveCases(casesAtOnce, agentsAtOnce, log)
+    else await giveCases(plan, installation, casesAtOnce, log)
     await upsets.settled()
     log(`all agents are done after ${Math.round((performance.now() - began) / 1000)} s; ${upsets.hardStops} hard stops`)
 
@@ -106,7 +116,7 @@ export async function runWithFaults(options: RunOptions): Promise<RunResult> {
         (select e.details -> 'problem' ->> 'code' from run_events e where e.area_id = a.area_id and e.type = 'action.unknown' and e.details ->> 'attemptId' = a.id limit 1) as "wasUnknown"
       from action_attempts a where a.area_id = ${AREA} order by a.claimed_at`)).map(({ id, ...line }): LedgerLine => ({ ...line, wasUnknown: line.wasUnknown ?? (notWritten.has(id) ? 'not_written' : null) }))
     const books: Booking[] = world.books()
-    const told = world.told(await stoppedWorks(installation))
+    const told = outside ? outside.told() : world.told(await stoppedWorks(installation))
     const comparison = compare(plan, { books, ledger, told })
     const tried = new Set([...ledger, ...books].map(({ order }) => order)).size
     const sum = (all: Record<string, number>) => Object.values(all).reduce((so, one) => so + one, 0)
@@ -119,7 +129,7 @@ export async function runWithFaults(options: RunOptions): Promise<RunResult> {
       planted = { silentDuplicates, examples }
     }
     return {
-      options: { seed, actions, share, stops, databaseStops, systemStops, runtimes, casesAtOnce, agentsAtOnce, speed, ...(off && { off }) },
+      options: { seed, actions, share, stops, databaseStops, systemStops, runtimes, casesAtOnce, agentsAtOnce, speed, ...(off && { off }), ...(outside && { through }) },
       seconds: Math.round((performance.now() - began) / 1000),
       tried,
       calls: world.calls,
@@ -131,6 +141,7 @@ export async function runWithFaults(options: RunOptions): Promise<RunResult> {
       comparison,
       shares: { onceUnknown: share3(sum(comparison.onceUnknownBecause) / tried), notDoneForNothing: share3(sum(comparison.notDoneBecause) / tried) },
       ...(planted && { planted }),
+      ...(outside && { outside: outside.counts }),
     }
   } finally {
     for (const one of after) await one()
