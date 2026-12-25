@@ -270,6 +270,53 @@ describe('ordering faults', () => {
   })
 })
 
+describe('for the program that starts the systems', () => {
+  it('a function chooses the fault of each call, and an ordered fault goes before it', async () => {
+    const seen: string[] = []
+    const own = await startFakeBusiness({
+      port: 0,
+      faultOf: ({ method, path, body }) => {
+        seen.push(`${method} ${path} ${body.byteLength > 0 ? (JSON.parse(Buffer.from(body).toString()) as { amount: string }).amount : ''}`)
+        return method === 'POST' ? { fault: 'twice' } : null
+      },
+    })
+    try {
+      const world = own.openWorld()
+      const pay = (url: string) => fetch(`${url}/invoices/inv-1001/refund`, { method: 'POST', headers: { ...CLERK, 'content-type': 'application/json' }, body: '{"amount":"1.00"}' })
+      expect((await pay(world.urls.ledgerly)).status).toBe(200)
+      expect(world.state().calls).toEqual({ total: 1, worked: 2 })
+      expect((await fetch(`${world.urls.ledgerly}/refunds`, { headers: CLERK })).status).toBe(200)
+      own.fault({ fault: 'error_500' })
+      expect((await pay(own.urls.ledgerly)).status).toBe(500)
+      expect(seen).toEqual(['POST /invoices/inv-1001/refund 1.00', 'GET /refunds '])
+    } finally {
+      await own.stop()
+    }
+  })
+
+  it('a pause is a machine that is off: nobody answers, late work is done, and nothing is lost', async () => {
+    const own = await startFakeBusiness({ port: 0 })
+    try {
+      const refunds = () => (own.state().ledgerly as { refunds: unknown[] }).refunds.length
+      const pay = () => fetch(`${own.urls.ledgerly}/invoices/inv-1001/refund`, { method: 'POST', headers: { ...CLERK, 'content-type': 'application/json' }, body: '{"amount":"1.00"}' })
+      const before = refunds()
+      await pay()
+      own.fault({ fault: 'late', after_ms: 20 })
+      await pay()
+      await own.pause()
+      expect(await pay().then(() => 'an answer', () => 'none')).toBe('none')
+      await until(() => refunds() === before + 2, 'the late work')
+      await own.resume()
+      expect((await pay()).status).toBe(200)
+      expect(refunds()).toBe(before + 3)
+      await own.pause()
+    } finally {
+      // also while it is paused
+      await own.stop()
+    }
+  })
+})
+
 describe('the true state', () => {
   it('shows what is in the systems, also what no answer said', async () => {
     const start = (await dev('GET', '/_dev/state')).body

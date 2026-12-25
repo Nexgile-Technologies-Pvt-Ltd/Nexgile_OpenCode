@@ -4,6 +4,7 @@
  */
 
 import type { DurableContext, Json, ModelAnswer, ModelClient, ModelRequest, RunScope, StopQuestion, Stops } from '../contracts/index.ts'
+import { LONGEST_TIMER_MS } from '../engine/settings.ts'
 import { untilContinued } from '../stops/index.ts'
 import type { CheckedRequest, ContentNote } from './content-step.ts'
 import { type LimitHit, limitForModelCall, moneyToBillionths, outOfTime, type StepLimits, type StepUse } from './limits.ts'
@@ -129,7 +130,7 @@ async function oneCall(input: ModelStepInput, key: string, stopped: Pick<StopQue
       if (hit) return { kind: 'limit', hit: { ...hit }, ms: 0, lost }
 
       const timer = new AbortController()
-      const timeout = setTimeout(() => timer.abort(), leftMs)
+      const timeout = setTimeout(() => timer.abort(), Math.min(leftMs, LONGEST_TIMER_MS))
       const started = performance.now()
       const countAsLost = () => {
         lost.calls++

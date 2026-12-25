@@ -29,7 +29,7 @@
  */
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { BadOrder, BadStart, FAULTS, FaultQueue, isRecord, jsonOf, SYSTEM_NAMES, toJson, wrongShape, type Answer, type Call, type FaultKind, type FaultOrder, type MadeUpSystem, type SystemName } from './fake-business/core.ts'
+import { BadOrder, BadStart, FAULTS, FaultQueue, isRecord, jsonOf, SYSTEM_NAMES, toJson, wrongShape, type Answer, type Call, type FaultForCall, type FaultKind, type FaultOrder, type MadeUpSystem, type SystemName } from './fake-business/core.ts'
 import { createLedgerly, DEV_LEDGERLY, type Ledgerly } from './fake-business/ledgerly.ts'
 import { createServicely, DEV_SERVICELY, SERVICELY_RIGHTS, SERVICELY_TABLES, type Servicely } from './fake-business/servicely.ts'
 import { refuseOutsideDevelopment } from './guard.ts'
@@ -92,6 +92,10 @@ export interface FakeBusiness {
   reset(): void
   /** Makes a world, as `POST /_dev/worlds` does. Throws `BadStart` for a state that its systems cannot have. */
   openWorld(start?: WorldStart): World
+  /** Nobody answers any more, as when a machine is off, and nothing is lost: the work of a call that is `late` is still done. */
+  pause(): Promise<void>
+  /** Answers again, at the same address and with everything that was there. */
+  resume(): Promise<void>
   stop(): Promise<void>
 }
 
@@ -115,6 +119,8 @@ export interface FakeBusinessOptions {
   hostname?: string
   now?: () => Date
   log?: (line: string) => void
+  /** Asked for each call for which nobody has ordered a fault. The body is as it was sent. */
+  faultOf?: (call: Call) => FaultForCall | null
 }
 
 const signInOf = (headers: Record<string, string>): SeenCall['signIn'] => (/^bearer /i.test(headers.authorization ?? '') ? 'bearer' : /^basic /i.test(headers.authorization ?? '') ? 'basic' : headers['x-api-key'] !== undefined ? 'key' : 'none')
@@ -265,7 +271,7 @@ function createSystems(options: FakeBusinessOptions, base: () => string, start: 
       send(response, result, method === 'HEAD')
     }
 
-    const fault = faults.take(call)
+    const fault = faults.take(call) ?? options.faultOf?.(call) ?? null
     entry.fault = fault?.fault ?? null
     if (fault) options.log?.(`[fake-business] ${fault.fault} on ${method} /${name}${call.path}`)
     switch (fault?.fault) {
@@ -399,10 +405,20 @@ export async function startFakeBusiness(options: FakeBusinessOptions = {}): Prom
     })
   })
   const hostname = options.hostname ?? '127.0.0.1'
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject)
-    server.listen(options.port ?? FAKE_BUSINESS_PORT, hostname, () => resolve())
-  })
+  const listen = (at: number) =>
+    new Promise<void>((resolve, reject) => {
+      server.once('error', reject)
+      server.listen(at, hostname, () => {
+        server.off('error', reject)
+        resolve()
+      })
+    })
+  const unlisten = async (): Promise<void> => {
+    const closed = new Promise<void>(resolve => server.close(() => resolve()))
+    server.closeAllConnections()
+    await closed
+  }
+  await listen(options.port ?? FAKE_BUSINESS_PORT)
   const port = (server.address() as AddressInfo).port
   origin = `http://${hostname.includes(':') ? `[${hostname}]` : hostname}:${port}`
 
@@ -418,11 +434,12 @@ export async function startFakeBusiness(options: FakeBusinessOptions = {}): Prom
     expireTokens: main.expireTokens,
     reset: main.reset,
     openWorld,
+    pause: unlisten,
+    resume: () => listen(port),
     async stop() {
       main.reset()
       for (const { world } of [...worlds.values()]) world.close()
-      server.closeAllConnections()
-      await new Promise<void>(resolve => server.close(() => resolve()))
+      if (server.listening) await unlisten()
     },
   }
 }

@@ -572,6 +572,17 @@ describe('the limits', () => {
     expect(result.costUsd).toBe('0.02')
     expect(result.use.modelCalls).toBe(1)
   })
+
+  test('time: a step may take longer than a timer of the machine can wait', async () => {
+    const slow = new PlayedModel([
+      (_request, signal) => new Promise((resolve, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+        setTimeout(() => resolve(says(GOOD)), 20)
+      }),
+    ])
+    const { result } = await runOnce(slow, undefined, stepRequest({ limits: { ...stepRequest().agent.limits, activeMs: 30 * 86_400_000 } }))
+    expect(result.kind).toBe('done')
+  })
 })
 
 describe('a provider that fails', () => {

@@ -58,6 +58,12 @@ export interface InstallationOptions {
   /** Which processors each program may use, for `taskset`: `['0', '1']`. Only on Linux. */
   processors?: readonly string[]
   log?: (line: string) => void
+  /** Another world than the company of the scenarios: these connections, as the settings write them, this model, and what they need in the environment. */
+  around?: { connections: string; modelUrl: string; env: Record<string, string> }
+  /** The file that runs a program, in place of `main.ts run`. It gets `--settings <file>` too. */
+  main?: string
+  /** `host:port` at which the programs find the database, when something stands between. */
+  databaseAt?: string
 }
 
 export interface Program {
@@ -105,6 +111,7 @@ interface Place {
   settings: string
   port: number
   processors: string | undefined
+  env: Record<string, string>
   child: Bun.Subprocess | null
 }
 
@@ -183,10 +190,7 @@ export class Installation {
     })
     this.databases.push(await OwnDatabase.make(admin, this.databaseName, this.password))
 
-    const company = Bun.spawn(['bun', '--no-env-file', join(import.meta.dir, 'company.ts'), JSON.stringify(this.options.company ?? {})], { stdin: 'pipe', stdout: 'pipe', stderr: 'inherit', env: { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '' } })
-    this.after.unshift(() => (company.kill(), company.exited))
-    const first = await company.stdout.getReader().read()
-    this.companyUrl = (JSON.parse(new TextDecoder().decode(first.value)) as { url: string }).url
+    if (!this.options.around) await this.startCompany()
 
     const key = await testKey('Load')
     writeFileSync(join(this.folder, 'release-key.pem'), key.trust.public_key)
@@ -201,18 +205,25 @@ export class Installation {
     while (this.programs.length < (this.options.programs ?? 1)) await this.addProgram()
   }
 
+  private async startCompany(): Promise<void> {
+    const company = Bun.spawn(['bun', '--no-env-file', join(import.meta.dir, 'company.ts'), JSON.stringify(this.options.company ?? {})], { stdin: 'pipe', stdout: 'pipe', stderr: 'inherit', env: { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '' } })
+    this.after.unshift(() => (company.kill(), company.exited))
+    const first = await company.stdout.getReader().read()
+    this.companyUrl = (JSON.parse(new TextDecoder().decode(first.value)) as { url: string }).url
+  }
+
   private async connect(): Promise<void> {
     this.owner = new SQL(this.database.urls.owner, { max: 3 })
     this.store = await openStore({ url: this.database.urls.owner, objects: new FolderObjects(join(this.folder, 'objects')), allowOwner: true, connections: 2 } as Parameters<typeof openStore>[0])
   }
 
-  /** One more program on the same database. */
-  async addProgram(): Promise<Program> {
+  /** One more program on the same database. `env`: for this one alone. */
+  async addProgram(env: Record<string, string> = {}): Promise<Program> {
     const { folder, options, places } = this
     const [number, port] = [places.size + 1, await freePort()]
     this.address ||= `http://127.0.0.1:${port}`
-    const place: Place = { folder, settings: join(folder, `runtime-${number}.yaml`), port, processors: options.processors?.[number - 1], child: null }
-    writeFileSync(place.settings, settingsOf({ address: this.address, port, companyUrl: this.companyUrl, connections: options.connections ?? 10, event: options.event }))
+    const place: Place = { folder, settings: join(folder, `runtime-${number}.yaml`), port, processors: options.processors?.[number - 1], env, child: null }
+    writeFileSync(place.settings, settingsOf({ address: this.address, port, systems: options.around ?? { connections: companyConnections(this.companyUrl), modelUrl: `${this.companyUrl}/model/v1` }, connections: options.connections ?? 10, event: options.event }))
     const program: Program = { address: `http://127.0.0.1:${port}`, pid: 0, logFile: join(folder, `runtime-${number}.log`) }
     places.set(program, place)
     await this.start(program)
@@ -223,10 +234,12 @@ export class Installation {
 
   private async start(program: Program): Promise<void> {
     const place = this.places.get(program)!
+    const { around, main, databaseAt } = this.options
+    const { urls } = this.database
     const pin = place.processors === undefined || process.platform !== 'linux' ? [] : ['taskset', '-c', place.processors]
     const out = openSync(program.logFile, 'a')
-    const env = { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '', TMPDIR: process.env.TMPDIR ?? tmpdir(), LOAD_DATABASE: this.database.urls.program, LOAD_DATABASE_OWNER: this.database.urls.owner, ...this.secrets }
-    const child = (place.child = Bun.spawn([...pin, 'bun', '--no-env-file', join(REPO, 'apps/agent-runtime/src/main.ts'), 'run', '--settings', place.settings], { cwd: place.folder, stdin: 'ignore', stdout: out, stderr: out, env }))
+    const env = { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '', TMPDIR: process.env.TMPDIR ?? tmpdir(), LOAD_DATABASE: at(urls.program, databaseAt), LOAD_DATABASE_OWNER: at(urls.owner, databaseAt), ...this.secrets, ...around?.env, ...place.env }
+    const child = (place.child = Bun.spawn([...pin, 'bun', '--no-env-file', ...(main ? [main] : [join(REPO, 'apps/agent-runtime/src/main.ts'), 'run']), '--settings', place.settings], { cwd: place.folder, stdin: 'ignore', stdout: out, stderr: out, env }))
     program.pid = child.pid
     await until(`the program (${program.logFile})`, async () => {
       if (child.exitCode !== null) throw new Error(`The program ended with ${child.exitCode}: ${readFileSync(program.logFile, 'utf8').split('\n').slice(-4).join(' ')}`)
@@ -338,7 +351,19 @@ export class Installation {
   }
 }
 
-function settingsOf({ address, port, companyUrl, connections, event }: { address: string; port: number; companyUrl: string; connections: number; event?: string }): string {
+/** `url` with another host and port. */
+function at(url: string, address: string | undefined): string {
+  if (address === undefined) return url
+  const changed = new URL(url)
+  changed.host = address
+  return changed.toString()
+}
+
+const companyConnections = (url: string): string => `      ledger: { kind: http, settings: { url: "${url}/ledger", sign_in: bearer }, secret: { env: LOAD_SYSTEM } }
+      archive: { kind: http, settings: { url: "${url}/archive", sign_in: bearer }, secret: { env: LOAD_SYSTEM } }
+`
+
+function settingsOf({ address, port, systems, connections, event }: { address: string; port: number; systems: { connections: string; modelUrl: string }; connections: number; event?: string }): string {
   return `address: ${address}
 listen: 127.0.0.1:${port}
 database:
@@ -356,7 +381,7 @@ network: { noProxy: [127.0.0.1, localhost] }
 models:
   exchangeRates: { EUR: "1.10" }
   connections:
-    fixed: { kind: openai-compatible, address: ${companyUrl}/model/v1, key: none }
+    fixed: { kind: openai-compatible, address: ${systems.modelUrl}, key: none }
   areas:
     ${AREA}:
       main: { connection: fixed, model: made-up, prices: { input: "0.10", output: "0.40" } }
@@ -368,9 +393,7 @@ areas:
     name: Finance
     timeZone: Europe/Berlin
     connections:
-      ledger: { kind: http, settings: { url: "${companyUrl}/ledger", sign_in: bearer }, secret: { env: LOAD_SYSTEM } }
-      archive: { kind: http, settings: { url: "${companyUrl}/archive", sign_in: bearer }, secret: { env: LOAD_SYSTEM } }
-${event === undefined ? '' : `    events:\n      ${event}: { secret: { env: LOAD_EVENTS } }\n`}    roles:
+${systems.connections}${event === undefined ? '' : `    events:\n      ${event}: { secret: { env: LOAD_EVENTS } }\n`}    roles:
       administrator: { people: [otto@acme.test] }
 `
 }

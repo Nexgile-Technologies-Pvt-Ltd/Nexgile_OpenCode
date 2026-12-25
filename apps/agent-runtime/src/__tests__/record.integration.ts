@@ -95,7 +95,8 @@ test('it signs, copies and deletes what is too old at its start; the commands ch
 
   const file = join(t.folder, 'export.jsonl')
   expect(await command('export', '--area', 'finance', '--out', file)).toEqual({ code: 0, out: [`${file}: 2 runs with 1 event, 1 event of the area, 2 signed lists. It has no personal data in it.`], err: [] })
-  expect(await readFile(file, 'utf8')).not.toContain('Ada')
+  // as a word: three letters stand in a signature by chance
+  expect(await readFile(file, 'utf8')).not.toMatch(/\bAda\b/)
   expect(statSync(file).mode & 0o777).toBe(0o600)
   expect(await command('export', '--area', 'finance', '--out', file)).toEqual({ code: 1, out: [], err: [`${file}: is there already`] })
   await rm(file)
@@ -114,7 +115,7 @@ test('it signs, copies and deletes what is too old at its start; the commands ch
   const next = await t.start({ parts: partsWith(({ settings, store, engine, log }) => recordPart({ settings, store, engine, log, clock: quick }, new FolderObjects(join(t.folder, 'lists')))) })
   const open = await addTestRun(next.runtime.store, 'finance', { releaseId: release })
   await until('the engine forgets it', async () => (await inEngine(young.runId)) === 0 && !existsSync(join(t.folder, 'objects/finance/runs', young.runId)))
-  expect(JSON.stringify(await next.runtime.record.read({ ...young, after: 0, limit: 5 }))).not.toContain('Ada')
+  expect(JSON.stringify(await next.runtime.record.read({ ...young, after: 0, limit: 5 }))).not.toMatch(/\bAda\b/)
   const openCase = (await next.runtime.store.inArea('finance', (tx) => getRun(tx, open)))!.caseId
   expect(await command('forget', '--area', 'finance', '--case', openCase, '--reason', 'x')).toMatchObject({ code: 1, err: [expect.stringContaining('is not over')] })
   expect(await command('forget', '--area', 'finance', '--case', 'nowhere', '--reason', 'x')).toMatchObject({ code: 1, err: ['There is no case "nowhere" in the area "finance"'] })

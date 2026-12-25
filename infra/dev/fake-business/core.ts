@@ -97,6 +97,9 @@ export interface FaultOrder {
   as?: WrongShape
 }
 
+/** A fault for one certain call, chosen by the program that started the systems. */
+export type FaultForCall = Pick<FaultOrder, 'fault' | 'ms' | 'after_ms' | 'retry_after' | 'as'>
+
 export class BadOrder extends Error {}
 
 const ORDER_FIELDS = ['fault', 'times', 'system', 'method', 'path', 'ms', 'after_ms', 'retry_after', 'as'] as const

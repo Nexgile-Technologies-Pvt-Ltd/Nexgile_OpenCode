@@ -1,0 +1,253 @@
+/**
+ * The run with faults (GTW-8): agents give orders through real Runtimes on a real PostgreSQL, while calls get lost, Runtimes lose their power and
+ * the database is away. Afterwards the clock goes on for days, until nothing is due any more, and then the three lists are compared.
+ */
+import { join } from 'node:path'
+import { AREA, Installation, ownDatabase, until } from '../installation.ts'
+import { fastClock } from './clock.ts'
+import { type Booking, compare, type Comparison, type LedgerLine } from './compare.ts'
+import { Door } from './door.ts'
+import { filesOf } from './package.ts'
+import { chance, isTicket, type Plan, planOf } from './plan.ts'
+import type { Protection } from './protections.ts'
+import { World } from './world.ts'
+
+export interface RunOptions {
+  seed: number
+  /** How many orders. */
+  actions: number
+  /** The share of the calls that a fault hits. */
+  share?: number
+  /** Hard stops of a Runtime, in the middle of its work. */
+  stops?: number
+  databaseStops?: number
+  systemStops?: number
+  runtimes?: number
+  /** How many cases are open at once, and how many agents work in each. */
+  casesAtOnce?: number
+  agentsAtOnce?: number
+  /** How many seconds of the clock pass in one. */
+  speed?: number
+  /** Without this protection. */
+  off?: Protection
+  /** Restarts PostgreSQL while the door before it is shut. */
+  restartDatabase?: () => Promise<unknown>
+  /** Orders that somebody books a second time by hand. The run has to find each of them. */
+  planted?: number
+  /** Called at the end, before everything is taken away: to find out how something went wrong. */
+  look?: (installation: Installation, world: World) => Promise<unknown>
+  log?: (line: string) => void
+}
+
+export interface RunResult {
+  options: Omit<RunOptions, 'log' | 'look' | 'restartDatabase'>
+  seconds: number
+  /** Orders that a business system heard of or that the ledger holds. */
+  tried: number
+  calls: World['calls']
+  faults: World['faults']
+  hardStops: number
+  databaseStops: number
+  systemStops: number
+  /** How long the clock went on after the last agent was done, in hours. */
+  hoursAfter: number
+  comparison: Comparison
+}
+
+const HOUR = 3_600_000
+const FINAL = ['done', 'failed', 'canceled']
+
+export async function runWithFaults(options: RunOptions): Promise<RunResult> {
+  const { seed, actions, share = 0.25, stops = 0, databaseStops = 0, systemStops = 0, runtimes = 2, casesAtOnce = 5, agentsAtOnce = 4, speed = 30, off, restartDatabase, planted = 0, log = () => {} } = options
+  const began = performance.now()
+  const plan = planOf({ seed, actions, stops, databaseStops, systemStops })
+  const time = { from: Date.now(), speed }
+  const clock = fastClock(time)
+  const after: Array<() => Promise<unknown>> = []
+  try {
+    const upsets = new Upsets(plan)
+    const world = await World.open({ plan, share, speed, clock, onWrite: (nth) => upsets.onWrite(nth) })
+    after.unshift(() => world.close())
+    const door = await Door.before(ownDatabase())
+    after.unshift(() => door.close())
+    const envOf = (ahead: number) => ({ BENCH_CLOCK: JSON.stringify({ ...time, ahead }), ...(off && { BENCH_OFF: off }) })
+    const installation = await Installation.open({
+      programs: runtimes,
+      files: filesOf(agentsAtOnce),
+      around: { connections: world.connections, modelUrl: world.modelUrl, env: { ...world.secrets, ...envOf(0) } },
+      main: join(import.meta.dir, 'runtime.ts'),
+      databaseAt: door.address,
+      log,
+    })
+    after.unshift(() => installation.close())
+    upsets.start({ installation, door, world, restartDatabase, log })
+
+    await giveCases(plan, installation, casesAtOnce, log)
+    await upsets.settled()
+    log(`all agents are done after ${Math.round((performance.now() - began) / 1000)} s; ${upsets.hardStops} hard stops`)
+
+    world.calm()
+    await until('the late work of the systems', async () => world.lateWork === 0)
+    const end = clock.now().getTime()
+    const lastly = await letTimePass(installation, () => clock.now().getTime(), envOf, log)
+
+    for (const order of [...plan.orders.values()].filter(({ action }) => !isTicket(action)).sort((a, b) => chance(seed, 'planted', a.id) - chance(seed, 'planted', b.id)).slice(0, planted)) await world.bookByHand(order.id, order.cents)
+    const { owner } = installation
+    const ledger = await asked(() => owner<Array<LedgerLine>>`
+      select a.input ->> 'order' as "order", a.state, a.contradiction ->> 'kind' as contradiction, a.error ->> 'code' as code,
+        (select e.details -> 'problem' ->> 'code' from run_events e where e.area_id = a.area_id and e.type = 'action.unknown' and e.details ->> 'attemptId' = a.id limit 1) as "wasUnknown"
+      from action_attempts a where a.area_id = ${AREA} order by a.claimed_at`)
+    const books: Booking[] = world.books()
+    await options.look?.(installation, world)
+    return {
+      options: { seed, actions, share, stops, databaseStops, systemStops, runtimes, casesAtOnce, agentsAtOnce, speed, planted, ...(off && { off }) },
+      seconds: Math.round((performance.now() - began) / 1000),
+      tried: new Set([...ledger, ...books].map(({ order }) => order)).size,
+      calls: world.calls,
+      faults: world.faults,
+      hardStops: upsets.hardStops,
+      databaseStops: upsets.databaseStops,
+      systemStops: upsets.systemStops,
+      hoursAfter: Math.round((lastly - end) / HOUR),
+      comparison: compare(plan, { books, ledger, told: world.told(await stoppedWorks(installation)) }),
+    }
+  } finally {
+    for (const one of after) await one()
+  }
+}
+
+/** The connection of the bench itself is cut too when PostgreSQL starts again. */
+async function asked<T>(question: () => Promise<T>): Promise<T> {
+  for (let left = 60; ; left--) {
+    try {
+      return await question()
+    } catch (err) {
+      if (left === 0) throw err
+      await Bun.sleep(250)
+    }
+  }
+}
+
+/** Gives each case, and the next one as soon as one is over. */
+async function giveCases(plan: Plan, installation: Installation, atOnce: number, log: (line: string) => void): Promise<void> {
+  const waiting = [...plan.cases]
+  const open = new Set<string>()
+  let given = 0
+  const give = async ({ key, works }: Plan['cases'][number]) => {
+    const id = await until(`the start of ${key}`, async () => {
+      const { status, body } = await installation.call('program', 'POST', '/workflows/orders/runs', { input: { case: key, works: works.map(({ id }) => id) } }).catch(() => ({ status: 0, body: null }))
+      if (status === 200 || status === 201) return (body as { runId: string }).runId
+      if (status !== 0 && status !== 429 && status < 500) throw new Error(`${key} was refused with ${status}: ${JSON.stringify(body)}`)
+      return null
+    })
+    open.add(id)
+    if (++given % 25 === 0) log(`${given} of ${plan.cases.length} cases were given`)
+  }
+  // a run that hangs is a finding too, and the bench must not wait for it for ever
+  let lastEnd = performance.now()
+  while (waiting.length > 0 || open.size > 0) {
+    while (waiting.length > 0 && open.size < atOnce) await give(waiting.shift()!)
+    await Bun.sleep(200)
+    const over = await asked(() => installation.owner<Array<{ id: string; state: string }>>`select id, state from runs where area_id = ${AREA} and state = any(string_to_array(${FINAL.join(',')}, ','))`)
+    for (const { id } of over) if (open.delete(id)) lastEnd = performance.now()
+    if (performance.now() - lastEnd > 180_000) throw new Error(`No run ended for three minutes. Open: ${[...open].join(', ')}. The logs are in ${installation.folder}.`)
+  }
+}
+
+/** Stops the programs, and starts one whose clock is ahead, just after the next look is due, until there is none. Returns its last time. */
+async function letTimePass(installation: Installation, now: () => number, envOf: (ahead: number) => Record<string, string>, log: (line: string) => void): Promise<number> {
+  const nextDue = async () => {
+    const [{ due, open }] = (await asked(() => installation.owner<Array<{ due: Date | null; open: number }>>`
+      select min(coalesce(look_at, claimed_at + interval '11 minutes')) as due, count(*)::int as open from action_attempts where area_id = ${AREA} and (look_at is not null or state in ('claimed', 'sent'))`)) as [{ due: Date | null; open: number }]
+    return due && { due: due.getTime(), open }
+  }
+  let ahead = 0
+  for (let next = await nextDue(); next; next = await nextDue()) {
+    const wait = next.due - (now() + ahead)
+    if (wait > 60_000 || installation.programs.length === 0) {
+      ahead += Math.max(0, wait) + 60_000
+      while (installation.programs.length > 0) await installation.kill(0)
+      await installation.addProgram(envOf(ahead))
+      log(`the clock is ${(ahead / HOUR).toFixed(1)} hours ahead: ${next.open} are due`)
+    }
+    await Bun.sleep(100)
+  }
+  return now() + ahead
+}
+
+/** Which agents were stopped before the end of their work, and why. */
+async function stoppedWorks(installation: Installation): Promise<Map<string, string>> {
+  const steps = await asked(() => installation.owner<Array<{ work: string; code: string }>>`
+    select input ->> 'work' as work, error ->> 'code' as code from run_steps where area_id = ${AREA} and kind = 'agent' and state = 'failed' order by attempt`)
+  return new Map(steps.map(({ work, code }) => [work, code]))
+}
+
+interface Around {
+  installation: Installation
+  door: Door
+  world: World
+  restartDatabase?: () => Promise<unknown>
+  log: (line: string) => void
+}
+
+/** The hard stops and the times without a database or without the systems, each at its call. */
+class Upsets {
+  hardStops = 0
+  databaseStops = 0
+  systemStops = 0
+  private around: Around | null = null
+  private readonly left: { stops: Plan['stops']; outages: Plan['outages'] }
+  /** One after the other, so that a Runtime is up again before the next stop. */
+  private work: Promise<unknown> = Promise.resolve()
+  private failure: unknown = null
+
+  constructor(plan: Plan) {
+    this.left = { stops: [...plan.stops], outages: [...plan.outages] }
+  }
+
+  start(around: Around): void {
+    this.around = around
+  }
+
+  onWrite(nth: number): void {
+    if (!this.around) return
+    for (; this.left.stops[0] && this.left.stops[0].atWrite <= nth; ) this.stop(this.left.stops.shift()!)
+    for (; this.left.outages[0] && this.left.outages[0].atWrite <= nth; ) this.outage(this.left.outages.shift()!)
+  }
+
+  private then(what: () => Promise<unknown>): void {
+    this.work = this.work.then(what).catch((err: unknown) => (this.failure ??= err))
+  }
+
+  private stop({ afterMs, which }: Plan['stops'][number]): void {
+    const { installation } = this.around!
+    const due = performance.now() + afterMs
+    this.then(async () => {
+      await Bun.sleep(Math.max(0, due - performance.now()))
+      const all = installation.programs.length
+      const gone = which === 'both' ? all : 1
+      this.hardStops += gone
+      await (which === 'both' ? Promise.all(Array.from({ length: all }, () => installation.kill(0))) : installation.kill(Math.floor(which * all)))
+      for (let n = 0; n < gone; n++) await installation.addProgram()
+    })
+  }
+
+  private outage({ of, forMs }: Plan['outages'][number]): void {
+    const { door, world, restartDatabase, log } = this.around!
+    this.then(async () => {
+      log(`${of} away for ${forMs} ms`)
+      if (of === 'systems') {
+        this.systemStops++
+        await world.away(forMs)
+      } else {
+        this.databaseStops++
+        await door.shutFor(forMs, restartDatabase)
+      }
+    })
+  }
+
+  async settled(): Promise<void> {
+    await this.work
+    if (this.failure) throw this.failure
+  }
+}
