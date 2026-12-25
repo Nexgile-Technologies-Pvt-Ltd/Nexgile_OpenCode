@@ -189,6 +189,21 @@ The page of a document shows what is approved now, and the text as an agent gets
 
 On the page of a run, a read of documents names each document with its owner and its date, and what was found and not used, with the reason.
 
+## People and keys
+
+The page **People and keys** (`areas/<area>/access`) is for administrators and auditors. It lists who has which role, and the [access keys](runtime.md#access-keys) of programs: what each one may do, who made it, until when it is valid, and when it was used for the last time.
+
+**Make an access key.** Only administrators have the button. They write what the program is called, choose what it may do and the last day, a year from now at the latest. The key works until the end of this day, by the clock of the administrator. Two roles ask for more:
+
+| Role | The page also asks for |
+| --- | --- |
+| **Action worker** ([workers.md](workers.md#let-it-in)) | The connection, and the functions that the worker may offer. The page lists those that the active packages call and those that the settings name, with the secrets that each one gets. Others are written, one in each line |
+| **Agent of another kit** ([open-door.md](open-door.md#set-it-up)) | The agent of an active package, and the workflow whose cases it works on |
+
+**The key is shown once**, until the administrator says that they have kept it. It is not in the list, not in the address and not in the storage of the browser. When no answer came, nobody has seen the key: the list shows whether it was made, and then it is taken back.
+
+**Take a key back.** The next request of the program is refused. The key stays in the list with the day on which it ended. An [action worker](workers.md) ends, and what it had begun counts as lost.
+
 ## A new page
 
 1. Write `src/pages/<Name>.tsx`, a component that takes `ConsolePageProps` (`area` with the person's roles in it, `me`, and `rest`, the parts of the address after the page) and begins with `<Page title={…} known={…}>`.

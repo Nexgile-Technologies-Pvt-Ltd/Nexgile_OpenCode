@@ -1,0 +1,101 @@
+import { describe, expect, test } from 'bun:test'
+import { daysFor, emptyDraft, endOf, fieldsNamed, functionsOf, KEY_ROLES, mayMakeKeys, newKeyOf, type KeyChoices, type KeyDraft } from '../draft.ts'
+
+const NOW = new Date(2026, 11, 25, 15, 30)
+const CHOICES: KeyChoices = {
+  workers: [{ connection: 'prices', functions: [{ name: 'computeTax', usedBy: [], secrets: [] }] }],
+  agents: [
+    { package: 'refunds', packageTitle: 'Refunds', agent: 'clerk', title: 'Clerk', workflows: [{ id: 'by-clerk', title: 'By the clerk' }, { id: 'late', title: 'Late ones' }] },
+    // the same id in another package is another agent
+    { package: 'claims', packageTitle: 'Claims', agent: 'clerk', title: 'Clerk', workflows: [{ id: 'claims', title: 'Claims' }] },
+  ],
+}
+const draft = (more: Partial<KeyDraft> = {}): KeyDraft => ({ ...emptyDraft(NOW), name: 'Build server', role: 'operator', ...more })
+const of = (more: Partial<KeyDraft> = {}) => newKeyOf(draft(more), CHOICES, NOW)
+
+describe('the last day', () => {
+  test('is from today on, a year at most, and 90 days when nobody says anything', () => {
+    expect(daysFor(NOW)).toEqual({ least: '2026-12-25', most: '2027-12-24', usual: '2027-03-25' })
+    expect(emptyDraft(NOW).lastDay).toBe('2027-03-25')
+  })
+
+  test('the most is never more than a year away, also from a day that the next year does not have and just before midnight', () => {
+    for (const now of [NOW, new Date(2028, 1, 29, 0, 0, 1), new Date(2028, 1, 29, 23, 59, 59), new Date(2026, 0, 1), new Date(2027, 1, 28, 12), new Date(2026, 2, 29, 2, 30)]) {
+      const { most, least } = daysFor(now)
+      const year = new Date(now)
+      year.setUTCFullYear(year.getUTCFullYear() + 1)
+      expect(endOf(most).getTime()).toBeLessThanOrEqual(year.getTime())
+      expect(year.getTime() - endOf(most).getTime()).toBeLessThan(2 * 86_400_000)
+      expect(endOf(least).getTime()).toBeGreaterThanOrEqual(now.getTime() - 999)
+    }
+  })
+
+  test('the key works until its end, by the clock of the administrator', () => {
+    const end = endOf('2027-06-30')
+    expect([end.getFullYear(), end.getMonth(), end.getDate(), end.getHours(), end.getMinutes(), end.getSeconds()]).toEqual([2027, 5, 30, 23, 59, 59])
+  })
+})
+
+describe('what goes to the Runtime', () => {
+  test('a name without what stands around it, the role and the end', () => {
+    expect(of({ name: '  Build server ', lastDay: '2027-06-30' })).toEqual({ body: { name: 'Build server', role: 'operator', endsAt: endOf('2027-06-30').toISOString() } })
+  })
+
+  test('a worker names its connection and its functions: those that were ticked and those that were written, each once', () => {
+    const functions = { functions: ['computeTax'], others: '\n book \r\ncomputeTax\n\n  \nsendLetter' }
+    expect(functionsOf(functions)).toEqual(['computeTax', 'book', 'sendLetter'])
+    expect(of({ role: 'worker', connection: 'prices', ...functions })).toMatchObject({ body: { role: 'worker', worker: { connection: 'prices', functions: ['computeTax', 'book', 'sendLetter'] } } })
+  })
+
+  test('an agent names its package, its id and its workflow', () => {
+    expect(of({ role: 'agent', agent: 'claims/clerk', workflow: 'claims' })).toMatchObject({ body: { role: 'agent', agent: { package: 'claims', agent: 'clerk', workflow: 'claims' } } })
+  })
+
+  test('nothing of a role that was chosen before goes with another one', () => {
+    const all = { connection: 'prices', functions: ['computeTax'], others: 'book', agent: 'refunds/clerk', workflow: 'by-clerk' }
+    for (const role of KEY_ROLES) {
+      const wanted = of({ role, ...all })
+      if ('missing' in wanted) throw new Error(wanted.missing.join())
+      expect(Object.keys(wanted.body).sort()).toEqual(['endsAt', 'name', 'role', ...(role === 'worker' || role === 'agent' ? [role] : [])].sort())
+    }
+  })
+})
+
+describe('what is missing, in the order of the form', () => {
+  test.each<[string, Partial<KeyDraft>, string[]]>([
+    ['everything', { name: ' ', role: null, lastDay: '' }, ['name', 'role', 'lastDay']],
+    ['the connection and the functions of a worker', { role: 'worker' }, ['connection', 'functions']],
+    ['a connection that is not there any more', { role: 'worker', connection: 'gone', others: 'book' }, ['connection']],
+    ['functions, when only empty lines were written', { role: 'worker', connection: 'prices', others: ' \n\n' }, ['functions']],
+    ['the agent, and not its workflow, for which nobody can see a field yet', { role: 'agent' }, ['agent']],
+    ['an agent that is not there any more', { role: 'agent', agent: 'refunds/gone', workflow: 'by-clerk' }, ['agent']],
+    ['the workflow of an agent with several', { role: 'agent', agent: 'refunds/clerk' }, ['workflow']],
+    ['a workflow of another agent', { role: 'agent', agent: 'refunds/clerk', workflow: 'claims' }, ['workflow']],
+    ['a day that is over', { lastDay: '2026-12-24' }, ['lastDay']],
+    ['a day that is too far away', { lastDay: '2027-12-25' }, ['lastDay']],
+    ['a day with a year of five digits', { lastDay: '20270-01-01' }, ['lastDay']],
+  ])('%s', (_, more, missing) => {
+    expect(of(more)).toEqual({ missing } as never)
+  })
+
+  test('the first and the last possible day are none of it', () => {
+    for (const lastDay of ['2026-12-25', '2027-12-24']) expect(of({ lastDay })).toHaveProperty('body')
+  })
+})
+
+test('what the Runtime says about a field stands at the field of the form', () => {
+  const named = (...fields: string[]) => fieldsNamed(fields.map((field) => ({ field })))
+  expect(named('endsAt', 'name')).toEqual(['name', 'lastDay'])
+  expect(named('worker')).toEqual(['connection'])
+  expect(named('worker.connection')).toEqual(['connection'])
+  expect(named('worker.functions.3')).toEqual(['functions'])
+  expect(named('agent.workflow', 'agent.package')).toEqual(['agent', 'workflow'])
+  // nothing that the form has: it is said below the form
+  expect(named('nameless', 'body', '')).toEqual([])
+})
+
+test('an administrator gets the buttons, and nobody else', () => {
+  expect(['administrator', 'auditor', 'operator', 'builder', 'approver', 'worker'].filter((role) => mayMakeKeys([role]))).toEqual(['administrator'])
+  expect(mayMakeKeys(['auditor', 'administrator'])).toBe(true)
+  expect(mayMakeKeys([])).toBe(false)
+})

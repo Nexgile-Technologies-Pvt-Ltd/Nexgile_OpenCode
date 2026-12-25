@@ -262,9 +262,11 @@ The program speaks http, so put a proxy with a certificate in front of it. `addr
 
 ### Access keys
 
-A program calls the API with `Authorization: Bearer nxr_…`. An administrator makes the key, and it is shown once: the database keeps its hash. A key has one role in one area and ends after a year at the latest. It cannot have the role `approver`, because a person decides, and it cannot make keys or give roles. Whoever made a key counts as the one who started what the key starts.
+A program calls the API with `Authorization: Bearer nxr_…`. An administrator makes the key [in the Console](console.md#people-and-keys) or with `POST /api/v1/areas/<area>/access-keys`, and it is shown once: the database keeps its hash. A key has one role in one area and ends after a year at the latest. It cannot have the role `approver`, because a person decides, and it cannot make keys or give roles. Whoever made a key counts as the one who started what the key starts.
 
 The key of an agent of another kit (`"role": "agent"`) names the agent with `"agent": { "package", "agent", "workflow" }` and begins with `nxd_`. It opens `POST /api/v1/door/mcp` and no other route, and no other key opens that route. The [open door](open-door.md) says what the agent gets there.
+
+`GET /api/v1/areas/<area>/access-keys/choices` says what a new key can be for: the connections for action workers with the functions that the active packages call and the settings name, and the agents of the active packages with their workflows. `DELETE …/access-keys/<key>` ends a key at once.
 
 The routes are described in [runtime-openapi.json](runtime-openapi.json), which each Runtime also answers at `/api/v1/openapi.json`. An error is always `{ "error": { "code", "message", "requestId" } }`, for some routes with a `reason` that says more than the code.
 

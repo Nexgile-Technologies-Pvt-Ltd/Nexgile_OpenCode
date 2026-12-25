@@ -74,7 +74,7 @@ Two groups of functions that must not see each other's secrets belong into two w
          prices: { kind: worker }
    ```
 
-2. An administrator of the area makes an access key that names this connection and the functions which this worker may offer. The answer shows the key once.
+2. An administrator of the area makes an access key that names this connection and the functions which this worker may offer: in the Console on the page [People and keys](console.md#people-and-keys), with the role **Action worker**. The page offers the functions that the active packages call, and takes others by their names. It shows the key once. A program does the same with the session of an administrator:
 
    ```sh
    POST /api/v1/areas/finance/access-keys
@@ -158,7 +158,7 @@ Somebody who asks from outside does not wait. A person who takes an action back,
 
 ### Try it on your machine
 
-[`nexgile-agents dev`](dev.md) runs a package with a worker too. Write `connections: { prices: { kind: worker } }` into `.nexgile-dev.yaml`, and make a key with the address and the key of the link that `dev` prints:
+[`nexgile-agents dev`](dev.md) runs a package with a worker too. Write `connections: { prices: { kind: worker } }` into `.nexgile-dev.yaml`, and make a key on the page [People and keys](console.md#people-and-keys) behind the link that `dev` prints. Or in a terminal, with the address and the key of that link:
 
 ```sh
 RUNTIME=http://127.0.0.1:4170

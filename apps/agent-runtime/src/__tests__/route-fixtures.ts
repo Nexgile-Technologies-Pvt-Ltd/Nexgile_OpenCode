@@ -100,6 +100,7 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
     request: async (program) => ({ path: `/api/v1/areas/finance/people/${(await addPerson(program, 'old', { finance: ['operator'] })).id}/roles/operator` }),
   },
   'access_keys.list': { who: ['administrator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/access-keys') },
+  'access_keys.choices': { who: ['administrator'], keys: false, status: 200, request: at('/api/v1/areas/finance/access-keys/choices') },
   'access_keys.create': {
     who: ['administrator'],
     keys: false,

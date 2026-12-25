@@ -50,7 +50,7 @@ What the agent does without the door is not seen at all. An agent that also has 
 
 1. **Describe the agent in a package.** The file of the agent names its tools, and a workflow has a step for it. The cases of the agent are cases of this workflow. `packages/agent-runtime/examples/refund-clerk` is an example. The package needs [tests](test-sets.md) like every other, and they can try the actions alone. Sign, install and activate it like every [release](releases.md).
 2. **Give the agent its identity.** An administrator names the person who answers for it, an end date and the account for each connection: `PUT /api/v1/areas/<area>/identities/agent/<package>/<agent>`, or the page of the [identities](identities.md).
-3. **Make its key.** An administrator who is signed in makes an [access key](runtime.md#access-keys) with the role `agent`, with `POST /api/v1/areas/<area>/access-keys`:
+3. **Make its key.** An administrator makes an [access key](runtime.md#access-keys) on the page [People and keys](console.md#people-and-keys), with the role **Agent of another kit**, and chooses the agent and the workflow. The same with `POST /api/v1/areas/<area>/access-keys`:
 
    ```json
    {

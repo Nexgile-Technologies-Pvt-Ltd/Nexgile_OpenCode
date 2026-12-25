@@ -8,9 +8,9 @@
  */
 import { cpSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { workflow } from '@nexgile/agent-runtime/triggers/testing'
+import { packageOf, workflow } from '@nexgile/agent-runtime/triggers/testing'
 import { deletePersonalData, StoredRunRecord } from '@nexgile/agent-runtime/record'
-import { addApproval, addTrouble, getRun, moveRun, noteSeenVersions, revokeAccessKey } from '@nexgile/agent-runtime/store'
+import { activateRelease, addApproval, addTrouble, deleteConnection, getRun, moveRun, noteSeenVersions, putConnection, revokeAccessKey } from '@nexgile/agent-runtime/store'
 import { startFakeBusiness } from '../../../../infra/dev/fake-business.ts'
 import { startFakeSignIn } from '../../../../infra/dev/fake-sign-in.ts'
 import { CONSOLE_FOLDER } from '../console.ts'
@@ -28,6 +28,7 @@ import { addEvents, recordedRun, scopeOf } from './recorded-run.ts'
 import { createInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
 import { LEDGERLY_ENV, newInvoice, refundsIn, refundsOf, withLedgerly } from './undo-things.ts'
+import { FILES as SHOP_FILES, shopWorkflow } from './worker-shop.ts'
 
 /** What the package `bookings` of agent-things.ts needs outside. */
 const bookings = startOutsideOfBookings()
@@ -42,6 +43,8 @@ const areaText = (id: string, at: number): string =>
 const BOOKING_AREAS = ['north', 'south', 'east', 'west', 'harbour', 'airport', 'station', 'market', 'bridge', 'island', 'forest', 'river', 'lake', 'hill', 'coast', 'meadow', 'garden', 'valley', 'desert', 'canal', 'tunnel', 'quarry', 'orchard', 'harvest', 'moor', 'heath', 'grove', 'marsh', 'delta', 'glade', 'reef']
 // the areas of the tests of the open door (ADK-7), on a line of their own, so that the next new area of somebody else does not meet them
 BOOKING_AREAS.push('gate', 'ferry')
+// and those of the access keys (#1485)
+BOOKING_AREAS.push('dock', 'pier', 'tower')
 const bookingArea = (id: string): string =>
   `  ${id}:\n    name: ${id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n    connections:\n      ledgerly: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n    roles:\n      administrator: { people: [admin@acme.test] }\n`
 
@@ -124,6 +127,18 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   },
   async key({ area, role }) {
     await addKey(program!, area, role)
+  },
+  /**
+   * A connection for action workers with the name `shop`: the settings name its function `sendLetter` with a secret, and the package
+   * `orders`, which is active then, calls four others. `isGone`: whoever looks after the server has taken the connection away.
+   */
+  async workerConnection({ area, isGone = false }) {
+    const { store } = program!.runtime
+    if (isGone) return void (await store.inArea(area, (tx) => deleteConnection(tx, 'shop')))
+    const at = new Date()
+    await store.inArea(area, (tx) => putConnection(tx, { name: 'shop', kind: 'worker', settings: { functions: { sendLetter: { secrets: ['post-key'] } } }, by: 'test', at }))
+    const releaseId = await installedRelease(program!, { files: packageOf({ ...shopWorkflow('returns', ['read', 'code', 'action'], '{ tax: "${steps.tax.output.tax}" }'), ...SHOP_FILES }) }, area)
+    await store.inArea(area, (tx) => activateRelease(tx, { releaseId, instead: null, by: 'test', reason: 'For a test', at }))
   },
   /** Ends every session of a person, as the clock, an administrator and the sign-in service do. */
   async endSessions({ id }) {

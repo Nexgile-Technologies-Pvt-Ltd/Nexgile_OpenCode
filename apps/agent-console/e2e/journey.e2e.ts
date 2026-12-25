@@ -8,7 +8,7 @@
 import { randomUUID } from 'node:crypto'
 import { cpSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { devices, type Browser, type Page } from '@playwright/test'
+import { devices, type Browser, type Locator, type Page } from '@playwright/test'
 import { expect, REPOSITORY, test, type Company, type Person, type Step } from './support/company.ts'
 
 const EXAMPLE = join(REPOSITORY, 'packages/adk/examples/returned-goods')
@@ -74,15 +74,26 @@ async function journey({ browser, company, step, isSlow }: { browser: Browser; c
 
   const [olivia, adam] = await step('Olivia and Adam', 'sign in', async () => [await company.signIn(browser, 'Olivia Owner'), await company.signIn(browser, 'Adam Admin')] as const)
 
-  const keyOf = async (name: string, more: object): Promise<string> => {
+  /** Olivia makes a key on the page "People and keys" and puts it where the program finds it. `choose`: what the key is for. */
+  const keyOf = async (name: string, role: string, choose: (form: Locator) => Promise<unknown> = async () => {}): Promise<string> => {
+    const { page } = olivia
+    await page.goto(`${world.address}${FINANCE}/access`)
+    await main(page).getByRole('button', { name: 'Make an access key' }).click()
+    const form = main(page).getByRole('form', { name: 'Make an access key' })
+    await form.getByLabel('What is the program called?').fill(name)
+    await form.getByRole('radio', { name: role }).check()
+    await choose(form)
+    await settled(page)
+    await form.getByRole('button', { name: 'Make the key' }).click()
+    const made = main(page).getByRole('region', { name: `The key of “${name}”` })
     const file = join(world.folder, `${randomUUID()}.key`)
-    const { key } = await olivia.call('POST', `${FINANCE}/access-keys`, { name, endsAt: new Date(Date.now() + 86_400_000).toISOString(), ...more })
-    writeFileSync(file, key, { mode: 0o600 })
+    writeFileSync(file, (await made.locator('code').textContent())!, { mode: 0o600 })
+    await made.getByRole('button', { name: 'I have kept the key' }).click()
     return file
   }
 
   await step('Adam, operator', 'installs the release from the command line, and activates it in the Console', async () => {
-    const installs = await keyOf('The build server', { role: 'operator' })
+    const installs = await keyOf('The build server', 'Operator')
     await ok(['install', release, '--access-key-file', installs], project)
     await adam.page.goto(`${world.address}${FINANCE}/releases`)
     await main(adam.page).getByRole('region', { name: 'All that are installed' }).getByRole('link').click()
@@ -94,7 +105,11 @@ async function journey({ browser, company, step, isSlow }: { browser: Browser; c
   })
 
   await step('Mia, engineer', 'starts the worker with the function of the company', async () => {
-    const key = await keyOf('The code of the return desk', { role: 'worker', worker: { connection: 'return-desk-code', functions: ['valueOfReturn'] } })
+    const key = await keyOf('The code of the return desk', 'Action worker', async (form) => {
+      await form.getByLabel('For which connection?').selectOption('return-desk-code')
+      // the package that Adam has activated calls it
+      await form.getByRole('checkbox', { name: /^valueOfReturn/ }).check()
+    })
     const said = company.begin('bun', ['src/worker.ts'], project, { NEXGILE_RUNTIME: world.address, NEXGILE_WORKER_KEY_FILE: key })
     await expect.poll(said).toContain('The worker begins.')
   })
@@ -209,7 +224,10 @@ async function journey({ browser, company, step, isSlow }: { browser: Browser; c
     expect(await bookedFor(company)).toEqual({ 8: refund!.amount, 12: '51.21', 24: '163.25' })
   })
 
-  const clerk = await keyOf('The clerk in the shop', { role: 'agent', agent: { package: 'returned-goods', agent: 'shop-clerk', workflow: 'returns-by-clerk' } })
+  const clerk = await keyOf('The clerk in the shop', 'Agent of another kit', async (form) => {
+    await form.getByLabel('Which agent?').selectOption('returned-goods/shop-clerk')
+    await form.getByLabel('For which workflow?').selectOption('returns-by-clerk')
+  })
   const askClerk = async (...args: string[]): Promise<Record<string, any>> => {
     const { exit, said } = await company.run('bun', [join(REPOSITORY, 'infra/acceptance/shop-clerk.ts'), ...args], home, { DOOR: `${world.address}/api/v1/door/mcp`, DOOR_KEY_FILE: clerk })
     expect(exit, said).toBe(0)

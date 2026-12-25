@@ -196,7 +196,7 @@ A secret is never an argument of the command, because every program of a machine
 
 ## Ask a Runtime
 
-`install`, `activate`, `releases`, `runs`, `stop`, `stops` and `stops lift` ask a [Runtime](runtime.md). An administrator of an area makes an access key for the program, with one role in this one area, so the commands need no name of an area. Every role reads; to change something, the key needs the role `operator`.
+`install`, `activate`, `releases`, `runs`, `stop`, `stops` and `stops lift` ask a [Runtime](runtime.md). An administrator of an area makes an access key for the program [in the Console](console.md#people-and-keys), with one role in this one area, so the commands need no name of an area. Every role reads; to change something, the key needs the role `operator`.
 
 ```sh
 export NEXGILE_RUNTIME=https://tools.example.com/agents

@@ -375,6 +375,37 @@ export interface ApiRoutes {
       endsAt: string
     }
   }
+  /** What a new key can be for: the connections of the kind `worker` with the functions that the active packages call and the settings name, and the agents of the active packages with the workflows in which they work. */
+  'access_keys.choices': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      workers: Array<{
+        connection: string
+        functions: Array<{
+          name: string
+          usedBy: Array<{
+            package: string
+            title: string
+          }>
+          secrets: Array<string>
+        }>
+      }>
+      agents: Array<{
+        package: string
+        packageTitle: string
+        agent: string
+        title: string
+        workflows: Array<{
+          id: string
+          title: string
+        }>
+      }>
+    }
+  }
   /** Ends an access key at once. It stays in the list. */
   'access_keys.revoke': {
     params: {
@@ -3519,6 +3550,7 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'people.take_role': { method: 'DELETE', path: '/api/v1/areas/{area}/people/{person}/roles/{role}', roles: ['administrator'] },
   'access_keys.list': { method: 'GET', path: '/api/v1/areas/{area}/access-keys', roles: ['administrator', 'auditor'] },
   'access_keys.create': { method: 'POST', path: '/api/v1/areas/{area}/access-keys', roles: ['administrator'] },
+  'access_keys.choices': { method: 'GET', path: '/api/v1/areas/{area}/access-keys/choices', roles: ['administrator'] },
   'access_keys.revoke': { method: 'DELETE', path: '/api/v1/areas/{area}/access-keys/{key}', roles: ['administrator'] },
   'identities.list': { method: 'GET', path: '/api/v1/areas/{area}/identities', roles: ['builder', 'operator', 'auditor', 'administrator'] },
   'identities.put': { method: 'PUT', path: '/api/v1/areas/{area}/identities/{kind}/{package}/{id}', roles: ['administrator'] },

@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto'
 import { addAreaEvent } from '@nexgile/agent-runtime/record'
 import { addAccessKey, getConnection, type KeyRole, listAccessKeys, revokeAccessKey, ROLES, sha256 } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
+import { choicesForKeys } from '../agents/for-keys.ts'
 import { keyStartOf } from '../http/caller.ts'
 import { HttpError } from '../http/errors.ts'
 import { Id, Name, Time } from '../http/fields.ts'
@@ -57,6 +58,24 @@ export const accessKeyRoutes = [
       const keys = await runtime.store.inArea(area, (tx) => listAccessKeys(tx, PAGE + 1))
       return { keys: keys.slice(0, PAGE), more: keys.length > PAGE }
     },
+  }),
+  route({
+    id: 'access_keys.choices',
+    method: 'GET',
+    path: '/api/v1/areas/:area/access-keys/choices',
+    who: { kind: 'roles', roles: ['administrator'], people: true },
+    summary: 'What a new key can be for: the connections of the kind `worker` with the functions that the active packages call and the settings name, and the agents of the active packages with the workflows in which they work.',
+    answer: z.object({
+      workers: z.array(
+        z.object({
+          connection: z.string(),
+          /** Those that a package calls or the settings name. A worker may offer others too. */
+          functions: z.array(z.object({ name: z.string(), usedBy: z.array(z.object({ package: z.string(), title: z.string() })), /** The names of the secrets that it gets, never a value. */ secrets: z.array(z.string()) })),
+        }),
+      ),
+      agents: z.array(z.object({ package: z.string(), packageTitle: z.string(), agent: z.string(), title: z.string(), workflows: z.array(z.object({ id: Id, title: z.string() })) })),
+    }),
+    handle: ({ runtime, area }) => choicesForKeys(runtime, area),
   }),
   route({
     id: 'access_keys.create',
