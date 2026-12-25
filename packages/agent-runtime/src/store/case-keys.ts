@@ -23,7 +23,10 @@ export async function setCaseKey(tx: AreaTx, caseId: string, key: Uint8Array): P
   return rows.length > 0
 }
 
-/** Destroys the key of a case, and deletes what its signs stand for, which has no key of its own. False: it was destroyed before, or there is no such case. */
+/**
+ * Destroys the key of a case, and deletes what its signs stand for, which has no key of its own. False: it was destroyed before, or
+ * there is no such case. The values of its runs stay: `forgetCase` deletes all of it.
+ */
 export async function destroyCaseKey(tx: AreaTx, caseId: string, at: Date): Promise<boolean> {
   const rows = await sqlOf(tx)`
     update cases set data_key = null, data_key_destroyed_at = ${at} where area_id = ${tx.area} and id = ${caseId} and data_key_destroyed_at is null returning id`

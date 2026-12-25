@@ -112,6 +112,8 @@ test('100,000 events need no more memory than 10,000, and their chain is checked
   }
   await w.sql`update runs set event_count = ${events}, event_digest = ${previousDigest} where id = ${scope.runId}`
 
+  Bun.gc(true)
+  const before = process.memoryUsage().heapUsed
   const used: number[] = []
   let written = 0
   let bytes = 0
@@ -125,7 +127,8 @@ test('100,000 events need no more memory than 10,000, and their chain is checked
   expect(count).toEqual({ runs: 1, events, areaEvents: 0, lists: 0 })
   expect(bytes).toBeGreaterThan(40_000_000)
   expect(used).toHaveLength(10)
-  // one event kept for each line would be more than 30 MB
+  // all events at once are more than 30 MB: neither the first line may wait for them, nor the last one keep them
+  expect(Math.max(...used) - before).toBeLessThan(10_000_000)
   expect(used.at(-1)! - used[0]!).toBeLessThan(5_000_000)
   expect(await verifyArea({ store: w.t.store, copies: new FolderObjects(w.t.folder) }, 'sales')).toMatchObject({ events, problems: [] })
 }, 120_000)
