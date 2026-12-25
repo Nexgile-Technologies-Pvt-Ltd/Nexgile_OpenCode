@@ -33,8 +33,8 @@ const named = (tx: OrgTx, projectId: string) => tx.fragment`
 
 /**
  * The versions of a project with the number of their line. A version begins a line when it or the one before stands alone, when another
- * person made it or the same one in another way, when the one before was compared with something, and after a pause. One that others were
- * put into follows the one before it in the same sitting, however long that was before.
+ * person made it or the same one in another way, when the one before was compared with something or a person wrote words for it, and after a
+ * pause. One that others were put into follows the one before it in the same sitting, however long that was before.
  */
 const linesOf = (tx: OrgTx, projectId: string) => tx.fragment`
   seen as (
@@ -42,7 +42,7 @@ const linesOf = (tx: OrgTx, projectId: string) => tx.fragment`
     from studio_versions v where v.org_id = ${tx.orgId} and v.project_id = ${projectId}),
   begun as (
     select seen.*, case
-        when lag(version) over earlier is null or alone or lag(alone) over earlier or 'comparison' = any(lag(kept_for) over earlier) then 1
+        when lag(version) over earlier is null or alone or lag(alone) over earlier or lag(kept_for) over earlier && array['comparison', 'words'] then 1
         when made_by <> lag(made_by) over earlier or created_by is distinct from lag(created_by) over earlier then 1
         when stands_for > 1 then 0
         when created_at - lag(created_at) over earlier > make_interval(mins => ${SITTING_GAP_MINUTES}) then 1
@@ -76,7 +76,7 @@ export async function listSittings(tx: OrgTx, projectId: string, before: number 
   }))
 }
 
-export type KeptFor = 'comparison' | 'step' | 'pull_request'
+export type KeptFor = 'comparison' | 'step' | 'pull_request' | 'words'
 
 /** From now on something has a link to these versions, so none of them goes. Writes nothing when that is known already. */
 export async function keepVersions(tx: OrgTx, projectId: string, versions: readonly number[], why: KeptFor): Promise<void> {

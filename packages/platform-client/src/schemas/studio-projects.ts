@@ -174,6 +174,8 @@ export const StudioSave = z.strictObject({
   base: VersionNumber,
   /** What changed, in one sentence. */
   message: StudioMessage.default(''),
+  /** A person wrote `message` for this version: it ends its line in the list of sittings, and it never goes into another version. */
+  named: z.boolean().default(false),
   files: z.array(StudioFileInput).max(L.files).default([]),
   deleted: z.array(Path).max(L.files).default([]),
 })

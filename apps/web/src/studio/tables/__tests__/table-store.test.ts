@@ -98,7 +98,7 @@ describe('saving', () => {
     type(0, NOTE, 'Since May')
     expect(await store.save('Finance asked for it')).toBe(true)
     const { body } = saves[0]!
-    expect([body.base, body.message, body.deleted, body.files.map(({ path }) => path)]).toEqual([1, 'Finance asked for it', [], [PATH]])
+    expect([body.base, body.message, body.named, body.deleted, body.files.map(({ path }) => path)]).toEqual([1, 'Finance asked for it', true, [], [PATH]])
     const [before, after] = [FILE.split('\n'), body.files[0]!.content.split('\n')]
     expect(before.filter((line) => !after.includes(line))).toEqual([
       '      then: { by: finance, days: 3 }', 'state: approved', `approved: { by: "person:maja@acme.test", at: "2026-12-20T10:00:00Z", digest: "sha256:${'0'.repeat(64)}", tested: true }`,
@@ -137,6 +137,7 @@ describe('saving', () => {
     const other = setUp()
     other.type(1, 3, '5')
     await other.store.save('')
+    expect('named' in other.saves[0]!.body).toBe(false)
     other.store.undo()
     expect([other.now().isChanged, other.cells()[1]]).toEqual([true, 'large: DE, AT | >= 1000.00 | finance | 3'])
   })

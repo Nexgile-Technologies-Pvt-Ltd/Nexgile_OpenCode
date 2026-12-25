@@ -182,13 +182,15 @@ export async function findVersion(tx: OrgTx, projectId: string, version: number)
 export interface NewVersion extends Omit<VersionRow, 'createdByName' | 'previous' | 'standsFor'> {
   /** Everybody beside `createdBy` whose words this version brings in. */
   writtenBy?: readonly string[]
+  /** A person wrote `message`. */
+  named?: boolean
 }
 
 export async function insertVersion(tx: OrgTx, projectId: string, v: NewVersion): Promise<void> {
   await tx.named('studio.versions.insert')`
-    insert into studio_versions (org_id, project_id, version, made_by, created_by, created_at, message, based_on, joined, restored_from, file_count, size_bytes, changed_count, written_by)
+    insert into studio_versions (org_id, project_id, version, made_by, created_by, created_at, message, based_on, joined, restored_from, file_count, size_bytes, changed_count, written_by, kept_for)
     values (${tx.orgId}, ${projectId}, ${v.version}, ${v.madeBy}, ${v.createdBy}, ${v.createdAt}, ${v.message}, ${v.basedOn}, ${v.joined}, ${v.restoredFrom}, ${v.fileCount}, ${v.sizeBytes}, ${v.changedCount},
-      ${uuidArray(v.writtenBy ?? [])}::uuid[])`
+      ${uuidArray(v.writtenBy ?? [])}::uuid[], case when ${v.named ?? false}::boolean then '{words}'::text[] else '{}' end)`
 }
 
 /** The project's newest version is `v` now. `storedBytes`: what it added. */

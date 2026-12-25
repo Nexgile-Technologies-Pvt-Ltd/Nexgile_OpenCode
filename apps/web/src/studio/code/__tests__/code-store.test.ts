@@ -235,6 +235,18 @@ describe('both changed the same', () => {
     expect([now().base.version, now().changes.size, now().brought]).toEqual([4, 0, null])
   })
 
+  test('it says when a person wrote the message, also in the save after somebody else was faster, and not for a message that is empty', async () => {
+    const { store, saves } = setUp({ files: { [HEAD]: 'title: x\n', [REFUND]: 'id: refund\n' }, packages: { 3: { [HEAD]: 'title: y\n', [REFUND]: 'id: refund\n' } }, save: ({ base }) => (base === 1 ? refusedBy(3) : saved(base + 1)) })
+    store.change(REFUND, 'id: refund\ntitle: Refund\n')
+    expect(await store.save('The board asked for it', { named: true })).toBe(true)
+    expect(saves.map(({ body: { base, message, named } }) => [base, message, named])).toEqual([[1, 'The board asked for it', true], [3, 'The board asked for it', true]])
+    store.change(REFUND, 'id: refund\ntitle: Refunds\n')
+    expect(await store.save('', { named: true })).toBe(true)
+    store.change(REFUND, 'id: refund\n')
+    expect(await store.save('The title was changed')).toBe(true)
+    expect(saves.slice(2).map(({ body }) => 'named' in body)).toEqual([false, false])
+  })
+
   test('one deletes the file that the other changed, in both directions', async () => {
     const { store, saves, now } = setUp({ files, packages: { 2: { [HEAD]: 'title: theirs\n', [ALL]: OLD[ALL] } }, save: ({ base }) => (base === 1 ? refusedBy(2) : saved(3)) })
     store.change(REFUND, mine)

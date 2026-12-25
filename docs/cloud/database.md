@@ -1553,6 +1553,8 @@ The base tables:
   `studio_versions.stands_for`: how many versions one stands for. `studio_versions.kept_for`: what points to a version that no other table
   knows of, a comparison or a merged pull request. `studio_test_reports.project_version`: the version that a report is about, filled for the
   reports that are there. Nine checks of a version number go from 5,000 to 1,000,000, because numbers count on. Expand only.
+- `0370_studio_version_words.sql` (STU-5) gives `studio_versions.kept_for` a fourth reason: a person wrote the message of the version.
+  Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

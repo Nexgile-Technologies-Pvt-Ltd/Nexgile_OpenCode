@@ -42,6 +42,8 @@ export interface StudioEnv {
 export interface Change {
   base: number
   message: string
+  /** A person wrote `message`. */
+  named?: boolean
   files: readonly StudioFileInput[]
   deleted: readonly string[]
   /** What the changed files said before the change, when that is no version: Git's folder at an earlier commit (STU-11). */
@@ -171,7 +173,7 @@ export async function saveVersion(env: StudioEnv, tx: OrgTx, actor: StudioActor,
   const after: Sums = new Map(newest)
   for (const path of gone) after.delete(path)
   for (const file of write) after.set(file.path, file)
-  const version = await nextVersion(env, tx, actor, project, after, { madeBy, writtenBy, createdAt: new Date(env.now()), message: change.message, basedOn: change.base, joined: older, restoredFrom: null }, write.length + gone.length, sizeOf(write))
+  const version = await nextVersion(env, tx, actor, project, after, { madeBy, writtenBy, createdAt: new Date(env.now()), message: change.message, named: change.named && change.message !== '', basedOn: change.base, joined: older, restoredFrom: null }, write.length + gone.length, sizeOf(write))
   await writeFiles(tx, projectId, version.version, [...gone, ...write.filter((file) => newest.has(file.path)).map((file) => file.path)], write)
   // what came from Git is written back by the job that read it
   if (madeBy !== 'git') await askGit(env.queue, tx, projectId)
@@ -204,7 +206,7 @@ async function isFull(tx: OrgTx, project: ProjectRow, storedBytes: number): Prom
 
 /** Counts and writes the next version of a project that the caller holds, and makes room for it. The files are the caller's to write. */
 async function nextVersion(
-  env: StudioEnv, tx: OrgTx, actor: StudioActor, project: ProjectRow, after: Sums, about: Pick<NewVersion, 'madeBy' | 'writtenBy' | 'createdAt' | 'message' | 'basedOn' | 'joined' | 'restoredFrom'>, changedCount: number, storedBytes: number,
+  env: StudioEnv, tx: OrgTx, actor: StudioActor, project: ProjectRow, after: Sums, about: Pick<NewVersion, 'madeBy' | 'writtenBy' | 'createdAt' | 'message' | 'named' | 'basedOn' | 'joined' | 'restoredFrom'>, changedCount: number, storedBytes: number,
 ): Promise<NewVersion> {
   const size = checkPackage(after)
   const room = { versions: 0, bytes: 0 }

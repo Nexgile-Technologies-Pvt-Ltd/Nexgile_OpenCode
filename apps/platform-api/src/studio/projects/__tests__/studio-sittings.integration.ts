@@ -173,6 +173,30 @@ describe('a version that something names', () => {
     expect(await lines(id)).toEqual(['11-12', '10', '6-9', '5 git', '2-4', '1'])
   })
 
+  test('the words that a person wrote end its line, and stay when there is no room; those that the canvas writes do neither', async () => {
+    const id = await project()
+    const send = async (message: string, named?: boolean) => {
+      now += 2_000
+      const base = (await numbers(id)).at(-1)!
+      const { status } = await w.call(c.members.A.editor, 'POST', `/api/v1/orgs/${A}/studio/projects/${id}/versions`, { base, files: [file(NOTE, `turn ${++turn}`)], message, ...(named !== undefined && { named }) })
+      expect(status).toBe(200)
+    }
+    // each with a different content, so each is a version: 2 to 9
+    for (const [message, named] of [['A step was moved'], ['A step was moved', false], ['The board asked for it', true], ['A step was moved'], ['', true], ['A step was moved'], ['A step was moved'], ['A step was moved']] as const) await send(message, named)
+    expect(await lines(id)).toEqual(['5-9', '2-4', '1'])
+    const [, words] = StudioSittingList.parse((await get(id, '/sittings')).body).sittings
+    expect(words!.last).toMatchObject({ version: 4, message: 'The board asked for it' })
+    await send('And the auditor too', true)
+    // a second one right after it is a line of its own, and a report does not bring the two together
+    await send('And the auditor again', true)
+    await report(id, 2)
+    expect(await lines(id)).toEqual(['11', '5-10', '3-4', '2 tests', '1'])
+    now += 2 * DAY
+    await room(id)
+    expect(await numbers(id)).toEqual([1, 2, 3, 4, 5, 10, 11])
+    expect(await lines(id)).toEqual(['11', '5-10', '3-4', '2 tests', '1'])
+  })
+
   test('a comparison ends its lines and writes once; what a single version changed splits nothing, and both stay', async () => {
     const id = await sitting()
     expect((await get(id, '/compare?from=5&to=6')).status).toBe(200)

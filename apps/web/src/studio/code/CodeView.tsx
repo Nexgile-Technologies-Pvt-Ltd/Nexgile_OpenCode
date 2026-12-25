@@ -216,7 +216,7 @@ export default function CodeView({ project, version, files, findings, mayEdit, o
   const told = useRef<HTMLParagraphElement>(null)
   /** `after` is what the person wanted to do once the version is made. */
   const saveNow = useCallback(async (after?: () => void) => {
-    const isSaved = await store.save(message.trim())
+    const isSaved = await store.save(message.trim(), { named: true })
     if (isSaved) {
       setMessage('')
       // The bar goes with the last change, and the focus must not go with it: not to the page, and not to `main`, which has it after a second

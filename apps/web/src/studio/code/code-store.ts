@@ -215,15 +215,15 @@ export class CodeStore {
     this.changed(to, new Map([...next].filter(([path, text]) => (text ?? undefined) !== textOf(to.files, path))), asked)
   }
 
-  /** Makes a new version of all changes. False: nothing was saved, and the snapshot says why. */
-  async save(message: string): Promise<boolean> {
+  /** Makes a new version of all changes. `named`: a person wrote the message. False: nothing was saved, and the snapshot says why. */
+  async save(message: string, { named = false }: { named?: boolean } = {}): Promise<boolean> {
     const { base, changes, files, saving, toDecide } = this.snapshot
     if (saving || changes.size === 0 || toDecide.size > 0) return false
     const unreadable = [...changes].flatMap(([path, text]) => (text === null ? [] : unreadableBecause(path, files.get(path)!).slice(0, 1)))
     this.set({ unreadable, refused: null, saved: null })
     if (unreadable.length > 0) return false
     const body: StudioSave = {
-      base: base.version, message,
+      base: base.version, message, ...(named && message !== '' && { named }),
       files: [...changes].flatMap(([path, text]) => (text === null ? [] : [{ path, content: decoder.decode(files.get(path)!) }])),
       deleted: [...changes].flatMap(([path, text]) => (text === null ? [path] : [])),
     }
@@ -250,7 +250,7 @@ export class CodeStore {
         const { changes: left, toDecide: asked, base: now } = this.snapshot
         // The newest version may say the same as the person by now, or go together with it
         this.set({ saving: false, refused: isIn ? null : error, ...(isIn && left.size === 0 && { saved: { version: now.version, joined: false, nothingNew: true } }) })
-        return isIn && asked.size === 0 && (left.size === 0 || this.save(message))
+        return isIn && asked.size === 0 && (left.size === 0 || this.save(message, { named }))
       }
       // The server sees more than the check above: a character that a database cannot keep
       const wrong = reasonOf(error) === 'files' ? (detailsOf(error).files as Unreadable[]) : []

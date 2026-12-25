@@ -32,7 +32,9 @@ These have a line of their own, also in the middle of a sitting, so that everybo
 - in Git: the version where the branch and the pull request stand now, a version that came from there, and the last one of each merged pull
   request. Not each version that Studio wrote there: a connected project has a commit for every one, and all of them would be no list again.
 
-A version that somebody compared with another one ends its line, so that both ends of the comparison are in the list.
+A version that somebody compared with another one ends its line, so that both ends of the comparison are in the list. So does a version for
+which a person wrote what they changed, on the page of the code or of a table (`named` in the save): their words stand in the list and not
+behind a click. The canvas writes its messages itself, and those do not count.
 
 ## Room for new versions
 
@@ -41,7 +43,7 @@ time and the oldest ones first: versions from the middle of sittings that ended 
 That one then has all their changes, and `standsFor` says of how many versions. Numbers count on, up to 1,000,000, and none is given twice.
 
 The first and the last version of a sitting always stay, and so does everything that something points to: a release, a test report, a state in
-Git, a comparison that somebody opened, a decision about the business map, an order to a Runtime, a try, a draft or an answer of the assistant,
+Git, a comparison that somebody opened, words that a person wrote for it, a decision about the business map, an order to a Runtime, a try, a draft or an answer of the assistant,
 and the base of a version that was joined or restored. If nothing can go, the save is refused as before.
 
 The audit log says how many versions went, how many are left and how many bytes it freed (`studio.versions.put_together`). A request for a
@@ -102,7 +104,7 @@ project of another organisation answers 404. As long as the switch `studio.enabl
 | `POST /:projectId/bring-back` | brings a deleted project back |
 | `GET /:projectId/versions` | the versions, the newest first; `limit` (up to 500) and `before` |
 | `GET /:projectId/sittings` | the same as one line for each sitting; `limit` (up to 100) and `before`, the `first` of the last line |
-| `POST /:projectId/versions` | saves a change: `base`, `files`, `deleted`, `message` |
+| `POST /:projectId/versions` | saves a change: `base`, `files`, `deleted`, `message`, and `named` when a person wrote the message |
 | `GET /:projectId/versions/:version` | a version with the files it added, changed and deleted |
 | `GET /:projectId/versions/:version/files` | the names, sizes and SHA-256 of its files |
 | `GET /:projectId/versions/:version/file?path=` | one file |

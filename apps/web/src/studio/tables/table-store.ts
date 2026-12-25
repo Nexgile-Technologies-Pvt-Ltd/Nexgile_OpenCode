@@ -150,7 +150,7 @@ export class TableStore {
 
   // --- Saving ---------------------------------------------------------------------------------------------------------------------------
 
-  /** Makes a new version. False: nothing was saved, because a cell is not right yet or for a reason that the snapshot says. */
+  /** Makes a new version with the words of the person. False: nothing was saved, because a cell is not right yet or for a reason that the snapshot says. */
   async save(message: string): Promise<boolean> {
     if (this.snapshot.saving || !this.snapshot.isChanged) return false
     this.set({ saving: true, refused: null, saved: null })
@@ -200,7 +200,7 @@ export class TableStore {
     const names = newNames(base.rule, sent)
     const others = !hasNewNames(names) ? [] : [...await renameInRule(await this.read(base.version), rule.id, names)]
     const files = [{ path: pathOfRule(rule.id), content: text }, ...others.flatMap(([path, { after }]) => (after === null ? [] : [{ path, content: after }]))]
-    const body = { base: base.version, message, files, deleted: [] }
+    const body = { base: base.version, message, ...(message !== '' && { named: true }), files, deleted: [] }
     const written = JSON.stringify(body)
     if (this.last.body !== written) this.last = { body: written, key: createIdempotencyKey() }
     const params = { orgId: this.deps.orgId, projectId: this.deps.projectId }
