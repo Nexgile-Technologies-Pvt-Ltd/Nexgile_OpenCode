@@ -6,7 +6,8 @@ import { deletePersonalData } from '../../record/index.ts'
 import type { JsonObject } from '../../contracts/index.ts'
 import { getCase, listTriggers, sha256 } from '../../store/index.ts'
 import type { StartResult } from '../index.ts'
-import { KEYS, SHOP, StartsWorld, type TestArea, workflow } from './world.ts'
+import { packageTest } from '../testing/index.ts'
+import { BY_SHOP, KEYS, SHOP, StartsWorld, type TestArea, workflow } from './world.ts'
 
 const DAY_MS = 86_400_000
 const MIA = { by: { kind: 'person', id: 'mia' } } as const
@@ -359,6 +360,44 @@ describe('an Idempotency-Key', () => {
     expect(await area.start({ order: 'A-17' }, { idempotencyKey: 'request 2' })).toEqual({ kind: 'started', runId: first, isNew: false })
     expect(reasonOf(await area.start({ order: 'A-18' }, { idempotencyKey: 'request 2' }))).toBe('other_input')
     expect(await area.runs()).toBe(1)
+  })
+
+  test('gives the same run also when the release is another one by now, was retired, or is trusted no more', async () => {
+    // Every start is a case of its own, so only the name says that it is the same request
+    const old = workflow({ key: '${run.id}', triggers: `- { id: from-shop, kind: api }\n  ${BY_SHOP}` })
+    await area.activate(old)
+    const mia = { by: { kind: 'person', id: 'mia' }, idempotencyKey: 'request 1' } as const
+    const runs = [await area.started({ order: 'A-17' }, { idempotencyKey: 'request 1' }), await area.started({ order: 'A-17' }, mia)]
+    const event = await area.event(area.signed({ order: 'A-17' }, { id: 'evt-1' }))
+    if (event.kind !== 'started') throw new Error('The event started nothing')
+    const again = async () => [await area.start({ order: 'A-17' }, { idempotencyKey: 'request 1' }), await area.start({ order: 'A-17' }, mia), await area.event(area.signed({ order: 'A-17' }, { id: 'evt-1' }))]
+    const same = [...runs, event.runId].map((runId) => ({ kind: 'started', runId, isNew: false }) as const)
+
+    // The input has to say more now, and the start for programs has another name
+    const release = await area.activate({ ...workflow({ key: '${run.id}', needs: 'order, pieces', triggers: `- { id: from-shops, kind: api }\n  ${BY_SHOP}` }), ...packageTest('returns', '{ order: "A-1", pieces: 1 }') })
+    expect(await again()).toEqual(same)
+    expect(await area.start({ order: 'A-17' }, { idempotencyKey: 'request 1', trigger: 'from-shops' })).toMatchObject({ kind: 'refused', reason: 'input_wrong' })
+    await world.sql`update releases set state = 'revoked' where id = ${release}`
+    expect(await again()).toEqual(same)
+    await world.sql`update releases set state = 'installed' where id = ${release}`
+    await area.retire(release)
+    expect(await again()).toEqual(same)
+    expect(reasonOf(await area.start({ order: 'A-18' }, { idempotencyKey: 'request 1' }))).toBe('other_input')
+    expect(reasonOf(await area.start({ order: 'A-17' }, { idempotencyKey: 'request 2' }))).toBe('no_such_workflow')
+    expect(await area.runs()).toBe(3)
+    // Nobody has to look at a request that has its run
+    expect((await area.troubles()).map(({ about }) => about)).toEqual([{ trigger: 'orders.returns.from-shops', reason: 'input_wrong' }])
+  })
+
+  test('that a sender gave to two starts of a workflow is the request of each', async () => {
+    const two = workflow({ key: '${run.id}', triggers: '- { id: one, kind: api }\n  - { id: other, kind: api }' })
+    await area.activate(two)
+    const runs = [await area.started({ order: 'A-17' }, { idempotencyKey: 'request 1', trigger: 'one' }), await area.started({ order: 'A-18' }, { idempotencyKey: 'request 1', trigger: 'other' })]
+    expect(await area.start({ order: 'A-18' }, { idempotencyKey: 'request 1', trigger: 'other' })).toEqual({ kind: 'started', runId: runs[1]!, isNew: false })
+    expect(reasonOf(await area.start({ order: 'A-17' }, { idempotencyKey: 'request 1' }))).toBe('say_which')
+    // With one of them left, it is clear which one is meant, whatever the input has to say now
+    await area.activate({ ...workflow({ key: '${run.id}', needs: 'order, pieces', triggers: '- { id: one, kind: api }' }), ...packageTest('returns', '{ order: "A-1", pieces: 1 }') })
+    expect(await area.start({ order: 'A-17' }, { idempotencyKey: 'request 1' })).toEqual({ kind: 'started', runId: runs[0]!, isNew: false })
   })
 
   test('with a card number in the input leaves no digest that proves the number, and is known again', async () => {

@@ -142,6 +142,53 @@ test('both limits hold together', async () => {
   expect(givenTo(area.program)).toEqual(runs.slice(0, 4))
 })
 
+describe('a run whose time is over in the line', () => {
+  /** What the engine does with it: it looks at the time before the first step. */
+  const engineEnds = async () => {
+    for (const { scope } of area.program.given) {
+      const { state, deadlineAt } = await area.run(scope.runId)
+      if (state === 'queued' && deadlineAt! <= area.clock.now()) await area.end(scope.runId, 'overdue')
+    }
+  }
+
+  test('begins only to end, and takes no place of the hour: those behind it begin as if it had never been there', async () => {
+    area.isForTests = true
+    await area.activate(limited('{ per_hour: 2 }'))
+    const old = await startMany(8)
+    await area.program.keeper.round()
+    expect(givenTo(area.program)).toEqual(old.slice(0, 2))
+    // A day in which no program looked. The time of each run is one day
+    await area.clock.advance(24 * HOUR_MS)
+    const fresh = await startMany(3, 'B')
+    await area.program.keeper.round()
+    await engineEnds()
+    expect(givenTo(area.program).sort()).toEqual([...old, ...fresh.slice(0, 2)].sort())
+    expect(await Promise.all([...old.slice(2), ...fresh].map(async (run) => (await area.run(run)).state))).toEqual([...Array(6).fill('overdue'), ...Array(3).fill('queued')])
+    // The hour counts those that began, and not those that only ended
+    await area.pass(5000)
+    expect(await waiting()).toBe(1)
+    await area.clock.advance(HOUR_MS)
+    await area.program.keeper.round()
+    expect(await waiting()).toBe(0)
+  })
+
+  test('does not wait for a place either, and holds none while its last steps go on', async () => {
+    area.isForTests = true
+    await area.activate(limited('{ at_once: 1 }'))
+    const [first, late] = await startMany(2) as [string, string]
+    await area.program.keeper.round()
+    await area.clock.advance(23 * HOUR_MS)
+    const next = await area.started({ order: 'B-1' })
+    await area.clock.advance(HOUR_MS)
+    await area.program.keeper.round()
+    // The first one is still open, for example because its last steps wait for a person
+    expect(givenTo(area.program)).toEqual([first, late])
+    await area.end(first, 'overdue')
+    await area.program.keeper.round()
+    expect(givenTo(area.program)).toEqual([first, late, next])
+  })
+})
+
 describe('a run that the engine has not heard of', () => {
   test('is found when its process stopped after the answer, by another program and once', async () => {
     await area.activate()

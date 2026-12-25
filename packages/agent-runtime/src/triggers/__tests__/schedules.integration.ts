@@ -99,8 +99,8 @@ describe('a schedule', () => {
     await area.activate(daily())
     await off(14 * HOUR)
     // The rows of the run are there, and nobody has moved the schedule on
-    const first = await area.program.starts.startBySchedule({ areaId: area.id, trigger: NIGHTLY, plannedAt: new Date('2027-01-05T01:30:00Z') })
-    expect(first).toMatchObject({ kind: 'started', isNew: true })
+    const first = await area.program.starts.startBySchedule({ areaId: area.id, trigger: NIGHTLY, due: new Date('2027-01-05T01:30:00Z'), plannedAt: new Date('2027-01-05T01:30:00Z') })
+    expect(first).toMatchObject({ result: { kind: 'started', isNew: true }, trouble: null })
     await area.newProgram({ isNewProcess: true }).keeper.round()
     expect(await area.runs()).toBe(1)
     expect((await trigger()).nextAt).toEqual(new Date('2027-01-06T01:30:00Z'))
@@ -167,6 +167,19 @@ describe('a release', () => {
     expect(planned()).toEqual(['2027-01-05T01:30'])
   })
 
+  test('that comes between the look at the clock and the start: the time of the one before is over', async () => {
+    await area.activate(daily({ key: '${run.id}' }))
+    await off(14 * HOUR)
+    const due = (await trigger()).nextAt!
+    await area.activate(daily({ cron: '0 18 * * *', key: '${run.id}' }))
+    // What a program does that had looked before the activation
+    expect(await area.program.starts.startBySchedule({ areaId: area.id, trigger: NIGHTLY, due, plannedAt: due })).toMatchObject({ result: { kind: 'refused', reason: 'busy' }, trouble: null })
+    await area.program.keeper.round()
+    expect(await area.runs()).toBe(0)
+    await pass(15 * HOUR, HOUR)
+    expect(planned()).toEqual(['2027-01-05T17:00'])
+  })
+
   test('that is retired starts nothing more, and what was missed until it comes back is over', async () => {
     const releaseId = await area.activate(daily())
     await area.retire(releaseId)
@@ -213,6 +226,25 @@ test('a stop of another workflow holds nothing up, and one schedule that fails h
   await area.program.keeper.round()
   expect(area.program.given.map(({ workflow: id }) => id)).toEqual(['returns'])
   expect(area.program.warnings).toEqual([expect.stringContaining('starts.schedule_failed')])
+})
+
+test('the operators read once what is wrong with one time, also when four programs come to it at the same moment', async () => {
+  const releaseId = await area.activate(daily({ key: "lower('All returns')" }))
+  const programs = [area.program, ...Array.from({ length: 3 }, () => area.newProgram())]
+  const all = () => Promise.all(programs.map(({ keeper }) => keeper.round()))
+  await off(DAY)
+  await all()
+  for (let day = 1; day <= 3; day++) {
+    await off(DAY)
+    await all()
+    expect(await area.troubles()).toMatchObject([{ code: 'schedule.same_case', times: day }])
+  }
+  await world.sql`update releases set state = 'revoked' where id = ${releaseId}`
+  for (let day = 1; day <= 3; day++) {
+    await off(DAY)
+    await all()
+    expect((await area.troubles()).find(({ code }) => code === 'start.refused')).toMatchObject({ about: { trigger: NIGHTLY, reason: 'release_revoked' }, times: day })
+  }
 })
 
 describe('the key of the case', () => {

@@ -21,10 +21,14 @@ deadline: 1d
 `,
 })
 
-/** The files of a package with these workflows and nothing else, for `testRelease`. Its one test is a must, as a release needs one before it can be active. */
+/** The one test of the package. It is a must, as a release needs one before it can be active. `input`: what the workflow takes. */
+export const packageTest = (workflow = 'returns', input = '{ order: "A-1" }'): Record<string, string> => ({
+  'tests/comes-back.yaml': `id: comes-back\ntitle: An order comes back\nworkflow: ${workflow}\ninput: ${input}\nmust: true\nexpect: { result: taken }\n`,
+})
+
+/** The files of a package with these workflows and nothing else, for `testRelease`. */
 export function packageOf(files: Record<string, string> = workflow(), name = 'orders'): Map<string, Uint8Array> {
   const manifest = `format: nexgile.agents/v1\nname: ${name}\nversion: "0.0.0"\ntitle: Orders\ndescription: What comes back to the shop.\nowner: role:shop-lead\n`
   const id = Object.keys(files)[0]!.slice('workflows/'.length, -'.yaml'.length)
-  const test = `id: comes-back\ntitle: An order comes back\nworkflow: ${id}\ninput: { order: "A-1" }\nmust: true\nexpect: { result: taken }\n`
-  return new Map(Object.entries({ 'agent-package.yaml': manifest, 'tests/comes-back.yaml': test, ...files }).map(([path, text]) => [path, new TextEncoder().encode(text)]))
+  return new Map(Object.entries({ 'agent-package.yaml': manifest, ...packageTest(id), ...files }).map(([path, text]) => [path, new TextEncoder().encode(text)]))
 }

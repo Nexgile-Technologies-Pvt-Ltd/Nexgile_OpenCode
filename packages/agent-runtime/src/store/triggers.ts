@@ -1,6 +1,6 @@
 /** What starts runs, and the names of the starts that were made: by these, a second one is known (RTM-7). */
 import type { JsonObject } from '../contracts/json.ts'
-import { one, sqlOf, type AreaTx } from './internal.ts'
+import { all, one, sqlOf, type AreaTx } from './internal.ts'
 import type { ReleaseState } from './releases.ts'
 
 export type TriggerKind = 'manual' | 'api' | 'event' | 'schedule'
@@ -87,8 +87,13 @@ export async function listDueSchedules(tx: AreaTx, now: Date): Promise<ReadyTrig
 
 /** False: another program has moved it from `from` on already, or a new release brought other times. `lastAt`: when it started a run, or null when it started none. */
 export async function moveSchedule(tx: AreaTx, triggerId: string, times: { from: Date; lastAt: Date | null; nextAt: Date | null }): Promise<boolean> {
-  return (await sqlOf(tx)`
-    update triggers set last_at = coalesce(${times.lastAt}::timestamptz, last_at), next_at = ${times.nextAt} where area_id = ${tx.area} and id = ${triggerId} and next_at = ${times.from} returning id`).length > 0
+  const sql = sqlOf(tx)
+  const rows = await sql`
+    update triggers set last_at = coalesce(${times.lastAt}::timestamptz, last_at), next_at = ${times.nextAt} where area_id = ${tx.area} and id = ${triggerId} and next_at = ${times.from} returning id`
+  if (rows.length > 0) return true
+  // The run is there all the same, and whoever looks at the schedule reads when it started the last one
+  if (times.lastAt) await sql`update triggers set last_at = greatest(last_at, ${times.lastAt}) where area_id = ${tx.area} and id = ${triggerId}`
+  return false
 }
 
 /** A start that its sender gave a name. */
@@ -116,6 +121,23 @@ export async function getTriggerEvent(tx: AreaTx, triggerId: string, names: read
     select id, body_digest as digest, run_id as "runId" from trigger_events
       where area_id = ${tx.area} and trigger_id = ${triggerId} and key = any(array(select jsonb_array_elements_text(${JSON.stringify(names)}::text::jsonb))) and run_id is not null
       order by received_at, id limit 1`)
+}
+
+/**
+ * What came with a name at the starts of a workflow, also at those that no active release has any more. One for each start: the first, when
+ * the name stands there in several ways.
+ */
+export async function listNamedStarts(tx: AreaTx, by: { workflow: string; package?: string; trigger?: string } | { id: string }, names: readonly string[]): Promise<Array<TriggerEventRow & { triggerId: string }>> {
+  const { id = null, workflow = null, package: name = null, trigger = null } = by as { id?: string; workflow?: string; package?: string; trigger?: string }
+  // one look for each start: with a join, PostgreSQL may read all names of a table that has just grown
+  return all(await sqlOf(tx)<TriggerEventRow & { triggerId: string }>`
+    select e.id, e.digest, e."runId", t.id as "triggerId" from triggers t cross join lateral (
+      select id, body_digest as digest, run_id as "runId" from trigger_events
+      where area_id = t.area_id and trigger_id = t.id and key = any(array(select jsonb_array_elements_text(${JSON.stringify(names)}::text::jsonb))) and run_id is not null
+      order by received_at, id limit 1) e
+    where t.area_id = ${tx.area} and (${id}::text is null or t.id = ${id}) and (${workflow}::text is null or t.workflow = ${workflow}) and (${name}::text is null or t.package = ${name})
+      and (${trigger}::text is null or t.id = t.package || '.' || t.workflow || '.' || ${trigger})
+    order by t.id`)
 }
 
 export async function endTriggerEvent(tx: AreaTx, eventId: string, { runId, at }: { runId: string; at: Date }): Promise<boolean> {

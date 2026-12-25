@@ -94,6 +94,8 @@ export interface EventStart {
 export interface ScheduleStart {
   areaId: string
   trigger: string
+  /** What the schedule was due for when somebody looked. When it says something else by now, another program was faster, or a new release has other times. */
+  due: Date
   /** When it was planned for. In the input of the schedule and in the key of its case, `today()` is this day, also when the start is late. */
   plannedAt: Date
 }

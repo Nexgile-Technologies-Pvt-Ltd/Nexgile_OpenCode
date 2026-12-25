@@ -63,7 +63,7 @@ It needs the role `operator` or `builder` in the area. For a person who is signe
 
 The answer is `{ "runId", "isNew" }`: 201 when the run is new, 200 when the case had it already. Whoever made an access key counts as the one who started what the key starts, so they cannot approve it.
 
-**`Idempotency-Key`** is a name that the caller gives to a request, up to 255 characters. Send the request again with the same name when no answer came: it gives the same run for 30 days, whatever the key of the case is. The same name with another input is refused. Two access keys can use the same names. When the area would hide something in the name, such as an account, only a digest of it is kept ([content checks](content-checks.md#signs)). It works as before.
+**`Idempotency-Key`** is a name that the caller gives to a request, up to 255 characters. Send the request again with the same name when no answer came: it gives the same run for 30 days, whatever the key of the case is. This also holds after a new release that wants another input or no longer has this start, and after the release was retired or revoked. The same name with another input is refused. Two access keys can use the same names. When the area would hide something in the name, such as an account, only a digest of it is kept ([content checks](content-checks.md#signs)). It works as before.
 
 | `error.reason` | Status | What to do |
 | --- | --- | --- |
@@ -93,7 +93,7 @@ triggers:
 
 The other system sends a JSON object to `POST /api/v1/events/<area>.<package>.<workflow>.<start>`, here `/api/v1/events/finance.refunds.refund.order-returned`. What the workflow names in `input` is taken from it. All other fields are left out, and nobody keeps them.
 
-The answer is 202 with `{ "runId", "isNew" }`, and then the run is written down. The same event again gives the same run, for 30 days by its id and for `case.keep` by the key of its case. A sender that gets no answer, or another one than 2xx, sends the event again later.
+The answer is 202 with `{ "runId", "isNew" }`, and then the run is written down. The same event again gives the same run, for 30 days by its id, also when there is another release by then, and for `case.keep` by the key of its case. A sender that gets no answer, or another one than 2xx, sends the event again later.
 
 ### With a signature
 
@@ -162,7 +162,8 @@ triggers:
 - **When the clock changes.** A time that does not exist on that day comes later by the hour that is left out: 02:30 comes at 03:30. A time that comes twice counts once, the first time. A schedule of every hour, such as `*/20 * * * *`, goes on through both hours.
 - **When the program was off.** All times that were missed make one run, for the last of them. With `when_missed: never`, a time that is more than a minute over starts nothing.
 - **While a [stop](stops.md) holds** the workflow, the release or the area, the schedule waits. When the stop is lifted, it is as if the program had been off.
-- **A new release** with the same times changes nothing. Other times begin with the activation. When a release is retired, its schedules end, and what they miss is over.
+- **A new release** with the same times changes nothing. Other times begin with the activation, and a time of the release before that has not started by then is over. When a release is retired, its schedules end, and what they miss is over.
+- **When a time cannot start**, because the input does not fit or an agent needs a person, the operators read it once for each time, however many programs there are.
 
 Several programs on one database start each time once.
 
@@ -173,7 +174,7 @@ With `limit`, a start lets in at most `at_once` runs that are open at the same t
 - The limits are those of the active release: a new release with a higher one lets more in at once.
 - When the release is retired, or the new one no longer has this start, the line is let in without a limit, and each run keeps the release that it was accepted with.
 - A run that is canceled in the line never begins.
-- The deadline of the workflow counts from the moment the start was accepted, so a run can end as `overdue` in the line.
+- The deadline of the workflow counts from the moment the start was accepted, so a run can end as `overdue` in the line. It does not wait for a place to end, and it takes none: the places are for the runs that still have time. What `on_failure` says is done as after every deadline.
 
 ## Many at once
 

@@ -15,7 +15,7 @@ import { spelled } from '../ledger/key.ts'
 import { keyedDigests } from '../ledger/keyed-digest.ts'
 import { type SameInput, sameInput } from '../ledger/same-input.ts'
 import {
-  addRun, addStart, addTrouble, type AreaTx, endTriggerEvent, findCase, findTriggers, forgetHiddenValues, getTriggerEvent, keepTriggerEvent, type Kept, letGoOfCase, type ReadyTrigger, releaseForNewRun, sha256, type StarterKind, takeCase,
+  addRun, addStart, addTrouble, type AreaTx, endTriggerEvent, findCase, findTriggers, forgetHiddenValues, getTriggerEvent, keepTriggerEvent, type Kept, letGoOfCase, listNamedStarts, type NewTrouble, type ReadyTrigger, releaseForNewRun, sha256, type StarterKind, takeCase,
   type TriggerEventRow,
 } from '../store/index.ts'
 import { checkedStart, type CheckedStart, type CheckedTrigger } from './checked-start.ts'
@@ -40,8 +40,10 @@ interface Asked {
   forPerson: string | null
   accessKey: string | null
   input: unknown
-  /** The package has the input of a schedule. It and the key of the case are made for this time. */
-  plannedAt?: Date
+  /** The package has the input of a schedule. It and the key of the case are made for the time `plannedAt`. */
+  schedule?: Pick<ScheduleStart, 'due' | 'plannedAt'>
+  /** Gets what the operators have to read. Without it, that is written down at once. */
+  tells?: (trouble: NewTrouble) => void
   /** Another system sends what it has: a field that the workflow does not know is left out, and never kept. */
   leavesOut?: true
   /** `StartRequest.isTrial` */
@@ -102,9 +104,16 @@ export class Starts {
     return this.untilDone({ areaId, find: { id: trigger }, kind: 'event', by: { kind: 'event', id: trigger }, forPerson: null, accessKey, input, leavesOut: true, name })
   }
 
-  /** For the clock. The planned time is the name of the start, so several programs can come with the same one. */
-  async startBySchedule({ areaId, trigger, plannedAt }: ScheduleStart): Promise<StartResult> {
-    return this.untilDone({ areaId, find: { id: trigger }, kind: 'schedule', by: { kind: 'schedule', id: trigger }, ...NOBODY, input: null, plannedAt, name: this.nameOf(plannedAt.toISOString()) })
+  /**
+   * For the clock. The planned time is the name of the start, so several programs can come with the same one. `trouble`: what the operators have
+   * to read about a refusal. Of these programs, the one that moves the schedule on writes it down.
+   */
+  async startBySchedule({ areaId, trigger, due, plannedAt }: ScheduleStart): Promise<{ result: StartResult; trouble: NewTrouble | null }> {
+    const troubles: NewTrouble[] = []
+    const result = await this.untilDone({
+      areaId, find: { id: trigger }, kind: 'schedule', by: { kind: 'schedule', id: trigger }, ...NOBODY, input: null, schedule: { due, plannedAt }, name: this.nameOf(plannedAt.toISOString()), tells: (one) => void troubles.push(one),
+    })
+    return { result, trouble: troubles.at(-1) ?? null }
   }
 
   /** For the form of a page: what the workflow of this start wants to know, as its active release says. Whether a person may use this start, `start` says. */
@@ -153,7 +162,7 @@ export class Starts {
     if ('kind' in opened) return opened
     const { row, start, trigger } = opened
     const at = this.options.clock.now()
-    const run: ExprValues['run'] = { id: Bun.randomUUIDv7(), caseId: null, startedAt: (asked.plannedAt ?? at).toISOString(), timeZone: start.workflow.time_zone }
+    const run: ExprValues['run'] = { id: Bun.randomUUIDv7(), caseId: null, startedAt: (asked.schedule?.plannedAt ?? at).toISOString(), timeZone: start.workflow.time_zone }
     let { input } = asked
     if (trigger.input && !asked.isTrial) {
       const made = evaluateValue(trigger.input, { run })
@@ -181,13 +190,11 @@ export class Starts {
     if (text === '') return this.refuse(asked, row.id, 'no_case_key', 'The key of the case is empty, and all cases would become one. Give the fields that it is made of a value.', emptyFieldsOf(trigger.key, input))
     const place = { package: row.package, workflow: row.workflow, key: shortened(text) }
 
-    const { event, there } = await store.inArea(areaId, async (tx) => {
-      const event = asked.name && (await getTriggerEvent(tx, row.id, asked.name.kept))
-      // The run before goes on when it is open, with a case of its own
-      if (asked.isTrial && !event) await letGoOfCase(tx, { ...place, at })
-      return { event, there: await findCase(tx, { ...place, at }) }
+    const there = await store.inArea(areaId, async (tx) => {
+      // The run before goes on when it is open, with a case of its own. When the same request was faster by a moment, the case is that one's
+      if (asked.isTrial && !(asked.name && (await getTriggerEvent(tx, row.id, asked.name.kept)))) await letGoOfCase(tx, { ...place, at })
+      return findCase(tx, { ...place, at })
     }, 'starts.look')
-    if (event) return this.sameAgain(asked, event)
     if (there?.isHeld && !asked.name) return { kind: 'started', runId: there.runId, isNew: false }
 
     // The signs of what the area hides belong to the case, so its id has to be known before
@@ -249,14 +256,15 @@ export class Starts {
   // --- Which release and which start ------------------------------------------------------------------------------------------------------
 
   private async open(asked: Asked): Promise<Opened | StartResult> {
-    const { store } = this.options
-    const { areaId, find, kind } = asked
-    const all = await store.inArea(areaId, (tx) => findTriggers(tx, find), 'starts.find')
+    const { areaId, find, kind, name } = asked
+    const [all, before] = await this.options.store.inArea(areaId, async (tx) => [await findTriggers(tx, find), name ? await listNamedStarts(tx, find, name.kept) : []] as const, 'starts.find')
+    // The same request again gets the run of the first one, whatever has become of the release since then: its sender got no answer, and
+    // would take a refusal for the answer
+    if (before.length === 1) return this.sameAgain(asked, before[0]!)
     if ('id' in find) {
+      // Between the look at the clock and this one, another program was faster, or a release came that has other times
+      if (asked.schedule && all[0] && all[0].nextAt?.getTime() !== asked.schedule.due.getTime()) return refused('busy', 'This time of the schedule is over.')
       if (all[0]) return this.read(asked, all[0])
-      // The run of this very event is there all the same, when it came the first time while there was such a release
-      const event = asked.name && (await store.inArea(areaId, (tx) => getTriggerEvent(tx, find.id, asked.name!.kept), 'starts.look'))
-      if (event) return this.sameAgain(asked, event)
       // A schedule goes with its release. Whoever sends an event does not know that
       return kind === 'schedule' ? refused('no_such_workflow', GONE) : this.refuse(asked, find.id, 'no_such_workflow', GONE)
     }
@@ -270,10 +278,12 @@ export class Starts {
         ? refused('say_which', `Several packages have a workflow "${find.workflow}": ${[...packages].join(', ')}. Name one of them as "package".`)
         : refused('say_which', `The workflow "${find.workflow}" has several starts of the kind "${kind}": ${fitting.map(nameInFile).join(', ')}. Name one of them as "trigger".`)
     }
-    return this.read(asked, fitting[0]!)
+    // The sender gave this name to several starts of the workflow, and now it is clear which one is meant
+    const same = before.find(({ triggerId }) => triggerId === fitting[0]!.id)
+    return same ? this.sameAgain(asked, same) : this.read(asked, fitting[0]!)
   }
 
-  private async read(asked: Pick<Asked, 'areaId' | 'by'>, row: ReadyTrigger): Promise<Opened | StartRefused> {
+  private async read(asked: Pick<Asked, 'areaId' | 'by' | 'tells'>, row: ReadyTrigger): Promise<Opened | StartRefused> {
     if (row.releaseState !== 'installed') return this.refuse(asked, row.id, 'release_revoked', `Nobody trusts the key any more that signed the active release of "${row.package}".`)
     const pkg = await this.options.releases.load(asked.areaId, row.releaseDigest)
     const start = pkg && opened(pkg, row.workflow)
@@ -314,11 +324,13 @@ export class Starts {
   // --- Refusals ---------------------------------------------------------------------------------------------------------------------------
 
   /** A person reads the answer. Of a program nobody may read it, so the operators of the area see it too, without a value of the input. */
-  private async refuse({ areaId, by }: Pick<Asked, 'areaId' | 'by'>, triggerId: string, reason: StartRefusal, message: string, problems: readonly WrongField[] = []): Promise<StartRefused> {
+  private async refuse({ areaId, by, tells }: Pick<Asked, 'areaId' | 'by' | 'tells'>, triggerId: string, reason: StartRefusal, message: string, problems: readonly WrongField[] = []): Promise<StartRefused> {
     if (by.kind !== 'person') {
       const places = [...new Set(problems.map(placeWithoutNames))]
       const words = `${message}${places.length > 0 ? ` ${places.slice(0, 10).join('; ')}.` : ''}`
-      await this.options.store.inArea(areaId, (tx) => addTrouble(tx, { code: 'start.refused', about: { trigger: triggerId, reason }, message: `"${triggerId}" could not start a run. ${words}`, at: this.options.clock.now() }), 'starts.refused')
+      const trouble: NewTrouble = { code: 'start.refused', about: { trigger: triggerId, reason }, message: `"${triggerId}" could not start a run. ${words}`, at: this.options.clock.now() }
+      if (tells) tells(trouble)
+      else await this.options.store.inArea(areaId, (tx) => addTrouble(tx, trouble), 'starts.refused')
     }
     return { kind: 'refused', reason, message, ...(problems.length > 0 && { fields: problems.map(({ path, message: words, word }) => ({ field: path.join('.') || 'input', message: words, code: word })) }) }
   }

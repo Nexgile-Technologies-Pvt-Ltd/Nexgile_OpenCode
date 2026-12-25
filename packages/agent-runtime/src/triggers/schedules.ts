@@ -4,7 +4,7 @@
  * start, so each time has one run.
  */
 import type { Clock } from '../contracts/index.ts'
-import { addTrouble, getRun, listDueSchedules, moveSchedule, type ReadyTrigger, type Store } from '../store/index.ts'
+import { addTrouble, type AreaTx, getRun, listDueSchedules, moveSchedule, type NewTrouble, type ReadyTrigger, type Store } from '../store/index.ts'
 import { coveringStop, type StoredStops } from '../stops/index.ts'
 import { nameOfError } from './keeper.ts'
 import { scheduleOf } from './rows.ts'
@@ -49,25 +49,29 @@ export class Schedules {
     const schedule = scheduleOf(row)
     const plannedAt = lastTime(schedule, from, now)
     const isLate = now.getTime() - plannedAt.getTime() > LATE_MS
-    let lastAt: Date | null = null
+    let startedAs: { runId: string; isNew: boolean } | null = null
+    let trouble: NewTrouble | null = null
     if (isLate) log.warn('starts.schedule_late', { area: areaId, trigger: row.id, planned: plannedAt.toISOString(), starts: schedule.isNeverLate ? 'never' : 'once' })
     if (!isLate || !schedule.isNeverLate) {
-      const result = await starts.startBySchedule({ areaId, trigger: row.id, plannedAt })
-      if (result.kind === 'refused' && result.reason === 'busy') return
-      if (result.kind === 'started') lastAt = plannedAt
-      if (result.kind === 'started' && !result.isNew) await this.lookAtOldRun(areaId, row.id, result.runId, plannedAt)
+      const started = await starts.startBySchedule({ areaId, trigger: row.id, due: from, plannedAt })
+      if (started.result.kind === 'started') startedAs = started.result
+      else if (started.result.reason === 'busy') return
+      trouble = started.trouble
     }
-    await store.inArea(areaId, (tx) => moveSchedule(tx, row.id, { from, lastAt, nextAt: nextTime(schedule, now) }), 'starts.move_schedule')
+    await store.inArea(areaId, async (tx) => {
+      const isMoved = await moveSchedule(tx, row.id, { from, lastAt: startedAs && plannedAt, nextAt: nextTime(schedule, now) })
+      // Several programs come to the same time, and the operators read about it once
+      if (!isMoved) return
+      if (trouble) await addTrouble(tx, trouble)
+      if (startedAs && !startedAs.isNew) await this.lookAtOldRun(tx, row.id, startedAs.runId, plannedAt)
+    }, 'starts.move_schedule')
   }
 
   /** When somebody else has started the case, all is well. When it was this schedule, days ago, its key is always the same. */
-  private async lookAtOldRun(areaId: string, trigger: string, runId: string, plannedAt: Date): Promise<void> {
-    const { store, clock } = this.options
-    await store.inArea(areaId, async (tx) => {
-      const run = await getRun(tx, runId)
-      if (!run || run.startedBy.kind !== 'schedule' || run.startedBy.id !== trigger || run.createdAt >= plannedAt) return
-      const message = `The schedule "${trigger}" came to its time and started nothing: the key of its case belongs to a run that it started before. Give it a key that changes each time: "case_key: today()" for a day, or "case_key: \${run.id}" for every start.`
-      await addTrouble(tx, { code: 'schedule.same_case', about: { trigger }, message, at: clock.now() })
-    }, 'starts.old_run')
+  private async lookAtOldRun(tx: AreaTx, trigger: string, runId: string, plannedAt: Date): Promise<void> {
+    const run = await getRun(tx, runId)
+    if (!run || run.startedBy.kind !== 'schedule' || run.startedBy.id !== trigger || run.createdAt >= plannedAt) return
+    const message = `The schedule "${trigger}" came to its time and started nothing: the key of its case belongs to a run that it started before. Give it a key that changes each time: "case_key: today()" for a day, or "case_key: \${run.id}" for every start.`
+    await addTrouble(tx, { code: 'schedule.same_case', about: { trigger }, message, at: this.options.clock.now() })
   }
 }

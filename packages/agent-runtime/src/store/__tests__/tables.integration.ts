@@ -117,19 +117,23 @@ describe('schedules and events', () => {
     await asAdmin((tx) => store.putArea(tx, { ...area!, at: at(10) }))
     const move = (lastAt: Date | null, nextAt = at(20)) => inFinance((tx) => store.moveSchedule(tx, 'six-oclock', { from: at(10), lastAt, nextAt }))
     expect((await Promise.all(Array.from({ length: 8 }, () => move(at(10))))).filter(Boolean)).toHaveLength(1)
-    expect(await inFinance((tx) => store.getTrigger(tx, 'six-oclock'))).toMatchObject({ lastAt: at(10), nextAt: at(20) })
+    expect(await inFinance((tx) => store.getTrigger(tx, 'six-oclock'))).toEqual(expect.objectContaining({ lastAt: at(10), nextAt: at(20) }))
     expect(await due(19)).toEqual([])
     // A time that starts nothing leaves the last start as it was
     expect(await inFinance((tx) => store.moveSchedule(tx, 'six-oclock', { from: at(20), lastAt: null, nextAt: at(30) }))).toBe(true)
-    expect(await inFinance((tx) => store.getTrigger(tx, 'six-oclock'))).toMatchObject({ lastAt: at(10), nextAt: at(30) })
+    expect(await inFinance((tx) => store.getTrigger(tx, 'six-oclock'))).toEqual(expect.objectContaining({ lastAt: at(10), nextAt: at(30) }))
+    // a program whose run began just before another one, or a new release, moved the schedule: the run is there, so it is the last start. An older one is not
+    expect(await inFinance((tx) => store.moveSchedule(tx, 'six-oclock', { from: at(20), lastAt: at(11), nextAt: at(50) }))).toBe(false)
+    expect(await inFinance((tx) => store.moveSchedule(tx, 'six-oclock', { from: at(20), lastAt: at(9), nextAt: at(50) }))).toBe(false)
+    expect(await inFinance((tx) => store.getTrigger(tx, 'six-oclock'))).toEqual(expect.objectContaining({ lastAt: at(11), nextAt: at(30) }))
     // a new release changes it: the last start stays
     await inFinance((tx) => store.putTrigger(tx, { id: 'six-oclock', package: 'refunds', workflow: 'refund', kind: 'schedule', settings: { a: 1 }, nextAt: at(40), at: at(12) }))
-    expect(await inFinance((tx) => store.getTrigger(tx, 'six-oclock'))).toMatchObject({ lastAt: at(10), nextAt: at(40), settings: { a: 1 }, goneAt: null })
+    expect(await inFinance((tx) => store.getTrigger(tx, 'six-oclock'))).toEqual(expect.objectContaining({ lastAt: at(11), nextAt: at(40), settings: { a: 1 }, goneAt: null }))
     // a release without it: nothing starts any more, and its row stays
     expect(await inFinance((tx) => store.endTriggers(tx, 'refunds', [], at(13)))).toBe(1)
     expect(await due(50)).toEqual([])
     expect(await inFinance((tx) => store.listTriggers(tx))).toEqual([])
-    expect(await inFinance((tx) => store.getTrigger(tx, 'six-oclock'))).toMatchObject({ lastAt: at(10), nextAt: null, goneAt: at(13) })
+    expect(await inFinance((tx) => store.getTrigger(tx, 'six-oclock'))).toEqual(expect.objectContaining({ lastAt: at(11), nextAt: null, goneAt: at(13) }))
   })
 
   test('the name of an event 100 times at once: the first one gets a run, and all others wait for it and get the same', async () => {

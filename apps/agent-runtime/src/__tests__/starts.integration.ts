@@ -1,5 +1,5 @@
 /** Starting runs in the running program (RTM-7): over the API, with the real engine, to the end of the run. */
-import { workflow } from '@nexgile/agent-runtime/triggers/testing'
+import { packageTest, workflow } from '@nexgile/agent-runtime/triggers/testing'
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import type { Program } from '../program.ts'
 import { addKey, addPerson, call, type TestCaller } from './callers.ts'
@@ -124,6 +124,32 @@ test('a run that a person cancels in the line never begins', async () => {
   await until('the third run begins', async () => (await run(third)).state === 'waiting')
   expect(await run(second)).toMatchObject({ state: 'canceled', events: 1 })
   expect(await program.runtime.engine.status(second)).toBeNull()
+})
+
+test('a run whose time is over in the line ends as overdue, also when no place is free for an hour, and its steps for that case are done', async () => {
+  const file = workflow({ triggers: '- { id: one-an-hour, kind: manual, limit: { per_hour: 1 } }' })['workflows/returns.yaml']!
+  await activate(program, { 'workflows/returns.yaml': `${file.replace('deadline: 1d', 'deadline: 2s')}on_failure:\n  steps:\n    - { id: told, title: Told, kind: end, result: told, state: failed }\n` })
+  const runs: string[] = []
+  for (const order of ['F-1', 'F-2', 'F-3']) runs.push((await start(mia, { order })).body.runId)
+  await isDone(runs[0]!)
+  expect((await run(runs[1]!)).state).toBe('queued')
+  for (const id of runs.slice(1)) {
+    await until(`the end of ${id}`, async () => (await run(id)).state === 'overdue')
+    const { body } = await call(program, mia, 'GET', `/api/v1/areas/finance/runs/${id}/events`)
+    const steps = (body.events as Array<{ event: { type: string; result?: string } }>).filter(({ event }) => event.type === 'step.finished').map(({ event }) => event.result)
+    // The step of the workflow never began, and the one for this case did
+    expect(steps).toEqual(['canceled', 'done'])
+  }
+})
+
+test('a program that asks again after a new release gets the run of its first request', async () => {
+  await activate(program, workflow())
+  const first = await start(shop, { order: 'G-1' }, {}, { 'idempotency-key': 'request G' })
+  expect(first.status).toBe(201)
+  await activate(program, { ...workflow({ needs: 'order, pieces', triggers: '- { id: by-shop, kind: api }' }), ...packageTest('returns', '{ order: "A-1", pieces: 1 }') })
+  expect(await start(shop, { order: 'G-1' }, {}, { 'idempotency-key': 'request G' })).toMatchObject({ status: 200, body: { runId: first.body.runId, isNew: false } })
+  expect(await start(shop, { order: 'G-1' })).toMatchObject({ status: 400, body: { error: { reason: 'input_wrong' } } })
+  await activate(program, workflow())
 })
 
 test('the form of a start: what its workflow wants to know, for whoever may start it', async () => {

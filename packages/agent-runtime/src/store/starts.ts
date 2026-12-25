@@ -51,7 +51,9 @@ export interface LineLimit {
 
 /**
  * Lets in as many of a trigger's waiting starts as its limits allow, the oldest first, at most `most`. Of several programs one does it, and
- * the others pass over it. Runs that ended in the line, because a person canceled them, leave it. Gives the runs that may begin.
+ * the others pass over it. Runs that ended in the line, because a person canceled them, leave it. One whose time was over in the line begins
+ * only to end: it takes no place, or a line that is longer than the time of its runs would let in nothing else any more. Gives the runs that
+ * may begin.
  */
 export async function letStartsIn(tx: AreaTx, triggerId: string, { atOnce, perHour, most, now }: LineLimit & { most: number; now: Date }): Promise<string[]> {
   const sql = sqlOf(tx)
@@ -59,23 +61,30 @@ export async function letStartsIn(tx: AreaTx, triggerId: string, { atOnce, perHo
   await sql`
     update starts s set given_at = ${now} from runs r
     where s.area_id = ${tx.area} and s.trigger_id = ${triggerId} and s.begun_at is null and s.given_at is null and r.area_id = s.area_id and r.id = s.run_id and r.ended_at is not null`
-  let free = most
+  // the first ones are the oldest: whoever stands behind them has its turn in a later round
+  const over = all(await sql<{ run_id: string }>`
+    update starts set begun_at = ${now}
+    where area_id = ${tx.area} and run_id in (
+      select r.id from (select run_id from starts where area_id = ${tx.area} and trigger_id = ${triggerId} and begun_at is null and given_at is null order by asked_at, run_id limit ${most}) first
+      join runs r on r.area_id = ${tx.area} and r.id = first.run_id where r.deadline_at <= ${now}) returning run_id`).map((row) => row.run_id)
+  let free = most - over.length
   if (atOnce !== null) {
     const [open] = await sql<{ n: number }>`
       select count(*)::int as n from runs r join starts s on s.area_id = r.area_id and s.run_id = r.id
-      where r.area_id = ${tx.area} and r.ended_at is null and s.trigger_id = ${triggerId} and s.begun_at is not null`
+      where r.area_id = ${tx.area} and r.ended_at is null and s.trigger_id = ${triggerId} and s.begun_at < r.deadline_at`
     free = Math.min(free, atOnce - open!.n)
   }
   if (perHour !== null) {
     const [lately] = await sql<{ n: number }>`
-      select count(*)::int as n from starts where area_id = ${tx.area} and trigger_id = ${triggerId} and begun_at > ${new Date(now.getTime() - 3_600_000)}`
+      select count(*)::int as n from starts s join runs r on r.area_id = s.area_id and r.id = s.run_id
+      where s.area_id = ${tx.area} and s.trigger_id = ${triggerId} and s.begun_at > ${new Date(now.getTime() - 3_600_000)} and s.begun_at < r.deadline_at`
     free = Math.min(free, perHour - lately!.n)
   }
-  if (free <= 0) return []
+  if (free <= 0) return over
   const rows = await sql<{ run_id: string }>`
     update starts set begun_at = ${now}
     where area_id = ${tx.area} and run_id in (select run_id from starts where area_id = ${tx.area} and trigger_id = ${triggerId} and begun_at is null and given_at is null order by asked_at, run_id limit ${free}) returning run_id`
-  return all(rows).map((row) => row.run_id)
+  return [...over, ...all(rows).map((row) => row.run_id)]
 }
 
 /** How many starts wait in line, for each trigger that has some, and since when the first one waits. */
