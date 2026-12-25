@@ -10,11 +10,13 @@ import { cpSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'no
 import { join } from 'node:path'
 import { workflow } from '@nexgile/agent-runtime/triggers/testing'
 import { deletePersonalData } from '@nexgile/agent-runtime/record'
-import { addApproval, moveRun } from '@nexgile/agent-runtime/store'
+import { addApproval, getRun, moveRun } from '@nexgile/agent-runtime/store'
 import { startFakeBusiness } from '../../../../infra/dev/fake-business.ts'
 import { startFakeSignIn } from '../../../../infra/dev/fake-sign-in.ts'
 import { CONSOLE_FOLDER } from '../console.ts'
 import { partsOf, type Program } from '../program.ts'
+import { activeBookings, startOutsideOfBookings } from './agent-things.ts'
+import { readStopsCommand, stopsCommand } from '../stops-command.ts'
 import { addKey, addPerson } from './callers.ts'
 import { changedSource } from './changed-source.ts'
 import { changedTool } from './changed-tool.ts'
@@ -23,12 +25,28 @@ import { installedRelease } from './installed-release.ts'
 import { activate } from './orders.ts'
 import { addEvents, recordedRun, scopeOf } from './recorded-run.ts'
 import { createInstallation } from './test-program.ts'
+import { until } from './test-runs.ts'
 import { LEDGERLY_ENV, newInvoice, refundsIn, refundsOf, withLedgerly } from './undo-things.ts'
+
+/** What the package `bookings` of agent-things.ts needs outside. */
+const bookings = startOutsideOfBookings()
+let letAnswer = () => {}
 
 /** Ten areas; the last one has a name that is longer than a phone is wide. */
 const MORE_AREAS = ['purchasing', 'legal', 'support', 'logistics', 'personnel', 'quality', 'marketing', 'services']
 const areaText = (id: string, at: number): string =>
   `  ${id}:\n    name: ${at === MORE_AREAS.length - 1 ? 'Kundendienst und Ersatzteilversorgung Donaudampfschifffahrt Süd-Ost' : id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n    roles:\n      administrator: { people: [admin@acme.test] }\n`
+
+/** One for each test about agents, with what `bookings` needs: what one test stops, another would see. */
+const BOOKING_AREAS = ['north', 'south', 'east', 'west', 'harbour', 'airport', 'station', 'market', 'bridge', 'island', 'forest', 'river']
+const bookingArea = (id: string): string =>
+  `  ${id}:\n    name: ${id[0]!.toUpperCase() + id.slice(1)}\n    timeZone: Asia/Tokyo\n    connections:\n      ledgerly: { kind: http, settings: { url: '${bookings.origin}/ledgerly', sign_in: none } }\n    roles:\n      administrator: { people: [admin@acme.test] }\n`
+
+/** Beside the model that `withLedgerly` gives to `finance`. */
+const withBookings = (text: string): string =>
+  `${text
+    .replace(/^models:\n {2}connections:\n/m, `$&    own: { kind: openai-compatible, address: '${bookings.origin}/v1', key: none }\n`)
+    .replace(/^ {2}areas:\n/m, `  exchangeRates: { EUR: '1.10' }\n$&${BOOKING_AREAS.map((id) => `    ${id}: { main: { connection: own, model: made-up, prices: { input: '3.00', output: '15.00' } } }\n`).join('')}`)}${MORE_AREAS.map(areaText).join('')}${BOOKING_AREAS.map(bookingArea).join('')}network: { noProxy: [127.0.0.1] }\n`
 
 const free = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () => new Response() })
 const { port } = free
@@ -50,11 +68,11 @@ const collector = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () => Respo
 const business = await startFakeBusiness({ port: 0 })
 const installation = await createInstallation(
   (text) =>
-    withLedgerly(text, business)
+    withBookings(withLedgerly(text, business))
       .replace('https://tools.example.com/agents', address)
       .replace('listen: 127.0.0.1:0', `listen: 127.0.0.1:${port}`)
       .replace('https://sign-in.example.com', service.issuer)
-      .replace(/^areas:\n/m, `telemetry:\n  openTelemetry: { url: '${collector.url.origin}', metrics: false, logs: false }\nareas:\n`) + MORE_AREAS.map(areaText).join(''),
+      .replace(/^areas:\n/m, `telemetry:\n  openTelemetry: { url: '${collector.url.origin}', metrics: false, logs: false }\nareas:\n`),
 )
 
 /** The Console of the next version: other names of its files, as a build with a change in it has, and none of the old ones. */
@@ -79,6 +97,8 @@ const start = async (consoleFolder = CONSOLE_FOLDER) => {
   program = await installation.start({ env: LEDGERLY_ENV, fetch: (url, init) => fetch(url, init), consoleFolder, parts: (base) => partsOf(base).filter((part) => part !== base.watch) })
 }
 await start()
+
+const hasEnded = (area: string, runId: string) => until('the run is over', async () => (await program!.runtime.store.inArea(area, (tx) => getRun(tx, runId)))!.endedAt !== null)
 
 const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   /** `{ area, otherRuns, notThere, unclear }`: the database came back from a backup, and so many actions of the area wait for an operator. */
@@ -238,6 +258,55 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     const { store, clock } = program!.runtime
     await deletePersonalData({ store, clock }, 'finance', caseId, { actor: { kind: 'system' }, reason: 'asked for' })
   },
+  /**
+   * The package `bookings` of agent-things.ts, active in one of BOOKING_AREAS: `BookingOptions`. `sponsor`: the name of a
+   * person who answers for its agent `refund-booker`.
+   */
+  async bookings({ area, sponsor, ...options }) {
+    const releaseId = await activeBookings(program!, { area, ...options })
+    if (sponsor) {
+      const { id } = await addPerson(program!, sponsor, { [area]: ['approver'] })
+      const until = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10)
+      const result = await program!.runtime.identities.put(area, { kind: 'agent', package: options.name ?? 'bookings', id: 'refund-booker', sponsor: id, until, connections: { ledgerly: 'ledgerly' } }, { kind: 'person', id: 'mia' })
+      if (result.kind === 'refused') throw new Error(result.message)
+    }
+    return { releaseId }
+  },
+  /** A run in which `refund-booker` books this. `isHeld`: the finance system has done it, and answers after `letAnswer`. `waits`: a stop holds it. */
+  async book({ area, workflow = 'mail', waits, invoiceId = `INV-${crypto.randomUUID().slice(0, 8)}`, amount = '10.00', isHeld }) {
+    if (isHeld) bookings.holdAnswer = new Promise<void>((resolve) => (letAnswer = resolve))
+    const { arrived } = bookings
+    const result = await program!.runtime.starts.start({ areaId: area, workflow, input: { invoiceId, amount }, by: { kind: 'person', id: 'person-1' } })
+    if (result.kind === 'refused') throw new Error(JSON.stringify(result))
+    const { runId } = result
+    if (isHeld) await until('the refund is at the finance system', () => bookings.arrived > arrived)
+    else if (!waits) await hasEnded(area, runId)
+    return { runId }
+  },
+  async ends({ area, runId }) {
+    await hasEnded(area, runId)
+  },
+  /** What the models of an area cost since this moment, added up from the events of the record one by one. */
+  async spentSince({ area, since }) {
+    const events: Array<{ usd: string }> = await installation.owner`
+      select e.details ->> 'costUsd' as usd from run_events e where e.area_id = ${area} and e.type = 'model.called' and e.at >= ${since}::timestamptz`
+    return { costUsd: events.reduce((sum, { usd }) => sum + Math.round(Number(usd) * 1e6), 0) / 1e6 }
+  },
+  /** A command of the Console, typed into a shell of the server. */
+  async onServer({ command }) {
+    const start = 'bun run apps/agent-runtime/src/main.ts '
+    if (!command.startsWith(start)) throw new Error(command)
+    const words = (await Bun.$`sh -c ${`printf '%s\\0' ${command.slice(start.length)}`}`.text()).split('\0').slice(1, -1)
+    const said: string[] = []
+    const stops = readStopsCommand(words)
+    if (!stops) throw new Error(`No command: ${JSON.stringify(words)}`)
+    const exit = await stopsCommand(stops, installation.settings(), { out: (line) => said.push(line), err: (line) => said.push(line) }, installation.env)
+    return { exit, said }
+  },
+  async letAnswer() {
+    letAnswer()
+    bookings.holdAnswer = null
+  },
   async stop() {
     await program!.stop()
     program = null
@@ -270,5 +339,6 @@ await control.stop(true)
 await installation.drop()
 await service.close()
 await collector.stop(true)
+await bookings.stop()
 await business.stop()
 process.exit(0)

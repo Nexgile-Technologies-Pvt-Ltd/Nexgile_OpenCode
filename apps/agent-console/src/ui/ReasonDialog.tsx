@@ -1,0 +1,132 @@
+/**
+ * A button that asks once more before it does something large: what will happen, a reason, and one confirmation. When it fails, the dialog
+ * stays with everything that was written, and says so loudly.
+ */
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { ApiError } from '../api/client.ts'
+import { useTexts } from '../state/console.tsx'
+import { Button, type Look } from './Button.tsx'
+import { FIELD } from './field.ts'
+
+/** `error` is null when no answer came: nobody knows whether it was done. `since`: when that was. */
+export interface Failure {
+  error: ApiError | null
+  reason: string
+  since: number
+}
+
+export interface ReasonDialogProps {
+  /** On the button that opens it. */
+  label: string
+  look?: Look
+  title: string
+  /** On the button that does it. */
+  confirm: string
+  reasonLabel: string
+  /** What will happen, and what else has to be chosen. */
+  children?: ReactNode
+  /** Rejects when it was not done. */
+  send(reason: string): Promise<unknown>
+  /** What to say after it failed. */
+  failed(failure: Failure): ReactNode
+  /** After no answer came: whether what the page knows now says that it was done after all. */
+  hasArrived?(failure: Failure): boolean
+  onDone(): void
+}
+
+export function ReasonDialog({ label, look, ...rest }: ReasonDialogProps) {
+  const [isOpen, setOpen] = useState(false)
+  return (
+    <>
+      <Button look={look} aria-haspopup="dialog" onClick={() => setOpen(true)}>
+        {label}
+      </Button>
+      {isOpen && <Asking look={look} close={() => setOpen(false)} {...rest} />}
+    </>
+  )
+}
+
+function Asking({ look, title, confirm, reasonLabel, children, send, failed, hasArrived, onDone, close }: Omit<ReasonDialogProps, 'label'> & { close(): void }) {
+  const { t } = useTexts()
+  const id = useId()
+  const dialog = useRef<HTMLDialogElement>(null)
+  const field = useRef<HTMLTextAreaElement>(null)
+  const [reason, setReason] = useState('')
+  const [isMissing, setMissing] = useState(false)
+  const [isSending, setSending] = useState(false)
+  const [failure, setFailure] = useState<Failure | null>(null)
+  const isBusy = useRef(false)
+
+  useEffect(() => {
+    dialog.current?.showModal()
+    field.current?.focus()
+  }, [])
+  const done = (): void => {
+    dialog.current?.close()
+    onDone()
+  }
+  const isThere = failure !== null && failure.error === null && (hasArrived?.(failure) ?? false)
+  useEffect(() => {
+    if (isThere) done()
+  }, [isThere])
+
+  const submit = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
+    event.preventDefault()
+    if (isBusy.current) return
+    const why = reason.trim()
+    setMissing(why === '')
+    if (why === '') return field.current?.focus()
+    isBusy.current = true
+    setSending(true)
+    try {
+      await send(why)
+      done()
+    } catch (error) {
+      setFailure({ error: error instanceof ApiError ? error : null, reason: why, since: Date.now() })
+    } finally {
+      isBusy.current = false
+      setSending(false)
+    }
+  }
+  return (
+    <dialog ref={dialog} aria-labelledby={`${id}-title`} onClose={close} className="m-auto w-full max-w-xl rounded-xl bg-floating p-6 text-foreground shadow-elev-3">
+      <form onSubmit={(event) => void submit(event)} className="space-y-4">
+        <h2 id={`${id}-title`} className="text-title break-words">
+          {title}
+        </h2>
+        {children}
+        <div>
+          <label htmlFor={`${id}-reason`} className="mb-1 block text-label font-medium">
+            {reasonLabel}
+          </label>
+          <textarea
+            ref={field}
+            id={`${id}-reason`}
+            rows={2}
+            maxLength={2000}
+            value={reason}
+            aria-invalid={isMissing}
+            aria-describedby={isMissing ? `${id}-missing` : undefined}
+            onChange={(event) => setReason(event.target.value)}
+            className={FIELD}
+          />
+          {isMissing && (
+            <p id={`${id}-missing`} role="alert" className="text-label font-medium text-destructive">
+              {t('reason.missing')}
+            </p>
+          )}
+        </div>
+        <div role="alert" className="empty:hidden">
+          {failure && !isThere && !isSending && failed(failure)}
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button type="submit" look={look} disabled={isSending}>
+            {confirm}
+          </Button>
+          <Button onClick={() => dialog.current?.close()}>{t('reason.back')}</Button>
+          {isSending && <span className="text-label text-secondary">{t('reason.sends')}</span>}
+        </div>
+      </form>
+    </dialog>
+  )
+}

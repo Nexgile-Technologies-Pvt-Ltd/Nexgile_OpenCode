@@ -1,0 +1,87 @@
+import { expect, test } from 'bun:test'
+import { textsOf } from '../../i18n/index.ts'
+import { actionsText, approvalCondition, canEnd, coveredBy, dollarsIn, effectOf, limitText, stopCommand, toolSentences, usedText, type Limit, type OpenStop, type StopTarget, type Tool } from '../words.ts'
+
+const en = textsOf('en')
+const de = textsOf('de')
+const plain = (text: string): string => text.replace(/\u00a0/g, ' ')
+const LIMIT: Limit = { per: 'day', for: 'agent', currency: 'EUR', max: '5000.00', used: '499.50', workflow: null, until: null, isNear: false, isFull: false }
+const CHANGE: NonNullable<Tool['change']> = { effect: 'reversible', undo: { id: 'cancel', title: 'Cancel a refund' }, approval: null, limits: [], noLimit: null }
+const TOOL: Tool = { kind: 'action', id: 'book-refund', title: 'Book a refund', description: '', connection: 'ledgerly', account: null, isForHelpers: false, isRefused: false, change: CHANGE }
+const said = (more: Partial<Tool>, change: Partial<typeof CHANGE> = {}) => toolSentences(en, { ...TOOL, change: { ...CHANGE, ...change }, ...more }).slice(1).join(' ')
+
+test('what a small amount of money cost can still be read', () => {
+  expect(['0', '0.0045', '0.00004', '1234.5'].map((usd) => plain(dollarsIn('en', usd)))).toEqual(['USD 0.00', 'USD 0.0045', 'USD 0.00004', 'USD 1,234.50'])
+  expect(plain(dollarsIn('de', '1234.5'))).toBe('1.234,50 USD')
+})
+
+test('a limit in full sentences, for each window and for each of whom it counts', () => {
+  expect(plain(limitText(en, LIMIT))).toBe('At most EUR 5,000.00 a day, for each agent.')
+  expect(plain(limitText(de, LIMIT))).toBe('Höchstens 5.000,00 EUR am Tag, für jeden Agenten.')
+  expect(limitText(en, { ...LIMIT, currency: null, max: '10', per: 'case', for: 'area' })).toBe('At most 10 times for each case, for the whole area together.')
+  const all = (['hour', 'day', 'week', 'month', 'case'] as const).flatMap((per) => (['agent', 'workflow', 'person', 'area'] as const).map((of) => limitText(de, { ...LIMIT, per, for: of })))
+  expect(new Set(all).size).toBe(20)
+})
+
+test('how much of a limit is used: of the one who used the most, and nothing for a limit of a case', () => {
+  expect(plain(usedText(en, LIMIT)!)).toBe('EUR 499.50 of it is used.')
+  expect(plain(usedText(en, { ...LIMIT, for: 'person' })!)).toBe('The person with the most has used EUR 499.50.')
+  expect(plain(usedText(en, { ...LIMIT, for: 'workflow', workflow: 'mail' }, [{ id: 'mail', title: 'Refund by mail' }])!)).toBe('“Refund by mail” has used the most: EUR 499.50.')
+  expect(usedText(en, { ...LIMIT, currency: null, used: '1', workflow: 'gone' })).toBe('“gone” has used the most: 1 time.')
+  expect(usedText(en, { ...LIMIT, per: 'case', used: null })).toBeNull()
+})
+
+test('what an agent may do with a tool', () => {
+  expect(toolSentences(en, { ...TOOL, kind: 'read', title: 'Read an invoice', change: null })).toEqual(['It may use “Read an invoice” to read in “ledgerly”.'])
+  expect(toolSentences(en, { ...TOOL, kind: 'rule', title: 'Who approves', connection: null, change: null })).toEqual(['It may ask the rule “Who approves”.'])
+  expect(toolSentences(en, TOOL)[0]).toBe('It may do “Book a refund” in “ledgerly”.')
+  expect(said({})).toBe('“Cancel a refund” takes it back. Nobody has to say yes before.')
+  expect(said({ isForHelpers: true }, { effect: 'compensated' })).toBe('Only its helpers use it. Afterwards, “Cancel a refund” can make up for it. Nobody has to say yes before.')
+  expect(said({}, { effect: 'final', undo: null, approval: { when: 'always', by: 'finance-lead', people: 1 } })).toBe('That cannot be taken back. 1 person with the role “finance lead” has to say yes each time.')
+  expect(said({}, { approval: { when: 'amount > 500', by: 'finance-lead', people: 2 } })).toBe('“Cancel a refund” takes it back. Each of 2 people with the role “finance lead” has to say yes under a condition.')
+  expect(said({}, { noLimit: 'It only sends a letter' })).toBe('“Cancel a refund” takes it back. Nobody has to say yes before. It has no limit, and this is the reason: It only sends a letter')
+  // what no policy allows is not described as if it worked
+  expect(toolSentences(en, { ...TOOL, isRefused: true })).toEqual(['It names “Book a refund”, but no policy allows it. Every call is refused.'])
+  // a title cannot turn the sentence round
+  expect(toolSentences(en, { ...TOOL, title: 'Pay \u202eback' })[0]).toBe('It may do “Pay [U+202E]back” in “ledgerly”.')
+})
+
+test('the condition of an approval is shown only when there is one', () => {
+  const withApproval = (when: string): Tool => ({ ...TOOL, change: { ...CHANGE, approval: { when, by: 'finance-lead', people: 1 } } })
+  expect([TOOL, { ...TOOL, change: null }, withApproval('always'), withApproval('amount > 500')].map(approvalCondition)).toEqual([null, null, null, 'amount > 500'])
+})
+
+test('before a stop is confirmed, it is said what becomes of the open runs', () => {
+  const target = (covers: StopTarget['covers'], openRuns: number | null): StopTarget => ({ covers, id: 'x', name: 'x', openRuns })
+  expect(effectOf(en, target('area', 1), 'pause')).toStartWith('1 open run waits where it is')
+  expect(effectOf(en, target('area', 12), 'end')).toStartWith('12 open runs are ended now, and that cannot be taken back.')
+  expect(effectOf(en, target('release', null), 'end')).toStartWith('Its open runs are ended now, and that cannot be taken back.')
+  expect(effectOf(en, target('agent', 2), 'end')).toBe('Each run that comes to this agent is ended there, and that cannot be taken back. 2 runs are open in its workflows.')
+  const covers = ['agent', 'workflow', 'release', 'tool', 'connection', 'model', 'area'] as const
+  expect(covers.filter((one) => canEnd({ covers: one }))).toEqual(['agent', 'workflow', 'release', 'area'])
+  // the same words for both forms would hide that one of them is final
+  for (const texts of [en, de]) for (const one of covers.filter((each) => canEnd({ covers: each }))) for (const open of [null, 0, 1, 2]) if (one !== 'agent' || open !== null) expect(effectOf(texts, target(one, open), 'end')).not.toBe(effectOf(texts, target(one, open), 'pause'))
+})
+
+test('the command for the server has nothing in it that a shell would run', () => {
+  const how = { form: 'pause', allowsReserve: false, reason: `It's $(rm x) \`y\` "z"\n--form end` } as const
+  expect(stopCommand('finance', { covers: 'agent', id: 'refund-booker' }, how)).toBe(`bun run apps/agent-runtime/src/main.ts stops set --area 'finance' --agent 'refund-booker' --form pause --reason='It'\\''s $(rm x) \`y\` "z"\n--form end'`)
+  expect(stopCommand('finance', { covers: 'area', id: null }, { ...how, form: 'end', reason: 'x' })).toBe(`bun run apps/agent-runtime/src/main.ts stops set --area 'finance' --form end --reason='x'`)
+  expect(stopCommand('finance', { covers: 'model', id: 'big' }, { ...how, allowsReserve: true, reason: 'x' })).toEndWith(`--model 'big' --form pause --allows-reserve --reason='x'`)
+})
+
+test('what a stop covers has its title when the page knows it, and its id otherwise', () => {
+  const names = new Map([['agent:refund-booker', 'Books refunds'], ['area:null', 'Finance']])
+  expect(coveredBy(en, { covers: 'agent', id: 'refund-booker' }, names)).toBe('the agent “Books refunds”')
+  expect(coveredBy(en, { covers: 'tool', id: 'refund-booker' }, names)).toBe('the tool “refund-booker”')
+  expect(coveredBy(en, { covers: 'area', id: null }, names)).toBe('everything in the area “Finance”')
+  expect(coveredBy(en, { covers: 'runtime', id: null }, names)).toBe('the whole Runtime')
+  for (const covers of ['agent', 'workflow', 'release', 'tool', 'connection', 'model', 'area', 'run', 'runtime'] satisfies Array<OpenStop['covers']>) expect(coveredBy(de, { covers, id: 'x' })).toContain('x')
+})
+
+test('the actions that were at work: how many, and what became of each', () => {
+  expect(actionsText(en, null)).toBeNull()
+  expect(actionsText(en, { running: 0, done: 0, failed: 0, unknown: 0 })).toEqual({ summary: 'No action was at work when the stop came.', ends: [], isRunning: false })
+  expect(actionsText(en, { running: 1, done: 2, failed: 0, unknown: 1 })).toEqual({ summary: '4 actions were at work when the stop came:', ends: ['1 is still running', '2 were done', '1 ended without anybody knowing how'], isRunning: true })
+  expect(actionsText(en, { running: 0, done: 0, failed: 1, unknown: 0 })).toEqual({ summary: '1 action was at work when the stop came:', ends: ['1 failed: nothing happened'], isRunning: false })
+})

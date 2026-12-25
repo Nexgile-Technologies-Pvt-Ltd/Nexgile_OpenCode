@@ -54,6 +54,23 @@ Below the sentence about an action that its package can [take back](gateway.md#t
 
 It happens once, also after a double click, in two tabs, or when the connection breaks after the click. After the yes of another person the operator comes back and presses the button again. No reason is asked for: the record of the run has the person and the time.
 
+## Agents
+
+The page **Agents** (`areas/<area>/agents`), for operators, auditors, builders and administrators, lists the agents of the area: who answers for each, whether a stop holds it, how many runs it had today and what they cost, and what is wrong with it. The search finds a name, a package or a person, and stands in the address. Above the list stands everything that is stopped now. [agents.md](agents.md) says what each word and number means.
+
+One agent (`agents/<package>/<agent>`) shows what it may do, in sentences made from the package and never by a model: what each tool changes, what takes that back, who has to say yes, and how much of each limit is used. Below stand its workflows and its last actions.
+
+**Stop** is red and stands at the right of the heading on every page about agents, for operators. It needs one click, a reason and one confirmation:
+
+- The dialog begins with what the page is about. Another part, such as one tool, one workflow or the whole area, is chosen from a list; nobody has to type a name.
+- It says before what becomes of the open runs, and that an action which is at a business system now is not called back.
+- After it the stop stands on the page with the person, the reason and how many runs wait. It also has the actions that were at work in that moment: how many are still running, and how the others ended.
+- When the stop does not reach the Runtime, the dialog says "Nothing was stopped" and gives the [command for the server](stops.md) that does the same. When only the answer was lost, the page finds the stop in the list and says nothing of a failure.
+
+**Let it go on** takes one stop away, with a reason. Two operators who stop the same thing set two stops, and it goes on when both are gone. A stop of the whole Runtime can only be taken away on the server.
+
+`ReasonDialog` in `src/ui` is the button with the question. Use it for everything that needs a reason and a confirmation.
+
 ## Inbox
 
 The page **Inbox** (`areas/<area>/inbox`) lists what waits for the person, the next deadline first, 50 at a time. The filters stand in the address: asked by name or by one of their roles, approvals or questions, and how near the deadline is. New entries wait behind a button (**Show 2 new entries**), and what somebody else has decided stays in its place and says so, so nothing moves under the eyes. For a person with only a role of a package, such as `finance-lead`, it is the first page. Above the list stand [results that nobody knows](#a-result-that-nobody-knows) [changed tools](#changed-tools) and changed sources of the business map ([map-watch.md](map-watch.md)) that wait for this person.
@@ -117,7 +134,7 @@ The page **Changed sources** (`areas/<area>/sources`) lists the entries of the b
 | `useConsole().client(id, input)` | `src/state/console.tsx` | One request, for what changes something. It throws `ApiError` when the Runtime says no, and `Unreachable` when no answer came. With `mayHaveHappened` in it, nobody knows whether the change was done: read what holds before you send it again |
 | `useTexts()` | `src/state/console.tsx` | `t(key, values)` and the `language` |
 | `useConsole().address.go(areaPath(area, 'inbox', id))`, `<Link to={…}>` | `src/state/address.ts`, `src/ui/Link.tsx` | To another page |
-| `Page`, `Button`, `ButtonLink`, `Notice`, `ErrorNotice` | `src/ui` | The parts of a page. `Page` shows the heading, the age of old data, and what stands there without an answer |
+| `Page`, `Button`, `ButtonLink`, `ReasonDialog`, `Notice`, `ErrorNotice` | `src/ui` | The parts of a page. `Page` shows the heading, the age of old data, and what stands there without an answer |
 
 The routes and their types are in `src/api/routes.ts`, which `bun run openapi` in `apps/agent-runtime` writes together with the [description of the API](runtime-openapi.json).
 
