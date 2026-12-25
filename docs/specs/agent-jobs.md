@@ -189,7 +189,7 @@ different things, across documents. See [Review with agent](skills.md#review-wit
 **Check against code** is at the top of a project's work item list, for Editors, Admins and Owners. Choose the spec;
 the panel opens on the spec the list is filtered to.
 
-- The agent reads a read-only checkout of the spec's repository (else the project's first connected one) at its
+- The agent reads a read-only checkout of the spec's repository (else the one with the last pull request of its work items, else the project's first connected one) at its
   default branch, and the spec's open work items (at most 100). For each item it judges done or partly done in the
   code, it makes a **proposal** with its evidence, and the panel names the commit it read. Items it judges not done
   get no proposal.

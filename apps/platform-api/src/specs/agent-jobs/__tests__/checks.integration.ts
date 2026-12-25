@@ -552,6 +552,14 @@ describe('check against code', () => {
     } finally {
       env.flagEnabled = all
     }
+    // a spec that names no repository: where the last pull request of its items is, not the project's first
+    await w.t.admin`update specs set repository_id = null where id = ${sixth.specId}`
+    expect(await checkedIn()).toEqual({ repositoryPath: `/data/workspace/${names[0]}`, ref: 'refs/heads/main' })
+    const pull = (repo: string, number: number, state: string) => w.t.admin`
+      insert into work_item_links (id, org_id, project_id, item_id, kind, ref, origin) select ${Bun.randomUUIDv7()}, org_id, project_id, id, 'pull_request', ${{ repo, number, state }}, 'manual' from work_items where id = ${item!.id}`
+    await pull(names[1]!, 1, 'merged')
+    await pull(names[2]!, 2, 'closed')
+    expect(await checkedIn()).toEqual({ repositoryPath: `/data/workspace/${names[1]}`, ref: 'refs/heads/main' })
   })
 
   test('A3: 5 open items, verdict 2 done and 1 partial: 3 proposals, no status changed; the request reads a checkout of the default branch', async () => {

@@ -7,7 +7,7 @@
  *   connected repository; the items named (ids or keys of the spec's items), else the spec's open items, at most 100
  *   (422 `too_many_items`; none open: 422 `invalid_target`). The job has no document, so it runs beside a draft.
  * - The prompt (`buildCheckAgainstCodePrompt`): each item as data, by key, with its purpose and acceptance lines, and the
- *   spec's documents; the turn reads a detached checkout of the spec's repository (else the project's first) at
+ *   spec's documents; the turn reads a detached checkout of the spec's repository (else the one with its last pull request, else the project's first) at
  *   `refs/heads/<default branch>` (the runner's `checkout`), and the commit it read is the job's `base_commit`. Each
  *   item's version is read here: accepting needs the item unchanged since.
  * - The answer (`parseCheckAgainstCodeReply`, the keys sent): no verdict ends the job `no_verdict`; each `done` and
@@ -56,9 +56,22 @@ export async function checkRepository(tx: OrgTx, projectId: string, specReposito
   return pick ? { fullName: pick.fullName, defaultBranch: pick.defaultBranch || 'main' } : null
 }
 
+/**
+ * The spec's own repository; for a spec that names none, the one where the last pull request of its items is: what is
+ * built already is there, and not in the project's first repository.
+ */
 async function specRepositoryId(tx: OrgTx, specId: string): Promise<string | null> {
   const rows = await tx.named('specs.agent_jobs.spec_repository')<{ repositoryId: string | null }>`
-    select repository_id as "repositoryId" from specs where org_id = ${tx.orgId} and id = ${specId}`
+    select coalesce(s.repository_id, (
+      select c.id
+      from work_items i
+      join work_item_links l on l.org_id = i.org_id and l.item_id = i.id and l.kind = 'pull_request' and l.unlinked_at is null and l.ref->>'state' <> 'closed'
+      join repositories r on r.org_id = i.org_id and lower(r.full_name) = lower(l.ref->>'repo') and r.removed_at is null
+      join spec_project_repositories c on c.org_id = i.org_id and c.project_id = s.project_id and c.git_repository_id = r.id
+      where i.org_id = s.org_id and i.spec_id = s.id
+      order by (l.ref->>'state' = 'merged') desc, l.created_at desc, l.id desc limit 1
+    )) as "repositoryId"
+    from specs s where s.org_id = ${tx.orgId} and s.id = ${specId}`
   return rows[0]?.repositoryId ?? null
 }
 
