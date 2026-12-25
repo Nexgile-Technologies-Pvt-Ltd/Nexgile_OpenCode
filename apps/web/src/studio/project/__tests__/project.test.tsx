@@ -1,0 +1,116 @@
+/**
+ * The page of a project (STU-4) without a browser: what it reads and when, and what it says when the project was deleted. In the browser:
+ * apps/web/e2e/studio/canvas.e2e.ts.
+ */
+import { describe, expect, test } from 'bun:test'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join, relative, sep } from 'node:path'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { I18nextProvider } from 'react-i18next'
+import { i18n, setupI18n } from '@nexgile/shared/i18n'
+import { createWebPlatformClient } from '../../../shell/platform'
+import { errorAnswer, fakeFetch, IDS, type Answer } from '../../../shell/__tests__/fake-fetch'
+import { checkFiles } from '../check'
+import { DeletedProject } from '../ProjectPage'
+import { ProjectStore } from '../project-store'
+import { PROJECT_VIEWS } from '../../paths'
+import { VIEWS } from '../views'
+
+setupI18n()
+
+const AT = '2026-12-20T08:00:00.000Z'
+const project = (version: number, title = 'Refund') => ({
+  id: IDS.created, title, description: '', version, files: 1, sizeBytes: 5, createdAt: AT, createdBy: null, updatedAt: AT, updatedBy: { id: IDS.user, name: 'Olivia' }, deleted: null,
+})
+const pack = (version: number, content: string) => ({ version, files: [{ path: 'models.yaml', content, sizeBytes: 5, sha256: 'a'.repeat(64), since: version }] })
+const BASE = `/api/v1/orgs/${IDS.acme}/studio/projects/${IDS.created}`
+
+function setUp() {
+  const server = { project: { status: 200, body: project(1) } as Answer, packages: { 1: pack(1, 'größe') } as Record<number, unknown> }
+  const { fetch, requests } = fakeFetch(({ path }) => {
+    const version = /versions\/(\d+)\/package$/.exec(path)?.[1]
+    if (!version) return server.project
+    return server.packages[Number(version)] ? { status: 200, body: server.packages[Number(version)] } : errorAnswer(500, 'internal')
+  })
+  const store = new ProjectStore(createWebPlatformClient({ onUnauthorized: () => {}, fetch }), IDS.acme, IDS.created)
+  return { server, store, asked: () => requests.splice(0).map(({ method, path }) => `${method} ${path.replace(BASE, '')}`), text: () => new TextDecoder().decode(store.getSnapshot().open?.files.get('models.yaml')) }
+}
+
+describe('what the page reads', () => {
+  test('the project and the files of its newest version, once', async () => {
+    const { store, asked, text } = setUp()
+    expect(store.getSnapshot()).toEqual({ open: null, error: null, reading: true })
+    await Promise.all([store.read(), store.read()])
+    expect(asked()).toEqual(['GET ', 'GET /versions/1/package'])
+    expect([store.getSnapshot().open?.version, text(), store.getSnapshot().reading]).toEqual([1, 'größe', false])
+  })
+  test('coming back asks for the project only, and for the files when there is a newer version', async () => {
+    const { server, store, asked, text } = setUp()
+    await store.read()
+    asked()
+    const { files } = store.getSnapshot().open!
+    server.project = { status: 200, body: project(1, 'Another title') }
+    await store.read()
+    expect(asked()).toEqual(['GET '])
+    // The same files: nothing that is drawn from them is drawn again
+    expect(store.getSnapshot().open!.files).toBe(files)
+    expect(store.getSnapshot().open!.project.title).toBe('Another title')
+    server.project = { status: 200, body: project(2) }
+    server.packages[2] = pack(2, 'newer')
+    await store.read()
+    expect(asked()).toEqual(['GET ', 'GET /versions/2/package'])
+    expect([store.getSnapshot().open?.version, text()]).toEqual([2, 'newer'])
+  })
+  test('a newer version that cannot be read keeps the old one with the problem, and the next try gets it', async () => {
+    const { server, store, text } = setUp()
+    await store.read()
+    server.project = { status: 200, body: project(2) }
+    await store.read()
+    expect([store.getSnapshot().open?.version, store.getSnapshot().open?.project.version, text()]).toEqual([1, 1, 'größe'])
+    expect(store.getSnapshot().error).not.toBeNull()
+    server.packages[2] = pack(2, 'newer')
+    await store.read()
+    expect([store.getSnapshot().open?.version, text(), store.getSnapshot().error]).toEqual([2, 'newer', null])
+  })
+})
+
+test('a deleted project: by whom, until when it can be brought back, and the button for who may', () => {
+  const error = (by: unknown) => ({ status: 404, code: 'not_found', details: { reason: 'project_deleted', deleted: { at: AT, by, goneAt: '2027-01-19T08:00:00.000Z' } } })
+  const render = (given: unknown, may: boolean) =>
+    renderToStaticMarkup(<I18nextProvider i18n={i18n}><DeletedProject error={given} orgSlug="acme-dev" onBringBack={may ? async () => {} : null} /></I18nextProvider>)
+  const full = render(error({ id: IDS.user, name: 'Olivia' }), true)
+  expect(full).toContain('Olivia deleted it.')
+  expect(full).toMatch(/It can be brought back until Jan 19, 2027/)
+  expect(full).toContain('Bring it back</button>')
+  expect(full).toContain('href="/o/acme-dev/studio"')
+  const viewer = render(error({ id: IDS.user, name: null }), false)
+  expect(viewer).toContain('Somebody deleted it.')
+  expect(viewer).not.toContain('<button')
+  expect(render({ status: 404 }, false)).toContain('Somebody deleted it.')
+})
+
+test('the findings: what cannot be read, and in a package that can, the expressions that name what is not there, with their lines', () => {
+  const folder = join(import.meta.dirname, '../../../../../../packages/agent-spec/fixtures/v1/refund')
+  const files = new Map(readdirSync(folder, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => {
+    const path = join(entry.parentPath, entry.name)
+    return [relative(folder, path).split(sep).join('/'), new Uint8Array(readFileSync(path))]
+  }))
+  const change = (from: string, to: string) => {
+    const text = new TextDecoder().decode(files.get('workflows/refund.yaml'))
+    expect(text).toContain(from)
+    return checkFiles(new Map([...files, ['workflows/refund.yaml', new TextEncoder().encode(text.replace(from, to))]]))
+  }
+  expect(checkFiles(files).findings).toEqual([])
+  const [wrong, ...more] = change('steps.read-letter.', 'steps.read-letters.').findings
+  expect(more).toEqual([])
+  expect(wrong).toMatchObject({ file: 'workflows/refund.yaml', line: expect.any(Number), message: expect.stringContaining('read-letter') })
+  const unknown = change('kind: rule', 'kind: dream')
+  expect(unknown.read.ok).toBe(false)
+  expect(unknown.findings).toEqual(unknown.read.problems)
+  expect(unknown.findings.length).toBeGreaterThan(0)
+})
+
+test('every view has its page, its icon and a word', () => {
+  expect(Object.keys(VIEWS)).toEqual([...PROJECT_VIEWS])
+  for (const { label } of Object.values(VIEWS)) expect(i18n.exists(label), label).toBe(true)
+})

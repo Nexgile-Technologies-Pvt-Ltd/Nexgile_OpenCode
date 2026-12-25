@@ -8,13 +8,13 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
-import { ROLE_ACTIONS, STUDIO_ACTIONS, type OrgRole, type StudioHome } from '@nexgile/platform-client'
+import { ROLE_ACTIONS, STUDIO_ACTIONS, type OrgRole, type StudioHome, type StudioProject } from '@nexgile/platform-client'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { createWebPlatformClient } from '../../shell/platform'
 import { errorAnswer, fakeFetch, IDS, type Answer } from '../../shell/__tests__/fake-fetch'
 import { SpaceWording } from '../../shell/space-wording'
 import { StudioHomeStore } from '../home-store'
-import { matchStudioRoute, studioPath } from '../paths'
+import { matchStudioRoute, studioPath, studioProjectPath } from '../paths'
 import { studioProblem } from '../studio-errors'
 import { StudioHomeView, type StudioHomeViewProps } from '../StudioHomePage'
 
@@ -22,10 +22,15 @@ setupI18n()
 
 const ACTIONS = (role: OrgRole) => STUDIO_ACTIONS.filter(action => ROLE_ACTIONS[role].includes(action))
 const homeOf = (role: OrgRole, over: Partial<StudioHome> = {}): StudioHome => ({ actions: ACTIONS(role), releaseApproval: 'possible', ...over })
-const ready = (home: StudioHome | null, over: Partial<StudioHomeViewProps['snapshot']> = {}) => ({ home, error: null, reading: false, ...over })
+const AT = '2026-12-20T08:00:00.000Z'
+const PERSON = { id: IDS.user, name: 'Olivia Owner' }
+const PROJECT: StudioProject = {
+  id: IDS.created, title: 'Refund a customer', description: 'Letters & invoices', version: 3, files: 12, sizeBytes: 4000, createdAt: AT, createdBy: PERSON, updatedAt: AT, updatedBy: PERSON, deleted: null,
+}
+const ready = (home: StudioHome | null, over: Partial<StudioHomeViewProps['snapshot']> = {}) => ({ home, projects: [], error: null, reading: false, ...over })
 
 function render(props: Partial<StudioHomeViewProps>, personal = false): string {
-  const view = <StudioHomeView snapshot={ready(homeOf('owner'))} orgSlug="acme-dev" mayInvite onRetry={() => {}} {...props} />
+  const view = <StudioHomeView snapshot={ready(homeOf('owner'))} orgSlug="acme-dev" mayInvite onRetry={() => {}} onNew={() => {}} {...props} />
   return renderToStaticMarkup(<I18nextProvider i18n={i18n}>{personal ? <SpaceWording personal>{view}</SpaceWording> : view}</I18nextProvider>)
 }
 
@@ -36,7 +41,13 @@ const textOf = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/&#x27;/g
 describe('the addresses', () => {
   test('the start page with or without a slash; every other address is not found, without a request', () => {
     for (const rest of ['', '/', '//']) expect(matchStudioRoute(rest), JSON.stringify(rest)).toEqual({ page: 'home' })
-    for (const rest of ['x', 'x/', '../agents', 'home', '%2F', 'مشروع', '项目']) expect(matchStudioRoute(rest), rest).toEqual({ page: 'notFound' })
+    for (const rest of ['projects', 'projects/x', `projects/${IDS.acme}/nothing`, `projects/${IDS.acme}/picture/more`, `x/${IDS.acme}`, 'x', 'x/', '../agents', 'home', '%2F', 'مشروع', '项目']) expect(matchStudioRoute(rest), rest).toEqual({ page: 'notFound' })
+  })
+  test('a project, in the view that the address names, and with what is open in it', () => {
+    const project = { page: 'project', projectId: IDS.acme, view: 'picture' } as const
+    for (const rest of [`projects/${IDS.acme}`, `projects/${IDS.acme.toUpperCase()}/`, `projects/${IDS.acme}/picture`]) expect(matchStudioRoute(rest), rest).toEqual(project)
+    expect(studioProjectPath('a b', IDS.acme)).toBe(`/o/a%20b/studio/projects/${IDS.acme}`)
+    expect(studioProjectPath('acme', IDS.acme, 'picture', { workflow: 'refund', step: 'a&b', other: null })).toBe(`/o/acme/studio/projects/${IDS.acme}?workflow=refund&step=a%26b`)
   })
   test('the short name is encoded', () => {
     expect([studioPath('studio'), studioPath('a b')]).toEqual(['/o/studio/studio', '/o/a%20b/studio'])
@@ -56,6 +67,17 @@ describe('the start page', () => {
   test('an empty Studio: who may make a project reads where theirs will be, a viewer who can make one', () => {
     expect(textOf(render({ snapshot: ready(homeOf('editor')) }))).toContain('The projects that you and your team make will be listed here.')
     expect(textOf(render({ snapshot: ready(homeOf('viewer')) }))).toContain('Owners, admins and editors can make them.')
+  })
+  test('its projects: each one is a link with its title as the name, and who may make one has the button', () => {
+    const projects = [PROJECT, { ...PROJECT, id: IDS.beta, title: 'مشروع <b>', description: '', updatedBy: { id: IDS.user, name: null } }]
+    const html = render({ snapshot: ready(homeOf('editor'), { projects }) })
+    expect(html).not.toContain('data-studio-empty')
+    expect([...html.matchAll(/<a href="([^"]+)"[^>]*>([^<]*(?:&lt;b&gt;)?)<\/a>/g)].map(([, href, name]) => [href, name])).toEqual([[`/o/acme-dev/studio/projects/${IDS.created}`, 'Refund a customer'], [`/o/acme-dev/studio/projects/${IDS.beta}`, 'مشروع &lt;b&gt;']])
+    expect(textOf(html)).toMatch(/Letters &amp; invoices Changed .+ by Olivia Owner/)
+    expect(textOf(html).match(/ by /g)).toHaveLength(1)
+    expect(html).toContain('data-studio-new')
+    expect(render({ snapshot: ready(homeOf('viewer'), { projects }) })).not.toContain('data-studio-new')
+    expect([render({}), render({ snapshot: ready(homeOf('viewer')) })].map(empty => empty.includes('data-studio-new'))).toEqual([true, false])
   })
   test('one owner or admin only: says that nobody could approve, with the way to invite one for who may', () => {
     const one = homeOf('owner', { releaseApproval: 'one_approver' })
@@ -97,6 +119,8 @@ describe('studioProblem', () => {
     expect(key(403, 'feature_disabled')).toEqual({ key: 'web.flags.disabled', switchedOff: true })
     expect(key(403, 'forbidden')).toEqual({ key: 'studio.errors.notAllowed' })
     expect(key(404, 'not_found')).toEqual({ key: 'studio.errors.gone' })
+    expect(key(422, 'limit_reached', { details: { limit: 'studio_projects_per_org', max: 500 } })).toEqual({ key: 'studio.errors.projectLimit', values: { max: 500 } })
+    expect(key(422, 'limit_reached', { details: { limit: 'something_else', max: 5 } }).key).toBe('web.common.unexpected')
     expect(key(429, 'rate_limited', { retryAfterSeconds: 12 })).toEqual({ key: 'web.common.rateLimited', values: { seconds: 12 } })
     expect(studioProblem({ code: 'timeout' })).toEqual({ key: 'cloud.common.offline' })
     expect(key(500, 'internal')).toEqual({ key: 'web.common.unexpected' })
@@ -106,17 +130,17 @@ describe('studioProblem', () => {
 })
 
 describe('the calls', () => {
-  function setUp(handler: () => Answer | Promise<Answer>) {
-    const { fetch, requests } = fakeFetch(handler)
+  function setUp(handler: () => Answer | Promise<Answer>, projects: StudioProject[] = []) {
+    const { fetch, requests } = fakeFetch(request => (request.path.endsWith('/projects') ? { status: 200, body: { projects, limit: 500 } } : handler()))
     return { store: new StudioHomeStore(createWebPlatformClient({ onUnauthorized: () => {}, fetch }), IDS.acme), requests }
   }
 
-  test('the start page reads GET /studio of the open organisation once, also when it is asked twice', async () => {
-    const { store, requests } = setUp(() => ({ status: 200, body: homeOf('viewer') }))
-    expect(store.getSnapshot()).toEqual({ home: null, error: null, reading: true })
+  test('the start page reads GET /studio and the projects of the open organisation once, also when it is asked twice', async () => {
+    const { store, requests } = setUp(() => ({ status: 200, body: homeOf('viewer') }), [PROJECT])
+    expect(store.getSnapshot()).toEqual({ home: null, projects: [], error: null, reading: true })
     await Promise.all([store.read(), store.read()])
-    expect(requests.map(r => `${r.method} ${r.path}`)).toEqual([`GET /api/v1/orgs/${IDS.acme}/studio`])
-    expect(store.getSnapshot()).toEqual({ home: homeOf('viewer'), error: null, reading: false })
+    expect(requests.map(r => `${r.method} ${r.path}`)).toEqual([`GET /api/v1/orgs/${IDS.acme}/studio`, `GET /api/v1/orgs/${IDS.acme}/studio/projects`])
+    expect(store.getSnapshot()).toEqual({ home: homeOf('viewer'), projects: [PROJECT], error: null, reading: false })
   })
   test('a failure keeps the last answer, and Retry takes the error away', async () => {
     let answer: Answer = { status: 200, body: homeOf('editor') }
@@ -128,7 +152,7 @@ describe('the calls', () => {
     expect(studioProblem(store.getSnapshot().error).switchedOff).toBe(true)
     answer = { status: 200, body: homeOf('admin') }
     await store.read()
-    expect(store.getSnapshot()).toEqual({ home: homeOf('admin'), error: null, reading: false })
+    expect(store.getSnapshot()).toEqual({ home: homeOf('admin'), projects: [], error: null, reading: false })
   })
   test('an answer that is not the one of the route is a problem, not a page of nothing', async () => {
     const { store } = setUp(() => ({ status: 200, body: { actions: ['studio.everything'], releaseApproval: 'possible' } }))

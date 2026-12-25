@@ -42,7 +42,7 @@ const titleLines = (title: string, width: number): number => Math.min(MOST_TITLE
 
 /** The lines below the title: how many each fact of a step may take. The order is the one of the card. */
 export type FactName = 'what' | 'limit' | 'approval' | 'when' | 'circle' | 'finding'
-const WHAT_LINES: Partial<Record<string, number>> = { ask: 2, each: 2, repeat: 2, wait: 2 }
+const WHAT_LINES: Partial<Record<string, number>> = { ask: 3, each: 2, repeat: 2, wait: 2 }
 
 export function factsOf(step: PictureStep): { name: FactName; lines: number }[] {
   const facts: { name: FactName; lines: number }[] = [{ name: 'what', lines: step.known ? (WHAT_LINES[step.known] ?? 1) : 2 }]

@@ -1,5 +1,5 @@
 /**
- * The start page of Studio, `/o/:orgSlug/studio` (STU-1): what Studio is for, that nothing was made in it yet, and what the
+ * The start page of Studio, `/o/:orgSlug/studio` (STU-1): what Studio is for, its projects (STU-4), or that there is none yet, and what the
  * person may do there, as `GET …/studio` says for their role. It also says when no release could be approved: whoever
  * edited a version cannot approve its release, so an organisation with one owner or admin needs another one, and a personal
  * space has nobody else.
@@ -7,12 +7,12 @@
  * Studio turned off while the page is open: the call answers 403 `feature_disabled`, the page says so, and the tab's flags are
  * read again, which takes Studio out of the product switch.
  */
-import { useEffect, useMemo, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Bot, Check, Minus } from 'lucide-react'
 import { roleAllows, type StudioAction, type StudioHome } from '@nexgile/platform-client'
 import { RequestError } from '../notifications/RequestError'
-import { Notice, SecondaryButton } from '../pages/page-parts'
+import { Notice, PrimaryButton, SecondaryButton } from '../pages/page-parts'
 import { settingsPath } from '../settings/registry'
 import { FeatureDisabledPage } from '../shell/FlagGate'
 import { flagsStore } from '../shell/flags'
@@ -20,6 +20,7 @@ import { useCurrentOrg } from '../shell/OrgRoute'
 import { usePageHeadingFocus } from '../shell/page-heading'
 import { platform } from '../shell/platform'
 import { ShellLink } from '../shell/ShellLink'
+import { NewProjectDialog, ProjectList } from './project/ProjectList'
 import { StudioHomeStore, type StudioClient, type StudioHomeSnapshot } from './home-store'
 import { studioProblem } from './studio-errors'
 
@@ -39,6 +40,7 @@ export interface StudioHomeViewProps {
   /** Whether the person may invite a second owner or admin (the Members page is theirs). */
   mayInvite: boolean
   onRetry(): void
+  onNew(): void
 }
 
 function Rights({ home }: { home: StudioHome }) {
@@ -93,10 +95,10 @@ function Problem({ error, reading, onRetry }: { error: unknown; reading: boolean
   )
 }
 
-export function StudioHomeView({ snapshot, orgSlug, mayInvite, onRetry }: StudioHomeViewProps) {
+export function StudioHomeView({ snapshot, orgSlug, mayInvite, onRetry, onNew }: StudioHomeViewProps) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
-  const { home, error, reading } = snapshot
+  const { home, projects, error, reading } = snapshot
   const mayCreate = home?.actions.includes('studio.project.create') === true
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-5 px-4 py-6 font-sans text-foreground sm:px-6 sm:py-8" data-studio-home="" data-ready={home ? '' : undefined}>
@@ -108,15 +110,26 @@ export function StudioHomeView({ snapshot, orgSlug, mayInvite, onRetry }: Studio
       {!home && error === null && <p role="status" className="text-label text-muted-foreground">{t('studio.home.loading')}</p>}
       {home && (
         <>
-          <section aria-labelledby="studio-empty-heading" className="flex flex-col items-center gap-3 rounded-2xl border border-border bg-raised px-4 py-6 text-center shadow-lift-1 sm:px-8 sm:py-10" data-studio-empty="">
-            <span className="grid size-12 place-items-center rounded-2xl border border-accent/15 bg-accent-tint text-accent">
-              <Bot aria-hidden="true" className="size-6" strokeWidth={1.75} />
-            </span>
-            <div className="flex max-w-md flex-col gap-2">
-              <h2 id="studio-empty-heading" className="text-label-lg font-semibold">{t('studio.home.emptyTitle')}</h2>
-              <p className="text-label text-muted-foreground">{mayCreate ? t('studio.home.emptyCreate') : t('studio.home.emptyView')}</p>
-            </div>
-          </section>
+          {projects.length > 0 ? (
+            <section aria-labelledby="studio-projects-heading" className="flex min-w-0 flex-col gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 id="studio-projects-heading" className="text-label-lg font-semibold">{t('studio.projects.list')}</h2>
+                {mayCreate && <PrimaryButton onClick={onNew} data-studio-new="">{t('studio.projects.new')}</PrimaryButton>}
+              </div>
+              <ProjectList projects={projects} orgSlug={orgSlug} />
+            </section>
+          ) : (
+            <section aria-labelledby="studio-empty-heading" className="flex flex-col items-center gap-3 rounded-2xl border border-border bg-raised px-4 py-6 text-center shadow-lift-1 sm:px-8 sm:py-10" data-studio-empty="">
+              <span className="grid size-12 place-items-center rounded-2xl border border-accent/15 bg-accent-tint text-accent">
+                <Bot aria-hidden="true" className="size-6" strokeWidth={1.75} />
+              </span>
+              <div className="flex max-w-md flex-col gap-2">
+                <h2 id="studio-empty-heading" className="text-label-lg font-semibold">{t('studio.home.emptyTitle')}</h2>
+                <p className="text-label text-muted-foreground">{mayCreate ? t('studio.home.emptyCreate') : t('studio.home.emptyView')}</p>
+              </div>
+              {mayCreate && <PrimaryButton onClick={onNew} data-studio-new="">{t('studio.projects.new')}</PrimaryButton>}
+            </section>
+          )}
           <ApprovalNote home={home} orgSlug={orgSlug} mayInvite={mayInvite} />
           <Rights home={home} />
         </>
@@ -134,6 +147,12 @@ export default function StudioHomePage({ client = platform }: { client?: StudioC
   useEffect(() => {
     if (switchedOff) void flagsStore.load(org.orgId)
   }, [switchedOff, org.orgId])
+  const [isMaking, setIsMaking] = useState(false)
   if (switchedOff) return <FeatureDisabledPage flag="studio.enabled" />
-  return <StudioHomeView snapshot={snapshot} orgSlug={org.slug} mayInvite={!org.personal && roleAllows(org.role, 'member.invite')} onRetry={() => void store.read()} />
+  return (
+    <>
+      <StudioHomeView snapshot={snapshot} orgSlug={org.slug} mayInvite={!org.personal && roleAllows(org.role, 'member.invite')} onRetry={() => void store.read()} onNew={() => setIsMaking(true)} />
+      {isMaking && <NewProjectDialog client={client} orgId={org.orgId} orgSlug={org.slug} onClose={() => setIsMaking(false)} />}
+    </>
+  )
 }

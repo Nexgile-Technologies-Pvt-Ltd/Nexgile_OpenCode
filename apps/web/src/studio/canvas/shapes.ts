@@ -1,0 +1,54 @@
+/** The outline and the icon of each kind of step. Together with the word on the card they tell the kinds apart without a colour. */
+import { AppWindow, Bot, CircleHelp, CirclePlay, Clock, Columns3, Database, Flag, Gauge, GitFork, ListOrdered, Repeat2, Scale, SquareFunction, UserRound, Workflow, type LucideIcon } from 'lucide-react'
+import type { StepKind } from '@nexgile/agent-spec/schema'
+import type { FactName } from './size'
+
+export const START_ICON = CirclePlay
+/** Before the fact with the same name. The person is the one of `ask`, so everything that somebody decides looks alike. */
+export const FACT_ICONS: Partial<Record<FactName, LucideIcon>> = { limit: Gauge, approval: UserRound }
+export const KIND_ICONS: Readonly<Record<StepKind, LucideIcon>> = {
+  agent: Bot, read: Database, rule: Scale, action: AppWindow, ask: UserRound, choose: GitFork, parallel: Columns3, each: ListOrdered, repeat: Repeat2,
+  wait: Clock, code: SquareFunction, workflow: Workflow, end: Flag,
+}
+export const iconOf = (known: StepKind | null): LucideIcon => (known ? KIND_ICONS[known] : CircleHelp)
+
+const rounded = (width: number, height: number, radius: number, left = 0, top = 0): string => {
+  const r = Math.min(radius, width / 2, height / 2)
+  return `M${left + r} ${top}H${left + width - r}a${r} ${r} 0 0 1 ${r} ${r}V${top + height - r}a${r} ${r} 0 0 1 ${-r} ${r}H${left + r}a${r} ${r} 0 0 1 ${-r} ${-r}V${top + r}a${r} ${r} 0 0 1 ${r} ${-r}Z`
+}
+const corners = (...points: [number, number][]): string => `M${points.map(([x, y]) => `${x} ${y}`).join('L')}Z`
+
+/** `outline` is filled. `more` are lines on it, or a second sheet behind it. */
+export function shapeOf(known: StepKind | null, width: number, height: number): { outline: string; behind?: string; more?: string } {
+  switch (known) {
+    // Soft, because what it says is never quite the same
+    case 'agent': return { outline: rounded(width, height, 22) }
+    case 'read': return { outline: corners([10, 0], [width, 0], [width - 10, height], [0, height]) }
+    case 'rule': return { outline: corners([12, 0], [width - 12, 0], [width, height / 2], [width - 12, height], [12, height], [0, height / 2]) }
+    case 'action': return { outline: rounded(width, height, 4), more: `M6 0V${height}` }
+    // The sloped edge of a form that a person fills in
+    case 'ask': return { outline: corners([0, 7], [width, 0], [width, height], [0, height]) }
+    case 'choose': return { outline: corners([14, 0], [width - 14, 0], [width, 14], [width, height], [0, height], [0, 14]) }
+    case 'parallel': return { outline: rounded(width, height, 4), more: `M0 5H${width}M0 ${height - 5}H${width}` }
+    case 'each': return { outline: rounded(width - 5, height - 5, 8, 0, 5), behind: rounded(width - 5, height - 5, 8, 5, 0) }
+    case 'repeat': return { outline: rounded(width, height, 14), more: `M5 16V${height - 16}M${width - 5} 16V${height - 16}` }
+    case 'wait': return { outline: `M4 0H${width - 26}Q${width} 0 ${width} ${height / 2}T${width - 26} ${height}H4a4 4 0 0 1 -4 -4V4a4 4 0 0 1 4 -4Z` }
+    case 'code': return { outline: rounded(width, height, 4), more: `M6 0V${height}M${width - 6} 0V${height}` }
+    case 'workflow': return { outline: rounded(width - 5, height - 5, 6, 0, 5), behind: rounded(width - 5, height - 5, 6, 5, 0), more: `M6 5V${height}` }
+    case 'end': return { outline: rounded(width, height, 28), more: rounded(width - 8, height - 8, 24, 4, 4) }
+    case null: return { outline: rounded(width, height, 8) }
+  }
+}
+
+/** A line of the arrangement as a path: straight down, and a soft bend where it goes to the side. */
+export function linePath(points: readonly { x: number; y: number }[]): string {
+  const [first, ...rest] = points
+  let last = first!
+  let path = `M${last.x} ${last.y}`
+  for (const point of rest) {
+    const middle = (last.y + point.y) / 2
+    path += point.x === last.x ? `V${point.y}` : point.y === last.y ? `H${point.x}` : `C${last.x} ${middle} ${point.x} ${middle} ${point.x} ${point.y}`
+    last = point
+  }
+  return path
+}

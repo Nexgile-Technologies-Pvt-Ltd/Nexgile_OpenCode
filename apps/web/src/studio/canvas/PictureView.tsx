@@ -1,0 +1,248 @@
+/**
+ * The workflow as a picture. It scrolls like any page, with a wheel, a finger or the keyboard, and dragging its background moves it.
+ *
+ * One step at a time can be reached with Tab. The arrow keys go to the others (`moveFrom`), and Enter opens the side page.
+ */
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, type KeyboardEvent, type PointerEvent } from 'react'
+import { useTranslation } from 'react-i18next'
+import { TriangleAlert } from 'lucide-react'
+import type { Arrangement, Box, PlacedLane, PlacedStep } from './arrange'
+import { factsInWords, kindWord, laneWords, startWords, type Context } from './facts'
+import type { Picture } from './picture'
+import { CARD, LANE, type FactName } from './size'
+import { FACT_ICONS, iconOf, linePath, shapeOf, START_ICON } from './shapes'
+import { around, clampZoom, MOVES, moveFrom, nextZoom, pixel, rem } from './view-model'
+
+export interface StepsViewProps {
+  picture: Picture
+  context: Context
+  /** The step that the keyboard is on. */
+  active: string | null
+  /** The step whose side page is open. */
+  open: string | null
+  found: ReadonlySet<string>
+  onActive(key: string): void
+  onOpen(key: string): void
+}
+
+const at = ({ x, y, width, height }: Box) => ({ left: rem(x), top: rem(y), width: rem(width), height: rem(height) })
+/** Cuts what is longer than its room. The number of lines is the one that the arrangement counted with. */
+const clamp = (lines: number) => ({ display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: lines, overflow: 'hidden', overflowWrap: 'anywhere' }) as const
+
+const STROKE: Partial<Record<string, string>> = { action: 'stroke-[var(--accent-solid)]', ask: 'stroke-[var(--info-solid)]' }
+
+export function FactIcon({ name }: { name: FactName }) {
+  const Icon = FACT_ICONS[name]
+  return Icon ? <Icon aria-hidden="true" className="me-1 inline-block size-3.5 align-[-0.15em]" /> : null
+}
+
+const StepCard = memo(function StepCard({ placed, context, isActive, isOpen, isFound, place, onActive, onOpen }: {
+  placed: PlacedStep; context: Context; isActive: boolean; isOpen: boolean; isFound: boolean; place: string; onActive(key: string): void; onOpen(key: string): void
+}) {
+  const { step, titleLines, width, height } = placed
+  const Icon = iconOf(step.known)
+  const { outline, behind, more } = shapeOf(step.known, width, height)
+  const isWrong = step.circle !== null || step.findings.length > 0
+  const stroke = isWrong ? 'stroke-[var(--destructive-solid)]' : ((step.known && STROKE[step.known]) ?? 'stroke-[var(--border-control)]')
+  return (
+    <button
+      type="button"
+      tabIndex={isActive ? 0 : -1}
+      aria-expanded={isOpen}
+      onFocus={() => onActive(step.key)}
+      onClick={() => onOpen(step.key)}
+      className="group absolute flex scroll-m-6 flex-col items-start text-start outline-none"
+      style={{ ...at(placed), padding: `${rem(CARD.padY)} ${rem(CARD.padX)}`, gap: rem(CARD.gap) }}
+      data-step={step.id}
+      data-step-key={step.key}
+      data-step-kind={step.known ?? 'unknown'}
+      data-found={isFound || undefined}
+    >
+      <svg aria-hidden="true" viewBox={`0 0 ${width} ${height}`} className={`pointer-events-none absolute inset-0 size-full overflow-visible ${stroke}`} strokeWidth={isWrong || (step.known && STROKE[step.known]) ? 2 : 1.25}>
+        <path d={outline} fill="none" stroke="var(--focus-ring)" strokeWidth={8} className={`opacity-0 group-focus-visible:opacity-100 ${isOpen ? 'opacity-60' : ''}`} />
+        {behind && <path d={behind} className="fill-[var(--surface-raised)]" />}
+        <path d={outline} strokeDasharray={step.known ? undefined : '6 4'} className={isFound ? 'fill-[color-mix(in_srgb,var(--accent-solid)_14%,var(--surface-raised))]' : 'fill-[var(--surface-raised)] group-hover:fill-[var(--surface-sunken)]'} />
+        {more && <path d={more} fill="none" />}
+      </svg>
+      <span className="relative flex w-full min-w-0 items-center gap-1.5 text-[0.75rem] font-medium text-secondary" style={{ height: rem(CARD.head) }}>
+        <Icon aria-hidden="true" className="size-4 shrink-0" />
+        <span className="min-w-0 truncate">{kindWord(context.t, step)}</span>
+        {isWrong && <TriangleAlert aria-hidden="true" className="ms-auto size-4 shrink-0 text-destructive" />}
+      </span>
+      {place && <span className="sr-only">{place}</span>}
+      <span dir="auto" className="relative w-full text-[0.875rem] font-semibold text-foreground" style={{ ...clamp(titleLines), lineHeight: rem(CARD.titleLine), height: rem(titleLines * CARD.titleLine) }}>{step.title || context.t('studio.canvas.noTitle')}</span>
+      {factsInWords(context, step).map(({ name, lines, text }) => (
+        <span key={name} dir="auto" className={`relative w-full text-[0.8125rem] ${name === 'circle' || name === 'finding' ? 'text-destructive' : 'text-secondary'}`} style={{ ...clamp(lines), lineHeight: rem(CARD.line), height: rem(lines * CARD.line) }} data-fact={name}><FactIcon name={name} />{text}</span>
+      ))}
+    </button>
+  )
+})
+
+/** Hidden from a screen reader: each first step of a lane says in which one it stands. */
+function Lane({ placed, context, isWhole }: { placed: PlacedLane; context: Context; isWhole: boolean }) {
+  const { lane, titleLines, whenLines } = placed
+  if (lane.kind === 'body') return null
+  const { title, when } = laneWords(context, lane, isWhole)
+  const isFailure = lane.kind === 'failure'
+  return (
+    <div aria-hidden="true" className={`absolute rounded-lg border bg-[color-mix(in_srgb,var(--surface-raised)_55%,transparent)] ${isFailure ? 'border-dashed border-[color:var(--destructive-solid)]' : 'border-[color:var(--border-control)]'}`} style={{ ...at(placed), padding: rem(LANE.pad) }} data-lane={lane.kind}>
+      <div dir="auto" className="text-[0.875rem] font-semibold text-foreground" style={{ ...clamp(titleLines), lineHeight: rem(LANE.titleLine), height: rem(titleLines * LANE.titleLine) }}>{title}</div>
+      {when && <div dir="auto" className="text-[0.8125rem] text-secondary" style={{ ...clamp(whenLines), marginTop: rem(LANE.gap), lineHeight: rem(LANE.line), height: rem(whenLines * LANE.line) }}>{when}</div>}
+    </div>
+  )
+}
+
+export function PictureView({ picture, context, arrangement, zoom, onZoom, active, open, found, onActive, onOpen }: StepsViewProps & { arrangement: Arrangement; zoom: number; onZoom(zoom: number): void }) {
+  const { t } = useTranslation()
+  const hint = useId()
+  const arrow = useId()
+  const room = useRef<HTMLDivElement>(null)
+  const { width, height, start, steps, lanes, lines } = arrangement
+  const current = active ?? picture.steps[0]?.key ?? null
+
+  // What was under the pointer stays there when the size changes. Without a pointer it is the step that the person is on, as far as it was in
+  // view, or the middle.
+  const pointer = useRef<{ left: number; top: number } | null>(null)
+  const before = useRef({ zoom, left: 0, top: 0 })
+  // A wheel can turn twice before the next picture is drawn
+  const wanted = useRef(zoom)
+  const zoomAt = useCallback((next: number, point: { left: number; top: number } | null = null) => {
+    pointer.current = point
+    wanted.current = next
+    onZoom(next)
+  }, [onZoom])
+  useLayoutEffect(() => {
+    const box = room.current
+    const { left, top, zoom: last } = before.current
+    wanted.current = zoom
+    if (!box || last === zoom) return
+    // A picture that is narrower than the box stands in its middle
+    const margin = (size: number) => Math.max(0, (box.clientWidth - width * size * pixel()) / 2)
+    const card = steps.find(({ step }) => step.key === current)
+    const middle = card && { left: margin(last) + (card.x + card.width / 2) * last * pixel() - left, top: (card.y + card.height / 2) * last * pixel() - top }
+    const isSeen = middle && middle.left >= 0 && middle.left <= box.clientWidth && middle.top >= 0 && middle.top <= box.clientHeight
+    const stays = pointer.current ?? (isSeen ? middle : { left: box.clientWidth / 2, top: box.clientHeight / 2 })
+    pointer.current = null
+    box.scrollTo(margin(zoom) + ((left + stays.left - margin(last)) / last) * zoom - stays.left, ((top + stays.top) / last) * zoom - stays.top)
+    if (stays === middle) box.querySelector(`[data-step-key="${CSS.escape(card!.step.key)}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    before.current = { zoom, left: box.scrollLeft, top: box.scrollTop }
+  }, [zoom, steps, current, width])
+
+  // At first the start stands in the middle
+  const middle = start.x + start.width / 2
+  useLayoutEffect(() => {
+    const box = room.current
+    if (!box) return
+    box.scrollTo(middle * zoom * pixel() - box.clientWidth / 2, 0)
+    before.current = { zoom, left: box.scrollLeft, top: box.scrollTop }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when another workflow is shown
+  }, [picture.id])
+
+  // React listens to the wheel without the right to stop the browser's own zoom
+  useEffect(() => {
+    const box = room.current
+    const onWheel = (event: WheelEvent) => {
+      if (!event.ctrlKey && !event.metaKey) return
+      event.preventDefault()
+      const { left, top } = box!.getBoundingClientRect()
+      zoomAt(clampZoom(wanted.current * Math.exp(-event.deltaY / 300)), { left: event.clientX - left, top: event.clientY - top })
+    }
+    box?.addEventListener('wheel', onWheel, { passive: false })
+    return () => box?.removeEventListener('wheel', onWheel)
+  }, [zoomAt])
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return
+    if (event.key === '+' || event.key === '-') {
+      event.preventDefault()
+      return zoomAt(nextZoom(zoom, event.key === '+' ? 1 : -1))
+    }
+    const move = MOVES[event.key]
+    const next = move && moveFrom(picture, current, move)
+    if (!next) return
+    event.preventDefault()
+    onActive(next)
+    const card = room.current?.querySelector<HTMLElement>(`[data-step-key="${CSS.escape(next)}"]`)
+    card?.focus({ preventScroll: true })
+    card?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }
+
+  const drag = useRef<{ x: number; y: number; left: number; top: number } | null>(null)
+  const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    // A finger scrolls by itself, and a card is there to be pressed
+    if (event.pointerType !== 'mouse' || event.button !== 0 || (event.target as Element).closest('button')) return
+    const box = event.currentTarget
+    // The scroll bar belongs to the box too
+    if (event.nativeEvent.offsetX > box.scrollWidth || event.clientX > box.getBoundingClientRect().left + box.clientWidth || event.clientY > box.getBoundingClientRect().top + box.clientHeight) return
+    drag.current = { x: event.clientX, y: event.clientY, left: box.scrollLeft, top: box.scrollTop }
+    box.setPointerCapture(event.pointerId)
+  }
+  const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
+    const from = drag.current
+    if (from) event.currentTarget.scrollTo(from.left - (event.clientX - from.x), from.top - (event.clientY - from.y))
+  }
+  const onPointerUp = () => {
+    drag.current = null
+  }
+
+  const places = useMemo(() => new Map(lanes.flatMap(({ lane }) => (lane.steps[0] && lane.kind !== 'body' ? [[lane.steps[0].key, laneWords(context, lane, lane === picture.failure)] as const] : []))), [lanes, context, picture])
+  const placeOf = (key: string) => {
+    const lane = places.get(key)
+    const owner = lane && around(picture, key).at(-1)
+    return lane ? t('studio.canvas.inLane', { lane: [owner?.title, lane.title, lane.when].filter(Boolean).join(', ') }) : ''
+  }
+  const starts = startWords(t, picture.value)
+
+  return (
+    <div
+      ref={room}
+      role="group"
+      aria-label={t('studio.canvas.pictureOf', { title: picture.title })}
+      aria-describedby={hint}
+      onScroll={({ currentTarget: { scrollLeft, scrollTop } }) => {
+        before.current = { zoom, left: scrollLeft, top: scrollTop }
+      }}
+      onKeyDown={onKeyDown}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={onPointerUp}
+      className="relative min-h-0 min-w-0 flex-1 cursor-grab overflow-auto overscroll-contain bg-navigator active:cursor-grabbing"
+      data-canvas-picture=""
+      data-zoom={zoom}
+    >
+      <p id={hint} className="sr-only">{t('studio.canvas.keys')}</p>
+      <div className="relative mx-auto" style={{ width: rem(width * zoom), height: rem(height * zoom) }}>
+        <div className="absolute start-0 top-0 origin-top-left" dir="ltr" style={{ width: rem(width), height: rem(height), transform: `scale(${zoom})`, left: 0 }}>
+          {/* Below its head, which is the card of the step */}
+          {steps.map(({ step, frame, y, height: head }) => frame && (
+            <div key={step.key} aria-hidden="true" className={`absolute rounded-b-xl border border-t-0 bg-[color-mix(in_srgb,var(--fg-base)_3%,transparent)] ${step.known === 'each' || step.known === 'repeat' ? 'border-dashed' : ''} border-[color:var(--border-control)]`} style={{ ...at(frame), top: rem(y + head), height: rem(frame.y + frame.height - y - head) }} data-frame={step.id} />
+          ))}
+          {lanes.map((placed) => <Lane key={placed.lane.key} placed={placed} context={context} isWhole={placed.lane === picture.failure} />)}
+          <svg aria-hidden="true" viewBox={`0 0 ${width} ${height}`} className="pointer-events-none absolute inset-0 size-full">
+            <defs>
+              {(['flow', 'failure', 'circle'] as const).map((kind) => (
+                <marker key={kind} id={`${arrow}-${kind}`} viewBox="0 0 8 8" refX="7.5" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+                  <path d="M0 0L8 4L0 8Z" fill={kind === 'flow' ? 'var(--border-control)' : 'var(--destructive-solid)'} />
+                </marker>
+              ))}
+            </defs>
+            {lines.map(({ key, kind, points }) => (
+              <path key={key} d={linePath(points)} fill="none" stroke={kind === 'flow' ? 'var(--border-control)' : 'var(--destructive-solid)'} strokeWidth={1.75} strokeDasharray={kind === 'flow' ? undefined : '5 4'} markerEnd={`url(#${arrow}-${kind})`} data-line={kind} />
+            ))}
+          </svg>
+          <div className="absolute flex flex-col justify-center rounded-full border border-[color:var(--border-control)] bg-[var(--surface-raised)] px-6 text-center" style={at(start)} data-canvas-start="">
+            <span className="flex items-center justify-center gap-1.5 text-[0.75rem] font-medium text-secondary"><START_ICON aria-hidden="true" className="size-4" />{t('studio.canvas.start.word')}</span>
+            <span dir="auto" className="text-[0.8125rem] whitespace-pre-line text-foreground" style={{ ...clamp(2), lineHeight: rem(17) }} title={starts.join('\n')}>{starts.length > 2 ? t('studio.canvas.start.more', { first: starts[0], count: starts.length - 1 }) : starts.join('\n')}</span>
+          </div>
+          {steps.map((placed) => (
+            <StepCard
+              key={placed.step.key} placed={placed} context={context} place={placeOf(placed.step.key)}
+              isActive={placed.step.key === current} isOpen={placed.step.key === open} isFound={found.has(placed.step.key)} onActive={onActive} onOpen={onOpen}
+            />
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}

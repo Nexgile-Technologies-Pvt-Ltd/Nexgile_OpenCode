@@ -1,0 +1,140 @@
+/**
+ * The page of a project, `/o/:orgSlug/studio/projects/:projectId` (STU-4): its title, its newest version, and the files in the view that
+ * the address names (`views.ts`). When somebody saves a newer version, the page has it as soon as the person comes back to the window.
+ */
+import { Suspense, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useTranslation } from 'react-i18next'
+import { roleAllows } from '@nexgile/platform-client'
+import { formatDateTime } from '../../format'
+import { RequestError } from '../../notifications/RequestError'
+import { SecondaryButton } from '../../pages/page-parts'
+import { FeatureDisabledPage } from '../../shell/FlagGate'
+import { detailsOf, reasonOf } from '../../shell/errors'
+import { flagsStore } from '../../shell/flags'
+import { useCurrentOrg } from '../../shell/OrgRoute'
+import { usePageHeadingFocus } from '../../shell/page-heading'
+import { platform } from '../../shell/platform'
+import { ShellLink } from '../../shell/ShellLink'
+import type { StudioClient } from '../home-store'
+import { PROJECT_VIEWS, studioPath, studioProjectPath, type ProjectView } from '../paths'
+import { studioProblem } from '../studio-errors'
+import { checkFiles } from './check'
+import { ProjectStore, type OpenProject } from './project-store'
+import { VIEWS } from './views'
+
+const LINK = 'text-label-sm font-medium text-accent underline-offset-2 hover:underline'
+
+export function OpenProjectView({ open, view, orgSlug, mayEdit, onReload }: { open: OpenProject; view: ProjectView; orgSlug: string; mayEdit: boolean; onReload(): Promise<void> }) {
+  const { t } = useTranslation()
+  const heading = usePageHeadingFocus()
+  const { project, version, files } = open
+  const { read, findings } = useMemo(() => checkFiles(files), [files])
+  const { View } = VIEWS[view]
+  const by = project.updatedBy?.name
+  return (
+    <>
+      <header className="flex min-w-0 flex-wrap items-end gap-x-6 gap-y-2 border-b border-border bg-background px-3 py-3 sm:px-4">
+        <div className="min-w-0 flex-1 basis-60">
+          <ShellLink href={studioPath(orgSlug)} className={LINK}>{t('studio.project.back')}</ShellLink>
+          <h1 ref={heading} tabIndex={-1} dir="auto" className="text-label-lg font-semibold outline-none wrap-anywhere">{project.title}</h1>
+          <p className="text-label-sm text-secondary wrap-anywhere" data-project-version={version}>
+            {by ? t('studio.project.versionBy', { version, name: by, time: formatDateTime(project.updatedAt) }) : t('studio.project.version', { version, time: formatDateTime(project.updatedAt) })}
+          </p>
+        </div>
+        {PROJECT_VIEWS.length > 1 && (
+          <nav aria-label={t('studio.project.views.label')} className="flex min-w-0 flex-wrap gap-1">
+            {PROJECT_VIEWS.map((name) => {
+              const { label, icon: Icon } = VIEWS[name]
+              return (
+                <ShellLink key={name} href={studioProjectPath(orgSlug, project.id, name)} aria-current={name === view ? 'page' : undefined} className={`inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-label-sm font-medium hover:bg-fill-hover ${name === view ? 'bg-fill-selected' : ''}`} data-project-view={name}>
+                  <Icon aria-hidden="true" className="size-4" />{t(label)}
+                </ShellLink>
+              )
+            })}
+          </nav>
+        )}
+      </header>
+      <Suspense fallback={<p role="status" className="p-4 text-label text-secondary">{t('studio.project.loading')}</p>}>
+        <View project={project} version={version} files={files} read={read} findings={findings} mayEdit={mayEdit} onReload={onReload} />
+      </Suspense>
+    </>
+  )
+}
+
+/** The project was deleted, maybe while the page was open: who may make projects can bring it back. */
+export function DeletedProject({ error, orgSlug, onBringBack }: { error: unknown; orgSlug: string; onBringBack: (() => Promise<void>) | null }) {
+  const { t } = useTranslation()
+  const [problem, setProblem] = useState<unknown>(null)
+  const [busy, setBusy] = useState(false)
+  const { by, goneAt } = (detailsOf(error).deleted ?? {}) as { by?: { name?: string | null } | null; goneAt?: string }
+  const failed = problem === null ? null : studioProblem(problem)
+  const bringBack = async () => {
+    setBusy(true)
+    setProblem(null)
+    try {
+      await onBringBack?.()
+    } catch (caught) {
+      setProblem(caught)
+    }
+    setBusy(false)
+  }
+  return (
+    <div className="flex flex-col items-start gap-3" data-project-deleted="">
+      <h1 className="text-label-lg font-semibold">{t('studio.project.deleted.title')}</h1>
+      <p className="max-w-xl text-label">{by?.name ? t('studio.project.deleted.by', { name: by.name }) : t('studio.project.deleted.bySomebody')} {goneAt && t('studio.project.deleted.until', { time: formatDateTime(goneAt) })}</p>
+      {failed && !failed.silent && <RequestError problem={failed} />}
+      <div className="flex flex-wrap items-center gap-3">
+        {onBringBack && <SecondaryButton onClick={() => void bringBack()} disabled={busy}>{t('studio.project.deleted.bringBack')}</SecondaryButton>}
+        <ShellLink href={studioPath(orgSlug)} className={LINK}>{t('studio.project.back')}</ShellLink>
+      </div>
+    </div>
+  )
+}
+
+export default function ProjectPage({ projectId, view, client = platform }: { projectId: string; view: ProjectView; client?: StudioClient }) {
+  const { t } = useTranslation()
+  const org = useCurrentOrg()
+  const store = useMemo(() => new ProjectStore(client, org.orgId, projectId), [client, org.orgId, projectId])
+  const { open, error, reading } = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
+  useEffect(() => {
+    void store.read()
+    const again = () => {
+      if (document.visibilityState === 'visible') void store.read()
+    }
+    window.addEventListener('focus', again)
+    document.addEventListener('visibilitychange', again)
+    return () => {
+      window.removeEventListener('focus', again)
+      document.removeEventListener('visibilitychange', again)
+    }
+  }, [store])
+
+  const problem = error === null ? null : studioProblem(error)
+  const switchedOff = problem?.switchedOff === true
+  useEffect(() => {
+    if (switchedOff) void flagsStore.load(org.orgId)
+  }, [switchedOff, org.orgId])
+  if (switchedOff) return <FeatureDisabledPage flag="studio.enabled" />
+
+  const isDeleted = reasonOf(error) === 'project_deleted'
+  const bringBack = async () => {
+    await client.call('studio.projects.bringBack', { params: { orgId: org.orgId, projectId } })
+    await store.read()
+  }
+  return (
+    <div className="flex min-h-full min-w-0 flex-col font-sans text-foreground min-[50rem]:h-full" data-studio-project={projectId} data-ready={open && !isDeleted ? '' : undefined}>
+      {isDeleted && <div className="p-4 sm:p-6"><DeletedProject error={error} orgSlug={org.slug} onBringBack={roleAllows(org.role, 'studio.project.create') ? bringBack : null} /></div>}
+      {problem && !isDeleted && !problem.silent && (
+        <div className="flex flex-col items-start gap-2 p-4 sm:p-6" data-studio-problem={problem.key}>
+          <RequestError problem={problem} />
+          <div className="flex flex-wrap items-center gap-3">
+            <SecondaryButton onClick={() => void store.read()} disabled={reading}>{t('common.retry')}</SecondaryButton>
+            {!open && <ShellLink href={studioPath(org.slug)} className={LINK}>{t('studio.project.back')}</ShellLink>}
+          </div>
+        </div>
+      )}
+      {!open && error === null && <p role="status" className="p-4 text-label text-secondary sm:p-6">{t('studio.project.loading')}</p>}
+      {open && !isDeleted && <OpenProjectView open={open} view={view} orgSlug={org.slug} mayEdit={roleAllows(org.role, 'studio.package.edit')} onReload={() => store.read()} />}
+    </div>
+  )
+}

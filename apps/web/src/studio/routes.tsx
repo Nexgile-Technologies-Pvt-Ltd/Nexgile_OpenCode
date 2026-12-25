@@ -5,24 +5,31 @@
  *
  * A page that is not the start page goes into `matchStudioRoute` (`paths.ts`) and loads by itself with `lazy()`.
  */
+import { lazy, Suspense } from 'react'
 import NotFoundPage from '../shell/NotFoundPage'
 import type { ShellPageProps } from '../shell/routes'
 import { matchStudioRoute, type StudioRoute } from './paths'
 import StudioHomePage from './StudioHomePage'
 
+const ProjectPage = lazy(() => import('./project/ProjectPage'))
+
 function StudioPage({ route }: { route: StudioRoute }) {
   switch (route.page) {
     case 'home':
       return <StudioHomePage />
+    case 'project':
+      return <Suspense fallback={null}><ProjectPage key={route.projectId} projectId={route.projectId} view={route.view} /></Suspense>
     case 'notFound':
       return <NotFoundPage />
   }
 }
 
 export function StudioArea({ params }: ShellPageProps) {
+  const route = matchStudioRoute(params['*'] ?? '')
   return (
-    <div className="min-h-full min-w-0" data-studio-area="">
-      <StudioPage route={matchStudioRoute(params['*'] ?? '')} />
+    // A project fills the window, and what is in it scrolls by itself
+    <div className={route.page === 'project' ? 'h-full min-w-0' : 'min-h-full min-w-0'} data-studio-area="">
+      <StudioPage route={route} />
     </div>
   )
 }

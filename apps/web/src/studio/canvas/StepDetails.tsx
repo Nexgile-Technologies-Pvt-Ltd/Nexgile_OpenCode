@@ -1,0 +1,97 @@
+/** Everything about one step: beside the picture, and below the step in the list. */
+import { forwardRef, useId, useMemo } from 'react'
+import { useTranslation } from 'react-i18next'
+import { TriangleAlert, X } from 'lucide-react'
+import { lookAt, type PackageFiles } from '@nexgile/agent-spec/files'
+import { kindAbout, kindWord, rowsOf, type Context } from './facts'
+import { FindingLine } from './Findings'
+import { filesOfStep, type PictureStep } from './picture'
+import { iconOf } from './shapes'
+
+export interface StepDetailsProps {
+  step: PictureStep
+  context: Context
+  files: PackageFiles
+  /** The file of the workflow. */
+  path: string
+  onClose(): void
+}
+
+const LABEL = 'text-label-sm font-medium text-secondary'
+
+/** The lines of a step in the file of the workflow, and the whole file of what it uses. */
+function InFile({ files, file, at }: { files: PackageFiles; file: string; at: PictureStep['path'] }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const lines = useMemo(() => lookAt(files, file)?.linesOf(at), [files, file, at])
+  return (
+    <section aria-labelledby={id} className="flex min-w-0 flex-col gap-1" data-step-file={file}>
+      <h4 id={id} className="text-label-sm font-medium wrap-anywhere">
+        {lines ? t('studio.canvas.lines', { file, from: lines.from, to: lines.to }) : t('studio.canvas.noFile', { file })}
+      </h4>
+      {lines && (
+        // A long line scrolls inside, with the keyboard too
+        <pre dir="ltr" tabIndex={0} aria-labelledby={id} className="max-h-96 min-w-0 overflow-auto rounded-md border border-border bg-sunken p-2 font-mono text-[0.75rem] leading-5 outline-none focus-visible:ring-2 focus-visible:ring-accent">
+          <code className="grid w-max min-w-full grid-cols-[auto_1fr] gap-x-3">
+            {lines.text.split('\n').map((line, index) => (
+              <span key={index} className="contents">
+                <span aria-hidden="true" className="text-end text-secondary select-none">{lines.from + index}</span>
+                <span>{`${line}\n`}</span>
+              </span>
+            ))}
+          </code>
+        </pre>
+      )}
+    </section>
+  )
+}
+
+const WHOLE_FILE: PictureStep['path'] = []
+
+/** The reference is its heading, which gets the focus when the page beside the picture opens. */
+export const StepDetails = forwardRef<HTMLHeadingElement, StepDetailsProps>(function StepDetails({ step, context, files, path, onClose }, heading) {
+  const { t } = useTranslation()
+  const id = useId()
+  const Icon = iconOf(step.known)
+  const rows = useMemo(() => rowsOf(context, step), [context, step])
+  return (
+    <section aria-labelledby={id} className="flex min-w-0 flex-col gap-4 text-label" data-step-details={step.id}>
+      <header className="flex min-w-0 items-start gap-2">
+        <div className="min-w-0 flex-1">
+          <p className={`flex items-center gap-1.5 ${LABEL}`}><Icon aria-hidden="true" className="size-4 shrink-0" />{kindWord(t, step)}</p>
+          <h3 id={id} ref={heading} tabIndex={-1} dir="auto" className="text-label-lg font-semibold outline-none wrap-anywhere">{step.title || t('studio.canvas.noTitle')}</h3>
+        </div>
+        <button type="button" onClick={onClose} aria-label={t('studio.canvas.closeDetails', { title: step.title || t('studio.canvas.noTitle') })} className="grid size-8 shrink-0 place-items-center rounded-md text-secondary hover:bg-fill-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" data-close-details="">
+          <X aria-hidden="true" className="size-4" />
+        </button>
+      </header>
+      <p className="text-secondary">{kindAbout(t, step)}</p>
+      {typeof step.value.description === 'string' && <p dir="auto" className="whitespace-pre-line wrap-anywhere">{step.value.description}</p>}
+      {(step.findings.length > 0 || step.circle) && (
+        <div className="flex min-w-0 flex-col gap-2 rounded-md border border-destructive p-3" data-step-findings="">
+          <h4 className="flex items-center gap-1.5 text-label-sm font-medium text-destructive"><TriangleAlert aria-hidden="true" className="size-4 shrink-0" />{t('studio.canvas.toRepair')}</h4>
+          <ul role="list" className="flex min-w-0 flex-col gap-2">
+            {step.circle && <li className="wrap-anywhere">{t('studio.canvas.circle', { steps: step.circle.join(', ') })}</li>}
+            {step.findings.map((finding, index) => <li key={index} className="min-w-0"><FindingLine finding={finding} /></li>)}
+          </ul>
+        </div>
+      )}
+      <dl className="flex min-w-0 flex-col gap-3">
+        {rows.map(({ label, text }) => (
+          <div key={label} className="min-w-0">
+            <dt className={LABEL}>{label}</dt>
+            {(typeof text === 'string' ? [text] : text).map((line, index) => <dd key={index} dir="auto" className="whitespace-pre-line wrap-anywhere">{line}</dd>)}
+          </div>
+        ))}
+        {step.id && (
+          <div className="min-w-0">
+            <dt className={LABEL}>{t('studio.canvas.row.id')}</dt>
+            <dd dir="ltr" className="font-mono text-label-sm wrap-anywhere">{step.id}</dd>
+          </div>
+        )}
+      </dl>
+      <InFile files={files} file={path} at={step.path} />
+      {filesOfStep(step).map((file) => <InFile key={file} files={files} file={file} at={WHOLE_FILE} />)}
+    </section>
+  )
+})

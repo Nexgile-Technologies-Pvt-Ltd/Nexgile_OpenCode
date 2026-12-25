@@ -57,9 +57,9 @@ export function madeUpWorkflow(count: number, seed = 1, options: { branching?: b
 export const picture = (content: unknown): Picture => pictureOf(FILE, content)
 export const steps = (...list: Fields[]): Picture => picture({ id: 'w', title: 'W', steps: list })
 
-const FIXTURES = join(import.meta.dir, '../../../../../../packages/agent-spec/fixtures/v1')
 /** A workflow of the examples of the package format. */
 export function example(name: 'refund' | 'everything'): Picture {
   const path = `workflows/${name}.yaml`
-  return pictureOf(path, lookAt(new Map([[path, readFileSync(join(FIXTURES, name, path))]]), path)!.value)
+  const folder = join(import.meta.dirname, '../../../../../../packages/agent-spec/fixtures/v1', name)
+  return pictureOf(path, lookAt(new Map([[path, readFileSync(join(folder, path))]]), path)!.value)
 }

@@ -1,0 +1,225 @@
+/** Both forms of a workflow, and the side page, as HTML: the same steps, words and marks. */
+import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join, relative } from 'node:path'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { I18nextProvider } from 'react-i18next'
+import { stringify } from 'yaml'
+import { lookAt, readPackage, type PackageFiles } from '@nexgile/agent-spec/files'
+import { STEP_KINDS } from '@nexgile/agent-spec/schema'
+import { i18n, setupI18n } from '@nexgile/shared/i18n'
+import { arrange } from '../arrange'
+import { factsInWords, kindAbout, kindWord, rowsOf, searchText, startWords, titlesOf, type Context } from '../facts'
+import { Findings } from '../Findings'
+import { ListView } from '../ListView'
+import { pictureOf, type Fields, type Finding, type Picture } from '../picture'
+import { PictureView } from '../PictureView'
+import { shapeOf } from '../shapes'
+import { StepDetails } from '../StepDetails'
+import { madeUpWorkflow } from './workflows'
+
+setupI18n()
+const { t } = i18n
+const FIXTURES = join(import.meta.dir, '../../../../../../packages/agent-spec/fixtures/v1')
+
+function fixture(name: string): PackageFiles {
+  const root = join(FIXTURES, name)
+  return new Map(readdirSync(root, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => {
+    const path = join(entry.parentPath, entry.name)
+    return [relative(root, path).replaceAll('\\', '/'), new Uint8Array(readFileSync(path))]
+  }))
+}
+const file = (id: string, value: Fields): PackageFiles => new Map([[`workflows/${id}.yaml`, new TextEncoder().encode(stringify(value))]])
+
+function look(files: PackageFiles, id: string, more: Finding[] = []) {
+  const path = `workflows/${id}.yaml`
+  const read = readPackage(files)
+  const picture = pictureOf(path, lookAt(files, path)?.value, [...read.problems, ...more])
+  const context: Context = { t, model: read.package.model, titles: titlesOf(picture) }
+  return { files, path, picture, context, step: (name: string) => picture.steps.find((step) => step.id === name)! }
+}
+const refund = look(fixture('refund'), 'refund')
+const everything = look(fixture('everything'), 'everything')
+
+// React says for each drawing on a server that a layout effect does nothing there, which is what these tests want
+const { error } = console
+let quiet: { mockRestore(): void }
+beforeAll(() => {
+  quiet = spyOn(console, 'error').mockImplementation((...said: unknown[]) => {
+    if (!String(said[0]).includes('useLayoutEffect does nothing on the server')) error(...said)
+  })
+})
+afterAll(() => quiet.mockRestore())
+
+const nothing = () => {}
+const html = (node: React.ReactNode) => renderToStaticMarkup(<I18nextProvider i18n={i18n}>{node}</I18nextProvider>)
+const drawPicture = ({ picture, context }: { picture: Picture; context: Context }, open: string | null = null, found: string[] = []) =>
+  html(<PictureView picture={picture} context={context} arrangement={arrange(picture)} zoom={1} onZoom={nothing} active={null} open={open} found={new Set(found)} onActive={nothing} onOpen={nothing} />)
+const drawList = ({ picture, context }: { picture: Picture; context: Context }, open: string | null = null) =>
+  html(<ListView picture={picture} context={context} open={open} found={new Set()} onActive={nothing} onOpen={nothing} renderDetails={(step) => <i data-inside={step.id} />} />)
+const all = (text: string, pattern: RegExp) => [...text.matchAll(pattern)].map(([, value]) => value!)
+const plain = (text: string) => text.replaceAll('\u00a0', ' ')
+
+describe('the picture and the list', () => {
+  test('have the same steps in the same order, with the same facts', () => {
+    for (const shown of [refund, everything]) {
+      const [picture, list] = [drawPicture(shown), drawList(shown)]
+      const ids = shown.picture.steps.map(({ id }) => id)
+      expect(all(picture, /data-step="([^"]*)"/g)).toEqual(ids)
+      expect(all(list, /data-step="([^"]*)"/g)).toEqual(ids)
+      const facts = (text: string) => all(text, /data-fact="[^"]*">(?:<svg.*?<\/svg>)?([^<]*)</g)
+      expect(facts(list)).toEqual(facts(picture))
+      expect(facts(list).length).toBeGreaterThanOrEqual(ids.length)
+    }
+  })
+  test('of the refund example say who approves, up to which amount, and where a person decides', () => {
+    for (const draw of [drawPicture, drawList]) {
+      const text = plain(draw(refund))
+      expect(text).toContain('At most EUR 5,000.00 a day for each agent.')
+      expect(text).toContain('finance-lead has to say yes when “amount” is more than 500.')
+      expect(text).toContain('A person decides')
+      expect(text).toContain('Asks finance-lead. After 48 hours without an answer finance-head is asked too.')
+      expect(text).toContain('When “allowed” of “Is the refund allowed?” is yes')
+      expect(text).toContain('If this step fails')
+    }
+  })
+  test('one step of the picture can be reached with Tab, and each first step of a branch says where it stands', () => {
+    const text = drawPicture(refund)
+    expect(all(text, /tabindex="(-?\d)" aria-expanded/g)).toEqual(['0', '-1', '-1', '-1', '-1', '-1', '-1', '-1'])
+    expect(all(text, /class="sr-only">(In: [^<]*)</g)).toEqual([
+      'In: Allowed or not, The refund is allowed, When “allowed” of “Is the refund allowed?” is yes',
+      'In: Book the refund, If this step fails, Then the run stops.',
+      'In: Allowed or not, Otherwise',
+    ])
+  })
+  test('the open step is marked in both, and the list has its details right below it', () => {
+    const { key } = refund.step('book')
+    expect(all(drawPicture(refund, key), /aria-expanded="true"[^>]*data-step="([^"]*)"/g)).toEqual(['book'])
+    const list = drawList(refund, key)
+    expect(all(list, /data-inside="([^"]*)"/g)).toEqual(['book'])
+    expect(list).toMatch(/data-step="book".*?<\/button><i data-inside="book">/)
+    expect(all(drawPicture(refund, null, [key]), /data-step="([^"]*)"[^>]*data-found="true"/g)).toEqual(['book'])
+  })
+  test('an empty branch and an empty workflow say so', () => {
+    expect(drawList(everything)).toContain('Nothing is done here.')
+    const empty = look(file('w', { id: 'w', title: 'Nothing yet' }), 'w')
+    expect(drawList(empty)).toContain('Nothing is done here.')
+    expect(all(drawPicture(empty), /data-step="([^"]*)"/g)).toEqual([])
+    expect(drawPicture(empty)).toContain('Another workflow starts it')
+  })
+  test('text from a file is text, whatever it holds', () => {
+    const nasty = look(file('w', { id: 'w', title: '<img src=x>', steps: [{ id: 'a', title: '<script>alert(1)</script>', kind: '<b>', when: '"<i>" == \'x\'' }] }), 'w')
+    for (const draw of [drawPicture, drawList]) expect(draw(nasty)).not.toMatch(/<(img|script|b|i)\b[^>]*(src|>alert)/)
+  })
+})
+
+describe('the words about a step', () => {
+  test('each kind has a word, a sentence, an icon and an outline of its own', () => {
+    const steps = STEP_KINDS.map((kind) => everything.picture.steps.find((step) => step.known === kind)!)
+    expect(steps.every(Boolean)).toBe(true)
+    for (const words of [steps.map((step) => kindWord(t, step)), steps.map((step) => kindAbout(t, step)), STEP_KINDS.map((kind) => JSON.stringify(shapeOf(kind, 272, 90)))]) {
+      expect(new Set(words).size).toBe(STEP_KINDS.length)
+      for (const word of words) expect(word).not.toContain('studio.')
+    }
+  })
+  test('every field of every step is on the side page, and no key of a text', () => {
+    for (const { picture, context } of [refund, everything]) {
+      for (const step of picture.steps) {
+        const rows = rowsOf(context, step)
+        const labels = rows.map(({ label }) => label)
+        expect(new Set(labels).size, step.id).toBe(labels.length)
+        for (const row of rows) expect(JSON.stringify(row), step.id).not.toMatch(/studio\.|undefined|\[object|NaN/)
+      }
+    }
+    const labels = (id: string) => rowsOf(everything.context, everything.step(id)).map(({ label }) => label)
+    expect(labels('close')).toEqual(['What happens', 'The action', 'Can it be taken back?', 'Limit', 'Approval', 'Taken back by', 'When it is done', 'Begins after', 'What it gets', 'Attempts', 'Longest time of one attempt', 'If it fails'])
+    expect(labels('ask')).toEqual(['What happens', 'The question', 'What the person fills in', 'Without any answer it fails after', 'When it is done', 'Begins after', 'If it fails'])
+  })
+  test('a field that this version does not know stands there with its own name', () => {
+    const newer = look(file('w', { id: 'w', steps: [{ id: 'a', title: 'A', kind: 'read', read: 'x', colour: 'blue', weights: { a: 1 } }] }), 'w')
+    expect(rowsOf(newer.context, newer.step('a')).slice(-2)).toEqual([{ label: 'colour', text: 'blue' }, { label: 'weights', text: '{"a":1}' }])
+  })
+  test('a half-written step has whole sentences', () => {
+    const half = look(file('w', { id: 'w', steps: STEP_KINDS.map((kind) => ({ id: kind, title: kind, kind })) }), 'w')
+    for (const step of half.picture.steps) {
+      for (const { text } of factsInWords(half.context, step)) expect(text.trim(), step.id).not.toBe('')
+      expect(rowsOf(half.context, step).length).toBeGreaterThan(0)
+    }
+    expect(factsInWords(half.context, half.step('each'))[0]!.text).toBe('Each of …, one after the other, at most …')
+    expect(factsInWords(half.context, half.step('action')).slice(0, 3).map(({ text }) => text)).toEqual(['The action “…” is not there or has a mistake.', 'The limit is not known.', 'Who approves is not known.'])
+  })
+  test('an action whose file has a mistake never shows a limit of it', () => {
+    const files = new Map(fixture('refund'))
+    const path = 'ontology/actions/book-refund.yaml'
+    files.set(path, new TextEncoder().encode(new TextDecoder().decode(files.get(path)).replace('effect: final', 'effect: maybe')))
+    const broken = look(files, 'refund')
+    const facts = factsInWords(broken.context, broken.step('book')).map(({ text }) => text)
+    expect(facts.slice(0, 3)).toEqual(['The action “book-refund” is not there or has a mistake.', 'The limit is not known.', 'Who approves is not known.'])
+    expect(facts[3]).toContain('not the text "maybe"')
+  })
+  test('the start: each way, and a workflow that only others use', () => {
+    expect(startWords(t, refund.picture.value)).toEqual(['A person starts it', 'A program starts it'])
+    expect(startWords(t, everything.picture.value)).toEqual(['By hand (A person starts it)', 'By a program (A program starts it)', 'By an event (An event starts it)', 'At night (Every day at 02:30 (UTC))'])
+    expect(startWords(t, {})).toEqual(['Another workflow starts it'])
+  })
+  test('the search looks at what the card says', () => {
+    const texts = searchText(refund.context, refund.step('book'))
+    for (const word of ['book the refund', 'finance-lead', 'action', '5,000.00', 'ledgerly']) expect(texts).toContain(word)
+  })
+})
+
+describe('the side page', () => {
+  const details = (shown: typeof refund, id: string) => html(<StepDetails step={shown.step(id)} context={shown.context} files={shown.files} path={shown.path} onClose={nothing} />)
+  test('has the lines of the step in the file, and the file of what it uses', () => {
+    const text = details(refund, 'book')
+    const source = new TextDecoder().decode(refund.files.get(refund.path)!).split('\n')
+    const from = source.findIndex((line) => line.includes('id: book')) + 1
+    expect(text).toContain(`workflows/refund.yaml, lines ${from} to `)
+    expect(text).toContain('- id: book\n')
+    expect(text).toContain('ontology/actions/book-refund.yaml, lines 1 to ')
+    expect(text).toContain('key_sent_as: { header: Idempotency-Key }')
+  })
+  test('has every finding with its file and line, and the steps of a circle', () => {
+    const findings: Finding[] = [
+      { file: refund.path, path: ['steps', 0, 'with'], message: 'The letter is not needed.', line: 27 },
+      { file: 'agents/letter-reader.yaml', path: ['tools'], message: 'Too many tools.' },
+    ]
+    const marked = look(refund.files, 'refund', findings)
+    const text = details(marked, 'read-letter')
+    expect(text).toMatch(/The letter is not needed\..*workflows\/refund\.yaml, line 27.*Too many tools\..*agents\/letter-reader\.yaml/s)
+    expect(drawPicture(marked)).toContain('The letter is not needed. And 1 more.')
+    const round = look(file('w', { id: 'w', steps: [{ id: 'a', kind: 'read', read: 'x', after: ['b'] }, { id: 'b', kind: 'read', read: 'x', after: ['a'] }] }), 'w')
+    for (const drawn of [details(round, 'a'), drawPicture(round), drawList(round)]) expect(drawn).toContain('These steps wait for each other, so none of them can begin: a, b.')
+  })
+  test('of a kind that this version does not know says so, with its lines', () => {
+    const newer = look(file('w', { id: 'w', steps: [{ id: 'a', title: 'A', kind: 'dream', about: 'sheep' }] }), 'w')
+    const text = details(newer, 'a')
+    expect(text).toContain('Unknown kind “dream”')
+    expect(text).toContain('This version of the app does not know this kind of step.')
+    expect(text).toContain('about: sheep')
+  })
+  test('a file that is not there', () => {
+    const files = new Map(refund.files)
+    files.delete('ontology/rules/refund-allowed.yaml')
+    expect(details(look(files, 'refund'), 'decide')).toContain('ontology/rules/refund-allowed.yaml is not there or cannot be read.')
+  })
+})
+
+test('the findings of the package: those of this workflow first, and a button for each one that stands at a step', () => {
+  const at = (path: string, message: string, ...place: Finding['path']): Finding => ({ file: path, path: place, message })
+  const { picture } = look(refund.files, 'refund', [])
+  const findings = [at('models.yaml', 'one'), at('workflows/refund.yaml', 'two', 'deadline'), at('workflows/refund.yaml', 'three', 'steps', 1), at('', 'four')]
+  const marked = pictureOf(refund.path, picture.value, findings)
+  const text = html(<Findings findings={findings} picture={marked} onOpen={nothing} />)
+  expect(all(text, /wrap-anywhere">(one|two|three|four)</g)).toEqual(['two', 'three', 'one', 'four'])
+  expect(all(text, /data-finding-step="([^"]*)"/g)).toEqual(['invoice'])
+  expect(text).toContain('4 things to repair in this package')
+  expect(html(<Findings findings={[]} />)).toBe('')
+})
+
+test('made-up workflows of any size become HTML in both forms', () => {
+  for (const count of [1, 10, 50, 200]) {
+    const made = look(file('w', madeUpWorkflow(count, 5)), 'w')
+    for (const draw of [drawPicture, drawList]) expect(all(draw(made), /data-step="([^"]*)"/g)).toHaveLength(count)
+  }
+})

@@ -1,0 +1,188 @@
+/**
+ * What a package says, in words for somebody who does not write packages: conditions, durations, limits, approvals. The picture, the side
+ * page and the comparison of two versions use the same words.
+ */
+import type { TFunction } from 'i18next'
+import { parseExpression, type Expr, type Reference } from '@nexgile/agent-spec/expr'
+import { limitsOf, type Action, type Limit, type SumLimit } from '@nexgile/agent-spec/schema'
+import { formatList, numberFormat } from '../format'
+
+/** The titles of the steps that an expression can name, by id. In the file of an action there are none, and `input` is what the action gets. */
+export type StepTitles = ReadonlyMap<string, string> | 'action'
+const NONE: StepTitles = new Map()
+
+const COMPARE = {
+  '==': 'studio.words.compare.is', '!=': 'studio.words.compare.isNot', '<': 'studio.words.compare.less', '<=': 'studio.words.compare.atMost',
+  '>': 'studio.words.compare.more', '>=': 'studio.words.compare.atLeast',
+} as const
+/** Functions that only change how a value is written: the words leave them out. */
+const SILENT = new Set(['number', 'decimal', 'lower', 'trim'])
+const CALLS: Readonly<Record<string, string>> = {
+  contains: 'studio.words.call.contains', starts_with: 'studio.words.call.startsWith', ends_with: 'studio.words.call.endsWith',
+  len: 'studio.words.call.length', days_between: 'studio.words.call.daysBetween', is_missing: 'studio.words.call.isMissing', today: 'studio.words.call.today',
+}
+
+function referenceWords(t: TFunction, reference: Reference, titles: StepTitles): string {
+  const field = 'path' in reference ? reference.path.join('.') : ''
+  switch (reference.root) {
+    case 'input':
+      if (titles === 'action') return field ? t('studio.words.text', { text: field }) : t('studio.words.from.wholeAction')
+      return field ? t('studio.words.from.input', { field }) : t('studio.words.from.wholeInput')
+    case 'steps': {
+      const step = (titles !== 'action' && titles.get(reference.step)) || reference.step
+      return field ? t('studio.words.from.step', { field, step }) : t('studio.words.from.wholeStep', { step })
+    }
+    case 'item': return field ? t('studio.words.from.item', { field }) : t('studio.words.from.wholeItem')
+    case 'output': return field ? t('studio.words.from.output', { field }) : t('studio.words.from.wholeOutput')
+    case 'index': return t('studio.words.from.index')
+    case 'run': return reference.field === 'caseId' ? t('studio.words.from.case') : reference.field === 'startedAt' ? t('studio.words.from.start') : t('studio.words.from.run')
+  }
+}
+
+/** Null for what has no words: then the expression is shown as it is written. */
+function valueWords(t: TFunction, expr: Expr, titles: StepTitles): string | null {
+  const words = (inner: Expr) => valueWords(t, inner, titles)
+  switch (expr.kind) {
+    case 'reference': return referenceWords(t, expr.reference, titles)
+    case 'literal':
+      if (expr.type === 'boolean') return expr.value ? t('studio.words.yes') : t('studio.words.no')
+      return expr.type === 'text' ? t('studio.words.text', { text: expr.value }) : expr.value
+    case 'minus': {
+      const of = words(expr.of)
+      return of && `−${of}`
+    }
+    case 'math': {
+      const [left, right] = [words(expr.left), words(expr.right)]
+      return left && right && `${left} ${{ '+': '+', '-': '−', '*': '×', '/': '÷' }[expr.op]} ${right}`
+    }
+    case 'call': {
+      const args = expr.args.map(words)
+      if (args.some((arg) => arg === null)) return null
+      const [first, second] = args as string[]
+      if (SILENT.has(expr.name) && first) return first
+      if (expr.name === 'one_of' && args.length > 1) return t('studio.words.call.oneOf', { value: first, list: formatList(args.slice(1) as string[], { type: 'disjunction' }) })
+      const key = CALLS[expr.name]
+      return key ? t(key, { value: first, other: second }) : null
+    }
+    default: return conditionOf(t, expr, titles)
+  }
+}
+
+function conditionOf(t: TFunction, expr: Expr, titles: StepTitles): string | null {
+  const value = (inner: Expr) => valueWords(t, inner, titles)
+  switch (expr.kind) {
+    case 'logic': {
+      const side = (inner: Expr) => {
+        const words = conditionOf(t, inner, titles)
+        // "a and b or c" can be read in two ways
+        return words && (inner.kind === 'logic' && inner.op !== expr.op ? `(${words})` : words)
+      }
+      const [left, right] = [side(expr.left), side(expr.right)]
+      if (!left || !right) return null
+      return expr.op === 'and' ? t('studio.words.and', { left, right }) : t('studio.words.or', { left, right })
+    }
+    case 'not': {
+      if (expr.of.kind === 'reference') return t('studio.words.compare.is', { left: value(expr.of), right: t('studio.words.no') })
+      const of = conditionOf(t, expr.of, titles)
+      return of && t('studio.words.not', { of })
+    }
+    case 'compare': {
+      const [left, right] = [value(expr.left), value(expr.right)]
+      return left && right && t(COMPARE[expr.op], { left, right })
+    }
+    case 'literal': return expr.type === 'boolean' ? (expr.value ? t('studio.words.always') : t('studio.words.never')) : value(expr)
+    // A field that is yes or no
+    case 'reference': return t('studio.words.compare.is', { left: value(expr), right: t('studio.words.yes') })
+    default: return value(expr)
+  }
+}
+
+/** A condition in words; as it is written when it has no words, or has a mistake. */
+export function conditionWords(t: TFunction, source: string, titles: StepTitles = NONE): string {
+  if (source === 'always') return t('studio.words.always')
+  const parsed = parseExpression(source)
+  return (parsed.ok ? conditionOf(t, parsed.expr, titles) : null) ?? source
+}
+
+/** True or false for a condition that says the same each time: "always", "true". Null for any other one. */
+export function fixedCondition(source: string): boolean | null {
+  if (source === 'always') return true
+  const parsed = parseExpression(source)
+  return parsed.ok && parsed.expr.kind === 'literal' && parsed.expr.type === 'boolean' ? parsed.expr.value : null
+}
+
+/** A value in words, such as the list that `each` goes through. */
+export function expressionWords(t: TFunction, source: string, titles: StepTitles = NONE): string {
+  const parsed = parseExpression(source)
+  return (parsed.ok ? valueWords(t, parsed.expr, titles) : null) ?? source
+}
+
+/** A text with `${…}` in it, with words in their place. */
+export function templateWords(t: TFunction, source: string, titles: StepTitles = NONE): string {
+  return source.replace(/\$\{[^{}]*\}/g, (reference) => expressionWords(t, reference, titles))
+}
+
+const UNITS: Readonly<Record<string, string>> = { s: 'studio.words.time.seconds', m: 'studio.words.time.minutes', h: 'studio.words.time.hours', d: 'studio.words.time.days' }
+/** `48h` as "48 hours". */
+export function durationWords(t: TFunction, value: string): string {
+  const [, number, unit = ''] = /^(\d+)([smhd])$/.exec(value) ?? []
+  const key = UNITS[unit]
+  return key ? t(key, { count: Number(number) }) : value
+}
+
+/** `role:finance-lead` as "finance-lead". */
+export const roleWords = (role: string): string => role.replace(/^role:/, '')
+
+/** An amount as it is written in a package, with all its digits: "EUR 5,000.00". */
+export function amountWords(amount: string, currency: string, locale?: string): string {
+  if (!/^\d+(\.\d+)?$/.test(amount)) return `${amount} ${currency}`
+  const digits = amount.split('.')[1]?.length ?? 0
+  try {
+    // The digits are given as text, so that a large amount is not rounded
+    return numberFormat(locale ?? 'en', { style: 'currency', currency, currencyDisplay: 'code', minimumFractionDigits: digits, maximumFractionDigits: digits }).format(amount as `${number}`)
+  } catch {
+    return `${amount} ${currency}`
+  }
+}
+
+const PER: Readonly<Record<SumLimit['per'], string>> = {
+  hour: 'studio.words.limit.per.hour', day: 'studio.words.limit.per.day', week: 'studio.words.limit.per.week', month: 'studio.words.limit.per.month', case: 'studio.words.limit.per.case',
+}
+const FOR: Readonly<Record<SumLimit['for'], string>> = {
+  agent: 'studio.words.limit.for.agent', workflow: 'studio.words.limit.for.workflow', person: 'studio.words.limit.for.person', area: 'studio.words.limit.for.area',
+}
+/** Each limit of an action as one sentence. */
+export function limitWords(t: TFunction, limit: Limit): string[] {
+  if ('reason' in limit) return [t('studio.words.limit.none', { reason: limit.reason })]
+  return limitsOf({ limit }).map((one) => {
+    const [when, who] = [t(PER[one.per]), t(FOR[one.for])]
+    if ('count_of' in one) return t('studio.words.limit.count', { count: one.max, when, who })
+    return t('studio.words.limit.sum', { amount: amountWords(one.max, one.currency), when, who })
+  })
+}
+
+/** Who has to say yes to an action, and when. The first sentence says it all in short. */
+export function approvalWords(t: TFunction, approval: Action['approval']): string[] {
+  if ('reason' in approval) return [t('studio.words.approval.none', { reason: approval.reason })]
+  const who = roleWords(approval.by)
+  const when = conditionWords(t, approval.when, 'action')
+  const sentences = [
+    fixedCondition(approval.when) === true
+      ? approval.people === 2 ? t('studio.words.approval.alwaysTwo', { who }) : t('studio.words.approval.always', { who })
+      : approval.people === 2 ? t('studio.words.approval.whenTwo', { who, when }) : t('studio.words.approval.when', { who, when }),
+    t('studio.words.approval.standIn', { time: durationWords(t, approval.deadline), who: roleWords(approval.stand_in) }),
+  ]
+  if (approval.give_up) sentences.push(t('studio.words.approval.giveUp', { time: durationWords(t, approval.give_up) }))
+  if (approval.own) sentences.push(t('studio.words.approval.own', { reason: approval.own.reason }))
+  if (approval.together) sentences.push(t('studio.words.approval.together', { amount: amountWords(approval.together.max_amount.amount, approval.together.max_amount.currency), reason: approval.together.reason }))
+  return sentences
+}
+
+const DAYS: Readonly<Record<string, string>> = { '*': 'studio.words.schedule.everyDay', '1-5': 'studio.words.schedule.workingDays', 'MON-FRI': 'studio.words.schedule.workingDays' }
+/** The usual schedules in words; any other one as its five fields. */
+export function scheduleWords(t: TFunction, cron: string, zone: string): string {
+  const [minute = '', hour = '', day, month, week = ''] = cron.trim().split(/ +/)
+  const key = DAYS[week.toUpperCase()]
+  if (key && day === '*' && month === '*' && /^\d+$/.test(minute) && /^\d+$/.test(hour)) return t(key, { time: `${hour.padStart(2, '0')}:${minute.padStart(2, '0')}`, zone })
+  return t('studio.words.schedule.other', { cron, zone })
+}

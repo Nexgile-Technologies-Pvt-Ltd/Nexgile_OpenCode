@@ -1,0 +1,217 @@
+/** What a card, an entry of the list and the side page say about a step, in words. */
+import type { TFunction } from 'i18next'
+import type { PackageModel } from '@nexgile/agent-spec/files'
+import type { Action, StepKind } from '@nexgile/agent-spec/schema'
+import { approvalWords, conditionWords, durationWords, expressionWords, fixedCondition, limitWords, roleWords, scheduleWords, templateWords } from '../words'
+import { isFields, textOf, type Fields, type Picture, type PictureLane, type PictureStep } from './picture'
+import { factsOf, type FactName } from './size'
+
+/** What the words need beside the step. */
+export interface Context {
+  t: TFunction
+  model: PackageModel
+  titles: ReadonlyMap<string, string>
+}
+
+export const titlesOf = (picture: Picture): ReadonlyMap<string, string> => new Map(picture.steps.filter(({ id, title }) => id && title).map(({ id, title }) => [id, title]))
+
+/** The word of a kind of step, for `t`. */
+export const KIND_WORDS: Readonly<Record<StepKind, string>> = {
+  agent: 'studio.canvas.kind.agent', read: 'studio.canvas.kind.read', rule: 'studio.canvas.kind.rule', action: 'studio.canvas.kind.action', ask: 'studio.canvas.kind.ask',
+  choose: 'studio.canvas.kind.choose', parallel: 'studio.canvas.kind.parallel', each: 'studio.canvas.kind.each', repeat: 'studio.canvas.kind.repeat', wait: 'studio.canvas.kind.wait',
+  code: 'studio.canvas.kind.code', workflow: 'studio.canvas.kind.workflow', end: 'studio.canvas.kind.end',
+}
+/** What a kind of step does, in a sentence for somebody who sees it for the first time. */
+const KIND_ABOUT: Readonly<Record<StepKind, string>> = {
+  agent: 'studio.canvas.about.agent', read: 'studio.canvas.about.read', rule: 'studio.canvas.about.rule', action: 'studio.canvas.about.action', ask: 'studio.canvas.about.ask',
+  choose: 'studio.canvas.about.choose', parallel: 'studio.canvas.about.parallel', each: 'studio.canvas.about.each', repeat: 'studio.canvas.about.repeat', wait: 'studio.canvas.about.wait',
+  code: 'studio.canvas.about.code', workflow: 'studio.canvas.about.workflow', end: 'studio.canvas.about.end',
+}
+export const kindAbout = (t: TFunction, { known }: PictureStep): string => (known ? t(KIND_ABOUT[known]) : t('studio.canvas.about.unknown'))
+export const kindWord = (t: TFunction, { known, kind }: PictureStep): string => (known ? t(KIND_WORDS[known]) : t('studio.canvas.kind.unknown', { kind }))
+
+/** The title of what a step uses, or its id when it is not there. */
+function usedTitle(entries: Readonly<Record<string, { title: string }>>, id: string): string {
+  return (Object.hasOwn(entries, id) ? entries[id]!.title : '') || id
+}
+export function actionOf({ model }: Pick<Context, 'model'>, { known, value }: PictureStep) {
+  const id = textOf(value.action)
+  return known === 'action' && Object.hasOwn(model.actions, id) ? model.actions[id]! : null
+}
+
+function whatWords(context: Context, step: PictureStep): string {
+  const { t, model, titles } = context
+  const { value } = step
+  const field = (name: string) => textOf(value[name])
+  // A half-written step has a sentence too
+  const given = (name: string) => field(name) || '…'
+  switch (step.known) {
+    case null: return t('studio.canvas.what.unknown', { kind: step.kind })
+    case 'agent': return usedTitle(model.agents, given('agent'))
+    case 'read': return usedTitle(model.reads, given('read'))
+    case 'rule': return usedTitle(model.rules, given('rule'))
+    case 'action': {
+      const action = actionOf(context, step)
+      if (!action) return t('studio.canvas.what.actionMissing', { id: given('action') })
+      return t('studio.canvas.what.action', { object: usedTitle(model.objects, action.object), system: action.connection })
+    }
+    case 'ask': {
+      const [who, standIn, time] = [roleWords(given('to')), roleWords(field('stand_in')), durationWords(t, given('deadline'))]
+      return standIn ? t('studio.canvas.what.askStandIn', { who, time, standIn }) : t('studio.canvas.what.ask', { who, time })
+    }
+    case 'choose': return t('studio.canvas.what.choose')
+    case 'parallel': return t('studio.canvas.what.parallel')
+    case 'each': return t('studio.canvas.what.each', { items: expressionWords(t, given('items'), titles), count: Number(value.at_once) || 1, max: given('max') })
+    case 'repeat': return t('studio.canvas.what.repeat', { until: conditionWords(t, given('until'), titles), count: Number(value.max) || 1 })
+    case 'wait':
+      if (field('for')) return t('studio.canvas.what.waitFor', { time: durationWords(t, field('for')) })
+      if (field('until')) return t('studio.canvas.what.waitUntil', { moment: expressionWords(t, field('until'), titles) })
+      return t('studio.canvas.what.waitEvent', { event: given('event'), time: durationWords(t, given('deadline')) })
+    case 'code': return t('studio.canvas.what.code', { name: given('function'), system: given('connection') })
+    case 'workflow': return usedTitle(model.workflows, given('workflow'))
+    case 'end': return value.state === 'failed' ? t('studio.canvas.what.endFailed', { result: given('result') }) : t('studio.canvas.what.end', { result: given('result') })
+  }
+}
+
+/** When a step is not skipped. */
+function whenWords({ t, titles }: Context, when: string): string {
+  const fixed = fixedCondition(when)
+  return fixed === true ? t('studio.canvas.whenAlways') : fixed === false ? t('studio.canvas.whenNever') : t('studio.canvas.onlyWhen', { when: conditionWords(t, when, titles) })
+}
+
+/** One fact of a card. The names and the lines that each has are in size.ts, so the picture and the list say the same. */
+export function factWords(context: Context, step: PictureStep, name: FactName): string {
+  const { t } = context
+  switch (name) {
+    case 'what': return whatWords(context, step)
+    case 'limit': {
+      const action = actionOf(context, step)
+      return action ? limitWords(t, action.limit).join(' ') : t('studio.canvas.unknownLimit')
+    }
+    case 'approval': {
+      const action = actionOf(context, step)
+      return action ? approvalWords(t, action.approval)[0]! : t('studio.canvas.unknownApproval')
+    }
+    case 'when': return whenWords(context, step.when!)
+    case 'circle': return t('studio.canvas.circle', { steps: step.circle!.join(', ') })
+    case 'finding': return step.findings.length === 1 ? step.findings[0]!.message : t('studio.canvas.moreFindings', { count: step.findings.length - 1, first: step.findings[0]!.message })
+  }
+}
+export const factsInWords = (context: Context, step: PictureStep): { name: FactName; lines: number; text: string }[] =>
+  factsOf(step).map(({ name, lines }) => ({ name, lines, text: factWords(context, step, name) }))
+
+/** The words above a lane: its title, and its condition or what comes after it. */
+export function laneWords({ t, titles }: Context, lane: PictureLane, isWhole = false): { title: string; when: string | null } {
+  switch (lane.kind) {
+    case 'branch': return { title: lane.title, when: lane.when && (fixedCondition(lane.when) === true ? t('studio.canvas.lane.always') : fixedCondition(lane.when) === false ? t('studio.canvas.lane.never') : t('studio.canvas.lane.when', { when: conditionWords(t, lane.when, titles) })) }
+    case 'otherwise': return { title: lane.title || t('studio.canvas.lane.otherwise'), when: null }
+    case 'failure': return {
+      title: isWhole ? t('studio.canvas.lane.wholeFailure') : t('studio.canvas.lane.failure'),
+      when: isWhole ? t('studio.canvas.lane.thenEnd') : lane.then === 'continue' ? t('studio.canvas.lane.thenContinue') : t('studio.canvas.lane.thenStop'),
+    }
+    case 'body': return { title: '', when: null }
+  }
+}
+
+/** How the workflow begins, one sentence for each trigger. */
+export function startWords(t: TFunction, workflow: Fields): string[] {
+  const triggers = Array.isArray(workflow.triggers) ? workflow.triggers.filter(isFields) : []
+  if (triggers.length === 0) return [t('studio.canvas.start.byWorkflow')]
+  return triggers.map((trigger) => {
+    const title = textOf(trigger.title)
+    const zone = textOf(trigger.time_zone) || textOf(workflow.time_zone)
+    const how =
+      trigger.kind === 'manual' ? t('studio.canvas.start.manual')
+      : trigger.kind === 'api' ? t('studio.canvas.start.api')
+      : trigger.kind === 'event' ? t('studio.canvas.start.event')
+      : trigger.kind === 'schedule' ? scheduleWords(t, textOf(trigger.cron), zone)
+      : textOf(trigger.kind)
+    return title && title !== how ? t('studio.canvas.start.titled', { title, how }) : how
+  })
+}
+
+export interface Row {
+  label: string
+  /** Several values are a list. */
+  text: string | string[]
+}
+
+const EFFECT: Readonly<Record<Action['effect'], string>> = { reversible: 'studio.canvas.effect.reversible', compensated: 'studio.canvas.effect.compensated', final: 'studio.canvas.effect.final' }
+
+/** A value of the file for reading: a text as it is with words for its references, anything else as JSON. */
+function plain({ t, titles }: Context, value: unknown): string {
+  if (typeof value === 'string') return templateWords(t, value, titles)
+  return typeof value === 'number' || typeof value === 'boolean' ? String(value) : JSON.stringify(value)
+}
+
+/** What a step gives: the values that a loop takes out, or the names of the fields that something from outside brings. */
+function outputWords(context: Context, isMap: boolean, output: Fields): string | string[] {
+  if (isMap) return Object.entries(output).map(([name, value]) => `${name}: ${plain(context, value)}`)
+  const fields = isFields(output.properties) ? Object.keys(output.properties) : []
+  return fields.length > 0 ? fields : textOf(output.type)
+}
+
+/** Everything that a step says, for its side page. What has no words of its own comes last, so nothing is ever left out. */
+export function rowsOf(context: Context, step: PictureStep): Row[] {
+  const { t, model, titles } = context
+  const { value } = step
+  const rows: Row[] = []
+  const said = new Set(['id', 'title', 'description', 'kind', 'steps', 'branches', 'otherwise', 'deadline', 'stand_in', 'to'])
+  const say = (field: string, label: string, text: string | string[] | null | undefined) => {
+    said.add(field)
+    if (text && text.length > 0) rows.push({ label, text })
+  }
+  const action = actionOf(context, step)
+  say(step.known ?? '', t('studio.canvas.row.what'), whatWords(context, step))
+  if (action) {
+    rows.push(
+      { label: t('studio.canvas.row.uses'), text: action.title },
+      { label: t('studio.canvas.row.effect'), text: t(EFFECT[action.effect]) },
+      { label: t('studio.canvas.row.limit'), text: limitWords(t, action.limit) },
+      { label: t('studio.canvas.row.approval'), text: approvalWords(t, action.approval) },
+    )
+    if (action.undo) rows.push({ label: t('studio.canvas.row.undo'), text: usedTitle(model.actions, action.undo) })
+  }
+  const agent = step.known === 'agent' && Object.hasOwn(model.agents, textOf(value.agent)) ? model.agents[textOf(value.agent)]! : null
+  if (agent) {
+    rows.push(
+      { label: t('studio.canvas.row.role'), text: agent.role },
+      { label: t('studio.canvas.row.mode'), text: agent.mode === 'act' ? t('studio.canvas.mode.act') : t('studio.canvas.mode.read') },
+      { label: t('studio.canvas.row.tools'), text: agent.tools.length > 0 ? agent.tools : t('studio.canvas.noTools') },
+    )
+  }
+  say('question', t('studio.canvas.row.question'), templateWords(t, textOf(value.question), titles))
+  if (Array.isArray(value.form)) say('form', t('studio.canvas.row.form'), value.form.filter(isFields).map(({ label, required }) => (required === true ? t('studio.canvas.required', { label: textOf(label) }) : textOf(label))))
+  if (value.give_up) say('give_up', t('studio.canvas.row.giveUp'), durationWords(t, textOf(value.give_up)))
+  say('when', t('studio.canvas.row.when'), step.when && whenWords(context, step.when))
+  if (Array.isArray(value.after)) say('after', t('studio.canvas.row.after'), value.after.length > 0 ? value.after.map((id) => titles.get(textOf(id)) ?? textOf(id)) : t('studio.canvas.afterNothing'))
+  if (isFields(value.with)) say('with', t('studio.canvas.row.with'), Object.entries(value.with).map(([name, given]) => `${name}: ${plain(context, given)}`))
+  if (isFields(value.retry)) {
+    say('retry', t('studio.canvas.row.retry'), t('studio.canvas.retry', { count: Number(value.retry.attempts) || 1, time: durationWords(t, textOf(value.retry.wait)) }))
+  }
+  if (value.timeout) say('timeout', t('studio.canvas.row.timeout'), durationWords(t, textOf(value.timeout)))
+  if (step.known !== 'end') {
+    const lane = step.failure && laneWords(context, step.failure).when
+    say('on_failure', t('studio.canvas.row.failure'), lane
+      ? t('studio.canvas.failure.steps', { count: step.failure!.steps.length, then: lane })
+      : value.on_failure === 'continue' ? t('studio.canvas.failure.continue') : value.on_failure === 'stop' ? t('studio.canvas.failure.stop') : t('studio.canvas.failure.nothing'))
+  }
+  if (step.known === 'parallel') say('at_once', t('studio.canvas.row.atOnce'), textOf(value.at_once))
+  say('key', t('studio.canvas.row.key'), value.key === undefined ? null : plain(context, value.key))
+  say('version', t('studio.canvas.row.version'), textOf(value.version))
+  if (isFields(value.output)) say('output', t('studio.canvas.row.output'), outputWords(context, step.known === 'each' || step.known === 'repeat', value.output))
+  if (value.message) say('message', t('studio.canvas.row.message'), templateWords(t, textOf(value.message), titles))
+  for (const field of FACT_FIELDS[step.known ?? ''] ?? []) said.add(field)
+  // For a file with mistakes too: a field without words is shown with its own name
+  for (const [field, given] of Object.entries(value)) if (!said.has(field)) rows.push({ label: field, text: plain(context, given) })
+  return rows
+}
+
+/** The fields that stand in the first sentence about a step already. */
+const FACT_FIELDS: Readonly<Record<string, readonly string[]>> = {
+  each: ['items', 'at_once', 'max'], repeat: ['until', 'max'], wait: ['for', 'until', 'event'], code: ['function', 'connection'], end: ['result', 'state'],
+}
+
+/** What the search looks at. */
+export const searchText = (context: Context, step: PictureStep): string =>
+  [step.id, step.title, kindWord(context.t, step), ...factsInWords(context, step).map(({ text }) => text)].join('\n').toLowerCase()
