@@ -5,11 +5,12 @@
  *   version, and what is typed while a save is on its way stays. The same for each kind of step, and the other way round.
  * - Leaving with changes asks first: by a link, by Back, by signing out, and when the tab closes. A closed tab loses nothing: the same
  *   person is offered the changes in this browser, nobody else is, and signing out deletes them.
+ * - Letters that arrive after the text: the numbers stay beside their lines, and a click is in the line that was clicked.
  * - A file that nobody can read stays a draft and is not saved. A save that fails keeps the text.
  * - Two people: changes of different files are put together, and those of the same place are refused without losing one.
  * - The keyboard, screen readers (axe) in both themes, a phone of 320 px; a viewer; a project that was deleted meanwhile.
  */
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { edit } from '@nexgile/agent-spec/edit'
 import type { PackageFiles } from '@nexgile/agent-spec/files'
 import { STEP_KINDS, type StepKind } from '@nexgile/agent-spec/schema'
@@ -31,6 +32,7 @@ test.afterEach(async ({ page, org }) => {
   await closeStudio(page.request, org)
 })
 
+const HEAD = 'agent-package.yaml'
 const leave = (page: Page) => page.locator('[data-settings-dialog="leave-code"]')
 
 /** Loads the page again although the browser asks. The answer is the kind of question. */
@@ -159,6 +161,34 @@ test('each kind of step: what is written in the text is in the picture, and what
     await expect(page.locator('.cm-activeLine'), kind).toContainText(`id: ${step}`)
     await expect(text(page, EVERYTHING), kind).toContainText(`From the picture, ${kind}`)
   }
+})
+
+test('letters that come later than the text: a click is still in the line that a person sees', async ({ page, org }) => {
+  // With other letters some of these lines need a second line on the page
+  const long = Array.from({ length: 12 }, (_, index) => `# ${'x'.repeat(118 + index)}\n`).join('')
+  const files = example('refund').map((file) => (file.path === HEAD ? { ...file, content: `${long}${file.content}` } : file))
+  const project = await makeProject(page.request, org, 'Refunds', files)
+  let come = () => {}
+  const areThere = new Promise<void>((resolve) => { come = resolve })
+  await page.route(/jetbrains-mono[^/]*\.woff2/, async (route) => {
+    await areThere
+    await route.continue()
+  })
+  // Until then every machine takes letters of another width
+  await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => document.documentElement.style.setProperty('--font-mono', '"JetBrains Mono", serif')))
+  await page.goto(codePath(org, project, HEAD), { waitUntil: 'commit' })
+  await expect(text(page, HEAD)).toBeVisible()
+  const named = text(page, HEAD).locator('.cm-line', { hasText: /^name:/ })
+  const top = async (one: Locator) => (await one.boundingBox())!.y
+  const before = await top(named)
+  come()
+  await expect.poll(() => top(named)).toBeGreaterThan(before + 100)
+  const line = files.find(({ path }) => path === HEAD)!.content.split('\n').findIndex((one) => one.startsWith('name:')) + 1
+  // Its number stands beside it, and the cursor goes there
+  const number = page.locator('.cm-lineNumbers .cm-gutterElement', { hasText: new RegExp(`^${line}$`) })
+  await expect.poll(async () => Math.abs(await top(named) - await top(number))).toBeLessThan(3)
+  await named.click()
+  await expect(page.locator('[data-code-place]')).toContainText(en('studio.code.place', { line, column: 1 }).split(',')[0]!)
 })
 
 test('leaving with changes asks first, and a closed tab loses nothing', async ({ page, org, addMember }) => {

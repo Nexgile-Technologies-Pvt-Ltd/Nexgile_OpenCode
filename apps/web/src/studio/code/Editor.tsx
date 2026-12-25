@@ -61,6 +61,20 @@ const theme = EditorView.theme({
   '.cm-searchMatch.cm-searchMatch-selected': { backgroundColor: 'var(--selection)' },
 })
 
+/** The two weights of the editor's letters (packages/ui's fonts.css). */
+const WEIGHTS = [400, 500]
+/** Says nothing. With another one the editor measures its lines again. */
+const measuring = new Compartment()
+/**
+ * Measures the lines once the letters of this text are there: with other letters a long line breaks elsewhere, and until the editor knows, a
+ * click lands in the wrong line. It waits by itself only for letters that were already on their way when it was made, which Safari's are not.
+ */
+async function measureWithLetters(editor: EditorView, text: string, isWanted: () => boolean): Promise<void> {
+  const { fontSize, fontFamily } = getComputedStyle(editor.contentDOM)
+  await Promise.allSettled(WEIGHTS.map((weight) => document.fonts.load(`${weight} ${fontSize} ${fontFamily}`, text)))
+  if (isWanted()) editor.dispatch({ effects: measuring.reconfigure(EditorView.theme({})) })
+}
+
 export interface EditorProps {
   path: string
   text: string
@@ -160,7 +174,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(prop
       EditorView.lineWrapping,
       lineNumbers(), foldGutter(), highlightActiveLineGutter(), highlightActiveLine(), highlightSpecialChars(), highlightSelectionMatches(),
       history(), drawSelection(), indentOnInput(), bracketMatching(), closeBrackets(), search({ top: true }),
-      languageOf(path), highlighting, editorFindings, editorPlaces(places), editorHints(() => now.current.hints), theme,
+      languageOf(path), highlighting, editorFindings, editorPlaces(places), editorHints(() => now.current.hints), theme, measuring.of([]),
       // The page looks in all files. With Caps Lock the editor would take the same keys for Ctrl+F.
       Prec.highest(EditorView.domEventHandlers({ keydown: isFindInFiles })),
       keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...searchKeymap, ...historyKeymap, ...foldKeymap]),
@@ -214,6 +228,13 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(prop
     const typed = editor.state.doc.toString()
     editor.dispatch({ ...(typed !== text && { changes: smallestChange(typed, text) }), effects: setPlaces.of(places), annotations: [fromOutside.of(true), Transaction.addToHistory.of(false)] })
   }, [path, text, places])
+
+  useEffect(() => {
+    let isShown = true
+    const editor = view.current!
+    void measureWithLetters(editor, editor.state.doc.toString(), () => isShown)
+    return () => { isShown = false }
+  }, [path])
 
   useEffect(() => {
     const editor = view.current!
