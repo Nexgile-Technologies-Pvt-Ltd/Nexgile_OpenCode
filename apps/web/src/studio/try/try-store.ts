@@ -85,6 +85,24 @@ export class TryStore {
     else if (this.running === null) this.start()
   }
 
+  /** All of a try that is over, as soon as it is here. Null: it is gone, or this person may not see it. */
+  readWhole(signal: AbortSignal): Promise<SeenTry | null> {
+    return new Promise((resolve) => {
+      const end = (seen: SeenTry | null) => {
+        leave()
+        stop()
+        resolve(seen)
+      }
+      const leave = this.subscribe(() => {
+        const { seen, error } = this.snapshot
+        if (error !== null && isForGood(error)) end(null)
+        else if (error === null && seen?.isWhole) end(seen)
+      })
+      const stop = this.start()
+      signal.addEventListener('abort', () => end(null), { once: true })
+    })
+  }
+
   private async ask(signal: AbortSignal): Promise<void> {
     const { client, params, now = Date.now, isHidden = () => document.visibilityState === 'hidden' } = this.deps
     let failures = 0

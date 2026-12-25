@@ -4,8 +4,8 @@
  *
  * - From the form to the result: each step as it comes, "go on now" for a wait of two days, an approval marked as a test, the cost, and a
  *   test case made of it.
- * - A question of the package, a no with its reason, and another start from a step with another input. Several letters at the
- *   same time.
+ * - A question of the package, a no with its reason, and another start from a step with another input. A test case of a try that began in the
+ *   middle. Several letters at the same time.
  * - Up to four models side by side. Stopped from the page. An input of 5 MB. A newer version while it runs.
  * - No Runtime, one that is too old or away, one that refuses; two people with one try; a viewer; another organisation.
  * - Somebody without a Runtime, in the test Runtime of ours: the real program, a scripted model and a made-up finance system.
@@ -237,6 +237,55 @@ test('a question, a no with its reason, and again from a step with another input
   await page.locator('[data-try-again]').click()
   await expect(field(page, 'letter')).toHaveValue(LETTER)
   await expect(page.getByRole('heading', { name: en('studio.try.start.again') })).toBeFocused()
+})
+
+test('a test case of a try that went on in the middle has the answers from before, and says so when they are gone', async ({ page, org, consoleGuard }) => {
+  const first = { id: 'is-it-right', title: 'Is the letter right?', kind: 'ask', to: 'role:finance-lead', question: 'Is the letter right?', form: [{ id: 'note', label: 'Note', kind: 'text', required: true, max_length: 200 }], deadline: '48h' }
+  const files = example('refund').map((file) => (file.path === 'workflows/refund.yaml' ? { ...file, content: file.content.replace('  - id: allowed\n', `  - ${JSON.stringify(first)}\n\n  - id: allowed\n`) } : file))
+  const project = await makeProject(page.request, org, 'Refund a customer', files)
+  const runtime = await TryRuntime.connect(page.request, org, 'Berlin')
+  const [before] = await startTry(page.request, org, project, runtime)
+  await runtime.take()
+  const question = { ...ASK, id: 'ask-0', title: first.title, about: { kind: 'question' as const, text: first.question, form: { type: 'object', properties: { note: { type: 'string', title: 'Note', maxLength: 200 } }, required: ['note'] }, details: {} } }
+  const asked = { key: 'is-it-right', kind: 'ask' as const, asks: [question] }
+  await runtime.tell(before!.id, { steps: [READ_LETTER, INVOICE, DECIDE, { ...asked, state: 'waiting' }] })
+  await page.goto(triesPath(org, project, { open: before!.id }))
+  await page.locator('[data-answer-field="note"] textarea').fill('Yes, the lamp is broken.')
+  await page.locator('[data-send-answer]').click()
+  const answered = { ...asked, state: 'done' as const, endedAt: '2026-12-25T10:00:02.700Z', asks: [{ ...question, state: 'answered' as const }], output: value({ note: 'Yes, the lamp is broken.' }) }
+  await runtime.hear(before!.id, 1, { steps: [answered, { key: 'allowed', kind: 'choose', state: 'failed', problem: { code: 'NO_NETWORK', message: 'No network.' } }] })
+  await runtime.end(before!.id, result({ state: 'failed', output: null, problem: { code: 'NO_NETWORK', message: 'No network.', step: 'allowed' } }))
+
+  const { tries: [second] } = await platformClient(page.request).call('studio.tries.start', {
+    params: { orgId: org.id, projectId: project.id },
+    body: { runtimeId: runtime.id, area: 'try-out', version: 1, start: { kind: 'workflow', id: 'refund' }, models: [null], from: { tryId: before!.id, step: 'allowed' } },
+  })
+  await runtime.take()
+  await runtime.tell(second!.id, { steps: [...[READ_LETTER, INVOICE, DECIDE, { ...answered, asks: [] }].map((step) => ({ ...step, tools: [], state: 'taken_over' as const })), { key: 'allowed', kind: 'choose', state: 'running' }, BOOK] })
+  await page.goto(triesPath(org, project, { open: second!.id }))
+  await page.locator('[data-say-yes]').click()
+  await runtime.hear(second!.id, 1, { steps: BOOKED })
+  await runtime.end(second!.id, result())
+  await expect(page.locator('[data-try-result="done"]')).toBeVisible()
+
+  const dialog = page.locator('[data-settings-dialog="studio-try-test"]')
+  const text = dialog.locator('[data-test-path] + pre')
+  await page.locator('[data-make-test]').click()
+  await expect(dialog.locator('[data-from-middle="whole"]')).toContainText('This try began at “Allowed or not”.')
+  await expect(text).toContainText('step: is-it-right')
+  for (const part of ['note: Yes, the lamp is broken.', 'step: book', 'result: booked']) await expect(text).toContainText(part)
+  await expectAccessible(page)
+  await shot(page, 'test-from-middle')
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+
+  // without the try before it, the page says what is missing
+  consoleGuard.allow(/the server responded with a status of 404/)
+  await page.route(`**/tries/${before!.id}*`, (route) => route.fulfill({ status: 404, json: { error: { code: 'not_found', message: 'It is not there.' } } }))
+  await page.locator('[data-make-test]').click()
+  await expect(dialog.locator('[data-from-middle="gone"]')).toContainText('the try before it is not there any more')
+  await expect(text).toContainText('step: book')
+  await expect(text).not.toContainText('is-it-right')
 })
 
 test('letters that are worked on at the same time: each with its own steps below it', async ({ page, org }) => {

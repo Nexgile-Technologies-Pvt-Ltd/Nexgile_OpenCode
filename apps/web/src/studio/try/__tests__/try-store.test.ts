@@ -157,3 +157,26 @@ test('a page that is left asks no more and takes no late answer; coming back goe
   await settled()
   expect([asked, now().seen!.try.state]).toEqual([[0, 3, 3], 'done'])
 })
+
+describe('all of a try at once', () => {
+  test('comes when the last part is here, also after a lost connection, and nothing is asked after it', async () => {
+    const { store, asked, go } = setUp([
+      look({ try: tried(DONE), steps: [placed(1, { key: 'read-letter' })], at: 4, more: true }), error(503), look({ try: tried(DONE), steps: [placed(2, { key: 'invoice' })], at: 9 }),
+    ])
+    const whole = store.readWhole(new AbortController().signal)
+    await settled()
+    await go()
+    expect((await whole)!.steps.map(({ key }) => key)).toEqual(['read-letter', 'invoice'])
+    await settled()
+    expect(asked).toEqual([0, 4, 4])
+  })
+  test('is null when nobody can read it any more, or nobody waits for it', async () => {
+    expect(await setUp([error(404, 'not_found')]).store.readWhole(new AbortController().signal)).toBeNull()
+    const stop = new AbortController()
+    const { store, signals } = setUp([])
+    const whole = store.readWhole(stop.signal)
+    stop.abort()
+    expect(await whole).toBeNull()
+    expect(signals[0]!.aborted).toBe(true)
+  })
+})

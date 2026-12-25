@@ -33,7 +33,9 @@ The address of a try can be sent to a colleague. Both see the same steps while t
 ### What it does not do
 
 - A question that needs a file cannot be answered in a try.
-- A try that went on from a step gives a test of the whole workflow, from its beginning.
+- A try that went on from a step gives a test of the whole workflow, from its beginning. So the test also has the answers and the actions of the tries
+  before it, as far as they were taken over. When such a try is deleted, the page says what is missing. An input that you changed for the step is not
+  in the test.
 - At most 2,000 steps and 64 MiB of one try are kept. The run goes on, and the page says that something is missing.
 - What a person answered to a try stands with the try for its 30 days, and not in the audit log: no real work hangs on it.
 - What the made-up systems do is as good as they are. A real system can say no where a made-up one says yes.
