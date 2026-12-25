@@ -27,7 +27,12 @@ const HOLDER_WORDS = new Set(['account', 'accounts', 'catalog', 'catalogue', 're
 /** Names of columns that say nothing about another table, although many tables have them. */
 const PLAIN_WORDS = new Set(['name', 'title', 'titel', 'bezeichnung', 'description', 'beschreibung', 'text', 'type', 'typ', 'art', 'kind', 'status', 'state', 'value', 'wert', 'amount', 'betrag', 'date', 'datum', 'email', 'mail', 'phone', 'telefon', 'position', 'pos', 'line', 'sort', 'order', 'seq', 'level', 'version', 'year', 'jahr', 'month', 'monat', 'day', 'tag', 'comment', 'note', 'bemerkung', 'quantity', 'qty', 'menge', 'price', 'preis', 'created', 'updated', 'changed', 'active', 'deleted', 'language', 'sprache', 'client', 'mandant', 'mandt', 'tenant'])
 /** The same row of the same table, one step up or back. */
-const SELF_WORDS = new Set(['parent', 'superior', 'manager', 'supervisor', 'boss', 'predecessor', 'previous', 'prev', 'original', 'orig', 'replaces', 'replaced', 'successor', 'root', 'vorgesetzter', 'vorgaenger', 'vorganger', 'nachfolger', 'uebergeordnet', 'ubergeordnet', 'eltern', 'ober', 'chef'])
+const SELF_WORDS = new Set(['parent', 'superior', 'manager', 'supervisor', 'boss', 'predecessor', 'previous', 'prev', 'original', 'orig', 'replaces', 'replaced', 'supersedes', 'superseded', 'successor', 'root', 'vorgesetzter', 'vorgaenger', 'vorganger', 'nachfolger', 'uebergeordnet', 'ubergeordnet', 'eltern', 'ober', 'chef'])
+
+/** What a person is to a thing. A column of this name holds a person, whatever the table of the people is called: `lead` of a team, `approver_id`. */
+const ROLES_OF_PEOPLE = new Set(['lead', 'leader', 'manager', 'supervisor', 'boss', 'chef', 'leiter', 'vorgesetzter', 'deputy', 'stellvertreter', 'approver', 'reviewer', 'assignee', 'author', 'creator', 'inspector', 'pruefer', 'prufer', 'bearbeiter', 'sachbearbeiter', 'betreuer'])
+/** One of the people who work here. In the singular it holds a person and counts none: `second_person`. */
+const ONE_PERSON = new Set(['person', 'employee', 'worker', 'clerk', 'agent', 'user', 'salesperson'])
 
 /** Behind a verb: who did it. `created_by`, `freigegeben von`. */
 const BY_WORDS = new Set(['by', 'von', 'durch'])
@@ -90,6 +95,8 @@ export function meaningsOf(word: string): readonly number[] {
   }
   return groups
 }
+/** The groups of the tables that a column with this last word can mean. A `lead` is one of the people who work here. */
+export const meaningsOfColumn = (word: string): readonly number[] => meaningsOf(ROLES_OF_PEOPLE.has(word) ? 'employee' : word)
 const sameMeaning = (left: string, right: string): boolean => meaningsOf(left).some((group) => meaningsOf(right).includes(group))
 
 /** `cust` for customer, `whs` for warehouse, `dept` for department: the same first letter, and its letters in the same order. */
@@ -108,7 +115,7 @@ export function isShortFor(short: string, long: string): boolean {
 const isInitials = (short: string, words: readonly string[]): boolean => words.length >= 2 && !/^(?:at|in|on|to|of|is|as|am|an|im|zu|up)$/.test(short) && short.length === words.length && [...short].every((letter, index) => words[index]![0] === letter)
 
 /** How the words of a column name another table, from the strongest to the weakest. */
-export const NAME_STRENGTHS = ['same', 'role', 'part', 'short', 'meaning', 'self', 'none'] as const
+export const NAME_STRENGTHS = ['same', 'role', 'part', 'short', 'meaning', 'person', 'self', 'none'] as const
 export type NameStrength = (typeof NAME_STRENGTHS)[number]
 export interface NameMatch {
   strength: NameStrength
@@ -180,14 +187,28 @@ export class Names {
     return subject.length > 1 && BY_WORDS.has(subject.at(-1)!)
   }
 
+  /** `lead`, `approver`: what a person is to a thing. In a table of the people themselves it is another one of them. */
+  saysRoleOfPeople(subject: readonly string[]): boolean {
+    return ROLES_OF_PEOPLE.has(subject.at(-1) ?? '')
+  }
+
+  /** True for a table of the people who work here: `staff`, `service_agents`. */
+  holdsPeople(table: readonly string[]): boolean {
+    return table.length <= 2 && sameMeaning(table.at(-1) ?? '', 'employee')
+  }
+
+  /** `second_person`: the last word is one person, and no word says that it counts or measures. */
+  saysOnePerson(subject: readonly string[]): boolean {
+    return ONE_PERSON.has(subject.at(-1) ?? '')
+  }
+
   /** How the subject of a column names a table. */
   match(subject: readonly string[], table: readonly string[], ownTable: boolean): NameMatch {
     if (subject.length === 0 || table.length === 0) return { strength: 'none' }
     const role = subject.slice(0, -table.length).join(' ')
     const withRole = (strength: NameStrength): NameMatch => (role === '' ? { strength } : { strength, role })
     if (ownTable) {
-      const up = subject.find((word) => SELF_WORDS.has(word))
-      if (up !== undefined) return { strength: 'self', role: subject.join(' ') }
+      if (subject.some((word) => SELF_WORDS.has(word)) || (this.saysRoleOfPeople(subject) && this.holdsPeople(table))) return { strength: 'self', role: subject.join(' ') }
       if (endsWith(subject, table, sameWord) && subject.length > table.length) return { strength: 'self', role }
       if (/^reports? to$/.test(subject.slice(0, 2).join(' '))) return { strength: 'self', role: subject.join(' ') }
       return { strength: 'none' }
@@ -197,12 +218,13 @@ export class Names {
     if (endsWith(table, subject, sameWord) || (startsWith(table, subject, sameWord) && table.slice(subject.length).every((word) => HOLDER_WORDS.has(word)))) return { strength: 'part' }
     const last = subject.at(-1)!
     // created_by, approved_by: a person did it, and the last word of the table says that it holds people who work here
-    if (BY_WORDS.has(last) && subject.length > 1) return sameMeaning(table.at(-1)!, 'employee') && table.length <= 2 ? { strength: 'meaning', role: subject.join(' ') } : { strength: 'none' }
+    if (BY_WORDS.has(last) && subject.length > 1) return this.holdsPeople(table) ? { strength: 'meaning', role: subject.join(' ') } : { strength: 'none' }
     const short: Compare = (left, right) => sameWord(left, right) || isShortFor(left, right)
     if (endsWith(subject, table, short)) return withRole('short')
     if (isInitials(last, table)) return { strength: 'short', ...(subject.length > 1 ? { role: subject.slice(0, -1).join(' ') } : {}) }
     if (endsWith(table, subject, short)) return { strength: 'short' }
     // The last word of the table says what it is: `order line` is a line, so `line` and `position` can name it, and `order` cannot
+    if (this.saysRoleOfPeople(subject) && this.holdsPeople(table)) return { strength: 'person', role: subject.join(' ') }
     if (sameMeaning(last, table.at(-1)!) && (table.length === 1 || subject.length > 1)) return { strength: 'meaning', ...(subject.length > 1 ? { role: subject.slice(0, -1).join(' ') } : {}) }
     return { strength: 'none' }
   }

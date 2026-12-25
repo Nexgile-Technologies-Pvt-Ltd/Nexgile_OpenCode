@@ -94,12 +94,18 @@ const { map } = await placeDrafts(before, reader, drafts, { kind: 'program', nam
 | --- | --- | --- |
 | a foreign key | the database holds it | `method: key`, nothing open |
 | names, then values | `customer_no`, `billing_customer_id`, `cust_id`, `kunden_nr`, the same key in two tables, a comment that names the table. At least half of the values have to be there when the name says it clearly, and 80 in 100 when it does not | `method: match` with the share, and a guess with its reason |
+| what a person is to a thing | `lead`, `approver_id`, `second_person`, when another table holds the people who work here: `employees`, `agents`. 80 in 100 values have to be there. In the table of the people it is another one of them | the same |
+| the end of the name | `by_login`, when one other table has the key `login`. When the words before name a table, as in `project_slug`, it is the key of that one. 80 in 100 values have to be there | the same |
+| the lines of a thing | an order number and a plain `pos`, when they are together the key of the order lines. The same goes for `line`, `seq` and `version`. When several tables have this key, a page of a version belongs to the versions, and a part of a scan to the scan | the same |
 | values alone | texts and UUIDs whose values are all keys of one other table: ten of them, or three that cannot be there by accident, such as `WH-01` or an address | the same, with a high risk |
 | the links before | two columns that point at the same two tables as the key of a third one: a count of a product in a warehouse belongs to its stock level. At least 95 in 100 pairs have to be there | the same |
 | a part of a key | the tax number in the key of a price list, when one other table has a column of that name and nearly every row there has its own | the same; with `many: both` and a question when a number stands there twice |
+| a number that one more table points to | `vat`, once the price list points to `vat_number` of the suppliers. The same evidence as for values alone | the same |
 | a model | what is left; its answer is looked up in the description and compared in the data like every other guess | `method: model` with its name and the version of the instructions |
 
 Keys of several columns come together. A column that means two things (`partner_id` beside `partner_type`) gives one link for each meaning, with `when`, if a comment or the values say which; otherwise it is a question. When two tables fit equally well, it is a question too, and so is a column with whole numbers whose name does not say that they are numbers of something: `order` can be the number of an order or only count the rows. A name whose values are not there is dropped.
+
+**What stays out on purpose.** Whole numbers whose name says nothing give no link, however well they fit: the six codes 10, 20, … 60 of an old list of reasons stand in 7 of the 17 whole-number keys of our test company, and only one of these is meant. And where the account sees no rows, a weak name such as `moved_by` is not enough.
 
 PostgreSQL can hide single rows from an account. Then the draft of that table says so, because what was counted is only about the rows that the account sees. SQL Server does not tell a reader about such rules.
 
@@ -116,7 +122,7 @@ Drafts from both databases are the same for the same tables. `bun run test:sqlse
 **How good it is**, without a model:
 
 - On the made-up company Stockly (22 tables and views, `infra/dev/fake-business/stockly.ts`), whose right links another person wrote down before: all 16 links with a foreign key and 13 of 14 without one, and no wrong draft. The one that is missing begins at a table whose rows the account does not see; an account that sees everything finds all 30. This is after a first run that had found 9 of the 14 with 1 wrong link, so the second number is not one of a database that nobody had looked at. `stockly.integration.ts` holds it.
-- On platform-api's own schema (438 tables, all 1,371 foreign keys taken away, made-up rows): 1,341 links were found again (97.8 %) in less than 20 seconds.
+- On platform-api's own schema (459 tables on 25 December 2026, all 1,428 foreign keys taken away, made-up rows): 1,364 links were found again (95.5 %) in less than 20 seconds. Two were wrong, and one more is right and was never declared.
 
 How our drafts compare with an open library and with a coding agent, on a company with 40 tables, a service and two procedures, is measured with one command: [Compare ways to draft the business map](compare-drafts.md).
 

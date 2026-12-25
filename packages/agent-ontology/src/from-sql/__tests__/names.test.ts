@@ -62,6 +62,10 @@ describe('how a column names a table', () => {
     ['article_no', 'stk_products', 'meaning'],
     ['created_by', 'stk_users', 'meaning'],
     ['created_by', 'stk_customers', 'none'],
+    ['created_by', 'stk_saved_report_users', 'none'],
+    ['team_lead', 'stk_users', 'person'],
+    ['approver_id', 'stk_users', 'person'],
+    ['approver_id', 'stk_customers', 'none'],
     // An order is not the item of an order, and the time at which something starts is no token of an API
     ['order_id', 'stk_order_items', 'none'],
     ['starts_at', 'stk_users', 'none'],
@@ -78,6 +82,8 @@ describe('how a column names a table', () => {
     expect(strength('replaces_order_id', 'stk_sales_orders', true)).toBe('self')
     expect(strength('category_id', 'stk_categories', true)).toBe('none')
     expect(strength('customer_id', 'stk_categories', true)).toBe('none')
+    expect(strength('approver_id', 'stk_users', true)).toBe('self')
+    expect(strength('approver_id', 'stk_categories', true)).toBe('none')
   })
 
   test('a prefix counts only when most tables have it', () => {

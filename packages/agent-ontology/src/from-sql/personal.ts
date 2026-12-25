@@ -11,7 +11,7 @@ import { wordsOf } from './names.ts'
 const ALWAYS = new Set([
   'email', 'mail', 'phone', 'telephone', 'telefon', 'mobile', 'handy', 'fax', 'firstname', 'lastname', 'surname', 'forename', 'vorname', 'nachname', 'familienname', 'geburtstag', 'geburtsdatum', 'birthday', 'birthdate', 'birth', 'dob', 'gender', 'sex', 'geschlecht',
   'salary', 'wage', 'gehalt', 'lohn', 'iban', 'bic', 'ssn', 'passport', 'reisepass', 'ausweis', 'religion', 'konfession', 'nationality', 'staatsangehoerigkeit', 'staatsangehorigkeit', 'marital', 'familienstand', 'disability', 'behinderung', 'diagnosis', 'diagnose', 'illness', 'krankheit',
-  'password', 'passwort', 'passwd', 'pwd', 'secret', 'token', 'pin', 'signature', 'unterschrift', 'fingerprint', 'latitude', 'longitude', 'ip', 'username', 'login', 'nickname', 'photo', 'foto', 'street', 'strasse', 'str', 'hausnummer', 'zip', 'postcode', 'postal', 'plz', 'address', 'adresse', 'anschrift', 'creditcard', 'kreditkarte', 'kontonummer', 'steuernummer', 'taxid', 'sozialversicherungsnummer',
+  'password', 'passwort', 'passwd', 'pwd', 'secret', 'token', 'pin', 'signature', 'unterschrift', 'fingerprint', 'latitude', 'longitude', 'ip', 'username', 'login', 'logon', 'benutzername', 'anmeldename', 'nickname', 'photo', 'foto', 'street', 'strasse', 'str', 'hausnummer', 'zip', 'postcode', 'postal', 'plz', 'address', 'adresse', 'anschrift', 'creditcard', 'kreditkarte', 'kontonummer', 'steuernummer', 'taxid', 'sozialversicherungsnummer',
 ])
 /** Two words together. */
 const PAIRS: readonly (readonly [string, string])[] = [['first', 'name'], ['last', 'name'], ['full', 'name'], ['family', 'name'], ['middle', 'name'], ['maiden', 'name'], ['given', 'name'], ['user', 'name'], ['contact', 'name'], ['contact', 'person'], ['date', 'birth'], ['birth', 'date'], ['card', 'number'], ['tax', 'id'], ['tax', 'number'], ['bank', 'account'], ['account', 'holder'], ['house', 'number'], ['national', 'id'], ['social', 'security'], ['license', 'plate'], ['device', 'id']]
@@ -33,6 +33,9 @@ export function looksPersonal(table: Pick<TableDescription, 'name'>, column: Pic
   if (wordsOf(table.name).some((word) => PEOPLE.has(word)) && words.some((word) => IN_A_TABLE_OF_PEOPLE.has(word))) return true
   return column.comment !== undefined && /\b(?:e-?mail|phone number|telephone|first name|last name|full name|date of birth|home address|personal data|gdpr|dsgvo|personenbezogen\w*|vorname|nachname|geburtsdatum|privatadresse|gehalt|salary)\b/i.test(column.comment)
 }
+
+/** The name with which somebody signs in. It is about a person, and a company gives it like a number: other tables write it down to say who it was. */
+export const isLogin = (column: Pick<ColumnDescription, 'name'>): boolean => /^(?:login|username|loginname|logon|benutzername|anmeldename)$/.test(wordsOf(column.name).join(''))
 
 /** True when the reader may read different values of this column, provided that the area allows examples at all. */
 export function mayGiveExamples(table: Pick<TableDescription, 'name'>, column: ColumnDescription): boolean {

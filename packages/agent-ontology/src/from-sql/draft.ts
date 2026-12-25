@@ -12,7 +12,7 @@ import { mergeDrafts, type Find, type MergeReport } from '../entry/merge.ts'
 import { textDigest } from '../entry/canonical.ts'
 import { placeOf, tableIndex, tableKey, type ColumnDescription, type DatabaseReader, type KeyAnswer, type Matches, type NotRead, type SearchAnswer, type TableDescription, type TableName } from './describe.ts'
 import { mayGiveExamples } from './personal.ts'
-import { decideLinks, keyLinks, keyPartGuesses, keyQuestions, countedGuess, guessesFromSearch, togetherGuesses, linkName, linkQuestions, rootGuesses, valueQuestions, type Answered, type DecidedLinks, type LinkGuess, type OpenQuestion, type TableLink } from './links.ts'
+import { decideLinks, keyLinks, keyPartGuesses, keyQuestions, countedGuess, sameNumberGuesses, guessesFromSearch, togetherGuesses, linkName, linkQuestions, rootGuesses, valueQuestions, type Answered, type DecidedLinks, type LinkGuess, type OpenQuestion, type TableLink } from './links.ts'
 import { NOTHING_THROWN, PROMPT_VERSION, checkAnswer, jsonIn, modelParts, type DraftModel, type ModelPart, type ThrownAway } from './model.ts'
 import { Names } from './names.ts'
 import { declaredKey, isNamedLikeCopy, linkFind, linkedColumns, noObject, objectDraft, unreadWithTies, type FoundKey, type NoObject, type TableMeaning } from './objects.ts'
@@ -159,12 +159,17 @@ export async function draftFromDatabase(options: DraftOptions): Promise<Database
 
   // What only the links themselves show: two tables that belong to the same things, and the number of a thing under a name that is no key
   const known = () => [...declared.links, ...decided.links]
-  const parts = keyPartGuesses(tables, known()).map((one) => ({ ...one, name: JSON.stringify([tableKey(one.question), one.question.columns]) }))
-  await eachOnce(parts.filter((one) => !(one.name in progress.keys)), atOnce, async (one) => { progress.keys[one.name] = await reader.isKey(one.question) }, async () => { await save() })
-  const counted = parts.flatMap((one) => { const found = countedGuess(one.guess, progress.keys[one.name]!); return found ? [found] : [] })
-  const byLinks = decideLinks(tables, known(), await compare([...togetherGuesses(tables, known()), ...counted.map((one) => one.guess)]))
-  const doubts = counted.flatMap(({ guess, question }) => (question && byLinks.links.some((link) => linkName(link) === linkName(guess)) ? [question] : []))
-  decided = { links: [...decided.links, ...byLinks.links], questions: [...decided.questions, ...byLinks.questions, ...doubts], dropped: [...decided.dropped, ...byLinks.dropped] }
+  const countAndCompare = async (guesses: readonly LinkGuess[], toCount: ReturnType<typeof keyPartGuesses>) => {
+    const parts = toCount.map((one) => ({ ...one, name: JSON.stringify([tableKey(one.question), one.question.columns]) }))
+    const open = new Map(parts.filter((one) => !(one.name in progress.keys)).map((one) => [one.name, one.question]))
+    await eachOnce([...open], atOnce, async ([name, question]) => { progress.keys[name] = await reader.isKey(question) }, async () => { await save() })
+    const counted = parts.flatMap((one) => { const found = countedGuess(one.guess, progress.keys[one.name]!); return found ? [found] : [] })
+    const byLinks = decideLinks(tables, known(), await compare([...guesses, ...counted.map((one) => one.guess)]))
+    const doubts = counted.flatMap(({ guess, question }) => (question && byLinks.links.some((link) => linkName(link) === linkName(guess)) ? [question] : []))
+    decided = { links: [...decided.links, ...byLinks.links], questions: [...decided.questions, ...byLinks.questions, ...doubts], dropped: [...decided.dropped, ...byLinks.dropped] }
+  }
+  await countAndCompare(togetherGuesses(tables, known()), keyPartGuesses(tables, known()))
+  await countAndCompare([], sameNumberGuesses(tables, known()))
 
   // 4. The model, for what is left
   const meanings: DatabaseDrafts['meanings'] = new Map()

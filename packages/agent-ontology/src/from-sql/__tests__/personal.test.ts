@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { ColumnKind } from '../index.ts'
 import { looksPersonal, mayGiveExamples } from '../index.ts'
+import { isLogin } from '../personal.ts'
 
 const column = (name: string, more: { kind?: ColumnKind; maxLength?: number; comment?: string } = {}) => ({ name, kind: 'text' as ColumnKind, type: 'text', nullable: true, ...more })
 
@@ -15,6 +16,11 @@ describe('what looks personal', () => {
     expect(looksPersonal({ name: 'x' }, column('c17', { comment: 'Privatadresse des Fahrers' }))).toBe(true)
     expect(looksPersonal({ name: 'x' }, column('c17', { comment: 'The address of the machine in the network' }))).toBe(false)
   })
+})
+
+test('a login is about a person, and it is a number that a company gave', () => {
+  for (const name of ['login', 'LOGIN_NAME', 'user_name', 'userName', 'logon', 'Benutzername', 'Anmeldename']) expect({ name, login: isLogin({ name }), personal: looksPersonal({ name: 'x' }, column(name)) }).toEqual({ name, login: true, personal: true })
+  for (const name of ['email', 'last_login', 'login_count', 'last_name', 'name']) expect({ name, login: isLogin({ name }) }).toEqual({ name, login: false })
 })
 
 describe('what may give example values', () => {

@@ -67,7 +67,9 @@ None of them cost money. No single guess of the minutes decides the order: with 
 - Our drafts take away more than half of the work. Of the 261 minutes that stay, 168 are the rules in the two procedures, which nothing can read without a model.
 - The library reads what the database declares, and little more. It leaves out keys of more than one column, the keys of the things of the service, and every read, action and rule.
 - With its look at the values the library finds one link more and 17 wrong ones more. It finds more and costs more work.
-- Only one thing was better in the library: it names a table that the account may not read, because the catalogue shows it. This and the other gaps of our drafts are in #1466.
+- Only one thing was better in the library: it names a table that the account may not read, because the catalogue shows it. Our drafts do this too since #1466.
+
+**What changed since.** On the same day #1466 closed most of the gaps that these runs had shown: a table that the account may not read is drafted from the catalogue, a table is a copy only when it looks like its original, the things of the service are linked, and columns such as `lead` and `by_login` find their table. The same command now gives **229 minutes**: 43 objects found and 1 incomplete, 63 links found and 2 missing, and none wrong. This is no fair measurement any more, because these changes were made by people who had seen what was missing. It says that the known gaps are closed, and not how another company would fare. Only a new company can say that.
 
 **What is not measured yet:** a coding agent, and our own way with a model. Both need the key of a model vendor, and are on the list in #1445. When a coding agent needs fewer minutes than our way with the same model, this result is out of date.
 

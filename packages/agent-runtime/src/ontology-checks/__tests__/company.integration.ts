@@ -2,8 +2,10 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { SQL } from 'bun'
 import { rightMap, type End } from '@nexgile/agent-ontology/bench'
+import { draftFromDatabase } from '@nexgile/agent-ontology/from-sql'
 import { createTestDatabase, type TestDatabase } from '@nexgile/db/src/testing.ts'
 import { STOCKLY_LINKS, STOCKLY_OBJECTS, stocklyUrl } from '../../../../../infra/dev/fake-business/stockly.ts'
+import { openPostgres } from '../../sql-reader/index.ts'
 import { installCompany } from './company.ts'
 
 let database: TestDatabase
@@ -64,3 +66,18 @@ test('the account of an agent may read all of it but the pay, and change nothing
     expect(await reader.unsafe('delete from service.requests').catch((error: Error) => error.message)).toContain('permission denied')
   } finally { await reader.close() }
 })
+
+test('the drafts from the database hold every right link but two, and no wrong one', async () => {
+  const opened = openPostgres({ url: stocklyUrl(database.url, 'reader', true), name: 'company' })
+  try {
+    const drafts = await draftFromDatabase({ reader: opened.reader, tables: await opened.reader.list() })
+    const plain = ({ at, columns }: End) => `${at.replaceAll('"', '')} (${[...columns].sort().join(', ')})`
+    const nameOf = ({ from, to }: { from: End; to: End }) => `${plain(from)} → ${plain(to)}`
+    const found = drafts.links.map(({ from, to }) => nameOf({ from: { at: `${from.schema}.${from.name}`, columns: from.columns }, to: { at: `${to.schema}.${to.name}`, columns: to.columns } }))
+    const wanted = right.links.filter(({ from, to }) => inDatabase(from.at) && inDatabase(to.at))
+    // The account sees no row of the moves. And six whole numbers stand in many tables, so nothing says that these old codes are the reasons of today
+    expect(wanted.filter((link) => ![link, ...(link.or ? [{ from: link.from, to: link.or }] : [])].some((one) => found.includes(nameOf(one)))).map(nameOf)).toEqual(['public.stock_moves (moved_by) → public.staff (email)', 'service.RETGRUND_ALT (NEU) → service.reasons (code)'])
+    const good = new Set([...wanted, ...wanted.flatMap(({ from, or }) => (or ? [{ from, to: or }] : [])), ...right.also.links].map(nameOf))
+    expect(found.filter((name) => !good.has(name))).toEqual([])
+  } finally { await opened.close() }
+}, 60_000)
