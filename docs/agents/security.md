@@ -40,6 +40,7 @@ Before you say yes to a package, look at its limits and ask one question: **coul
 | An agent answers somebody with data that this person may not see, because the agent may see it (R3) | Let the agent work [with the account of the person](person-access.md), or do not give it such data |
 | A value that is allowed does harm in the other system, such as a formula in the cell of a table (R5) | Protect the other system as you would against a person who types |
 | When you take your access back here, the business system may still have its own note that you agreed (R7) | End it on the page of that system too |
+| Somebody changes a page of your handbook, and its owner approves the new version without reading what is new. Or a person reads an answer that comes from a page that nobody has approved (O7) | Give each page an owner who knows the subject. The page of the run in the Console names the sources of an answer, and says of each whether somebody has approved it |
 
 ### Limits and people
 
@@ -51,8 +52,11 @@ Before you say yes to a package, look at its limits and ask one question: **coul
 | Somebody is tired after 300 requests and says yes to all (L6) | Ask people only where their answer matters. Watch how many requests a person gets in a day |
 | Something changes in the moment between the last look and the booking (L7) | Where it matters, use a business system that takes a version with the change and refuses an old one |
 | The same invoice in two ways of writing, such as `r-1` and `R-1`, is taken for two (L8) | Use a number that your system gives, and not one that people type |
+| Somebody orders one cent for the invoice of somebody else, or very many small amounts in one day. Then the right refund is refused, because this invoice has its refund already, or because the limit of the day is used up (L9) | Let the action take the amount from your own system and not from a letter. An operator can [take the small one back](gateway.md#taking-an-action-back), when the package has a way back for it. Then a person says yes to the right one |
 | A new version gives an action another name. For the Runtime it is a new action then: what was paid under the old name can be paid again, and its limits begin anew (P4) | The comparison of the versions says it, under what lets the package do more. Leave the `id` as it is, and change only the title |
 | A person approves a new version of a package without reading it (P4) | Read the comparison of the two versions. It shows what became riskier. A changed instruction has to be read by a person |
+| Somebody signs a version on the command line, and no second person has seen it (P4) | Give the key that signs to a key service or a build server that asks for two people. Or make releases only in Studio, and trust only its key |
+| A document tells the assistant of Studio to raise a limit, and somebody takes the draft without reading it (P9) | Read what a draft changes before you take it. The comparison says before the release what became riskier |
 
 ### Accesses, keys and data
 
@@ -79,6 +83,8 @@ Before you say yes to a package, look at its limits and ask one question: **coul
 | **An administrator of the database can make the Runtime act.** Somebody who may write into its tables can write that an approval was given, or give somebody a role. The check of the [record](record.md) finds a yes that nobody said, but only afterwards. It does not find a role that was given in this way, nor what is changed in the record itself within the hour before the next signed list (Z1) | Give nobody a login that may write, as a rule. Copy the signed lists to a place where the administrators of the database cannot write (`record.copies`) |
 | An administrator of the server can do everything that the Runtime may do (Z2) | Give the Runtime an account of its own at each business system, with as few rights as possible |
 | Somebody uses the computer of a colleague who is signed in, or breaks into your sign-in service (W3, Z3) | A second factor at the sign-in service. The record knows the account and not the hand at the keyboard |
+| Somebody sends an email that looks like one of ours, with a link to a copy of your sign-in page (W5) | Our emails say only that something waits. They never have an amount, the name of a person or a button that decides. Open the Console with a bookmark, and use a second factor that works only at the right address, such as a passkey |
+| Whoever sets the clock of the database moves the day to which a limit counts (Z2) | Take the time of the database service, and let nobody set it by hand |
 | Somebody deletes the personal data of a case to hide something (Z4) | That it was deleted, by whom and why, stays in the record. Look at these entries |
 | All areas share one program and one database. A serious mistake in the program opens all of them (R4) | Two companies, or two parts of one that must not know of each other, get two Runtimes |
 | A library that the Runtime uses has bad code that nobody knows yet. It could reach everything that the Runtime reaches (C1, C2) | Let the network of the Runtime reach only its database, its business systems, its models, its mail server and its sign-in service. Then the bad code has nowhere to send things, and your firewall tells you that it tried |
@@ -91,16 +97,17 @@ Before you say yes to a package, look at its limits and ask one question: **coul
 | A business system stands still, and the work that needs it waits (D2) | Nothing is lost, it goes on afterwards. Decide who does urgent cases by hand |
 | Many very large answers at the same moment fill the memory (D1) | Give the program a limit of memory, and let it start anew by itself. Its runs go on where they were |
 | You press stop, and one action is at the business system already. It comes to its end there (D4) | Look into the record of the run: it says what was done. [Take it back](gateway.md#taking-an-action-back) there if you must |
+| An old backup is brought back. Then an access key that you took back opens again, a stop is gone, and somebody has a role that they lost. When the object store came back with it, the Runtime does not notice by itself (D5) | Go through [what else is older](restore.md#what-else-is-older-now) before you open an area. Let two people bring a backup back |
 
 ### Your own functions, and agents of other kits
 
 | What can still happen | What you can do |
 | --- | --- |
-| Whoever takes the key of an [action worker](workers.md) from its machine can answer in its place, gets the input and the secrets of the calls that they take, and can fill the memory of the Runtime (P5) | One key and one process for each group of functions, with an end date. Take the key back when a machine is lost |
+| Whoever takes the key of an [action worker](workers.md) from its machine can answer in its place, and gets the input and the secrets of the calls that they take (P5) | One key and one process for each group of functions, with an end date. Take the key back when a machine is lost |
 | An [agent of another kit](open-door.md) does something without the Runtime, because it has a password of the business system too (C3) | Give it no such password. The Runtime holds what the agent does through the door, and never what it does beside it |
 | Such an agent reads a hidden order, and nothing marks it as a text from outside (C3) | Small limits and approvals, as for every agent. Test it with its own kit |
-| Its program begins a new case with each call, and thousands of them (C3) | Let the program name the case. The limits of a day hold also without that |
-| An administrator who may also approve makes a second key for such an agent, and says yes to what they asked for with it (C3) | Do not give both roles to one person |
+| Its program begins a new case with each call, up to 300 in a minute (C3) | Let the program name the case. The limits of a day hold also without that, and the [settings](open-door.md#too-many-requests) can allow fewer requests |
+| Two administrators help each other: one makes a key for such an agent and asks with it, the other one says yes (C3) | Do not give the role of an administrator and that of an approver to one person |
 
 ## Before the first real case
 

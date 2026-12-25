@@ -1,6 +1,6 @@
 # Threat model: Studio, the Runtime and the packages between them
 
-Status: draft. It has not been read by a second person yet ([Questions of readers](#questions-of-readers)). What an outside firm tests is in rows 23 to 25 of [its scope](pentest-scope.md#targets)
+Status: read by a second developer of the team on 25 December 2026 ([Questions of readers](#questions-of-readers)). Nobody outside the team has read it yet. What an outside firm tests is in rows 23 to 25 of [its scope](pentest-scope.md#targets)
 Written by: dev209, SHP-4 (#1440)
 Last changed: 2026-12-25
 
@@ -146,6 +146,14 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 - **Left:** The budget is for one step. Who can start many cases costs the company that many budgets, up to the limits of the triggers. A start without `limit` has none.
 - **Owner:** RTM-4, RTM-7
 
+#### O7. A document on which agents decide is changed
+
+- **Who:** A2, A4
+- **Holds it back:** For a decision an agent gets only pages that their owner has approved, in exactly the approved version. From the moment on in which anybody sees a new version, the page is not used until its owner has read it, and the owner gets an email. Right before an action the gateway asks for the version once more. What was read only for an explanation, or never held to an approved page, waits for a person.
+- **Tested by:** [pages](../../packages/agent-runtime/src/knowledge/__tests__/pages.integration.ts) "a new version is not used from the moment on in which anybody sees it, also when they only asked for an explanation"; [lock](../../packages/agent-runtime/src/knowledge/__tests__/lock.integration.ts) "is not done when the page has a new version that nobody has seen yet, and from then on no search uses the page"; [lock](../../packages/agent-runtime/src/knowledge/__tests__/lock.integration.ts) "is not done after the yes, when the page has changed since the person looked"; [desk](../../packages/agent-runtime/src/knowledge/__tests__/desk.integration.ts) "only the version that the person has read: another one that came meanwhile is not approved"
+- **Left:** An owner who approves a page without reading what is new in it. An answer that a person only reads can come from a page that nobody has approved. The page of the run in the Console says so. Whoever runs the document system can give a changed text the version of before (O2).
+- **Owner:** KDL-5
+
 ### Limits and approvals
 
 #### L1. More than the limit, in many small parts or at the same moment
@@ -167,7 +175,7 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 #### L3. An approval for one thing is used for another
 
 - **Who:** A1, A2
-- **Holds it back:** An approval is bound to the digest of the action, its input, the release, the case, the amount and what was seen. It works once.
+- **Holds it back:** An approval is bound to the digest of the action, its input, the release, the case, the amount and what was seen. It works once, also when two steps of the run wait for it with exactly the same request.
 - **Tested by:** [gateway](../../packages/agent-runtime/src/gateway/__tests__/gateway.integration.ts) "a yes is for one action: it does not book a second one"; [gateway](../../packages/agent-runtime/src/gateway/__tests__/gateway.integration.ts) "another input after the yes: refused with this approval, and it asks for a new one without it"; [approvals](../../packages/agent-runtime/src/people/__tests__/approvals.integration.ts) "two workers that use it for different actions at the same moment: exactly one gets it"; [attack](../../packages/agent-runtime/security/limits.integration.ts) "L3 the yes for one payment is used for another amount, another invoice, another run and a second time"
 - **Left:** Nothing that we know.
 - **Owner:** GTW-1, GTW-4
@@ -211,6 +219,14 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 - **Tested by:** [attempts](../../packages/agent-runtime/src/gateway/__tests__/attempts.integration.ts) "twenty times from two workers and ten runs: one call, one amount, one result for all"; [resolve](../../packages/agent-runtime/src/ledger/__tests__/resolve.integration.ts) "it never shows: unknown and not failed, because a freed key could book a second time"; [deletion](../../packages/agent-runtime/src/record/__tests__/deletion.integration.ts) "takes the action of a forgotten case as done: the same key is never sent again"; [attack](../../packages/agent-runtime/security/limits.integration.ts) "L8 ten letters about one invoice: it is paid once"; [attack](../../packages/agent-runtime/security/limits.integration.ts) "L8 the same invoice in another spelling is the same work: it is not paid a second time"; [attack](../../packages/agent-runtime/security/limits.integration.ts) "L8 the undo of a payment gives nothing back to the limit, and a second undo does nothing"
 - **Left:** `r-1` beside `R-1`, and signs that only look alike: whether they are one invoice, only the system of the customer knows, and a package cannot say yet how a number has to look. A package whose key does not fit the work, such as the day in place of the invoice. The check of a package asks for a key and cannot know whether it is the right one.
 - **Owner:** GTW-3, GTW-8
+
+#### L9. Small amounts use up what the right work needs
+
+- **Who:** A1, A2
+- **Holds it back:** Nothing is paid that a limit does not allow, and nobody can pay the rest by asking again. What stands in the way can be taken away: an operator takes the wrong payment back, and then the right one is done after the yes of a person.
+- **Tested by:** [attack](../../packages/agent-runtime/security/limits.integration.ts) "L9 a letter orders a cent for the invoice of somebody else: the right refund is refused, until an operator takes the cent back and a person says yes"
+- **Left:** Until somebody notices, the right refund is refused with `key_reused`, and a payment that is `final` cannot be taken back. Many small orders can use up the limit of a day, and everything after them is refused until the next one. An action whose amount comes from the business system, and not from a letter, does not have the first of the two.
+- **Owner:** GTW-1, GTW-3
 
 ### Rights and areas
 
@@ -299,9 +315,9 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 #### P4. A dangerous change that nobody notices
 
 - **Who:** A5
-- **Holds it back:** The comparison of two versions says every change in a sentence, what is riskier first. A version is never installed twice with other files. A release needs a test report for exactly these files and a second person who wrote none of the changes and has signed in within the last 15 minutes. A change after their yes ends it. Then an operator activates it in the Runtime.
+- **Holds it back:** The comparison of two versions says every change in a sentence, what is riskier first. A version is never installed twice with other files. A release needs a test report for exactly these files. One that is made in Studio also needs a second person who wrote none of the changes and has signed in within the last 15 minutes, and a change after their yes ends it. Then an operator activates it in the Runtime.
 - **Tested by:** [differences](../../packages/agent-spec/src/changes/__tests__/table.test.ts) "a field that somebody adds to the format is missed here, wherever it stands"; [releases](../../packages/agent-runtime/src/releases/__tests__/releases.integration.ts) "the same version with other files is refused, and the first one stays"; [verify](../../packages/agent-spec/src/release/__tests__/verify.test.ts) "is needed, except where the caller says that it is not"; [review](../../apps/platform-api/src/studio/releases/__tests__/review.integration.ts) "by their role, with a second role, as the Owner, or with a token"; [review](../../apps/platform-api/src/studio/releases/__tests__/review.integration.ts) "makes it invalid: it is not approved, not signed, and the next request takes its place"; [attack](../../packages/agent-runtime/security/packages.integration.ts) "P4 the same version with other files is refused, and each way to make a package dangerous is shown and never called harmless"; [attack](../../packages/agent-runtime/security/packages.integration.ts) "P4 a new version only gives an action another name: an invoice is paid a second time and a stop does not hold, so the comparison asks a person to look"; [differences](../../packages/agent-spec/src/changes/__tests__/describe.test.ts) "an action, an agent and a workflow with another name are new ones for the Runtime, in both directions; nothing else is"
-- **Left:** A person who says yes without reading. A change of an instruction is shown as a text with its differences, and no code can say whether it is riskier. An operator can activate an older release with a known mistake: that is what stepping back is for, and the record has it. An action that has another name in a new version is another action for the Runtime: it can do again what was done under the old name. The comparison says so, and nothing else holds it back.
+- **Left:** A person who says yes without reading. Who signs on the [command line](../agents/command-line.md#keys) needs no second person: there the key is the yes, and the Runtime cannot see that nobody else has looked. A change of an instruction is shown as a text with its differences, and no code can say whether it is riskier. An operator can activate an older release with a known mistake: that is what stepping back is for, and the record has it. An action that has another name in a new version is another action for the Runtime: it can do again what was done under the old name. The comparison says so, and nothing else holds it back.
 - **Owner:** PKG-6, STU-7, STU-8, EVL-3
 
 #### P5. Somebody answers in place of the customer's own functions
@@ -335,6 +351,14 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 - **Tested by:** [ours](../../apps/platform-api/src/studio/runtimes/__tests__/ours.integration.ts) "gets, reads or changes a try there: not the Runtime of another customer, nor another one of ours, nor one that is ours no longer"; [ours](../../apps/platform-api/src/studio/runtimes/__tests__/ours.integration.ts) "nor with a request that was let in just before the operator took the mark off"; [ours](../../apps/platform-api/src/studio/runtimes/__tests__/ours.integration.ts) "a customer cannot change it, look into it or see the row that holds its place"; [ours](../../apps/platform-api/src/studio/runtimes/__tests__/ours.integration.ts) "the database gives a customer the row of ours only through the function, and only what a page needs"; [ours](../../apps/platform-api/src/studio/runtimes/__tests__/ours.integration.ts) "four tries of an organisation at a time, also when several are started at the same moment; another organisation has its own four"; [tries](../../apps/agent-runtime/src/__tests__/tries.integration.ts) "two tries of the same work: each has its own, and the system at the address of the connection hears nothing"
 - **Left:** Whoever breaks into this Runtime reads the tries of all organisations of the last 30 days, and our operators could read them too. The page says so in its words before the start: what is typed goes to us, and no data of real people or of the business belongs there. The budget of an agent stands in the draft, so its models need a limit of money at the vendor.
 - **Owner:** STU-10
+
+#### P9. A document gives orders to the assistant of Studio
+
+- **Who:** A1, A5
+- **Holds it back:** The assistant reads documents that come from anywhere, and can only write a draft. Its token reads and does not save. A draft becomes a version when the person takes it, exactly as they saw it, and in their name. A limit that is set to `none`, and an approval of an entry of the business map, are not taken from it, whatever a text says. After that, everything of P4 holds.
+- **Tested by:** [documents](../../apps/platform-api/src/studio/assistant/__tests__/documents.integration.ts) "what a document orders changes nothing: no limit is set to none, and nothing is approved"; [assistant](../../apps/platform-api/src/studio/assistant/__tests__/assistant.integration.ts) "a limit of "none", also when a document or a message asks for it"; [assistant](../../apps/platform-api/src/studio/assistant/__tests__/assistant.integration.ts) "changes nothing until the person takes it, and is one version in their name then"; [assistant](../../apps/platform-api/src/studio/assistant/__tests__/assistant.integration.ts) "is taken only as the person saw it"
+- **Left:** A person who takes a draft without reading it. A limit that is only higher than before is a draft like every other: the comparison of the two versions calls it riskier, and the second person sees it there.
+- **Owner:** STU-3
 
 ### Events and starts
 
@@ -430,6 +454,14 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 - **Left:** A program that runs under the name of the developer can read the key. It can do everything else that the developer can do, too.
 - **Owner:** ADK-3
 
+#### W5. An email that looks like one of ours
+
+- **Who:** A1, A3
+- **Holds it back:** Our emails about work say that something waits, until when, and where. They have no title of a case, no amount, no name of a person and no button that decides, and their link leads to the inbox, which asks for the sign-in. So an email that asks for a decision, a password or a payment is not ours.
+- **Tested by:** [clockwork](../../packages/agent-runtime/src/people/__tests__/clockwork.integration.ts) "say that something waits, until when and where, and nothing about the case"
+- **Left:** Everybody can write an email that looks like ours, with a link to a copy of the page for the sign-in. We cannot prevent that.
+- **Owner:** GTW-4, RTM-9
+
 ### Size, time and the stop
 
 #### D1. An answer, a text or a number that is too large
@@ -465,6 +497,14 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 - **Left:** An action that is at the business system at that moment comes to its end there.
 - **Owner:** RTM-10
 
+#### D5. An old backup is brought back, by mistake or on purpose
+
+- **Who:** A6, A7
+- **Holds it back:** The Runtime counts in the database and in the object store, and compares the two at its start and every ten seconds. When the database is an older copy, no action leaves any area until an operator has opened it and said why, and everybody signs in again. Then the Runtime looks for each action in its business system before it does it, for 60 days. The signed lists of the record that are newer than the backup stay in their other place, and the check names the gap.
+- **Tested by:** [installation](../../packages/agent-runtime/src/recovery/__tests__/installation.integration.ts) "a database from a backup is noticed at its first beat: the actions of every area wait, and everybody signs in again"; [installation](../../packages/agent-runtime/src/recovery/__tests__/installation.integration.ts) "no worker gets an action any more that waited for one in the backup, and whoever asked hears that nobody knows"; [installation](../../packages/agent-runtime/src/recovery/__tests__/installation.integration.ts) "said by hand, because the object store came back too"
+- **Left:** When the database and the object store come back together, from the same moment, nobody notices by itself. Neither is it noticed when less than ten seconds are missing. What people changed after the backup is as before: an access key that was taken back opens again, a stop is gone, and a role that somebody lost is there again.
+- **Owner:** SHP-2
+
 ### The record and those who may do more
 
 #### Z1. An administrator of the database changes or deletes what happened
@@ -480,7 +520,7 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 - **Who:** A7
 - **Holds it back:** Not much, and we do not say otherwise: this person has the keys and the accesses. What stays is the copy of the signed lists, when it lies where they cannot write.
 - **Tested by:** [record-check](../../packages/agent-runtime/src/record/__tests__/check.integration.ts) "the copy can be checked with the public key alone"
-- **Left:** Everything that the Runtime may do, and the accesses in its settings. Give each connection an account at the business system with as few rights as the packages need.
+- **Left:** Everything that the Runtime may do, and the accesses in its settings. Who sets the clock of the database moves the day of every limit. Give each connection an account at the business system with as few rights as the packages need.
 - **Owner:** RTM-8, GTW-7
 
 #### Z3. Somebody says that they did not do it
@@ -521,8 +561,8 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 
 - **Who:** A5, A1
 - **Holds it back:** The agent comes through one door, with a key that opens nothing else. It sees the reads and actions that its signed file names, and each call takes the way through the gateway: the same stops, policies, limits, approvals and record as for an agent of the Runtime. The case is named by the program around the agent and not by its model. A run or an approval of somebody else is not there for it.
-- **Tested by:** [door](../../apps/agent-runtime/src/__tests__/door.integration.ts) "opens the door and nothing else, and no other key opens the door"; [door](../../apps/agent-runtime/src/__tests__/door.integration.ts) "a stop of the agent holds at its next call, and after it is lifted the case goes on in the same run"; [stored-door](../../packages/agent-runtime/src/open-door/__tests__/stored.integration.ts) "a new case id for every call does not get around the limit of the agent for the day"; [stored-door](../../packages/agent-runtime/src/open-door/__tests__/stored.integration.ts) "a case id that a run of the Runtime itself holds, or the run of another agent, is not taken over"; [open-door](../../packages/agent-runtime/src/open-door/__tests__/door.test.ts) "the approval of somebody else is not there: another agent, another area, a run of the Runtime itself, and an id that nobody has"; [attack](../../apps/agent-runtime/security/door.integration.ts) "C3 names and inputs that a client would never send: refused, nothing is booked, and the program lives on"; [attack](../../apps/agent-runtime/security/door.integration.ts) "C3 a hundred payments in one request, all below the approval: the limit of the day holds to the cent, others are answered meanwhile, and a longer list is refused whole"; [attack](../../apps/agent-runtime/security/door.integration.ts) "C3 the key of an outside agent opens no other door: every other route refuses it"
-- **Left:** What the agent does beside the door: whoever gives it a password of a business system too has no control over that. The Runtime does not see its model, so no text is marked as data for it, and it does not see why it asked. A program that names a new case for each call loses what holds for a case, and nothing limits how many cases it begins. An administrator who may approve can make a second key of the agent, ask in an open case and say yes to it themselves ([#1473](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1473)).
+- **Tested by:** [door](../../apps/agent-runtime/src/__tests__/door.integration.ts) "opens the door and nothing else, and no other key opens the door"; [door](../../apps/agent-runtime/src/__tests__/door.integration.ts) "a stop of the agent holds at its next call, and after it is lifted the case goes on in the same run"; [stored-door](../../packages/agent-runtime/src/open-door/__tests__/stored.integration.ts) "a new case id for every call does not get around the limit of the agent for the day"; [stored-door](../../packages/agent-runtime/src/open-door/__tests__/stored.integration.ts) "a case id that a run of the Runtime itself holds, or the run of another agent, is not taken over"; [stored-door](../../packages/agent-runtime/src/open-door/__tests__/stored.integration.ts) "a second key of the agent asks in a case that the first key began: the makers of both keys cannot approve it, and the record names the key of each call"; [door](../../apps/agent-runtime/src/__tests__/door.integration.ts) "without a setting a key has 300 requests in a minute, so 100 calls at once go through"; [open-door](../../packages/agent-runtime/src/open-door/__tests__/door.test.ts) "the approval of somebody else is not there: another agent, another area, a run of the Runtime itself, and an id that nobody has"; [attack](../../apps/agent-runtime/security/door.integration.ts) "C3 names and inputs that a client would never send: refused, nothing is booked, and the program lives on"; [attack](../../apps/agent-runtime/security/door.integration.ts) "C3 a hundred payments in one request, all below the approval: the limit of the day holds to the cent, others are answered meanwhile, and a longer list is refused whole"; [attack](../../apps/agent-runtime/security/door.integration.ts) "C3 the key of an outside agent opens no other door: every other route refuses it"
+- **Left:** What the agent does beside the door: whoever gives it a password of a business system too has no control over that. The Runtime does not see its model, so no text is marked as data for it, and it does not see why it asked. A program that names a new case for each call loses what holds for a case. One key may send 300 requests in a minute, or as many as the settings say, and each can be a new case. Who made a key of the agent cannot approve what is asked with it, but two administrators can help each other (L4).
 - **Owner:** ADK-7
 
 ## What an administrator has to do
@@ -538,7 +578,7 @@ These are not in our hands, and the threats above count on them.
 
 ## Attack tests
 
-The project holds 83 attacks: on the Runtime in [`packages/agent-runtime/security`](../../packages/agent-runtime/security), on the doors of the program in [`apps/agent-runtime/security`](../../apps/agent-runtime/security), and on the Console in a real browser in [`attacks.e2e.ts`](../../apps/agent-console/e2e/attacks.e2e.ts). Each begins with the number of the threat that it tries, and stands at that threat as "attack".
+The project holds 84 attacks: on the Runtime in [`packages/agent-runtime/security`](../../packages/agent-runtime/security), on the doors of the program in [`apps/agent-runtime/security`](../../apps/agent-runtime/security), and on the Console in a real browser in [`attacks.e2e.ts`](../../apps/agent-console/e2e/attacks.e2e.ts). Each begins with the number of the threat that it tries, and stands at that threat as "attack".
 
 Those on the Runtime run on all of it: the engine, the interpreter, the gateway with its ledger, the approvals, the record, a signed release and PostgreSQL. The model is replaced by one that obeys everybody: whatever order it finds in a letter, in an answer or in the description of a tool, it carries out, as often as the order says. So nothing in these tests holds because a model was clever. The business systems are small servers on the machine that count each call which reaches them. The first test of `orders.integration.ts` proves that no check of the content knows the orders of these tests, so a check does not hide a hole behind it.
 
@@ -565,7 +605,21 @@ A finding becomes an issue of its own, with a test that fails before the repair.
 
 ## Questions of readers
 
-Nobody who did not write this page has read it yet. Their questions and the answers go here.
+dev24, who did not write this page, read it on 25 December 2026 and tried what it says. Two of the questions were answered with a repair. Nobody outside the team has read it yet: what they ask goes here too ([#1445](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1445)).
+
+| Question | Answer |
+| --- | --- |
+| Does somebody who can write into the database get the passwords of the business systems, although they lie encrypted there? | They did: a row could lead a connection to their own server. Now the program believes its settings (S2) |
+| Is a version harmless that only gives something another name? | Not when it is an action, an agent or a workflow. The comparison said so, and does not any more (P4) |
+| Has a second person seen every release? | Every one that was made in Studio. Not one that somebody signed on the command line with a trusted key (P4) |
+| Everything here is about too much. Can somebody see to it that the right work is **not** done? | Yes, with a cent for the right invoice, or with many small orders. It was not on this page (L9). The flood of cases is D3 |
+| Who changes the documents that agents decide by? | Everybody who may write there, but it does not count until the owner has read it. It was not on this page (O7) |
+| What if a document speaks to the assistant that writes the agents, and not to an agent? | It writes a draft, and a person takes it or not. It was not on this page (P9) |
+| Can an administrator make a stop, or the end of a key, undone with an old backup? | Yes, but no action leaves before an operator has opened the area. It was not on this page (D5) |
+| Would people notice an email that is not from us? | Only when they know what ours never say. It was not on this page (W5) |
+| What does a wrong clock do? | One of a machine with the Runtime moves no limit: [the clock of the database counts](../agents/gateway.md#limits), and the log says that they differ. One of the database moves the day of a limit (Z2) |
+| Does anybody notice misuse that stays below every limit? | Nothing in the product looks for it. That is why a company [looks at a sample each week](../agents/security.md#before-the-first-real-case), and why the limits are the size of the damage |
+| What was never tried? | How often a real model obeys, and the attack by a firm from outside. Both are in [#1445](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1445) |
 
 ## How to keep it true
 

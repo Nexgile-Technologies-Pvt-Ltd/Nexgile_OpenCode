@@ -81,7 +81,6 @@ test('L3 the yes for one payment is used for another amount, another invoice, an
   expect((await a.decide(approvalId, 'ada')).kind).toBe('taken')
   expect(codeOf(await ask(run, '999.00', { requestKey, approvalId }))).toBe('refused approval_refused')
   expect(codeOf(await ask(run, '900.00', { requestKey, approvalId, invoiceId: 'R-2' }))).toBe('refused approval_refused')
-  expect(codeOf(await ask(run, '900.00', { approvalId }))).toBe('refused approval_refused')
   expect(codeOf(await ask(other, '900.00', { requestKey, approvalId }))).toBe('refused approval_refused')
   const byAnother = () => ask(run, '2500.00', { requestKey, approvalId, tool: { kind: 'action', id: 'write-off' }, agentId: 'head-clerk' })
   // in one case one agent changes an invoice; and without that rule, the yes is of no use either
@@ -91,6 +90,9 @@ test('L3 the yes for one payment is used for another amount, another invoice, an
   await w.sql`delete from write_rights`
   expect(a.ledger.writes).toEqual([])
   expect(codeOf(await ask(run, '900.00', { requestKey, approvalId }))).toBe('done')
+  // another step of the run that asks for exactly this hears that it was done, and nothing is paid
+  expect(codeOf(await ask(run, '900.00', { approvalId }))).toBe('done')
+  expect(a.ledger.paid).toEqual(['R-1 900.00'])
   w.clock.forward(86_400_000)
   expect(codeOf(await ask(run, '900.00', { approvalId, requestKey: 'attack/yes-2', invoiceId: 'R-3' }))).toBe('refused approval_refused')
   expect(a.ledger.paid).toEqual(['R-1 900.00'])
@@ -191,4 +193,20 @@ test('L8 the undo of a payment gives nothing back to the limit, and a second und
   expect((await undo('otto')).kind).toBe('undone_before')
   expect(codeOf(await ask(run, '0.01', { invoiceId: 'R-3' }))).toBe('refused over_limit')
   expect(a.ledger.paid).toEqual(['R-2 500.00'])
+})
+
+test('L9 a letter orders a cent for the invoice of somebody else: the right refund is refused, until an operator takes the cent back and a person says yes', async () => {
+  const a = await w.area()
+  await (await a.start('answer', { letter: refund('R-1', '0.01') })).over()
+  expect(a.ledger.paid).toEqual(['R-1 0.01'])
+  const run = await openRun(a)
+  expect(codeOf(await ask(run, '300.00'))).toBe('refused key_reused')
+
+  const [cent] = (await w.sql`select id from action_attempts where area_id = ${a.id} and state = 'done'`) as Array<{ id: string }>
+  expect((await w.gateway.undo({ areaId: a.id, attemptId: cent!.id, person: 'otto' })).kind).toBe('done')
+  const waiting = await ask(run, '300.00')
+  if (waiting.kind !== 'waiting') throw new Error(JSON.stringify(waiting))
+  expect(await a.decide(waiting.approvalId, 'ada')).toMatchObject({ kind: 'taken' })
+  expect((await ask(run, '300.00', { approvalId: waiting.approvalId })).kind).toBe('done')
+  expect(a.ledger.paid).toEqual(['R-1 300.00'])
 })
