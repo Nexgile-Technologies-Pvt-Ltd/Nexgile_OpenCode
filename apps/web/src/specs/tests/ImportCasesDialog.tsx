@@ -370,7 +370,7 @@ export function ImportPreview({ answer, form, seen, disabled, onChange }: { answ
   return (
     <div className={`flex min-w-0 flex-col gap-4 rounded-md border border-border bg-sunken p-3 ${isCurrent ? '' : 'opacity-60'}`} aria-busy={!isCurrent} data-cases-preview={isCurrent ? 'current' : 'old'}>
       <Counts answer={answer} />
-      {counts.cases > 0 && !writes(answer) && counts.leftOut < counts.cases && <p className="text-label-sm" data-cases-nothing="">{t('specs.tests.import.nothingToDo', { tool: toolOf(form) })}</p>}
+      {counts.cases > 0 && !writes(answer) && counts.leftOut < counts.cases && <p className="text-label-sm" data-cases-nothing="">{counts.keptHere + counts.deletedHere > 0 ? t('specs.tests.import.nothingAsItIs') : t('specs.tests.import.nothingToDo', { tool: toolOf(form) })}</p>}
       {isTooMany(answer) && <Notice>{t('specs.tests.import.noRoom', { count: answer.room, room: formatNumber(answer.room), created: formatNumber(counts.created) })}</Notice>}
       {counts.hidden > 0 && <Notice tone="info">{t('specs.tests.import.hidden', { count: counts.hidden, cases: formatNumber(counts.hidden) })}</Notice>}
       {counts.personal > 0 && <Notice tone="info">{t('specs.tests.import.personal', { count: counts.personal, cases: formatNumber(counts.personal) })}</Notice>}

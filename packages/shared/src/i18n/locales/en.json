@@ -26523,6 +26523,7 @@
   "specs.tests.import.noRoom_one": "This project has room for {{room}} more test case, and the file has {{created}} new ones. Nothing can be imported before there is room.",
   "specs.tests.import.noRoom_other": "This project has room for {{room}} more test cases, and the file has {{created}} new ones. Nothing can be imported before there is room.",
   "specs.tests.import.notInFile": "Not in the file",
+  "specs.tests.import.nothingAsItIs": "There is nothing to import: what somebody changed or deleted here stays as it is.",
   "specs.tests.import.nothingToDo": "Everything in this file is already here as it is in {{tool}}. There is nothing to import.",
   "specs.tests.import.off": "The import of test cases is turned off for now.",
   "specs.tests.import.open": "Import",

@@ -189,6 +189,12 @@ describe('the pieces of the dialog', () => {
     const same = answer({ counts: { created: 0, unchanged: 2 } })
     const f = form()
     expect(wordsOf(render(<ImportPreview answer={same} form={f} seen={f} disabled={false} onChange={noop} />))).toContain('Everything in this file is already here as it is in qTest. There is nothing to import.')
+    // what somebody changed or deleted here differs from the file, so the page does not say that all is as in the tool
+    for (const other of [{ keptHere: 1 }, { deletedHere: 1 }]) {
+      const words = wordsOf(render(<ImportPreview answer={{ ...same, counts: { ...same.counts, ...other } }} form={f} seen={f} disabled={false} onChange={noop} />))
+      expect(words).toContain('There is nothing to import: what somebody changed or deleted here stays as it is.')
+      expect(words).not.toContain('Everything in this file is already here')
+    }
     expect(writes(same)).toBe(false)
     const many = answer({ room: 1 })
     expect(isTooMany(many)).toBe(true)
