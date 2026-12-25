@@ -3461,6 +3461,8 @@ const ListMeasurementsOutput = z.strictObject({
         /** Of 100 values, 95 were not above it; null for few values. */
         p95: MeasuredWords.nullable(),
         worst: MeasuredWords,
+        /** The days that the worst value is of: one day (both are that day), or the first and the last day of a month or of several days. */
+        worstFrom: z.iso.date(),
         worstOn: z.iso.date(),
         values: z.number().int().min(0),
         from: z.iso.date(),

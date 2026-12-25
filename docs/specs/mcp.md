@@ -450,7 +450,8 @@ answers `feature_disabled`. Errors: `not_found`, `ambiguous_item`, `invalid_inpu
 Read (IMP-8, `specs:read`, every client, the Ask the agent chat's included). What people measured of the system that runs
 today ([measurements.md](measurements.md)): `project`, with `organisation` and `system` (a kind of system, as in
 `list_quality_questions`) optional. `measurements` has at most 100 names, the newest file first, each with its `average`,
-`p95` (null for few values), `worst` with its day (`worstOn`), the number of `values`, the days they are `from` and `to`,
+`p95` (null for few values), `worst` with its day (`worstOn`; a value of a month or of several days is of all of them,
+from `worstFrom` to `worstOn`, and the text says so), the number of `values`, the days they are `from` and `to`,
 `hasMonthEnd` (false: no end of a month is in them, when runs often take longest), `change` since the values before
 (`slower by 18%`, null for the first), `marginIn` (`percent`, or `minutes` for a time of day; null: no target is made of
 it) and `requirements`, the criteria that were set from it, each with its `limit`, whether what was measured last needs a
@@ -2432,6 +2433,8 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (#1118):** `list_measurements` has `worstFrom` beside `worstOn`. The worst value of a month or of several days was
+  said to be of their last day ("at worst 413 GB on 2026-11-30"); the text now names the whole period.
 - **2026-12 (#1114):** `propose_work_items` takes `me` as an item's `assignee`: the person who asks.
 - **2026-12 (#1114):** `list_knowledge_folders` answers `organisationFiles` for a project: how many files of the organisation count in
   it too. A project without files of its own looked like one without any knowledge.

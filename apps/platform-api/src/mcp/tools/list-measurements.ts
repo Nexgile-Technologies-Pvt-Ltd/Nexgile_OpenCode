@@ -30,6 +30,7 @@ export function measuredEntry({ series: s, change, places }: Pick<Measurement, '
     average: words(s.average),
     p95: s.p95 === null ? null : words(s.p95),
     worst: words(s.worst),
+    worstFrom: s.worstAt.from,
     worstOn: s.worstAt.to,
     values: s.values,
     from: s.from,
@@ -39,6 +40,12 @@ export function measuredEntry({ series: s, change, places }: Pick<Measurement, '
     marginIn: hasTarget(kindOfMeasurement(s)) ? marginUnitOf(s.dimension) : null,
     requirements: places.map((p) => ({ document: p.documentId, spec: p.specSlug, criterion: p.anchor, proposed: p.proposed, limit: words(p.limit), ...(p.reworded && { reworded: p.reworded }), changed: p.changed, beyond: p.beyond })),
   }
+}
+/** The line of one name in the answer's text. A value of a month or of several days is of all of them: it has no worst day. */
+export function measuredLine(m: ReturnType<typeof measuredEntry>): string {
+  const worstOf = m.worstFrom === m.worstOn ? `on ${m.worstOn}` : `in the whole of ${m.worstFrom} to ${m.worstOn}`
+  const values = `${m.values} ${m.values === 1 ? 'value' : 'values'}`
+  return `- **${m.name}**: ${m.average} on average${m.p95 === null ? '' : `, 95 of 100 within ${m.p95}`}, at worst ${m.worst} ${worstOf} (${values}, ${m.from} to ${m.to}${m.hasMonthEnd ? '' : '; without the end of a month'})${m.change ? `; ${m.change} than before` : ''}${m.marginIn ? '' : '; no target is made of it'}`
 }
 export const whatToMeasure = (system: QualitySystem) => TO_MEASURE.filter((m) => m.systems.includes(system)).map(({ name, unit, what }) => ({ name, unit, what }))
 
@@ -61,7 +68,7 @@ export const listMeasurementsTool = defineSpecsTool('list_measurements', async (
   const text = [measurements.length === 0 ? `Nobody imported anything that was measured into ${project.key}: ${url}` : `Measured of the system that runs today (${project.key}): ${url}`]
   for (const m of measurements) {
     text.push(
-      `- **${m.name}**: ${m.average} on average${m.p95 === null ? '' : `, 95 of 100 within ${m.p95}`}, at worst ${m.worst} on ${m.worstOn} (${m.values} values, ${m.from} to ${m.to}${m.hasMonthEnd ? '' : '; without the end of a month'})${m.change ? `; ${m.change} than before` : ''}${m.marginIn ? '' : '; no target is made of it'}`,
+      measuredLine(m),
       ...m.requirements.map((r) => `  - ${r.spec ? `${r.spec}, ` : ''}${r.criterion}${r.proposed ? ' (suggested)' : ''}: at most ${r.limit}${r.reworded ? ' when it was set, in words of its own since' : ''}${r.beyond ? '; what was measured last is beyond it' : r.changed ? '; needs a look, the values got worse' : ''}`),
     )
   }

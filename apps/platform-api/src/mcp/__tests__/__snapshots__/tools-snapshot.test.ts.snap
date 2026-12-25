@@ -7422,6 +7422,10 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                     "maxLength": 100,
                     "type": "string",
                   },
+                  "worstFrom": {
+                    "format": "date",
+                    "type": "string",
+                  },
                   "worstOn": {
                     "format": "date",
                     "type": "string",
@@ -7432,6 +7436,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                   "average",
                   "p95",
                   "worst",
+                  "worstFrom",
                   "worstOn",
                   "values",
                   "from",
