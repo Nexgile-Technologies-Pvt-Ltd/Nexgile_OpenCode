@@ -109,6 +109,8 @@ export type StudioNewTry = z.infer<typeof StudioNewTry>
 
 export const StudioTryLook = z.strictObject({
   try: StudioTry,
+  /** It and those that were started together with it, in the order of their models. */
+  together: z.array(Id).min(1).max(L.models),
   /** What is new since `after`, in the order of `place`. `step` is a `TryStep`: the whole of it, also when only a part is new. */
   steps: z.array(z.strictObject({ place: Count, step: Told })),
   /** The number to ask with the next time. */

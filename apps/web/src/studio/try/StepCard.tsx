@@ -1,0 +1,184 @@
+/** One step of a try (STU-10): what it got and gave, which rule decided, what was looked up and done, what it cost, and whom it asks. */
+import { memo, useId, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
+import { ChevronDown, ChevronRight, CircleAlert, CircleCheck, CircleDashed, CircleSlash, Hourglass, LoaderCircle, Redo2, type LucideIcon } from 'lucide-react'
+import type { PackageModel } from '@nexgile/agent-spec/files'
+import { STEP_KINDS, type ObjectData, type StepKind } from '@nexgile/agent-spec/schema'
+import type { TryStep, TryTool } from '@nexgile/agent-spec/studio-link'
+import { fieldPlaces } from '@nexgile/agent-spec/make-tests'
+import { SecondaryButton } from '../../pages/page-parts'
+import { ShellLink } from '../../shell/ShellLink'
+import { KIND_WORDS } from '../canvas/facts'
+import { iconOf } from '../canvas/shapes'
+import { FOCUS, LINK } from '../changes/parts'
+import { dollars } from '../runtimes/runtime-words'
+import { SUMMARY } from '../tests/parts'
+import { Ask } from './Asks'
+import { draftOf, readInput, type InputDraft, type ReadInput } from './input'
+import { InputForm } from './InputForm'
+import { Refused, Shown } from './parts'
+import { fieldsOfStep, isOfInterest, needsSomebody, tookMs, wordsOfRule, wordsOfTool, type StepName } from './steps'
+import type { SaidToTry } from './try-store'
+import { useSaying, type Say } from './use-saying'
+import { lineOf, modelWords, STEP_STATES, stepTitle, TOOL_STATES, tookWords } from './words'
+
+const ICONS: Readonly<Record<TryStep['state'], LucideIcon>> = { running: LoaderCircle, waiting: Hourglass, done: CircleCheck, failed: CircleAlert, skipped: CircleSlash, canceled: CircleSlash, taken_over: Redo2 }
+
+export interface StepCardProps {
+  step: TryStep
+  name: StepName
+  model: PackageModel
+  /** The time of the last look: how long a step runs already. */
+  now: number
+  said: readonly SaidToTry[]
+  onSay: Say | null
+  /** Starts another try at this step. Null where nobody can. */
+  againHref: string | null
+  onMove(): void
+}
+
+const kindWord = (t: TFunction, kind: string): string => ((STEP_KINDS as readonly string[]).includes(kind) ? t(KIND_WORDS[kind as StepKind]) : kind)
+
+/** What a closed step says in one line: why it failed, what a rule decided, what was done, or what came out. */
+function lineOfStep(t: TFunction, { step, name, model }: Pick<StepCardProps, 'step' | 'name' | 'model'>): string | null {
+  if (step.problem) return step.problem.message
+  const rule = step.kind === 'rule' ? step.rules.at(-1) : undefined
+  if (rule) return lineOf(t, rule.output, wordsOfRule(model, rule.rule).output)
+  return step.output && step.state !== 'skipped' ? lineOf(t, step.output, fieldsOfStep(model, name.step).output) : null
+}
+
+export const StepCard = memo(function StepCard({ step, name, model, now, said, onSay, againHref, onMove }: StepCardProps) {
+  const { t } = useTranslation()
+  const id = useId()
+  /** Null: the person has not said, and the page opens what is of interest. */
+  const [chosen, setChosen] = useState<boolean | null>(null)
+  const isShown = needsSomebody(step) || (chosen ?? isOfInterest(step))
+  const Icon = iconOf((STEP_KINDS as readonly string[]).includes(step.kind) ? (step.kind as StepKind) : null)
+  const State = ICONS[step.state]
+  const took = step.state === 'skipped' ? null : tookMs(step, now)
+  const title = stepTitle(t, name)
+  const line = isShown ? null : lineOfStep(t, { step, name, model })
+  const Arrow = isShown ? ChevronDown : ChevronRight
+  return (
+    <li className="min-w-0" style={{ marginInlineStart: `${Math.min(name.depth, 4) * 0.75}rem` }} data-try-step={step.key} data-step-state={step.state}>
+      <div className={`flex min-w-0 flex-col rounded-md border ${step.state === 'failed' ? 'border-destructive/40' : 'border-border'}`}>
+        <h3 className="min-w-0">
+          <button type="button" aria-expanded={isShown} aria-controls={isShown ? id : undefined} onClick={() => setChosen(!isShown)} className={`flex w-full min-w-0 items-start gap-2 rounded-md px-2 py-1.5 text-start hover:bg-fill-hover ${FOCUS}`}>
+            <Arrow aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-secondary rtl:-scale-x-100" />
+            <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-secondary" />
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span dir="auto" className="font-medium wrap-anywhere">{title}</span>
+              <span className="flex flex-wrap items-center gap-x-2 text-label-sm text-secondary">
+                <span className={`inline-flex items-center gap-1 ${step.state === 'failed' ? 'text-destructive' : step.state === 'done' ? 'text-[color:var(--success-text)]' : ''}`}>
+                  <State aria-hidden="true" className={`size-3.5 ${step.state === 'running' ? 'animate-spin motion-reduce:animate-none' : ''}`} />{t(STEP_STATES[step.state])}
+                </span>
+                <span>{kindWord(t, step.kind)}</span>
+                {took !== null && <span data-step-time="">{tookWords(t, took)}</span>}
+                {Number(step.costUsd) > 0 && <span data-step-cost="">{dollars(step.costUsd)}</span>}
+              </span>
+              {line && <span dir="auto" className="truncate text-label-sm font-normal text-secondary" data-step-line="">{line}</span>}
+            </span>
+          </button>
+        </h3>
+        {isShown && <Details {...{ step, name, model, said, onSay, againHref, onMove, id }} />}
+      </div>
+    </li>
+  )
+})
+
+function Details({ step, name, model, said, onSay, againHref, onMove, id }: Omit<StepCardProps, 'now'> & { id: string }) {
+  const { t } = useTranslation()
+  const fields = fieldsOfStep(model, name.step)
+  const isOne = step.kind === 'read' || step.kind === 'action'
+  // Of a step that is one read or one action, the step itself says what went in and came out
+  const tools = step.tools.filter((tool) => !isOne || tool.problem !== null || tool.state === 'asked')
+  const [open, over] = [step.asks.filter(({ state }) => state === 'open'), step.asks.filter(({ state }) => state !== 'open')]
+  // an approval says what the action would get
+  const isInputInAsk = step.kind === 'action' && step.asks.some(({ about }) => about.kind === 'approval')
+  const nothing = !step.problem && step.input === null && step.output === null && step.tools.length + step.models.length + step.rules.length + step.asks.length === 0 && step.waits === null
+  return (
+    <div id={id} className="flex min-w-0 flex-col gap-3 border-t border-border p-3" data-step-details="">
+      {step.state === 'taken_over' && <p className="text-secondary">{t('studio.try.step.takenOverAbout')}</p>}
+      {step.problem && <p dir="auto" className="text-destructive wrap-anywhere" data-step-problem={step.problem.code}>{step.problem.message}</p>}
+      {open.map((ask) => <Ask key={ask.id} ask={ask} model={model} said={said} onSay={onSay} />)}
+      {step.waits && <Wait step={step} waits={step.waits} said={said} onSay={onSay} />}
+      {!isInputInAsk && <Shown label={t('studio.try.step.input')} value={step.input} fields={fields.input} name="input" />}
+      {step.rules.map((rule, index) => {
+        const words = wordsOfRule(model, rule.rule)
+        return (
+          <div key={index} className="flex min-w-0 flex-col gap-1" data-step-rule={rule.rule}>
+            <p dir="auto" className="font-medium wrap-anywhere">{t(rule.by === 'person' ? 'studio.try.step.rulePerson' : rule.row === null ? 'studio.try.step.rule' : rule.row === 'otherwise' ? 'studio.try.step.ruleOtherwise' : 'studio.try.step.ruleRow', { rule: words.title, row: rule.row })}</p>
+            {step.kind !== 'rule' && <p dir="auto" className="text-secondary wrap-anywhere">{lineOf(t, rule.output, words.output)}</p>}
+          </div>
+        )
+      })}
+      {tools.length > 0 && (
+        <ul role="list" className="flex min-w-0 flex-col gap-1.5" aria-label={t('studio.try.step.tools')}>
+          {tools.map((tool) => <Tool key={tool.key} tool={tool} model={model} />)}
+        </ul>
+      )}
+      {step.models.length > 0 && <p className="text-secondary" data-step-models={step.models.length}>{modelWords(t, step.models)}{step.models.some(({ failure }) => failure !== null) && ` ${t('studio.try.step.modelFailures', { count: step.models.filter(({ failure }) => failure !== null).length })}`}</p>}
+      <Shown label={t('studio.try.step.output')} value={step.output} fields={fields.output} name="output" />
+      {over.map((ask) => <Ask key={ask.id} ask={ask} model={model} said={said} onSay={null} />)}
+      {step.leftOut > 0 && <p className="text-secondary" data-left-out={step.leftOut}>{t('studio.try.step.leftOut', { count: step.leftOut })}</p>}
+      {nothing && <p className="text-secondary">{t('studio.try.step.nothing')}</p>}
+      {againHref && <p><ShellLink href={againHref} onClick={onMove} className={LINK} data-again-from={step.key}>{t('studio.try.step.againFrom')}</ShellLink></p>}
+    </div>
+  )
+}
+
+function Tool({ tool, model }: { tool: TryTool; model: PackageModel }) {
+  const { t } = useTranslation()
+  const words = wordsOfTool(model, tool)
+  const Icon = iconOf(tool.kind)
+  const isBad = tool.state === 'refused' || tool.state === 'failed' || tool.state === 'unknown'
+  return (
+    <li className="min-w-0" data-try-tool={tool.id} data-tool-state={tool.state}>
+      <details open={isBad || undefined} className="rounded-md bg-sunken px-2 py-1.5">
+        <summary className={SUMMARY}>
+          <Icon aria-hidden="true" className="me-1 inline size-3.5 text-secondary" /><span dir="auto" className="wrap-anywhere">{words.title}</span> <span className={`text-label-sm font-normal ${isBad ? 'text-destructive' : 'text-secondary'}`}>{t(TOOL_STATES[tool.state])}</span>
+        </summary>
+        <div className="mt-2 flex min-w-0 flex-col gap-2">
+          {tool.problem && <p dir="auto" className="text-destructive wrap-anywhere">{tool.problem.message}</p>}
+          <Shown label={t('studio.try.step.input')} value={tool.input} fields={words.input} name="tool-input" />
+          <Shown label={t('studio.try.step.output')} value={tool.output} fields={words.output} name="tool-output" />
+        </div>
+      </details>
+    </li>
+  )
+}
+
+const NOTHING: ObjectData = { type: 'object', properties: {} }
+
+/** A wait of two days is over with one press. An event that nobody sends is told by the person, with what it brings. */
+function Wait({ step, waits, said, onSay }: { step: TryStep; waits: NonNullable<TryStep['waits']>; said: readonly SaidToTry[]; onSay: Say | null }) {
+  const { t } = useTranslation()
+  const mine = said.filter(({ what }) => what.do === 'go_on' && what.step === step.key)
+  const saying = useSaying(onSay ?? (() => Promise.reject(new Error('Nobody may answer.'))), mine)
+  const isWaiting = saying.isWaiting || (saying.last !== null && saying.last.problem === null)
+  const schema = waits.for === 'event' ? ({ ...NOTHING, ...waits.brings } as ObjectData) : NOTHING
+  const fields = fieldPlaces(schema)
+  const [draft, setDraft] = useState<InputDraft>(() => draftOf(fields, undefined, ''))
+  const [read, setRead] = useState<ReadInput | null>(null)
+  const goOn = () => {
+    if (waits.for === 'time') return void saying.say({ do: 'go_on', step: step.key })
+    const given = readInput(schema, fields, draft)
+    setRead(given)
+    if (given.ok) void saying.say({ do: 'go_on', step: step.key, brings: given.input as Record<string, unknown> })
+  }
+  return (
+    <form noValidate onSubmit={(event) => { event.preventDefault(); goOn() }} className="flex min-w-0 flex-col gap-3 rounded-md border border-accent bg-fill-selected p-3" data-try-wait={waits.for}>
+      <p dir="auto" className="wrap-anywhere">{waits.for === 'time' ? t('studio.try.wait.time') : t('studio.try.wait.event', { event: waits.event })}</p>
+      {onSay && (
+        <>
+          {waits.for === 'event' && fields.length > 0 && <InputForm schema={schema} fields={fields} draft={draft} onChange={(next) => { setDraft(next); setRead(null) }} read={read} disabled={isWaiting} />}
+          <SecondaryButton type="submit" disabled={isWaiting} className="w-fit" data-go-on="">{t('studio.try.wait.goOn')}</SecondaryButton>
+          <p role="status" className="text-secondary empty:hidden">{isWaiting && t('studio.try.ask.sent')}</p>
+          {!isWaiting && saying.last?.problem != null && <p role="alert" dir="auto" className="text-destructive wrap-anywhere" data-said-problem="">{saying.last.problem}</p>}
+          <Refused error={saying.error} />
+        </>
+      )}
+    </form>
+  )
+}

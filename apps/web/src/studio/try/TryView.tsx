@@ -1,0 +1,136 @@
+/**
+ * "Try it" of a project (STU-10, docs/agents/try-a-draft.md): starts a draft in an area for tests of a connected Runtime, and shows each step
+ * while it runs. The address names the try that is open, or the one before the next.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useTranslation } from 'react-i18next'
+import { roleAllows } from '@nexgile/platform-client'
+import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
+import { platform } from '../../shell/platform'
+import { useCurrentOrg } from '../../shell/OrgRoute'
+import { navigateShell, useShellSearch } from '../../shell/router'
+import { ShellLink } from '../../shell/ShellLink'
+import { LINK, Problem, Reading, SCROLLS } from '../changes/parts'
+import { useRead } from '../changes/use-read'
+import type { StudioClient } from '../home-store'
+import { studioProjectPath } from '../paths'
+import type { ProjectViewProps } from '../project/views'
+import { useKept } from '../tests/use-kept'
+import { placeOf, queryOf, type TryPlace } from './place'
+import { NotForRole, ReadBefore, StartForm, type Before, type StartFormProps } from './StartForm'
+import { stepToBeginAt } from './start'
+import { TryList } from './TryList'
+import { TryPage } from './TryPage'
+import { TryStore } from './try-store'
+
+/** What others start shows without a reload, and so does a Runtime that comes back. */
+const REFRESH_MS = 15_000
+
+export default function TryView({ project, version, read, mayEdit, onReload, client = platform }: ProjectViewProps & { client?: StudioClient }) {
+  const { t } = useTranslation()
+  const org = useCurrentOrg()
+  const search = useShellSearch()
+  const place = useMemo(() => placeOf(search), [search])
+  const params = useMemo(() => ({ orgId: org.orgId, projectId: project.id }), [org.orgId, project.id])
+  const hrefOf = useCallback((to: Partial<TryPlace>) => studioProjectPath(org.slug, project.id, 'try', queryOf(to)), [org.slug, project.id])
+
+  // The focus follows what the person does, and stays where it is when a page opens by its address
+  const heading = useRef<HTMLHeadingElement>(null)
+  const isMoving = useRef(false)
+  const onMove = useCallback(() => { isMoving.current = true }, [])
+  const onArrived = useCallback(() => {
+    if (!isMoving.current) return
+    isMoving.current = false
+    heading.current?.focus()
+  }, [])
+  const onStarted = useCallback<StartFormProps['onStarted']>(([first]) => {
+    isMoving.current = true
+    navigateShell(hrefOf({ open: first!.id }))
+  }, [hrefOf])
+  const onTestMade = useCallback((path: string) => {
+    void onReload().finally(() => navigateShell(studioProjectPath(org.slug, project.id, 'code', { file: path })))
+  }, [onReload, org.slug, project.id])
+
+  const shared = { client, params, hrefOf, onMove, heading }
+  return (
+    <div className={SCROLLS} data-try-view={place.open ? 'try' : place.again ? 'again' : 'all'}>
+      <div className="mx-auto flex w-full max-w-4xl min-w-0 flex-col gap-4 text-label has-[div[data-side-by-side]]:max-w-[120rem]">
+        {(place.open !== null || place.again !== null) && <p><ShellLink href={hrefOf({})} onClick={onMove} className={LINK} data-try-back="">{t('studio.try.back')}</ShellLink></p>}
+        {place.open !== null ? <TryPage key={place.open} {...shared} tryId={place.open} read={read} version={version} mayEdit={mayEdit} onArrived={onArrived} onTestMade={onTestMade} />
+        : <Start key={`${place.again} ${place.step}`} {...shared} place={place} read={read} version={version} mayEdit={mayEdit} orgSlug={org.slug} mayManageRuntimes={roleAllows(org.role, 'studio.runtime.manage')} onStarted={onStarted} onArrived={onArrived} />}
+      </div>
+    </div>
+  )
+}
+
+type StartProps = Pick<ProjectViewProps, 'read' | 'version' | 'mayEdit'> & Pick<StartFormProps, 'client' | 'params' | 'orgSlug' | 'mayManageRuntimes' | 'onStarted'> & {
+  place: TryPlace
+  heading: NonNullable<StartFormProps['heading']>
+  hrefOf(to: Partial<TryPlace>): string
+  onMove(): void
+  onArrived(): void
+}
+
+/** The form, and below it what was tried before. */
+function Start({ client, params, place, read, version, mayEdit, orgSlug, mayManageRuntimes, heading, hrefOf, onMove, onArrived, onStarted }: StartProps) {
+  const { t } = useTranslation()
+  const askTries = useCallback((signal: AbortSignal) => client.call('studio.tries.list', { params }, { signal }), [client, params])
+  const askRuntimes = useCallback((signal: AbortSignal) => client.call('studio.runtimes.list', { params: { orgId: params.orgId } }, { signal }), [client, params])
+  const tries = useKept(askTries)
+  const runtimes = useKept(mayEdit ? askRuntimes : null)
+  const again = () => {
+    if (!tries.reading) tries.again()
+    if (!runtimes.reading) runtimes.again()
+  }
+  usePeriodicRefresh(again, REFRESH_MS)
+  const before = useBefore(client, params, place, read.package.model)
+  const isReady = tries.value !== null && (!mayEdit || (runtimes.value !== null && before.state === 'there'))
+  useEffect(() => {
+    if (isReady) onArrived()
+  }, [isReady, onArrived])
+  return (
+    <div className="flex min-w-0 flex-col gap-4" data-ready={isReady ? '' : undefined}>
+      {!mayEdit && <NotForRole />}
+      {mayEdit && (
+        <>
+          {runtimes.error !== null && <Problem error={runtimes.error} onRetry={runtimes.again} />}
+          {before.state === 'failed' && <Problem error={before.error} onRetry={before.again} />}
+          {before.state === 'reading' && <ReadBefore onLeave={() => navigateShell(hrefOf({}))} />}
+          {before.state === 'there' && !runtimes.value && runtimes.error === null && <Reading text={t('studio.try.reading')} />}
+          {before.state === 'there' && runtimes.value && (
+            <StartForm client={client} params={params} orgSlug={orgSlug} model={read.package.model} version={version} runtimes={runtimes.value} before={before.value} mayManageRuntimes={mayManageRuntimes} heading={heading} onStarted={onStarted} onRefused={runtimes.again} />
+          )}
+        </>
+      )}
+      {tries.error !== null && <Problem error={tries.error} onRetry={tries.again} />}
+      {place.again === null && tries.value && <TryList list={tries.value} model={read.package.model} hrefOf={hrefOf} onMove={onMove} />}
+    </div>
+  )
+}
+
+type ReadingBefore = { state: 'reading' } | { state: 'failed'; error: unknown; again(): void } | { state: 'there'; value: Before | null }
+const NONE: TryStore['getSnapshot'] = () => EMPTY
+const EMPTY = { seen: null, error: null }
+const NEVER = () => () => {}
+
+/** The try that the next one goes on from: its input, and what the step got at which the next one begins. */
+function useBefore(client: StudioClient, params: StartFormProps['params'], { again, step }: TryPlace, model: Parameters<typeof stepToBeginAt>[0]): ReadingBefore {
+  const store = useMemo(() => (again === null ? null : new TryStore({ client, params }, again)), [again, client, params])
+  const { seen, error } = useSyncExternalStore(store?.subscribe ?? NEVER, store?.getSnapshot ?? NONE, store?.getSnapshot ?? NONE)
+  useEffect(() => store?.start(), [store])
+  const read = useCallback((signal: AbortSignal) => client.call('studio.tries.input', { params: { ...params, tryId: again! } }, { signal }), [again, client, params])
+  const input = useRead(again === null ? null : read)
+  // what the form began with stays, also when the package changes below it
+  const [value, setValue] = useState<Before | null>(null)
+  useEffect(() => {
+    if (value || !seen || !input.value || !seen.isWhole) return
+    const begin = step === null ? null : stepToBeginAt(model, seen.try.start, step)
+    const got = seen.steps.find(({ key }) => key === step)?.input
+    setValue({ one: seen.try, input: input.value.input, step: begin && { step: begin, input: got && 'value' in got ? got.value : undefined }, isStepGone: step !== null && begin === null })
+  }, [input.value, model, seen, step, value])
+  if (again === null) return { state: 'there', value: null }
+  if (value) return { state: 'there', value }
+  const failed = error ?? input.error
+  if (failed !== null) return { state: 'failed', error: failed, again: () => { store?.now(); input.again() } }
+  return { state: 'reading' }
+}

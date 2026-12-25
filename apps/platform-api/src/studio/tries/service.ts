@@ -16,7 +16,7 @@ import { openProject, type StudioActor } from '../projects/service.ts'
 import { person } from '../projects/store.ts'
 import { makeOrder, ORDER_LABEL, readOrder, stopOrder, tellRuntime, type OrderEnv } from '../runtimes/orders.ts'
 import { findRuntime } from '../runtimes/store.ts'
-import { findTry, insertTry, isOver, listSaid, listTries, SAID_LABEL, SAID_PROBLEM_LABEL, stateOfTry, STEP_LABEL, stepsAfter, tryJson, type TryRow } from './store.ts'
+import { findTry, insertTry, isOver, listSaid, listTogether, listTries, SAID_LABEL, SAID_PROBLEM_LABEL, stateOfTry, STEP_LABEL, stepsAfter, tryJson, type TryRow } from './store.ts'
 
 export interface TryEnv extends OrderEnv {
   decryptForOrg: DecryptForOrg
@@ -100,6 +100,7 @@ export async function lookAtTry(env: TryEnv, tx: OrgTx, projectId: string, tryId
   const answer = isOver(state) ? ((await readOrder(env.decryptForOrg, tx, tryId))?.answer ?? null) : null
   return {
     try: tryJson(row),
+    together: await listTogether(tx, projectId, row.groupId),
     steps: steps.sort((a, b) => a.place - b.place),
     at,
     more: at < row.changes,

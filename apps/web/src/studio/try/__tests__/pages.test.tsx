@@ -1,0 +1,345 @@
+/** "Try it" (STU-10) as HTML, for each role and state. In the browser: apps/web/e2e/studio/try.e2e.ts. */
+import { describe, expect, test } from 'bun:test'
+import type { ComponentProps, ReactNode } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { I18nextProvider } from 'react-i18next'
+import type { StudioTryLook } from '@nexgile/platform-client'
+import { i18n, setupI18n } from '@nexgile/shared/i18n'
+import { fieldPlaces } from '@nexgile/agent-spec/make-tests'
+import type { TryStep } from '@nexgile/agent-spec/studio-link'
+import { errorAnswer, fakeFetch, IDS } from '../../../shell/__tests__/fake-fetch'
+import { createWebPlatformClient } from '../../../shell/platform'
+import { Ask } from '../Asks'
+import { InputForm } from '../InputForm'
+import { Refused, Shown } from '../parts'
+import { StartForm, type Before } from '../StartForm'
+import { StepCard } from '../StepCard'
+import { namesOf } from '../steps'
+import { TryColumn } from '../TryColumn'
+import { groupsOf, TryList } from '../TryList'
+import { TryStore } from '../try-store'
+import { tookWords, tryProblem } from '../words'
+import { approval, area, AT, DONE, EVERYTHING, INPUT, look, MODEL, OTHER, question, result, runtime, said, START, step, tried, TRY } from './made-up'
+
+setupI18n()
+const html = (node: ReactNode) => renderToStaticMarkup(<I18nextProvider i18n={i18n}>{node}</I18nextProvider>)
+const words = (text: string) => text.replaceAll(/<[^>]+>/g, ' ').replaceAll('&quot;', '"').replaceAll('&#x27;', "'").replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&').replaceAll(/\s+/g, ' ')
+/** Every text of the page is a text, and none is the name of one. */
+const whole = (page: string) => {
+  expect(words(page)).not.toMatch(/\{\{|studio\.(?:try|tests|canvas)|undefined|\[object|NaN/)
+  return page
+}
+const { fetch } = fakeFetch(() => errorAnswer(500, 'internal'))
+const client = createWebPlatformClient({ onUnauthorized: () => {}, fetch })
+const params = { orgId: IDS.acme, projectId: IDS.created }
+const hrefOf = (to: object) => `/try?${JSON.stringify(to)}`
+const nothing = () => {}
+
+describe('the start', () => {
+  const show = (more: Partial<ComponentProps<typeof StartForm>> = {}) =>
+    whole(html(<StartForm client={client} params={params} orgSlug="acme-dev" model={MODEL} version={3} runtimes={{ runtimes: [runtime()], limit: 5 }} before={null} mayManageRuntimes onStarted={nothing} onRefused={nothing} {...more} />))
+  const before = (more: Partial<Before> = {}): Before => ({ one: tried(DONE), input: INPUT, step: null, isStepGone: false, ...more })
+
+  test('asks what, where, with which input and which models, and says that only tests are reached and when all of it is deleted', () => {
+    const page = show()
+    const text = words(page)
+    for (const part of ['Try this version', 'Refund a customer', 'Reads the letter of the customer', 'Berlin, area try-out', 'As the package says', 'main: careful-1', 'small: quick-2', 'Choose up to 4', 'Only systems that are marked for tests are reached.', 'deleted after 30 days', 'Start']) expect(text, part).toContain(part)
+    expect(page).toContain('data-input-field="invoiceId"')
+    expect(page.match(/data-try-model="[^"]*"/g)).toHaveLength(3)
+    expect(page.match(/checked=""/g)).toHaveLength(1)
+    expect(page).not.toContain('data-not-ready')
+  })
+  test('without a Runtime: what to do, for somebody who may connect one and for somebody who may not', () => {
+    const none = { runtimes: [], limit: 5 }
+    expect(words(show({ runtimes: none }))).toContain('Connect one first.')
+    expect(words(show({ runtimes: none, mayManageRuntimes: false }))).toContain('Ask an Owner or an Admin to connect one.')
+    expect(show({ runtimes: none })).toContain('href="/o/acme-dev/studio/runtimes"')
+    expect(show({ runtimes: none })).not.toContain('data-start-try')
+  })
+  test('with Runtimes that cannot: each with its reason, also next to one that can', () => {
+    const others = [runtime({ id: IDS.acme, name: 'Old <b>', takes: ['releases'] }), runtime({ id: IDS.beta, name: 'Away', state: 'silent' }), runtime({ id: IDS.user, name: 'Real', areas: [area({ isTest: false })] })]
+    const page = show({ runtimes: { runtimes: others, limit: 5 } })
+    expect(page).toContain('data-no-area="3"')
+    for (const part of ['Nothing can be tried now', 'Old <b> takes no tries.', 'Nothing is heard of Away.', 'Real has no area for tests.']) expect(words(page), part).toContain(part)
+    expect(page).not.toContain('Old <b>')
+    const both = show({ runtimes: { runtimes: [runtime(), ...others], limit: 5 } })
+    expect(both).toContain('data-not-ready="3"')
+    expect(both).toContain('data-start-try')
+  })
+  test('of an area without models of its own offers none', () => {
+    expect(show({ runtimes: { runtimes: [runtime({ areas: [area({ models: [] })] })], limit: 5 } })).not.toContain('data-try-models')
+  })
+  test('again with the input and the model of the try before it', () => {
+    const page = show({ before: before({ one: tried({ ...DONE, model: 'small' }) }) })
+    expect(words(page)).toContain('Try it again')
+    expect(page).toContain('INV-7</textarea>')
+    expect(/data-try-model="small"/.test(page.split('<label').find((part) => part.includes('checked=""'))!)).toBe(true)
+  })
+  test('again from a step: its own input, in the same area, and what was before is taken over', () => {
+    const decide = MODEL.workflows.refund!.steps.find(({ id }) => id === 'decide')!
+    const page = show({ before: before({ step: { step: decide, input: { amount: '1200.00', status: 'paid' } } }) })
+    for (const part of ['Try again from “Is the refund allowed?”', 'What “Is the refund allowed?” gets', 'What came before this step is taken over']) expect(words(page), part).toContain(part)
+    expect(page).toContain('value="1200.00"')
+    expect(page.match(/<select[^>]*disabled=""[^>]*data-try-wh/g)).toHaveLength(2)
+    expect(words(show({ before: before({ step: { step: decide, input: undefined } }) }))).toContain('The page does not have what this step got.')
+    const allowed = MODEL.workflows.refund!.steps.find(({ id }) => id === 'allowed')!
+    const without = show({ before: before({ step: { step: allowed, input: null } }) })
+    expect(words(without)).toContain('This step gets no input of its own.')
+    expect(without).not.toContain('data-try-input')
+    // only this area knows what the steps before gave
+    const elsewhere = show({ before: before({ step: { step: decide, input: {} } }), runtimes: { runtimes: [runtime({ areas: [area({ id: 'try-two' })] })], limit: 5 } })
+    expect(elsewhere).toContain('data-no-area="elsewhere"')
+    expect(words(elsewhere)).toContain('Only Berlin knows what the steps of the earlier try gave, in its area try-out')
+  })
+  test('a step, a workflow or everything that is gone from the package', () => {
+    expect(show({ before: before({ isStepGone: true }) })).toContain('data-step-gone')
+    const gone = show({ before: before({ one: tried({ ...DONE, start: { kind: 'workflow', id: 'refund-2' } }) }) })
+    expect(words(gone)).toContain('The package has no workflow or agent “refund-2” any more.')
+    expect(gone).not.toContain('data-start-try')
+    expect(show({ model: { ...MODEL, workflows: {}, agents: {} } })).toContain('data-nothing-to-try')
+  })
+})
+
+describe('the form of the input', () => {
+  const { input: schema } = MODEL.workflows.refund!
+  const fields = fieldPlaces(schema)
+  const show = (more: Partial<ComponentProps<typeof InputForm>> = {}) => whole(html(<InputForm schema={schema} fields={fields} draft={{ as: 'fields', typed: {} }} onChange={nothing} read={null} disabled={false} {...more} />))
+  test('ties each problem to its field, and what belongs to none stands below', () => {
+    const page = show({ read: { ok: false, fields: new Map([['letter', { why: 'missing' }]]), other: [] } })
+    const id = /id="([^"]+-letter)"/.exec(page)![1]
+    expect(page).toContain(`aria-describedby="${id}-wrong"`)
+    expect(page).toContain(`id="${id}-wrong"`)
+    expect(page.match(/aria-invalid="true"/g)).toHaveLength(1)
+    const json = show({ draft: { as: 'json', text: '{' }, read: { ok: false, fields: new Map(), other: [{ why: 'not_json' }] } })
+    expect(words(json)).toContain('This is no JSON.')
+    expect(json).toMatch(/<textarea[^>]*aria-invalid="true"/)
+    expect(words(show({ draft: { as: 'json', text: '{}' }, read: { ok: false, fields: new Map(), other: [{ text: 'a: <b>' }, { text: 'c' }] } }))).toContain('a: <b> c')
+  })
+  test('JSON that the fields can hold leads back to them, a file only without itself', () => {
+    expect(show({ draft: { as: 'json', text: '{"invoiceId":"a","letter":"b"}' } })).toContain('data-as-fields')
+    expect(show({ draft: { as: 'json', text: '{"invoiceId":"a","more":1}' } })).not.toContain('data-as-fields')
+    expect(show({ draft: { as: 'json', text: '{' } })).not.toContain('data-as-fields')
+    const file = show({ draft: { as: 'file', name: 'big <i>.json', bytes: 5 * 1024 * 1024, value: { invoiceId: 'a', letter: 'x'.repeat(300_000) } } })
+    expect(words(file)).toContain('From big <i>.json, 5.0 MB.')
+    expect(file).toContain('data-drop-file')
+    expect(file.length).toBeLessThan(5_000)
+  })
+  test('nothing to type in', () => expect(show({ schema: { type: 'object', properties: {} }, fields: [] })).toContain('data-no-input'))
+})
+
+const nameOf = namesOf(MODEL, START)
+const card = (more: Parameters<typeof step>[0], over: Partial<ComponentProps<typeof StepCard>> = {}) => {
+  const one = step(more)
+  return whole(html(<ul><StepCard step={one} name={(over.model ? namesOf(over.model, { kind: 'workflow', id: 'everything' }) : nameOf)(one)} model={MODEL} now={Date.parse(AT) + 3_000} said={[]} onSay={async () => 1} againHref={null} onMove={nothing} {...over} /></ul>))
+}
+
+describe('a step', () => {
+  const RULE = { rule: 'refund-allowed', by: 'table', row: 'paid', output: { value: { allowed: true, reason: 'The invoice is paid.' } } } as const
+  const TOOL = { key: 't', kind: 'read', id: 'get-invoice', input: { value: { invoiceId: 'INV-7' } }, state: 'done', output: { value: { status: 'paid', amount: '1200.00' } }, problem: null } as const
+  test('that is done is one line with what came of it, its time and its cost', () => {
+    const page = card({ key: 'read-letter', kind: 'agent', costUsd: '0.0123', output: { value: { amount: '1200.00', reason: 'broken' } } })
+    expect(page).toContain('aria-expanded="false"')
+    expect(page).not.toContain('data-step-details')
+    for (const part of ['Read the letter', 'Done', '$0.0123', '1,200.00', 'broken']) expect(words(page), part).toContain(part)
+    expect(page).toContain('data-step-time')
+    expect(words(card({ key: 'decide', kind: 'rule', rules: [RULE] }))).toContain('Yes')
+  })
+  test('that runs, waits or failed stands open', () => {
+    const running = card({ key: 'read-letter', kind: 'agent', state: 'running', endedAt: null, input: { value: INPUT }, tools: [TOOL, { ...TOOL, key: 'u', state: 'failed', output: null, problem: { code: 'http', message: 'Ledgerly said <no>.' } }], models: [{ role: 'main', model: 'careful-1', inputTokens: 1_204, outputTokens: 310, costUsd: '0.01', failure: null }, { role: 'main', model: null, inputTokens: 0, outputTokens: 0, costUsd: null, failure: 'timeout' }], leftOut: 2 })
+    for (const part of ['The lamp arrived broken.', 'Read an invoice', 'done', 'failed', 'Ledgerly said <no>.', '2 questions to models: 1,204 tokens read, 310 written. One of them had no answer.', '2 older entries are left out here.', 'Agent 3 s']) expect(words(running), part).toContain(part)
+    expect(running).not.toContain('<no>')
+    const failed = card({ key: 'book', kind: 'action', state: 'failed', problem: { code: 'action_unknown', message: 'Nobody knows whether it was done.' } })
+    expect(failed).toContain('data-step-problem="action_unknown"')
+  })
+  test('names the rule that decided with its row, the last line, or the person', () => {
+    const shown = (more: object) => words(card({ key: 'decide', kind: 'rule', state: 'running', rules: [{ ...RULE, ...more }] }))
+    expect(shown({})).toContain('The rule “When a refund is allowed” decided, by its row “paid”.')
+    expect(shown({ row: 'otherwise' })).toContain('No row of its table fits')
+    expect(shown({ by: 'expressions', row: null })).toContain('The rule “When a refund is allowed” decided. ')
+    expect(shown({ by: 'person', row: null })).toContain('A person decided for the rule')
+  })
+  test('that only waits goes on with one press, and with what an event brings', () => {
+    const time = card({ key: 'rest', kind: 'wait', state: 'waiting', endedAt: null, waits: { for: 'time' } }, { model: EVERYTHING })
+    expect(time).toContain('data-try-wait="time"')
+    expect(time).toContain('data-go-on')
+    const event = { key: 'news', kind: 'wait', state: 'waiting', endedAt: null, waits: { for: 'event', event: 'order-paid', brings: { type: 'object', properties: { paid: { type: 'boolean' } }, required: ['paid'] } } } as const
+    const page = card(event, { model: EVERYTHING })
+    expect(words(page)).toContain('It waits for the event “order-paid”.')
+    expect(page).toContain('data-input-field="paid"')
+    // already said: the button waits with the person
+    const sent = card(event, { model: EVERYTHING, said: [said(1, { do: 'go_on', step: 'news', brings: { paid: true } }, { heardAt: null })] })
+    expect(sent).toMatch(/<button[^>]*disabled=""[^>]*data-go-on/)
+    const refused = card(event, { model: EVERYTHING, said: [said(1, { do: 'go_on', step: 'news' }, { problem: 'paid is missing.' })] })
+    expect(refused).not.toMatch(/<button[^>]*disabled=""[^>]*data-go-on/)
+    expect(words(refused)).toContain('paid is missing.')
+    expect(card(event, { model: EVERYTHING, onSay: null })).not.toContain('data-go-on')
+  })
+  test('inside of others stands further in, but never out of the page', () => {
+    expect(card({ key: 'more>more>more>more>more>more>look', id: 'look' }, { model: EVERYTHING })).toContain('margin-inline-start:3rem')
+    expect(words(card({ key: 'every-look/2', id: 'every-look' }, { model: EVERYTHING }))).toContain('Look (2)')
+    expect(words(card({ key: 'look/back-1', id: 'look' }, { model: EVERYTHING }))).toContain('Look, time 2')
+  })
+  test('of a kind that this page does not know is there all the same', () => {
+    expect(words(card({ key: 'new-kind', kind: 'teleport' }))).toContain('teleport')
+  })
+  test('that was taken over says so, and a new try can begin at it', () => {
+    const open: Partial<TryStep> & { key: string } = { key: 'decide', kind: 'rule', state: 'failed', problem: { code: 'x', message: 'y' } }
+    expect(card(open, { againHref: '/try?again' })).toContain('data-again-from="decide"')
+    expect(card(open)).not.toContain('data-again-from')
+    expect(words(card({ key: 'invoice', state: 'taken_over' }))).toContain('Taken over')
+  })
+})
+
+describe('a question of a try', () => {
+  const show = (props: Partial<ComponentProps<typeof Ask>> & Pick<ComponentProps<typeof Ask>, 'ask'>) => whole(html(<Ask model={MODEL} said={[]} onSay={async () => 1} {...props} />))
+  test('whether an action may be done: marked as a test, with what it would do, how much, and why it is asked', () => {
+    const page = show({ ask: approval() })
+    expect(page).toContain('data-marked-test')
+    for (const part of ['Test', 'May “Book a refund” be done?', 'INV-7', 'It is about EUR 1,200.00.', 'It cannot be taken back.', 'when “amount” is more than 500', 'goes to finance-lead', 'In a try you answer.', 'Yes, do it in the test system', 'No']) expect(words(page), part).toContain(part)
+    expect(words(show({ ask: approval({ askedBy: 'content-check', because: null }) }))).toContain('The check of what goes in and out asks for it.')
+    expect(words(show({ ask: approval({ askedBy: 'documents-check', because: null }) }))).toContain('It rests on documents, and nothing has held it to what approved ones say.')
+    expect(words(show({ ask: approval({ because: null }) }))).toContain('asks for a yes every time')
+  })
+  test('in its step says once what the action would get', () => {
+    const amounts = (more: object) => words(card({ key: 'book', kind: 'action', state: 'waiting', endedAt: null, input: { value: { invoiceId: 'INV-7', amount: '1200.00' } }, ...more })).split('INV-7').length - 1
+    expect([amounts({ asks: [approval()] }), amounts({ asks: [], waits: { for: 'time' } })]).toEqual([1, 1])
+  })
+  test('two people: the first yes is counted, and the buttons come back for the second', () => {
+    const yes = said(1, { do: 'decide', ask: 'ask-1', answer: 'yes', reason: null })
+    const isOff = (page: string) => /<button[^>]*disabled=""[^>]*data-say-yes/.test(page)
+    expect(isOff(show({ ask: approval({ needed: 2 }), said: [{ ...yes, heardAt: null }] }))).toBe(true)
+    expect(isOff(show({ ask: approval({ needed: 2 }), said: [yes] }))).toBe(true)
+    const second = show({ ask: approval({ needed: 2, given: 1 }), said: [yes] })
+    expect(isOff(second)).toBe(false)
+    expect(words(second)).toContain('Two people have to say yes: 1 of 2 did.')
+  })
+  test('that was answered, or that this person may only look at, has no buttons', () => {
+    for (const state of ['given', 'refused', 'over', 'withdrawn'] as const) expect(show({ ask: approval({}, { state }) }), state).not.toContain('data-say-yes')
+    expect(show({ ask: approval(), onSay: null })).not.toContain('data-say-yes')
+    expect(show({ ask: approval(), onSay: null })).toContain('data-marked-test')
+  })
+  test('of the package: a field for each value, with its words', () => {
+    const form = { type: 'object', properties: { note: { type: 'string', title: 'What <b> now?', maxLength: 100 }, again: { type: 'boolean', title: 'Again?' }, way: { type: 'string', title: 'Way', enum: ['post', 'mail'] } }, required: ['note'] }
+    const page = show({ ask: question(form) })
+    for (const part of ['The refund for invoice INV-7 was not booked.', 'What <b> now?', 'Again? (may stay empty)', 'post', 'mail', 'Yes', 'No', 'Answer']) expect(words(page), part).toContain(part)
+    expect(page.match(/data-answer-field="[^"]*"/g)).toEqual(['data-answer-field="note"', 'data-answer-field="again"', 'data-answer-field="way"'])
+    expect(show({ ask: question(form), onSay: null })).not.toContain('data-send-answer')
+    const wrong = show({ ask: question(form), said: [said(1, { do: 'answer', ask: 'ask-1', answer: {} }, { problem: 'note is missing.' })] })
+    expect(words(wrong)).toContain('note is missing.')
+    expect(wrong).not.toMatch(/<button[^>]*disabled=""[^>]*data-send-answer/)
+  })
+})
+
+describe('one try', () => {
+  /** With an answer that is there already: the store is asked by hand, the page only draws. */
+  async function show(answer: Partial<Parameters<typeof look>[0]> = {}, more: Partial<ComponentProps<typeof TryColumn>> = {}) {
+    const given = look(answer) as StudioTryLook
+    const store = new TryStore({ client: { call: async () => given } as never, params, now: () => Date.parse(AT) + 4_000, isHidden: () => false, pause: (_, signal) => new Promise((resolve) => signal.addEventListener('abort', () => resolve())) }, TRY)
+    const stop = store.start()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    stop()
+    return whole(html(<TryColumn client={client} params={params} store={store} model={MODEL} nameOf={nameOf} mayEdit isOneOfSeveral={false} hrefOf={hrefOf} onMove={nothing} onMakeTest={nothing} {...more} />))
+  }
+  const placed = (place: number, one: Parameters<typeof step>[0]) => ({ place, step: step(one) })
+  const STEPS = [placed(1, { key: 'read-letter', kind: 'agent', models: [{ role: 'main', model: 'careful-1', inputTokens: 1, outputTokens: 1, costUsd: null, failure: null }] }), placed(2, { key: 'decide', kind: 'rule' })]
+
+  test('that waits for the Runtime, and one that runs, can be stopped', async () => {
+    const waiting = await show({ try: tried({ state: 'waiting', takenAt: null, costUsd: null }) })
+    expect(words(waiting)).toContain('Berlin takes it with its next question.')
+    expect(waiting).toContain('data-stop-try')
+    const running = await show({ steps: STEPS })
+    for (const part of ['Running', 'Time 4 s', '$0.0042', 'Model: careful-1']) expect(words(running), part).toContain(part)
+    expect(running).toContain('data-stop-try')
+    expect(running).not.toMatch(/data-try-again|data-make-test|data-again-from/)
+    expect(await show({ steps: STEPS }, { mayEdit: false })).not.toContain('data-stop-try')
+  })
+  test('that asks somebody says which step it is', async () => {
+    const asks = { steps: [...STEPS, placed(3, { key: 'book', kind: 'action', state: 'waiting', endedAt: null, asks: [approval()] })] }
+    expect(words(await show(asks))).toContain('“Book the refund” waits for your answer.')
+    const viewer = await show(asks, { mayEdit: false })
+    expect(words(viewer)).toContain('“Book the refund” waits for an answer.')
+    expect(viewer).not.toContain('data-say-yes')
+  })
+  test('that is over: what came of it, again with the same input, and as a test', async () => {
+    const page = await show({ try: tried(DONE), steps: STEPS, result: result() })
+    for (const part of ['What came of it', 'R-1', 'It is over.', 'Time 9.5 s']) expect(words(page), part).toContain(part)
+    expect(page).toContain('data-try-again')
+    expect(page).toContain('data-make-test')
+    expect(page).not.toContain('data-stop-try')
+    const viewer = await show({ try: tried(DONE), steps: STEPS, result: result() }, { mayEdit: false })
+    expect(viewer).not.toMatch(/data-try-again|data-make-test/)
+    expect(words(await show({ try: tried(DONE), result: result({ output: null }) }))).toContain('It gives no output.')
+  })
+  test('that failed names the step, and a stopped one is no test', async () => {
+    const failed = await show({ try: tried({ ...DONE, state: 'failed' }), steps: STEPS, result: result({ state: 'failed', output: null, problem: { code: 'x', message: 'No <row> fits.', step: 'decide' } }) })
+    expect(words(failed)).toContain('“Is the refund allowed?” failed: No <row> fits.')
+    const stopped = await show({ try: tried({ ...DONE, state: 'stopped' }), failure: { reason: 'stopped', message: null } })
+    expect(words(stopped)).toContain('The try was stopped before it was over.')
+    expect(stopped).not.toContain('data-make-test')
+  })
+  test('of which no run came: why, and what to do', async () => {
+    for (const [reason, part] of [['not_supported', 'too old'], ['not_understood', 'too old'], ['lost', 'stopped telling'], ['not_taken', 'did not take the try in time'], ['area_not_for_tests', 'This area is for real work.'], ['package_refused', 'cannot run this version'], ['constructor', 'No run came of this try.']] as const) {
+      const page = await show({ try: tried({ ...DONE, state: 'not_run', takenAt: null }), failure: { reason, message: 'The sentence <of> the Runtime.' } })
+      expect(words(page), reason).toContain(part)
+      expect(words(page)).toContain('The sentence <of> the Runtime.')
+      expect(page).not.toContain('data-again-from')
+    }
+  })
+  test('in a comparison is named by its model', async () => {
+    const heading = (page: string) => words(/<h2.*?<\/h2>/.exec(page)![0]).trim()
+    expect(heading(await show({ try: tried({ model: 'small' }), steps: STEPS }, { isOneOfSeveral: true }))).toBe('small: careful-1')
+    expect(heading(await show({ try: tried({ model: 'small' }) }, { isOneOfSeveral: true }))).toBe('small')
+    expect(heading(await show({ steps: STEPS }, { isOneOfSeveral: true }))).toBe('As the package says')
+  })
+  test('with more steps than are kept says so', async () => expect(await show({ steps: STEPS, isCut: true })).toContain('data-try-cut'))
+})
+
+describe('the tries so far', () => {
+  const show = (tries: ReturnType<typeof tried>[], more = false) => whole(html(<TryList list={{ tries, more }} model={MODEL} hrefOf={hrefOf} onMove={nothing} />))
+  test('those that were started together are one line, in the order of their models', () => {
+    const [first, second] = [tried({ ...DONE, costUsd: '0.01' }), tried({ id: OTHER, model: 'small', state: 'running', costUsd: '0.02' })]
+    const alone = tried({ id: IDS.user, group: IDS.user, startedBy: null, start: { kind: 'agent', id: 'gone' }, state: 'not_run', costUsd: null })
+    expect(groupsOf([second, first, alone]).map((group) => group.map(({ id }) => id))).toEqual([[TRY, OTHER], [IDS.user]])
+    const page = show([second, first, alone])
+    expect(page.match(/data-try-line/g)).toHaveLength(2)
+    for (const part of ['Refund a customer', 'As the package says: Done, small: Running', '$0.03', 'gone', 'Did not run', 'Started by Olivia Owner on']) expect(words(page), part).toContain(part)
+  })
+  test('none, and more than are shown', () => {
+    expect(words(show([]))).toContain('Nobody has tried this project in the last 30 days.')
+    expect(show([tried()], true)).toContain('data-more-tries')
+  })
+})
+
+test('a value as it is: with the words of the package, a long one with its beginning, and a list as JSON', () => {
+  const show = (value: Parameters<typeof Shown>[0]['value']) => whole(html(<Shown label="Output" value={value} fields={fieldPlaces(MODEL.workflows.refund!.input)} name="x" />))
+  expect(show(null)).toBe('')
+  expect(words(show({ value: { invoiceId: '<script>' } }))).toContain('<script>')
+  expect(show({ value: { invoiceId: '<script>' } })).not.toContain('<script>')
+  expect(show({ cut: '{"a": "bb', bytes: 5 * 1024 * 1024 })).toContain(`data-cut="${5 * 1024 * 1024}"`)
+  expect(show({ value: [1, 2] })).toContain('<pre')
+  expect(show({ value: Object.fromEntries(Array.from({ length: 41 }, (_, index) => [`f${index}`, index])) })).toContain('<pre')
+  expect(words(show({ value: 'plain' }))).toContain('plain')
+})
+
+test('how long it took, also when it waited for a person over lunch', () => {
+  expect([400, 9_500, 90_000, 119 * 60_000, 202.4 * 60_000].map((ms) => tookWords(i18n.t.bind(i18n), ms))).toEqual(['0.4 s', '9.5 s', '90 s', '119 min', '3.4 h'])
+})
+
+describe('what the service refuses', () => {
+  const error = (status: number, code: string, details: object = {}) => ({ status, code, details })
+  const t = i18n.t.bind(i18n)
+  test('is said with what to do about it', () => {
+    for (const [given, part] of [
+      [error(409, 'conflict', { reason: 'runtime_silent' }), 'Nothing is heard of this Runtime now.'], [error(409, 'conflict', { reason: 'area_not_for_tests' }), 'This area is for real work.'], [error(409, 'conflict', { reason: 'too_many_orders' }), 'has too much to do'],
+      [error(409, 'conflict', { reason: 'try_not_over' }), 'still runs'], [error(422, 'limit_reached', { limit: 'studio_try_answers', max: 1_000 }), 'at most 1000 answers'], [error(413, 'payload_too_large'), 'at most 8 MB'],
+    ] as const) {
+      const problem = tryProblem(t, given)
+      expect('text' in problem && problem.text, JSON.stringify(given)).toContain(part)
+      expect(whole(html(<Refused error={given} />))).toContain('role="alert"')
+    }
+  })
+  test('anything else is said as everywhere in Studio', () => {
+    expect('text' in tryProblem(t, error(500, 'internal'))).toBe(false)
+    expect(html(<Refused error={null} />)).toBe('')
+  })
+})

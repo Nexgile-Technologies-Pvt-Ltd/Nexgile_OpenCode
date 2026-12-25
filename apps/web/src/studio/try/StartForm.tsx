@@ -1,0 +1,245 @@
+/**
+ * The start of a try (STU-10): what is tried, where, with which input and which models. A try that has another before it takes its input,
+ * and can begin at one of its steps.
+ */
+import { useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react'
+import { useTranslation } from 'react-i18next'
+import { createIdempotencyKey, STUDIO_TRY_LIMITS, type StudioNewTry, type StudioRuntimeList, type StudioTry } from '@nexgile/platform-client'
+import type { PackageModel } from '@nexgile/agent-spec/files'
+import { fieldPlaces } from '@nexgile/agent-spec/make-tests'
+import type { ObjectData, Step } from '@nexgile/agent-spec/schema'
+import { formatNumber } from '../../format'
+import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { reasonOf } from '../../shell/errors'
+import { ShellLink } from '../../shell/ShellLink'
+import { LINK } from '../changes/parts'
+import type { StudioClient } from '../home-store'
+import { studioRuntimesPath } from '../paths'
+import { FIELD, LABEL } from '../tests/parts'
+import { draftOf, readInput, type InputDraft, type ReadInput } from './input'
+import { InputForm } from './InputForm'
+import { Refused, Section } from './parts'
+import { areasFor, inputOfStep, NOTHING, thingsOf, type Thing, type TryArea } from './start'
+import { NOT_READY } from './words'
+
+/** The try before the new one, with its input and, when the new one begins at a step, what this step got. */
+export interface Before {
+  one: StudioTry
+  input: unknown
+  /** `input`: undefined when the Runtime told only the beginning of it, or nothing. */
+  step: { step: Step; input: unknown } | null
+  /** The address names a step that the package does not have any more. */
+  isStepGone: boolean
+}
+
+export interface StartFormProps {
+  client: StudioClient
+  params: { orgId: string; projectId: string }
+  orgSlug: string
+  model: PackageModel
+  /** The version of `model`: the one that is tried. */
+  version: number
+  runtimes: StudioRuntimeList
+  before: Before | null
+  mayManageRuntimes: boolean
+  heading?: RefObject<HTMLHeadingElement>
+  onStarted(tries: readonly StudioTry[]): void
+  /** What stands in the way may have changed meanwhile. */
+  onRefused(): void
+}
+
+const keyOf = ({ kind, id }: Pick<Thing, 'kind' | 'id'>) => `${kind}:${id}`
+const placeKey = ({ runtimeId, area }: Pick<TryArea, 'runtimeId' | 'area'>) => `${runtimeId} ${area}`
+
+export function StartForm({ client, params, orgSlug, model, version, runtimes, before, mayManageRuntimes, heading, onStarted, onRefused }: StartFormProps) {
+  const { t } = useTranslation()
+  const id = useId()
+  const things = useMemo(() => thingsOf(model), [model])
+  const { ready, notReady } = useMemo(() => areasFor(runtimes.runtimes), [runtimes])
+  const [chosen, setChosen] = useState(() => (before ? keyOf(before.one.start) : ''))
+  const begin = before?.step ?? null
+  const thing = things.find((one) => keyOf(one) === chosen) ?? (before ? undefined : things[0])
+  // A step's results are known only where its try was
+  const areas = begin ? ready.filter((one) => one.runtimeId === before!.one.runtime.id && one.area === before!.one.area) : ready
+  const [place, setPlace] = useState(() => (before ? placeKey({ runtimeId: before.one.runtime.id, area: before.one.area }) : ''))
+  const area = areas.find((one) => placeKey(one) === place) ?? areas[0]
+
+  const schema: ObjectData | null = begin ? inputOfStep(model, begin.step) : (thing?.input ?? NOTHING)
+  const fields = useMemo(() => (schema ? fieldPlaces(schema) : []), [schema])
+  const first = useMemo((): InputDraft => {
+    const given = before === null ? undefined : begin ? begin.input : keyOf(before.one.start) === chosen ? before.input : undefined
+    return draftOf(fields, given, t('studio.try.input.earlier'))
+  }, [before, begin, chosen, fields, t])
+  const [draft, setDraft] = useState<{ of: InputDraft; now: InputDraft } | null>(null)
+  // another workflow has another form: what was typed for the one before does not fit
+  const input = draft?.of === first ? draft.now : first
+  const [read, setRead] = useState<ReadInput | null>(null)
+  /** Null: as the package says. */
+  const [models, setModels] = useState<readonly (string | null)[]>(() => [before?.one.model ?? null])
+  const known = models.filter((role) => role === null || area?.models.some((one) => one.role === role))
+  const taken: (string | null)[] = known.length > 0 ? known : [null]
+
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<unknown>(null)
+  const form = useRef<HTMLFormElement>(null)
+  const [asked, setAsked] = useState(0)
+  useEffect(() => {
+    if (asked > 0) form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
+  }, [asked])
+  /** The same key for the same start, so that a second press after a lost answer starts nothing twice. */
+  const last = useRef({ body: '', key: '' })
+
+  const change = (next: InputDraft) => {
+    setDraft({ of: first, now: next })
+    setRead(null)
+    setError(null)
+  }
+  const start = async () => {
+    if (!area || !thing) return
+    // A step whose input nobody changed gets the one it had. The page may not even know all of it
+    const isAsBefore = begin !== null && (schema === null || input === first)
+    const given: ReadInput = isAsBefore || !schema ? { ok: true, input: {} } : readInput(schema, fields, input)
+    if (!given.ok) {
+      setRead(given)
+      setAsked((count) => count + 1)
+      return
+    }
+    const body: StudioNewTry = {
+      runtimeId: area.runtimeId, area: area.area, version, start: { kind: thing.kind, id: thing.id }, models: taken,
+      ...(begin ? { from: { tryId: before!.one.id, step: begin.step.id, ...(!isAsBefore && { input: { ...given.input } }) } } : { input: given.input }),
+    }
+    const text = JSON.stringify(body)
+    if (last.current.body !== text) last.current = { body: text, key: createIdempotencyKey() }
+    setBusy(true)
+    setError(null)
+    try {
+      const { tries } = await client.call('studio.tries.start', { params, body }, { idempotencyKey: last.current.key })
+      last.current = { body: '', key: '' }
+      onStarted(tries)
+    } catch (caught) {
+      setError(caught)
+      if (reasonOf(caught)) onRefused()
+    }
+    setBusy(false)
+  }
+
+  const title = begin ? t('studio.try.start.fromStep', { step: begin.step.title }) : before ? t('studio.try.start.again') : t('studio.try.start.title')
+  return (
+    <Section title={title} name="start" heading={heading}>
+      <p className="text-secondary">{t('studio.try.start.about')}</p>
+      {things.length === 0 && <p data-nothing-to-try="">{t('studio.try.start.nothing')}</p>}
+      {before?.isStepGone && <p data-step-gone="">{t('studio.try.start.stepGone')}</p>}
+      {before && !thing && <p data-start-gone="">{t('studio.try.start.gone', { id: before.one.start.id })}</p>}
+      {areas.length === 0 && <NoArea notReady={notReady} before={before} orgSlug={orgSlug} mayManage={mayManageRuntimes} />}
+      {thing && area && (
+        <form ref={form} noValidate onSubmit={(event) => { event.preventDefault(); void start() }} className="flex min-w-0 flex-col gap-4" data-try-start={version}>
+          <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+            <div className="flex min-w-0 flex-col gap-1">
+              <label htmlFor={`${id}-what`} className={LABEL}>{t('studio.try.start.what')}</label>
+              <select id={`${id}-what`} value={keyOf(thing)} disabled={busy || begin !== null} onChange={(event) => { setChosen(event.target.value); setRead(null); setError(null) }} className={`${FIELD} h-9 w-full`} data-try-what="">
+                {(['workflow', 'agent'] as const).map((kind) => things.some((one) => one.kind === kind) && (
+                  <optgroup key={kind} label={t(kind === 'workflow' ? 'studio.try.start.workflows' : 'studio.try.start.agents')}>
+                    {things.filter((one) => one.kind === kind).map((one) => <option key={one.id} value={keyOf(one)}>{one.title}</option>)}
+                  </optgroup>
+                ))}
+              </select>
+            </div>
+            <div className="flex min-w-0 flex-col gap-1">
+              <label htmlFor={`${id}-where`} className={LABEL}>{t('studio.try.start.where')}</label>
+              <select id={`${id}-where`} value={placeKey(area)} disabled={busy || begin !== null} onChange={(event) => { setPlace(event.target.value); setError(null) }} className={`${FIELD} h-9 w-full`} data-try-where="">
+                {areas.map((one) => <option key={placeKey(one)} value={placeKey(one)}>{t('studio.try.start.place', { runtime: one.runtime, area: one.area })}</option>)}
+              </select>
+            </div>
+          </div>
+          <fieldset className="flex min-w-0 flex-col gap-3">
+            <legend className="mb-2 font-medium">{begin ? t('studio.try.start.inputOfStep', { step: begin.step.title }) : t('studio.try.start.input')}</legend>
+            {begin && <p className="text-secondary" data-step-input="">{t(!schema ? 'studio.try.start.stepHasNoInput' : begin.input === undefined ? 'studio.try.start.stepInputUnknown' : 'studio.try.start.stepInput')}</p>}
+            {schema && <InputForm schema={schema} fields={fields} draft={input} onChange={change} read={read} disabled={busy} />}
+          </fieldset>
+          {area.models.length > 0 && <Models area={area} taken={taken} disabled={busy} onChange={(next) => { setModels(next); setError(null) }} />}
+          <ul className="flex list-disc flex-col gap-1 ps-5 text-label-sm text-secondary">
+            <li>{t('studio.try.start.onlyTests')}</li>
+            <li data-try-days="">{t('studio.try.start.deleted', { count: STUDIO_TRY_LIMITS.days })}</li>
+          </ul>
+          <Refused error={error} />
+          <PrimaryButton type="submit" disabled={busy} className="w-fit" data-start-try="">
+            {busy ? t('studio.try.start.starting') : taken.length > 1 ? t('studio.try.start.goSeveral', { count: taken.length, number: formatNumber(taken.length) }) : t('studio.try.start.go')}
+          </PrimaryButton>
+        </form>
+      )}
+      {notReady.length > 0 && areas.length > 0 && (
+        <details className="text-label-sm" data-not-ready={notReady.length}>
+          <summary className="w-fit cursor-pointer rounded-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">{t('studio.try.where.others', { count: notReady.length })}</summary>
+          <Reasons notReady={notReady} />
+        </details>
+      )}
+    </Section>
+  )
+}
+
+function Reasons({ notReady }: { notReady: ReturnType<typeof areasFor>['notReady'] }) {
+  const { t } = useTranslation()
+  return (
+    <ul className="mt-1 flex list-disc flex-col gap-1 ps-5">
+      {notReady.map(({ runtime, why }) => <li key={runtime.id} dir="auto" className="wrap-anywhere" data-why-not={why}>{t(NOT_READY[why], { name: runtime.name })}</li>)}
+    </ul>
+  )
+}
+
+/** Why nothing can be started now, and what to do about it. */
+function NoArea({ notReady, before, orgSlug, mayManage }: { notReady: ReturnType<typeof areasFor>['notReady']; before: Before | null; orgSlug: string; mayManage: boolean }) {
+  const { t } = useTranslation()
+  const isElsewhere = before?.step != null
+  return (
+    <div className="flex min-w-0 flex-col gap-2 rounded-md border border-border p-3" data-no-area={isElsewhere ? 'elsewhere' : notReady.length}>
+      <p className="font-medium">{isElsewhere ? t('studio.try.where.elsewhere', { runtime: before!.one.runtime.name, area: before!.one.area }) : t('studio.try.where.none')}</p>
+      {notReady.length > 0 && <Reasons notReady={notReady} />}
+      {notReady.length === 0 && !isElsewhere && <p>{t(mayManage ? 'studio.try.where.connect' : 'studio.try.where.ask')}</p>}
+      <p><ShellLink href={studioRuntimesPath(orgSlug)} className={LINK} data-to-runtimes="">{t('studio.home.runtimes')}</ShellLink></p>
+    </div>
+  )
+}
+
+/** One try for each chosen model. The first choice is the package as it is. */
+function Models({ area, taken, disabled, onChange }: { area: TryArea; taken: readonly (string | null)[]; disabled: boolean; onChange(models: (string | null)[]): void }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const all = [null, ...area.models.map(({ role }) => role)]
+  const isFull = taken.length >= STUDIO_TRY_LIMITS.models
+  return (
+    <fieldset className="flex min-w-0 flex-col gap-1.5" aria-describedby={`${id}-about`} data-try-models={taken.length}>
+      <legend className="mb-1 font-medium">{t('studio.try.models.title')}</legend>
+      <p id={`${id}-about`} className="text-secondary">{t('studio.try.models.about', { count: STUDIO_TRY_LIMITS.models })}</p>
+      {all.map((role) => {
+        const isTaken = taken.includes(role)
+        const model = area.models.find((one) => one.role === role)
+        return (
+          <label key={role ?? ''} className="flex min-h-7 min-w-0 items-center gap-2">
+            <input
+              type="checkbox" className="size-4 shrink-0" checked={isTaken} disabled={disabled || (!isTaken && isFull) || (isTaken && taken.length === 1)} data-try-model={role ?? ''}
+              onChange={() => onChange(isTaken ? taken.filter((one) => one !== role) : all.filter((one) => one === role || taken.includes(one)))}
+            />
+            <span dir="auto" className="min-w-0 wrap-anywhere">{role === null ? t('studio.try.models.asPackage') : t('studio.try.models.one', { role, model: model!.model })}</span>
+          </label>
+        )
+      })}
+    </fieldset>
+  )
+}
+
+/** For somebody who may not start one. */
+export function NotForRole() {
+  const { t } = useTranslation()
+  return <p className="text-secondary" data-may-not-try="">{t('studio.try.start.notForRole')}</p>
+}
+
+/** While the try before is read. */
+export function ReadBefore({ onLeave }: { onLeave(): void }) {
+  const { t } = useTranslation()
+  return (
+    <div className="flex min-w-0 flex-col items-start gap-2">
+      <p role="status" className="text-secondary">{t('studio.try.start.reading')}</p>
+      <SecondaryButton onClick={onLeave}>{t('studio.try.start.anew')}</SecondaryButton>
+    </div>
+  )
+}

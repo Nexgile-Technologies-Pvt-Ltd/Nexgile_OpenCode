@@ -1,0 +1,208 @@
+/**
+ * What a try asks a person (STU-10): whether an action may be done, or a question of the package. The person who tries the draft answers for
+ * everybody, and nothing here reaches an approval of real work.
+ */
+import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import { FlaskConical } from 'lucide-react'
+import { answerOf, fieldsOf, wordsOf, type FieldDetails, type FormField, type Written } from '@nexgile/agent-spec/answers'
+import type { PackageModel } from '@nexgile/agent-spec/files'
+import type { TryAsk } from '@nexgile/agent-spec/studio-link'
+import { formatDateTime } from '../../format'
+import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { FIELD, LABEL } from '../tests/parts'
+import { amountWords, conditionWords, roleWords } from '../words'
+import { Refused, Shown } from './parts'
+import { isOpen, wordsOfTool } from './steps'
+import type { SaidToTry } from './try-store'
+import { useSaying, type Say, type Saying } from './use-saying'
+import { ASK_STATES } from './words'
+
+interface AskProps {
+  ask: TryAsk
+  model: PackageModel
+  /** Everything that was said to the try. */
+  said: readonly SaidToTry[]
+  /** Null: this person may only look, or the try is over. */
+  onSay: Say | null
+}
+
+const EFFECTS: Readonly<Record<'reversible' | 'compensated' | 'final', string>> = { reversible: 'studio.canvas.effect.reversible', compensated: 'studio.canvas.effect.compensated', final: 'studio.canvas.effect.final' }
+
+/** Who asks when it is not the action of the package. */
+const CHECKS: Readonly<Record<string, string>> = { 'content-check': 'studio.try.ask.byContent', 'documents-check': 'studio.try.ask.byDocuments' }
+
+/** The frame of a question: marked as a test, so that nobody takes it for real work. */
+function Frame({ ask, title, children }: { ask: TryAsk; title: string; children: ReactNode }) {
+  const { t } = useTranslation()
+  const id = useId()
+  return (
+    <section aria-labelledby={id} className={`flex min-w-0 flex-col gap-3 rounded-md border p-3 ${isOpen(ask) ? 'border-accent bg-fill-selected' : 'border-border'}`} data-try-ask={ask.id} data-ask-state={ask.state}>
+      <div className="flex min-w-0 flex-col gap-1">
+        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-label-sm">
+          <span className="inline-flex items-center gap-1 rounded-full border border-[color:var(--info-solid)] px-2 font-medium" data-marked-test=""><FlaskConical aria-hidden="true" className="size-3.5" />{t('studio.try.ask.test')}</span>
+          <span dir="auto" className="text-secondary wrap-anywhere">{t(ASK_STATES[ask.state])}</span>
+        </p>
+        <h4 id={id} dir="auto" className="font-semibold wrap-anywhere">{title}</h4>
+        <p dir="auto" className="text-secondary wrap-anywhere">{t('studio.try.ask.who', { who: roleWords(ask.role), time: formatDateTime(ask.until) })}</p>
+      </div>
+      {children}
+    </section>
+  )
+}
+
+/** What became of the last answer, as long as the question is open. */
+function Told({ saying }: { saying: Saying }) {
+  const { t } = useTranslation()
+  return (
+    <>
+      <p role="status" className="text-secondary empty:hidden" data-said="">{saying.isWaiting && t('studio.try.ask.sent')}</p>
+      {!saying.isWaiting && saying.last?.problem != null && <Notice><span dir="auto" className="wrap-anywhere" data-said-problem="">{saying.last.problem}</span></Notice>}
+      <Refused error={saying.error} />
+    </>
+  )
+}
+
+const about = (said: readonly SaidToTry[], ask: string): SaidToTry[] => said.filter(({ what }) => what.do !== 'go_on' && what.ask === ask)
+const nobody: Say = () => Promise.reject(new Error('Nobody may answer.'))
+
+export function Ask(props: AskProps) {
+  return props.ask.about.kind === 'approval' ? <Approval {...props} about={props.ask.about} /> : <Question {...props} about={props.ask.about} />
+}
+
+function Approval({ ask, about: { action, input, amount, effect, askedBy, because, given, needed }, model, said, onSay }: AskProps & { about: Extract<TryAsk['about'], { kind: 'approval' }> }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const mine = about(said, ask.id)
+  const saying = useSaying(onSay ?? nobody, mine)
+  const [isRefusing, setRefusing] = useState(false)
+  const [reason, setReason] = useState('')
+  const [isMissing, setMissing] = useState(false)
+  const field = useRef<HTMLTextAreaElement>(null)
+  const { title, input: fields } = wordsOfTool(model, { kind: 'action', id: action })
+  // a yes that was heard counts with the next step that comes: until then another press would be the yes of a second person
+  const isWaiting = saying.isWaiting || mine.filter(({ what, problem }) => what.do === 'decide' && what.answer === 'yes' && problem === null).length > given || mine.some(({ what, problem }) => what.do === 'decide' && what.answer === 'no' && problem === null)
+  const refuse = (event: FormEvent) => {
+    event.preventDefault()
+    if (reason.trim() === '') {
+      setMissing(true)
+      field.current?.focus()
+      return
+    }
+    void saying.say({ do: 'decide', ask: ask.id, answer: 'no', reason: reason.trim() })
+  }
+  return (
+    <Frame ask={ask} title={t('studio.try.ask.may', { action: title })}>
+      <Shown label={t('studio.try.ask.would')} value={input} fields={fields} name="would" />
+      <ul className="flex list-disc flex-col gap-1 ps-5">
+        {amount && <li>{t('studio.try.ask.amount', { amount: amountWords(amount.value, amount.currency) })}</li>}
+        <li>{t(EFFECTS[effect])}</li>
+        <li dir="auto" className="wrap-anywhere" data-asked-by={askedBy}>{Object.hasOwn(CHECKS, askedBy) ? t(CHECKS[askedBy]!) : because === null ? t('studio.try.ask.always') : t('studio.try.ask.when', { when: conditionWords(t, because, 'action') })}</li>
+        {needed > 1 && <li data-yes-given={given}>{t('studio.try.ask.twoPeople', { given, needed })}</li>}
+      </ul>
+      {isOpen(ask) && onSay && (
+        <>
+          {!isRefusing && (
+            <div className="flex flex-wrap gap-2">
+              <PrimaryButton disabled={isWaiting} onClick={() => void saying.say({ do: 'decide', ask: ask.id, answer: 'yes', reason: null })} data-say-yes="">{t('studio.try.ask.yes')}</PrimaryButton>
+              <SecondaryButton disabled={isWaiting} onClick={() => { setRefusing(true); setTimeout(() => field.current?.focus()) }} data-say-no="">{t('studio.try.ask.no')}</SecondaryButton>
+            </div>
+          )}
+          {isRefusing && (
+            <form noValidate onSubmit={refuse} className="flex min-w-0 flex-col gap-2">
+              <label htmlFor={`${id}-reason`} className={LABEL}>{t('studio.try.ask.reason')}</label>
+              <textarea
+                ref={field} id={`${id}-reason`} dir="auto" rows={2} maxLength={2_000} value={reason} disabled={isWaiting} aria-invalid={isMissing || undefined} aria-describedby={isMissing ? `${id}-missing` : undefined}
+                onChange={(event) => { setReason(event.target.value); setMissing(false) }} className={`${FIELD} w-full py-1.5`} data-no-reason=""
+              />
+              {isMissing && <p id={`${id}-missing`} className="text-label-sm text-destructive">{t('studio.try.ask.reasonMissing')}</p>}
+              <div className="flex flex-wrap gap-2">
+                <PrimaryButton type="submit" disabled={isWaiting} data-send-no="">{t('studio.try.ask.sendNo')}</PrimaryButton>
+                <SecondaryButton disabled={isWaiting} onClick={() => setRefusing(false)}>{t('studio.try.ask.back')}</SecondaryButton>
+              </div>
+            </form>
+          )}
+          <Told saying={{ ...saying, isWaiting }} />
+        </>
+      )}
+    </Frame>
+  )
+}
+
+function Question({ ask, about: { text, form, details }, said, onSay }: AskProps & { about: Extract<TryAsk['about'], { kind: 'question' }> }) {
+  const { t } = useTranslation()
+  const mine = about(said, ask.id)
+  const saying = useSaying(onSay ?? nobody, mine)
+  const [written, setWritten] = useState<Written>({})
+  const [unclear, setUnclear] = useState<readonly string[]>([])
+  const isWaiting = saying.isWaiting || (saying.last !== null && saying.last.problem === null)
+  const fields = fieldsOf(form, details as Record<string, FieldDetails>)
+  const answer = (event: FormEvent) => {
+    event.preventDefault()
+    const read = answerOf(fields, written)
+    setUnclear(read.unclear)
+    if (read.unclear.length === 0) void saying.say({ do: 'answer', ask: ask.id, answer: read.answer })
+  }
+  return (
+    <Frame ask={ask} title={ask.title}>
+      <p dir="auto" className="whitespace-pre-wrap wrap-anywhere">{text}</p>
+      {isOpen(ask) && onSay && (
+        <form noValidate onSubmit={answer} className="flex min-w-0 flex-col gap-3" data-try-question="">
+          {fields.map((field) => (
+            <AnswerField key={field.name} field={field} value={written[field.name] ?? (field.kind === 'many' ? [] : '')} isUnclear={unclear.includes(field.name)} disabled={isWaiting} onWrite={(value) => { setWritten((all) => ({ ...all, [field.name]: value })); setUnclear([]) }} />
+          ))}
+          <PrimaryButton type="submit" disabled={isWaiting} className="w-fit" data-send-answer="">{t('studio.try.ask.answer')}</PrimaryButton>
+          <Told saying={{ ...saying, isWaiting }} />
+        </form>
+      )}
+    </Frame>
+  )
+}
+
+const INPUTS = { date: 'date', 'date-time': 'datetime-local', time: 'time', email: 'email', uri: 'url' } as const
+
+function AnswerField({ field, value, isUnclear, disabled, onWrite }: { field: FormField; value: string | readonly string[]; isUnclear: boolean; disabled: boolean; onWrite(value: string | readonly string[]): void }) {
+  const { t } = useTranslation()
+  const id = useId()
+  const { name, kind, title, description, isRequired, options, currency } = field
+  const label = <><span dir="auto" className="wrap-anywhere">{title}</span>{currency && ` (${currency})`}{!isRequired && <span className="font-normal"> {t('studio.try.input.optional')}</span>}</>
+  const hint = description && <p id={`${id}-hint`} dir="auto" className="text-label-sm text-secondary wrap-anywhere">{description}</p>
+  const wrong = isUnclear && <p id={`${id}-wrong`} className="text-label-sm text-destructive">{t('studio.try.ask.unclear')}</p>
+  const described = [description && `${id}-hint`, isUnclear && `${id}-wrong`].filter(Boolean).join(' ') || undefined
+  if (kind === 'file') return <div className="flex min-w-0 flex-col gap-1" data-answer-field={name}><p className={LABEL}>{label}</p><p className="text-secondary" data-no-file="">{t('studio.try.ask.noFile')}</p></div>
+  if (kind === 'yes_no' || kind === 'many' || (kind === 'choice' && options.length <= 5)) {
+    const many = typeof value === 'string' ? [] : value
+    const shown = kind === 'yes_no' ? [{ one: 'yes', words: t('studio.tests.value.yes') }, { one: 'no', words: t('studio.tests.value.no') }] : options.map((one) => ({ one, words: wordsOf(field, one) }))
+    return (
+      <fieldset aria-describedby={described} data-answer-field={name} className="min-w-0">
+        <legend className={`mb-1 ${LABEL}`}>{label}</legend>
+        {hint}
+        {shown.map(({ one, words }) => (
+          <label key={one} className="flex min-h-7 items-center gap-2">
+            <input
+              type={kind === 'many' ? 'checkbox' : 'radio'} name={`${id}-${name}`} value={one} disabled={disabled} className="size-4 shrink-0" checked={kind === 'many' ? many.includes(one) : value === one}
+              onChange={(event) => onWrite(kind === 'many' ? (event.target.checked ? [...many, one] : many.filter((other) => other !== one)) : one)}
+            />
+            <span dir="auto" className="min-w-0 wrap-anywhere">{words}</span>
+          </label>
+        ))}
+      </fieldset>
+    )
+  }
+  const common = { id, disabled, value: typeof value === 'string' ? value : '', 'aria-required': isRequired || undefined, 'aria-invalid': isUnclear || undefined, 'aria-describedby': described, onChange: (event: { target: { value: string } }) => onWrite(event.target.value) }
+  return (
+    <div className="flex min-w-0 flex-col gap-1" data-answer-field={name}>
+      <label htmlFor={id} className={LABEL}>{label}</label>
+      {hint}
+      {kind === 'choice' ? (
+        <select {...common} className={`${FIELD} h-9 w-full`}>
+          <option value="">{t('studio.tests.value.choose')}</option>
+          {options.map((one) => <option key={one} value={one}>{wordsOf(field, one)}</option>)}
+        </select>
+      ) : kind === 'text' ? <textarea {...common} dir="auto" rows={2} className={`${FIELD} w-full resize-y py-1.5`} />
+      : kind === 'integer' || kind === 'decimal' ? <input {...common} inputMode={kind === 'integer' ? 'numeric' : 'decimal'} autoComplete="off" className={`${FIELD} h-9 w-full`} />
+      : <input {...common} type={INPUTS[kind]} className={`${FIELD} h-9 w-full`} />}
+      {wrong}
+    </div>
+  )
+}

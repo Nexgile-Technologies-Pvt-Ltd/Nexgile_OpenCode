@@ -1,4 +1,5 @@
 /** One question: its text, what it is about, and its form. The first answer that fits the form counts. */
+import { fieldsOf, readAnswer } from '@nexgile/agent-spec/answers'
 import type { Times } from '../../runs/times.ts'
 import { useTimes } from '../../runs/pages/useTimes.ts'
 import { areaPath } from '../../state/address.ts'
@@ -7,7 +8,6 @@ import { Link } from '../../ui/Link.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { Page } from '../../ui/Page.tsx'
 import { visible } from '../../ui/outside.ts'
-import { fieldsOf, readAnswer } from '../answer.ts'
 import { roleName, type Question } from '../words.ts'
 import { AnswerForm } from './AnswerForm.tsx'
 import { CaseLine, Section, Until, Ways, type InboxPlace } from './parts.tsx'

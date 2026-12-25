@@ -83,6 +83,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'studio.tests.refused.owner': 'team',
   'studio.tests.sets.noOwner': 'team',
   'studio.tests.untouched.withoutLocked': 'team',
+  'studio.try.where.ask': 'team',
   // The releases of a project: what somebody below admin is told, and the second person that a personal space never has
   'studio.releases.ask.notForRole': 'team',
   'studio.releases.key.noneView': 'team',

@@ -1,0 +1,221 @@
+/** What the page of a try works out by itself (STU-10): the address, what can be tried and where, the input, the names of steps, and the test made of a try. */
+import { describe, expect, test } from 'bun:test'
+import { fieldPlaces } from '@nexgile/agent-spec/make-tests'
+import { readPackage } from '@nexgile/agent-spec/files'
+import type { ObjectData } from '@nexgile/agent-spec/schema'
+import { studioProjectPath } from '../../paths'
+import { canBeTest, idFrom, testOf } from '../as-test'
+import { asJson, draftOf, LONGEST_TYPED, readInput, type InputDraft } from '../input'
+import { placeOf, queryOf } from '../place'
+import { areasFor, inputOfStep, stepToBeginAt, thingOf, thingsOf } from '../start'
+import { fieldsOfStep, isOfInterest, namesOf, needsSomebody, tookMs, wordsOfTool } from '../steps'
+import { approval, area, AT, DONE, EVERYTHING, INPUT, LATER, MODEL, OTHER, question, REFUND, runtime, said, seen, START, step, tried, TRY } from './made-up'
+
+describe('the address', () => {
+  test('names the open try, or the one before the next with the step at which that begins', () => {
+    expect(placeOf('')).toEqual({ open: null, again: null, step: null })
+    expect(placeOf(`?open=${TRY.toUpperCase()}`)).toEqual({ open: TRY, again: null, step: null })
+    expect(placeOf(`?again=${TRY}&step=decide`)).toEqual({ open: null, again: TRY, step: 'decide' })
+    // an open try wins, and a step belongs to a try before it
+    expect(placeOf(`?open=${TRY}&again=${OTHER}&step=decide`)).toEqual({ open: TRY, again: null, step: null })
+    expect(placeOf('?step=decide')).toEqual({ open: null, again: null, step: null })
+  })
+  test('what somebody typed wrong is left out', () => {
+    for (const wrong of ['?open=1', '?open=../../x', `?open=${TRY}x`, '?again=']) expect(placeOf(wrong), wrong).toEqual({ open: null, again: null, step: null })
+    for (const step of ['pay>look', 'look/2', '<b>', 'x'.repeat(101)]) expect(placeOf(`?again=${TRY}&step=${encodeURIComponent(step)}`), step).toEqual({ open: null, again: TRY, step: null })
+  })
+  test('comes back as it was', () => {
+    for (const place of [{ open: TRY, again: null, step: null }, { open: null, again: TRY, step: 'decide' }, { open: null, again: null, step: null }]) {
+      const path = studioProjectPath('acme-dev', TRY, 'try', queryOf(place))
+      expect(placeOf(path.includes('?') ? path.slice(path.indexOf('?')) : '')).toEqual(place)
+    }
+  })
+})
+
+describe('what can be tried, and where', () => {
+  test('workflows first, then each agent alone, with the form of its input', () => {
+    expect(thingsOf(MODEL).map(({ kind, id, title }) => [kind, id, title])).toEqual([['workflow', 'refund', 'Refund a customer'], ['agent', 'letter-reader', 'Reads the letter of the customer']])
+    expect(Object.keys(thingOf(MODEL, START)!.input.properties)).toEqual(['invoiceId', 'letter'])
+    expect(thingOf(MODEL, { kind: 'agent', id: 'refund' })).toBeNull()
+    expect(thingOf(MODEL, { kind: 'workflow', id: 'constructor' })).toBeNull()
+  })
+  test('a try begins at a step of the workflow itself, not at one inside of another and not in an agent', () => {
+    expect(stepToBeginAt(MODEL, START, 'decide')?.title).toBe('Is the refund allowed?')
+    for (const inner of ['book', 'refused', 'gone', 'look/2']) expect(stepToBeginAt(MODEL, START, inner), inner).toBeNull()
+    expect(stepToBeginAt(MODEL, { kind: 'agent', id: 'letter-reader' }, 'decide')).toBeNull()
+  })
+  test('the form of a step is that of what it uses, and a step without `with` has none', () => {
+    const formOf = (id: string) => { const form = inputOfStep(EVERYTHING, EVERYTHING.workflows.everything!.steps.find((one) => one.id === id)!); return form && Object.keys(form.properties) }
+    expect(Object.fromEntries(['think', 'look', 'judge', 'close', 'more', 'ask', 'fork', 'both', 'every', 'again', 'rest', 'compute', 'over'].map((id) => [id, formOf(id)]))).toEqual({
+      think: Object.keys(EVERYTHING.agents.helper!.input?.properties ?? {}), look: ['orderId'], judge: ['country', 'amount', 'days'], close: ['orderId', 'amount'], more: ['orderId'],
+      ask: null, fork: null, both: null, every: null, again: null, rest: null, compute: null, over: null,
+    })
+  })
+  test('only areas for tests of a connected Runtime that takes tries; every other Runtime with its reason', () => {
+    const real = area({ id: 'finance', isTest: false, models: [] })
+    const { ready, notReady } = areasFor([
+      runtime({ areas: [real, area(), area({ id: 'try-two' })] }), runtime({ name: 'Old', takes: ['releases'] }), runtime({ name: 'Real', areas: [real] }), runtime({ name: 'Away', state: 'silent' }), runtime({ name: 'New', state: 'waiting', areas: [], takes: [] }), runtime({ name: 'Gone', state: 'taken_back' }),
+    ])
+    expect(ready.map(({ runtime, area }) => [runtime, area])).toEqual([['Berlin', 'try-out'], ['Berlin', 'try-two']])
+    expect(notReady.map(({ runtime, why }) => [runtime.name, why])).toEqual([['Old', 'takes_no_tries'], ['Real', 'no_test_area'], ['Away', 'silent'], ['New', 'waiting'], ['Gone', 'taken_back']])
+  })
+})
+
+const FORM: ObjectData = {
+  type: 'object',
+  properties: {
+    name: { type: 'string', title: 'Name', maxLength: 5 }, count: { type: 'integer', minimum: 1 }, price: { type: 'string', format: 'decimal' }, day: { type: 'string', format: 'date' }, ready: { type: 'boolean' }, tags: { type: 'array', items: { type: 'string' } },
+    customer: { type: 'object', properties: { country: { type: 'string', enum: ['DE', 'FR'] }, note: { type: 'string' } }, required: ['country'] },
+  },
+  required: ['name', 'customer'],
+}
+const FIELDS = fieldPlaces(FORM)
+const typed = (all: Record<string, string>): InputDraft => ({ as: 'fields', typed: all })
+const read = (draft: InputDraft) => readInput(FORM, FIELDS, draft)
+
+describe('the input', () => {
+  test('of fields becomes values of their kinds, and an empty field is not there', () => {
+    expect(read(typed({ name: 'Lamp', count: ' 3 ', price: '12.50', day: '2027-02-15', ready: 'false', tags: '["a"]', 'customer.country': 'DE', 'customer.note': '  ' }))).toEqual({
+      ok: true, input: { name: 'Lamp', count: 3, price: '12.50', day: '2027-02-15', ready: false, tags: ['a'], customer: { country: 'DE' } },
+    })
+  })
+  test('says at each field what is wrong: missing, of another kind, or what the form of the package refuses', () => {
+    const wrong = (draft: InputDraft) => { const given = read(draft); return given.ok ? null : [Object.fromEntries(given.fields), given.other] }
+    expect(wrong(typed({}))).toEqual([{ name: { why: 'missing' }, 'customer.country': { why: 'missing' } }, []])
+    expect(wrong(typed({ name: 'a', 'customer.country': 'DE', count: 'three', tags: '{}' }))).toEqual([{ count: { why: 'kind' }, tags: { why: 'kind' } }, []])
+    const [fields, other] = wrong(typed({ name: 'too long', count: '0', 'customer.country': 'DE' })) as [Record<string, { text: string }>, unknown[]]
+    expect(Object.keys(fields).sort()).toEqual(['count', 'name'])
+    expect(fields.name!.text.length).toBeGreaterThan(5)
+    expect(other).toEqual([])
+  })
+  test('of JSON: a mistake, something that is no group, and what does not fit with its place', () => {
+    const wrong = (text: string) => { const given = read({ as: 'json', text }); return given.ok ? null : given.other }
+    expect(wrong('{"name": ')).toEqual([{ why: 'not_json' }])
+    for (const text of ['[]', '1', 'null', '"x"']) expect(wrong(text), text).toEqual([{ why: 'no_group' }])
+    expect(wrong('{"name":"a","customer":{"country":"IT"}}')).toEqual([{ text: expect.stringMatching(/^customer\.country: /) }])
+    expect(wrong('{"name":"a","customer":{"country":"DE"},"tags":[1]}')).toEqual([{ text: expect.stringMatching(/^tags\.0: /) }])
+    expect(read({ as: 'json', text: '{"name":"a","customer":{"country":"DE"}}' })).toEqual({ ok: true, input: { name: 'a', customer: { country: 'DE' } } })
+  })
+  test('of an earlier try stands in the fields, or as JSON when they cannot hold it, or as a file when it is long', () => {
+    const value = { name: 'Lamp', count: 3, ready: true, tags: ['a', 'b'], customer: { country: 'DE' } }
+    const draft = draftOf(FIELDS, value, 'before')
+    expect(draft).toEqual(typed({ name: 'Lamp', count: '3', ready: 'true', tags: '["a","b"]', 'customer.country': 'DE' }))
+    expect(read(draft)).toEqual({ ok: true, input: value })
+    // a value that no field shows, an empty text and a null would be lost without a word
+    for (const lost of [{ ...value, more: 1 }, { ...value, name: '' }, { ...value, day: null }, [1]]) expect(draftOf(FIELDS, lost, 'before'), JSON.stringify(lost)).toEqual({ as: 'json', text: JSON.stringify(lost, null, 2) })
+    const long = { ...value, name: 'x'.repeat(LONGEST_TYPED) }
+    expect(draftOf(FIELDS, long, 'before')).toEqual({ as: 'file', name: 'before', bytes: JSON.stringify(long, null, 2).length, value: long })
+    expect(draftOf(FIELDS, undefined, 'before')).toEqual(typed({}))
+  })
+  test('goes from the fields to JSON without what does not fit', () => {
+    expect(JSON.parse(asJson(FIELDS, typed({ name: 'Lamp', count: 'three', 'customer.country': 'DE' })))).toEqual({ name: 'Lamp', customer: { country: 'DE' } })
+    expect(asJson(FIELDS, { as: 'json', text: '{ not yet' })).toBe('{ not yet')
+  })
+})
+
+describe('the names of steps', () => {
+  const inEverything = namesOf(EVERYTHING, { kind: 'workflow', id: 'everything' })
+  const named = (key: string, id = key.split('>').at(-1)!.split('/')[0]!) => { const { title, places, again, depth, step } = inEverything({ key, id }); return [title, places.join('.'), again, depth, step?.id ?? null] }
+  test('with their item, their round and how often the run came back', () => {
+    expect(named('look')).toEqual(['Look', '', 0, 0, 'look'])
+    expect(named('every-look/3')).toEqual(['Look', '3', 0, 1, 'every-look'])
+    expect(named('again-look/2/back-1')).toEqual(['Look', '2', 1, 1, 'again-look'])
+    expect(named('left-look')).toEqual(['Look', '', 0, 1, 'left-look'])
+    expect(named('sorry')).toEqual(['Sorry', '', 0, 1, 'sorry'])
+    expect(named('failed')).toEqual(['Failed', '', 0, 0, 'failed'])
+  })
+  test('of a workflow inside of another, and of one inside of that', () => {
+    expect(named('more>look')).toEqual(['Look', '', 0, 1, 'look'])
+    expect(named('more>more>every-look/2/1')).toEqual(['Look', '2.1', 0, 3, 'every-look'])
+  })
+  test('a helper stands below the step of its agent', () => {
+    expect(named('think/helper/1', 'helper')).toEqual([EVERYTHING.agents.helper!.title, '1', 0, 1, null])
+  })
+  test('a step that the package does not have any more keeps its id', () => {
+    expect(named('was-here/2')).toEqual(['was-here', '2', 0, 0, null])
+    expect(named('was-here>look')).toEqual(['look', '', 0, 1, null])
+    expect(namesOf(MODEL, { kind: 'workflow', id: 'gone' })({ key: 'constructor', id: 'constructor' })).toEqual({ title: 'constructor', places: [], again: 0, depth: 0, step: null })
+  })
+  test('an agent alone is its own step', () => {
+    expect(namesOf(MODEL, { kind: 'agent', id: 'letter-reader' })({ key: 'agent', id: 'letter-reader' })).toEqual({ title: 'Reads the letter of the customer', places: [], again: 0, depth: 0, step: null })
+  })
+  test('the fields of what a step got and gave are those of the package', () => {
+    const steps = Object.fromEntries(MODEL.workflows.refund!.steps.map((one) => [one.id, one]))
+    const names = (id: string) => { const { input, output } = fieldsOfStep(MODEL, steps[id]!); return [input.map(({ id }) => id), output.map(({ id }) => id)] }
+    expect(names('invoice')).toEqual([['invoiceId'], ['invoiceId', 'customerId', 'amount', 'status']])
+    expect(names('decide')).toEqual([['amount', 'status'], ['allowed', 'reason']])
+    expect(names('read-letter')).toEqual([['invoiceId', 'letter'], ['amount', 'reason']])
+    expect(names('allowed')).toEqual([[], []])
+    expect(fieldsOfStep(MODEL, null)).toEqual({ input: [], output: [] })
+    expect(wordsOfTool(MODEL, { kind: 'action', id: 'gone' })).toEqual({ title: 'gone', input: [], output: [] })
+  })
+})
+
+test('what stands open on the page, and how long a step took', () => {
+  expect(needsSomebody(step({ key: 'a', state: 'waiting', waits: { for: 'time' } }))).toBe(true)
+  expect(needsSomebody(step({ key: 'a', state: 'waiting', asks: [approval()] }))).toBe(true)
+  expect(needsSomebody(step({ key: 'a', asks: [approval({}, { state: 'given' })] }))).toBe(false)
+  expect((['running', 'waiting', 'done', 'failed', 'skipped', 'canceled', 'taken_over'] as const).filter((state) => isOfInterest(step({ key: 'a', state })))).toEqual(['running', 'failed'])
+  expect(tookMs({ startedAt: AT, endedAt: LATER }, 0)).toBe(9_500)
+  expect(tookMs({ startedAt: AT, endedAt: null }, Date.parse(AT) + 2_000)).toBe(2_000)
+  // the clock of this computer is behind that of the Runtime
+  expect(tookMs({ startedAt: AT, endedAt: null }, Date.parse(AT) - 2_000)).toBe(0)
+  expect(tookMs({ startedAt: null, endedAt: null }, 0)).toBeNull()
+})
+
+describe('a test case of a try', () => {
+  const STEPS = [
+    step({ key: 'read-letter', kind: 'agent', output: { value: { amount: '1200.00', reason: 'broken' } } }), step({ key: 'invoice', tools: [{ key: 'r', kind: 'read', id: 'get-invoice', input: { value: {} }, state: 'done', output: null, problem: null }] }), step({ key: 'decide', kind: 'rule' }),
+    step({ key: 'book', kind: 'action', asks: [approval({}, { state: 'given' })], tools: [{ key: 'b', kind: 'action', id: 'book-refund', input: { value: {} }, state: 'done', output: null, problem: null }] }), step({ key: 'booked', kind: 'end' }),
+  ]
+  const yes = said(1, { do: 'decide', ask: 'ask-1', answer: 'yes', reason: null })
+  const made = (more: Parameters<typeof seen>[0] = {}, title = 'Lamp arrived broken') => testOf(REFUND.package, seen({ try: tried(DONE), steps: STEPS, said: [yes], ...more }), INPUT, title)
+  const testIn = ({ text, path }: ReturnType<typeof made>) => { if (!text.ok) throw new Error(text.problem); return readPackage(new Map([...REFUND.package.files, [path, new TextEncoder().encode(text.text)]])) }
+
+  test('has the same input, who answered, the end that was reached and what was done, and the package can read it', () => {
+    const one = made()
+    expect(one.path).toBe('tests/lamp-arrived-broken.yaml')
+    const whole = testIn(one)
+    expect(whole.package.model.tests['lamp-arrived-broken']).toEqual({
+      id: 'lamp-arrived-broken', title: 'Lamp arrived broken', workflow: 'refund', at: '2027-03-01T08:00:00Z', input: INPUT, answers: [{ step: 'book', by: 'role:finance-lead', answer: 'yes' }],
+      expect: { result: 'booked', state: 'done', actions: [{ action: 'book-refund', times: 1 }] },
+    })
+    expect(one.text.ok && one.text.text).toStartWith('# Made from a try in Studio. Before it can pass, say in "start"')
+    expect(one.hasInnerAnswers).toBe(false)
+  })
+  test('of a no with its reason, an answer to a question, and nothing of what was not taken or only went on', () => {
+    const ask = question({}, {}, { id: 'ask-2', role: 'role:finance-lead', state: 'answered' })
+    const { answers } = testIn(made({
+      try: tried({ ...DONE, state: 'failed' }), steps: [step({ key: 'book', state: 'failed', kind: 'action', asks: [approval({}, { state: 'refused' })] }), step({ key: 'ask-finance', kind: 'ask', asks: [ask] })],
+      said: [said(1, { do: 'decide', ask: 'ask-1', answer: 'no', reason: 'Too much' }), said(2, { do: 'answer', ask: 'ask-2', answer: { note: 'old' } }, { problem: 'It does not fit.' }), said(3, { do: 'answer', ask: 'ask-2', answer: { note: 'We call' } }), said(4, { do: 'go_on', step: 'rest' })],
+    })).package.model.tests['lamp-arrived-broken']!
+    expect(answers).toEqual([{ step: 'book', by: 'role:finance-lead', answer: 'no', reason: 'Too much' }, { step: 'ask-finance', by: 'role:finance-lead', value: { note: 'We call' } }])
+  })
+  test('of a failed one says so, and an action that was refused was not done', () => {
+    const { expect: expected } = testIn(made({ try: tried({ ...DONE, state: 'failed' }), said: [], steps: [step({ key: 'book', state: 'failed', tools: [{ key: 'b', kind: 'action', id: 'book-refund', input: { value: {} }, state: 'refused', output: null, problem: null }] })] })).package.model.tests['lamp-arrived-broken']!
+    expect(expected).toEqual({ state: 'failed' })
+  })
+  test('of an agent alone names the agent', () => {
+    const { package: { model } } = testIn(made({ try: tried({ ...DONE, start: { kind: 'agent', id: 'letter-reader' } }), steps: [step({ key: 'agent', id: 'letter-reader', kind: 'agent' })], said: [] }))
+    expect(model.tests['lamp-arrived-broken']).toMatchObject({ agent: 'letter-reader', input: INPUT, expect: { state: 'done' } })
+  })
+  test('the end and the answers of a workflow inside do not count as its own without a word', () => {
+    const inner = made({ steps: [step({ key: 'pay>book', id: 'book', asks: [approval({}, { state: 'given' })] }), step({ key: 'pay>booked', id: 'booked', kind: 'end' })] })
+    expect(inner.hasInnerAnswers).toBe(true)
+    expect(testIn(inner).package.model.tests['lamp-arrived-broken']!.expect).toEqual({ state: 'done' })
+  })
+  test('gets a name that is free and that a file can have', () => {
+    const taken = new Set(['small-refund', 'small-refund-2'])
+    const id = (title: string) => idFrom(title, (one) => taken.has(one))
+    expect(id('Small refund')).toBe('small-refund-3')
+    expect(id('  Rückzahlung: 5 % / Café  ')).toBe('ruckzahlung-5-cafe')
+    expect(id('返金')).toBe('try')
+    expect(id('../../etc/passwd')).toBe('etc-passwd')
+    expect(id('a'.repeat(200))).toHaveLength(50)
+    expect(made({}, 'A small refund is booked: "yes"\n# no').path).toBe('tests/a-small-refund-is-booked-yes-no.yaml')
+    expect(testIn(made({}, 'A "quoted" title: # &x')).package.model.tests['a-quoted-title-x']!.title).toBe('A "quoted" title: # &x')
+  })
+  test('only a run that came to an end of its own can be one', () => {
+    expect((['waiting', 'running', 'done', 'failed', 'overdue', 'canceled', 'stopped', 'not_run'] as const).filter((state) => canBeTest({ state }))).toEqual(['done', 'failed', 'overdue'])
+  })
+})

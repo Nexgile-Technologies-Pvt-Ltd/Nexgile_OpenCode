@@ -126,7 +126,7 @@ describe('a try from its start to its end', () => {
       id: made.id, group: made.id, version: 1, start: { kind: 'workflow', id: 'refund' }, model: null, runtime: { id: program.id, name: expect.any(String) }, area: 'try-out', from: null,
       startedBy: { id: c.members.A.editor.userId, name: expect.any(String) }, startedAt: new Date(w.clock.now).toISOString(), takenAt: null, endedAt: null, state: 'waiting', costUsd: null,
     })
-    expect(await look(made.id)).toEqual({ try: made, steps: [], at: 0, more: false, isCut: false, said: [], result: null, failure: null, newestVersion: 1 })
+    expect(await look(made.id)).toEqual({ try: made, together: [made.id], steps: [], at: 0, more: false, isCut: false, said: [], result: null, failure: null, newestVersion: 1 })
     expect((await program.news()).orders).toEqual([{ do: 'try', id: made.id, link: 1, area: 'try-out', start: { workflow: 'refund' }, input: CASE }])
     expect((await look(made.id)).try).toMatchObject({ state: 'running', takenAt: new Date(w.clock.now).toISOString() })
 
@@ -314,8 +314,11 @@ describe('several models, and going on from a step', () => {
   test('the same input with four models: four tries of one group, each with its model', async () => {
     const made = await start({ models: [null, 'small', 'large', 'other'] })
     expect(made.map(({ group, model }) => [group, model])).toEqual([null, 'small', 'large', 'other'].map((model) => [made[0]!.id, model]))
+    const alone = await start()
+    for (const { id } of made) expect((await look(id)).together).toEqual(made.map((one) => one.id))
+    expect((await look(alone[0]!.id)).together).toEqual([alone[0]!.id])
     const { orders } = await program.news({ free: 16 })
-    expect(orders.map((order) => [order.id, 'model' in order ? order.model : null, 'input' in order && order.input])).toEqual(made.map(({ id, model }) => [id, model, CASE]))
+    expect(orders.slice(0, 4).map((order) => [order.id, 'model' in order ? order.model : null, 'input' in order && order.input])).toEqual(made.map(({ id, model }) => [id, model, CASE]))
     expect((await w.t.admin`select count(*)::int as n from audit_events where action = 'studio.runtime.ordered' and details->>'orderId' = any(${`{${made.map(({ id }) => id).join(',')}}`}::text[])`)[0].n).toBe(4)
   })
 

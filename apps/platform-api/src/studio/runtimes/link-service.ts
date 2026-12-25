@@ -253,6 +253,8 @@ export class StudioLinkService {
         order by created_at, id limit ${ask.free} for update skip locked)
       update studio_runtime_orders o set state = 'taken', tries = o.tries + 1, taken_until = ${new Date(at.getTime() + LEASE_MS)}, taken_at = coalesce(o.taken_at, ${at})
       where o.org_id = ${tx.orgId} and o.id in (select id from next) returning o.id, o.order_encrypted as "order"`
+    // an update answers in any order, and the first that was asked for is the first to run
+    rows.sort((a, b) => (a.id < b.id ? -1 : 1))
     const orders: StudioLinkOrder[] = []
     for (const row of rows) {
       const text = new TextDecoder().decode(await this.deps.decryptForOrg(tx, { label: ORDER_LABEL, id: row.id }, unpackEncrypted(new Uint8Array(row.order))))

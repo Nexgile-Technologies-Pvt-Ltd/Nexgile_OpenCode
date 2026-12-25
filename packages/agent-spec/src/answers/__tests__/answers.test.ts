@@ -1,6 +1,6 @@
-/** What a person writes into the form of a question. Whether the Runtime takes it, e2e/inbox.e2e.ts tests with the real one. */
+/** What a person writes into the form of a question. Whether the Runtime takes it, apps/agent-console/e2e/inbox.e2e.ts tests with the real one. */
 import { expect, test } from 'bun:test'
-import { answerOf, fieldsOf, readAnswer, wordsOf, type Written } from '../answer.ts'
+import { answerOf, fieldsOf, readAnswer, wordsOf, type Written } from '../index.ts'
 
 const FORM = {
   type: 'object',

@@ -1,0 +1,95 @@
+/** The words of a try, without React (STU-10). */
+import type { TFunction } from 'i18next'
+import type { TryAsk, TryStep, TryTool, TryValue } from '@nexgile/agent-spec/studio-link'
+import { STUDIO_TRY_LIMITS, type StudioTry, type StudioTryLook, type StudioTryState } from '@nexgile/platform-client'
+import { formatBytes, formatDateTime, formatNumber } from '../../format'
+import { codeOf, detailsOf, detailString, reasonOf, statusOf } from '../../shell/errors'
+import { studioProblem, type StudioProblem } from '../studio-errors'
+import { timeWords } from '../release/words'
+import { decisionWords, valueWords, type Field, type Fields } from '../tests/values'
+import type { Wrong } from './input'
+import type { NotReady } from './start'
+import type { StepName } from './steps'
+
+export const TRY_STATES: Readonly<Record<StudioTryState, string>> = {
+  waiting: 'studio.try.state.waiting', running: 'studio.try.state.running', done: 'studio.try.state.done', failed: 'studio.try.state.failed', overdue: 'studio.try.state.overdue',
+  canceled: 'studio.try.state.canceled', stopped: 'studio.try.state.stopped', not_run: 'studio.try.state.notRun',
+}
+export const STEP_STATES: Readonly<Record<TryStep['state'], string>> = {
+  running: 'studio.try.step.running', waiting: 'studio.try.step.waiting', done: 'studio.try.step.done', failed: 'studio.try.step.failed', skipped: 'studio.try.step.skipped',
+  canceled: 'studio.try.step.canceled', taken_over: 'studio.try.step.takenOver',
+}
+export const TOOL_STATES: Readonly<Record<TryTool['state'], string>> = {
+  asked: 'studio.try.tool.asked', done: 'studio.try.tool.done', refused: 'studio.try.tool.refused', failed: 'studio.try.tool.failed', unknown: 'studio.try.tool.unknown',
+}
+export const ASK_STATES: Readonly<Record<TryAsk['state'], string>> = {
+  open: 'studio.try.ask.state.open', given: 'studio.try.ask.state.given', refused: 'studio.try.ask.state.refused', answered: 'studio.try.ask.state.answered', over: 'studio.try.ask.state.over', withdrawn: 'studio.try.ask.state.withdrawn',
+}
+/** What stands in the way of a Runtime, and what to do about it. */
+export const NOT_READY: Readonly<Record<NotReady, string>> = {
+  waiting: 'studio.try.where.notReady.waiting', silent: 'studio.try.where.notReady.silent', taken_back: 'studio.try.where.notReady.takenBack',
+  takes_no_tries: 'studio.try.where.notReady.takesNoTries', no_test_area: 'studio.try.where.notReady.noTestArea',
+}
+
+/** "Look up the invoice (2.1)": the second round, and there the first item. */
+export function stepTitle(t: TFunction, { title, places, again }: StepName): string {
+  const at = places.length === 0 ? title : t('studio.try.step.place', { title, place: places.join('.') })
+  return again === 0 ? at : t('studio.try.step.again', { title: at, time: again + 1 })
+}
+
+const HOUR = 3_600_000
+/** "2.5 s", "12 min", and "3.4 h" for a try that waited for a person. */
+export const tookWords = (t: TFunction, ms: number): string => (ms < 2 * HOUR ? timeWords(t, ms) : t('studio.try.step.hours', { number: formatNumber(Math.round(ms / (HOUR / 10)) / 10) }))
+
+/** Why nothing came of a try. `message` is the sentence of the Runtime, which knows what does not fit. */
+const FAILURES: Readonly<Record<string, string>> = {
+  not_allowed: 'studio.try.failure.notAllowed', area_unknown: 'studio.try.failure.areaUnknown', area_not_for_tests: 'studio.try.failure.areaNotForTests',
+  not_understood: 'studio.try.failure.tooOld', not_supported: 'studio.try.failure.tooOld', package_refused: 'studio.try.failure.package', input_refused: 'studio.try.failure.input',
+  stopped: 'studio.try.failure.stopped', not_taken: 'studio.try.failure.notTaken', lost: 'studio.try.failure.lost', key_taken_back: 'studio.try.failure.keyTakenBack',
+}
+export const failureWords = (t: TFunction, { reason }: NonNullable<StudioTryLook['failure']>): string => t(Object.hasOwn(FAILURES, reason) ? FAILURES[reason]! : 'studio.try.failure.other')
+
+/** Why the service refused something about a try. */
+const REASONS: Readonly<Record<string, string>> = {
+  runtime_not_connected: 'studio.try.refused.notConnected', runtime_silent: 'studio.try.refused.silent', runtime_too_old: 'studio.try.failure.tooOld', order_not_taken: 'studio.try.failure.notAllowed',
+  area_unknown: 'studio.try.failure.areaUnknown', area_not_for_tests: 'studio.try.failure.areaNotForTests', too_many_orders: 'studio.try.refused.tooMany', model_unknown: 'studio.try.refused.modelUnknown',
+  try_not_over: 'studio.try.refused.notOver', nothing_to_go_on_from: 'studio.try.refused.nothingBefore', other_place: 'studio.try.refused.otherPlace', other_start: 'studio.try.refused.otherStart',
+  try_not_running: 'studio.try.refused.notRunning', try_over: 'studio.try.refused.over',
+}
+const LIMITS: Readonly<Record<string, string>> = { studio_order_bytes: 'studio.try.refused.tooLarge', studio_try_answers: 'studio.try.refused.mostAnswers', studio_try_answer_bytes: 'studio.try.refused.answerTooLarge' }
+
+export function tryProblem(t: TFunction, error: unknown): StudioProblem | { text: string } {
+  const key = REASONS[reasonOf(error) ?? ''] ?? (codeOf(error) === 'limit_reached' ? LIMITS[detailString(error, 'limit') ?? ''] : undefined)
+  if (key) return { text: t(key, { max: String(detailsOf(error).max ?? '') }) }
+  if (codeOf(error) === 'payload_too_large' || statusOf(error) === 413) return { text: t('studio.try.refused.tooLarge') }
+  return studioProblem(error)
+}
+
+const WRONG: Readonly<Record<Extract<Wrong, { why: string }>['why'], string>> = {
+  missing: 'studio.try.input.missing', kind: 'studio.try.input.kind', not_json: 'studio.try.input.notJson', no_group: 'studio.try.input.noGroup',
+}
+/** `type` is that of the field, for an example of what fits. */
+export function wrongWords(t: TFunction, wrong: Wrong, type?: string): string {
+  if ('text' in wrong) return wrong.text
+  if (wrong.why === 'kind' && (type === 'integer' || type === 'decimal')) return t(type === 'integer' ? 'studio.tests.wrong.integer' : 'studio.tests.wrong.decimal')
+  return t(WRONG[wrong.why])
+}
+
+const LONGEST_LINE = 160
+const shorten = (text: string): string => (text.length > LONGEST_LINE ? `${text.slice(0, LONGEST_LINE - 1)}…` : text)
+const isGroup = (value: unknown): value is Fields => typeof value === 'object' && value !== null && !Array.isArray(value)
+
+/** A value in one line: "Status: paid, Total: 1,500.00". */
+export function lineOf(t: TFunction, value: TryValue, fields: readonly Field[]): string {
+  if ('cut' in value) return t('studio.try.value.large', { size: formatBytes(value.bytes) })
+  return shorten(isGroup(value.value) && Object.keys(value.value).length > 0 ? decisionWords(t, value.value, fields) : valueWords(t, value.value, undefined))
+}
+
+/** The day after which nothing of a try is there any more. */
+export const goneOn = ({ startedAt }: Pick<StudioTry, 'startedAt'>): string => formatDateTime(Date.parse(startedAt) + STUDIO_TRY_LIMITS.days * 86_400_000)
+
+/** "3 calls, 1,204 tokens read, 310 written" */
+export function modelWords(t: TFunction, models: TryStep['models']): string {
+  const [read, written] = [models.reduce((sum, one) => sum + one.inputTokens, 0), models.reduce((sum, one) => sum + one.outputTokens, 0)]
+  return t('studio.try.step.models', { count: models.length, read: formatNumber(read), written: formatNumber(written) })
+}

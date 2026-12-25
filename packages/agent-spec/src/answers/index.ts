@@ -1,6 +1,8 @@
-/** The form of a question: which kind of field each one is, and what a person wrote as the Runtime wants to have it. */
-import type { ObjectData } from '@nexgile/agent-spec/schema'
-import type { Question } from './words.ts'
+/**
+ * The form of a question to a person: which kind of field each one is, and what somebody wrote as the Runtime wants to have it. The inbox of
+ * the Runtime's console and a try in Studio show the same form.
+ */
+import type { ObjectData } from '../schema/index.ts'
 
 type FieldSchema = ObjectData['properties'][string]
 export type FieldKind = 'choice' | 'many' | 'yes_no' | 'integer' | 'decimal' | 'date' | 'date-time' | 'time' | 'email' | 'uri' | 'file' | 'text'
@@ -25,7 +27,14 @@ export interface FormField {
   maxBytes: number | null
 }
 
-export type FieldDetails = Question['details'][string]
+/** What the package says about a field and its form has no words for (`QuestionFieldDetails` of the Runtime). */
+export interface FieldDetails {
+  options?: Readonly<Record<string, string>>
+  min?: string
+  max?: string
+  types?: readonly string[]
+  maxBytes?: number
+}
 
 /** What stands in the fields: a text, or the chosen ones of a list of many. */
 export type Written = Record<string, string | readonly string[]>
@@ -39,7 +48,7 @@ function kindOf(schema: FieldSchema): FieldKind {
 }
 
 /** The fields in their order. What the form does not say is left out, never guessed. */
-export function fieldsOf(form: Record<string, unknown>, details: Question['details'] = {}): FormField[] {
+export function fieldsOf(form: Record<string, unknown>, details: Readonly<Record<string, FieldDetails>> = {}): FormField[] {
   const { properties = {}, required = [] } = form as Partial<ObjectData>
   return Object.entries(properties).map(([name, schema]) => {
     const kind = kindOf(schema)

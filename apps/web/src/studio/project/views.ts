@@ -3,7 +3,7 @@
  * here with its word, its icon and its page. A view loads when it is first opened.
  */
 import { lazy, type ComponentType } from 'react'
-import { FileCode, GitBranch, History, ListChecks, MapPinned, MessageSquareText, PackageCheck, Table2, Workflow, type LucideIcon } from 'lucide-react'
+import { FileCode, FlaskConical, GitBranch, History, ListChecks, MapPinned, MessageSquareText, PackageCheck, Table2, Workflow, type LucideIcon } from 'lucide-react'
 import type { StudioProject } from '@nexgile/platform-client'
 import type { Finding } from '@nexgile/agent-spec/check'
 import type { PackageFiles, ReadResult } from '@nexgile/agent-spec/files'
@@ -38,6 +38,7 @@ export const VIEWS: Readonly<Record<ProjectView, ViewOfProject>> = {
   map: { label: 'studio.project.views.map', icon: MapPinned, View: lazy(() => import('../ontology/MapView')) },
   tables: { label: 'studio.project.views.tables', icon: Table2, View: lazy(() => import('../tables/TablesView')) },
   assistant: { label: 'studio.project.views.assistant', icon: MessageSquareText, View: lazy(() => import('../assistant/AssistantView')), forEditors: true },
+  try: { label: 'studio.project.views.try', icon: FlaskConical, View: lazy(() => import('../try/TryView')) },
   tests: { label: 'studio.project.views.tests', icon: ListChecks, View: lazy(() => import('../tests/TestsView')) },
   versions: { label: 'studio.project.views.versions', icon: History, View: lazy(() => import('../changes/VersionsView')) },
   releases: { label: 'studio.project.views.releases', icon: PackageCheck, View: lazy(() => import('../release/ReleasesView')) },

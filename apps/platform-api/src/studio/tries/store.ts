@@ -77,6 +77,10 @@ export async function findTry(tx: OrgTx, projectId: string, id: string): Promise
   return row ?? null
 }
 
+/** The tries that were started together, in the order in which they were asked for. */
+export const listTogether = async (tx: OrgTx, projectId: string, groupId: string): Promise<string[]> =>
+  (await tx.named('studio.tries.together')<{ id: string }>`select id from studio_tries where org_id = ${tx.orgId} and project_id = ${projectId} and group_id = ${groupId} and id >= ${groupId} order by id`).map(({ id }) => id)
+
 export interface NewTry {
   id: string
   projectId: string

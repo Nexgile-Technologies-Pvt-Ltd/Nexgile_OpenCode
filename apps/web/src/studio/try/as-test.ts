@@ -1,0 +1,77 @@
+/**
+ * A test case out of a try that is over (STU-10): `tests/<id>.yaml` with the same input, the same answers of people, and what came of it as
+ * what has to come of it again. What the business systems hold before it, no try can know: the person says it in `start`.
+ */
+import { writeFile, type PackageFiles, type PackageModel } from '@nexgile/agent-spec/files'
+import { filePath, walkSteps, type PackageTest } from '@nexgile/agent-spec/schema'
+import type { TryStep } from '@nexgile/agent-spec/studio-link'
+import type { StudioTry } from '@nexgile/platform-client'
+import type { SeenTry } from './try-store'
+
+export interface MadeTest {
+  path: string
+  /** The file, or why there can be none: a sentence of the package. */
+  text: { ok: true; text: string } | { ok: false; problem: string }
+  /** A workflow that a step started asked somebody. A test names only the step, and not in which workflow it stands. */
+  hasInnerAnswers: boolean
+}
+
+const INSIDE = '>'
+/** `Lamp arrived broken` as `lamp-arrived-broken`. A title in other letters has no such name. */
+export function idFrom(title: string, taken: (id: string) => boolean): string {
+  const plain = title.normalize('NFKD').replaceAll(/\p{M}/gu, '').toLowerCase().replaceAll(/[^a-z0-9]+/g, '-').replaceAll(/^-+|-+$/g, '').slice(0, 50).replace(/-+$/, '')
+  const base = plain === '' ? 'try' : plain
+  for (let count = 1; ; count++) {
+    const id = count === 1 ? base : `${base}-${count}`
+    if (!taken(id)) return id
+  }
+}
+
+/** The answers of the try, by the step that asked, in the order in which they were given. */
+function answersOf(steps: readonly TryStep[], { said }: Pick<SeenTry, 'said'>): { answers: NonNullable<PackageTest['answers']>; isInner: boolean } {
+  const answers: NonNullable<PackageTest['answers']> = []
+  let isInner = false
+  for (const { what, problem } of said) {
+    if (problem !== null || what.do === 'go_on') continue
+    const step = steps.find(({ asks }) => asks.some(({ id }) => id === what.ask))
+    const ask = step?.asks.find(({ id }) => id === what.ask)
+    if (!step || !ask) continue
+    if (step.key.includes(INSIDE)) isInner = true
+    const by = `role:${ask.role.replace(/^role:/, '')}`
+    answers.push(what.do === 'decide' ? { step: step.id, by, answer: what.answer, ...(what.reason && { reason: what.reason }) } : { step: step.id, by, value: what.answer as Record<string, never> })
+  }
+  return { answers, isInner }
+}
+
+const STATES = { done: 'done', failed: 'failed', overdue: 'overdue' } as const
+
+/** The end step that was reached, and each action with how often it was done. */
+function expectOf(model: PackageModel, one: StudioTry, steps: readonly TryStep[]): PackageTest['expect'] {
+  const done = new Map<string, number>()
+  for (const { tools } of steps) for (const { kind, id, state } of tools) if (kind === 'action' && state === 'done') done.set(id, (done.get(id) ?? 0) + 1)
+  const results = new Map<string, string>()
+  if (one.start.kind === 'workflow' && Object.hasOwn(model.workflows, one.start.id)) walkSteps(model.workflows[one.start.id]!, (step) => { if (step.kind === 'end') results.set(step.id, step.result) })
+  const end = steps.findLast(({ kind, key, state }) => kind === 'end' && state === 'done' && !key.includes(INSIDE))
+  const result = end && results.get(end.id)
+  return {
+    ...(result !== undefined && { result }), state: STATES[one.state as keyof typeof STATES],
+    ...(done.size > 0 && { actions: [...done].map(([action, times]) => ({ action, times })) }),
+  }
+}
+
+const NOTE = `# Made from a try in Studio. Before it can pass, say in "start" what the business systems hold, such as the invoice of this case.
+# Then look at "expect": it says what came of the try, and only you know whether that was right.
+`
+
+export const canBeTest = ({ state }: Pick<StudioTry, 'state'>): boolean => Object.hasOwn(STATES, state)
+
+export function testOf({ model, files }: { model: PackageModel; files: PackageFiles }, seen: SeenTry, input: unknown, title: string): MadeTest {
+  const { try: one, steps } = seen
+  const id = idFrom(title, (name) => files.has(filePath('tests', name)))
+  const { answers, isInner } = answersOf(steps, seen)
+  const test: PackageTest = {
+    id, title, [one.start.kind]: one.start.id, at: one.startedAt.replace(/\.\d+Z$/, 'Z'), input: input as PackageTest['input'], ...(answers.length > 0 && { answers }), expect: expectOf(model, one, steps),
+  }
+  const written = writeFile('tests', id, test)
+  return { path: filePath('tests', id), text: written.ok ? { ok: true, text: NOTE + written.text } : { ok: false, problem: written.problems[0]!.message }, hasInnerAnswers: isInner }
+}

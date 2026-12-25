@@ -1,0 +1,446 @@
+/**
+ * "Try it" of a project (STU-10) on the local stack, with a made-up Runtime that signs its requests as the real one does. The real Runtime
+ * and its refusals are in apps/platform-api/src/studio/tries/__tests__/real-tries.integration.ts.
+ *
+ * - From the form to the result: each step as it comes, "go on now" for a wait of two days, an approval marked as a test, the cost, and a
+ *   test case made of it.
+ * - A question of the package, a no with its reason, and another start from a step with another input.
+ * - Up to four models side by side. Stopped from the page. An input of 5 MB. A newer version while it runs.
+ * - No Runtime, one that is too old or away, one that refuses; two people with one try; a viewer; another organisation.
+ * - A phone (320 px), the keyboard, axe in both themes, reload and back.
+ */
+import type { APIRequestContext, Browser, Page } from '@playwright/test'
+import { expectNoSeriousViolations } from '../support/axe.ts'
+import { expect, signInAs, signedInRequestContext, test } from '../support/fixtures.ts'
+import { STAGING_DIR } from '../support/people.ts'
+import { platformClient } from '../support/platform.ts'
+import { en } from '../support/session-checks.ts'
+import { stack } from '../support/stack.ts'
+import { example, makeProject } from './support/projects.ts'
+import { closeStudio, expectNoSidewaysScroll, openStudio, type StudioOrg } from './support/studio.ts'
+import { ASK, BOOK, BOOKED, column, DECIDE, FOUR_MODELS, INVOICE, LETTER, READ_LETTER, REAL_AREA, refundWithPause, REST, stepOf, triesPath, tryArea, TryRuntime, value } from './support/tries.ts'
+
+test.beforeEach(async ({ page, org }) => {
+  test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
+  await openStudio(page.request, org)
+})
+test.afterEach(async ({ page, org }) => closeStudio(page.request, org))
+
+/** The window of a project scrolls by itself, so a picture of all of it needs a tall browser. */
+async function shot(page: Page, name: string): Promise<void> {
+  const before = page.viewportSize()!
+  await page.setViewportSize({ width: before.width, height: 2_000 })
+  await page.screenshot({ path: test.info().outputPath(`${name}.png`) })
+  await page.setViewportSize(before)
+}
+async function expectAccessible(page: Page): Promise<void> {
+  for (const colorScheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme })
+    await expectNoSeriousViolations(page)
+  }
+}
+async function asPerson(browser: Browser, email: string, path: string, use: (page: Page) => Promise<void>): Promise<void> {
+  const context = await browser.newContext()
+  try {
+    const theirs = await context.newPage()
+    await signInAs(theirs, email, path)
+    await use(theirs)
+  } finally {
+    await context.close()
+  }
+}
+const field = (page: Page, id: string) => page.locator(`[data-input-field="${id}"]`)
+const startButton = (page: Page) => page.locator('[data-start-try]')
+const ready = (page: Page) => page.locator('[data-try-view="all"] [data-ready], [data-try-view="again"] [data-ready]')
+async function fill(page: Page): Promise<void> {
+  await field(page, 'invoiceId').fill('INV-7')
+  await field(page, 'letter').fill(LETTER)
+}
+/** One without the page. */
+const startTry = async (request: APIRequestContext, org: StudioOrg, project: { id: string }, runtime: TryRuntime, more: object = {}) =>
+  (await platformClient(request).call('studio.tries.start', { params: { orgId: org.id, projectId: project.id }, body: { runtimeId: runtime.id, area: 'try-out', version: 1, start: { kind: 'workflow', id: 'refund' }, models: [null], input: { invoiceId: 'INV-7', letter: LETTER }, ...more } })).tries
+const result = (more: object = {}) => ({ result: { state: 'done', output: value({ refundId: 'R-1' }), problem: null, costUsd: '0.0052', startedAt: '2026-12-25T10:00:00.000Z', endedAt: '2026-12-25T10:00:09.000Z', ...more } })
+
+test('from the form to the result, step by step, and a test case of it', async ({ page, org }) => {
+  test.slow()
+  const project = await makeProject(page.request, org, 'Refund a customer', refundWithPause())
+  const runtime = await TryRuntime.connect(page.request, org, 'Berlin 柏林')
+  await page.goto(triesPath(org, project))
+  await expect(ready(page)).toBeVisible()
+  await expect(page.locator('[data-no-tries]')).toBeVisible()
+  // the page says what becomes of what is typed in
+  await expect(page.locator('[data-try-days]')).toContainText('deleted after 30 days')
+  await expectAccessible(page)
+  await shot(page, 'form')
+
+  // Nothing filled in: the first field that is missing has the focus
+  await startButton(page).focus()
+  await page.keyboard.press('Enter')
+  await expect(field(page, 'invoiceId')).toBeFocused()
+  await expect(page.getByText(en('studio.try.input.missing'))).toHaveCount(2)
+  await expectNoSeriousViolations(page)
+  await field(page, 'invoiceId').fill('x'.repeat(41))
+  await field(page, 'letter').fill(LETTER)
+  await startButton(page).click()
+  await expect(field(page, 'invoiceId')).toBeFocused()
+  await expect(field(page, 'invoiceId')).toHaveAttribute('aria-invalid', 'true')
+  await expect(page.getByText(en('studio.try.input.missing'))).toHaveCount(0)
+  await field(page, 'invoiceId').fill('INV-7')
+  // twice by mistake, and still one try
+  await startButton(page).dblclick()
+  await expect(page.locator('[data-try-state="waiting"]')).toBeVisible()
+  await expect(page.locator('[data-try-now]')).toContainText('Berlin 柏林 takes it')
+  await expect(page.getByRole('heading', { name: 'Try of “Refund a customer”' })).toBeFocused()
+
+  const orders = await runtime.take()
+  expect(orders).toEqual([expect.objectContaining({ area: 'try-out', start: { workflow: 'refund' }, input: { invoiceId: 'INV-7', letter: LETTER } })])
+  const { id } = orders[0]!
+  await expect(page).toHaveURL(`${stack.web}${triesPath(org, project, { open: id })}`)
+  await runtime.tell(id, { steps: [{ ...READ_LETTER, state: 'running', endedAt: null, output: null, costUsd: '0' }] })
+  await expect(stepOf(page, 'read-letter')).toHaveAttribute('data-step-state', 'running')
+  await expect(stepOf(page, 'read-letter')).toContainText('مرحبا 👋')
+
+  // A wait of two days: the person goes on now
+  await runtime.tell(id, { steps: [READ_LETTER, INVOICE, DECIDE, REST], costUsd: '0.0031' })
+  await expect(page.locator('[data-try-now]')).toHaveText('“Wait two days” waits. You can go on now.')
+  await expect(stepOf(page, 'read-letter').locator('[data-step-line]')).toContainText('1,200.00')
+  await stepOf(page, 'decide').getByRole('button').click()
+  await expect(stepOf(page, 'decide').locator('[data-step-rule="refund-allowed"]')).toHaveText('The rule “When a refund is allowed” decided, by its row “paid”.')
+  await shot(page, 'waits')
+  await stepOf(page, 'rest').locator('[data-go-on]').click()
+  await expect(stepOf(page, 'rest').locator('[data-go-on]')).toBeDisabled()
+  expect(await runtime.hear(id, 1, { steps: [{ ...REST, state: 'done', endedAt: '2026-12-25T10:00:04.000Z', waits: null }, BOOK] })).toEqual({ do: 'go_on', step: 'rest' })
+
+  // The approval is part of the test, and says so
+  const ask = page.locator('[data-try-ask="ask-1"]')
+  await expect(ask.locator('[data-marked-test]')).toHaveText(en('studio.try.ask.test'))
+  await expect(ask).toContainText('EUR 1,200.00')
+  await expect(ask).toContainText('In a real run this goes to finance-lead')
+  await expect(page.locator('[data-try-now]')).toHaveText('“Book the refund” waits for your answer.')
+  await expectAccessible(page)
+  await shot(page, 'approval')
+  await page.setViewportSize({ width: 320, height: 800 })
+  await expectNoSidewaysScroll(page, 'a try at 320 px')
+  await expectNoSeriousViolations(page)
+  await shot(page, 'approval-320')
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await ask.locator('[data-say-yes]').click()
+  await expect(ask).toContainText(en('studio.try.ask.sent'))
+  expect(await runtime.hear(id, 2, { steps: BOOKED, costUsd: '0.0052' })).toEqual({ do: 'decide', ask: 'ask-1', answer: 'yes', reason: null })
+  await runtime.end(id, result())
+
+  const end = page.locator('[data-try-result="done"]')
+  await expect(end).toContainText('R-1')
+  await expect(page.locator('[data-try-cost]')).toHaveText('$0.0052')
+  await expect(page.locator('[data-stop-try]')).toHaveCount(0)
+  await expect(page.locator('[data-proves-nothing]')).toContainText('One try proves nothing.')
+  await expect(page.locator('[data-try-gone]')).toContainText('deleted after 30 days, on ')
+  await expectAccessible(page)
+  await shot(page, 'result')
+  await page.reload()
+  await expect(page.locator('[data-try-steps="6"]')).toBeVisible()
+
+  // The list has it, and back leads to it
+  await page.locator('[data-try-back]').click()
+  await expect(page.locator(`[data-try-line="${id}"]`)).toHaveAttribute('data-try-state', 'done')
+  await expect(page.locator('[data-try-line]')).toHaveCount(1)
+  await expect(page.getByRole('heading', { name: en('studio.try.start.title') })).toBeFocused()
+  await page.goBack()
+  await expect(end).toBeVisible()
+
+  // A test case of it, which the package can read
+  await page.locator('[data-make-test]').click()
+  const dialog = page.locator('[data-settings-dialog="studio-try-test"]')
+  await dialog.getByLabel(en('studio.try.test.name')).fill('')
+  await expect(dialog.getByText(en('studio.try.test.nameMissing'))).toBeVisible()
+  await dialog.getByLabel(en('studio.try.test.name')).fill('Lampe kam kaputt an: Rückzahlung')
+  await expect(dialog.locator('[data-test-path]')).toHaveText('tests/lampe-kam-kaputt-an-ruckzahlung.yaml')
+  await expectAccessible(page)
+  await shot(page, 'test-case')
+  await dialog.locator('[data-save-test]').click()
+  await expect(page).toHaveURL(/\/code\?file=tests%2Flampe-kam-kaputt-an-ruckzahlung\.yaml$/)
+  await expect(page.getByText('# Made from a try in Studio.')).toBeVisible()
+  const pack = await platformClient(page.request).call('studio.versions.package', { params: { orgId: org.id, projectId: project.id, version: 2 } })
+  const made = pack.files.find(({ path }) => path.startsWith('tests/lampe'))!.content
+  for (const part of ['workflow: refund', 'invoiceId: INV-7', 'answer: "yes"', 'result: booked', 'action: book-refund']) expect(made).toContain(part)
+})
+
+test('a question, a no with its reason, and again from a step with another input', async ({ page, org }) => {
+  test.slow()
+  const project = await makeProject(page.request, org, 'Refund a customer', example('refund'))
+  const runtime = await TryRuntime.connect(page.request, org, 'Berlin')
+  const [first] = await startTry(page.request, org, project, runtime)
+  await runtime.take()
+  const question = {
+    ...ASK, id: 'ask-2', title: 'Ask finance what to do',
+    about: { kind: 'question' as const, text: 'The refund was not booked. What happens now?', form: { type: 'object', properties: { note: { type: 'string', title: 'What happens now?', maxLength: 1_000 }, again: { type: 'boolean', title: 'Try it again?' } }, required: ['note', 'again'] }, details: {} },
+  }
+  await runtime.tell(first!.id, { steps: [READ_LETTER, INVOICE, DECIDE, BOOK] })
+  await page.goto(triesPath(org, project, { open: first!.id }))
+
+  // A no by the keyboard, first without a reason
+  await page.locator('[data-say-no]').focus()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('[data-no-reason]')).toBeFocused()
+  await page.locator('[data-send-no]').click()
+  await expect(page.getByText(en('studio.try.ask.reasonMissing'))).toBeVisible()
+  await expect(page.locator('[data-no-reason]')).toBeFocused()
+  await page.locator('[data-no-reason]').fill('Zu viel <b>Geld</b> 💶')
+  await page.locator('[data-send-no]').click()
+  expect(await runtime.hear(first!.id, 1, {
+    steps: [{ ...BOOK, state: 'failed', endedAt: '2026-12-25T10:00:03.000Z', asks: [{ ...ASK, state: 'refused' }], problem: { code: 'refused', message: 'Somebody said no: Zu viel <b>Geld</b> 💶' } }, { key: 'ask-finance', kind: 'ask', state: 'waiting', asks: [question] }],
+  })).toEqual({ do: 'decide', ask: 'ask-1', answer: 'no', reason: 'Zu viel <b>Geld</b> 💶' })
+  await expect(stepOf(page, 'book').locator('[data-step-problem]')).toContainText('Zu viel <b>Geld</b> 💶')
+
+  // An answer that the Runtime does not take, and one that it takes
+  const form = page.locator('[data-try-question]')
+  await form.locator('[data-answer-field="note"] textarea').fill('We book it by hand.')
+  await expectAccessible(page)
+  await shot(page, 'question')
+  await form.locator('[data-send-answer]').click()
+  expect(await runtime.hear(first!.id, 2, { problem: '"Try it again?" is missing.' })).toEqual({ do: 'answer', ask: 'ask-2', answer: { note: 'We book it by hand.' } })
+  await expect(page.locator('[data-said-problem]')).toHaveText('"Try it again?" is missing.')
+  await expect(form.locator('[data-answer-field="note"] textarea')).toHaveValue('We book it by hand.')
+  await form.getByLabel(en('studio.tests.value.no'), { exact: true }).check()
+  await form.locator('[data-send-answer]').click()
+  expect(await runtime.hear(first!.id, 3, { steps: [{ key: 'ask-finance', kind: 'ask', state: 'done', endedAt: '2026-12-25T10:00:05.000Z', asks: [{ ...question, state: 'answered' }], output: value({ note: 'We book it by hand.', again: false }) }] })).toEqual({ do: 'answer', ask: 'ask-2', answer: { note: 'We book it by hand.', again: false } })
+  await runtime.end(first!.id, result({ state: 'failed', output: null, problem: { code: 'refused', message: 'Somebody said no.', step: 'book' } }))
+  await expect(page.locator('[data-try-result="failed"]')).toContainText('“Book the refund” failed: Somebody said no.')
+
+  // Again from the rule, with a smaller amount. A step inside of a branch has no such link
+  await expect(stepOf(page, 'book').locator('[data-again-from]')).toHaveCount(0)
+  await stepOf(page, 'decide').getByRole('button').click()
+  await page.locator('[data-again-from="decide"]').click()
+  await expect(page.getByRole('heading', { name: 'Try again from “Is the refund allowed?”' })).toBeFocused()
+  await expect(field(page, 'amount')).toHaveValue('1200.00')
+  await expect(page.locator('[data-try-what]')).toBeDisabled()
+  await field(page, 'amount').fill('a lot')
+  await startButton(page).click()
+  await expect(field(page, 'amount')).toBeFocused()
+  await field(page, 'amount').fill('120.00')
+  await expectAccessible(page)
+  await shot(page, 'again-from')
+  await startButton(page).click()
+  const [second] = await runtime.take()
+  expect(second).toMatchObject({ from: { order: first!.id, step: 'decide', input: { amount: '120.00', status: 'paid' } } })
+  await runtime.tell(second!.id, { steps: [{ ...READ_LETTER, state: 'taken_over' }, { ...INVOICE, state: 'taken_over' }, { ...DECIDE, state: 'running', endedAt: null }] })
+  await expect(stepOf(page, 'read-letter')).toHaveAttribute('data-step-state', 'taken_over')
+  await expect(page.locator('[data-try-from]')).toContainText('It began at the step “Is the refund allowed?”.')
+  await page.locator('[data-try-before]').click()
+  await expect(page).toHaveURL(`${stack.web}${triesPath(org, project, { open: first!.id })}`)
+  await expect(page.locator('[data-try-result="failed"]')).toBeVisible()
+
+  // Everything again: the input of the earlier try is there
+  await page.locator('[data-try-again]').click()
+  await expect(field(page, 'letter')).toHaveValue(LETTER)
+  await expect(page.getByRole('heading', { name: en('studio.try.start.again') })).toBeFocused()
+})
+
+test('up to four models side by side, each with its time and its cost', async ({ page, org }) => {
+  const project = await makeProject(page.request, org, 'Refund a customer', example('refund'))
+  const runtime = await TryRuntime.connect(page.request, org, 'Berlin', { areas: [tryArea({ models: FOUR_MODELS })] })
+  await page.goto(triesPath(org, project))
+  await fill(page)
+  const model = (role: string) => page.locator(`[data-try-model="${role}"]`)
+  await expect(model('')).toBeChecked()
+  // the last one cannot be taken away, and a fifth cannot be chosen
+  await expect(model('')).toBeDisabled()
+  for (const role of ['main', 'small', 'large']) await model(role).check()
+  await expect(model('other')).toBeDisabled()
+  await model('').uncheck()
+  await model('other').check()
+  await expectNoSeriousViolations(page)
+  await startButton(page).click()
+  const orders = await runtime.take(4)
+  expect(orders.map((order) => order.model)).toEqual(['main', 'small', 'large', 'other'])
+  for (const [index, { id }] of orders.entries()) {
+    await runtime.tell(id, { steps: [{ ...READ_LETTER, costUsd: `0.00${index + 1}`, models: [{ ...READ_LETTER.models![0]!, model: FOUR_MODELS[index]!.model }] }], costUsd: `0.00${index + 1}` })
+    if (index !== 1) await runtime.end(id, result({ costUsd: `0.00${index + 1}` }))
+  }
+  await expect(page.locator('[data-try-group="4"]')).toBeVisible()
+  await expect(page.locator('[data-try-column]')).toHaveCount(4)
+  await expect(column(page, orders[2]!.id).getByRole('heading', { level: 2 })).toHaveText('large: deep-3')
+  await expect(column(page, orders[2]!.id).locator('[data-try-cost]')).toHaveText('$0.003')
+  await expect(column(page, orders[1]!.id)).toHaveAttribute('data-try-state', 'running')
+  await expect(column(page, orders[3]!.id)).toHaveAttribute('data-try-state', 'done')
+  await expect(page.locator('[data-proves-nothing]')).toContainText('One try with each model proves nothing.')
+  // only the one that runs can be stopped, and the others stay
+  await page.locator('[data-stop-try]').click()
+  await expect(column(page, orders[1]!.id)).toHaveAttribute('data-try-state', 'stopped')
+  await expectAccessible(page)
+  for (const width of [1_920, 1_280, 320]) {
+    await page.setViewportSize({ width, height: 900 })
+    await expectNoSidewaysScroll(page, `four models at ${width} px`)
+    await shot(page, `four-models-${width}`)
+  }
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.locator('[data-try-back]').click()
+  await expect(page.locator('[data-try-line]')).toHaveCount(1)
+  await expect(page.locator('[data-try-line]')).toContainText('main: Done, small: Stopped, large: Done, other: Done')
+})
+
+test('stopped from the page, by hand at each moment; and an input of 5 MB', async ({ page, org }) => {
+  test.slow()
+  const project = await makeProject(page.request, org, 'Refund a customer', example('refund').map((file) => (file.path === 'workflows/refund.yaml' ? { ...file, content: file.content.replace('letter: { type: string, maxLength: 20000 }', 'letter: { type: string }') } : file)))
+  const runtime = await TryRuntime.connect(page.request, org, 'Berlin')
+  // Before a Runtime took it
+  const [waits] = await startTry(page.request, org, project, runtime)
+  await page.goto(triesPath(org, project, { open: waits!.id }))
+  await page.locator('[data-stop-try]').click()
+  await expect(page.locator('[data-try-state="stopped"]')).toBeVisible()
+  expect((await runtime.news()).orders).toEqual([])
+
+  // A file of 5 MB. What is no JSON, or too large, is refused by the page
+  await page.goto(triesPath(org, project))
+  await page.locator('[data-as-json]').click()
+  await expect(page.locator('[data-try-json]')).toBeVisible()
+  const choose = (name: string, buffer: Buffer) => page.locator('[data-try-choose]').setInputFiles({ name, mimeType: 'application/json', buffer })
+  await choose('broken.json', Buffer.from('{"invoiceId": '))
+  await expect(page.getByText('broken.json holds no JSON.')).toBeVisible()
+  await choose('huge.json', Buffer.alloc(8 * 1024 * 1024 + 1, 32))
+  await expect(page.getByText(/^huge\.json is too large\./)).toBeVisible()
+  const large = { invoiceId: 'INV-7', letter: 'x'.repeat(5 * 1024 * 1024) }
+  await choose('large.json', Buffer.from(JSON.stringify(large)))
+  await expect(page.locator('[data-try-file]')).toContainText('From large.json, 5.0 MB.')
+  await startButton(page).click()
+  await expect(page.locator('[data-try-state="waiting"]')).toBeVisible()
+  const [order] = await runtime.take()
+  expect((order!.input as typeof large).letter.length).toBe(large.letter.length)
+  await runtime.tell(order!.id, { steps: [{ ...READ_LETTER, state: 'running', endedAt: null, output: null, input: { cut: JSON.stringify(large).slice(0, 1_000), bytes: 5 * 1024 * 1024 } }] })
+  await expect(stepOf(page, 'read-letter').locator('[data-cut]')).toContainText('The whole value has 5.0 MB.')
+  await page.locator('[data-try-typed] summary').click()
+  await expect(page.locator('[data-try-typed] [data-cut]')).toBeVisible()
+
+  // The run that never ends is stopped, and the Runtime hears it
+  await page.locator('[data-stop-try]').click()
+  await expect(page.locator('[data-try-state="stopped"]')).toBeVisible()
+  expect((await runtime.news({ busy: [order!.id], free: 0 })).stopped).toEqual([order!.id])
+  await expect(page.locator('[data-make-test]')).toHaveCount(0)
+  // again with the same 5 MB, which stand in no field
+  await page.locator('[data-try-again]').click()
+  await expect(page.locator('[data-try-file]')).toContainText('5.0 MB')
+})
+
+test('two people with one try, and a newer version while it runs', async ({ page, org, addMember, browser }) => {
+  test.slow()
+  const project = await makeProject(page.request, org, 'Refund a customer', example('refund'))
+  const runtime = await TryRuntime.connect(page.request, org, 'Berlin')
+  const [one] = await startTry(page.request, org, project, runtime)
+  await runtime.take()
+  const both = { ...ASK, about: { ...ASK.about, needed: 2 } as typeof ASK.about }
+  await runtime.tell(one!.id, { steps: [READ_LETTER, { ...BOOK, asks: [both] }] })
+  await page.goto(triesPath(org, project, { open: one!.id }))
+  await expect(page.locator('[data-yes-given="0"]')).toBeVisible()
+  await addMember(org, 'editor@acme.test', 'editor')
+  await asPerson(browser, 'editor@acme.test', triesPath(org, project), async (theirs) => {
+    // they find it in the list, and start one of their own next to it
+    await theirs.locator('[data-try-line] a').click()
+    await theirs.locator('[data-say-yes]').click()
+    await expect(theirs.locator('[data-say-yes]')).toBeDisabled()
+    await runtime.hear(one!.id, 1)
+    // the first person sees the answer of the other, and cannot be the second by mistake before it counts
+    await expect(page.locator('[data-say-yes]')).toBeDisabled()
+    await runtime.tell(one!.id, { steps: [{ ...BOOK, asks: [{ ...both, about: { ...both.about, given: 1 } as typeof ASK.about }] }] })
+    await expect(page.locator('[data-yes-given="1"]')).toBeVisible()
+    await page.locator('[data-say-yes]').click()
+    await runtime.hear(one!.id, 2, { steps: BOOKED })
+    await expect(theirs.locator('[data-try-step="booked"]')).toBeVisible()
+    const [other] = await startTry(theirs.request, org, project, runtime)
+    expect((await runtime.take()).map(({ id }) => id)).toEqual([other!.id])
+    await runtime.end(other!.id, result())
+  })
+  // Somebody saves: the try stays with its version, and says so
+  await platformClient(page.request).call('studio.versions.save', { params: { orgId: org.id, projectId: project.id }, body: { base: 1, message: 'Another title', files: [{ path: 'skills/refund-letters/SKILL.md', content: '---\nname: refund-letters\ndescription: How to read a letter.\n---\nRead it twice.\n' }], deleted: [] } })
+  await expect(page.locator('[data-newer-version="2"]')).toContainText('The try stays on version 1')
+  await runtime.end(one!.id, result())
+  await expect(page.locator('[data-try-result="done"]')).toBeVisible()
+  await page.getByRole('link', { name: 'Try version 2 with the same input' }).click()
+  await expect(field(page, 'invoiceId')).toHaveValue('INV-7')
+  await page.reload()
+  await expect(page.locator('[data-try-start="2"]')).toBeVisible()
+  await startButton(page).click()
+  await expect(page.locator('[data-try-about]')).toContainText('Version 2 in Berlin')
+})
+
+test('no Runtime, one that cannot, one that refuses, and one that is lost', async ({ page, org, consoleGuard }) => {
+  const project = await makeProject(page.request, org, 'Refund a customer', example('refund'))
+  await page.goto(triesPath(org, project))
+  await expect(page.locator('[data-no-area="0"]')).toContainText('Connect one first.')
+  await expectAccessible(page)
+  await shot(page, 'no-runtime')
+  await TryRuntime.connect(page.request, org, 'An old one', { takes: ['releases'] })
+  await TryRuntime.connect(page.request, org, 'For real work', { areas: [REAL_AREA] })
+  await page.reload()
+  await expect(page.locator('[data-why-not="takes_no_tries"]')).toContainText('An old one takes no tries.')
+  await expect(page.locator('[data-why-not="no_test_area"]')).toContainText('For real work has no area for tests.')
+  await expect(startButton(page)).toHaveCount(0)
+
+  // One that can comes while the page is open
+  const runtime = await TryRuntime.connect(page.request, org, 'Berlin')
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(page.locator('[data-try-where] option')).toHaveText(['Berlin, area try-out'])
+  await fill(page)
+  // its area is not for tests any more, and the page does not know yet
+  runtime.areas = [tryArea({ isTest: false })]
+  await runtime.ask()
+  consoleGuard.allow(/status of 409/)
+  await startButton(page).click()
+  await expect(page.locator('[data-no-area="3"], [data-try-part="start"] [role="alert"]').first()).toBeVisible()
+  expect((await runtime.news({ free: 4 })).orders).toEqual([])
+  runtime.areas = [tryArea()]
+  await runtime.ask()
+  await page.reload()
+  await fill(page)
+  await startButton(page).click()
+  const [order] = await runtime.take()
+  await runtime.end(order!.id, { failed: 'package_refused', message: 'The connection "ledgerly" is not marked as a test system.' })
+  await expect(page.locator('[data-try-failure="package_refused"]')).toContainText('The connection "ledgerly" is not marked as a test system.')
+  await expect(page.locator('[data-again-from], [data-make-test]')).toHaveCount(0)
+  await expectAccessible(page)
+  await shot(page, 'refused')
+
+  // The connection of the browser is away for a while: what is on the page stays
+  const [next] = await startTry(page.request, org, project, runtime)
+  await runtime.take()
+  await runtime.tell(next!.id, { steps: [READ_LETTER] })
+  await page.goto(triesPath(org, project, { open: next!.id }))
+  await expect(stepOf(page, 'read-letter')).toBeVisible()
+  consoleGuard.allow(/Failed to load resource|ERR_FAILED/)
+  const address = new RegExp(`/tries/${next!.id}\\?after=`)
+  await page.route(address, (route) => route.abort())
+  await runtime.tell(next!.id, { steps: [INVOICE] })
+  await expect(page.locator('[data-no-answer]')).toBeVisible()
+  await expect(stepOf(page, 'read-letter')).toBeVisible()
+  await page.unroute(address)
+  await expect(stepOf(page, 'invoice')).toBeVisible()
+  await expect(page.locator('[data-no-answer]')).toHaveCount(0)
+})
+
+test('a viewer looks and starts nothing, and another organisation sees nothing', async ({ page, org, addMember, browser }) => {
+  const project = await makeProject(page.request, org, 'Refund a customer', example('refund'))
+  const runtime = await TryRuntime.connect(page.request, org, 'Berlin')
+  const [one] = await startTry(page.request, org, project, runtime)
+  await runtime.take()
+  await runtime.tell(one!.id, { steps: [READ_LETTER, BOOK] })
+  await addMember(org, 'viewer@acme.test', 'viewer')
+  await asPerson(browser, 'viewer@acme.test', triesPath(org, project), async (theirs) => {
+    await expect(theirs.locator('[data-may-not-try]')).toBeVisible()
+    await expect(startButton(theirs)).toHaveCount(0)
+    await expectNoSeriousViolations(theirs)
+    await theirs.locator('[data-try-line] a').click()
+    await expect(theirs.locator('[data-try-now]')).toHaveText('“Book the refund” waits for an answer.')
+    await expect(theirs.locator('[data-try-ask]')).toBeVisible()
+    await expect(theirs.locator('[data-say-yes], [data-stop-try], [data-try-again], [data-again-from], [data-make-test]')).toHaveCount(0)
+    const params = { orgId: org.id, projectId: project.id, tryId: one!.id }
+    const client = platformClient(theirs.request)
+    await expect(client.call('studio.tries.stop', { params })).rejects.toMatchObject({ status: 403 })
+    await expect(client.call('studio.tries.say', { params, body: { what: { do: 'decide', ask: 'ask-1', answer: 'yes', reason: null } } })).rejects.toMatchObject({ status: 403 })
+    await expect(startTry(theirs.request, org, project, runtime)).rejects.toMatchObject({ status: 403 })
+  })
+  const outside = await signedInRequestContext('owner@globex.test')
+  try {
+    for (const rest of ['', `/${one!.id}`, `/${one!.id}/input`]) expect((await outside.request.get(`${stack.web}/api/v1/orgs/${org.id}/studio/projects/${project.id}/tries${rest}`)).status()).toBe(404)
+  } finally {
+    await outside.request.dispose()
+  }
+})
