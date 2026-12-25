@@ -14,6 +14,7 @@
     "lint": "eslint src/ security/ scripts/"
   },
   "dependencies": {
+    "@nexgile/adk": "workspace:*",
     "@nexgile/agent-ontology": "workspace:*",
     "@nexgile/agent-runtime": "workspace:*",
     "@nexgile/agent-spec": "workspace:*",

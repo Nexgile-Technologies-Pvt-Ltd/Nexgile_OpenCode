@@ -2,7 +2,7 @@
 
 Everything that an agent, a workflow or a person reads or changes in a business system goes through one function: `Gateway.act`. It asks the same checks in the same order, whatever a model says. The first check that says no ends the request. **No answer is a no:** when the policy, the ledger or the database cannot be asked, nothing is allowed.
 
-The code is `packages/agent-runtime/src/gateway`, and the ledger is `packages/agent-runtime/src/ledger`. Nothing else may call a business system: `scripts/ci/agent-packages-scope.ts` checks who imports a connector, and `scripts/__tests__/agent-gateway.test.ts` asks the type checker who calls one. The one other caller is the command [`try-read`](databases.md), with which a person tries a connection by hand: it only reads.
+The code is `packages/agent-runtime/src/gateway`, and the ledger is `packages/agent-runtime/src/ledger`. Nothing else may call a business system: `scripts/ci/agent-packages-scope.ts` checks who imports a connector, and `scripts/__tests__/agent-gateway.test.ts` asks the type checker who calls one. There are two other callers, both started by a person by hand. The command [`try-read`](databases.md) tries a connection and only reads. The command [`check-map`](map-checks.md#reads-and-actions) holds the business map against a system, and only reads too.
 
 ## The twelve checks
 

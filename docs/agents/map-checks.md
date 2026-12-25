@@ -2,9 +2,9 @@
 
 A person who gets 400 drafts approves them without reading. Before anybody reads them, the checks therefore hold each entry of the [business map](business-map.md) against what is really there: is this field the key, does this link find its other side, does this rule say the same as people did? What is wrong stands beside the entry, with the numbers and the keys of a few rows.
 
-Objects and links are held against the rows of their database, rules against settled cases of the past. [`nexgile-agents map check`](command-line.md#check-the-business-map) does it for a package in a folder.
+Objects and links are held against the rows of their database, rules against settled cases of the past, reads and actions against the system that they call. [`nexgile-agents map check`](command-line.md#check-the-business-map) does the first two for a package in a folder. The command [`check-map`](#reads-and-actions) of the Runtime does all of it, because only the Runtime can call a system.
 
-The code is in `packages/agent-ontology/src/checks`. No model takes part, and no check changes data.
+The code is in `packages/agent-ontology/src/checks`, and for reads and actions in `packages/agent-runtime/src/ontology-checks`. No model takes part, and no check changes data.
 
 ## What is asked
 
@@ -20,6 +20,12 @@ The code is in `packages/agent-ontology/src/checks`. No model takes part, and no
 | | `cases` | a past case gets no answer: no row of its table fits, several do, or an expression cannot be worked out |
 | | `decisions` | people decided something else in more than 10% of the cases. Only when the file says what they decided |
 | | `other rules` | another rule says something else about the same case |
+| A read | `read` | no call can be made of it: a wrong path, a field that its input does not have |
+| | `answer` | the system refuses the call, or answers in another shape than the entry says |
+| An action | `action` | no call can be made of it, or its check names a read that cannot be used |
+| | `check` | it says "done" before anybody has called the action |
+| | `call` | never, and it never passes either: [nobody calls it here](#reads-and-actions) |
+| An object of a service | `records` | never. It says when no read gave a record of it. Then `key`, `fields` and `age` follow, as for a table |
 
 A check that passes can still say something. These are for the person who reads the entry:
 
@@ -43,6 +49,49 @@ One file serves all rules: CSV or JSON, with one case in each row, at most 10,00
 
 **Two rules contradict each other** when both decide a field of the same name, one of them needs nothing that the other does not know, and they give one case two answers: "up to 500 euros" and "up to 300 euros in Germany". A limit and a country alone are two conditions, and both can hold. A draft that is wrong is no news about a rule that somebody has approved, so only the draft gets the note.
 
+## Reads and actions
+
+```sh
+bun run apps/agent-runtime/src/main.ts check-map shop --connection ledgerly=ledgerly.yaml --inputs inputs.yaml
+```
+
+`ledgerly` is the name in `connections.yaml` of the package, and `ledgerly.yaml` the file that `try-read` takes too ([a service](http.md#try-a-connection-and-a-read), [an MCP server](mcp.md#find-a-tool-and-its-digest), [a database](databases.md#try-a-connection-and-a-read), [ServiceNow](servicenow.md#try-it), [SharePoint](sharepoint.md#try-it)). `--connection` can stand there several times. All options of `map check` work here too, so one call can check everything.
+
+```yaml
+# inputs.yaml: what to ask with
+read/list-invoices: [{ customerId: cus-1001 }, { customerId: cus-1002 }]
+action/book-refund: { invoiceId: inv-1001, amount: "12.50", reason: broken }
+```
+
+The reads go through the code of the gateway, so one that passes here gives an agent the same answer.
+
+- **A read** is called with its inputs of this file, at most 20. Without one, it is called when it needs no input, or when another read has answered the key that it needs: `list-invoices` gives the ids for `get-invoice`. Otherwise it is `not_run`, and so is one whose answer was empty.
+- **An action is never called.** It changes something, and only the [gateway](gateway.md) does that, with its ledger, its limits and the approvals of people. So `call` is always `not_run` here, and an action stays a draft until its owner approves it. Try it in an area whose connection leads to a test system.
+- **The check of the action is a read, and it is asked before anybody has called.** That needs an input for something that nobody has done yet. When the check says "done" already, a lost answer would later count as a success, so it fails.
+- **A refusal is a mistake of the entry**, such as an unknown address or a record that is not there. A sign-in that is not accepted, too many calls and a system that does not answer say nothing about the entry: `not_run`. After three of them in a row nobody asks this system again.
+- **The words of the system are not written down**, because they can name a person. The note has the code, such as `not_found`, and `try-read` shows the rest.
+- A connection that is used [with the access of a person](person-access.md) is not called: nobody is signed in here.
+
+**An object of a service has no table, so the answers of its reads are looked at in place of rows.** That is a small part, and the note says how many. What a read leaves out of a record says nothing about the object. Whether a link from it finds its other side is not known, because nobody has all records of the other side.
+
+## Is the data of a process ready?
+
+```sh
+nexgile-agents map check shop --from-sql ORDERS_DATABASE_URL --report refund
+```
+
+`--report` makes one page about a workflow, in place of the list. It is for the person to whom the process belongs, who has never seen a database, so it speaks of records and names no key, no table and no value. For a process that nobody has built yet, name its objects: `--report object/order --report object/customer`.
+
+The page has each object that the workflow uses, also through its agents and through workflows that it starts: the owner, how many records were looked at, the day of the newest one, the share of empty values, and how many ways to other objects lead to nothing. Then come its reads, rules and actions. Behind each stands one of three words, and the word at the top is the worst of them:
+
+| Word | It means |
+| --- | --- |
+| ready | Nothing was found |
+| ready with limits | An agent can work, and somebody should know what stands below: a field that is often empty, no owner, a rule that nobody has tried |
+| not ready | An agent would take a wrong record, or find none: two records with the same key, a link that mostly leads nowhere, a read that the system refuses, data that nobody could look at |
+
+It says what the checks of this call have found, so give them everything that the process needs: a database, past cases, connections. The page approves nothing.
+
 ## What it means for the state
 
 `recordChecks` writes the results beside the entry, with the digest of the content that was checked.
@@ -55,6 +104,8 @@ One file serves all rules: CSV or JSON, with one case in each row, at most 10,00
 ## What leaves the database
 
 Numbers, the names of columns, and of a wrong row its key: `3 of 1,200 rows find no partner, such as id "7"`. For a link, the value that finds no partner is shown too, because it says what is wrong. `examples: false` (`--without-examples`) leaves out both.
+
+Of the answers of a service, the same is shown as of rows, and never an input.
 
 Of a file with past cases, the notes name the numbers of rows and what the rule and the person decided. They never name what went in.
 
@@ -76,4 +127,4 @@ PostgreSQL and SQL Server answer the same questions the same way. `bun run test:
 
 ## Not there yet
 
-Reads and actions, the report about a whole process, and the results in Studio come with the next parts of [#1391](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1391).
+The results stand in the package. Studio can show them, but nothing sends them there yet: [#1460](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1460).

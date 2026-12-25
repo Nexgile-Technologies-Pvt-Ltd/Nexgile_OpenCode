@@ -1,0 +1,89 @@
+/**
+ * A connection in a YAML file, for a command that needs no settings of the Runtime: `try-read` and `check-map`. docs/agents/databases.md,
+ * http.md, mcp.md, servicenow.md and sharepoint.md say what stands in "settings:".
+ */
+import { readFileSync } from 'node:fs'
+import { parse as parseYaml } from 'yaml'
+import { z } from 'zod'
+import { createHttpConnector, httpSettingsProblem } from '@nexgile/agent-runtime/connectors/http'
+import { createMcpConnector, mcpSettingsProblem } from '@nexgile/agent-runtime/connectors/mcp'
+import { createServiceNowConnector, serviceNowSettingsProblem } from '@nexgile/agent-runtime/connectors/servicenow'
+import { createSharePointConnector, sharePointSettingsProblem } from '@nexgile/agent-runtime/connectors/sharepoint'
+import { createSqlConnector, settingsProblem } from '@nexgile/agent-runtime/connectors/sql'
+import type { JsonObject } from '@nexgile/agent-runtime/contracts'
+import { WrongCall } from './draft-map-file.ts'
+
+const PlaceSchema = z.union([z.strictObject({ env: z.string().min(1) }), z.strictObject({ file: z.string().min(1) })])
+type Place = z.infer<typeof PlaceSchema>
+const SettingsSchema = z.record(z.string(), z.json())
+const DatabaseFile = z.strictObject({ kind: z.literal('sql').optional(), settings: SettingsSchema, password: PlaceSchema })
+const ServerFile = z.strictObject({ kind: z.enum(['http', 'mcp', 'servicenow', 'sharepoint']), settings: SettingsSchema, secret: PlaceSchema.optional() })
+
+/** What is wrong with the settings of a kind. */
+const PROBLEM_OF = { http: httpSettingsProblem, mcp: mcpSettingsProblem, servicenow: serviceNowSettingsProblem, sharepoint: sharePointSettingsProblem }
+type ServerKind = keyof typeof PROBLEM_OF
+const isServerKind = (kind: unknown): kind is ServerKind => typeof kind === 'string' && Object.hasOwn(PROBLEM_OF, kind)
+
+export type OpenedConnection = { path: string } & (
+  | { kind: 'sql'; connector: ReturnType<typeof createSqlConnector> }
+  | { kind: 'http'; connector: ReturnType<typeof createHttpConnector> }
+  | { kind: 'mcp'; connector: ReturnType<typeof createMcpConnector> }
+  | { kind: 'servicenow'; connector: ReturnType<typeof createServiceNowConnector> }
+  | { kind: 'sharepoint'; connector: ReturnType<typeof createSharePointConnector> }
+)
+
+/** Reads the file and its secret. Nothing is called yet. The messages name fields and never a value: somebody may have written the password itself. */
+export function openConnectionFile(path: string, env: Record<string, string | undefined>): OpenedConnection {
+  const given = yamlIn(path)
+  const kind = typeof given === 'object' && given !== null && 'kind' in given ? given.kind : undefined
+  if (!isServerKind(kind)) {
+    const file = DatabaseFile.safeParse(given)
+    if (!file.success) throw new WrongCall(`${path}: it needs "settings:" and "password: { env: NAME }" or "password: { file: /path }".`)
+    const problem = settingsProblem(file.data.settings)
+    if (problem !== null) throw new WrongCall(`${path}: ${problem}`)
+    const connection = { settings: file.data.settings as JsonObject, password: secretAt(file.data.password, env) }
+    return { kind: 'sql', path, connector: createSqlConnector({ connectionOf: () => Promise.resolve(connection) }) }
+  }
+  const file = ServerFile.safeParse(given)
+  if (!file.success) throw new WrongCall(`${path}: it needs "kind: ${kind}", "settings:" and "secret: { env: NAME }" or "secret: { file: /path }".`)
+  const { settings, secret: place } = file.data
+  const problem = PROBLEM_OF[kind](settings)
+  if (problem !== null) throw new WrongCall(`${path}: ${problem}`)
+  if (!place && settings.sign_in !== 'none') throw new WrongCall(`${path}: "sign_in" needs a secret. Write "secret: { env: NAME }" or "secret: { file: /path }".`)
+  const connection = { settings: settings as JsonObject, secret: place ? secretAt(place, env) : null }
+  const options = { connectionOf: () => Promise.resolve(connection) }
+  switch (kind) {
+    case 'http': return { kind, path, connector: createHttpConnector(options) }
+    case 'mcp': return { kind, path, connector: createMcpConnector(options) }
+    case 'servicenow': return { kind, path, connector: createServiceNowConnector(options) }
+    case 'sharepoint': return { kind, path, connector: createSharePointConnector(options) }
+  }
+}
+export function yamlIn(path: string): unknown {
+  let text: string
+  try {
+    text = readFileSync(path, 'utf8')
+  } catch {
+    throw new WrongCall(`${path} cannot be read.`)
+  }
+  try {
+    return parseYaml(text)
+  } catch {
+    throw new WrongCall(`${path} is no YAML.`)
+  }
+}
+
+function secretAt(place: Place, env: Record<string, string | undefined>): string {
+  let secret: string | undefined
+  if ('env' in place) secret = env[place.env]
+  else {
+    try {
+      // a file made with an editor ends with a line feed, which no password has
+      secret = readFileSync(place.file, 'utf8').replace(/\r?\n$/, '')
+    } catch {
+      throw new WrongCall(`${place.file} cannot be read.`)
+    }
+  }
+  if (!secret) throw new WrongCall('env' in place ? `The variable ${place.env} is empty or not set.` : `${place.file} is empty.`)
+  return secret
+}

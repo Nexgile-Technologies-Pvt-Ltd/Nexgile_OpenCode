@@ -144,6 +144,7 @@
       "name": "@nexgile/agent-runtime-server",
       "version": "0.0.0",
       "dependencies": {
+        "@nexgile/adk": "workspace:*",
         "@nexgile/agent-ontology": "workspace:*",
         "@nexgile/agent-runtime": "workspace:*",
         "@nexgile/agent-spec": "workspace:*",

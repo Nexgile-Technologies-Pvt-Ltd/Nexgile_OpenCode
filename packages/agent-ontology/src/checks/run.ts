@@ -7,15 +7,16 @@
 import type { PastFile } from '@nexgile/agent-spec/make-tests'
 import { hasSource, recordChecks } from '../entry/change.ts'
 import { entryDigest } from '../entry/canonical.ts'
-import { keyOf, type Actor, type BusinessMap, type MapEntry } from '../entry/entry.ts'
+import { keyOf, type Actor, type BusinessMap, type EntryContent, type MapEntry } from '../entry/entry.ts'
 import { ConnectionLost } from '../from-sql/describe.ts'
 import { checkLink, type LinkLook, type LinkNumbers } from './links.ts'
-import { failed, notRun, objectOfSide, type Checked } from './look.ts'
+import { failed, notRun, objectOfSide, passed, type Checked } from './look.ts'
 import { checkObject, NO_NUMBERS, type ObjectLook, type ObjectNumbers } from './objects.ts'
 import { pastCases } from './past.ts'
 import { databasesOf, tablesOf, type DatabaseToCheck, type TableAt } from './places.ts'
 import { withPersonalMarks } from './private.ts'
-import { withoutExamples } from './rows.ts'
+import { recordTable, type AnsweredRecords } from './records.ts'
+import { withoutExamples, type RowQuestions } from './rows.ts'
 import { ruleChecks, type RuleNumbers } from './rules.ts'
 
 /** The longest time for the checks of one entry. */
@@ -42,6 +43,8 @@ export interface CheckOptions {
   databases: ReadonlyMap<string, DatabaseToCheck>
   /** Settled cases of the past. Without them, nobody looks at rules. */
   cases?: PastFile
+  /** What reads have answered, by the id of the object. For the objects of a service, which have no database. */
+  records?: ReadonlyMap<string, readonly AnsweredRecords[]>
   /** Year-month-day, in the time zone of whoever asks. */
   today: string
   /** `false`: the results name no key and no value of a row of a database, and no decision of a past case. For a history that many can read. */
@@ -72,9 +75,11 @@ export async function within<T>(ms: number, work: () => Promise<T>, otherwise: T
 
 export async function checkMap(options: CheckOptions): Promise<Looks> {
   const { map, today, timeoutMs = CHECK_MS, signal } = options
-  const databases = options.examples === false ? new Map([...options.databases].map(([name, { reader, rows }]) => [name, { reader, rows: withoutExamples(rows) }])) : options.databases
+  const shown = (rows: RowQuestions) => (options.examples === false ? withoutExamples(rows) : rows)
+  const databases = new Map([...options.databases].map(([name, { reader, rows }]) => [name, { reader, rows: shown(rows) }]))
   const rules = map.entries.filter(({ kind }) => kind === 'rule')
-  const entries = [...(databases.size > 0 ? map.entries.filter(({ kind }) => kind === 'object' || kind === 'link') : []), ...(options.cases ? rules : [])]
+  const isPossible = ({ kind, content }: MapEntry) => (kind === 'object' && options.records?.has(content.id)) || (databases.size > 0 && (kind === 'object' || kind === 'link'))
+  const entries = [...map.entries.filter(isPossible), ...(options.cases ? rules : [])]
   const wanted = entries.filter((entry) => options.only?.(entry) ?? true)
   const written = new Map(map.entries.filter(({ kind }) => kind === 'object').map(({ content }) => [content.id, content]))
   // a link needs the tables of its two objects, also when nobody asks about those
@@ -90,11 +95,19 @@ export async function checkMap(options: CheckOptions): Promise<Looks> {
   const lookAtObject = async (id: string): Promise<ObjectLook> => {
     const object = objects.get(id)!
     const name = databasesOf(object).find((one) => databases.has(one))
-    if (name === undefined) return { results: [notRun('table', NO_DATABASE)], numbers: NO_NUMBERS }
+    if (name === undefined) return await lookAtRecords(object)
     const { result, table } = tables.get(name)!.get(id)!
     if (!table) return { results: [result], numbers: NO_NUMBERS }
     const look = await checkObject(object, table, databases.get(name)!.rows, today)
     return { ...look, results: [result, ...look.results] }
+  }
+  const lookAtRecords = async (object: EntryContent): Promise<ObjectLook> => {
+    const answers = options.records?.get(object.id)
+    if (!answers) return { results: [notRun('table', NO_DATABASE)], numbers: NO_NUMBERS }
+    const found = recordTable(object, answers)
+    if (!found) return { results: [notRun('records', 'No read gave a record of it with its key.')], numbers: NO_NUMBERS }
+    const look = await checkObject(found.object, found.table, shown(found.rows), today)
+    return { ...look, results: [passed('records'), ...look.results] }
   }
   const lookAtLink = async ({ content }: MapEntry): Promise<LinkLook> => {
     const none = (result: Checked): LinkLook => ({ results: [result], numbers: { rows: null, found: 0, several: 0 } })

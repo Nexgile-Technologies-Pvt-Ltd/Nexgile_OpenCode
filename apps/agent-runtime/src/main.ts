@@ -10,6 +10,7 @@
  *     bun run src/main.ts studio     connects this Runtime with Nexgile Studio, says how that is, and ends it (studio-command.ts)
  *     bun run src/main.ts draft-map  drafts the business map from a SQL database, the OpenAPI file of a service or written procedures (draft-map.ts). It needs no settings and no Runtime
  *     bun run src/main.ts try-read   checks a connection to a database, an HTTP service or an MCP server, and tries a read of a package with it (try-read.ts). It needs no settings either
+ *     bun run src/main.ts check-map  checks the business map of a package in a folder against its databases, its systems and past cases (check-map.ts). It needs no settings either
  *     bun run src/main.ts try-models asks every model of the settings one short question (try-models.ts)
  *     bun run src/main.ts version    prints the version
  *
@@ -32,7 +33,7 @@ export interface Output {
   err(text: string): void
 }
 
-const COMMANDS = 'run, check, migrate, record, stops, studio, draft-map, try-read, try-models, version'
+const COMMANDS = 'run, check, migrate, record, stops, studio, draft-map, check-map, try-read, try-models, version'
 
 /** In development nobody waits for the end of long work: an open run goes on at the next start. */
 const DEVELOPMENT_STOP_MS = 5_000
@@ -59,6 +60,8 @@ export async function main(args: string[], output: Output, env: Record<string, s
     return 0
   }
   if (command === 'draft-map') return await draftMap(rest, output, env, untilStopped())
+  // with the command line of the ADK, which the Runtime itself does not need
+  if (command === 'check-map') return await (await import('./check-map.ts')).checkMap(rest, output, env, untilStopped())
   if (command === 'try-read') return await tryRead(rest, output, env, untilStopped())
   const record = command === 'record' ? readRecordCommand(rest) : null
   if (command === 'record' && !record) {
