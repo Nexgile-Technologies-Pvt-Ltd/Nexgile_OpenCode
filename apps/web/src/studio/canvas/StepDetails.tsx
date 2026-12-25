@@ -5,7 +5,7 @@ import { TriangleAlert, X } from 'lucide-react'
 import { lookAt, type PackageFiles } from '@nexgile/agent-spec/files'
 import { kindAbout, kindWord, rowsOf, type Context } from './facts'
 import { FindingLine } from './Findings'
-import { filesOfStep, type PictureStep } from './picture'
+import { filesOfStep, isError, isWrong, type PictureStep } from './picture'
 import { iconOf } from './shapes'
 
 export interface StepDetailsProps {
@@ -55,6 +55,7 @@ export const StepDetails = forwardRef<HTMLHeadingElement, StepDetailsProps>(func
   const { t } = useTranslation()
   const id = useId()
   const Icon = iconOf(step.known)
+  const warnings = step.findings.filter((finding) => !isError(finding))
   const rows = useMemo(() => rowsOf(context, step), [context, step])
   return (
     <section aria-labelledby={id} className="flex min-w-0 flex-col gap-4 text-label" data-step-details={step.id}>
@@ -70,12 +71,20 @@ export const StepDetails = forwardRef<HTMLHeadingElement, StepDetailsProps>(func
       {more}
       <p className="text-secondary">{kindAbout(t, step)}</p>
       {typeof step.value.description === 'string' && <p dir="auto" className="whitespace-pre-line wrap-anywhere">{step.value.description}</p>}
-      {(step.findings.length > 0 || step.circle) && (
+      {isWrong(step) && (
         <div className="flex min-w-0 flex-col gap-2 rounded-md border border-destructive p-3" data-step-findings="">
           <h4 className="flex items-center gap-1.5 text-label-sm font-medium text-destructive"><TriangleAlert aria-hidden="true" className="size-4 shrink-0" />{t('studio.canvas.toRepair')}</h4>
           <ul role="list" className="flex min-w-0 flex-col gap-2">
             {step.circle && <li className="wrap-anywhere">{t('studio.canvas.circle', { steps: step.circle.join(', ') })}</li>}
-            {step.findings.map((finding, index) => <li key={index} className="min-w-0"><FindingLine finding={finding} /></li>)}
+            {step.findings.filter(isError).map((finding, index) => <li key={index} className="min-w-0"><FindingLine finding={finding} /></li>)}
+          </ul>
+        </div>
+      )}
+      {warnings.length > 0 && (
+        <div className="flex min-w-0 flex-col gap-2 rounded-md border border-border p-3" data-step-warnings="">
+          <h4 className="text-label-sm font-medium">{t('studio.canvas.toLookAt')}</h4>
+          <ul role="list" className="flex min-w-0 flex-col gap-2">
+            {warnings.map((finding, index) => <li key={index} className="min-w-0"><FindingLine finding={finding} /></li>)}
           </ul>
         </div>
       )}

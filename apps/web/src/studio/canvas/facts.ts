@@ -3,7 +3,7 @@ import type { TFunction } from 'i18next'
 import type { PackageModel } from '@nexgile/agent-spec/files'
 import type { Action, StepKind } from '@nexgile/agent-spec/schema'
 import { approvalWords, conditionWords, durationWords, expressionWords, fixedCondition, limitWords, roleWords, scheduleWords, templateWords } from '../words'
-import { isFields, textOf, type Fields, type Picture, type PictureLane, type PictureStep } from './picture'
+import { isError, isFields, textOf, type Fields, type Picture, type PictureLane, type PictureStep } from './picture'
 import { factsOf, type FactName } from './size'
 
 /** What the words need beside the step. */
@@ -94,7 +94,10 @@ export function factWords(context: Context, step: PictureStep, name: FactName): 
     }
     case 'when': return whenWords(context, step.when!)
     case 'circle': return t('studio.canvas.circle', { steps: step.circle!.join(', ') })
-    case 'finding': return step.findings.length === 1 ? step.findings[0]!.message : t('studio.canvas.moreFindings', { count: step.findings.length - 1, first: step.findings[0]!.message })
+    case 'finding': {
+      const [first, ...more] = step.findings.filter(isError)
+      return more.length === 0 ? first!.message : t('studio.canvas.moreFindings', { count: more.length, first: first!.message })
+    }
   }
 }
 export const factsInWords = (context: Context, step: PictureStep): { name: FactName; lines: number; text: string }[] =>

@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { TriangleAlert } from 'lucide-react'
 import { factsInWords, kindWord, laneWords, startWords } from './facts'
-import type { PictureLane, PictureStep } from './picture'
+import { isWrong, type PictureLane, type PictureStep } from './picture'
 import { FactIcon, Mark, type StepsViewProps } from './PictureView'
 import { iconOf, START_ICON } from './shapes'
 
@@ -16,7 +16,7 @@ function Step({ step, ...props }: ListProps & { step: PictureStep }) {
   const { context, words, open, found, onActive, onOpen, renderDetails } = props
   const word = words.get(step.key)
   const Icon = iconOf(step.known)
-  const isWrong = step.circle !== null || step.findings.length > 0
+  const wrong = isWrong(step)
   return (
     <li className="flex min-w-0 flex-col gap-2">
       <button
@@ -24,7 +24,7 @@ function Step({ step, ...props }: ListProps & { step: PictureStep }) {
         aria-expanded={step.key === open}
         onFocus={() => onActive(step.key)}
         onClick={() => onOpen(step.key)}
-        className={`flex w-full min-w-0 flex-col items-start gap-1 rounded-lg border p-3 text-start outline-none focus-visible:ring-2 focus-visible:ring-accent ${isWrong ? 'border-destructive' : 'border-[color:var(--border-control)]'} ${found.has(step.key) ? 'bg-[color-mix(in_srgb,var(--accent-solid)_14%,var(--surface-raised))]' : 'bg-raised hover:bg-sunken'} ${step.key === open ? 'ring-2 ring-accent' : ''}`}
+        className={`flex w-full min-w-0 flex-col items-start gap-1 rounded-lg border p-3 text-start outline-none focus-visible:ring-2 focus-visible:ring-accent ${wrong ? 'border-destructive' : 'border-[color:var(--border-control)]'} ${found.has(step.key) ? 'bg-[color-mix(in_srgb,var(--accent-solid)_14%,var(--surface-raised))]' : 'bg-raised hover:bg-sunken'} ${step.key === open ? 'ring-2 ring-accent' : ''}`}
         data-step={step.id}
         data-step-key={step.key}
         data-step-kind={step.known ?? 'unknown'}
@@ -33,7 +33,7 @@ function Step({ step, ...props }: ListProps & { step: PictureStep }) {
         <span className="flex min-w-0 items-center gap-1.5 text-label-sm font-medium text-secondary">
           <Icon aria-hidden="true" className="size-4 shrink-0" />{kindWord(context.t, step)}
           {word && <Mark word={word} />}
-          {isWrong && <TriangleAlert aria-hidden="true" className="size-4 shrink-0 text-destructive" />}
+          {wrong && <TriangleAlert aria-hidden="true" className="size-4 shrink-0 text-destructive" />}
         </span>
         <span dir="auto" className="w-full min-w-0 text-label font-semibold wrap-anywhere">{step.title || context.t('studio.canvas.noTitle')}</span>
         {factsInWords(context, step).map(({ name, text }) => (

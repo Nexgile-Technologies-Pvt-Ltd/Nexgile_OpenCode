@@ -8,7 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { TriangleAlert } from 'lucide-react'
 import type { Arrangement, Box, PlacedLane, PlacedStep } from './arrange'
 import { factsInWords, kindWord, laneWords, startWords, type Context } from './facts'
-import type { Picture } from './picture'
+import { isWrong, type Picture } from './picture'
 import { CARD, LANE, type FactName } from './size'
 import { FACT_ICONS, iconOf, linePath, shapeOf, START_ICON } from './shapes'
 import { around, clampZoom, MOVES, moveFrom, nextZoom, pixel, rem } from './view-model'
@@ -47,8 +47,8 @@ const StepCard = memo(function StepCard({ placed, context, word, isActive, isOpe
   const { step, titleLines, width, height } = placed
   const Icon = iconOf(step.known)
   const { outline, behind, more } = shapeOf(step.known, width, height)
-  const isWrong = step.circle !== null || step.findings.length > 0
-  const stroke = isWrong ? 'stroke-[var(--destructive-solid)]' : ((step.known && STROKE[step.known]) ?? 'stroke-[var(--border-control)]')
+  const wrong = isWrong(step)
+  const stroke = wrong ? 'stroke-[var(--destructive-solid)]' : ((step.known && STROKE[step.known]) ?? 'stroke-[var(--border-control)]')
   return (
     <button
       type="button"
@@ -63,7 +63,7 @@ const StepCard = memo(function StepCard({ placed, context, word, isActive, isOpe
       data-step-kind={step.known ?? 'unknown'}
       data-found={isFound || undefined}
     >
-      <svg aria-hidden="true" viewBox={`0 0 ${width} ${height}`} className={`pointer-events-none absolute inset-0 size-full overflow-visible ${stroke}`} strokeWidth={isWrong || (step.known && STROKE[step.known]) ? 2 : 1.25}>
+      <svg aria-hidden="true" viewBox={`0 0 ${width} ${height}`} className={`pointer-events-none absolute inset-0 size-full overflow-visible ${stroke}`} strokeWidth={wrong || (step.known && STROKE[step.known]) ? 2 : 1.25}>
         <path d={outline} fill="none" stroke="var(--focus-ring)" strokeWidth={8} className={`opacity-0 group-focus-visible:opacity-100 ${isOpen ? 'opacity-60' : ''}`} />
         {behind && <path d={behind} className="fill-[var(--surface-raised)]" />}
         <path d={outline} strokeDasharray={step.known ? undefined : '6 4'} className={isFound ? 'fill-[color-mix(in_srgb,var(--accent-solid)_14%,var(--surface-raised))]' : 'fill-[var(--surface-raised)] group-hover:fill-[var(--surface-sunken)]'} />
@@ -72,7 +72,7 @@ const StepCard = memo(function StepCard({ placed, context, word, isActive, isOpe
       <span className="relative flex w-full min-w-0 items-center gap-1.5 text-[0.75rem] font-medium text-secondary" style={{ height: rem(CARD.head) }}>
         <Icon aria-hidden="true" className="size-4 shrink-0" />
         <span className="min-w-0 truncate">{kindWord(context.t, step)}</span>
-        {(word || isWrong) && <span className="ms-auto flex shrink-0 items-center gap-1.5">{word && <Mark word={word} />}{isWrong && <TriangleAlert aria-hidden="true" className="size-4 text-destructive" />}</span>}
+        {(word || wrong) && <span className="ms-auto flex shrink-0 items-center gap-1.5">{word && <Mark word={word} />}{wrong && <TriangleAlert aria-hidden="true" className="size-4 text-destructive" />}</span>}
       </span>
       {place && <span className="sr-only">{place}</span>}
       <span dir="auto" className="relative w-full text-[0.875rem] font-semibold text-foreground" style={{ ...clamp(titleLines), lineHeight: rem(CARD.titleLine), height: rem(titleLines * CARD.titleLine) }}>{step.title || context.t('studio.canvas.noTitle')}</span>

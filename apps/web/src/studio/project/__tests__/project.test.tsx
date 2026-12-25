@@ -89,7 +89,7 @@ test('a deleted project: by whom, until when it can be brought back, and the but
   expect(render({ status: 404 }, false)).toContain('Somebody deleted it.')
 })
 
-test('the findings: what cannot be read, and in a package that can, the expressions that name what is not there, with their lines', () => {
+test('the findings are those of the check that a release has to pass, with their lines and how they are repaired', () => {
   const folder = join(import.meta.dirname, '../../../../../../packages/agent-spec/fixtures/v1/refund')
   const files = new Map(readdirSync(folder, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => {
     const path = join(entry.parentPath, entry.name)
@@ -103,10 +103,15 @@ test('the findings: what cannot be read, and in a package that can, the expressi
   expect(checkFiles(files).findings).toEqual([])
   const [wrong, ...more] = change('steps.read-letter.', 'steps.read-letters.').findings
   expect(more).toEqual([])
-  expect(wrong).toMatchObject({ file: 'workflows/refund.yaml', line: expect.any(Number), message: expect.stringContaining('read-letter') })
+  expect(wrong).toMatchObject({ file: 'workflows/refund.yaml', line: expect.any(Number), severity: 'error', message: expect.stringContaining('read-letter'), fix: expect.stringMatching(/./) })
+  // Two files that do not fit together: no file alone is wrong
+  const withoutRule = new Map(files)
+  withoutRule.delete('ontology/rules/refund-allowed.yaml')
+  expect(checkFiles(withoutRule).read.ok).toBe(true)
+  expect(checkFiles(withoutRule).findings).toContainEqual(expect.objectContaining({ code: 'UNKNOWN_NAME', file: 'workflows/refund.yaml' }))
   const unknown = change('kind: rule', 'kind: dream')
   expect(unknown.read.ok).toBe(false)
-  expect(unknown.findings).toEqual(unknown.read.problems)
+  expect(unknown.findings).toContainEqual(expect.objectContaining({ file: 'workflows/refund.yaml', message: unknown.read.problems[0]!.message }))
   expect(unknown.findings.length).toBeGreaterThan(0)
 })
 

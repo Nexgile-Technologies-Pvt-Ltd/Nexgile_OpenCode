@@ -3,7 +3,7 @@
  * every font and before anything is drawn. The number of lines of a title is estimated a little too high, and the page cuts what is longer
  * (`-webkit-line-clamp`), so no text can leave its box. The whole text is in the side page and in the list.
  */
-import type { PictureLane, PictureStep } from './picture.ts'
+import { isError, type PictureLane, type PictureStep } from './picture.ts'
 
 export const CARD = { width: 272, padX: 14, padY: 10, head: 20, titleLine: 20, line: 18, gap: 6 } as const
 export const LANE = { pad: 16, titleLine: 20, line: 18, gap: 4 } as const
@@ -49,7 +49,7 @@ export function factsOf(step: PictureStep): { name: FactName; lines: number }[] 
   if (step.known === 'action') facts.push({ name: 'limit', lines: 2 }, { name: 'approval', lines: 2 })
   if (step.when) facts.push({ name: 'when', lines: 2 })
   if (step.circle) facts.push({ name: 'circle', lines: 2 })
-  if (step.findings.length > 0) facts.push({ name: 'finding', lines: 2 })
+  if (step.findings.some(isError)) facts.push({ name: 'finding', lines: 2 })
   return facts
 }
 

@@ -5,7 +5,8 @@
 import { lazy, type ComponentType } from 'react'
 import { History, Workflow, type LucideIcon } from 'lucide-react'
 import type { StudioProject } from '@nexgile/platform-client'
-import type { FileProblem, PackageFiles, ReadResult } from '@nexgile/agent-spec/files'
+import type { Finding } from '@nexgile/agent-spec/check'
+import type { PackageFiles, ReadResult } from '@nexgile/agent-spec/files'
 import type { ProjectView } from '../paths'
 
 export interface ProjectViewProps {
@@ -15,8 +16,8 @@ export interface ProjectViewProps {
   files: PackageFiles
   /** What `files` say. */
   read: ReadResult
-  /** What is wrong with them, with the file, the place in it and the line. */
-  findings: readonly FileProblem[]
+  /** What the check found: errors and warnings, each with its file, line and repair. At most 200 (`MOST_FINDINGS`). */
+  findings: readonly Finding[]
   /** The person may change the package: `studio.package.edit`. */
   mayEdit: boolean
   /** Reads the newest version, for example after a save. */

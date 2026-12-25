@@ -53,6 +53,7 @@ afterAll(() => quiet.mockRestore())
 
 const nothing = () => {}
 const html = (node: React.ReactNode) => renderToStaticMarkup(<I18nextProvider i18n={i18n}>{node}</I18nextProvider>)
+const details = (shown: typeof refund, id: string) => html(<StepDetails step={shown.step(id)} context={shown.context} files={shown.files} path={shown.path} onClose={nothing} />)
 const drawPicture = ({ picture, context }: { picture: Picture; context: Context }, open: string | null = null, found: string[] = [], words: ReadonlyMap<string, string> = new Map()) =>
   html(<PictureView picture={picture} context={context} words={words} arrangement={arrange(picture)} zoom={1} onZoom={nothing} active={null} open={open} found={new Set(found)} onActive={nothing} onOpen={nothing} />)
 const drawList = ({ picture, context }: { picture: Picture; context: Context }, open: string | null = null, words: ReadonlyMap<string, string> = new Map()) =>
@@ -180,7 +181,6 @@ describe('the words about a step', () => {
 })
 
 describe('the side page', () => {
-  const details = (shown: typeof refund, id: string) => html(<StepDetails step={shown.step(id)} context={shown.context} files={shown.files} path={shown.path} onClose={nothing} />)
   test('has the lines of the step in the file, and the file of what it uses', () => {
     const text = details(refund, 'book')
     const source = new TextDecoder().decode(refund.files.get(refund.path)!).split('\n')
@@ -226,6 +226,22 @@ test('the findings of the package: those of this workflow first, and a button fo
   expect(all(text, /data-finding-step="([^"]*)"/g)).toEqual(['invoice'])
   expect(text).toContain('4 things to repair in this package')
   expect(html(<Findings findings={[]} />)).toBe('')
+})
+
+test('a warning marks no step, and stands apart from what has to be repaired, with how it is done', () => {
+  const place = { file: 'workflows/refund.yaml', path: ['steps', 1] }
+  const warning: Finding = { ...place, message: 'It may be missing.', fix: 'Name it under "required".', severity: 'warning' }
+  const looked = look(refund.files, 'refund', [warning])
+  for (const drawn of [drawPicture(looked), drawList(looked)]) expect(drawn).not.toContain('It may be missing.')
+  const inDetails = details(looked, 'invoice')
+  expect(inDetails).toMatch(/To look at.*It may be missing\..*Name it under/s)
+  expect(inDetails).not.toContain('To repair')
+  const listed = html(<Findings findings={[warning]} picture={looked.picture} onOpen={nothing} />)
+  expect(listed).toContain('1 thing to look at in this package')
+  expect(listed).not.toContain('to repair')
+  const both = look(refund.files, 'refund', [warning, { ...place, message: 'It is wrong.', severity: 'error' }])
+  expect(drawPicture(both)).toContain('>It is wrong.<')
+  expect(details(both, 'invoice')).toMatch(/To repair.*It is wrong\..*To look at.*It may be missing\./s)
 })
 
 test('made-up workflows of any size become HTML in both forms', () => {

@@ -17,6 +17,10 @@ export interface Finding {
   path: StepPath
   message: string
   line?: number
+  /** How it is repaired. */
+  fix?: string
+  /** A warning marks no step: the package can become a release with it. */
+  severity?: 'error' | 'warning'
 }
 
 export interface PictureStep {
@@ -97,6 +101,10 @@ export function workflowsOf(files: PackageFiles): { id: string; path: string; ti
     return [{ id, path, title: (isFields(value) && textOf(value.title)) || id }]
   })
 }
+
+export const isError = ({ severity }: Finding): boolean => severity !== 'warning'
+/** True for a step that has to be repaired. */
+export const isWrong = (step: PictureStep): boolean => step.circle !== null || step.findings.some(isError)
 
 /** The files whose findings belong to a step, because it uses them. */
 export function filesOfStep({ known, value }: Pick<PictureStep, 'known' | 'value'>): string[] {
