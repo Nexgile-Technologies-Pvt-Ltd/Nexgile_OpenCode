@@ -18,7 +18,7 @@ import {
   type RecoveryRunState,
   type RecoveryTimeLeft,
 } from '@nexgile/platform-client'
-import { formatMoney, formatNumber } from '../../format'
+import { formatMoney, formatNumber, typedNumber } from '../../format'
 import { codeOf, detailsOf, reasonOf, retryAfterOf } from '../../shell/errors'
 import { applyProblem } from '../agent/chat/model'
 import { leftOutPhrase } from '../code/left-out'
@@ -332,7 +332,7 @@ export function recoveryProblem(error: unknown): RecoveryProblem {
 
 /** An amount of money as typed, with a point or a comma before the cents ("120", "12.50", "12,5"); null: it is none. */
 export function amountOf(typed: string): number | null {
-  const text = typed.trim().replace(/^\$\s*/, '')
+  const text = typedNumber(typed).replace(/^\$\s*/, '')
   return /^\d{1,9}(?:[.,]\d{1,2})?$/.test(text) ? Number(text.replace(',', '.')) : null
 }
 

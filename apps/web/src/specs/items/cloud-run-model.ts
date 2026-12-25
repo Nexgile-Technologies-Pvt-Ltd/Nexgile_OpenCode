@@ -7,6 +7,7 @@ import { CLOUD_RUN_ACTIVE_LIMIT_KEY, CLOUD_RUN_DAILY_BUDGET_LIMIT_KEY, CLOUD_RUN
 import { codeOf, statusOf } from '../../shell/errors'
 import { newWorkspacePath, withReturnTo, workspacePath } from '../../cloud/agents/agents-model'
 import { workItemPath } from '../paths'
+import { typedNumber } from '../../format'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
 /** How often the panel reads an active run again (the item's own events also read it). */
@@ -90,7 +91,7 @@ export function workspaceAfterRepository(options: Pick<CloudRunOptions, 'workspa
 
 /** The budget as typed: a number above 0 and at most `max` (USD), else the words saying so. */
 export function parseBudget(text: string, max: number): { value: number } | { problem: SpecsProblem } {
-  const value = Number(text.trim().replace(',', '.'))
+  const value = Number(typedNumber(text).replace(',', '.'))
   if (text.trim() === '' || !Number.isFinite(value) || value <= 0 || value > max) return { problem: { key: 'specs.cloudRun.errors.budgetInvalid', values: { max } } }
   return { value: Math.round(value * 100) / 100 }
 }

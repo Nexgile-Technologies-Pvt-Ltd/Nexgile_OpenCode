@@ -27,6 +27,7 @@ import {
 } from '@nexgile/platform-client'
 import { codeOf, detailsOf, invalidFields, reasonOf } from '../../shell/errors'
 import { guestsProblem } from '../guests/model'
+import { typedNumber } from '../../format'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
 export const QUESTION_SETS_FLAG = 'specs.question_sets' satisfies FlagKey
@@ -252,7 +253,7 @@ export const answerForm = (q: Pick<MyQuestion, 'given' | 'note'>): AnswerForm =>
  * ways ("1.000" is a thousand in one language and one in another) or is no number.
  */
 export function numberOf(typed: string): number | null {
-  const text = typed.replace(/[\s\u00a0\u202f'’]/g, '')
+  const text = typedNumber(typed).replace(/[\s\u00a0\u202f'’]/g, '')
   if (!/^[+-]?(\d+([.,]\d+)?|[.,]\d+)$/.test(text)) return null
   // one to three digits, a sign and three digits: a thousand and more in some language
   if (/^[+-]?[1-9]\d{0,2}[.,]\d{3}$/.test(text)) return null
@@ -269,7 +270,7 @@ export function answerOf(q: Pick<MyQuestion, 'kind'>, form: AnswerForm): { body:
     if (form.number.trim() === '') return { fault: { key: 'specs.questionSets.answer.numberMissing' }, field: 'number' }
     const number = numberOf(form.number)
     if (number === null) return { fault: { key: 'specs.questionSets.answer.noNumber' }, field: 'number' }
-    if (/[.,]\d{7,}$/.test(form.number.trim())) return { fault: { key: 'specs.questionSets.answer.numberExact' }, field: 'number' }
+    if (/[.,]\d{7,}$/.test(typedNumber(form.number))) return { fault: { key: 'specs.questionSets.answer.numberExact' }, field: 'number' }
     if (Math.abs(number) > L.numberMax) return { fault: { key: 'specs.questionSets.answer.numberBig' }, field: 'number' }
     return { body: { answer: 'given', number, ...more } }
   }

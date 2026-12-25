@@ -25,6 +25,7 @@ import {
   lowerCase,
   numberFormat,
   relativeTimeFormat,
+  typedNumber,
 } from '../format'
 
 setupI18n()
@@ -104,6 +105,13 @@ describe('formatRelative', () => {
 
   it('is empty for a time that does not parse', () => {
     expect(formatRelative('soon', now)).toBe('')
+  })
+})
+
+describe('typedNumber', () => {
+  it('digits, points and commas of a Chinese or Japanese keyboard are the ones a number is read with', () => {
+    expect(['１５', ' ２．５ ', '２，５', '－３', '15', '1\u00a0000'].map(typedNumber)).toEqual(['15', '2.5', '2,5', '-3', '15', '1 000'])
+    expect(typedNumber(' 七天 ')).toBe('七天')
   })
 })
 

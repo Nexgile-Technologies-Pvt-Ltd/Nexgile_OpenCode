@@ -9,6 +9,7 @@
 import { REHEARSAL_LIMITS, type CreateRehearsalBody, type RehearsalList } from '@nexgile/platform-client'
 import { isMigrationDecimal, migrationCheckKey, type RehearsalCsv, type RehearsalCsvError, type RehearsalValue } from '@nexgile/spec-model/data-migration'
 import { codeOf } from '../../shell/errors'
+import { typedNumber } from '../../format'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
 export type CheckInfo = RehearsalList['checks'][number]
@@ -42,7 +43,7 @@ export function emptyForm(today: string): RehearsalForm {
 const WHOLE = /^\d{1,13}$/
 /** A whole number as typed, or null: digits only, no separators. */
 function whole(text: string, max: number): number | null {
-  const trimmed = text.trim()
+  const trimmed = typedNumber(text)
   if (!WHOLE.test(trimmed)) return null
   const n = Number(trimmed)
   return n <= max ? n : null
@@ -97,10 +98,10 @@ export function valuesOf(form: RehearsalForm, checks: readonly CheckInfo[]): Reh
 export function rehearsalBody(form: RehearsalForm, checks: readonly CheckInfo[]): CreateRehearsalBody {
   return {
     heldOn: form.heldOn,
-    records: Number(form.records.trim()),
+    records: Number(typedNumber(form.records)),
     durationSeconds: durationOf(form) ?? 0,
     checks: valuesOf(form, checks),
-    ...(form.rejected.length > 0 ? { rejected: form.rejected.map((r) => ({ rule: r.rule, count: Number(r.count.trim()) })) } : {}),
+    ...(form.rejected.length > 0 ? { rejected: form.rejected.map((r) => ({ rule: r.rule, count: Number(typedNumber(r.count)) })) } : {}),
   }
 }
 

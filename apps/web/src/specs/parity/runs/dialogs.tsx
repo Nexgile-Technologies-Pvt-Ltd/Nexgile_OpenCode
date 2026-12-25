@@ -6,7 +6,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FileUp } from 'lucide-react'
 import { createIdempotencyKey, PARITY_RUN_LIMITS, TEST_BUG_LIMITS, type DecidedRunGroups, type DecideRunGroupsBody, type ImportedRun, type ParityItem, type ParityRun, type ParityRunRow, type ParityRuns, type RunGroup, type RunRule } from '@nexgile/platform-client'
-import { formatBytes, formatNumber } from '../../../format'
+import { formatBytes, formatNumber, typedNumber } from '../../../format'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { SettingsDialog } from '../../../settings/components/SettingsDialog'
 import { reasonOf } from '../../../shell/errors'
@@ -100,7 +100,7 @@ export function ImportDialog({ client, params, now, onClose, onStale, onImported
   const [touched, setTouched] = useState(false)
   const [asked, setAsked] = useState(false)
   const input = useRef<HTMLInputElement>(null)
-  const count = /^\d{1,9}$/.test(cases.trim()) ? Number(cases.trim()) : null
+  const count = /^\d{1,9}$/.test(typedNumber(cases)) ? Number(typedNumber(cases)) : null
   const faults = {
     day: day === '' ? t('specs.parityRuns.import.dayMissing') : null,
     cases: count === null || count > PARITY_RUN_LIMITS.cases ? t('specs.parityRuns.import.casesMissing', { max: formatNumber(PARITY_RUN_LIMITS.cases) }) : null,

@@ -25,7 +25,7 @@ import {
 } from '@nexgile/platform-client'
 import { kindOfAnchorId, writtenAnchorId } from '@nexgile/spec-model/source-anchors'
 import { SPEC_DOC_FILE_NAMES } from '@nexgile/spec-model/types'
-import { currencyDigits, formatMoney } from '../../format'
+import { currencyDigits, formatMoney, typedNumber } from '../../format'
 import { codeOf, detailNumber, detailsOf, detailString, invalidFields, reasonOf } from '../../shell/errors'
 import { DOCUMENT_KIND_KEYS } from '../items/context-model'
 import { placeName } from '../sources/model'
@@ -212,7 +212,7 @@ export function withSuggestions(before: readonly FormSuggestion[], more: readonl
 
 /** `4.5` or `4,5`; null for no number, or one with more than two decimals. */
 export function numberOf(text: string): number | null {
-  const plain = text.trim().replace(',', '.')
+  const plain = typedNumber(text).replace(',', '.')
   return /^\d{1,12}(\.\d{1,2})?$/.test(plain) ? Number(plain) : null
 }
 

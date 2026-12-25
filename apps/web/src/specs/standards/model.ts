@@ -12,6 +12,7 @@ import {
 import { codeOf, detailString, invalidFields, reasonOf } from '../../shell/errors'
 import { agentProblem } from '../agent/model'
 import { designDocPath, specPath } from '../paths'
+import { typedNumber } from '../../format'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
 /** The page of a design, open at its Standards tab; null for a document that has no page of its own. */
@@ -139,7 +140,7 @@ export function withKind(kinds: readonly string[], name: string): string[] | nul
 
 /** A cost limit as typed, or null when it is not one the server takes. */
 export function costOf(typed: string): number | null {
-  const text = typed.trim().replace(',', '.')
+  const text = typedNumber(typed).replace(',', '.')
   if (!/^\d{1,4}(\.\d{1,2})?$/.test(text)) return null
   const value = Number(text)
   return value >= STANDARDS_API_LIMITS.dailyCostMin && value <= STANDARDS_API_LIMITS.dailyCostMax ? value : null

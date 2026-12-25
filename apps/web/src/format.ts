@@ -140,6 +140,12 @@ export function formatNumber(n: number, options: Pick<FormatOptions, 'locale'> =
   return numberFormat(options.locale ?? activeLanguage()).format(n)
 }
 
+/**
+ * What a person typed as a number, without the spaces around it and in the characters a number is written with here: a
+ * Chinese or Japanese keyboard writes "１５" and "２．５" as easily as "15" and "2.5".
+ */
+export const typedNumber = (typed: string): string => typed.normalize('NFKC').trim()
+
 /** "35%" in the person's language, for a whole percentage (35 gives "35%", "35 %" in French). */
 export function formatPercent(percent: number, options: Pick<FormatOptions, 'locale'> = {}): string {
   return numberFormat(options.locale ?? activeLanguage(), { style: 'percent', maximumFractionDigits: 0 }).format(percent / 100)

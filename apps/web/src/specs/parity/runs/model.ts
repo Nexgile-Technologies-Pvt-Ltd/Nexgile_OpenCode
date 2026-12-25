@@ -14,7 +14,7 @@ import {
   type RunRuleWhen,
   TEST_BUG_LIMITS,
 } from '@nexgile/platform-client'
-import { formatList, formatNumber } from '../../../format'
+import { formatList, formatNumber, typedNumber } from '../../../format'
 import { codeOf, detailsOf, reasonOf } from '../../../shell/errors'
 import { specsProblem } from '../../specs-errors'
 import type { ParityProblem } from '../model'
@@ -187,7 +187,7 @@ export function readRule(f: RuleForm): { rule: AddRunRuleBody; faults: Partial<R
   if (field === '') faults.field = { key: 'specs.parityRuns.rule.fieldMissing' }
   else if (field.length > L.fieldChars) faults.field = tooLong(L.fieldChars)
   // a decimal comma is as good as a point here: one amount has no thousands
-  const amount = f.amount.trim().replace(',', '.')
+  const amount = typedNumber(f.amount).replace(',', '.')
   const [old, now] = [listOf(f.old, f.oldNone), listOf(f.new, f.newNone)]
   const list = (name: 'old' | 'new' | 'groups', values: readonly string[], most: number, chars: number) => {
     if (values.length > most) faults[name] = { key: 'specs.parityRuns.rule.tooMany', values: { max: formatNumber(most) } }

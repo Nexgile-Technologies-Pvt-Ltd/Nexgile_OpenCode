@@ -191,7 +191,7 @@ describe('the dialog', () => {
 
   test('the budget is a number above 0 and at most the maximum', () => {
     for (const bad of ['', ' ', '0', '-1', 'abc', '50.01', 'Infinity']) expect(parseBudget(bad, 50)).toEqual({ problem: { key: 'specs.cloudRun.errors.budgetInvalid', values: { max: 50 } } })
-    expect(parseBudget('5', 50)).toEqual({ value: 5 })
+    for (const five of ['5', '５']) expect(parseBudget(five, 50)).toEqual({ value: 5 })
     expect(parseBudget(' 2,5 ', 50)).toEqual({ value: 2.5 })
     expect(parseBudget('50', 50)).toEqual({ value: 50 })
     expect(parseBudget('1.234', 50)).toEqual({ value: 1.23 })

@@ -204,7 +204,7 @@ describe('an answer', () => {
   }
 
   test('a number as people of any language write it; one that can be read in two ways is asked again', () => {
-    expect(['24', ' 1 000 ', "1'000", '1,5', '1.5', '-3', '+3', '.5', '0,125', '0.125', '1\u202f000', '٣'].map(numberOf)).toEqual([24, 1000, 1000, 1.5, 1.5, -3, 3, 0.5, 0.125, 0.125, 1000, null])
+    expect(['24', ' 1 000 ', "1'000", '1,5', '1.5', '-3', '+3', '.5', '0,125', '0.125', '1\u202f000', '１５', '２．５', '٣'].map(numberOf)).toEqual([24, 1000, 1000, 1.5, 1.5, -3, 3, 0.5, 0.125, 0.125, 1000, 15, 2.5, null])
     expect(['1.000', '1,000', '12.345', '1.000.000', '1,2,3', '', 'x', '1e3', '--1', '24 h', 'Infinity'].map(numberOf)).toEqual(Array(11).fill(null))
   })
 

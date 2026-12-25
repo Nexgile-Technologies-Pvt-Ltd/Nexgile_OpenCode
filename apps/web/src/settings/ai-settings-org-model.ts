@@ -56,6 +56,7 @@ import { PI_PREFERRED_DEFAULTS } from '@nexgile/shared/config/preferred-models'
 import { toPiProviderId } from '@nexgile/shared/config/pi-provider-ids'
 import { codeOf, detailString, reasonOf, statusOf } from '../shell/errors'
 import { keepEdits, mergeLists } from './keep-edits'
+import { typedNumber } from '../format'
 import { settingsProblem, type SettingsProblem } from './settings-errors'
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -234,7 +235,7 @@ const isPrice = (field: ModelDetailNumber) => field !== 'contextWindow' && field
 
 /** The number typed: tokens with or without separators (131,072), a price with a point or a comma; null when it is none. */
 export function modelDetailNumber(field: ModelDetailNumber, typed: string): number | null {
-  const text = typed.trim()
+  const text = typedNumber(typed)
   // 1,200 is a thousand and more to some and little more than one to others: it is asked for again
   if (isPrice(field)) return /^\d{1,9}(?:[.,]\d{0,9})?$/.test(text) && !/^[1-9]\d{0,2},\d{3}$/.test(text) ? Number(text.replace(',', '.')) : null
   return /^\d{1,3}(?:([ ,.'_])\d{3})(?:\1\d{3})*$|^\d{1,12}$/.test(text) ? Number(text.replace(/\D/g, '')) : null

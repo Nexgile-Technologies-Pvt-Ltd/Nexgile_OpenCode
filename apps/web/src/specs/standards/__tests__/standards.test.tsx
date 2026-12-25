@@ -76,7 +76,7 @@ describe('what an Admin types', () => {
   })
 
   test('a cost: two decimals, a comma too, within the limits', () => {
-    expect([costOf('5'), costOf('2.50'), costOf(' 2,5 ')]).toEqual([5, 2.5, 2.5])
+    expect([costOf('5'), costOf('2.50'), costOf(' 2,5 '), costOf('２．５')]).toEqual([5, 2.5, 2.5, 2.5])
     for (const typed of ['', 'five', '-1', '1.234', '0', '1e3', String(STANDARDS_API_LIMITS.dailyCostMax + 1)]) expect(costOf(typed)).toBeNull()
   })
 })

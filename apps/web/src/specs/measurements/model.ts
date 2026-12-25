@@ -8,7 +8,7 @@ import { parseRequirementsMd } from '@nexgile/spec-model/ears'
 import type { SpecLanguage } from '@nexgile/spec-model/ears-languages'
 import { hasTarget, kindOfMeasurement, MARGIN_LIMITS, marginUnitOf, measuredTarget, measuredTargetProblems, measuredText, periodText, SYSTEM_WORDS, wordsOfTarget } from '@nexgile/spec-model/measured-targets'
 import { growthInAYear, isWorse, type MeasuredSeries } from '@nexgile/spec-model/measurements'
-import { formatNumber } from '../../format'
+import { formatNumber, typedNumber } from '../../format'
 import { codeOf, detailsOf, reasonOf } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
@@ -106,7 +106,7 @@ export const marginIn = (series: Pick<MeasuredSeriesJson, 'dimension'>): 'percen
 
 /** The number of a margin, or null for something else and for one out of range. */
 export function marginOf(text: string, series: Pick<MeasuredSeriesJson, 'dimension'>): number | null {
-  const typed = text.trim().replace(/^\+/, '').replace('−', '-')
+  const typed = typedNumber(text).replace(/^\+/, '').replace('−', '-')
   if (!/^-?\d{1,4}(?:[.,]\d{1,2})?$/.test(typed)) return null
   const n = Number(typed.replace(',', '.'))
   const { min, max } = MARGIN_LIMITS[marginIn(series)]

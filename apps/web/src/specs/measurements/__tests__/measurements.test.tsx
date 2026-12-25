@@ -80,7 +80,7 @@ describe('in words', () => {
 
 describe('a target as it is typed', () => {
   test('a margin is a number in its range, with a point or a comma; anything else is none', () => {
-    expect(['20', ' 20 ', '+20', '-10', '−10', '7,5', '0'].map((m) => marginOf(m, SEARCH))).toEqual([20, 20, 20, -10, -10, 7.5, 0])
+    expect(['20', ' 20 ', '+20', '-10', '−10', '7,5', '0', '２０'].map((m) => marginOf(m, SEARCH))).toEqual([20, 20, 20, -10, -10, 7.5, 0, 20])
     for (const margin of ['', 'x', '20%', '1e3', '-95', '1001', '--5', '1.234']) expect([margin, marginOf(margin, SEARCH)]).toEqual([margin, null])
     expect([marginOf('-100', SEARCH), marginOf('-100', END), marginOf('721', END)]).toEqual([null, -100, null])
   })

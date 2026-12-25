@@ -6,6 +6,7 @@ import { SCOPE_LIMITS, type RequirementDecision, type ScopeBoard, type ScopeEffo
 import { plainRuleText } from '@nexgile/spec-model/feature-rules'
 import { scopeMoves, scopeSums, type ScopeItem, type ScopeMove, type ScopeSums } from '@nexgile/spec-model/scope'
 import { codeOf } from '../../shell/errors'
+import { typedNumber } from '../../format'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
 export const SCOPE_FLAG = 'specs.scope'
@@ -126,7 +127,7 @@ export const faultText = (fault: { key: string; values?: Record<string, number> 
 
 /** A field of days: what is typed, or what is wrong with it. An empty field is null. */
 export function parseDays(text: string, max: number, min = 0.01): { days: number | null } | { fault: string; values?: Record<string, number> } {
-  const clean = text.trim().replace(',', '.')
+  const clean = typedNumber(text).replace(',', '.')
   if (clean === '') return { days: null }
   if (!/^\d{1,7}(\.\d+)?$/.test(clean)) return { fault: 'specs.scope.form.notDays' }
   const days = Number(clean)
