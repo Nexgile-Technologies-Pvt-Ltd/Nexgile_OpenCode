@@ -1,0 +1,16 @@
+id: order-buyer
+title: The buyer of an order
+description: Who ordered it. The same column names a company when the type is 2.
+from: { object: order, fields: [orderId, line] }
+to: { object: person, fields: [orderId, line] }
+many: from
+when: { field: type, equals: 1 }
+state: approved
+source:
+  kind: database
+  ref: shop.orders
+  place: orders.buyer
+  found_by: { method: match, share: 98 }
+owner: role:shop-lead
+valid: { from: 2028-02-29, until: null }
+approved: { by: person:mia@acme.test, at: 2028-02-29T09:00:00Z, digest: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef, tested: true }

@@ -1,6 +1,7 @@
 id: order
 title: Order
 description: What a customer has ordered.
+table: shop.orders
 key: [orderId, line]
 fields:
   orderId: { type: string, title: Number, description: The number., nullable: false, format: uri, enum: [a, b], minLength: 1, maxLength: 20, column: ORDER_NO, personal: false, ignore_changes: false }
@@ -11,15 +12,6 @@ fields:
   open: { type: boolean, title: Open, description: Still open., nullable: false, column: OPEN, personal: false, ignore_changes: true }
   tags: { type: array, title: Tags, description: Words., nullable: true, items: { type: string }, minItems: 0, maxItems: 5, column: TAGS, personal: false, ignore_changes: true }
   buyer: { type: object, title: Buyer, description: Who ordered., nullable: true, properties: { name: { type: string } }, required: [name], column: BUYER, personal: true, ignore_changes: false }
-links:
-  customer:
-    title: Its customer
-    description: Who ordered it.
-    to: customer
-    by: { orderId: orderId }
-    many: false
-    state: draft
-    source: { kind: database, ref: shop.orders, place: orders.customer, found_by: { method: match, share: 98 } }
 state: approved
 source:
   - kind: document

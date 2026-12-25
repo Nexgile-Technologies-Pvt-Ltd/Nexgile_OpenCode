@@ -1,6 +1,6 @@
 /**
  * What every entry of the business map says about itself: its state, where it comes from, who is responsible and from when it holds
- * (objects, reads, rules and actions; ONT-1).
+ * (objects, links, reads, rules and actions; ONT-1).
  */
 import { z } from 'zod'
 import { PACKAGE_LIMITS } from './limits.ts'
@@ -28,6 +28,7 @@ export const SourceSchema = z
         model: text({ max: PACKAGE_LIMITS.title, lines: 'one' }).describe('For "model": its exact name.').optional(),
         prompt: text({ max: PACKAGE_LIMITS.title, lines: 'one' }).describe('For "model": the version of the instructions it got.').optional(),
       })
+      .describe('How a machine found it.')
       .optional(),
   })
   .meta({ id: 'Source' })
@@ -47,10 +48,10 @@ export type Validity = z.infer<typeof ValiditySchema>
 export const ApprovedSchema = z
   .strictObject({
     by: PersonSchema.describe('The person who approved exactly this content.'),
-    at: MomentSchema,
+    at: MomentSchema.describe('When that person approved.'),
     digest: Sha256Schema.describe('The digest of the content that was approved. Another content is not approved.'),
     tested: z.boolean().describe('Whether the automatic checks had passed at that moment.'),
-    note: text({ max: PACKAGE_LIMITS.reason }).optional(),
+    note: text({ max: PACKAGE_LIMITS.reason }).describe('What that person wrote about it.').optional(),
   })
   .meta({ id: 'Approved' })
 

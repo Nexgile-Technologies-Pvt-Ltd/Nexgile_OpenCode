@@ -73,7 +73,7 @@ export const HttpReadCallSchema = z
   .superRefine((value, ctx) => {
     if (value.body !== undefined && value.method !== 'POST') ctx.addIssue({ code: 'custom', message: `A "${value.method}" sends no body. Use "query".`, path: ['body'] })
   })
-export const HttpActionCallSchema = z.strictObject({ method: z.enum(['POST', 'PUT', 'PATCH', 'DELETE']), path: PathSchema, query, headers, body, is_error })
+export const HttpActionCallSchema = z.strictObject({ method: z.enum(['POST', 'PUT', 'PATCH', 'DELETE']).describe('The method of the request.'), path: PathSchema, query, headers, body, is_error })
 
 export const ToolCallSchema = z.strictObject({
   tool: name.describe('The name of one tool of the MCP server.'),
@@ -92,8 +92,8 @@ const where = z
   .array(
     z
       .strictObject({
-        column: columnName,
-        is: z.enum(CONDITION_KINDS),
+        column: columnName.describe('The column that is looked at.'),
+        is: z.enum(CONDITION_KINDS).describe('How it is compared.'),
         value: JsonSchema.describe('A fixed value, or a field of the input: "${input.invoiceId}".').optional(),
       })
       .superRefine((value, ctx) => {
@@ -113,7 +113,7 @@ export const TableReadCallSchema = z.strictObject({
     .refine((value) => Object.keys(value).length > 0, { error: 'Name at least one column.' })
     .describe('For each field of the output, the column it comes from.'),
   where,
-  order: z.array(z.strictObject({ column: columnName, direction: z.enum(['up', 'down']) })).max(PACKAGE_LIMITS.conditions).optional(),
+  order: z.array(z.strictObject({ column: columnName.describe('The column that is sorted by.'), direction: z.enum(['up', 'down']).describe('"up": the smallest first. "down": the largest first.') })).max(PACKAGE_LIMITS.conditions).describe('How the rows are sorted.').optional(),
   limit: z.int().min(1).max(PACKAGE_LIMITS.readRows).describe('The most rows.'),
 })
 
@@ -129,8 +129,8 @@ export const SearchReadCallSchema = z.strictObject({
 
 export const RecordActionCallSchema = z
   .strictObject({
-    table: columnName,
-    change: z.enum(['create', 'update']),
+    table: columnName.describe('The table of the record: "incident".'),
+    change: z.enum(['create', 'update']).describe('A new record, or a change of one that is there.'),
     record: TemplateSchema.describe('For "update": the id of the record, "${input.id}".').optional(),
     values: z.record(columnName, JsonSchema).refine((value) => Object.keys(value).length > 0, { error: 'Name at least one column.' }).describe('The new value of each column.'),
   })

@@ -31,7 +31,7 @@ export const SumLimitSchema = z.strictObject({
   ...window,
 })
 export const CountLimitSchema = z.strictObject({
-  count_of: z.literal('actions'),
+  count_of: z.literal('actions').describe('This limit counts how often it happens.'),
   max: z.int().min(1).describe('The most actions.'),
   ...window,
 })
@@ -92,7 +92,7 @@ export const CheckSchema = z
 export type Check = z.infer<typeof CheckSchema>
 
 export const KeySentAsSchema = z
-  .union([z.literal('none'), z.strictObject({ header: HeaderNameSchema }), z.strictObject({ field: z.string().min(1).max(200).describe('A field of what is sent.') })], {
+  .union([z.literal('none'), z.strictObject({ header: HeaderNameSchema.describe('A header of the request.') }), z.strictObject({ field: z.string().min(1).max(200).describe('A field of what is sent.') })], {
     error: 'Say how the system gets the key: { header: Idempotency-Key }, { field: correlation_id }, or none. With "none" a lost answer is never repeated by the program.',
   })
   .describe('How the system gets the key, so that it can tell a repeat from a new order. With "none" nothing is repeated by the program.')

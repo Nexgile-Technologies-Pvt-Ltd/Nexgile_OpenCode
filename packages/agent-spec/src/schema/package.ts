@@ -9,6 +9,7 @@ import { ActionSchema, type Action } from './actions.ts'
 import { AgentSchema, type Agent } from './agents.ts'
 import { ConnectionsSchema, ManifestSchema, ModelsSchema, PolicySchema, SkillSchema, type Connections, type Manifest, type Models, type Skill } from './files.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
+import { LinkSchema, type Link } from './links.ts'
 import { ObjectSchema, type BusinessObject } from './objects.ts'
 import { readPart, type PartResult, type Problem } from './problems.ts'
 import { ReadSchema, type Read } from './reads.ts'
@@ -23,6 +24,7 @@ export interface AgentPackage {
   agents: Record<string, Agent>
   workflows: Record<string, Workflow>
   objects: Record<string, BusinessObject>
+  links: Record<string, Link>
   reads: Record<string, Read>
   rules: Record<string, Rule>
   actions: Record<string, Action>
@@ -52,6 +54,7 @@ export const PACKAGE_PARTS: { readonly [Name in PartName]: PackagePart } = {
   agents: { title: 'Agent', format: 'yaml', schema: AgentSchema, before: 'agents/', after: '.yaml', max: PACKAGE_LIMITS.agents },
   workflows: { title: 'Workflow', format: 'yaml', schema: WorkflowSchema, before: 'workflows/', after: '.yaml', max: PACKAGE_LIMITS.workflows },
   objects: { title: 'Business object', format: 'yaml', schema: ObjectSchema, before: 'ontology/objects/', after: '.yaml', max: PACKAGE_LIMITS.entries },
+  links: { title: 'Link', format: 'yaml', schema: LinkSchema, before: 'ontology/links/', after: '.yaml', max: PACKAGE_LIMITS.entries },
   reads: { title: 'Read', format: 'yaml', schema: ReadSchema, before: 'ontology/reads/', after: '.yaml', max: PACKAGE_LIMITS.entries },
   rules: { title: 'Rule', format: 'yaml', schema: RuleSchema, before: 'ontology/rules/', after: '.yaml', max: PACKAGE_LIMITS.entries },
   actions: { title: 'Action', format: 'yaml', schema: ActionSchema, before: 'ontology/actions/', after: '.yaml', max: PACKAGE_LIMITS.entries },
@@ -107,7 +110,8 @@ export function readPackageParts(value: AgentPackage): { ok: true; value: AgentP
   for (const part of PART_NAMES) {
     const { after, max, title } = PACKAGE_PARTS[part]
     if (after === undefined) {
-      if (value[part] !== undefined || part === 'manifest') check(part, undefined, value[part])
+      if (value[part] !== undefined) check(part, undefined, value[part])
+      else if (part === 'manifest') problems.push({ file: filePath(part), path: [], code: 'missing', message: 'This file is missing. Every package has it, with "format", "name", "version", "title", "description" and "owner".' })
       continue
     }
     const items = Object.entries(value[part] as Record<string, unknown>)
@@ -118,7 +122,7 @@ export function readPackageParts(value: AgentPackage): { ok: true; value: AgentP
       check(part, id, content)
     }
   }
-  if (['agents', 'workflows', 'objects', 'reads', 'rules', 'actions'].every((part) => Object.keys(value[part as PartName] as object).length === 0)) {
+  if (['agents', 'workflows', 'objects', 'links', 'reads', 'rules', 'actions'].every((part) => Object.keys(value[part as PartName] as object).length === 0)) {
     problems.push({ file: filePath('manifest'), path: [], code: 'missing', message: 'This package holds nothing yet. Add an agent in agents/, a workflow in workflows/ or an entry of the business map in ontology/.' })
   }
   return problems.length > 0 ? { ok: false, problems } : { ok: true, value }
@@ -126,5 +130,5 @@ export function readPackageParts(value: AgentPackage): { ok: true; value: AgentP
 
 /** A package that holds nothing but its head, to be filled. */
 export function emptyPackage(manifest: Manifest): AgentPackage {
-  return { manifest, agents: {}, workflows: {}, objects: {}, reads: {}, rules: {}, actions: {}, policies: {}, skills: {}, tests: {} }
+  return { manifest, agents: {}, workflows: {}, objects: {}, links: {}, reads: {}, rules: {}, actions: {}, policies: {}, skills: {}, tests: {} }
 }

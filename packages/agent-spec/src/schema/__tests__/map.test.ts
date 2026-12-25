@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { ObjectSchema, PACKAGE_LIMITS as L, ReadSchema, RuleSchema, holdsOn, sourcesOf, type BusinessObject, type Read, type Rule } from '../index.ts'
+import { LinkSchema, ObjectSchema, PACKAGE_LIMITS as L, ReadSchema, RuleSchema, holdsOn, sourcesOf, type BusinessObject, type Link, type Read, type Rule } from '../index.ts'
 import { bookRefund, digest, long } from './examples.ts'
 import { onlyProblem, places, problemsOf, valid, without } from './helpers.ts'
 
@@ -49,23 +49,52 @@ describe('a read', () => {
   })
 })
 
+describe('a link', () => {
+  const side = (objectId: string, ...fields: string[]) => ({ object: objectId, fields })
+  const link: Link = { id: 'invoice-customer', title: 'Its customer', from: side('invoice', 'customer_id'), to: side('customer', 'id'), many: 'from', ...entry }
+
+  test('it has two sides, its own state and its own approval', () => {
+    valid(LinkSchema, link)
+    valid(LinkSchema, { ...link, state: 'draft', from: side('invoice', 'company', 'customer'), to: side('customer', 'company', 'id') })
+    for (const many of ['from', 'to', 'both', 'none']) valid(LinkSchema, { ...link, many })
+    for (const field of ['from', 'to', 'many', 'state', 'source', 'owner', 'valid'] as const) expect(places(LinkSchema, without(link, field))).toEqual([`${field} missing`])
+    expect(places(LinkSchema, { ...link, many: true })).toEqual(['many wrong_value'])
+  })
+
+  test('both sides have the same number of fields, at least one, each one once', () => {
+    expect(onlyProblem(LinkSchema, { ...link, from: side('invoice', 'a', 'b') }, 'to.fields')).toContain('"from" has 2, "to" has 1')
+    expect(places(LinkSchema, { ...link, from: side('invoice', 'a', 'a'), to: side('customer', 'a', 'b') })).toEqual(['from.fields[1] wrong_value'])
+    expect(places(LinkSchema, { ...link, from: side('invoice'), to: side('customer') })).toEqual(['from.fields wrong_value', 'to.fields wrong_value'])
+    const many = Array.from({ length: L.keyParts + 1 }, (_, index) => `f${index}`)
+    valid(LinkSchema, { ...link, from: side('invoice', ...many.slice(1)), to: side('customer', ...many.slice(1)) })
+    expect(places(LinkSchema, { ...link, from: side('invoice', ...many), to: side('customer', ...many) })).toEqual(['from.fields too_large', 'to.fields too_large'])
+  })
+
+  test('it can hold only for one value of a field', () => {
+    for (const equals of [1, 'person', false]) valid(LinkSchema, { ...link, when: { field: 'type', equals } })
+    expect(places(LinkSchema, { ...link, when: { field: 'type' } })).toEqual(['when.equals missing'])
+    expect(places(LinkSchema, { ...link, when: { field: 'type', equals: null } })).toEqual(['when.equals wrong_value'])
+  })
+})
+
 describe('a business object', () => {
-  test('its key and its links name fields that exist', () => {
+  test('its key names fields that exist', () => {
     valid(ObjectSchema, object)
     expect(places(ObjectSchema, { ...object, key: ['nr'] })).toEqual(['key[0] wrong_value'])
     expect(places(ObjectSchema, { ...object, key: ['id', 'id'] })).toEqual(['key[1] wrong_value'])
     expect(places(ObjectSchema, { ...object, key: [] })).toEqual(['key wrong_value'])
     expect(places(ObjectSchema, { ...object, fields: {} })).toEqual(['fields wrong_value', 'key[0] wrong_value'])
-    const link = (by: object) => ({ ...object, links: { buyer: { title: 'Buyer', to: 'customer', by, many: false } } })
-    valid(ObjectSchema, link({ id: 'orderId' }))
-    expect(places(ObjectSchema, link({ nr: 'orderId' }))).toEqual(['links.buyer.by.nr wrong_value'])
-    expect(places(ObjectSchema, link({}))).toEqual(['links.buyer.by wrong_value'])
   })
 
   test('200 fields are possible, 201 are not', () => {
     const fields = (count: number) => ({ ...object, fields: { id: { type: 'string' }, ...Object.fromEntries(Array.from({ length: count - 1 }, (_, index) => [`f${index}`, { type: 'integer', column: `F${index}` }])) } })
     valid(ObjectSchema, fields(L.fields))
     expect(places(ObjectSchema, fields(L.fields + 1))).toEqual(['fields wrong_value'])
+  })
+
+  test('it says where it lies, with the spelling of the source', () => {
+    valid(ObjectSchema, { ...object, table: '"Größen".KUNNR' })
+    expect(places(ObjectSchema, { ...object, table: '' })).toEqual(['table wrong_value'])
   })
 
   test('the words for a field are checked as everywhere', () => {

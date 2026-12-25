@@ -97,7 +97,8 @@ export type Step =
 const withSchema = z.record(FieldNameSchema, JsonSchema).describe('The input: for each field a fixed value or a reference, { invoiceId: "${input.invoiceId}" }.').optional()
 const outputMap = z.record(FieldNameSchema, JsonSchema)
 
-const steps = z.lazy(() => StepsSchema) as z.ZodType<Step[]>
+const steps = z.lazy(() => StepsSchema).describe('The steps inside.') as unknown as z.ZodType<Step[]>
+const branchId = IdSchema.describe('The name of this branch.')
 
 const RetrySchema = z.strictObject({
   attempts: z.int().min(1).max(PACKAGE_LIMITS.attempts).describe('All attempts, with the first one.'),
@@ -123,7 +124,7 @@ const head = {
 }
 const on_failure = OnFailureSchema.optional()
 const timeout = DurationSchema.describe('The longest time of one attempt.').optional()
-const working = { ...head, with: withSchema, retry: RetrySchema.optional(), timeout, on_failure }
+const working = { ...head, with: withSchema, retry: RetrySchema.describe('Trying again after a failure. Without it, there is one attempt.').optional(), timeout, on_failure }
 
 const branchList = <T extends z.ZodType<{ id: string }>>(branch: T) =>
   z.array(branch).min(1).max(PACKAGE_LIMITS.branches).superRefine((branches, ctx) => {
@@ -143,7 +144,7 @@ const STEP_SCHEMAS = [
   z.strictObject({ kind: z.literal('agent'), ...working, agent: IdSchema.describe('A file in agents/.') }),
   z.strictObject({ kind: z.literal('read'), ...working, read: IdSchema.describe('A file in ontology/reads/.') }),
   z.strictObject({ kind: z.literal('rule'), ...head, with: withSchema, on_failure, rule: IdSchema.describe('A file in ontology/rules/.') }),
-  z.strictObject({ kind: z.literal('action'), ...working, retry: ActionRetrySchema.optional(), action: IdSchema.describe('A file in ontology/actions/.') }),
+  z.strictObject({ kind: z.literal('action'), ...working, retry: ActionRetrySchema.describe('Trying again when it is proven that nothing has happened. Without it, there is one attempt.').optional(), action: IdSchema.describe('A file in ontology/actions/.') }),
   z
     .strictObject({
       kind: z.literal('ask'),
@@ -161,14 +162,14 @@ const STEP_SCHEMAS = [
     kind: z.literal('choose'),
     ...head,
     on_failure,
-    branches: branchList(z.strictObject({ id: IdSchema, title: TitleSchema, when: ExpressionSchema, steps })).describe('The first branch whose "when" is true is taken.'),
-    otherwise: z.strictObject({ title: TitleSchema.optional(), steps: z.union([steps, z.tuple([])]) }).describe('What happens when no branch fits. Write "steps: []" when nothing has to be done.').optional(),
+    branches: branchList(z.strictObject({ id: branchId, title: TitleSchema, when: ExpressionSchema.describe('True: this branch is taken.'), steps })).describe('The first branch whose "when" is true is taken.'),
+    otherwise: z.strictObject({ title: TitleSchema.optional(), steps: z.union([steps, z.tuple([])]).describe('The steps inside, or an empty list.') }).describe('What happens when no branch fits. Write "steps: []" when nothing has to be done.').optional(),
   }),
   z.strictObject({
     kind: z.literal('parallel'),
     ...head,
     on_failure,
-    branches: branchList(z.strictObject({ id: IdSchema, title: TitleSchema, steps })).describe('All of them are done, side by side.'),
+    branches: branchList(z.strictObject({ id: branchId, title: TitleSchema, steps })).describe('All of them are done, side by side.'),
     at_once: z.int().min(1).max(PACKAGE_LIMITS.atOnce).describe('The most branches at the same time. All when nothing is written.').optional(),
   }),
   z.strictObject({
@@ -241,7 +242,7 @@ export const StepsSchema: z.ZodType<Step[]> = z.array(StepSchema).min(1).max(PAC
 // --- Triggers ---------------------------------------------------------------------------------------------------------------------------
 
 const triggerHead = {
-  id: IdSchema,
+  id: IdSchema.describe('The name of this start.'),
   title: TitleSchema.optional(),
   case_key: ExpressionSchema.describe('The key of the case for this start, when it is another one than in "case".').optional(),
   limit: z
@@ -351,7 +352,7 @@ export const WorkflowSchema: z.ZodType<Workflow> = z
     steps: StepsSchema.describe('One after the other, unless "after" says something else.'),
     output: outputMap.describe('What the workflow gives: { refundId: "${steps.book.output.refundId}" }.').optional(),
     deadline: DurationSchema.describe('After this time the case is overdue: the run ends, and "on_failure" is done.'),
-    on_failure: z.strictObject({ steps: StepsSchema }).describe('What is done when the run fails or is overdue.').optional(),
+    on_failure: z.strictObject({ steps }).describe('What is done when the run fails or is overdue.').optional(),
   })
   .superRefine((workflow, ctx) => {
     const seen = new Set<string>()

@@ -87,7 +87,7 @@ describe('a package as a whole', () => {
   })
 
   test('a package without its head says so', () => {
-    expect(problemsOf({ ...emptyPackage(manifest), manifest: undefined as never, agents: { a: smallestAgent } })).toEqual(['agent-package.yaml  wrong_type'])
+    expect(problemsOf({ ...emptyPackage(manifest), manifest: undefined as never, agents: { a: smallestAgent } })).toEqual(['agent-package.yaml  missing'])
   })
 })
 
@@ -109,6 +109,6 @@ describe('paths', () => {
 })
 
 test('the list of parts names the kinds of the type', () => {
-  const names: Record<PartName, true> = { manifest: true, agents: true, workflows: true, objects: true, reads: true, rules: true, actions: true, policies: true, connections: true, models: true, skills: true, tests: true }
+  const names: Record<PartName, true> = { manifest: true, agents: true, workflows: true, objects: true, links: true, reads: true, rules: true, actions: true, policies: true, connections: true, models: true, skills: true, tests: true }
   expect(PART_NAMES).toEqual(Object.keys(names) as PartName[])
 })

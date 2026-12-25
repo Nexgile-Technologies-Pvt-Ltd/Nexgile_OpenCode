@@ -38,14 +38,14 @@ export const RowSchema = z.strictObject({
   id: IdSchema.describe('The name of the row, so that a run can say which one decided.'),
   when: z.record(FieldNameSchema, CellSchema).describe('For each input that matters its condition. All of them have to be true.'),
   then: z.record(FieldNameSchema, JsonSchema).describe('The output of the rule when this row fits.'),
-  note: text({ max: PACKAGE_LIMITS.reason }).optional(),
+  note: text({ max: PACKAGE_LIMITS.reason }).describe('A sentence about this row for people.').optional(),
 })
 export type Row = z.infer<typeof RowSchema>
 
 export const TableSchema = z
   .strictObject({
     fits: z.enum(['one', 'first']).describe('"one": exactly one row fits, and two are an error. "first": the first row that fits. "one" when nothing is written.').optional(),
-    rows: z.array(RowSchema).min(1).max(PACKAGE_LIMITS.rows),
+    rows: z.array(RowSchema).min(1).max(PACKAGE_LIMITS.rows).describe('The rows, from top to bottom.'),
     otherwise: z.record(FieldNameSchema, JsonSchema).describe('The output when no row fits. Without it, that is an error.').optional(),
   })
   .meta({ id: 'Table' })
