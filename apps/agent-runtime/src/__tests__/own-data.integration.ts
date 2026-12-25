@@ -124,6 +124,48 @@ describe('a run in the name of Mia, who has no role for values', () => {
     expect(await wholeOf(run, who.mia)).not.toContain(OTHERS)
   })
 
+  test('why something has failed is not there: these can be the words of a system that did not answer to her, and the code is', async () => {
+    const run = await runFor(who.mia)
+    const read = await mail(run)
+    const problem = { code: 'server_error', by: null, message: OTHERS, details: { said: OTHERS } }
+    await add(run, [
+      ...step('read-letter', 'agent', { text: MAIL }, [read]),
+      { type: 'action.asked', v: 1, requestKey: 'invoice', step: 'invoice', tool: { kind: 'read', id: 'get-invoice' }, agentId: null, forPerson: who.mia.id, input: { invoiceId: 'INV-1' }, undoes: null },
+      { type: 'action.refused', v: 2, requestKey: 'invoice', problem: { ...problem, by: 'system' }, allowedBy: [] },
+      { type: 'step.started', v: 1, step: 'invoice', kind: 'read' }, { type: 'step.finished', v: 2, step: 'invoice', result: 'failed', output: null, problem, observationIds: [] },
+      // no agent has heard it, so what comes after it is hers as before
+      ...step('decide', 'rule', { why: MAIL }, [read]),
+      { type: 'run.finished', v: 2, result: 'failed', output: null, problem, costUsd: '0.01' },
+    ])
+    expect(await shown(run, who.mia)).toEqual(['run.started', 'action.done mail', 'step.finished read-letter', 'step.finished decide'])
+    expect(await wholeOf(run, who.mia)).not.toContain(OTHERS)
+    const { events } = (await get(`/runs/${run}/events`, who.mia)).body
+    expect(events.filter(({ event }: { event: RunEvent }) => 'problem' in event && event.problem !== null).map(({ event }: { event: { type: string; problem: JsonObject } }) => [event.type, event.problem])).toEqual([
+      ['action.refused', { code: 'server_error', by: 'system', message: '' }], ['step.finished', { code: 'server_error', by: null, message: '' }], ['run.finished', { code: 'server_error', by: null, message: '' }],
+    ])
+    expect(await wholeOf(run, who.operator)).toContain(OTHERS)
+  })
+
+  test('an agent that a system has refused can repeat what it said: after that nothing it has made is certain, unless it was her own system', async () => {
+    const refusedBy = async (tool: string, kind: 'read' | 'action' = 'read', forPerson: string | null = who.mia.id) => {
+      const run = await runFor(who.mia)
+      const read = await mail(run)
+      await add(run, [
+        ...step('before', 'rule', { why: MAIL }, [read]),
+        { type: 'action.asked', v: 1, requestKey: 'read-letter/tool-1', step: 'read-letter', tool: { kind, id: tool }, agentId: 'letter-reader', forPerson, input: {}, undoes: null },
+        { type: 'action.refused', v: 2, requestKey: 'read-letter/tool-1', problem: { code: 'not_found', by: 'system', message: OTHERS }, allowedBy: [] },
+        ...step('read-letter', 'agent', { text: 'MARKER-ANSWER' }, [read]), finished('MARKER-ANSWER'),
+      ])
+      const all = await wholeOf(run, who.mia)
+      expect([all.includes(OTHERS), all.includes(MAIL)]).toEqual([false, true])
+      return all.includes('MARKER-ANSWER')
+    }
+    expect(await refusedBy('get-invoice')).toBe(false)
+    expect(await refusedBy('book-refund', 'action')).toBe(false)
+    expect(await refusedBy('get-mail', 'read', who.max.id)).toBe(false)
+    expect(await refusedBy('get-mail')).toBe(true)
+  })
+
   test('the sentence at the end, also when an account of the application has led to it, but for one with a value from there', async () => {
     const sentence = async (key: string) => {
       const run = await runFor(who.mia)

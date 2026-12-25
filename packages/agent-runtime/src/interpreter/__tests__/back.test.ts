@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test'
 import { approvalSignal, type JsonObject } from '../../contracts/index.ts'
 import { MemoryGateway, MemoryWorkflows, type MemoryWorkflowsOptions, ScriptedModel, SystemSays } from '../../testing/index.ts'
 import { flow, packageWith, workflowFile } from './made-up.ts'
-import { type Random, randomFrom } from './random.ts'
+import { type Random, randomFrom } from '../../testing/random.ts'
 
 const RUN = 'run-flow'
 type React = (workflows: MemoryWorkflows) => Promise<boolean>

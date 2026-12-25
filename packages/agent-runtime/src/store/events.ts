@@ -4,7 +4,7 @@
  * transaction ends.
  */
 import type { Json } from '../contracts/json.ts'
-import type { Actor } from '../contracts/scope.ts'
+import type { Actor, ToolRef } from '../contracts/scope.ts'
 import { all, one, pageSize, sqlOf, type AreaTx } from './internal.ts'
 import { runsThatRead } from './observations.ts'
 import { fromColumns, toColumns, type Kept } from './values.ts'
@@ -161,6 +161,69 @@ export async function rulesWithout(tx: AreaTx, runId: string, observationIds: re
     group by r.details->>'step'
     having not bool_or(jsonb_exists_any(f.details->'observationIds', array(select jsonb_array_elements_text(${JSON.stringify(observationIds)}::text::jsonb))))`
   return new Set(rows.map(({ step }) => step))
+}
+
+/** A request that brought no answer: it was refused, it failed, or nobody knows what became of it. */
+export interface FailedRequest {
+  /** This run, or one that belongs together with it. */
+  runId: string
+  /** The event that says so. */
+  number: number
+  requestKey: string
+  step: string
+  tool: ToolRef
+  forPerson: string | null
+  /** An agent has asked, and has heard why. In a workflow nobody hears it but the record. */
+  isOfAgent: boolean
+}
+
+/** The requests of this run and of those that belong together with it which brought no answer, in their order. */
+export async function failedRequests(tx: AreaTx, runId: string): Promise<FailedRequest[]> {
+  const rows = await sqlOf(tx)<Omit<FailedRequest, 'tool'> & { kind: ToolRef['kind']; id: string }>`
+    with recursive up as (
+      select id, parent_run_id from runs where area_id = ${tx.area} and id = ${runId}
+      union all select r.id, r.parent_run_id from runs r join up on r.id = up.parent_run_id where r.area_id = ${tx.area}
+    ), family as (
+      select id from up where parent_run_id is null
+      union all select r.id from runs r join family f on r.parent_run_id = f.id where r.area_id = ${tx.area}
+    )
+    select run_id as "runId", number, request_key as "requestKey", asked->>'step' as step, asked->'tool'->>'kind' as kind, asked->'tool'->>'id' as id, asked->>'forPerson' as "forPerson", asked->>'agentId' is not null as "isOfAgent"
+    from (
+      select e.run_id, e.number, e.type, e.details->>'requestKey' as request_key,
+        first_value(case when e.type = 'action.asked' then e.details end) over (partition by e.run_id, e.details->>'requestKey' order by e.number) as asked
+      from run_events e join family f on e.run_id = f.id
+      where e.area_id = ${tx.area} and e.type in ('action.asked', 'action.refused', 'action.failed', 'action.unknown')
+    ) one
+    where type <> 'action.asked' and asked is not null
+    order by run_id, number`
+  return rows.map(({ kind, id, ...row }) => ({ ...row, tool: { kind, id } }))
+}
+
+/**
+ * What this run has asked after it had heard one of these answers. `first`: the number of the event that brought the first of them, or null.
+ * `questions`: the numbers of the reads, and of the calls of a helper, that can hold a value of them: their step names one that was there before
+ * they were asked, or it does not say on what it rests, because it is not over or has failed.
+ */
+export async function askedAfter(tx: AreaTx, runId: string, receipts: readonly string[]): Promise<{ first: number | null; questions: Set<number> }> {
+  if (receipts.length === 0) return { first: null, questions: new Set() }
+  const sql = sqlOf(tx)
+  const heard = await sql<{ receipt: string; number: number }>`
+    select details->>'receipt' as receipt, number from run_events
+    where area_id = ${tx.area} and run_id = ${runId} and type = 'action.done' and jsonb_exists((select ${JSON.stringify(Object.fromEntries(receipts.map((receipt) => [receipt, 1])))}::text::jsonb), details->>'receipt')
+    order by number`
+  const first = heard[0]?.number ?? null
+  if (first === null) return { first, questions: new Set() }
+  // PostgreSQL does not know how many rows such a list has, and would compare each question with each step
+  const rows = await sql<{ number: number; type: string; step: string; isDone: boolean; heard: number | null }>`
+    select number, type, details->>'step' as step, details->>'result' = 'done' as "isDone",
+      case when type = 'step.finished' then (select min((heard.at->>one)::int) from jsonb_array_elements_text(details->'observationIds') one) end as heard
+    from run_events, (select ${JSON.stringify(Object.fromEntries(heard.map(({ receipt, number }) => [receipt, number])))}::text::jsonb as at) heard
+    where area_id = ${tx.area} and run_id = ${runId} and number > ${first}
+      and (type in ('helper.asked', 'step.finished') or (type = 'action.asked' and details->'tool'->>'kind' = 'read'))`
+  /** From which event on a question of a step can hold such a value: the first of them that the step names. */
+  const from = new Map<string, number>()
+  for (const { type, step, isDone, heard: named } of rows) if (type === 'step.finished') from.set(step, Math.min(from.get(step) ?? Infinity, isDone ? (named ?? Infinity) : 0))
+  return { first, questions: new Set(rows.flatMap(({ type, number, step }) => (type !== 'step.finished' && number > (from.get(step) ?? 0) ? [number] : []))) }
 }
 
 /**

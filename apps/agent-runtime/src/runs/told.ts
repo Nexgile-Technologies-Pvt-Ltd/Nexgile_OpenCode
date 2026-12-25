@@ -63,7 +63,7 @@ export async function toldOf(runtime: Runtime, { area, runId }: { area: string; 
     events: kept.map(({ number, at, actor, event, personalDataDeleted }) => {
       if (event.type === 'newer') return { number, at, actor, event: { type: event.type, v: event.v, wrote: event.wrote, fields: event.fields }, values: 'shown' } as const
       const isPersonal = personalFieldsOf(event.type, event.v).length > 0
-      const values = personalDataDeleted ? 'deleted' : !isPersonal ? 'shown' : !seesValues ? (own?.isIn(event, number) ? 'shown' : 'hidden') : others?.isIn(event) ? 'other_person' : 'shown'
+      const values = personalDataDeleted ? 'deleted' : !isPersonal ? 'shown' : !seesValues ? (own?.isIn(event, number) ? 'shown' : 'hidden') : others?.isIn(event, number) ? 'other_person' : 'shown'
       return { number, at, actor, event: { ...(values === 'hidden' || values === 'other_person' ? withoutPersonal(event) : event) }, values } as const
     }),
     ...names,

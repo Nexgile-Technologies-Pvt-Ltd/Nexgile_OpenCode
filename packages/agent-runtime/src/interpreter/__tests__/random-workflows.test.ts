@@ -4,7 +4,7 @@ import { listsInside, type Step } from '@nexgile/agent-spec/schema'
 import type { ActionGateway, JsonObject, RunEvent } from '../../contracts/index.ts'
 import { MemoryGateway, MemoryWorkflows } from '../../testing/index.ts'
 import { flow } from './made-up.ts'
-import { randomFrom } from './random.ts'
+import { randomFrom } from '../../testing/random.ts'
 import { expected, type Fate, type FateOf, fateOf, type MadeUp, madeUpWorkflow, outsideOf, placeOf, reactOf, RUN, start, worldOf } from './random-workflows.ts'
 
 const SEEDS = Array.from({ length: 1_000 }, (_, seed) => seed)

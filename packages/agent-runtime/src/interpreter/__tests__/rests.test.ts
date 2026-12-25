@@ -10,7 +10,7 @@ import type { ActionRequest, JsonObject } from '../../contracts/index.ts'
 import { MemoryGateway, MemoryWorkflows, SystemSays } from '../../testing/index.ts'
 import type { Functions } from '../services.ts'
 import { packageWith, workflowFile } from './made-up.ts'
-import { type Random, randomFrom } from './random.ts'
+import { type Random, randomFrom } from '../../testing/random.ts'
 
 /** What a step gives, and whether it can be missing because the step was skipped or has failed. */
 interface Known { id: string; gives: 'invoice' | 'invoices' | 'note' | 'allowed' | 'words' | 'status' | 'statuses'; maybe: boolean }

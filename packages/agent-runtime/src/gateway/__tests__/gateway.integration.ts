@@ -205,6 +205,33 @@ describe('the state of the map', () => {
     expect((await saidOf(request.approvalId)).slice(0, 2)).toEqual(['used', null])
   })
 
+  test('the data has changed after the yes: who said yes reads which record, but for data that was read with the own access of a person', async () => {
+    change((pkg) => {
+      pkg.reads['get-my-invoice'] = { ...pkg.reads['get-invoice']!, id: 'get-my-invoice', connection: 'own-access' }
+      pkg.agents['refund-agent']!.tools.push('read:get-my-invoice')
+    })
+    const invoiceOf = (id: string, amount: string) => w.finance.invoices.set(id, { invoiceId: id, amount, status: 'paid' })
+    const read = async (tool: string, id: string) => {
+      invoiceOf(id, '600.00')
+      const seen = await act({ scope, requestKey: `read/${id}`, tool: { kind: 'read', id: tool }, input: { invoiceId: id }, agentId: 'refund-agent', forPerson: 'ada', observationIds: [] })
+      if (seen.kind !== 'done') throw new Error(JSON.stringify(seen))
+      return seen.receipt
+    }
+    const refusedFor = async (observationIds: string[], ids: string[]) => {
+      const request = book(scope, { requestKey: `book/${ids.join()}`, amount: '600.00', invoiceId: ids[0]!, observationIds })
+      request.approvalId = await waiting(request)
+      await approve(request.approvalId)
+      for (const id of ids) invoiceOf(id, '700.00')
+      const result = await act(request)
+      return { result, said: (await saidOf(request.approvalId))[1] }
+    }
+    const ours = await refusedFor([await read('get-invoice', 'inv-ours')], ['inv-ours'])
+    expect(ours).toEqual({ result: expect.objectContaining({ code: 'data_changed', message: expect.stringContaining('inv-ours') }), said: `Nothing was done. ${(ours.result as { message: string }).message}` })
+    // the agent works for this person, and hears it. So does the record, which says for each reader what is theirs
+    const mine = await refusedFor([await read('get-my-invoice', 'inv-mine')], ['inv-mine'])
+    expect(mine).toEqual({ result: expect.objectContaining({ code: 'data_changed', message: expect.stringContaining('inv-mine') }), said: 'Nothing was done. This has changed since it was read: something that was read with the own access of a person. Read it again and decide again.' })
+  })
+
   test('while something is stopped, a yes keeps, and nobody hears that it led to nothing', async () => {
     const request = book(scope, { amount: '600.00' })
     request.approvalId = await waiting(request)

@@ -4,9 +4,8 @@
  * Everybody with a role in the area reads what happened. The values of a case (what came in, what went out, what a person wrote) go only
  * to those of `VALUES_FOR` (`src/runs/may-see.ts`): for all others the server empties them before they leave, so no page has to hide anything.
  */
-import type { RunEvent } from '@nexgile/agent-runtime/contracts'
 import { personIn } from '@nexgile/agent-runtime/people'
-import { exportRecords, verifyRecord } from '@nexgile/agent-runtime/record'
+import { exportRecords, type IsLeftOut, verifyRecord } from '@nexgile/agent-runtime/record'
 import { getRunFacts, listDoorOfRuns, listRuns, listWaitsFor, namesOfIds, ROLES, searchRuns, type AreaTx, type RunSummary, type RunWaitsFor } from '@nexgile/agent-runtime/store'
 import { whoAskedWhom } from '@nexgile/agent-runtime/teams'
 import { z } from 'zod'
@@ -281,12 +280,14 @@ export const runRoutes = [
       const check = Check.parse(await checked(runtime, area, runId))
       const { store, settings } = runtime
       const reader = readerOf(caller, area)
-      const own = maySeeValues(caller, area) ? null : await ownDataOf(runtime, area, runId, reader.person)
-      const isLeftOut = own ? (event: RunEvent, number: number) => !own.isIn(event, number) : maySeeValues(caller, area) ? (await othersDataOf(runtime, area, runId, reader)).isIn : null
-      const values = isLeftOut ? { keys: settings.encryptionKeys, isLeftOut } : {}
+      const leftOut = async (): Promise<IsLeftOut> => {
+        if (maySeeValues(caller, area)) return (await othersDataOf(runtime, area, runId, reader)).isIn
+        const own = await ownDataOf(runtime, area, runId, reader.person)
+        return (event, number) => !own?.isIn(event, number)
+      }
       const head = JSON.stringify({ format: 'nexgile.run-record/v1', run: Run.parse(run), check })
       return new Response(
-        jsonStream(`${head.slice(0, -1)},"record":[`, ']}\n', (write) => exportRecords({ store, ...values }, { areaId: area, runId }, write)),
+        jsonStream(`${head.slice(0, -1)},"record":[`, ']}\n', (write) => exportRecords({ store, keys: settings.encryptionKeys, leftOut }, { areaId: area, runId }, write)),
         { headers: { 'content-type': 'application/json', 'content-disposition': `attachment; filename="run-${runId.replace(/[^\w.-]/g, '_')}.json"` } },
       )
     },

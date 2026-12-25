@@ -46,7 +46,7 @@ export async function dataBehind(runtime: Runtime, areaId: string, runId: string
   const { store, record } = runtime
   const wanted = [...new Set(receipts.map(readOf))]
   const places = await store.inArea(areaId, (tx) => placesOfReceipts(tx, runId, wanted), 'inbox.data')
-  const { receipts: others } = await othersDataOf(runtime, areaId, runId, { person: person.id, isAuditor: person.active && person.roles.includes('auditor') })
+  const others = await othersDataOf(runtime, areaId, runId, { person: person.id, isAuditor: person.active && person.roles.includes('auditor') })
   // One question for each run, however many events are wanted of it
   const eventsAt = async (some: readonly ReceiptPlace[], number: 'asked' | 'done') => {
     const numbers = new Map<string, number[]>()
@@ -81,13 +81,15 @@ export async function dataBehind(runtime: Runtime, areaId: string, runId: string
     }
     const forPerson = request?.forPerson ?? null
     const size = JSON.stringify(done.event.output).length
-    const values = done.personalDataDeleted ? 'deleted' : others.has(receipt) ? 'other_person' : bytes + size > MOST_BYTES ? 'too_large' : 'shown'
+    const values = done.personalDataDeleted ? 'deleted' : others.receipts.has(receipt) ? 'other_person' : bytes + size > MOST_BYTES ? 'too_large' : 'shown'
     if (values === 'shown') bytes += size
+    // what was asked can hold a value that the person here may not read. In another run nobody can say on what it rests
+    const isOpen = request !== null && !(place.runId === runId ? others.isIn(request, place.asked!) : others.isThere)
     // whoever may not read what was asked does not learn either that it was asked twice
-    const question = request && (values === 'shown' || values === 'too_large') ? questionOf(request) : null
+    const question = isOpen && (values === 'shown' || values === 'too_large') ? questionOf(request) : null
     seen.push({
       receipt, source: request ? request.tool : { kind: 'unknown', id: '' }, at: new Date(done.at), forPerson, values,
-      question: values === 'shown' ? (request?.input ?? null) : null, data: values === 'shown' ? (done.event.output satisfies Json) : null, newest: (question !== null && newest.get(question)) || null,
+      question: values === 'shown' && isOpen ? request.input : null, data: values === 'shown' ? (done.event.output satisfies Json) : null, newest: (question !== null && newest.get(question)) || null,
     })
     if (question !== null && !newest.has(question)) newest.set(question, receipt)
   }

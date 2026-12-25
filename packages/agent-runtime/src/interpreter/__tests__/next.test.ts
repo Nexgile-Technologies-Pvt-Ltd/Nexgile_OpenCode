@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { Step } from '@nexgile/agent-spec/schema'
 import { nextSteps, orderOf, orderProblem, stopThatCounts, type Standing, type StopKind } from '../next.ts'
-import { randomFrom } from './random.ts'
+import { randomFrom } from '../../testing/random.ts'
 
 const step = (id: string, after?: string[]): Step => ({ id, title: id, kind: 'read', read: 'invoice', ...(after && { after }) })
 const next = (list: Step[], standing: Record<string, Standing> = {}) => nextSteps(orderOf(list), new Map(Object.entries(standing)))

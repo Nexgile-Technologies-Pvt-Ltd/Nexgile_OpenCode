@@ -111,7 +111,7 @@ describe('an event of a form that this version does not know', () => {
     expect(line).not.toHaveProperty('personalData')
     expect(next).not.toHaveProperty('formNotKnown')
     // where some of the data belongs to other people, nobody here can say whether this does
-    for (const more of [{}, { keys: w.keys, isLeftOut: () => false }]) {
+    for (const more of [{}, { keys: w.keys, leftOut: async () => () => false }]) {
       const [without] = await lineOf(more)
       expect(without!.event).toEqual({ type: 'step.finished', v: 9, step: 'read', result: 'done', problem: { code: 'made_up' } })
       expect(without).toMatchObject({ formNotKnown: true, personalData: 'left out' })

@@ -11,12 +11,18 @@ import { asWritten } from './event-schemas.ts'
 import { listFile } from './lists.ts'
 import { openRow, readCaseKey } from './run-record.ts'
 
+export type IsLeftOut = (event: RunEvent, number: number) => boolean
+
 export interface ExportOptions {
   store: Store
   /** With them, the personal data is in the export. Without them it is left out, and each line says so. */
   keys?: RuntimeKeys
-  /** The personal data of these events is left out, also with the keys. They are given without it. That of a newer version's event is left out too: nobody can ask whose it is. */
-  isLeftOut?: (event: RunEvent, number: number) => boolean
+  /**
+   * Whose personal data is left out, also with the keys. It is asked for each run when its last event for this export is known: a run goes on
+   * meanwhile, and what it reads later can decide about what stands there. The events are given without their personal data. That of a newer
+   * version's event is left out too: nobody can ask whose it is.
+   */
+  leftOut?: (runId: string) => Promise<IsLeftOut>
 }
 
 export interface ExportCount {
@@ -96,13 +102,14 @@ export async function runEventLine(store: Pick<Store, 'load' | 'objects'>, run: 
 }
 
 /** The events up to the one that the line of the run names as its last. Later ones are for the next export. */
-async function exportRun({ store, keys, isLeftOut }: ExportOptions, run: Omit<RunScope, 'releaseDigest'>, last: number, count: { events: number }, writeLine: (value: Json) => Promise<void> | void): Promise<void> {
+async function exportRun({ store, keys, leftOut }: ExportOptions, run: Omit<RunScope, 'releaseDigest'>, last: number, count: { events: number }, writeLine: (value: Json) => Promise<void> | void): Promise<void> {
   const caseKey = keys ? await store.inArea(run.areaId, (tx) => readCaseKey(keys, tx, run), 'record.export') : null
+  const isLeftOut = keys && leftOut ? await leftOut(run.runId) : null
   for (let after = 0; after < last; ) {
     const page = await store.inArea(run.areaId, (tx) => listRunEvents(tx, run.runId, { after, limit: Math.min(EVENTS_AT_ONCE, last - after) }), 'record.export')
     if (page.length === 0) return
     for (const row of page) {
-      const isOut = !keys || (isLeftOut !== undefined && (await isWithout(isLeftOut, store, run, row)))
+      const isOut = !keys || (isLeftOut !== null && (await isWithout(isLeftOut, store, run, row)))
       await writeLine(await runEventLine(store, run, row, isOut ? null : { caseKey }))
       after = row.number
       count.events++
@@ -110,7 +117,7 @@ async function exportRun({ store, keys, isLeftOut }: ExportOptions, run: Omit<Ru
   }
 }
 
-async function isWithout(isLeftOut: NonNullable<ExportOptions['isLeftOut']>, store: Store, run: Omit<RunScope, 'releaseDigest'>, row: RunEventRow): Promise<boolean> {
+async function isWithout(isLeftOut: IsLeftOut, store: Store, run: Omit<RunScope, 'releaseDigest'>, row: RunEventRow): Promise<boolean> {
   const { event } = await openRow(store, run, row, null)
   return event.type === 'newer' || isLeftOut(event, row.number)
 }

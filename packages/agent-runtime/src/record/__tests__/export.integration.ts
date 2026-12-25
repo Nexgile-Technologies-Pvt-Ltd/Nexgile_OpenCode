@@ -1,6 +1,6 @@
 /** The export of the record as lines of JSON (RTM-8). */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import type { RunScope } from '../../contracts/index.ts'
+import type { RunEvent, RunScope } from '../../contracts/index.ts'
 import { FolderObjects } from '../../store/index.ts'
 import { addAreaEvent } from '../area-record.ts'
 import { deletePersonalData } from '../deletion.ts'
@@ -68,6 +68,22 @@ describe('the export', () => {
     await deletePersonalData({ store: w.t.store, clock: w.clock, keys: w.keys }, 'finance', second.caseId, { actor: { kind: 'system' }, reason: 'x' })
     const { lines } = await exported({ runId: second.runId })
     expect(lines[1]).toMatchObject({ personalData: 'deleted', event: { type: 'step.finished', output: null } })
+  })
+
+  test('asks what is left out when the last event is known: what comes later is for the next one', async () => {
+    const run = await w.newRun()
+    await w.record.append(finished(run, 'read', { customer: 'Cy Example' }))
+    await w.record.append(finished(run, 'look', { customer: 'Di Example' }))
+    const asked: string[] = []
+    const lines: Line[] = []
+    const leftOut = async (runId: string) => {
+      asked.push(runId, `after ${lines.length} lines`)
+      await w.record.append(finished(run, 'later', { customer: 'Ed Example' }))
+      return (event: RunEvent, number: number) => event.type === 'step.finished' && event.step === 'read' && number === 1
+    }
+    await exportRecords({ store: w.t.store, keys: w.keys, leftOut }, { areaId: 'finance', runId: run.runId }, (line) => void lines.push(JSON.parse(line) as Line))
+    expect(asked).toEqual([run.runId, 'after 1 lines'])
+    expect(lines.map(({ kind, events, personalData, event }) => [kind, events ?? personalData ?? event.output.customer])).toEqual([['run', 2], ['run-event', 'left out'], ['run-event', 'Di Example']])
   })
 
   test('waits for a slow reader, and ends with the error of one that stops', async () => {

@@ -8,7 +8,7 @@
  */
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import type { ApprovalRequest, Json } from '../../contracts/index.ts'
-import { type Random, randomFrom } from '../../interpreter/__tests__/random.ts'
+import { type Random, randomFrom } from '../../testing/random.ts'
 import { countInbox, listInbox } from '../../store/index.ts'
 import { InboxClockwork, type Mail, MailDelayed, type Mailer, MailRefused, MOST_TRIES, namesOf } from '../index.ts'
 import { PlainInbox, type PlainPerson, type Shape, type Thing, type Word } from './plain-inbox.ts'

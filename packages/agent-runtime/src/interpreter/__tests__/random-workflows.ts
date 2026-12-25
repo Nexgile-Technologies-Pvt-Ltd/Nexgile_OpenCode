@@ -8,7 +8,7 @@ import type { JsonObject } from '../../contracts/index.ts'
 import { MemoryGateway, MemoryWorkflows, SystemSays } from '../../testing/index.ts'
 import type { Functions } from '../services.ts'
 import { packageWith, workflowFile } from './made-up.ts'
-import { type Random, randomFrom } from './random.ts'
+import { type Random, randomFrom } from '../../testing/random.ts'
 
 export const INPUT = { yes: true, no: false, none: [], some: ['A', 'B', 'A'], many: ['1', '2', '3', '4', '5', '6', '7'] }
 const INPUT_SCHEMA = {

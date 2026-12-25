@@ -1,12 +1,15 @@
 /**
  * What a run has read with the own access of a person (docs/agents/person-access.md). The business system showed it to them, and may not show
  * it to an operator here. So it is for this person, and for auditors, because the record has to say on what a decision rests. It covers the
- * answer itself and what rests on it: the output of a step, the values of a rule, and the output of the run.
+ * answer itself, the words with which the system has refused, and what rests on them: the output of a step, why it has failed, the values of a
+ * rule, what another read or a helper was asked with, and the output of the run.
  *
- * What an action was called with stays to be seen: whoever approves it, or finds out what became of it, has to know that.
+ * What an action was called with stays to be seen: whoever approves it, or finds out what became of it, has to know that. So does the text of a
+ * question: it was written for whoever is asked.
  */
-import type { RunEvent } from '@nexgile/agent-runtime/contracts'
-import { getRunFacts, madeFor, readForOthers, restingOn, rulesWithout } from '@nexgile/agent-runtime/store'
+import type { RunEvent, ToolRef } from '@nexgile/agent-runtime/contracts'
+import { changedData } from '@nexgile/agent-runtime/gateway'
+import { askedAfter, failedRequests, getRunFacts, madeFor, readForOthers, restingOn, rulesWithout } from '@nexgile/agent-runtime/store'
 import { checkTemplate, type ExprReference } from '@nexgile/agent-spec/expr'
 import { walkSteps, type AgentPackage } from '@nexgile/agent-spec/schema'
 import type { Runtime } from '../runtime.ts'
@@ -23,7 +26,8 @@ export interface OthersData {
   isThere: boolean
   /** The receipts of what this run has read, and of what the runs have read that belong together with it. */
   receipts: ReadonlySet<string>
-  isIn(event: RunEvent): boolean
+  /** `number`: the place of the event in the run. */
+  isIn(event: RunEvent, number: number): boolean
 }
 const NOTHING: OthersData = { isThere: false, receipts: new Set(), isIn: () => false }
 
@@ -31,29 +35,57 @@ const NOTHING: OthersData = { isThere: false, receipts: new Set(), isIn: () => f
 export async function othersDataOf(runtime: Runtime, area: string, runId: string, reader: Reader): Promise<OthersData> {
   if (reader.isAuditor) return NOTHING
   const { store } = runtime
-  const all = await store.inArea(area, (tx) => readForOthers(tx, runId, reader.person), 'runs.others_data')
-  if (all.length === 0) return NOTHING
+  const all = await store.inArea(area, async (tx) => ({ read: await readForOthers(tx, runId, reader.person), failed: (await failedRequests(tx, runId)).filter(({ tool, forPerson }) => tool.kind === 'read' && forPerson !== null && forPerson !== reader.person) }), 'runs.others_data')
+  if (all.read.length + all.failed.length === 0) return NOTHING
   const facts = await store.inArea(area, (tx) => getRunFacts(tx, runId), 'runs.others_data')
   const pack = facts && (await packageOf(runtime, area, facts.release.digest))
-  const own = all.filter(({ tool }) => accessOf(pack, tool.id) !== 'itself')
-  if (own.length === 0) return NOTHING
+  const isOwn = ({ tool }: { tool: ToolRef }) => accessOf(pack, tool.id) !== 'itself'
+  const [own, failed] = [all.read.filter(isOwn), all.failed.filter(isOwn)]
+  if (own.length + failed.length === 0) return NOTHING
 
   const receipts = new Set(own.map(({ id }) => id))
   // a workflow gives its values to the ones that it starts and takes theirs. Runs from before #1463 do not say which of them rest on what the
   // other run has read, so everything counts
-  const isShared = own.some((one) => one.runId !== runId)
-  // a rule whose step is not over yet does not say on what it rests either
-  const free = isShared ? new Set<string>() : await store.inArea(area, (tx) => rulesWithout(tx, runId, [...receipts]), 'runs.others_data')
+  const isShared = [...own, ...failed].some((one) => one.runId !== runId)
+  const here = failed.filter((one) => one.runId === runId)
+  const [free, { first, questions }] = isShared
+    ? [new Set<string>(), { first: null, questions: new Set<number>() }]
+    // a rule whose step is not over yet does not say on what it rests either
+    : await store.inArea(area, async (tx) => [await rulesWithout(tx, runId, [...receipts]), await askedAfter(tx, runId, [...receipts])] as const, 'runs.others_data')
+  // an agent hears the words with which the system of this person has refused, and no step says that it rests on them
+  const heard = here.find(({ isOfAgent }) => isOfAgent)?.number ?? Infinity
+  const isAll = (number: number) => isShared || number > heard
+  // a step that has failed says why in the words of what it has met, and does not say on what they rest
+  const begun = Math.min(first ?? Infinity, here[0]?.number ?? Infinity)
+  const refused = new Set(here.map(({ requestKey }) => requestKey))
   return {
     isThere: true,
     receipts,
-    isIn(event) {
-      if (event.type === 'action.done') return receipts.has(event.receipt)
-      if (event.type === 'step.finished') return isShared || event.observationIds.some((id) => receipts.has(id))
-      if (event.type === 'rule.decided') return !free.has(event.step)
-      // the documents that the person may read, and what they say
-      if (event.type === 'sources.compared') return true
-      return event.type === 'run.finished' || (isShared && event.type === 'run.started')
+    isIn(event, number) {
+      switch (event.type) {
+        case 'action.asked':
+          return event.tool.kind === 'read' && (isAll(number) || questions.has(number))
+        case 'helper.asked':
+          return isAll(number) || questions.has(number)
+        case 'action.done':
+          return receipts.has(event.receipt)
+        case 'action.refused':
+        case 'action.failed':
+        case 'action.unknown':
+          return refused.has(event.requestKey) || (changedData(event.problem)?.some((receipt) => receipts.has(receipt)) ?? true)
+        case 'step.finished':
+          return isAll(number) || event.observationIds.some((id) => receipts.has(id)) || (event.problem !== null && number > begun)
+        case 'rule.decided':
+          return isAll(number) || !free.has(event.step)
+        // the documents that the person may read, and what they say
+        case 'sources.compared':
+        case 'run.finished':
+          return true
+        case 'run.started':
+          return isShared
+        default:
+          return false
+      }
     },
   }
 }
@@ -70,7 +102,8 @@ export interface OwnData {
  *
  * What a system answered to an account of the application, and what another person said, is not theirs. A step names the reads on which it
  * rests, and none of the other answers, so after the first of those only their own reads and that sentence are certain. A run that another run
- * has started does not say where its input comes from: there it is the same from its beginning on.
+ * has started does not say where its input comes from: there it is the same from its beginning on. Why a step or the run has failed is said in
+ * the words of what it has met, which can be such an answer: they read that it has failed, and with which code.
  */
 export async function ownDataOf(runtime: Runtime, area: string, runId: string, person: string | null): Promise<OwnData | null> {
   if (person === null) return null
@@ -80,19 +113,21 @@ export async function ownDataOf(runtime: Runtime, area: string, runId: string, p
   const pack = await packageOf(runtime, area, run.releaseDigest)
   const reads = run.reads.map(({ receipt }) => receipt)
   const own = run.reads.flatMap(({ receipt, read, isForThem }) => (isForThem && accessOf(pack, read) === 'person' ? [receipt] : []))
-  const { steps, before } = await store.inArea(area, (tx) => restingOn(tx, runId, { own, reads, person }), 'runs.own_data')
+  const { steps, before, failed } = await store.inArea(area, async (tx) => ({ ...(await restingOn(tx, runId, { own, reads, person })), failed: await failedRequests(tx, runId) }), 'runs.own_data')
   const receipts = new Set(own)
   const sentences = pack ? openSentences(pack, run) : new Set<string>()
-  const isBefore = (number: number) => !run.isInner && (before === null || number < before)
+  // what an agent has heard of a system that refused it stands in no list of reads
+  const heard = failed.find((one) => one.runId === runId && one.isOfAgent && !(one.tool.kind === 'read' && one.forPerson === person && accessOf(pack, one.tool.id) === 'person'))?.number
+  const isBefore = (number: number) => !run.isInner && number < Math.min(before ?? Infinity, heard ?? Infinity)
   return {
     isIn(event, number) {
       if (event.type === 'run.started') return !run.isInner
       if (event.type === 'action.done') return receipts.has(event.receipt)
       if (event.type === 'question.answered') return event.person === person
-      if (event.type === 'step.finished') return (isBefore(number) && steps.has(event.step)) || sentences.has(event.step.split('/')[0]!)
+      if (event.type === 'step.finished') return event.problem === null && ((isBefore(number) && steps.has(event.step)) || sentences.has(event.step.split('/')[0]!))
       if (event.type === 'rule.decided' || event.type === 'sources.compared') return isBefore(number) && steps.has(event.step)
       // the end of a run does not name the reads on which it rests
-      return event.type === 'run.finished' && isBefore(number) && own.length === reads.length
+      return event.type === 'run.finished' && event.problem === null && isBefore(number) && own.length === reads.length
     },
   }
 }

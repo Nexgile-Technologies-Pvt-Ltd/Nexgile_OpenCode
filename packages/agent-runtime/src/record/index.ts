@@ -4,7 +4,7 @@ export { CannotDecrypt, decrypt, encrypt, readRuntimeKeys, type RuntimeKeys } fr
 export type { RecordProblem, RecordProblemCode } from './chain.ts'
 export { CaseIsOpen, cleanUp, type DeletionOptions, deleteOldRecords, deletePersonalData, type ForgettingEngine, setRecordDays } from './deletion.ts'
 export { BadEvent, checkEvent, EVENT_FORMS, isKnownForm, personalFieldsOf, withoutPersonal } from './event-schemas.ts'
-export { areaEventLine, type ExportCount, type ExportOptions, exportRecords, runEventLine } from './export.ts'
+export { areaEventLine, type ExportCount, type ExportOptions, exportRecords, type IsLeftOut, runEventLine } from './export.ts'
 export { type KeptRecords, keepRecords } from './keeper.ts'
 export { RecordLists, type RecordListsOptions, type SignResult } from './lists.ts'
 export { recordRetry, type RetryTools, type StepRetry } from './retried.ts'

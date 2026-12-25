@@ -13,6 +13,8 @@ export class Refused extends Error {
     readonly details?: JsonObject,
     /** The observations that do not hold any more. */
     readonly changed?: string[],
+    /** What whoever has said yes reads in place of `message`, when that names something that they may not see. */
+    readonly toApprovers?: string,
   ) {
     super(message)
   }

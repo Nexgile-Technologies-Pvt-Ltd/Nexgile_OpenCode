@@ -19,16 +19,18 @@ export interface ReadOptions {
   input?: JsonObject
   forPerson?: string | null
   receipt?: string
+  /** The step that reads it. */
+  step?: string
 }
 
 /** A run asked a system, and the answer stands in its record. In the name of a person, it also has its row, as the gateway writes one. Returns the receipt. */
-export async function readBefore(program: Program, run: string, output: JsonObject, { tool = 'get-invoice', input = { invoiceId: 'INV-1' }, forPerson = null, receipt = `seen-${crypto.randomUUID()}` }: ReadOptions = {}): Promise<string> {
+export async function readBefore(program: Program, run: string, output: JsonObject, { tool = 'get-invoice', input = { invoiceId: 'INV-1' }, forPerson = null, receipt = `seen-${crypto.randomUUID()}`, step = 'read' }: ReadOptions = {}): Promise<string> {
   const requestKey = `read/${receipt}`
   const scope = await scopeOf(program, run)
   const at = program.runtime.clock.now()
   if (forPerson !== null) await program.runtime.store.inArea(scope.areaId, (tx) => addObservation(tx, { id: receipt, runId: run, tool: { kind: 'read', id: tool }, input, forPerson, at, version: null, digest: 'a'.repeat(64), kept: { digest: 'b'.repeat(64), size: 1, keyId: null, until: at } }))
   await addEvents(program, scope, [
-    { type: 'action.asked', v: 1, requestKey, step: 'read', tool: { kind: 'read', id: tool }, agentId: null, forPerson, input, undoes: null },
+    { type: 'action.asked', v: 1, requestKey, step, tool: { kind: 'read', id: tool }, agentId: null, forPerson, input, undoes: null },
     { type: 'action.done', v: 1, requestKey, receipt, output, allowedBy: [], saw: null },
   ] satisfies RunEvent[])
   return receipt

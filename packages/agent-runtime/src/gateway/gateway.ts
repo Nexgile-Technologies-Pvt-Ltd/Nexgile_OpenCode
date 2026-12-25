@@ -39,7 +39,7 @@ import { notForTests } from '../tries/not-for-tests.ts'
 import { HELD_BACK } from '../workers/index.ts'
 import { isDown, NO_WORKER } from '../store/index.ts'
 import { plainAmounts } from './amounts.ts'
-import { type AttemptNote, askedEvent, askedKey, BY_GATEWAY, BY_STOP, endKey, endOf, saidBy, stepOf } from './events.ts'
+import { type AttemptNote, askedEvent, askedKey, BY_GATEWAY, BY_STOP, endKey, endOf, MOST_CHANGES, saidBy, stepOf } from './events.ts'
 import type { Accounts, DocumentRead, GatewayParts, PersonFacts, RunFacts } from './parts.ts'
 import { AccessMissing, Refused, RefusedForNow, WorkerMissing } from './refused.ts'
 import { type Holder, PreparedRelease, type PreparedAction, type PreparedLimit, type PreparedRead, type PreparedTool } from './release.ts'
@@ -53,8 +53,6 @@ export interface GatewayOptions {
 /** Releases whose packages are kept ready. */
 const MOST_RELEASES = 100
 const LONGEST_REQUEST_KEY = 500
-/** Of one refusal. An action can rest on many records. */
-const MOST_CHANGES = 200
 const NAMED_CHANGES = 20
 /** How many documents are looked at in the same moment, right before an action. */
 const PAGES_AT_ONCE = 5
@@ -693,15 +691,21 @@ export class Gateway implements ActionGateway {
   /** What the decision rests on is read again. Gives the version that the record must have when it is written. */
   private async data(p: Passage, tool: PreparedAction, trueInput: JsonObject, reads: readonly DocumentRead[]): Promise<Pick<AttemptNote, 'version' | 'versionOf'>> {
     if (p.request.observationIds.length === 0) return { version: null }
-    const result = await this.compared(p, tool, this.asking(p), trueInput, reads)
+    const open = new Set<string>()
+    const result = await this.compared(p, tool, this.asking(p), trueInput, reads, open)
     if (result.kind === 'same') return { version: result.version, versionOf: result.versionOf }
     const { changes } = result
     const searches = new Map(reads.flatMap(({ observationId, tool: ref }) => (p.release.tool(ref) ? [[observationId, p.release.tool(ref)!.title] as const] : [])))
-    throw new Refused('data_changed', `${wordsOf(changes, searches)} Read it again and decide again.`, { changes: changes.slice(0, MOST_CHANGES).map(({ observationId, record, field, isGone }) => ({ observationId, record, field, isGone })) }, [...new Set(changes.map(({ observationId }) => observationId))])
+    const [toAsker, toApprovers] = [wordsOf(changes, searches), wordsOf(changes, searches, open)].map((words) => `${words} Read it again and decide again.`)
+    const details = { changes: changes.slice(0, MOST_CHANGES).map(({ observationId, record, field, isGone }) => ({ observationId, record, field, isGone })) }
+    throw new Refused('data_changed', toAsker, details, [...new Set(changes.map(({ observationId }) => observationId))], toApprovers)
   }
 
-  /** `trueInput`: what the write goes out with, when there is one. Without it nobody needs a version. */
-  private async compared(p: Passage, tool: PreparedAction, asking: Asking, trueInput: JsonObject | null, reads: readonly DocumentRead[]): Promise<Comparison> {
+  /**
+   * `trueInput`: what the write goes out with, when there is one. Without it nobody needs a version. `open` gets the receipts of what was read
+   * with an account of the application, so that whoever decides about the action may know of it.
+   */
+  private async compared(p: Passage, tool: PreparedAction, asking: Asking, trueInput: JsonObject | null, reads: readonly DocumentRead[], open?: Set<string>): Promise<Comparison> {
     const { scope, observationIds, seenBy } = p.request
     const pages = await this.changedPages(p, asking, reads)
     const result = await this.parts.observations.compare({
@@ -709,7 +713,11 @@ export class Gateway implements ActionGateway {
       observationIds,
       ...(seenBy && { seenBy }),
       about: { object: tool.action.object, input: p.shown },
-      countsOf: ({ tool: read }) => p.release.countsIn(tool, read),
+      countsOf: ({ observationId, tool: read, forPerson }) => {
+        const again = p.release.tool(read)
+        if (again && personOf(again, forPerson) === null) open?.add(observationId)
+        return p.release.countsIn(tool, read)
+      },
       readAgain: async (observation) => {
         const again = p.release.tool(observation.tool)
         if (again?.kind !== 'read') return null
@@ -1067,7 +1075,7 @@ export class Gateway implements ActionGateway {
     } catch (failed) {
       this.parts.log.warn('refusal_not_written', { tool: request.tool.id, code: refused.code, problem: errorName(failed) })
     }
-    if (request.approvalId !== undefined && !SAYS_NOTHING_ABOUT_A_YES.has(refused.code)) await this.tellApprovers(request, request.approvalId, refused.message)
+    if (request.approvalId !== undefined && !SAYS_NOTHING_ABOUT_A_YES.has(refused.code)) await this.tellApprovers(request, request.approvalId, refused.toApprovers ?? refused.message)
     return { kind: 'refused', code: refused.code, message: refused.message, ...(refused.changed ? { changed: refused.changed } : {}), ...(refused instanceof RefusedForNow && { isAway: true as const }) }
   }
 
@@ -1127,11 +1135,16 @@ function isReadAgain(read: DocumentRead, place: string, reads: ReadonlyArray<Doc
 
 /**
  * What is different, for whoever asked: without the values. `searches`: the titles of the reads of documents by their observations. The number
- * of a document says nothing to an agent, and the name of the search tells it what to do again.
+ * of a document says nothing to an agent, and the name of the search tells it what to do again. `open`: the receipts of which everybody may know
+ * the record.
  */
-function wordsOf(changes: readonly Change[], searches: ReadonlyMap<string, string>): string {
+function wordsOf(changes: readonly Change[], searches: ReadonlyMap<string, string>, open?: ReadonlySet<string>): string {
   const [gone, other] = [changes.filter(({ isGone }) => isGone), changes.filter(({ isGone }) => !isGone)]
-  const nameOf = ({ observationId, record, field }: Change) => (searches.has(observationId) ? `a document from "${searches.get(observationId)}"` : [record, field ?? (record === null ? 'the whole answer' : null)].filter((part) => part !== null).join(' '))
+  const nameOf = ({ observationId, record, field }: Change) => {
+    if (searches.has(observationId)) return `a document from "${searches.get(observationId)}"`
+    if (open && !open.has(observationId)) return 'something that was read with the own access of a person'
+    return [record, field ?? (record === null ? 'the whole answer' : null)].filter((part) => part !== null).join(' ')
+  }
   const list = (some: readonly Change[]) => {
     const names = [...new Set(some.map(nameOf))]
     return `${names.slice(0, NAMED_CHANGES).join(', ')}${names.length > NAMED_CHANGES ? ` and ${names.length - NAMED_CHANGES} more` : ''}`

@@ -14,6 +14,7 @@ import { createInstallation, type TestInstallation } from './test-program.ts'
 
 /** What stood in the mailbox of Ivan. Nobody but Ivan and an auditor may find it in any answer. */
 const MAIL = 'MARKER-MAIL'
+/** What the application has read with its own account, or a person has typed: an operator may see it. */
 const INVOICE = 'MARKER-INVOICE'
 
 let t: TestInstallation
@@ -59,8 +60,8 @@ const wholeOf = async (paths: string[], caller: TestCaller) => (await Promise.al
 /** Ivan's mail, an invoice that was read for Ivan with the account of the application, two rules, and an action. */
 async function runForIvan(more: Partial<Parameters<typeof recordedRun>[1]> = {}): Promise<string> {
   const run = await recordedRun(program, { release, isOver: false, events: [started], ...more })
-  const mail = await readBefore(program, run, { text: MAIL }, { tool: 'get-mail', input: { mailId: 'm-1' }, forPerson: who.ivan.id, receipt: `mail-${run}` })
-  const invoice = await readBefore(program, run, { text: INVOICE }, { forPerson: who.ivan.id, receipt: `invoice-${run}` })
+  const mail = await readBefore(program, run, { text: MAIL }, { tool: 'get-mail', input: { mailId: 'm-1' }, forPerson: who.ivan.id, receipt: `mail-${run}`, step: 'mail' })
+  const invoice = await readBefore(program, run, { text: INVOICE }, { forPerson: who.ivan.id, receipt: `invoice-${run}`, step: 'invoice' })
   await addEvents(program, await scopeOf(program, run), [
     step('mail', { text: MAIL }, [mail]), step('invoice', { text: INVOICE }, [invoice]),
     rule('both', { mail: MAIL, invoice: INVOICE }), step('both', { allowed: true, because: MAIL }, [invoice, mail]),
@@ -165,6 +166,153 @@ test('runs that a workflow starts: what one of them has read goes from one to th
   expect(await told(await recordedRun(program, { release, events: [started, step('first', { text: INVOICE }, [])] }), who.operator)).toEqual([])
 })
 
+type Ended = Extract<RunEvent, { type: 'step.finished' }>
+type Refused = Extract<RunEvent, { type: 'action.refused' }>
+/** A step as this version writes it. */
+const ended = (key: string, observationIds: string[], { output = null, problem = null }: { output?: JsonObject | null; problem?: JsonObject | null } = {}): RunEvent =>
+  ({ type: 'step.finished', v: 2, step: key, result: problem ? 'failed' : 'done', output, problem: problem && { code: 'server_error', by: null, ...problem }, observationIds }) as Ended
+/** A read, or with `action` an action, that `step` asks for, or an agent in it. */
+const asked = (key: string, input: JsonObject, { tool = 'get-invoice', action = false, isOfAgent = false }: { tool?: string; action?: boolean; isOfAgent?: boolean } = {}): RunEvent =>
+  ({ type: 'action.asked', v: 1, requestKey: isOfAgent ? `${key}/tool-1` : key, step: key, tool: { kind: action ? 'action' : 'read', id: action ? 'book-refund' : tool }, agentId: isOfAgent ? 'clerk' : null, forPerson: who.ivan.id, input, undoes: null })
+const answered = (requestKey: string, receipt: string, text: string): RunEvent => ({ type: 'action.done', v: 1, requestKey, receipt, output: { text }, allowedBy: [], saw: null })
+const failed = (requestKey: string, text: string, { type = 'action.refused' as 'action.refused' | 'action.failed' | 'action.unknown', ...problem }: { type?: 'action.refused' | 'action.failed' | 'action.unknown'; code?: string; details?: JsonObject } = {}): RunEvent =>
+  ({ type, v: 2, requestKey, ...(type !== 'action.refused' && { attemptId: `try-${requestKey}` }), ...(type === 'action.failed' && { saw: text }), problem: { code: 'server_error', by: 'system', message: text, details: { said: text }, ...problem }, allowedBy: [] }) as Refused
+
+describe('what is said about data that a run has read with the own access of a person', () => {
+  /** What an operator may not see, while Ivan and an auditor see all of it. The text that is not for the operator is in no answer to them. */
+  async function hidden(run: string): Promise<string[]> {
+    const paths = [`/runs/${run}`, `/runs/${run}/events`, `/runs/${run}/export`]
+    for (const caller of [who.ivan, who.auditor]) {
+      expect(await told(run, caller)).toEqual([])
+      expect((await wholeOf(paths, caller)).includes(MAIL)).toBe(true)
+    }
+    for (const caller of [who.operator, who['key of an operator']]) expect((await wholeOf(paths, caller)).split('},{').filter((part) => part.includes(MAIL))).toEqual([])
+    return (await told(run, who.operator)).map((line) => line.replace(' other_person', ''))
+  }
+  const eventsOf = async (run: string, caller: TestCaller): Promise<RunEvent[]> => (await get(`/runs/${run}/events`, caller)).body.events.map(({ event }: { event: RunEvent }) => event)
+  const begin = async (more: Partial<Parameters<typeof recordedRun>[1]> = {}) => {
+    const run = await recordedRun(program, { release, isOver: false, events: [started], ...more })
+    return { run, add: async (...events: RunEvent[]) => addEvents(program, await scopeOf(program, run), events), mail: () => readBefore(program, run, { text: MAIL }, { tool: 'get-mail', input: { mailId: 'm-1' }, forPerson: who.ivan.id, receipt: `mail-${run}` }) }
+  }
+
+  test('what another read was asked with, when its step rests on it', async () => {
+    const { run, add, mail } = await begin()
+    await add(asked('before', { invoiceId: INVOICE }), answered('before', `before-${run}`, INVOICE), ended('before', [`before-${run}`]))
+    const read = await mail()
+    await add(
+      asked('same', { invoiceId: MAIL }), answered('same', `same-${run}`, INVOICE), ended('same', [read, `same-${run}`]),
+      asked('other', { invoiceId: INVOICE }), answered('other', `other-${run}`, INVOICE), ended('other', [`other-${run}`]),
+      asked('broken', { invoiceId: MAIL }), failed('broken', INVOICE), ended('broken', [], { problem: { message: MAIL } }),
+      asked('book', { reason: MAIL }, { action: true }),
+    )
+    // what an action was called with is for whoever finds out what became of it
+    expect(await told(run, who.operator)).toEqual([`action.done mail-${run}`, 'action.asked same', 'step.finished same', 'action.asked broken', 'step.finished broken'].map((line) => `${line} other_person`))
+    const inputs = (await eventsOf(run, who.operator)).flatMap((event) => (event.type === 'action.asked' ? [[event.step, event.input]] : []))
+    expect(inputs).toEqual([['before', { invoiceId: INVOICE }], ['read', { mailId: 'm-1' }], ['same', {}], ['other', { invoiceId: INVOICE }], ['broken', {}], ['book', { reason: MAIL }]])
+    for (const caller of [who.ivan, who.auditor]) expect(await told(run, caller)).toEqual([])
+  })
+
+  test('what a read was asked with is not there before its step says on what it rests', async () => {
+    const { run, add, mail } = await begin()
+    await mail()
+    await add(asked('free', { invoiceId: INVOICE }))
+    expect(await hidden(run)).toEqual([`action.done mail-${run}`, 'action.asked free'])
+    await add(answered('free', `free-${run}`, INVOICE), ended('free', [`free-${run}`]))
+    expect(await hidden(run)).toEqual([`action.done mail-${run}`])
+  })
+
+  test('in the step of an agent: what it asks and gives to a helper after it has read it, and not before', async () => {
+    const { run, add } = await begin()
+    const own = `mail-${run}`
+    await readBefore(program, run, { text: MAIL }, { tool: 'get-mail', input: { mailId: 'm-1' }, forPerson: who.ivan.id, receipt: own })
+    const call = (key: string, input: JsonObject): RunEvent => ({ ...asked('assess', input, { isOfAgent: true }), requestKey: `assess/${key}` }) as RunEvent
+    const helper = (step: string, text: string): RunEvent => ({ type: 'helper.asked', v: 1, step, helper: 'payments', input: { text }, handsOver: [] })
+    // a step before it, which has nothing to do with it
+    await add(helper('sort/payments/1', INVOICE), ended('sort/payments/1', []), helper('sort/payments/2', INVOICE), ended('sort/payments/2', [], { problem: { code: 'bad_input', message: 'What it was given did not have the shape.' } }))
+    expect(await hidden(run)).toEqual([`action.done ${own}`, 'helper.asked sort/payments/2', 'step.finished sort/payments/2'])
+    await add(
+      call('tool-1', { invoiceId: MAIL }), answered('assess/tool-1', `one-${run}`, INVOICE), helper('assess/payments/1', MAIL), ended('assess/payments/1', [own], { output: { text: MAIL } }),
+      ended('assess', [own, `one-${run}`], { output: { text: MAIL } }),
+    )
+    expect((await hidden(run)).slice(3)).toEqual(['action.asked assess', 'helper.asked assess/payments/1', 'step.finished assess/payments/1', 'step.finished assess'])
+  })
+
+  test.each(['action.refused', 'action.failed', 'action.unknown'] as const)('the words of a system that did not answer (%s), and the step that repeats them: the code and who said it stay', async (type) => {
+    const { run, add } = await begin()
+    await add(
+      // what a system says to the account of the application is for operators
+      asked('erp', { invoiceId: INVOICE }), failed('erp', INVOICE, { type }), ended('erp', [], { problem: { message: INVOICE } }),
+      asked('many/1/look', { mailId: 'm-1' }, { tool: 'get-mail' }), failed('many/1/look', MAIL, { type }), ended('many/1/look', [], { problem: { message: MAIL, details: { said: MAIL } } }),
+      ended('many', [], { problem: { code: 'items_failed', message: `1 of 1 items failed: 1. The first one: ${MAIL}` }, output: { items: MAIL } }),
+      ended('next', [], { output: { text: INVOICE } }),
+      asked('book', { reason: 'x' }, { action: true }), failed('book', INVOICE, { type }),
+    )
+    expect(await hidden(run)).toEqual([`${type} 1`, 'step.finished many/1/look', 'step.finished many'])
+    const events = await eventsOf(run, who.operator)
+    expect(events.find((event) => event.type === type && event.requestKey === 'erp')).toMatchObject({ problem: { message: INVOICE, details: { said: INVOICE } } })
+    const theirs = events.find((event) => event.type === type && event.requestKey === 'many/1/look') as Refused
+    expect(theirs.problem).toEqual({ code: 'server_error', by: 'system', message: '' })
+    expect(events.find((event) => event.type === 'action.asked' && event.step === 'many/1/look')).toMatchObject({ input: { mailId: 'm-1' }, forPerson: who.ivan.id })
+    expect(events.find((event) => event.type === 'step.finished' && event.step === 'many')).toMatchObject({ problem: { code: 'items_failed', message: '' }, output: null })
+  })
+
+  test('an agent that has heard such words can repeat them, so everything after it counts', async () => {
+    const { run, add } = await begin()
+    await add(ended('before', [], { output: { text: INVOICE } }), asked('assess', { mailId: 'm-1' }, { tool: 'get-mail', isOfAgent: true }), failed('assess/tool-1', MAIL), ended('assess', [], { output: { text: MAIL } }), rule('decide', { text: MAIL }), ended('decide', [], { output: { text: MAIL } }), asked('next', { invoiceId: MAIL }), finished({ text: MAIL }))
+    expect(await hidden(run)).toEqual(['action.refused tool-1', 'step.finished assess', 'rule.decided decide', 'step.finished decide', 'action.asked next', 'run.finished'])
+  })
+
+  test('which record has changed before an action, and which field', async () => {
+    const { run, add, mail } = await begin()
+    const erp = await readBefore(program, run, { text: INVOICE }, { receipt: `invoice-${run}` })
+    const own = await mail()
+    const change = (observationId: string, record: string) => ({ observationId, record, field: 'text', isGone: false })
+    const changed = (key: string, text: string, changes: JsonObject[]) => [asked(`book/${key}`, {}, { action: true }), failed(`book/${key}`, `This has changed since it was read: ${text}.`, { code: 'data_changed', details: { changes } })]
+    await add(
+      ...changed('one', INVOICE, [change(erp, INVOICE)]), ...changed('two', MAIL, [change(erp, INVOICE), change(own, MAIL)]),
+      // more than it names: nobody can say whose data the rest is
+      ...changed('many', MAIL, Array.from({ length: 200 }, () => change(erp, INVOICE))),
+      ended('book/two', [], { problem: { code: 'data_changed', message: MAIL } }),
+    )
+    expect(await hidden(run)).toEqual([`action.done ${own}`, 'action.refused two', 'action.refused many', 'step.finished book/two'])
+    const [one, two] = (await eventsOf(run, who.operator)).flatMap((event) => (event.type === 'action.refused' ? [event.problem] : []))
+    expect(one).toMatchObject({ code: 'data_changed', message: expect.stringContaining(INVOICE), details: { changes: [{ record: INVOICE }] } })
+    expect(two).toEqual({ code: 'data_changed', by: 'system', message: '' })
+  })
+
+  test('in the file of a run that goes on meanwhile: what is read before the file is written counts', async () => {
+    const { run, mail } = await begin()
+    const { store } = program.runtime
+    const { inArea } = store
+    try {
+      store.inArea = async (area, work, name) => {
+        if (name === 'record.export') {
+          store.inArea = inArea
+          await mail()
+        }
+        return await inArea.call(store, area, work, name) as never
+      }
+      const { body } = await get(`/runs/${run}/export`, who.operator)
+      expect([(body.record as unknown[]).length, JSON.stringify(body).includes(MAIL)]).toEqual([4, false])
+    } finally {
+      store.inArea = inArea
+    }
+  })
+
+  test('in the runs that belong together with it: a read that only one of them could not do counts in all', async () => {
+    const parent = await begin()
+    const child = await begin({ parentRunId: parent.run })
+    await child.add(asked('look', { mailId: 'm-1' }, { tool: 'get-mail' }), failed('look', MAIL), ended('look', [], { problem: { message: MAIL } }))
+    await parent.add(asked('erp', { invoiceId: MAIL }), ended('child', [], { problem: { code: 'run_failed', message: MAIL } }))
+    expect(await hidden(child.run)).toEqual(['action.refused', 'step.finished look'])
+    expect(await hidden(parent.run)).toEqual(['run.started', 'action.asked erp', 'step.finished child'])
+    // a run beside them has nothing to do with them
+    const other = await begin()
+    await other.add(asked('erp', { invoiceId: INVOICE }), failed('erp', INVOICE), ended('erp', [], { problem: { message: INVOICE } }))
+    expect(await told(other.run, who.operator)).toEqual([])
+  })
+})
+
 describe('an approval of such a run', () => {
   const approvalIn = async (run: string) => askApproval(program, { run, role: 'finance-lead', requestKey: `book/${run}`, observationIds: [`mail-${run}`, `invoice-${run}`] })
   const seenBy = async (id: string, caller: TestCaller) => (await get(`/approvals/${id}`, caller)).body.seen.map(({ values, forPerson }: { values: string; forPerson: string }) => `${forPerson} ${values}`)
@@ -176,6 +324,20 @@ describe('an approval of such a run', () => {
       expect(await wholeOf([`/approvals/${id}`, `/approvals/${id}/steps`], caller)).not.toContain(MAIL)
     }
     for (const caller of [who.auditor, who.ivan]) expect(await seenBy(id, caller)).toEqual(['Ivan shown', 'Ivan shown'])
+  })
+
+  test('shows what the application has read, and not what it was asked with when this can come from such data', async () => {
+    const run = await recordedRun(program, { release, isOver: false, events: [started] })
+    const first = await readBefore(program, run, { text: INVOICE }, { input: { invoiceId: 'INV-1' } })
+    await readBefore(program, run, { text: MAIL }, { tool: 'get-mail', forPerson: who.ivan.id, receipt: `mail-${run}` })
+    const [second, third] = [await readBefore(program, run, { text: INVOICE }, { input: { invoiceId: MAIL } }), await readBefore(program, run, { text: 'newer' }, { input: { invoiceId: MAIL } })]
+    const id = await askApproval(program, { run, role: 'finance-lead', requestKey: `book/${run}`, observationIds: [first, second, third] })
+    const seen = async (caller: TestCaller) => (await get(`/approvals/${id}`, caller)).body.seen.map(({ question, data, newest, values }: { question: JsonObject | null; data: { text: string }; newest: string | null; values: string }) => [values, question?.invoiceId ?? null, data.text, newest])
+    for (const caller of [who['finance-lead'], who.operator]) {
+      expect(await seen(caller)).toEqual([['shown', 'INV-1', INVOICE, null], ['shown', null, INVOICE, null], ['shown', null, 'newer', null]])
+      expect(await wholeOf([`/approvals/${id}`, `/approvals/${id}/steps`], caller)).not.toContain(MAIL)
+    }
+    for (const caller of [who.auditor, who.ivan]) expect(await seen(caller)).toEqual([['shown', 'INV-1', INVOICE, null], ['shown', MAIL, INVOICE, third], ['shown', MAIL, 'newer', null]])
   })
 })
 

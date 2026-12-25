@@ -103,3 +103,14 @@ export function attemptEvents(record: Pick<StoredRunRecord, 'appendIn'>, store: 
 }
 
 const actorOf = (row: AttemptRow): Actor => row.said?.actor ?? (row.note as Partial<AttemptNote>).by ?? { kind: 'system' }
+
+/** Of one refusal. An action can rest on many records. */
+export const MOST_CHANGES = 200
+
+/** The receipts of the data that has changed, when this is why something was refused. Null: it is about more than it names. */
+export function changedData({ code, details }: Problem): string[] | null {
+  if (code !== 'data_changed') return []
+  const changes = typeof details === 'object' && details !== null && !Array.isArray(details) ? details.changes : null
+  if (!Array.isArray(changes) || changes.length >= MOST_CHANGES) return null
+  return changes.flatMap((change) => (typeof change === 'object' && change !== null && !Array.isArray(change) && typeof change.observationId === 'string' ? [change.observationId] : []))
+}
