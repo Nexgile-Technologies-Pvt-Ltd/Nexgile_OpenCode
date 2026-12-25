@@ -160,6 +160,31 @@ describe('usage.ai_tokens', () => {
   })
 })
 
+describe('a message that did not come over sessions:sendMessage', () => {
+  it('is its author\'s turn: a message written in a thread of a project', () => {
+    const { meter, queued } = setup()
+    meter.onSessionEvent({ type: 'user_message', sessionId: 'thread', status: 'accepted', message: { author: { id: 'erin-sub' } } })
+    meter.onTurnUsage(turn('thread', { input: 10 }, 2, 0.01))
+    meter.onSessionEvent({ type: 'complete', sessionId: 'thread' })
+    expect(queued.map(e => [e.type, e.userId])).toEqual([['usage.ai_tokens', 'erin-sub'], ['session.turn_finished', 'erin-sub']])
+  })
+
+  it('is its author\'s turn also after somebody else wrote in the chat', () => {
+    const { meter, queued } = setup()
+    meter.noteSender('thread', 'eva-sub')
+    meter.onSessionEvent({ type: 'user_message', sessionId: 'thread', status: 'accepted', message: { author: { id: 'erin-sub' } } })
+    meter.onTurnUsage(turn('thread', { input: 10 }, 2, 0.01))
+    expect(queued[0]!.userId).toBe('erin-sub')
+  })
+
+  it('has nobody\'s name when a coordinator or an automation wrote it', () => {
+    const { meter, queued } = setup()
+    meter.onSessionEvent({ type: 'user_message', sessionId: 'thread', status: 'accepted', message: {} })
+    meter.onTurnUsage(turn('thread', { input: 10 }, 2, 0.01))
+    expect(queued[0]!.userId).toBeUndefined()
+  })
+})
+
 describe('the marks file', () => {
   it('is written atomically with mode 0600 and holds no pending event once the event is queued', () => {
     const { meter, configDir } = setup()

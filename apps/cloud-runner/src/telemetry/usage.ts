@@ -29,8 +29,10 @@
  * unreadable marks file is kept aside as `.corrupt` and a new one (new epoch) is started; nothing already sent is sent
  * again, because amounts come from each turn, not from the marks.
  *
- * `userId` is the `sub` of the person whose `sessions:sendMessage` started the turn; a turn a platform caller,
- * scheduled work or an automation started has none. `model` is the session's model when the turn ended;
+ * `userId` is the `sub` of the person whose message started the turn: the message's `author`, which every way of
+ * writing one keeps (a chat, a thread of a project, a comment on an artifact), or else the sender of the session's
+ * latest `sessions:sendMessage`. A turn a platform caller, scheduled work, a coordinator or an automation started has
+ * none. `model` is the session's model when the turn ended;
  * `connectionKind` is `byok` (the workspace's or the organisation's own keys, RUN-11 and WEB-17), and `platform` for a
  * turn on Nexgile's own model (ACC-5's `org-platform-default`, `connectionKindOf`), which PLT-11 meters as the
  * platform's usage.
@@ -125,7 +127,7 @@ export interface TurnUsageInput {
 
 /** The session events the meter reads (the engine's `SessionEvent`, structurally). */
 export type MeteredSessionEvent =
-  | { type: 'user_message'; sessionId: string; status?: string }
+  | { type: 'user_message'; sessionId: string; status?: string; message?: { author?: { id?: string } } }
   | { type: 'tool_start'; sessionId: string; parentToolUseId?: string }
   | { type: 'error' | 'typed_error'; sessionId: string }
   | { type: 'complete'; sessionId: string }
@@ -370,9 +372,9 @@ export class UsageMeter {
     if (!sessionId) return
     switch (event.type) {
       case 'user_message': {
-        const status = (event as { status?: string }).status
+        const { status, message } = event as { status?: string; message?: { author?: { id?: string } } }
         if ((status === 'processing' || status === 'accepted') && !this.active.has(sessionId)) {
-          const starter = this.senders.get(sessionId) ?? undefined
+          const starter = message?.author?.id ?? this.senders.get(sessionId) ?? undefined
           const backend = this.options.backendOf?.(sessionId) ?? 'unknown'
           const span = this.options.tracer?.start('nexgile.turn', { 'nexgile.backend': backend }, { parent: null }) ?? null
           this.active.set(sessionId, { startedAt: this.now(), toolCalls: 0, errored: false, ...(starter ? { starter } : {}), span })
