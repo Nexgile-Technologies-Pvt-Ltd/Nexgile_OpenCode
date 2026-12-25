@@ -274,12 +274,12 @@ With one replica, nobody is there until a new one has started, and the runs go o
 ## Updates
 
 1. Read what changed, and check the images as in step 1.
-2. **Copy the database.** A newer version may change the tables, and an older program refuses to work with newer tables.
+2. **Copy the database.** A newer version may add to the tables. The older program works with what was added, but a copy is the only way back from anything else that goes wrong.
 3. `helm upgrade agents ./nexgile-agents --values my-values.yaml --set-file settings=runtime.yaml --wait`
 
 The task brings the tables up to date, and then one replica after the other is replaced. A changed file with settings is put in place by the same command. When the task fails, the old version works on.
 
-To go back to an older version that has older tables, stop the Runtime (`kubectl scale deployment/agents --replicas 0`), bring back the copy of the database, and install the older version. `helm rollback` alone is enough only when the tables did not change.
+To go back, `helm rollback agents`: the older program starts on the tables of the newer one and writes `database_is_newer` into its log. When it stops with `newer_database` instead, that version asked for more, and what changed says so: stop the Runtime (`kubectl scale deployment/agents --replicas 0`), bring back the copy of the database, and install the older version ([which versions work with which tables](database.md#versions)).
 
 ## Take it away
 

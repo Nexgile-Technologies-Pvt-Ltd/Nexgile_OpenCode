@@ -34,10 +34,13 @@ The table `schema_migrations` holds the migrations that ran, and `program_versio
 | The database | What happens |
 | --- | --- |
 | Lacks a migration | The program does not start, and names the file. Run the migrations with the owner's login |
-| Has a migration that the program does not know (somebody went back to an older version) | The program does not start, and names the version it needs. Start that version, or go back to a copy of the database from before the update |
+| Has a migration that the program does not know (somebody went back to an older version) | The program works with it, and writes `database_is_newer` into its log |
+| Has one that needs a newer program | The program does not start, and names the version it needs. Start that version, or go back to a copy of the database from before the update |
 | Has another form of a migration | The program does not start |
 
-Copy the database before each update.
+**A migration only adds.** So programs of two versions can work side by side while a new one is put in place, and to step back is to start the older program: the tables stay. When a migration takes something away or gives it another meaning, it has the line `-- needs: 0030`: only a program that knows migration 0030 can work with the tables after it. Such a migration comes one version later than the program that needs the old form no more, and what changed says so.
+
+An upgrade may skip versions: the migrations run in their order. The tables are tested from the oldest version in [`upgrades.json`](../../packages/agent-runtime/upgrades.json).
 
 ## Areas
 
@@ -152,7 +155,7 @@ On 25 December 2026, on a virtual machine with 4 processors, PostgreSQL 16.16 on
 
 ## For developers
 
-- A new table or column is a new file in `packages/agent-runtime/migrations`. An applied file never changes. A new table has `area_id` first in its key, row-level security with the policy `one_area`, and grants for `nexgile_agents` in the same file. `schema.integration.ts` says what is missing.
+- A new table or column is a new file in `packages/agent-runtime/migrations`. An applied file never changes. It only adds: no column goes away, gets another type or has to be filled by a program that does not know it, and an index on a table that is there is made `concurrently` ([migration-rules.ts](../../packages/db/src/migration-rules.ts)). A new table has `area_id` first in its key, row-level security with the policy `one_area`, and grants for `nexgile_agents` in the same file. `schema.integration.ts` says what is missing.
 - A column with a value of a case is emptied by `forget_case`, and with the record of its run. `deletion.integration.ts` writes into every column that it does not know as harmless, and says which one was forgotten.
 - A new function of the store gets a line in `areas.integration.ts`, where it is called with the ids of another area.
 - `createTestStore` of `@nexgile/agent-runtime/store/testing` makes a database for one test file with the areas `finance` and `sales`.

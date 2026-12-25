@@ -4,11 +4,12 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { migrationStatus, readMigrationFiles } from '@nexgile/db/src/migrate.ts'
+import { migrationStatus, readMigrationFiles, runMigrations } from '@nexgile/db/src/migrate.ts'
 import { checkExpandContract } from '@nexgile/db/src/migration-rules.ts'
 import { createTestDatabase, startTcpProxy, type TestDatabase } from '@nexgile/db/src/testing.ts'
 import { withCredentials } from '@nexgile/db/src/url.ts'
-import { FolderObjects, listAreas, migrateStore, openStore, PROGRAM_ROLE, STORE_MIGRATIONS_DIR, StoreError, type StoreProblem } from '../index.ts'
+import upgrades from '../../../upgrades.json'
+import { FolderObjects, listAreas, migrateStore, needsOf, openStore, PROGRAM_ROLE, STORE_MIGRATIONS_DIR, StoreError, type StoreProblem } from '../index.ts'
 import { addTestRelease, addTestRun, createTestStore, type TestStore } from '../testing/index.ts'
 
 const objects = new FolderObjects(join(tmpdir(), 'nexgile-agents-unused'))
@@ -39,6 +40,9 @@ async function withEmptyDatabase(work: (database: TestDatabase) => Promise<void>
 }
 
 /** The migrations of the Runtime and one more. */
+/** The newest migration of the oldest version from which an upgrade is tested (upgrades.json). */
+const OLDEST = Math.min(...upgrades.from.map(({ migration }) => migration))
+
 function newerMigrations(sql: string): string {
   const folder = mkdtempSync(join(tmpdir(), 'nexgile-agents-migrations-'))
   folders.push(folder)
@@ -89,6 +93,43 @@ describe('the migration', () => {
 
   test('keeps the rules for additive migrations', () => {
     expect(checkExpandContract(readMigrationFiles(STORE_MIGRATIONS_DIR)).problems).toEqual([])
+  })
+
+  test('leaves the program of the oldest version that is supported with tables that it can read and write', () =>
+    withEmptyDatabase(async ({ url }) => {
+      const files = readMigrationFiles(STORE_MIGRATIONS_DIR)
+      const before = mkdtempSync(join(tmpdir(), 'nexgile-agents-migrations-'))
+      folders.push(before)
+      for (const { id, file } of files) if (id <= OLDEST) cpSync(join(STORE_MIGRATIONS_DIR, file), join(before, file))
+      await runMigrations({ url, dir: before, env: 'production', report: () => {} })
+      const sql = new SQL(url, { max: 1 })
+      type Column = { place: string; type: string; needed: boolean }
+      const columns = async (): Promise<Column[]> =>
+        (await sql`
+          select c.relname || '.' || a.attname as place, format_type(a.atttypid, a.atttypmod) as type, a.attnotnull and not a.atthasdef and a.attidentity = '' and a.attgenerated = '' as needed
+          from pg_attribute a join pg_class c on c.oid = a.attrelid
+          where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p') and a.attnum > 0 and not a.attisdropped order by 1`) as Column[]
+      const old = await columns()
+      expect(old.length).toBeGreaterThan(200)
+      await migrateStore({ url, version: '9.0.0' })
+      const now = new Map((await columns()).map((column) => [column.place, column]))
+      await sql.close()
+      const tables = new Set(old.map(({ place }) => place.split('.')[0]))
+      const known = new Set(old.map(({ place }) => place))
+      // each column is there with its type, and a row can still be written without a word about the new ones
+      expect(old.filter(({ place, type, needed }) => now.get(place)?.type !== type || (now.get(place)!.needed && !needed))).toEqual([])
+      expect([...now.values()].filter(({ place, needed }) => needed && !known.has(place) && tables.has(place.split('.')[0])).map(({ place }) => place)).toEqual([])
+    }))
+
+  test('names the newest migration that a program has to know, when it takes something away', () => {
+    expect(needsOf('-- needs: 0031\nalter table runs drop column old;')).toBe(31)
+    expect(needsOf('-- 0031_new: a table\n--needs: 31\ncreate table a (id int);')).toBe(31)
+    for (const sql of ['create table a (id int);', "select '-- needs: 0031';", '-- it needs: 31']) expect(needsOf(sql)).toBe(0)
+    for (const { file, id, sql } of readMigrationFiles(STORE_MIGRATIONS_DIR)) {
+      expect({ file, isLater: needsOf(sql) > id }).toEqual({ file, isLater: false })
+      // what the rules allow only for a later release is not for an older program
+      expect({ file, saysSo: !/^--\s*contract:/im.test(sql) || needsOf(sql) > 0 }).toEqual({ file, saysSo: true })
+    }
   })
 
   test('runs with an owner that is no superuser', () =>
@@ -149,14 +190,46 @@ describe('which databases the program opens', () => {
       expect(problem.message).toContain('Run the migrations')
     }))
 
-  test('a newer one (after a step back): it refuses and names the version it needs', () =>
+  test('a newer one (after a step back): it works with it and says so, because a migration only adds', () =>
     withEmptyDatabase(async ({ url }) => {
       await migrateStore({ url, version: '1.4.0' })
-      await migrateStore({ url, version: '1.5.0', migrationsDir: newerMigrations('create table from_the_future (id int)') })
+      const own = readMigrationFiles(STORE_MIGRATIONS_DIR).length
+      await migrateStore({ url, version: '1.5.0', migrationsDir: newerMigrations('create table from_the_future (id int);') })
+      const heard: unknown[] = []
+      const store = await openStore({ url, objects, allowOwner: true, onNewer: (newer) => heard.push(newer) })
+      expect(await store.asAdministrator((tx) => listAreas(tx))).toEqual([])
+      await store.close()
+      expect(heard).toEqual([{ version: '1.5.0', migrations: [own + 1] }])
+      // the older one is told to migrate too, as with every installation of a chart: it changes nothing
+      expect(await migrateStore({ url, version: '1.4.0' })).toEqual([])
+      const again = await openStore({ url, objects, allowOwner: true, migrationsDir: newerMigrations('create table from_the_future (id int);'), onNewer: () => heard.push('again') })
+      await again.close()
+      expect(heard).toHaveLength(1)
+    }))
+
+  test('one whose newer migration needs a newer program: it refuses and names the version it needs', () =>
+    withEmptyDatabase(async ({ url }) => {
+      await migrateStore({ url, version: '1.4.0' })
+      const own = readMigrationFiles(STORE_MIGRATIONS_DIR).length
+      await migrateStore({ url, version: '1.5.0', migrationsDir: newerMigrations(`-- needs: ${own + 1}\ncreate table from_the_future (id int);`) })
       const problem = await problemOf(openStore({ url, objects, allowOwner: true }))
       expect(problem.code).toBe('newer_database')
       expect(problem.message).toMatch(/migration \d{4}_from_the_future/)
       expect(problem.message).toContain('Start version 1.5.0 or later')
+    }))
+
+  test('one of which it is not known what its newer migration needs: it refuses', () =>
+    withEmptyDatabase(async ({ url }) => {
+      const migrationsDir = newerMigrations('create table from_the_future (id int);')
+      await migrateStore({ url, version: '1.5.0', migrationsDir })
+      const sql = new SQL(url, { max: 1 })
+      await sql`delete from program_versions where migration > ${readMigrationFiles(STORE_MIGRATIONS_DIR).length}`
+      // the program that ran it stopped before it could say so
+      expect((await problemOf(openStore({ url, objects, allowOwner: true }))).code).toBe('newer_database')
+      // the next one that migrates makes it good
+      expect(await migrateStore({ url, version: '1.5.0', migrationsDir })).toEqual([])
+      await (await openStore({ url, objects, allowOwner: true })).close()
+      await sql.close()
     }))
 
   test('one that lacks a migration: it names the file', () =>

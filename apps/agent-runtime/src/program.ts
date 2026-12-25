@@ -132,7 +132,7 @@ async function openDatabase(settings: Settings, objects: ObjectStore, waitMs: nu
         if (applied.length > 0) log.info('database_migrated', { migrations: applied.join(', ') })
       }
       field = 'database.url'
-      return await openStore({ url, objects, connections })
+      return await openStore({ url, objects, connections, onNewer: ({ version, migrations }) => log.warn('database_is_newer', { version, migrations: migrations.join(', ') }) })
     } catch (err) {
       if (!(err instanceof StoreError && err.code === 'unreachable') || clock.now().getTime() >= end) throw asSettingsProblem(err, field)
       log.warn('database_does_not_answer', { waits: true })

@@ -68,6 +68,10 @@ async function giveProgramRole(ownerUrl: string, programUrl: string): Promise<vo
   }
 }
 
+const NEEDS_LINE = /^--\s*needs:\s*(\d+)\s*$/im
+/** The newest migration that a program must know to work with the tables after this one: its line `-- needs: 0030`. 0: every program can. */
+export const needsOf = (sql: string): number => Number(NEEDS_LINE.exec(sql)?.[1] ?? 0)
+
 /** Applies the migrations that are missing. Two programs may do it at the same moment: one waits. Returns what it applied. */
 export async function migrateStore(options: MigrateStoreOptions): Promise<string[]> {
   const dir = options.migrationsDir ?? STORE_MIGRATIONS_DIR
@@ -93,15 +97,18 @@ export async function migrateStore(options: MigrateStoreOptions): Promise<string
     const code = text.includes('cannot connect') ? 'unreachable' : /SQLSTATE (?:28|3D000)/.test(text) ? 'wrong_login' : 'refused'
     throw new StoreError(code, `The tables of the database could not be brought up to date: ${text}`)
   }
-  if (result.applied.length > 0) {
-    const sql = new SQL(options.url, { max: 1, connectionTimeout: 10 })
-    try {
-      for (const file of result.applied) await sql`insert into program_versions (migration, version) values (${Number(file.slice(0, 4))}, ${options.version}) on conflict (migration) do nothing`
-    } catch (err) {
-      throw storeError(err, 'program_versions')
-    } finally {
-      await sql.close().catch(() => {})
-    }
+  const sql = new SQL(options.url, { max: 1, connectionTimeout: 10 })
+  try {
+    // of all, and not only of those that ran now: a program that stopped at this place before has left rows out
+    const known = readMigrationFiles(dir).map(({ id, sql: text }) => ({ migration: id, needs: needsOf(text) }))
+    await sql`
+      insert into program_versions (migration, version, needs)
+      select migration, ${options.version}, needs from jsonb_to_recordset(${JSON.stringify(known)}::text::jsonb) as known (migration int, needs int)
+      on conflict (migration) do nothing`
+  } catch (err) {
+    throw storeError(err, 'program_versions')
+  } finally {
+    await sql.close().catch(() => {})
   }
   if (options.programUrl) await giveProgramRole(options.url, options.programUrl)
   return result.applied
@@ -133,6 +140,14 @@ export async function usedBy(ownerUrl: string): Promise<UsedBy> {
   }
 }
 
+/** The tables of a newer version, which this program does not know all of. */
+export interface NewerTables {
+  /** The newest version that changed them. */
+  version: string
+  /** The numbers of the migrations that this program does not know. */
+  migrations: number[]
+}
+
 export interface OpenStoreOptions {
   /** The program's address of the database. A secret. */
   url: string
@@ -145,6 +160,8 @@ export interface OpenStoreOptions {
   /** Accept a login that owns the tables or is a superuser: a developer's machine and tests. */
   allowOwner?: boolean
   migrationsDir?: string
+  /** Hears that a newer version was here before, and that this program works with its tables all the same. */
+  onNewer?(newer: NewerTables): void
   observer?: QueryObserver & {
     onPool?(inUse: number, waiting: number): void
   }
@@ -184,24 +201,26 @@ async function checkTables(url: string, options: OpenStoreOptions): Promise<void
       await tx`select set_config('role', ${PROGRAM_ROLE}, true)`
       const [role] = (await tx`select rolsuper or rolbypassrls as sees_all from pg_roles where rolname = current_user`) as Array<{ sees_all: boolean }>
       const applied = (await tx`select id, name, sha256 from schema_migrations order by id`) as AppliedMigration[]
-      const known = await tx`select to_regclass('public.program_versions') is not null as there`
-      const versions = known[0]?.there ? ((await tx`select migration, version from program_versions order by migration`) as Array<{ migration: number; version: string }>) : []
+      const known = await tx`select exists (select 1 from pg_attribute where attrelid = to_regclass('public.program_versions') and attname = 'needs') as there`
+      const versions = known[0]?.there ? ((await tx`select migration, version, needs from program_versions order by migration`) as Array<{ migration: number; version: string; needs: number }>) : []
       return { seesAll: role?.sees_all === true, applied, versions }
     })
     if (state.seesAll) throw new StoreError('wrong_login', `The role ${PROGRAM_ROLE} is a superuser or passes by row-level security. Take that from it: the areas would not be kept apart.`)
     // nothing of this repository's list of edited migrations belongs to these tables
     const plan = planMigrations(files, state.applied, {})
-    const newest = plan.unknown.at(-1)
-    if (newest) {
-      const version = state.versions.findLast((v) => v.migration <= newest.id)?.version
-      const own = files.at(-1)
+    const own = files.at(-1)?.id ?? 0
+    // one of which nothing is known counts as one that needs more
+    const unfit = plan.unknown.findLast(({ id }) => (state.versions.find(({ migration }) => migration === id)?.needs ?? id) > own)
+    if (unfit) {
+      const version = state.versions.findLast(({ migration }) => migration <= unfit.id)?.version
       throw new StoreError(
         'newer_database',
-        `This database was changed by a newer version of the Runtime: it has migration ${pad(newest.id)}_${newest.name}, and this program knows them up to ${own ? pad(own.id) : 'none'}. Start ${version ? `version ${version}` : 'the newer version'} or later, or go back to a copy of the database from before the update.`,
+        `This database was changed by a newer version of the Runtime: it has migration ${pad(unfit.id)}_${unfit.name}, and this program knows them up to ${own === 0 ? 'none' : pad(own)}. Start ${version ? `version ${version}` : 'the newer version'} or later, or go back to a copy of the database from before the update.`,
       )
     }
     if (plan.changed.length > 0) throw new StoreError('older_database', `This database holds another form of the migration ${plan.changed.map((f) => f.file).join(', ')} than this program.`)
     if (plan.pending.length > 0) throw new StoreError('older_database', `The database lacks ${plan.pending.map((f) => f.file).join(', ')}. Run the migrations with the login of its owner first.`)
+    if (plan.unknown.length > 0) options.onNewer?.({ version: state.versions.at(-1)!.version, migrations: plan.unknown.map(({ id }) => id) })
   } catch (err) {
     // 42501 insufficient_privilege: the login is no member of the role
     if (sqlState(err) === '42501') throw new StoreError('wrong_login', `The login of the program may not work as ${PROGRAM_ROLE}. Make it a member: grant ${PROGRAM_ROLE} to <login>.`, { cause: err })
