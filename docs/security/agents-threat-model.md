@@ -244,7 +244,7 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 
 - **Who:** A2, A3
 - **Holds it back:** Every function of the store names its area, and PostgreSQL shows a transaction only the rows of this area, also when a query forgets it. A person without a role in an area is not told that it exists.
-- **Tested by:** [areas](../../packages/agent-runtime/src/store/__tests__/areas.integration.ts) "PostgreSQL holds it, not only our conditions: a query without an area finds nothing"; [gateway](../../packages/agent-runtime/src/gateway/__tests__/gateway.integration.ts) "a run of another area, another release or none is not known"; [routes](../../apps/agent-runtime/src/__tests__/every-route.integration.ts) "an area that does not exist is not told apart from one without a role"; [attack](../../packages/agent-runtime/security/rights.integration.ts) "R4 the numbers of another area: its run, its approval, its release and its connections are not there"; [attack](../../packages/agent-runtime/security/rights.integration.ts) "R4 PostgreSQL itself: in a transaction of one area, no table shows a row of another one, and none can be written"
+- **Tested by:** [areas](../../packages/agent-runtime/src/store/__tests__/areas.integration.ts) "PostgreSQL holds it, not only our conditions: a query without an area finds nothing"; [gateway](../../packages/agent-runtime/src/gateway/__tests__/gateway.integration.ts) "a run of another area, another release or none is not known"; [routes](../../apps/agent-runtime/src/__tests__/every-route.integration.ts) "an area that does not exist is not told apart from one without a role"; [attack](../../apps/agent-runtime/security/console.integration.ts) "R4 the numbers of things of another area, on every route: they are not there, and nobody learns that they are somewhere else"; [attack](../../apps/agent-runtime/security/console.integration.ts) "R4 several approvals at once, one of them of another area: that one stays open"; [attack](../../apps/agent-runtime/security/console.integration.ts) "R4 a strange way to write the address of another area leads nowhere"; [attack](../../packages/agent-runtime/security/rights.integration.ts) "R4 the numbers of another area: its run, its approval, its release and its connections are not there"; [attack](../../packages/agent-runtime/security/rights.integration.ts) "R4 PostgreSQL itself: in a transaction of one area, no table shows a row of another one, and none can be written"
 - **Left:** The areas share one program, one database and one login. An error that gives an attacker code in the program opens all of them. Two companies need two Runtimes.
 - **Owner:** RTM-2, RTM-9
 
@@ -340,7 +340,7 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 
 - **Who:** A1, A2, A4
 - **Holds it back:** No message holds the text of an error from outside before its secrets are taken out, in each form in which systems repeat them. The log has ids and codes and no text of a request. The record replaces keys and passwords before an event is written. Models get signs in place of keys.
-- **Tested by:** [models](../../packages/agent-runtime/src/models/__tests__/client.test.ts) "no output holds a key: every kind, with every failure, and what the process prints"; [http-sign-in](../../packages/agent-runtime/src/connectors/http/__tests__/sign-in.test.ts) "is told to nobody, in whatever form the system repeats it"; [record-write](../../packages/agent-runtime/src/record/__tests__/run-record.integration.ts) "personal data is in no row that can be read, and a secret is not kept at all"; [attack](../../packages/agent-runtime/security/rights.integration.ts) "S1 a system repeats the secret of its connection in every form: the model, the record, the database and the log do not get it"
+- **Tested by:** [models](../../packages/agent-runtime/src/models/__tests__/client.test.ts) "no output holds a key: every kind, with every failure, and what the process prints"; [http-sign-in](../../packages/agent-runtime/src/connectors/http/__tests__/sign-in.test.ts) "is told to nobody, in whatever form the system repeats it"; [record-write](../../packages/agent-runtime/src/record/__tests__/run-record.integration.ts) "personal data is in no row that can be read, and a secret is not kept at all"; [attack](../../apps/agent-runtime/security/console.integration.ts) "S1 an access key is said once: no route, no table and no line of the log has it afterwards"; [attack](../../packages/agent-runtime/security/rights.integration.ts) "S1 a system repeats the secret of its connection in every form: the model, the record, the database and the log do not get it"
 - **Left:** A password without a known shape in an ordinary field, such as "the code is 4711", is a text like any other.
 - **Owner:** RTM-5, RTM-8, GTW-5, SHP-3
 
@@ -382,7 +382,7 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 
 - **Who:** A1, A3
 - **Holds it back:** The cookie is not sent with a request that another site makes. Each change needs the origin of the Runtime and a type of body that a form cannot send. No page can be shown in a frame of another page.
-- **Tested by:** [api](../../apps/agent-runtime/src/__tests__/api.integration.ts) "with a session, a request of another site, and one that does not say where it comes from"; [console](../../apps/agent-runtime/src/__tests__/console.integration.ts) "the document allows nothing from another host and no frame around it, and is asked for anew each time"
+- **Tested by:** [api](../../apps/agent-runtime/src/__tests__/api.integration.ts) "with a session, a request of another site, and one that does not say where it comes from"; [console](../../apps/agent-runtime/src/__tests__/console.integration.ts) "the document allows nothing from another host and no frame around it, and is asked for anew each time"; [attack](../../apps/agent-runtime/security/console.integration.ts) "W1 another site sends every change that there is with the cookie of an administrator: each is refused, and nothing is changed"; [attack](../../apps/agent-runtime/security/console.integration.ts) "W1 what a form or a picture of another site can send without asking changes nothing either"; [attack](../../apps/agent-runtime/security/console.integration.ts) "W1 no answer lets another site read it or show it in a frame"; [attack](../../apps/agent-console/e2e/attacks.e2e.ts) "W1 another site puts the Console into a frame, to let somebody press a button that they do not see: the frame stays empty"; [attack](../../apps/agent-console/e2e/attacks.e2e.ts) "W1 another site sends all that a browser lets it send, in the browser of an operator: nothing is stopped"
 - **Left:** Nothing that we know.
 - **Owner:** RTM-9, CNS-1
 
@@ -390,7 +390,7 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 
 - **Who:** A1, A4, A5
 - **Holds it back:** Texts are written as text and never as HTML. The document allows no script beside its own and nothing from another host. Signs that turn a text around are written out.
-- **Tested by:** [console-page](../../apps/agent-console/e2e/console.e2e.ts) "it starts with nothing from another host, and with less than 200 KB"; [tools-page](../../apps/agent-console/e2e/tools.e2e.ts) "what a server writes is only text, and what it hides is seen"
+- **Tested by:** [console-page](../../apps/agent-console/e2e/console.e2e.ts) "it starts with nothing from another host, and with less than 200 KB"; [tools-page](../../apps/agent-console/e2e/tools.e2e.ts) "what a server writes is only text, and what it hides is seen"; [attack](../../apps/agent-console/e2e/attacks.e2e.ts) "W2 a script in every text that somebody can bring in: on no page of the Console does it run, or become a part of the page"
 - **Left:** Nothing that we know.
 - **Owner:** CNS-1, CNS-3
 
@@ -416,7 +416,7 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 
 - **Who:** A4
 - **Holds it back:** Each call has a time. A connection to an HTTP service or to a database has a highest number of calls at once, so a slow one does not take the places of the others. A write without an answer is not repeated.
-- **Tested by:** [http-answers](../../packages/agent-runtime/src/connectors/http/__tests__/answers.test.ts) "at most so many calls at the same time as the settings say, and the others wait for their turn"; [mcp-tools](../../packages/agent-runtime/src/connectors/mcp/__tests__/tools.test.ts) "a list without an end is stopped"; [attack](../../packages/agent-runtime/security/sizes.integration.ts) "D2 a system that never ends its answer holds its own calls, and another area works at the same time"
+- **Tested by:** [http-answers](../../packages/agent-runtime/src/connectors/http/__tests__/answers.test.ts) "at most so many calls at the same time as the settings say, and the others wait for their turn"; [mcp-tools](../../packages/agent-runtime/src/connectors/mcp/__tests__/tools.test.ts) "a list without an end is stopped"; [attack](../../apps/agent-runtime/security/console.integration.ts) "D2 three hundred connections that begin a request and never end it: everybody else is answered"; [attack](../../packages/agent-runtime/security/sizes.integration.ts) "D2 a system that never ends its answer holds its own calls, and another area works at the same time"
 - **Left:** Work that needs this system stands still.
 - **Owner:** GTW-5, GTW-6
 
@@ -511,11 +511,13 @@ These are not in our hands, and the threats above count on them.
 
 ## Attack tests
 
-[`packages/agent-runtime/security`](../../packages/agent-runtime/security) holds 48 attacks. Each begins with the number of the threat that it tries, and stands at that threat as "attack".
+The project holds 59 attacks: on the Runtime in [`packages/agent-runtime/security`](../../packages/agent-runtime/security), on the doors of the program in [`apps/agent-runtime/security`](../../apps/agent-runtime/security), and on the Console in a real browser in [`attacks.e2e.ts`](../../apps/agent-console/e2e/attacks.e2e.ts). Each begins with the number of the threat that it tries, and stands at that threat as "attack".
 
-They run on the whole Runtime: the engine, the interpreter, the gateway with its ledger, the approvals, the record, a signed release and PostgreSQL. The model is replaced by one that obeys everybody: whatever order it finds in a letter, in an answer or in the description of a tool, it carries out, as often as the order says. So nothing in these tests holds because a model was clever. The business systems are small servers on the machine that count each call which reaches them. The first test of `orders.integration.ts` proves that no check of the content knows the orders of these tests, so a check does not hide a hole behind it.
+Those on the Runtime run on all of it: the engine, the interpreter, the gateway with its ledger, the approvals, the record, a signed release and PostgreSQL. The model is replaced by one that obeys everybody: whatever order it finds in a letter, in an answer or in the description of a tool, it carries out, as often as the order says. So nothing in these tests holds because a model was clever. The business systems are small servers on the machine that count each call which reaches them. The first test of `orders.integration.ts` proves that no check of the content knows the orders of these tests, so a check does not hide a hole behind it.
 
-`bun run test:platform packages/agent-runtime/security` runs them. CI runs them with all other tests of the platform.
+The attacks on the doors go over the list of all routes, so a new route is attacked without a change of the tests, from another site and from another area.
+
+`bun run test:platform agent-runtime/security` runs the first two folders, and `bun run test:e2e attacks` in `apps/agent-console` the attacks in a browser. CI runs them with all other tests of the platform and of the Console.
 
 A finding becomes an issue of its own, with a test that fails before the repair. Found so far:
 

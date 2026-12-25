@@ -242,7 +242,7 @@ describe('a cancel', () => {
     await w.until(async () => (await w.states(inner)).paid === 'waiting')
     // the run says so a moment after its step
     await w.until(async () => (await w.row(inner)).state === 'waiting')
-    expect((await w.row(runId)).state).toBe('waiting')
+    await w.until(async () => (await w.row(runId)).state === 'waiting')
 
     expect(await w.cancel(runId, 'The customer has called.')).toBe(true)
     expect((await w.questions.get('finance', question.questionId))!.state).toBe('withdrawn')

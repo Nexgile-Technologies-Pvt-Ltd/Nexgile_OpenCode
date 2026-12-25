@@ -102,6 +102,8 @@ export function problemsOf(page: string, fileOf: (path: string) => string | unde
 }
 
 const FOLDERS = ['packages/agent-runtime/security', 'apps/agent-runtime/security']
+/** The attacks in a real browser stand with the other tests of the Console. */
+const IN_A_BROWSER = 'apps/agent-console/e2e/attacks.e2e.ts'
 
 /** The names of the attack tests, with their files. A test begins with the number of its threat, or with "the" or "after" when it is about the tests. */
 export function attacksIn(text: string): string[] {
@@ -140,7 +142,7 @@ describe('the threat model of the agents', () => {
 
   it('names each attack test at the threat that it tries', () => {
     const files = FOLDERS.filter(folder => existsSync(join(ROOT, folder))).flatMap(folder => readdirSync(join(ROOT, folder)).filter(name => name.endsWith('.integration.ts')).map(name => `${folder}/${name}`))
-    expect(attackProblems(page, Object.fromEntries(files.map(path => [path, read(path)!])))).toEqual([])
+    expect(attackProblems(page, Object.fromEntries([...files, IN_A_BROWSER].map(path => [path, read(path)!])))).toEqual([])
   })
 
   it('sees an attack that no threat names', () => {

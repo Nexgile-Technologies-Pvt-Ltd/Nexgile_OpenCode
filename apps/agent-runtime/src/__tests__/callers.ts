@@ -16,7 +16,7 @@ const DAY = 86_400_000
 export async function addPerson(program: Program, name: string, roles: Record<string, string[]> = {}, session: { endsAt?: Date; ended?: boolean; deactivated?: boolean } = {}): Promise<TestCaller> {
   const { store, clock, settings } = program.runtime
   const at = clock.now()
-  const id = `person-${name}-${crypto.randomUUID().slice(0, 8)}`
+  const id = `person-${name.slice(0, 100)}-${crypto.randomUUID().slice(0, 8)}`
   const token = newSessionToken()
   await store.asAdministrator(async (tx) => {
     await putPerson(tx, { id, issuer: settings.signIn?.issuer ?? 'development', subject: id, email: `${id}@acme.test`, name, at })

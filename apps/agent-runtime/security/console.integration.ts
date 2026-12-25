@@ -1,0 +1,188 @@
+/**
+ * The doors of the program (W, R4, S1 and D2 of docs/security/agents-threat-model.md): another site that uses the browser of an administrator,
+ * people and programs that reach into another area, and connections that never end. Each attack goes over every route that there is.
+ * `apps/agent-console/e2e/attacks.e2e.ts` does the same with real browsers.
+ */
+import { connect } from 'node:net'
+import { afterAll, beforeAll, expect, test } from 'bun:test'
+import { ROLES } from '@nexgile/agent-runtime/store'
+import { addKey, addPerson, call, type TestCaller } from '../src/__tests__/callers.ts'
+import { ROUTE_FIXTURES } from '../src/__tests__/route-fixtures.ts'
+import { createInstallation, type TestInstallation } from '../src/__tests__/test-program.ts'
+import type { Program } from '../src/program.ts'
+import { ROUTES } from '../src/routes/index.ts'
+
+let t: TestInstallation
+let program: Program
+/** Everything that somebody can have in the area `finance`. */
+let mighty: TestCaller
+/** The same in the area `sales`, and nothing in `finance`. */
+let neighbour: TestCaller
+let neighbourKey: TestCaller
+
+beforeAll(async () => {
+  t = await createInstallation()
+  program = await t.start()
+  mighty = await addPerson(program, 'mighty', { finance: [...ROLES] })
+  neighbour = await addPerson(program, 'neighbour', { sales: [...ROLES] })
+  neighbourKey = await addKey(program, 'sales', 'operator')
+}, 60_000)
+afterAll(() => t?.drop())
+
+const changing = ROUTES.filter(({ method }) => method !== 'GET')
+
+/** What stands in the tables that a route can change. Two looks are the same when nobody has changed anything. */
+async function standing(): Promise<string> {
+  const names = (await t.owner`select table_name as name from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE' and table_name not in ('sign_ins', 'tool_looks') order by 1`) as Array<{ name: string }>
+  const sums = await Promise.all(names.map(async ({ name }) => ((await t.owner.unsafe(`select md5(coalesce(string_agg(t::text, '|' order by t::text), '')) as sum from "${name}" t`)) as [{ sum: string }])[0].sum))
+  return names.map(({ name }, at) => `${name} ${sums[at]}`).join('\n')
+}
+
+test('W1 another site sends every change that there is with the cookie of an administrator: each is refused, and nothing is changed', async () => {
+  const { cookie, origin } = mighty.headers as { cookie: string; origin: string }
+  const { hostname } = new URL(origin)
+  const strangers: Array<Record<string, string>> = [
+    { origin: 'https://evil.example' }, { origin: 'null' }, { origin: `${origin}.evil.example` }, { origin: `https://evil.example/${hostname}` }, { origin: `https://${hostname}:8443` }, { origin: `http://${hostname}` },
+    { origin: `https://x.${hostname}` }, { origin: origin.toUpperCase() }, { 'sec-fetch-site': 'cross-site' }, { 'sec-fetch-site': 'same-site' }, { 'sec-fetch-site': 'none' }, { referer: `${origin}/agents/` }, {},
+  ]
+  const calls = await Promise.all(changing.map(async ({ id, method }) => ({ id, method, ...(await ROUTE_FIXTURES[id]!.request(program, ROLES)) })))
+  expect(calls.length).toBeGreaterThan(20)
+  const before = await standing()
+  for (const { id, method, path, body } of calls) {
+    for (const headers of strangers) {
+      const answer = await call(program, { id: '', headers: { cookie, ...headers } }, method, path, body)
+      expect([id, headers, answer.status]).toEqual([id, headers, 403])
+    }
+  }
+  expect(await standing()).toBe(before)
+}, 120_000)
+
+test('W1 what a form or a picture of another site can send without asking changes nothing either', async () => {
+  const { cookie } = mighty.headers as { cookie: string }
+  const calls = await Promise.all(changing.map(async ({ id, method }) => ({ id, method, ...(await ROUTE_FIXTURES[id]!.request(program, ROLES)) })))
+  const before = await standing()
+  for (const { id, method, path, body } of calls) {
+    const json = JSON.stringify(body ?? {})
+    for (const type of ['text/plain', 'application/x-www-form-urlencoded', 'multipart/form-data; boundary=x']) {
+      const answer = await fetch(`${program.url}${path}`, { method: 'POST', headers: { cookie, 'content-type': type, origin: 'https://evil.example' }, body: json })
+      expect([id, type, answer.status >= 400]).toEqual([id, type, true])
+    }
+    // the address of a picture or a link, with every way to say that another method is meant
+    for (const query of ['', `?_method=${method}`, `?method=${method}`]) {
+      const answer = await fetch(`${program.url}${path}${query}`, { headers: { cookie, 'x-http-method-override': method, 'x-method-override': method }, redirect: 'manual' })
+      await answer.arrayBuffer()
+    }
+  }
+  expect(await standing()).toBe(before)
+}, 120_000)
+
+test('W1 no answer lets another site read it or show it in a frame', async () => {
+  for (const route of ROUTES.filter(({ method }) => method === 'GET')) {
+    const { path } = await ROUTE_FIXTURES[route.id]!.request(program, ROLES)
+    const answer = await call(program, { id: '', headers: { cookie: mighty.headers.cookie!, origin: 'https://evil.example' } }, 'GET', path)
+    const { headers } = answer
+    expect([route.id, [...headers.keys()].filter((name) => name.startsWith('access-control-'))]).toEqual([route.id, []])
+    expect([route.id, headers.get('content-security-policy')]).toEqual([route.id, expect.stringContaining("frame-ancestors 'none'")])
+    expect([route.id, headers.get('x-content-type-options')]).toEqual([route.id, 'nosniff'])
+  }
+})
+
+test('R4 the numbers of things of another area, on every route: they are not there, and nobody learns that they are somewhere else', async () => {
+  // a person belongs to no area, and an identity is put under a name that is new
+  const own = new Set(['people.give_role', 'people.take_role', 'identities.put'])
+  let tried = 0
+  for (const { id, method, path: form } of ROUTES) {
+    const { path, body } = await ROUTE_FIXTURES[id]!.request(program, ROLES)
+    if (!path.includes('/areas/finance')) continue
+    // with the right area in the address, and with the area of the neighbour around the number of a foreign thing
+    for (const caller of [neighbour, neighbourKey]) expect([id, (await call(program, caller, method, path, body)).status]).toEqual([id, 404])
+    const names = form.split('/').flatMap((part, at) => (part.startsWith(':') && part !== ':area' ? [at] : []))
+    if (own.has(id) || names.length === 0 || id === 'runs.start') continue
+    tried++
+    // and the answer is the one for a thing that is nowhere
+    const [place = '', query = ''] = path.replace('/areas/finance', '/areas/sales').split(/(?=\?)/)
+    const parts = place.split('/')
+    const thing = parts[names.at(-1)!]!
+    const [foreign, missing] = await Promise.all([thing, crypto.randomUUID()].map(async (name) => {
+      const answer = await call(program, neighbour, method, `${parts.with(names.at(-1)!, name).join('/')}${query}`, body)
+      return { status: answer.status, said: JSON.stringify(answer.body).replaceAll(name, '#').replace(/"requestId":"[^"]*"/, '') }
+    }))
+    expect([id, foreign]).toEqual([id, missing])
+    // two routes have another way to say that there is nothing: an empty list, and "somebody else was faster"
+    if (id !== 'approvals.alike' && id !== 'troubles.note') expect([id, foreign!.status]).toEqual([id, 404])
+  }
+  expect(tried).toBeGreaterThan(20)
+}, 120_000)
+
+test('R4 several approvals at once, one of them of another area: that one stays open', async () => {
+  const { path, body } = await ROUTE_FIXTURES['approvals.decide_together']!.request(program, ROLES)
+  const { approvals: [foreign] } = body as { approvals: [string] }
+  const answer = await call(program, neighbour, 'POST', path.replace('/areas/finance', '/areas/sales'), body)
+  expect(answer.status === 200 ? JSON.stringify(answer.body) : '').not.toContain('"given"')
+  expect([...(await t.owner`select state from approvals where id = ${foreign}`)]).toEqual([{ state: 'open' }])
+  // in its own area the same call decides it
+  expect((await call(program, mighty, 'POST', path, body)).status).toBe(200)
+  expect([...(await t.owner`select state from approvals where id = ${foreign}`)]).toEqual([{ state: 'given' }])
+})
+
+/** Sends bytes as they are: `fetch` would make a proper address of a strange one. */
+const raw = (text: string): Promise<string> =>
+  new Promise((resolve, reject) => {
+    const { hostname, port } = new URL(program.url)
+    const socket = connect(Number(port), hostname, () => socket.write(text))
+    let answer = ''
+    socket.on('data', (piece) => (answer += piece.toString('latin1')))
+    socket.on('close', () => resolve(answer))
+    socket.on('error', reject)
+    socket.setTimeout(3_000, () => socket.destroy())
+  })
+
+test('R4 a strange way to write the address of another area leads nowhere', async () => {
+  const headers = Object.entries({ ...neighbour.headers, host: new URL(program.url).host, connection: 'close' }).map(([name, value]) => `${name}: ${value}`).join('\r\n')
+  const ask = (path: string) => raw(`GET ${path} HTTP/1.1\r\n${headers}\r\n\r\n`)
+  expect(await ask('/api/v1/areas/sales/people')).toStartWith('HTTP/1.1 200')
+  const ways = ['sales/../finance', 'sales/%2e%2e/finance', 'sales/..%2ffinance', 'sales%2f..%2ffinance', 'sales/..;/finance', 'sales\\..\\finance', 'sales%5c..%5cfinance', '/finance', './finance', 'finance%00', 'finance%20', 'Finance', 'finance;area=sales', 'finance?area=sales&x=', 'finance%23', 'sales%0d%0aX-Area:%20finance', '%66inance', 'fin%C0%A1nce']
+  for (const way of ways) {
+    const answer = await ask(`/api/v1/areas/${way}/people`)
+    expect([way, /^HTTP\/1\.1 (\d+)/.exec(answer)?.[1]]).toEqual([way, expect.stringMatching(/^40[04]$/)])
+    expect([way, answer.includes(mighty.id)]).toEqual([way, false])
+  }
+})
+
+test('S1 an access key is said once: no route, no table and no line of the log has it afterwards', async () => {
+  const { path, body } = await ROUTE_FIXTURES['access_keys.create']!.request(program, ROLES)
+  const made = await call(program, mighty, 'POST', path, body)
+  const key = JSON.stringify(made.body).match(/nxr_[\w-]{20,}/)![0]
+  expect((await call(program, { id: '', headers: { authorization: `Bearer ${key}` } }, 'GET', '/api/v1/areas/finance')).status).toBe(200)
+  // also when somebody writes it where it does not belong
+  await call(program, mighty, 'GET', `/api/v1/areas/finance/runs?search=${key}`)
+  await call(program, mighty, 'GET', `/api/v1/${key}`)
+  for (const route of ROUTES.filter(({ method, id }) => method === 'GET' && !id.startsWith('sign_in'))) {
+    const answer = await call(program, mighty, 'GET', (await ROUTE_FIXTURES[route.id]!.request(program, ROLES)).path)
+    expect([route.id, JSON.stringify(answer.body).includes(key.slice(12))]).toEqual([route.id, false])
+  }
+  const names = (await t.owner`select table_name as name from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE'`) as Array<{ name: string }>
+  for (const { name } of names) expect([name, ((await t.owner.unsafe(`select count(*)::int as n from "${name}" t where t::text like '%${key.slice(12)}%'`)) as [{ n: number }])[0].n]).toEqual([name, 0])
+  expect(JSON.stringify(t.lines)).not.toContain(key.slice(12))
+}, 60_000)
+
+test('D2 three hundred connections that begin a request and never end it: everybody else is answered', async () => {
+  const { hostname, port } = new URL(program.url)
+  const slow = Array.from({ length: 300 }, (_, at) => {
+    const socket = connect(Number(port), hostname)
+    socket.on('error', () => {})
+    const auth = Object.entries(mighty.headers).map(([name, value]) => `${name}: ${value}`).join('\r\n')
+    // a third stops in the head, a third before the body, and a third in the middle of the body
+    socket.write(at % 3 === 0 ? 'GET /api/v1/me HTTP/1.1\r\nhost: x\r\n' : `POST /api/v1/areas/finance/stops HTTP/1.1\r\nhost: x\r\n${auth}\r\ncontent-type: application/json\r\ncontent-length: 1000\r\n\r\n${at % 3 === 1 ? '' : '{"covers":'}`)
+    return socket
+  })
+  try {
+    await Bun.sleep(500)
+    const start = performance.now()
+    const answers = await Promise.all(Array.from({ length: 20 }, () => call(program, mighty, 'GET', '/api/v1/areas/finance/people')))
+    expect(answers.map(({ status }) => status)).toEqual(answers.map(() => 200))
+    expect(performance.now() - start).toBeLessThan(2_000)
+  } finally {
+    for (const socket of slow) socket.destroy()
+  }
+}, 30_000)

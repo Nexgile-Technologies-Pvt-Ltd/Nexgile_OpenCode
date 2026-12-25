@@ -28,7 +28,7 @@ export class Bench {
   }
 }
 
-export const test = base.extend<{ quiet: void }, { bench: Bench }>({
+export const test = base.extend<{ quiet: void; isRefusal: RegExp | null }, { bench: Bench }>({
   bench: [
     async ({}, use) => {
       const child = spawn('bun', [resolve(import.meta.dirname, '../../../agent-runtime/src/__tests__/bench.ts')], { stdio: ['pipe', 'pipe', 'inherit'] })
@@ -42,14 +42,16 @@ export const test = base.extend<{ quiet: void }, { bench: Bench }>({
     },
     { scope: 'worker', timeout: 60_000 },
   ],
+  /** What a browser says when it refuses the page of an attack something. For all other tests there is none. */
+  isRefusal: [null, { option: true }],
   /** No page may write a mistake to the console: a refused style or script would show only there. */
   quiet: [
-    async ({ context }, use) => {
+    async ({ context, isRefusal }, use) => {
       const mistakes: string[] = []
       context.on('weberror', (error) => mistakes.push(String(error.error())))
       context.on('console', (message) => {
         // An answer such as 401, and a Runtime that is away, are no mistakes of the page; the browser writes them down itself
-        if (message.type() === 'error' && !/Failed to load resource|NetworkError|due to access control checks|Loading failed for the module|disallowed MIME type/.test(message.text())) mistakes.push(message.text())
+        if (message.type() === 'error' && !/Failed to load resource|NetworkError|due to access control checks|Loading failed for the module|disallowed MIME type/.test(message.text()) && !isRefusal?.test(message.text())) mistakes.push(message.text())
       })
       await use()
       base.expect(mistakes).toEqual([])
