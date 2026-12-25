@@ -495,5 +495,9 @@ test.skipIf(!hasOpenssl)('a year later the record still shows what the agent saw
   library.remove(claim.page)
   await desk('DELETE', `/${claim.ticket}`)
   expect(await Promise.all([eventsOf(head, run), ask(head, 'GET', `/approvals/${approval}`).then(({ body }) => body.seen)])).toEqual(kept)
-  expect(kept[1].map(({ source, data, at }: any) => [source.id, data.length, Number.isNaN(Date.parse(at))])).toEqual([['my-claim', 1, false], ['handbook', 1, false], ['ticket-of-claim', 1, false]])
+  // the agent asks all three at once, and the page shows them in the order in which they answered
+  expect(kept[1].map(({ source, data }: any) => [source.id, data.length]).sort()).toEqual([['handbook', 1], ['my-claim', 1], ['ticket-of-claim', 1]])
+  const times = kept[1].map(({ at }: any) => Date.parse(at))
+  expect(times).toEqual(times.toSorted((a: number, b: number) => a - b))
+  expect(times.some(Number.isNaN)).toBe(false)
 })
