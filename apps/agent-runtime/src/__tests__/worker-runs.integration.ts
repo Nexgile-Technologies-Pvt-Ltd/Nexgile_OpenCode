@@ -136,7 +136,8 @@ test('without a worker each step waits, the operators hear why, and the run goes
   await comesTo(runId, 'done')
   // what the yes rests on is read once more before it leaves
   expect(shop.did.slice(3)).toEqual(['getOrder B-600', 'bookRefund B-600', 'getRefund B-600'])
-  expect((await typesOf(runId)).filter((type) => type.startsWith('approval'))).toHaveLength(2)
+  // one person was asked once
+  expect((await typesOf(runId)).filter((type) => type.startsWith('approval'))).toEqual(['approval.asked book', 'approval.said book', 'approval.decided book'])
 }, 90_000)
 
 test('the program starts again while a run waits for a worker: the run goes on', async () => {
