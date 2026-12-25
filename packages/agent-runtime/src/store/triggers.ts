@@ -1,6 +1,6 @@
 /** Schedules, and events from outside that were taken (RTM-7). */
 import type { JsonObject } from '../contracts/json.ts'
-import { one, sqlOf, type AreaTx } from './internal.ts'
+import { all, one, sqlOf, type AreaTx } from './internal.ts'
 import type { RunError } from './runs.ts'
 import { fromColumns, toColumns, type Kept } from './values.ts'
 
@@ -87,14 +87,14 @@ interface RawTriggerEvent extends Omit<TriggerEventRow, 'body' | 'error'> {
 
 const toTriggerEvent = ({ body, body_digest: digest, body_size: size, error, ...row }: RawTriggerEvent): TriggerEventRow => ({
   ...row,
-  body: fromColumns(`triggers/${row.triggerId}`, body, digest, size)!,
+  body: fromColumns(`inputs/${row.id}`, body, digest, size)!,
   error: error === null ? null : (JSON.parse(error) as RunError),
 })
 
-/** Keeps an event before anybody is told that it arrived. The same key again gives the event that is there. */
+/** Keeps an event before anybody is told that it arrived. The same key again gives the event that is there. A large body lies under `inputs/<id>`. */
 export async function keepTriggerEvent(tx: AreaTx, event: { id: string; triggerId: string; key: string; body: Kept; at: Date }): Promise<{ event: TriggerEventRow; isNew: boolean }> {
   const sql = sqlOf(tx)
-  const body = toColumns(event.body, `triggers/${event.triggerId}`)
+  const body = toColumns(event.body, `inputs/${event.id}`)
   const made = await sql`
     insert into trigger_events (area_id, id, trigger_id, key, body, body_digest, body_size, received_at)
     values (${tx.area}, ${event.id}, ${event.triggerId}, ${event.key}, ${body.json}::text::jsonb, ${body.digest}, ${body.size}, ${event.at})
@@ -122,6 +122,11 @@ export async function endTriggerEvent(tx: AreaTx, eventId: string, end: { state:
       handled_at = ${end.state === 'waiting' ? null : end.at}
     where area_id = ${tx.area} and id = ${eventId} and state in ('kept', 'waiting') returning id`
   return rows.length > 0
+}
+
+/** The events that started a run. */
+export async function listTriggerEventsOf(tx: AreaTx, runId: string): Promise<string[]> {
+  return all(await sqlOf(tx)<{ id: string }>`select id from trigger_events where area_id = ${tx.area} and run_id = ${runId}`).map((row) => row.id)
 }
 
 /** Deletes events that were handled before `before`: their runs stay. */

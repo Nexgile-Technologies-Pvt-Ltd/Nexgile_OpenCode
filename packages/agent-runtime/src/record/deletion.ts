@@ -1,0 +1,141 @@
+/**
+ * What goes from the record, and what stays (RTM-8).
+ *
+ * After the time that the area sets, the records of whole runs are deleted. One event of the area says so, and it is on the
+ * next signed list: it holds the number of the runs and a digest of their names and last events, so nobody can hide the
+ * loss of another run behind it.
+ *
+ * Before that time, the personal data of one case can be deleted. Its events stay, and the chain holds.
+ */
+
+import type { Clock, Json } from '../contracts/index.ts'
+import {
+  type AreaActor,
+  type AreaEventRow,
+  type AreaTx,
+  deleteOldCaseKeys,
+  deleteRunRecords,
+  endCleanUp,
+  followAreaEvents,
+  forgetCase,
+  getArea,
+  listCleanUps,
+  listRunsDeletedBy,
+  listTriggerEventsOf,
+  markRecordsDeleted,
+  type RecordListRun,
+  type Store,
+  takeOldRuns,
+} from '../store/index.ts'
+import { addAreaEvent } from './area-record.ts'
+import { type RecordProblem } from './chain.ts'
+import { jsonDigest } from './digest.ts'
+
+const DAY_MS = 86_400_000
+const RECORDS_DELETED = 'records.deleted'
+
+/** What the event of the area holds of the runs whose records went. */
+const digestOfRuns = (runs: readonly RecordListRun[]): string =>
+  jsonDigest([...runs].sort((a, b) => (a.runId < b.runId ? -1 : 1)).map((run) => [run.runId, run.number, run.digest]))
+
+/** How many days the records of an area stay, from its settings. Null: for ever. */
+export function recordDaysOf(settings: Json): number | null {
+  const days = settings !== null && typeof settings === 'object' && !Array.isArray(settings) ? settings.recordDays : undefined
+  return typeof days === 'number' && Number.isInteger(days) && days >= 1 ? days : null
+}
+
+export interface DeletionOptions {
+  store: Store
+  clock: Pick<Clock, 'now'>
+  /** The engine keeps inputs and results of its own. `false`: the run is not over there. */
+  engine?: { forget(runId: string): Promise<boolean> }
+}
+
+/** Deletes the records whose time is over, at most `most` runs with each event. Returns how many runs. */
+export async function deleteOldRecords({ store, clock }: DeletionOptions, areaId: string, { most = 1000 }: { most?: number } = {}): Promise<number> {
+  let count = 0
+  for (;;) {
+    const deleted = await store.inArea(
+      areaId,
+      async (tx) => {
+        const days = recordDaysOf((await getArea(tx))?.settings ?? null)
+        if (days === null) return 0
+        const before = new Date(clock.now().getTime() - days * DAY_MS)
+        const runs = await takeOldRuns(tx, before, most)
+        if (runs.length === 0) return 0
+        const ids = runs.map((run) => run.runId)
+        await deleteRunRecords(tx, ids)
+        const event = await addAreaEvent(tx, clock, {
+          type: RECORDS_DELETED,
+          v: 1,
+          actor: { kind: 'system' },
+          details: { days, endedBefore: before.toISOString(), runs: runs.length, events: runs.reduce((sum, run) => sum + run.number, 0), digest: digestOfRuns(runs) },
+        })
+        await markRecordsDeleted(tx, ids, event.number)
+        return runs.length
+      },
+      'record.delete',
+    )
+    count += deleted
+    if (deleted < most) return count
+  }
+}
+
+/** Whether the event of the area really names these runs. Null: it does. */
+export async function checkDeletion(store: Store, areaId: string, number: number): Promise<RecordProblem | null> {
+  const [event, runs] = await store.inArea(areaId, async (tx) => [(await followAreaEvents(tx, { after: number - 1, limit: 1 }))[0], await listRunsDeletedBy(tx, number)] as const, 'record.check')
+  if (event?.number === number && namesRuns(event, runs)) return null
+  const message = `Area ${areaId}, event ${number}: ${runs.length === 1 ? 'the record of a run is' : `the records of ${runs.length} runs are`} gone and point to it, and it does not say that.`
+  return { code: 'missing', areaId, runId: runs[0]?.runId ?? null, number, message }
+}
+
+const namesRuns = (event: AreaEventRow, runs: readonly RecordListRun[]): boolean =>
+  event.type === RECORDS_DELETED && typeof event.details === 'object' && event.details.runs === runs.length && event.details.digest === digestOfRuns(runs)
+
+/** A run of the case is not over, so its personal data is still needed. */
+export class CaseIsOpen extends Error {
+  override readonly name = 'CaseIsOpen'
+}
+
+/**
+ * Deletes the personal data of a case: the key that opens it in the events, and the values of its runs. What happened
+ * stays: who decided, when, by which rule. It cannot be undone. Returns the runs, or null when there is no such case.
+ */
+export async function deletePersonalData(options: DeletionOptions, areaId: string, caseId: string, by: { actor: AreaActor; reason: string }): Promise<string[] | null> {
+  const { store, clock } = options
+  const answer = await store.inArea(
+    areaId,
+    async (tx: AreaTx) => {
+      const found = await forgetCase(tx, caseId)
+      if (found === null || found === 'open') return found
+      if (!found.wasForgotten) await addAreaEvent(tx, clock, { type: 'case.forgotten', v: 1, actor: by.actor, details: { case: caseId, runs: found.runs.length, reason: by.reason } })
+      return found.runs
+    },
+    'record.forget',
+  )
+  if (answer === 'open') throw new CaseIsOpen(`A run of the case ${JSON.stringify(caseId)} is not over. End it first.`)
+  if (answer) await cleanUp(options, areaId)
+  return answer
+}
+
+/**
+ * Deletes what deleted runs and cases left in the object store and in the engine. After a stop the next call goes on. A run
+ * that the engine has not left yet waits for the next call. Returns how many runs are clean now.
+ */
+export async function cleanUp({ store, clock, engine }: DeletionOptions, areaId: string): Promise<number> {
+  await store.inArea(areaId, (tx) => deleteOldCaseKeys(tx, clock.now()), 'record.clean-up')
+  let count = 0
+  for (let after = ''; ; ) {
+    const due = await store.inArea(areaId, (tx) => listCleanUps(tx, { after }), 'record.clean-up')
+    if (due.length === 0) return count
+    for (const { runId, what } of due) {
+      after = runId
+      if (engine && !(await engine.forget(runId))) continue
+      const inputs = await store.inArea(areaId, (tx) => listTriggerEventsOf(tx, runId), 'record.clean-up')
+      for (const id of inputs) await store.objects.deleteUnder(`${areaId}/inputs/${id}/`)
+      await store.objects.deleteUnder(`${areaId}/runs/${runId}/`)
+      if (what === 'record') await store.objects.deleteUnder(`${areaId}/records/${runId}/`)
+      if (await store.inArea(areaId, (tx) => endCleanUp(tx, runId, what), 'record.clean-up')) count++
+    }
+  }
+}

@@ -85,8 +85,11 @@ export class RecordLists {
       for (const end of ends) {
         // Only what was right until now is signed: a signature must not make a wrong event look true.
         const problem = await this.checkNew(areaId, end)
-        if (problem) problems.push(problem)
-        else runs.push({ runId: end.runId, number: end.number, digest: end.digest! })
+        if (problem) {
+          // another program can have signed the run and deleted its record since
+          const [now] = await store.inArea(areaId, (tx) => listRunRecordEnds(tx, { runId: end.runId }), 'record.sign')
+          if (!now?.deletedBy) problems.push(problem)
+        } else runs.push({ runId: end.runId, number: end.number, digest: end.digest! })
       }
       const number = await this.signRuns(areaId, runs, problems)
       if (number !== null) lists.push(number)

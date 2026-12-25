@@ -61,13 +61,13 @@ An area is a part of the company with its own agents, people, connections and li
 | `secrets` | Encrypted access, or where to find it. The key to decrypt it is never in this database | Administrators | Until deleted. A new version replaces the old one |
 | `triggers` | Schedules and places for events, with the next time | Program, from the active release | As long as the release has them |
 | `trigger_events` | Events from outside, kept before they are answered | Program | 30 days after they were handled |
-| `cases` | One piece of business work: its key, its newest run, the key of its personal data | Program | As long as its runs |
-| `runs` | A run: release, start, state, input, output, cost of the models | Program | As long as the area says |
+| `cases` | One piece of business work: its key, its newest run, the key of its personal data | Program | Always. The key of its personal data goes with the record of its last run, and its name in the business when it holds back no second start any more |
+| `runs` | A run: release, start, state, input, output, cost of the models | Program | Its values as long as the area says. When it was, on which release and how it ended stay |
 | `run_steps` | Each step of a run with its attempts, input, output, state and times | Program | With their run |
 | `run_events` | The record of a run: what happened, in order, each with the digest of the event before it | Program, **only added** | With their run |
 | `area_events` | The record of the area: activations, roles, keys, stops | Program, **only added** | Always |
 | `record_lists`, `record_list_runs` | Once an hour a signed list of the last event of each run that changed, and of the area's record. The key that signs is never in this database | Program, **only added** | Always |
-| `action_attempts` | The ledger: each action in a business system, its key, its state, its proof | Gateway | With their run |
+| `action_attempts` | The ledger: each action in a business system, its key, its state, its proof | Gateway | Its values with their run. The key stays, so that no action is ever done a second time |
 | `limit_counters`, `limit_reservations` | What each limit has reserved and spent in each window | Gateway | With the attempts |
 | `approvals`, `questions` | What waits for a person, and until when; how it ended; whether the run has heard it | Gateway, interpreter, inbox | With their run |
 | `question_files` | Files in an answer: name, type, digest, who gave them. The bytes lie in the object store | Inbox | With their run |
@@ -83,6 +83,8 @@ An area is a part of the company with its own agents, people, connections and li
 
 "As long as the area says" and "30 days": the program that deletes comes with the parts that own these tables. Until then rows stay.
 
+"With their run" means: until the record of the run is deleted. An area says for how many days that is; without it, records stay for ever. The program has no right to delete an event. Two functions of the database do it, and check by themselves what may go: `delete_run_records` takes whole runs after the time of the area, by the clock of the database, and only when a signed list names their last event. `forget_case` empties every value of a case and destroys the key of its personal data, and leaves the events.
+
 The schemas `agent_engine` and `agent_engine_dbos` belong to the [durable engine](engine.md). They hold where each run is, and the results of its steps. They have no area, and only `packages/agent-runtime/src/engine` reads them.
 
 ## Large values and the object store
@@ -96,7 +98,15 @@ There are two forms of object store:
 | A folder | One machine, or several with a shared disk |
 | A bucket of a service that speaks S3 | Several machines |
 
-The name of an object is `<area>/runs/<run>/<sha256>`, so everything of a run is deleted together. Bytes are written before the row that names them. When the row then fails, they stay until their run is deleted. Copy the object store after the database, so that no row of the copy names bytes that the copy lacks.
+The names of the objects say with what they are deleted:
+
+| Name | Holds | Goes |
+| --- | --- | --- |
+| `<area>/runs/<run>/…` | The values of a run, files in answers, and large personal data of its events | When the personal data of the case is deleted, or with the record |
+| `<area>/records/<run>/…` | Large details of events that are not personal | With the record |
+| `<area>/inputs/<event>/…` | What a trigger got | With the values of the run that it started |
+
+Bytes are written before the row that names them. When the row then fails, they stay until their run is deleted. Copy the object store after the database, so that no row of the copy names bytes that the copy lacks.
 
 ## When something is wrong
 
@@ -123,6 +133,7 @@ On 25 December 2026, on a virtual machine with 4 processors, PostgreSQL 16.16 on
 ## For developers
 
 - A new table or column is a new file in `packages/agent-runtime/migrations`. An applied file never changes. A new table has `area_id` first in its key, row-level security with the policy `one_area`, and grants for `nexgile_agents` in the same file. `schema.integration.ts` says what is missing.
+- A column with a value of a case is emptied by `forget_case`, and with the record of its run. `deletion.integration.ts` writes into every column that it does not know as harmless, and says which one was forgotten.
 - A new function of the store gets a line in `areas.integration.ts`, where it is called with the ids of another area.
 - `createTestStore` of `@nexgile/agent-runtime/store/testing` makes a database for one test file with the areas `finance` and `sales`.
 

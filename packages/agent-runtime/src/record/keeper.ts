@@ -1,0 +1,26 @@
+/** What the record needs once an hour (RTM-8): the signed lists and their copies, and the end of what is too old. */
+
+import type { RecordProblem } from './chain.ts'
+import { cleanUp, deleteOldRecords, type DeletionOptions } from './deletion.ts'
+import { RecordLists, type RecordListsOptions } from './lists.ts'
+
+export interface KeptRecords {
+  /** The numbers of the new signed lists. */
+  lists: number[]
+  copied: number
+  deletedRuns: number
+  problems: RecordProblem[]
+}
+
+/** Does it for one area. Several programs may do it at the same moment. */
+export async function keepRecords(options: RecordListsOptions & DeletionOptions, areaId: string): Promise<KeptRecords> {
+  const recordLists = new RecordLists(options)
+  const { lists, problems } = await recordLists.sign(areaId)
+  // a record that is wrong is not on the list, so it is not deleted either: somebody has to look at it
+  const deletedRuns = await deleteOldRecords(options, areaId)
+  // the line about the deletion is signed at once
+  if (deletedRuns > 0) lists.push(...(await recordLists.sign(areaId)).lists)
+  const copied = await recordLists.copy(areaId)
+  await cleanUp(options, areaId)
+  return { lists, copied, deletedRuns, problems }
+}

@@ -106,11 +106,15 @@ const lostBytes = (err: unknown): { lost: string } => {
 
 export function followRun(store: Store, run: { areaId: string; runId: string; caseId: string }, from: ChainPlace, to: ChainPlace, listed?: ChainPlace & { list: number }): Promise<RecordProblem | null> {
   const { areaId, runId, caseId } = run
-  let isForgotten: Promise<boolean> | undefined
   /** Large personal data may be gone when it was deleted. What the row says of it stays, and that is in the digest. */
-  const isPrivatePartKept = async (): Promise<boolean> => {
-    isForgotten ??= store.inArea(areaId, async (tx) => (await getCaseKey(tx, caseId))?.kind === 'destroyed', 'record.check')
-    return !(await isForgotten)
+  const checkPrivate = async (part: Uint8Array): Promise<void> => {
+    try {
+      await loadPrivate(store.objects, run, part)
+    } catch (err) {
+      // asked only now: the data of the case can go while the check runs
+      const key = err instanceof PrivatePartLost ? await store.inArea(areaId, (tx) => getCaseKey(tx, caseId), 'record.check') : null
+      if (key?.kind !== 'destroyed') throw err
+    }
   }
   return follow<RunEventRow>(
     {
@@ -120,7 +124,7 @@ export function followRun(store: Store, run: { areaId: string; runId: string; ca
       async digestOf(row) {
         try {
           const details = row.details ? await store.load(areaId, row.details) : ({} as JsonObject)
-          if (row.private && (await isPrivatePartKept())) await loadPrivate(store.objects, run, row.private)
+          if (row.private) await checkPrivate(row.private)
           return runEventDigest({ ...run, ...row, detailsDigest: jsonDigest(details), privateDigest: row.private ? digestOf(row.private) : null })
         } catch (err) {
           return lostBytes(err)

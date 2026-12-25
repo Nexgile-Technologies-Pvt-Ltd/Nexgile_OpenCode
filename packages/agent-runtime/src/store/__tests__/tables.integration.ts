@@ -131,8 +131,12 @@ describe('schedules and events', () => {
 
   test('the same event 100 times is kept once, and is handled once', async () => {
     await inFinance((tx) => store.putTrigger(tx, { id: 'form', package: 'refunds', workflow: 'refund', kind: 'event', settings: {}, secret: null, nextAt: null, at: at(0) }))
-    const body = await t.store.keep('finance', 'triggers/form', { text: 'x\u0000y' })
-    const kept = await Promise.all(Array.from({ length: 100 }, (_, i) => inFinance((tx) => store.keepTriggerEvent(tx, { id: `e-${i}`, triggerId: 'form', key: 'invoice 1', body, at: at(i % 60) }))))
+    const kept = await Promise.all(
+      Array.from({ length: 100 }, async (_, i) => {
+        const body = await t.store.keep('finance', `inputs/e-${i}`, { text: 'x\u0000y' })
+        return inFinance((tx) => store.keepTriggerEvent(tx, { id: `e-${i}`, triggerId: 'form', key: 'invoice 1', body, at: at(i % 60) }))
+      }),
+    )
     expect(kept.filter((k) => k.isNew)).toHaveLength(1)
     expect(new Set(kept.map((k) => k.event.id)).size).toBe(1)
     expect(await t.store.load('finance', kept[0]!.event.body)).toEqual({ text: 'x\u0000y' })

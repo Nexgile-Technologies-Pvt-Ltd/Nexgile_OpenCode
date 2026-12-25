@@ -55,7 +55,7 @@ interface RawRunEvent {
 }
 
 const toEvent = (runId: string, row: RawRunEvent): RunEventRow => {
-  const details = fromColumns(`runs/${runId}`, row.details, row.details_digest, row.details_size)
+  const details = fromColumns(`records/${runId}`, row.details, row.details_digest, row.details_size)
   return {
     number: row.number,
     key: row.key,
@@ -98,7 +98,7 @@ export async function appendRunEvent(tx: AreaTx, runId: string, key: string, mak
   if (there) return { event: toEvent(runId, there), isNew: false }
   const place: EventPlace = { number: run.event_count + 1, previousDigest: run.event_digest }
   const event = make({ ...place, caseId: run.case_id, releaseDigest: run.release_digest })
-  const details = toColumns(event.details, `runs/${runId}`)
+  const details = toColumns(event.details, `records/${runId}`)
   await sql`
     insert into run_events (area_id, run_id, number, key, at, type, v, actor_kind, actor_id, release_digest, details, details_digest, details_size, private, previous_digest, digest)
     values (${tx.area}, ${runId}, ${place.number}, ${key}, ${event.at}, ${event.type}, ${event.v}, ${event.actor.kind}, ${'id' in event.actor ? event.actor.id : null}, ${event.releaseDigest},

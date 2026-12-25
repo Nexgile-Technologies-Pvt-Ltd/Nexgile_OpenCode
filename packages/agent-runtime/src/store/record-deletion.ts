@@ -1,0 +1,68 @@
+/**
+ * How long records stay, and the deletion of the personal data of a case (RTM-8). The program has no right to delete an
+ * event: the two functions of the database that do it check by themselves what may go (0009_record_deletion.sql).
+ */
+import { all, one, pageSize, sqlOf, type AreaTx } from './internal.ts'
+import type { RecordListRun } from './record-lists.ts'
+
+/** Runs that ended before `before` and whose last event is on a signed list, the oldest first. The transaction holds them; those that another one holds are left out. */
+export async function takeOldRuns(tx: AreaTx, before: Date, limit?: number): Promise<RecordListRun[]> {
+  return all(
+    await sqlOf(tx)<RecordListRun>`
+      select r.id as "runId", r.event_count as number, coalesce(r.event_digest, '') as digest from runs r
+      where r.area_id = ${tx.area} and r.ended_at < ${before} and r.record_deleted_by is null and r.listed_count >= r.event_count
+        and not exists (select 1 from action_attempts a where a.area_id = r.area_id and a.run_id = r.id and a.ended_at is null)
+      order by r.ended_at, r.id limit ${pageSize(limit, 1000, 1000)} for update of r skip locked`,
+  )
+}
+
+/** Deletes the records of these runs. The database refuses it before the time that the area says. */
+export async function deleteRunRecords(tx: AreaTx, runIds: readonly string[]): Promise<void> {
+  await sqlOf(tx)`select delete_run_records(array(select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb)))`
+}
+
+/** Notes in the runs which event of the area says that their records were deleted. */
+export async function markRecordsDeleted(tx: AreaTx, runIds: readonly string[], areaEvent: number): Promise<void> {
+  await sqlOf(tx)`
+    update runs set record_deleted_by = ${areaEvent} where area_id = ${tx.area} and id in (select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb))`
+}
+
+/** The runs whose records were deleted with this event of the area. */
+export async function listRunsDeletedBy(tx: AreaTx, areaEvent: number): Promise<RecordListRun[]> {
+  return all(
+    await sqlOf(tx)<RecordListRun>`
+      select id as "runId", event_count as number, coalesce(event_digest, '') as digest from runs where area_id = ${tx.area} and record_deleted_by = ${areaEvent} order by id`,
+  )
+}
+
+/** Deletes the key and every value of a case. Its runs; `open` when one of them is not over; null when there is no such case. */
+export async function forgetCase(tx: AreaTx, caseId: string): Promise<{ runs: string[]; wasForgotten: boolean } | 'open' | null> {
+  const sql = sqlOf(tx)
+  const before = one(await sql<{ was: boolean }>`select data_key_destroyed_at is not null as was from cases where area_id = ${tx.area} and id = ${caseId}`)
+  if (!before) return null
+  const [row] = await sql<{ runs: string | null }>`select to_json(forget_case(${caseId}))::text as runs`
+  return row!.runs === null ? 'open' : { runs: JSON.parse(row!.runs) as string[], wasForgotten: before.was }
+}
+
+/** Deletes the keys of cases without data, which can hold a name, once they hold back no second start any more. */
+export async function deleteOldCaseKeys(tx: AreaTx, at: Date): Promise<void> {
+  await sqlOf(tx)`update cases set key = 'deleted ' || id where area_id = ${tx.area} and data_key_destroyed_at is not null and key_until <= ${at} and key <> 'deleted ' || id`
+}
+
+export type CleanUp = 'values' | 'record'
+
+/** Runs that still have bytes in the object store, or rows in the engine, which have to go. By their ids, after the run `after`. */
+export async function listCleanUps(tx: AreaTx, page: { after?: string; limit?: number } = {}): Promise<Array<{ runId: string; what: CleanUp }>> {
+  return all(
+    await sqlOf(tx)<{ runId: string; what: CleanUp }>`
+      select id as "runId", cleanup_due as what from runs where area_id = ${tx.area} and cleanup_due is not null and id > ${page.after ?? ''} order by id limit ${pageSize(page.limit)}`,
+  )
+}
+
+/** False: since then, more of the run has to go. */
+export async function endCleanUp(tx: AreaTx, runId: string, what: CleanUp): Promise<boolean> {
+  const sql = sqlOf(tx)
+  const rows = await sql`update runs set cleanup_due = null where area_id = ${tx.area} and id = ${runId} and cleanup_due = ${what} returning id`
+  if (rows.length > 0 && what === 'record') await sql`delete from trigger_events where area_id = ${tx.area} and run_id = ${runId}`
+  return rows.length > 0
+}

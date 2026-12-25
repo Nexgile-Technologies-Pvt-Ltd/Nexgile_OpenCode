@@ -16,6 +16,7 @@ import {
   type Store,
 } from '../store/index.ts'
 import { BEFORE_THE_FIRST, followArea, followRun, problemOf, type RecordProblem, type RecordProblemCode } from './chain.ts'
+import { checkDeletion } from './deletion.ts'
 import { listDigest, listFile, listObject, signedText } from './lists.ts'
 import type { RecordVerifier } from './signing.ts'
 
@@ -31,6 +32,8 @@ export interface RunCheck {
   events: number
   /** How many of them no signed list covers yet. */
   notListed: number
+  /** The record was deleted after its time. Only the event of the area that says so is left to check. */
+  isDeleted: boolean
   /** The first wrong event, or null. */
   problem: RecordProblem | null
 }
@@ -42,25 +45,43 @@ export async function verifyRecord(options: CheckOptions, run: { areaId: string;
   const { end, listed } = await store.inArea(areaId, async (tx) => ({ end: (await listRunRecordEnds(tx, { runId, limit: 1 }))[0], listed: await lastListOfRun(tx, runId) }), 'record.check')
   if (!end) {
     const message = listed ? `Run ${runId}: it is on the signed list ${listed.list} with ${listed.number} events, and it is not in the area any more.` : `Run ${runId}: there is no such run in the area ${areaId}.`
-    return { events: 0, notListed: 0, problem: { code: 'run_missing', areaId, runId, number: null, message } }
+    return { events: 0, notListed: 0, isDeleted: false, problem: { code: 'run_missing', areaId, runId, number: null, message } }
   }
-  const problem = await checkRun(store, areaId, end, listed)
-  if (problem || !listed) return { events: end.number, notListed: end.number - (listed?.number ?? 0), problem }
+  const { problem, deletedBy } = await checkRun(store, areaId, end, listed)
+  const isDeleted = deletedBy !== null
+  const count = { events: isDeleted ? 0 : end.number, notListed: Math.max(0, end.number - (listed?.number ?? 0)), isDeleted }
+  if (problem) return { ...count, problem }
+  const deletion = isDeleted ? await checkDeletion(store, areaId, deletedBy) : null
+  if (deletion || !listed) return { ...count, problem: deletion }
   const list = await store.inArea(areaId, (tx) => getRecordList(tx, listed.list), 'record.check')
-  return { events: end.number, notListed: end.number - listed.number, problem: list ? await checkList(options, areaId, list) : listProblem(areaId, listed.list, 'list_missing', 'it is missing.') }
+  return { ...count, problem: list ? await checkList(options, areaId, list) : listProblem(areaId, listed.list, 'list_missing', 'it is missing.') }
 }
 
-async function checkRun(store: Store, areaId: string, end: RunRecordEnd, listed: Awaited<ReturnType<typeof lastListOfRun>>): Promise<RecordProblem | null> {
+/** `deletedBy`: the record was deleted, and the event of the area with this number has to say so. */
+type EndCheck = { problem: RecordProblem | null; deletedBy: number | null }
+
+async function checkRun(store: Store, areaId: string, end: RunRecordEnd, listed: Awaited<ReturnType<typeof lastListOfRun>>): Promise<EndCheck> {
   const run = { areaId, runId: end.runId, caseId: end.caseId }
+  const problem = end.deletedBy === null ? await checkEvents(store, run, end, listed) : checkDeletedEnd(run, end, listed)
+  if (!problem || end.deletedBy !== null) return { problem, deletedBy: end.deletedBy }
+  // events, a list or the deletion can have come since the end was read
+  const [now] = await store.inArea(areaId, (tx) => listRunRecordEnds(tx, { runId: end.runId, limit: 1 }), 'record.check')
+  if (now && (now.deletedBy !== null || (now.number > end.number && listed && listed.number > end.number))) return checkRun(store, areaId, now, listed)
+  return { problem, deletedBy: null }
+}
+
+async function checkEvents(store: Store, run: { areaId: string; runId: string; caseId: string }, end: RunRecordEnd, listed: Awaited<ReturnType<typeof lastListOfRun>>): Promise<RecordProblem | null> {
   const problem = await followRun(store, run, BEFORE_THE_FIRST, end, listed ?? undefined)
   if (problem) return problem
-  if (listed && listed.number > end.number) {
-    // events and a list can have come since the end was read
-    const [now] = await store.inArea(areaId, (tx) => listRunRecordEnds(tx, { runId: end.runId, limit: 1 }), 'record.check')
-    if (now && now.number > end.number) return checkRun(store, areaId, now, listed)
-    return problemOf(run, end.number + 1, 'missing', `it is missing. The signed list ${listed.list} names ${listed.number} events.`)
-  }
+  if (listed && listed.number > end.number) return problemOf(run, end.number + 1, 'missing', `it is missing. The signed list ${listed.list} names ${listed.number} events.`)
   return end.highest > end.number ? problemOf(run, end.number + 1, 'added', 'it was added, and the run does not know it.') : null
+}
+
+/** What a run still says of its deleted record: the last event, which has to be the one on the newest list. */
+function checkDeletedEnd(run: { areaId: string; runId: string }, end: RunRecordEnd, listed: Awaited<ReturnType<typeof lastListOfRun>>): RecordProblem | null {
+  if (end.highest > 0) return problemOf(run, end.highest, 'added', 'it was added after the record was deleted.')
+  if (listed?.number !== end.number || listed.digest !== end.digest) return problemOf(run, end.number, 'not_as_listed', 'the record was deleted, and the newest signed list names another last event.')
+  return null
 }
 
 const listProblem = (areaId: string, number: number, code: RecordProblemCode, text: string): RecordProblem => ({ code, areaId, runId: null, number, message: `Area ${areaId}, signed list ${number}: ${text}` })
@@ -83,6 +104,8 @@ async function checkList({ store, verifier, copies }: CheckOptions, areaId: stri
 
 export interface AreaCheck {
   runs: number
+  /** Those of them whose records were deleted after their time. */
+  deletedRuns: number
   events: number
   areaEvents: number
   lists: number
@@ -98,7 +121,7 @@ const RUNS_AT_ONCE = 4
 /** Checks everything that an area has: its lists, its own record, and the record of every run. */
 export async function verifyArea(options: CheckOptions, areaId: string, { most = 100 }: { most?: number } = {}): Promise<AreaCheck> {
   const { store } = options
-  const result: AreaCheck = { runs: 0, events: 0, areaEvents: 0, lists: 0, notListed: 0, problems: [] }
+  const result: AreaCheck = { runs: 0, deletedRuns: 0, events: 0, areaEvents: 0, lists: 0, notListed: 0, problems: [] }
   const note = (problem: RecordProblem | null): void => {
     if (problem && result.problems.length < most) result.problems.push(problem)
   }
@@ -136,21 +159,29 @@ export async function verifyArea(options: CheckOptions, areaId: string, { most =
     note({ code: 'run_missing', areaId, runId: lost.runId, number: null, message: `Run ${lost.runId}: it is on a signed list with ${lost.number} events, and it is not in the area any more.` })
   }
 
+  const deletions = new Set<number>()
   let after = ''
   for (;;) {
     const ends = await store.inArea(areaId, (tx) => listRunRecordEnds(tx, { after }), 'record.check')
     const last = ends.at(-1)
-    if (!last) return result
+    if (!last) break
     after = last.runId
     for (let i = 0; i < ends.length; i += RUNS_AT_ONCE) {
       const checks = ends.slice(i, i + RUNS_AT_ONCE).map(async (end) => {
         const listed = await store.inArea(areaId, (tx) => lastListOfRun(tx, end.runId), 'record.check')
+        const { problem, deletedBy } = await checkRun(store, areaId, end, listed)
         result.runs++
-        result.events += end.number
+        if (deletedBy === null) result.events += end.number
+        else {
+          result.deletedRuns++
+          deletions.add(deletedBy)
+        }
         result.notListed += Math.max(0, end.number - (listed?.number ?? 0))
-        return checkRun(store, areaId, end, listed)
+        return problem
       })
       for (const problem of await Promise.all(checks)) note(problem)
     }
   }
+  for (const number of deletions) note(await checkDeletion(store, areaId, number))
+  return result
 }

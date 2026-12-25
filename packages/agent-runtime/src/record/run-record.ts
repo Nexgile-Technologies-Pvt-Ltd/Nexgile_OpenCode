@@ -51,7 +51,7 @@ export class StoredRunRecord implements RunRecord {
     const prepared = await this.prepare(input)
     const { row, caseKey } = await this.options.store.inArea(
       input.scope.areaId,
-      async (tx) => ({ row: await this.add(tx, prepared), caseKey: await this.readCaseKey(tx, input.scope) }),
+      async (tx) => ({ row: await this.add(tx, prepared), caseKey: await readCaseKey(this.options.keys, tx, input.scope) }),
       'record.append',
     )
     const { areaId, runId, caseId } = input.scope
@@ -108,7 +108,7 @@ export class StoredRunRecord implements RunRecord {
       async (tx) => {
         const run = await getRun(tx, runId)
         if (!run) return null
-        return { caseId: run.caseId, rows: await listRunEvents(tx, runId, { after, limit }), caseKey: await this.readCaseKey(tx, { areaId, caseId: run.caseId }) }
+        return { caseId: run.caseId, rows: await listRunEvents(tx, runId, { after, limit }), caseKey: await readCaseKey(this.options.keys, tx, { areaId, caseId: run.caseId }) }
       },
       'record.read',
     )
@@ -134,7 +134,7 @@ export class StoredRunRecord implements RunRecord {
     const key = personal.length > 0 ? await caseKey() : null
     return {
       input: { ...input, event },
-      details: await store.keep(scope.areaId, `runs/${scope.runId}`, details),
+      details: await store.keep(scope.areaId, `records/${scope.runId}`, details),
       detailsDigest: jsonDigest(details),
       private: key && (await closePrivate(store.objects, scope, eventKey, key, hidden)),
     }
@@ -151,11 +151,12 @@ export class StoredRunRecord implements RunRecord {
       if (await setCaseKey(tx, scope.caseId, wrapCaseKey(this.options.keys, scope, made))) return made
     }
   }
+}
 
-  private async readCaseKey(tx: AreaTx, scope: Pick<RunScope, 'areaId' | 'caseId'>): Promise<Uint8Array | null> {
-    const state = await getCaseKey(tx, scope.caseId)
-    return state?.kind === 'kept' ? unwrapCaseKey(this.options.keys, scope, state.key) : null
-  }
+/** The key of a case that was made before. Null: there is none, or it was destroyed. */
+export async function readCaseKey(keys: RuntimeKeys, tx: AreaTx, scope: Pick<RunScope, 'areaId' | 'caseId'>): Promise<Uint8Array | null> {
+  const state = await getCaseKey(tx, scope.caseId)
+  return state?.kind === 'kept' ? unwrapCaseKey(keys, scope, state.key) : null
 }
 
 /** A row as the event that it was. Without the key of the case, its personal fields are empty and it says so. */

@@ -65,14 +65,14 @@ async function rewrite(scope: RunScope, number: number, change: (row: RunEventRo
 describe('the check', () => {
   test('passes for a record that nobody touched, before and after a list, and says how much no list covers', async () => {
     const scope = await runWithEvents()
-    expect(await verifyRecord(options, scope)).toEqual({ events: 6, notListed: 6, problem: null })
+    expect(await verifyRecord(options, scope)).toEqual({ events: 6, notListed: 6, isDeleted: false, problem: null })
     expect(await sign()).toEqual({ lists: [1], problems: [] })
-    expect(await verifyRecord(options, scope)).toEqual({ events: 6, notListed: 0, problem: null })
+    expect(await verifyRecord(options, scope)).toEqual({ events: 6, notListed: 0, isDeleted: false, problem: null })
     await w.record.append(step(scope, 'more'))
-    expect(await verifyRecord(options, scope)).toEqual({ events: 7, notListed: 1, problem: null })
+    expect(await verifyRecord(options, scope)).toEqual({ events: 7, notListed: 1, isDeleted: false, problem: null })
     await w.newRun()
     await w.t.store.inArea('finance', (tx) => addAreaEvent(tx, w.clock, { type: 'stop.set', v: 1, actor: { kind: 'person', id: 'p' }, details: { apiKey: 'abc', reason: 'x' } }))
-    expect(await verifyArea(options, 'finance')).toEqual({ runs: 2, events: 7, areaEvents: 1, lists: 1, notListed: 1, problems: [] })
+    expect(await verifyArea(options, 'finance')).toEqual({ runs: 2, deletedRuns: 0, events: 7, areaEvents: 1, lists: 1, notListed: 1, problems: [] })
     expect((await w.sql`select details from area_events`)[0].details).toEqual({ apiKey: '[REDACTED]', reason: 'x' })
   })
 

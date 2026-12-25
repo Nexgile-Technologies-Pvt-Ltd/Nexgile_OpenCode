@@ -141,6 +141,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   moveSchedule: { call: (tx) => store.moveSchedule(tx, 'daily', { lastAt: at, nextAt: null }), answer: false },
   keepTriggerEvent: { call: (tx) => store.keepTriggerEvent(tx, { id: 'new', triggerId: 'form', key: 'k', body: { inline: 1 }, at }), answer: 'refused' },
   takeTriggerEvent: { call: (tx) => store.takeTriggerEvent(tx), answer: null },
+  listTriggerEventsOf: { call: (tx, ids) => store.listTriggerEventsOf(tx, ids.runId), answer: [] },
   endTriggerEvent: { call: (tx) => store.endTriggerEvent(tx, 'event-of-sales', { state: 'refused', error: { code: 'x', message: 'y' }, at }), answer: false },
   deleteOldTriggerEvents: { call: (tx) => store.deleteOldTriggerEvents(tx, new Date('2030-01-01')), answer: 0 },
   // people.ts
@@ -194,6 +195,16 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   listRunsOfList: { call: (tx) => store.listRunsOfList(tx, 1), answer: [] },
   lastListOfRun: { call: (tx, ids) => store.lastListOfRun(tx, ids.runId), answer: null },
   listLostRuns: { call: (tx) => store.listLostRuns(tx), answer: [] },
+  // record-deletion.ts
+  takeOldRuns: { call: (tx) => store.takeOldRuns(tx, new Date('2030-01-01')), answer: [] },
+  // the area has no time for its records; and the run is not in it
+  deleteRunRecords: { call: (tx, ids) => store.deleteRunRecords(tx, [ids.runId]), answer: 'refused' },
+  markRecordsDeleted: { call: (tx, ids) => store.markRecordsDeleted(tx, [ids.runId], 1), answer: undefined },
+  listRunsDeletedBy: { call: (tx) => store.listRunsDeletedBy(tx, 7), answer: [] },
+  forgetCase: { call: (tx, ids) => store.forgetCase(tx, ids.caseId), answer: null },
+  deleteOldCaseKeys: { call: (tx) => store.deleteOldCaseKeys(tx, new Date('2030-01-01')), answer: undefined },
+  listCleanUps: { call: (tx) => store.listCleanUps(tx), answer: [] },
+  endCleanUp: { call: (tx, ids) => store.endCleanUp(tx, ids.runId, 'record'), answer: false },
   // releases.ts
   addRelease: {
     // the same version may be installed in both, with another digest too
@@ -297,6 +308,10 @@ beforeAll(async () => {
     await store.addAccessKey(tx, { id: 'key-of-sales', name: 'n', hash: 'hash', start: 'nxa_', role: 'operator', by: 'p', at, endsAt: new Date('2027-01-01') })
     return (await store.getRun(tx, runId))!.caseId
   })
+  // one whose record is gone, and what is left of it still has to go
+  const goneId = await addTestRun(t.store, 'sales', { releaseId, at })
+  await owner`update runs set record_deleted_by = 7, cleanup_due = 'values', state = 'done', ended_at = ${at} where id = ${goneId}`
+  await owner`update trigger_events set run_id = ${runId} where id = 'event-of-sales'`
   ids = { releaseId, otherReleaseId, runId, caseId, attemptId: 'attempt', troubleId }
 })
 afterAll(async () => {
@@ -346,6 +361,9 @@ describe('no function reaches a row of another area', () => {
       expect((await store.getRelease(tx, ids.releaseId))?.id).toBe(ids.releaseId)
       expect(await store.listSteps(tx, ids.runId)).toHaveLength(1)
       expect(await store.listReleases(tx)).toHaveLength(2)
+      expect(await store.listRunsDeletedBy(tx, 7)).toHaveLength(1)
+      expect(await store.listCleanUps(tx)).toHaveLength(1)
+      expect(await store.listTriggerEventsOf(tx, ids.runId)).toEqual(['event-of-sales'])
       expect((await store.findAttempt(tx, 'book-refund', 'key of sales'))?.id).toBe(ids.attemptId)
       expect(await store.listAttempts(tx, { list: 'loud' })).toHaveLength(1)
       expect((await store.getCounter(tx, 'counter of sales'))?.reserved).toBe('5')
@@ -377,7 +395,7 @@ describe('no function reaches a row of another area', () => {
     expect(await count(null)).toEqual({ runs: 0, areas: 0 })
     expect(await count('')).toEqual({ runs: 0, areas: 0 })
     expect(await count('finance')).toEqual({ runs: 0, areas: 1 })
-    expect(await count('sales')).toEqual({ runs: 1, areas: 1 })
+    expect(await count('sales')).toEqual({ runs: 2, areas: 1 })
     // writing into another area
     const insert = owner.begin(async (tx) => {
       await tx`select set_config('role', ${store.PROGRAM_ROLE}, true), set_config('agent_runtime.area_id', 'finance', true)`

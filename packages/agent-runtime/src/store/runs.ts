@@ -23,6 +23,10 @@ export interface CaseKey {
  */
 export async function takeCase(tx: AreaTx, input: CaseKey & { caseId: string; runId: string; until: Date; at: Date }): Promise<{ caseId: string; runId: string; isTaken: boolean }> {
   const sql = sqlOf(tx)
+  // a case whose data was deleted gets no new run: nothing personal could be kept for it
+  await sql`
+    update cases set key = 'deleted ' || id
+    where area_id = ${tx.area} and package = ${input.package} and workflow = ${input.workflow} and key = ${input.key} and key_until <= ${input.at} and data_key_destroyed_at is not null`
   const taken = one(
     await sql<{ id: string; run_id: string }>`
       insert into cases (area_id, id, package, workflow, key, run_id, key_until, created_at)

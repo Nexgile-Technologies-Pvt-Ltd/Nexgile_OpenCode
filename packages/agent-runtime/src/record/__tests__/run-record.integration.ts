@@ -17,7 +17,7 @@ afterAll(() => w?.drop())
 const all = (scope: RunScope): Promise<KeptEvent[]> => w.record.read({ areaId: scope.areaId, runId: scope.runId, after: 0, limit: 1000 })
 /** Everything that the tables of the database hold about a run, as text. */
 const rowsOf = async (scope: RunScope): Promise<string> => JSON.stringify(await w.sql`select e::text, encode(e.private, 'escape') as private from run_events e where run_id = ${scope.runId}`)
-const objectsOf = (scope: RunScope): Promise<string[]> => readdir(join(w.t.folder, scope.areaId, 'runs', scope.runId)).catch(() => [])
+const objectsOf = (scope: RunScope, folder: 'runs' | 'records' = 'runs'): Promise<string[]> => readdir(join(w.t.folder, scope.areaId, folder, scope.runId)).catch(() => [])
 
 describe('an event', () => {
   test('comes back as it was written, with its number and the digest of the one before it', async () => {
@@ -182,12 +182,14 @@ describe('what is large, personal or secret', () => {
     expect(all(scope)).rejects.toThrow('no bytes for its personal data')
   })
 
-  test('details over 64 KB that are not personal go there too', async () => {
+  test('details over 64 KB that are not personal go into a folder of their own', async () => {
     const scope = await w.newRun()
     const observationIds = Array.from({ length: 5000 }, (_, i) => `observation-${i}-of-the-run`)
     await w.record.append({ ...finished(scope, 'read', null), event: { type: 'step.finished', v: 1, step: 'read', result: 'done', output: null, problem: null, observationIds } })
     expect((await all(scope))[0]!.event).toMatchObject({ observationIds })
-    expect(await objectsOf(scope)).toHaveLength(1)
+    // apart from the personal data, because they stay when that is deleted
+    expect(await objectsOf(scope, 'records')).toHaveLength(1)
+    expect(await objectsOf(scope)).toEqual([])
   })
 
   test('personal data is in no row that can be read, and a secret is not kept at all', async () => {

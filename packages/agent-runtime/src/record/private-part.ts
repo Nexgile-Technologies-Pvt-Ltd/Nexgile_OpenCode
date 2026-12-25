@@ -18,7 +18,7 @@ type Place = Pick<RunScope, 'areaId' | 'runId'>
 
 /** Bytes that were copied into another event, run or area do not open there. */
 const placeOf = ({ areaId, runId }: Place, eventKey: string): string => `run-event ${canonicalJson([areaId, runId, eventKey])}`
-/** In the folder of the run, so that they are deleted together. */
+/** With the values of the run and not with its record, so that they go when the case is forgotten. */
 const objectOf = ({ areaId, runId }: Place, digest: string): string => `${areaId}/runs/${runId}/private-${digest}`
 
 export async function closePrivate(objects: ObjectStore, place: Place, eventKey: string, caseKey: Uint8Array, fields: JsonObject): Promise<Uint8Array> {

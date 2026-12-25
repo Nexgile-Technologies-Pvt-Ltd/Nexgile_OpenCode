@@ -11,6 +11,8 @@ export interface RunRecordEnd {
   highest: number
   /** How many of the events are on a signed list. */
   listed: number
+  /** The record was deleted after its time: the number of the event of the area that says so. */
+  deletedBy: number | null
 }
 
 /** The ends of the records of all runs of the area, or of those with events that are on no list yet, by their ids. */
@@ -18,10 +20,10 @@ export async function listRunRecordEnds(tx: AreaTx, page: { after?: string; limi
   // one statement: the run and its events are seen at the same moment
   return all(
     await sqlOf(tx)<RunRecordEnd>`
-      select r.id as "runId", r.case_id as "caseId", r.event_count as number, r.event_digest as digest, r.listed_count as listed,
+      select r.id as "runId", r.case_id as "caseId", r.event_count as number, r.event_digest as digest, r.listed_count as listed, r.record_deleted_by as "deletedBy",
         coalesce((select max(e.number) from run_events e where e.area_id = r.area_id and e.run_id = r.id), 0) as highest
       from runs r where r.area_id = ${tx.area} and r.id > ${page.after ?? ''} and (${page.runId ?? null}::text is null or r.id = ${page.runId ?? null})
-        and (not ${page.onlyUnlisted ?? false}::boolean or r.event_count > r.listed_count)
+        and (not ${page.onlyUnlisted ?? false}::boolean or (r.event_count > r.listed_count and r.record_deleted_by is null))
       order by r.id limit ${pageSize(page.limit, 5000, 500)}`,
   )
 }
