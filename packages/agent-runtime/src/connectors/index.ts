@@ -3,13 +3,18 @@
  * this folder: nothing else calls a business system.
  */
 import type { ToolConnector } from '../contracts/index.ts'
-import { getConnection, type ConnectionRow, type Store } from '../store/index.ts'
+import { confirmedToolDigests, getConnection, type ConnectionRow, type Store } from '../store/index.ts'
+import { createMcpConnector, type McpConnector, type McpConnectorOptions } from './mcp/index.ts'
 import { createSqlConnector, type SqlConnector } from './sql/index.ts'
 
 export interface ConnectorsParts {
   store: Store
   /** The value of a secret of the area, for the one connector that needs it now. Rejects when it cannot be read. */
   secretOf(areaId: string, name: string): Promise<string>
+  /** A call has met another tool than the approved one: `ToolWatch.sawAtCall`. */
+  toolChanged?: McpConnectorOptions['changed']
+  /** `Network.fetch` of the program. */
+  fetch?: McpConnectorOptions['fetch']
   /** The connectors of the other kinds of connections, such as `openapi`. */
   others?: Partial<Record<string, ToolConnector>>
 }
@@ -19,12 +24,14 @@ export interface Connectors {
   of(areaId: string, connection: string): Promise<ToolConnector | null>
   /** For an administrator: what the account of a database may do. */
   inspectDatabase: SqlConnector['inspect']
+  /** For the watch: all tools that a server offers now. */
+  lookAtTools: McpConnector['look']
   /** Reads that run end first. */
-  close(): void
+  close(): Promise<void>
 }
 
 /** The connection, its settings and its secret are read again for each call: a change works at once, without a restart. */
-export function connectorsOf({ store, secretOf, others = {} }: ConnectorsParts): Connectors {
+export function connectorsOf({ store, secretOf, toolChanged, fetch, others = {} }: ConnectorsParts): Connectors {
   const rowOf = (areaId: string, name: string): Promise<ConnectionRow | null> => store.inArea(areaId, (tx) => getConnection(tx, name), 'connectors.connection')
   const sql = createSqlConnector({
     async connectionOf(areaId, name) {
@@ -33,13 +40,29 @@ export function connectorsOf({ store, secretOf, others = {} }: ConnectorsParts):
       return { settings: row.settings, password: await secretOf(areaId, row.secret) }
     },
   })
-  const byKind = new Map<string, ToolConnector>([...Object.entries(others).flatMap(([kind, connector]) => (connector ? [[kind, connector] as const] : [])), ['sql', sql]])
+  const mcp = createMcpConnector({
+    async connectionOf(areaId, name, forPerson) {
+      const row = await rowOf(areaId, name)
+      if (row?.kind !== 'mcp') return null
+      // the access of a person comes with GTW-7; the account of the connection never stands in for it
+      if (forPerson !== null) throw new Error('No access of a person can be read yet.')
+      return { settings: row.settings, secret: row.secret === null ? null : await secretOf(areaId, row.secret) }
+    },
+    confirmed: ({ areaId, connection, tool, digest }) => store.inArea(areaId, (tx) => confirmedToolDigests(tx, { connection, tool, pinnedDigest: digest }), 'connectors.confirmed_tools'),
+    changed: toolChanged,
+    fetch,
+  })
+  const byKind = new Map<string, ToolConnector>([...Object.entries(others).flatMap(([kind, connector]) => (connector ? [[kind, connector] as const] : [])), ['sql', sql], ['mcp', mcp]])
   return {
     async of(areaId, connection) {
       const row = await rowOf(areaId, connection)
       return (row && byKind.get(row.kind)) ?? null
     },
     inspectDatabase: sql.inspect,
-    close: () => sql.close(),
+    lookAtTools: mcp.look,
+    async close() {
+      sql.close()
+      await mcp.close()
+    },
   }
 }

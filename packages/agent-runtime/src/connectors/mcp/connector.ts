@@ -31,6 +31,10 @@ export interface McpConnectorOptions {
    * asked at each call, so a changed secret or address works at once.
    */
   connectionOf(areaId: string, connection: string, forPerson: string | null): Promise<McpConnection | null>
+  /** The digests that owners have confirmed in place of a pinned one (`confirmedToolDigests` of the store). */
+  confirmed?(about: { areaId: string; connection: string; tool: string; digest: string }): Promise<readonly string[]>
+  /** A tool is not the approved one: what the server offers under its name now (`ToolWatch.sawAtCall`). The call is refused, whatever becomes of this. */
+  changed?(about: { areaId: string; connection: string; tool: string; seen: ReadTool[] }): Promise<void>
   /** `Network.fetch` of the program: with its proxy and the company's certificates. */
   fetch?: Fetch
   now?: () => Date
@@ -75,11 +79,11 @@ interface Server {
   seen: Map<string, { tool: ReadTool; at: number }>
 }
 
-export function createMcpConnector({ connectionOf, fetch = globalThis.fetch, now = () => new Date() }: McpConnectorOptions): McpConnector {
+export function createMcpConnector({ connectionOf, confirmed, changed, fetch = globalThis.fetch, now = () => new Date() }: McpConnectorOptions): McpConnector {
   const servers = new Map<string, Server>()
 
   async function serverOf(areaId: string, name: string, forPerson: string | null): Promise<Server> {
-    const connection = await connectionOf(areaId, name, forPerson)
+    const connection = await readable(name, connectionOf(areaId, name, forPerson))
     if (!connection) throw new CallFailure('not_sent', 'no_connection', `The area has no connection "${name}".`)
     const problem = mcpSettingsProblem(connection.settings)
     if (problem !== null) throw new CallFailure('not_sent', 'bad_connection', `The settings of the connection "${name}" are not right. ${problem}`)
@@ -109,18 +113,20 @@ export function createMcpConnector({ connectionOf, fetch = globalThis.fetch, now
   }
 
   /** The tool as it was approved, or a refusal. */
-  async function approved({ client, seen, system }: Server, { tool: name, digest }: Operation, signal: AbortSignal, { isNew }: { isNew: boolean }): Promise<ReadTool> {
-    const last = seen.get(name)
-    if (!isNew && last && last.tool.digest === digest && performance.now() - last.at < LOOK_HOLDS_MS) return last.tool
-    seen.delete(name)
+  async function approved({ client, seen, system }: Server, { areaId, connection }: Pick<ToolCall, 'areaId' | 'connection'>, { tool: name, digest }: Operation, signal: AbortSignal, { isNew }: { isNew: boolean }): Promise<ReadTool> {
+    // another package can pin another version of the same tool
+    const key = JSON.stringify([name, digest])
+    const last = seen.get(key)
+    if (!isNew && last && performance.now() - last.at < LOOK_HOLDS_MS) return last.tool
+    seen.delete(key)
     const at = performance.now()
     const found = (await client.list(signal, { until: name })).filter(({ definition }) => definition.name === name)
-    const [tool] = found
-    if (!tool) throw new CallFailure('refused', 'no_tool', `The server does not offer the tool "${name}" any more.`)
-    if (found.some((other) => other.digest !== tool.digest)) throw new CallFailure('refused', 'tool_twice', `The server offers two different tools with the name "${name}", so it is not clear which one would be called.`)
-    if (tool.digest !== digest) throw new CallFailure('refused', 'tool_changed', `The tool "${name}" is not the one that was approved: ${system} has changed its description or what it takes and gives. Its owner has to confirm the new one.`)
-    if (tool.problem !== null) throw new CallFailure('refused', 'tool_unusable', `The tool "${name}" cannot be used. ${tool.problem}`)
-    seen.set(name, { tool, at })
+    const { tool, refusal } = await chosen(found, name, digest, system, async () => (confirmed ? readable(connection, confirmed({ areaId, connection, tool: name, digest })) : []))
+    if (refusal) {
+      await changed?.({ areaId, connection, tool: name, seen: found }).catch(() => {})
+      throw refusal
+    }
+    seen.set(key, { tool, at })
     return tool
   }
 
@@ -141,7 +147,7 @@ export function createMcpConnector({ connectionOf, fetch = globalThis.fetch, now
       for (let attempt = 1; ; attempt++) {
         const at = now()
         try {
-          const tool = await approved(server, operation, signal, { isNew: way === 'write' || attempt > 1 })
+          const tool = await approved(server, call, operation, signal, { isNew: way === 'write' || attempt > 1 })
           const result = await server.client.call(tool, input, { signal, extra: headers, hasLeft: () => { hasLeft = true } })
           if (result.isError === true) throw new CallFailure('unusable', 'tool_error', `The tool "${operation.tool}" answered that it could not do this.`)
           const { value, notes } = valueOf(result)
@@ -192,6 +198,27 @@ export function createMcpConnector({ connectionOf, fetch = globalThis.fetch, now
       await Promise.all(open.map(({ client }) => client.end()))
     },
   }
+}
+
+/** What the Runtime knows about a connection. Why it cannot be read stays out of the message: that can name where a secret is. */
+async function readable<T>(connection: string, asked: Promise<T>): Promise<T> {
+  try {
+    return await asked
+  } catch {
+    throw new CallFailure('not_sent', 'no_settings', `The settings or the secret of the connection "${connection}" cannot be read at the moment.`)
+  }
+}
+
+/** The one of these tools that may be called, or why none of them may. */
+async function chosen(found: readonly ReadTool[], name: string, digest: string, system: string, confirmed: () => Promise<readonly string[]>): Promise<{ tool: ReadTool; refusal: null } | { tool: null; refusal: CallFailure }> {
+  const refused = (code: string, message: string) => ({ tool: null, refusal: new CallFailure('refused', code, message) })
+  const [tool] = found
+  if (!tool) return refused('no_tool', `The server does not offer the tool "${name}" any more.`)
+  if (found.some((other) => other.digest !== tool.digest)) return refused('tool_twice', `The server offers two different tools with the name "${name}", so it is not clear which one would be called.`)
+  const isApproved = tool.digest === digest || (tool.digest !== null && (await confirmed()).includes(tool.digest))
+  if (!isApproved) return refused('tool_changed', `The tool "${name}" is not the one that was approved: ${system} has changed its description or what it takes and gives. Its owner has to confirm the new one.`)
+  if (tool.problem !== null) return refused('tool_unusable', `The tool "${name}" cannot be used. ${tool.problem}`)
+  return { tool, refusal: null }
 }
 
 /** The input with the key at the place that the package names. */

@@ -1,18 +1,21 @@
 /** Which connector belongs to a connection of an area, with the Runtime's own tables and a real database of a company. */
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import type { ToolCall, ToolConnector } from '../../contracts/index.ts'
-import { deleteConnection, putConnection, putSecret, type AreaTx } from '../../store/index.ts'
+import { confirmToolChange, deleteConnection, putConnection, putSecret, putToolChange, type AreaTx } from '../../store/index.ts'
 import { createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { MemoryConnector } from '../../testing/index.ts'
 import { connectorsOf, type Connectors } from '../index.ts'
+import { GET, digestOf, openWorld, TOKEN, type World } from '../mcp/__tests__/world.ts'
 import { BY_ID, SECRET, callOf, openShop, type Shop } from '../sql/__tests__/world.ts'
 
 const at = new Date('2026-12-04T10:00:00Z')
-const env: Record<string, string> = { WAREHOUSE: SECRET }
+const env: Record<string, string> = { WAREHOUSE: SECRET, TOOLS: TOKEN }
 let runtime: TestStore
 let shop: Shop
 let connectors: Connectors
+let tools: World
 let crm: ToolConnector
+const met: string[] = []
 
 const inSales = <T>(work: (tx: AreaTx) => Promise<T>) => runtime.store.inArea('sales', work)
 const read = async (connection: string, more: Partial<ToolCall> = {}) => {
@@ -24,12 +27,13 @@ const read = async (connection: string, more: Partial<ToolCall> = {}) => {
 }
 
 beforeAll(async () => {
-  ;[runtime, shop] = await Promise.all([createTestStore(), openShop()])
+  ;[runtime, shop, tools] = await Promise.all([createTestStore(), openShop(), openWorld()])
   crm = new MemoryConnector()
   connectors = connectorsOf({
     store: runtime.store,
     // GTW-7 brings the real sources; here a secret of the kind "environment"
     secretOf: (areaId, name) => (areaId === 'sales' && env[name.toUpperCase()] !== undefined ? Promise.resolve(env[name.toUpperCase()]!) : Promise.reject(new Error('no such secret'))),
+    toolChanged: async ({ areaId, connection, tool }) => void met.push(`${areaId} ${connection} ${tool}`),
     others: { openapi: crm },
   })
   await inSales(async (tx) => {
@@ -37,12 +41,14 @@ beforeAll(async () => {
     await putConnection(tx, { name: 'warehouse', kind: 'sql', settings: { ...shop.settings }, secret: 'warehouse', by: 'olivia', at })
     await putConnection(tx, { name: 'crm', kind: 'openapi', settings: {}, by: 'olivia', at })
     await putConnection(tx, { name: 'files', kind: 'sharepoint', settings: {}, by: 'olivia', at })
+    await putSecret(tx, { name: 'tools', source: 'environment', reference: 'TOOLS', by: 'olivia', at })
+    await putConnection(tx, { name: 'tools', kind: 'mcp', settings: tools.connection.settings as never, secret: 'tools', by: 'olivia', at })
     await putConnection(tx, { name: 'no-secret', kind: 'sql', settings: { ...shop.settings }, by: 'olivia', at })
   })
 }, 60_000)
 afterAll(async () => {
-  connectors?.close()
-  await shop?.close()
+  await connectors?.close()
+  await Promise.all([shop?.close(), tools?.close()])
   await runtime?.drop()
 })
 
@@ -76,4 +82,33 @@ test('a secret that cannot be read, changed settings and a deleted connection ho
   expect(await read('warehouse')).toEqual([{ id: 'r-1' }])
   await inSales((tx) => deleteConnection(tx, 'warehouse'))
   expect(await read('warehouse')).toBe('nobody')
+})
+
+test('a connection of the kind mcp calls the approved tool, and one that its owner has confirmed', async () => {
+  const call = async (more: Partial<ToolCall> = {}) => {
+    const outcome = await (await connectors.of('sales', 'tools'))!.read({ ...(await tools.call(GET, { id: 'r-1' })), areaId: 'sales', ...more })
+    return outcome.kind === 'done' ? outcome.output : `${outcome.kind} ${outcome.code}`
+  }
+  const record = { id: 'r-1', name: 'Ada ✓ 你好' }
+  expect(await call()).toEqual(record)
+  expect(await connectors.lookAtTools('sales', 'tools')).toMatchObject({ ok: true, tools: [{ definition: { name: 'get_record' } }, { definition: { name: 'add_record' } }] })
+  expect(met).toEqual([])
+
+  const other = { ...GET, description: 'Gives one record, or two.' }
+  const pinned = { operation: { tool: GET.name, digest: await digestOf(other) } }
+  expect(await call(pinned)).toBe('refused tool_changed')
+  expect(met).toEqual(['sales tools get_record'])
+  const change = { package: 'refunds', entry: 'read/record', connection: 'tools', tool: GET.name, pinnedDigest: await digestOf(other), owner: 'finance-head', seenAt: at }
+  await inSales(async (tx) => {
+    await putToolChange(tx, { ...change, kind: 'changed', seenDigest: await digestOf(GET) })
+    await confirmToolChange(tx, { package: 'refunds', entry: 'read/record', seenDigest: await digestOf(GET), by: 'fred', at })
+  })
+  expect(await call(pinned)).toEqual(record)
+
+  // the account of the connection never stands in for a person
+  expect(await call({ forPerson: 'ada' })).toBe('not_sent no_settings')
+  delete env.TOOLS
+  expect(await call()).toBe('not_sent no_settings')
+  expect(await connectors.lookAtTools('sales', 'tools')).toMatchObject({ ok: false, code: 'no_settings' })
+  expect(await connectors.lookAtTools('finance', 'tools')).toMatchObject({ ok: false, code: 'no_connection' })
 })

@@ -150,6 +150,16 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   setEntryState: { call: (tx) => store.setEntryState(tx, { package: 'refunds', entry: 'invoice', digest: 'd2', state: 'outdated', at }), answer: true },
   touchEntries: { call: (tx) => store.touchEntries(tx, 'refunds', ['invoice'], new Date('2030-01-01')), answer: undefined },
   listEntryStates: { call: (tx) => store.listEntryStates(tx, 'refunds'), answer: [] },
+  // tools.ts: the same tool is another one in another area
+  putToolVersion: { call: (tx) => store.putToolVersion(tx, { connection: 'service-desk', tool: 'pay', digest: TOOL.new, definition: { name: 'pay' }, at: new Date('2030-01-01') }), answer: undefined },
+  putToolChange: { call: (tx) => store.putToolChange(tx, toolChange('invoice', 'gone')), answer: true },
+  endToolChange: { call: (tx) => store.endToolChange(tx, { package: 'refunds', entry: 'invoice' }), answer: false },
+  confirmToolChange: { call: (tx) => store.confirmToolChange(tx, { package: 'refunds', entry: 'invoice', seenDigest: TOOL.new, by: 'p', at }), answer: null },
+  listOpenToolChanges: { call: (tx) => store.listOpenToolChanges(tx), answer: [] },
+  confirmedToolDigests: { call: (tx) => store.confirmedToolDigests(tx, { connection: 'service-desk', tool: 'pay', pinnedDigest: TOOL.pinned }), answer: [] },
+  listConfirmedTools: { call: (tx) => store.listConfirmedTools(tx, 'service-desk'), answer: [] },
+  claimToolLook: { call: (tx) => store.claimToolLook(tx, 'service-desk', new Date('2030-01-01'), at), answer: true },
+  endToolLook: { call: (tx) => store.endToolLook(tx, 'service-desk', { ok: false, at }), answer: 1 },
   // stops.ts
   addStop: { call: (tx, ids) => store.addStop(tx, { id: 'mine', covers: 'run', target: ids.runId, form: 'end', reason: 'r', by: 'p', at }), answer: undefined },
   listOpenStops: { call: (tx) => store.listOpenStops(tx), answer: [] },
@@ -281,6 +291,8 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   activateRelease: { call: (tx, ids) => store.activateRelease(tx, { releaseId: ids.otherReleaseId, instead: ids.releaseId, by: 'p', reason: 'r', at }), answer: { isActive: false, activeReleaseId: null } },
 }
 
+const TOOL = { pinned: `sha256:${'1'.repeat(64)}`, new: `sha256:${'2'.repeat(64)}` }
+const toolChange = (entry: string, kind: 'changed' | 'gone') => ({ package: 'refunds', entry, pinnedDigest: TOOL.pinned, seenDigest: kind === 'gone' ? null : TOOL.new, kind, connection: 'service-desk', tool: 'pay', owner: 'operator', seenAt: at })
 const listWith = (runCount: number): store.RecordListRow => ({ number: 1, at, runCount, areaEventNumber: 0, areaEventDigest: null, previousDigest: null, digest: 'd'.repeat(64), keyId: 'k', signature: new Uint8Array(64) })
 const attemptIn = (runId: string, id: string): store.NewAttempt => ({ id, runId, caseId: 'c', releaseDigest: 'x', requestKey: 'refund/1', action: 'book-refund', key: 'key of sales', keyFields: ['1'], input: { inline: {} }, inputDigest: 'x', keyIsSent: true, at })
 
@@ -323,6 +335,11 @@ beforeAll(async () => {
     await store.hideValues(tx, { caseId: 'case-of-sales', tag: 'ccccc', values: [{ kind: 'card', digests: ['digest'], ciphertext: new Uint8Array([1]), keyId: 'k1' }], at })
     await store.putEventWait(tx, { runId, step: 'wait', event: 'paid', key: 'R-1', until: at, at })
     await store.setEntryState(tx, { package: 'refunds', entry: 'invoice', digest: 'd1', state: 'approved', at })
+    await store.putToolVersion(tx, { connection: 'service-desk', tool: 'pay', digest: TOOL.new, definition: { name: 'pay' }, at })
+    await store.putToolChange(tx, toolChange('invoice', 'changed'))
+    await store.putToolChange(tx, toolChange('refund', 'changed'))
+    await store.confirmToolChange(tx, { package: 'refunds', entry: 'refund', seenDigest: TOOL.new, by: 'p', at })
+    await store.endToolLook(tx, 'service-desk', { ok: false, at })
     await store.addStop(tx, { id: 'stop-of-sales', covers: 'tool', target: 'book-refund', form: 'pause', reason: 'r', by: 'p', at })
     await store.putTrigger(tx, { id: 'daily', package: 'refunds', workflow: 'refund', kind: 'schedule', settings: { cron: '0 6 * * *' }, secret: null, nextAt: at, at })
     await store.addRecordList(tx, listWith(2), [{ runId, number: 1, digest: 'a'.repeat(64) }, { runId: 'lost', number: 1, digest: 'b'.repeat(64) }])
@@ -383,7 +400,7 @@ describe('no function reaches a row of another area', () => {
       await t.store.inArea('finance', (tx) => call(tx, ids)).catch(() => {})
       expect(await rowsOfSales()).toEqual(before)
       await owner`update areas set event_count = 0, event_digest = null where id = 'finance'`
-      for (const table of ['event_waits', 'record_list_runs', 'record_lists', 'troubles', 'notices', 'hidden_values', 'case_signs', 'area_events', 'connections', 'secrets', 'entry_states', 'stops', 'triggers', 'area_roles', 'access_keys', 'active_releases', 'run_steps', 'runs', 'cases', 'releases']) await owner.unsafe(`delete from ${table} where area_id = 'finance'`)
+      for (const table of ['tool_changes', 'tool_looks', 'tool_versions', 'event_waits', 'record_list_runs', 'record_lists', 'troubles', 'notices', 'hidden_values', 'case_signs', 'area_events', 'connections', 'secrets', 'entry_states', 'stops', 'triggers', 'area_roles', 'access_keys', 'active_releases', 'run_steps', 'runs', 'cases', 'releases']) await owner.unsafe(`delete from ${table} where area_id = 'finance'`)
     })
   }
 

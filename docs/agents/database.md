@@ -79,6 +79,9 @@ An area is a part of the company with its own agents, people, connections and li
 | `case_signs` | The letters and the last numbers of the signs that stand in place of hidden values in a case ([content checks](content-checks.md)) | Content checks | Always, so that no value gets the sign of an older one |
 | `hidden_values` | What these signs stand for, encrypted. The key is never in this database | Content checks | Until the personal data of the case is deleted. Rows are only added and deleted |
 | `entry_states` | The state of each entry of the business map: approved, outdated | Watch, owners of entries | One row for each entry |
+| `tool_versions` | What a server said about each of its tools that a package uses, once for each digest | Watch, gateway | Always, so that the old and the new text can be compared |
+| `tool_changes` | The entries whose tool has changed, and who confirmed the new one | Watch, owners of entries | An open one until the tool is right again. A confirmed one stays |
+| `tool_looks` | When the tools of a connection were looked at, and how often in a row that failed | Watch | One row for each connection |
 | `stops` | Stop switches: what they cover, who set and who ended them. A stop of the whole Runtime has no area and is seen in all | Operators | Always |
 | `troubles` | What an operator has to repair and no run says alone, such as a model that its vendor took away: one row for each, with how often it happened | Model client | Until 90 days after an operator took note |
 | `schema_migrations`, `program_versions` | What ran, and which version brought it | Migrations | Always |
