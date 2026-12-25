@@ -161,7 +161,7 @@ describe('a run that another worker took while this one stood still', () => {
     await holder('t-taken', GONE)
     expect(await over('t-taken')).toEqual({ status: 'failed', step: 'try', message: 'Step "try" failed: not yet' })
     expect(tries('t-taken')).toBe(3)
- }, 20_000)
+  }, 20_000)
 
   test('also when it stood still after it had asked whether it holds the run', async () => {
     await engine.start({ runId: 't-late', program: 'tries@1', input: null })
@@ -179,7 +179,7 @@ describe('a run that another worker took while this one stood still', () => {
     await holder('t-late', GONE)
     expect(await over('t-late')).toMatchObject({ status: 'failed', step: 'try' })
     expect(tries('t-late')).toBe(3)
- }, 20_000)
+  }, 20_000)
 })
 
 describe('values', () => {

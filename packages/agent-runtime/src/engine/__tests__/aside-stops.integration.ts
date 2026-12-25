@@ -57,7 +57,7 @@ test(`two workers put ${RUNS} runs aside and take them up again, and one of them
   const rows = (await world.sql`select run_id, step, worker from trial_steps order by seq`) as Array<{ run_id: string; step: string; worker: string }>
   const again = [...Map.groupBy(rows, ({ run_id }) => run_id).values()].flatMap((steps) => ranAgain(steps.map(({ step }) => step)))
   console.log(`[engine] ${STOPS} stops, ${RUNS} runs that were put aside ${ROUNDS} times each: ${rows.length} steps, ${rows.length - RUNS * ROUNDS * 10} of them interrupted and done again, ${again.length} finished steps ran again; by worker ${JSON.stringify(Object.fromEntries([...Map.groupBy(rows, ({ worker }) => worker)].map(([worker, of]) => [worker, of.length])))}`)
-  console.log("ASIDE", seenAside); expect(again).toEqual([])
+  expect(again).toEqual([])
   const outputs = (await world.sql`select distinct output from agent_engine_dbos.workflow_output`) as Array<{ output: string }>
   expect(outputs.map(({ output }) => (JSON.parse(output) as { v: number }).v)).toEqual([trialResult(ROUNDS)])
   expect(await world.sql`select 1 from agent_engine.waits where outcome is null or aside`).toHaveLength(0)
