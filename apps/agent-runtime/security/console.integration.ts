@@ -31,9 +31,12 @@ afterAll(() => t?.drop())
 
 const changing = ROUTES.filter(({ method }) => method !== 'GET')
 
-/** What stands in the tables that a route can change. Two looks are the same when nobody has changed anything. */
+/**
+ * What stands in the tables that a route can change. Two looks are the same when nobody has changed anything. Left out are tables that the
+ * program writes by itself all the time; what they are made of, such as events and runs, is looked at.
+ */
 async function standing(): Promise<string> {
-  const names = (await t.owner`select table_name as name from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE' and table_name not in ('sign_ins', 'tool_looks') order by 1`) as Array<{ name: string }>
+  const names = (await t.owner`select table_name as name from information_schema.tables where table_schema = 'public' and table_type = 'BASE TABLE' and table_name not in ('sign_ins', 'tool_looks', 'studio_days', 'unsent_events') order by 1`) as Array<{ name: string }>
   const sums = await Promise.all(names.map(async ({ name }) => ((await t.owner.unsafe(`select md5(coalesce(string_agg(t::text, '|' order by t::text), '')) as sum from "${name}" t`)) as [{ sum: string }])[0].sum))
   return names.map(({ name }, at) => `${name} ${sums[at]}`).join('\n')
 }
