@@ -138,7 +138,7 @@ async function byHand(entry: MapEntry | undefined, kind: EntryKind, { state, app
   const approval = approved as MapEntry['approved']
   // an approval holds for one content. After a change by hand the file still has the old one, and that is a draft
   const holds = typeof approval === 'object' && approval !== null && approval.digest === (await entryDigest(next))
-  if (state === 'outdated') return { ...next, state, ...(holds ? { approved: approval } : {}), outdated: outdated ?? { at, by: BY_HAND, reason: 'The file says so.' } }
+  if (state === 'outdated') return { ...next, state, ...(holds ? { approved: approval } : {}), outdated: outdated ?? { at, by: BY_HAND, reason: 'Its file says that it is outdated.' } }
   return holds && state === 'approved' ? { ...next, state, approved: approval } : { ...next, state: state === 'tested' && entry?.state === 'tested' && changed?.ok && changed.entry === entry ? 'tested' : 'draft' }
 }
 

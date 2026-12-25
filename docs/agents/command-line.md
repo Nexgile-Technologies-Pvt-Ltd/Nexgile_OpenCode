@@ -33,6 +33,7 @@ nexgile-agents verify my-agent/.nexgile/my-agent-0.1.0.release.tar.gz --public-k
 | `build [folder]` | Checks the package and packs it into one archive, with the same bytes on every system. Prints the path of the archive, and the digest on the error output | `--out <file>`: a place of your choice, but not in the package itself |
 | `diff <before> [after]` | Says what the change of a package means, the riskier parts first. Each side is a folder or an archive of `build` or `sign`; without `[after]`, the current folder | `--refuse-riskier`: end with 1 when a change is riskier, or when nobody can say whether it is |
 | `map draft [folder]` | Drafts entries of the [business map](business-map.md) from a service or a database, as files of the package. See [below](#draft-the-business-map) | `--from-openapi <file>`: the description of a service<br>`--from-sql <variable>`: the variable with the address of a database<br>`--from-document <file>`: not there yet<br>`--choose <pattern>`: what to draft, once or several times; without it, the command lists what there is<br>`--connection <name>`: for a service, as in `connections.yaml`<br>`--name <name>`: what the drafts call the source<br>`--owner <owner>` and `--from-day <day>`: who is responsible for the drafts, and from which day they hold<br>`--example-values`: for a database, also read different values of columns that look like a list of choices<br>`--keep-mine`: turn down what the source says differently from you |
+| `map types [folder]` | Writes the approved entries of the business map as types for your code. See [below](#types-for-your-code) | `--typescript <file>`: where the TypeScript types go<br>`--python <file>`: where the Python classes go<br>`--drafts`: also what nobody has approved yet, with `Draft` in its name |
 | `keygen <file>` | Makes a pair of keys: the private one in `<file>`, for you alone, and the public one in `<file>.pub`. It never replaces a key | |
 | `sign [folder]` | Checks the package, signs it and packs it into one [release](release.md). Prints the path of the release | `--released-by <person>`: who releases it, needed<br>`--key-file <file>`: the private key; without it, the variable `NEXGILE_SIGNING_KEY`<br>`--report <file>`: the report of the tests<br>`--out <file>`: a place of your choice |
 | `verify <file>` | Says who has signed a release, and that nothing was changed since, or why it is refused | `--public-key <file>`: somebody whom you trust, once or several times<br>`--require-report`: refuse a release without a report of the tests |
@@ -70,6 +71,34 @@ What the command has to remember for this is in `.nexgile-map.json` beside `agen
 **The address of a database** is a secret, so the command takes only the name of the variable that holds it, and prints it nowhere. It reads PostgreSQL and SQL Server, only in transactions that change nothing, with a limit of 10 seconds for each query; use an account that can only read all the same. What is read, and how the links are found, is in [The business map](business-map.md#drafts-from-a-database). This command asks no model. For an encrypted connection to PostgreSQL, end the address with `?sslmode=require`; SQL Server is always asked for one. When the certificate comes from your company, set `NODE_EXTRA_CA_CERTS` to its PEM file.
 
 A description of a service is read from a file, never from the network: [Drafts from OpenAPI](drafts-from-openapi.md).
+
+## Types for your code
+
+```sh
+nexgile-agents map types shop --typescript src/business-map.ts --python tools/business_map.py
+```
+
+Each approved object becomes a type (`invoice` → `Invoice`), and each read, rule and action one for its input and one for its output (`get-invoice` → `GetInvoiceInput`, `GetInvoiceOutput`). The TypeScript file has also `Objects`, `Reads`, `Rules` and `Actions`, where a type is found by the id of its entry. The Python classes are of the kind `TypedDict`, which is what `json.loads` gives; they need Python 3.11 or later, and no library.
+
+```ts
+import type { Invoice } from './business-map'
+
+export const isOpen = (invoice: Invoice): boolean => invoice.status === 'open'
+```
+
+A field keeps exactly the name that it has in the map. An amount is a text (`Decimal`), because a number would lose digits, and so are a day and a moment. What stands above a type and a field in your editor comes from the map.
+
+**When an entry becomes outdated**, its source has changed, or its last day is over. After the next `map types`, every use of its type is an error, and the message names the entry:
+
+```
+src/use.ts(2,33): error TS2314: Generic type 'Invoice<THE_OBJECT_invoice_IS_OUTDATED>' requires 1 type argument(s).
+```
+
+In Python, a check of the types says that the module has no `Invoice`, and a program that imports it stops with the reason. The same happens when an entry is a draft again, was changed after somebody approved it, or is gone; the command names each type that the file had before, and why it is not there.
+
+**Names.** Two ids can lead to the same name, such as `a-1` and `a1`, or a read and an action that are both called `refund`. Then both get a longer one (`A_1_Object`, `Refund_ReadInput`), so that a name in your code never means another entry than the day before.
+
+The files belong to this command: do not edit them, and put them into Git. Run the command in your build too, and let the build fail when `git diff --exit-code` finds a change. It never writes over a file that it has not made, and a file that is right already is not touched.
 
 ## Keys
 
