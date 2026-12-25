@@ -1,6 +1,9 @@
 import { describe, expect, test } from 'bun:test'
+import { existsSync, readdirSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import { z } from 'zod'
-import { PACKAGE_LIMITS as L, PACKAGE_PARTS, PART_NAMES, emptyPackage, filePath, partOfPath, readPackageParts, type AgentPackage, type PartName } from '../index.ts'
+import { readFolder } from '../../../scripts/check-folder.ts'
+import { PACKAGE_LIMITS as L, PACKAGE_PARTS, PART_NAMES, emptyPackage, filePath, partOfPath, readPackageParts, readPart, type AgentPackage, type PartName } from '../index.ts'
 import { bookRefund, smallestAgent, smallestWorkflow } from './examples.ts'
 import { fixture, fixtureNames } from './fixtures.ts'
 
@@ -14,6 +17,16 @@ describe('the example packages', () => {
   test('each one is valid', () => {
     expect(fixtureNames.sort()).toEqual(['everything', 'refund', 'smallest'])
     for (const name of fixtureNames) expect([name, problemsOf(fixture(name))]).toEqual([name, []])
+  })
+
+  // The examples of the Runtime come with AFD-5, the templates later. Whoever adds one gets it checked here.
+  test('so is each example of the Runtime', () => {
+    const root = resolve(import.meta.dir, '../../../../agent-runtime/examples')
+    for (const name of existsSync(root) ? readdirSync(root) : []) {
+      if (!existsSync(join(root, name, 'agent-package.yaml'))) continue
+      const { value, unreadable } = readFolder(join(root, name))
+      expect([name, unreadable, problemsOf(value)]).toEqual([name, [], []])
+    }
   })
 
   test('each field of the format is used in at least one of them', () => {
@@ -62,6 +75,33 @@ describe('the example packages', () => {
     const unused = [...used].flatMap(([shape, fields]) => Object.keys(shape).filter((field) => !fields.has(field)).map((field) => `${place.get(shape)}.${field}`))
     expect(unused).toEqual([])
   })
+})
+
+// PACKAGE_LIMITS holds the maxima. Here each text and each list of every example is made too large, one at a time, so that a new field
+// without a maximum is found.
+test('every text and every list has a maximum', () => {
+  const huge = 'a'.repeat(L.skillText + 1)
+  const open: string[] = []
+  const walk = (value: unknown, path: (string | number)[], refused: (path: (string | number)[], other: unknown) => boolean) => {
+    if (typeof value === 'string' && !refused(path, huge)) open.push(path.join('.'))
+    if (Array.isArray(value) && !refused(path, Array.from({ length: L.rows * 10 + 1 }, () => value[0] ?? 'a'))) open.push(`${path.join('.')} (list)`)
+    if (typeof value === 'object' && value !== null) for (const [key, item] of Object.entries(value)) walk(item, [...path, Array.isArray(value) ? Number(key) : key], refused)
+  }
+  for (const part of PART_NAMES) {
+    const { schema, after } = PACKAGE_PARTS[part]
+    const content = fixture('everything')[part]
+    for (const value of after === undefined ? [content] : Object.values(content!)) {
+      walk(value, [], (path, other) => {
+        if (path.length === 0) return !readPart(schema, other).ok
+        const copy = structuredClone(value) as Record<string | number, unknown>
+        const inner = path.slice(0, -1).reduce<Record<string | number, unknown>>((at, key) => at[key] as Record<string | number, unknown>, copy)
+        inner[path.at(-1)!] = other
+        return !readPart(schema, copy).ok
+      })
+    }
+  }
+  // What a business system holds at the start of a test is free data: it is as large as the file may be, 200,000 values.
+  expect(open).toEqual(['start.finance.orders (list)', 'start.desk.incident (list)'])
 })
 
 describe('a package as a whole', () => {

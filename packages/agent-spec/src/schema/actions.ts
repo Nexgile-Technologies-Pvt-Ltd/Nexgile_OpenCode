@@ -116,7 +116,7 @@ export const ActionSchema = z
     limit: LimitSchema.describe('How much this action may do.'),
     approval: ApprovalSchema.describe('When a person has to say yes before it happens.'),
     depends_on: z
-      .array(z.string().regex(DEPENDS_ON_PATTERN, { error: 'Write a field of the object, "status", or a field of another one, "customer.country".' }))
+      .array(z.string().max(PACKAGE_LIMITS.value).regex(DEPENDS_ON_PATTERN, { error: 'Write a field of the object, "status", or a field of another one, "customer.country".' }))
       .min(1)
       .max(PACKAGE_LIMITS.fields)
       .describe('The fields that must be the same as when they were read. Without it, all fields of the object.')

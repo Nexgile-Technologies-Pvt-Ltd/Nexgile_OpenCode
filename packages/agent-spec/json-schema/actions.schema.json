@@ -137,6 +137,7 @@
           "type": "array",
           "items": {
             "type": "string",
+            "maxLength": 1000,
             "pattern": "^([a-z0-9][a-z0-9-]*\\.)?[A-Za-z_][A-Za-z0-9_]*$"
           },
           "description": "The fields that must be the same as when they were read. Without it, all fields of the object."
