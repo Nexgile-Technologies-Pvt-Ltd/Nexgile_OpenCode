@@ -78,6 +78,13 @@ export const TestSchema = z
     made_from: MadeFromSchema.describe('The program made this test. Without this field it is a test by hand, and nothing makes it again.').optional(),
     must: z.boolean().describe('This test has to pass in every run before a release. True when nothing is written.').optional(),
     at: MomentSchema.describe('What time it is when the test begins.').optional(),
+    person: z
+      .strictObject({
+        account: text({ max: PACKAGE_LIMITS.title, lines: 'one' }).describe('The name of their account at the business systems where each person has an account of their own.'),
+        roles: list(RoleSchema).describe('Their roles, when a policy asks for them.').optional(),
+      })
+      .describe('The person for whom the run works. Without this field, the agents work as themselves.')
+      .optional(),
     start: z.record(IdSchema, JsonSchema).describe('What each business system holds at the start, by the name of its connection.').optional(),
     input: z.record(FieldNameSchema, JsonSchema).describe('The input of what is tested.'),
     answers: list(AnswerSchema).describe('What people answer.').optional(),

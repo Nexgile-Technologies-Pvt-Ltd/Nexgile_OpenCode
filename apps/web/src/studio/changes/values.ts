@@ -319,6 +319,11 @@ export const answers: Phrase = (value, say) =>
     const said = has(answer) ? word('answer')(answer, say) : fieldList(form, say)
     return say.t(has(by) ? 'studio.changes.value.answerBy' : 'studio.changes.value.answer', { step: raw(step), answer: said, who: who(by, say) })
   }).join('; ')
+export const testPerson: Phrase = (value, say) => {
+  const { account, roles } = fieldsOf(value)
+  const named = itemsOf(roles).map((role) => who(role, say))
+  return named.length === 0 ? raw(account) : say.t('studio.changes.value.personWithRoles', { name: raw(account), roles: named.join(', ') })
+}
 export const fault: Phrase = (value, say) => {
   const { connection, fault, tool, times, delay } = fieldsOf(value)
   const more = [has(tool) ? say.t('studio.changes.value.faultOnly', { tool: raw(tool) }) : '', count('times')(times ?? 1, say), has(delay) ? duration(delay, say) : ''].filter((one) => one !== '')

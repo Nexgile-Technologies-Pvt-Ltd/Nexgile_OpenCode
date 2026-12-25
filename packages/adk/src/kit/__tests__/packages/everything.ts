@@ -327,6 +327,7 @@ export const all = testCase('all', {
   workflow: everything,
   must: false,
   at: '2027-03-28T01:59:00+01:00',
+  person: { account: 'mia.member', roles: [LEAD] },
   start: { finance: { orders: [] }, desk: { incident: [{ state: 1 }] } },
   input: { orderId: 'a' },
   answers: [

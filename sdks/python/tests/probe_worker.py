@@ -78,7 +78,11 @@ def echo(input: Input, call: Call) -> Input:
     return input
 
 
-@offered("about", {}, {"key": data.text(), "attempt": data.integer(), "run": data.text(), "step": data.text(), "system": data.text(nullable=True)})
+@offered(
+    "about",
+    {},
+    {"key": data.text(), "attempt": data.integer(), "run": data.text(), "step": data.text(), "system": data.text(nullable=True)},
+)
 def about(input: Input, call: Call) -> Input:
     return {"key": call.key, "attempt": call.attempt, "run": call.run, "step": call.step, "system": call.system}
 

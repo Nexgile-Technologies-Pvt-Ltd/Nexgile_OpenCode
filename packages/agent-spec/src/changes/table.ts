@@ -571,6 +571,7 @@ const TEST: Shape = {
     made_from: value(neutral, { ...optional, covers: ['entry', 'digest', 'test'] }),
     must: value(less(yes), absent(true)),
     at: value(neutral, optional),
+    person: value(neutral, { ...optional, covers: ['account', 'roles'] }),
     start: { as: 'values', one: neutral, optional: true },
     input: { as: 'values', one: neutral },
     answers: value(neutral, { ...optional, covers: ['step', 'by', 'answer', 'value', 'reason', 'after'] }),

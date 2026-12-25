@@ -6,8 +6,9 @@ import { conditionText, describing, passedOn, root, touch, type Condition, type 
 import type { ActionEntry, ReadEntry, RuleEntry } from './map.ts'
 import type { Step, WorkflowEntry } from './workflow.ts'
 
-export const TEST_FIELDS = ['title', 'description', 'workflow', 'agent', 'rule', 'action', 'madeFrom', 'must', 'at', 'start', 'input', 'answers', 'faults', 'expect'] as const
+export const TEST_FIELDS = ['title', 'description', 'workflow', 'agent', 'rule', 'action', 'madeFrom', 'must', 'at', 'person', 'start', 'input', 'answers', 'faults', 'expect'] as const
 export const TEST_PARTS = {
+  person: ['account', 'roles'],
   answer: ['step', 'by', 'answer', 'value', 'reason', 'after'],
   fault: ['connection', 'fault', 'tool', 'times', 'delay'],
   expect: ['result', 'state', 'systems', 'actions', 'output', 'judge', 'otherChanges'],
@@ -38,6 +39,13 @@ interface TestBase<I extends Shape> {
   must?: boolean
   /** What time it is when the test begins, as a moment with its zone. */
   at?: string
+  /** The person for whom the run works. Without it, the agents work as themselves. */
+  person?: {
+    /** The name of their account at the business systems where each person has an account of their own. */
+    account: string
+    /** Their roles, when a policy asks for them. */
+    roles?: readonly Role[]
+  }
   /** What each business system holds at the start, by the name of its connection. */
   start?: { readonly [connection: string]: Fixed }
   /** The input of the workflow or the agent. */
@@ -128,6 +136,7 @@ export function testCase<const I extends Shape>(id: string, spec: TestSpec<I>): 
       if (kind !== 'rule' && kind !== 'action') throw new DescriptionError('"madeFrom" stands only in a test that the program made from a rule or an action. Take it out of a test by hand.')
       only(spec.madeFrom, '"madeFrom"', TEST_PARTS.madeFrom)
     }
+    if (spec.person !== undefined) only(spec.person, '"person"', TEST_PARTS.person)
     const input = () => root('input', tested.input ?? {}, `the input of the test "${id}"`)
     if (!isGroup(spec.expect)) throw new DescriptionError('"expect" says what is true at the end: { result: \'booked\', actions: [{ action: bookRefund, times: 1 }] }.')
     only(spec.expect, '"expect"', TEST_PARTS.expect)
@@ -142,6 +151,7 @@ export function testCase<const I extends Shape>(id: string, spec: TestSpec<I>): 
       made_from: spec.madeFrom && { entry: `${kind}:${tested.id}`, digest: spec.madeFrom.digest, test: spec.madeFrom.test },
       must: spec.must,
       at: spec.at,
+      person: spec.person && said({ account: spec.person.account, roles: spec.person.roles && [...spec.person.roles] }),
       start: spec.start === undefined ? undefined : passedOn(spec.start, 'start'),
       input: passedOn(spec.input, 'input'),
       answers: spec.answers?.map((answer, index) => {

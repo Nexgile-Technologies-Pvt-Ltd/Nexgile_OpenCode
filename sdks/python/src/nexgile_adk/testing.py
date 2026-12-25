@@ -42,7 +42,7 @@ from nexgile_adk.part import (
 from nexgile_adk.resources import Connection
 from nexgile_adk.workflows import Workflow
 
-__all__ = ["PackageTest", "answer", "expect", "fault", "filled", "happened", "made_from", "other_change", "package_test", "shows"]
+__all__ = ["PackageTest", "answer", "expect", "fault", "filled", "happened", "made_from", "other_change", "package_test", "person", "shows"]
 
 Values: TypeAlias = Mapping[str, Value]
 
@@ -186,6 +186,19 @@ def made_from(digest: str, test: str) -> MadeFrom:
     return MadeFrom(digest, test)
 
 
+@dataclass(frozen=True, slots=True)
+class Person:
+    value: Mapping[str, Json]
+
+
+def person(account: str, *, roles: Sequence[Role] | None = None) -> Person:
+    """The person for whom the run works: ``testing.person("mia.member", roles=[role("clerk")])``.
+
+    ``account`` is the name of their account at the business systems where each person has an account of their own.
+    """
+    return Person(written(account=account, roles=roles))
+
+
 class PackageTest(Part):
     __slots__ = ()
     kind: ClassVar[str] = "test"
@@ -201,6 +214,7 @@ def package_test(
     description: str | None = None,
     must: bool | None = None,
     at: str | datetime | None = None,
+    person: Person | None = None,
     start: Mapping[str, Value] | None = None,
     input: Values,
     answers: Sequence[Answer] | None = None,
@@ -211,12 +225,14 @@ def package_test(
     """One test, of a workflow or of one agent, one rule or one action alone. It has to pass in every run before a release, unless
     ``must=False``.
 
-    ``start`` says what each business system holds at the start, by the name of its connection, and ``at`` what time it is.
+    ``start`` says what each business system holds at the start, by the name of its connection, ``at`` what time it is, and ``person``
+    for whom the run works. Without one, the agents work as themselves.
     """
     value = written(
         id=checked_id(id, "a test"), title=title_from(id, title), description=description, **{of.kind: of.id},
         made_from=None if made_from is None else {"entry": f"{of.kind}:{of.id}", "digest": made_from.digest, "test": made_from.test}, must=must,
-        at=None if at is None else moment_text(at), start=start, input=input, answers=None if answers is None else [one.value for one in answers],
+        at=None if at is None else moment_text(at), person=None if person is None else person.value, start=start, input=input,
+        answers=None if answers is None else [one.value for one in answers],
         faults=None if faults is None else [one.value for one in faults], expect=expect.value,
     )  # fmt: skip
     uses = (of, *(part for one in faults or () for part in one.uses), *expect.uses)

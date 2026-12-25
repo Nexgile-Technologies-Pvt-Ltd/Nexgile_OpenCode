@@ -404,7 +404,8 @@ package = agent_package(
         policy("all", 'permit (principal == Agent::"helper", action, resource);\n'),
         testing.package_test(
             "all", everything, title="Everything that a test can say", description="It would not pass.", must=False, at="2027-03-28T01:59:00+01:00",
-            start={"finance": {"orders": []}, "desk": {"incident": [{"state": 1}]}}, input={"orderId": "a"},
+            person=testing.person("mia.member", roles=[LEAD]), input={"orderId": "a"},
+            start={"finance": {"orders": []}, "desk": {"incident": [{"state": 1}]}},
             answers=[
                 testing.answer("close", "none", by=LEAD, reason="On holiday.", after="2h"),
                 testing.filled("ask", {"choice": "x"}),

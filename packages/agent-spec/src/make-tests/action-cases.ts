@@ -143,11 +143,11 @@ export function casesOfAction(action: Action, pkg: AgentPackage, { most }: MakeO
 
 const aboutCount = ({ max, per }: CountLimit): string => `The limit of ${max} actions for each ${per} is not tested here: each of these cases has one action.`
 
-/** A test of one action has no person for whom it works. */
+/** Only somebody who knows the systems for tests can name a person who has an account there. */
 function whyNotAlone(action: Action, pkg: AgentPackage): string | null {
-  if (limitsOf(action).some((limit) => limit.for === 'person')) return 'This action has a limit for each person. A test of the action alone has no person, so test it in a workflow.'
+  if (limitsOf(action).some((limit) => limit.for === 'person')) return 'This action has a limit for each person. Write its test by hand, and name one in "person".'
   const connection = pkg.connections && Object.hasOwn(pkg.connections.connections, action.connection) ? pkg.connections.connections[action.connection] : undefined
-  return connection?.access === 'person' ? 'This action uses the access of a person. A test of the action alone has no person, so test it in a workflow.' : null
+  return connection?.access === 'person' ? 'This action uses the access of a person. Write its test by hand, and name one in "person" who has an account in the systems for tests.' : null
 }
 
 /** A test by hand in which this action happens: best one of the action alone, or else one of a workflow with fields of the same names. */

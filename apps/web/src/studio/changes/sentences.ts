@@ -149,6 +149,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ['test.expect.other_changes', { as: v.otherChange, reason: true }],
   ['test.expect.systems', { as: v.system }],
   ['test.faults', { as: v.fault }],
+  ['test.person', { as: v.testPerson }],
 ])
 /** What they say of a value is not all of it, so there is a sentence for the rest of it too. */
 const PARTS: ReadonlySet<string> = new Set(['entry.approved', 'entry.source'])

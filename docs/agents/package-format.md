@@ -1373,6 +1373,9 @@ the step has to refuse it. The tests of rules and limits can be [made by a progr
 | `made_from.test` | yes | text | The digest of this test as the program made it. A test that a person changed has another one, and the program leaves it alone. |
 | `must` |  | `true`, `false` | This test has to pass in every run before a release. True when nothing is written. |
 | `at` |  | moment | What time it is when the test begins. |
+| `person` |  | fields | The person for whom the run works. Without this field, the agents work as themselves. |
+| `person.account` | yes | text | The name of their account at the business systems where each person has an account of their own. |
+| `person.roles` |  | list: text | Their roles, when a policy asks for them. |
 | `start` |  | by name: any value | What each business system holds at the start, by the name of its connection. |
 | `input` | yes | by name: any value | The input of what is tested. |
 | `answers` |  | list: fields | What people answer. |

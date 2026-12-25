@@ -249,7 +249,7 @@ def result_of(
 ) -> dict[str, Any]:  # fmt: skip
     """What the Runtime would get from this function."""
     one = function("one", "1", kind=kind, input={"a": data.integer(optional=True)}, output=output or {})(run)
-    given = Given("wkt_1", "one", "1", kind, input or {}, secrets or {}, "key", 1, timeout, "run-1", "step-1")
+    given = Given("wkt_1", "one", "1", kind, input or {}, secrets or {}, "key", 1, timeout, "run-1", "step-1", None)
     work = Work(one, given, worker="w", write=(lines if lines is not None else []).append)
     if interrupted:
         threading.Timer(0.2, lambda: work.interrupt("canceled", "Nobody waits for the result any longer.")).start()

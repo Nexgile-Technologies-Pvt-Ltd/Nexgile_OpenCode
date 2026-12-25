@@ -84,6 +84,33 @@
           "format": "date-time",
           "description": "What time it is when the test begins."
         },
+        "person": {
+          "type": "object",
+          "properties": {
+            "account": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "The name of their account at the business systems where each person has an account of their own."
+            },
+            "roles": {
+              "minItems": 1,
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^(role):[a-z0-9][a-z0-9-]*$",
+                "description": "A role, such as \"role:finance-lead\". The settings of the area say who has it."
+              },
+              "description": "Their roles, when a policy asks for them."
+            }
+          },
+          "required": [
+            "account"
+          ],
+          "additionalProperties": false,
+          "description": "The person for whom the run works. Without this field, the agents work as themselves."
+        },
         "start": {
           "type": "object",
           "propertyNames": {
