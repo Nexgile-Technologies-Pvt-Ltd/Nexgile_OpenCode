@@ -51,6 +51,15 @@ for (const protocol of BOTH) {
       expect(world.server.callsOf('tools/call').length).toBe(1)
     })
 
+    test('at its first message, and says something else to a greeting: what it said first counts', async () => {
+      const world = await open({ protocol })
+      world.server.instead = ({ method }, response) => {
+        response.writeHead(method === 'initialize' ? 400 : 503).end()
+        return true
+      }
+      expect(await read(world)).toBe('not_sent server_error')
+    })
+
     test('while the tools are looked at and does not answer: the call was not sent', async () => {
       const world = await open({ protocol })
       at(world, 'tools/list', () => {})
@@ -74,6 +83,7 @@ for (const protocol of BOTH) {
         ['403', plain(403), 'refused not_allowed', 'refused not_allowed', 1],
         ['400', plain(400), 'refused server_refused', 'refused server_refused', 1],
         ['wrong parameters', (response, id) => at0(response, id, { error: { code: -32602, message: 'Invalid params' } }), 'refused server_refused', 'refused server_refused', 1],
+        ['nothing there', (response, id) => at0(response, id, { error: { code: -32002, message: 'Resource not found' } }), 'refused server_refused', 'refused server_refused', 1],
         ['an error of the tool', (response, id) => at0(response, id, { result: { content: [{ type: 'text', text: 'Ada has no money' }], isError: true } }), 'refused tool_error', 'not_known tool_error', 1],
         ['an unknown kind of result', (response, id) => at0(response, id, { result: { resultType: 'later', content: [] } }), 'refused bad_answer', 'not_known bad_answer', 1],
         ['an answer that does not fit', (response, id) => at0(response, id, { result: { structuredContent: { id: 5 } } }), 'refused bad_answer', 'not_known bad_answer', 1],

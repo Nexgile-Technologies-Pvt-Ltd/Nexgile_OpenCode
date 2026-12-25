@@ -267,6 +267,37 @@ describe('the look itself', () => {
     expect(await statesOf()).toEqual({ 'action/pay-invoice': 'approved' })
   })
 
+  test('a release that waits for the new tool does not stop the runs of the old one', async () => {
+    world.packages = [await refunds(FIND, PAY_NOW), await refunds()]
+    expect(await world.watch.round('finance', { isStart: true })).toEqual({ looked: 1, changed: 0, failed: 0 })
+    expect([await statesOf(), await world.open()]).toEqual([{}, []])
+    expect(codeOf(await world.connector.write(await callOf(PAY)))).toBe('done')
+    expect(codeOf(await world.connector.write(await callOf(PAY_NOW)))).toBe('tool_changed')
+  })
+
+  test('a confirmation holds for one entry and for what was approved for it, and for nothing else', async () => {
+    const digest = await digestOf(PAY_NOW)
+    const actions = { 'pay-invoice': { tool: 'pay', digest: await digestOf(PAY) }, 'pay-bonus': { tool: 'pay', digest: await digestOf(PAY) } }
+    world.packages = [packageOf('refunds', { actions })]
+    world.server.tools = [FIND, PAY_NOW]
+    await world.watch.round('finance', { isStart: true })
+    expect(await confirm(digest)).toBe('confirmed')
+    await nextHour()
+    expect(await statesOf()).toEqual({ 'action/pay-invoice': 'approved', 'action/pay-bonus': 'outdated' })
+
+    // a new release of the same entry pins a third text, for which nobody has confirmed the new one
+    world.packages = [await refunds(FIND, tool('pay', 'Pays an invoice twice.'))]
+    expect((await nextHour()).changed).toBe(1)
+    expect(await statesOf()).toMatchObject({ 'action/pay-invoice': 'outdated' })
+  })
+
+  test('says when an entry was looked at last', async () => {
+    await inFinance((tx) => setEntryState(tx, { package: 'refunds', entry: 'action/pay-invoice', digest: 'x', state: 'approved', by: 'fred', at: world.clock.now() }))
+    await nextHour()
+    const [state] = await inFinance((tx) => listEntryStates(tx, 'refunds'))
+    expect(state!.lookedAt).toEqual(world.clock.now())
+  })
+
   test('at 2,000 tools keeps the texts of those that are used, and is done in seconds', async () => {
     world.server.tools = [...Array.from({ length: 2_000 }, (_, at) => tool(`tool_${at}`, 'x'.repeat(500))), FIND, PAY_NOW]
     world.server.options.pageSize = 100

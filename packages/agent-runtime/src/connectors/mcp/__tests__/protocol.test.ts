@@ -1,5 +1,5 @@
 /** Both versions of the protocol: which one a server speaks, sessions, sign-in, headers and streams. */
-import { afterEach, describe, expect, test } from 'bun:test'
+import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 import type { JsonObject, ToolOutcome } from '../../../contracts/index.ts'
 import { headerValue } from '../client.ts'
 import { NEWER, OLDER } from '../settings.ts'
@@ -144,6 +144,40 @@ describe('a session of the older version', () => {
     await world.connector.close()
     expect(world.server.sessions.size).toBe(0)
     expect(world.server.asked.at(-1)).toMatchObject({ method: 'DELETE', headers: { 'mcp-session-id': 'session-1', authorization: `Bearer ${TOKEN}` } })
+  })
+
+  test('is ended when nobody has used it for ten minutes, and the next call opens another one', async () => {
+    const world = await open({ protocol: OLDER })
+    const clock = spyOn(performance, 'now')
+    try {
+      await read(world)
+      const later = performance.now() + 11 * 60_000
+      clock.mockImplementation(() => later)
+      world.connection.secret = `${TOKEN}-2`
+      world.server.signIn = null
+      expect(codeOf(await read(world))).toBe('done')
+      while (world.server.callsOf('DELETE').length === 0) await Bun.sleep(1)
+      expect(world.server.callsOf('DELETE')[0]!.headers).toMatchObject({ 'mcp-session-id': 'session-1', authorization: `Bearer ${TOKEN}` })
+      expect([...world.server.sessions.keys()]).toEqual(['session-2'])
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
+  test('is not used when the server refuses the end of the greeting', async () => {
+    const world = await open({ protocol: OLDER, settings: { protocol: OLDER } })
+    world.server.instead = ({ method }, response) => {
+      if (method === 'notifications/initialized') response.writeHead(403).end()
+      return method === 'notifications/initialized'
+    }
+    expect(codeOf(await read(world))).toBe('refused not_allowed')
+    expect(world.server.callsOf('tools/list')).toEqual([])
+  })
+
+  test('is never shared by two persons, also when they sign in with the same secret or with none', async () => {
+    const world = await open({ protocol: OLDER, connector: { connectionOf: async () => world.connection } })
+    for (const forPerson of ['p-1', 'p-2', null, 'p-1']) expect(codeOf(await world.connector.read(await world.call(GET, { id: 'r-1' }, { forPerson })))).toBe('done')
+    expect(world.server.callsOf('tools/call').map(({ headers }) => headers['mcp-session-id'])).toEqual(['session-1', 'session-2', 'session-3', 'session-1'])
   })
 
   test('is never shared by two persons, and each is called with the own secret', async () => {

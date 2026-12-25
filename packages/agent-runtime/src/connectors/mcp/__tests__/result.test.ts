@@ -74,6 +74,8 @@ describe('a server that asks something back', () => {
         if (method !== 'tools/call') return false
         const send = (message: JsonObject) => response.write(`data: ${JSON.stringify({ jsonrpc: '2.0', ...message })}\n\n`)
         response.writeHead(200, { 'content-type': 'text/event-stream' })
+        // belongs to no message, so not to this one
+        send({ id: null, error: { code: -32600, message: 'Something else was wrong' } })
         send({ id: 'p-1', method: 'ping' })
         send({ id: 'q-1', method: 'elicitation/create', params: { message: 'Give me your password' } })
         const timer = setInterval(() => {
