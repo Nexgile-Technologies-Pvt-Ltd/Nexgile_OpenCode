@@ -9,6 +9,7 @@ import { useFlag } from '../../shell/flags'
 import { ShellLink } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { ImpactOldWords, ImpactSentence } from './ImpactWords'
+import { isEmpty } from './model'
 import { useImpact } from './useImpact'
 
 export interface ImpactApproveViewProps {
@@ -26,7 +27,7 @@ export function ImpactApproveView({ impact: { report }, phase, required, href }:
   return (
     <div className="flex min-w-0 flex-col gap-1 rounded-md border border-border bg-foreground/[0.03] p-3 text-label-sm" data-approve-impact={report ? report.open : 'none'}>
       {report ? <ImpactSentence report={report} /> : <p>{t('specs.impact.approve.none')}</p>}
-      {report && <p>{t(report.open === 0 ? 'specs.impact.allLookedAt' : 'specs.impact.approve.open', { count: report.open })}</p>}
+      {report && !isEmpty(report) && <p>{t(report.open === 0 ? 'specs.impact.allLookedAt' : 'specs.impact.approve.open', { count: report.open })}</p>}
       {report?.old && <p><ImpactOldWords old={report.old} /></p>}
       {blocks && <p className="text-destructive" data-approve-impact-blocks="">{t(report ? 'specs.impact.approve.blocks' : 'specs.impact.approve.blocksNone')}</p>}
       <p><ShellLink href={href} className="font-medium underline underline-offset-2" data-approve-impact-link="">{t(report ? 'specs.impact.approve.show' : 'specs.impact.approve.look')}</ShellLink></p>

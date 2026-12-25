@@ -336,6 +336,13 @@ describe('the Approve dialog', () => {
     expect(dialog(done, true)).not.toContain('data-approve-impact-blocks')
   })
 
+  test('a report with nothing in it does not say that every entry was looked at', () => {
+    const none = impact({ report: report({}, { missing: [{ reason: 'asleep', repository: 'acme/pay' }] }) })
+    expect(textOf(dialog(none, false))).toContain('Not all of the code could be looked at.')
+    expect(textOf(dialog(none, false))).not.toContain('Every entry was looked at.')
+    expect(textOf(dialog(impact({ report: report({ code: { entries: [entry({ marks: [mark()] })] } }) }), false))).toContain('Every entry was looked at.')
+  })
+
   test('without a report it says so for the design alone', () => {
     expect(textOf(dialog(impact(), true))).toContain('It has to be looked at before the design can be approved.')
     expect(dialog(impact(), false)).toContain('Go to Impact')
