@@ -97,7 +97,6 @@ export class PostgresEngine implements DurableEngine {
   private readonly settings: CompleteSettings
   private readonly programs = new Map<string, Program>()
   /** Runs that wait for a program this process does not know. */
-  private readonly unknown = new Map<string, Array<(run: Program) => void>>()
   private readonly executions = new Map<string, Execution>()
   /** Runs that are at work here, from the first line to the last, each with the one time that it is. */
   private readonly atHome = new Map<string, object>()
@@ -212,8 +211,6 @@ export class PostgresEngine implements DurableEngine {
   register(program: string, run: Program): void {
     if (this.programs.has(program)) throw new Error(`The program ${program} is registered already`)
     this.programs.set(program, run)
-    for (const go of this.unknown.get(program) ?? []) go(run)
-    this.unknown.delete(program)
   }
 
   /** Starts the engine. From here on, runs that no living worker holds go on here. */
@@ -248,6 +245,7 @@ export class PostgresEngine implements DurableEngine {
       systemDatabasePool: this.pool,
       systemDatabaseSchemaName: LIBRARY_SCHEMA,
       runMigrations: false,
+      listenQueues: [...this.programs.keys()].map(queueOf),
       enableOTLP: false,
       serializer: { name: () => 'agent_json', stringify: (value) => JSON.stringify(value ?? null), parse: (text) => (text ? (JSON.parse(text) as unknown) : null) },
       logger: {
@@ -261,6 +259,7 @@ export class PostgresEngine implements DurableEngine {
     await this.workers.start()
     await this.waits.listen().catch(() => {})
     await DBOS.launch()
+    for (const name of this.programs.keys()) await DBOS.registerQueue(queueOf(name), { onConflict: 'never_update' })
     this.aside.start()
   }
 
@@ -513,12 +512,16 @@ export class PostgresEngine implements DurableEngine {
     for (const runId of await this.tables.heldBut(this.settings.workerId, [...this.atHome.keys()], this.settings.deadAfterMs)) await this.outside(() => DBOS.resumeWorkflow(runId))
   }
 
-  /** The program of a run. One that this process does not know can come with a newer version: the run waits for it. */
-  private program(runId: string, name: string): Promise<Program> {
+  /**
+   * The program of a run. One that this worker does not know belongs to a newer or an older version: the run waits in a queue from which only
+   * the workers take that know its program, and that may be there already (#1573).
+   */
+  private async program(runId: string, name: string): Promise<Program> {
     const run = this.programs.get(name)
-    if (run) return Promise.resolve(run)
+    if (run) return run
     this.notice({ kind: 'program_missing', runId, program: name })
-    return new Promise((resolve) => this.unknown.set(name, [...(this.unknown.get(name) ?? []), resolve]))
+    await this.tables.giveBack(runId, this.settings.workerId, queueOf(name))
+    throw new LeftTheMemory()
   }
 
   /** The one workflow of the library: finds the program and what it did already, and lets it go on. */
@@ -611,6 +614,9 @@ export class PostgresEngine implements DurableEngine {
     }
   }
 }
+
+/** The queue for runs of this program that came to a worker that does not know it. */
+const queueOf = (program: string): string => `program/${program}`
 
 function mustBeJson(value: unknown, what: string): void {
   const problem = notJson(value)

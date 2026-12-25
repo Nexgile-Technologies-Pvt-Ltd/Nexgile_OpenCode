@@ -287,6 +287,80 @@ test('a program that this version does not know leaves its runs open, and says w
   expect(await look(runs)).toMatchObject({ results: [trialResult(2)], ranAgain: [] })
 }, 60_000)
 
+describe('two versions beside each other', () => {
+  test('what only the newer one can do goes on at the newer one, whoever got it first', async () => {
+    const old = world.worker({ workerId: 'beside-old', answer: false, putAsideAfterMs: 300 })
+    await old.open
+    const runs = ids('beside', 30)
+    const gone = world.worker({ workerId: 'beside-gone', version: '2', start: { runIds: runs, rounds: 6, stepMs: 20 }, answerAfterMs: [0, 1500], putAsideAfterMs: 300 })
+    await gone.open
+    const there = world.worker({ workerId: 'beside-there', version: '2', answerAfterMs: [0, 1500], putAsideAfterMs: 300 })
+    await there.open
+    await Bun.sleep(1000)
+    // its runs go to the two that live
+    await gone.kill()
+    await Bun.sleep(3000)
+    // and those that the older one gave back, to the next one that knows them
+    await there.kill()
+    const next = world.worker({ workerId: 'beside-next', version: '2', answerAfterMs: [0, 1500], putAsideAfterMs: 300 })
+    await until(() => ended(runs), { withinMs: 30_000, what: () => world.counts() })
+    expect(await look(runs)).toMatchObject({ results: [trialResult(6)], ranAgain: [] })
+    // the older one says it once of each run that it got, also when the run waited and went on later
+    const got = old.lines.filter((line) => line.includes('program_missing'))
+    expect(new Set(got).size).toBe(got.length)
+    await Promise.all([old.end(), next.end()])
+  }, 60_000)
+
+  test('a person lets runs of the newer one go again at the older one: they go on within a moment', async () => {
+    const runs = ids('mended', 20)
+    const newer = world.worker({ workerId: 'mended-2', version: '2', answer: false, start: { runIds: runs, rounds: 0, stepMs: 0, program: 'mended@2' } })
+    await newer.open
+    const older = world.engine({ workerId: 'mended-1' })
+    older.register('trial@1', here('mended-1'))
+    await older.open()
+    try {
+      const resultsOf = () => Promise.all(runs.map((runId) => older.result(runId)))
+      await until(async () => (await resultsOf()).every((result) => result?.status === 'failed'))
+      for (const runId of runs) await world.sql`insert into trial_steps (run_id, step, attempt, worker) values (${runId}, 'mended', 1, 'somebody')`
+      for (const runId of runs) expect(await older.retryStep({ runId, step: 'entry', by: 'otto', reason: 'It is mended.' })).toBe('started')
+      await until(async () => (await resultsOf()).every((result) => result?.status === 'done'), { withinMs: 10_000, what: resultsOf })
+    } finally {
+      await older.close()
+      await newer.end()
+    }
+  }, 60_000)
+
+  test('nobody knows the newer one any more: its runs stand in the list of trouble and can be canceled, and the others go on when it is back', async () => {
+    const runs = ids('back', 3)
+    const newer = world.worker({ workerId: 'back-2', version: '2', start: { runIds: runs, rounds: 2, stepMs: 5 }, answer: false })
+    await until(async () => (await world.sql`select 1 from agent_engine.waits where run_id like 'back-%'`).length === 3)
+    await newer.kill()
+    const notices: EngineNotice[] = []
+    const older = world.engine({ workerId: 'back-1', beatEveryMs: 200, deadAfterMs: 1000, lookEveryMs: 100, onNotice: (notice) => notices.push(notice) })
+    older.register('trial@1', here('back-1'))
+    await older.open()
+    try {
+      const missing = () => notices.filter(({ kind }) => kind === 'program_missing')
+      await until(() => missing().length === 3)
+      const listed = runs.map((runId) => ({ runId, program: 'trial@2', trouble: 'program_missing', workerId: null }))
+      await until(async () => Bun.deepMatch(listed, (await older.openRuns({ onlyTrouble: true })).toSorted((one, other) => one.runId.localeCompare(other.runId))))
+      await older.cancel('back-0', 'nobody needs it')
+      expect(await older.result('back-0')).toEqual({ status: 'canceled', reason: 'nobody needs it' })
+      // a signal is taken, and changes nothing before somebody knows the program
+      expect(await older.signal({ runId: 'back-1', name: 'go', signalId: 's1', value: 1 })).toBe('taken')
+      await Bun.sleep(1500)
+      expect(missing()).toHaveLength(3)
+      const again = world.worker({ workerId: 'back-3', version: '2' })
+      await until(() => ended(['back-1', 'back-2']), { withinMs: 20_000, what: () => world.counts() })
+      await again.end()
+    } finally {
+      await older.close()
+    }
+    expect(await look(['back-1', 'back-2'])).toMatchObject({ results: [trialResult(2)], ranAgain: [] })
+    expect(await world.sql`select 1 from trial_steps where run_id = 'back-0' and worker = 'back-3'`).toHaveLength(0)
+  }, 60_000)
+})
+
 describe('a database that is there and does not let the engine write', () => {
   test.each([
     ['has no connection left', 'connection limit 0', 'connection limit -1'],

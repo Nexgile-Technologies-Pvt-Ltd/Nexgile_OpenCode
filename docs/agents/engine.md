@@ -49,7 +49,8 @@ A run keeps the name of its program, such as `workflow@2`. The part after `@` is
 - A change that gives an open run other steps, another order of waits or another meaning of a result gets a new name. The old program stays registered as long as open runs use it. `openRuns()` names them.
 - A step more, or a step with another name, in a new program does not disturb runs of the old one, because steps are found by their name (`key`) and not by their number.
 - What a step has saved is read again by every later version. A field that a new version saves is missing in the runs that an older one began, so the code that reads it needs a default. [`upgrade.test.ts`](../../infra/agent-runtime/__tests__/upgrade.test.ts) finds it when one is forgotten: it takes 100 open cases from an older image to the new one, and one case at each place at which a run can wait. A new kind of step, or a new way to wait, gets its place in [`every-kind/package.ts`](../../infra/agent-runtime/every-kind/package.ts).
-- A run whose program no worker knows stays open and waits. The notice `program_missing` names it.
+- Two versions can work beside each other for as long as you like, and any worker can get any run. One that does not know the program of a run says so once (`program_missing`) and puts the run into a queue of that program. A worker that knows it takes it from there within a second or so.
+- A run whose program no worker knows waits in that queue. It goes on by itself when such a worker comes, and it can be canceled.
 
 ## For the operator
 
@@ -82,7 +83,7 @@ The Runtime as a program ([runtime.md](runtime.md)) opens the engine after the d
 | Line of the log | Means |
 | --- | --- |
 | `runs_taken_over` | A worker is gone (`from`), and its `runs` go on here |
-| `run_has_no_program` | See `program_missing` above |
+| `run_has_no_program` | This program got a run of another version and gave it back. During an update that is usual, and a program of that version goes on with it. When there is none, the run waits: see `program_missing` above |
 | `engine_waits_for_the_database` | It is away or refuses. `why` says it in words, such as "its disk is full", and `code` is what the database said. At most one line in ten seconds. The runs go on by themselves when it is back |
 | `engine_waits_for_the_object_store` | The same for the [object store](runtime.md#the-object-store). `objectStore` says why |
 | `run_goes_on_later` | The database refused what the engine writes down for this run, for a reason that is none of the run, such as an error inside the database (`code`). The run goes on by itself after some seconds, with what is written. Does the line come again and again, then look at the log of the database |

@@ -3,7 +3,7 @@ import { SQL } from 'bun'
 import { FolderObjects } from '../../store/index.ts'
 import { PostgresEngine } from '../index.ts'
 import { EngineTables } from '../tables.ts'
-import { trialProgram } from './trial.ts'
+import { STEP, trialProgram } from './trial.ts'
 
 export interface WorkerSettings {
   url: string
@@ -11,7 +11,7 @@ export interface WorkerSettings {
   workerId: string
   version: '1' | '2'
   /** Runs to start, if they are not there. */
-  start: { runIds: string[]; rounds: number; stepMs: number } | null
+  start: { runIds: string[]; rounds: number; stepMs: number; program?: string } | null
   /** Answer the runs that wait. */
   answer: boolean
   /** How long a run waits for its answer: at least this long, and at most. Which time it is stays the same for one wait. */
@@ -52,13 +52,22 @@ const began = async (runId: string, step: string, attempt: number) => {
   await sql`insert into trial_steps (run_id, step, attempt, worker, began_at, stood_still) values (${runId}, ${step}, ${attempt}, ${settings.workerId}, ${new Date()}, ${stoodStill})`
 }
 engine.register('trial@1', trialProgram(began))
-if (settings.version === '2') engine.register('trial@2', trialProgram(began, true))
+if (settings.version === '2') {
+  engine.register('trial@2', trialProgram(began, true))
+  // It fails until somebody has mended what it needs
+  engine.register('mended@2', (ctx) =>
+    ctx.step('entry', async () => {
+      if ((await sql`select 1 from trial_steps where run_id = ${ctx.runId} and step = 'mended'`).length === 0) throw new Error('It is broken.')
+      return 'mended'
+    }, STEP),
+  )
+}
 await engine.open()
 console.log('open')
 
 if (settings.start) {
-  const { runIds, rounds, stepMs } = settings.start
-  await Promise.all(runIds.map((runId) => engine.start({ runId, program: `trial@${settings.version}`, input: { rounds, stepMs } })))
+  const { runIds, rounds, stepMs, program = `trial@${settings.version}` } = settings.start
+  await Promise.all(runIds.map((runId) => engine.start({ runId, program, input: { rounds, stepMs } })))
 }
 ;(process as NodeJS.EventEmitter).on('SIGTERM', () => void engine.close({ graceMs: 5000 }).then(() => process.exit(0)))
 

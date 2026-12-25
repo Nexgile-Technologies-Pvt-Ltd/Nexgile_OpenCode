@@ -370,6 +370,17 @@ export class EngineTables {
     return rows.map((r) => r.id)
   }
 
+  /** Puts a run that this worker holds into a queue. Nothing happens when another one has it by now, or when it is over. */
+  async giveBack(runId: string, workerId: string, queue: string): Promise<void> {
+    await this.patiently(() =>
+      this.pool.query(
+        `update ${LIBRARY_SCHEMA}.workflow_status set status = 'ENQUEUED', queue_name = $3, owner_xid = null, started_at_epoch_ms = null, updated_at = (extract(epoch from now()) * 1000)::bigint
+         where workflow_uuid = $1 and status = 'PENDING' and executor_id = $2`,
+        [runId, workerId, queue],
+      ),
+    )
+  }
+
   /** Forgets a worker, unless it said something after `beat`. */
   async forgetWorker(id: string, beat: string | null): Promise<void> {
     if (beat === null) return
