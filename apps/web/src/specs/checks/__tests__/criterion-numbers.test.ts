@@ -3,6 +3,7 @@
  * new one gets a free one, and the page shows the numbers of the Markdown. The edits are those of the editor's keys.
  */
 import { describe, expect, test } from 'bun:test'
+import { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { liftListItem, splitListItem } from '@tiptap/pm/schema-list'
 import { EditorState, TextSelection, type Command } from '@tiptap/pm/state'
 import { ySyncPluginKey } from '@tiptap/y-tiptap'
@@ -130,5 +131,40 @@ describe('the numbers of the acceptance criteria', () => {
     const split = run(caret(other, 'first'), enter)
     expect(serializeSpecDoc(split.doc)).toContain('1. first\n2.\n2. second\n')
     expect(numberDecorations(split.doc).find()).toEqual([])
+  })
+
+  test('a requirement that gets another number: whether its criteria are written with their ID is asked again', () => {
+    // under Requirement 1, "2.1" is a word of the criterion like any other
+    let state = open('1. 2.1 WHEN one\n5. 2.2 WHEN two\n')
+    expect(shown(state)).toEqual([1, 5])
+    state = caret(state, 'Requirement 1: Pay')
+    const from = state.selection.from - ' 1: Pay'.length + 1
+    state = state.apply(state.tr.insertText('2', from, from + 1))
+    expect(serializeSpecDoc(state.doc)).toContain('### Requirement 2: Pay')
+    expect(numberDecorations(state.doc).find()).toEqual([])
+  })
+
+  test('a key in a document of 1,000 requirements reads again only what it changed, and looks up no position', () => {
+    const many = Array.from({ length: 1_000 }, (_, i) => `### Requirement ${i + 1}: Item ${i + 1}\n\n#### Acceptance Criteria\n\n1. first of ${i + 1}\n2. second of ${i + 1}\n`).join('\n')
+    let state = EditorState.create({ doc: schema.nodeFromJSON(parseSpecMarkdown(`# Requirements Document\n\n## Requirements\n\n${many}`, 'requirements').doc), plugins: [criterionNumbersPlugin()] })
+    state = caret(state, 'second of 500')
+    const text = Object.getOwnPropertyDescriptor(ProseMirrorNode.prototype, 'textContent')!
+    const { nodeAt } = ProseMirrorNode.prototype
+    let reads = 0
+    let lookups = 0
+    Object.defineProperty(ProseMirrorNode.prototype, 'textContent', { ...text, get(this: ProseMirrorNode) { reads++; return text.get!.call(this) as string } })
+    ProseMirrorNode.prototype.nodeAt = function (pos) { lookups++; return nodeAt.call(this, pos) }
+    try {
+      state = type(type(state, '!'), '?')
+    } finally {
+      Object.defineProperty(ProseMirrorNode.prototype, 'textContent', text)
+      ProseMirrorNode.prototype.nodeAt = nodeAt
+    }
+    expect(serializeSpecDoc(state.doc)).toContain('2. second of 500!?\n')
+    // the two criteria of the list, once for each key
+    expect(reads).toBeLessThanOrEqual(4)
+    expect(lookups).toBe(0)
+    // and a new criterion there still gets its number
+    expect(serializeSpecDoc(type(run(state, enter), 'new').doc)).toContain('2. second of 500!?\n3. new\n')
   })
 })

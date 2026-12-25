@@ -15,6 +15,10 @@
  * Only what this person changes here is numbered: what comes from others, and undo, arrive through co-editing with their
  * numbers. Criteria that are written with their ID first (`2.3 WHEN …`) are named by that ID, and are left alone. Other
  * numbered lists count as in any text.
+ *
+ * All of this runs at every key, also in a document of thousands of criteria. So a block is read once and remembered (the
+ * editor keeps the object of a block that did not change), and no position is looked up in the document: the editor finds
+ * one by counting the blocks before it.
  */
 import { N } from '@nexgile/spec-editor'
 import { isCriteriaHeading } from '@nexgile/spec-editor/requirement-place'
@@ -27,6 +31,7 @@ import { listNumbers, requirementIdOfHeading, writtenItemOf } from './ears-inser
 
 interface CriterionItem {
   node: ProseMirrorNode
+  list: ProseMirrorNode
   /** The position before the item, and before its list. */
   pos: number
   listPos: number
@@ -36,8 +41,48 @@ interface CriterionItem {
   number: number
 }
 
+interface Heading {
+  isCriteria: boolean
+  requirementId: string | null
+}
+
+const headings = new WeakMap<ProseMirrorNode, Heading>()
+
+function readHeading(node: ProseMirrorNode): Heading {
+  let heading = headings.get(node)
+  if (!heading) {
+    const text = node.textContent.trim()
+    const level = Number(node.attrs.level ?? 0)
+    heading = { isCriteria: isCriteriaHeading(text), requirementId: level >= 2 && level <= 4 ? requirementIdOfHeading(text) : null }
+    headings.set(node, heading)
+  }
+  return heading
+}
+
+/** Whether an item of the list is written with its ID first; it depends on the requirement that the list is under. */
+const writtenLists = new WeakMap<ProseMirrorNode, { requirementId: string; written: boolean }>()
+
+function isWritten(list: ProseMirrorNode, requirementId: string): boolean {
+  const known = writtenLists.get(list)
+  if (known?.requirementId === requirementId) return known.written
+  let written = false
+  list.forEach((item) => {
+    written ||= writtenItemOf(item.textContent, requirementId) !== null
+  })
+  writtenLists.set(list, { requirementId, written })
+  return written
+}
+
+const criteria = new WeakMap<ProseMirrorNode, readonly (readonly CriterionItem[])[]>()
+
 /** The numbered criteria of each requirement of `doc`, in order: every top-level numbered list under its Acceptance Criteria. */
-export function criteriaOf(doc: ProseMirrorNode): CriterionItem[][] {
+export function criteriaOf(doc: ProseMirrorNode): readonly (readonly CriterionItem[])[] {
+  let found = criteria.get(doc)
+  if (!found) criteria.set(doc, (found = readCriteria(doc)))
+  return found
+}
+
+function readCriteria(doc: ProseMirrorNode): CriterionItem[][] {
   const requirements: CriterionItem[][] = []
   let requirementId: string | null = null
   let requirementLevel = 0
@@ -46,10 +91,9 @@ export function criteriaOf(doc: ProseMirrorNode): CriterionItem[][] {
   let inCriteria = false
   doc.forEach((block, offset) => {
     if (block.type.name === N.heading) {
-      const text = block.textContent.trim()
       const level = Number(block.attrs.level ?? 0)
-      inCriteria = isCriteriaHeading(text)
-      const id = level >= 2 && level <= 4 ? requirementIdOfHeading(text) : null
+      const { isCriteria, requirementId: id } = readHeading(block)
+      inCriteria = isCriteria
       if (id !== null || level <= requirementLevel) {
         requirementId = id
         requirementLevel = id === null ? 0 : level
@@ -59,18 +103,15 @@ export function criteriaOf(doc: ProseMirrorNode): CriterionItem[][] {
       return
     }
     if (!inCriteria || requirementId === null || block.type.name !== N.orderedList || written) return
-    const numbers = listNumbers(block)
-    const found: CriterionItem[] = []
-    block.forEach((node, at, index) => {
-      if (writtenItemOf(node.textContent, requirementId!) !== null) written = true
-      found.push({ node, pos: offset + 1 + at, listPos: offset, first: index === 0, number: numbers[index]! })
-    })
+    written = isWritten(block, requirementId)
     if (written) {
       if (items) requirements.splice(requirements.indexOf(items), 1)
       return
     }
     if (!items) requirements.push((items = []))
-    items.push(...found)
+    const into = items
+    const numbers = listNumbers(block)
+    block.forEach((node, at, index) => into.push({ node, list: block, pos: offset + 1 + at, listPos: offset, first: index === 0, number: numbers[index]! }))
   })
   return requirements
 }
@@ -83,14 +124,14 @@ const hasText = (node: ProseMirrorNode) => node.textContent.trim() !== ''
  */
 export function numberCriteria(tr: Transaction, before: ProseMirrorNode, mapping: Mapping): boolean {
   const kept = new Map<number, number>()
-  const texts = new Map<number, string>()
+  const nodes = new Map<number, ProseMirrorNode>()
   /** The list each of them was in, by its position before. */
   const lists = new Map<number, number>()
   for (const item of criteriaOf(before).flat()) {
     const at = mapping.mapResult(item.pos, 1)
-    if (at.deletedAfter || tr.doc.nodeAt(at.pos)?.type.name !== N.listItem) continue
+    if (at.deletedAfter) continue
     kept.set(at.pos, item.number)
-    texts.set(at.pos, item.node.textContent)
+    nodes.set(at.pos, item.node)
     lists.set(at.pos, item.listPos)
   }
   let changed = false
@@ -99,7 +140,7 @@ export function numberCriteria(tr: Transaction, before: ProseMirrorNode, mapping
     items.forEach((item, i) => {
       const next = items[i + 1]
       const number = kept.get(item.pos)
-      if (number === undefined || !next || kept.has(next.pos) || hasText(item.node) || !hasText(next.node) || next.node.textContent !== texts.get(item.pos)) return
+      if (number === undefined || !next || kept.has(next.pos) || hasText(item.node) || !hasText(next.node) || next.node.textContent !== nodes.get(item.pos)!.textContent) return
       kept.delete(item.pos)
       kept.set(next.pos, number)
     })
@@ -127,9 +168,8 @@ export function numberCriteria(tr: Transaction, before: ProseMirrorNode, mapping
         used.add(number)
       }
       last = number
-      const list = tr.doc.nodeAt(item.listPos)!
-      if (item.first && Number(list.attrs.start ?? 1) !== number) {
-        tr.setNodeMarkup(item.listPos, undefined, { ...list.attrs, start: number })
+      if (item.first && Number(item.list.attrs.start ?? 1) !== number) {
+        tr.setNodeMarkup(item.listPos, undefined, { ...item.list.attrs, start: number })
         changed = true
       }
       const own = item.node.attrs.number as number | null
