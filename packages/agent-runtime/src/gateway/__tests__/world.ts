@@ -9,7 +9,7 @@ import type { ActionRequest, ActionResult, JsonObject, PolicyAnswer, PolicyQuest
 import { PostgresLedger } from '../../ledger/index.ts'
 import { StoredObservations } from '../../observations/index.ts'
 import { peopleWorld, type PeopleWorld } from '../../people/__tests__/world.ts'
-import { StoredRunRecord } from '../../record/index.ts'
+import { type RuntimeKeys, StoredRunRecord } from '../../record/index.ts'
 import { getRun } from '../../store/index.ts'
 import { openConnections } from '../../store/testing/index.ts'
 import { StoredRights } from '../../teams/index.ts'
@@ -102,6 +102,8 @@ export interface GatewayWorld {
   parts: GatewayParts
   ledger: PostgresLedger
   record: StoredRunRecord
+  /** The keys of the Runtime. */
+  keys: RuntimeKeys
   finance: MadeUpFinance
   package: AgentPackage
   content: ContentPolicy
@@ -156,12 +158,13 @@ export async function gatewayWorld(): Promise<GatewayWorld> {
       },
     })
 
-  const ledger = new PostgresLedger({ store: t.store, now: clock.now, onChange: attemptEvents(watched('record', record), t.store) })
+  const ledger = new PostgresLedger({ store: t.store, now: clock.now, onChange: attemptEvents(watched('record', record), t.store), keys })
   const world: GatewayWorld = {
     testAreas,
     people,
     ledger,
     record,
+    keys,
     finance,
     trace,
     broken,

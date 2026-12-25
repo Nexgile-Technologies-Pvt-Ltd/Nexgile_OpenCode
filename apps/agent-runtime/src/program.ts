@@ -14,7 +14,7 @@ import { LogSender } from '@nexgile/agent-runtime/telemetry'
 import { StoredObservations } from '@nexgile/agent-runtime/observations'
 import { SourceWatch, ToolWatch } from '@nexgile/agent-runtime/watch'
 import type { WorkerTimes } from '@nexgile/agent-runtime/workers'
-import { closeArea, listAreas, migrateStore, openingError, openStore, putArea, StoreError, usedBy, type ObjectStore, type Store } from '@nexgile/agent-runtime/store'
+import { closeArea, listAreas, listForgottenKeyNames, migrateStore, openingError, openStore, putArea, StoreError, usedBy, type ObjectStore, type Store } from '@nexgile/agent-runtime/store'
 import { CONSOLE_FOLDER, openConsole } from './console.ts'
 import { createConnectors, createPersonAccess, createSecrets, putConnections } from './connectors-part.ts'
 import { createEngine, enginePart } from './engine-part.ts'
@@ -154,6 +154,12 @@ async function openDatabase(settings: Settings, objects: ObjectStore, waitMs: nu
   }
 }
 
+/** The actions of forgotten cases are known by keys that only these keys make. Without one of them, such an action could be done a second time. */
+async function checkKeys(settings: Settings, store: Store): Promise<void> {
+  const lost = (await store.asAdministrator(listForgottenKeyNames, 'keys')).filter((name) => !settings.encryptionKeys.keys.has(name))
+  if (lost.length > 0) throw new SettingsError([{ field: 'encryptionKeys', message: `lacks ${lost.map((name) => JSON.stringify(name)).join(', ')}. Actions of deleted records are known only with it, and without it one of them could be done a second time. Add the key behind the others` }])
+}
+
 /** The areas as the settings name them. One that they no longer name is closed: nothing new starts there, and its record stays. */
 async function putAreas(settings: Settings, store: Store, log: Log, clock: Clock): Promise<void> {
   const at = clock.now()
@@ -191,6 +197,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
   logSender?.start(network.fetch)
   const closing = new AbortController()
   try {
+    await checkKeys(settings, store)
     await putAreas(settings, store, log, clock)
     await putConnections(settings, store, log, clock.now())
     const record = new StoredRunRecord({ store, clock, keys: settings.encryptionKeys })

@@ -255,8 +255,8 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   },
   async deletePersonalData({ run }) {
     const { caseId } = await scopeOf(program!, run)
-    const { store, clock } = program!.runtime
-    await deletePersonalData({ store, clock }, 'finance', caseId, { actor: { kind: 'system' }, reason: 'asked for' })
+    const { store, clock, settings } = program!.runtime
+    await deletePersonalData({ store, clock, keys: settings.encryptionKeys }, 'finance', caseId, { actor: { kind: 'system' }, reason: 'asked for' })
   },
   /**
    * The package `bookings` of agent-things.ts, active in one of BOOKING_AREAS: `BookingOptions`. `sponsor`: the name of a

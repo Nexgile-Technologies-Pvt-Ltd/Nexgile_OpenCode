@@ -281,6 +281,8 @@ The task brings the tables up to date, and then one replica after the other is r
 
 To go back, `helm rollback agents`: the older program starts on the tables of the newer one and writes `database_is_newer` into its log. When it stops with `newer_database` instead, that version asked for more, and what changed says so: stop the Runtime (`kubectl scale deployment/agents --replicas 0`), [bring back the copy of the database](restore.md#bring-it-back), and install the older version ([which versions work with which tables](database.md#versions)).
 
+A version from before migration 0035 does not know the actions of a case that was [forgotten](record.md#delete-the-personal-data-of-one-case) since the update, nor those of records that were deleted since. When the same work comes again, it would do such an action a second time. So look at `records.forgotten` and `records.deleted` in the record of each area before you go back that far.
+
 ## Take it away
 
 ```sh

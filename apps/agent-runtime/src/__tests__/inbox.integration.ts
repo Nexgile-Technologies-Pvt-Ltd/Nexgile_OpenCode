@@ -247,9 +247,9 @@ describe('one approval', () => {
     const receipt = await readBefore(program, run, { name: 'Ada Example' })
     const id = await askApproval(program, { run, role, observationIds: [receipt], input: { name: 'Ada Example' } })
     await post(mia, `/approvals/${id}/decide`, { answer: 'yes', reason: 'Ada Example is right' })
-    const { store, clock } = program.runtime
+    const { store, clock, settings } = program.runtime
     await store.inArea('finance', (tx) => moveRun(tx, run, { from: ['running'], to: 'done', at: new Date(), output: { inline: null } }))
-    await deletePersonalData({ store, clock }, 'finance', (await scopeOf(program, run)).caseId, { actor: { kind: 'system' }, reason: 'asked for' })
+    await deletePersonalData({ store, clock, keys: settings.encryptionKeys }, 'finance', (await scopeOf(program, run)).caseId, { actor: { kind: 'system' }, reason: 'asked for' })
     const { status, body } = await get(mia, `/approvals/${id}`)
     expect({ status, body }).toMatchObject({ status: 200, body: { values: 'deleted', title: '', input: {}, seen: [], decisions: [{ person: 'Mia', answer: 'yes', reason: null, saw: '' }] } })
     expect(JSON.stringify(body)).not.toContain('Ada')

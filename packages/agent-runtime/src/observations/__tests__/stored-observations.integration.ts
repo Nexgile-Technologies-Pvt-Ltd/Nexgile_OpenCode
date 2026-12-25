@@ -189,7 +189,7 @@ test('with the personal data of its case, an answer is gone at once', async () =
   const key = await objectOf(scope, observationId)
   await store.inArea('finance', (tx) => moveRun(tx, scope.runId, { from: ['running'], to: 'done', at: w.clock.now() }))
   const engine = { forget: async () => true }
-  await deletePersonalData({ store, clock: w.clock }, 'finance', scope.caseId, { actor: { kind: 'person', id: 'otto' }, reason: 'Request 17' })
+  await deletePersonalData({ store, clock: w.clock, keys: w.keys }, 'finance', scope.caseId, { actor: { kind: 'person', id: 'otto' }, reason: 'Request 17' })
   // the bytes are still there, and nobody can open them
   expect(await store.objects.get(key)).not.toBeNull()
   expect(await compare(scope, [observationId], { 'A-1': { invoiceId: 'A-1', name: 'Ada Example' } })).toMatchObject({ kind: 'changed' })

@@ -19,13 +19,13 @@ These belong together. One without the others is not enough:
 | --- | --- | --- |
 | The database | The copies of your database service, best with a way back to any moment (point in time). With `pg_dump`, take the whole database: the schemas `agent_engine` and `agent_engine_dbos` hold where each run is | Nothing comes back |
 | The object store (`objects`) | Keep every version of an object, for as long as you keep copies of the database. Do not take the bucket back when you bring the database back | Large values, files and what agents read are gone (`value_lost`) |
-| `encryptionKeys`, all of them | In the place where your company keeps its keys, **apart from the copies of the database** | Nobody can read secrets, hidden values and personal data. Whoever has both can read everything |
+| `encryptionKeys`, all of them | In the place where your company keeps its keys, **apart from the copies of the database** | Nobody can read secrets, hidden values and personal data, and the Runtime does not start when it knows actions of [forgotten cases](record.md#delete-the-personal-data-of-one-case) with one of them. Whoever has both can read everything |
 | The settings file and the Secrets of the cluster | With your other configuration | The Runtime does not start |
 | The place of `record.copies` | It is a copy already. Never take it back | The lists signed after the backup are lost, and with them the proof of what happened since |
 
 Make the copy of the object store after that of the database, so that no row names bytes which the copy lacks. With versions of objects this is always so.
 
-A new key goes first in `encryptionKeys`, and the old ones stay behind it as long as there is a copy of the database from their time.
+A new key goes first in `encryptionKeys`, and the old ones stay behind it as long as there is a copy of the database from their time. One with which a case was forgotten, or a record deleted, stays for good.
 
 ## Bring it back
 
@@ -68,7 +68,7 @@ Without a cluster, the commands are `bun run apps/agent-runtime/src/main.ts reco
 | `recovery check` says | What it means, and what to do |
 | --- | --- |
 | "the object store has no bytes, or other ones, for …" | An object that a row names is gone or was changed. Bring back its version from before. Without it, the run that needs the value fails with `value_lost`, and everything else goes on. For `…/observations/…` it is no fault when the `observationDays` of the area have passed since the copy: the Runtime has deleted these bytes in time |
-| "… encrypted with the key …, which is not in `encryptionKeys`" | Put the old key back into the settings, behind the new one. Without it, secrets have to be stored again, people have to connect their accounts again, and the personal data of old cases cannot be read |
+| "… encrypted with the key …, which is not in `encryptionKeys`" | Put the old key back into the settings, behind the new one. Without it, secrets have to be stored again, people have to connect their accounts again, and the personal data of old cases cannot be read. The Runtime does not start while actions of forgotten cases need it: without it, one of them could be done a second time |
 | "the engine does not know … open runs" | The copy lacks the schemas of the engine. Take one of the whole database. Without them, these runs never go on: end them, and start the work again |
 | "Run …, event …: …" and other faults of the record | The copy was changed, or is not of one moment. [What the check finds](record.md#check-it) explains each |
 | "the signed lists … are only in the other place" | No fault: they were signed after the copy was made |

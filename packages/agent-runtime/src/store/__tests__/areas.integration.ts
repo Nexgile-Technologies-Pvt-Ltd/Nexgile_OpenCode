@@ -20,6 +20,7 @@ const NO_QUERY = ['ACQUIRE_TIMEOUT_MS', 'AccessProblem', 'AzureObjects', 'FINAL_
 /** The functions of `admin.ts`, which see all areas, and why each has to. */
 const OVER_ALL_AREAS: Record<string, string> = {
   putArea: 'the settings of the installation make the areas',
+  listForgottenKeyNames: 'the program looks at its start whether its settings have them; names of keys and no key',
   closeArea: 'as putArea',
   listAreas: 'the program works through all areas: schedules, health, cleaning up',
   areaOfRun: 'the durable engine knows a run by its id alone',
@@ -423,7 +424,10 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   findUndoOf: { call: (tx, ids) => store.findUndoOf(tx, ids.attemptId), answer: null },
   markAttemptAnswered: { call: (tx, ids) => store.markAttemptAnswered(tx, { id: ids.attemptId, runId: ids.runId }, { at, output: { inline: 1 } }), answer: null },
   findContradictedFailure: { call: (tx) => store.findContradictedFailure(tx, 'book-refund', 'key of sales'), answer: null },
-  wentOutBefore: { call: (tx) => store.wentOutBefore(tx, { action: 'book-refund', key: 'key of sales', id: 'other' }, new Date(0)), answer: false },
+  findForgottenAttempt: { call: (tx) => store.findForgottenAttempt(tx, 'book-refund', ['key of sales']), answer: null },
+  listPlainKeys: { call: (tx, ids) => store.listPlainKeys(tx, [ids.runId]), answer: [] },
+  replacePlainKeys: { call: (tx, ids) => store.replacePlainKeys(tx, [{ id: ids.attemptId, key: `forgotten:k:${'0'.repeat(64)}` }]), answer: undefined },
+  wentOutBefore: { call: (tx) => store.wentOutBefore(tx, { action: 'book-refund', keys: ['key of sales'], id: 'other' }, new Date(0)), answer: false },
   endLooksAtFailures: { call: (tx) => store.endLooksAtFailures(tx, 'book-refund', 'key of sales'), answer: undefined },
   getAttempt: { call: (tx, ids) => store.getAttempt(tx, ids.attemptId), answer: null },
   lockAttempt: { call: (tx, ids) => store.lockAttempt(tx, ids.attemptId), answer: null },

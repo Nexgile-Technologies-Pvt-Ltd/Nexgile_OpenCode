@@ -115,7 +115,7 @@ export class World {
     const secretOf = (area: string, name: string) => secrets.read(area, name)
     const personAccess = (this.personAccess = new PersonAccess({ store, questions, keys: KEYS, secretOf, fetch, clock, redirectUri: 'http://127.0.0.1/connect/callback', linkTo: (area, connection) => `http://127.0.0.1/connect?area=${area}&connection=${connection}` }))
     this.connectors = connectorsOf({ store, secretOf, people: personAccess })
-    this.ledger = new PostgresLedger({ store, now: () => clock.now(), onChange: attemptEvents(record, store) })
+    this.ledger = new PostgresLedger({ store, now: () => clock.now(), onChange: attemptEvents(record, store), keys: KEYS })
     const rights = new StoredRights({ store, clock })
     const gateway = (this.gateway = new Gateway({
       packages: releases, facts: new StoredFacts(store), stops, content, approvals, ledger: this.ledger, record, clock, log, observations: new StoredObservations({ store, keys: KEYS }), connectors: this.connectors, personAccess, rights,

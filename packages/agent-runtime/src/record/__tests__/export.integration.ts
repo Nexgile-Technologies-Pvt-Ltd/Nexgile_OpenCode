@@ -65,7 +65,7 @@ describe('the export', () => {
   })
 
   test('says of a forgotten case that its data was deleted', async () => {
-    await deletePersonalData({ store: w.t.store, clock: w.clock }, 'finance', second.caseId, { actor: { kind: 'system' }, reason: 'x' })
+    await deletePersonalData({ store: w.t.store, clock: w.clock, keys: w.keys }, 'finance', second.caseId, { actor: { kind: 'system' }, reason: 'x' })
     const { lines } = await exported({ runId: second.runId })
     expect(lines[1]).toMatchObject({ personalData: 'deleted', event: { type: 'step.finished', output: null } })
   })

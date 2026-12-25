@@ -143,9 +143,9 @@ describe('the values of the case', () => {
 
   test('that were deleted are said to be deleted, to everybody', async () => {
     const gone = await recordedRun(program, { caseKey: 'gone' })
-    const { store, clock } = program.runtime
+    const { store, clock, settings } = program.runtime
     const { caseId } = await scopeOf(program, gone)
-    expect(await deletePersonalData({ store, clock }, 'finance', caseId, { actor: { kind: 'system' }, reason: 'asked for' })).toEqual([gone])
+    expect(await deletePersonalData({ store, clock, keys: settings.encryptionKeys }, 'finance', caseId, { actor: { kind: 'system' }, reason: 'asked for' })).toEqual([gone])
     for (const caller of [who.auditor, who.builder]) {
       expect((await get(`/${gone}`, caller)).body.values).toBe('deleted')
       const { body } = await get(`/${gone}/events`, caller)
@@ -213,7 +213,7 @@ describe('a record that was signed', () => {
   const sign = () => {
     const { store, clock, settings } = program.runtime
     // no engine has these runs
-    return keepRecords({ store, clock, engine: { forget: async () => true }, signer: signersOf(settings.encryptionKeys)[0], copies: new FolderObjects(join(t.folder, 'lists')) }, 'finance')
+    return keepRecords({ store, clock, keys: settings.encryptionKeys, engine: { forget: async () => true }, signer: signersOf(settings.encryptionKeys)[0], copies: new FolderObjects(join(t.folder, 'lists')) }, 'finance')
   }
 
   test('is checked against its list and the copy of the list, which nobody can change unseen', async () => {

@@ -150,7 +150,7 @@ test('when the personal data of the case is deleted, the values are gone and it 
   const receipt = await own.book(invoiceId, '40.00')
   const { runtime } = program
   await runtime.store.inArea('finance', (tx) => moveRun(tx, own.scope.runId, { from: ['running'], to: 'done', at: new Date(), output: { inline: null } }))
-  await deletePersonalData({ store: runtime.store, clock: runtime.clock }, 'finance', own.scope.caseId, { actor: { kind: 'person', id: otto.id }, reason: 'Asked for' })
+  await deletePersonalData({ store: runtime.store, clock: runtime.clock, keys: runtime.settings.encryptionKeys }, 'finance', own.scope.caseId, { actor: { kind: 'person', id: otto.id }, reason: 'Asked for' })
   const { status, body } = await look(receipt)
   expect({ status, values: body.values, text: JSON.stringify(body).includes(invoiceId) }).toEqual({ status: 200, values: 'deleted', text: false })
 })

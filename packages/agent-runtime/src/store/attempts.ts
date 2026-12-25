@@ -4,7 +4,7 @@
  */
 import type { Json, JsonObject } from '../contracts/json.ts'
 import type { Actor, AttemptState, Problem } from '../contracts/index.ts'
-import { one, pageSize, sqlOf, type AreaTx } from './internal.ts'
+import { all, one, pageSize, sqlOf, type AreaTx } from './internal.ts'
 import { fromColumns, toColumns, type Kept } from './values.ts'
 
 /** What ended an attempt: the answer to the call, a look at the system, or the word of a person. */
@@ -198,12 +198,40 @@ export async function findContradictedFailure(tx: AreaTx, action: string, key: s
   )
 }
 
-/** Another attempt with the key went out, and since that time only a look or a person said that nothing came of it. */
-export async function wentOutBefore(tx: AreaTx, { action, key, id }: Pick<AttemptRow, 'action' | 'key' | 'id'>, since: Date): Promise<boolean> {
+/** The attempt of a forgotten case that holds one of these keys: `keys` are the names that its key can have since then. */
+export async function findForgottenAttempt(tx: AreaTx, action: string, keys: readonly string[]): Promise<AttemptRow | null> {
+  if (keys.length === 0) return null
+  const names = JSON.stringify(keys)
+  return attemptOf(
+    await sqlOf(tx)<Raw>`
+      select *, input::text as input, output::text as output, error::text as error, proof::text as proof, contradiction::text as contradiction, note::text as note
+      from action_attempts where area_id = ${tx.area} and action = ${action} and key in (select jsonb_array_elements_text(${names}::text::jsonb)) and (state <> 'failed' or contradiction is not null)
+      order by claimed_at desc, id desc limit 1`,
+  )
+}
+
+/** The attempts of these runs whose key is still the digest of its fields. */
+export async function listPlainKeys(tx: AreaTx, runIds: readonly string[]): Promise<Array<{ id: string; key: string }>> {
+  return all(
+    await sqlOf(tx)<{ id: string; key: string }>`
+      select id, key from action_attempts
+      where area_id = ${tx.area} and run_id in (select jsonb_array_elements_text(${JSON.stringify(runIds)}::text::jsonb)) and key not like 'forgotten:%' order by id`,
+  )
+}
+
+/** Writes the new keys of attempts whose values are gone. PostgreSQL refuses it for any other. Nobody looks for them in the business system any more: what a look needs is gone. */
+export async function replacePlainKeys(tx: AreaTx, attempts: ReadonlyArray<{ id: string; key: string }>): Promise<void> {
+  await sqlOf(tx)`
+    update action_attempts a set key = x.key, look_at = null from jsonb_to_recordset(${JSON.stringify(attempts)}::text::jsonb) as x (id text, key text)
+    where a.area_id = ${tx.area} and a.id = x.id`
+}
+
+/** Another attempt with one of these keys went out, and since that time only a look or a person said that nothing came of it. */
+export async function wentOutBefore(tx: AreaTx, { action, keys, id }: { action: string; keys: readonly string[]; id: string }, since: Date): Promise<boolean> {
   const [{ yes }] = (await sqlOf(tx)`
     select exists (
       select 1 from action_attempts
-      where area_id = ${tx.area} and action = ${action} and key = ${key} and state = 'failed' and id <> ${id} and sends > 0 and settled_by <> 'answer' and ended_at > ${since}
+      where area_id = ${tx.area} and action = ${action} and key in (select jsonb_array_elements_text(${JSON.stringify(keys)}::text::jsonb)) and state = 'failed' and id <> ${id} and sends > 0 and settled_by <> 'answer' and ended_at > ${since}
     ) as yes`) as [{ yes: boolean }]
   return yes
 }

@@ -122,8 +122,8 @@ describe('there is none, and the answer says why', () => {
   test('after the personal data of the case was deleted', async () => {
     const theirs = await recordedRun(program, { release, events: refused() })
     expect((await get(theirs)).status).toBe(200)
-    const { store, clock } = program.runtime
-    await deletePersonalData({ store, clock }, 'finance', (await scopeOf(program, theirs)).caseId, { actor: { kind: 'system' }, reason: 'asked for' })
+    const { store, clock, settings } = program.runtime
+    await deletePersonalData({ store, clock, keys: settings.encryptionKeys }, 'finance', (await scopeOf(program, theirs)).caseId, { actor: { kind: 'system' }, reason: 'asked for' })
     await none(theirs, 404, 'The personal data of this case was deleted')
   })
 })

@@ -11,7 +11,7 @@ Each run has a list of events, numbered from 1 without a gap. An event has its t
 - An action in a business system and its event are written together or not at all. When the event cannot be written, the action does not start.
 - The order is the number, not the time: the clock of a machine can go backwards.
 - Passwords and keys are replaced by `[REDACTED]` before an event is written. See to it all the same that business systems do not put a secret into an ordinary field: only names such as `password` and the usual forms of keys are known.
-- What a person wrote or is called is encrypted with a key of the case: inputs, outputs, reasons, questions and answers. The key of the case is itself encrypted with `encryptionKeys`, which are not in the database.
+- What a person wrote or is called is encrypted with a key of the case: inputs, outputs, reasons, questions and answers, and what was said when something went wrong, by a system, a person or the `end` step of a workflow. So is the digest of what a person approved, because whoever knows a digest can try values until one fits. In the clear stand the code of a problem and who said it. The key of the case is itself encrypted with `encryptionKeys`, which are not in the database.
 
 ## Who can change it
 
@@ -70,7 +70,7 @@ Without a setting, for ever. With `recordDays` in the settings of an area, the r
 - At its start the Runtime writes a changed `recordDays` into the record of the area (`records.days_set`). **A shorter time holds one week later**, and so does the first one of an area; a longer one, or none, holds at once. So you have a week to see a mistake in the settings.
 - A run whose time is not quite over waits for the next hour, and the others go. The lists are copied before anything is deleted.
 - One event of the area says how many records were deleted and holds a digest over them. So the check tells a deletion after its time from one that somebody did by hand.
-- What stays of the run: when it was, on which release, how it ended, what it cost, and the keys of its actions. With them, no action is ever done a second time.
+- What stays of the run: when it was, on which release, how it ended, what it cost, and the keys of its actions, in the same form as [after a case was forgotten](#delete-the-personal-data-of-one-case). With them, no action is ever done a second time.
 
 ## Delete the personal data of one case
 
@@ -82,7 +82,11 @@ bun run apps/agent-runtime/src/main.ts record forget --area finance --case 0193â
 
 It destroys the key of the case and empties every value of its runs: inputs, outputs, what was read, asked, answered and given as a reason, the files, and what the engine kept. **It cannot be undone.** A case with an open run is refused: end the run first.
 
-The events stay, and the check still passes: who decided, when, by which rule and how it ended. Do not write a name into `--reason`; it stays in the record of the area.
+The events stay, and the check still passes: who decided, when, by which rule, how it ended and with which code. Do not write a name into `--reason`; it stays in the record of the area.
+
+Nothing that stays can be guessed either. A digest of a phone number says nothing to a reader, but a program finds the number in a moment by trying them all. So the digests go with their values. One has to stay: the key of an action, so that the same payment is not made again by the next case. It is made once more with `encryptionKeys`, which are not in the database. **So leave an old key in the settings when you take a new one.** The Runtime does not start without a key behind the actions of a forgotten case, and says which one it lacks.
+
+Events that a version from before migration 0035 wrote had the words about a problem and the digest of an approval in the clear. Nobody can change an event, so these words stay until the record of the run is deleted after its `recordDays`. When such a version forgot a case, digests stayed as well: give the command for that case once more, and they go too.
 
 It does not reach what is outside of the Runtime:
 

@@ -80,7 +80,7 @@ export async function recordCommand(command: RecordCommand, settings: Settings, 
       case 'export':
         return await exportTo(store, command, settings, output)
       case 'forget':
-        return await forget(store, command, output)
+        return await forget(store, command, settings, output)
     }
   } finally {
     await store.close()
@@ -136,9 +136,9 @@ async function exportTo(store: Store, { area: areaId, run: runId, out, withPerso
   }
 }
 
-async function forget(store: Store, { area: areaId, case: caseId, reason }: RecordCommand, output: Output): Promise<number> {
+async function forget(store: Store, { area: areaId, case: caseId, reason }: RecordCommand, settings: Settings, output: Output): Promise<number> {
   try {
-    const runs = await deletePersonalData({ store, clock: systemClock }, areaId, caseId!, { actor: { kind: 'system' }, reason: reason! })
+    const runs = await deletePersonalData({ store, clock: systemClock, keys: settings.encryptionKeys }, areaId, caseId!, { actor: { kind: 'system' }, reason: reason! })
     if (runs === null) {
       output.err(`There is no case ${JSON.stringify(caseId)} in the area ${JSON.stringify(areaId)}`)
       return 1

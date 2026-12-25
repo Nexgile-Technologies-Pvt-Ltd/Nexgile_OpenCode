@@ -26,7 +26,7 @@ export interface GatewayInProgram {
 }
 
 interface Base {
-  settings: Pick<Settings, 'areas'>
+  settings: Pick<Settings, 'areas' | 'encryptionKeys'>
   store: Store
   releases: GatewayParts['packages']
   record: StoredRunRecord
@@ -51,7 +51,7 @@ export async function createGateway({ settings, store, releases, record, approva
   const measure = async () => await shared?.measure().catch((err: unknown) => log.warn('clock_not_compared', errorWords(err)))
   await measure()
   const facts = new StoredFacts(store, { isForTests: (areaId) => settings.areas.some(({ id, forTests }) => id === areaId && forTests) })
-  const ledger = new PostgresLedger({ store, now: () => clock.now(), onChange: attemptEvents(record, store) })
+  const ledger = new PostgresLedger({ store, now: () => clock.now(), onChange: attemptEvents(record, store), keys: settings.encryptionKeys })
   const gateway = new Gateway({ packages: releases, policy: createPolicyDecider({ packages: releases }), facts, stops, observations, connectors, aroundCalls, personAccess, operators, content, approvals, ledger, record, rights: new StoredRights({ store, clock }), clock, log }, { closing: closing.signal })
   return { gateway, ledger, part: gatewayPart({ gateway, ledger, store, log, clock, ownClock, measure }, closing) }
 }

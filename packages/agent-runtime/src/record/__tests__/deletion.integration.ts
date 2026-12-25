@@ -66,7 +66,7 @@ beforeEach(async () => {
   copies = new FolderObjects(copiesFolder)
   check = { store: w.t.store, verifier: createRecordVerifier([signer.publicKey]), copies }
   forgotten = []
-  options = { store: w.t.store, clock: w.clock, engine: { forget: async (runId) => (forgotten.push(runId), true) } }
+  options = { store: w.t.store, clock: w.clock, keys: w.keys, engine: { forget: async (runId) => (forgotten.push(runId), true) } }
   await w.t.store.asAdministrator((tx) => putPerson(tx, { id: 'sam', issuer: 'https://id.example.com', subject: 's-1', email: 'sam@example.com', name: 'Sam', at: w.clock.now() }))
 })
 afterEach(async () => {
@@ -96,7 +96,7 @@ async function fullRun(): Promise<RunScope> {
   const long = finished(scope, 'look', null)
   await w.record.append({ ...long, event: { ...long.event, observationIds: Array.from({ length: 2000 }, (_, i) => `observation-${i}-${'x'.repeat(30)}`) } as typeof long.event })
 
-  const ledger = new PostgresLedger({ store, now: w.clock.now })
+  const ledger = new PostgresLedger({ store, now: w.clock.now, keys: w.keys })
   const claim = await ledger.claim(claimOf(scope))
   if (claim.kind !== 'claimed') throw new Error(claim.kind)
   await ledger.send(areaId, claim.attempt.attemptId)
@@ -189,13 +189,24 @@ const NOT_PERSONAL: Record<string, string> = {
   'run_steps.step': 'as the key',
   'run_steps.kind': 'a word of ours',
   'run_steps.state': 'a word of ours',
-  'run_events.*': 'personal data is only in the encrypted part, whose key is destroyed',
+  'runs.event_digest': 'of an event, which holds encrypted bytes',
+  'run_events.type': 'a word of ours',
+  'run_events.actor_kind': 'a word of ours',
+  'run_events.details': 'the event without its personal data, which cannot be changed. events.test.ts looks at each field that may stand here',
+  'run_events.details_digest': 'as the details',
+  'run_events.private': 'encrypted, and the key is destroyed',
+  'run_events.actor_called_by': 'the agent that asked, of the package',
+  'run_events.key': 'names the step, the call and what happened',
+  'run_events.release_digest': 'of the package',
+  'run_events.previous_digest': 'of an event, which holds encrypted bytes',
+  'run_events.digest': 'of an event, which holds encrypted bytes',
   'event_waits.*': 'the row goes when its run is over, and a case with an open run is not forgotten',
   'stopped_runs.*': 'as event_waits',
   'unsent_events.*': 'names of a receiver and of runs',
   'action_attempts.request_key': 'names the step and the call',
   'action_attempts.action': 'of the package',
-  'action_attempts.key': 'a digest',
+  'action_attempts.key': 'made once more with a key that is not in the database (forgotten.integration.ts)',
+  'action_attempts.release_digest': 'of the package',
   'action_attempts.effect': 'a word of ours',
   'action_attempts.agent': 'of the package',
   'action_attempts.connection': 'of the installation',
@@ -207,6 +218,7 @@ const NOT_PERSONAL: Record<string, string> = {
   'observations.tool': 'of the package',
   'observations.for_person': 'for which employee it was read',
   'observations.version': 'the number of a version',
+  'observations.kept_digest': 'of encrypted bytes',
   'approvals.request_key': 'names the step and the call',
   'approvals.role': 'of the installation',
   'approvals.stand_in_role': 'of the installation',
@@ -241,7 +253,8 @@ const NOT_PERSONAL: Record<string, string> = {
   'budgets.*': 'how much of a budget was used',
   'budget_calls.*': 'as budgets',
 }
-const isKept = (table: string, column: string): boolean => /(^|_)(id|digest|undoes|about_approval)$/.test(column) || `${table}.*` in NOT_PERSONAL || `${table}.${column}` in NOT_PERSONAL
+/** A digest beside its value goes with it. Any other needs a line: whoever has it can try values until one fits. */
+const isKept = (table: string, column: string): boolean => /(^|_)(id|undoes|about_approval)$/.test(column) || `${table}.*` in NOT_PERSONAL || `${table}.${column}` in NOT_PERSONAL
 
 describe('the personal data of a case', () => {
   test('is gone from every table, the object store and the engine, and the record still holds', async () => {
@@ -280,7 +293,7 @@ describe('the personal data of a case', () => {
   })
 
   test('is emptied in every column that is not known as harmless', async () => {
-    const scope = await fullRun()
+    const [scope, second] = [await fullRun(), await fullRun()]
     const columns = (await w.sql`
       select table_name as "table", column_name as "column", data_type as type, is_nullable = 'YES' as "isNullable" from information_schema.columns
       where table_schema = 'public' and data_type in ('text', 'jsonb', 'json', 'bytea', 'ARRAY') order by 1, 2`) as Array<{ table: string; column: string; type: string; isNullable: boolean }>
@@ -296,21 +309,26 @@ describe('the personal data of a case', () => {
         // the rows of these three go as a whole
         if (!(table in TABLES) || isKept(table, column) || ['hidden_values', 'question_files', 'worker_calls'].includes(table)) continue
         const value = type === 'text' ? `'MARK'` : type === 'ARRAY' ? `array['MARK']` : type === 'bytea' ? `'MARK'::bytea` : `'{"code":"c","message":"MARK","saw":"MARK"}'`
-        // a value lies in the row, or its digest and size do
+        const mark = (where: RunScope, rest = '') => sql.unsafe(`update ${table} x set "${column}" = ${where === scope ? value : value.replaceAll('MARK', 'MARK 2')}${rest} where ${whereOf(table, where)}`)
+        // a value lies in the row, or its digest and size do, as in the second case
         const digest = columns.find((other) => other.table === table && other.column === `${column}_digest` && other.isNullable)
-        await sql.unsafe(`update ${table} x set "${column}" = ${value}${digest ? `, ${digest.column} = null, ${column}_size = null` : ''} where ${whereOf(table, scope)}`)
+        const whole = columns.find((other) => other.table === table && `${other.column}_digest` === column && other.isNullable)
+        if (!whole) await mark(scope, digest && `, ${digest.column} = null, ${column}_size = null`)
+        if (!digest) await mark(second, whole && `, "${whole.column}" = null, ${whole.column}_size = 1`)
         marked.push(`${table}.${column}`)
       }
     })
-    const full = JSON.stringify(await rowsOf(scope))
-    expect(full.split('MARK').length).toBeGreaterThan(25)
-    await deletePersonalData(options, 'finance', scope.caseId, by)
-    const rows = await rowsOf(scope)
-    const left = marked.filter((name) => {
-      const [table, column] = name.split('.') as [string, string]
-      return rows[table]!.some((row) => JSON.stringify((JSON.parse(row) as Record<string, unknown>)[column] ?? null).includes('MARK'))
-    })
-    expect(left).toEqual([])
+    for (const digest of ['approvals.digest', 'approvals.request_digest', 'decisions.seen_digest', 'observations.digest', 'runs.input_digest']) expect(marked).toContain(digest)
+    for (const place of [scope, second]) {
+      expect(JSON.stringify(await rowsOf(place)).split('MARK').length).toBeGreaterThan(25)
+      await deletePersonalData(options, 'finance', place.caseId, by)
+      const rows = await rowsOf(place)
+      const left = marked.filter((name) => {
+        const [table, column] = name.split('.') as [string, string]
+        return rows[table]!.some((row) => JSON.stringify((JSON.parse(row) as Record<string, unknown>)[column] ?? null).includes('MARK'))
+      })
+      expect(left).toEqual([])
+    }
   })
 
   test('stays while a run of the case or one of its actions is open', async () => {
@@ -321,7 +339,7 @@ describe('the personal data of a case', () => {
     expect(refused).toBeInstanceOf(CaseIsOpen)
     expect(await rowsOf(scope)).toEqual(before)
 
-    const ledger = new PostgresLedger({ store: w.t.store, now: w.clock.now })
+    const ledger = new PostgresLedger({ store: w.t.store, now: w.clock.now, keys: w.keys })
     const claim = await ledger.claim(claimOf(scope))
     await end(scope)
     expect(deletePersonalData(options, 'finance', scope.caseId, by)).rejects.toThrow('is not over')
@@ -353,7 +371,7 @@ describe('the personal data of a case', () => {
 
   test('takes the action of a forgotten case as done: the same key is never sent again', async () => {
     const scope = await fullRun()
-    const ledger = new PostgresLedger({ store: w.t.store, now: w.clock.now })
+    const ledger = new PostgresLedger({ store: w.t.store, now: w.clock.now, keys: w.keys })
     const claim = { ...claimOf(scope), requestKey: 'refund/2' }
     const first = await ledger.claim(claim)
     if (first.kind !== 'claimed') throw new Error(first.kind)
@@ -432,7 +450,7 @@ describe('the time that records stay', () => {
     expect(JSON.parse((await rowsOf(old)).cases![0]!)).toMatchObject({ key: `deleted ${old.caseId}` })
     expect(JSON.parse((await rowsOf(young)).cases![0]!)).toMatchObject({ key: `case of ${young.runId}` })
     // the action is not done a second time
-    const ledger = new PostgresLedger({ store: w.t.store, now: w.clock.now })
+    const ledger = new PostgresLedger({ store: w.t.store, now: w.clock.now, keys: w.keys })
     expect(await w.sql`select 1 from action_attempts where run_id = ${old.runId}`).toHaveLength(1)
     expect((await ledger.claim({ ...claimOf(young), key: [ADA, old.runId] })).kind).toBe('claimed')
   })

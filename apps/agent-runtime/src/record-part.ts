@@ -15,7 +15,7 @@ const TRY_AGAIN_MS = 5 * MINUTE_MS
 
 export function recordPart(base: { settings: Settings; store: Store; engine: ForgettingEngine; log: Log; clock: Clock }, copies: ObjectStore | null): Part {
   const { settings, store, engine, log, clock } = base
-  const options = { store, clock, engine, signer: signersOf(settings.encryptionKeys)[0], ...(copies ? { copies } : {}) }
+  const options = { store, clock, engine, keys: settings.encryptionKeys, signer: signersOf(settings.encryptionKeys)[0], ...(copies ? { copies } : {}) }
   const over = new AbortController()
   let working: Promise<void> = Promise.resolve()
   /** What is wrong stays wrong. It is said once after each start, and not every hour. */

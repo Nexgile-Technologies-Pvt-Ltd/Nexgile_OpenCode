@@ -31,6 +31,12 @@ export async function listAreas(tx: AdminTx): Promise<AreaRow[]> {
     select id, name, time_zone as "timeZone", settings::text as settings, created_at as "createdAt", closed_at as "closedAt" from areas order by id`).map(toArea)
 }
 
+/** The names of the keys of the Runtime with which the keys of forgotten attempts were made, over all areas. */
+export async function listForgottenKeyNames(tx: AdminTx): Promise<string[]> {
+  const rows = await sqlOf(tx)<{ name: string }>`select distinct split_part(key, ':', 2) as name from action_attempts where key like 'forgotten:%' order by 1`
+  return rows.map(({ name }) => name)
+}
+
 /** Where a run belongs. An id of a run is there once in all areas. */
 export async function areaOfRun(tx: AdminTx, runId: string): Promise<string | null> {
   return one(await sqlOf(tx)<{ area: string }>`select area_id as area from runs where id = ${runId}`)?.area ?? null

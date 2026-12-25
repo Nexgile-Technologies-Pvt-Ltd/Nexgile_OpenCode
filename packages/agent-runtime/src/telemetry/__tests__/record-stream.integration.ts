@@ -97,7 +97,7 @@ describe('what comes', () => {
 
     await w.record.append(finished(run, 'c', { customer: 'Ada Example' }))
     await w.sql`update runs set state = 'done', ended_at = now() where id = ${run.runId}`
-    await deletePersonalData({ store: w.t.store, clock: w.clock }, 'finance', run.caseId, { actor: { kind: 'system' }, reason: 'x' })
+    await deletePersonalData({ store: w.t.store, clock: w.clock, keys: w.keys }, 'finance', run.caseId, { actor: { kind: 'system' }, reason: 'x' })
     await follower({ keys: w.keys }).sendAll()
     expect(receiver.lines().find((line) => line.key === 'step.finished:c')).toMatchObject({ personalData: 'deleted', event: { output: null } })
   })

@@ -165,7 +165,7 @@ export async function listNamedObjects(tx: AreaTx, { after, limit }: { after: st
   return rows.map(({ size, ...row }) => ({ ...row, size: size === null ? null : Number(size) }))
 }
 
-/** The keys with which something in the database is encrypted, and how much of it. */
+/** The keys that something in the database needs, and how much of it: what is encrypted with them, and the actions of forgotten cases, which are known only with theirs. */
 export async function countByKey(tx: AreaTx): Promise<Array<{ keyId: string; count: number }>> {
   return all(
     await sqlOf(tx)<{ keyId: string; count: number }>`
@@ -175,6 +175,7 @@ export async function countByKey(tx: AreaTx): Promise<Array<{ keyId: string; cou
         union all select key_id from person_access where area_id = ${tx.area} and key_id is not null
         union all select key_id from observations where area_id = ${tx.area} and key_id is not null and deleted_at is null
         union all select convert_from(substring(data_key from 1 for position('\\x00'::bytea in data_key) - 1), 'UTF8') from cases where area_id = ${tx.area} and data_key is not null
+        union all select split_part(key, ':', 2) from action_attempts where area_id = ${tx.area} and key like 'forgotten:%'
       ) encrypted group by 1 order by 1`,
   )
 }

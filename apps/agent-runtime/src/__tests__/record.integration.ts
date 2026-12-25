@@ -4,7 +4,8 @@ import { existsSync, statSync, writeFileSync } from 'node:fs'
 import { readdir, readFile, rename, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { systemClock } from '@nexgile/agent-runtime/clock'
-import type { Clock, RunScope } from '@nexgile/agent-runtime/contracts'
+import type { Claim, Clock, RunScope } from '@nexgile/agent-runtime/contracts'
+import { PostgresLedger } from '@nexgile/agent-runtime/ledger'
 import { FolderObjects, getRun, listTroubles, moveRun, sha256 } from '@nexgile/agent-runtime/store'
 import { addTestRelease, addTestRun } from '@nexgile/agent-runtime/store/testing'
 import { enginePart } from '../engine-part.ts'
@@ -12,6 +13,7 @@ import { main } from '../main.ts'
 import type { Part } from '../parts.ts'
 import type { PartsBase, Program } from '../program.ts'
 import { recordPart } from '../record-part.ts'
+import { SettingsError } from '../settings.ts'
 import { SOUND } from './sound-settings.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
 
@@ -180,3 +182,29 @@ test('without the setting for copies the program says so at its start, and the c
   const { code, out } = await command('check', '--area', 'finance')
   expect([code, out.some((line) => line.startsWith('There are no copies of the lists'))]).toEqual([0, true])
 }, 60_000)
+
+test('after a forgotten case the program does not start without the key behind its actions', async () => {
+  const program = await t.start({ parts: partsWith(({ recordKeeper }) => recordKeeper) })
+  const scope = await endedRun(program, 1)
+  const { store, settings } = program.runtime
+  const ledger = new PostgresLedger({ store, now: () => new Date(), keys: settings.encryptionKeys })
+  const claim: Claim = { scope, requestKey: 'pay', actionId: 'book-refund', key: ['R-4711'], input: { invoiceId: 'R-4711' }, keyIsSent: false, limits: [] }
+  const claimed = await ledger.claim(claim)
+  if (claimed.kind !== 'claimed') throw new Error(claimed.kind)
+  await ledger.settle('finance', claimed.attempt.attemptId, { state: 'failed', problem: { code: 'x', message: ADA } })
+  await program.stop()
+  const withKeys = (keys: string) => t.settings((text) => text.replace(/encryptionKeys:\n(  - .*\n)+/, `encryptionKeys:\n${keys}`))
+  t.env.NEW_KEY = Buffer.alloc(32, 9).toString('base64')
+  const [old, next] = ['  - { id: key-1, key: { env: ENCRYPTION_KEY } }\n', '  - { id: key-2, key: { env: NEW_KEY } }\n']
+
+  // nothing is forgotten yet with it
+  await (await t.start({ parts: () => [] }, withKeys(next))).stop()
+  expect((await command('forget', '--area', 'finance', '--case', scope.caseId, '--reason', 'Request 18')).code).toBe(0)
+  const [attempt] = (await t.owner`select key from action_attempts where run_id = ${scope.runId}`) as [{ key: string }]
+  expect(attempt.key).toStartWith('forgotten:key-1:')
+  const refused = await t.start({ parts: () => [] }, withKeys(next)).then(() => null, (err: unknown) => err)
+  expect(refused).toBeInstanceOf(SettingsError)
+  expect(String(refused)).toContain('encryptionKeys: lacks "key-1". Actions of deleted records are known only with it')
+  // the new one in front, and the old one stays
+  await (await t.start({ parts: () => [] }, withKeys(next + old))).stop()
+})

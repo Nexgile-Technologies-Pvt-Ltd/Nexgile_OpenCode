@@ -3,6 +3,7 @@
  * used. The gateway asks it before and after every action.
  */
 export { compareAmounts, isAmount, isCurrency, leftOf, timesAmount } from './amount.ts'
+export { forgottenKeys } from './forgotten.ts'
 export { canonicalJson, inputDigest, isUsableKey, keyDigest, sentKey } from './key.ts'
 export { limitsLeft, type LimitLeft } from './left.ts'
 export { ANSWER_WITHIN_MS, PostgresLedger, type LedgerChange, type LedgerOptions, type SendOptions } from './ledger.ts'

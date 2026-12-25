@@ -246,7 +246,7 @@ describe('the key of the case', () => {
     const first = await area.started({ order: 'A-17' })
     await area.end(first)
     const { caseId } = await area.run(first)
-    await deletePersonalData({ store: world.t.store, clock: area.clock }, area.id, caseId, { actor: { kind: 'person', id: 'olga' }, reason: 'Request 1' })
+    await deletePersonalData({ store: world.t.store, clock: area.clock, keys: { current: 'k', keys: new Map([['k', new Uint8Array(32)]]) } }, area.id, caseId, { actor: { kind: 'person', id: 'olga' }, reason: 'Request 1' })
     const second = await area.started({ order: 'A-17' })
     expect((await area.run(second)).caseId).not.toBe(caseId)
     expect((await area.run(first)).caseKey).toBe(`deleted ${caseId}`)

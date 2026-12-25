@@ -6,6 +6,7 @@ import type { Json, RunScope } from '../../contracts/index.ts'
 import { migrateEngine, PostgresEngine } from '../../engine/index.ts'
 import { PostgresLedger } from '../../ledger/index.ts'
 import { finished, type RecordWorld, recordWorld } from '../../record/__tests__/db.ts'
+import { deletePersonalData } from '../../record/index.ts'
 import {
   addApproval, addObservation, addQuestion, addQuestionFile, addStart, endQuestion, endStep, hideValues, type InboxTimes, type Kept, moveRun, putPerson, putPersonAccess, putConnection, putSecret, putTrigger, sha256, startStep,
 } from '../../store/index.ts'
@@ -137,6 +138,20 @@ test('keys that the settings lack, with how much each has encrypted', async () =
   expect(n).toBeGreaterThan(0)
   expect((await look(['new'])).missingKeys).toEqual([{ keyId: 'old', count: 2 }, { keyId: 'older', count: 2 }, { keyId: 'test', count: n }])
   expect((await look(['new', 'old', 'test'])).missingKeys).toEqual([{ keyId: 'older', count: 2 }])
+})
+
+test('the key behind the actions of a forgotten case is needed too: without it the Runtime could do one of them again', async () => {
+  const scope = await w.newRun()
+  const ledger = new PostgresLedger({ store: w.t.store, now: w.clock.now })
+  const taken = await ledger.claim({ scope, requestKey: 'post', actionId: 'book-refund', key: ['a forgotten order'], input: {}, keyIsSent: true, limits: [] })
+  if (taken.kind !== 'claimed') throw new Error(taken.kind)
+  await ledger.send('finance', taken.attempt.attemptId)
+  await ledger.settle('finance', taken.attempt.attemptId, { state: 'done', output: null })
+  await w.t.store.inArea('finance', (tx) => moveRun(tx, scope.runId, { from: ['queued', 'running'], to: 'done', at: w.clock.now() }))
+  const keys = { current: 'of-that-time', keys: new Map([['of-that-time', new Uint8Array(32).fill(3)]]) }
+  expect(await deletePersonalData({ store: w.t.store, clock: w.clock, keys }, 'finance', scope.caseId, { actor: { kind: 'person', id: 'otto' }, reason: 'A request' })).toEqual([scope.runId])
+  expect((await look(['test', 'old', 'older'])).missingKeys).toEqual([{ keyId: 'of-that-time', count: 1 }])
+  expect((await look(['test', 'old', 'older', 'of-that-time'])).missingKeys).toEqual([])
 })
 
 test('open runs that the engine does not know, and a copy without the schemas of the engine', async () => {

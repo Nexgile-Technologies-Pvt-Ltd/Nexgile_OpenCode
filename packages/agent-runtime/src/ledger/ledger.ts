@@ -20,6 +20,7 @@ import {
   findAttempt,
   findAttemptOfRequest,
   findContradictedFailure,
+  findForgottenAttempt,
   findUndoOf,
   getAttempt,
   listAttempts,
@@ -37,6 +38,8 @@ import {
   type Store,
 } from '../store/index.ts'
 import { isAmount } from './amount.ts'
+import type { RuntimeKeys } from '../record/case-keys.ts'
+import { forgottenKeys } from './forgotten.ts'
 import { inputDigest, isUsableKey, keyDigest, sentKey } from './key.ts'
 import { counterIdOf, usedOf } from './left.ts'
 import { nextLookIn, SETTLED_LOOKS_MS } from './schedule.ts'
@@ -50,6 +53,8 @@ export interface LedgerOptions {
   now?: () => Date
   /** Called in the transaction of each change of an attempt, for the run record. When it rejects, nothing changed. */
   onChange?: (tx: AreaTx, change: LedgerChange) => Promise<void>
+  /** The keys of the Runtime. Only with them it finds the actions of cases that were forgotten, so a program always gives them. */
+  keys?: RuntimeKeys
 }
 
 export type LedgerChange =
@@ -84,11 +89,13 @@ export class PostgresLedger implements Ledger {
   private readonly store: Store
   private readonly now: () => Date
   private readonly onChange: (tx: AreaTx, change: LedgerChange) => Promise<void>
+  private readonly forgotten: (digest: string) => string[]
 
   constructor(options: LedgerOptions) {
     this.store = options.store
     this.now = options.now ?? (() => new Date())
     this.onChange = options.onChange ?? (async () => {})
+    this.forgotten = options.keys ? forgottenKeys(options.keys) : () => []
   }
 
   async claim(claim: Claim, options: ClaimOptions = {}): Promise<ClaimResult> {
@@ -115,7 +122,8 @@ export class PostgresLedger implements Ledger {
     const { runId, caseId, releaseDigest } = claim.scope
     const mine = await addAttempt(tx, { id: Bun.randomUUIDv7(), runId, caseId, releaseDigest, requestKey: claim.requestKey, action: claim.actionId, key: digests.key, keyFields: options.shown?.key ?? claim.key, input, inputDigest: digests.input, keyIsSent: claim.keyIsSent, undoes: options.undoes ?? null, note: options.note ?? {}, at })
     // a failure that happened after all keeps the key: another attempt would be the second booking
-    const other = mine ? await findContradictedFailure(tx, claim.actionId, digests.key) : await findAttempt(tx, claim.actionId, digests.key)
+    // so does one whose case was forgotten since. If that happens in this moment, the row above waited for it
+    const other = mine ? await this.findOver(tx, claim.actionId, digests.key) : await findAttempt(tx, claim.actionId, digests.key)
     if (other) throw new Without({ kind: other.inputDigest === digests.input ? 'exists' : 'key_reused', attempt: other })
     if (!mine) {
       const undo = options.undoes === undefined ? null : await findUndoOf(tx, options.undoes)
@@ -137,8 +145,13 @@ export class PostgresLedger implements Ledger {
   async find(claim: Pick<Claim, 'scope' | 'actionId' | 'key' | 'input'>): Promise<Extract<ClaimResult, { kind: 'exists' | 'key_reused' }> | null> {
     const { areaId } = claim.scope
     const key = keyDigest(areaId, claim.actionId, claim.key)
-    const row = await this.store.inArea(areaId, async (tx) => (await findAttempt(tx, claim.actionId, key)) ?? (await findContradictedFailure(tx, claim.actionId, key)), 'ledger.find')
+    const row = await this.store.inArea(areaId, async (tx) => (await findAttempt(tx, claim.actionId, key)) ?? (await this.findOver(tx, claim.actionId, key)), 'ledger.find')
     return row && { kind: row.inputDigest === inputDigest(claim.input) ? 'exists' : 'key_reused', attempt: await this.whole(areaId, row) }
+  }
+
+  /** An attempt that holds the key although its row is not in the way of another one. */
+  private async findOver(tx: AreaTx, action: string, key: string): Promise<AttemptRow | null> {
+    return (await findContradictedFailure(tx, action, key)) ?? (await findForgottenAttempt(tx, action, this.forgotten(key)))
   }
 
   /** The attempt that this request of the run made, unless it failed. */
@@ -413,7 +426,7 @@ export class PostgresLedger implements Ledger {
 
   private async end(tx: AreaTx, a: AttemptRow, now: Date, end: Omit<AttemptEnd, 'at' | 'lookAt'>): Promise<AttemptRow> {
     if (end.state !== 'unknown') await countReservations(tx, a.id, end.state === 'done' ? 1 : 0, now)
-    const isAnother = await wentOutBefore(tx, a, later(now, -DOUBT_MS))
+    const isAnother = await wentOutBefore(tx, { id: a.id, action: a.action, keys: [a.key, ...this.forgotten(a.key)] }, later(now, -DOUBT_MS))
     // a call that never left is not looked at, unless the work of the one before it can still come
     const wait = a.state === 'claimed' && !isAnother ? null : nextLookIn(end.state, end.settledBy, 0, isAnother)
     const attempt = (await endAttempt(tx, a, { ...end, ...(end.problem ? { problem: problemOf(end.problem) } : {}), ...(end.said ? { said: { ...end.said, saw: cut(end.said.saw) } } : {}), at: now, lookAt: wait === null ? null : later(now, wait) }))!
