@@ -278,7 +278,7 @@ Each threat has the same parts. **Tested by** names tests that try exactly this 
 #### P2. A package with a signature that nobody here trusts
 
 - **Who:** A5, A9
-- **Holds it back:** The settings of the Runtime name the keys. A key that is revoked, over or not there is refused, and its releases take no new runs. Studio cannot add a key.
+- **Holds it back:** The settings of the Runtime name the keys. A key that is revoked, over or not there is refused, its releases take no new runs, and their open runs do nothing more until an operator decides. Studio cannot add a key.
 - **Tested by:** [verify](../../packages/agent-spec/src/release/__tests__/verify.test.ts) "nobody trusted, another one trusted"; [verify](../../packages/agent-spec/src/release/__tests__/verify.test.ts) "a revoked one, also when the same key is there a second time as active"; [releases](../../packages/agent-runtime/src/releases/__tests__/releases.integration.ts) "a revoked key takes its releases back: nothing new starts, open runs stop and still open their package, and the operators are asked"
 - **Left:** Who has a key that is trusted can sign anything. Keep it in a key service, and revoke it in the settings when it is lost. The program reads its settings at the start.
 - **Owner:** PKG-5, RTM-6
