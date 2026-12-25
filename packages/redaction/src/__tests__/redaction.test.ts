@@ -17,7 +17,7 @@ import {
   redactSensitiveValues,
   redactUrlForLog,
   SENSITIVE_HEADER_NAMES,
-} from '../redaction.ts';
+} from '../index.ts';
 
 describe('redactSensitiveValues cycle handling', () => {
   test('a diamond (same object under two keys, no cycle) is preserved in BOTH branches', () => {

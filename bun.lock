@@ -502,7 +502,7 @@
       "name": "@nexgile/db",
       "version": "0.0.0",
       "dependencies": {
-        "@nexgile/shared": "workspace:*",
+        "@nexgile/redaction": "workspace:*",
         "postgres": "3.4.7",
       },
     },
@@ -546,6 +546,10 @@
         "@nexgile/shared": "workspace:*",
         "@nexgile/spec-model": "workspace:*",
       },
+    },
+    "packages/redaction": {
+      "name": "@nexgile/redaction",
+      "version": "0.0.0",
     },
     "packages/server": {
       "name": "@nexgile/server",
@@ -636,6 +640,7 @@
         "@leeoniya/ufuzzy": "^1.0.19",
         "@nexgile/core": "workspace:*",
         "@nexgile/protocol": "workspace:*",
+        "@nexgile/redaction": "workspace:*",
         "@nexgile/session-tools-core": "workspace:*",
         "@nexgile/spec-model": "workspace:*",
         "bash-parser": "^0.5.0",
@@ -1343,6 +1348,8 @@
     "@nexgile/platform-client": ["@nexgile/platform-client@workspace:packages/platform-client"],
 
     "@nexgile/protocol": ["@nexgile/protocol@workspace:packages/protocol"],
+
+    "@nexgile/redaction": ["@nexgile/redaction@workspace:packages/redaction"],
 
     "@nexgile/relay": ["@nexgile/relay@workspace:apps/relay"],
 

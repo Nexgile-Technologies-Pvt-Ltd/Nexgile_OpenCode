@@ -52,6 +52,7 @@ COPY packages/db/package.json packages/db/
 COPY packages/pi-agent-server/package.json packages/pi-agent-server/
 COPY packages/platform-client/package.json packages/platform-client/
 COPY packages/protocol/package.json packages/protocol/
+COPY packages/redaction/package.json packages/redaction/
 COPY packages/server/package.json packages/server/
 COPY packages/server-core/package.json packages/server-core/
 COPY packages/session-mcp-server/package.json packages/session-mcp-server/

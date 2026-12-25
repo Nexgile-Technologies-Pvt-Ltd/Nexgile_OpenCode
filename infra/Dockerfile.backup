@@ -48,6 +48,7 @@ COPY packages/db/package.json packages/db/
 COPY packages/pi-agent-server/package.json packages/pi-agent-server/
 COPY packages/platform-client/package.json packages/platform-client/
 COPY packages/protocol/package.json packages/protocol/
+COPY packages/redaction/package.json packages/redaction/
 COPY packages/server/package.json packages/server/
 COPY packages/server-core/package.json packages/server-core/
 COPY packages/session-mcp-server/package.json packages/session-mcp-server/
@@ -74,6 +75,7 @@ RUN bun /app/scripts/licenses/collect.ts --entry apps/platform-api --check --out
 # Each job and what it imports, in one file. Run from /, so the root bunfig.toml's preload does not apply. The drill's
 # check reuses verify-db.ts, whose smoke start (never run by the drill) reads the local stack's helpers.
 FROM deps AS build
+COPY packages/redaction/src packages/redaction/src
 COPY packages/shared/src packages/shared/src
 COPY infra/dr/dump-job.ts infra/dr/provider.ts infra/dr/drill.ts infra/dr/verify-db.ts infra/dr/tables.ts infra/dr/cli.ts infra/dr/env-file.ts infra/dr/
 COPY scripts/cloud-dev/doctor.ts scripts/cloud-dev/env.ts scripts/cloud-dev/exec.ts scripts/cloud-dev/otel-profile.ts scripts/cloud-dev/ports.ts scripts/cloud-dev/runners-mode.ts scripts/cloud-dev/services.ts scripts/cloud-dev/

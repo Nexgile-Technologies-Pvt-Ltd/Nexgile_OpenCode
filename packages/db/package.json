@@ -13,7 +13,7 @@
     "migrate:check": "bun src/migrate.ts verify"
   },
   "dependencies": {
-    "@nexgile/shared": "workspace:*",
+    "@nexgile/redaction": "workspace:*",
     "postgres": "3.4.7"
   }
 }

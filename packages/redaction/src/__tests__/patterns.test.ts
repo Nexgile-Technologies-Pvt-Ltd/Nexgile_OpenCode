@@ -13,7 +13,7 @@ import {
   redactSensitiveKeysInPlace,
   redactSensitiveValues,
   REDACTED_VALUE,
-} from './redaction.ts';
+} from '../index.ts';
 
 describe('utils/redaction', () => {
   it('hides the keys of payment providers and other services in a sentence, by the letters that they begin with (#1110)', () => {

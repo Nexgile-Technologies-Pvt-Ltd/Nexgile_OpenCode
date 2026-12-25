@@ -3,7 +3,7 @@
  * Claiming uses `select … for update skip locked`, so concurrent workers never take the same row; a job whose lock
  * expired (its worker died) is claimed again with the next attempt. Payloads hold ids, never secrets.
  */
-import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
+import { redactSecretsInText } from '@nexgile/redaction'
 import type { Db, Tx } from './db.ts'
 
 export const MAX_PAYLOAD_BYTES = 64 * 1024

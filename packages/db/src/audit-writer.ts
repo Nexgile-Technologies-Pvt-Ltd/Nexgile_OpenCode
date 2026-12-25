@@ -3,7 +3,7 @@
  * row. `details` pass `redactSensitiveValues` first. PLT-10 adds the hash chain, query and export.
  */
 import { isIP } from 'node:net'
-import { redactSensitiveValues } from '@nexgile/shared/utils/redaction'
+import { redactSensitiveValues } from '@nexgile/redaction'
 import type { Db, Tx } from './db.ts'
 import { internals } from './internal.ts'
 

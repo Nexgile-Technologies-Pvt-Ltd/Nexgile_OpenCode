@@ -433,6 +433,7 @@
   "dependencies": {
     "@nexgile/core": "workspace:*",
     "@nexgile/protocol": "workspace:*",
+    "@nexgile/redaction": "workspace:*",
     "@nexgile/session-tools-core": "workspace:*",
     "@nexgile/spec-model": "workspace:*",
     "@isaacs/ttlcache": "^2.1.4",

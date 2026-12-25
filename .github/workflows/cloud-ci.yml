@@ -33,6 +33,7 @@ on:
       - "packages/pi-agent-server/**"
       - "packages/platform-client/**"
       - "packages/protocol/**"
+      - "packages/redaction/**"
       - "packages/server-core/**"
       - "packages/session-tools-core/**"
       - "packages/shared/**"

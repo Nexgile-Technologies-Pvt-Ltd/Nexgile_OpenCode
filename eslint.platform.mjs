@@ -1,7 +1,7 @@
 /**
  * ESLint base config for the cloud and specs packages (FND-02, docs/ci.md):
- * apps/cloud-runner, apps/relay, packages/browser-host, packages/spec-model,
- * packages/spec-editor, and those of the agent Runtime: apps/agent-runtime,
+ * apps/cloud-runner, apps/relay, packages/browser-host, packages/redaction,
+ * packages/spec-model, packages/spec-editor, and those of the agent Runtime: apps/agent-runtime,
  * apps/agent-console, packages/agent-spec, packages/agent-ontology,
  * packages/agent-runtime and packages/adk
  * (apps/platform-api, packages/db and packages/platform-client use
