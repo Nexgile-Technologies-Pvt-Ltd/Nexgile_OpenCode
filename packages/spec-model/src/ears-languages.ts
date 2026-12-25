@@ -73,9 +73,15 @@ export const VAGUE_HINTS: Readonly<Record<VagueKind, string>> = {
   verb: 'describe the concrete response instead of "support/handle/manage"',
 };
 
-/** What stands in quotation marks or in code is a name, such as a button "Secure erase": its words are not the criterion's own. */
-const NAMED = /"[^"\n]{1,80}"|“[^”\n]{1,80}”|„[^“”\n]{1,80}[“”]|«[^»\n]{1,80}»|`[^`\n]{1,80}`/g;
-export const withoutNames = (text: string): string => (/["“„«`]/.test(text) ? text.replace(NAMED, '"x"') : text);
+/**
+ * What stands in quotation marks or in code is a name, such as a button "Secure erase", or a message, such as "Shall I call a
+ * colleague?": its words are not the criterion's own. (The mark after a digit is inches: a 7" tablet.)
+ */
+const NAMED = /(?<!\d)"[^"\n]{1,400}"|“[^”\n]{1,400}”|„[^“”\n]{1,400}[“”]|«[^»\n]{1,400}»|`[^`\n]{1,400}`/g;
+const HAS_NAMES = /["“„«`]/;
+export const withoutNames = (text: string): string => (HAS_NAMES.test(text) ? text.replace(NAMED, '"x"') : text);
+/** The text with an x for each letter of its names and messages: every other word keeps its place. */
+export const maskNames = (text: string): string => (HAS_NAMES.test(text) ? text.replace(NAMED, (name) => `"${'x'.repeat(name.length - 2)}"`) : text);
 
 /**
  * Where a criterion names what it rests on, `… (Source: Fees 2026.pdf, Limits)` or `… . Source: Fees 2026.pdf, section "Limits".`

@@ -91,15 +91,20 @@ const CONDITIONS = new Set(["while", "when", "if"])
 const NO_CLAUSE_AFTER = new Set(["as", "even"])
 /** "shows when the twin was retired" and "who retired it, and when" say what is shown: no clause opens either. */
 const TELLS = /^(?:show|say|tell|state|note|record|log|name|display|remember|know|see)s?$/
+/** "answers that a birth is late when it is registered after 365 days": what is said has clauses of its own. */
+const SAYS = /^(?:show|say|tell|state|note|record|log|display|answer|reply|explain|warn|remind|inform|write|confirm)s?$/
 const ASKS = new Set(["who", "what", "where", "why", "how", "which"])
 
-function opensCondition(words: readonly Word[], at: number): boolean {
+/** Whether the word opens a clause of the criterion; it stands after the SHALL at `shall`. */
+function opensCondition(words: readonly Word[], at: number, shall: number): boolean {
 	const word = words[at]!
 	if (!CONDITIONS.has(word.lower)) return false
 	const before = words[at - 1]
 	if (!before || NO_CLAUSE_AFTER.has(before.lower)) return false
 	if (word.upper || word.lower === "while") return true
 	if (word.closes || TELLS.test(before.lower)) return false
+	const that = words.findIndex((w, i) => i > shall && w.lower === "that" && words.slice(Math.max(shall, i - 4), i).some((s) => SAYS.test(s.lower)))
+	if (!word.opensClause && that !== -1 && that < at) return false
 	return !((before.lower === "and" || before.lower === "or") && words.slice(0, at).some((w) => ASKS.has(w.lower)))
 }
 
@@ -196,7 +201,7 @@ export function lintEars(raw: string, kind: SpecCriterionKind, language: SpecLan
 
 	if (!isCurrent && firstShall !== -1) {
 		const problems: string[] = []
-		const conditionAfter = words.find((_, i) => i > firstShall && opensCondition(words, i))
+		const conditionAfter = words.find((_, i) => i > firstShall && opensCondition(words, i, firstShall))
 		if (conditionAfter) problems.push(`the ${conditionAfter.lower.toUpperCase()} clause comes after SHALL`)
 		const whileIndex = words.findIndex((w) => w.lower === "while")
 		const triggerIndex = words.findIndex((w) => w.lower === "when" || w.lower === "if")

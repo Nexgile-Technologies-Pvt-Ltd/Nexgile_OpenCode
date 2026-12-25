@@ -99,6 +99,22 @@ describe("EARS checks", () => {
 		expect(codes("THE SYSTEM SHALL answer as before if the store is full")).toEqual(["EARS004"])
 	})
 
+	it("EARS004: a condition inside what the system says is no clause of the criterion", () => {
+		expect(codes("WHEN a parent asks THEN THE assistant SHALL answer that a loan is late when it is returned after 30 days")).toEqual([])
+		expect(codes("THE SYSTEM SHALL tell the reader that the book goes back if nobody fetches it")).toEqual([])
+		// a clause of its own: after a comma, in capitals, or where the "that" stands before SHALL
+		expect(codes("THE SYSTEM SHALL say that the order is saved, when the shop is closed")).toEqual(["EARS004"])
+		expect(codes("THE SYSTEM SHALL say that the order is saved WHEN the shop is closed")).toEqual(["EARS004"])
+		expect(codes("WHEN a reader says that a book is lost THE SYSTEM SHALL ask again when it is found")).toEqual(["EARS004"])
+	})
+
+	it("the words of a message in quotation marks are not the criterion's own", () => {
+		const message = '"I do not know that. Shall I call somebody at the desk who can look at it with you, when you have time?"'
+		expect(codes(`WHEN the assistant sends the message ${message} and the reader answers yes THEN THE assistant SHALL call the desk`)).toEqual([])
+		expect(codes(`WHEN the assistant has no answer THEN THE assistant SHALL send the message ${message}`)).toEqual([])
+		expect(codes('WHEN a 7" tablet is used THEN THE SYSTEM SHALL open quickly on a 7" screen')).toEqual(["EARS005"])
+	})
+
 	it("EARS004: a question that the response answers is no clause", () => {
 		expect(codes("THE SYSTEM SHALL write who retired a twin, and when, to the audit log")).toEqual([])
 		expect(codes("THE SYSTEM SHALL record who changed the rule and when")).toEqual([])

@@ -32,6 +32,17 @@ describe('parseEarsStatement', () => {
     expect(parseEarsStatement('WHEN the user saves if offline THEN THE app SHALL queue it')).toMatchObject({ pattern: 'event', trigger: 'the user saves if offline' });
   });
 
+  it('the words of a message or a button in quotation marks are no keywords, and stay in the clause', () => {
+    const text = 'WHEN the assistant sends "I do not know. Shall I call the desk, if you like?" and the reader answers yes THEN THE assistant SHALL call the desk';
+    const read = parseEarsStatement(text)!;
+    expect(read).toMatchObject({ pattern: 'event', system: 'THE assistant', response: 'call the desk' });
+    expect(read.trigger).toBe('the assistant sends "I do not know. Shall I call the desk, if you like?" and the reader answers yes');
+    expect(isStrictEars(text)).toBe(true);
+    expect(parseEarsStatement('IF the reader answers no to “Shall I, or WHEN, call?” THEN THE assistant SHALL go on')).toMatchObject({ pattern: 'unwanted', response: 'go on' });
+    expect(parseEarsStatement('WHEN the reader presses `Save, then close`, the app SHALL save')).toMatchObject({ trigger: 'the reader presses `Save, then close`', system: 'the app' });
+    expect(parseEarsStatement('The page says "Shall we?"')).toBeNull();
+  });
+
   it('strict form wants capital keywords', () => {
     expect(isStrictEars('WHEN x happens THEN THE system SHALL do y')).toBe(true);
     expect(isStrictEars('when x happens, the system shall do y')).toBe(false);

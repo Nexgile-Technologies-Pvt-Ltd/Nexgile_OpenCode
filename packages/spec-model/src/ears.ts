@@ -30,6 +30,7 @@ import {
   isTranslatedHeading,
   labelled,
   languageFrontMatter,
+  maskNames,
   mixedLanguageMessage,
   mixedLanguages,
   translatedUserStory,
@@ -155,9 +156,12 @@ const asciiCapitals = (text: string) => text.replace(/[a-z]+/g, (letters) => let
 export function parseEarsStatement(text: string, language: SpecLanguage = 'en'): EarsStatement | null {
   if (language !== 'en') return readTranslatedEars(text, language).statement;
   const s = text.replace(/\s+/g, ' ').trim().replace(/[.;]$/, '');
-  const shall = /\bshall\b/i.exec(s);
+  // ("Shall I call a colleague?" in a message is not the criterion's SHALL, and a "when" in it opens no clause)
+  const seen = maskNames(s);
+  const shall = /\bshall\b/i.exec(seen);
   if (!shall) return null;
-  const head = s.slice(0, shall.index).trim().replace(/,\s*$/, '');
+  const headOf = (whole: string) => whole.slice(0, shall.index).trim().replace(/,\s*$/, '');
+  const head = headOf(s);
   let tail = s.slice(shall.index + shall[0].length).trim();
   let negative = false;
   if (/^not\b/i.test(tail)) {
@@ -167,7 +171,7 @@ export function parseEarsStatement(text: string, language: SpecLanguage = 'en'):
   if (!tail) return null;
 
   // Split the head into keyword clauses; what follows the last clause (or THEN) is the subject.
-  const upperHead = asciiCapitals(head);
+  const upperHead = asciiCapitals(headOf(seen));
   const marks: Array<{ kw: string; index: number }> = [];
   for (const m of upperHead.matchAll(KEYWORDS)) {
     // Only count keywords at a clause boundary: start, or after a comma / another clause.
@@ -218,7 +222,7 @@ export function parseEarsStatement(text: string, language: SpecLanguage = 'en'):
   else if (has('WHERE')) pattern = 'optional';
   else pattern = 'ubiquitous';
   // Ubiquitous needs a "the …" style subject, not a free sentence ("Users shall …" is fine too).
-  if (pattern === 'ubiquitous' && subject.split(' ').length > 6) return null;
+  if (pattern === 'ubiquitous' && maskNames(subject).split(' ').length > 6) return null;
 
   return {
     pattern,
@@ -235,7 +239,7 @@ export function parseEarsStatement(text: string, language: SpecLanguage = 'en'):
 /** `the user saves, the system` → clause `the user saves`, subject `the system`. */
 function splitClauseAndSubject(text: string): { clause: string; subject: string } | null {
   // (the comma of `3,000,000` ends no clause)
-  const comma = text.search(/,(?!\d)(?!.*,(?!\d))/s);
+  const comma = maskNames(text).search(/,(?!\d)(?!.*,(?!\d))/s);
   if (comma > 0) return { clause: text.slice(0, comma).trim(), subject: text.slice(comma + 1).trim() };
   // No comma: take a trailing "the <word(s)>" as the subject.
   const m = /^(.*\S)\s+(the\s+\S+(?:\s+\S+)?)$/i.exec(text);
@@ -251,8 +255,10 @@ export function isEarsStatement(text: string, language: SpecLanguage = 'en'): bo
 export function isStrictEars(text: string, language: SpecLanguage = 'en'): boolean {
   if (language !== 'en') return readTranslatedEars(text, language).strict;
   const st = parseEarsStatement(text);
-  if (!st || !/\bSHALL\b/.test(text)) return false;
-  const head = text.slice(0, text.search(/\bSHALL\b/));
+  const seen = maskNames(text);
+  const shall = seen.search(/\bSHALL\b/);
+  if (!st || shall === -1) return false;
+  const head = seen.slice(0, shall);
   const need: string[] = [];
   if (st.state !== undefined) need.push('WHILE');
   if (st.trigger !== undefined) need.push('WHEN');
