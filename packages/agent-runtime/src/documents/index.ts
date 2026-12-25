@@ -1,0 +1,8 @@
+/** From files to the parts of their text that fit a question. */
+export type { Block, Converted, FileText, Unreadable } from './blocks.ts'
+export { Blocks } from './blocks.ts'
+export { formOf, type Form } from './convert.ts'
+export { addHtml } from './html.ts'
+export { chooseParts, partsOf, type Chosen, type Part } from './parts.ts'
+export { createDocumentReader, type DocumentReader } from './reader.ts'
+export { wordsOf } from './words.ts'

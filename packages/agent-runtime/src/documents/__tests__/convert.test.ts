@@ -1,0 +1,171 @@
+/** From a file to its text: what stands where, what is left out because nobody sees it, and what cannot be read. */
+import { describe, expect, test } from 'bun:test'
+import { zipSync } from 'fflate'
+import type { Converted, FileText } from '../blocks.ts'
+import { convert, formOf, type Form } from '../convert.ts'
+import { partsOf } from '../parts.ts'
+import { docxFile, heading, lockedDocx, oldWord, paragraph, pdfFile, run, table } from './files.ts'
+
+const bytes = (text: string) => new TextEncoder().encode(text)
+const read = async (form: Form, file: Uint8Array | string): Promise<Converted> => convert(form, typeof file === 'string' ? bytes(file) : file)
+async function textOf(form: Form, file: Uint8Array | string): Promise<FileText> {
+  const result = await read(form, file)
+  if (result.kind !== 'text') throw new Error(`not read: ${result.why}`)
+  return result
+}
+/** Each part as `place: text`. */
+const partsIn = async (form: Form, file: Uint8Array | string) => partsOf(await textOf(form, file)).map(({ place, text }) => `${place}: ${text}`)
+
+describe('the kind of a file', () => {
+  test.each([['Rules.PDF', 'pdf'], ['a b.docx', 'docx'], ['قواعد.md', 'markdown'], ['x.csv', 'table'], ['index.htm', 'html'], ['notes.txt', 'text'], ['Budget.xlsx', null], ['no ending', null], ['archive.tar.gz', null]])('%s', (name, form) => {
+    expect(formOf(name)).toBe(form as Form | null)
+  })
+})
+
+describe('HTML', () => {
+  test('headings give the place, a table keeps its rows, and a list its lines', async () => {
+    expect(await partsIn('html', `<html><head><title>Not in the text</title></head><body><p>First.</p><h1>Returns</h1><p>Within 30&nbsp;days &amp; with the bill.</p>
+      <h2>Exceptions</h2><ul><li>Food</li><li>Gift&#58; none</li></ul><h1>Fees</h1><table><tr><th>Country</th><th>Fee</th></tr><tr><td>Austria</td><td>5</td></tr></table></body></html>`)).toEqual([
+      ': First.', 'Returns: Within 30 days & with the bill.', 'Returns > Exceptions: - Food\n- Gift: none', 'Fees: Country | Fee\nAustria | 5',
+    ])
+  })
+
+  test('what a browser does not show is left out', async () => {
+    const hidden = ['<p style="display:none">HIDDEN</p>', '<div hidden><p>HIDDEN <b>HIDDEN</b></p></div>', '<span style="color:red; visibility : hidden">HIDDEN</span>', '<span style="font-size:0">HIDDEN</span>', '<span style="opacity: 0.0;">HIDDEN</span>', '<!-- HIDDEN -->', '<script>HIDDEN</script>', '<style>HIDDEN{}</style>', '<template><p>HIDDEN</p></template>', '<noscript>HIDDEN</noscript>']
+    const { blocks } = await textOf('html', `<p>Start</p>${hidden.join('')}<p style="font-size:10px;opacity:0.5">End</p>`)
+    expect(blocks.map(({ text }) => text)).toEqual(['Start', 'End'])
+  })
+
+  test('words that are struck out say so', async () => {
+    expect(await partsIn('html', '<p>Refunds within <s>14 </s><del>working</del> <strike> </strike>30 days</p>')).toEqual([': Refunds within [struck out: 14 working] 30 days'])
+  })
+
+  test('a page that is not closed properly is read, and one without words is empty', async () => {
+    expect(await partsIn('html', '<p>One<p>Two<br>Three<table><tr><td>a<td>b</table>Four</span></div>')).toEqual([': One\nTwo\nThree\na | b\nFour'])
+    expect(await read('html', '<html><body><img src="x.png"></body></html>')).toEqual({ kind: 'unreadable', why: 'empty' })
+  })
+
+  test('the signs are read as the page says', async () => {
+    const page = Buffer.concat([Buffer.from('<meta charset="shift_jis"><p>'), Buffer.from([0x92, 0x8d, 0x95, 0xb6]), Buffer.from('</p>')])
+    expect(await partsIn('html', new Uint8Array(page))).toEqual([': 注文'])
+  })
+
+  test('100,000 elements inside each other end neither in an error nor in minutes', async () => {
+    const started = performance.now()
+    expect(await partsIn('html', `${'<div>'.repeat(100_000)}deep${'</div>'.repeat(100_000)}`)).toEqual([': deep'])
+    expect(performance.now() - started).toBeLessThan(5_000)
+  })
+})
+
+describe('Word', () => {
+  test('headings by the style, by a style that is made from another, and by the paragraph itself', async () => {
+    const file = docxFile(heading('Returns') + paragraph('Within 30 days.') + paragraph('Exceptions', '<w:pStyle w:val="CompanyHeading"/>') + paragraph('No food.') + paragraph('Bills', '<w:outlineLvl w:val="0"/>') + paragraph('By mail.') + paragraph('Still text.', '<w:pStyle w:val="RoundA"/>'))
+    expect(await partsIn('docx', file)).toEqual(['Returns: Within 30 days.', 'Returns > Exceptions: No food.', 'Bills: By mail.\nStill text.'])
+  })
+
+  test('deleted, moved and hidden words are not on the page; new ones are, and struck ones say so', async () => {
+    const file = docxFile(paragraph(`${run('We answer within ')}<w:del w:id="1"><w:r><w:delText>2</w:delText></w:r></w:del><w:ins w:id="2">${run('5')}</w:ins>${run(' days')}${run('HIDDEN', '<w:vanish/>')}${run('.', '<w:vanish w:val="0"/>')}<w:moveFrom w:id="3">${run('MOVED')}</w:moveFrom>${run(' Not by fax', '<w:strike/>')}${run('.', '<w:strike w:val="false"/>')}`))
+    expect(await partsIn('docx', file)).toEqual([': We answer within 5 days. [struck out: Not by fax].'])
+  })
+
+  test('tables, also one in a cell of another, line breaks, tabs, lists and signs of XML', async () => {
+    const file = docxFile(table([['Plan', 'Answer'], ['Team & more', `${paragraph('2 days')}${paragraph('<w:r><w:t>week</w:t><w:br/><w:t>days</w:t></w:r>')}`], ['', table([['a', 'b']])], ['', '']]) + paragraph(`<w:r><w:t>one</w:t><w:tab/><w:t>two</w:t><w:cr/><w:t>co</w:t><w:noBreakHyphen/><w:t>op</w:t></w:r>`) + paragraph('First point', '<w:tabs><w:tab w:val="left"/></w:tabs><w:numPr><w:ilvl w:val="0"/></w:numPr>') + paragraph('5 < 6'))
+    expect(await partsIn('docx', file)).toEqual([': Plan | Answer\nTeam & more | 2 days week days\n| a | b\none two\nco-op\n- First point\n5 < 6'])
+  })
+
+  test('a text box is read once, though an older form of it stands beside it, and the text around it stays whole', async () => {
+    const box = `<w:r><mc:AlternateContent><mc:Choice Requires="wps"><w:txbxContent>${paragraph('In the box')}</w:txbxContent></mc:Choice><mc:Fallback><w:pict><w:txbxContent>${paragraph('In the box')}</w:txbxContent></w:pict></mc:Fallback></mc:AlternateContent></w:r>`
+    expect(await partsIn('docx', docxFile(paragraph(`${run('Before ')}${box}${run('after')}`)))).toEqual([': In the box\nBefore after'])
+  })
+
+  test('a footnote stands at the end, with the mark that the text has', async () => {
+    const footnotes = `<w:footnotes xmlns:w="w"><w:footnote w:type="separator" w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:footnote><w:footnote w:id="2">${paragraph(`<w:r><w:footnoteRef/></w:r>${run('Not in August.')}`)}</w:footnote></w:footnotes>`
+    expect(await partsIn('docx', docxFile(paragraph(`${run('Open every day')}<w:r><w:footnoteReference w:id="2"/></w:r>${run('.')}`), { more: { 'word/footnotes.xml': footnotes } }))).toEqual([': Open every day [footnote 2].\n[footnote 2] Not in August.'])
+  })
+
+  test('the main part may have another name', async () => {
+    expect(await partsIn('docx', docxFile(paragraph('Found.'), { main: 'word/document2.xml' }))).toEqual([': Found.'])
+  })
+
+  test.each<[string, () => Uint8Array, string]>([
+    ['one with a password', lockedDocx, 'password'],
+    ['one from before 2007', oldWord, 'old_word'],
+    ['one that is no zip', () => bytes('no zip at all'), 'damaged'],
+    ['one that was cut off', () => docxFile(paragraph('x')).slice(0, 200), 'damaged'],
+    ['a zip of something else', () => zipSync({ 'a.txt': bytes('x') }), 'damaged'],
+    ['one without a word', () => docxFile(paragraph('') + table([['', '']])), 'empty'],
+    ['one that unpacks to 200 MB', () => zipSync({ 'word/document.xml': new Uint8Array(200_000_001) }, { level: 1 }), 'too_much'],
+  ])('%s is told as what it is', async (_, file, why) => {
+    expect(await read('docx', file())).toEqual({ kind: 'unreadable', why: why as never })
+  })
+})
+
+describe('PDF', () => {
+  test('each page is a place of its own', async () => {
+    expect(await partsIn('pdf', pdfFile([{ lines: ['Returns', 'Within 30 days (with the bill).'] }, {}, { lines: ['Fees'] }]))).toEqual(['Page 1: Returns\nWithin 30 days (with the bill).', 'Page 3: Fees'])
+  })
+
+  test('a page that is only a picture is told, also when it has a stamp', async () => {
+    const { notes, blocks } = await textOf('pdf', pdfFile([{ lines: ['Written text'] }, { isScan: true }, { isScan: true, lines: ['Received 4 May'] }]))
+    expect(notes).toEqual(['The pages 2, 3 of 3 are pictures without a text. What stands there is not known.'])
+    expect(blocks.map(({ text }) => text)).toEqual(['Written text', 'Received 4 May'])
+    expect((await textOf('pdf', pdfFile([{ lines: ['Written text'] }, { isScan: true }]))).notes).toEqual(['Page 2 of 2 is a picture without a text. What stands there is not known.'])
+  })
+
+  test('a scan with a text of its own, as a good scanner makes it, is a text', async () => {
+    expect((await textOf('pdf', pdfFile([{ isScan: true, lines: Array.from({ length: 20 }, (_, i) => `Line ${i + 1} of the text behind the picture`) }]))).notes).toEqual([])
+  })
+
+  test('a damaged page is told, and the others are read', async () => {
+    const { notes, blocks } = await textOf('pdf', pdfFile([{ lines: ['One'] }, { isDamaged: true }, { lines: ['Three'] }]))
+    expect(blocks.map(({ text, page }) => [text, page])).toEqual([['One', 1], ['Three', 3]])
+    expect(notes).toEqual(['Page 2 of 3 is damaged and was not read.'])
+  })
+
+  test.each<[string, () => Uint8Array, string]>([
+    ['a scan', () => pdfFile([{ isScan: true }, { isScan: true }]), 'scan'],
+    ['one with a password', () => pdfFile([{ lines: ['Secret'] }], { password: 'made up' }), 'password'],
+    ['one without a word', () => pdfFile([{}]), 'empty'],
+    ['one that is no PDF', () => bytes('no PDF at all'), 'damaged'],
+    ['nothing at all', () => new Uint8Array(), 'damaged'],
+  ])('%s is told as what it is', async (_, file, why) => {
+    expect(await read('pdf', file())).toEqual({ kind: 'unreadable', why: why as never })
+  })
+})
+
+describe('plain text', () => {
+  test('a text has lines, Markdown has headings, but none in a piece of code', async () => {
+    expect(await partsIn('text', '\n# Not a heading\n\nSecond')).toEqual(['Line 2: # Not a heading\nSecond'])
+    expect(await partsIn('markdown', '# Returns #\nWithin 30 days.\n\n## Food\n```\n# a comment\n\nx\n```\nNo.\n\n# Fees\nNone')).toEqual(['Returns: Within 30 days.', 'Returns > Food: ```\n# a comment\nx\n```\nNo.', 'Fees: None'])
+  })
+
+  test('each part of a table begins with the names of its columns', async () => {
+    const lines = Array.from({ length: 200 }, (_, i) => `Country ${i},${i}.00`)
+    const parts = partsOf(await textOf('table', `country,fee\r\n${lines.join('\r\n')}\r\n`))
+    expect(parts.length).toBeGreaterThan(1)
+    expect(parts.every(({ text }) => text.startsWith('country,fee\nCountry'))).toBe(true)
+    expect(parts[0]!.place).toBe('Line 2')
+    expect(parts.flatMap(({ text }) => text.split('\n').slice(1))).toEqual(lines)
+    expect(await partsIn('table', 'country,fee')).toEqual(['Line 1: country,fee'])
+  })
+
+  test('the signs: UTF-8, UTF-16, and one that nobody named, which is told', async () => {
+    const utf16 = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('注文 الطلب', 'utf16le')])
+    expect(await textOf('text', new Uint8Array(utf16))).toEqual({ kind: 'text', blocks: [{ text: '注文 الطلب', line: 1 }], notes: [] })
+    expect(await textOf('text', '\uFEFFرمز')).toMatchObject({ blocks: [{ text: 'رمز' }], notes: [] })
+    const old = await textOf('text', new Uint8Array(Buffer.from('Rücksendung', 'latin1')))
+    expect([old.blocks[0]!.text, old.notes]).toEqual(['Rücksendung', ['The file does not say how its signs are written. Some of them may be wrong.']])
+  })
+
+  test('a file that is no text says so, and an empty one too', async () => {
+    expect(await read('text', new Uint8Array([1, 0, 2, 0]))).toEqual({ kind: 'unreadable', why: 'damaged' })
+    expect(await read('table', '\n \n')).toEqual({ kind: 'unreadable', why: 'empty' })
+    expect(await read('markdown', '')).toEqual({ kind: 'unreadable', why: 'empty' })
+  })
+
+  test('of a very long text, only its beginning is kept, and it is told', async () => {
+    const { blocks, notes } = await textOf('text', `${'Many words. '.repeat(100)}\n\n`.repeat(6_000))
+    expect(blocks.reduce((sum, { text }) => sum + text.length, 0)).toBeLessThanOrEqual(6_000_000)
+    expect(notes).toEqual(['The document is very long. Only its first 6 million characters were read.'])
+  })
+})
