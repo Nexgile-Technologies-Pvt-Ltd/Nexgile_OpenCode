@@ -516,6 +516,24 @@ describe('what rests on an assumption that was wrong', () => {
     expect(answer(await changes(P.editor, wrong))[0]).toBeGreaterThanOrEqual(400)
   })
 
+  test('a requirement that the agent left as it is still rests on the assumption after its neighbour was changed, and can be asked for again', async () => {
+    const spec = await aSpec()
+    const wrong = await settled(await made(P.editor, { links: linksTo(spec, '1.1', '1.2') }), 'wrong')
+    script = (req) => reply({ places: [{ place: placeIn(req.prompt, 'returns a fridge within 14 days'), text: '1. WHEN a buyer returns a fridge within 30 days THE SYSTEM SHALL accept it.' }] })
+    expect((await changes(P.editor, wrong)).status).toBe(202)
+    await runJobs()
+    // the lines of one list are one suggestion, also when only one of them changes
+    const made1 = await suggestionsOf(spec.documentId)
+    expect(made1).toHaveLength(1)
+    expect(answer(await w.call(P.editor, 'POST', `${org()}/suggestions/${made1[0]!.id}/accept`))).toEqual([200, null])
+    await Bun.sleep(300)
+    expect((await rests(wrong)).requirements.map((r) => [r.anchor, r.changed])).toEqual([['1.1', true], ['1.2', false]])
+    expect((await sourcesOf(spec.documentId)).map((x) => `${x.anchor} ${x.kind}`).toSorted()).toEqual(['1.1 statement', '1.2 open_point'])
+    expect((await changes(P.editor, wrong)).status).toBe(202)
+    await runJobs()
+    expect([requests.at(-1)!.prompt.includes('the day 14 days after'), requests.at(-1)!.prompt.includes('returns a fridge within')]).toEqual([true, false])
+  })
+
   test('an answer without a list fails and can be asked again; opened again while the agent works, nothing is suggested', async () => {
     const spec = await aSpec()
     const wrong = await settled(await made(P.editor, { links: linksTo(spec, '1.1') }), 'wrong')

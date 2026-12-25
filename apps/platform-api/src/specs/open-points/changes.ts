@@ -138,7 +138,7 @@ export const pointChangesKind: AgentJobKind = {
       if (changes.length === 0) continue
       const reply = applyPlaceChanges(document.markdown, changes)
       const plan = planSuggestions({ base: document.markdown, reply, kind: document.kind })
-      const { of } = sourcesByPart(outcomeSources(c, d, reply), plan.suggestions.map((s) => s.markdown), document.kind)
+      const { of } = sourcesByPart(outcomeSources(c, d, changes.map((change) => change.place), reply), plan.suggestions.map((s) => s.markdown), document.kind)
       const { outcome } = await writeBlockSuggestions(env, job, result, document.id, { ...plan, suggestions: plan.suggestions.map((s, i) => ({ ...s, ...(of(i) ? { sources: of(i)! } : {}) })) })
       made += outcome.suggestionCount ?? 0
       skipped += outcome.skippedCount ?? 0
@@ -153,12 +153,18 @@ export const pointChangesKind: AgentJobKind = {
   },
 }
 
-/** What holds, as the source of each place that the agent wrote again. */
-function outcomeSources(c: JobPlaces, document: number, reply: string): SourceOfText[] {
-  const after = sourceAnchorsOf(reply, c.documents[document]!.kind)
+/**
+ * What holds, as the source of each place that the agent wrote again. A place that it left as it is keeps the assumption,
+ * also when it stands in the same suggestion as one that changes (the lines of a list are one block).
+ */
+function outcomeSources(c: JobPlaces, document: number, changed: readonly ChangePlace[], reply: string): SourceOfText[] {
+  const { kind, markdown } = c.documents[document]!
+  const before = new Map(sourceAnchorsOf(markdown, kind).map((a) => [a.id, a.line]))
+  const isChanged = (id: string) => changed.some((p) => p.anchor === id || (p.line <= (before.get(id) ?? 0) && before.get(id)! <= p.endLine))
+  const after = sourceAnchorsOf(reply, kind)
   const checked = { ...statementOf(c.point), refId: c.point.id }
   return c.anchors[document]!.flatMap((id) => {
-    const anchor = resolveSourceAnchor(id, after)
+    const anchor = isChanged(id) ? resolveSourceAnchor(id, after) : null
     return anchor ? [{ anchor, checked }] : []
   })
 }
