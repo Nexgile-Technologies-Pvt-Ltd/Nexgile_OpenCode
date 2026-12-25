@@ -16,7 +16,25 @@ export type { PolicyAnswer, PolicyDecider, PolicyQuestion, Principal } from './p
 export type { Approval, ApprovalDecision, ApprovalRequest, Approvals, ApprovalState, AskedPeople, Question, QuestionRequest, Questions } from './approvals.ts'
 export type { Stop, StopQuestion, Stops } from './stops.ts'
 export type { Comparison, Observation, Observations } from './observations.ts'
-export type { ContentAnswer, ContentChecks, ContentFinding, ContentPlace } from './content.ts'
+export {
+  CONTENT_GAPS,
+  CONTENT_KINDS,
+  CONTENT_MARKS,
+  CONTENT_PLACES,
+  CONTENT_RULES,
+  type ContentAnswer,
+  type ContentChecks,
+  type ContentFinding,
+  type ContentGap,
+  type ContentGapKind,
+  type ContentKind,
+  type ContentMark,
+  type ContentMarkKind,
+  type ContentPlace,
+  type ContentRequest,
+  type ContentRule,
+  type RevealedValue,
+} from './content.ts'
 export type { ModelAnswer, ModelClient, ModelFailure, ModelMessage, ModelName, ModelRequest, ModelTool, ModelToolCall, ModelTry, ModelUsage } from './model.ts'
 export { neverEvent, RUN_EVENTS, type RunEvent, type RunEventType } from './events.ts'
 export type { KeptEvent, RunRecord } from './record.ts'

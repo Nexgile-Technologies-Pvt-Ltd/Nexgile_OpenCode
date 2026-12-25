@@ -1,4 +1,5 @@
 import type { ApprovalDecision } from './approvals.ts'
+import type { ContentFinding, ContentGap, ContentMark, ContentPlace } from './content.ts'
 import type { Decimal, Json, JsonObject, Time } from './json.ts'
 import type { ModelName, ModelUsage } from './model.ts'
 import type { Problem, ToolRef } from './scope.ts'
@@ -23,6 +24,7 @@ export type RunEvent =
   | ApprovalDecided
   | QuestionAsked
   | QuestionAnswered
+  | ContentChecked
   | RunStopped
   | RunContinued
   | RunFinished
@@ -172,6 +174,24 @@ interface QuestionAnswered {
   person: string | null
 }
 
+/** A check of the content found something, or could not look at a part (SHP-3). Without either there is no event. */
+interface ContentChecked {
+  type: 'content.checked'
+  v: 1
+  /** The step whose value it was; null for the input of the run. */
+  step: string | null
+  /** The request to the gateway whose input or answer it was, or null. */
+  requestKey: string | null
+  place: ContentPlace
+  verdict: 'pass' | 'ask' | 'refuse'
+  /** Kinds, numbers and places, never a value. */
+  found: ContentFinding[]
+  marks: ContentMark[]
+  gaps: ContentGap[]
+  /** From here on, an action of the run that changes something waits for a person. */
+  raisesApproval: boolean
+}
+
 /** A person stopped it. `pause` keeps the run, `end` cancels it. */
 interface RunStopped {
   type: 'run.stopped'
@@ -218,6 +238,7 @@ export const RUN_EVENTS = {
   'approval.decided': [1],
   'question.asked': [1],
   'question.answered': [1],
+  'content.checked': [1],
   'run.stopped': [1],
   'run.continued': [1],
   'run.finished': [1],

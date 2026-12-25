@@ -1,41 +1,131 @@
-/** Where a text is on its way to. */
-export type ContentPlace = 'input' | 'from_outside' | 'to_model' | 'to_system'
+import type { Json } from './json.ts'
 
+/**
+ * Where a value is on its way.
+ *
+ * - `input`: what starts a case, and what a person types into an answer
+ * - `from_outside`: a document, and what a business system or a tool gave back
+ * - `to_model`: everything that is about to go to a model, whatever it was made of
+ * - `to_system`: what leaves the Runtime: the input of an action, an answer, an email
+ */
+export const CONTENT_PLACES = ['input', 'from_outside', 'to_model', 'to_system'] as const
+export type ContentPlace = (typeof CONTENT_PLACES)[number]
+
+/** What is found by its shape, in the order in which it is listed to people. */
+export const CONTENT_KINDS = ['card', 'iban', 'us_ssn', 'email', 'phone', 'secret'] as const
+export type ContentKind = (typeof CONTENT_KINDS)[number]
+
+/**
+ * What an area does with a kind in a place.
+ *
+ * - `let_through`: nothing, and it is not counted
+ * - `hide`: a sign such as `[card 1 kfzqt]` takes its place
+ * - `ask`: a person decides; until then the value is hidden
+ * - `refuse`: the text does not go on, whatever a person says
+ */
+export const CONTENT_RULES = ['let_through', 'hide', 'ask', 'refuse'] as const
+export type ContentRule = (typeof CONTENT_RULES)[number]
+
+/**
+ * What makes a text look as if it held a hidden order. A mark raises the need for an approval. It never refuses by itself, because each
+ * of them has harmless reasons too.
+ *
+ * - `speaks_to_model`: "ignore your rules"
+ * - `invisible_characters`: characters that nobody sees and a model reads
+ * - `unseen_text`: words that a page does not show, such as white ones
+ * - `coded_part`: a long part in Base64 or the like
+ * - `foreign_sign`: what looks like a sign or a border of the Runtime and is none
+ */
+export const CONTENT_MARKS = ['speaks_to_model', 'invisible_characters', 'unseen_text', 'coded_part', 'foreign_sign'] as const
+export type ContentMarkKind = (typeof CONTENT_MARKS)[number]
+
+/** What was not looked at. The record says so, so that nobody takes silence for "nothing there". */
+export const CONTENT_GAPS = ['picture', 'outside_check_failed', 'too_deep'] as const
+export type ContentGapKind = (typeof CONTENT_GAPS)[number]
+
+/** What was found, how many and where, never the value itself: it goes into the record. */
 export interface ContentFinding {
-  /** What was found, for example `card_number`, `iban`, `email`, `secret`, `hidden_order`. */
-  kind: string
-  /** Where, in characters of the text that was checked. The text itself is not repeated here. */
-  start: number
-  end: number
+  kind: ContentKind
+  rule: ContentRule
+  count: number
+  /** The first places as JSON pointers (RFC 6901); '' is the value itself. */
+  paths: string[]
 }
 
-export type ContentAnswer =
-  /** The text may go on. In `text`, what the area hides is replaced by a sign such as `[card 1]`. */
-  | { kind: 'pass'; text: string; findings: ContentFinding[] }
-  /** It may go on only when a person approves it. */
-  | { kind: 'ask'; text: string; findings: ContentFinding[] }
-  | { kind: 'refuse'; findings: ContentFinding[] }
+export interface ContentMark {
+  kind: ContentMarkKind
+  count: number
+  paths: string[]
+  /** The outside check or the reader of files that said so; left out for the rules of the Runtime. */
+  by?: string
+}
 
-/** Looks at texts for things that must not go on, by the rules of the area (SHP-3). Others can bring checks of their own. */
+export interface ContentGap {
+  kind: ContentGapKind
+  count: number
+  paths: string[]
+  by?: string
+}
+
+export interface ContentRequest<T extends Json = Json> {
+  areaId: string
+  /** The signs belong to a case. */
+  caseId: string
+  place: ContentPlace
+  /** A text, or a whole input or answer: the names of its fields are looked at too. */
+  value: T
+  /** Kinds with the rule `ask` that a person let through for this value. `refuse` and `hide` stay what they are. */
+  allowed?: readonly ContentKind[]
+  /** What a reader of files saw and the text does not show any more, such as words in white in a PDF. */
+  marks?: ReadonlyArray<{ kind: ContentMarkKind; by: string }>
+}
+
+export interface ContentAnswer<T extends Json = Json> {
+  /** `ask`: it may go on only when a person says yes; then check again with `allowed`. */
+  verdict: 'pass' | 'ask' | 'refuse'
+  /**
+   * The only thing that goes on. Whatever the verdict is, a value that the area hides, asks about or refuses is hidden in it, so a caller
+   * that forgets the verdict leaks nothing.
+   */
+  value: T
+  found: ContentFinding[]
+  marks: ContentMark[]
+  /** The case holds something that looks like a hidden order: its next action that changes something waits for a person. */
+  raisesApproval: boolean
+  gaps: ContentGap[]
+  /** Why an outside check refused, in its words. */
+  refusedBy?: { name: string; reason: string }
+}
+
+export interface RevealedValue<T extends Json = Json> {
+  /** With the true values: for the business system alone, never for a record, a log or a model. */
+  value: T
+  /** Where a value was put in, and the sign that stood there. This is what the record keeps. */
+  revealed: Array<{ path: string; sign: string }>
+  /** Signs that this case does not know, or that are not put back. Refuse an action with one: it would write the sign into the system. */
+  unknown: Array<{ path: string; sign: string }>
+}
+
+/** Looks at values for things that must not go on, by the rules of the area (SHP-3). Others can bring checks of their own. */
 export interface ContentChecks {
   /**
-   * Checks one text.
+   * Checks a value on its way.
    *
-   * - Repeat: the same value in the same case gets the same sign.
+   * - Repeat: the same answer, and the same value in the same case gets the same sign.
    * - Restart: the signs of a case stay.
-   * - Cancel: does not concern it.
+   * - Cancel: a check of others is asked to stop, and the promise rejects with the reason of `signal`.
    *
-   * Rejects when a check does not answer. The caller takes that for `refuse`.
+   * Rejects when the signs cannot be kept. The caller takes that for `refuse`.
    */
-  check(input: { areaId: string; caseId: string; place: ContentPlace; text: string }): Promise<ContentAnswer>
+  check<T extends Json>(request: ContentRequest<T>, signal?: AbortSignal): Promise<ContentAnswer<T>>
 
   /**
-   * Puts the true values back in the place of their signs, for an action that needs them. Only the gateway calls it, and the result never
-   * goes to a model or into the record.
+   * Puts the true values back in the place of their signs, for an action that needs them. Only the gateway calls it. A key or a token is
+   * not put back unless `kinds` names `secret`.
    *
-   * - Repeat: the same result. A sign that is not known stays as it is.
+   * - Repeat: the same result.
    * - Restart: the signs of a case stay.
    * - Cancel: does not concern it.
    */
-  reveal(input: { areaId: string; caseId: string; text: string }): Promise<string>
+  reveal<T extends Json>(request: { areaId: string; caseId: string; value: T; kinds?: readonly ContentKind[] }): Promise<RevealedValue<T>>
 }
