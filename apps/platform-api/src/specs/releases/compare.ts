@@ -20,6 +20,7 @@ import type { OrgTx } from '@nexgile/db'
 import { RELEASE_LIMITS, type ReleaseApprovalChange, type ReleaseCompare, type ReleaseCompareSide, type ReleaseDocumentChange, type ReleaseRequirementChange, type ReleaseScope, type ReleaseScopeChange, type VersionCompare } from '@nexgile/platform-client'
 import { compareRequirements, requirementItemsOf, type RequirementChange } from '@nexgile/spec-model/requirement-changes'
 import { ApiError } from '../../http/errors.ts'
+import { deciderName } from '../decider-names.ts'
 import type { SpecDocumentKind } from '../repo-sync/layout.ts'
 import { compareMarkdown } from '../versions/compare.ts'
 import { decisionOf, decisionsNow, type StoredDecision } from '../scope/decisions.ts'
@@ -125,8 +126,8 @@ async function documentsNow(tx: OrgTx, from: FrozenRow, held: readonly string[],
 
 async function approvalsNow(tx: OrgTx, specIds: readonly string[]): Promise<SideApproval[]> {
   return await tx.named('specs.releases.compare.approvals')<SideApproval>`
-    select a.id as "approvalId", a.spec_id as "specId", a.phase, nullif(a.step_name, '') as step, a.user_id as "userId", left(coalesce(a.signed_name, u.display_name), 200) as name, a.guest_domain as "guestDomain", a.created_at as "approvedAt",
-      a.for_user_id::text as "forUserId", (select left(f.display_name, 200) from users f where f.id = a.for_user_id) as "forName", a.as_deputy as "asDeputy"
+    select a.id as "approvalId", a.spec_id as "specId", a.phase, nullif(a.step_name, '') as step, a.user_id as "userId", ${deciderName(tx, tx.fragment`coalesce(a.signed_name, u.display_name)`, tx.fragment`a.user_id`)} as name, a.guest_domain as "guestDomain", a.created_at as "approvedAt",
+      a.for_user_id::text as "forUserId", ${deciderName(tx, tx.fragment`(select f.display_name from users f where f.id = a.for_user_id)`, tx.fragment`a.for_user_id`)} as "forName", a.as_deputy as "asDeputy"
     from spec_phase_approvals a left join users u on u.id = a.user_id
     where a.org_id = ${tx.orgId} and a.withdrawn_at is null and a.spec_id = any(${uuidArray(specIds)}::uuid[]) order by a.created_at, a.id`
 }

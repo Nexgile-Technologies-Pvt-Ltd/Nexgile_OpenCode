@@ -10,6 +10,7 @@ import type { OrgTx } from '@nexgile/db'
 import type { ReleaseApproval, ReleaseContents, ReleaseDocument, ReleaseDocumentText, ReleaseOpenPoint, ReleaseSpec, ReleaseStates, ReleaseStateSection, ReleaseTestCase, ReleaseWorkItem } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { recordedListJson, recordedLists } from '../controls/frozen.ts'
+import { deciderName } from '../decider-names.ts'
 import { CONTRACTS_FOLDER, projectDocumentPath, specFilePath, type SpecDocumentKind } from '../repo-sync/layout.ts'
 import { decisionJson, sortDecisions, type StoredDecision } from '../scope/decisions.ts'
 import type { SignatureRow } from '../signatures/store.ts'
@@ -120,9 +121,9 @@ export type HeldSignature = Pick<SignatureRow, 'id' | 'meaning' | 'signedLocal' 
 
 export async function heldApprovals(tx: OrgTx, releaseId: string): Promise<HeldApproval[]> {
   return await tx.named('specs.releases.held_approvals')<HeldApproval>`
-    select a.approval_id as "approvalId", a.spec_id as "specId", a.phase, a.step_name as step, a.user_id as "userId", left(coalesce(g.printed_name, p.signed_name, u.display_name), 200) as name,
+    select a.approval_id as "approvalId", a.spec_id as "specId", a.phase, a.step_name as step, a.user_id as "userId", ${deciderName(tx, tx.fragment`coalesce(g.printed_name, p.signed_name, u.display_name)`, tx.fragment`a.user_id`)} as name,
       p.guest_domain as "guestDomain", a.approved_at as "approvedAt",
-      p.for_user_id::text as "forUserId", coalesce(g.signed_for, (select left(f.display_name, 200) from users f where f.id = p.for_user_id)) as "forName", coalesce(p.as_deputy, false) as "asDeputy",
+      p.for_user_id::text as "forUserId", ${deciderName(tx, tx.fragment`coalesce(g.signed_for, (select f.display_name from users f where f.id = p.for_user_id))`, tx.fragment`p.for_user_id`)} as "forName", coalesce(p.as_deputy, false) as "asDeputy",
       case when g.id is not null then jsonb_build_object('id', g.id, 'meaning', g.meaning, 'signedAt', g.signed_at, 'signedLocal', g.signed_local, 'timeZone', g.time_zone, 'method', g.method,
         'documentId', g.document_id, 'revision', g.revision, 'sha256', g.text_sha256, 'contracts', g.contracts) end as signature
     from spec_release_approvals a left join users u on u.id = a.user_id left join spec_phase_approvals p on p.org_id = a.org_id and p.id = a.approval_id

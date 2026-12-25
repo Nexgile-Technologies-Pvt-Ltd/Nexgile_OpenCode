@@ -633,6 +633,31 @@ describe('approvers who lose their rights', () => {
     // promoted again: they may approve
     expect((await approve(P.admin, other, 'requirements')).body.count).toBe(1)
   })
+
+  test('who approved and who reopened keep their name after they left, as long as they have an account; nobody else does (#1323)', async () => {
+    const [gone, quiet] = [await w.signIn(`apv-gone-${Date.now().toString(36)}@a.test`), await w.signIn(`apv-quiet-${Date.now().toString(36)}@a.test`)]
+    await w.t.admin`update users set display_name = 'Greta Gone 💳' where id = ${gone.userId}`
+    await w.t.admin`update users set display_name = 'Quentin Quiet' where id = ${quiet.userId}`
+    for (const person of [gone, quiet]) await addMember(w, A, person, 'admin')
+    const [approved, reopened, open] = [await newSpec(), await newSpec(), await newSpec()]
+    expect((await approve(gone, approved, 'requirements')).body.approved).toBe(true)
+    expect((await approve(P.owner, reopened, 'requirements')).body.approved).toBe(true)
+    await reopen(gone, reopened, 'requirements')
+    expect((await policy(P.owner, open, { required: 2 })).status).toBe(200)
+    expect((await approve(gone, open, 'requirements')).body.count).toBe(1)
+
+    for (const person of [gone, quiet]) expect((await w.call(P.owner, 'DELETE', `/api/v1/orgs/${A}/members/${person.userId}`)).status).toBe(204)
+    const names = async () => {
+      const [a, r, o] = [await approvals(P.viewer, approved), await approvals(P.viewer, reopened), await approvals(P.viewer, open)]
+      return [a.phases[0]!.approvals[0]!.displayName, r.history.reopens[0]!.reopenedByName, o.history.approvals[0]!.displayName]
+    }
+    expect(await names()).toEqual(['Greta Gone 💳', 'Greta Gone 💳', 'Greta Gone 💳'])
+    const nameIn = (org: string, id: string) => w.t.db.withOrg(org, async (tx) => (await tx.sql<{ name: string | null }>`select decider_name(${id}) as name`)[0]!.name, { userId: P.owner.userId })
+    expect(await nameIn(A, quiet.userId)).toBeNull()
+    expect(await nameIn(c.orgB.id, gone.userId)).toBeNull()
+    await w.t.admin`update users set deleted_at = now() where id = ${gone.userId}`
+    expect(await names()).toEqual([null, null, null])
+  })
 })
 
 describe('program sources', () => {

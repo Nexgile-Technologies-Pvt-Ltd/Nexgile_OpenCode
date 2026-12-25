@@ -169,7 +169,9 @@ checked for them, with the day of that check. That keeps nobody from approving e
 
 ## History
 
-Every approval, withdrawal, reopen and send back is kept with who did it and when: approvals are never deleted. A signed one keeps the
-name that was printed, also after the account is gone ([signatures.md](signatures.md#how-long-they-are-kept)). The spec's
+Every approval, withdrawal, reopen and send back is kept with who did it and when: approvals are never deleted. The name
+stays when that person leaves the organisation, here, in releases and in change requests; nothing else of the person does. Once the account
+is deleted, "Someone" stands in its place. A signed approval keeps the name that was printed, also after the account is gone
+([signatures.md](signatures.md#how-long-they-are-kept)). The spec's
 activity and the organisation's audit log record them with ids only; the reasons people give for a reopen are shown
 in the spec's approval history only.

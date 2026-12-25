@@ -3,6 +3,7 @@ import type { OrgTx } from '@nexgile/db'
 import type { ImpactCounts, ImpactMissingReason, ImpactName, ImpactOld, SpecPhase } from '@nexgile/platform-client'
 import type { StoredGroup, StoredStart, TouchedFiles } from './join.ts'
 import type { NexgileGroups } from './nexgile.ts'
+import { deciderName } from '../decider-names.ts'
 
 export type StoredGroups = Record<'routes' | 'jobs' | 'code' | 'tests', StoredGroup> & NexgileGroups
 export type Missing = Array<{ reason: ImpactMissingReason; repository: string | null }>
@@ -82,7 +83,7 @@ export interface KeptReport {
 
 export async function keptWith(tx: OrgTx, specId: string, approvalId: string): Promise<KeptReport | null> {
   const [row] = await tx.named('specs.impact.kept')<KeptReport>`
-    select a.id as "approvalId", k.report_id as "reportId", a.phase, a.created_at as at, left(coalesce(a.signed_name, u.display_name), 200) as "byName", k.open_entries as open, k.old
+    select a.id as "approvalId", k.report_id as "reportId", a.phase, a.created_at as at, ${deciderName(tx, tx.fragment`coalesce(a.signed_name, u.display_name)`, tx.fragment`a.user_id`)} as "byName", k.open_entries as open, k.old
     from spec_impact_approvals k join spec_phase_approvals a on a.id = k.approval_id and a.org_id = k.org_id left join users u on u.id = a.user_id
     where k.org_id = ${tx.orgId} and k.approval_id = ${approvalId} and a.spec_id = ${specId}`
   return row ?? null

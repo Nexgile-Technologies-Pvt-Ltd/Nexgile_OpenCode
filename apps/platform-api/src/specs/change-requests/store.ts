@@ -28,6 +28,7 @@ import { ApiError } from '../../http/errors.ts'
 import { approvalProgress, stepsOfPhase, turnToApprove, type ApprovalProgress, type ApprovalStepRule, type ApprovalTurn, type GivenApproval } from '@nexgile/spec-model/approval-steps'
 import { policyOf } from '../approval-policy.ts'
 import { approverOf, type Acting } from '../approver-rules.ts'
+import { deciderName } from '../decider-names.ts'
 import { pointDocuments } from '../open-points/store.ts'
 
 const L = CHANGE_REQUEST_LIMITS
@@ -99,9 +100,9 @@ const COLUMNS = (tx: OrgTx, effect: boolean) => tx.fragment`
   r.id, r.project_id as "projectId", r.number, r.state, r.title, r.asked_by as "askedBy", r.why, r.what, r.places, to_jsonb(r.suggestion_ids) as "suggestionIds",
   case when f.deleted_at is null then r.release_id end as "releaseId", r.release_name as "releaseName", r.effort_days::text as "effortDays", r.cost::text as cost, r.currency,
   to_char(r.new_date, 'YYYY-MM-DD') as "newDate", r.date_stays as "dateStays", r.risk, r.policy, r.outside_user_id as "outsideUserId", r.outside_name as "outsideName", r.outside_domain as "outsideDomain",
-  ${effect ? tx.fragment`r.effect` : tx.fragment`null::jsonb`} as effect, r.effect -> 'totals' as totals, r.sent_by as "sentBy", us.display_name as "sentByName", r.sent_at as "sentAt", r.decision, r.decided_at as "decidedAt",
-  r.done_by as "doneBy", ud.display_name as "doneByName", r.done_at as "doneAt", c.number as "copiedNumber", r.version, r.source,
-  r.created_by as "createdBy", uc.display_name as "createdByName", r.created_at as "createdAt", r.updated_at as "updatedAt"`
+  ${effect ? tx.fragment`r.effect` : tx.fragment`null::jsonb`} as effect, r.effect -> 'totals' as totals, r.sent_by as "sentBy", ${deciderName(tx, tx.fragment`us.display_name`, tx.fragment`r.sent_by`)} as "sentByName", r.sent_at as "sentAt", r.decision, r.decided_at as "decidedAt",
+  r.done_by as "doneBy", ${deciderName(tx, tx.fragment`ud.display_name`, tx.fragment`r.done_by`)} as "doneByName", r.done_at as "doneAt", c.number as "copiedNumber", r.version, r.source,
+  r.created_by as "createdBy", ${deciderName(tx, tx.fragment`uc.display_name`, tx.fragment`r.created_by`)} as "createdByName", r.created_at as "createdAt", r.updated_at as "updatedAt"`
 const FROM = (tx: OrgTx) => tx.fragment`
   change_requests r left join spec_releases f on f.org_id = r.org_id and f.id = r.release_id left join change_requests c on c.org_id = r.org_id and c.id = r.copied_from
   left join users uc on uc.id = r.created_by left join users us on us.id = r.sent_by left join users ud on ud.id = r.done_by`
@@ -147,8 +148,8 @@ export interface VerdictRow {
 export async function verdictsOf(tx: OrgTx, requestIds: readonly string[]): Promise<Map<string, VerdictRow[]>> {
   if (requestIds.length === 0) return new Map()
   const rows = await tx.named('specs.change_requests.verdicts')<VerdictRow>`
-    select d.id, d.request_id as "requestId", d.step_id as "stepId", d.step_name as "stepName", d.decision, d.reason, d.user_id as "userId", u.display_name as "displayName",
-      d.guest_domain as "guestDomain", d.signed_name as "signedName", d.for_user_id as "forUserId", f.display_name as "forName", d.as_deputy as "asDeputy", d.created_at as "createdAt"
+    select d.id, d.request_id as "requestId", d.step_id as "stepId", d.step_name as "stepName", d.decision, d.reason, d.user_id as "userId", ${deciderName(tx, tx.fragment`u.display_name`, tx.fragment`d.user_id`)} as "displayName",
+      d.guest_domain as "guestDomain", d.signed_name as "signedName", d.for_user_id as "forUserId", ${deciderName(tx, tx.fragment`f.display_name`, tx.fragment`d.for_user_id`)} as "forName", d.as_deputy as "asDeputy", d.created_at as "createdAt"
     from change_request_decisions d left join users u on u.id = d.user_id left join users f on f.id = d.for_user_id
     where d.org_id = ${tx.orgId} and d.request_id = any(${uuidArray(requestIds)}::uuid[]) order by d.created_at, d.id`
   return Map.groupBy(rows, (r) => r.requestId)
@@ -230,7 +231,7 @@ export async function suggestionsFor(tx: OrgTx, ids: readonly string[]): Promise
 /** The phases reopened for a request, the oldest first, and whether each is approved again. */
 async function reopensOf(tx: OrgTx, requestId: string): Promise<ChangeRequest['reopens']> {
   const rows = await tx.named('specs.change_requests.reopens')<{ specId: string; slug: string; title: string; phase: SpecPhase; userId: string | null; displayName: string | null; at: Date; approvedAgain: boolean }>`
-    select p.spec_id as "specId", s.slug, left(s.title, 1000) as title, p.phase, p.reopened_by as "userId", u.display_name as "displayName", p.created_at as at,
+    select p.spec_id as "specId", s.slug, left(s.title, 1000) as title, p.phase, p.reopened_by as "userId", ${deciderName(tx, tx.fragment`u.display_name`, tx.fragment`p.reopened_by`)} as "displayName", p.created_at as at,
       coalesce((s.workflow -> 'approvals') ? p.phase, false) as "approvedAgain"
     from spec_phase_reopens p join specs s on s.org_id = p.org_id and s.id = p.spec_id and s.deleted_at is null left join users u on u.id = p.reopened_by
     where p.org_id = ${tx.orgId} and p.change_request_id = ${requestId} order by p.created_at, p.id limit 200`

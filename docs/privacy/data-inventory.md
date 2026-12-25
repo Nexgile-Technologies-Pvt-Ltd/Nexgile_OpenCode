@@ -63,7 +63,7 @@ Retention not named in a row is "as long as the organisation, person or workspac
 <!-- postgres:start -->
 | Table | Columns | What it holds | Category | Basis | Retention | Deleted | Exported |
 |---|---|---|---|---|---|---|---|
-| `users` | `id`, `primary_email`, `display_name` | A person's account: email address and display name | personal | contract | until the account is deleted | person | personal export, org export (members.json, of its members) |
+| `users` | `id`, `primary_email`, `display_name` | A person's account: email address and display name. The organisation still reads the display name of somebody who left it beside what they approved, reopened, decided or froze there, until the account is deleted | personal | contract | until the account is deleted | person | personal export, org export (members.json, of its members) |
 | `users` | `email_verified`, `created_at`, `last_sign_in_at` | Whether the email address is verified, and sign-in times | personal | contract | until the account is deleted | person | personal export |
 | `users` | `disabled_at`, `deleted_at`, `suspended_at`, `suspended_reason`, `suspended_by` | Whether the account is disabled, deleted or suspended, why and by which operator | personal | legitimate interests | with the account | person | no |
 | `user_identities` | `id`, `user_id`, `provider`, `subject`, `email`, `created_at` | The sign-in identities linked to an account (identity provider, its subject id, the email it gave) | personal | contract | with the account | person | personal export |

@@ -143,6 +143,7 @@ import { approvedPlan, plansForApproval, requirePlans, type PlansOfSpec } from '
 import { API_CALLERS_FLAG } from './api-callers/store.ts'
 import { approvedContracts, contractsForApproval, lockContracts } from './contracts/approval.ts'
 import type { ContractsEnv } from './contracts/compare.ts'
+import { deciderName } from './decider-names.ts'
 import { deputiesAt, deputiesOf, deputiesToTell, forgetDeputiesOf, standsInFor, type DeputiesAt } from './deputies/store.ts'
 import { guestApprovers, guestPhases, guestSigner } from './guests/approvers.ts'
 import { actorOf, OWN_AUDIT, READS, specResource, WRITES } from './http.ts'
@@ -468,10 +469,10 @@ export const approvedTextChanged = (tx: OrgTx) => tx.fragment`(
 const APPROVAL_COLUMNS = (tx: OrgTx) => tx.fragment`
   a.step_id as "stepId", a.step_name as "stepName",
   ${approvedTextChanged(tx)} as "textChanged",
-  a.id, a.spec_id::text as "specId", a.phase, a.user_id::text as "userId", u.display_name as "displayName", a.source, a.version_id::text as "versionId", a.revision::float8 as revision,
+  a.id, a.spec_id::text as "specId", a.phase, a.user_id::text as "userId", ${deciderName(tx, tx.fragment`u.display_name`, tx.fragment`a.user_id`)} as "displayName", a.source, a.version_id::text as "versionId", a.revision::float8 as revision,
   a.note, a.created_at as "createdAt", a.withdrawn_at as "withdrawnAt", a.withdrawn_by::text as "withdrawnBy", a.withdraw_reason as "withdrawReason", a.contracts,
   a.guest_domain as "guestDomain", a.signed_name as "signedName",
-  a.for_user_id::text as "forUserId", (select f.display_name from users f where f.id = a.for_user_id) as "forName", a.as_deputy as "asDeputy",
+  a.for_user_id::text as "forUserId", ${deciderName(tx, tx.fragment`(select f.display_name from users f where f.id = a.for_user_id)`, tx.fragment`a.for_user_id`)} as "forName", a.as_deputy as "asDeputy",
   (select jsonb_build_object('open', k.open_entries, 'isOld', k.old is not null) from spec_impact_approvals k where k.org_id = a.org_id and k.approval_id = a.id) as impact,
   (select jsonb_build_object('id', g.id, 'meaning', g.meaning, 'signedLocal', g.signed_local, 'timeZone', g.time_zone, 'method', g.method, 'sha256', g.text_sha256, 'printedName', g.printed_name, 'signedFor', g.signed_for)
     from approval_signatures g where g.org_id = a.org_id and g.approval_id = a.id) as signature`
@@ -1594,11 +1595,11 @@ const stayAt = (tx: OrgTx, userId: SqlFragment, at: SqlFragment) => tx.fragment`
   order by s.created_at desc limit 1`
 
 /** SGN-8: whom somebody stood in for as they sent a phase back or reopened it (`r`). */
-const FOR_WHOM = (tx: OrgTx) => tx.fragment`r.for_user_id::text as "forUserId", (select left(f.display_name, 200) from users f where f.id = r.for_user_id) as "forName"`
+const FOR_WHOM = (tx: OrgTx) => tx.fragment`r.for_user_id::text as "forUserId", ${deciderName(tx, tx.fragment`(select f.display_name from users f where f.id = r.for_user_id)`, tx.fragment`r.for_user_id`)} as "forName"`
 
 async function readSendBacks(tx: OrgTx, specId: string, id: string | null = null): Promise<SpecPhaseSendBack[]> {
   const rows = await tx.named('specs.approvals.send_backs')<{ id: string; phase: SpecPhase; sentBy: string | null; sentByName: string | null; guestDomain: string | null; forUserId: string | null; forName: string | null; source: SpecPhaseSendBack['source']; stepName: string | null; threadId: string | null; createdAt: Date }>`
-    select r.id, r.phase, r.reopened_by::text as "sentBy", left(u.display_name, 200) as "sentByName", g.email_domain as "guestDomain", ${FOR_WHOM(tx)}, r.source, r.step_name as "stepName", r.thread_id::text as "threadId", r.created_at as "createdAt"
+    select r.id, r.phase, r.reopened_by::text as "sentBy", ${deciderName(tx, tx.fragment`u.display_name`, tx.fragment`r.reopened_by`)} as "sentByName", g.email_domain as "guestDomain", ${FOR_WHOM(tx)}, r.source, r.step_name as "stepName", r.thread_id::text as "threadId", r.created_at as "createdAt"
     from spec_phase_reopens r left join users u on u.id = r.reopened_by
       left join lateral (${stayAt(tx, tx.fragment`r.reopened_by`, tx.fragment`r.created_at`)}) g on true
     where r.org_id = ${tx.orgId} and r.spec_id = ${specId} and r.cause = 'sent_back' and (${id}::uuid is null or r.id = ${id}::uuid)
@@ -2011,7 +2012,7 @@ export async function readApprovals(tx: OrgTx, actor: SpecsActor, specId: string
   const assumptions = openPoints && gated ? await openPointsOfSpec(tx, specId, ['assumption'], APPROVAL_LIMITS.openPointsListed) : null
   const sendBacks = await readSendBacks(tx, specId)
   const reopens = await tx.named('specs.approvals.reopens')<{ id: string; phase: SpecPhase; reopenedBy: string | null; reopenedByName: string | null; forUserId: string | null; forName: string | null; source: SpecPhaseReopen['source']; cause: 'person' | 'suggestion'; reason: string | null; phases: string | string[]; changeRequest: SpecPhaseReopen['changeRequest'] | null; urgentFix: SpecPhaseReopen['urgentFix'] | null; createdAt: Date }>`
-    select r.id, r.phase, r.reopened_by::text as "reopenedBy", u.display_name as "reopenedByName", ${FOR_WHOM(tx)}, r.source, r.cause, r.reason, r.phases::text as phases, r.created_at as "createdAt",
+    select r.id, r.phase, r.reopened_by::text as "reopenedBy", ${deciderName(tx, tx.fragment`u.display_name`, tx.fragment`r.reopened_by`)} as "reopenedByName", ${FOR_WHOM(tx)}, r.source, r.cause, r.reason, r.phases::text as phases, r.created_at as "createdAt",
       case when c.id is not null then jsonb_build_object('number', c.number, 'key', 'CR-' || c.number, 'title', c.title) end as "changeRequest",
       case when f.id is not null then jsonb_build_object('id', f.id, 'text', f.body) end as "urgentFix"
     from spec_phase_reopens r left join users u on u.id = r.reopened_by

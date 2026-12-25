@@ -31,6 +31,7 @@ import { ApiError } from '../../http/errors.ts'
 import type { AuditSink } from '../../audit/sink.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext } from '../activity.ts'
 import { databaseCopySql } from '../code-imports/kinds.ts'
+import { deciderName } from '../decider-names.ts'
 import { checkDocumentsOfRelease } from '../design-docs/document-release.ts'
 import type { SpecsChangeActor } from '../store.ts'
 import { cleanScope, releasePolicyOf, requireKnownScope } from './scope.ts'
@@ -63,8 +64,8 @@ export interface ReleaseRow {
 
 const COLUMNS = (tx: OrgTx) => tx.fragment`
   r.id, r.project_id as "projectId", r.name, r.kind, r.state, r.release_date::text as date, r.note, r.scope, r.counts, r.version,
-  r.created_at as "createdAt", r.created_by as "createdBy", left(uc.display_name, 200) as "createdByName", r.updated_at as "updatedAt",
-  r.frozen_at as "frozenAt", r.frozen_by as "frozenBy", left(uf.display_name, 200) as "frozenByName",
+  r.created_at as "createdAt", r.created_by as "createdBy", ${deciderName(tx, tx.fragment`uc.display_name`, tx.fragment`r.created_by`)} as "createdByName", r.updated_at as "updatedAt",
+  r.frozen_at as "frozenAt", r.frozen_by as "frozenBy", ${deciderName(tx, tx.fragment`uf.display_name`, tx.fragment`r.frozen_by`)} as "frozenByName",
   (select coalesce(jsonb_agg(jsonb_build_object('repositoryId', g.repository_id, 'fullName', g.full_name, 'refType', g.ref_type, 'ref', g.ref) order by g.full_name, g.id), '[]'::jsonb)
      from spec_release_repositories g where g.org_id = r.org_id and g.release_id = r.id) as repositories`
 
@@ -127,7 +128,7 @@ export async function listReleases(tx: OrgTx, projectId: string, query: Required
   const deleted = after
     ? []
     : await tx.named('specs.releases.list_deleted')<Omit<DeletedRelease, 'frozenAt' | 'deletedAt'> & { frozenAt: Date | null; deletedAt: Date }>`
-        select r.id, r.name, r.kind, r.state, r.frozen_at as "frozenAt", r.deleted_at as "deletedAt", left(u.display_name, 200) as "deletedByName", r.delete_reason as reason
+        select r.id, r.name, r.kind, r.state, r.frozen_at as "frozenAt", r.deleted_at as "deletedAt", ${deciderName(tx, tx.fragment`u.display_name`, tx.fragment`r.deleted_by`)} as "deletedByName", r.delete_reason as reason
         from spec_releases r left join users u on u.id = r.deleted_by
         where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and r.deleted_at is not null
         order by r.deleted_at desc, r.id desc limit 50`

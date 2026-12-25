@@ -1558,6 +1558,8 @@ The base tables:
 - `0371_standards_rule_numbers.sql` (DSI-2, no transaction) and `0372_standards_rule_words.sql` let the rules of a standards file have
   other numbers: a unique index on `design_standard_rules` for the rules that count takes the place of the constraint that a retired
   rule held its number with. The release before this one finds a rule by its number still, and takes the last one it reads.
+- `0373_names_of_those_who_decided.sql` (#1323) adds `decider_name()`: the name of somebody who left the organisation, only for
+  people who approved, reopened, decided about a change request or froze a release there. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

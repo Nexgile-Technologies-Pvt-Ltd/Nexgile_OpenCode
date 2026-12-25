@@ -28,6 +28,7 @@ import { ApiError } from '../../http/errors.ts'
 import { defaultResourceGrants, type ResourceGrantRegistry, type ResourceRef } from '../../authz/authorize.ts'
 import { specsResolver } from '../authz.ts'
 import { attachmentIdsIn, documentImages, toAssetLinks } from './assets.ts'
+import { deciderName } from '../decider-names.ts'
 import { registerExportedDocumentCheck } from '../project-docs.ts'
 import { loadSignatureFiles } from '../signatures/print.ts'
 import { usableTerms, type TermsEnv } from '../terms.ts'
@@ -708,8 +709,8 @@ export async function specSummaries(tx: OrgTx, specIds: readonly string[]): Prom
   const out = new Map<string, SpecSummary>(specIds.map((id) => [id, { specId: id, approvals: [], workItems: { count: 0, keys: [] } }]))
   if (specIds.length === 0) return out
   const approvals = await tx.named('specs.repo_sync.approvals')<{ specId: string; phase: string; name: string | null }>`
-    select a.spec_id as "specId", a.phase, case when a.guest_domain is null then coalesce(u.display_name, 'Someone') else a.signed_name || ' (guest, ' || a.guest_domain || ')' end
-        || case when a.as_deputy then ' for ' || coalesce(f.display_name, 'someone') else '' end as name
+    select a.spec_id as "specId", a.phase, case when a.guest_domain is null then coalesce(${deciderName(tx, tx.fragment`u.display_name`, tx.fragment`a.user_id`)}, 'Someone') else a.signed_name || ' (guest, ' || a.guest_domain || ')' end
+        || case when a.as_deputy then ' for ' || coalesce(${deciderName(tx, tx.fragment`f.display_name`, tx.fragment`a.for_user_id`)}, 'someone') else '' end as name
     from spec_phase_approvals a left join users u on u.id = a.user_id left join users f on f.id = a.for_user_id
     where a.org_id = ${tx.orgId} and a.spec_id = any(${uuidArray(specIds)}::uuid[]) and a.withdrawn_at is null
     order by a.spec_id, a.phase, a.created_at`
