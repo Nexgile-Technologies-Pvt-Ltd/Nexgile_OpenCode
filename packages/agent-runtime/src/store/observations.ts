@@ -61,7 +61,7 @@ const toObservation = (row: RawObservation): ObservationRow => ({
 export async function getObservations(tx: AreaTx, ids: readonly string[]): Promise<ObservationRow[]> {
   const rows = await sqlOf(tx)<RawObservation>`
     select id, run_id, tool_kind, tool, input::text as input, for_person, at, version, digest, kept_digest, kept_size, key_id, keep_until, deleted_at
-    from observations where area_id = ${tx.area} and id in (select jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb)) order by at, id`
+    from observations where area_id = ${tx.area} and id = any(array(select jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb))) order by at, id`
   return rows.map(toObservation)
 }
 

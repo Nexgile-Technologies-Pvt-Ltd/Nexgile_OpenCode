@@ -1,0 +1,90 @@
+# Approvals and questions
+
+A run asks people for two things: whether an action may be done (an approval), and what it cannot know by itself (a question). This page says who is asked, what holds, and what the emails say. The code is `packages/agent-runtime/src/people`.
+
+## What an approval is bound to
+
+An approval is for one action with one input. It is bound to a digest (SHA-256) of the action, its input, the release, the case, the amount, and the data that was seen before. When one of them changes, the approval does not fit any more, and people are asked again.
+
+- An approval is used **once**. A second action is refused, also when two programs try at the same moment. The same action after a restart gets the same answer; the [ledger](database.md) knows whether it was done.
+- When a run asks again for exactly the same after a no, it gets the no of before. An agent cannot wear a person down.
+- When a step asks for something else than before, what it asked for first is taken back.
+
+## Who may decide
+
+The package names a role or a person (`approval.by`), and somebody who stands in (`stand_in`). Who may decide is looked up **when the person decides**, not when they were asked: who lost the role an hour ago cannot decide any more.
+
+| Person | May decide |
+| --- | --- |
+| Has the role | Yes, until the last end |
+| Stands in | From the deadline on, or earlier when an approver gives it to them |
+| Started the run, or it happens in their name | No, unless the package allows it (`own`) with a reason. The reason is kept with the decision |
+| Said no before and wanted exactly this instead | Never: it is their own request now |
+| Has no role in the area any more, or a closed account | No |
+
+With `people: 2`, two different persons have to say yes. One no is enough for a no.
+
+## Time
+
+With a deadline of 48 hours:
+
+| After | What happens |
+| --- | --- |
+| 0 | Everybody with the role hears that it waits. When fewer people have the role than are needed, the operators hear it now, not after the deadline |
+| 24 hours | Who has not answered is reminded |
+| 48 hours | The stand-in is asked, and has the same time again. When that is the same person, or nobody, the operators hear it |
+| 72 hours | The stand-in is reminded |
+| 96 hours | It is over. **No answer is never a yes.** The step ends as the package says in `on_failure` |
+
+Without a stand-in the deadline is the last end. When no program ran at the deadline, the stand-in is asked when one runs again, and has the whole time from then on. A decision after the last end is too late, also when no program has looked at it yet.
+
+## What a person can say
+
+- **Yes**, for exactly what is shown. A yes with changes does not exist.
+- **No**, with a reason. The person can add what they want instead, such as 300.00 in place of 500.00. The run may then ask with that, as a new request.
+- **A question back.** The person who started the run answers it; when a schedule or an event started the run, the operators do. The clock goes on. The answer stands beside the request, and is a part of what the approver saw. At most 20 for one approval.
+- **"Give it to the stand-in"**, before the deadline. The last end stays.
+
+When two people answer at the same moment, the first answer counts, and the second person sees it.
+
+The record of the run keeps for each decision the person, the time, the role, the rule that asked for the approval, and the text that the person saw, word for word.
+
+## Questions
+
+A step of the kind `ask` has a form: choices, numbers, dates, texts, yes or no, files. The first answer that fits the form is the output of the step. An answer that does not fit is refused with a sentence for each field, and the question stays open. Who started the run may answer, because a question is not a permission.
+
+| Limit | |
+| --- | --- |
+| Fields in a form | 30, without fields inside of fields |
+| A text | 20,000 characters |
+| A file | 1 byte to 50 MB. Kept in the object store with its run, and only usable by the person who gave it |
+
+Numbers with decimals are text (`"300.00"`), so that no amount is rounded.
+
+## Emails
+
+An email says that something waits, until when, and where. It never says what: no title, no amount, no name, and no button that decides. The link leads to the inbox, which asks for the sign-in.
+
+- The first email goes out at once (within 10 seconds). What comes in the next 10 minutes is one email. Up to 20 things have a line of their own.
+- Whether an email is still needed is looked up when it is sent. Nobody gets one about what is decided.
+- When the mail server does not answer, there are 8 tries in about ten hours. An address that the server refuses is not tried again. The log names the person's id, never the address.
+- Without a mail server there are no emails, and the inbox still shows everything.
+
+## For developers
+
+```ts
+import { InboxClockwork, PostgresApprovals, PostgresQuestions, smtpMailer } from '@nexgile/agent-runtime/people'
+
+const deps = { store, record, engine, clock, log } // record: StoredRunRecord, engine: PostgresEngine
+const approvals = new PostgresApprovals(deps)
+const questions = new PostgresQuestions(deps)
+const mail = { mailer: smtpMailer({ url, from, requireTls: true }), address: 'https://agents.example.com' }
+await new InboxClockwork(deps, { mail }).run(signal) // reminders, stand-ins, ends, emails. Any number of programs
+```
+
+- `approvals.useIn(tx, …)` uses an approval inside the transaction that claims the key of the action. `approvalDigest(subject)` makes the digest.
+- A decision, its event and its emails are one transaction. The signal to the run follows (`approval:<id>`, `question:<id>`). When the engine does not take it, the clockwork sends it again; the engine knows it by its id.
+- `fileMailer(folder)` writes each email as a file, for a developer's machine.
+- `listInbox` and `countInbox` of the store give what waits for a person. `namesOf(person)` gives the names under which a person can be asked.
+
+Measured on 25 December 2026 on a virtual machine with 4 processors, PostgreSQL 16 on the same machine with `fsync` off (`src/people/__tests__/many.integration.ts`), with 5,000 open approvals for one person beside 50,000 closed ones: the first page of the list 12 ms, the number 8 ms, a decision 16 ms, a round of the clockwork with 5,000 reminders 9 seconds and one email for each person.

@@ -2,6 +2,8 @@
  * The inbox (GTW-4): approvals, questions, what people decided, and who has to hear of it. `src/people` has the rules; here are only the
  * queries. Whoever changes an approval or a question holds its row (`lock…`), so that two people who answer at the same moment go one
  * after the other.
+ *
+ * A list of ids is `= any(array(select …))`: with `in (select …)` PostgreSQL reads every row of the area and compares.
  */
 import type { Json } from '../contracts/json.ts'
 import { all, one, pageSize, sqlOf, type AreaTx } from './internal.ts'
@@ -51,9 +53,9 @@ export async function listPeopleFor(tx: AreaTx, who: { roles: readonly string[];
     from area_roles r join people p on p.id = r.person_id
     where r.area_id = ${tx.area} and p.deactivated_at is null
     group by p.id
-    having bool_or(r.role in (select jsonb_array_elements_text(${JSON.stringify(who.roles)}::text::jsonb)))
-      or p.id in (select jsonb_array_elements_text(${JSON.stringify(who.people)}::text::jsonb))
-      or lower(p.email) in (select lower(jsonb_array_elements_text(${JSON.stringify(who.people)}::text::jsonb)))
+    having bool_or(r.role = any(array(select jsonb_array_elements_text(${JSON.stringify(who.roles)}::text::jsonb))))
+      or p.id = any(array(select jsonb_array_elements_text(${JSON.stringify(who.people)}::text::jsonb)))
+      or lower(p.email) = any(array(select lower(jsonb_array_elements_text(${JSON.stringify(who.people)}::text::jsonb))))
     order by p.id`
   return rows.map(toPerson)
 }
@@ -151,7 +153,7 @@ async function listApprovalsById(tx: AreaTx, ids: readonly string[]): Promise<Ap
       a.due_at as "deadlineAt", a.remind_stand_in_at as "remindStandInAt", a.ends_at as "endsAt", a.last_step as "lastStep", a.stand_in_asked_at as "standInAskedAt",
       a.handed_over_by as "handedOverBy", a.ended_at as "endedAt", a.ended_reason as "endedReason", a.used_by as "usedByKey", a.signal_due as "signalDue"
     from approvals a join runs r on r.area_id = a.area_id and r.id = a.run_id join releases rel on rel.area_id = r.area_id and rel.id = r.release_id
-    where a.area_id = ${tx.area} and a.id in (select jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb))
+    where a.area_id = ${tx.area} and a.id = any(array(select jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb)))
     order by a.created_at desc, a.id desc`
   return rows.map(toApproval)
 }
@@ -451,8 +453,8 @@ export interface InboxQuestion {
 }
 
 /**
- * What waits for a person, the next deadline first. Each half reads its index up to the size of a page, so thousands of open entries cost
- * no more than a few.
+ * What waits for a person, the next deadline first. It reads the open rows of the person's roles alone, however many are closed: about 12 ms
+ * with 5,000 open ones (`people/__tests__/many.integration.ts`).
  */
 export async function listInbox(tx: AreaTx, q: InboxQuestion): Promise<InboxEntry[]> {
   const sql = sqlOf(tx)
@@ -466,7 +468,7 @@ export async function listInbox(tx: AreaTx, q: InboxQuestion): Promise<InboxEntr
       exists (select 1 from decisions d where d.area_id = a.area_id and d.approval_id = a.id and d.person_id = ${q.personId} and d.answer = 'yes') as "hasSaidYes"
     from approvals a
     where area_id = ${tx.area} and state = 'open'
-      and (role in (select jsonb_array_elements_text(${who}::text::jsonb)) or (stand_in_asked_at is not null and stand_in_role in (select jsonb_array_elements_text(${who}::text::jsonb))))
+      and (role = any(array(select jsonb_array_elements_text(${who}::text::jsonb))) or (stand_in_asked_at is not null and stand_in_role = any(array(select jsonb_array_elements_text(${who}::text::jsonb)))))
       and (${untilTime}::timestamptz is null or case when stand_in_asked_at is null then due_at else ends_at end < ${untilTime}::timestamptz)
       and (${afterTime}::timestamptz is null or (case when stand_in_asked_at is null then due_at else ends_at end, id) > (${afterTime}::timestamptz, ${afterId}))
     order by until, id limit ${limit}`
@@ -475,8 +477,8 @@ export async function listInbox(tx: AreaTx, q: InboxQuestion): Promise<InboxEntr
       case when stand_in_asked_at is null then due_at else ends_at end as until, ends_at as "endsAt", stand_in_asked_at is not null as "standInAsked", false as "isOwn", false as "hasSaidYes"
     from questions
     where area_id = ${tx.area} and state = 'open'
-      and (role in (select jsonb_array_elements_text(${who}::text::jsonb)) or ${q.personId} = any(to_people)
-        or (stand_in_asked_at is not null and stand_in_role in (select jsonb_array_elements_text(${who}::text::jsonb))))
+      and (role = any(array(select jsonb_array_elements_text(${who}::text::jsonb))) or ${q.personId} = any(to_people)
+        or (stand_in_asked_at is not null and stand_in_role = any(array(select jsonb_array_elements_text(${who}::text::jsonb)))))
       and (${untilTime}::timestamptz is null or case when stand_in_asked_at is null then due_at else ends_at end < ${untilTime}::timestamptz)
       and (${afterTime}::timestamptz is null or (case when stand_in_asked_at is null then due_at else ends_at end, id) > (${afterTime}::timestamptz, ${afterId}))
     order by until, id limit ${limit}`
@@ -489,11 +491,11 @@ export async function countInbox(tx: AreaTx, q: Pick<InboxQuestion, 'personId' |
   const [row] = await sqlOf(tx)<{ n: number }>`
     select count(*)::int as n from (
       (select 1 from approvals where area_id = ${tx.area} and state = 'open'
-        and (role in (select jsonb_array_elements_text(${who}::text::jsonb)) or (stand_in_asked_at is not null and stand_in_role in (select jsonb_array_elements_text(${who}::text::jsonb)))) limit ${most})
+        and (role = any(array(select jsonb_array_elements_text(${who}::text::jsonb))) or (stand_in_asked_at is not null and stand_in_role = any(array(select jsonb_array_elements_text(${who}::text::jsonb))))) limit ${most})
       union all
       (select 1 from questions where area_id = ${tx.area} and state = 'open'
-        and (role in (select jsonb_array_elements_text(${who}::text::jsonb)) or ${q.personId} = any(to_people)
-          or (stand_in_asked_at is not null and stand_in_role in (select jsonb_array_elements_text(${who}::text::jsonb)))) limit ${most})
+        and (role = any(array(select jsonb_array_elements_text(${who}::text::jsonb))) or ${q.personId} = any(to_people)
+          or (stand_in_asked_at is not null and stand_in_role = any(array(select jsonb_array_elements_text(${who}::text::jsonb))))) limit ${most})
       limit ${most}) as waiting`
   return row!.n
 }
@@ -551,11 +553,11 @@ export async function endNotices(tx: AreaTx, ids: readonly string[], result: Not
   if (ids.length === 0) return
   await sqlOf(tx)`
     update notices set ended_at = ${at}, result = ${result}, next_at = null
-    where area_id = ${tx.area} and ended_at is null and id in (select jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb))`
+    where area_id = ${tx.area} and ended_at is null and id = any(array(select jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb)))`
 }
 
 export async function delayNotices(tx: AreaTx, ids: readonly string[], nextAt: Date): Promise<void> {
-  await sqlOf(tx)`update notices set next_at = ${nextAt} where area_id = ${tx.area} and ended_at is null and id in (select jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb))`
+  await sqlOf(tx)`update notices set next_at = ${nextAt} where area_id = ${tx.area} and ended_at is null and id = any(array(select jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb)))`
 }
 
 /** Notices that are done go after a while; the record keeps who was asked. */
