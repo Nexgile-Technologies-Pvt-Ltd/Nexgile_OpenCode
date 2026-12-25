@@ -118,7 +118,7 @@ export function MoreCards({ section, onLoadMore }: { section: Section; onLoadMor
       {status === 'loading' && <span>{t('specs.views.loadingMore')}</span>}
       {status !== 'loading' && (
         <button type="button" onClick={() => onLoadMore(section.id)} className="rounded-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" data-load-more-cards={section.id}>
-          {status === 'error' ? t('specs.views.tryAgain') : t('specs.views.board.loadMore', { count: Math.max(0, (section.count ?? 0) - section.items.length) })}
+          {status === 'error' ? t('specs.views.tryAgain') : section.count === null ? t('specs.views.board.loadMoreUnknown') : t('specs.views.board.loadMore', { count: Math.max(0, section.count - section.items.length) })}
         </button>
       )}
     </div>

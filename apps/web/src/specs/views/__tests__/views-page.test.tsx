@@ -21,6 +21,7 @@ import { hasOwnQuery, layoutOf, openSaved, viewChanged, viewGroups } from '../mo
 import { emptySection, memberOf, rowsOf, withPage, withProjectRows } from '../model/sections'
 import { TableStore, type TableClient, type TableQuery, type TableStoreOptions } from '../model/table-store'
 import { valueName } from '../BoardView'
+import { RoadmapView } from '../RoadmapView'
 import { groupName, TableView } from '../TableView'
 import { initialViewState, ViewsWorkspace } from '../ViewsWorkspace'
 
@@ -471,3 +472,28 @@ describe('routes and the event stream', () => {
   })
 })
 
+describe('the roadmap of a project with thousands of items', () => {
+  const window = { from: '2026-11-01', to: '2027-07-31', days: 273 }
+  const roadmap = (over: Partial<Parameters<typeof RoadmapView>[0]>) =>
+    render(
+      <RoadmapView label="Roadmap" zoom="month" lanes="phase" window={window} today="2026-12-25" items={[]} unscheduled={null} phases={[]} specs={new Map()} editable saving={new Set()} onZoom={noop} onLanes={noop} onShift={noop} onSchedule={noop} onLoadMoreUnscheduled={noop} initialRect={RECT} {...over} />,
+    )
+
+  test('Unscheduled says that there are more than were read, not that these are all, and "more" names no made-up number', () => {
+    const some = withPage(emptySection(), [item(1), item(2)], 'next', () => true)
+    expect(some.count).toBeNull()
+    const text = textOf(roadmap({ unscheduled: some }))
+    expect(text).toContain('More than 2 items')
+    expect(text).toContain(en('specs.views.board.loadMoreUnknown'))
+    expect(text).not.toContain('Show 0 more')
+    const all = textOf(roadmap({ unscheduled: withPage(emptySection(), [item(1), item(2)], null, () => true) }))
+    expect(all).toContain('2 items')
+    expect(all).not.toContain('More than')
+  })
+
+  test('says when the period has more dated items than it shows', () => {
+    const shown = [item(1, { startDate: '2026-12-01', dueDate: '2026-12-05' }), item(2, { startDate: '2026-12-02', dueDate: '2026-12-05' })]
+    expect(textOf(roadmap({ items: shown, cutOff: true }))).toContain('Only the 2 items that start first in this period are shown.')
+    expect(textOf(roadmap({ items: shown }))).not.toContain('Only the')
+  })
+})

@@ -84,7 +84,7 @@ export function storesFor(client: TableClient, scope: { orgId: string; projectId
 /** The tab and the heading of each kind of view. */
 const KIND_TABS: Readonly<Record<ViewKind, string>> = { table: 'specs.views.kinds.table', board: 'specs.views.kinds.board', roadmap: 'specs.views.kinds.roadmap' }
 const KIND_TITLES: Readonly<Record<ViewKind, string>> = { table: 'specs.workItems.list.title', board: 'specs.views.kinds.board', roadmap: 'specs.views.kinds.roadmap' }
-const NO_SNAPSHOT: TableSnapshot = { status: 'ready', error: null, sections: [], total: null, truncated: false, saving: new Set(), failure: null, bulkBusy: false }
+const NO_SNAPSHOT: TableSnapshot = { status: 'ready', error: null, sections: [], total: null, truncated: false, cutOff: false, saving: new Set(), failure: null, bulkBusy: false }
 const noSubscribe = () => () => {}
 const noSnapshot = () => NO_SNAPSHOT
 
@@ -667,6 +667,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
             today={today}
             items={snap.sections.flatMap((s) => s.items)}
             loading={snap.status === 'loading'}
+            cutOff={snap.cutOff}
             unscheduled={sideSnap.sections[0] ?? null}
             phases={props.phases ?? lookups.phases}
             specs={lookups.specs}

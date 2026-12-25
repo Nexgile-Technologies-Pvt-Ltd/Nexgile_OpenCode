@@ -91,6 +91,8 @@ export interface RoadmapViewProps {
   today: string
   items: readonly WorkItemListItem[]
   loading?: boolean
+  /** More items have dates in the period than the page reads (`READ_ALL_PAGES`): `items` are the first of them. */
+  cutOff?: boolean
   /** The items without dates, or null while they are read. */
   unscheduled: Section | null
   phases: readonly PhaseInfo[]
@@ -495,7 +497,10 @@ export function RoadmapView(props: RoadmapViewProps) {
   const unscheduled = props.unscheduled
   const unscheduledEmpty = unscheduled?.complete && unscheduled.items.length === 0
   const showUnscheduled = unscheduled && !unscheduledEmpty
-  const unscheduledCount = unscheduled && t('specs.views.board.count', { count: unscheduled.complete ? unscheduled.items.length : (unscheduled.count ?? unscheduled.items.length) })
+  const unscheduledTotal = unscheduled?.complete ? unscheduled.items.length : (unscheduled?.count ?? null)
+  // nobody counts them: what was read so far is not how many there are
+  const unscheduledCount =
+    unscheduled && (unscheduledTotal === null ? t('specs.views.board.countOver', { count: unscheduled.items.length }) : t('specs.views.board.count', { count: unscheduledTotal }))
   const periodEmpty = !props.loading && layout.bars.length === 0
   const earlier = t('specs.views.roadmap.earlier')
   const later = t('specs.views.roadmap.later')
@@ -592,6 +597,11 @@ export function RoadmapView(props: RoadmapViewProps) {
               </div>
             </div>
           </div>
+          {props.cutOff && (
+            <p className="border-t border-border px-3 py-2.5 text-label-sm text-muted-foreground sm:px-4" data-roadmap-cut-off="">
+              {t('specs.views.roadmap.cutOff', { count: props.items.length })}
+            </p>
+          )}
           {(periodEmpty || unscheduledEmpty) && (
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-t border-border px-3 py-2.5 text-label-sm text-muted-foreground sm:px-4">
               {periodEmpty && <p data-roadmap-empty="">{t('specs.views.roadmap.empty')}</p>}

@@ -5,7 +5,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { PlatformApiError, type WorkItemListItem } from '@nexgile/platform-client'
-import { failureKind, staleKeys, TableStore, TABLE_PAGE, type TableClient, type TableQuery } from '../model/table-store'
+import { failureKind, READ_ALL_PAGES, staleKeys, TableStore, TABLE_PAGE, type TableClient, type TableQuery } from '../model/table-store'
 import { NONE } from '../model/sections'
 import { viewerTimeZone } from '../model/query-url'
 
@@ -573,6 +573,22 @@ describe('extra filters and every page', () => {
     expect(calls).toHaveLength(3)
     expect(keys(store)).toEqual(['NEX-1', 'NEX-2', 'NEX-3', 'NEX-4', 'NEX-5', 'NEX-6'])
     expect(store.getSnapshot().sections[0]!.complete).toBe(true)
+    expect(store.getSnapshot().cutOff).toBe(false)
+  })
+
+  test('readAll that ends at its last page says that there are more', async () => {
+    const { client, calls } = fakeClient((c) => {
+      const page = Number(c.input.query?.cursor ?? 0)
+      return { items: [item(page + 1)], nextCursor: String(page + 1) }
+    })
+    const store = new TableStore(client, { orgId: ORG, projectId: PROJECT }, { readAll: true })
+    store.setQuery(Q, new Set())
+    for (let i = 0; i < READ_ALL_PAGES * 2; i++) await flush()
+    expect(calls).toHaveLength(READ_ALL_PAGES)
+    expect(store.getSnapshot().cutOff).toBe(true)
+    // another query begins anew
+    store.setQuery({ ...Q, filters: { status: ['ready'] } }, new Set())
+    expect(store.getSnapshot().cutOff).toBe(false)
   })
 })
 

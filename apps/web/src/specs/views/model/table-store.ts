@@ -109,6 +109,8 @@ export interface TableSnapshot {
   total: number | null
   /** More than 1,000 groups: the 1,000 with most items are shown. */
   truncated: boolean
+  /** `readAll` ended at `READ_ALL_PAGES`: a section has more items than were read. */
+  cutOff: boolean
   /** Items with an edit on its way. */
   saving: ReadonlySet<string>
   failure: WriteFailure | null
@@ -116,7 +118,7 @@ export interface TableSnapshot {
   bulkBusy: boolean
 }
 
-const INITIAL: TableSnapshot = { status: 'loading', error: null, sections: [], total: null, truncated: false, saving: new Set(), failure: null, bulkBusy: false }
+const INITIAL: TableSnapshot = { status: 'loading', error: null, sections: [], total: null, truncated: false, cutOff: false, saving: new Set(), failure: null, bulkBusy: false }
 
 /** Which kind of failure an error of a write is. */
 export function failureKind(error: unknown): WriteFailure['kind'] {
@@ -199,7 +201,7 @@ export class TableStore {
     }
     this.query = query
     this.round++
-    this.set({ status: 'loading', error: null, sections: [], total: null, truncated: false, failure: null })
+    this.set({ status: 'loading', error: null, sections: [], total: null, truncated: false, cutOff: false, failure: null })
     void this.refresh()
   }
 
@@ -236,7 +238,7 @@ export class TableStore {
         const now = s.collapsed === folded.has(s.id) ? s : { ...s, collapsed: folded.has(s.id) }
         return page ? withPage(now, page.items, page.nextCursor, (item) => keptInSection(item, q.filters, q.group, now)) : now
       })
-      this.set({ status: 'ready', error: null, sections, total, truncated })
+      this.set({ status: 'ready', error: null, sections, total, truncated, cutOff: false })
       if (this.opts.readAll) await this.readRest(mine)
     } catch (error) {
       if (mine !== this.round) return
@@ -253,6 +255,7 @@ export class TableStore {
       if (!next || mine !== this.round) return
       await this.loadMore(next.id)
     }
+    if (mine === this.round && this.state.sections.some((s) => !s.collapsed && !s.complete && s.status !== 'error')) this.set({ cutOff: true })
   }
 
   /** Reads a section's next page (its "more" row came into view, or Retry). */
