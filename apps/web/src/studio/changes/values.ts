@@ -1,0 +1,323 @@
+/**
+ * The values of a change as a person reads them (STU-7): "at most €8,000.00 a day for each agent" for a limit, "the role finance-lead"
+ * for `role:finance-lead`. A value comes from the server as JSON and may be cut there, or come from a newer version of the format, so each
+ * phrase reads what it needs, shows "…" for what is missing, and shows a word that it does not know as it is.
+ */
+import type { TFunction } from 'i18next'
+import type { Json } from '@nexgile/agent-spec/expr'
+import type { Action, Limit } from '@nexgile/agent-spec/schema'
+import { describeSchedule } from '@nexgile/shared/automations/schedule-describe'
+import { activeLanguage, dateTimeFormat, formatBytes, formatDateTime, formatList } from '../../format'
+import { amountWords, approvalWords, conditionWords, dayWords, durationWords, fixedCondition, limitWords, numberWords, templateWords, type StepTitles } from '../words'
+
+/** The language, and what a reference such as `${input.amount}` means where the change is. */
+export interface Speaker {
+  t: TFunction
+  titles: StepTitles
+}
+/** Makes a phrase of one side of a change. */
+export type Phrase = (value: Json | undefined, speaker: Speaker) => string
+
+const MISSING = '…'
+type Fields = { [name: string]: Json | undefined }
+
+const fieldsOf = (value: Json | undefined): Fields => (typeof value === 'object' && value !== null && !Array.isArray(value) ? value : {})
+const itemsOf = (value: Json | undefined): readonly Json[] => (Array.isArray(value) ? value : value === undefined || value === null ? [] : [value])
+/** A text or a number as it is, and anything else as JSON. */
+const raw = (value: Json | undefined): string => (value === undefined ? MISSING : typeof value === 'string' ? value : typeof value === 'object' ? JSON.stringify(value) : String(value))
+const has = (value: Json | undefined): value is Json => value !== undefined && value !== null
+
+// --- Simple ones ------------------------------------------------------------------------------------------------------------------------
+
+/** A title, an id or a path, as it is written. */
+export const plain: Phrase = (value, say) => (value === '' ? say.t('studio.changes.value.emptyText') : raw(value))
+export const number: Phrase = (value) => (typeof value === 'number' || typeof value === 'string' ? numberWords(value) : raw(value))
+export const bound: Phrase = (value) => {
+  const text = raw(value)
+  if (/^\d{4}-\d\d-\d\d$/.test(text)) return dayWords(text)
+  return /^\d{4}-\d\d-\d\dT/.test(text) ? formatDateTime(text) || text : numberWords(text)
+}
+export const duration: Phrase = (value, say) => (typeof value === 'string' ? durationWords(say.t, value) : raw(value))
+export const bytes: Phrase = (value) => (typeof value === 'number' ? formatBytes(value) : raw(value))
+export const yesNo: Phrase = (value, say) => (value === true ? say.t('studio.changes.value.yes') : value === false ? say.t('studio.changes.value.no') : raw(value))
+export const moment: Phrase = (value) => (typeof value === 'string' ? formatDateTime(value) || value : raw(value))
+export const money: Phrase = (value) => {
+  const { amount, currency } = fieldsOf(value)
+  return typeof amount === 'string' && typeof currency === 'string' ? amountWords(amount, currency) : raw(value)
+}
+/** A condition that says the same each time is "true" here: the sentence around it says "only when". */
+export const condition: Phrase = (value, say) => {
+  if (typeof value !== 'string') return raw(value)
+  const fixed = fixedCondition(value)
+  return fixed === null ? conditionWords(say.t, value, say.titles) : fixed ? say.t('studio.changes.value.true') : say.t('studio.changes.value.false')
+}
+/** The last day on which something holds, or that there is none. */
+export const lastDay: Phrase = (value, say) => (value === null ? say.t('studio.changes.value.noLastDay') : typeof value === 'string' ? dayWords(value) : raw(value))
+export const day: Phrase = (value) => (typeof value === 'string' ? dayWords(value) : raw(value))
+export const names: Phrase = (value, say) => (Array.isArray(value) ? (value.length > 0 ? formatList(value.map(raw)) : say.t('studio.changes.value.none')) : raw(value))
+
+/** A number with what it counts, in the right form: "1 item", "2 items". */
+export const count = (what: 'characters' | 'items' | 'tokens' | 'times' | 'runs' | 'results' | 'people'): Phrase => (value, say) =>
+  typeof value === 'number' ? say.t(`studio.changes.count.${what}`, { count: value, number: numberWords(value) }) : raw(value)
+
+/** A word of the format, such as `final` or `before_effect`. One that this app does not know yet stays as it is. */
+export const word = (group: string): Phrase => (value, say) => (typeof value === 'string' ? wordOf(group, value, say) : raw(value))
+function wordOf(group: string, name: string, say: Speaker, values?: Record<string, string>): string {
+  const key = `studio.changes.word.${group}.${name}`
+  const said = say.t(key, values)
+  return said === key ? name : said
+}
+
+/** Whatever stands there: a text with values in it, a number, a list, or fields with their values. */
+export const any: Phrase = (value, say) => {
+  if (value === undefined) return MISSING
+  if (value === null) return say.t('studio.changes.value.nothing')
+  if (typeof value === 'boolean') return yesNo(value, say)
+  if (typeof value === 'number') return numberWords(value)
+  if (typeof value === 'string') return value === '' ? say.t('studio.changes.value.emptyText') : templateWords(say.t, value, say.titles)
+  if (Array.isArray(value)) return value.length > 0 ? value.map((item) => inner(item, say)).join(', ') : say.t('studio.changes.value.emptyList')
+  return fieldList(value, say)
+}
+const inner = (value: Json, say: Speaker): string => (typeof value === 'object' && value !== null && !Array.isArray(value) ? `(${any(value, say)})` : any(value, say))
+const fieldList = (value: Json | undefined, say: Speaker): string => {
+  const all = Object.entries(fieldsOf(value))
+  return all.length > 0 ? all.map(([name, field]) => `${name}: ${field === undefined ? MISSING : inner(field, say)}`).join(', ') : say.t('studio.changes.value.none')
+}
+
+/** `role:finance-lead` is "the role finance-lead", and a person has their name. */
+export const who: Phrase = (value, say) => {
+  if (!has(value)) return say.t('studio.changes.value.nobody')
+  const text = raw(value)
+  if (text.startsWith('role:')) return say.t('studio.changes.value.role', { name: text.slice(5) })
+  return text.startsWith('person:') ? text.slice(7) : text
+}
+/** `action:book-refund` is "the action book-refund, which can change something". */
+export const named: Phrase = (value, say) => {
+  const [, kind, name] = /^([a-z]+):(.+)$/s.exec(raw(value)) ?? []
+  return kind && name ? wordOf('named', kind, say, { name }) : raw(value)
+}
+export const tools: Phrase = (value, say) => (Array.isArray(value) && value.length > 0 ? formatList(value.map((one) => named(one, say))) : names(value, say))
+
+// --- The shape of data ------------------------------------------------------------------------------------------------------------------
+
+export const dataType: Phrase = (value, say) => {
+  const { type, format, currency } = fieldsOf(value)
+  if (typeof type !== 'string') return raw(type)
+  if (typeof format !== 'string') return wordOf('type', type, say)
+  const written = wordOf('format', format, say)
+  return typeof currency === 'string' ? say.t('studio.changes.value.inCurrency', { what: written, currency }) : written
+}
+/** A field that came or went: "text, has to be there". */
+export const field: Phrase = (value, say) => {
+  const { required } = fieldsOf(value)
+  return required === undefined ? dataType(value, say) : say.t(required === true ? 'studio.changes.value.fieldNeeded' : 'studio.changes.value.fieldOptional', { type: dataType(value, say) })
+}
+/** The names of the fields of an input or an output. */
+export const fieldNames: Phrase = (value, say) => {
+  const { properties, type } = fieldsOf(value)
+  return type === 'object' ? names(properties === undefined ? undefined : Object.keys(fieldsOf(properties)), say) : dataType(value, say)
+}
+/** The fields of a business object. */
+export const objectFields: Phrase = (value, say) => {
+  const { fields } = fieldsOf(value)
+  return fields === undefined ? MISSING : names(Object.keys(fieldsOf(fields)), say)
+}
+
+// --- Actions ----------------------------------------------------------------------------------------------------------------------------
+
+/** "At most EUR 5,000.00 a day for each agent." Several limits all hold. */
+export const limit: Phrase = (value, say) => sentences(value, (whole) => limitWords(say.t, whole as Limit))
+/** Who has to say yes, and all that belongs to it. */
+export const approval: Phrase = (value, say) => sentences(value, (whole) => approvalWords(say.t, whole as Action['approval']))
+/** Only who has to say yes, and when. */
+export const approvalShort: Phrase = (value, say) => sentences(value, (whole) => approvalWords(say.t, whole as Action['approval']).slice(0, 1))
+export const approvalWhen: Phrase = (value, say) => (value === 'always' || fixedCondition(raw(value)) === true ? say.t('studio.changes.value.always') : say.t('studio.changes.value.when', { condition: condition(value, say) }))
+/** The words of a whole value. One that was cut on its way, or that is of a newer format, may have none. */
+function sentences(value: Json | undefined, words: (value: Json) => string[]): string {
+  if (typeof value !== 'object' || value === null) return raw(value)
+  try {
+    return words(value).join(' ') || raw(value)
+  } catch {
+    return raw(value)
+  }
+}
+export const together: Phrase = (value, say) => money(fieldsOf(value).max_amount, say)
+/** How the business system gets the key of an order. */
+export const keySent: Phrase = (value, say) => {
+  if (value === 'none') return say.t('studio.changes.value.keyNone')
+  const { header, field } = fieldsOf(value)
+  if (has(header)) return say.t('studio.changes.value.keyHeader', { name: raw(header) })
+  return has(field) ? say.t('studio.changes.value.keyField', { name: raw(field) }) : raw(value)
+}
+export const undo: Phrase = (value, say) => (value === null ? say.t('studio.changes.value.noAction') : say.t('studio.changes.word.named.act', { name: raw(value) }))
+/** What makes two orders the same. */
+export const keyParts: Phrase = (value, say) => (Array.isArray(value) && value.length > 0 ? formatList(value.map((part) => any(part, say))) : any(value, say))
+
+// --- Calls ------------------------------------------------------------------------------------------------------------------------------
+
+export const callKind: Phrase = (value, say) => {
+  const call = fieldsOf(value)
+  const kind = 'method' in call ? 'http' : 'tool' in call ? 'tool' : 'function' in call ? 'function' : 'query' in call ? 'query' : 'search' in call ? 'search' : 'change' in call ? 'record' : 'table' in call ? 'table' : null
+  return kind ? wordOf('call', kind, say) : any(value, say)
+}
+export const callPerson: Phrase = (value, say) => {
+  if (typeof value === 'string') return wordOf('person', value, say)
+  const { column } = fieldsOf(value)
+  return has(column) ? say.t('studio.changes.value.personColumn', { column: raw(column) }) : raw(value)
+}
+export const where: Phrase = (value, say) => {
+  const { column, is, value: other } = fieldsOf(value)
+  const said = `${raw(column)} ${word('is')(is, say)}`
+  return other === undefined ? said : `${said} ${any(other, say)}`
+}
+export const order: Phrase = (value, say) => {
+  const columns = itemsOf(value)
+  return columns.length === 0
+    ? say.t('studio.changes.value.noOrder')
+    : columns.map((one) => say.t('studio.changes.value.orderColumn', { column: raw(fieldsOf(one).column), direction: word('direction')(fieldsOf(one).direction, say) })).join(', ')
+}
+
+// --- The business map -------------------------------------------------------------------------------------------------------------------
+
+export const approved: Phrase = (value, say) => {
+  const { by, at } = fieldsOf(value)
+  return say.t('studio.changes.value.approvedBy', { who: who(by ?? MISSING, say), at: moment(at, say) })
+}
+/** Where an entry comes from: "the document refunds.pdf, page 4". */
+export const sources: Phrase = (value, say) =>
+  itemsOf(value).map((source) => {
+    const { kind, ref, place } = fieldsOf(source)
+    const said = typeof kind === 'string' ? wordOf('source', kind, say, { name: kind === 'person' ? who(ref ?? MISSING, say) : raw(ref) }) : raw(source)
+    return has(place) ? say.t('studio.changes.value.sourcePlace', { source: said, place: raw(place) }) : said
+  }).join('; ') || say.t('studio.changes.value.none')
+export const link: Phrase = (value, say) => {
+  const { from, to } = fieldsOf(value)
+  return say.t('studio.changes.value.link', { from: raw(fieldsOf(from).object), to: raw(fieldsOf(to).object) })
+}
+export const linkWhen: Phrase = (value, say) => {
+  const { field, equals } = fieldsOf(value)
+  return `${raw(field)} = ${any(equals, say)}`
+}
+export const ruleKind: Phrase = (value, say) => {
+  const rule = fieldsOf(value)
+  if (has(rule.decided_by)) return say.t('studio.changes.word.rule.decided_by', { name: who(rule.decided_by, say) })
+  return 'table' in rule ? say.t('studio.changes.word.rule.table') : say.t('studio.changes.word.rule.expressions')
+}
+
+/** A condition of a row: a value, one of several, a range, or an expression. */
+export const cell: Phrase = (value, say) => {
+  if (Array.isArray(value)) return say.t('studio.changes.value.oneOfThese', { list: formatList(value.map((one) => any(one, say)), { type: 'disjunction' }) })
+  if (typeof value !== 'object' || value === null) return any(value, say)
+  if (typeof value.expr === 'string') return condition(value.expr, say)
+  const ends = (['more', 'at_least', 'less', 'at_most'] as const).filter((end) => has(value[end])).map((end) => `${{ more: '>', at_least: '≥', less: '<', at_most: '≤' }[end]} ${bound(value[end], say)}`)
+  return ends.length === 2 ? say.t('studio.changes.value.and', { left: ends[0]!, right: ends[1]! }) : (ends[0] ?? any(value, say))
+}
+export const row: Phrase = (value, say) => {
+  const { when, then } = fieldsOf(value)
+  const fits = Object.entries(fieldsOf(when)).map(([name, one]) => say.t('studio.changes.value.cell', { field: name, value: cell(one, say) }))
+  return say.t('studio.changes.value.row', { when: fits.length > 0 ? formatList(fits) : say.t('studio.changes.value.always'), then: fieldList(then, say) })
+}
+
+// --- Workflows --------------------------------------------------------------------------------------------------------------------------
+
+/** What a step does, with the name of what it uses. */
+export const step: Phrase = (value, say) => {
+  const one = fieldsOf(value)
+  if (typeof one.kind !== 'string') return any(value, say)
+  const name = { agent: one.agent, read: one.read, rule: one.rule, action: one.action, code: one.function, workflow: one.workflow, end: one.result }[one.kind]
+  return wordOf('step', one.kind, say, { name: one.kind === 'ask' ? who(one.to ?? MISSING, say) : raw(name) })
+}
+/** How many steps, also inside others. */
+export const steps: Phrase = (value, say) => {
+  const all = fieldsOf(value).steps
+  return Array.isArray(all) ? numberWords(countSteps(all)) : MISSING
+}
+function countSteps(value: Json | undefined): number {
+  if (typeof value !== 'object' || value === null) return 0
+  if (Array.isArray(value)) return value.reduce<number>((sum, one) => sum + countSteps(one), 0)
+  const { kind, id, steps, branches, otherwise, on_failure } = value
+  return (has(kind) && has(id) ? 1 : 0) + [steps, branches, otherwise, on_failure].reduce<number>((sum, one) => sum + countSteps(one), 0)
+}
+/** Behind which other one, and in what. */
+export const standing: Phrase = (value, say) => {
+  const { in: around, list, behind } = fieldsOf(value)
+  const nameOf = (thing: Json | undefined) => raw(fieldsOf(thing).title ?? fieldsOf(thing).id)
+  const place = has(behind) ? say.t('studio.changes.value.behind', { name: nameOf(behind) }) : say.t('studio.changes.value.first')
+  if (!has(around)) return place
+  const list_ = list === 'on_failure' ? 'studio.changes.value.inFailure' : list === 'otherwise' ? 'studio.changes.value.inOtherwise' : 'studio.changes.value.in'
+  return say.t(list_, { place, name: nameOf(around) })
+}
+export const after: Phrase = (value, say) => (itemsOf(value).length > 0 ? names(value, say) : say.t('studio.changes.value.noStep'))
+export const retry: Phrase = (value, say) => {
+  const { attempts, wait, errors } = fieldsOf(value)
+  return say.t('studio.changes.value.retry', { attempts: count('times')(attempts, say), wait: duration(wait, say), errors: word('errors')(errors ?? 'before_effect', say) })
+}
+export const otherwiseTitle: Phrase = (value, say) => {
+  const { title } = fieldsOf(value)
+  return has(title) ? raw(title) : say.t('studio.changes.value.none')
+}
+
+/** "every day at 02:30", or the text of the schedule when it is none that has words. */
+export const schedule: Phrase = (value, say) => {
+  if (typeof value !== 'string') return raw(value)
+  const clock = (time: string) => dateTimeFormat(activeLanguage(), { timeStyle: 'short', timeZone: 'UTC' }).format(new Date(`1970-01-01T${time}:00Z`))
+  // 2023-01-01 was a Sunday
+  const weekday = (one: number) => dateTimeFormat(activeLanguage(), { weekday: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2023, 0, 1 + one)))
+  const said = describeSchedule(value)
+  switch (said.kind) {
+    case 'everyMinute': return say.t('studio.changes.schedule.everyMinute')
+    case 'everyMinutes': return say.t('studio.changes.schedule.everyMinutes', { minutes: numberWords(said.minutes) })
+    case 'hourly': return say.t('studio.changes.schedule.hourly', { minute: numberWords(said.minute) })
+    case 'daily': return say.t('studio.changes.schedule.daily', { time: clock(said.time) })
+    case 'weekdays': return say.t('studio.changes.schedule.weekdays', { time: clock(said.time) })
+    case 'weekly': return say.t('studio.changes.schedule.weekly', { days: formatList(said.days.map(weekday)), time: clock(said.time) })
+    case 'monthly': return say.t('studio.changes.schedule.monthly', { day: numberWords(said.day), time: clock(said.time) })
+    default: return say.t('studio.changes.schedule.other', { cron: value })
+  }
+}
+export const trigger: Phrase = (value, say) => {
+  const { kind, cron } = fieldsOf(value)
+  return typeof kind === 'string' ? wordOf('trigger', kind, say, { when: schedule(cron, say) }) : any(value, say)
+}
+
+/** What a person fills in, from the fields of the form. */
+export const formField: Phrase = (value, say) => {
+  const { kind, required } = fieldsOf(value)
+  if (typeof kind !== 'string') return any(value, say)
+  const type = wordOf('form', kind, say)
+  return required === undefined ? type : say.t(required === true ? 'studio.changes.value.fieldNeeded' : 'studio.changes.value.fieldOptional', { type })
+}
+/** "The X (x)": what the person reads, and what the answer says. */
+export const choices: Phrase = (value, say) =>
+  itemsOf(value).map((one) => {
+    const { value: said, label } = fieldsOf(one)
+    return said === label ? raw(label) : say.t('studio.changes.value.choice', { label: raw(label), value: raw(said) })
+  }).join(', ')
+
+// --- Tests ------------------------------------------------------------------------------------------------------------------------------
+
+export const answers: Phrase = (value, say) =>
+  itemsOf(value).map((one) => {
+    const { step, by, answer, value: form } = fieldsOf(one)
+    const said = has(answer) ? word('answer')(answer, say) : fieldList(form, say)
+    return say.t(has(by) ? 'studio.changes.value.answerBy' : 'studio.changes.value.answer', { step: raw(step), answer: said, who: who(by, say) })
+  }).join('; ')
+export const fault: Phrase = (value, say) => {
+  const { connection, fault, tool, times, delay } = fieldsOf(value)
+  const more = [has(tool) ? say.t('studio.changes.value.faultOnly', { tool: raw(tool) }) : '', count('times')(times ?? 1, say), has(delay) ? duration(delay, say) : ''].filter((one) => one !== '')
+  return say.t('studio.changes.value.fault', { fault: word('fault')(fault, say), connection: raw(connection), more: more.join(', ') })
+}
+const given = (value: Json | undefined, say: Speaker): string => (has(value) ? say.t('studio.changes.value.given', { fields: fieldList(value, say) }) : '')
+export const system: Phrase = (value, say) => {
+  const { read, with: input, expect, within } = fieldsOf(value)
+  const said = `${raw(read)}${given(input, say)}: ${condition(expect, say)}`
+  return has(within) ? say.t('studio.changes.value.within', { what: said, time: duration(within, say) }) : said
+}
+export const expectedAction: Phrase = (value, say) => {
+  const { action, times, with: input } = fieldsOf(value)
+  return `${raw(action)}${given(input, say)}: ${count('times')(times, say)}`
+}
+export const otherChange: Phrase = (value) => {
+  const { connection, place } = fieldsOf(value)
+  return `${raw(connection)}, ${raw(place)}`
+}

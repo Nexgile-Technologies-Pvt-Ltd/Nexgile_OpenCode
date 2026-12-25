@@ -1,0 +1,256 @@
+/**
+ * One sentence for each kind of change of an agent package (STU-7). `describeChanges` (docs/agents/changes.md) says what is different, with
+ * a key and a kind; the sentence for it is `studio.changes.say.<key>.<kind>`, and this file says how the values in it are written.
+ * `__tests__/sentences.test.ts` goes through all pairs of `CHANGE_KEYS`, so a new field of the format needs a line here and a sentence.
+ *
+ *   sentenceOf(change, t).pieces   // [{ text: 'The limit was raised to ' }, { text: 'at most €8,000.00 a day for each agent', value: 'after' }, …]
+ */
+import type { TFunction } from 'i18next'
+import type { Json } from '@nexgile/agent-spec/expr'
+import type { StudioChange, StudioTextPiece } from '@nexgile/platform-client'
+import type { StepTitles } from '../words'
+import * as v from './values'
+import type { Phrase, Speaker } from './values'
+
+interface How {
+  /** How the value of one side stands in the sentence. */
+  as?: Phrase
+  /** Too long for a sentence, so the two sides stand below it: a text for people, or data as it is in the file. */
+  below?: 'text' | 'data'
+  /** For something that came: more values than `value`. */
+  facts?: Record<string, Phrase>
+  /** A reason that stands below the sentence. */
+  reason?: true
+  /** Another sentence for the same change: the last part of its key. */
+  other?: (change: StudioChange) => string | null
+}
+
+const of = (value: unknown, name: string): Json | undefined => (typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as { [name: string]: Json })[name] : undefined)
+const all = (keys: string, how: How): [string, How][] => keys.split(' ').map((key) => [key, how])
+const inside = (name: string, phrase: Phrase): Phrase => (value, say) => phrase(of(value, name), say)
+
+const TEXT: How = { below: 'text' }
+const DATA: How = { below: 'data' }
+const PLAIN: How = { as: v.plain }
+
+const HOW: ReadonlyMap<string, How> = new Map<string, How>([
+  // names, titles, versions and references by their id
+  ...all('action.connection action.object action.depends_on.value agent.model agent.skills agent.title branch.title', PLAIN),
+  ...all('call.columns call.digest call.function call.method call.path call.table call.tool call.version check.read connection.title', PLAIN),
+  ...all('data.currency data.currency_field data.title entry.title form_field.label form_field.types.value', PLAIN),
+  ...all('link.from.object link.to.object manifest.name manifest.title manifest.version model.reserve model.tested_with object.table object_field.column', PLAIN),
+  ...all('read.connection read.object step.action step.agent step.connection step.event step.function step.read step.result step.rule step.title', PLAIN),
+  ...all('step.version step.workflow test.agent test.expect.judge test.expect.result test.title test.workflow trigger.time_zone trigger.title', PLAIN),
+  ...all('workflow.time_zone workflow.title', PLAIN),
+  // the sentence says it all
+  ...all('manifest model skill test data.required', {}),
+  // texts for people and for models
+  ...all('agent.description agent.instructions agent.role connection.description data.description entry.description form_field.help manifest.description', TEXT),
+  ...all('model.description policy policy.statement row.note skill.body skill.description step.description step.message step.question test.description', TEXT),
+  ...all('action.limit.reason approval.reason workflow.description', TEXT),
+  ...all('call.body test.start', DATA),
+  // numbers, times and money
+  ...all('agent.budget.money', { as: v.money }),
+  ...all('agent.budget.tokens agent.max_answer_tokens', { as: v.count('tokens') }),
+  ...all('agent.max_model_calls agent.max_tool_calls step.max step.retry.attempts', { as: v.count('times') }),
+  ...all('data.maxItems data.minItems', { as: v.count('items') }),
+  ...all('data.maxLength data.minLength form_field.max_length', { as: v.count('characters') }),
+  ...all('trigger.limit.at_once trigger.limit.per_hour', { as: v.count('runs') }),
+  ...all('call.limit', { as: v.count('results') }),
+  ...all('approval.people', { as: v.count('people') }),
+  ...all('step.at_once', { as: v.number }),
+  ...all('data.maximum data.minimum form_field.max form_field.min', { as: v.bound }),
+  ...all('form_field.max_bytes', { as: v.bytes }),
+  ...all('agent.timeout approval.deadline approval.give_up call.behind check.late step.deadline step.for step.give_up step.retry.wait step.timeout workflow.case.keep workflow.deadline', { as: v.duration }),
+  ...all('entry.valid.from', { as: v.day }),
+  ...all('entry.valid.until', { as: v.lastDay }),
+  ...all('test.at', { as: v.moment }),
+  ...all('data.nullable form_field.required object_field.ignore_changes object_field.personal test.must', { as: v.yesNo }),
+  // conditions, and values with references in them
+  ...all('branch.when call.is_error check.expect rule.expressions step.items step.until step.when test.expect.output', { as: v.condition }),
+  ...all('call.headers call.query call.record call.search call.values check.with row.then step.key step.output step.with table.otherwise test.input', { as: v.any }),
+  ...all('trigger.case_key trigger.input workflow.case.key workflow.output', { as: v.any }),
+  ...all('row.when', { as: v.cell }),
+  ...all('call.where', { as: v.where }),
+  ...all('link.when', { as: v.linkWhen }),
+  // people and lists
+  ...all('approval.by approval.stand_in entry.owner manifest.owner rule.decided_by step.stand_in step.to', { as: v.who }),
+  ...all('action.depends_on data.enum form_field.types link.from.fields link.to.fields object.key', { as: v.names }),
+  ...all('agent.knows agent.tools', { as: v.named }),
+  // words of the format
+  ...all('action.effect', { as: v.word('effect') }),
+  ...all('agent.mode', { as: v.word('mode') }),
+  ...all('call.change', { as: v.word('change') }),
+  ...all('connection.access', { as: v.word('access') }),
+  ...all('connection.kind', { as: v.word('connection') }),
+  ...all('data.format', { as: v.word('format') }),
+  ...all('data.sent_as', { as: v.word('sentAs') }),
+  ...all('entry.state', { as: v.word('state') }),
+  ...all('link.many', { as: v.word('many') }),
+  ...all('step.on_failure', { as: v.word('failure') }),
+  ...all('step.retry.errors', { as: v.word('errors') }),
+  ...all('step.state test.expect.state', { as: v.word('end') }),
+  ...all('table.fits', { as: v.word('fits') }),
+  ...all('trigger.proof', { as: v.word('proof') }),
+  ...all('trigger.when_missed', { as: v.word('missed') }),
+  // actions
+  ['action', { facts: { limit: inside('limit', v.limit), approval: inside('approval', v.approvalShort), effect: inside('effect', v.word('effect')) } }],
+  ['action.key', { as: v.keyParts }],
+  ['action.key_sent_as', { as: v.keySent }],
+  ['action.limit', { as: v.limit, other: ({ kind, risk }) => (kind !== 'changed' ? null : risk === 'riskier' ? 'raised' : risk === 'safer' ? 'lowered' : null) }],
+  ['action.limit.kind', { as: v.limit }],
+  ['action.output', { as: v.fieldNames }],
+  ['action.undo', { as: v.undo }],
+  ['approval.kind', { as: v.approval }],
+  ['approval.own', { reason: true }],
+  ['approval.together', { as: v.together, reason: true, other: ({ kind, before, after }) => (kind === 'changed' && JSON.stringify(of(before, 'max_amount')) === JSON.stringify(of(after, 'max_amount')) ? 'reason' : null) }],
+  ['approval.when', { as: v.approvalWhen }],
+  ['call.kind', { as: v.callKind }],
+  ['call.order', { as: v.order }],
+  ['call.person', { as: v.callPerson }],
+  // agents, connections and the business map
+  ['agent', { facts: { mode: inside('mode', v.word('mode')), tools: inside('tools', v.tools), money: (value, say) => v.money(of(of(value, 'budget'), 'money'), say) } }],
+  ['agent.input', { as: v.fieldNames }],
+  ['connection', { facts: { kind: inside('kind', v.word('connection')), access: inside('access', v.word('access')) } }],
+  ['data.enum.value', { as: v.any }],
+  ['data.field', { as: v.field }],
+  ['data.kind', { as: v.dataType }],
+  ['entry.approved', { as: v.approved }],
+  ['entry.source', { as: v.sources }],
+  ['link', { as: v.link }],
+  ['object', { as: v.objectFields }],
+  ['object_field', { as: v.dataType }],
+  ['read', { facts: { connection: inside('connection', v.plain) } }],
+  ['row', { as: v.row }],
+  ['rule', { facts: { kind: v.ruleKind } }],
+  ['rule.kind', { as: v.ruleKind }],
+  // workflows
+  ['branch', { as: v.standing }],
+  ['form_field', { as: v.formField }],
+  ['form_field.kind', { as: v.formField }],
+  ['form_field.options', { as: v.choices }],
+  ['step', { as: v.step }],
+  ['step.after', { as: v.after }],
+  ['step.kind', { as: v.step }],
+  ['step.otherwise', { as: v.otherwiseTitle }],
+  ['step.retry', { as: v.retry }],
+  ['trigger', { as: v.trigger }],
+  ['trigger.cron', { as: v.schedule }],
+  ['trigger.kind', { as: v.trigger }],
+  ['workflow', { facts: { steps: v.steps } }],
+  // tests
+  ['test.answers', { as: v.answers }],
+  ['test.expect.actions', { as: v.expectedAction }],
+  ['test.expect.other_changes', { as: v.otherChange, reason: true }],
+  ['test.expect.systems', { as: v.system }],
+  ['test.faults', { as: v.fault }],
+])
+/** What they say of a value is not all of it, so there is a sentence for the rest of it too. */
+const PARTS: ReadonlySet<string> = new Set(['entry.approved', 'entry.source'])
+
+export interface SentencePiece {
+  text: string
+  /** The place of a value: `before`, `after`, `value`, or the name of a fact. */
+  value?: string
+}
+
+export interface Sentence {
+  pieces: SentencePiece[]
+  /** What stands below the sentence, on each side, as a text or as it is in the file. */
+  below: { form: 'text' | 'data'; before?: string; after?: string; words?: StudioTextPiece[] } | null
+}
+
+/** Longer values stand below the sentence, and only their beginning in it. */
+export const LONGEST_VALUE = 240
+/** Stands for a value while the sentence is translated, so that a value can hold anything. No text has these characters. */
+const [OPEN, CLOSE] = ['\uE000', '\uE001']
+
+/** `titles`: the titles of the steps by their ids, for the conditions of a workflow. */
+export function sentenceOf(change: StudioChange, t: TFunction, titles?: StepTitles): Sentence {
+  const { key, kind } = change
+  const say: Speaker = { t, titles: change.part === 'actions' ? 'action' : (titles ?? new Map()) }
+  const how = HOW.get(key)
+  const { before, after } = sidesOf(change)
+  const values: Record<string, string> = {}
+  let part = false
+  let below: Sentence['below'] = change.words ? { form: 'text', words: change.words } : null
+
+  const phrase = kind === 'renamed' ? v.plain : kind === 'moved' ? v.standing : how?.as
+  if (phrase) {
+    let [was, is] = [phrase(before, say), phrase(after, say)]
+    if ((kind === 'changed' || kind === 'moved') && was === is && !(how?.reason && of(before, 'reason') !== of(after, 'reason'))) {
+      // two values that only look the same: what is different in them, or else both as they stand in the file
+      const [b, a] = different(before, after)
+      part = typeof before === 'object' && typeof after === 'object'
+      const words = [v.any(b, say), v.any(a, say)] as const
+      ;[was, is] = part && words[0] !== words[1] ? words : [asData(b), asData(a)]
+    }
+    if (!below && (was.length > LONGEST_VALUE || is.length > LONGEST_VALUE)) below = { form: 'text', ...(before !== undefined && { before: was }), ...(after !== undefined && { after: is }) }
+    values.before = short(was)
+    values.after = short(is)
+    values.value = kind === 'removed' ? values.before : values.after
+  }
+  if (kind === 'added' && how?.facts) for (const [name, fact] of Object.entries(how.facts)) values[name] = short(fact(after, say))
+  if (!below && how?.below && kind !== 'renamed') {
+        below = { form: how.below, ...(before !== undefined && { before: asData(before, true) }), ...(after !== undefined && { after: asData(after, true) }) }
+  }
+  if (!below && how?.reason) {
+    const [was, is] = [of(before, 'reason'), of(after, 'reason')]
+    if (typeof was === 'string' || typeof is === 'string') below = { form: 'text', ...(typeof was === 'string' && was !== is && { before: was }), ...(typeof is === 'string' && { after: is }) }
+  }
+
+  const marks = Object.fromEntries(Object.keys(values).map((name) => [name, `${OPEN}${name}${CLOSE}`]))
+  const other = how?.other?.(change) ?? (part && PARTS.has(key) ? 'part' : null)
+  const sentence = `studio.changes.say.${key}.${kind}${other ? `.${other}` : ''}`
+  const said = t(sentence, marks)
+  // a change that only a newer version of the app has a sentence for
+  const text = said === sentence ? t(`studio.changes.unknown.${kind}`, { key }) : said
+  return { pieces: piecesOf(text, values), below }
+}
+
+/** The sentence as one text, for a search and for a list of the browser. */
+export const textOf = ({ pieces }: Sentence): string => pieces.map(({ text }) => text).join('')
+
+function piecesOf(text: string, values: Record<string, string>): SentencePiece[] {
+  const pieces: SentencePiece[] = []
+  for (const [index, part] of text.split(new RegExp(`${OPEN}([a-z]+)${CLOSE}`)).entries()) {
+    if (index % 2 === 1) pieces.push({ text: values[part] ?? '', value: part })
+    else {
+      // a value that is a sentence itself brings its own full stop
+      const rest = /[.!?…]$/.test(pieces.at(-1)?.text ?? '') && part.startsWith('.') ? part.slice(1) : part
+      if (rest !== '') pieces.push({ text: rest })
+    }
+  }
+  return pieces
+}
+
+/** Of a long text only the words that are different were sent. Both sides are made of them again, with "…" for what was left out. */
+function sidesOf({ before, after, words }: StudioChange): { before?: Json; after?: Json } {
+  if (!words) return { before: before as Json | undefined, after: after as Json | undefined }
+  const side = (kind: 'removed' | 'added') => words.map((piece) => (piece.kind === 'gap' ? '…' : piece.kind === 'same' || piece.kind === kind ? piece.text : '')).join('')
+  return { before: side('removed'), after: side('added') }
+}
+
+/** Of two values only the fields and the items that are not the same. */
+function different(before: Json | undefined, after: Json | undefined): [Json | undefined, Json | undefined] {
+  if (Array.isArray(before) && Array.isArray(after) && before.length === after.length) {
+    const at = before.findIndex((one, index) => JSON.stringify(one) !== JSON.stringify(after[index]))
+    return at < 0 ? [before, after] : different(before[at], after[at])
+  }
+  if (typeof before !== 'object' || typeof after !== 'object' || before === null || after === null || Array.isArray(before) || Array.isArray(after)) return [before, after]
+  const names = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter((name) => JSON.stringify(before[name]) !== JSON.stringify(after[name]))
+  const only = (side: { [name: string]: Json }) => Object.fromEntries(names.filter((name) => Object.hasOwn(side, name)).map((name) => [name, side[name]!]))
+  return [only(before), only(after)]
+}
+
+/** As it stands in the file. `room`: with line breaks, for the place below the sentence. */
+function asData(value: Json | undefined, room = false): string {
+  return value === undefined ? '…' : typeof value === 'string' ? value : JSON.stringify(value, null, room ? 2 : undefined)
+}
+
+function short(text: string): string {
+  if (text.length <= LONGEST_VALUE) return text
+  // never half of a character that has two parts
+  const end = /[\uD800-\uDBFF]/.test(text[LONGEST_VALUE - 1]!) ? LONGEST_VALUE - 1 : LONGEST_VALUE
+  return `${text.slice(0, end).trimEnd()}…`
+}

@@ -1,7 +1,7 @@
 /** Conditions, limits, approvals and times as a person reads them. */
 import { describe, expect, test } from 'bun:test'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
-import { amountWords, approvalWords, conditionWords, durationWords, expressionWords, limitWords, scheduleWords, templateWords } from '../words'
+import { amountWords, approvalWords, conditionWords, dayWords, durationWords, expressionWords, limitWords, numberWords, scheduleWords, templateWords } from '../words'
 
 setupI18n()
 const { t } = i18n
@@ -21,6 +21,9 @@ describe('a condition in words', () => {
     ['is_missing(${input.note})', '“note” from the start is missing'],
     ['not contains(lower(${input.text}), "refund")', 'not (“text” from the start contains “refund”)'],
     ['days_between(${steps.invoice.output.date}, today()) < 30', 'the days from “date” of “Look at the invoice” to today is less than 30'],
+    ['decimal(${input.amount}) > 12500.50 and ${input.day} >= 2027-01-31', '“amount” from the start is more than 12,500.50 and “day” from the start is Jan 31, 2027 or more'],
+    ['(${input.a} + ${input.b}) * 2 > 10 - (4 - 3)', '(“a” from the start + “b” from the start) × 2 is more than 10 − (4 − 3)'],
+    ['${input.a} + ${input.b} * 2 > 8 / (4 / 2) - 1', '“a” from the start + “b” from the start × 2 is more than 8 ÷ (4 ÷ 2) − 1'],
     ['${item.price} * 2 > ${output.sum} - 1', '“price” of the item × 2 is more than “sum” of the result − 1'],
   ]
   for (const [source, words] of cases) test(source, () => expect(conditionWords(t, source, titles)).toBe(words))
@@ -42,6 +45,21 @@ test('times', () => {
   expect(scheduleWords(t, '0 18 * * mon-fri', 'UTC')).toBe('Monday to Friday at 18:00 (UTC)')
   // Not in words: a wrong sentence is worse than the plan as it is
   for (const plan of ['*/5 * * * *', '0 7 1 * *', '0 7 * 3 *', '0 7,8 * * *', '0 7 * * 1', 'nonsense']) expect(scheduleWords(t, plan, 'UTC')).toBe(`By the plan ${plan} (UTC)`)
+})
+
+test('numbers, amounts and days follow the language of the person', () => {
+  const spoken = i18n.resolvedLanguage
+  i18n.resolvedLanguage = 'de'
+  try {
+    expect(numberWords('12500.50')).toBe('12.500,50')
+    expect(amountWords('1250.50', 'EUR')).toBe('1.250,50\u00a0EUR')
+    expect(dayWords('2027-03-01')).toBe('01.03.2027')
+    expect(conditionWords(t, 'decimal(${input.amount}) > 12500.5')).toContain('12.500,5')
+  } finally {
+    i18n.resolvedLanguage = spoken
+  }
+  expect(['0.10', '-3', `0.${'1'.repeat(30)}`, 'many'].map(numberWords)).toEqual(['0.10', '-3', `0.${'1'.repeat(30)}`, 'many'])
+  expect(dayWords('someday')).toBe('someday')
 })
 
 test('an amount keeps all its digits, also a very large one', () => {

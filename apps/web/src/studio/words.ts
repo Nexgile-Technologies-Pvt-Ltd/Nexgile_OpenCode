@@ -5,7 +5,7 @@
 import type { TFunction } from 'i18next'
 import { parseExpression, type Expr, type Reference } from '@nexgile/agent-spec/expr'
 import { limitsOf, type Action, type Limit, type SumLimit } from '@nexgile/agent-spec/schema'
-import { formatList, numberFormat } from '../format'
+import { activeLanguage, formatDate, formatDateTime, formatList, numberFormat } from '../format'
 
 /** The titles of the steps that an expression can name, by id. In the file of an action there are none, and `input` is what the action gets. */
 export type StepTitles = ReadonlyMap<string, string> | 'action'
@@ -21,6 +21,22 @@ const CALLS: Readonly<Record<string, string>> = {
   contains: 'studio.words.call.contains', starts_with: 'studio.words.call.startsWith', ends_with: 'studio.words.call.endsWith',
   len: 'studio.words.call.length', days_between: 'studio.words.call.daysBetween', is_missing: 'studio.words.call.isMissing', today: 'studio.words.call.today',
 }
+
+const NUMBER = /^-?\d+(\.\d+)?$/
+/** More digits than `Intl` keeps. */
+const MOST_DIGITS = 20
+
+/** `5000.00` as "5,000.00", with all its digits. A text that is no number stays as it is. */
+export function numberWords(value: string | number): string {
+  const text = String(value)
+  const digits = text.split('.')[1]?.length ?? 0
+  if (!NUMBER.test(text) || digits > MOST_DIGITS) return text
+  // The digits are given as text, so that a large number is not rounded
+  return numberFormat(activeLanguage(), { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(text as `${number}`)
+}
+
+/** `2027-01-31` as "Jan 31, 2027": the same day everywhere. */
+export const dayWords = (value: string): string => formatDate(`${value}T00:00:00Z`, { timeZone: 'UTC' }) || value
 
 function referenceWords(t: TFunction, reference: Reference, titles: StepTitles): string {
   const field = 'path' in reference ? reference.path.join('.') : ''
@@ -46,13 +62,24 @@ function valueWords(t: TFunction, expr: Expr, titles: StepTitles): string | null
     case 'reference': return referenceWords(t, expr.reference, titles)
     case 'literal':
       if (expr.type === 'boolean') return expr.value ? t('studio.words.yes') : t('studio.words.no')
-      return expr.type === 'text' ? t('studio.words.text', { text: expr.value }) : expr.value
+      switch (expr.type) {
+        case 'text': return t('studio.words.text', { text: expr.value })
+        case 'date': return dayWords(expr.value)
+        case 'time': return formatDateTime(expr.value) || expr.value
+        default: return numberWords(expr.value)
+      }
     case 'minus': {
       const of = words(expr.of)
       return of && `−${of}`
     }
     case 'math': {
-      const [left, right] = [words(expr.left), words(expr.right)]
+      const side = (inner: Expr, isRight: boolean) => {
+        const text = words(inner)
+        // "a + b × 2" is not "(a + b) × 2", and "a − (b − c)" is not "a − b − c"
+        const isLoose = inner.kind === 'math' && ((expr.op === '*' || expr.op === '/') && (inner.op === '+' || inner.op === '-') || (isRight && expr.op !== '+' && !(expr.op === '*' && inner.op === '*')))
+        return text && (isLoose ? `(${text})` : text)
+      }
+      const [left, right] = [side(expr.left, false), side(expr.right, true)]
       return left && right && `${left} ${{ '+': '+', '-': '−', '*': '×', '/': '÷' }[expr.op]} ${right}`
     }
     case 'call': {
@@ -134,12 +161,12 @@ export function durationWords(t: TFunction, value: string): string {
 export const roleWords = (role: string): string => role.replace(/^role:/, '')
 
 /** An amount as it is written in a package, with all its digits: "EUR 5,000.00". */
-export function amountWords(amount: string, currency: string, locale?: string): string {
-  if (!/^\d+(\.\d+)?$/.test(amount)) return `${amount} ${currency}`
+export function amountWords(amount: string, currency: string, locale: string = activeLanguage()): string {
   const digits = amount.split('.')[1]?.length ?? 0
+  if (!NUMBER.test(amount) || digits > MOST_DIGITS) return `${amount} ${currency}`
   try {
     // The digits are given as text, so that a large amount is not rounded
-    return numberFormat(locale ?? 'en', { style: 'currency', currency, currencyDisplay: 'code', minimumFractionDigits: digits, maximumFractionDigits: digits }).format(amount as `${number}`)
+    return numberFormat(locale, { style: 'currency', currency, currencyDisplay: 'code', minimumFractionDigits: digits, maximumFractionDigits: digits }).format(amount as `${number}`)
   } catch {
     return `${amount} ${currency}`
   }

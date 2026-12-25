@@ -488,6 +488,13 @@ export const DYNAMIC_KEYS: Readonly<Record<string, string>> = {
   'specs.contracts.read.in.*': 'apps/web/src/specs/contracts/ContractReading.tsx',
   // SCP-1: the column names of the CSV of a list, by the column.
   'specs.demands.export.columns.*': 'apps/platform-api/src/specs/demands/export.ts',
+  // STU-7: a sentence for each key and kind of a change of an agent package, and the words of the format in it.
+  'studio.changes.say.*': 'apps/web/src/studio/changes/sentences.ts',
+  'studio.changes.unknown.*': 'apps/web/src/studio/changes/sentences.ts',
+  'studio.changes.word.*': 'apps/web/src/studio/changes/values.ts',
+  'studio.changes.count.*': 'apps/web/src/studio/changes/values.ts',
+  'studio.changes.part.*': 'apps/web/src/studio/changes/places.ts',
+  'studio.changes.inside.*': 'apps/web/src/studio/changes/places.ts',
 }
 
 /** The group that work items must not use (`specs.workItems` instead). */
