@@ -106,7 +106,9 @@ test('two workers: when one is stopped hard, the other ends its runs', async () 
   await a.kill()
   await until(() => ended([...mine, ...others]), { withinMs: 20_000, what: () => world.counts() })
   await b.end()
-  expect(b.lines.filter((l) => l.includes('worker_gone')).map((l) => JSON.parse(l) as unknown)).toEqual([{ kind: 'worker_gone', workerId: 'two-a', runs: 5 }])
+  // It can also notice the last worker that the test before this one stopped
+  const gone = b.lines.filter((l) => l.includes('worker_gone')).map((l) => JSON.parse(l) as { workerId: string })
+  expect(gone.filter(({ workerId }) => !workerId.startsWith('stop-'))).toEqual([{ kind: 'worker_gone', workerId: 'two-a', runs: 5 }] as never)
   expect(await look([...mine, ...others])).toMatchObject({ results: [trialResult(6)], ranAgain: [] })
   const [taken] = await world.sql`select count(*)::int as steps from trial_steps where worker = 'two-b' and run_id like 'two-a%'`
   expect(taken.steps).toBeGreaterThan(0)
