@@ -89,11 +89,27 @@ browser, in the IndexedDB database `nexgile-studio-drafts`:
 | How long | until it is saved or thrown away, at most 30 days |
 | Signing out | deletes it. When the session only ended by itself, it stays, and is offered after the next sign-in |
 | Two tabs | each writes a draft of its own, and a draft that is open in a tab is not offered in another |
+| Studio is turned off, or the right to change projects is gone | it stays, and is offered when the page is back |
+
+## How large, how fast
+
+Measured on 25 December 2026 with the production build and Chromium on a machine with 4 cores (`code-large.e2e.ts`, `code-findings.e2e.ts`,
+`code-hints.e2e.ts`; the 95th percentile of the time from a key to the letter on the screen):
+
+| | A letter | |
+| --- | --- | --- |
+| A workflow of 5,000 lines | 28 ms | the finding 160 ms after the last key, the list of what fits 194 ms |
+| A text of 1 MB, the most that a file may have | 29 ms | pasted in 81 ms |
+| A package of 2,000 files, the most that it may have | 19 ms | 19 ms in the field that finds words in all of them |
+
+The budget is 50 ms (`keystrokeToPaintMs` in `apps/web/quality/budgets.json`), and 300 ms for a finding. A text of 1 MB without one empty line
+is a single paragraph, which Markdown has to read again at each letter: there a letter takes about 95 ms.
 
 ## With the keyboard
 
-Tab indents. Who wants Tab to go to the next part of the page switches that below the text, and the browser remembers it. Escape first
-closes what is open in the editor, such as the list or the search (Ctrl+F), and then leaves the text.
+Ctrl+S saves and Ctrl+Shift+F finds words in all files, wherever the focus is on the page. Tab indents. Who wants Tab to go to the next part
+of the page switches that below the text, and the browser remembers it. Escape first closes what is open in the editor, such as the list or
+the search (Ctrl+F), and then leaves the text.
 
 ## Tests
 
@@ -101,5 +117,5 @@ closes what is open in the editor, such as the list or the search (Ctrl+F), and 
   list of hints, the places that two people changed, words in all files.
 - `packages/agent-spec/src/hints/__tests__`: what is offered at each kind of place, and everywhere in the examples. `src/starters/__tests__`:
   the new file of each kind.
-- `apps/web/e2e/studio/code.e2e.ts`, `code-findings.e2e.ts`, `code-hints.e2e.ts`, `code-together.e2e.ts` and `code-files.e2e.ts`: the page in a real
-  browser.
+- `apps/web/e2e/studio/code.e2e.ts`, `code-findings.e2e.ts`, `code-hints.e2e.ts`, `code-together.e2e.ts`, `code-files.e2e.ts`,
+  `code-large.e2e.ts` and `code-rights.e2e.ts`: the page in a real browser.

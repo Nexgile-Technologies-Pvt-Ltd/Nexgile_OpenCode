@@ -75,6 +75,12 @@ const fileIn = (files: PackageFiles, path: string): TextFile | undefined => {
 /** What a file says, as an editor shows it. Undefined when the package has no such file. */
 export const textOf = (files: PackageFiles, path: string): string | undefined => fileIn(files, path)?.text
 
+/** What the person has in a file now, also when it is one that nobody can read, such as a text over the limit. */
+export function textNow({ base, changes }: Pick<CodeSnapshot, 'base' | 'changes'>, path: string): string | undefined {
+  const changed = changes.get(path)
+  return changed === undefined ? textOf(base.files, path) : changed ?? undefined
+}
+
 /** `before` is the same version with other changes: a file that stayed as it was there is not written again. */
 function withChanges(files: PackageFiles, changes: Changes, before?: CodeSnapshot): PackageFiles {
   if (changes.size === 0) return files

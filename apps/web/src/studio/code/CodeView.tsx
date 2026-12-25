@@ -4,7 +4,7 @@
  *
  * Nobody loses what they wrote: leaving the page asks first, and what is not saved stays in this browser (`code-store.ts`).
  */
-import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent, type MouseEvent } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Plus } from 'lucide-react'
 import type { Undecided } from '@nexgile/agent-spec/merge'
@@ -25,7 +25,7 @@ import type { StudioClient } from '../home-store'
 import { studioProjectPath } from '../paths'
 import type { ProjectViewProps } from '../project/views'
 import { studioProblem } from '../studio-errors'
-import { CodeStore, textOf, type CodeSnapshot } from './code-store'
+import { CodeStore, textNow, textOf, type CodeSnapshot } from './code-store'
 import { DecideFile, DecidePlaces, ToDecideNote } from './Decide'
 import { Editor, type EditorHandle } from './Editor'
 import { NO_PLACES } from './editor-places'
@@ -183,7 +183,7 @@ export default function CodeView({ project, version, files, findings, mayEdit, o
   const groups = useMemo(() => groupsOf(base.files, changes), [base.files, changes])
   const path = query.get('file') ?? groups[0]?.files[0]?.path ?? null
   const mark = groups.flatMap((group) => group.files).find((file) => file.path === path)?.mark ?? null
-  const text = useMemo(() => (path === null ? undefined : textOf(code.files, path)), [code.files, path])
+  const text = useMemo(() => (path === null ? undefined : textNow({ base, changes }, path)), [base, changes, path])
   const hrefOf = useCallback((file: string, line?: number) => studioProjectPath(org.slug, project.id, 'code', { file, line: line === undefined ? null : String(line) }), [org.slug, project.id])
 
   /** Where the cursor goes as soon as the editor has the file. */
@@ -335,15 +335,22 @@ export default function CodeView({ project, version, files, findings, mayEdit, o
     else await saveNow(after)
   }, [store, findingsOf, saveNow, toFirst])
   const isSaving = code.saving || isLooking
-  const onKeyDown = (event: KeyboardEvent) => {
-    if (isKey(event, 's')) {
-      event.preventDefault()
-      if (mayEdit) void save()
-    } else if (isFindInFiles(event) && find.current) {
-      event.preventDefault()
-      find.current.select()
-    }
+  const onKeys = useRef<(event: KeyboardEvent) => void>(() => undefined)
+  onKeys.current = (event) => {
+    const isSave = isKey(event, 's')
+    if (!isSave && !isFindInFiles(event)) return
+    // Not the dialog of the browser either
+    event.preventDefault()
+    if (event.target instanceof Element && event.target.closest('dialog')) return
+    if (!isSave) find.current?.select()
+    else if (mayEdit) void save()
   }
+  // Wherever the focus is: after the page is loaded it is nowhere
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => onKeys.current(event)
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
   const onText = useCallback((file: string, next: string, places: readonly Undecided[]) => store.change(file, next, places), [store])
   const takeBack = () => {
     const before = path === null ? undefined : textOf(base.files, path)
@@ -388,7 +395,7 @@ export default function CodeView({ project, version, files, findings, mayEdit, o
   )
   const inFiles = { ref: find, files: code.files, hrefOf, onOpen: (place: Found) => open(place.file, place.line, place) }
   return (
-    <div className="flex min-w-0 flex-1 flex-col min-[50rem]:min-h-0" onKeyDown={onKeyDown} data-studio-code={base.version} data-ready="">
+    <div className="flex min-w-0 flex-1 flex-col min-[50rem]:min-h-0" data-studio-code={base.version} data-ready="">
       <div role="status" className="min-w-0 empty:hidden">
         {saved && (
           <p ref={told} tabIndex={-1} className={`${LINE} bg-fill-selected outline-none`} data-code-saved={saved.version}>

@@ -118,6 +118,10 @@ test('the questions before a new file: names that cannot be, the longest one, an
   await page.keyboard.press('Enter')
   await expect(name).toHaveValue('')
   await name.fill('second-reader')
+  // The keys of the page do nothing behind a question
+  await page.keyboard.press('ControlOrMeta+Shift+f')
+  await page.keyboard.press('ControlOrMeta+s')
+  await expect(name).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(text(page, 'agents/second-reader.yaml')).toBeFocused()
 

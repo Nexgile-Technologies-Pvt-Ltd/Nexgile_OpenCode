@@ -109,6 +109,13 @@ describe('values', () => {
     expect(ask(refund, RULE, 'currency: EUR', 'currency: §').labels).toContain('EUR')
     expect(ask(refund, REFUND, 'time_zone: Europe/Berlin', 'time_zone: Eur§').labels).toContain('Europe/Berlin')
   })
+  test.each(['no', 'on', 'null', 'true'])('an agent with the name `%s` stays a name', (id) => {
+    const path = `agents/${id}.yaml`
+    const files = new Map(refund).set(path, bytes(text(refund.get(READER)).replace('id: letter-reader', `id: "${id}"`)))
+    const now = ask(files, REFUND, 'agent: letter-reader', 'agent: §').take(id)
+    expect(now).toContain(`agent: "${id}"\n`)
+    expect(checkedWith(files, REFUND, now).filter((finding) => finding.startsWith(REFUND))).toEqual([])
+  })
   test('a sentence, a number and a comment have none', () => {
     for (const [from, to] of [[/title: Read the letter/, 'title: §'], [/attempts: 2/, 'attempts: §'], ['# Two letters', '# § letters'], ['id: refund\n', 'id: §\n']] as const) expect(ask(refund, REFUND, from, to).found).toBeNull()
   })

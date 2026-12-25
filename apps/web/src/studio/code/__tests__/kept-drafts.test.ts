@@ -61,6 +61,9 @@ describe('what this browser keeps', () => {
     expect(await tab({ userId: 'eddie' }).list()).toEqual([])
     pass(-1)
     expect((await tab().list()).map(({ id }) => id)).toEqual(['new'])
+    // also at the first look of the person themselves, which deletes it
+    pass(KEPT_DAYS * DAY + 1)
+    expect(await tab().list()).toEqual([])
   })
 
   test('a draft that another tab still writes is not offered, until that tab is gone', async () => {

@@ -5,7 +5,7 @@ import type { StudioSave, StudioSaveConflict } from '@nexgile/platform-client'
 import { errorAnswer, fakeFetch, IDS, type Answer } from '../../../shell/__tests__/fake-fetch'
 import { reasonOf } from '../../../shell/errors'
 import { createWebPlatformClient } from '../../../shell/platform'
-import { CodeStore, textOf } from '../code-store'
+import { CodeStore, textNow, textOf } from '../code-store'
 import { groupsOf } from '../file-groups'
 import type { DraftKeeper, KeptDraft } from '../kept-drafts'
 
@@ -189,6 +189,8 @@ describe('saving', () => {
     expect(await store.save('')).toBe(false)
     expect(saves).toHaveLength(0)
     expect(now().unreadable.map(({ file, line }) => [file, line])).toEqual([[HEAD, 2], ['no/such/place.yaml', undefined], [ALL, undefined]])
+    // The person still sees what they wrote in it
+    expect([textNow(now(), ALL)?.length, textNow(now(), HEAD), textNow(now(), 'nowhere')]).toEqual([1024 * 1024 + 1, now().changes.get(HEAD)!, undefined])
     // A repaired file is off the list at once
     store.change(HEAD, 'title: x\n')
     expect(now().unreadable).toHaveLength(2)

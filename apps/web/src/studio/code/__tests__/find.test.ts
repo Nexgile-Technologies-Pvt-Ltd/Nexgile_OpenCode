@@ -10,6 +10,7 @@ describe('words in all files', () => {
   test('each place, in the order of the files and lines, more than one in a line too', () => {
     const texts = { 'b.yaml': 'refund: a refund\n\n  Refund\n', 'a.yaml': 'id: x\ntitle: refund', 'c.yaml': 'nothing' }
     expect(places(texts, 'refund')).toEqual(['a.yaml:2:7', 'b.yaml:1:0', 'b.yaml:1:10', 'b.yaml:3:2'])
+    expect(places(texts, 'REFUND')).toEqual(places(texts, 'refund'))
     expect(places(texts, 'Refund', true)).toEqual(['b.yaml:3:2'])
     expect(findWords(filesOf(texts), 'refund', false)).toMatchObject({ count: 4, files: 2 })
   })

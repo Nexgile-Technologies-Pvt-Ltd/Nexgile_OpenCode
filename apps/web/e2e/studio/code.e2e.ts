@@ -2,7 +2,7 @@
  * The files of a project as text (STU-6) on the local stack:
  *
  * - A step changed in the text is in the picture after saving, with the comment and the line ends that the file had. Two presses make one
- *   version, and what is typed while a save is on its way stays.
+ *   version, and what is typed while a save is on its way stays. The same for each kind of step, and the other way round.
  * - Leaving with changes asks first: by a link, by Back, by signing out, and when the tab closes. A closed tab loses nothing: the same
  *   person is offered the changes in this browser, nobody else is, and signing out deletes them.
  * - A file that nobody can read stays a draft and is not saved. A save that fails keeps the text.
@@ -10,6 +10,7 @@
  * - The keyboard, screen readers (axe) in both themes, a phone of 320 px; a viewer; a project that was deleted meanwhile.
  */
 import type { Page } from '@playwright/test'
+import { STEP_KINDS, type StepKind } from '@nexgile/agent-spec/schema'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { expect, signInAs, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
@@ -91,6 +92,65 @@ test('a step changed in the text is in the picture after saving, and nothing els
   await colleagueSaves(page, org, project, 3, [{ path: REFUND, content: before.replace(`title: ${title}\r\n`, 'title: Another way\r\n') }])
   await page.goto(codePath(org, project, REFUND))
   await expect(text(page, REFUND)).toContainText('title: Another way')
+})
+
+/** Of each kind of step one, with words of its text, what is written instead, and what its card says then. */
+const EACH_KIND: readonly (readonly [kind: StepKind, step: string, words: string, instead: string, card: string])[] = [
+  ['agent', 'think', 'title: Think', 'title: Think twice', 'Think twice'],
+  ['read', 'look', 'title: Look, description', 'title: Look it up, description', 'Look it up'],
+  ['rule', 'judge', 'title: Judge', 'title: Judge it', 'Judge it'],
+  ['action', 'close', 'title: Close', 'title: Close it', 'Close it'],
+  ['ask', 'ask', 'deadline: 1h', 'deadline: 2h', 'After 2 hours without an answer'],
+  ['choose', 'fork', 'title: Fork', 'title: Two ways', 'Two ways'],
+  ['parallel', 'both', 'title: Both', 'title: Side by side', 'Side by side'],
+  ['each', 'every', 'max: 10', 'max: 12', 'at most 12'],
+  ['repeat', 'again', 'max: 2\n', 'max: 3\n', 'at most 3 times'],
+  ['wait', 'rest', 'for: 1h', 'for: 3h', '3 hours'],
+  ['code', 'compute', 'function: sum', 'function: add', 'add in own'],
+  ['workflow', 'more', 'title: More', 'title: More of it', 'More of it'],
+  ['end', 'over', 'result: closed', 'result: shut', 'Result: shut'],
+]
+
+test('each kind of step: what is written in the text is in the picture, and what another window saved is in the text', async ({ page, org }) => {
+  test.setTimeout(150_000)
+  expect(EACH_KIND.map(([kind]) => kind)).toEqual([...STEP_KINDS])
+  const EVERYTHING = 'workflows/everything.yaml'
+  const files = example('everything')
+  const before = files.find(({ path }) => path === EVERYTHING)!.content
+  const project = await makeProject(page.request, org, 'Everything', files)
+  await page.goto(codePath(org, project, EVERYTHING))
+  await expect(text(page, EVERYTHING)).toBeVisible()
+  let after = before
+  for (const [, step, words, instead] of EACH_KIND) {
+    const at = after.indexOf(words, after.search(new RegExp(`id: ${step}\\b`)))
+    const line = after.slice(0, at).split('\n').length
+    after = after.slice(0, at) + instead + after.slice(at + words.length)
+    // Found among all files, selected, and written over
+    await page.keyboard.press('ControlOrMeta+Shift+f')
+    await page.keyboard.insertText(words.trim())
+    await page.locator(`[data-found-file="${EVERYTHING}"] [data-found-line^="${line}:"]`).click()
+    await expect(text(page, EVERYTHING)).toBeFocused()
+    await page.keyboard.insertText(instead.trim())
+  }
+  await bar(page).locator('[data-save-code]').click()
+  await saved(page, 2)
+  expect((await filesOf(page, org, project)).files.get(EVERYTHING)).toBe(after)
+  await page.locator('[data-show-in-picture]').click()
+  for (const [kind, step, , , card] of EACH_KIND) await expect(page.locator(`[data-step="${step}"]`), kind).toContainText(card)
+
+  // The other way round, as the picture saves: another version of the same file. Its text is at the step
+  await colleagueSaves(page, org, project, 2, [{ path: EVERYTHING, content: before }])
+  await page.reload()
+  for (const [kind, step, words, , card] of EACH_KIND) {
+    await page.goto(projectPath(org, project, { workflow: 'everything', step }))
+    const details = page.locator(`[data-step-details="${step}"]`)
+    await expect(details, kind).toBeVisible()
+    await expect(page.locator(`[data-step="${step}"]`), kind).not.toContainText(card)
+    await details.locator(`[data-show-in-code="${EVERYTHING}"]`).click()
+    await expect(text(page, EVERYTHING)).toBeVisible()
+    await expect(page.locator('.cm-activeLine'), kind).toContainText(`id: ${step}`)
+    await expect(text(page, EVERYTHING), kind).toContainText(words.trim())
+  }
 })
 
 test('leaving with changes asks first, and a closed tab loses nothing', async ({ page, org, addMember }) => {
