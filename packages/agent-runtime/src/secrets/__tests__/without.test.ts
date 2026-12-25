@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { secretCleaner, withoutSecrets } from '../index.ts'
+import { cleanedValue, secretCleaner, withoutSecrets } from '../index.ts'
 
 /** Signs that each way of writing changes, around a piece that no way does. */
 const SECRET = `p/+"Kq7Marker"%&='<\\é 💶x`
@@ -15,7 +15,7 @@ const WAYS: Array<[string, (text: string) => string]> = [
   ['in JSON', (text) => JSON.stringify(text)],
   ['in JSON in JSON in JSON', (text) => JSON.stringify(JSON.stringify(JSON.stringify(text)))],
   ['in JSON of PHP', (text) => JSON.stringify(text).replaceAll('/', '\\/')],
-  ['in JSON of .NET', (text) => JSON.stringify(text).replaceAll(/\\"|[+&'<é]|[\ud800-\udfff]/g, (sign) => `\\u${(sign === '\\"' ? '"' : sign).charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}`)],
+  ['in JSON of .NET', (text) => JSON.stringify(text).replaceAll(/\\([^"])|\\"|[+&'<é]|[\ud800-\udfff]/g, (sign, other) => (other ? sign : `\\u${(sign === '\\"' ? '"' : sign).charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}`))],
   ['on a page', html],
   ['on a page with numbers', (text) => text.replaceAll(/[^A-Za-z0-9]/gu, (sign) => `&#x${sign.codePointAt(0)!.toString(16)};`)],
   ['on a page in a page', (text) => html(html(text))],
@@ -45,6 +45,80 @@ describe('a secret in the text of somebody else', () => {
           for (const piece of ['Kq7', 'Mark', 'arker']) expect(left).not.toContain(piece)
         }
       }
+    }
+  })
+
+  describe('in base64 as a whole', () => {
+    const TOKEN = 'x7Rk2mPq9TfWc4YbZs8LhNd3VgJe6UaQ1oKi5CtBw0EuXrSyHnMvDzGpFlAj'
+    const inLines = (text: string, signs: number, end: string) => text.replaceAll(new RegExp(`.{${signs}}`, 'g'), (line) => line + end) + end
+    const ends: Array<[string, (text: string) => string]> = [
+      ['as they are', (text) => text],
+      ['in JSON', (text) => JSON.stringify(text)],
+      ['in JSON in JSON', (text) => JSON.stringify(JSON.stringify(text))],
+      ['in an address', encodeURIComponent],
+      ['on a page', (text) => text.replaceAll(/[\r\n]/g, (sign) => `&#${sign.charCodeAt(0)};`)],
+    ]
+    for (const signs of [60, 64, 76]) {
+      for (const [way, write] of ends) {
+        test(`it is found in lines of ${signs} signs, with the ends of the lines ${way}`, () => {
+          for (const end of ['\n', '\r\n']) {
+            for (const before of ['', 'Bearer ', 'a:', '{"authorization":"Bearer ']) {
+              const lines = inLines(base64(`${before}${TOKEN}", "more": "and more"}`), signs, end)
+              const clean = withoutSecrets(`debug: ${write(lines)} and the rest`, [TOKEN])
+              expect(clean).toContain('[secret]')
+              expect(clean).toEndWith(' and the rest')
+              const left = clean.replace('debug: ', '').split('[secret]').map((piece) => Buffer.from(piece.replace(/\\+[rn]|%0[AD]|&#1[03];/g, ''), 'base64').toString('latin1')).join('')
+              for (let at = 2; at + 4 < TOKEN.length - 2; at++) expect(left).not.toContain(TOKEN.slice(at, at + 4))
+            }
+          }
+        })
+      }
+    }
+
+    test('it is found where base64 has a plus or a slash, in an address and in the JSON of PHP', () => {
+      const ways: Array<(text: string) => string> = [encodeURIComponent, (text) => encodeURIComponent(encodeURIComponent(text)), (text) => text.replaceAll('/', '\\/'), (text) => text.replaceAll('+', '\\u002b').replaceAll('/', '\\u002F'), (text) => text.replaceAll('+', '&#43;').replaceAll('/', '&#x2F;')]
+      let signs = ''
+      for (const [at, odd] of ['~', '~', '~', '?', '?', '?', '>', '>', '>'].entries()) {
+        const secret = `made${'x'.repeat(at % 3)}Up8Q${odd}Token${odd}${odd}${odd}End`
+        for (const before of ['', 'Bearer ', 'a:b']) {
+          const coded = base64(`${before}${secret}`)
+          signs += coded.replaceAll(/[^+/]/g, '')
+          for (const write of ways) {
+            const clean = withoutSecrets(`https://made-up.test/?auth=${write(coded)}&more=1`, [secret])
+            expect(clean).toStartWith('https://made-up.test/?auth=')
+            expect(clean).toContain('[secret]')
+            expect(clean).toEndWith('&more=1')
+            const left = Buffer.from(clean.slice(27, -7).split('[secret]').join(''), 'base64').toString('latin1')
+            expect(left).not.toMatch(/Up8|Tok|ken/)
+          }
+        }
+      }
+      expect(new Set(signs)).toEqual(new Set('+/'))
+    })
+
+    test('the text around it stays as it is, with its lines', () => {
+      const text = `one\r\ntwo%0Athree \\n &#10; a+b/c=d %2B\n${base64(TOKEN)}\nfour\n\n`
+      expect(withoutSecrets(text, [TOKEN])).toBe(text.replace(base64(TOKEN), '[secret]'))
+      const nothing = text.replace(base64(TOKEN), 'nothing')
+      expect(withoutSecrets(nothing, [TOKEN])).toBe(nothing)
+    })
+  })
+
+  test('is taken out where it stands as a number, and other numbers stay', () => {
+    const clean = secretCleaner(['4711081512345', '98765432109876543210', '0081547'])
+    const value = { key: 4711081512345, more: [98765432109876543210, 81547, 47110815, 1, 0.5, -3, 1e21, true, null], '4711081512345': 'a', text: 'key 4711081512345' }
+    expect(cleanedValue(value, clean)).toEqual({ key: '[secret]', more: ['[secret]', '[secret]', 47110815, 1, 0.5, -3, 1e21, true, null], '[secret]': 'a', text: 'key [secret]' })
+  })
+
+  test('with many backslashes is found in each way of writing, and a text of backslashes does not make the search long', () => {
+    const run = '\\'.repeat(12)
+    for (const secret of [`${run}a`, `ab${run}"x`, `${run}\n${run}/`, `ab ${run}`, `${run}é${run}💶x`]) {
+      for (const [way, write] of WAYS) expect([way, withoutSecrets(`<${write(secret)}>`, [secret]).replaceAll(/["\\]/g, '')]).toEqual([way, '<[secret]>'])
+      const clean = secretCleaner([secret])
+      const text = '\\'.repeat(100_000)
+      const began = performance.now()
+      expect(clean(text)).toBe(text)
+      expect(performance.now() - began).toBeLessThan(1_000)
     }
   })
 

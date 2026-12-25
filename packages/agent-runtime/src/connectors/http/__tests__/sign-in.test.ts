@@ -103,6 +103,21 @@ describe('the sign-in of a connection', () => {
   })
 })
 
+test('a system that repeats the sign-in in lines of base64, or a key of digits as a number, tells it to nobody', async () => {
+  const [token, digits] = ['x7Rk2mPq9TfWc4YbZs8LhNd3VgJe6UaQ1oKi5CtBw0EuXrSyHnMvDzGpFlAj', '4711081512345']
+  const server = await wire(({ headers }) => {
+    const coded = Buffer.from(`Bearer ${headers['x-api-key']}`).toString('base64')
+    const lines = [60, 76].map((signs) => coded.replaceAll(new RegExp(`.{${signs}}`, 'g'), '$&\r\n'))
+    return headers['x-api-key'] === digits ? answer(200, `{ "key": ${digits}, "other": 4711 }`) : answer(200, JSON.stringify({ lines, said: JSON.stringify(lines) }))
+  })
+  const said = async (secret: string) => JSON.stringify(await connected({ url: server.url, sign_in: { header: 'X-Api-Key' } }, secret).connector.read(callOf(GET)))
+  const told = (await said(token)).replaceAll(/\\+[rn]/g, '')
+  expect(told.match(/\[secret\]/g)).toHaveLength(4)
+  const coded = Buffer.from(token).toString('base64')
+  for (let at = 0; at + 8 < coded.length; at++) expect(told).not.toContain(coded.slice(at, at + 8))
+  expect(await said(digits)).toContain('{"key":"[secret]","other":4711}')
+})
+
 describe('an access token', () => {
   /** A service that gives numbered tokens, and a system that takes only the ones that a test allows. */
   async function service({ life = 300, system = () => true, sign = () => answer(200, '') }: { life?: number | string | null; system?: (token: string) => boolean; sign?: (count: number) => Uint8Array | null } = {}) {

@@ -5,7 +5,7 @@ A connection to a business system needs a password, a token or a key. This page 
 These rules do not depend on a model:
 
 - Only the connector that makes a call gets the secret, for this one call. It is never in a prompt, an event, the output of a step, an error, a log or a trace.
-- A package names a connection and never a secret. Texts of a business system that repeat the secret lose it before anything keeps them, also when it stands there as in an address, in JSON, in a web page, in base64 or in hexadecimal digits.
+- A package names a connection and never a secret. Texts of a business system that repeat the secret lose it before anything keeps them, also when it stands there as in an address, in JSON, in a web page, in base64 (with line breaks too), in hexadecimal digits or as a number.
 - The settings name the place of a secret. A value in the settings is refused.
 
 ## Where a secret can lie

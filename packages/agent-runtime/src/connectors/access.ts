@@ -1,6 +1,6 @@
 /** What a connector needs to sign in, and how it keeps that to itself. */
-import type { Json, ToolOutcome } from '../contracts/index.ts'
-import { secretCleaner } from '../secrets/without.ts'
+import type { ToolOutcome } from '../contracts/index.ts'
+import { cleanedValue, secretCleaner } from '../secrets/without.ts'
 import { CallFailure } from './failure.ts'
 
 /** What the Runtime knows about a connection. Why it cannot be read stays out of the message: that can name where a secret is. */
@@ -28,13 +28,6 @@ export function cleaned(outcome: ToolOutcome, secrets: readonly string[]): ToolO
   if (secrets.length === 0) return outcome
   const words = secretCleaner(secrets)
   return outcome.kind === 'done' ? { ...outcome, output: cleanedValue(outcome.output, words) } : { ...outcome, message: words(outcome.message) }
-}
-
-/** A name can hold a secret as well as a value. */
-export function cleanedValue(value: Json, words: (text: string) => string): Json {
-  if (typeof value === 'string') return words(value)
-  if (typeof value !== 'object' || value === null) return value
-  return Array.isArray(value) ? value.map((item) => cleanedValue(item, words)) : Object.fromEntries(Object.entries(value).map(([name, item]) => [words(name), cleanedValue(item, words)]))
 }
 
 /** The two ways to sign in never mix: a person's own account, or one that belongs to the connection. */

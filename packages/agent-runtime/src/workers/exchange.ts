@@ -11,7 +11,7 @@ import { randomBytes } from 'node:crypto'
 import type { Clock, DurableEngine, Json, JsonObject, RunScope, StopQuestion } from '../contracts/index.ts'
 import { workerSignal } from '../contracts/index.ts'
 import type { RuntimeKeys } from '../record/case-keys.ts'
-import { openSecret, sealSecret, secretCleaner, SecretUnreadable, type SealedPlace } from '../secrets/index.ts'
+import { cleanedValue, openSecret, sealSecret, secretCleaner, SecretUnreadable, type SealedPlace } from '../secrets/index.ts'
 import {
   addTrouble, areasWithUnanswered, askWorkers, type AskedFor, awaitSignal, type CallEnd, type CallError, type AreaTx, deleteOldWorkerRows, deleteWorkerCall, endCall, endCallSignal, endedCalls, endOfCall, type FunctionName, functionOfCall, getConnection,
   giveCall, hearOfCall, holdCall, inputOfCall, inviteRun, listAskedFor, listDueSignals, listWaiting, listWorkers, lookAfterCalls, NO_WORKER, type NotWanted, noteWorker, type OfferedFunction, runToTell, type Store, takeCallBack,
@@ -473,7 +473,7 @@ export class WorkerExchange {
       return connection ? secretsOf(connection.settings, call!.name).map((secret) => workerSecretName(connection.name, secret)) : []
     }, 'workers.result')
     const clean = secretCleaner(await Promise.all(rows.map((row) => this.deps.secretOf(area, row))))
-    if ('output' in said) return rows.length === 0 ? said : { output: textsOf(said.output, clean) }
+    if ('output' in said) return rows.length === 0 ? said : { output: cleanedValue(said.output, clean) }
     const { code, message, ...more } = said.error
     return { error: { ...more, code: OUR_CODES.has(code) ? 'failed' : code, message: clean(message) } }
   }
@@ -622,14 +622,6 @@ export function whyNobody(call: Pick<Unanswered, 'name' | 'version' | 'kind' | '
   if (!offered.some((one) => outputFits(one, call.outputSchema))) return 'The workers that are there say that it gives something else than the release needs. Give the function another version when its output changes.'
   if (input !== null && !offered.some((one) => outputFits(one, call.outputSchema) && inputFits(one, input))) return 'The workers that are there say that it takes another input than the release gives. Give the function another version when its input changes.'
   return `The workers that offer it (${names}) had no free place, or do not begin what they get. Start more of them, or look into what they wrote.`
-}
-
-/** The value with every text in it changed, the names of its fields too. */
-function textsOf(value: Json, change: (text: string) => string): Json {
-  if (typeof value === 'string') return change(value)
-  if (Array.isArray(value)) return value.map((one) => textsOf(one, change))
-  if (typeof value === 'object' && value !== null) return Object.fromEntries(Object.entries(value).map(([name, one]) => [change(name), textsOf(one, change)]))
-  return value
 }
 
 const listed = (one: string, several: string, values: string[]): string => {
