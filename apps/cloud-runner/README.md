@@ -556,6 +556,8 @@ Each request is one `git.credential_request` line (op, host, repository, result,
 
 **Git settings.** The image's `/etc/gitconfig` (`infra/runner/gitconfig`) names no host: the helper, after an empty
 `helper =` that clears any other, and the transport rules `protocol.allow = never` and `protocol.https.allow = always`.
+`gc.autoDetach` and `maintenance.autoDetach` are off: Git tidies a repository up before the command ends, since what a
+command leaves running ends with its sandbox, and a tidying that is killed leaves `HEAD.lock` behind.
 At each start the runner writes `$HOME/.gitconfig` (`src/github/gitconfig.ts`, first line a marker): the helper for
 `GITHUB_WEB_URL`, `url.<GITHUB_WEB_URL>/.insteadOf` for `git@<host>:` and `ssh://git@<host>/`, the same transport rules
 plus `protocol.http.allow = always` only in development and test (the plain-HTTP fake), and `[user]` = the App's bot from

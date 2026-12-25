@@ -12,3 +12,10 @@
 	allow = never
 [protocol "https"]
 	allow = always
+[gc]
+	# Git tidies a repository up behind the command that made it untidy (more than 50 packs, so after 50 pushes). Every
+	# command here ends with all it started, so a tidying that is left alone is killed halfway and leaves HEAD.lock,
+	# and no later checkout moves the files. It is done before the command ends instead (seconds, once in 50 fetches).
+	autoDetach = false
+[maintenance]
+	autoDetach = false

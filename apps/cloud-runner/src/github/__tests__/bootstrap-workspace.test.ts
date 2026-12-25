@@ -7,7 +7,7 @@
  */
 import { afterAll, describe, expect, test } from 'bun:test'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { setLogWriters } from '../../log.ts'
@@ -298,5 +298,32 @@ describe('~/.gitconfig', () => {
     expect(get(file, '--get', 'protocol.allow')).toBe('never')
     expect(get(file, '--get', 'protocol.https.allow')).toBe('always')
     expect(spawnSync('git', ['config', '--file', file, '--get', 'protocol.http.allow']).status).toBe(1)
+  })
+
+  test('a fetch tidies the checkout up before it ends: what it leaves running is killed with it, and its HEAD.lock stays', () => {
+    const home = mkdtempSync(join(dir, 'tidy-'))
+    const git = (cwd: string, ...args: string[]) => {
+      const run = spawnSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.test', '-c', 'commit.gpgsign=false', ...args], {
+        cwd, encoding: 'utf8', timeout: 60_000,
+        env: { ...process.env, HOME: home, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: resolve(import.meta.dir, '../../../../../infra/runner/gitconfig'), GIT_ALLOW_PROTOCOL: 'file' },
+      })
+      expect(run.stderr + run.status).toEndWith('0')
+      return run.stdout
+    }
+    git(home, 'init', '-q', '-b', 'main', 'origin')
+    const origin = join(home, 'origin')
+    git(origin, 'commit', '-q', '--allow-empty', '-m', 'first')
+    git(home, 'clone', '-q', `file://${origin}`, 'copy')
+    const copy = join(home, 'copy')
+    const packs = () => Number(/^packs: (\d+)$/m.exec(git(copy, 'count-objects', '-v'))?.[1])
+    for (const [i, tidy] of [false, false, false, true].entries()) {
+      writeFileSync(join(origin, `${i}.txt`), `${i}`)
+      git(origin, 'add', '-A')
+      git(origin, 'commit', '-q', '-m', `change ${i}`)
+      // each fetch keeps its pack, as a large one does
+      git(copy, '-c', 'fetch.unpackLimit=1', '-c', `gc.autoPackLimit=${tidy ? 3 : 0}`, 'fetch', '-q')
+    }
+    expect(packs()).toBe(1)
+    expect(existsSync(join(copy, '.git', 'gc.pid'))).toBe(false)
   })
 })
