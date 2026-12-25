@@ -28650,6 +28650,7 @@
   "specs.views.filters.blockedOnly": "Blocked or waiting",
   "specs.views.filters.clear": "Clear filters",
   "specs.views.filters.due": "Due",
+  "specs.views.filters.gone": "No longer there",
   "specs.views.filters.linked": "Linked",
   "specs.views.filters.linkedTo": "Linked to",
   "specs.views.filters.linkedToChosen": "Chosen items",

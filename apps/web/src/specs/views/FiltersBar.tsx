@@ -66,7 +66,9 @@ interface Choice {
 function ChoiceMenu({ name, label, choices, selected, onChange }: { name: string; label: string; choices: readonly Choice[]; selected: readonly string[]; onChange(next: string[]): void }) {
   const { t } = useTranslation()
   const ref = useFilterMenu()
-  const shown = selected.length === 0 ? t('specs.views.filters.any') : selected.length === 1 ? choices.find((c) => c.value === selected[0])?.label ?? selected[0] : t('specs.views.filters.many', { count: selected.length })
+  // a saved view or a link may name a phase, a person or a status that is gone since: it still filters, so it can be unticked
+  const all = [...choices, ...selected.filter((v) => !choices.some((c) => c.value === v)).map((value) => ({ value, label: t('specs.views.filters.gone') }))]
+  const shown = selected.length === 0 ? t('specs.views.filters.any') : selected.length === 1 ? all.find((c) => c.value === selected[0])!.label : t('specs.views.filters.many', { count: selected.length })
   return (
     <details ref={ref} className="relative" data-filter={name}>
       <summary className={`${SELECT} flex cursor-pointer list-none items-center gap-1`}>
@@ -74,7 +76,7 @@ function ChoiceMenu({ name, label, choices, selected, onChange }: { name: string
       </summary>
       <fieldset className={`${FILTER_MENU} w-56`} data-filter-menu="">
         <legend className="sr-only">{label}</legend>
-        {choices.map((c) => (
+        {all.map((c) => (
           <label key={c.value} className="flex items-center gap-2 text-label-sm">
             <input
               type="checkbox"
@@ -345,12 +347,12 @@ export function FiltersBar({ state, onChange, viewControls, myWork, people, phas
         </div>}
       </div>
       <div id={panelId} hidden={!filtersOpen} className="flex flex-wrap items-center gap-2 border-t border-border p-3" role="group" aria-label={t('specs.workItems.list.filters')}>
-        {statuses?.custom && !myWork ? (
+        {!myWork && (statuses?.custom || (f.statusId?.length ?? 0) > 0) ? (
           // WI-4: the project's own statuses (a saved view's categories stay in `status`, shown as its own filter)
-          <ChoiceMenu name="statusId" label={t('specs.workItems.field.status')} choices={statusChoices(statuses, t, { order: 'board' }).map((s) => ({ value: s.value, label: s.label }))} selected={f.statusId ?? []} onChange={(v) => set('statusId', v as ViewFilters['statusId'])} />
+          <ChoiceMenu name="statusId" label={t('specs.workItems.field.status')} choices={statuses?.custom ? statusChoices(statuses, t, { order: 'board' }).map((s) => ({ value: s.value, label: s.label })) : []} selected={f.statusId ?? []} onChange={(v) => set('statusId', v as ViewFilters['statusId'])} />
         ) : null}
         {!(statuses?.custom && !myWork) || (f.status?.length ?? 0) > 0 ? (
-          <ChoiceMenu name="status" label={statuses?.custom && !myWork ? t('specs.views.filters.statusCategory') : t('specs.workItems.field.status')} choices={WORK_ITEM_STATUSES.map((s) => ({ value: s, label: t(STATUS_KEYS[s]) }))} selected={f.status ?? []} onChange={(v) => set('status', v as ViewFilters['status'])} />
+          <ChoiceMenu name="status" label={!myWork && (statuses?.custom || (f.statusId?.length ?? 0) > 0) ? t('specs.views.filters.statusCategory') : t('specs.workItems.field.status')} choices={WORK_ITEM_STATUSES.map((s) => ({ value: s, label: t(STATUS_KEYS[s]) }))} selected={f.status ?? []} onChange={(v) => set('status', v as ViewFilters['status'])} />
         ) : null}
         <ChoiceMenu name="priority" label={t('specs.workItems.field.priority')} choices={WORK_ITEM_PRIORITIES.map((p) => ({ value: p, label: t(PRIORITY_KEYS[p]) }))} selected={f.priority ?? []} onChange={(v) => set('priority', v as ViewFilters['priority'])} />
         <ChoiceMenu name="type" label={t('specs.workItems.field.type')} choices={WORK_ITEM_TYPES.map((x) => ({ value: x, label: t(ITEM_TYPE_KEYS[x]) }))} selected={f.type ?? []} onChange={(v) => set('type', v as ViewFilters['type'])} />

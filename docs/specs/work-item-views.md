@@ -53,7 +53,8 @@ signing in again shows the same rows. A part of a link that can no longer be rea
   blocked or waiting, and words of the title or a key. **Linked** keeps items whose Context links to documents,
   knowledge files, feedback or themes, and **Linked to** keeps items linked to the specs, documents, files, feedback
   items or themes picked with the Context's picker (a spec: any of its documents; WI-3, [work-items.md](work-items.md#context)).
-  "My work" has **Linked** but not **Linked to**. **Clear filters** removes them all.
+  "My work" has **Linked** but not **Linked to**. **Clear filters** removes them all. A filter by a phase, a person or a
+  status that is gone since (from a saved view or an old link) shows it as **No longer there** until you untick it.
 - **Sort**: click a column's header to sort by it, again to sort from last to first, and a third time for the list's
   own order (by key). The header says which way it sorts to screen readers too.
 - **Group by** status, priority, type, assignee, phase or label: each group has a row with its count; click it to fold

@@ -253,4 +253,17 @@ describe('the views filter by the Context', () => {
     expect(mine).toContain('data-filter="linked"')
     expect(mine).not.toContain('data-filter="linkedTo"')
   })
+
+  test('a filter by a phase or a status that is gone says so, never by its id, and can be unticked', () => {
+    const props = { onChange: noop, people: [], phases: [{ id: ID(1), name: 'Build' }] as never, columns: [], choices: [], onToggleColumn: noop, myWork: false }
+    const bar = (filters: object) => render(createElement(FiltersBar, { ...props, state: { ...EMPTY_VIEW_STATE, filters } }))
+    const phase = bar({ phase: [ID(2)] })
+    expect(textOf(phase)).toContain('Phase: No longer there')
+    expect(textOf(phase)).not.toContain(ID(2))
+    expect(phase).toMatch(new RegExp(`<input[^>]*data-filter-value="${ID(2)}"[^>]*checked=""`))
+    expect(textOf(bar({ phase: [ID(1)] }))).not.toContain('No longer there')
+    // the project went back to the built-in statuses: the view's own status is still shown
+    expect(textOf(bar({ statusId: [ID(3)] }))).toContain('Status: No longer there')
+    expect(textOf(bar({}))).toContain('Status: Any')
+  })
 })
